@@ -148,11 +148,6 @@ export function Inspector(props: Props) {
 
 function TriggerEditor({ triggers, onChange, limits, onLimits }: { triggers: Trigger[]; onChange: (t: Trigger[]) => void; limits: Limits | null; onLimits: (l: Limits | null) => void }) {
   const replace = (i: number, t: Trigger) => onChange(triggers.map((x, j) => j === i ? t : x))
-  const setLimit = (key: keyof Limits, raw: string) => {
-    const next: Limits = { ...(limits ?? {}) }
-    if (raw === '' || Number(raw) <= 0) delete next[key]; else next[key] = Math.floor(Number(raw))
-    onLimits(Object.keys(next).length ? next : null)
-  }
   return (
     <div className="fb-inspector-body">
       <p className="fb-eyebrow">{translateText("Trigger")}</p>
@@ -160,47 +155,24 @@ function TriggerEditor({ triggers, onChange, limits, onLimits }: { triggers: Tri
       {triggers.map((t, i) => (
         <div key={i} className="fb-row-card fb-trigger-card">
           <div className="fb-trigger-top"><strong>{translateText("Trigger")} {i + 1}</strong><button type="button" className="fb-link-danger" onClick={() => onChange(triggers.filter((_, j) => j !== i))}>{translateText("Remove")}</button></div>
-          <div className="fb-choice" role="radiogroup" aria-label={translateText("Start when")}>
-            <button type="button" role="radio" aria-checked={t.type === 'keyword'} className={t.type === 'keyword' ? 'on' : ''}
-              onClick={() => t.type !== 'keyword' && replace(i, { type: 'keyword', match: 'contains', keywords: [], rules: t.rules, ruleMatch: t.ruleMatch })}>
-              <MessageSquare size={18} /><span><b>{translateText("A message arrives")}</b><small>{translateText("Keyword or any message")}</small></span>
-            </button>
-            <button type="button" role="radio" aria-checked={t.type === 'contact_updated'} className={t.type === 'contact_updated' ? 'on' : ''}
-              onClick={() => t.type !== 'contact_updated' && replace(i, { type: 'contact_updated', rules: t.rules?.length ? t.rules : [{ op: 'has_tag', key: '' }], ruleMatch: t.ruleMatch })}>
-              <Tag size={18} /><span><b>{translateText("Conversation updated")}</b><small>{translateText("A label or field changes")}</small></span>
-            </button>
-          </div>
-          {t.type === 'keyword' && (
-            <div className="fb-seg" role="radiogroup" aria-label={translateText("Match")}>
-              {([['contains', 'Contains'], ['equals', 'Is exactly'], ['any_message', 'Any message']] as const).map(([v, l]) => (
-                <button key={v} type="button" role="radio" aria-checked={t.match === v} className={t.match === v ? 'on' : ''} onClick={() => replace(i, { ...t, match: v })}>{translateText(l)}</button>
-              ))}
-            </div>
-          )}
-          {t.type === 'keyword' && t.match !== 'any_message' && (
-            <div className="fb-field">{translateText("Keywords")}
-              <div className="fb-chip-input">
-                {t.keywords.map(k => <span key={k} className="fb-chip" dir="auto">{k}<button type="button" aria-label={translateText("Remove") + ' ' + k} onClick={() => replace(i, { ...t, keywords: t.keywords.filter(x => x !== k) })}>×</button></span>)}
-                <input dir="auto" aria-label={translateText("Add keyword")} placeholder={translateText("Type a word and press Enter")}
-                  onKeyDown={e => { const v = e.currentTarget.value.trim(); if ((e.key === 'Enter' || e.key === ',' || e.key === '،') && v) { e.preventDefault(); if (!t.keywords.includes(v)) replace(i, { ...t, keywords: [...t.keywords, v] }); e.currentTarget.value = '' } }}
-                  onBlur={e => { const v = e.target.value.trim(); if (v && !t.keywords.includes(v)) replace(i, { ...t, keywords: [...t.keywords, v] }); e.target.value = '' }} />
-              </div>
-            </div>
-          )}
-          <fieldset className="fb-group">
-            <legend>{translateText(t.type === 'contact_updated' ? "Start when these match" : "Only if (optional)")}</legend>
-            {(t.rules ?? []).length > 1 && (
-              <select aria-label={translateText("Match")} value={t.ruleMatch ?? 'all'} onChange={e => replace(i, { ...t, ruleMatch: e.target.value as 'all' | 'any' })}>
-                <option value="all">{translateText("All rules")}</option><option value="any">{translateText("Any rule")}</option>
-              </select>
-            )}
-            {(t.rules ?? []).map((r, k) => <RuleRow key={k} rule={r} onChange={v => replace(i, { ...t, rules: t.rules!.map((x, j) => j === k ? v : x) })} onRemove={() => replace(i, { ...t, rules: t.rules!.filter((_, j) => j !== k) })} />)}
-            <button type="button" className="fb-btn fb-btn-soft" onClick={() => replace(i, { ...t, rules: [...(t.rules ?? []), { op: 'has_tag', key: '' }] })}>{translateText("Add rule")}</button>
-          </fieldset>
+          <TriggerFields trigger={t} onChange={v => replace(i, v)} />
         </div>
       ))}
       <button type="button" className="fb-btn fb-btn-soft" onClick={() => onChange([...triggers, { type: 'keyword', match: 'contains', keywords: [] }])}>+ {translateText(triggers.length ? "Add another trigger" : "Add trigger")}</button>
 
+      <LimitsFields limits={limits} onLimits={onLimits} />
+    </div>
+  )
+}
+
+export function LimitsFields({ limits, onLimits }: { limits: Limits | null; onLimits: (l: Limits | null) => void }) {
+  const setLimit = (key: keyof Limits, raw: string) => {
+    const next: Limits = { ...(limits ?? {}) }
+    if (raw === '' || Number(raw) <= 0) delete next[key]; else next[key] = Math.floor(Number(raw))
+    onLimits(Object.keys(next).length ? next : null)
+  }
+  return (
+    <div>
       <fieldset className="fb-group">
         <legend>{translateText("Repeat protection (per contact)")}</legend>
         <div className="fb-inline">
@@ -209,6 +181,51 @@ function TriggerEditor({ triggers, onChange, limits, onLimits }: { triggers: Tri
         </div>
       </fieldset>
     </div>
+  )
+}
+
+/** One trigger: what starts the flow, plus optional label/field rules. */
+export function TriggerFields({ trigger: t, onChange }: { trigger: Trigger; onChange: (t: Trigger) => void }) {
+  return (
+    <>
+    <div className="fb-choice" role="radiogroup" aria-label={translateText("Start when")}>
+      <button type="button" role="radio" aria-checked={t.type === 'keyword'} className={t.type === 'keyword' ? 'on' : ''}
+        onClick={() => t.type !== 'keyword' && onChange({ type: 'keyword', match: 'contains', keywords: [], rules: t.rules, ruleMatch: t.ruleMatch })}>
+        <MessageSquare size={18} /><span><b>{translateText("A message arrives")}</b><small>{translateText("Keyword or any message")}</small></span>
+      </button>
+      <button type="button" role="radio" aria-checked={t.type === 'contact_updated'} className={t.type === 'contact_updated' ? 'on' : ''}
+        onClick={() => t.type !== 'contact_updated' && onChange({ type: 'contact_updated', rules: t.rules?.length ? t.rules : [{ op: 'has_tag', key: '' }], ruleMatch: t.ruleMatch })}>
+        <Tag size={18} /><span><b>{translateText("Conversation updated")}</b><small>{translateText("A label or field changes")}</small></span>
+      </button>
+    </div>
+    {t.type === 'keyword' && (
+      <div className="fb-seg" role="radiogroup" aria-label={translateText("Match")}>
+        {([['contains', 'Contains'], ['equals', 'Is exactly'], ['any_message', 'Any message']] as const).map(([v, l]) => (
+          <button key={v} type="button" role="radio" aria-checked={t.match === v} className={t.match === v ? 'on' : ''} onClick={() => onChange({ ...t, match: v })}>{translateText(l)}</button>
+        ))}
+      </div>
+    )}
+    {t.type === 'keyword' && t.match !== 'any_message' && (
+      <div className="fb-field">{translateText("Keywords")}
+        <div className="fb-chip-input">
+          {t.keywords.map(k => <span key={k} className="fb-chip" dir="auto">{k}<button type="button" aria-label={translateText("Remove") + ' ' + k} onClick={() => onChange({ ...t, keywords: t.keywords.filter(x => x !== k) })}>×</button></span>)}
+          <input dir="auto" aria-label={translateText("Add keyword")} placeholder={translateText("Type a word and press Enter")}
+            onKeyDown={e => { const v = e.currentTarget.value.trim(); if ((e.key === 'Enter' || e.key === ',' || e.key === '،') && v) { e.preventDefault(); if (!t.keywords.includes(v)) onChange({ ...t, keywords: [...t.keywords, v] }); e.currentTarget.value = '' } }}
+            onBlur={e => { const v = e.target.value.trim(); if (v && !t.keywords.includes(v)) onChange({ ...t, keywords: [...t.keywords, v] }); e.target.value = '' }} />
+        </div>
+      </div>
+    )}
+    <fieldset className="fb-group">
+      <legend>{translateText(t.type === 'contact_updated' ? "Start when these match" : "Only if (optional)")}</legend>
+      {(t.rules ?? []).length > 1 && (
+        <select aria-label={translateText("Match")} value={t.ruleMatch ?? 'all'} onChange={e => onChange({ ...t, ruleMatch: e.target.value as 'all' | 'any' })}>
+          <option value="all">{translateText("All rules")}</option><option value="any">{translateText("Any rule")}</option>
+        </select>
+      )}
+      {(t.rules ?? []).map((r, k) => <RuleRow key={k} rule={r} onChange={v => onChange({ ...t, rules: t.rules!.map((x, j) => j === k ? v : x) })} onRemove={() => onChange({ ...t, rules: t.rules!.filter((_, j) => j !== k) })} />)}
+      <button type="button" className="fb-btn fb-btn-soft" onClick={() => onChange({ ...t, rules: [...(t.rules ?? []), { op: 'has_tag', key: '' }] })}>{translateText("Add rule")}</button>
+    </fieldset>
+    </>
   )
 }
 

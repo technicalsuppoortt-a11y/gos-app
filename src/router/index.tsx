@@ -30,6 +30,8 @@ function controlToolRoute(route: RouteObject): RouteObject {
   return { ...route, ...(route.element ? { element: <PlatformToolBoundary>{route.element}</PlatformToolBoundary> } : {}), ...(route.children ? { children: route.children.map(controlToolRoute) } : {}) } as RouteObject;
 }
 const AdminLayout = lazy(() => import('../components/layout/AdminLayout').then(module => ({ default: module.AdminLayout })));
+const AutomationTemplateList = lazy(() => import('../pages/flow-builder/admin/AutomationTemplates').then(module => ({ default: module.AutomationTemplateList })));
+const AutomationTemplateEditor = lazy(() => import('../pages/flow-builder/admin/AutomationTemplates').then(module => ({ default: module.AutomationTemplateEditor })));
 const SuperAdminLayout = lazy(() => import('../components/layout/SuperAdminLayout').then(module => ({ default: module.SuperAdminLayout })));
 const DashboardPage = lazy(() => import('../pages/DashboardPage').then(module => ({ default: module.DashboardPage })));
 const TemplatePreviewPage = lazy(() => import('../pages/TemplatePreviewPage').then(module => ({ default: module.TemplatePreviewPage })));
@@ -202,6 +204,9 @@ export const router = createBrowserRouter([
       ...['conversations', 'plans', 'payments-gateways', 'user-billing-settings', 'transactions', 'funnels', 'funnels-websites', 'crm', 'booking', 'products', 'templates', 'analytics', 'landing', 'ai-usage', 'domains', 'integrations', 'settings'].map(path => ({ path, element: <Suspended><AdminWorkspace /></Suspended> })),
       { path: 'templates/new', element: <Suspended><AdminTemplateEditorPage scope="mine" /></Suspended> },
       { path: 'templates/:templateId/edit', element: <Suspended><AdminTemplateEditorPage scope="mine" /></Suspended> },
+      { path: 'automation-templates', element: <Suspended><AutomationTemplateList scope="mine" /></Suspended> },
+      { path: 'automation-templates/new', element: <Suspended><AutomationTemplateEditor scope="mine" /></Suspended> },
+      { path: 'automation-templates/:templateId/edit', element: <Suspended><AutomationTemplateEditor scope="mine" /></Suspended> },
       { path: 'leads', element: <Navigate to="/admin/crm" replace /> },
       { path: 'billing', element: <Navigate to="/admin/transactions" replace /> },
     ],
@@ -225,6 +230,9 @@ export const router = createBrowserRouter([
       { path: 'dashboard-management', element: <Suspended><div className="adm-shell sa-templates"><AdminWorkspace /></div></Suspended> },
       { path: 'dashboard-management/new', element: <Suspended><AdminTemplateEditorPage scope="system" /></Suspended> },
       { path: 'dashboard-management/:templateId/edit', element: <Suspended><AdminTemplateEditorPage scope="system" /></Suspended> },
+      { path: 'automation-templates', element: <Suspended><AutomationTemplateList scope="system" /></Suspended> },
+      { path: 'automation-templates/new', element: <Suspended><AutomationTemplateEditor scope="system" /></Suspended> },
+      { path: 'automation-templates/:templateId/edit', element: <Suspended><AutomationTemplateEditor scope="system" /></Suspended> },
       { path: 'integrations', element: <Suspended><SuperAdminWorkspace /></Suspended> },
       { path: 'domains', element: <Suspended><DomainsPage scope="super_admin" /></Suspended> },
       { path: 'payment-methods', element: <Suspended><PaymentMethodsPanel scope="super_admin" /></Suspended> },
