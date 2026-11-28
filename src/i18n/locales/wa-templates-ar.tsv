@@ -1,0 +1,77 @@
+Message templates	قوالب الرسائل
+Meta-approved messages you can send to customers any time, even after the 24-hour window closes.	رسائل معتمدة من Meta ترسلها لعملائك في أي وقت، حتى بعد انتهاء نافذة الـ24 ساعة.
+These templates are for WhatsApp Business messages only	هذه القوالب خاصة برسائل واتساب للأعمال (WhatsApp Business) فقط
+Sync with Meta	مزامنة مع Meta
+Search by template name	ابحث باسم القالب
+Untitled template	قالب بدون اسم
+Saved automatically	محفوظ تلقائياً
+Not set yet	لم تُحدد بعد
+Delete draft	حذف المسودة
+Just now	الآن
+min ago	دقيقة مضت
+h ago	ساعة مضت
+Arabic (ar)	العربية
+Arabic (Egypt)	العربية (مصر)
+Arabic (Saudi Arabia)	العربية (السعودية)
+Arabic (UAE)	العربية (الإمارات)
+English (US)	English (US)
+English (UK)	English (UK)
+Turkish	Türkçe
+Message header	الترويسة
+Message footer	التذييل
+A title line or a media file shown at the top of the message.	سطر عنوان أو ملف وسائط يظهر أعلى الرسالة.
+The main content. Use variables for the customer name, the appointment and anything that changes.	المحتوى الأساسي. استخدم المتغيرات لاسم العميل والموعد وأي بيانات تتغيّر.
+A short note under the message, like how to unsubscribe.	ملاحظة قصيرة أسفل الرسالة، مثل طريقة إلغاء الاشتراك.
+Quick replies the customer taps, or links and call numbers.	ردود سريعة يضغطها العميل، أو روابط وأرقام اتصال.
+JPG or PNG, up to 5 MB	JPG أو PNG حتى 5 ميجابايت
+MP4, up to 16 MB	MP4 حتى 16 ميجابايت
+PDF, up to 100 MB	PDF حتى 100 ميجابايت
+Message text is written	نص الرسالة مكتوب
+Variables are numbered in order from 1	المتغيرات مرقّمة بالتسلسل بدءاً من 1
+Every variable has a sample value	لكل متغير قيمة تجريبية
+Text doesn’t start or end with a variable	النص لا يبدأ ولا ينتهي بمتغير
+Header has content	الترويسة لها محتوى
+Every button is filled in	كل زر مكتمل
+characters	حرف
+buttons	أزرار
+Back to templates	رجوع إلى القوالب
+You choose the name, category and language in the last step before sending.	الاسم والفئة واللغة تختارها في آخر خطوة قبل الإرسال.
+Saved as draft automatically	محفوظ تلقائياً كمسودة
+Next: name and send	التالي: الاسم والإرسال
+Message parts	مكوّنات الرسالة
+Turn on	تفعيل
+Ready for review?	جاهز للمراجعة؟
+Needs work	يحتاج تعديل
+Show variables as	طريقة عرض المتغيرات
+With sample values	بالقيم التجريبية
+With variables	بالمتغيرات
+Part settings	إعدادات المكوّن
+This part is off in the message.	هذا المكوّن غير مفعّل في الرسالة.
+e.g. Your appointment reminder	مثال: تذكير بموعدك
+Shown in bold at the top of the message.	يظهر بخط عريض أعلى الرسالة.
+Sample file link	رابط ملف نموذجي
+Meta uses this file for review only; you pick the real file for each campaign.	تستخدم Meta هذا الملف للمراجعة فقط؛ وتختار الملف الفعلي لكل حملة.
+Write the message text here…	اكتب نص الرسالة هنا…
+Add variable	إضافة متغير
+Formatting: *bold*, _italic_, ~strikethrough~	للتنسيق: *عريض* و _مائل_ و ~يتوسطه خط~
+Meta needs an example for each variable. Customers never see them.	تطلبها Meta لفهم الرسالة، ولا تُرسل للعملاء.
+No variables in the text.	لا توجد متغيرات في النص.
+Example value	مثال على القيمة
+Footer text	نص التذييل
+e.g. Reply STOP to unsubscribe	مثال: للإلغاء رد بكلمة إلغاء
+A short faded line under the message. No variables.	سطر قصير بلون باهت أسفل الرسالة. بدون متغيرات.
+e.g. Confirm attendance	مثال: تأكيد الحضور
+Phone number with country code	رقم الهاتف مع كود الدولة
+Add button	إضافة زر
+Up to 10 buttons, with at most 2 links and 1 phone number. Quick replies come first.	حتى 10 أزرار، منها رابطان ورقم هاتف واحد كحد أقصى. أزرار الرد السريع تأتي أولاً.
+Last step	الخطوة الأخيرة
+Name the template and send it for review	سمِّ القالب وأرسله للمراجعة
+Your content is saved as a draft. If you leave now, you can continue from the templates list.	المحتوى محفوظ كمسودة. لو خرجت الآن تقدر ترجع تكمل من قائمة القوالب.
+Back to editing	رجوع للتعديل
+Lowercase English letters, numbers and _ only. Spaces become _.	حروف إنجليزية صغيرة وأرقام و _ فقط. المسافات تتحوّل إلى _.
+Offers, discounts, abandoned-cart reminders, new service announcements.	عروض، خصومات، تذكير بسلة متروكة، إعلان عن خدمة جديدة.
+Booking confirmations, appointment reminders, order or invoice updates.	تأكيد حجز، تذكير بموعد، تحديث حالة طلب أو فاتورة.
+One-time verification codes (OTP) for sign-in or confirmation.	رمز تحقق لمرة واحدة (OTP) لتسجيل الدخول أو التأكيد.
+If the category doesn’t match the content, Meta may change it during review and the sending price changes.	إذا لم تطابق الفئة محتوى الرسالة، قد تغيّرها Meta عند المراجعة ويتغيّر سعر الإرسال.
+Other language	لغة أخرى
+Other language…	لغة أخرى…
