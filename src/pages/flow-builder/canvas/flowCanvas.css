@@ -1,0 +1,91 @@
+/* Horizontal workflow canvas. Colours come from the .fb-root tokens (light and html.dark). */
+.fbc-wrap { --wire: var(--control-border); --dot: color-mix(in srgb, var(--control-border) 70%, transparent);
+  flex: 1; min-height: 0; display: flex; position: relative; }
+.fbc-area { flex: 1; min-width: 0; position: relative; }
+.fbc-viewport { position: absolute; inset: 0; overflow: auto; cursor: grab; background-color: var(--canvas);
+  background-image: radial-gradient(var(--dot) 1.2px, transparent 1.2px); background-size: 22px 22px; }
+.fbc-viewport:active { cursor: grabbing; }
+.fbc-stage { width: max-content; min-width: 100%; box-sizing: border-box; padding: 64px 48px 120px; display: flex; flex-direction: column; gap: 56px; }
+.fbc-row, .fbc-seq, .fbc-join { display: flex; align-items: center; }
+.fbc-wire { display: block; flex: none; width: 14px; height: 2px; background: var(--wire); }
+.fbc-stub { width: 18px; }
+
+/* Cards */
+.fbc-card { width: 240px; flex: none; box-sizing: border-box; display: flex; flex-direction: column; gap: 8px; padding: 12px; text-align: start;
+  background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-lg); box-shadow: 0 1px 2px #0f172a10; cursor: pointer; color: var(--ink); }
+.fbc-card:hover { border-color: var(--secondary); }
+.fbc-card.is-selected { border-color: var(--primary); box-shadow: 0 0 0 4px var(--tint); }
+.fbc-card.is-note { background: var(--tint); }
+.fbc-trigger { border-color: color-mix(in srgb, var(--secondary) 70%, var(--line)); }
+.fbc-head { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.fbc-tile { width: 32px; height: 32px; flex: none; border-radius: var(--radius-md); background: var(--tint); color: var(--primary); display: grid; place-items: center; }
+.fbc-titles { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.fbc-kind { font: 700 10px/14px var(--body); letter-spacing: .8px; text-transform: uppercase; color: var(--muted); }
+.fbc-title { font: 700 13px/18px var(--head); color: var(--heading); }
+.fbc-stat { font: 600 11px var(--body); color: var(--muted); }
+.fbc-sum { display: flex; flex-direction: column; gap: 2px; padding: 6px 10px; border-radius: var(--radius-md); background: var(--canvas); font-size: 12px; line-height: 18px;
+  white-space: pre-wrap; word-break: break-word; max-height: 76px; overflow: hidden; }
+.fbc-muted { color: var(--muted); }
+.fbc-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.fbc-chip { background: var(--tint); color: var(--primary); border-radius: var(--radius-sm); padding: 0 8px; }
+.fbc-rule bdi { font-weight: 650; }
+
+/* Triggers */
+.fbc-triggers { display: flex; flex-direction: column; gap: 10px; }
+.fbc-add-trigger { width: 240px; min-height: 44px; box-sizing: border-box; display: flex; align-items: center; justify-content: center; gap: 6px; flex-wrap: wrap;
+  border: 1.5px dashed var(--control-border); border-radius: 12px; background: transparent; color: var(--primary); font-weight: 700; cursor: pointer; }
+.fbc-add-trigger:hover { border-color: var(--primary); background: var(--tint); }
+.fbc-add-trigger.is-empty { min-height: 96px; flex-direction: column; background: var(--panel); }
+.fbc-add-trigger small { width: 100%; text-align: center; color: var(--muted); font-weight: 500; }
+
+/* + between steps */
+.fbc-plus { width: 26px; height: 26px; flex: none; border-radius: 50%; border: 1px solid var(--control-border); background: var(--panel); color: var(--muted);
+  display: grid; place-items: center; padding: 0; cursor: pointer; transition: transform .12s; }
+.fbc-plus:hover { color: var(--primary); border-color: var(--primary); transform: scale(1.1); }
+.fbc-plus.is-active { background: var(--primary); border-color: var(--primary); color: var(--on-primary); box-shadow: 0 0 0 4px var(--tint); }
+.fbc-end { flex: none; height: 26px; padding: 0 12px; border-radius: var(--radius-pill); border: 1px dashed var(--control-border); background: var(--canvas); color: var(--muted); font: 600 11px/24px var(--body); box-sizing: border-box; }
+.fbc-goto { flex: none; display: inline-flex; align-items: center; border: 1px solid var(--control-border); border-radius: var(--radius-pill); background: var(--panel); }
+.fbc-goto > button { border: 0; background: transparent; display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; color: var(--primary); font-weight: 650; cursor: pointer; }
+.fbc-goto > .fbc-goto-x { padding: 0 8px; color: var(--muted); }
+
+/* If/Else and other splits: one row per output, joined by a bar on the inline-start side. */
+.fbc-branches { display: flex; flex-direction: column; }
+.fbc-branch { position: relative; display: flex; align-items: center; padding-block: 12px; }
+.fbc-branch::before { content: ""; position: absolute; inset-inline-start: 0; top: 0; bottom: 0; width: 2px; background: var(--wire); }
+.fbc-branch:first-child::before { top: 50%; }
+.fbc-branch:last-child::before { bottom: 50%; }
+.fbc-branch:only-child::before { display: none; }
+.fbc-lbl { flex: none; height: 24px; padding: 0 10px; border-radius: var(--radius-pill); border: 1px solid var(--control-border); background: var(--panel); color: var(--ink);
+  font: 700 11px/22px var(--body); box-sizing: border-box; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.fbc-unconnected { display: flex; flex-direction: column; gap: 20px; padding-top: 24px; border-top: 1px dashed var(--control-border); }
+.fbc-section-title { margin: 0; display: flex; flex-direction: column; font: 700 13px var(--head); color: var(--heading); }
+.fbc-section-title small { font: 500 12px var(--body); color: var(--muted); }
+
+/* Zoom */
+.fbc-zoom { position: absolute; bottom: 16px; inset-inline-start: 16px; display: flex; align-items: center; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 1px 2px #0f172a10; }
+.fbc-zoom button { width: 36px; height: 36px; border: 0; background: transparent; color: var(--ink); display: grid; place-items: center; cursor: pointer; border-radius: 9px; }
+.fbc-zoom button:hover { background: var(--tint); color: var(--primary); }
+.fbc-zoom .fbc-zoom-value { width: 52px; font-weight: 700; font-size: 12px; }
+.fbc-zoom i { width: 1px; height: 20px; background: var(--line); }
+
+/* Side drawer */
+.fbc-drawer { width: 380px; flex: none; display: flex; flex-direction: column; min-height: 0; background: var(--panel); border-inline-start: 1px solid var(--line); box-shadow: 0 0 28px #15132c14; z-index: 2; }
+.fbc-drawer-head { display: flex; align-items: flex-start; gap: 10px; padding: 16px 18px 12px; border-bottom: 1px solid var(--line); }
+.fbc-drawer-head > div { flex: 1; min-width: 0; }
+.fbc-drawer-head h2 { margin: 0; font: 700 15px/22px var(--head); color: var(--heading); }
+.fbc-drawer-head p { margin: 0; font-size: 12px; color: var(--muted); }
+.fbc-icon-btn { width: 32px; height: 32px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); display: grid; place-items: center; cursor: pointer; flex: none; }
+.fbc-icon-btn:hover { background: var(--tint); color: var(--primary); }
+.fbc-drawer-body { flex: 1; min-height: 0; overflow-y: auto; padding: 16px 18px 24px; }
+.fbc-drawer-body > .fb-inspector-body > .fb-eyebrow, .fbc-drawer-body > .fb-inspector-body > .fb-eyebrow + .fb-muted { display: none; }
+.fbc-search { display: flex; align-items: center; gap: 8px; margin: 12px 18px 0; height: 40px; padding: 0 12px; border: 1px solid var(--control-border); border-radius: var(--radius-md); color: var(--muted); }
+.fbc-search input { border: 0 !important; min-height: 0 !important; padding: 0 !important; background: transparent !important; outline: 0; }
+.fbc-pick-list { padding-top: 4px; }
+.fbc-group { margin: 14px 4px 6px; font: 700 10px/14px var(--body); letter-spacing: .8px; text-transform: uppercase; color: var(--muted); }
+.fbc-pick { width: 100%; display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid transparent; border-radius: 10px; background: transparent; text-align: start; cursor: pointer; }
+.fbc-pick:hover, .fbc-pick:focus-visible { background: var(--tint); border-color: var(--line); }
+.fbc-pick b { display: block; color: var(--heading); font-size: 13px; }
+.fbc-pick small { display: block; color: var(--muted); font-size: 12px; }
+.fbc-empty { padding: 12px 4px; }
+html[dir="rtl"] .fbc-kind, [dir="rtl"] .fbc-kind, [dir="rtl"] .fbc-group { letter-spacing: 0; text-transform: none; font-size: 11px; }

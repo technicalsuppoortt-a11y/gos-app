@@ -189,5 +189,10 @@
   "Configure {{0}}": "إعداد {{0}}",
   "{{0}} days left in free trial": "متبقي {{0}} يوم في الفترة المجانية",
   "{{0}}d left": "متبقي {{0}} يوم",
-  "Free trial ends {{0}}": "تنتهي الفترة المجانية في {{0}}"
+  "Free trial ends {{0}}": "تنتهي الفترة المجانية في {{0}}",
+  "Wait {{0}} {{1}}": "انتظر {{0}} {{1}}",
+  "{{0}} steps": "{{0}} خطوات",
+  "Updated {{0}}": "تم التحديث {{0}}",
+  "Delete “{{0}}”? Workspaces that already used it keep their copy.": "حذف «{{0}}»؟ مساحات العمل التي استخدمته تحتفظ بنسختها.",
+  "Users already see the {{0}} built-in templates. Add your own, or start from a built-in one and change it.": "يرى المستخدمون بالفعل {{0}} قوالب مدمجة. أضف قوالبك، أو ابدأ من قالب مدمج وعدّله."
 }
