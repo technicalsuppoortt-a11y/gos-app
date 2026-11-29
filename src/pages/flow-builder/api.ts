@@ -58,6 +58,8 @@ export const api = {
     call<{ queued: boolean }>('DELETE', `/ai/channels/${encodeURIComponent(channel)}/data`),
   list: () => call<Pick<Flow, 'id' | 'name' | 'status' | 'has_unpublished_changes' | 'updated_at'>[]>('GET', '/flows'),
   create: (name: string) => call<Flow>('POST', '/flows', { name }),
+  /** "Build with AI": a draft graph from a description, made by the same AI as the Copilot. Nothing is saved. */
+  aiDraft: (body: { prompt: string; channel: string; language: 'en' | 'ar' }) => call<{ name?: string; graph?: unknown }>('POST', '/flows/ai-draft', body),
   get: (id: string) => call<Flow>('GET', `/flows/${encodeURIComponent(id)}`),
   saveDraft: (id: string, graph: Graph, name?: string) => call<Flow>('PUT', `/flows/${encodeURIComponent(id)}/draft`, { graph, name }),
   publish: (id: string) => call<Flow>('POST', `/flows/${encodeURIComponent(id)}/publish`, {}),

@@ -585,6 +585,16 @@ export async function gosRequest<T>(input: string, options: { method?: string; b
       }
       return flows as T;
     }
+    if (parts[1] === 'ai-draft') {
+      // The demo has no AI: it answers with the built-in template closest to the description.
+      spendCredits();
+      const { BUILT_IN_TEMPLATES } = await import('../../pages/flow-builder/templates/builtIn');
+      const text = String(body.prompt ?? '').toLowerCase();
+      const score = (t: typeof BUILT_IN_TEMPLATES[number]) => [t.name.en, t.name.ar, t.description.en, t.description.ar].join(' ').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(w => w.length > 3 && text.includes(w)).length;
+      const best = [...BUILT_IN_TEMPLATES].sort((a, b) => score(b) - score(a))[0];
+      const lang = body.language === 'ar' ? 'ar' : 'en';
+      return { name: best.name[lang] + ' · Demo', graph: best.graph[lang] } as T;
+    }
     const flow = flows.find(row => row.id === parts[1]);
     if (!flow) throw new Error('Automation not found.');
     const update = (patch: ApiRecord) => { const next = { ...flow, ...patch, updated_at: now }; save(flows.map(row => row.id === flow.id ? next : row)); return next as T; };

@@ -2,7 +2,7 @@ import { NavLink } from 'react-router-dom';
 import { translateText, useUILanguage } from '../../i18n/display';
 
 export const dashboardModules = ['funnels-websites', 'crm', 'booking', 'products', 'templates'];
-const management = [['funnels', 'Funnels & Websites', 'الأقماع والمواقع'], ['crm', 'CRM & Leads Management', 'إدارة العملاء'], ['booking', 'Booking & Calendar', 'الحجوزات والتقويم'], ['products', 'Products & Payments', 'المنتجات والمدفوعات'], ['templates', 'Templates', 'القوالب']];
+const management = [['funnels', 'Funnels & Websites', 'الأقماع والمواقع'], ['crm', 'CRM & Leads Management', 'إدارة العملاء'], ['booking', 'Booking & Calendar', 'الحجوزات والتقويم'], ['products', 'Products & Payments', 'المنتجات والمدفوعات'], ['templates', 'Templates', 'القوالب'], ['automation-templates', 'Automation templates', 'قوالب الأتمتة']];
 const settings = [['settings', 'General', 'عام'], ['integrations', 'Integrations & Webhooks', 'التكاملات وWebhooks'], ['ai-usage', 'AI Models & Usage', 'الذكاء الاصطناعي والاستخدام'], ['transactions', 'Transactions', 'المعاملات']];
 export function AdminGroupNav({ group }: { group: 'management' | 'settings' }) {
   const ar = useUILanguage().startsWith('ar');

@@ -2,6 +2,7 @@ import { checkPlatformTool } from './platform-tools.js';
 import { recordAIUsage } from './ai-usage.js';
 import { structureVoice, transcribeVoice, transcriptionMinutes, voiceAudio } from './copilot-voice.js';
 import { generateBuilderDraft as generateBuilderDraftRequest } from './ai-builders.js';
+import { generateFlowDraft as generateFlowDraftRequest } from './ai-flow-draft.js';
 import { adminDashboardStatusRequest } from './admin-dashboard.js';
 import { createSupportCallable } from './support.js';
 import { isSuspended, superAdminRequest } from './super-admin.js';
@@ -311,6 +312,8 @@ export const gosLiveUsage = gosMeteringSecret ? onRequest({ invoker: 'public', t
   createLiveUsageHandler({ db, secret: () => gosMeteringSecret.value() })) : undefined;
 export const generateBuilderDraft = onCall({ secrets: openaiKey ? [openaiKey] : [], timeoutSeconds: 90 }, request =>
   generateBuilderDraftRequest(request, { db, workspace, apiKey: openaiKey?.value(), model: openaiModel.value() }));
+export const generateFlowDraft = onCall({ secrets: openaiKey ? [openaiKey] : [], timeoutSeconds: 90 }, request =>
+  generateFlowDraftRequest(request, { db, workspace, apiKey: openaiKey?.value(), model: openaiModel.value() }));
 export const manageUser = onCall(async request => {
   const user = await actor(request);
   if (!['ADMIN', 'SUPER_ADMIN'].includes(user.role)) throw new HttpsError('permission-denied', 'Administrator access is required.');

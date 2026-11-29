@@ -23,6 +23,12 @@ export function validateSystemTemplate(t: ManagedTemplate): string[] {
     const stages = t.pipelineTemplate?.stages || [];
     if (stages.length < 2 || stages.length > 10 || stages.some(s => !s.trim() || s.length > 40) || new Set(stages.map(s => s.trim().toLowerCase())).size !== stages.length) errors.push('Define 2–10 unique pipeline stages, each with 1–40 characters.');
   }
+  if (t.category === 'Automations' && t.flowTemplate) {
+    const g = t.flowTemplate.graph;
+    if (!g || typeof g.nodes !== 'object' || !Array.isArray(g.triggers)) errors.push('Build the automation flow before saving.');
+    else if (!g.triggers.length) errors.push('Add a trigger to the automation flow.');
+    else if (!g.rootId || !g.nodes[g.rootId]) errors.push('Add at least one step after the trigger.');
+  }
   if (t.category === 'Automations' && t.automationTemplate) {
     const { from, to, actionType, sequenceSteps } = t.automationTemplate;
     if (!from?.trim() || !to?.trim() || !actionType?.trim()) errors.push('Choose the automation trigger, lifecycle outcome and action.');

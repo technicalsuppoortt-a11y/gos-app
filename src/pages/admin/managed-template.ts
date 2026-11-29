@@ -17,6 +17,8 @@ export type ManagedTemplate = Template & {
   pipelineTemplate?: { name: string; description: string; stages: string[] };
   automationTemplate?: import('../follow-up-workflow').Workflow;
   automation_template_ar?: ManagedTemplate['automationTemplate'];
+  /** A Flow Builder workflow (horizontal builder). `graph_ar` holds the same flow with Arabic messages. */
+  flowTemplate?: { graph: import('../flow-builder/types').Graph; graph_ar?: import('../flow-builder/types').Graph | null; category?: string };
   schemaVersion?: number;
   title_en?: string; title_ar?: string;
   description_en?: string; description_ar?: string;
