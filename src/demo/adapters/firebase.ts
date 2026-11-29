@@ -66,16 +66,6 @@ async function demoRequest(name: string, data: any): Promise<any> {
       return { success: true };
     }
     case 'generateFollowUp': spendCredits(); return { text: 'Hi! Just checking in about your interest. Would you like to book a quick discovery call? · Demo message' };
-    case 'generateFlowDraft': {
-      // The demo has no AI: it answers with the built-in template closest to the description.
-      spendCredits();
-      const { BUILT_IN_TEMPLATES } = await import('../../pages/flow-builder/templates/builtIn');
-      const text = String(data.prompt ?? '').toLowerCase();
-      const score = (t: typeof BUILT_IN_TEMPLATES[number]) => [t.name.en, t.name.ar, t.description.en, t.description.ar].join(' ').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(w => w.length > 3 && text.includes(w)).length;
-      const best = [...BUILT_IN_TEMPLATES].sort((a, b) => score(b) - score(a))[0];
-      const lang = data.language === 'ar' ? 'ar' : 'en';
-      return { name: best.name[lang] + ' · Demo', graph: best.graph[lang] };
-    }
     case 'generateBuilderDraft': {
       spendCredits();
       if (data.kind === 'booking') return { name: 'Discovery call', description: 'Discuss your goals and plan the next step.', duration: 30 };

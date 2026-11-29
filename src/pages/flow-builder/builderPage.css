@@ -67,3 +67,11 @@ html.dark .fbp-switch { background: #475569; }
 .fbp-card > input { width: 100%; height: 40px; padding: 0 10px; border: 1px solid var(--control-border); border-radius: 9px; background: var(--panel); }
 /* The test chat sits where the step drawer goes. */
 .fbp-builder .fbc-wrap > .fb-sim { width: 360px; }
+
+/* Drafts kept in this browser until they are named and saved. */
+.fbp-draft-li { display: flex; align-items: center; gap: 6px; }
+.fbp-draft-li > .fbp-row { flex: 1; min-width: 0; }
+.fbp-draft-del { flex: none; }
+.fbp-status.is-unsaved { background: color-mix(in srgb, var(--warning, #d97706) 14%, transparent); color: var(--warning, #b45309); }
+.fbp-unpub.is-local { color: var(--primary); }
+.fbp-draft-title { min-width: 0; max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 700 15px var(--head); color: var(--heading); }

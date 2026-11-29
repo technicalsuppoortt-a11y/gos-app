@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Sparkles, X } from 'lucide-react'
-import { backendError, callBackend } from '../../../backend/firebase'
+import { api } from '../api'
 import { translateText, useUILanguage } from '../../../i18n/display'
 import type { Graph } from '../types'
 import { cleanGraph, withCoordinates } from '../canvas/tree'
@@ -36,12 +36,12 @@ export function AIBuild({ onUse, onClose }: { onUse: (name: string, graph: Graph
     if (!prompt.trim()) return
     setState('thinking'); setError('')
     try {
-      const out = await callBackend<{ name?: string; graph?: unknown }>('generateFlowDraft', { prompt: prompt.trim(), channel: channel === CHANNELS[0] ? '' : channel, language })
+      const out = await api.aiDraft({ prompt: prompt.trim(), channel: channel === CHANNELS[0] ? '' : channel, language })
       const graph = cleanGraph(out?.graph)
       if (!graph || !Object.keys(graph.nodes).length) throw new Error(translateText('The AI did not return a usable flow. Try describing it in more detail.'))
       setDraft({ name: String(out.name || '').slice(0, 120) || translateText('New automation'), graph: withCoordinates(graph) })
     } catch (err) {
-      setError(err instanceof Error && err.message ? err.message : backendError(err))
+      setError(err instanceof Error && err.message ? err.message : translateText('Draft generation is temporarily unavailable.'))
     } finally {
       setState('idle')
     }
