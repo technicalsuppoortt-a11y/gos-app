@@ -11,7 +11,20 @@ import { preloadableLazy as lazy } from './preloadableLazy';
 import type { Role } from '../types/auth';
 import '../route-loading.css';
 
-const SupportChat = lazy(() => import('../pages/support/SupportChat').then(module => ({ default: module.SupportChat })));
+import {
+  LazyAdminAutomationTemplateList as AutomationTemplateList,
+  LazyAdminDashboard as AdminDashboard,
+  LazyAdminLayout as AdminLayout,
+  LazyAdminSupportChat as SupportChat,
+  LazyAdminTemplateEditorPage as AdminTemplateEditorPage,
+  LazyAdminTools as AdminTools,
+  LazyAdminUsers as AdminUsers,
+  LazyAdminWorkspace as AdminWorkspace,
+  LazyBusinessAssetsPage as BusinessAssetsPage,
+  preloadAdminRoute,
+  warmAdminRoutes,
+} from './adminPreload';
+export { preloadAdminRoute, warmAdminRoutes };
 const CommercePolicyPage = lazy(() => import('../pages/commerce/CommercePolicyPage').then(module => ({ default: module.CommercePolicyPage })));
 const EmailActionPage = lazy(() => import('../pages/auth/EmailActionPage').then(module => ({ default: module.EmailActionPage })));
 const PhoenixSignIn = lazy(() => import('../pages/auth/PhoenixSignIn'));
@@ -19,7 +32,6 @@ const PhoenixSignIn = lazy(() => import('../pages/auth/PhoenixSignIn'));
 const ActivationPage = lazy(() => import('../pages/auth/ActivationLinkPage').then(module => ({ default: module.ActivationPage })));
 const ActivateAccountPage = lazy(() => import('../pages/onboarding/ActivateAccountPage'));
 // OnboardingWizard is temporarily disabled.
-const AdminUsers = lazy(() => import('../pages/onboarding/AdminUsers').then(module => ({ default: module.AdminUsers })));
 
 const LoginPage = lazy(() => import('../pages/auth/LoginPage').then(module => ({ default: module.LoginPage })));
 const ForgotPasswordPage = lazy(() => import('../pages/auth/ForgotPasswordPage').then(module => ({ default: module.ForgotPasswordPage })));
@@ -29,19 +41,12 @@ const UserSupportPage = lazy(() => import('../pages/support/UserSupportEntry').t
 function controlToolRoute(route: RouteObject): RouteObject {
   return { ...route, ...(route.element ? { element: <PlatformToolBoundary>{route.element}</PlatformToolBoundary> } : {}), ...(route.children ? { children: route.children.map(controlToolRoute) } : {}) } as RouteObject;
 }
-const AdminLayout = lazy(() => import('../components/layout/AdminLayout').then(module => ({ default: module.AdminLayout })));
-const AutomationTemplateList = lazy(() => import('../pages/flow-builder/admin/AutomationTemplates').then(module => ({ default: module.AutomationTemplateList })));
 const AutomationTemplateEditor = lazy(() => import('../pages/flow-builder/admin/AutomationTemplates').then(module => ({ default: module.AutomationTemplateEditor })));
 const SuperAdminLayout = lazy(() => import('../components/layout/SuperAdminLayout').then(module => ({ default: module.SuperAdminLayout })));
 const DashboardPage = lazy(() => import('../pages/DashboardPage').then(module => ({ default: module.DashboardPage })));
 const TemplatePreviewPage = lazy(() => import('../pages/TemplatePreviewPage').then(module => ({ default: module.TemplatePreviewPage })));
-const AdminTemplateEditorPage = lazy(() => import('../pages/admin/AdminTemplateEditorPage'));
 const SuperAdminFunnelTemplates = lazy(() => import('../pages/admin/SuperAdminFunnelTemplates'));
-const AdminWorkspace = lazy(() => import('../pages/admin/AdminWorkspace').then(module => ({ default: module.AdminWorkspace })));
-const AdminDashboard = lazy(() => import('../pages/admin/AdminDashboard').then(module => ({ default: module.AdminDashboard })));
-const BusinessAssetsPage = lazy(() => import('../pages/admin/BusinessAssetsPage').then(module => ({ default: module.BusinessAssetsPage })));
 const AdminPreviewPage = lazy(() => import('../pages/admin/AdminPreviewPage').then(module => ({ default: module.AdminPreviewPage })));
-const AdminTools = lazy(() => import('../pages/admin/AdminTools').then(module => ({ default: module.AdminTools })));
 const SuperAdminDashboard = lazy(() => import('../pages/super-admin/SuperAdminDashboard').then(module => ({ default: module.SuperAdminDashboard })));
 const BookingEditorPage = lazy(() => import('../pages/booking/BookingEditorPage'));
 const AppointmentEditorPage = lazy(() => import('../pages/booking/AppointmentEditorPage'));
@@ -250,6 +255,10 @@ export async function preloadInitialRoute(pathname: string, search = '') {
   try {
     if (pathname === '/' && !new URLSearchParams(search).has('oobCode')) {
       await LandingPage.preload();
+      return;
+    }
+    if (/^\/admin(?:\/|$)/i.test(pathname)) {
+      await Promise.all([AdminLayout.preload(), preloadAdminRoute(pathname)]);
       return;
     }
     if (/^\/(?:funnels|websites|forms)(?:\/|$)/i.test(pathname) || /^\/dashboard\/(?:funnels|websites|forms)(?:\/|$)/i.test(pathname)) {

@@ -1,6 +1,6 @@
 {
-  "scannedStylesheets": 116,
-  "correctedDeclarations": 871,
+  "scannedStylesheets": 121,
+  "correctedDeclarations": 873,
   "correctedVariables": 12,
   "referenceSurface": "#ffffff",
   "minimumRatio": 4.5,
@@ -23,32 +23,32 @@
     },
     {
       "file": "src/components/layout/Header.tsx",
-      "line": 367,
+      "line": 369,
       "utility": "text-slate-400"
     },
     {
       "file": "src/components/layout/Header.tsx",
-      "line": 388,
+      "line": 390,
       "utility": "text-slate-400"
     },
     {
       "file": "src/components/layout/Header.tsx",
-      "line": 393,
+      "line": 395,
       "utility": "text-slate-500"
     },
     {
       "file": "src/components/layout/Header.tsx",
-      "line": 499,
+      "line": 514,
       "utility": "text-gray-500"
     },
     {
       "file": "src/components/layout/Header.tsx",
-      "line": 560,
+      "line": 575,
       "utility": "text-gray-400"
     },
     {
       "file": "src/components/layout/Header.tsx",
-      "line": 562,
+      "line": 577,
       "utility": "text-gray-400"
     },
     {
@@ -98,12 +98,12 @@
     },
     {
       "file": "src/components/layout/SuperAdminLayout.tsx",
-      "line": 226,
+      "line": 227,
       "utility": "text-slate-400"
     },
     {
       "file": "src/components/layout/SuperAdminLayout.tsx",
-      "line": 242,
+      "line": 243,
       "utility": "text-slate-400"
     },
     {
@@ -8214,6 +8214,22 @@
       "before": "#EDE9FE",
       "after": "#334155",
       "contrastOnWhite": 1.19
+    },
+    {
+      "file": "src/pages/templates/templates.css",
+      "line": 100,
+      "selector": ".wt-chat-title small",
+      "before": "#D1F4EC",
+      "after": "#475569",
+      "contrastOnWhite": 1.18
+    },
+    {
+      "file": "src/pages/templates/templates.css",
+      "line": 110,
+      "selector": ".wt-placeholder",
+      "before": "#8696A0",
+      "after": "#475569",
+      "contrastOnWhite": 3.05
     },
     {
       "file": "src/pages/website-funnel-polish.css",

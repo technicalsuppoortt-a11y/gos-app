@@ -1,0 +1,237 @@
+Delete this step? Steps on its other branches move to “Unconnected steps”.	Deze stap verwijderen? Stappen op andere vertakkingen verhuizen naar “Niet-gekoppelde stappen”.
+Add a step here	Voeg hier een stap toe
+Go to	Ga naar
+Remove link	Koppeling verwijderen
+Starts this automation	Start deze automatisering
+Delete trigger	Trigger verwijderen
+Add new trigger	Nieuwe trigger toevoegen
+Add a trigger	Trigger toevoegen
+Choose what starts this automation	Kies wat deze automatisering start
+Unconnected steps	Niet-gekoppelde stappen
+These steps never run. Link them with “Go to” or delete them.	Deze stappen worden nooit uitgevoerd. Koppel ze met “Ga naar” of verwijder ze.
+Reset zoom	Zoom herstellen
+Fit to screen	Aan scherm aanpassen
+Add keywords	Trefwoorden toevoegen
+Has label	Heeft label
+Has no label	Heeft geen label
+is set	is ingesteld
+is empty	is leeg
+Click to set it up	Klik om in te stellen
+File from the library	Bestand uit de bibliotheek
+Pick what happens next	Kies wat er hierna gebeurt
+Search steps	Stappen zoeken
+Jump to this step	Ga naar deze stap
+No steps match your search.	Geen stappen gevonden voor deze zoekopdracht.
+Search triggers	Triggers zoeken
+No triggers match your search.	Geen triggers gevonden voor deze zoekopdracht.
+A keyword anywhere in the message	Een trefwoord ergens in het bericht
+The whole message matches a keyword	Het volledige bericht komt overeen met een trefwoord
+Every incoming message	Elk binnenkomend bericht
+Label added	Label toegevoegd
+The conversation gets a label	Het gesprek krijgt een label
+A contact field gets a value	Een contactveld krijgt een waarde
+A contact field gets a given value	Een contactveld krijgt een specifieke waarde
+If / Else	Als / Anders
+Ask a question	Stel een vraag
+Wait until date	Wacht tot datum
+Add label	Label toevoegen
+Remove label	Label verwijderen
+Notify team	Team informeren
+Send webhook	Webhook verzenden
+Save the answer to a field	Sla het antwoord op in een veld
+Send file	Bestand verzenden
+Video, PDF or image from the library	Video, PDF of afbeelding uit de bibliotheek
+Split by label or field	Splits op label of veld
+Logic	Logica
+Minutes, hours or days	Minuten, uren of dagen
+Before or after a date field	Voor of na een datumveld
+Tag the contact	Geef het contact een label
+Take a label off the contact	Verwijder een label van het contact
+Save a value on the contact	Sla een waarde op bij het contact
+Alert the workspace admins	Waarschuw de werkruimtebeheerders
+Post the contact to a URL	Stuur het contact naar een URL
+AI agent	AI-agent
+Reply until done or handoff	Beantwoord tot afronding of overdracht
+AI & more	AI & meer
+The AI did not return a usable flow. Try describing it in more detail.	De AI gaf geen bruikbare flow terug. Beschrijf het gedetailleerder.
+New automation	Nieuwe automatisering
+Describe what should happen. You review the draft before anything runs.	Beschrijf wat er moet gebeuren. Je controleert het concept voordat iets wordt uitgevoerd.
+What should this automation do?	Wat moet deze automatisering doen?
+Example: when someone asks about prices, ask for their budget, label them “qualified” and tell my team.	Voorbeeld: wanneer iemand naar prijzen vraagt, vraag om het budget, geef het label “gekwalificeerd” en informeer mijn team.
+Ideas	Ideeën
+Uses AI credits.	Gebruikt AI-credits.
+Building…	Bezig met bouwen…
+Build draft	Concept bouwen
+Draft steps	Conceptstappen
+Check every message before you publish.	Controleer elk bericht voordat je publiceert.
+Change description	Beschrijving wijzigen
+Open in builder	Openen in builder
+Welcome new leads and ask for their phone number	Verwelkom nieuwe leads en vraag naar hun telefoonnummer
+Remind contacts a day before their booking	Herinner contacten een dag voor hun afspraak
+Follow up twice when a lead stops replying	Volg twee keer op wanneer een lead niet meer reageert
+Ask for a review after a visit	Vraag om een beoordeling na een bezoek
+Any channel	Elk kanaal
+Choose a template	Kies een sjabloon
+Start from a ready flow, then change anything in the builder.	Begin met een kant-en-klare flow en pas alles aan in de builder.
+No templates match your search.	Geen sjablonen gevonden voor deze zoekopdracht.
+Starts when	Start wanneer
+You get your own draft copy. Nothing runs until you publish it.	Je krijgt je eigen conceptkopie. Er wordt niets uitgevoerd totdat je publiceert.
+Pick a template to see its steps.	Kies een sjabloon om de stappen te bekijken.
+Your team	Jouw team
+Published templates show in every workspace’s template library.	Gepubliceerde sjablonen verschijnen in de sjablonenbibliotheek van elke werkruimte.
+Published templates show in your users’ template library, next to the platform templates.	Gepubliceerde sjablonen verschijnen in de sjablonenbibliotheek van je gebruikers, naast de platformsjablonen.
+No automation templates yet	Nog geen automatiseringssjablonen
+Leave without saving? Your changes will be lost.	Verlaten zonder op te slaan? Je wijzigingen gaan verloren.
+This template was not found.	Dit sjabloon is niet gevonden.
+Published to workspaces	Gepubliceerd naar werkruimtes
+Published to your users	Gepubliceerd naar je gebruikers
+Save template	Sjabloon opslaan
+Start from	Starten vanaf
+Blank flow	Lege flow
+Description (English)	Beschrijving (Engels)
+Description (Arabic)	Beschrijving (Arabisch)
+A workspace that picks this template gets its own draft copy. Later edits here change new copies only.	Een werkruimte die dit sjabloon kiest krijgt een eigen conceptkopie. Latere wijzigingen gelden alleen voor nieuwe kopieën.
+Flow	Flow
+Flow language	Flowtaal
+English messages	Engelse berichten
+Arabic messages	Arabische berichten
+Replace the Arabic flow with a copy of the English one?	De Arabische flow vervangen door een kopie van de Engelse flow?
+Copy English flow	Engelse flow kopiëren
+No Arabic flow yet. Arabic workspaces get the English flow until you add one.	Nog geen Arabische flow. Arabische werkruimtes krijgen de Engelse flow totdat je er een toevoegt.
+Start from the English flow	Starten vanuit de Engelse flow
+Enter the English name.	Voer de Engelse naam in.
+An empty flow: add a trigger and steps	Een lege flow: voeg een trigger en stappen toe
+Ready flows you can change	Kant-en-klare flows die je kunt aanpassen
+Describe it, review the draft	Beschrijf het en bekijk het concept
+Reply, follow up and label contacts automatically.	Beantwoord, volg op en label contacten automatisch.
+Create automation	Automatisering maken
+Create your first automation	Maak je eerste automatisering
+Start from scratch, pick a ready template, or describe it and let AI draft it.	Begin vanaf nul, kies een sjabloon of laat AI een concept maken.
+Search automations	Automatiseringen zoeken
+No automations match.	Geen overeenkomende automatiseringen.
+Automation sections	Automatiseringssecties
+Stop this automation	Deze automatisering stoppen
+Publish this automation	Deze automatisering publiceren
+The automation is stopped	De automatisering is gestopt
+Run limits	Uitvoeringslimieten
+Date field	Datumveld
+Any contact field that holds a date and time, e.g. 2026-11-25 20:30.	Elk contactveld met een datum en tijd, bijv. 2026-11-25 20:30.
+When	Wanneer
+Before the date	Voor de datum
+After the date	Na de datum
+If that time has already passed	Als dat tijdstip al is verstreken
+Skip: go to “Time passed”	Overslaan: ga naar “Tijd verstreken”
+Continue now	Nu doorgaan
+If the date changes while waiting, the wait moves with it. An empty field goes to “Time passed”.	Als de datum tijdens het wachten wijzigt, verschuift de wachttijd mee. Een leeg veld gaat naar “Tijd verstreken”.
+Start this flow when a message matches, or when a conversation’s labels or fields change.	Start deze flow wanneer een bericht overeenkomt of wanneer labels of velden van een gesprek wijzigen.
+Add another trigger	Nog een trigger toevoegen
+Repeat protection (per contact)	Herhalingsbeveiliging (per contact)
+Max runs	Max. uitvoeringen
+No limit	Geen limiet
+Min hours between runs	Min. uren tussen uitvoeringen
+Start when	Start wanneer
+A message arrives	Er komt een bericht binnen
+Keyword or any message	Trefwoord of elk bericht
+Conversation updated	Gesprek bijgewerkt
+A label or field changes	Een label of veld wijzigt
+Keywords	Trefwoorden
+Add keyword	Trefwoord toevoegen
+Type a word and press Enter	Typ een woord en druk op Enter
+Start when these match	Start wanneer deze overeenkomen
+Only if (optional)	Alleen als (optioneel)
+Upload new file	Nieuw bestand uploaden
+WhatsApp limits: video and audio 16 MB, images 5 MB, documents 100 MB.	WhatsApp-limieten: video en audio 16 MB, afbeeldingen 5 MB, documenten 100 MB.
+Caption (optional)	Bijschrift (optioneel)
+On time	Op tijd
+Time passed / no date	Tijd verstreken / geen datum
+Message templates	Berichtsjablonen
+Meta-approved messages you can send to customers any time, even after the 24-hour window closes.	Door Meta goedgekeurde berichten die je op elk moment kunt verzenden, ook buiten het 24-uursvenster.
+These templates are for WhatsApp Business messages only	Deze sjablonen zijn uitsluitend voor WhatsApp Business-berichten
+Sync with Meta	Synchroniseren met Meta
+Search by template name	Zoeken op sjabloonnaam
+Untitled template	Naamloos sjabloon
+Saved automatically	Automatisch opgeslagen
+Not set yet	Nog niet ingesteld
+Delete draft	Concept verwijderen
+min ago	min geleden
+h ago	uur geleden
+Arabic (ar)	Arabisch (ar)
+Arabic (Egypt)	Arabisch (Egypte)
+Arabic (Saudi Arabia)	Arabisch (Saoedi-Arabië)
+Arabic (UAE)	Arabisch (VAE)
+English (US)	Engels (VS)
+English (UK)	Engels (VK)
+Turkish	Turks
+Message header	Berichtkoptekst
+Message footer	Berichtvoettekst
+A title line or a media file shown at the top of the message.	Een titelregel of mediabestand bovenaan het bericht.
+The main content. Use variables for the customer name, the appointment and anything that changes.	De hoofdinhoud. Gebruik variabelen voor de klantnaam, afspraak en andere dynamische gegevens.
+A short note under the message, like how to unsubscribe.	Een korte opmerking onder het bericht, zoals hoe men zich kan afmelden.
+Quick replies the customer taps, or links and call numbers.	Snelle antwoorden waarop de klant tikt, of links en telefoonnummers.
+JPG or PNG, up to 5 MB	JPG of PNG, tot 5 MB
+MP4, up to 16 MB	MP4, tot 16 MB
+PDF, up to 100 MB	PDF, tot 100 MB
+Message text is written	Berichttekst is ingevuld
+Variables are numbered in order from 1	Variabelen zijn opeenvolgend genummerd vanaf 1
+Every variable has a sample value	Elke variabele heeft een voorbeeldwaarde
+Text doesn’t start or end with a variable	Tekst begint of eindigt niet met een variabele
+Header has content	Koptekst bevat inhoud
+Every button is filled in	Elke knop is ingevuld
+characters	tekens
+buttons	knoppen
+You choose the name, category and language in the last step before sending.	Je kiest de naam, categorie en taal in de laatste stap voor verzending.
+Saved as draft automatically	Automatisch opgeslagen als concept
+Next: name and send	Volgende: naam geven en verzenden
+Message parts	Berichtonderdelen
+Turn on	Inschakelen
+Ready for review?	Klaar voor beoordeling?
+Needs work	Aandacht vereist
+Show variables as	Variabelen tonen als
+With sample values	Met voorbeeldwaarden
+With variables	Met variabelen
+Part settings	Onderdeelinstellingen
+This part is off in the message.	Dit onderdeel staat uit in het bericht.
+e.g. Your appointment reminder	bijv. Herinnering aan je afspraak
+Shown in bold at the top of the message.	Vetgedrukt weergegeven bovenaan het bericht.
+Sample file link	Voorbeeldbestand-link
+Meta uses this file for review only; you pick the real file for each campaign.	Meta gebruikt dit bestand alleen voor beoordeling; je kiest het echte bestand per campagne.
+Write the message text here…	Typ hier de berichttekst…
+Formatting: *bold*, _italic_, ~strikethrough~	Opmaak: *vet*, _cursief_, ~doorgehaald~
+Meta needs an example for each variable. Customers never see them.	Meta heeft een voorbeeld nodig voor elke variabele. Klanten zien deze nooit.
+No variables in the text.	Geen variabelen in de tekst.
+Example value	Voorbeeldwaarde
+Footer text	Voettekst
+e.g. Reply STOP to unsubscribe	bijv. Antwoord STOP om af te melden
+A short faded line under the message. No variables.	Een korte subtiele regel onder het bericht. Geen variabelen.
+e.g. Confirm attendance	bijv. Aanwezigheid bevestigen
+Phone number with country code	Telefoonnummer met landcode
+Up to 10 buttons, with at most 2 links and 1 phone number. Quick replies come first.	Tot 10 knoppen, met maximaal 2 links en 1 telefoonnummer. Snelle antwoorden staan bovenaan.
+Last step	Laatste stap
+Name the template and send it for review	Geef het sjabloon een naam en stuur het ter beoordeling
+Your content is saved as a draft. If you leave now, you can continue from the templates list.	Je inhoud is opgeslagen als concept. Als je nu sluit, kun je verdergaan via de sjablonenlijst.
+Back to editing	Terug naar bewerken
+Lowercase English letters, numbers and _ only. Spaces become _.	Alleen kleine Engelse letters, cijfers en _. Spaties worden _.
+Offers, discounts, abandoned-cart reminders, new service announcements.	Aanbiedingen, kortingen, winkelwagenherinneringen en aankondigingen van nieuwe diensten.
+Booking confirmations, appointment reminders, order or invoice updates.	Boekingsbevestigingen, afspraakherinneringen en bestel- of factuurupdates.
+One-time verification codes (OTP) for sign-in or confirmation.	Eenmalige verificatiecodes (OTP) voor aanmelding of bevestiging.
+If the category doesn’t match the content, Meta may change it during review and the sending price changes.	Als de categorie niet overeenkomt met de inhoud, kan Meta deze tijdens de beoordeling aanpassen waardoor het tarief wijzigt.
+Other language	Andere taal
+Other language…	Andere taal…
+Draft generation is temporarily unavailable.	Conceptgeneratie is tijdelijk niet beschikbaar.
+Untitled automation	Naamloze automatisering
+Continue where you left off	Ga verder waar je was gebleven
+Not saved	Niet opgeslagen
+Delete this draft? This cannot be undone.	Dit concept verwijderen? Dit kan niet ongedaan worden gemaakt.
+This draft is no longer in this browser.	Dit concept staat niet meer in deze browser.
+Your unsaved changes were restored	Je niet-opgeslagen wijzigingen zijn hersteld
+Draft · kept in this browser	Concept · bewaard in deze browser
+Unsaved changes · kept as a draft	Niet-opgeslagen wijzigingen · bewaard als concept
+Name and save	Naam geven en opslaan
+Name your automation	Geef je automatisering een naam
+It is saved to your workspace now. Until then it stays a draft in this browser.	Het wordt nu opgeslagen in je werkruimte. Tot die tijd blijft het een concept in deze browser.
+Example: Reply to price questions	Voorbeeld: Antwoord op prijsvragen
+What it does	Wat het doet
+Give the automation a name.	Geef de automatisering een naam.
+Save automation	Automatisering opslaan
+Save and publish	Opslaan en publiceren
+Save and test	Opslaan en testen

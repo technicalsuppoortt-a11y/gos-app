@@ -106,9 +106,11 @@ interface HeaderProps {
   description?: string;
   actionLabel?: string;
   onMenu?: () => void;
+  onToggleAskUpklick?: () => void;
+  isAskUpklickOpen?: boolean;
 }
 
-export const Header: React.FC<HeaderProps> = ({ title, onMenu }) => {
+export const Header: React.FC<HeaderProps> = ({ title, onMenu, onToggleAskUpklick, isAskUpklickOpen }) => {
   const uiLang = useUILanguage();
   const ar = uiLang.startsWith('ar');
   const workspaceBackLabel = ar ? 'الرجوع إلى مساحة العمل' : translateText('Back to Workspace');
@@ -443,6 +445,19 @@ export const Header: React.FC<HeaderProps> = ({ title, onMenu }) => {
         ),
       )}
       <NotificationCenter/>
+      {isAdminSurface && onToggleAskUpklick && (
+        <button
+          type="button"
+          className={`adm-ask-upklick-btn${isAskUpklickOpen ? ' is-active' : ''}`}
+          onClick={onToggleAskUpklick}
+          aria-expanded={Boolean(isAskUpklickOpen)}
+          aria-label={translateText('Ask Upklick')}
+          title={translateText('Ask Upklick')}
+        >
+          <Sparkles size={14} aria-hidden="true" />
+          <span className="adm-ask-upklick-label">{translateText('Ask Upklick')}</span>
+        </button>
+      )}
       
       <div className="relative" ref={profileRef} onKeyDown={event => {
         if (event.key !== 'Escape' || !profileOpen) return;

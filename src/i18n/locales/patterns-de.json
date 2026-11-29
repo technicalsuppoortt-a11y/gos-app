@@ -189,5 +189,10 @@
   "Configure {{0}}": "{{0}} konfigurieren",
   "{{0}} days left in free trial": "Noch {{0}} Tage im kostenlosen Testzeitraum",
   "{{0}}d left": "Noch {{0}}T",
-  "Free trial ends {{0}}": "Kostenloser Testzeitraum endet am {{0}}"
+  "Free trial ends {{0}}": "Kostenloser Testzeitraum endet am {{0}}",
+  "Wait {{0}} {{1}}": "{{0}} {{1}} warten",
+  "{{0}} steps": "{{0}} Schritte",
+  "Updated {{0}}": "Aktualisiert {{0}}",
+  "Delete “{{0}}”? Workspaces that already used it keep their copy.": "„{{0}}“ löschen? Arbeitsbereiche, die sie bereits nutzen, behalten ihre Kopie.",
+  "Users already see the {{0}} built-in templates. Add your own, or start from a built-in one and change it.": "Nutzer sehen bereits die {{0}} integrierten Vorlagen. Fügen Sie eigene hinzu oder passen Sie eine integrierte Vorlage an."
 }

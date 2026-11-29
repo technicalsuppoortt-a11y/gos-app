@@ -13,35 +13,151 @@ import { validateSystemTemplate } from '../pages/system-template-validation';
 import { isPlatformTeamRole } from '../router/platformAccess';
 import { buildOfficialFunnelManagedTemplates } from './officialTemplateDesigns';
 
+type SessionSnapshotCache = {
+  tenants: Directory;
+  users: Directory;
+  templates: ManagedTemplate[];
+  rows: Map<string, LiveRecord[]>;
+  hydrated: Set<string>;
+};
+
+const sessionCaches = new Map<string, SessionSnapshotCache>();
+
+function getSessionCache(sessionKey: string): SessionSnapshotCache {
+  let entry = sessionCaches.get(sessionKey);
+  if (!entry) {
+    entry = { tenants: {}, users: {}, templates: [], rows: new Map(), hydrated: new Set() };
+    sessionCaches.set(sessionKey, entry);
+  }
+  return entry;
+}
+
+function snapshotFromCache(
+  sessionKey: string,
+  scope: string,
+  resources: readonly ManagementResource[],
+  templates: boolean,
+  serverOnly: boolean,
+) {
+  if (!sessionKey || serverOnly) {
+    return {
+      scope,
+      records: [] as LiveRecord[],
+      tenants: {} as Directory,
+      users: {} as Directory,
+      templates: [] as ManagedTemplate[],
+      loading: true,
+      error: '',
+      sourceErrors: {} as Record<string, string>,
+      pendingSources: templates ? ['templates'] : ['directory', 'users'],
+    };
+  }
+  const cache = getSessionCache(sessionKey);
+  if (templates) {
+    const ready = cache.hydrated.has('templates');
+    return {
+      scope,
+      records: [] as LiveRecord[],
+      tenants: { ...cache.tenants },
+      users: { ...cache.users },
+      templates: [...cache.templates],
+      loading: !ready,
+      error: '',
+      sourceErrors: {} as Record<string, string>,
+      pendingSources: ready ? [] : ['templates'],
+    };
+  }
+  const pending: string[] = [];
+  if (!cache.hydrated.has('directory')) pending.push('directory');
+  if (!cache.hydrated.has('users')) pending.push('users');
+  const records: LiveRecord[] = [];
+  for (const tid of Object.keys(cache.tenants)) {
+    for (const res of resources) {
+      const addr = `${tid}/${res}`;
+      if (cache.hydrated.has(addr)) {
+        const list = cache.rows.get(addr);
+        if (list) records.push(...list);
+      } else {
+        pending.push(addr);
+      }
+    }
+  }
+  return {
+    scope,
+    records,
+    tenants: { ...cache.tenants },
+    users: { ...cache.users },
+    templates: [...cache.templates],
+    loading: pending.length > 0,
+    error: '',
+    sourceErrors: {} as Record<string, string>,
+    pendingSources: pending,
+  };
+}
+
 // This hook never enters the tenant workspace store, changes backend context, or writes tenant documents.
 export function useAdminManagement(resources: readonly ManagementResource[], templates = false, serverOnly = false, reload = 0, enabled = true) {
   const { role, user, impersonation } = useSelector((s: RootState) => s.auth);
   const key = resources.join(',');
+  const sessionKey = user?.id && !impersonation ? `${user.id}:${role}` : '';
   const scope = `${user?.id ?? ''}:${role}:${!!impersonation}:${key}:${templates}:${serverOnly}:${reload}`;
-  const [state, setState] = useState<{ scope: string; records: LiveRecord[]; tenants: Directory; users: Directory; templates: ManagedTemplate[]; loading: boolean; error: string; sourceErrors: Record<string, string>; pendingSources: string[] }>({ scope, records: [], tenants: {}, users: {}, templates: [], loading: true, error: '', sourceErrors: {}, pendingSources: ['directory', 'users'] });
+  const [state, setState] = useState<{ scope: string; records: LiveRecord[]; tenants: Directory; users: Directory; templates: ManagedTemplate[]; loading: boolean; error: string; sourceErrors: Record<string, string>; pendingSources: string[] }>(() =>
+    snapshotFromCache(sessionKey, scope, resources, templates, serverOnly),
+  );
   useEffect(() => {
     if (!enabled) return;
-    const empty = { scope, records: [], tenants: {}, users: {}, templates: [], loading: true, error: '', sourceErrors: {}, pendingSources: templates ? ['templates'] : ['directory', 'users'] };
-    setState(empty);
-    if (!user || impersonation || !(role === 'ADMIN' || isPlatformTeamRole(role))) {
-      setState({ ...empty, loading: false, error: 'Administrator access is required.' }); return;
+    if (reload > 0 && sessionKey) {
+      sessionCaches.get(sessionKey)?.hydrated.clear();
     }
+    const initial = snapshotFromCache(sessionKey, scope, resources, templates, serverOnly);
+    setState(initial);
+    if (!user || impersonation || !(role === 'ADMIN' || isPlatformTeamRole(role))) {
+      setState({ ...initial, records: [], tenants: {}, users: {}, templates: [], loading: false, error: 'Administrator access is required.' });
+      return;
+    }
+    const cache = getSessionCache(sessionKey);
     let active = true, generation = 0;
     let cleanups: (() => void)[] = [];
     const stop = () => { generation++; cleanups.forEach(fn => fn()); cleanups = []; };
     const authStop = onAuthStateChanged(primaryAuth, account => {
       stop();
-      setState(empty);
-      if (!account || account.uid !== user.id) { setState({ ...empty, loading: false, error: 'Waiting for the administrator session. Sign in again if needed.' }); return; }
+      if (!account || account.uid !== user.id) {
+        sessionCaches.delete(sessionKey);
+        setState({ ...initial, records: [], tenants: {}, users: {}, templates: [], loading: false, error: 'Waiting for the administrator session. Sign in again if needed.' });
+        return;
+      }
+      const warm = snapshotFromCache(sessionKey, scope, resources, templates, serverOnly);
+      setState(warm);
       const sessionGeneration = generation;
       const valid = () => active && generation === sessionGeneration;
-      const pending = new Set<string>(templates ? ['templates'] : ['directory', 'users']);
-      const tenants: Directory = {}, users: Directory = {};
+      const pending = new Set<string>(warm.pendingSources);
+      const tenants: Directory = { ...warm.tenants }, users: Directory = { ...warm.users };
       const listeners = new Map<string, () => void>();
       const rows = new Map<string, LiveRecord[]>();
+      for (const tid of Object.keys(tenants)) {
+        for (const res of resources) {
+          const addr = `${tid}/${res}`;
+          const cachedRows = cache.rows.get(addr);
+          if (cachedRows) rows.set(addr, cachedRows);
+        }
+      }
       const failures: Record<string, string> = {};
       let fatalError = '';
-      const publish = () => { if (valid()) setState(s => ({ ...s, records: [...rows.values()].flat(), tenants: { ...tenants }, users: { ...users }, loading: pending.size > 0 && !fatalError, error: fatalError || (serverOnly ? Object.values(failures).join(' ') : ''), sourceErrors: { ...failures }, pendingSources: [...pending] })); };
+      const publish = () => {
+        if (valid()) {
+          setState(s => ({
+            ...s,
+            scope,
+            records: [...rows.values()].flat(),
+            tenants: { ...tenants },
+            users: { ...users },
+            loading: pending.size > 0 && !fatalError,
+            error: fatalError || (serverOnly ? Object.values(failures).join(' ') : ''),
+            sourceErrors: { ...failures },
+            pendingSources: [...pending],
+          }));
+        }
+      };
       const fail = (label: string, error: unknown) => {
         if (!valid()) return;
         pending.delete(label);
@@ -52,14 +168,15 @@ export function useAdminManagement(resources: readonly ManagementResource[], tem
           Object.keys(tenants).forEach(id => delete tenants[id]);
           listeners.forEach(unsubscribe => unsubscribe()); listeners.clear();
           if (label === 'templates') setState(s => ({ ...s, templates: [] }));
+        } else {
+          failures[label] = backendError(error);
         }
-        else failures[label] = backendError(error);
         if (label === 'users') Object.keys(users).forEach(id => delete users[id]);
         publish();
       };
       const watch = (target: Query, source: string, next: (snapshot: QuerySnapshot) => void, error: (error: FirestoreError) => void) => onSnapshot(target, { includeMetadataChanges: serverOnly }, snapshot => {
         if (!valid()) return;
-        // The production dashboard never promotes an SDK cache snapshot to live data.
+        // The production dashboard never promotes an SDK cache snapshot to live data when serverOnly is true.
         if (serverOnly && snapshot.metadata.fromCache) { pending.add(source); publish(); return; }
         delete failures[source];
         next(snapshot);
@@ -69,11 +186,16 @@ export function useAdminManagement(resources: readonly ManagementResource[], tem
         if (!valid()) return;
         Object.keys(users).forEach(id => delete users[id]);
         snapshot.docs.forEach(item => { users[item.id] = item.data(); });
+        cache.users = { ...users };
+        cache.hydrated.add('users');
         pending.delete('users'); publish();
       }, error => fail('users', error)));
       if (templates) cleanups.push(watch(collection(primaryDb, 'templateCatalog'), 'templates', snapshot => {
         if (!valid()) return;
-        setState(s => ({ ...s, templates: snapshot.docs.map(item => ({ ...decodeFirestoreValue(item.data()), id: item.id })) }));
+        const decoded = snapshot.docs.map(item => ({ ...decodeFirestoreValue(item.data()), id: item.id }));
+        cache.templates = decoded;
+        cache.hydrated.add('templates');
+        setState(s => ({ ...s, scope, templates: decoded }));
         pending.delete('templates'); publish();
       }, error => fail('templates', error)));
       if (templates) return;
@@ -82,27 +204,32 @@ export function useAdminManagement(resources: readonly ManagementResource[], tem
         const ids = new Set(snapshot.docs.map(item => item.id));
         for (const id of Object.keys(tenants)) if (!ids.has(id)) delete tenants[id];
         for (const [address, unsubscribe] of listeners) if (!ids.has(address.split('/')[0])) {
-          unsubscribe(); listeners.delete(address); rows.delete(address); pending.delete(address); delete failures[address];
+          unsubscribe(); listeners.delete(address); rows.delete(address); cache.rows.delete(address); cache.hydrated.delete(address); pending.delete(address); delete failures[address];
         }
         snapshot.docs.forEach(item => {
           tenants[item.id] = item.data();
           for (const resource of resources) {
             const address = `${item.id}/${resource}`;
             if (listeners.has(address)) continue;
-            pending.add(address);
+            if (!cache.hydrated.has(address) || serverOnly) pending.add(address);
             listeners.set(address, watch(collection(primaryDb, 'tenants', item.id, resource), address, records => {
               if (!valid() || !tenants[item.id]) return;
-              rows.set(address, records.docs.map(record => ({ id: record.id, path: record.ref.path, workspaceId: item.id, data: decodeFirestoreValue(record.data()) })));
+              const mapped = records.docs.map(record => ({ id: record.id, path: record.ref.path, workspaceId: item.id, data: decodeFirestoreValue(record.data()) }));
+              rows.set(address, mapped);
+              cache.rows.set(address, mapped);
+              cache.hydrated.add(address);
               pending.delete(address); publish();
-            }, error => { rows.delete(address); pending.delete(address); fail(address, error); publish(); }));
+            }, error => { rows.delete(address); cache.rows.delete(address); cache.hydrated.delete(address); pending.delete(address); fail(address, error); publish(); }));
           }
         });
+        cache.tenants = { ...tenants };
+        cache.hydrated.add('directory');
         pending.delete('directory'); publish();
       }, error => fail('directory', error)));
     });
     return () => { active = false; authStop(); stop(); };
-  }, [key, templates, role, user?.id, !!impersonation, serverOnly, reload, enabled]);
-  return state.scope === scope ? state : { records: [] as LiveRecord[], tenants: {} as Directory, users: {} as Directory, templates: [] as ManagedTemplate[], loading: true, error: '', sourceErrors: {} as Record<string, string>, pendingSources: ['directory', 'users'] };
+  }, [key, templates, role, user?.id, !!impersonation, serverOnly, reload, enabled, sessionKey, scope]);
+  return state.scope === scope ? state : snapshotFromCache(sessionKey, scope, resources, templates, serverOnly);
 }
 
 export async function saveManagedTemplate(template: ManagedTemplate) {

@@ -189,5 +189,10 @@
   "Configure {{0}}": "{{0}} configureren",
   "{{0}} days left in free trial": "Nog {{0}} dagen in gratis proefperiode",
   "{{0}}d left": "Nog {{0}}d",
-  "Free trial ends {{0}}": "Gratis proefperiode eindigt op {{0}}"
+  "Free trial ends {{0}}": "Gratis proefperiode eindigt op {{0}}",
+  "Wait {{0}} {{1}}": "Wacht {{0}} {{1}}",
+  "{{0}} steps": "{{0}} stappen",
+  "Updated {{0}}": "Bijgewerkt {{0}}",
+  "Delete “{{0}}”? Workspaces that already used it keep their copy.": "“{{0}}” verwijderen? Werkruimtes die dit al gebruikten behouden hun kopie.",
+  "Users already see the {{0}} built-in templates. Add your own, or start from a built-in one and change it.": "Gebruikers zien al de {{0}} ingebouwde sjablonen. Voeg je eigen toe of pas een ingebouwd sjabloon aan."
 }
