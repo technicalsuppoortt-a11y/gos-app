@@ -1,0 +1,1063 @@
+{
+  "email": "mohamedgasser@gmail.com",
+  "documents": [
+    {
+      "name": "projects/gos-app-3c7fb/databases/(default)/documents/users/phoenix_lt_d23bf48bd0f7362aa4f5aa35b763fc30f5c07f11",
+      "fields": {
+        "serviceExpiresAt": {
+          "stringValue": "2026-12-17T21:25:52.860Z"
+        },
+        "tier": {
+          "stringValue": "high_ticket"
+        },
+        "ticketType": {
+          "stringValue": "high_ticket"
+        },
+        "trialStartedAt": {
+          "stringValue": "2026-11-26T21:25:52.860Z"
+        },
+        "serviceDays": {
+          "integerValue": "21"
+        },
+        "updatedAt": {
+          "timestampValue": "2026-11-26T21:34:54.051Z"
+        },
+        "packageTier": {
+          "stringValue": "gold"
+        },
+        "activatedAt": {
+          "stringValue": "2026-11-26T21:25:52.860Z"
+        },
+        "uid": {
+          "stringValue": "phoenix_lt_d23bf48bd0f7362aa4f5aa35b763fc30f5c07f11"
+        },
+        "email": {
+          "stringValue": "mohamedgasser@gmail.com"
+        },
+        "defaultAgencyUserId": {
+          "stringValue": "agency-phoenix_lt_d23bf48bd0f7362aa4f5aa35b763fc30f5c07f11"
+        },
+        "launchEntitlement": {
+          "mapValue": {
+            "fields": {
+              "tier": {
+                "stringValue": "high_ticket"
+              },
+              "highTicketPackage": {
+                "stringValue": "gold"
+              },
+              "serviceStartsAt": {
+                "timestampValue": "2026-11-26T21:25:52.860Z"
+              },
+              "serviceExpiresAt": {
+                "timestampValue": "2026-12-17T01:58:08.515Z"
+              },
+              "syncedAt": {
+                "timestampValue": "2026-11-26T21:28:12.094Z"
+              },
+              "ticketType": {
+                "stringValue": "high_ticket"
+              },
+              "serviceDays": {
+                "integerValue": "21"
+              },
+              "aiCredits": {
+                "integerValue": "1000"
+              },
+              "source": {
+                "stringValue": "phoenix-profile"
+              },
+              "packageTier": {
+                "stringValue": "gold"
+              }
+            }
+          }
+        },
+        "highTicketPackage": {
+          "stringValue": "gold"
+        },
+        "status": {
+          "stringValue": "Active"
+        },
+        "id": {
+          "stringValue": "phoenix_lt_d23bf48bd0f7362aa4f5aa35b763fc30f5c07f11"
+        },
+        "role": {
+          "stringValue": "ADMIN"
+        },
+        "displayName": {
+          "stringValue": "gaser"
+        },
+        "tenantId": {
+          "stringValue": "phoenix_lt_d23bf48bd0f7362aa4f5aa35b763fc30f5c07f11"
+        },
+        "created": {
+          "stringValue": "2026-11-26T21:25:52.860Z"
+        },
+        "name": {
+          "stringValue": "gaser"
+        },
+        "phoenixUid": {
+          "stringValue": "y6BrZJnaZyaoimsozlMokUaI9HC2"
+        },
+        "serviceStartedAt": {
+          "stringValue": "2026-11-26T21:25:52.860Z"
+        }
+      },
+      "createTime": "2026-11-26T21:25:52.918016Z",
+      "updateTime": "2026-11-26T21:34:54.084277Z"
+    },
+    {
+      "name": "projects/gos-app-3c7fb/databases/(default)/documents/tenants/phoenix_lt_d23bf48bd0f7362aa4f5aa35b763fc30f5c07f11",
+      "fields": {
+        "language": {
+          "stringValue": "ar"
+        },
+        "ownerUid": {
+          "stringValue": "phoenix_lt_d23bf48bd0f7362aa4f5aa35b763fc30f5c07f11"
+        },
+        "ownerId": {
+          "stringValue": "phoenix_lt_d23bf48bd0f7362aa4f5aa35b763fc30f5c07f11"
+        },
+        "name": {
+          "stringValue": "My platform"
+        },
+        "business": {
+          "stringValue": "coaching"
+        },
+        "tagline": {
+          "stringValue": ""
+        },
+        "updatedAt": {
+          "timestampValue": "2026-11-26T21:25:52.860Z"
+        },
+        "theme": {
+          "mapValue": {
+            "fields": {
+              "version": {
+                "integerValue": "1"
+              },
+              "light": {
+                "mapValue": {
+                  "fields": {
+                    "error": {
+                      "stringValue": "#BE123C"
+                    },
+                    "buttonBackground": {
+                      "stringValue": "#005BBB"
+                    },
+                    "footerBackground": {
+                      "stringValue": "#071A23"
+                    },
+                    "headerBackground": {
+                      "stringValue": "#F8F9FD"
+                    },
+                    "mutedText": {
+                      "stringValue": "#54646E"
+                    },
+                    "text": {
+                      "stringValue": "#1C2F34"
+                    },
+                    "secondary": {
+                      "stringValue": "#005BBB"
+                    },
+                    "border": {
+                      "stringValue": "#CAD9DE"
+                    },
+                    "warning": {
+                      "stringValue": "#B45309"
+                    },
+                    "focus": {
+                      "stringValue": "#007D70"
+                    },
+                    "success": {
+                      "stringValue": "#047857"
+                    },
+                    "background": {
+                      "stringValue": "#F8F9FD"
+                    },
+                    "surface": {
+                      "stringValue": "#FFFFFF"
+                    },
+                    "primary": {
+                      "stringValue": "#007D70"
+                    },
+                    "onPrimary": {
+                      "stringValue": "#FFFFFF"
+                    }
+                  }
+                }
+              },
+              "dark": {
+                "mapValue": {
+                  "fields": {
+                    "warning": {
+                      "stringValue": "#FBBF24"
+                    },
+                    "success": {
+                      "stringValue": "#34D399"
+                    },
+                    "secondary": {
+                      "stringValue": "#387FCA"
+                    },
+                    "error": {
+                      "stringValue": "#FB7185"
+                    },
+                    "surface": {
+                      "stringValue": "#122C39"
+                    },
+                    "primary": {
+                      "stringValue": "#2E948A"
+                    },
+                    "onPrimary": {
+                      "stringValue": "#FFFFFF"
+                    },
+                    "focus": {
+                      "stringValue": "#2E948A"
+                    },
+                    "buttonBackground": {
+                      "stringValue": "#005BBB"
+                    },
+                    "text": {
+                      "stringValue": "#F2F4F8"
+                    },
+                    "background": {
+                      "stringValue": "#091F2B"
+                    },
+                    "mutedText": {
+                      "stringValue": "#ACBCC7"
+                    },
+                    "border": {
+                      "stringValue": "#254352"
+                    },
+                    "footerBackground": {
+                      "stringValue": "#071A23"
+                    },
+                    "headerBackground": {
+                      "stringValue": "#091F2B"
+                    }
+                  }
+                }
+              },
+              "buttons": {
+                "mapValue": {
+                  "fields": {
+                    "variant": {
+                      "stringValue": "solid"
+                    },
+                    "shape": {
+                      "stringValue": "rounded"
+                    }
+                  }
+                }
+              },
+              "typography": {
+                "mapValue": {
+                  "fields": {
+                    "heading": {
+                      "stringValue": "IBM Plex Sans Arabic"
+                    },
+                    "body": {
+                      "stringValue": "IBM Plex Sans Arabic"
+                    },
+                    "arabic": {
+                      "stringValue": "IBM Plex Sans Arabic"
+                    }
+                  }
+                }
+              },
+              "paletteId": {
+                "stringValue": "joe-academy"
+              },
+              "appearance": {
+                "mapValue": {
+                  "fields": {
+                    "radius": {
+                      "integerValue": "14"
+                    },
+                    "density": {
+                      "stringValue": "comfortable"
+                    },
+                    "shadow": {
+                      "stringValue": "soft"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "mode": {
+          "stringValue": "light"
+        },
+        "description": {
+          "stringValue": ""
+        },
+        "logoAssetId": {
+          "stringValue": "4b177def-4f43-46e5-ae19-986cbdf87607"
+        }
+      },
+      "createTime": "2026-11-26T21:25:52.918016Z",
+      "updateTime": "2026-11-26T21:25:52.918016Z"
+    },
+    {
+      "name": "projects/gos-app-3c7fb/databases/(default)/documents/tenants/phoenix_y6BrZJnaZyaoimsozlMokUaI9HC2",
+      "fields": {
+        "ownerId": {
+          "stringValue": "phoenix_lt_d23bf48bd0f7362aa4f5aa35b763fc30f5c07f11"
+        },
+        "description": {
+          "stringValue": ""
+        },
+        "tagline": {
+          "stringValue": ""
+        },
+        "ownerUid": {
+          "stringValue": "phoenix_lt_d23bf48bd0f7362aa4f5aa35b763fc30f5c07f11"
+        },
+        "name": {
+          "stringValue": "My platform"
+        },
+        "language": {
+          "stringValue": "ar"
+        },
+        "theme": {
+          "mapValue": {
+            "fields": {
+              "buttons": {
+                "mapValue": {
+                  "fields": {
+                    "variant": {
+                      "stringValue": "solid"
+                    },
+                    "shape": {
+                      "stringValue": "rounded"
+                    }
+                  }
+                }
+              },
+              "paletteId": {
+                "stringValue": "joe-academy"
+              },
+              "typography": {
+                "mapValue": {
+                  "fields": {
+                    "heading": {
+                      "stringValue": "IBM Plex Sans Arabic"
+                    },
+                    "body": {
+                      "stringValue": "IBM Plex Sans Arabic"
+                    },
+                    "arabic": {
+                      "stringValue": "IBM Plex Sans Arabic"
+                    }
+                  }
+                }
+              },
+              "dark": {
+                "mapValue": {
+                  "fields": {
+                    "border": {
+                      "stringValue": "#254352"
+                    },
+                    "secondary": {
+                      "stringValue": "#387FCA"
+                    },
+                    "error": {
+                      "stringValue": "#FB7185"
+                    },
+                    "background": {
+                      "stringValue": "#091F2B"
+                    },
+                    "primary": {
+                      "stringValue": "#2E948A"
+                    },
+                    "focus": {
+                      "stringValue": "#2E948A"
+                    },
+                    "text": {
+                      "stringValue": "#F2F4F8"
+                    },
+                    "headerBackground": {
+                      "stringValue": "#091F2B"
+                    },
+                    "success": {
+                      "stringValue": "#34D399"
+                    },
+                    "warning": {
+                      "stringValue": "#FBBF24"
+                    },
+                    "surface": {
+                      "stringValue": "#122C39"
+                    },
+                    "buttonBackground": {
+                      "stringValue": "#005BBB"
+                    },
+                    "onPrimary": {
+                      "stringValue": "#FFFFFF"
+                    },
+                    "mutedText": {
+                      "stringValue": "#ACBCC7"
+                    },
+                    "footerBackground": {
+                      "stringValue": "#071A23"
+                    }
+                  }
+                }
+              },
+              "version": {
+                "integerValue": "1"
+              },
+              "light": {
+                "mapValue": {
+                  "fields": {
+                    "headerBackground": {
+                      "stringValue": "#F8F9FD"
+                    },
+                    "secondary": {
+                      "stringValue": "#005BBB"
+                    },
+                    "text": {
+                      "stringValue": "#1C2F34"
+                    },
+                    "border": {
+                      "stringValue": "#CAD9DE"
+                    },
+                    "mutedText": {
+                      "stringValue": "#54646E"
+                    },
+                    "footerBackground": {
+                      "stringValue": "#071A23"
+                    },
+                    "primary": {
+                      "stringValue": "#007D70"
+                    },
+                    "background": {
+                      "stringValue": "#F8F9FD"
+                    },
+                    "buttonBackground": {
+                      "stringValue": "#005BBB"
+                    },
+                    "error": {
+                      "stringValue": "#BE123C"
+                    },
+                    "warning": {
+                      "stringValue": "#B45309"
+                    },
+                    "surface": {
+                      "stringValue": "#FFFFFF"
+                    },
+                    "onPrimary": {
+                      "stringValue": "#FFFFFF"
+                    },
+                    "success": {
+                      "stringValue": "#047857"
+                    },
+                    "focus": {
+                      "stringValue": "#007D70"
+                    }
+                  }
+                }
+              },
+              "appearance": {
+                "mapValue": {
+                  "fields": {
+                    "density": {
+                      "stringValue": "comfortable"
+                    },
+                    "radius": {
+                      "integerValue": "14"
+                    },
+                    "shadow": {
+                      "stringValue": "soft"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "mode": {
+          "stringValue": "light"
+        },
+        "business": {
+          "stringValue": "coaching"
+        },
+        "logoAssetId": {
+          "stringValue": "5b3b1d17-b906-48fe-a33d-2d6bcf9910ae"
+        },
+        "updatedAt": {
+          "timestampValue": "2026-11-26T21:34:54.051Z"
+        }
+      },
+      "createTime": "2026-11-26T21:34:02.458543Z",
+      "updateTime": "2026-11-26T21:34:54.084277Z"
+    },
+    {
+      "name": "projects/gos-app-3c7fb/databases/(default)/documents/tenants/phoenix_lt_d23bf48bd0f7362aa4f5aa35b763fc30f5c07f11/members/phoenix_lt_d23bf48bd0f7362aa4f5aa35b763fc30f5c07f11",
+      "fields": {
+        "email": {
+          "stringValue": "mohamedgasser@gmail.com"
+        },
+        "status": {
+          "stringValue": "Active"
+        },
+        "role": {
+          "stringValue": "Owner"
+        },
+        "permissions": {
+          "arrayValue": {
+            "values": [
+              {
+                "stringValue": "*"
+              }
+            ]
+          }
+        },
+        "active": {
+          "booleanValue": true
+        },
+        "name": {
+          "stringValue": "gaser"
+        },
+        "id": {
+          "stringValue": "phoenix_lt_d23bf48bd0f7362aa4f5aa35b763fc30f5c07f11"
+        }
+      },
+      "createTime": "2026-11-26T21:25:54.077371Z",
+      "updateTime": "2026-11-26T21:25:54.077371Z"
+    },
+    {
+      "name": "projects/gos-app-3c7fb/databases/(default)/documents/phoenixAccounts/y6BrZJnaZyaoimsozlMokUaI9HC2",
+      "fields": {
+        "tenantId": {
+          "stringValue": "phoenix_y6BrZJnaZyaoimsozlMokUaI9HC2"
+        },
+        "revision": {
+          "stringValue": "2a87ca01-1b94-4eb5-8b7d-677496737479"
+        },
+        "updatedAt": {
+          "timestampValue": "2026-11-26T21:34:54.051Z"
+        },
+        "gosUid": {
+          "stringValue": "phoenix_lt_d23bf48bd0f7362aa4f5aa35b763fc30f5c07f11"
+        },
+        "sourcePreparedAt": {
+          "stringValue": "2026-11-26T21:34:53.241Z"
+        },
+        "deployedAt": {
+          "timestampValue": "2026-11-26T21:34:02.415Z"
+        }
+      },
+      "createTime": "2026-11-26T21:34:02.458543Z",
+      "updateTime": "2026-11-26T21:34:54.084277Z"
+    },
+    {
+      "name": "projects/gos-app-3c7fb/databases/(default)/documents/users/phoenix_lt_d23bf48bd0f7362aa4f5aa35b763fc30f5c07f11/brandEngine/current",
+      "fields": {
+        "sourcePreparedAt": {
+          "stringValue": "2026-11-26T21:34:53.241Z"
+        },
+        "schemaVersion": {
+          "integerValue": "1"
+        },
+        "tenantId": {
+          "stringValue": "phoenix_y6BrZJnaZyaoimsozlMokUaI9HC2"
+        },
+        "sourceProject": {
+          "stringValue": "phoenix-app-8bc7b"
+        },
+        "brandSlug": {
+          "stringValue": "my-platform"
+        },
+        "pageIds": {
+          "arrayValue": {
+            "values": [
+              {
+                "stringValue": "business_discovery"
+              },
+              {
+                "stringValue": "branding"
+              },
+              {
+                "stringValue": "dashboard"
+              },
+              {
+                "stringValue": "template_builder"
+              },
+              {
+                "stringValue": "deployment"
+              }
+            ]
+          }
+        },
+        "brand": {
+          "mapValue": {
+            "fields": {
+              "tagline": {
+                "stringValue": ""
+              },
+              "mode": {
+                "stringValue": "light"
+              },
+              "name": {
+                "stringValue": "My platform"
+              },
+              "logoAssetId": {
+                "stringValue": "5b3b1d17-b906-48fe-a33d-2d6bcf9910ae"
+              },
+              "theme": {
+                "mapValue": {
+                  "fields": {
+                    "light": {
+                      "mapValue": {
+                        "fields": {
+                          "success": {
+                            "stringValue": "#047857"
+                          },
+                          "error": {
+                            "stringValue": "#BE123C"
+                          },
+                          "border": {
+                            "stringValue": "#CAD9DE"
+                          },
+                          "onPrimary": {
+                            "stringValue": "#FFFFFF"
+                          },
+                          "headerBackground": {
+                            "stringValue": "#F8F9FD"
+                          },
+                          "text": {
+                            "stringValue": "#1C2F34"
+                          },
+                          "secondary": {
+                            "stringValue": "#005BBB"
+                          },
+                          "warning": {
+                            "stringValue": "#B45309"
+                          },
+                          "focus": {
+                            "stringValue": "#007D70"
+                          },
+                          "background": {
+                            "stringValue": "#F8F9FD"
+                          },
+                          "surface": {
+                            "stringValue": "#FFFFFF"
+                          },
+                          "mutedText": {
+                            "stringValue": "#54646E"
+                          },
+                          "buttonBackground": {
+                            "stringValue": "#005BBB"
+                          },
+                          "primary": {
+                            "stringValue": "#007D70"
+                          },
+                          "footerBackground": {
+                            "stringValue": "#071A23"
+                          }
+                        }
+                      }
+                    },
+                    "dark": {
+                      "mapValue": {
+                        "fields": {
+                          "border": {
+                            "stringValue": "#254352"
+                          },
+                          "focus": {
+                            "stringValue": "#2E948A"
+                          },
+                          "success": {
+                            "stringValue": "#34D399"
+                          },
+                          "background": {
+                            "stringValue": "#091F2B"
+                          },
+                          "onPrimary": {
+                            "stringValue": "#FFFFFF"
+                          },
+                          "primary": {
+                            "stringValue": "#2E948A"
+                          },
+                          "surface": {
+                            "stringValue": "#122C39"
+                          },
+                          "headerBackground": {
+                            "stringValue": "#091F2B"
+                          },
+                          "warning": {
+                            "stringValue": "#FBBF24"
+                          },
+                          "secondary": {
+                            "stringValue": "#387FCA"
+                          },
+                          "footerBackground": {
+                            "stringValue": "#071A23"
+                          },
+                          "mutedText": {
+                            "stringValue": "#ACBCC7"
+                          },
+                          "text": {
+                            "stringValue": "#F2F4F8"
+                          },
+                          "buttonBackground": {
+                            "stringValue": "#005BBB"
+                          },
+                          "error": {
+                            "stringValue": "#FB7185"
+                          }
+                        }
+                      }
+                    },
+                    "appearance": {
+                      "mapValue": {
+                        "fields": {
+                          "shadow": {
+                            "stringValue": "soft"
+                          },
+                          "radius": {
+                            "integerValue": "14"
+                          },
+                          "density": {
+                            "stringValue": "comfortable"
+                          }
+                        }
+                      }
+                    },
+                    "paletteId": {
+                      "stringValue": "joe-academy"
+                    },
+                    "version": {
+                      "integerValue": "1"
+                    },
+                    "typography": {
+                      "mapValue": {
+                        "fields": {
+                          "body": {
+                            "stringValue": "IBM Plex Sans Arabic"
+                          },
+                          "heading": {
+                            "stringValue": "IBM Plex Sans Arabic"
+                          },
+                          "arabic": {
+                            "stringValue": "IBM Plex Sans Arabic"
+                          }
+                        }
+                      }
+                    },
+                    "buttons": {
+                      "mapValue": {
+                        "fields": {
+                          "shape": {
+                            "stringValue": "rounded"
+                          },
+                          "variant": {
+                            "stringValue": "solid"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "language": {
+                "stringValue": "ar"
+              },
+              "description": {
+                "stringValue": ""
+              },
+              "business": {
+                "stringValue": "coaching"
+              }
+            }
+          }
+        },
+        "snapshotId": {
+          "stringValue": "2a87ca01-1b94-4eb5-8b7d-677496737479"
+        },
+        "updatedAt": {
+          "timestampValue": "2026-11-26T21:34:54.051Z"
+        },
+        "status": {
+          "stringValue": "prepared"
+        },
+        "sourceUid": {
+          "stringValue": "y6BrZJnaZyaoimsozlMokUaI9HC2"
+        },
+        "sourceRevision": {
+          "stringValue": "2a87ca01-1b94-4eb5-8b7d-677496737479"
+        }
+      },
+      "createTime": "2026-11-26T21:25:52.918016Z",
+      "updateTime": "2026-11-26T21:34:54.084277Z"
+    },
+    {
+      "name": "projects/gos-app-3c7fb/databases/(default)/documents/users/phoenix_lt_d23bf48bd0f7362aa4f5aa35b763fc30f5c07f11/brandEngineSnapshots/2a87ca01-1b94-4eb5-8b7d-677496737479",
+      "fields": {
+        "updatedAt": {
+          "timestampValue": "2026-11-26T21:34:54.051Z"
+        },
+        "sourceUid": {
+          "stringValue": "y6BrZJnaZyaoimsozlMokUaI9HC2"
+        },
+        "sourceRevision": {
+          "stringValue": "2a87ca01-1b94-4eb5-8b7d-677496737479"
+        },
+        "sourceProject": {
+          "stringValue": "phoenix-app-8bc7b"
+        },
+        "schemaVersion": {
+          "integerValue": "1"
+        },
+        "tenantId": {
+          "stringValue": "phoenix_y6BrZJnaZyaoimsozlMokUaI9HC2"
+        },
+        "status": {
+          "stringValue": "prepared"
+        },
+        "pageIds": {
+          "arrayValue": {
+            "values": [
+              {
+                "stringValue": "business_discovery"
+              },
+              {
+                "stringValue": "branding"
+              },
+              {
+                "stringValue": "dashboard"
+              },
+              {
+                "stringValue": "template_builder"
+              },
+              {
+                "stringValue": "deployment"
+              }
+            ]
+          }
+        },
+        "snapshotId": {
+          "stringValue": "2a87ca01-1b94-4eb5-8b7d-677496737479"
+        },
+        "sourcePreparedAt": {
+          "stringValue": "2026-11-26T21:34:53.241Z"
+        }
+      },
+      "createTime": "2026-11-26T21:34:02.458543Z",
+      "updateTime": "2026-11-26T21:34:54.084277Z"
+    },
+    {
+      "name": "projects/gos-app-3c7fb/databases/(default)/documents/publicTenantBrands/my-platform",
+      "fields": {
+        "logoHasWordmark": {
+          "booleanValue": true
+        },
+        "logo": {
+          "stringValue": "data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%221200%22%20height%3D%22400%22%20viewBox%3D%220%200%201200%20400%22%20role%3D%22img%22%3E%3Ctitle%3EYour%20Brand%20logo%3C%2Ftitle%3E%3Cg%20transform%3D%22translate(225.3994140625%200)%22%3E%3Cg%20data-brand-mark%3D%22true%22%20transform%3D%22translate(170%20200)%22%3E%3Cpath%20d%3D%22M0%20-96%2083%20-48%2083%2048%200%2096%20-83%2048%20-83%20-48Z%22%20fill%3D%22%23007D70%22%2F%3E%3Cpath%20d%3D%22M0%20-65%2056%20-32%2056%2032%200%2065%20-56%2032%20-56%20-32Z%22%20fill%3D%22white%22%2F%3E%3Cpath%20d%3D%22M0%20-34%2029%20-17%2029%2017%200%2034%20-29%2017%20-29%20-17Z%22%20fill%3D%22%23007D70%22%2F%3E%3Cpath%20d%3D%22M0%20-96V-65M83%2048%2056%2032M-83%2048%20-56%2032%22%20stroke%3D%22white%22%20stroke-width%3D%228%22%2F%3E%3C%2Fg%3E%3Ctext%20x%3D%22310%22%20y%3D%22200%22%20dominant-baseline%3D%22central%22%20text-anchor%3D%22start%22%20font-family%3D%22Arial%2Csans-serif%22%20font-size%3D%2268%22%20font-weight%3D%22700%22%20fill%3D%22%23007D70%22%3EYour%20Brand%3C%2Ftext%3E%3C!--%3Ctext%20x%3D%22340%22%20y%3D%22235%22%20text-anchor%3D%22start%22%20font-family%3D%22Arial%2Csans-serif%22%20font-size%3D%2223%22%20fill%3D%22%23007D70%22%20opacity%3D%22.75%22%3E%3C%2Ftext%3E--%3E%3C%2Fg%3E%3C%2Fsvg%3E"
+        },
+        "ownerUid": {
+          "stringValue": "phoenix_lt_d23bf48bd0f7362aa4f5aa35b763fc30f5c07f11"
+        },
+        "slug": {
+          "stringValue": "my-platform"
+        },
+        "tenantId": {
+          "stringValue": "phoenix_y6BrZJnaZyaoimsozlMokUaI9HC2"
+        },
+        "brand": {
+          "mapValue": {
+            "fields": {
+              "mode": {
+                "stringValue": "light"
+              },
+              "business": {
+                "stringValue": "coaching"
+              },
+              "name": {
+                "stringValue": "My platform"
+              },
+              "description": {
+                "stringValue": ""
+              },
+              "tagline": {
+                "stringValue": ""
+              },
+              "language": {
+                "stringValue": "ar"
+              },
+              "theme": {
+                "mapValue": {
+                  "fields": {
+                    "typography": {
+                      "mapValue": {
+                        "fields": {
+                          "heading": {
+                            "stringValue": "IBM Plex Sans Arabic"
+                          },
+                          "arabic": {
+                            "stringValue": "IBM Plex Sans Arabic"
+                          },
+                          "body": {
+                            "stringValue": "IBM Plex Sans Arabic"
+                          }
+                        }
+                      }
+                    },
+                    "paletteId": {
+                      "stringValue": "joe-academy"
+                    },
+                    "appearance": {
+                      "mapValue": {
+                        "fields": {
+                          "density": {
+                            "stringValue": "comfortable"
+                          },
+                          "shadow": {
+                            "stringValue": "soft"
+                          },
+                          "radius": {
+                            "integerValue": "14"
+                          }
+                        }
+                      }
+                    },
+                    "buttons": {
+                      "mapValue": {
+                        "fields": {
+                          "shape": {
+                            "stringValue": "rounded"
+                          },
+                          "variant": {
+                            "stringValue": "solid"
+                          }
+                        }
+                      }
+                    },
+                    "light": {
+                      "mapValue": {
+                        "fields": {
+                          "border": {
+                            "stringValue": "#CAD9DE"
+                          },
+                          "onPrimary": {
+                            "stringValue": "#FFFFFF"
+                          },
+                          "surface": {
+                            "stringValue": "#FFFFFF"
+                          },
+                          "focus": {
+                            "stringValue": "#007D70"
+                          },
+                          "footerBackground": {
+                            "stringValue": "#071A23"
+                          },
+                          "error": {
+                            "stringValue": "#BE123C"
+                          },
+                          "secondary": {
+                            "stringValue": "#005BBB"
+                          },
+                          "buttonBackground": {
+                            "stringValue": "#005BBB"
+                          },
+                          "background": {
+                            "stringValue": "#F8F9FD"
+                          },
+                          "success": {
+                            "stringValue": "#047857"
+                          },
+                          "headerBackground": {
+                            "stringValue": "#F8F9FD"
+                          },
+                          "mutedText": {
+                            "stringValue": "#54646E"
+                          },
+                          "warning": {
+                            "stringValue": "#B45309"
+                          },
+                          "text": {
+                            "stringValue": "#1C2F34"
+                          },
+                          "primary": {
+                            "stringValue": "#007D70"
+                          }
+                        }
+                      }
+                    },
+                    "dark": {
+                      "mapValue": {
+                        "fields": {
+                          "border": {
+                            "stringValue": "#254352"
+                          },
+                          "onPrimary": {
+                            "stringValue": "#FFFFFF"
+                          },
+                          "surface": {
+                            "stringValue": "#122C39"
+                          },
+                          "focus": {
+                            "stringValue": "#2E948A"
+                          },
+                          "footerBackground": {
+                            "stringValue": "#071A23"
+                          },
+                          "error": {
+                            "stringValue": "#FB7185"
+                          },
+                          "secondary": {
+                            "stringValue": "#387FCA"
+                          },
+                          "buttonBackground": {
+                            "stringValue": "#005BBB"
+                          },
+                          "background": {
+                            "stringValue": "#091F2B"
+                          },
+                          "success": {
+                            "stringValue": "#34D399"
+                          },
+                          "headerBackground": {
+                            "stringValue": "#091F2B"
+                          },
+                          "mutedText": {
+                            "stringValue": "#ACBCC7"
+                          },
+                          "warning": {
+                            "stringValue": "#FBBF24"
+                          },
+                          "text": {
+                            "stringValue": "#F2F4F8"
+                          },
+                          "primary": {
+                            "stringValue": "#2E948A"
+                          }
+                        }
+                      }
+                    },
+                    "version": {
+                      "integerValue": "1"
+                    }
+                  }
+                }
+              },
+              "logoAssetId": {
+                "stringValue": "5b3b1d17-b906-48fe-a33d-2d6bcf9910ae"
+              }
+            }
+          }
+        },
+        "revision": {
+          "stringValue": "2a87ca01-1b94-4eb5-8b7d-677496737479"
+        },
+        "updatedAt": {
+          "timestampValue": "2026-11-26T21:34:54.051Z"
+        }
+      },
+      "createTime": "2026-11-26T21:25:52.918016Z",
+      "updateTime": "2026-11-26T21:34:54.084277Z"
+    }
+  ]
+}

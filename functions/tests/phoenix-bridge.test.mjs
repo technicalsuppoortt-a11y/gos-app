@@ -295,6 +295,37 @@ test('disabled accounts cannot receive login tokens', async () => {
   reset(); await request(); disabled = true;
   assert.equal((await request('open')).statusCode, 409); assert.equal(signCount, 0);
 });
+
+test('deployment reuses a verified existing owner workspace across login and redeployment', async () => {
+  reset(); verified = true;
+  accounts.set('imported-owner', { uid: 'imported-owner', email: 'owner@example.com' });
+  documents.set('users/imported-owner', { role: 'ADMIN', tenantId: 'original-workspace', phoenixUid: 'owner' });
+  documents.set('tenants/original-workspace', { ownerUid: 'imported-owner', ownerId: 'imported-owner' });
+  documents.set('tenants/original-workspace/members/imported-owner', { role: 'Owner', active: true });
+  documents.set('tenants/original-workspace/products/saved', { name: 'Existing product' });
+  assert.equal((await request('login', { password: 'source-test-password' })).statusCode, 200);
+  assert.equal(documents.get('phoenixAccounts/owner').tenantId, 'original-workspace');
+  assert.equal(documents.get('users/imported-owner/brandEngine/current').tenantId, 'original-workspace');
+  assert.equal(accounts.get('imported-owner').customClaims.tenantId, 'original-workspace');
+  assert.equal((await request('deploy')).statusCode, 200);
+  assert.equal(documents.get('phoenixAccounts/owner').tenantId, 'original-workspace');
+  assert.equal(documents.get('tenants/original-workspace/products/saved').name, 'Existing product');
+  assert.equal(documents.has('tenants/phoenix_owner'), false);
+});
+
+test('deployment cannot take over a member workspace or relink a different Phoenix identity', async () => {
+  for (const scenario of ['different-owner', 'missing-tenant', 'different-source', 'revoked-member']) {
+    reset(); verified = true;
+    accounts.set('imported-owner', { uid: 'imported-owner', email: 'owner@example.com' });
+    documents.set('users/imported-owner', { role: 'ADMIN', tenantId: 'original-workspace', phoenixUid: scenario === 'different-source' ? 'another-source' : 'owner' });
+    if (scenario !== 'missing-tenant') documents.set('tenants/original-workspace', { ownerUid: scenario === 'different-owner' ? 'other-user' : 'imported-owner' });
+    if (scenario === 'revoked-member') documents.set('tenants/original-workspace/members/imported-owner', { active: false });
+    const before = structuredClone([...documents]);
+    assert.equal((await request()).statusCode, 409, scenario);
+    assert.equal(signCount, 0);
+    assert.deepEqual([...documents], before);
+  }
+});
 test('failed asset or page writes cannot publish readiness, and retry reuses the created account', async () => {
   reset(); failWrite = true;
   assert.equal((await request()).statusCode, 409);

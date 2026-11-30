@@ -181,6 +181,17 @@ const entitlementRecord = (entitlement, source = 'phoenix-profile') => {
   };
 };
 const isSuspendedStatus = status => ['deactivated', 'inactive', 'suspended', 'deleted'].includes(String(status || '').toLowerCase());
+
+function validateDeploymentWorkspace(profile, tenant, member, gosUid, phoenixUid, tenantId) {
+  if (profile?.phoenixUid && profile.phoenixUid !== phoenixUid) throw new Error('Account link conflict. Contact support.');
+  if (isSuspendedStatus(profile?.status) || member?.active === false) throw new Error('Your Gose account is disabled.');
+  const owners = [tenant?.ownerId, tenant?.ownerUid].filter(Boolean);
+  if (profile?.tenantId && profile.tenantId !== tenantId ||
+      tenant && (!owners.length || owners.some(owner => owner !== gosUid)) ||
+      profile?.tenantId && !tenant) {
+    throw new Error('Account workspace conflict. Contact support.');
+  }
+}
 const allowedOrigins = [
   'https://academy.mohamedjoe.com',
   'https://phoenix-app-8bc7b.web.app',
@@ -376,7 +387,15 @@ export const phoenixPlatform = onRequest({ region: 'us-central1', serviceAccount
         }
       }
       if (account.disabled) throw new Error('Your Gose account is disabled.');
-      const tenantId = `phoenix_${uid}`;
+      // Existing owners keep their workspace and its business data. Older
+      // imports can use a different GOS UID from the source Phoenix UID.
+      const existingProfile = (await db.doc(`users/${account.uid}`).get()).data();
+      if (existingProfile?.phoenixUid && existingProfile.phoenixUid !== uid) throw new Error('Account link conflict. Contact support.');
+      if (link?.tenantId && existingProfile?.tenantId && link.tenantId !== existingProfile.tenantId) throw new Error('Account workspace conflict. Contact support.');
+      const tenantId = link?.tenantId || existingProfile?.tenantId || `phoenix_${uid}`;
+      const existingTenant = (await db.doc(`tenants/${tenantId}`).get()).data();
+      const existingMember = (await db.doc(`tenants/${tenantId}/members/${account.uid}`).get()).data();
+      validateDeploymentWorkspace(existingProfile, existingTenant, existingMember, account.uid, uid, tenantId);
       const branding = pages.find(page => page.pageId === 'branding').parameters;
       const discovery = pages.find(page => page.pageId === 'business_discovery').parameters;
       const vision = { ...pages.find(page => page.pageId === 'vision_journey')?.parameters,
@@ -396,14 +415,17 @@ export const phoenixPlatform = onRequest({ region: 'us-central1', serviceAccount
       const dashboardBrandRef = db.doc(`dashboardBrands/${account.uid}`);
       const userProfileRef = db.doc(`users/${account.uid}`);
       const tenantRef = db.doc(`tenants/${tenantId}`);
+      const ownerMemberRef = db.doc(`tenants/${tenantId}/members/${account.uid}`);
       const brandSlug = normalizeBrandSlug(brand.name);
       const publicBrandRef = brandSlug ? db.doc(`publicTenantBrands/${brandSlug}`) : null;
       await db.runTransaction(async transaction => {
-        const [previousSnapshot, preferenceSnapshot, dashboardBrandSnapshot, userSnapshot, tenantSnapshot, publicBrandSnapshot] = await Promise.all(
-          [linkRef, preferenceRef, dashboardBrandRef, userProfileRef, tenantRef, ...(publicBrandRef ? [publicBrandRef] : [])].map(ref => transaction.get(ref))
+        const [previousSnapshot, preferenceSnapshot, dashboardBrandSnapshot, userSnapshot, tenantSnapshot, ownerMemberSnapshot, publicBrandSnapshot] = await Promise.all(
+          [linkRef, preferenceRef, dashboardBrandRef, userProfileRef, tenantRef, ownerMemberRef, ...(publicBrandRef ? [publicBrandRef] : [])].map(ref => transaction.get(ref))
         );
         const previous = previousSnapshot.data();
         if (previous?.gosUid && previous.gosUid !== account.uid) throw new Error('Account link conflict.');
+        if (previous?.tenantId && previous.tenantId !== tenantId) throw new Error('Account workspace conflict. Contact support.');
+        validateDeploymentWorkspace(userSnapshot.data(), tenantSnapshot.data(), ownerMemberSnapshot.data(), account.uid, uid, tenantId);
         if (previous?.sourcePreparedAt > readTime) return;
         // A deployment is the owner's latest brand decision: saved workspace
         // appearance settings must not keep showing the old name, logo or palette.

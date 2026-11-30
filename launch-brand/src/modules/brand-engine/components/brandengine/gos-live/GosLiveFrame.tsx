@@ -60,6 +60,7 @@ export function GosLiveFrame({
   height,
   fullPage,
   viewport,
+  fit = "contain",
   onExitPreview,
   onBackToWorkspace,
 }: {
@@ -70,6 +71,7 @@ export function GosLiveFrame({
   height?: number | undefined;
   fullPage?: boolean | undefined;
   viewport?: { width: number; height: number } | undefined;
+  fit?: "contain" | "width" | undefined;
   onExitPreview?: (() => void) | undefined;
   onBackToWorkspace?: (() => void) | undefined;
 }) {
@@ -112,10 +114,14 @@ export function GosLiveFrame({
   }, [width, height]);
 
   const scale = viewport && size.width && size.height
-    ? Math.min(1, size.width / viewport.width, size.height / viewport.height)
+    ? fit === "width"
+      ? size.width / viewport.width
+      : Math.min(1, size.width / viewport.width, size.height / viewport.height)
     : fullPage || !size.width ? 1 : Math.min(1, size.width / DESKTOP_WIDTH);
   const frameWidth = viewport?.width ?? (scale === 1 ? "100%" : DESKTOP_WIDTH);
-  const frameHeight = viewport?.height ?? (scale === 1 ? "100%" : Math.max(size.height / scale, DESKTOP_HEIGHT * 0.6));
+  const frameHeight = viewport && fit === "width" && size.height
+    ? size.height / scale
+    : viewport?.height ?? (scale === 1 ? "100%" : Math.max(size.height / scale, DESKTOP_HEIGHT * 0.6));
   const layoutWidth = Math.round(typeof frameWidth === "number" ? frameWidth : size.width);
   const layoutHeight = Math.round(typeof frameHeight === "number" ? frameHeight : size.height);
   const isAr = configuration.brand.language === "ar";
