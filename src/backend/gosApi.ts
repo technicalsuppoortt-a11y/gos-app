@@ -98,8 +98,8 @@ export type CopilotForm = {
   resultSummary?: CopilotAssetSummary | null;
 };
 export type CopilotHistoryMessage = { id?: string; role: 'user' | 'assistant'; text: string; transcript?: string };
-export type CopilotInput = { text: string; conversationId?: string; webSearch?: boolean; deepResearch?: boolean; thinkingLevel?: CopilotThinkingLevel; replyStyle?: CopilotReplyStyle; useEmojis?: boolean; uiLanguage?: string; isNewConversation?: boolean; history?: CopilotHistoryMessage[] };
-export type CopilotResponse = { text?: string; grounded?: boolean; followUps?: string[]; conversationId?: string; leads?: ApiRecord[]; href?: string; hrefLabel?: string; form?: CopilotForm | null; draft?: ApiRecord | null; conversation?: ApiRecord };
+export type CopilotInput = { text: string; conversationId?: string; webSearch?: boolean; deepResearch?: boolean; thinkingLevel?: CopilotThinkingLevel; replyStyle?: CopilotReplyStyle; useEmojis?: boolean; uiLanguage?: string; isNewConversation?: boolean; history?: CopilotHistoryMessage[]; attachmentKind?: 'image' | 'document' | 'video' | 'audio'; includeCreditSummary?: boolean };
+export type CopilotResponse = { text?: string; grounded?: boolean; followUps?: string[]; conversationId?: string; leads?: ApiRecord[]; href?: string; hrefLabel?: string; form?: CopilotForm | null; draft?: ApiRecord | null; conversation?: ApiRecord; creditsDeducted?: number; remainingCredits?: number | null };
 export type CopilotActionInput = { kind: CopilotFormKind; values: Record<string, string>; conversationId?: string; formId?: string; record?: ApiRecord; requestId?: string; uiLanguage?: string; replyStyle?: CopilotReplyStyle; useEmojis?: boolean };
 export type TrackId = 'bookings' | 'products' | 'funnels' | 'meta' | 'copilot' | 'webchat';
 export type TrackChannelMode = 'auto' | 'whatsapp' | 'email' | 'meta_dm';

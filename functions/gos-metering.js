@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { HttpsError } from 'firebase-functions/v2/https';
 import { consumeCredits, executeUsage, toHttpsError } from './billing-service.js';
-import { copilotAction } from './credit-actions.js';
+import { CREDIT_ACTIONS, copilotAction, copilotAttachmentAction, creditRule, creditSettingsPath } from './credit-actions.js';
 
 const playground = { path: '/ai/playground', fields: ['question', 'channel', 'city', 'session_id', 'source_id'] };
 const actions = {
@@ -56,7 +56,8 @@ export async function meteredGosRequest(request, { db, workspace, baseUrl, gatew
   const { user } = await workspace(request, route.permission);
   const authorization = request.rawRequest.headers.authorization;
   if (typeof authorization !== 'string') throw new HttpsError('unauthenticated', 'Sign in to continue.');
-  let body, credit, idempotencyKey;
+  let body, credit, attachmentCredit = null, idempotencyKey;
+  const includeCreditSummary = payload.includeCreditSummary === true;
   if (action === 'liveEnable') {
     if (!gatewaySecret) throw new HttpsError('failed-precondition', 'Live replies require a connected billing integration. Contact your administrator.');
     const channels = payload.channels;
@@ -69,6 +70,12 @@ export async function meteredGosRequest(request, { db, workspace, baseUrl, gatew
   } else if (action === 'source') {
     ({ body, action: credit } = sourceRequest(payload));
   } else {
+    if (action === 'copilot' && payload.attachmentKind !== undefined && payload.attachmentKind !== null) {
+      if (typeof payload.attachmentKind !== 'string' || !['image', 'document', 'video', 'audio'].includes(payload.attachmentKind)) {
+        throw new HttpsError('invalid-argument', 'Choose a supported attachment type.');
+      }
+      attachmentCredit = copilotAttachmentAction(payload.attachmentKind);
+    }
     const input = Object.fromEntries(route.fields.flatMap(key => {
       const value = payload[key];
       if (key === 'thinkingLevel') {
@@ -93,9 +100,28 @@ export async function meteredGosRequest(request, { db, workspace, baseUrl, gatew
     credit = route.credit(input);
   }
   const savedResult = idempotencyKey ? db.doc(`gosSimulationResults/${createHash('sha256').update(JSON.stringify([user.uid, idempotencyKey])).digest('hex')}`) : null;
+  let preBalance = null;
+  if (attachmentCredit) {
+    // Preflight both action rules and total combined credit requirement before debiting either entry.
+    const checkBase = await db.runTransaction(tx => executeUsage(db, tx, 'checkUsage', { subscriberId: user.uid, action: credit, tool: route.tool, idempotencyKey: randomUUID() })).catch(error => { throw toHttpsError(error); });
+    await db.runTransaction(tx => executeUsage(db, tx, 'checkUsage', { subscriberId: user.uid, action: attachmentCredit, tool: route.tool, idempotencyKey: randomUUID() })).catch(error => { throw toHttpsError(error); });
+    preBalance = typeof checkBase?.balance === 'number' ? checkBase.balance : null;
+    const accountSnap = await db.doc(`users/${user.uid}`).get().catch(() => null);
+    const subSnap = await db.doc(`billingSubscriptions/${user.uid}`).get().catch(() => null);
+    const providerId = subSnap?.data()?.providerId || accountSnap?.data()?.supportParentId || 'platform';
+    const settingsSnap = await db.doc(creditSettingsPath(providerId)).get().catch(() => null);
+    const rules = settingsSnap?.data()?.rules;
+    const totalNeeded = creditRule(credit, rules).weight + creditRule(attachmentCredit, rules).weight;
+    if (totalNeeded > 0) {
+      await db.runTransaction(tx => executeUsage(db, tx, 'checkUsage', { subscriberId: user.uid, amount: totalNeeded, usageType: 'ai', idempotencyKey: randomUUID() })).catch(error => { throw toHttpsError(error); });
+    }
+  }
   const charge = action === 'liveEnable'
     ? await db.runTransaction(tx => executeUsage(db, tx, 'checkUsage', { subscriberId: user.uid, action: credit, tool: route.tool, idempotencyKey: randomUUID() })).catch(error => { throw toHttpsError(error); })
     : await chargeAction(db, user, credit, route.tool, { idempotencyKey, allowDuplicate: Boolean(savedResult) });
+  const attachCharge = attachmentCredit
+    ? await chargeAction(db, user, attachmentCredit, route.tool, { idempotencyKey: randomUUID() })
+    : null;
   if (savedResult && charge.duplicate) {
     const saved = (await savedResult.get()).data();
     if (saved?.result && saved.expiresAt?.toMillis?.() > Date.now() && saved.inputHash === createHash('sha256').update(body).digest('hex')) return JSON.parse(saved.result);
@@ -119,6 +145,17 @@ export async function meteredGosRequest(request, { db, workspace, baseUrl, gatew
     if (Buffer.byteLength(encoded) < 700000) {
       await savedResult.set({ result: encoded, inputHash: createHash('sha256').update(body).digest('hex'), expiresAt: new Date(Date.now() + 86400000) }).catch(error => console.warn('Could not cache simulation result', error));
     }
+  }
+  if (includeCreditSummary && result.data && typeof result.data === 'object' && !Array.isArray(result.data)) {
+    const finalBalance = typeof attachCharge?.balance === 'number'
+      ? attachCharge.balance
+      : typeof charge?.balance === 'number'
+        ? charge.balance
+        : null;
+    const deducted = preBalance !== null && finalBalance !== null
+      ? Math.max(0, preBalance - finalBalance)
+      : (CREDIT_ACTIONS[credit]?.[4] ?? 0) + (attachmentCredit ? (CREDIT_ACTIONS[attachmentCredit]?.[4] ?? 0) : 0);
+    return { ...result.data, creditsDeducted: deducted, remainingCredits: finalBalance };
   }
   return result.data;
 }

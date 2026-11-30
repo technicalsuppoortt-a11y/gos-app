@@ -3,6 +3,9 @@ export const CREDIT_ACTIONS = Object.freeze({
   copilot_chat: ['AI Copilot', 'AI Agent', 'Standard chat', 'المحادثة العادية', 2],
   copilot_web_search: ['AI Copilot', 'AI Agent', 'Web search', 'البحث على الويب', 4],
   copilot_deep_research: ['AI Copilot', 'AI Agent', 'Deep research', 'البحث المتعمق', 8],
+  copilot_image_attachment: ['AI Copilot', 'AI Agent', 'Image attachment analysis', 'تحليل مرفق صورة', 3],
+  copilot_document_attachment: ['AI Copilot', 'AI Agent', 'Document attachment analysis', 'تحليل مرفق مستند أو ملف', 4],
+  copilot_video_attachment: ['AI Copilot', 'AI Agent', 'Video attachment analysis', 'تحليل مرفق فيديو', 6],
   website_ai_generate: ['AI Copilot', 'AI Agent', 'Website and landing page generator', 'إنشاء المواقع وصفحات الهبوط', 10],
   funnel_ai_generate: ['AI Copilot', 'AI Agent', 'Funnel generator', 'إنشاء مسارات التسويق', 10],
   form_ai_generate: ['AI Copilot', 'AI Agent', 'Form builder and dynamic fields', 'إنشاء النماذج والحقول الديناميكية', 3],
@@ -39,4 +42,12 @@ export function creditRule(action, overrides) {
 
 export function copilotAction({ webSearch, deepResearch }) {
   return deepResearch === true ? 'copilot_deep_research' : webSearch === true ? 'copilot_web_search' : 'copilot_chat';
+}
+
+export function copilotAttachmentAction(attachmentKind) {
+  if (attachmentKind === 'image') return 'copilot_image_attachment';
+  if (attachmentKind === 'document') return 'copilot_document_attachment';
+  if (attachmentKind === 'video') return 'copilot_video_attachment';
+  if (attachmentKind === 'audio') return 'voice_extract';
+  return null;
 }

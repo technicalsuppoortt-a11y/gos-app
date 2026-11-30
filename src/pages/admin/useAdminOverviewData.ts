@@ -775,6 +775,8 @@ export function useAdminOverviewData(options: {
     loading: management.loading && Object.keys(management.tenants).length === 0 && subsLoading,
     syncing: management.loading || subsLoading || health.loading,
     error: management.error,
+    selfWorkspaceId,
+    uid,
     tenants: management.tenants,
     users: management.users,
     health,

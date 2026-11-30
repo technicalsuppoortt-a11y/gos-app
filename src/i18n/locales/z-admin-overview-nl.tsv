@@ -115,3 +115,65 @@ Server read completed.	Serverlezing voltooid.
 Authenticated dashboard callable completed.	Geauthenticeerde dashboardservice voltooid.
 Health endpoint responded successfully.	Statuseindpunt reageerde succesvol.
 Provider check failed	Providercontrole mislukt
+
+Compiling 30-day executive report…	Uitgebreid 30-dagenrapport samenstellen…
+Analyzing live workspace data…	Live werkruimtegegevens analyseren…
+Reading real-time metrics, subscriptions, and activity	Realtime statistieken, abonnementen en activiteit uitlezen
+Image	Afbeelding
+Video	Video
+Voice note	Spraakbericht
+Document	Document
+Unsupported file type. Attach an image, document, or video.	Niet-ondersteund bestandstype. Voeg een afbeelding, document of video toe.
+File exceeds maximum size	Bestand overschrijdt de maximale grootte
+Microphone recording is not supported in this browser.	Microfoonopname wordt niet ondersteund in deze browser.
+Microphone permission denied or unavailable.	Microfoontoegang geweigerd of niet beschikbaar.
+Executive summary from live workspace data	Managementsamenvatting van live werkruimtegegevens
+Attachment	Bijlage
+Actionable Recommendations	Praktische aanbevelingen
+Retention focus	Focus op klantbehoud
+Review expiring and overdue subscriptions to protect recurring revenue.	Controleer aflopende en achterstallige abonnementen om terugkerende omzet te beschermen.
+Lead conversion	Leadconversie
+Prioritize active pipeline deals from your highest-converting channels.	Geef prioriteit aan actieve deals uit je best converterende kanalen.
+Analyze this voice note with live workspace context.	Analyseer dit spraakbericht met live werkruimtecontext.
+Analyze attached	Analyseer bijgevoegd bestand
+Multimodal analysis	Multimodale analyse
+Response copied to clipboard	Antwoord gekopieerd naar klembord
+Unable to access clipboard	Geen toegang tot klembord
+Share summary copied to clipboard	Deelsamenvatting gekopieerd naar klembord
+Report exported	Rapport geëxporteerd
+New chat	Nieuwe chat
+Previous chats	Eerdere gesprekken
+Search client accounts...	Klantaccounts zoeken...
+Clear	Wissen
+No matching client accounts	Geen overeenkomende klantaccounts
+Search previous chats...	Eerdere gesprekken zoeken...
+Filter by scope	Filteren op bereik
+All scopes	Alle bereiken
+Filter conversations	Gesprekken filteren
+Reports	Rapporten
+Attachments	Bijlagen
+Helpful	Nuttig
+messages	berichten
+Delete conversation	Gesprek verwijderen
+No previous conversations yet.	Nog geen eerdere gesprekken.
+No conversations match your current filter.	Geen gesprekken komen overeen met het huidige filter.
+Sent	Verzonden
+Credits deducted for this response	Afgeschreven credits voor dit antwoord
+left	over
+Received	Ontvangen
+Helpful response	Nuttig antwoord
+Needs improvement	Kan beter
+Copy response	Antwoord kopiëren
+Share response	Antwoord delen
+Analysis type	Analysetype
+Deep report	Diepgaand rapport
+Standard Q&A	Standaard vraag & antwoord
+Attach media	Media bijvoegen
+Attach image	Afbeelding bijvoegen
+Attach document	Document bijvoegen
+Attach video	Video bijvoegen
+Remove attachment	Bijlage verwijderen
+Recording voice…	Spraak opnemen…
+Attach	Bijvoegen
+Record voice message	Spraakbericht opnemen
+Unlimited	Onbeperkt

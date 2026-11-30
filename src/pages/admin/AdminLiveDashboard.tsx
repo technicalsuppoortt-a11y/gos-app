@@ -101,11 +101,11 @@ const OverviewLineChart: React.FC<{
 }> = ({ points, formatVal, ar }) => {
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
   const width = 620;
-  const height = 215;
-  const padLeft = 46;
-  const padRight = 22;
-  const padTop = 28;
-  const padBottom = 32;
+  const height = 162;
+  const padLeft = 40;
+  const padRight = 18;
+  const padTop = 22;
+  const padBottom = 26;
   const plotW = width - padLeft - padRight;
   const plotH = height - padTop - padBottom;
 
@@ -372,7 +372,7 @@ export function AdminDashboard() {
     return <CreditCard size={16} />;
   };
 
-  const donutRadius = 56;
+  const donutRadius = 44;
   const donutCircumference = 2 * Math.PI * donutRadius;
   const donutSegments = overview.leadSources.reduce<
     Array<{ key: string; color: string; dash: number; offset: number }>
@@ -482,7 +482,7 @@ export function AdminDashboard() {
               <div className="adm-ov-kpi-top">
                 <span>{translateText('Total Leads')}</span>
                 <span className="adm-ov-kpi-icon" aria-hidden="true">
-                  <Users size={18} />
+                  <Users size={15} />
                 </span>
               </div>
               <strong className="adm-ov-kpi-value">
@@ -500,7 +500,7 @@ export function AdminDashboard() {
               <div className="adm-ov-kpi-top">
                 <span>{translateText('Active Deals & Subscriptions')}</span>
                 <span className="adm-ov-kpi-icon" aria-hidden="true">
-                  <Zap size={18} />
+                  <Zap size={15} />
                 </span>
               </div>
               <strong className="adm-ov-kpi-value">
@@ -520,7 +520,7 @@ export function AdminDashboard() {
               <div className="adm-ov-kpi-top">
                 <span>{translateText('Recurring Revenue (MRR)')}</span>
                 <span className="adm-ov-kpi-icon" aria-hidden="true">
-                  <Coins size={18} />
+                  <Coins size={15} />
                 </span>
               </div>
               <strong className="adm-ov-kpi-value">
@@ -535,7 +535,7 @@ export function AdminDashboard() {
               <div className="adm-ov-kpi-top">
                 <span>{translateText('Conversion Rate')}</span>
                 <span className="adm-ov-kpi-icon" aria-hidden="true">
-                  <BarChart3 size={18} />
+                  <BarChart3 size={15} />
                 </span>
               </div>
               <strong className="adm-ov-kpi-value">
@@ -677,24 +677,24 @@ export function AdminDashboard() {
 
               <div className="adm-ov-donut-body">
                 <div className="adm-ov-donut-ring-wrap">
-                  <svg className="adm-ov-donut-svg" viewBox="0 0 152 152" role="img" aria-label={translateText('Lead Sources')}>
+                  <svg className="adm-ov-donut-svg" viewBox="0 0 120 120" role="img" aria-label={translateText('Lead Sources')}>
                     <circle
-                      cx="76"
-                      cy="76"
+                      cx="60"
+                      cy="60"
                       r={donutRadius}
                       fill="none"
                       stroke="var(--adm-soft)"
-                      strokeWidth="18"
+                      strokeWidth="14"
                     />
                     {donutSegments.map(seg => (
                       <circle
                         key={seg.key}
-                        cx="76"
-                        cy="76"
+                        cx="60"
+                        cy="60"
                         r={donutRadius}
                         fill="none"
                         stroke={seg.color}
-                        strokeWidth="18"
+                        strokeWidth="14"
                         strokeDasharray={`${Math.max(0, seg.dash - 2)} ${donutCircumference}`}
                         strokeDashoffset={seg.offset}
                       />

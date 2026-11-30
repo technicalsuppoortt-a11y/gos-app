@@ -720,7 +720,8 @@ html:not(.dark) .adm-shell .ob-secondary,html:not(.dark) .adm-shell .ob-field,ht
     background: var(--adm-bg);
     border-top: 1px solid var(--adm-border);
     border-inline-start: 1px solid var(--adm-border);
-    border-start-start-radius: 18px;
+    border-start-start-radius: 16px;
+    padding: 13px 18px;
   }
 
   .adm-unified-shell .adm-main:has(.adm-workspace[data-compact]):not(:has(.adm-group)) {

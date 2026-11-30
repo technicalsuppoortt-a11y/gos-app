@@ -321,6 +321,43 @@ test('copilot metered requests forward thinkingLevel (low/medium/high) and rejec
   assert.equal(forwarded.thinkingLevel, 'high');
 });
 
+test('copilot metered requests differentiate standard vs deep research and attachment types atomically', async () => {
+  const db = outboxDb(0);
+  // Start with 12 AI credits (outboxDb seeds 11; set to 12)
+  db.rows.set('billingWallets/owner', { id: 'owner', ownerId: 'owner', role: 'USER', providerId: 'agency', balance: 12, aiCredits: 12, emailCredits: 0 });
+  const config = {
+    db,
+    workspace: async () => ({ user: { uid: 'owner' } }),
+    baseUrl: 'https://gos.example',
+    gatewaySecret: 'trusted-worker',
+    fetcher: async () => Response.json({ success: true, data: { text: 'Analyzed.' } }),
+  };
+  const call = payload => meteredGosRequest({
+    data: { action: 'copilot', payload },
+    rawRequest: { headers: { authorization: 'Bearer user-token' } },
+  }, config);
+
+  // Reject unsupported attachmentKind without debiting
+  await assert.rejects(call({ text: 'Check this', attachmentKind: 'exe' }), { code: 'invalid-argument' });
+  assert.equal(db.rows.get('billingWallets/owner').aiCredits, 12);
+
+  // Image attachment (3) + standard chat (2) = 5 credits -> 7 left
+  const imgRes = await call({ text: 'Analyze screenshot', attachmentKind: 'image', includeCreditSummary: true });
+  assert.equal(imgRes.creditsDeducted, 5);
+  assert.equal(imgRes.remainingCredits, 7);
+  assert.equal(db.rows.get('billingWallets/owner').aiCredits, 7);
+
+  // Deep research (8) + video attachment (6) = 14 credits > 7 available -> must fail before any partial debit!
+  await assert.rejects(call({ text: 'Full 30d report with video', deepResearch: true, attachmentKind: 'video', includeCreditSummary: true }), { code: 'resource-exhausted' });
+  assert.equal(db.rows.get('billingWallets/owner').aiCredits, 7);
+
+  // Document attachment (4) + standard chat (2) = 6 credits -> 1 left
+  const docRes = await call({ text: 'Summarize CSV', attachmentKind: 'document', includeCreditSummary: true });
+  assert.equal(docRes.creditsDeducted, 6);
+  assert.equal(docRes.remainingCredits, 1);
+  assert.equal(db.rows.get('billingWallets/owner').aiCredits, 1);
+});
+
 // ── Instant Gateway Top-ups & Coupon Codes ──
 test('instant gateway wallet top-up approves immediately and credits the wallet', async () => {
   const rows = new Map([

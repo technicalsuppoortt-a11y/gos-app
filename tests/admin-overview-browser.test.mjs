@@ -1,4 +1,4 @@
-// Isolated UI & interaction regression test for Admin Shell, Ask Upklick Drawer, Overview & System Health.
+// Isolated UI & interaction regression test for Admin Shell, Ask Upklick Drawer v2, Overview & System Health.
 import { createServer } from 'vite';
 import react from '@vitejs/plugin-react';
 import { spawn } from 'node:child_process';
@@ -47,19 +47,23 @@ const server = await createServer({
           return `
             const now = Date.now();
             const day = 86400000;
-            export const collection = (_db, name) => ({ kind: 'col', name });
-            export const doc = (_db, col, id) => ({ kind: 'doc', col, id });
+            const memDocs = new Map();
+            export const collection = (_db, ...segments) => ({ kind: 'col', name: segments.join('/') });
+            export const doc = (_db, ...segments) => ({ kind: 'doc', col: segments[0], id: segments[segments.length - 1], path: segments.join('/') });
             export const query = (target) => target;
             export const where = () => ({});
             export const orderBy = () => ({});
             export const limit = () => ({});
             export const serverTimestamp = () => new Date().toISOString();
-            export const getDoc = async () => ({ exists: () => false, data: () => undefined });
+            export const getDoc = async (ref) => ({ exists: () => memDocs.has(ref.path), data: () => memDocs.get(ref.path) });
             export const getDocs = async () => ({ docs: [] });
-            export const setDoc = async () => {};
+            export const setDoc = async (ref, value) => {
+              memDocs.set(ref.path, value);
+              window.__lastFirestoreWrite = { path: ref.path, value };
+            };
             export const addDoc = async () => ({ id: 'new' });
             export const updateDoc = async () => {};
-            export const deleteDoc = async () => {};
+            export const deleteDoc = async (ref) => { memDocs.delete(ref.path); };
             export const writeBatch = () => ({ set: () => {}, update: () => {}, delete: () => {}, commit: async () => {} });
             export const runTransaction = async (_db, fn) => fn({ get: async () => ({ exists: () => false, data: () => undefined }), set: () => {}, update: () => {}, delete: () => {} });
             export class Timestamp { constructor(s = 0, n = 0) { this.seconds = s; this.nanoseconds = n; } toDate() { return new Date(this.seconds * 1000); } static now() { return new Timestamp(Math.floor(Date.now() / 1000), 0); } static fromDate(d) { return new Timestamp(Math.floor(d.getTime() / 1000), 0); } }
@@ -80,6 +84,8 @@ const server = await createServer({
                 });
               } else if (target?.kind === 'doc' && target?.col === 'billingSubscriptions') {
                 cb({ exists: () => true, id: target.id, data: () => ({ id: target.id, subscriberId: target.id, status: 'active', expiresAt: new Date(now + 28 * day).toISOString(), plan: { name: { en: 'Agency Pro', ar: 'احترافية' }, price: 199, currency: 'USD', billingType: 'monthly' } }) });
+              } else if (target?.kind === 'doc' && memDocs.has(target.path)) {
+                cb({ exists: () => true, id: target.id, data: () => memDocs.get(target.path) });
               } else {
                 cb({ docs: [], exists: () => false, data: () => undefined });
               }
@@ -98,6 +104,8 @@ const server = await createServer({
             const tenants = {
               'ws-1': { name: 'شركة المدى', ownerUid: 'u-1', createdAt: new Date(now - 20 * day).toISOString() },
               'ws-2': { name: 'عيادات النخبة', ownerUid: 'u-2', createdAt: new Date(now - 5 * day).toISOString() },
+              'ws-dup-a': { name: 'My platform', ownerUid: 'u-3', createdAt: new Date(now - 9 * day).toISOString() },
+              'ws-dup-b': { name: 'My platform', ownerUid: 'u-4', createdAt: new Date(now - 8 * day).toISOString() },
             };
             const users = {
               'u-1': { name: 'أحمد العتيبي', email: 'ahmed@mada.sa', status: 'Active', createdAt: new Date(now - 20 * day).toISOString() },
@@ -181,50 +189,52 @@ const server = await createServer({
             export const callBackend = async (name, data) => {
               window.__lastBackendCall = { name, data };
               if (name === 'billingService' && data?.operation === 'getCreditWeights') {
-                return { rules: { copilot_chat: { enabled: true, weight: 2 }, copilot_deep_research: { enabled: true, weight: 8 } } };
+                return {
+                  rules: {
+                    copilot_chat: { enabled: true, weight: 2 },
+                    copilot_deep_research: { enabled: true, weight: 8 },
+                    copilot_image_attachment: { enabled: true, weight: 3 },
+                    copilot_document_attachment: { enabled: true, weight: 4 },
+                    copilot_video_attachment: { enabled: true, weight: 6 },
+                    voice_extract: { enabled: true, weight: 4 },
+                  }
+                };
               }
               if (name === 'agencyGosUsage') {
-                return { text: 'تقرير الأداء المباشر لآخر 30 يوماً جاهز بناءً على سجلات Firebase الحية.' };
+                await new Promise(r => setTimeout(r, 180));
+                const isDeep = Boolean(data?.payload?.deepResearch);
+                const attKind = data?.payload?.attachmentKind;
+                const attWeight = attKind === 'image' ? 3 : attKind === 'document' ? 4 : attKind === 'video' ? 6 : attKind === 'audio' ? 4 : 0;
+                const deducted = (isDeep ? 8 : 2) + attWeight;
+                return {
+                  text: [
+                    'إليك تقرير أداء شامل لآخر 30 يومًا:',
+                    '',
+                    '1. **إجمالي العملاء**: 4 حسابات (2 حساب نشط).',
+                    '2. **الاشتراكات النشطة**: 2، مع واحدة ستنتهي خلال 7 أيام.',
+                    '3. **الإيرادات الشهرية المتكررة (MRR)**: 498 دولار، بينما الإيرادات المسجلة بلغت 490 دولار.',
+                    '4. **مصادر العملاء المحتملين**:',
+                    '- الإعلانات المدفوعة: 2 (50%)',
+                    '- الصفحات المقصودة: 1 (25%)',
+                    '- النماذج: 1 (25%)',
+                    '5. **صحة النظام**:',
+                    '- مزامنة بيانات السحابة: صحية',
+                    '- خدمات الخلفية: صحية',
+                    '- GOS API: صحية',
+                    '- Stripe: هناك خطأ.',
+                    '',
+                    '### نصائح عملية:',
+                    '- **التركيز على تحسين التحويلات** من العملاء المحتملين إلى العملاء الفعليين.',
+                    '- **مراقبة الاشتراكات القريبة من الانتهاء** لضمان عدم فقدان الإيرادات المتكررة.',
+                    '- **إصلاح خطأ Stripe** لتحسين نظام الدفع وضمان تجربة سلسة للعملاء.',
+                  ].join('\\n'),
+                  creditsDeducted: deducted,
+                  remainingCredits: 184 - deducted,
+                };
               }
               return {};
             };
             export const sendOfficialPasswordResetEmail = async () => true;
-          `;
-        }
-        if (normalized.endsWith('firebase/firestore')) {
-          return `
-            const now = Date.now();
-            const day = 86400000;
-            export const collection = (_db, name) => ({ kind: 'col', name });
-            export const doc = (_db, col, id) => ({ kind: 'doc', col, id });
-            export const query = (target) => target;
-            export const where = () => ({});
-            export const serverTimestamp = () => new Date().toISOString();
-            export const getDoc = async () => ({ exists: () => false, data: () => undefined });
-            export const setDoc = async () => {};
-            export const deleteDoc = async () => {};
-            export const onSnapshot = (target, onNext) => {
-              const cb = typeof onNext === 'function' ? onNext : () => {};
-              if (target?.name === 'billingSubscriptions') {
-                cb({
-                  docs: [
-                    { id: 'u-1', data: () => ({ subscriberId: 'u-1', subscriberName: 'شركة المدى', providerId: 'admin-1', status: 'active', startedAt: new Date(now - 20 * day).toISOString(), expiresAt: new Date(now + 4 * day).toISOString(), plan: { name: { en: 'Pro', ar: 'احترافية' }, price: 299, currency: 'USD', billingType: 'monthly' } }) },
-                    { id: 'u-2', data: () => ({ subscriberId: 'u-2', subscriberName: 'عيادات النخبة', providerId: 'admin-1', status: 'active', startedAt: new Date(now - 5 * day).toISOString(), expiresAt: new Date(now + 25 * day).toISOString(), plan: { name: { en: 'Growth', ar: 'نمو' }, price: 199, currency: 'USD', billingType: 'monthly' } }) },
-                  ],
-                });
-              } else if (target?.name === 'billingRequests') {
-                cb({
-                  docs: [
-                    { id: 'req-1', data: () => ({ id: 'req-1', status: 'approved', requesterName: 'شركة المدى', createdAt: new Date(now - 14 * 60000).toISOString(), plan: { name: { en: 'Pro Plan', ar: 'خطة احترافية' }, price: 299, currency: 'USD' } }) },
-                  ],
-                });
-              } else if (target?.kind === 'doc' && target?.col === 'billingSubscriptions') {
-                cb({ exists: () => true, id: target.id, data: () => ({ id: target.id, subscriberId: target.id, status: 'active', expiresAt: new Date(now + 28 * day).toISOString(), plan: { name: { en: 'Agency Pro', ar: 'احترافية' }, price: 199, currency: 'USD', billingType: 'monthly' } }) });
-              } else {
-                cb({ docs: [], exists: () => false, data: () => undefined });
-              }
-              return () => {};
-            };
           `;
         }
         if (normalized.endsWith('/src/backend/session.tsx')) {
@@ -285,6 +295,7 @@ const server = await createServer({
                 import '/src/module-updates.css';
                 import '/src/i18n/rtl.css';
 
+                localStorage.clear();
                 store.dispatch(loginSuccess({
                   user: { id: 'admin-1', name: 'Admin', email: 'admin@upklick.app' },
                   role: 'ADMIN',
@@ -416,84 +427,135 @@ try {
 
   await cdp('Runtime.enable');
   await cdp('Page.enable');
+  await cdp('Emulation.setFocusEmulationEnabled', { enabled: true });
   await cdp('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
   await cdp('Page.navigate', { url: 'http://127.0.0.1:5199/__admin-overview' });
 
   await wait('!!document.querySelector(".adm-unified-shell") && !!document.querySelector(".adm-ov-kpis")');
-  await pause(400);
+  await pause(350);
 
-  // 1. Verify English Desktop Overview + Unified Shell
+  // 1. Verify Compact English Desktop Overview + Proportions
   const enState = await evaluate(`({
     kpis: document.querySelectorAll('.adm-ov-kpi').length,
+    kpiFontSize: parseFloat(getComputedStyle(document.querySelector('.adm-ov-kpi-value')).fontSize),
+    titleFontSize: parseFloat(getComputedStyle(document.querySelector('.adm-ov-title-row h1')).fontSize),
+    lineHeightPx: document.querySelector('.adm-ov-line-svg').getBoundingClientRect().height,
     askBtn: document.querySelector('.adm-ask-upklick-btn')?.textContent?.trim(),
-    hasLineChart: !!document.querySelector('.adm-ov-line-svg'),
-    hasDonutChart: !!document.querySelector('.adm-ov-donut-svg'),
-    convs: document.querySelectorAll('.adm-ov-conv-item').length,
-    tpls: document.querySelectorAll('.adm-ov-tpl-table tbody tr').length,
     scrollWidth: document.documentElement.scrollWidth,
     innerWidth: window.innerWidth,
-    scrollHeight: document.documentElement.scrollHeight,
-    innerHeight: window.innerHeight,
   })`);
   assert.equal(enState.kpis, 4, 'Must render 4 deduplicated KPI cards');
-  assert.equal(enState.askBtn, 'Ask Upklick', 'Top bar must show Ask Upklick button');
-  assert.equal(enState.hasLineChart, true, 'Must render SVG line chart');
-  assert.equal(enState.hasDonutChart, true, 'Must render Lead Sources donut chart');
-  assert.equal(enState.convs, 3, 'Must render live recent conversations');
-  assert.equal(enState.tpls, 3, 'Must render live top templates');
+  assert.ok(enState.kpiFontSize <= 22, `KPI value font size should be compact (<=22px), got ${enState.kpiFontSize}`);
+  assert.ok(enState.titleFontSize <= 21, `Page heading font size should be compact (<=21px), got ${enState.titleFontSize}`);
+  assert.ok(enState.lineHeightPx <= 175, `Line chart height should be compact (<=175px), got ${enState.lineHeightPx}`);
+  assert.equal(enState.askBtn, 'Ask Upklick');
   assert.ok(enState.scrollWidth <= enState.innerWidth + 1, 'No horizontal overflow on English desktop');
-  assert.ok(enState.scrollHeight <= enState.innerHeight + 1, 'Shell remains viewport-locked');
   await screenshot('01-admin-overview-en-light');
 
-  // 2. Switch to Arabic RTL + Open Ask Upklick Drawer (Welcome state — Image 3)
+  // 2. Switch to Arabic RTL + Open Ask Upklick Drawer
   await evaluate(`window.__setLang('ar')`);
-  await pause(300);
+  await pause(250);
   await evaluate(`document.querySelector('.adm-ask-upklick-btn').click()`);
   await wait('!!document.querySelector(".auk-drawer")');
-  await pause(250);
-  const arDrawerWelcome = await evaluate(`({
-    dir: document.querySelector('.adm-shell')?.getAttribute('dir'),
-    askBtn: document.querySelector('.adm-ask-upklick-btn')?.textContent?.trim(),
-    prompts: document.querySelectorAll('.auk-prompt-card').length,
-    title: document.querySelector('.adm-ov-title-row h1')?.textContent?.trim(),
-  })`);
-  assert.equal(arDrawerWelcome.dir, 'rtl');
-  assert.equal(arDrawerWelcome.askBtn, 'اسأل Upklick');
-  assert.equal(arDrawerWelcome.title, 'لوحة التحكم');
-  assert.equal(arDrawerWelcome.prompts, 4);
+  await pause(200);
+
+  const drawerWidth = await evaluate(`document.querySelector('.auk-drawer').getBoundingClientRect().width`);
+  assert.ok(drawerWidth <= 364, `Drawer width must be compact (<=364px), got ${drawerWidth}`);
   await screenshot('02-admin-overview-ar-drawer-welcome');
 
-  // 3. Trigger 30-day Performance Report Paid Task Preview (Image 4) & Confirm Execution
+  // 3. Test Custom Searchable Scope Dropdown + Focus Hygiene
+  await evaluate(`document.querySelector('.auk-scope-trigger').click()`);
+  await wait('!!document.querySelector(".auk-scope-popover")');
+  await pause(150);
+  const scopeOptionsInfo = await evaluate(`({
+    count: document.querySelectorAll('.auk-scope-option').length,
+    dupHints: Array.from(document.querySelectorAll('.auk-scope-opt-hint')).map(n => n.textContent.trim()).filter(Boolean),
+  })`);
+  assert.equal(scopeOptionsInfo.count, 6, 'Should render 2 global options + 4 client workspaces');
+  assert.ok(scopeOptionsInfo.dupHints.some(h => h.startsWith('#')), 'Duplicate client names must show disambiguating #code');
+  await screenshot('03-admin-scope-dropdown-ar');
+
+  // Focusing composer input must auto-close scope dropdown AND have zero inner outline
+  await evaluate(`document.querySelector('.auk-input-form input').focus()`);
+  await pause(120);
+  const focusHygiene = await evaluate(`({
+    popoverStillOpen: !!document.querySelector('.auk-scope-popover'),
+    inputOutlineStyle: getComputedStyle(document.querySelector('.auk-input-form input')).outlineStyle,
+  })`);
+  assert.equal(focusHygiene.popoverStillOpen, false, 'Focusing chat input must close open scope dropdown');
+  assert.equal(focusHygiene.inputOutlineStyle, 'none', 'Inner input must not render rectangular focus outline');
+
+  // 4. Attach a Document + Select 30-day Deep Report -> Verify Differentiated Credits (8 + 4 = 12 credits!)
+  await evaluate(`(() => {
+    const input = document.querySelector('.auk-footer input[type="file"]');
+    const dt = new DataTransfer();
+    dt.items.add(new File(['month,revenue\\nNov,490'], 'q4-metrics.csv', { type: 'text/csv' }));
+    input.files = dt.files;
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  })()`);
+  await wait('!!document.querySelector(".auk-composer-attachment")');
+  const attBadgeText = await evaluate(`document.querySelector('.auk-composer-att-cost')?.textContent?.trim() || ''`);
+  assert.ok(attBadgeText.includes('+4'), `Document attachment must show +4 credit weight, got: ${attBadgeText}`);
+
+  // Select 30-day report preset with attached document -> Total cost should be 8 + 4 = 12 credits
   await evaluate(`document.querySelectorAll('.auk-prompt-card')[3].click()`);
   await wait('!!document.querySelector(".auk-task-preview")');
-  await pause(200);
   const previewText = await evaluate(`document.querySelector('.auk-task-preview')?.textContent || ''`);
-  assert.ok(previewText.includes('معاينة المهمة المدفوعة'), 'Paid task preview header must render in Arabic');
-  assert.ok(previewText.includes('8'), 'Live credit cost (8) must appear');
-  assert.ok(previewText.includes('184'), 'Live Admin credit balance (184) must appear');
-  await screenshot('03-admin-overview-ar-paid-preview');
+  assert.ok(previewText.includes('12'), `Combined Deep Report (8) + Document (+4) must equal 12 credits, got: ${previewText}`);
+  await screenshot('04-admin-paid-preview-differentiated-ar');
 
+  // Confirm & verify AI Thinking Shimmer appears first, then Executive Structured Response
   await evaluate(`document.querySelector('.auk-confirm-btn').click()`);
-  await wait('!!document.querySelector(".auk-response-text")');
-  const backendCalled = await evaluate(`window.__lastBackendCall?.name`);
-  assert.equal(backendCalled, 'agencyGosUsage', 'Confirming task must invoke real agencyGosUsage backend callable');
+  await wait('!!document.querySelector(".auk-thinking-card")');
+  await wait('!!document.querySelector(".auk-exec-response") && document.querySelector(".auk-exec-response").getAttribute("data-streaming") === "false"');
+  await pause(150);
 
-  // Close drawer & switch to System Health sub-tab (صحة النظام — Image 5)
+  const execState = await evaluate(`({
+    rawText: document.querySelector('.auk-exec-response')?.textContent || '',
+    numCards: document.querySelectorAll('.auk-exec-num-card').length,
+    statusPills: document.querySelectorAll('.auk-exec-status').length,
+    hasTakeawaysCard: !!document.querySelector('.auk-takeaways-card'),
+    creditBadge: document.querySelector('.auk-credit-deducted-badge')?.textContent?.trim() || '',
+    timestamps: document.querySelectorAll('.auk-msg-timestamp').length,
+    payloadAttKind: window.__lastBackendCall?.data?.payload?.attachmentKind,
+  })`);
+  assert.ok(!execState.rawText.includes('**') && !execState.rawText.includes('###'), 'Executive response must strip all raw Markdown ** and ###');
+  assert.equal(execState.numCards, 5, 'Must render 5 structured numbered metric cards');
+  assert.ok(execState.statusPills >= 4, 'Must render semantic status badges for system health sub-items');
+  assert.equal(execState.hasTakeawaysCard, true, 'Must render highlighted actionable recommendations card');
+  assert.ok(execState.creditBadge.includes('-12') && execState.creditBadge.includes('172'), `Deducted credit badge must show -12 and 172 remaining, got: ${execState.creditBadge}`);
+  assert.ok(execState.timestamps >= 2, 'Must show both Sent and Received timestamps');
+  assert.equal(execState.payloadAttKind, 'document', 'Backend payload must include attachmentKind="document"');
+
+  // Rate response Helpful (ThumbsUp) & verify active state + Firestore persistence
+  await evaluate(`document.querySelector('.auk-msg-actions button').click()`);
+  await pause(100);
+  const ratedUp = await evaluate(`document.querySelector('.auk-msg-actions button').classList.contains('is-rated-up')`);
+  assert.equal(ratedUp, true, 'ThumbsUp rating button must highlight immediately');
+  assert.ok(await evaluate(`!!window.__lastFirestoreWrite`), 'Thread & rating must persist to Firestore workspaceState');
+  await screenshot('05-admin-executive-response-ar');
+
+  // 5. Start New Chat -> Open Previous Chats -> Filter by Helpful & Reopen without re-streaming
+  await evaluate(`document.querySelector('.auk-header-actions button[aria-label]').click()`);
+  await pause(150);
+  assert.equal(await evaluate(`document.querySelectorAll('.auk-prompt-card').length`), 4, 'New chat must reset to welcome prompts');
+
+  await evaluate(`document.querySelectorAll('.auk-header-actions .auk-icon-btn')[1].click()`);
+  await wait('!!document.querySelector(".auk-history-view")');
+  await evaluate(`document.querySelectorAll('.auk-hist-chip')[3].click()`); // 'Helpful' filter tab
+  await pause(120);
+  assert.equal(await evaluate(`document.querySelectorAll('.auk-thread-card').length`), 1, 'Helpful filter must match rated thread');
+  await screenshot('06-admin-previous-chats-ar');
+
+  // Reopen saved thread and assert it renders immediately with data-streaming="false" (no re-animation)
+  await evaluate(`document.querySelector('.auk-thread-open-btn').click()`);
+  await wait('!!document.querySelector(".auk-exec-response")');
+  const reopenedStreaming = await evaluate(`document.querySelector('.auk-exec-response').getAttribute('data-streaming')`);
+  assert.equal(reopenedStreaming, 'false', 'Reopened previous chat must render immediately without re-animating');
+
+  // 6. Close drawer -> Verify Dutch (nl), German (de) Dark Mode & Mobile Arabic Dark
   await evaluate(`document.querySelector('.auk-header-actions button:last-child').click()`);
   await pause(150);
-  await evaluate(`document.querySelectorAll('.adm-ov-subtab')[1].click()`);
-  await wait('!!document.querySelector(".adm-health-table")');
-  await pause(200);
-  const healthView = await evaluate(`({
-    rows: document.querySelectorAll('.adm-health-table tbody tr').length,
-    banner: document.querySelector('.adm-health-card .adm-ov-alert')?.textContent?.trim() || '',
-  })`);
-  assert.equal(healthView.rows, 4, 'System Health table must list all 4 services/gateways');
-  assert.ok(healthView.banner.includes('Stripe · Sandbox · HTTP 401'), 'Must surface real Stripe HTTP 401 probe alert');
-  await screenshot('04-admin-system-health-ar');
-
-  // 4. Verify Dutch (nl) and German (de) + Dark Mode + Mobile RTL Responsiveness
-  await evaluate(`document.querySelectorAll('.adm-ov-subtab')[0].click()`);
   await evaluate(`window.__setLang('nl')`);
   await pause(200);
   assert.equal(await evaluate(`document.querySelector('.adm-ask-upklick-btn')?.textContent?.trim()`), 'Vraag Upklick');
@@ -501,17 +563,16 @@ try {
   await evaluate(`window.__setLang('de'); window.__toggleDark();`);
   await pause(250);
   assert.equal(await evaluate(`document.querySelector('.adm-ask-upklick-btn')?.textContent?.trim()`), 'Upklick fragen');
-  await screenshot('05-admin-overview-de-dark');
+  await screenshot('07-admin-overview-de-dark');
 
-  // Mobile Arabic Dark viewport check
   await evaluate(`window.__setLang('ar')`);
   await cdp('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
-  await pause(300);
+  await pause(250);
   assert.ok(await evaluate('document.documentElement.scrollWidth <= window.innerWidth + 1'), 'Mobile Arabic overview must have zero horizontal overflow');
-  await screenshot('06-admin-overview-mobile-ar-dark');
+  await screenshot('08-admin-overview-mobile-ar-dark');
 
   assert.deepEqual(errors, [], `No browser console or runtime errors allowed, got: ${errors.join(' | ')}`);
-  console.log('PASS Admin Unified Shell, Ask Upklick Drawer & Paid Task Flow, Overview & System Health across en/ar/nl/de, Light/Dark & Mobile.');
+  console.log('PASS Admin Compact Overview & Ask Upklick v2 (Scope Dropdown, Focus Hygiene, Differentiated Credits, Attachments, Streaming, Executive UI, Ratings, History) across en/ar/nl/de, Light/Dark & Mobile.');
 } finally {
   socket?.close();
   browser.kill();

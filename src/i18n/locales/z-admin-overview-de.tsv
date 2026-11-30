@@ -115,3 +115,65 @@ Server read completed.	Serverabfrage abgeschlossen.
 Authenticated dashboard callable completed.	Authentifizierter Dashboard-Aufruf abgeschlossen.
 Health endpoint responded successfully.	Status-Endpunkt hat erfolgreich geantwortet.
 Provider check failed	Anbieterprüfung fehlgeschlagen
+
+Compiling 30-day executive report…	30-Tage-Managementbericht wird zusammengestellt…
+Analyzing live workspace data…	Live-Arbeitsbereichsdaten werden analysiert…
+Reading real-time metrics, subscriptions, and activity	Echtzeit-Kennzahlen, Abonnements und Aktivitäten werden gelesen
+Image	Bild
+Video	Video
+Voice note	Sprachnotiz
+Document	Dokument
+Unsupported file type. Attach an image, document, or video.	Nicht unterstützter Dateityp. Bitte Bild, Dokument oder Video anhängen.
+File exceeds maximum size	Datei überschreitet die maximale Größe
+Microphone recording is not supported in this browser.	Mikrofonaufnahme wird in diesem Browser nicht unterstützt.
+Microphone permission denied or unavailable.	Mikrofonberechtigung verweigert oder nicht verfügbar.
+Executive summary from live workspace data	Management-Zusammenfassung aus Live-Arbeitsbereichsdaten
+Attachment	Anhang
+Actionable Recommendations	Praxisnahe Empfehlungen
+Retention focus	Fokus auf Kundenbindung
+Review expiring and overdue subscriptions to protect recurring revenue.	Prüfen Sie ablaufende und überfällige Abonnements, um wiederkehrende Umsätze zu sichern.
+Lead conversion	Lead-Konvertierung
+Prioritize active pipeline deals from your highest-converting channels.	Priorisieren Sie aktive Deals aus Ihren konversionsstärksten Kanälen.
+Analyze this voice note with live workspace context.	Analysieren Sie diese Sprachnotiz im Kontext der Live-Arbeitsbereichsdaten.
+Analyze attached	Angehängte Datei analysieren
+Multimodal analysis	Multimodale Analyse
+Response copied to clipboard	Antwort in die Zwischenablage kopiert
+Unable to access clipboard	Kein Zugriff auf die Zwischenablage
+Share summary copied to clipboard	Zusammenfassung zum Teilen kopiert
+Report exported	Bericht exportiert
+New chat	Neuer Chat
+Previous chats	Frühere Chats
+Search client accounts...	Kundenkonten durchsuchen...
+Clear	Löschen
+No matching client accounts	Keine passenden Kundenkonten gefunden
+Search previous chats...	Frühere Chats durchsuchen...
+Filter by scope	Nach Bereich filtern
+All scopes	Alle Bereiche
+Filter conversations	Unterhaltungen filtern
+Reports	Berichte
+Attachments	Anhänge
+Helpful	Hilfreich
+messages	Nachrichten
+Delete conversation	Unterhaltung löschen
+No previous conversations yet.	Noch keine früheren Unterhaltungen vorhanden.
+No conversations match your current filter.	Keine Unterhaltungen entsprechen Ihrem aktuellen Filter.
+Sent	Gesendet
+Credits deducted for this response	Für diese Antwort abgezogene Credits
+left	übrig
+Received	Empfangen
+Helpful response	Hilfreiche Antwort
+Needs improvement	Verbesserungsbedarf
+Copy response	Antwort kopieren
+Share response	Antwort teilen
+Analysis type	Analysetyp
+Deep report	Tiefenbericht
+Standard Q&A	Standard-Frage & Antwort
+Attach media	Medien anhängen
+Attach image	Bild anhängen
+Attach document	Dokument anhängen
+Attach video	Video anhängen
+Remove attachment	Anhang entfernen
+Recording voice…	Sprachaufnahme läuft…
+Attach	Anhängen
+Record voice message	Sprachnachricht aufnehmen
+Unlimited	Unbegrenzt

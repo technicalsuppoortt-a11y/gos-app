@@ -118,3 +118,65 @@ Server read completed.	اكتملت قراءة الخادم بنجاح.
 Authenticated dashboard callable completed.	اكتمل استدعاء خدمات لوحة التحكم الموثقة.
 Health endpoint responded successfully.	استجابت نقطة فحص الصحة بنجاح.
 Provider check failed	فشل التحقق من المزود
+
+Compiling 30-day executive report…	جارٍ إعداد التقرير التنفيذي لآخر 30 يوماً…
+Analyzing live workspace data…	جارٍ تحليل بيانات مساحة العمل الحية…
+Reading real-time metrics, subscriptions, and activity	قراءة المؤشرات والاشتراكات والأنشطة الفورية
+Image	صورة
+Video	فيديو
+Voice note	رسالة صوتية
+Document	مستند
+Unsupported file type. Attach an image, document, or video.	نوع الملف غير مدعوم. يرجى إرفاق صورة أو مستند أو فيديو.
+File exceeds maximum size	حجم الملف يتجاوز الحد المسموح
+Microphone recording is not supported in this browser.	التسجيل الصوتي غير مدعوم في هذا المتصفح.
+Microphone permission denied or unavailable.	تعذر الوصول إلى الميكروفون أو تم رفض الإذن.
+Executive summary from live workspace data	ملخص تنفيذي من بيانات مساحة العمل الحية
+Attachment	المرفق
+Actionable Recommendations	نصائح عملية وتوصيات
+Retention focus	التركيز على الاحتفاظ بالعملاء
+Review expiring and overdue subscriptions to protect recurring revenue.	راجع الاشتراكات المنتهية والقريبة من الانتهاء لحماية الإيرادات المتكررة.
+Lead conversion	تحويل العملاء المحتملين
+Prioritize active pipeline deals from your highest-converting channels.	امنح الأولوية للصفقات النشطة القادمة من القنوات الأعلى تحويلاً.
+Analyze this voice note with live workspace context.	حلل هذه الرسالة الصوتية في ضوء بيانات مساحة العمل الحية.
+Analyze attached	حلل المرفق
+Multimodal analysis	تحليل متعدد الوسائط
+Response copied to clipboard	تم نسخ الرد إلى الحافظة
+Unable to access clipboard	تعذر الوصول إلى الحافظة
+Share summary copied to clipboard	تم نسخ ملخص المشاركة إلى الحافظة
+Report exported	تم تصدير التقرير بنجاح
+New chat	محادثة جديدة
+Previous chats	المحادثات السابقة
+Search client accounts...	ابحث في حسابات العملاء...
+Clear	مسح
+No matching client accounts	لا توجد حسابات عملاء مطابقة
+Search previous chats...	ابحث في المحادثات السابقة...
+Filter by scope	تصفية حسب النطاق
+All scopes	كل النطاقات
+Filter conversations	تصفية المحادثات
+Reports	التقارير
+Attachments	المرفقات
+Helpful	مفيدة
+messages	رسائل
+Delete conversation	حذف المحادثة
+No previous conversations yet.	لا توجد محادثات سابقة بعد.
+No conversations match your current filter.	لا توجد محادثات تطابق معايير التصفية الحالية.
+Sent	أُرسلت
+Credits deducted for this response	الرصيد المخصوم لهذا الرد
+left	متبقٍ
+Received	استُلمت
+Helpful response	رد مفيد
+Needs improvement	يحتاج تحسين
+Copy response	نسخ الرد
+Share response	مشاركة الرد
+Analysis type	نوع التحليل
+Deep report	تقرير شامل
+Standard Q&A	سؤال وجواب سريع
+Attach media	إرفاق ملفات أو وسائط
+Attach image	إرفاق صورة
+Attach document	إرفاق مستند أو ملف
+Attach video	إرفاق فيديو
+Remove attachment	إزالة المرفق
+Recording voice…	جارٍ التسجيل الصوتي…
+Attach	إرفاق
+Record voice message	تسجيل رسالة صوتية
+Unlimited	غير محدود

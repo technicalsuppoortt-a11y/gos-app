@@ -1,13 +1,14 @@
 /* ==========================================================================
    Admin Dashboard — Unified Overview (نظرة عامة) & System Health (صحة النظام)
    Strictly uses existing GOS-app --adm-* and --ws-* design tokens.
+   Compact, balanced executive scale & density.
    ========================================================================== */
 
 .adm-ov-root {
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  padding-bottom: 24px;
+  gap: 11px;
+  padding-bottom: 18px;
 }
 
 /* Header & Count Pill */
@@ -15,22 +16,22 @@
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 16px;
+  gap: 12px;
   flex-wrap: wrap;
 }
 
 .adm-ov-title-row {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   flex-wrap: wrap;
 }
 
 .adm-ov-title-row h1 {
   margin: 0;
-  font-size: 25px;
+  font-size: 20px;
   font-weight: 800;
-  letter-spacing: -0.5px;
+  letter-spacing: -0.4px;
   color: var(--adm-text);
   line-height: 1.2;
 }
@@ -39,46 +40,46 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 30px;
-  height: 24px;
-  padding: 0 9px;
+  min-width: 24px;
+  height: 20px;
+  padding: 0 7px;
   border-radius: 999px;
   background: var(--adm-accent-soft);
   color: var(--adm-accent);
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 750;
   font-variant-numeric: tabular-nums;
 }
 
 .adm-ov-subtitle {
-  margin: 5px 0 0;
-  font-size: 12.5px;
+  margin: 3px 0 0;
+  font-size: 11.5px;
   color: var(--adm-muted);
-  line-height: 1.55;
+  line-height: 1.45;
 }
 
 .adm-ov-head-actions {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
 }
 
 .adm-ov-sync-pill {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 5px 10px;
+  gap: 5px;
+  padding: 4px 9px;
   border-radius: 999px;
   background: var(--adm-soft);
   border: 1px solid var(--adm-border);
   color: var(--adm-muted);
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 600;
 }
 
 .adm-ov-sync-dot {
-  width: 7px;
-  height: 7px;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
   background: var(--adm-accent);
   animation: adm-live-pulse 1.6s ease-in-out infinite;
@@ -88,7 +89,7 @@
 .adm-ov-subtabs {
   display: flex;
   align-items: center;
-  gap: 22px;
+  gap: 18px;
   border-bottom: 1px solid var(--adm-border);
 }
 
@@ -96,15 +97,15 @@
   position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  padding: 9px 2px 11px;
-  min-height: 38px;
+  gap: 6px;
+  padding: 6px 2px 8px;
+  min-height: 32px;
   border: 0;
-  border-bottom: 2.5px solid transparent;
+  border-bottom: 2px solid transparent;
   border-radius: 0;
   background: transparent;
   color: var(--adm-muted);
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 600;
   cursor: pointer;
   margin-bottom: -1px;
@@ -123,8 +124,8 @@
 }
 
 .adm-ov-subtab-dot {
-  width: 7px;
-  height: 7px;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
   background: var(--adm-danger);
 }
@@ -137,16 +138,16 @@
 .adm-ov-alerts {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
 }
 
 .adm-ov-alert {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 14px;
-  padding: 13px 16px;
-  border-radius: 13px;
+  gap: 10px;
+  padding: 9px 13px;
+  border-radius: 10px;
   border: 1px solid var(--adm-border);
   flex-wrap: wrap;
 }
@@ -172,7 +173,7 @@
 .adm-ov-alert-main {
   display: flex;
   align-items: flex-start;
-  gap: 11px;
+  gap: 9px;
   min-width: 0;
   flex: 1;
 }
@@ -184,29 +185,29 @@
 
 .adm-ov-alert-copy strong {
   display: block;
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 750;
   line-height: 1.35;
 }
 
 .adm-ov-alert-copy p {
-  margin: 3px 0 0;
-  font-size: 12px;
-  line-height: 1.5;
+  margin: 2px 0 0;
+  font-size: 11px;
+  line-height: 1.45;
   opacity: 0.92;
 }
 
 .adm-shell .adm-ov-alert-cta {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 7px 14px;
-  min-height: 33px;
-  border-radius: 9px;
+  gap: 5px;
+  padding: 5px 11px;
+  min-height: 28px;
+  border-radius: 8px;
   border: 1px solid var(--adm-accent);
   background: var(--adm-surface);
   color: var(--adm-accent);
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 700;
   text-decoration: none;
   white-space: nowrap;
@@ -223,45 +224,45 @@
 .adm-ov-kpis {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 14px;
+  gap: 10px;
 }
 
 .adm-ov-kpi {
   background: var(--adm-surface);
   border: 1px solid var(--adm-border);
-  border-radius: 14px;
-  padding: 16px 18px;
+  border-radius: 12px;
+  padding: 12px 14px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: 10px;
+  gap: 6px;
   min-width: 0;
   transition: border-color 0.16s ease, box-shadow 0.16s ease;
 }
 
 .adm-ov-kpi:hover {
   border-color: rgba(124, 58, 237, 0.28);
-  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.04);
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.04);
 }
 
 .adm-ov-kpi-top {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 8px;
 }
 
 .adm-ov-kpi-top > span {
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 650;
   color: var(--adm-muted);
-  line-height: 1.35;
+  line-height: 1.3;
 }
 
 .adm-ov-kpi-icon {
-  width: 34px;
-  height: 34px;
-  border-radius: 10px;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
   background: var(--adm-accent-soft);
   color: var(--adm-accent);
   display: grid;
@@ -270,9 +271,9 @@
 }
 
 .adm-ov-kpi-value {
-  font-size: 27px;
+  font-size: 21px;
   font-weight: 800;
-  letter-spacing: -0.8px;
+  letter-spacing: -0.5px;
   line-height: 1.15;
   color: var(--adm-text);
   font-variant-numeric: tabular-nums;
@@ -283,15 +284,15 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 6px;
   flex-wrap: wrap;
-  font-size: 11px;
+  font-size: 10.5px;
 }
 
 .adm-ov-delta {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
+  gap: 2.5px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
@@ -310,17 +311,17 @@
 
 .adm-ov-kpi-sub {
   color: var(--adm-muted);
-  font-size: 11px;
+  font-size: 10.5px;
 }
 
 .adm-shell .adm-ov-health-mini-btn {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 2px 8px;
-  min-height: 22px;
+  gap: 4px;
+  padding: 2px 7px;
+  min-height: 20px;
   border-radius: 999px;
-  font-size: 10.5px;
+  font-size: 10px;
   font-weight: 700;
   border: 1px solid var(--adm-border);
   background: var(--adm-soft);
@@ -342,19 +343,19 @@
 /* Charts Row (Line Chart + Donut Chart) */
 .adm-ov-charts-row {
   display: grid;
-  grid-template-columns: minmax(0, 1.68fr) minmax(0, 1fr);
-  gap: 14px;
+  grid-template-columns: minmax(0, 1.72fr) minmax(0, 1fr);
+  gap: 10px;
   align-items: stretch;
 }
 
 .adm-ov-card {
   background: var(--adm-surface);
   border: 1px solid var(--adm-border);
-  border-radius: 14px;
-  padding: 18px;
+  border-radius: 12px;
+  padding: 13px 15px;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 10px;
   min-width: 0;
 }
 
@@ -362,14 +363,14 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 10px;
   flex-wrap: wrap;
 }
 
 .adm-ov-card-title {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
   min-width: 0;
 }
 
@@ -380,7 +381,7 @@
 
 .adm-ov-card-title h2 {
   margin: 0;
-  font-size: 15px;
+  font-size: 13.5px;
   font-weight: 750;
   color: var(--adm-text);
 }
@@ -388,19 +389,19 @@
 .adm-ov-chart-controls {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   flex-wrap: wrap;
 }
 
 .adm-shell .adm-ov-select {
-  height: 32px;
-  min-height: 32px;
-  padding: 0 12px;
-  border-radius: 9px;
+  height: 28px;
+  min-height: 28px;
+  padding: 0 10px;
+  border-radius: 8px;
   border: 1px solid var(--adm-border);
   background: var(--adm-bg);
   color: var(--adm-text);
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 600;
   cursor: pointer;
 }
@@ -409,7 +410,7 @@
 .adm-ov-line-wrap {
   position: relative;
   width: 100%;
-  min-height: 225px;
+  min-height: 162px;
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -417,21 +418,21 @@
 
 .adm-ov-line-svg {
   width: 100%;
-  height: 225px;
+  height: 162px;
   overflow: visible;
   display: block;
 }
 
 .adm-ov-chart-tooltip {
   position: absolute;
-  top: 6px;
-  inset-inline-end: 8px;
-  padding: 5px 10px;
-  border-radius: 8px;
+  top: 4px;
+  inset-inline-end: 6px;
+  padding: 4px 8px;
+  border-radius: 7px;
   background: var(--adm-surface);
   border: 1px solid var(--adm-accent);
-  box-shadow: 0 4px 14px rgba(124, 58, 237, 0.14);
-  font-size: 11.5px;
+  box-shadow: 0 3px 10px rgba(124, 58, 237, 0.14);
+  font-size: 11px;
   font-weight: 650;
   color: var(--adm-text);
   pointer-events: none;
@@ -444,21 +445,21 @@
   flex-direction: column;
   align-items: center;
   justify-content: space-between;
-  gap: 14px;
+  gap: 10px;
 }
 
 .adm-ov-donut-ring-wrap {
   position: relative;
-  width: 152px;
-  height: 152px;
+  width: 118px;
+  height: 118px;
   display: grid;
   place-items: center;
-  margin: 2px auto;
+  margin: 0 auto;
 }
 
 .adm-ov-donut-svg {
-  width: 152px;
-  height: 152px;
+  width: 118px;
+  height: 118px;
   transform: rotate(-90deg);
 }
 
@@ -474,7 +475,7 @@
 }
 
 .adm-ov-donut-center strong {
-  font-size: 21px;
+  font-size: 17px;
   font-weight: 800;
   color: var(--adm-text);
   line-height: 1.1;
@@ -482,38 +483,38 @@
 }
 
 .adm-ov-donut-center span {
-  font-size: 11px;
+  font-size: 10px;
   color: var(--adm-muted);
-  margin-top: 2px;
+  margin-top: 1px;
 }
 
 .adm-ov-donut-legend {
   width: 100%;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 5px;
 }
 
 .adm-ov-legend-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  font-size: 12px;
+  gap: 8px;
+  font-size: 11.5px;
 }
 
 .adm-ov-legend-label {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
   color: var(--adm-text);
   font-weight: 550;
   min-width: 0;
 }
 
 .adm-ov-legend-dot {
-  width: 9px;
-  height: 9px;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
   flex: none;
 }
@@ -524,11 +525,11 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Two-Column Operational Grids (Conversations + Top Templates / Activity + Quick Links) */
+/* Two-Column Operational Grids */
 .adm-ov-pair-row {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
+  gap: 10px;
   align-items: stretch;
 }
 
@@ -539,14 +540,14 @@
 .adm-shell .adm-ov-head-btn {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 5px 11px;
-  min-height: 29px;
-  border-radius: 8px;
+  gap: 4px;
+  padding: 4px 9px;
+  min-height: 26px;
+  border-radius: 7px;
   border: 1px solid var(--adm-border);
   background: var(--adm-surface);
   color: var(--adm-text);
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 650;
   text-decoration: none;
   transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
@@ -558,7 +559,7 @@
   color: var(--adm-accent);
 }
 
-/* Recent Conversations List (Image 4) */
+/* Recent Conversations List */
 .adm-ov-conv-list {
   display: flex;
   flex-direction: column;
@@ -568,8 +569,8 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 11px 4px;
+  gap: 10px;
+  padding: 8px 4px;
   border-bottom: 1px solid var(--adm-border);
   text-decoration: none;
   color: inherit;
@@ -583,27 +584,27 @@
 
 .adm-ov-conv-item:hover {
   background: var(--adm-soft);
-  border-radius: 10px;
-  padding-inline: 8px;
+  border-radius: 8px;
+  padding-inline: 7px;
 }
 
 .adm-ov-conv-main {
   display: flex;
   align-items: center;
-  gap: 11px;
+  gap: 9px;
   min-width: 0;
   flex: 1;
 }
 
 .adm-ov-conv-avatar {
-  width: 36px;
-  height: 36px;
+  width: 30px;
+  height: 30px;
   border-radius: 50%;
   background: var(--adm-accent-soft);
   color: var(--adm-accent);
   display: grid;
   place-items: center;
-  font-size: 11.5px;
+  font-size: 10.5px;
   font-weight: 750;
   flex: none;
 }
@@ -615,7 +616,7 @@
 
 .adm-ov-conv-copy strong {
   display: block;
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 700;
   color: var(--adm-text);
   white-space: nowrap;
@@ -624,8 +625,8 @@
 }
 
 .adm-ov-conv-copy p {
-  margin: 2px 0 0;
-  font-size: 11.5px;
+  margin: 1px 0 0;
+  font-size: 11px;
   color: var(--adm-muted);
   white-space: nowrap;
   overflow: hidden;
@@ -635,50 +636,50 @@
 .adm-ov-conv-time {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  font-size: 11px;
+  gap: 5px;
+  font-size: 10.5px;
   color: var(--adm-muted);
   white-space: nowrap;
   flex: none;
 }
 
 .adm-ov-conv-dot {
-  width: 6px;
-  height: 6px;
+  width: 5px;
+  height: 5px;
   border-radius: 50%;
   background: var(--adm-accent);
 }
 
-/* Top Templates Table (Image 4) */
+/* Top Templates Table */
 .adm-ov-tpl-table {
   width: 100%;
   border-collapse: collapse;
 }
 
 .adm-ov-tpl-table th {
-  padding: 8px 10px;
+  padding: 6px 9px;
   background: var(--adm-soft);
   color: var(--adm-muted);
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 650;
   text-align: start;
 }
 
 .adm-ov-tpl-table th:first-child {
-  border-start-start-radius: 8px;
-  border-end-start-radius: 8px;
+  border-start-start-radius: 7px;
+  border-end-start-radius: 7px;
 }
 
 .adm-ov-tpl-table th:last-child {
   text-align: end;
-  border-start-end-radius: 8px;
-  border-end-end-radius: 8px;
+  border-start-end-radius: 7px;
+  border-end-end-radius: 7px;
 }
 
 .adm-ov-tpl-table td {
-  padding: 11px 10px;
+  padding: 8px 9px;
   border-bottom: 1px solid var(--adm-border);
-  font-size: 12.5px;
+  font-size: 12px;
 }
 
 .adm-ov-tpl-table tr:last-child td {
@@ -688,14 +689,14 @@
 .adm-ov-tpl-cell {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   min-width: 0;
 }
 
 .adm-ov-tpl-icon {
-  width: 30px;
-  height: 30px;
-  border-radius: 8px;
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
   background: var(--adm-accent-soft);
   color: var(--adm-accent);
   display: grid;
@@ -718,7 +719,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Recent Activity List (Image 3) */
+/* Recent Activity List */
 .adm-ov-activity-list {
   display: flex;
   flex-direction: column;
@@ -728,8 +729,8 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 11px 2px;
+  gap: 10px;
+  padding: 8px 2px;
   border-bottom: 1px solid var(--adm-border);
 }
 
@@ -741,15 +742,15 @@
 .adm-ov-activity-main {
   display: flex;
   align-items: center;
-  gap: 11px;
+  gap: 9px;
   min-width: 0;
   flex: 1;
 }
 
 .adm-ov-activity-icon {
-  width: 32px;
-  height: 32px;
-  border-radius: 9px;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
   background: var(--adm-accent-soft);
   color: var(--adm-accent);
   display: grid;
@@ -758,34 +759,34 @@
 }
 
 .adm-ov-activity-main strong {
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 650;
   color: var(--adm-text);
-  line-height: 1.45;
+  line-height: 1.4;
   overflow-wrap: anywhere;
 }
 
 .adm-ov-activity-time {
-  font-size: 11px;
+  font-size: 10.5px;
   color: var(--adm-muted);
   white-space: nowrap;
   flex: none;
 }
 
-/* Quick Links (Image 3) */
+/* Quick Links */
 .adm-ov-quick-links {
   display: flex;
   flex-direction: column;
-  gap: 9px;
+  gap: 7px;
 }
 
 .adm-ov-quick-link {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  padding: 11px 13px;
-  border-radius: 11px;
+  gap: 9px;
+  padding: 8px 11px;
+  border-radius: 9px;
   border: 1px solid var(--adm-border);
   background: var(--adm-bg);
   color: var(--adm-text);
@@ -802,14 +803,14 @@
 .adm-ov-quick-link-main {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 9px;
   min-width: 0;
 }
 
 .adm-ov-quick-link-icon {
-  width: 32px;
-  height: 32px;
-  border-radius: 9px;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
   background: var(--adm-accent-soft);
   color: var(--adm-accent);
   display: grid;
@@ -818,7 +819,7 @@
 }
 
 .adm-ov-quick-link-main strong {
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 700;
   color: var(--adm-text);
 }
@@ -834,43 +835,43 @@
 
 /* Empty State inside Widgets */
 .adm-ov-empty {
-  padding: 26px 14px;
+  padding: 18px 12px;
   text-align: center;
   color: var(--adm-muted);
-  font-size: 12px;
-  line-height: 1.6;
+  font-size: 11.5px;
+  line-height: 1.55;
 }
 
-/* System Health Tab View (Image 5 exact structure) */
+/* System Health Tab View */
 .adm-health-card {
   background: var(--adm-surface);
   border: 1px solid var(--adm-border);
-  border-radius: 16px;
-  padding: 20px;
+  border-radius: 13px;
+  padding: 15px;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 12px;
 }
 
 .adm-health-toolbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 10px;
   flex-wrap: wrap;
 }
 
 .adm-shell .adm-health-recheck-btn {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  padding: 8px 16px;
-  min-height: 36px;
-  border-radius: 10px;
+  gap: 6px;
+  padding: 6px 13px;
+  min-height: 32px;
+  border-radius: 9px;
   border: 1px solid var(--adm-accent);
   background: var(--adm-accent-soft);
   color: var(--adm-accent);
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 700;
 }
 
@@ -880,31 +881,31 @@
 
 .adm-health-table-box {
   border: 1px solid var(--adm-border);
-  border-radius: 12px;
+  border-radius: 10px;
   overflow-x: auto;
 }
 
 .adm-health-table {
   width: 100%;
   border-collapse: collapse;
-  min-width: 520px;
+  min-width: 500px;
 }
 
 .adm-health-table th {
-  padding: 12px 18px;
+  padding: 9px 14px;
   background: var(--adm-soft);
   color: var(--adm-text);
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 750;
   text-align: start;
   border-bottom: 1px solid var(--adm-border);
 }
 
 .adm-health-table td {
-  padding: 15px 18px;
+  padding: 11px 14px;
   border-bottom: 1px solid var(--adm-border);
   vertical-align: middle;
-  font-size: 13px;
+  font-size: 12px;
 }
 
 .adm-health-table tr:last-child td {
@@ -914,13 +915,13 @@
 .adm-health-svc-cell {
   display: flex;
   align-items: center;
-  gap: 11px;
+  gap: 10px;
 }
 
 .adm-health-svc-icon {
-  width: 34px;
-  height: 34px;
-  border-radius: 9px;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
   background: var(--adm-soft);
   border: 1px solid var(--adm-border);
   color: var(--adm-text);
@@ -932,7 +933,7 @@
 .adm-health-svc-title {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
   flex-wrap: wrap;
 }
 
@@ -942,26 +943,26 @@
 }
 
 .adm-health-svc-mode {
-  font-size: 11.5px;
+  font-size: 11px;
   color: var(--adm-muted);
-  padding-inline-start: 8px;
+  padding-inline-start: 7px;
   border-inline-start: 1px solid var(--adm-border);
 }
 
 .adm-health-svc-detail {
   display: block;
-  margin-top: 2px;
-  font-size: 11px;
+  margin-top: 1px;
+  font-size: 10.5px;
   color: var(--adm-muted);
 }
 
 .adm-health-pill {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 5px 12px;
+  gap: 5px;
+  padding: 4px 10px;
   border-radius: 999px;
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 700;
   white-space: nowrap;
 }
@@ -989,14 +990,14 @@
 .adm-health-checked-cell {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 12px;
+  font-size: 11.5px;
   color: var(--adm-text);
 }
 
 .adm-health-latency {
-  font-size: 11px;
+  font-size: 10.5px;
   color: var(--adm-muted);
 }
 
@@ -1017,10 +1018,10 @@
     grid-template-columns: minmax(0, 1fr);
   }
   .adm-ov-kpi-value {
-    font-size: 23px;
+    font-size: 19px;
   }
   .adm-ov-card,
   .adm-health-card {
-    padding: 14px;
+    padding: 12px;
   }
 }
