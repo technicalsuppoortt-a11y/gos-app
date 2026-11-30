@@ -526,7 +526,8 @@ html.dark .adm-ask-upklick-btn.is-active {
   transition: background 0.12s ease, color 0.12s ease;
 }
 
-.adm-shell .auk-scope-option:hover {
+.adm-shell .auk-scope-option:hover,
+.adm-shell .auk-scope-option.is-focused {
   background: var(--adm-soft);
 }
 

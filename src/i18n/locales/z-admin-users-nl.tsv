@@ -1,0 +1,218 @@
+Accounts	Accounts
+Account Templates	Accountsjablonen
+Account Details	Accountgegevens
+Sub Accounts	Subaccounts
+Sub accounts sections	Subaccountsecties
+Search in accounts (name, email…)	Zoeken in accounts (naam, e-mail…)
+Status: All	Status: Alle
+Saved Views	Opgeslagen weergaven
+All accounts	Alle accounts
+Active accounts	Actieve accounts
+Pending invitations	Openstaande uitnodigingen
+Agency accounts	Agency-accounts
+Inactive accounts	Inactieve accounts
+Save current filters	Huidige filters opslaan
+Current filters saved	Huidige filters opgeslagen
+Remove view	Weergave verwijderen
+Available credits	Beschikbare credits
+Account	Account
+View	Bekijken
+Shared	Gedeeld
+Edit permissions	Rechten bewerken
+Copy settings	Instellingen kopiëren
+Open Account	Account openen
+Edit Account	Account bewerken
+View Invitation	Uitnodiging bekijken
+More account actions	Meer accountacties
+Back to accounts	Terug naar accounts
+Active account	Actief account
+Shared Admin Plan	Gedeeld beheerderspakket
+Shared Admin Credits	Gedeelde beheerderscredits
+credits available	credits beschikbaar
+Subscription Renewal	Abonnementsverlenging
+Account Created	Account aangemaakt
+Auto-renews according to current plan	Wordt automatisch verlengd volgens het huidige pakket
+Active immediately under shared workspace billing	Direct actief onder gedeelde beheerdersfacturering
+Enabled Dashboard Tabs	Ingeschakelde dashboardtabbladen
+Tabs	Tabbladen
+tabs	tabbladen
+Full dashboard access granted	Volledige dashboardtoegang verleend
+Custom tab permissions active	Aangepaste tabbladrechten actief
+lifetime allocated	totaal toegewezen
+View Usage Log	Verbruikslogboek bekijken
+Subscription Details	Abonnementsgegevens
+Subscription Status	Abonnementsstatus
+Billing Cycle	Factureringscyclus
+Next Renewal Date	Volgende verlengingsdatum
+Activation Date	Activatiedatum
+Starting Cycle Balance	Startsaldo van cyclus
+Shared Admin Balance	Gedeeld beheerderssaldo
+Shared Workspace Wallet	Gedeelde werkruimteportemonnee
+Credit Usage in Current Cycle	Creditverbruik in huidige cyclus
+Workspace Access & Shared Usage	Werkruimtetoegang & gedeeld verbruik
+used	gebruikt
+enabled	ingeschakeld
+of	van
+credits	credits
+Credits	Credits
+dashboard tabs	dashboardtabbladen
+This Month	Deze maand
+Last Month	Vorige maand
+Monthly Average	Maandelijks gemiddelde
+Main Modules	Hoofdmodules
+Settings Tabs	Instellingentabbladen
+Billing Mode	Factureringsmodus
+Assigned User Dashboard Tabs Permissions	Toegewezen dashboardtabbladrechten
+User Dashboard Tabs Permissions	Rechten voor gebruikersdashboardtabbladen
+Edit Permissions	Rechten bewerken
+Save Permissions	Rechten opslaan
+Recent Activity	Recente activiteit
+Date & Time	Datum & tijd
+Activity	Activiteit
+Details	Details
+Credit usage	Creditverbruik
+Credit allocation	Credittoewijzing
+Wallet top-up	Portemonnee opwaarderen
+Subscription update	Abonnementsupdate
+Permissions configured	Rechten geconfigureerd
+Account activated	Account geactiveerd
+Agency account created	Agency-account aangemaakt
+Invitation sent	Uitnodiging verzonden
+No recorded activity yet for this account.	Nog geen geregistreerde activiteit voor dit account.
+Account Provisioning Templates	Sjablonen voor accountinrichting
+Agency users only	Alleen voor Agency-gebruikers
+Ready-made permission templates to set up an Agency sub-account quickly, with core dashboard tools and settings tailored to each business type.	Kant-en-klare rechtensjablonen om snel een Agency-subaccount in te richten, met kerntools en instellingen per bedrijfstype.
+Copy Agency Permissions	Agency-rechten kopiëren
+Create Template	Sjabloon maken
+Use Template	Sjabloon gebruiken
+Preview	Voorbeeld
+Launch Store	Webshop starten
+Complete agency account for launching an online store and selling products or services online.	Compleet agency-account om een webshop te starten en producten of diensten online te verkopen.
+Online store & product catalog ready	Webshop & productcatalogus klaar voor gebruik
+Core payment & domain settings	Basisinstellingen voor betalingen & domeinen
+Order workflow & notifications	Bestelworkflow & meldingen
+Appointment Booking	Afspraken boeken
+Equipped agency account for managing bookings and appointments with booking pages and automated reminders.	Ingericht agency-account voor het beheren van boekingen en afspraken met boekingspagina's en automatische herinneringen.
+Ready-to-use appointment booking tool	Klaar-voor-gebruik afsprakentool
+Shareable booking pages	Deelbare boekingspagina's
+Automated client reminders	Automatische klantherinneringen
+Blank Account	Leeg account
+Baseline agency account without preset restrictions, ready to customize tools and settings to your needs.	Basis agency-account zonder vooraf ingestelde beperkingen, klaar om tools en instellingen naar wens aan te passen.
+Clean workspace foundation	Schone werkruimtebasis
+Add the tools you need	Voeg de tools toe die je nodig hebt
+Full configuration flexibility	Volledige flexibiliteit bij het instellen
+Apply Account Template	Accountsjabloon toepassen
+Custom selection	Aangepaste selectie
+Copy from Agency User	Kopiëren van Agency-gebruiker
+No other Agency users yet	Nog geen andere Agency-gebruikers
+Select Agency user…	Selecteer Agency-gebruiker…
+Select All	Alles selecteren
+Store & Sales	Winkel & verkoop
+Booking & CRM	Boekingen & CRM
+Minimal	Minimaal
+Main Dashboard Tabs	Hoofddashboardtabbladen
+Keep Essential	Essentieel behouden
+Enable All	Alles inschakelen
+Disable All Settings	Alle instellingen uitschakelen
+Enable All Settings	Alle instellingen inschakelen
+Agency Account Template	Agency-accountsjabloon
+Included Dashboard Tabs	Inbegrepen dashboardtabbladen
+Apply this template to an existing Agency user	Pas dit sjabloon toe op een bestaande Agency-gebruiker
+Apply to User	Toepassen op gebruiker
+Create New Agency User with Template	Nieuwe Agency-gebruiker met sjabloon maken
+Agency User Permissions	Rechten van Agency-gebruiker
+Choose which user dashboard tabs and settings sections this Agency account can access.	Kies tot welke dashboardtabbladen en instellingensecties dit Agency-account toegang heeft.
+Copy Agency Settings	Agency-instellingen kopiëren
+Copy Permissions Between Agency Users	Rechten kopiëren tussen Agency-gebruikers
+Pass dashboard tab permissions from an existing Agency user to other Agency accounts, or use them to create a new Agency user.	Kopieer dashboardtabbladrechten van een bestaande Agency-gebruiker naar andere Agency-accounts of maak een nieuwe Agency-gebruiker aan.
+Source Agency User (copy from)	Bron Agency-gebruiker (kopiëren van)
+dashboard tabs enabled on source account	dashboardtabbladen ingeschakeld op bronaccount
+Target Agency Users (apply to)	Doel Agency-gebruikers (toepassen op)
+Clear Selection	Selectie wissen
+No other existing Agency users yet. You can create a new Agency user pre-filled with these permissions below.	Nog geen andere bestaande Agency-gebruikers. Je kunt hieronder een nieuwe Agency-gebruiker aanmaken met deze rechten.
+New Agency User with These Settings	Nieuwe Agency-gebruiker met deze instellingen
+Apply Settings	Instellingen toepassen
+Agency Permission Template	Rechtensjabloon voor Agency
+Edit Account Template	Accountsjabloon bewerken
+Create Account Template	Nieuw accountsjabloon maken
+Save a reusable set of dashboard tab permissions that can be applied whenever creating or updating an Agency user.	Sla een herbruikbare set dashboardtabbladrechten op voor het aanmaken of bijwerken van Agency-gebruikers.
+Template Name	Sjabloonnaam
+Update Template	Sjabloon bijwerken
+Save Template	Sjabloon opslaan
+Also save these permissions as an Account Template	Sla deze rechten ook op als een accountsjabloon
+Agency user	Agency-gebruiker
+Create Agency user	Agency-gebruiker aanmaken
+Create Agency user account	Agency-gebruikersaccount aanmaken
+Invite Sub-Account	Subaccount uitnodigen
+All statuses	Alle statussen
+All roles	Alle rollen
+Team member	Teamlid
+Admin	Beheerder
+Awaiting first sign-in	Wacht op eerste aanmelding
+Copy activation link	Activatielink kopiëren
+Open activation	Activatie openen
+View invitation	Uitnodiging bekijken
+Delete user	Gebruiker verwijderen
+View Details	Details bekijken
+Rows per page:	Rijen per pagina:
+Previous	Vorige
+Next	Volgende
+Plan	Pakket
+Shared Agency Plan	Gedeeld Agency-pakket
+Admin Plan	Beheerderspakket
+Pending Plan	Wordt bepaald bij activatie
+No Active Plan	Geen actief pakket
+Free Plan	Gratis pakket
+Template Details	Sjabloondetails
+Template actions	Sjabloonacties
+Edit Template	Sjabloon bewerken
+Deactivate Template	Sjabloon deactiveren
+Activate Template	Sjabloon activeren
+Delete Template	Sjabloon verwijderen
+Delete account template?	Accountsjabloon verwijderen?
+Confirm Delete	Verwijderen bevestigen
+Deleting…	Verwijderen…
+Template activated	Sjabloon geactiveerd
+Template deactivated	Sjabloon gedeactiveerd
+Active & Ready	Actief & klaar voor gebruik
+Deactivated	Gedeactiveerd
+tabs enabled	tabbladen ingeschakeld
+No templates in this view	Geen sjablonen in deze weergave
+Create a new Agency Account Template from scratch, from an existing preset, or using AI.	Maak een nieuw Agency-accountsjabloon vanaf nul, vanuit een bestaand sjabloon of met AI.
+From scratch	Vanaf nul
+Configure manually	Handmatig instellen
+Use template	Sjabloon gebruiken
+Start from preset	Starten vanaf voorinstelling
+AI Generator	AI-generator
+Instant AI setup	Directe AI-inrichting
+AI credits	AI-credits
+Choose base template to customize	Kies een basissjabloon om aan te passen
+Base template	Basissjabloon
+Generate Template with AI	Sjabloon genereren met AI
+Cost:	Kosten:
+Available:	Beschikbaar:
+Medical clinic with bookings & WhatsApp	Medische kliniek met boekingen & WhatsApp
+Online store for digital & physical products	Webshop voor digitale & fysieke producten
+Real estate agency CRM & lead funnels	Makelaarskantoor CRM & leadfunnels
+Describe the client business (e.g. Beauty salon needing appointments, inbox & CRM)…	Beschrijf het klantbedrijf (bijv. schoonheidssalon met afspraken, inbox & CRM)…
+Generate	Genereren
+Generating…	Genereren…
+Insufficient AI credits to generate this template.	Onvoldoende AI-credits om dit sjabloon te genereren.
+Top up credits →	Credits opwaarderen →
+Template Image	Sjabloonafbeelding
+Upload Image	Afbeelding uploaden
+Uploading…	Uploaden…
+Replace	Vervangen
+Remove	Verwijderen
+Template image uploaded	Sjabloonafbeelding geüpload
+Template Active	Sjabloon actief
+Template Deactivated	Sjabloon gedeactiveerd
+Real-time log of credit usage, plan updates, and workspace events.	Realtime logboek van creditverbruik, pakketupdates en werkruimte-activiteiten.
+Filter activity	Activiteit filteren
+Subscriptions	Abonnementen
+No recorded activity matches this filter.	Geen geregistreerde activiteit komt overeen met dit filter.
+Approved	Goedgekeurd
+Rejected	Afgewezen
+Cancelled	Geannuleerd
+Verified	Geverifieerd
+Subscription plan request	Aanvraag abonnementspakket

@@ -1,0 +1,201 @@
+Accounts	الحسابات
+Account Templates	قوالب الحسابات
+Account Details	تفاصيل حساب العميل
+Sub Accounts	الحسابات الفرعية
+Sub accounts sections	أقسام الحسابات الفرعية
+Search in accounts (name, email…)	البحث في الحسابات (الإسم، البريد…)
+Status: All	حالة الحساب: الكل
+Saved Views	العروض المحفوظة
+All accounts	كل الحسابات
+Active accounts	الحسابات النشطة
+Pending invitations	الدعوات المعلقة
+Agency accounts	حسابات الوكالة
+Inactive accounts	حسابات غير نشطة
+Save current filters	حفظ الفلاتر الحالية
+Current filters saved	تم حفظ الفلاتر الحالية
+Remove view	حذف العرض
+Available credits	الأرصدة المتاحة
+Account	العميل / الحساب
+View	عرض
+Shared	مشترك
+Edit permissions	تعديل الصلاحيات
+Copy settings	نسخ الإعدادات
+Open Account	فتح الحساب
+Edit Account	تعديل الحساب
+View Invitation	عرض الدعوة
+More account actions	المزيد من الإجراءات
+Back to accounts	العودة إلى الحسابات
+Active account	اشتراك نشط
+Shared Admin Plan	باقة المسؤول المشتركة
+Shared Admin Credits	رصيد المسؤول المشترك
+credits available	كريديت متاح
+Subscription Renewal	تجديد الاشتراك
+Account Created	تاريخ إنشاء الحساب
+Auto-renews according to current plan	يتجدد تلقائياً حسب الباقة الحالية
+Active immediately under shared workspace billing	مفعّل مباشرة ضمن فوترة مسؤول المنصة
+Enabled Dashboard Tabs	التبويبات المفعلة
+Tabs	تبويب
+tabs	تبويب
+Full dashboard access granted	صلاحية وصول كاملة للوحة التحكم
+Custom tab permissions active	صلاحيات مخصصة لتبويبات اللوحة
+lifetime allocated	إجمالي الرصيد المخصص
+View Usage Log	عرض سجل الاستهلاك
+Subscription Details	تفاصيل الاشتراك
+Subscription Status	حالة الاشتراك
+Billing Cycle	مدة الفوترة
+Next Renewal Date	تاريخ التجديد القادم
+Activation Date	تاريخ التفعيل
+Starting Cycle Balance	الرصيد في بداية الدورة
+Shared Admin Balance	مشترك مع المسؤول
+Shared Workspace Wallet	محفظة المسؤول المشتركة
+Credit Usage in Current Cycle	استهلاك الرصيد في الدورة الحالية
+Workspace Access & Shared Usage	نطاق الصلاحيات والاستهلاك المشترك
+used	مستخدم
+enabled	مفعل
+of	من
+credits	كريديت
+Credits	كريديت
+dashboard tabs	تبويب لوحة تحكم
+This Month	هذا الشهر
+Last Month	الشهر الماضي
+Monthly Average	متوسط شهري
+Main Modules	التبويبات الرئيسية
+Settings Tabs	تبويبات الإعدادات
+Billing Mode	نظام الرصيد
+Assigned User Dashboard Tabs Permissions	صلاحيات تبويبات لوحة التحكم المخصصة
+User Dashboard Tabs Permissions	صلاحيات تبويبات لوحة تحكم المستخدم
+Edit Permissions	تعديل الصلاحيات
+Save Permissions	حفظ الصلاحيات
+Recent Activity	النشاط الأخير
+Date & Time	التاريخ والوقت
+Activity	النشاط
+Details	التفاصيل
+Credit usage	استهلاك رصيد
+Credit allocation	إضافة رصيد
+Wallet top-up	شحن المحفظة
+Subscription update	تحديث الاشتراك
+Permissions configured	تحديث الصلاحيات
+Account activated	تفعيل الحساب
+Agency account created	إنشاء حساب وكالة
+Invitation sent	إرسال دعوة الحساب
+No recorded activity yet for this account.	لا يوجد نشاط مسجل لهذا الحساب بعد.
+Account Provisioning Templates	قوالب تجهيز الحسابات
+Agency users only	لمستخدمي الوكالة فقط
+Ready-made permission templates to set up an Agency sub-account quickly, with core dashboard tools and settings tailored to each business type.	قوالب جاهزة لتجهيز حساب فرعي بسرعة، مع الأدوات والإعدادات الأساسية لكل نوع من الأعمال.
+Copy Agency Permissions	نسخ صلاحيات مستخدم وكالة
+Create Template	إنشاء قالب مخصص
+Use Template	استخدام القالب
+Preview	معاينة
+Launch Store	إطلاق متجر
+Complete agency account for launching an online store and selling products or services online.	حساب متكامل لإطلاق متجر إلكتروني وبدء بيع منتجاتك أو خدماتك عبر الإنترنت.
+Online store & product catalog ready	متجر إلكتروني جاهز
+Core payment & domain settings	إعدادات الدفع الأساسية
+Order workflow & notifications	سير عمل للطلبات وإشعاراتها
+Appointment Booking	حجز مواعيد
+Equipped agency account for managing bookings and appointments with booking pages and automated reminders.	حساب مجهز لإدارة الحجوزات والمواعيد مع صفحات الحجز والتذكيرات التلقائية.
+Ready-to-use appointment booking tool	أداة حجز مواعيد جاهزة
+Shareable booking pages	صفحات حجز قابلة للمشاركة
+Automated client reminders	تذكيرات تلقائية للعملاء
+Blank Account	حساب فارغ
+Baseline agency account without preset restrictions, ready to customize tools and settings to your needs.	حساب أساسي بدون إعدادات مسبقة، لتخصيص الأدوات والإعدادات حسب احتياجك.
+Clean workspace foundation	مساحة عمل نظيفة
+Add the tools you need	إضافة الأدوات التي تحتاجها
+Full configuration flexibility	مرونة كاملة في الإعداد
+Apply Account Template	تطبيق قالب حساب
+Custom selection	اختيار مخصص
+Copy from Agency User	نسخ من مستخدم وكالة
+No other Agency users yet	لا يوجد مستخدمو وكالة آخرون
+Select Agency user…	اختر مستخدم وكالة…
+Select All	تحديد الكل
+Store & Sales	المتجر والمبيعات
+Booking & CRM	الحجوزات والعملاء
+Minimal	الحد الأدنى
+Main Dashboard Tabs	تبويبات لوحة التحكم الرئيسية
+Keep Essential	الإبقاء على الأساسي
+Enable All	تفعيل الكل
+Disable All Settings	إيقاف كل الإعدادات
+Enable All Settings	تفعيل كل الإعدادات
+Agency Account Template	قالب حساب مستخدم وكالة
+Included Dashboard Tabs	تبويبات لوحة التحكم المشمولة
+Apply this template to an existing Agency user	تطبيق هذا القالب على مستخدم وكالة حالي
+Apply to User	تطبيق على المستخدم
+Create New Agency User with Template	إنشاء مستخدم وكالة جديد بهذا القالب
+Agency User Permissions	صلاحيات مستخدم الوكالة
+Choose which user dashboard tabs and settings sections this Agency account can access.	حدد تبويبات لوحة التحكم وأقسام الإعدادات المتاحة لحساب مستخدم الوكالة.
+Copy Agency Settings	نسخ إعدادات وصلاحيات الوكالة
+Copy Permissions Between Agency Users	نسخ الصلاحيات بين مستخدمي الوكالة
+Pass dashboard tab permissions from an existing Agency user to other Agency accounts, or use them to create a new Agency user.	انقل صلاحيات تبويبات لوحة التحكم من مستخدم وكالة حالي إلى حسابات وكالة أخرى، أو استخدمها لإنشاء مستخدم وكالة جديد.
+Source Agency User (copy from)	مستخدم الوكالة المصدر (النسخ منه)
+dashboard tabs enabled on source account	تبويب مفعل في الحساب المصدر
+Target Agency Users (apply to)	حسابات الوكالة المستهدفة (التطبيق عليها)
+Clear Selection	إلغاء التحديد
+No other existing Agency users yet. You can create a new Agency user pre-filled with these permissions below.	لا يوجد مستخدمو وكالة آخرون حالياً. يمكنك إنشاء مستخدم وكالة جديد بهذه الصلاحيات أدناه.
+New Agency User with These Settings	مستخدم وكالة جديد بهذه الإعدادات
+Apply Settings	تطبيق الإعدادات
+Agency Permission Template	قالب صلاحيات لمستخدمي الوكالة
+Edit Account Template	تعديل قالب الحساب
+Create Account Template	إنشاء قالب حساب جديد
+Save a reusable set of dashboard tab permissions that can be applied whenever creating or updating an Agency user.	احفظ مجموعة صلاحيات تبويبات قابلة لإعادة الاستخدام لتطبيقها عند إنشاء أو تعديل أي مستخدم وكالة.
+Template Name	اسم القالب
+Update Template	تحديث القالب
+Save Template	حفظ القالب
+Also save these permissions as an Account Template	حفظ هذه الصلاحيات أيضاً كقالب في قوالب الحسابات
+Plan	الباقة
+Shared Agency Plan	باقة الوكالة المشتركة
+Admin Plan	باقة المسؤول
+Pending Plan	تُحدد عند التفعيل
+No Active Plan	بدون باقة
+Free Plan	الخطة المجانية
+Template Details	تفاصيل قالب الحساب
+Template actions	إجراءات القالب
+Edit Template	تعديل القالب
+Deactivate Template	تعطيل القالب
+Activate Template	تفعيل القالب
+Delete Template	حذف القالب
+Delete account template?	هل أنت متأكد من حذف القالب؟
+Confirm Delete	تأكيد الحذف
+Deleting…	جارٍ الحذف…
+Template activated	تم تفعيل القالب
+Template deactivated	تم تعطيل القالب
+Active & Ready	نشط وجاهز للاستخدام
+Deactivated	معطل مؤقتاً
+tabs enabled	تبويب مفعل
+No templates in this view	لا توجد قوالب في هذا العرض
+Create a new Agency Account Template from scratch, from an existing preset, or using AI.	أنشئ قالب حساب وكالة جديد من الصفر، أو من قالب جاهز، أو بالذكاء الاصطناعي.
+From scratch	من الصفر
+Configure manually	إعداد يدوي مخصص
+Use template	استخدام قالب
+Start from preset	البدء من قالب حالي
+AI Generator	بالذكاء الاصطناعي
+Instant AI setup	توليد ذكي فوري
+AI credits	كريديت ذكاء
+Choose base template to customize	اختر القالب الأساسي للتخصيص
+Base template	القالب الأساسي
+Generate Template with AI	توليد القالب بالذكاء الاصطناعي
+Cost:	التكلفة:
+Available:	المتاح:
+Medical clinic with bookings & WhatsApp	عيادة طبية لحجز المواعيد والواتساب
+Online store for digital & physical products	متجر إلكتروني لبيع المنتجات والدورات
+Real estate agency CRM & lead funnels	شركة تسويق عقاري وإدارة عملاء وصفقات
+Describe the client business (e.g. Beauty salon needing appointments, inbox & CRM)…	صف نشاط العميل (مثال: مركز تجميل يحتاج حجز مواعيد وصندوق محادثات وإدارة عملاء)…
+Generate	توليد
+Generating…	جارٍ التوليد…
+Insufficient AI credits to generate this template.	رصيد الذكاء الاصطناعي غير كافٍ لتوليد القالب.
+Top up credits →	شحن الرصيد ←
+Template Image	صورة القالب
+Upload Image	رفع صورة القالب
+Uploading…	جارٍ الرفع…
+Replace	تغيير
+Remove	حذف
+Template image uploaded	تم رفع صورة القالب بنجاح
+Template Active	القالب نشط
+Template Deactivated	القالب معطل
+Real-time log of credit usage, plan updates, and workspace events.	سجل فوري لحركة الأرصدة وتحديثات الاشتراك وأحداث الحساب.
+Filter activity	تصفية النشاط
+Subscriptions	الاشتراكات
+No recorded activity matches this filter.	لا يوجد نشاط مسجل يطابق هذا العرض حالياً.
+Approved	معتمد
+Rejected	مرفوض
+Cancelled	ملغى
+Verified	مفعل
+Subscription plan request	طلب باقة اشتراك

@@ -96,7 +96,7 @@ function snapshotFromCache(
 }
 
 // This hook never enters the tenant workspace store, changes backend context, or writes tenant documents.
-export function useAdminManagement(resources: readonly ManagementResource[], templates = false, serverOnly = false, reload = 0, enabled = true) {
+export function useAdminManagement(resources: readonly ManagementResource[], templates = false, serverOnly = false, reload = 0, enabled = true, dashboard = false) {
   const { role, user, impersonation } = useSelector((s: RootState) => s.auth);
   const key = resources.join(',');
   const sessionKey = user?.id && !impersonation ? `${user.id}:${role}` : '';
@@ -106,7 +106,7 @@ export function useAdminManagement(resources: readonly ManagementResource[], tem
   );
   useEffect(() => {
     if (!enabled) return;
-    if (reload > 0 && sessionKey) {
+    if (reload > 0 && sessionKey && !dashboard) {
       sessionCaches.get(sessionKey)?.hydrated.clear();
     }
     const initial = snapshotFromCache(sessionKey, scope, resources, templates, serverOnly);
@@ -143,7 +143,10 @@ export function useAdminManagement(resources: readonly ManagementResource[], tem
       }
       const failures: Record<string, string> = {};
       let fatalError = '';
-      const publish = () => {
+      let publishTimer: ReturnType<typeof setTimeout> | undefined;
+      cleanups.push(() => clearTimeout(publishTimer));
+      const commit = () => {
+        publishTimer = undefined;
         if (valid()) {
           setState(s => ({
             ...s,
@@ -157,6 +160,12 @@ export function useAdminManagement(resources: readonly ManagementResource[], tem
             pendingSources: [...pending],
           }));
         }
+      };
+      // Coalesce the dashboard's collection fan-out into one aggregate per frame.
+      // Other management consumers retain their synchronous publication behavior.
+      const publish = () => {
+        if (!dashboard || serverOnly) { commit(); return; }
+        if (publishTimer === undefined) publishTimer = setTimeout(commit, 16);
       };
       const fail = (label: string, error: unknown) => {
         if (!valid()) return;
@@ -228,7 +237,7 @@ export function useAdminManagement(resources: readonly ManagementResource[], tem
       }, error => fail('directory', error)));
     });
     return () => { active = false; authStop(); stop(); };
-  }, [key, templates, role, user?.id, !!impersonation, serverOnly, reload, enabled, sessionKey, scope]);
+  }, [key, templates, role, user?.id, !!impersonation, serverOnly, reload, enabled, sessionKey, scope, dashboard]);
   return state.scope === scope ? state : snapshotFromCache(sessionKey, scope, resources, templates, serverOnly);
 }
 

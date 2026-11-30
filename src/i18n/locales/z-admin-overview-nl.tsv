@@ -177,3 +177,75 @@ Recording voice…	Spraak opnemen…
 Attach	Bijvoegen
 Record voice message	Spraakbericht opnemen
 Unlimited	Onbeperkt
+Specific date	Specifieke datum
+Custom date…	Aangepaste datum…
+Filter by specific date	Filteren op specifieke datum
+Clear date filter	Datumfilter wissen
+Date selection mode	Datumselectiemodus
+Single Date	Enkele datum
+Date Range	Datumbereik
+Today	Vandaag
+Yesterday	Gisteren
+This month	Deze maand
+Previous month	Vorige maand
+Next month	Volgende maand
+Choose the end date.	Kies de einddatum.
+Date	Datum
+Start date	Startdatum
+End date	Einddatum
+Reset	Herstellen
+Apply	Toepassen
+Current total	Huidig totaal
+Net growth	Netto groei
+Period start	Begin van periode
+Period total	Periodetotaal
+Peak	Piek
+Latest	Laatste
+vs previous period	vs. vorige periode
+Selected date baseline	Basislijn geselecteerde datum
+Period Revenue	Periode-omzet
+Performance	Prestaties
+No leads recorded for the selected date.	Geen leads geregistreerd voor de geselecteerde datum.
+All active system services, payment methods, and connections are healthy	Alle actieve systeemservices, betaalmethoden en koppelingen zijn gezond
+active checks verified	actieve controles geverifieerd
+Filter health checks	Systeemcontroles filteren
+Core Services	Kernservices
+Payment Methods	Betaalmethoden
+Meta & Connections	Meta & koppelingen
+Manage integrations	Integraties beheren
+Service / Integration	Service / Integratie
+Category	Categorie
+Connected	Verbonden
+Unreachable	Onbereikbaar
+Not configured	Niet geconfigureerd
+Configure	Configureren
+No health checks available in this category.	Geen systeemcontroles beschikbaar in deze categorie.
+Meta — Facebook Messenger	Meta — Facebook Messenger
+Meta — Instagram	Meta — Instagram
+Meta — WhatsApp Business	Meta — WhatsApp Business
+Meta Pixel & Marketing Tracking	Meta Pixel & marketingtracking
+Gmail / Google Workspace	Gmail / Google Workspace
+Google Calendar	Google Agenda
+Platform Email (SMTP)	Platform-e-mail (SMTP)
+Custom Domains & SSL	Aangepaste domeinen & SSL
+Manual method	Handmatige methode
+OAuth / Cloud API	OAuth / Cloud-API
+Cloud sync	Cloudsynchronisatie
+Not connected yet.	Nog niet verbonden.
+Disabled in payment settings.	Uitgeschakeld in betalingsinstellingen.
+Manual payment method configured and active.	Handmatige betaalmethode geconfigureerd en actief.
+Channel connected and active.	Kanaal verbonden en actief.
+No custom domains connected yet.	Nog geen aangepaste domeinen gekoppeld.
+No Meta Pixel, GA4, or marketing webhook configured.	Geen Meta Pixel, GA4 of marketing-webhook geconfigureerd.
+Meta channel	Meta-kanaal
+Manual payment method	Handmatige betaalmethode
+Email integration	E-mailintegratie
+Calendar sync	Agendasynchronisatie
+Marketing & Webhooks	Marketing & webhooks
+Email delivery	E-mailbezorging
+Domains & SSL	Domeinen & SSL
+External integration	Externe integratie
+Infrastructure	Infrastructuur
+Backend	Backend
+Backend gateway	Backend-gateway
+Payment gateway	Betaalgateway

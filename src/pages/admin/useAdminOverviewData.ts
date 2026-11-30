@@ -7,8 +7,8 @@ import { useDashboardHealth, type DashboardHealthItem } from '../../backend/admi
 import {
   convertMoney,
   effectiveStatus,
-  isPendingGatewayInvoice,
   isPendingGatewayRequest,
+  isPendingGatewayInvoice,
   type BillingInvoice,
   type BillingRequest,
   type BillingSubscription,
@@ -41,12 +41,64 @@ export const ADMIN_OVERVIEW_RESOURCES: readonly ManagementResource[] = [
   'modelAllocations',
 ] as const;
 
-export type OverviewRange = '7d' | '30d' | '90d';
+export type OverviewRange = '7d' | '30d' | '90d' | 'custom';
 export type OverviewChartMetric = 'leads' | 'clients' | 'revenue';
+
+export interface OverviewCustomDateRange {
+  start: string;
+  end: string;
+}
+
+export function resolveAdminDateLocale(uiLang: string): string {
+  if (uiLang.startsWith('ar')) return 'ar-EG-u-nu-latn';
+  if (uiLang.startsWith('nl')) return 'nl-NL';
+  if (uiLang.startsWith('ne')) return 'ne-NP';
+  if (uiLang.startsWith('de')) return 'de-DE';
+  return 'en-US';
+}
+
+export function toLocalDateKey(date: Date): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+export function parseLocalDateKey(key: string): Date | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(key)) return null;
+  const [y, m, d] = key.split('-').map(Number);
+  const dt = new Date(y, m - 1, d);
+  if (dt.getFullYear() !== y || dt.getMonth() !== m - 1 || dt.getDate() !== d) return null;
+  return dt;
+}
+
+export function formatAdminDateRangeLabel(
+  range: { start: string; end: string },
+  uiLang: string,
+): string {
+  const locale = resolveAdminDateLocale(uiLang);
+  const startDt = parseLocalDateKey(range.start);
+  const endDt = parseLocalDateKey(range.end);
+  if (!startDt || !endDt) return range.start;
+  const currentYear = new Date().getFullYear();
+  const fmt = (dt: Date) =>
+    dt.toLocaleDateString(locale, {
+      month: 'short',
+      day: 'numeric',
+      ...(dt.getFullYear() !== currentYear ? { year: 'numeric' } : {}),
+    });
+  if (range.start === range.end) {
+    return startDt.toLocaleDateString(locale, {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+    });
+  }
+  return `${fmt(startDt)} – ${fmt(endDt)}`;
+}
 
 export interface ChartPoint {
   dateKey: string;
   label: string;
+  fullLabel?: string;
   value: number;
 }
 
@@ -89,6 +141,35 @@ export interface RecentActivityItem {
 }
 
 const VIOLET_RING_PALETTE = ['#7C3AED', '#8B5CF6', '#A78BFA', '#DDD6FE'] as const;
+
+function resolveLocaleTag(ar: boolean, uiLang: string): string {
+  if (ar || uiLang.startsWith('ar')) return 'ar-EG-u-nu-latn';
+  if (uiLang.startsWith('nl')) return 'nl-NL';
+  if (uiLang.startsWith('ne')) return 'ne-NP';
+  if (uiLang.startsWith('de')) return 'de-DE';
+  return 'en-US';
+}
+
+function parseDateBounds(filter?: OverviewCustomDateRange | null): {
+  startMs: number;
+  endMs: number;
+  isSingleDay: boolean;
+} | null {
+  if (!filter?.start || !filter?.end) return null;
+  const m1 = /^(\d{4})-(\d{2})-(\d{2})$/.exec(filter.start);
+  const m2 = /^(\d{4})-(\d{2})-(\d{2})$/.exec(filter.end);
+  if (!m1 || !m2) return null;
+  const startDt = new Date(Number(m1[1]), Number(m1[2]) - 1, Number(m1[3]), 0, 0, 0, 0);
+  const endDt = new Date(Number(m2[1]), Number(m2[2]) - 1, Number(m2[3]), 23, 59, 59, 999);
+  if (!Number.isFinite(startDt.getTime()) || !Number.isFinite(endDt.getTime())) return null;
+  const sMs = Math.min(startDt.getTime(), endDt.getTime());
+  const eMs = Math.max(startDt.getTime(), endDt.getTime());
+  return {
+    startMs: sMs,
+    endMs: eMs,
+    isSingleDay: filter.start === filter.end,
+  };
+}
 
 function getInitials(name: string): string {
   const clean = (name || 'U').trim();
@@ -134,37 +215,57 @@ function computeDeltaPercent(current: number, previous: number): number | null {
 }
 
 export function formatHealthFailureAlert(item: DashboardHealthItem, ar: boolean): string {
-  const cleanName = item.id === 'firestore'
-    ? (ar ? 'مزامنة البيانات' : 'Cloud Data Sync')
-    : item.id === 'functions'
-      ? (ar ? 'الخدمات الخلفية' : 'Backend Services')
-      : item.name;
-  const modeClean = item.mode && item.mode !== 'server' && item.mode !== 'unknown'
-    ? item.mode.charAt(0).toUpperCase() + item.mode.slice(1)
-    : '';
+  const cleanName =
+    item.id === 'firestore'
+      ? ar
+        ? 'مزامنة البيانات'
+        : 'Cloud Data Sync'
+      : item.id === 'functions'
+        ? ar
+          ? 'الخدمات الخلفية'
+          : 'Backend Services'
+        : item.name;
+  const modeClean =
+    item.mode && !['server', 'unknown', 'manual', 'oauth', 'cloud', 'ssl', 'webhook'].includes(item.mode)
+      ? item.mode.charAt(0).toUpperCase() + item.mode.slice(1)
+      : '';
   const httpMatch = item.detail.match(/HTTP\s+\d{3}/i);
   const codePart = httpMatch
     ? httpMatch[0].toUpperCase()
     : item.status === 'unreachable'
-      ? (ar ? 'تعذر الاتصال' : 'Unreachable')
-      : (ar ? 'فشل الفحص' : 'Check failed');
+      ? ar
+        ? 'تعذر الاتصال'
+        : 'Unreachable'
+      : ar
+        ? 'فشل الفحص'
+        : 'Check failed';
   return [cleanName, modeClean, codePart].filter(Boolean).join(' · ');
 }
 
-export function useAdminOverviewData(options: {
-  reload?: number;
-  enabled?: boolean;
-  workspaceScope?: string; // 'all' | 'self' | tenantId
-  ar?: boolean;
-  uiLang?: string;
-} = {}) {
-  const { reload = 0, enabled = true, workspaceScope = 'all', ar = false, uiLang = 'en' } = options;
+export function useAdminOverviewData(
+  options: {
+    reload?: number;
+    enabled?: boolean;
+    workspaceScope?: string; // 'all' | 'self' | tenantId
+    ar?: boolean;
+    uiLang?: string;
+    dateFilter?: OverviewCustomDateRange | null;
+  } = {},
+) {
+  const {
+    reload = 0,
+    enabled = true,
+    workspaceScope = 'all',
+    ar = false,
+    uiLang = 'en',
+    dateFilter = null,
+  } = options;
   const { user, role, tenant } = useSelector((s: RootState) => s.auth);
   const uid = user?.id || '';
   const superAdmin = isPlatformTeamRole(role);
 
-  const management = useAdminManagement(ADMIN_OVERVIEW_RESOURCES, false, false, reload, enabled);
-  const health = useDashboardHealth(reload);
+  const management = useAdminManagement(ADMIN_OVERVIEW_RESOURCES, false, false, reload, enabled, true);
+  const health = useDashboardHealth(reload, true);
 
   const primaryLib = useTemplateLibrary(enabled ? (superAdmin ? 'system' : 'general') : null);
   const secondaryLib = useTemplateLibrary(enabled ? (superAdmin ? 'client' : 'mine') : null);
@@ -291,13 +392,27 @@ export function useAdminOverviewData(options: {
   const computed = useMemo(() => {
     const now = Date.now();
     const dayMs = 86400000;
-    const window30Start = now - 30 * dayMs;
-    const prev30Start = now - 60 * dayMs;
+    const parsedBounds = parseDateBounds(dateFilter);
+    const hasCustomDate = parsedBounds !== null;
 
-    const byResource = (name: ManagementResource): LiveRecord[] =>
-      scopedRecords.filter(r => resourceOf(r) === name);
+    const activeWindowStart = parsedBounds ? parsedBounds.startMs : now - 30 * dayMs;
+    const activeWindowEnd = parsedBounds ? parsedBounds.endMs : now + 1000;
+    const activeSpanMs = Math.max(dayMs, activeWindowEnd - activeWindowStart);
+    const prevWindowStart = activeWindowStart - activeSpanMs;
 
-    const leads = byResource('leads');
+    const resourceBuckets = new Map<string, LiveRecord[]>();
+    for (const record of scopedRecords) {
+      const name = resourceOf(record);
+      const bucket = resourceBuckets.get(name) ?? [];
+      bucket.push(record);
+      resourceBuckets.set(name, bucket);
+    }
+    const byResource = (name: ManagementResource): LiveRecord[] => resourceBuckets.get(name) ?? [];
+
+    const allLeads = byResource('leads');
+    const leadTimestamps = allLeads.map(lead => safeDate(
+      lead.data.createdAt ?? lead.data.created_at ?? lead.data.date ?? lead.data.at,
+    )?.getTime());
     const conversations = byResource('conversations');
     const messages = byResource('messages');
     const assets = byResource('assets');
@@ -313,54 +428,94 @@ export function useAdminOverviewData(options: {
 
     // Client accounts & workspaces
     const userEntries = Object.entries(management.users);
-    const totalClientAccounts = workspaceScope === 'all'
-      ? Math.max(Object.keys(scopedTenants).length, userEntries.length)
-      : Object.keys(scopedTenants).length || 1;
-    const activeClientAccounts = userEntries.filter(([, u]) => /^(active|activated)$/i.test(String(u.status ?? 'Active'))).length;
+    const allTimeClientAccounts =
+      workspaceScope === 'all'
+        ? Math.max(Object.keys(scopedTenants).length, userEntries.length)
+        : Object.keys(scopedTenants).length || 1;
 
-    let clientsCurr30 = 0;
-    let clientsPrev30 = 0;
+    const clientCreatedTimestamps: number[] = [];
+    for (const [, u] of userEntries) {
+      const t = safeDate(u.createdAt ?? u.created ?? u.joined)?.getTime();
+      if (t) clientCreatedTimestamps.push(t);
+    }
+    for (const [, tn] of Object.entries(scopedTenants)) {
+      const t = safeDate(tn.createdAt ?? tn.created)?.getTime();
+      if (t) clientCreatedTimestamps.push(t);
+    }
+
+    const totalClientAccounts = hasCustomDate
+      ? clientCreatedTimestamps.length > 0
+        ? Math.max(
+            0,
+            allTimeClientAccounts - clientCreatedTimestamps.filter(t => t > activeWindowEnd).length,
+          )
+        : allTimeClientAccounts
+      : allTimeClientAccounts;
+
+    const activeClientAccounts = userEntries.filter(([, u]) =>
+      /^(active|activated)$/i.test(String(u.status ?? 'Active')),
+    ).length;
+
+    let clientsCurr = 0;
+    let clientsPrev = 0;
     for (const [, u] of userEntries) {
       const ts = safeDate(u.createdAt ?? u.created ?? u.joined)?.getTime();
       if (!ts) continue;
-      if (ts >= window30Start) clientsCurr30++;
-      else if (ts >= prev30Start && ts < window30Start) clientsPrev30++;
+      if (ts >= activeWindowStart && ts <= activeWindowEnd) clientsCurr++;
+      else if (ts >= prevWindowStart && ts < activeWindowStart) clientsPrev++;
     }
-    const clientsDeltaPct = computeDeltaPercent(clientsCurr30, clientsPrev30);
+    const clientsDeltaPct = computeDeltaPercent(clientsCurr, clientsPrev);
 
-    // Leads & Deals & Conversion Rate
-    let leadsCurr30 = 0;
-    let leadsPrev30 = 0;
-    let wonCurr30 = 0;
-    let wonPrev30 = 0;
+    // Leads & Deals & Conversion Rate (filtered by custom date range when active)
+    const leads = hasCustomDate
+      ? allLeads.filter(l => {
+          const ts = safeDate(
+            l.data.createdAt ?? l.data.created_at ?? l.data.date ?? l.data.at,
+          )?.getTime();
+          return ts !== undefined && ts >= activeWindowStart && ts <= activeWindowEnd;
+        })
+      : allLeads;
+
+    let leadsCurr = 0;
+    let leadsPrev = 0;
+    let wonCurr = 0;
+    let wonPrev = 0;
     let wonLeadsTotal = 0;
     let activeDealsCount = 0;
 
-    for (const lead of leads) {
+    for (const lead of allLeads) {
       const stageRaw = String(lead.data.lifecycleStage ?? lead.data.stage ?? lead.data.status ?? '');
       const isWon = /^(won|customer|converted|payment_completed|closed_won)$/i.test(stageRaw);
       const isLost = /^(lost|closed_lost|cancelled|archived|unqualified)$/i.test(stageRaw);
-      if (isWon) wonLeadsTotal++;
-      else if (!isLost) activeDealsCount++;
+      const ts = safeDate(
+        lead.data.createdAt ?? lead.data.created_at ?? lead.data.date ?? lead.data.at,
+      )?.getTime();
 
-      const ts = safeDate(lead.data.createdAt ?? lead.data.created_at ?? lead.data.date ?? lead.data.at)?.getTime();
+      const inSelectedScope =
+        !hasCustomDate || (ts !== undefined && ts >= activeWindowStart && ts <= activeWindowEnd);
+      if (inSelectedScope) {
+        if (isWon) wonLeadsTotal++;
+        else if (!isLost) activeDealsCount++;
+      }
+
       if (ts) {
-        if (ts >= window30Start) {
-          leadsCurr30++;
-          if (isWon) wonCurr30++;
-        } else if (ts >= prev30Start && ts < window30Start) {
-          leadsPrev30++;
-          if (isWon) wonPrev30++;
+        if (ts >= activeWindowStart && ts <= activeWindowEnd) {
+          leadsCurr++;
+          if (isWon) wonCurr++;
+        } else if (ts >= prevWindowStart && ts < activeWindowStart) {
+          leadsPrev++;
+          if (isWon) wonPrev++;
         }
       }
     }
 
-    const leadsDeltaPct = computeDeltaPercent(leadsCurr30, leadsPrev30);
-    const conversionRate = leads.length > 0 ? Number(((wonLeadsTotal / leads.length) * 100).toFixed(1)) : 0;
-    const convCurr30 = leadsCurr30 > 0 ? (wonCurr30 / leadsCurr30) * 100 : null;
-    const convPrev30 = leadsPrev30 > 0 ? (wonPrev30 / leadsPrev30) * 100 : null;
+    const leadsDeltaPct = computeDeltaPercent(leadsCurr, leadsPrev);
+    const conversionRate =
+      leads.length > 0 ? Number(((wonLeadsTotal / leads.length) * 100).toFixed(1)) : 0;
+    const convCurr = leadsCurr > 0 ? (wonCurr / leadsCurr) * 100 : null;
+    const convPrev = leadsPrev > 0 ? (wonPrev / leadsPrev) * 100 : null;
     const conversionDeltaPts =
-      convCurr30 !== null && convPrev30 !== null ? Number((convCurr30 - convPrev30).toFixed(1)) : null;
+      convCurr !== null && convPrev !== null ? Number((convCurr - convPrev).toFixed(1)) : null;
 
     // Subscriptions & Expiring Soon (within 7 days) & MRR
     const clientSubscriptions = superAdmin
@@ -371,8 +526,8 @@ export function useAdminOverviewData(options: {
     const expiringSoonSubscriptions: BillingSubscription[] = [];
     const overdueSubscriptions: BillingSubscription[] = [];
     let mrrUsd = 0;
-    let subsCurr30 = 0;
-    let subsPrev30 = 0;
+    let subsCurr = 0;
+    let subsPrev = 0;
 
     for (const sub of clientSubscriptions) {
       const eff = effectiveStatus(sub);
@@ -381,12 +536,19 @@ export function useAdminOverviewData(options: {
 
       if (startDate) {
         const stMs = startDate.getTime();
-        if (stMs >= window30Start) subsCurr30++;
-        else if (stMs >= prev30Start && stMs < window30Start) subsPrev30++;
+        if (stMs >= activeWindowStart && stMs <= activeWindowEnd) subsCurr++;
+        else if (stMs >= prevWindowStart && stMs < activeWindowStart) subsPrev++;
       }
 
+      const activeInSelectedWindow =
+        !hasCustomDate ||
+        ((!startDate || startDate.getTime() <= activeWindowEnd) &&
+          (!endDate || endDate.getTime() >= activeWindowStart));
+
       if (eff === 'active' || eff === 'trialing') {
-        activeSubscriptions.push(sub);
+        if (activeInSelectedWindow) {
+          activeSubscriptions.push(sub);
+        }
         if (endDate) {
           const remainingMs = endDate.getTime() - now;
           if (remainingMs > 0 && remainingMs <= 7 * dayMs) {
@@ -394,7 +556,7 @@ export function useAdminOverviewData(options: {
           }
         }
         const planPrice = numberValue(sub.plan?.price);
-        if (eff === 'active' && planPrice > 0) {
+        if (eff === 'active' && planPrice > 0 && activeInSelectedWindow) {
           const bType = sub.plan?.billingType;
           const monthlyNative =
             bType === 'annual'
@@ -413,22 +575,30 @@ export function useAdminOverviewData(options: {
 
     // Recorded revenue from completed transactions, orders, and paid invoices
     let recordedRevenueUsdTotal = 0;
-    let revenueUsdCurr30 = 0;
-    let revenueUsdPrev30 = 0;
+    let revenueUsdCurr = 0;
+    let revenueUsdPrev = 0;
     const revenueEvents: { ts: number; amountUsd: number }[] = [];
 
     for (const r of [...transactions, ...orders]) {
-      if (!/^(completed|paid|succeeded|confirmed|approved)$/i.test(String(r.data.status ?? ''))) continue;
+      if (!/^(completed|paid|succeeded|confirmed|approved)$/i.test(String(r.data.status ?? ''))) {
+        continue;
+      }
       const amt = numberValue(r.data.amount ?? r.data.total ?? r.data.price);
       if (amt <= 0) continue;
       const curr = String(r.data.currency || 'USD');
       const usd = safeMoneyToUsd(amt, curr);
-      recordedRevenueUsdTotal += usd;
       const ts = safeDate(r.data.createdAt ?? r.data.date ?? r.data.at)?.getTime();
+      if (!hasCustomDate) {
+        recordedRevenueUsdTotal += usd;
+      }
       if (ts) {
         revenueEvents.push({ ts, amountUsd: usd });
-        if (ts >= window30Start) revenueUsdCurr30 += usd;
-        else if (ts >= prev30Start && ts < window30Start) revenueUsdPrev30 += usd;
+        if (ts >= activeWindowStart && ts <= activeWindowEnd) {
+          revenueUsdCurr += usd;
+          if (hasCustomDate) recordedRevenueUsdTotal += usd;
+        } else if (ts >= prevWindowStart && ts < activeWindowStart) {
+          revenueUsdPrev += usd;
+        }
       }
     }
 
@@ -437,25 +607,33 @@ export function useAdminOverviewData(options: {
       const amt = numberValue(inv.total);
       if (amt <= 0) continue;
       const usd = safeMoneyToUsd(amt, inv.currency || 'USD');
-      recordedRevenueUsdTotal += usd;
       const ts = safeDate(inv.paidAt ?? inv.issuedAt)?.getTime();
+      if (!hasCustomDate) {
+        recordedRevenueUsdTotal += usd;
+      }
       if (ts) {
         revenueEvents.push({ ts, amountUsd: usd });
-        if (ts >= window30Start) revenueUsdCurr30 += usd;
-        else if (ts >= prev30Start && ts < window30Start) revenueUsdPrev30 += usd;
+        if (ts >= activeWindowStart && ts <= activeWindowEnd) {
+          revenueUsdCurr += usd;
+          if (hasCustomDate) recordedRevenueUsdTotal += usd;
+        } else if (ts >= prevWindowStart && ts < activeWindowStart) {
+          revenueUsdPrev += usd;
+        }
       }
     }
 
-    const revenueDeltaPct = computeDeltaPercent(revenueUsdCurr30, revenueUsdPrev30);
+    const revenueDeltaPct = computeDeltaPercent(revenueUsdCurr, revenueUsdPrev);
     const activeDealsOrSubsDeltaPct = computeDeltaPercent(
-      subsCurr30 + leadsCurr30,
-      subsPrev30 + leadsPrev30,
+      subsCurr + leadsCurr,
+      subsPrev + leadsPrev,
     );
 
-    // Lead Sources Breakdown
+    // Lead Sources Breakdown (uses date-filtered leads when custom date is active)
     const sourceBuckets = new Map<string, { en: string; ar: string; count: number }>();
     for (const lead of leads) {
-      const rawSrc = String(lead.data.source ?? lead.data.channel ?? lead.data.primary_track ?? lead.data.origin ?? '');
+      const rawSrc = String(
+        lead.data.source ?? lead.data.channel ?? lead.data.primary_track ?? lead.data.origin ?? '',
+      );
       const bucket = classifyLeadSource(rawSrc);
       const prev = sourceBuckets.get(bucket.key) ?? { en: bucket.en, ar: bucket.ar, count: 0 };
       prev.count += 1;
@@ -472,7 +650,6 @@ export function useAdminOverviewData(options: {
       percent: leads.length > 0 ? Math.round((item.count / leads.length) * 100) : 0,
       color: VIOLET_RING_PALETTE[idx % VIOLET_RING_PALETTE.length],
     }));
-    // Normalize rounding to 100% when leads exist
     if (leadSources.length > 0 && leads.length > 0) {
       const sumPct = leadSources.reduce((acc, s) => acc + s.percent, 0);
       if (sumPct !== 100 && sumPct > 0) {
@@ -500,10 +677,22 @@ export function useAdminOverviewData(options: {
         const d = conv.data;
         const linked = latestMsgByConv.get(`${conv.workspaceId}:${conv.id}`);
         const customerName = String(
-          d.customerName ?? d.contactName ?? d.name ?? d.customer_name ?? d.phone ?? d.email ?? conv.id,
+          d.customerName ??
+            d.contactName ??
+            d.name ??
+            d.customer_name ??
+            d.phone ??
+            d.email ??
+            conv.id,
         );
         const snippet = String(
-          d.lastMessageText ?? d.lastMessage ?? d.snippet ?? d.preview ?? d.text ?? linked?.text ?? '',
+          d.lastMessageText ??
+            d.lastMessage ??
+            d.snippet ??
+            d.preview ??
+            d.text ??
+            linked?.text ??
+            '',
         ).trim();
         const timestampIso =
           dateValue(d.lastMessageAt ?? d.updatedAt ?? d.createdAt ?? d.at) || linked?.at || '';
@@ -545,7 +734,9 @@ export function useAdminOverviewData(options: {
     }
     const topTemplates: TopTemplateItem[] = [...allTemplatesMap.values()]
       .map(tpl => {
-        const recordedUses = numberValue((tpl as Record<string, unknown>).usageCount ?? (tpl as Record<string, unknown>).uses);
+        const recordedUses = numberValue(
+          (tpl as Record<string, unknown>).usageCount ?? (tpl as Record<string, unknown>).uses,
+        );
         const liveDeployments = usageByTemplateId.get(tpl.id) ?? 0;
         return {
           id: tpl.id,
@@ -559,7 +750,7 @@ export function useAdminOverviewData(options: {
       .sort((a, b) => b.usageCount - a.usageCount || a.name.localeCompare(b.name))
       .slice(0, 5);
 
-    // Recent Operational Activity (real events, audit logs, billing requests, user creations)
+    // Recent Operational Activity
     const rawActivities: Omit<RecentActivityItem, 'id'>[] = [];
     const rawIds: string[] = [];
 
@@ -628,48 +819,119 @@ export function useAdminOverviewData(options: {
       .sort((a, b) => b.timestampIso.localeCompare(a.timestampIso))
       .slice(0, 6);
 
-    // Total AI Tokens Consumed
     const totalAiTokens = aiUsage.reduce((sum, r) => sum + tokenCount(r.data), 0);
 
-    // Time-series generator for 7d / 30d / 90d
-    const buildSeries = (metric: OverviewChartMetric, range: OverviewRange): ChartPoint[] => {
-      const days = range === '7d' ? 7 : range === '90d' ? 90 : 30;
-      const bucketCount = range === '7d' ? 7 : 8;
-      const bucketSpanDays = days / bucketCount;
-      const locale = ar ? 'ar-EG-u-nu-latn' : uiLang.startsWith('nl') ? 'nl-NL' : uiLang.startsWith('de') ? 'de-DE' : 'en-US';
-      const startMs = now - days * dayMs;
+    // Time-series generator for 7d / 30d / 90d AND Specific Date / Custom Date Range
+    const buildSeries = (
+      metric: OverviewChartMetric,
+      range: OverviewRange,
+      explicitCustom?: OverviewCustomDateRange | null,
+    ): ChartPoint[] => {
+      const locale = resolveLocaleTag(ar, uiLang);
+      const customBounds = parseDateBounds(explicitCustom ?? (range === 'custom' ? dateFilter : null));
+
+      const datedClientsAfter = (cutoffMs: number) =>
+        clientCreatedTimestamps.filter(t => t > cutoffMs).length;
+
+      // Case A: Single Specific Date (Intraday 4-hour slices across the chosen day)
+      if (customBounds && customBounds.isSingleDay) {
+        const hours = [0, 4, 8, 12, 16, 20, 24];
+        const baseDay = customBounds.startMs;
+        const hourMs = 3600000;
+        const dayFormatted = new Date(baseDay).toLocaleDateString(locale, {
+          day: 'numeric',
+          month: 'short',
+          year: 'numeric',
+        });
+
+        return Array.from({ length: hours.length - 1 }, (_, idx) => {
+          const sliceStart = baseDay + hours[idx] * hourMs;
+          const sliceEnd =
+            idx === hours.length - 2 ? customBounds.endMs : baseDay + hours[idx + 1] * hourMs - 1;
+          const endLabelHour = hours[idx + 1] === 24 ? '23:59' : `${String(hours[idx + 1]).padStart(2, '0')}:00`;
+          const startLabelHour = `${String(hours[idx]).padStart(2, '0')}:00`;
+
+          if (metric === 'clients') {
+            const val =
+              clientCreatedTimestamps.length === 0
+                ? allTimeClientAccounts
+                : Math.max(0, allTimeClientAccounts - datedClientsAfter(sliceEnd));
+            return {
+              dateKey: `${dateFilter?.start || 'day'}-h${idx}`,
+              label: endLabelHour,
+              fullLabel: `${dayFormatted} · ${startLabelHour}–${endLabelHour}`,
+              value: val,
+            };
+          }
+
+          if (metric === 'revenue') {
+            const sum = revenueEvents
+              .filter(ev => ev.ts >= sliceStart && ev.ts <= sliceEnd)
+              .reduce((acc, ev) => acc + ev.amountUsd, 0);
+            return {
+              dateKey: `${dateFilter?.start || 'day'}-h${idx}`,
+              label: endLabelHour,
+              fullLabel: `${dayFormatted} · ${startLabelHour}–${endLabelHour}`,
+              value: Math.round(sum * 100) / 100,
+            };
+          }
+
+          const count = leadTimestamps.filter(t => {
+            return t !== undefined && t >= sliceStart && t <= sliceEnd;
+          }).length;
+          return {
+            dateKey: `${dateFilter?.start || 'day'}-h${idx}`,
+            label: endLabelHour,
+            fullLabel: `${dayFormatted} · ${startLabelHour}–${endLabelHour}`,
+            value: count,
+          };
+        });
+      }
+
+      // Case B: Custom Multi-Day Range OR Standard Preset (7d / 30d / 90d)
+      const startMs = customBounds
+        ? customBounds.startMs
+        : now - (range === '7d' ? 7 : range === '90d' ? 90 : 30) * dayMs;
+      const endMs = customBounds ? customBounds.endMs : now;
+      const totalDays = Math.max(1, Math.round((endMs - startMs) / dayMs));
+      const bucketCount = customBounds
+        ? totalDays <= 10
+          ? Math.max(2, totalDays)
+          : 8
+        : range === '7d'
+          ? 7
+          : 8;
+      const bucketSpanMs = Math.max(1, (endMs - startMs) / bucketCount);
 
       if (metric === 'clients') {
-        // Cumulative client/workspace growth curve ending at current totalClientAccounts
-        const createdTimestamps: number[] = [];
-        for (const [, u] of userEntries) {
-          const t = safeDate(u.createdAt ?? u.created ?? u.joined)?.getTime();
-          if (t) createdTimestamps.push(t);
-        }
-        for (const [, tn] of Object.entries(scopedTenants)) {
-          const t = safeDate(tn.createdAt ?? tn.created)?.getTime();
-          if (t) createdTimestamps.push(t);
-        }
-        if (createdTimestamps.length === 0) {
-          // Flat real baseline at current totalClientAccounts (0 if empty)
+        if (clientCreatedTimestamps.length === 0) {
           return Array.from({ length: bucketCount }, (_, i) => {
-            const pointMs = startMs + (i + 1) * bucketSpanDays * dayMs;
-            const d = new Date(Math.min(now, pointMs));
+            const pointMs = i === bucketCount - 1 ? endMs : startMs + (i + 1) * bucketSpanMs;
+            const d = new Date(pointMs);
             return {
-              dateKey: d.toISOString().slice(0, 10),
+              dateKey: `${d.toISOString().slice(0, 10)}-${i}`,
               label: d.toLocaleDateString(locale, { day: 'numeric', month: 'short' }),
-              value: totalClientAccounts,
+              fullLabel: d.toLocaleDateString(locale, {
+                day: 'numeric',
+                month: 'short',
+                year: 'numeric',
+              }),
+              value: allTimeClientAccounts,
             };
           });
         }
-        const datedCountAfter = (cutoffMs: number) => createdTimestamps.filter(t => t > cutoffMs).length;
         return Array.from({ length: bucketCount }, (_, i) => {
-          const pointMs = i === bucketCount - 1 ? now : startMs + (i + 1) * bucketSpanDays * dayMs;
+          const pointMs = i === bucketCount - 1 ? endMs : startMs + (i + 1) * bucketSpanMs;
           const d = new Date(pointMs);
-          const val = Math.max(0, totalClientAccounts - datedCountAfter(pointMs));
+          const val = Math.max(0, allTimeClientAccounts - datedClientsAfter(pointMs));
           return {
-            dateKey: d.toISOString().slice(0, 10),
+            dateKey: `${d.toISOString().slice(0, 10)}-${i}`,
             label: d.toLocaleDateString(locale, { day: 'numeric', month: 'short' }),
+            fullLabel: d.toLocaleDateString(locale, {
+              day: 'numeric',
+              month: 'short',
+              year: 'numeric',
+            }),
             value: val,
           };
         });
@@ -677,43 +939,53 @@ export function useAdminOverviewData(options: {
 
       if (metric === 'revenue') {
         return Array.from({ length: bucketCount }, (_, i) => {
-          const bStart = startMs + i * bucketSpanDays * dayMs;
-          const bEnd = i === bucketCount - 1 ? now + 1000 : startMs + (i + 1) * bucketSpanDays * dayMs;
+          const bStart = startMs + i * bucketSpanMs;
+          const bEnd = i === bucketCount - 1 ? endMs + 1000 : startMs + (i + 1) * bucketSpanMs;
           const sum = revenueEvents
             .filter(ev => ev.ts >= bStart && ev.ts < bEnd)
             .reduce((acc, ev) => acc + ev.amountUsd, 0);
-          const d = new Date(Math.min(now, bEnd));
+          const d = new Date(Math.min(endMs, bEnd));
           return {
-            dateKey: d.toISOString().slice(0, 10),
+            dateKey: `${d.toISOString().slice(0, 10)}-${i}`,
             label: d.toLocaleDateString(locale, { day: 'numeric', month: 'short' }),
+            fullLabel: d.toLocaleDateString(locale, {
+              day: 'numeric',
+              month: 'short',
+              year: 'numeric',
+            }),
             value: Math.round(sum * 100) / 100,
           };
         });
       }
 
-      // Default: 'leads'
       return Array.from({ length: bucketCount }, (_, i) => {
-        const bStart = startMs + i * bucketSpanDays * dayMs;
-        const bEnd = i === bucketCount - 1 ? now + 1000 : startMs + (i + 1) * bucketSpanDays * dayMs;
-        const count = leads.filter(l => {
-          const t = safeDate(l.data.createdAt ?? l.data.created_at ?? l.data.date ?? l.data.at)?.getTime();
+        const bStart = startMs + i * bucketSpanMs;
+        const bEnd = i === bucketCount - 1 ? endMs + 1000 : startMs + (i + 1) * bucketSpanMs;
+        const count = leadTimestamps.filter(t => {
           return t !== undefined && t >= bStart && t < bEnd;
         }).length;
-        const d = new Date(Math.min(now, bEnd));
+        const d = new Date(Math.min(endMs, bEnd));
         return {
-          dateKey: d.toISOString().slice(0, 10),
+          dateKey: `${d.toISOString().slice(0, 10)}-${i}`,
           label: d.toLocaleDateString(locale, { day: 'numeric', month: 'short' }),
+          fullLabel: d.toLocaleDateString(locale, {
+            day: 'numeric',
+            month: 'short',
+            year: 'numeric',
+          }),
           value: count,
         };
       });
     };
 
     return {
+      hasCustomDate,
+      allTimeClientAccounts,
       totalClientAccounts,
       activeClientAccounts,
       clientsDeltaPct,
       totalLeads: leads.length,
-      leadsCurr30,
+      leadsCurr30: leadsCurr,
       leadsDeltaPct,
       wonLeadsTotal,
       activeDealsCount,
@@ -723,7 +995,7 @@ export function useAdminOverviewData(options: {
       activeDealsOrSubsDeltaPct,
       mrrUsd: Math.round(mrrUsd * 100) / 100,
       recordedRevenueUsdTotal: Math.round(recordedRevenueUsdTotal * 100) / 100,
-      revenueUsdCurr30: Math.round(revenueUsdCurr30 * 100) / 100,
+      revenueUsdCurr30: Math.round(revenueUsdCurr * 100) / 100,
       revenueDeltaPct,
       conversionRate,
       conversionDeltaPts,
@@ -751,15 +1023,24 @@ export function useAdminOverviewData(options: {
     workspaceScope,
     ar,
     uiLang,
+    dateFilter,
   ]);
 
   const healthReady = !!health.data && !health.error;
   const healthItems = useMemo(
-    () => (health.data ? [...health.data.services, ...health.data.gateways] : []),
+    () =>
+      health.data
+        ? [
+            ...health.data.services,
+            ...health.data.gateways,
+            ...(health.data.paymentMethods ?? []),
+            ...(health.data.connections ?? []),
+          ]
+        : [],
     [health.data],
   );
   const enabledChecks = useMemo(
-    () => healthItems.filter(item => item.status !== 'disabled'),
+    () => healthItems.filter(item => item.status !== 'disabled' && item.status !== 'not_configured'),
     [healthItems],
   );
   const healthyChecks = useMemo(
@@ -772,8 +1053,9 @@ export function useAdminOverviewData(options: {
   );
 
   return {
-    loading: management.loading && Object.keys(management.tenants).length === 0 && subsLoading,
-    syncing: management.loading || subsLoading || health.loading,
+    loading: !management.error && (management.loading || subsLoading),
+    templatesLoading: primaryLib.loading || secondaryLib.loading,
+    syncing: management.loading || subsLoading,
     error: management.error,
     selfWorkspaceId,
     uid,

@@ -4,7 +4,6 @@ import React, { useEffect, useId, useRef, useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
-  ArrowRight,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -22,7 +21,6 @@ import type { RootState } from '../../store';
 import { setSidebarOpen, toggleSidebarCollapse } from '../../store/slices/uiSlice';
 import { logoutFirebase } from '../../backend/session';
 import { showToast } from '../../utils/toast';
-import { returnToAdmin } from '../../backend/impersonation';
 import { SubAccountSwitcher } from './SubAccountSwitcher';
 import { PlatformAccountSwitcher } from './PlatformAccountSwitcher';
 
@@ -137,7 +135,6 @@ export const Sidebar: React.FC<SidebarProps> = ({ items, basePath, navigationLab
   const isCollapsed = useSelector((state: RootState) => state.ui.sidebarCollapsed);
   const currentUser = useSelector((state: RootState) => state.auth.user);
   const impersonation = useSelector((state: RootState) => state.auth.impersonation);
-  const [returning, setReturning] = useState(false);
   const isRtl = uiDirection() === 'rtl';
   const drawerRef = useRef<HTMLElement>(null);
 
@@ -234,19 +231,6 @@ export const Sidebar: React.FC<SidebarProps> = ({ items, basePath, navigationLab
               {impersonation.role === 'SUPER_ADMIN' ? <PlatformAccountSwitcher isCollapsed={collapsed}/> : <SubAccountSwitcher isCollapsed={collapsed}/>}
             </div>
           )}
-          {impersonation && <button
-            type="button"
-            className="layout-nav-item is-active"
-            title={isRtl ? 'العودة إلى لوحة المسؤول' : translateText('Return to Admin Dashboard')}
-            aria-label={isRtl ? 'العودة إلى لوحة المسؤول' : translateText('Return to Admin Dashboard')}
-            disabled={returning}
-            onClick={async () => {
-              setReturning(true);
-              try { const path = await returnToAdmin(); close(); navigate(path, { replace: true }); }
-              catch (error) { showToast.error(error instanceof Error ? error.message : 'Could not return to admin.'); }
-              finally { setReturning(false); }
-            }}
-          ><ArrowRight size={17} strokeWidth={1.8} className="layout-nav-icon flex-none" /><span className="layout-nav-text">{isRtl ? 'العودة إلى لوحة المسؤول' : translateText('Return to Admin Dashboard')}</span></button>}
           {localizeNode(topItems.map(item => (
             <React.Fragment key={item.name}>
               {localizeNode(item.dividerBefore && <div className="layout-nav-divider"/>)}

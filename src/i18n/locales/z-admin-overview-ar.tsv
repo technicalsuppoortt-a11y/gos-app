@@ -180,3 +180,75 @@ Recording voice…	جارٍ التسجيل الصوتي…
 Attach	إرفاق
 Record voice message	تسجيل رسالة صوتية
 Unlimited	غير محدود
+Specific date	تاريخ محدد
+Custom date…	تاريخ مخصص…
+Filter by specific date	تصفية حسب تاريخ محدد
+Clear date filter	مسح فلتر التاريخ
+Date selection mode	وضع اختيار التاريخ
+Single Date	يوم محدد
+Date Range	نطاق زمني
+Today	اليوم
+Yesterday	أمس
+This month	هذا الشهر
+Previous month	الشهر السابق
+Next month	الشهر التالي
+Choose the end date.	اختر تاريخ النهاية.
+Date	التاريخ
+Start date	تاريخ البداية
+End date	تاريخ النهاية
+Reset	إعادة تعيين
+Apply	تطبيق
+Current total	الإجمالي الحالي
+Net growth	صافي النمو
+Period start	بداية الفترة
+Period total	إجمالي الفترة
+Peak	الأعلى
+Latest	الأحدث
+vs previous period	مقارنة بالفترة السابقة
+Selected date baseline	خط أساس التاريخ المحدد
+Period Revenue	إيرادات الفترة
+Performance	الأداء
+No leads recorded for the selected date.	لا يوجد عملاء محتملون مسجلون في التاريخ المحدد.
+All active system services, payment methods, and connections are healthy	جميع خدمات النظام وطرق الدفع والاتصالات النشطة تعمل بشكل سليم
+active checks verified	فحص نشط تم التحقق منه
+Filter health checks	تصفية فحوصات النظام
+Core Services	الخدمات الأساسية
+Payment Methods	طرق وبوابات الدفع
+Meta & Connections	ميتا والاتصالات الخارجية
+Manage integrations	إدارة التكاملات
+Service / Integration	الخدمة / التكامل
+Category	الفئة
+Connected	متصل
+Unreachable	تعذر الاتصال
+Not configured	غير مهيأ
+Configure	إعداد
+No health checks available in this category.	لا توجد فحوصات متاحة في هذه الفئة.
+Meta — Facebook Messenger	ميتا — فيسبوك ماسنجر
+Meta — Instagram	ميتا — إنستغرام
+Meta — WhatsApp Business	ميتا — واتساب للأعمال
+Meta Pixel & Marketing Tracking	ميتا بيكسل وتتبع التسويق
+Gmail / Google Workspace	جيميل / Google Workspace
+Google Calendar	تقويم جوجل
+Platform Email (SMTP)	بريد المنصة (SMTP)
+Custom Domains & SSL	النطاقات المخصصة وSSL
+Manual method	طريقة دفع يدوية
+OAuth / Cloud API	ربط سحابي OAuth / API
+Cloud sync	مزامنة سحابية
+Not connected yet.	غير متصل بعد.
+Disabled in payment settings.	معطل في إعدادات الدفع.
+Manual payment method configured and active.	طريقة الدفع اليدوية مهيأة ونشطة.
+Channel connected and active.	القناة متصلة ونشطة.
+No custom domains connected yet.	لا توجد نطاقات مخصصة متصلة بعد.
+No Meta Pixel, GA4, or marketing webhook configured.	لم يتم إعداد ميتا بيكسل أو GA4 أو رابط Webhook للتسويق بعد.
+Meta channel	قناة ميتا
+Manual payment method	طريقة دفع يدوية
+Email integration	تكامل البريد الإلكتروني
+Calendar sync	مزامنة التقويم
+Marketing & Webhooks	التسويق وWebhooks
+Email delivery	إرسال البريد
+Domains & SSL	النطاقات وSSL
+External integration	تكامل خارجي
+Infrastructure	البنية التحتية
+Backend	الخدمات الخلفية
+Backend gateway	بوابة الخدمات الخلفية
+Payment gateway	بوابة دفع

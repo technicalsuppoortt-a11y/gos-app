@@ -4,12 +4,14 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import ts from 'typescript';
 
-function harness(serverOnly = true, resources = ['transactions']) {
+function harness(serverOnly = true, resources = ['transactions'], dashboard = false) {
   let state, effect, authChanged;
+  const timers = new Map();
+  let timerId = 0, publications = 0;
   const listeners = new Map();
   const auth = { user: { id: 'admin' }, role: 'ADMIN', impersonation: null };
   const stubs = {
-    react: { useState: initial => { state ??= initial; return [state, next => { state = typeof next === 'function' ? next(state) : next; }]; }, useEffect: callback => { effect = callback; } },
+    react: { useState: initial => { state ??= initial; return [state, next => { publications++; state = typeof next === 'function' ? next(state) : next; }]; }, useEffect: callback => { effect = callback; } },
     'react-redux': { useSelector: read => read({ auth }) },
     'firebase/auth': { onAuthStateChanged: (_, callback) => { authChanged = callback; return () => {}; } },
     'firebase/firestore': {
@@ -23,12 +25,77 @@ function harness(serverOnly = true, resources = ['transactions']) {
   const exports = {};
   const source = fs.readFileSync(new URL('../src/backend/adminManagement.ts', import.meta.url), 'utf8');
   const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
-  vm.runInNewContext(code, { exports, require: name => stubs[name] ?? {} });
-  const render = reload => exports.useAdminManagement(resources, false, serverOnly, reload ?? 0);
+  vm.runInNewContext(code, { exports, require: name => stubs[name] ?? {},
+    setTimeout: fn => { timers.set(++timerId, fn); return timerId; },
+    clearTimeout: id => timers.delete(id),
+  });
+  const render = reload => exports.useAdminManagement(resources, false, serverOnly, reload ?? 0, true, dashboard);
   render(); const cleanup = effect(); authChanged({ uid: 'admin' });
   const emit = (path, docs, fromCache = false) => listeners.get(path).next({ metadata: { fromCache }, docs: docs.map(([id, data]) => ({ id, ref: { path: `${path}/${id}` }, data: () => data })) });
-  return { render, emit, listeners, cleanup, authChanged: account => authChanged(account) };
+  const flush = () => { const pending = [...timers.values()]; timers.clear(); pending.forEach(fn => fn()); };
+  return { render, emit, listeners, cleanup, flush, publications: () => publications, authChanged: account => authChanged(account) };
 }
+
+test('dashboard coalesces collection updates and reuses cached records during refresh', () => {
+  const h = harness(false, ['transactions'], true);
+  const before = h.publications();
+  h.emit('users', []);
+  h.emit('tenants', [['workspace', { name: 'Workspace' }]]);
+  h.emit('tenants/workspace/transactions', [['real', { amount: 42 }]]);
+  assert.equal(h.publications(), before, 'No per-collection React publications');
+  h.flush();
+  assert.equal(h.publications(), before + 1);
+  assert.equal(h.render().loading, false);
+  assert.equal(h.render(1).records[0].id, 'real', 'Refresh immediately reads the scoped cache');
+  h.emit('tenants/workspace/transactions', [['updated', { amount: 84 }]]);
+  h.authChanged(null);
+  h.flush();
+  assert.equal(h.render().records.length, 0, 'Queued updates cannot restore data after logout');
+  h.cleanup();
+});
+
+test('chart motion handles interrupted updates, bucket count changes and reduced motion', () => {
+  let state, effect, ref, now = 0, nextFrame = 0;
+  const frames = new Map();
+  const preference = { matches: false, addEventListener() {}, removeEventListener() {} };
+  const react = {
+    useMemo: fn => fn(),
+    useState: initial => { state ??= initial(); return [state, value => { state = value; }]; },
+    useRef: initial => { ref ??= { current: initial }; return ref; },
+    useEffect: fn => { effect = fn; },
+  };
+  const exports = {};
+  const source = fs.readFileSync(new URL('../src/pages/admin/useOverviewChartMotion.ts', import.meta.url), 'utf8');
+  const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
+  vm.runInNewContext(code, {
+    exports, require: () => react, window: { matchMedia: () => preference }, performance: { now: () => now },
+    requestAnimationFrame: fn => { frames.set(++nextFrame, fn); return nextFrame; },
+    cancelAnimationFrame: id => frames.delete(id),
+  });
+  const render = points => exports.useOverviewChartMotion(points, 158);
+  const advance = time => { now = time; const pending = [...frames.values()]; frames.clear(); pending.forEach(fn => fn(time)); };
+  const first = [{ x: 42, y: 100 }, { x: 600, y: 30 }];
+  render(first);
+  const cleanup = effect();
+  advance(160);
+  assert.ok(state[1].y > 30 && state[1].y < 158);
+  const interruptedY = state[1].y;
+  cleanup();
+  const next = [{ x: 42, y: 120 }, { x: 300, y: 80 }, { x: 600, y: 50 }];
+  render(next);
+  const stop = effect();
+  advance(160);
+  assert.equal(state.length, 3);
+  assert.equal(state[2].y, interruptedY, 'An interrupted animation starts from its visible position');
+  advance(480);
+  assert.equal(state[2].y, 50);
+  stop();
+  preference.matches = true;
+  render(first);
+  effect();
+  assert.equal(state[1].y, 30);
+  assert.equal(frames.size, 0, 'Reduced motion applies final geometry without animation frames');
+});
 test('server-only dashboard ignores cached records and waits for every authoritative source', () => {
   const h = harness();
   h.emit('users', [], false);
@@ -85,7 +152,7 @@ test('restricted user attribution does not strand the loading state', () => {
 });
 test('the main dashboard route directly loads the live component, outside the demo repository', () => {
   const router = fs.readFileSync(new URL('../src/router/index.tsx', import.meta.url), 'utf8');
-  assert.match(router, /path: 'dashboard', element: <Suspended><AdminDashboard\/>/);
+  assert.match(router, /path: 'dashboard', element: <Suspended><AdminDashboard\s*\/>/);
   const dashboard = fs.readFileSync(new URL('../src/pages/admin/AdminLiveDashboard.tsx', import.meta.url), 'utf8');
   assert.doesNotMatch(dashboard, /readRows|saveRows|localStorage|sessionStorage|useOnboarding|Demo workspace|100% Operational/);
 });

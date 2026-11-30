@@ -1,0 +1,785 @@
+/* ==========================================================================
+   Admin Custom Select & Specific Date / Range Popover Controls
+   Strictly uses existing GOS-app --adm-*, --ws-*, and --select-* tokens.
+   Works across Light/Dark themes, Desktop/Mobile, and RTL/LTR locales.
+   ========================================================================== */
+
+.adm-cselect-wrap {
+  display: inline-flex;
+  min-width: 0;
+}
+
+.adm-cselect-wrap.is-full {
+  display: flex;
+  width: 100%;
+}
+
+.adm-cselect-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 7px;
+  min-width: 128px;
+  height: 30px;
+  min-height: 30px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--adm-border, #e7e8f0);
+  background: var(--adm-surface, #ffffff);
+  color: var(--adm-text, #24243a);
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 650;
+  line-height: 1;
+  cursor: pointer;
+  user-select: none;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  transition: border-color 0.16s ease, box-shadow 0.16s ease, background-color 0.16s ease, color 0.16s ease;
+}
+
+.adm-cselect-wrap.is-full .adm-cselect-trigger {
+  width: 100%;
+  min-width: 0;
+}
+
+.adm-cselect-trigger.is-xs {
+  height: 29px;
+  min-height: 29px;
+  padding: 0 9px;
+  border-radius: 7.5px;
+  font-size: 11px;
+  background: var(--adm-bg, #f8f9fc);
+}
+
+.dark .adm-cselect-trigger,
+[data-theme="dark"] .adm-cselect-trigger {
+  background: var(--adm-surface, #192033);
+  border-color: var(--adm-border, #2e3650);
+  color: var(--adm-text, #f1f5f9);
+  box-shadow: 0 1px 2px rgba(2, 6, 23, 0.25);
+}
+
+.dark .adm-cselect-trigger.is-xs,
+[data-theme="dark"] .adm-cselect-trigger.is-xs {
+  background: var(--adm-bg, #121726);
+}
+
+.adm-cselect-trigger:hover:not(:disabled) {
+  border-color: var(--ws-accent, var(--adm-accent, #7c3aed));
+  background: var(--adm-surface, #ffffff);
+  box-shadow: 0 2px 8px rgba(124, 58, 237, 0.08);
+}
+
+.dark .adm-cselect-trigger:hover:not(:disabled),
+[data-theme="dark"] .adm-cselect-trigger:hover:not(:disabled) {
+  background: var(--adm-surface, #1e263d);
+  box-shadow: 0 2px 10px rgba(124, 58, 237, 0.18);
+}
+
+.adm-cselect-trigger[data-state="open"],
+.adm-cselect-trigger:focus-visible {
+  border-color: var(--ws-accent, var(--adm-accent, #7c3aed));
+  outline: none;
+  box-shadow: 0 0 0 2.5px var(--adm-accent-soft, rgba(124, 58, 237, 0.16));
+  background: var(--adm-surface, #ffffff);
+}
+
+.dark .adm-cselect-trigger[data-state="open"],
+.dark .adm-cselect-trigger:focus-visible,
+[data-theme="dark"] .adm-cselect-trigger[data-state="open"],
+[data-theme="dark"] .adm-cselect-trigger:focus-visible {
+  background: var(--adm-surface, #192033);
+}
+
+.adm-cselect-trigger:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.adm-cselect-trigger-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1;
+  text-align: start;
+}
+
+.adm-cselect-lead-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ws-accent, var(--adm-accent, #7c3aed));
+  flex: none;
+}
+
+.adm-cselect-value-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.adm-cselect-chevron {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--adm-muted, #64748b);
+  flex: none;
+  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), color 0.16s ease;
+}
+
+.adm-cselect-trigger[data-state="open"] .adm-cselect-chevron {
+  transform: rotate(180deg);
+  color: var(--ws-accent, var(--adm-accent, #7c3aed));
+}
+
+/* Portal Popup Menu */
+.adm-cselect-popup {
+  z-index: 2147483000 !important;
+  min-width: max(168px, var(--radix-select-trigger-width));
+  max-width: min(320px, calc(100vw - 24px));
+  max-height: min(320px, var(--radix-select-content-available-height, calc(100dvh - 24px)));
+  overflow: hidden;
+  border-radius: 11px;
+  border: 1px solid var(--adm-border, var(--select-border, #e2e8f0));
+  background: var(--adm-surface, var(--select-surface, #ffffff));
+  color: var(--adm-text, var(--select-ink, #1e293b));
+  box-shadow: 0 14px 36px rgba(15, 23, 42, 0.16), 0 3px 10px rgba(15, 23, 42, 0.06);
+  padding: 5px;
+  transform-origin: var(--radix-select-content-transform-origin);
+}
+
+.dark .adm-cselect-popup,
+[data-theme="dark"] .adm-cselect-popup {
+  background: var(--adm-surface, #192033);
+  border-color: var(--adm-border, #334155);
+  color: var(--adm-text, #f1f5f9);
+  box-shadow: 0 18px 42px rgba(2, 6, 23, 0.62), 0 4px 12px rgba(2, 6, 23, 0.38);
+}
+
+.adm-cselect-popup[data-state="open"] {
+  animation: adm-cselect-in 0.15s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.adm-cselect-popup[data-state="closed"] {
+  animation: adm-cselect-out 0.11s ease-in;
+}
+
+@keyframes adm-cselect-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes adm-cselect-out {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-3px) scale(0.98);
+  }
+}
+
+.adm-cselect-viewport {
+  padding: 1px;
+  max-height: min(284px, calc(var(--radix-select-content-available-height, 100dvh) - 36px));
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.adm-cselect-scroll-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 22px;
+  color: var(--adm-muted, #64748b);
+  cursor: default;
+}
+
+.adm-cselect-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 32px;
+  padding: 5px 9px;
+  border-radius: 7.5px;
+  font-size: 11.5px;
+  font-weight: 550;
+  color: var(--adm-text, var(--select-ink, #1e293b));
+  cursor: pointer;
+  outline: none;
+  user-select: none;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.dark .adm-cselect-item,
+[data-theme="dark"] .adm-cselect-item {
+  color: var(--adm-text, #e2e8f0);
+}
+
+.adm-cselect-item[data-highlighted] {
+  background: var(--adm-soft, var(--select-hover, #f5f3ff));
+  color: var(--adm-text, var(--select-ink, #1e293b));
+}
+
+.dark .adm-cselect-item[data-highlighted],
+[data-theme="dark"] .adm-cselect-item[data-highlighted] {
+  background: rgba(124, 58, 237, 0.16);
+  color: #f8fafc;
+}
+
+.adm-cselect-item[data-state="checked"] {
+  background: var(--adm-accent-soft, var(--select-selected, #ede9fe));
+  color: var(--ws-accent, var(--adm-accent, #7c3aed));
+  font-weight: 700;
+}
+
+.dark .adm-cselect-item[data-state="checked"],
+[data-theme="dark"] .adm-cselect-item[data-state="checked"] {
+  background: rgba(124, 58, 237, 0.24);
+  color: #ddd6fe;
+}
+
+.adm-cselect-item[data-disabled] {
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+.adm-cselect-item-main {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  flex: 1;
+}
+
+.adm-cselect-item-icon {
+  width: 20px;
+  height: 20px;
+  border-radius: 5.5px;
+  background: var(--adm-soft, #f1f5f9);
+  color: var(--ws-accent, var(--adm-accent, #7c3aed));
+  display: inline-grid;
+  place-items: center;
+  font-size: 9.5px;
+  font-weight: 750;
+  flex: none;
+}
+
+.dark .adm-cselect-item-icon,
+[data-theme="dark"] .adm-cselect-item-icon {
+  background: rgba(255, 255, 255, 0.07);
+  color: #c4b5fd;
+}
+
+.adm-cselect-item[data-state="checked"] .adm-cselect-item-icon {
+  background: var(--adm-surface, #ffffff);
+}
+
+.dark .adm-cselect-item[data-state="checked"] .adm-cselect-item-icon,
+[data-theme="dark"] .adm-cselect-item[data-state="checked"] .adm-cselect-item-icon {
+  background: rgba(15, 23, 42, 0.55);
+}
+
+.adm-cselect-item-copy {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  min-width: 0;
+  flex: 1;
+}
+
+.adm-cselect-item-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.adm-cselect-item-sub {
+  font-size: 10px;
+  font-weight: 500;
+  color: var(--adm-muted, #64748b);
+  flex: none;
+}
+
+.adm-cselect-check {
+  display: inline-flex;
+  align-items: center;
+  color: var(--ws-accent, var(--adm-accent, #7c3aed));
+  flex: none;
+}
+
+.dark .adm-cselect-check,
+[data-theme="dark"] .adm-cselect-check {
+  color: #c4b5fd;
+}
+
+/* ==========================================================================
+   Specific Date & Custom Range Filter Control + Calendar Popover
+   ========================================================================== */
+
+.adm-date-filter-group {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 8px;
+  border: 1px solid var(--adm-border, #e7e8f0);
+  background: var(--adm-surface, #ffffff);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  transition: border-color 0.16s ease, box-shadow 0.16s ease, background-color 0.16s ease;
+}
+
+.dark .adm-date-filter-group,
+[data-theme="dark"] .adm-date-filter-group {
+  background: var(--adm-surface, #192033);
+  border-color: var(--adm-border, #2e3650);
+}
+
+.adm-date-filter-group:hover {
+  border-color: var(--ws-accent, var(--adm-accent, #7c3aed));
+}
+
+.adm-date-filter-group.is-active {
+  border-color: var(--ws-accent, var(--adm-accent, #7c3aed));
+  background: var(--adm-accent-soft, #f3efff);
+}
+
+.dark .adm-date-filter-group.is-active,
+[data-theme="dark"] .adm-date-filter-group.is-active {
+  background: rgba(124, 58, 237, 0.2);
+  border-color: rgba(167, 139, 250, 0.55);
+}
+
+.adm-date-filter-group.is-open {
+  border-color: var(--ws-accent, var(--adm-accent, #7c3aed));
+  box-shadow: 0 0 0 2.5px var(--adm-accent-soft, rgba(124, 58, 237, 0.16));
+}
+
+.adm-shell .adm-date-trigger-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  min-height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--adm-text, #24243a);
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 650;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.adm-date-filter-group.is-active .adm-date-trigger-btn {
+  color: var(--ws-accent, var(--adm-accent, #7c3aed));
+  font-weight: 700;
+}
+
+.dark .adm-date-filter-group.is-active .adm-date-trigger-btn,
+[data-theme="dark"] .adm-date-filter-group.is-active .adm-date-trigger-btn {
+  color: #ddd6fe;
+}
+
+.adm-date-trigger-btn svg {
+  color: var(--ws-accent, var(--adm-accent, #7c3aed));
+  flex: none;
+}
+
+.dark .adm-date-filter-group.is-active .adm-date-trigger-btn svg,
+[data-theme="dark"] .adm-date-filter-group.is-active .adm-date-trigger-btn svg {
+  color: #c4b5fd;
+}
+
+.adm-shell .adm-date-clear-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 28px;
+  min-height: 28px;
+  padding: 0;
+  border: 0;
+  border-inline-start: 1px solid rgba(124, 58, 237, 0.2);
+  border-radius: 0 7px 7px 0;
+  background: transparent;
+  color: var(--ws-accent, var(--adm-accent, #7c3aed));
+  cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+[dir="rtl"] .adm-shell .adm-date-clear-btn {
+  border-radius: 7px 0 0 7px;
+}
+
+.adm-shell .adm-date-clear-btn:hover {
+  background: rgba(124, 58, 237, 0.14);
+}
+
+.dark .adm-shell .adm-date-clear-btn,
+[data-theme="dark"] .adm-shell .adm-date-clear-btn {
+  color: #ddd6fe;
+  border-inline-start-color: rgba(167, 139, 250, 0.28);
+}
+
+/* Calendar Popover Portal */
+.adm-date-popover {
+  position: fixed;
+  z-index: 2147483000;
+  width: min(304px, calc(100vw - 20px));
+  border-radius: 13px;
+  border: 1px solid var(--adm-border, #e2e8f0);
+  background: var(--adm-surface, #ffffff);
+  color: var(--adm-text, #1e293b);
+  box-shadow: 0 18px 44px rgba(15, 23, 42, 0.18), 0 4px 12px rgba(15, 23, 42, 0.06);
+  padding: 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  animation: adm-cselect-in 0.15s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.dark .adm-date-popover,
+[data-theme="dark"] .adm-date-popover {
+  background: var(--adm-surface, #192033);
+  border-color: var(--adm-border, #334155);
+  color: var(--adm-text, #f1f5f9);
+  box-shadow: 0 20px 48px rgba(2, 6, 23, 0.68);
+}
+
+.adm-date-mode-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 9px;
+  background: var(--adm-soft, #f1f5f9);
+}
+
+.dark .adm-date-mode-tabs,
+[data-theme="dark"] .adm-date-mode-tabs {
+  background: rgba(15, 23, 42, 0.55);
+}
+
+.adm-date-mode-tab {
+  height: 27px;
+  min-height: 27px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6.5px;
+  background: transparent;
+  color: var(--adm-muted, #64748b);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 650;
+  cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.adm-date-mode-tab.is-active {
+  background: var(--adm-surface, #ffffff);
+  color: var(--ws-accent, var(--adm-accent, #7c3aed));
+  font-weight: 750;
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.08);
+}
+
+.dark .adm-date-mode-tab.is-active,
+[data-theme="dark"] .adm-date-mode-tab.is-active {
+  background: #252f4a;
+  color: #ddd6fe;
+}
+
+.adm-date-shortcuts {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.adm-date-shortcut-chip {
+  height: 23px;
+  min-height: 23px;
+  padding: 0 8px;
+  border-radius: 999px;
+  border: 1px solid var(--adm-border, #e2e8f0);
+  background: var(--adm-bg, #f8fafc);
+  color: var(--adm-muted, #64748b);
+  font-family: inherit;
+  font-size: 10.2px;
+  font-weight: 650;
+  cursor: pointer;
+  transition: border-color 0.14s ease, color 0.14s ease, background-color 0.14s ease;
+}
+
+.dark .adm-date-shortcut-chip,
+[data-theme="dark"] .adm-date-shortcut-chip {
+  background: rgba(15, 23, 42, 0.45);
+  border-color: #334155;
+  color: #94a3b8;
+}
+
+.adm-date-shortcut-chip:hover {
+  border-color: var(--ws-accent, var(--adm-accent, #7c3aed));
+  color: var(--ws-accent, var(--adm-accent, #7c3aed));
+  background: var(--adm-accent-soft, #f3efff);
+}
+
+.dark .adm-date-shortcut-chip:hover,
+[data-theme="dark"] .adm-date-shortcut-chip:hover {
+  color: #ddd6fe;
+  background: rgba(124, 58, 237, 0.22);
+}
+
+.adm-date-nav-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.adm-date-month-title {
+  font-size: 12px;
+  font-weight: 750;
+  color: var(--adm-text, #1e293b);
+  text-transform: capitalize;
+}
+
+.dark .adm-date-month-title,
+[data-theme="dark"] .adm-date-month-title {
+  color: #f1f5f9;
+}
+
+.adm-date-nav-btn {
+  width: 27px;
+  height: 27px;
+  min-height: 27px;
+  padding: 0;
+  border-radius: 7px;
+  border: 1px solid var(--adm-border, #e2e8f0);
+  background: var(--adm-bg, #f8fafc);
+  color: var(--adm-text, #1e293b);
+  display: inline-grid;
+  place-items: center;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background-color 0.14s ease;
+}
+
+.dark .adm-date-nav-btn,
+[data-theme="dark"] .adm-date-nav-btn {
+  background: rgba(15, 23, 42, 0.45);
+  border-color: #334155;
+  color: #e2e8f0;
+}
+
+.adm-date-nav-btn:hover {
+  border-color: var(--ws-accent, var(--adm-accent, #7c3aed));
+  color: var(--ws-accent, var(--adm-accent, #7c3aed));
+}
+
+[dir="rtl"] .adm-date-nav-btn svg {
+  transform: scaleX(-1);
+}
+
+.adm-date-cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 2px;
+  text-align: center;
+}
+
+.adm-date-weekday {
+  font-size: 9.8px;
+  font-weight: 700;
+  color: var(--adm-muted, #64748b);
+  padding: 3px 0 5px;
+  text-transform: uppercase;
+}
+
+.adm-date-day-btn {
+  height: 31px;
+  min-height: 31px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--adm-text, #1e293b);
+  font-family: inherit;
+  font-size: 11.2px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.dark .adm-date-day-btn,
+[data-theme="dark"] .adm-date-day-btn {
+  color: #e2e8f0;
+}
+
+.adm-date-day-btn:hover {
+  background: var(--adm-soft, #f1f5f9);
+}
+
+.dark .adm-date-day-btn:hover,
+[data-theme="dark"] .adm-date-day-btn:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.adm-date-day-btn.is-today {
+  box-shadow: inset 0 0 0 1.5px var(--ws-accent, var(--adm-accent, #7c3aed));
+  font-weight: 750;
+}
+
+.adm-date-day-btn.is-in-range {
+  background: var(--adm-accent-soft, #ede9fe);
+  color: var(--ws-accent, var(--adm-accent, #7c3aed));
+  border-radius: 4px;
+}
+
+.dark .adm-date-day-btn.is-in-range,
+[data-theme="dark"] .adm-date-day-btn.is-in-range {
+  background: rgba(124, 58, 237, 0.22);
+  color: #ddd6fe;
+}
+
+.adm-date-day-btn.is-selected {
+  background: var(--ws-accent, var(--adm-accent, #7c3aed));
+  color: #ffffff !important;
+  font-weight: 750;
+  box-shadow: 0 2px 6px rgba(124, 58, 237, 0.28);
+}
+
+.adm-date-inputs-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  padding-top: 4px;
+  border-top: 1px solid var(--adm-border, #e2e8f0);
+}
+
+.adm-date-inputs-row.is-single {
+  grid-template-columns: 1fr;
+}
+
+.dark .adm-date-inputs-row,
+[data-theme="dark"] .adm-date-inputs-row {
+  border-top-color: #334155;
+}
+
+.adm-date-input-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 9.8px;
+  font-weight: 650;
+  color: var(--adm-muted, #64748b);
+}
+
+.adm-date-input-field input[type="date"] {
+  height: 28px;
+  min-height: 28px;
+  padding: 0 7px;
+  border-radius: 6.5px;
+  border: 1px solid var(--adm-border, #e2e8f0);
+  background: var(--adm-bg, #f8fafc);
+  color: var(--adm-text, #1e293b);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.dark .adm-date-input-field input[type="date"],
+[data-theme="dark"] .adm-date-input-field input[type="date"] {
+  background: rgba(15, 23, 42, 0.5);
+  border-color: #334155;
+  color: #f1f5f9;
+  color-scheme: dark;
+}
+
+.adm-date-input-field input[type="date"]:focus {
+  outline: none;
+  border-color: var(--ws-accent, var(--adm-accent, #7c3aed));
+}
+
+.adm-date-hint {
+  margin: 0;
+  font-size: 10.5px;
+  color: var(--ws-accent, var(--adm-accent, #7c3aed));
+  font-weight: 600;
+  text-align: center;
+}
+
+.dark .adm-date-hint,
+[data-theme="dark"] .adm-date-hint {
+  color: #c4b5fd;
+}
+
+.adm-date-popover-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 6px;
+  border-top: 1px solid var(--adm-border, #e2e8f0);
+}
+
+.dark .adm-date-popover-foot,
+[data-theme="dark"] .adm-date-popover-foot {
+  border-top-color: #334155;
+}
+
+.adm-date-foot-btn {
+  height: 28px;
+  min-height: 28px;
+  padding: 0 11px;
+  border-radius: 7px;
+  border: 1px solid var(--adm-border, #e2e8f0);
+  background: var(--adm-bg, #f8fafc);
+  color: var(--adm-text, #1e293b);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 650;
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+
+.dark .adm-date-foot-btn,
+[data-theme="dark"] .adm-date-foot-btn {
+  background: rgba(15, 23, 42, 0.45);
+  border-color: #334155;
+  color: #e2e8f0;
+}
+
+.adm-date-foot-btn:hover {
+  border-color: var(--ws-accent, var(--adm-accent, #7c3aed));
+}
+
+.adm-date-foot-btn.is-primary {
+  background: var(--ws-accent, var(--adm-accent, #7c3aed));
+  border-color: var(--ws-accent, var(--adm-accent, #7c3aed));
+  color: #ffffff;
+  font-weight: 700;
+}
+
+.adm-date-foot-btn.is-primary:hover {
+  filter: brightness(0.95);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .adm-cselect-popup[data-state="open"],
+  .adm-cselect-popup[data-state="closed"],
+  .adm-date-popover,
+  .adm-cselect-chevron {
+    animation: none !important;
+    transition: none !important;
+  }
+}

@@ -1,5 +1,5 @@
 {
-  "scannedStylesheets": 121,
+  "scannedStylesheets": 122,
   "correctedDeclarations": 873,
   "correctedVariables": 12,
   "referenceSurface": "#ffffff",
@@ -23,32 +23,32 @@
     },
     {
       "file": "src/components/layout/Header.tsx",
-      "line": 369,
+      "line": 376,
       "utility": "text-slate-400"
     },
     {
       "file": "src/components/layout/Header.tsx",
-      "line": 390,
+      "line": 397,
       "utility": "text-slate-400"
     },
     {
       "file": "src/components/layout/Header.tsx",
-      "line": 395,
+      "line": 402,
       "utility": "text-slate-500"
     },
     {
       "file": "src/components/layout/Header.tsx",
-      "line": 514,
+      "line": 521,
       "utility": "text-gray-500"
     },
     {
       "file": "src/components/layout/Header.tsx",
-      "line": 575,
+      "line": 582,
       "utility": "text-gray-400"
     },
     {
       "file": "src/components/layout/Header.tsx",
-      "line": 577,
+      "line": 584,
       "utility": "text-gray-400"
     },
     {

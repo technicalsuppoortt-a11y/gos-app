@@ -51,6 +51,42 @@
   font-variant-numeric: tabular-nums;
 }
 
+.adm-ov-active-date-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 4px 0 8px;
+  border-radius: 999px;
+  border: 1px solid var(--adm-accent);
+  background: var(--adm-accent-soft);
+  color: var(--adm-accent);
+  font-size: 10.5px;
+  font-weight: 700;
+}
+
+[dir="rtl"] .adm-ov-active-date-pill {
+  padding: 0 8px 0 4px;
+}
+
+.adm-shell .adm-ov-active-date-pill button {
+  width: 17px;
+  height: 17px;
+  min-height: 17px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+  display: inline-grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.adm-shell .adm-ov-active-date-pill button:hover {
+  background: rgba(124, 58, 237, 0.16);
+}
+
 .adm-ov-subtitle {
   margin: 3px 0 0;
   font-size: 11.5px;
@@ -393,49 +429,136 @@
   flex-wrap: wrap;
 }
 
-.adm-shell .adm-ov-select {
-  height: 28px;
-  min-height: 28px;
-  padding: 0 10px;
-  border-radius: 8px;
-  border: 1px solid var(--adm-border);
-  background: var(--adm-bg);
-  color: var(--adm-text);
-  font-size: 11px;
-  font-weight: 600;
-  cursor: pointer;
+.adm-ov-card-subpill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--adm-accent-soft);
+  color: var(--adm-accent);
+  font-size: 10px;
+  font-weight: 700;
 }
 
-/* SVG Line Chart */
+/* Smooth SVG Line Chart + Balanced Summary Strip */
 .adm-ov-line-wrap {
   position: relative;
   width: 100%;
-  min-height: 162px;
+  flex: 1;
   display: flex;
   flex-direction: column;
-  justify-content: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.adm-ov-line-stage {
+  position: relative;
+  width: 100%;
+  min-height: 186px;
+  display: flex;
+  align-items: center;
 }
 
 .adm-ov-line-svg {
   width: 100%;
-  height: 162px;
+  height: 186px;
   overflow: visible;
   display: block;
 }
 
 .adm-ov-chart-tooltip {
   position: absolute;
-  top: 4px;
-  inset-inline-end: 6px;
-  padding: 4px 8px;
-  border-radius: 7px;
+  top: 2px;
+  z-index: 6;
+  padding: 5px 10px;
+  border-radius: 8.5px;
   background: var(--adm-surface);
   border: 1px solid var(--adm-accent);
-  box-shadow: 0 3px 10px rgba(124, 58, 237, 0.14);
+  box-shadow: 0 8px 22px rgba(15, 23, 42, 0.14), 0 2px 6px rgba(124, 58, 237, 0.12);
   font-size: 11px;
-  font-weight: 650;
   color: var(--adm-text);
   pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  white-space: nowrap;
+  transition: left 0.1s ease-out;
+}
+
+.adm-ov-tooltip-date {
+  font-size: 9.8px;
+  font-weight: 600;
+  color: var(--adm-muted);
+}
+
+.adm-ov-tooltip-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.adm-ov-tooltip-row strong {
+  font-size: 12px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: var(--adm-text);
+}
+
+.adm-ov-tooltip-delta {
+  font-size: 10px;
+  font-weight: 750;
+  padding: 1px 5px;
+  border-radius: 999px;
+  font-variant-numeric: tabular-nums;
+}
+
+.adm-ov-tooltip-delta.is-up {
+  background: var(--adm-success-bg);
+  color: var(--adm-success);
+}
+
+.adm-ov-tooltip-delta.is-down {
+  background: var(--adm-danger-bg);
+  color: var(--adm-danger);
+}
+
+.adm-ov-line-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 7px 10px;
+  border-radius: 9px;
+  background: var(--adm-soft);
+  border: 1px solid var(--adm-border);
+}
+
+.adm-ov-line-stat {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--adm-muted);
+  font-weight: 550;
+}
+
+.adm-ov-line-stat-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ws-accent, #7C3AED);
+  flex: none;
+}
+
+.adm-ov-line-stat strong {
+  color: var(--adm-text);
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+
+.adm-ov-line-stat strong.is-up {
+  color: var(--adm-success);
 }
 
 /* Lead Sources Donut Chart */
@@ -450,16 +573,16 @@
 
 .adm-ov-donut-ring-wrap {
   position: relative;
-  width: 118px;
-  height: 118px;
+  width: 124px;
+  height: 124px;
   display: grid;
   place-items: center;
-  margin: 0 auto;
+  margin: 2px auto;
 }
 
 .adm-ov-donut-svg {
-  width: 118px;
-  height: 118px;
+  width: 124px;
+  height: 124px;
   transform: rotate(-90deg);
 }
 
@@ -472,10 +595,11 @@
   justify-content: center;
   text-align: center;
   pointer-events: none;
+  padding: 0 14px;
 }
 
 .adm-ov-donut-center strong {
-  font-size: 17px;
+  font-size: 17.5px;
   font-weight: 800;
   color: var(--adm-text);
   line-height: 1.1;
@@ -483,16 +607,20 @@
 }
 
 .adm-ov-donut-center span {
-  font-size: 10px;
+  font-size: 9.8px;
   color: var(--adm-muted);
-  margin-top: 1px;
+  margin-top: 2px;
+  max-width: 84px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .adm-ov-donut-legend {
   width: 100%;
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 4px;
 }
 
 .adm-ov-legend-row {
@@ -501,6 +629,14 @@
   justify-content: space-between;
   gap: 8px;
   font-size: 11.5px;
+  padding: 3px 6px;
+  border-radius: 6.5px;
+  transition: background-color 0.14s ease;
+  cursor: default;
+}
+
+.adm-ov-legend-row.is-hovered {
+  background: var(--adm-soft);
 }
 
 .adm-ov-legend-label {
@@ -861,6 +997,106 @@
   flex-wrap: wrap;
 }
 
+.adm-health-toolbar-start {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.adm-health-toolbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.adm-health-filter-pills {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.adm-shell .adm-health-filter-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  min-height: 30px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--adm-border);
+  background: var(--adm-bg);
+  color: var(--adm-muted);
+  font-size: 11px;
+  font-weight: 650;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background-color 0.14s ease, color 0.14s ease;
+}
+
+.adm-shell .adm-health-filter-pill:hover {
+  border-color: var(--adm-accent);
+  color: var(--adm-text);
+}
+
+.adm-shell .adm-health-filter-pill.is-active {
+  background: var(--adm-accent-soft);
+  border-color: var(--adm-accent);
+  color: var(--adm-accent);
+  font-weight: 750;
+}
+
+.adm-health-filter-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 17px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--adm-surface);
+  color: inherit;
+  font-size: 9.8px;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+
+.adm-health-kind-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 8px;
+  border-radius: 6.5px;
+  background: var(--adm-soft);
+  border: 1px solid var(--adm-border);
+  color: var(--adm-muted);
+  font-size: 10.5px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.adm-health-status-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.adm-health-row-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--adm-accent);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.adm-health-row-link:hover {
+  text-decoration: underline;
+}
+
 .adm-shell .adm-health-recheck-btn {
   display: inline-flex;
   align-items: center;
@@ -999,6 +1235,44 @@
 .adm-health-latency {
   font-size: 10.5px;
   color: var(--adm-muted);
+}
+
+/* Loading placeholders use the existing dashboard surfaces in every theme. */
+.adm-ov-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  width: 100%;
+  animation: adm-ov-skeleton-pulse 1.4s ease-in-out infinite;
+}
+.adm-ov-skeleton-bar {
+  display: block;
+  height: 12px;
+  width: 100%;
+  border-radius: 6px;
+  background: var(--adm-soft);
+}
+.adm-ov-skeleton-bar:nth-last-child(2) { width: 82%; }
+.adm-ov-skeleton-bar:last-child { width: 62%; }
+.adm-ov-skeleton-value { display: inline-flex; width: 100px; vertical-align: middle; }
+.adm-ov-skeleton-value .adm-ov-skeleton-bar { height: 24px; width: 100%; }
+.adm-ov-kpis[data-loading] .adm-ov-kpi-foot { visibility: hidden; }
+.adm-ov-skeleton-chart { min-height: 226px; justify-content: space-around; padding: 22px 0; }
+.adm-ov-skeleton-chart .adm-ov-skeleton-bar { height: 42px; }
+.adm-ov-skeleton-ring { min-height: 226px; flex: 1; align-items: center; }
+.adm-ov-skeleton-ring-shape {
+  width: 124px;
+  height: 124px;
+  flex: none;
+  border: 14px solid var(--adm-soft);
+  border-radius: 50%;
+  margin: 2px auto 12px;
+}
+.adm-ov-skeleton-rows { min-height: 110px; padding: 14px 0; justify-content: center; }
+@keyframes adm-ov-skeleton-pulse { 50% { opacity: .45; } }
+@media (prefers-reduced-motion: reduce) {
+  .adm-ov-skeleton { animation: none; }
 }
 
 /* Responsive Breakpoints */

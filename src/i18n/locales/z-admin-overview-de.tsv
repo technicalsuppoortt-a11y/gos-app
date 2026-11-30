@@ -177,3 +177,75 @@ Recording voice…	Sprachaufnahme läuft…
 Attach	Anhängen
 Record voice message	Sprachnachricht aufnehmen
 Unlimited	Unbegrenzt
+Specific date	Bestimmtes Datum
+Custom date…	Benutzerdefiniertes Datum…
+Filter by specific date	Nach bestimmtem Datum filtern
+Clear date filter	Datumsfilter zurücksetzen
+Date selection mode	Datumsauswahlmodus
+Single Date	Einzeldatum
+Date Range	Datumsbereich
+Today	Heute
+Yesterday	Gestern
+This month	Dieser Monat
+Previous month	Vorheriger Monat
+Next month	Nächster Monat
+Choose the end date.	Wählen Sie das Enddatum.
+Date	Datum
+Start date	Startdatum
+End date	Enddatum
+Reset	Zurücksetzen
+Apply	Anwenden
+Current total	Aktuelle Summe
+Net growth	Nettowachstum
+Period start	Periodenbeginn
+Period total	Periodensumme
+Peak	Spitzenwert
+Latest	Aktuell
+vs previous period	ggü. Vorperiode
+Selected date baseline	Basiswert des gewählten Datums
+Period Revenue	Periodenumsatz
+Performance	Leistung
+No leads recorded for the selected date.	Für das ausgewählte Datum wurden keine Leads erfasst.
+All active system services, payment methods, and connections are healthy	Alle aktiven Systemdienste, Zahlungsmethoden und Verbindungen sind fehlerfrei
+active checks verified	aktive Prüfungen bestätigt
+Filter health checks	Systemprüfungen filtern
+Core Services	Kerndienste
+Payment Methods	Zahlungsmethoden
+Meta & Connections	Meta & Verbindungen
+Manage integrations	Integrationen verwalten
+Service / Integration	Dienst / Integration
+Category	Kategorie
+Connected	Verbunden
+Unreachable	Nicht erreichbar
+Not configured	Nicht konfiguriert
+Configure	Konfigurieren
+No health checks available in this category.	In dieser Kategorie sind keine Systemprüfungen verfügbar.
+Meta — Facebook Messenger	Meta — Facebook Messenger
+Meta — Instagram	Meta — Instagram
+Meta — WhatsApp Business	Meta — WhatsApp Business
+Meta Pixel & Marketing Tracking	Meta Pixel & Marketing-Tracking
+Gmail / Google Workspace	Gmail / Google Workspace
+Google Calendar	Google Kalender
+Platform Email (SMTP)	Plattform-E-Mail (SMTP)
+Custom Domains & SSL	Eigene Domains & SSL
+Manual method	Manuelle Methode
+OAuth / Cloud API	OAuth / Cloud-API
+Cloud sync	Cloud-Synchronisierung
+Not connected yet.	Noch nicht verbunden.
+Disabled in payment settings.	In den Zahlungseinstellungen deaktiviert.
+Manual payment method configured and active.	Manuelle Zahlungsmethode konfiguriert und aktiv.
+Channel connected and active.	Kanal verbunden und aktiv.
+No custom domains connected yet.	Noch keine eigenen Domains verbunden.
+No Meta Pixel, GA4, or marketing webhook configured.	Kein Meta Pixel, GA4 oder Marketing-Webhook konfiguriert.
+Meta channel	Meta-Kanal
+Manual payment method	Manuelle Zahlungsmethode
+Email integration	E-Mail-Integration
+Calendar sync	Kalendersynchronisierung
+Marketing & Webhooks	Marketing & Webhooks
+Email delivery	E-Mail-Zustellung
+Domains & SSL	Domains & SSL
+External integration	Externe Integration
+Infrastructure	Infrastruktur
+Backend	Backend
+Backend gateway	Backend-Gateway
+Payment gateway	Zahlungs-Gateway

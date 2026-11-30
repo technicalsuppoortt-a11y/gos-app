@@ -1,0 +1,1284 @@
+/* ==========================================================================
+   Admin Analytics Hub (/admin/analytics)
+   Overview (نظرة عامة) · Revenue (الإيرادات) · AI Consumption (استهلاك الذكاء الاصطناعي)
+   Strictly uses UpKlick --adm-* and --ws-* design tokens.
+   Compact above-the-fold density · Light & Dark · RTL & LTR · Responsive.
+   ========================================================================== */
+
+.adm-an-root {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-bottom: 14px;
+}
+
+/* Header & Underline Tabs */
+.adm-an-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.adm-an-title-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.adm-an-title-icon {
+  color: var(--ws-accent, var(--adm-accent, #7c3aed));
+  display: inline-flex;
+  align-items: center;
+}
+
+.adm-an-title-group h1 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -0.4px;
+  color: var(--adm-text);
+  line-height: 1.2;
+}
+
+.adm-an-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.adm-an-tabs {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  border-bottom: 1px solid var(--adm-border);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.adm-an-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.adm-shell .adm-an-tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 2px 9px;
+  min-height: 33px;
+  border: 0;
+  border-bottom: 2.5px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  color: var(--adm-muted);
+  font-size: 12.5px;
+  font-weight: 650;
+  white-space: nowrap;
+  cursor: pointer;
+  margin-bottom: -1px;
+  transition: color 0.16s ease, border-color 0.16s ease;
+}
+
+.adm-shell .adm-an-tab:hover {
+  background: transparent;
+  color: var(--adm-text);
+}
+
+.adm-shell .adm-an-tab.is-active {
+  color: var(--ws-accent, var(--adm-accent, #7c3aed));
+  border-bottom-color: var(--ws-accent, var(--adm-accent, #7c3aed));
+  font-weight: 750;
+}
+
+/* ==========================================================================
+   Filter Bars (Inline for Overview · 3-Column Labeled for Revenue & AI)
+   ========================================================================== */
+
+.adm-an-inline-filters {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.adm-an-inline-filter-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.adm-an-filter-label-inline {
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--adm-muted);
+  white-space: nowrap;
+}
+
+.adm-an-inline-select {
+  min-width: 210px;
+}
+
+.adm-an-inline-select .adm-cselect-trigger {
+  height: 34px;
+  min-height: 34px;
+  padding: 0 11px;
+  border-radius: 9px;
+  font-size: 12px;
+}
+
+.adm-an-grid-filters {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  align-items: end;
+}
+
+.adm-an-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.adm-an-field-label {
+  font-size: 11.5px;
+  font-weight: 650;
+  color: var(--adm-muted);
+  line-height: 1.2;
+}
+
+.adm-an-field .adm-cselect-trigger {
+  height: 36px;
+  min-height: 36px;
+  padding: 0 11px;
+  border-radius: 9px;
+  font-size: 12px;
+}
+
+/* ==========================================================================
+   Custom Period Select Trigger & Rich Calendar Popover
+   ========================================================================== */
+
+.adm-an-period-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-width: 224px;
+  height: 34px;
+  border-radius: 9px;
+  border: 1px solid var(--adm-border);
+  background: var(--adm-surface);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  transition: border-color 0.16s ease, box-shadow 0.16s ease, background-color 0.16s ease;
+}
+
+.adm-an-period-wrap.is-full {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  height: 36px;
+}
+
+.adm-an-period-wrap:hover {
+  border-color: var(--ws-accent, var(--adm-accent, #7c3aed));
+  box-shadow: 0 2px 8px rgba(124, 58, 237, 0.08);
+}
+
+.adm-an-period-wrap.is-open {
+  border-color: var(--ws-accent, var(--adm-accent, #7c3aed));
+  box-shadow: 0 0 0 2.5px var(--adm-accent-soft, rgba(124, 58, 237, 0.16));
+}
+
+.adm-shell .adm-an-period-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--adm-text);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 650;
+  cursor: pointer;
+  text-align: start;
+}
+
+.adm-shell .adm-an-period-btn:hover {
+  background: transparent;
+}
+
+.adm-an-period-btn-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  flex: 1;
+}
+
+.adm-an-period-cal-icon {
+  color: var(--ws-accent, var(--adm-accent, #7c3aed));
+  flex: none;
+}
+
+.adm-an-period-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.adm-an-period-chevron {
+  color: var(--adm-muted);
+  flex: none;
+  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), color 0.16s ease;
+}
+
+.adm-an-period-wrap.is-open .adm-an-period-chevron {
+  transform: rotate(180deg);
+  color: var(--ws-accent, var(--adm-accent, #7c3aed));
+}
+
+.adm-shell .adm-an-period-reset {
+  width: 24px;
+  height: 24px;
+  min-height: 24px;
+  padding: 0;
+  margin-inline-end: 4px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--adm-muted);
+  display: inline-grid;
+  place-items: center;
+  cursor: pointer;
+  flex: none;
+}
+
+.adm-shell .adm-an-period-reset:hover {
+  background: var(--adm-soft);
+  color: var(--adm-text);
+}
+
+.adm-an-period-popover {
+  position: fixed;
+  z-index: 2147483000;
+  width: min(328px, calc(100vw - 20px));
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
+  border-radius: 13px;
+  border: 1px solid var(--adm-border, #e2e8f0);
+  background: var(--adm-surface, #ffffff);
+  color: var(--adm-text, #1e293b);
+  box-shadow: 0 20px 48px rgba(15, 23, 42, 0.2), 0 4px 14px rgba(15, 23, 42, 0.08);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-family: Inter, system-ui, -apple-system, sans-serif;
+  animation: adm-cselect-in 0.15s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.dark .adm-an-period-popover,
+[data-theme="dark"] .adm-an-period-popover {
+  background: var(--adm-surface, #192033);
+  border-color: var(--adm-border, #334155);
+  color: var(--adm-text, #f1f5f9);
+  box-shadow: 0 22px 52px rgba(2, 6, 23, 0.68), 0 4px 14px rgba(2, 6, 23, 0.42);
+}
+
+.adm-an-preset-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.adm-an-preset-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 27px;
+  min-height: 27px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--adm-border, #e2e8f0);
+  background: var(--adm-bg, #f8fafc);
+  color: var(--adm-muted, #64748b);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 650;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background-color 0.14s ease, color 0.14s ease;
+}
+
+.dark .adm-an-preset-chip,
+[data-theme="dark"] .adm-an-preset-chip {
+  background: rgba(15, 23, 42, 0.5);
+  border-color: #334155;
+  color: #94a3b8;
+}
+
+.adm-an-preset-chip:hover {
+  border-color: var(--ws-accent, var(--adm-accent, #7c3aed));
+  color: var(--ws-accent, var(--adm-accent, #7c3aed));
+  background: var(--adm-accent-soft, #f3efff);
+}
+
+.dark .adm-an-preset-chip:hover,
+[data-theme="dark"] .adm-an-preset-chip:hover {
+  color: #ddd6fe;
+  background: rgba(124, 58, 237, 0.2);
+}
+
+.adm-an-preset-chip.is-active {
+  background: var(--adm-accent-soft, #ede9fe);
+  border-color: var(--ws-accent, var(--adm-accent, #7c3aed));
+  color: var(--ws-accent, var(--adm-accent, #7c3aed));
+  font-weight: 750;
+}
+
+.dark .adm-an-preset-chip.is-active,
+[data-theme="dark"] .adm-an-preset-chip.is-active {
+  background: rgba(124, 58, 237, 0.26);
+  border-color: rgba(167, 139, 250, 0.65);
+  color: #ddd6fe;
+}
+
+.adm-an-day-empty {
+  height: 31px;
+  pointer-events: none;
+}
+
+.adm-an-popover-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* ==========================================================================
+   3-Column KPI Summary Cards (Overview, Revenue & AI Consumption)
+   ========================================================================== */
+
+.adm-an-kpis-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 11px;
+}
+
+.adm-an-kpi-card {
+  background: var(--adm-surface);
+  border: 1px solid var(--adm-border);
+  border-radius: 13px;
+  padding: 13px 16px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.adm-an-kpi-card:hover {
+  border-color: rgba(124, 58, 237, 0.28);
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.04);
+}
+
+.adm-an-kpi-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.adm-an-kpi-head-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  flex: 1;
+}
+
+.adm-an-kpi-label {
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--adm-muted);
+  line-height: 1.3;
+}
+
+.adm-an-kpi-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: var(--adm-accent-soft);
+  color: var(--ws-accent, var(--adm-accent, #7c3aed));
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+
+.adm-an-kpi-val {
+  font-size: 23px;
+  font-weight: 800;
+  letter-spacing: -0.5px;
+  line-height: 1.15;
+  color: var(--adm-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.adm-an-kpi-foot {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+  font-size: 11px;
+}
+
+.adm-an-delta-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+
+.adm-an-delta-pill.is-up {
+  background: var(--adm-success-bg);
+  color: var(--adm-success);
+}
+
+.adm-an-delta-pill.is-down {
+  background: var(--adm-danger-bg);
+  color: var(--adm-danger);
+}
+
+.adm-an-delta-pill.is-flat {
+  background: var(--adm-soft);
+  color: var(--adm-muted);
+}
+
+.adm-an-delta-note {
+  color: var(--adm-muted);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+/* AI KPI Variant (Icon + Bold Metric + Sublabel) */
+.adm-an-ai-kpi {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  padding: 13px 16px;
+}
+
+.adm-an-ai-kpi-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.adm-an-ai-kpi-copy strong {
+  font-size: 20px;
+  font-weight: 800;
+  color: var(--adm-text);
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+
+.adm-an-ai-kpi-copy span {
+  font-size: 11px;
+  color: var(--adm-muted);
+  font-weight: 550;
+}
+
+/* ==========================================================================
+   Overview Middle Row: Active Accounts Trend + Status Distribution Donut
+   ========================================================================== */
+
+.adm-an-charts-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.48fr) minmax(0, 1fr);
+  gap: 11px;
+  align-items: stretch;
+}
+
+.adm-an-card {
+  background: var(--adm-surface);
+  border: 1px solid var(--adm-border);
+  border-radius: 13px;
+  padding: 13px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.adm-an-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.adm-an-card-head h2 {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 750;
+  color: var(--adm-text);
+}
+
+.adm-an-line-stage {
+  position: relative;
+  width: 100%;
+  min-height: 174px;
+  display: flex;
+  align-items: center;
+}
+
+.adm-an-line-svg {
+  width: 100%;
+  height: 174px;
+  overflow: visible;
+  display: block;
+}
+
+/* Side-by-side Donut + Status Legend (compact above-the-fold) */
+.adm-an-donut-split {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  gap: 16px;
+  padding: 4px 2px;
+}
+
+.adm-an-donut-ring-box {
+  position: relative;
+  width: 142px;
+  height: 142px;
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+
+.adm-an-donut-svg {
+  width: 142px;
+  height: 142px;
+  transform: rotate(-90deg);
+}
+
+.adm-an-donut-arc {
+  transition:
+    stroke-dasharray 0.42s cubic-bezier(0.22, 1, 0.36, 1),
+    stroke-dashoffset 0.42s cubic-bezier(0.22, 1, 0.36, 1),
+    stroke-width 0.16s ease,
+    opacity 0.16s ease;
+}
+
+.adm-an-donut-center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  pointer-events: none;
+  padding: 0 16px;
+}
+
+.adm-an-donut-center strong {
+  font-size: 20px;
+  font-weight: 800;
+  color: var(--adm-text);
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.adm-an-donut-center span {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--adm-muted);
+  margin-top: 3px;
+}
+
+.adm-an-status-legend {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 132px;
+}
+
+.adm-an-status-item {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  transition: background-color 0.15s ease;
+  cursor: default;
+}
+
+.adm-an-status-item.is-hovered {
+  background: var(--adm-soft);
+}
+
+.adm-an-status-top {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--adm-text);
+}
+
+.adm-an-status-swatch {
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
+  flex: none;
+}
+
+.adm-an-status-metrics {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  padding-inline-start: 16px;
+  font-variant-numeric: tabular-nums;
+}
+
+.adm-an-status-metrics strong {
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--adm-text);
+}
+
+.adm-an-status-metrics span {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--adm-muted);
+}
+
+/* ==========================================================================
+   Overview Bottom Row: 2 Quick Navigation Summary Cards
+   ========================================================================== */
+
+.adm-an-nav-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 11px;
+}
+
+.adm-shell .adm-an-nav-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 13px 16px;
+  min-height: 66px;
+  border-radius: 13px;
+  border: 1px solid var(--adm-border);
+  background: var(--adm-surface);
+  color: var(--adm-text);
+  text-align: start;
+  cursor: pointer;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease, transform 0.16s ease;
+}
+
+.adm-shell .adm-an-nav-card:hover {
+  border-color: var(--ws-accent, var(--adm-accent, #7c3aed));
+  background: var(--adm-surface);
+  box-shadow: 0 5px 16px rgba(124, 58, 237, 0.08);
+  transform: translateY(-1px);
+}
+
+.adm-an-nav-card-main {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  flex: 1;
+}
+
+.adm-an-nav-card-icon {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  background: var(--adm-accent-soft);
+  color: var(--ws-accent, var(--adm-accent, #7c3aed));
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+
+.adm-an-nav-card-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.adm-an-nav-card-copy strong {
+  font-size: 13.5px;
+  font-weight: 750;
+  color: var(--adm-text);
+  line-height: 1.25;
+}
+
+.adm-an-nav-card-copy span {
+  font-size: 11.5px;
+  color: var(--adm-muted);
+  line-height: 1.35;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.adm-an-nav-card-arrow {
+  color: var(--adm-muted);
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  transition: color 0.16s ease, transform 0.16s ease;
+}
+
+.adm-shell .adm-an-nav-card:hover .adm-an-nav-card-arrow {
+  color: var(--ws-accent, var(--adm-accent, #7c3aed));
+}
+
+.adm-shell[dir="rtl"] .adm-an-nav-card-arrow {
+  transform: rotate(180deg);
+}
+
+/* ==========================================================================
+   Revenue Tab: Empty State & Completed Payments View
+   ========================================================================== */
+
+.adm-an-rev-empty {
+  background: var(--adm-surface);
+  border: 1px solid var(--adm-border);
+  border-radius: 14px;
+  padding: 34px 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 10px;
+  min-height: 250px;
+}
+
+.adm-an-rev-illustration {
+  width: 84px;
+  height: 84px;
+  border-radius: 50%;
+  background: var(--adm-accent-soft);
+  display: grid;
+  place-items: center;
+  margin-bottom: 4px;
+  position: relative;
+}
+
+.adm-an-rev-empty h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--adm-text);
+}
+
+.adm-an-rev-empty p {
+  margin: 0;
+  font-size: 12px;
+  color: var(--adm-muted);
+  max-width: 380px;
+  line-height: 1.5;
+}
+
+.adm-shell .adm-an-primary-cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  margin-top: 6px;
+  padding: 0 18px;
+  height: 36px;
+  min-height: 36px;
+  border-radius: 9px;
+  border: 0;
+  background: var(--ws-accent, var(--adm-accent, #7c3aed));
+  color: #ffffff;
+  font-size: 12.5px;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(124, 58, 237, 0.24);
+  transition: filter 0.15s ease, transform 0.15s ease;
+}
+
+.adm-shell .adm-an-primary-cta:hover {
+  filter: brightness(1.06);
+  transform: translateY(-1px);
+  color: #ffffff;
+}
+
+.adm-an-rev-content-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1.45fr);
+  gap: 11px;
+  align-items: stretch;
+}
+
+/* ==========================================================================
+   AI Consumption Tab: Section Shell & Breakdown Table
+   ========================================================================== */
+
+.adm-an-ai-shell {
+  background: var(--adm-surface);
+  border: 1px solid var(--adm-border);
+  border-radius: 14px;
+  padding: 15px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.adm-an-ai-head h2 {
+  margin: 0;
+  font-size: 15.5px;
+  font-weight: 800;
+  color: var(--adm-text);
+}
+
+.adm-an-ai-head p {
+  margin: 3px 0 0;
+  font-size: 11.5px;
+  color: var(--adm-muted);
+  line-height: 1.45;
+}
+
+.adm-an-table-wrap {
+  border: 1px solid var(--adm-border);
+  border-radius: 11px;
+  overflow-x: auto;
+}
+
+.adm-an-table {
+  width: 100%;
+  border-collapse: collapse;
+  min-width: 540px;
+}
+
+.adm-an-table th {
+  padding: 9px 13px;
+  background: var(--adm-soft);
+  color: var(--adm-muted);
+  font-size: 11.5px;
+  font-weight: 700;
+  text-align: start;
+  border-bottom: 1px solid var(--adm-border);
+  white-space: nowrap;
+}
+
+.adm-an-table td {
+  padding: 9.5px 13px;
+  border-bottom: 1px solid var(--adm-border);
+  font-size: 12px;
+  color: var(--adm-text);
+  vertical-align: middle;
+}
+
+.adm-an-table tr:last-child td {
+  border-bottom: 0;
+}
+
+.adm-an-table tbody tr:hover td {
+  background: var(--adm-soft);
+}
+
+.adm-an-acct-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 650;
+  color: var(--adm-text);
+}
+
+.adm-an-acct-icon {
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  background: var(--adm-soft);
+  border: 1px solid var(--adm-border);
+  color: var(--adm-muted);
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+}
+
+.adm-an-src-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.adm-an-src-pill.is-plan {
+  background: var(--adm-accent-soft);
+  color: var(--ws-accent, var(--adm-accent, #7c3aed));
+}
+
+.adm-an-src-pill.is-extra {
+  background: var(--adm-success-bg);
+  color: var(--adm-success);
+}
+
+.adm-an-credits-num {
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  font-size: 12.5px;
+}
+
+.adm-shell .adm-an-details-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  min-height: 27px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ws-accent, var(--adm-accent, #7c3aed));
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+
+.adm-shell .adm-an-details-btn:hover {
+  background: var(--adm-accent-soft);
+  border-color: rgba(124, 58, 237, 0.22);
+}
+
+.adm-an-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 6px;
+  font-size: 11.5px;
+  color: var(--adm-muted);
+  flex-wrap: wrap;
+}
+
+.adm-an-pagination-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.adm-an-rows-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--adm-muted);
+}
+
+.adm-an-rows-select .adm-cselect-trigger {
+  min-width: 78px;
+  height: 29px;
+  min-height: 29px;
+  padding: 0 9px;
+  border-radius: 7.5px;
+  font-size: 11.5px;
+}
+
+.adm-an-currency-flag {
+  width: 16px;
+  height: 11.5px;
+  border-radius: 2px;
+  object-fit: cover;
+  box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.1);
+  flex: none;
+}
+
+.adm-an-page-btns {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.adm-shell .adm-an-page-btn {
+  height: 27px;
+  min-height: 27px;
+  padding: 0 10px;
+  border-radius: 7px;
+  border: 1px solid var(--adm-border);
+  background: var(--adm-surface);
+  color: var(--adm-text);
+  font-size: 11px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.adm-shell .adm-an-page-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* ==========================================================================
+   AI Operation Details Modal
+   ========================================================================== */
+
+.adm-an-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483100;
+  background: rgba(15, 23, 42, 0.48);
+  backdrop-filter: blur(2px);
+  display: grid;
+  place-items: center;
+  padding: 16px;
+}
+
+.adm-an-modal {
+  width: min(460px, 100%);
+  border-radius: 15px;
+  border: 1px solid var(--adm-border);
+  background: var(--adm-surface);
+  color: var(--adm-text);
+  box-shadow: 0 22px 54px rgba(15, 23, 42, 0.24);
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.adm-an-modal-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.adm-an-modal-head h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--adm-text);
+}
+
+.adm-an-modal-head p {
+  margin: 3px 0 0;
+  font-size: 11.5px;
+  color: var(--adm-muted);
+}
+
+.adm-shell .adm-an-modal-close {
+  width: 28px;
+  height: 28px;
+  min-height: 28px;
+  padding: 0;
+  border-radius: 8px;
+  border: 1px solid var(--adm-border);
+  background: var(--adm-bg);
+  color: var(--adm-muted);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.adm-an-detail-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+}
+
+.adm-an-detail-box {
+  padding: 9px 11px;
+  border-radius: 9px;
+  background: var(--adm-bg);
+  border: 1px solid var(--adm-border);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.adm-an-detail-box.is-wide {
+  grid-column: 1 / -1;
+}
+
+.adm-an-detail-box span {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--adm-muted);
+}
+
+.adm-an-detail-box strong {
+  font-size: 12.5px;
+  font-weight: 750;
+  color: var(--adm-text);
+  overflow-wrap: anywhere;
+}
+
+.adm-an-modal-foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* ==========================================================================
+   Responsive Breakpoints
+   ========================================================================== */
+
+@media (max-width: 1100px) {
+  .adm-an-charts-grid,
+  .adm-an-rev-content-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 860px) {
+  .adm-an-grid-filters,
+  .adm-an-nav-cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* Keep the 3 KPI summary cards side-by-side (جنب بعض) on tablet & mobile */
+  .adm-an-kpis-3 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .adm-an-inline-filters {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 9px;
+  }
+
+  .adm-an-inline-filter-item {
+    justify-content: space-between;
+  }
+
+  .adm-an-inline-select,
+  .adm-an-period-wrap {
+    flex: 1;
+    min-width: 0;
+  }
+}
+
+@media (max-width: 600px) {
+  .adm-an-kpis-3 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .adm-an-kpi-card {
+    padding: 9px 8px;
+    border-radius: 10px;
+    gap: 5px;
+  }
+
+  .adm-an-kpi-head {
+    align-items: flex-start;
+    gap: 5px;
+  }
+
+  .adm-an-kpi-label {
+    font-size: 10px;
+    line-height: 1.25;
+  }
+
+  .adm-an-kpi-val {
+    font-size: 14.5px;
+    letter-spacing: -0.3px;
+  }
+
+  .adm-an-kpi-icon {
+    width: 24px;
+    height: 24px;
+    border-radius: 7px;
+  }
+
+  .adm-an-kpi-icon svg {
+    width: 13px;
+    height: 13px;
+  }
+
+  .adm-an-kpi-foot {
+    gap: 3px;
+    font-size: 9.5px;
+  }
+
+  .adm-an-delta-pill {
+    padding: 1px 5px;
+    font-size: 9.2px;
+  }
+
+  .adm-an-delta-note {
+    display: none;
+  }
+
+  /* AI Consumption 3-up mobile cards */
+  .adm-an-kpi-card.adm-an-ai-kpi {
+    flex-direction: column-reverse;
+    align-items: flex-start;
+    justify-content: space-between;
+    padding: 9px 8px;
+    gap: 6px;
+  }
+
+  .adm-an-ai-kpi-copy strong {
+    font-size: 13.5px;
+    line-height: 1.2;
+  }
+
+  .adm-an-ai-kpi-copy span {
+    font-size: 9.8px;
+    line-height: 1.25;
+  }
+
+  .adm-an-donut-split {
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .adm-an-status-legend {
+    width: 100%;
+    flex-direction: row;
+    justify-content: space-around;
+  }
+
+  .adm-an-detail-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .adm-an-ai-shell,
+  .adm-an-card {
+    padding: 12px;
+  }
+}

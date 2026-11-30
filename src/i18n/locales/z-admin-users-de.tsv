@@ -1,0 +1,218 @@
+Accounts	Konten
+Account Templates	Kontovorlagen
+Account Details	Kontodetails
+Sub Accounts	Unterkonten
+Sub accounts sections	Unterkontobereiche
+Search in accounts (name, email…)	In Konten suchen (Name, E-Mail…)
+Status: All	Status: Alle
+Saved Views	Gespeicherte Ansichten
+All accounts	Alle Konten
+Active accounts	Aktive Konten
+Pending invitations	Ausstehende Einladungen
+Agency accounts	Agentur-Konten
+Inactive accounts	Inaktive Konten
+Save current filters	Aktuelle Filter speichern
+Current filters saved	Aktuelle Filter gespeichert
+Remove view	Ansicht entfernen
+Available credits	Verfügbare Credits
+Account	Konto
+View	Anzeigen
+Shared	Geteilt
+Edit permissions	Berechtigungen bearbeiten
+Copy settings	Einstellungen kopieren
+Open Account	Konto öffnen
+Edit Account	Konto bearbeiten
+View Invitation	Einladung anzeigen
+More account actions	Weitere Kontoaktionen
+Back to accounts	Zurück zu Konten
+Active account	Aktives Konto
+Shared Admin Plan	Geteilter Administrator-Tarif
+Shared Admin Credits	Geteilte Administrator-Credits
+credits available	Credits verfügbar
+Subscription Renewal	Abonnementverlängerung
+Account Created	Konto erstellt
+Auto-renews according to current plan	Verlängert sich automatisch gemäß aktuellem Tarif
+Active immediately under shared workspace billing	Sofort aktiv unter gemeinsamer Administrator-Abrechnung
+Enabled Dashboard Tabs	Aktivierte Dashboard-Tabs
+Tabs	Tabs
+tabs	Tabs
+Full dashboard access granted	Vollständiger Dashboard-Zugriff gewährt
+Custom tab permissions active	Benutzerdefinierte Tab-Berechtigungen aktiv
+lifetime allocated	insgesamt zugewiesen
+View Usage Log	Verbrauchsprotokoll anzeigen
+Subscription Details	Abonnementdetails
+Subscription Status	Abonnementstatus
+Billing Cycle	Abrechnungszeitraum
+Next Renewal Date	Nächstes Verlängerungsdatum
+Activation Date	Aktivierungsdatum
+Starting Cycle Balance	Startguthaben des Zyklus
+Shared Admin Balance	Geteiltes Administrator-Guthaben
+Shared Workspace Wallet	Geteiltes Workspace-Guthaben
+Credit Usage in Current Cycle	Credit-Verbrauch im aktuellen Zyklus
+Workspace Access & Shared Usage	Workspace-Zugriff & geteilte Nutzung
+used	verbraucht
+enabled	aktiviert
+of	von
+credits	Credits
+Credits	Credits
+dashboard tabs	Dashboard-Tabs
+This Month	Diesen Monat
+Last Month	Letzten Monat
+Monthly Average	Monatsdurchschnitt
+Main Modules	Hauptmodule
+Settings Tabs	Einstellungs-Tabs
+Billing Mode	Abrechnungsmodus
+Assigned User Dashboard Tabs Permissions	Zugewiesene Dashboard-Tab-Berechtigungen
+User Dashboard Tabs Permissions	Berechtigungen für Benutzer-Dashboard-Tabs
+Edit Permissions	Berechtigungen bearbeiten
+Save Permissions	Berechtigungen speichern
+Recent Activity	Letzte Aktivitäten
+Date & Time	Datum & Uhrzeit
+Activity	Aktivität
+Details	Details
+Credit usage	Credit-Verbrauch
+Credit allocation	Credit-Gutschrift
+Wallet top-up	Guthabenaufladung
+Subscription update	Abonnement-Update
+Permissions configured	Berechtigungen aktualisiert
+Account activated	Konto aktiviert
+Agency account created	Agentur-Konto erstellt
+Invitation sent	Einladung gesendet
+No recorded activity yet for this account.	Noch keine aufgezeichneten Aktivitäten für dieses Konto.
+Account Provisioning Templates	Vorlagen zur Kontoeinrichtung
+Agency users only	Nur für Agentur-Benutzer
+Ready-made permission templates to set up an Agency sub-account quickly, with core dashboard tools and settings tailored to each business type.	Fertige Berechtigungsvorlagen zur schnellen Einrichtung eines Agentur-Unterkontos mit passenden Tools und Einstellungen je Branche.
+Copy Agency Permissions	Agentur-Berechtigungen kopieren
+Create Template	Vorlage erstellen
+Use Template	Vorlage verwenden
+Preview	Vorschau
+Launch Store	Online-Shop starten
+Complete agency account for launching an online store and selling products or services online.	Komplettes Agentur-Konto zum Starten eines Online-Shops und zum Online-Verkauf von Produkten oder Dienstleistungen.
+Online store & product catalog ready	Online-Shop & Produktkatalog startklar
+Core payment & domain settings	Wichtige Zahlungs- & Domain-Einstellungen
+Order workflow & notifications	Bestell-Workflow & Benachrichtigungen
+Appointment Booking	Terminbuchung
+Equipped agency account for managing bookings and appointments with booking pages and automated reminders.	Eingerichtetes Agentur-Konto zur Verwaltung von Buchungen und Terminen inklusive Buchungsseiten und automatischen Erinnerungen.
+Ready-to-use appointment booking tool	Sofort einsatzbereites Terminbuchungs-Tool
+Shareable booking pages	Teilbare Buchungsseiten
+Automated client reminders	Automatische Kundenerinnerungen
+Blank Account	Leeres Konto
+Baseline agency account without preset restrictions, ready to customize tools and settings to your needs.	Basis-Agentur-Konto ohne voreingestellte Einschränkungen, bereit zur individuellen Anpassung von Tools und Einstellungen.
+Clean workspace foundation	Saubere Workspace-Basis
+Add the tools you need	Gewünschte Tools flexibel hinzufügen
+Full configuration flexibility	Volle Flexibilität bei der Einrichtung
+Apply Account Template	Kontovorlage anwenden
+Custom selection	Benutzerdefinierte Auswahl
+Copy from Agency User	Von Agentur-Benutzer kopieren
+No other Agency users yet	Noch keine weiteren Agentur-Benutzer
+Select Agency user…	Agentur-Benutzer auswählen…
+Select All	Alle auswählen
+Store & Sales	Shop & Vertrieb
+Booking & CRM	Buchung & CRM
+Minimal	Minimal
+Main Dashboard Tabs	Haupt-Dashboard-Tabs
+Keep Essential	Basis beibehalten
+Enable All	Alle aktivieren
+Disable All Settings	Alle Einstellungen deaktivieren
+Enable All Settings	Alle Einstellungen aktivieren
+Agency Account Template	Agentur-Kontovorlage
+Included Dashboard Tabs	Enthaltene Dashboard-Tabs
+Apply this template to an existing Agency user	Diese Vorlage auf einen bestehenden Agentur-Benutzer anwenden
+Apply to User	Auf Benutzer anwenden
+Create New Agency User with Template	Neuen Agentur-Benutzer mit Vorlage erstellen
+Agency User Permissions	Berechtigungen für Agentur-Benutzer
+Choose which user dashboard tabs and settings sections this Agency account can access.	Wählen Sie aus, auf welche Dashboard-Tabs und Einstellungsbereiche dieses Agentur-Konto zugreifen darf.
+Copy Agency Settings	Agentur-Einstellungen kopieren
+Copy Permissions Between Agency Users	Berechtigungen zwischen Agentur-Benutzern kopieren
+Pass dashboard tab permissions from an existing Agency user to other Agency accounts, or use them to create a new Agency user.	Übertragen Sie Dashboard-Tab-Berechtigungen eines bestehenden Agentur-Benutzers auf andere Agentur-Konten oder erstellen Sie ein neues Agentur-Konto.
+Source Agency User (copy from)	Quell-Agentur-Benutzer (kopieren von)
+dashboard tabs enabled on source account	Dashboard-Tabs im Quellkonto aktiviert
+Target Agency Users (apply to)	Ziel-Agentur-Benutzer (anwenden auf)
+Clear Selection	Auswahl aufheben
+No other existing Agency users yet. You can create a new Agency user pre-filled with these permissions below.	Noch keine weiteren Agentur-Benutzer vorhanden. Sie können unten einen neuen Agentur-Benutzer mit diesen Berechtigungen erstellen.
+New Agency User with These Settings	Neuer Agentur-Benutzer mit diesen Einstellungen
+Apply Settings	Einstellungen anwenden
+Agency Permission Template	Agentur-Berechtigungsvorlage
+Edit Account Template	Kontovorlage bearbeiten
+Create Account Template	Neue Kontovorlage erstellen
+Save a reusable set of dashboard tab permissions that can be applied whenever creating or updating an Agency user.	Speichern Sie ein wiederverwendbares Set von Dashboard-Tab-Berechtigungen für neue oder bestehende Agentur-Benutzer.
+Template Name	Vorlagenname
+Update Template	Vorlage aktualisieren
+Save Template	Vorlage speichern
+Also save these permissions as an Account Template	Diese Berechtigungen auch als Kontovorlage speichern
+Agency user	Agentur-Benutzer
+Create Agency user	Agentur-Benutzer erstellen
+Create Agency user account	Agentur-Benutzerkonto erstellen
+Invite Sub-Account	Unterkonto einladen
+All statuses	Alle Status
+All roles	Alle Rollen
+Team member	Teammitglied
+Admin	Administrator
+Awaiting first sign-in	Wartet auf erste Anmeldung
+Copy activation link	Aktivierungslink kopieren
+Open activation	Aktivierung öffnen
+View invitation	Einladung anzeigen
+Delete user	Benutzer löschen
+View Details	Details anzeigen
+Rows per page:	Zeilen pro Seite:
+Previous	Zurück
+Next	Weiter
+Plan	Tarif
+Shared Agency Plan	Geteilter Agentur-Tarif
+Admin Plan	Administrator-Tarif
+Pending Plan	Auswahl bei Aktivierung
+No Active Plan	Kein aktiver Tarif
+Free Plan	Kostenloser Tarif
+Template Details	Vorlagendetails
+Template actions	Vorlagenaktionen
+Edit Template	Vorlage bearbeiten
+Deactivate Template	Vorlage deaktivieren
+Activate Template	Vorlage aktivieren
+Delete Template	Vorlage löschen
+Delete account template?	Kontovorlage löschen?
+Confirm Delete	Löschen bestätigen
+Deleting…	Wird gelöscht…
+Template activated	Vorlage aktiviert
+Template deactivated	Vorlage deaktiviert
+Active & Ready	Aktiv & einsatzbereit
+Deactivated	Deaktiviert
+tabs enabled	Tabs aktiviert
+No templates in this view	Keine Vorlagen in dieser Ansicht
+Create a new Agency Account Template from scratch, from an existing preset, or using AI.	Erstellen Sie eine neue Agentur-Kontovorlage von Grund auf, aus einer Vorlage oder mithilfe von KI.
+From scratch	Von Grund auf
+Configure manually	Manuell konfigurieren
+Use template	Vorlage nutzen
+Start from preset	Mit Vorlage starten
+AI Generator	KI-Generator
+Instant AI setup	Sofortige KI-Einrichtung
+AI credits	KI-Credits
+Choose base template to customize	Basisvorlage zur Anpassung auswählen
+Base template	Basisvorlage
+Generate Template with AI	Vorlage mit KI generieren
+Cost:	Kosten:
+Available:	Verfügbar:
+Medical clinic with bookings & WhatsApp	Arztpraxis mit Terminbuchung & WhatsApp
+Online store for digital & physical products	Online-Shop für digitale & physische Produkte
+Real estate agency CRM & lead funnels	Immobilienagentur CRM & Lead-Funnels
+Describe the client business (e.g. Beauty salon needing appointments, inbox & CRM)…	Beschreiben Sie das Kundenunternehmen (z. B. Kosmetikstudio mit Terminen, Posteingang & CRM)…
+Generate	Generieren
+Generating…	Wird generiert…
+Insufficient AI credits to generate this template.	Nicht genügend KI-Credits zum Generieren dieser Vorlage.
+Top up credits →	Credits aufladen →
+Template Image	Vorlagenbild
+Upload Image	Bild hochladen
+Uploading…	Wird hochgeladen…
+Replace	Ersetzen
+Remove	Entfernen
+Template image uploaded	Vorlagenbild hochgeladen
+Template Active	Vorlage aktiv
+Template Deactivated	Vorlage deaktiviert
+Real-time log of credit usage, plan updates, and workspace events.	Echtzeitprotokoll über Credit-Verbrauch, Tarif-Updates und Workspace-Ereignisse.
+Filter activity	Aktivität filtern
+Subscriptions	Abonnements
+No recorded activity matches this filter.	Keine aufgezeichneten Aktivitäten entsprechen diesem Filter.
+Approved	Genehmigt
+Rejected	Abgelehnt
+Cancelled	Storniert
+Verified	Verifiziert
+Subscription plan request	Abonnement-Tarifanfrage

@@ -223,6 +223,7 @@ html.dark :is(
   .cw-pipeline-step-icon,
   .dc-editor-icon,
   .dc-stat-icon,
+  .fbt-go,
   .fb-preview-action-icon,
   .fn-tag,
   .fn-tool-logo,
@@ -640,6 +641,8 @@ html.dark :is(
   .aw-badge.red,
   .aw-editor-host .funnel-builder-page,
   .aw-thumbnail.nutrition,
+  .ah-pill.is-failed,
+  .ah-area.is-on,
   .bc-payment-state.payment-pending,
   .bc-modal-note.danger,
   .bc-metric-icon.cyan,
@@ -671,6 +674,7 @@ html.dark :is(
   .crm-message.outgoing,
   .dc-select-option.highlighted,
   .fb-start .fb-node-head,
+  .fbt-start.is-on,
   .fb-page-item:hover,
   .fb-image-dropzone:hover,
   .fb-add-row-button:hover,
@@ -778,6 +782,8 @@ html.dark :is(
   .af-templates-panel .af-template-icon>svg,
   .af-template-grid-large .af-template-icon>svg,
   .an-pills button:hover,
+  .ak-crumb button:hover,
+  .ak-subtabs button:hover,
   .bc-editor-tabs button.active,
   .bc-preview-tabs button.active,
   .bk-slot-list .bk-diagnostic-slot-header button,
@@ -846,6 +852,7 @@ html.dark :is(
   .aw-danger,
   .aw-info,
   .aw-error,
+  .ak-note,
   .bc-state-pill,
   .bc-google-mark,
   .bc-view-toggle,
@@ -979,6 +986,7 @@ html.dark :is(
   .af-source-ready,
   .an-delta,
   .an-type,
+  .ah-error,
   .bc-day-switch,
   .bc-status,
   .bk-copy-current-tag,
@@ -1119,6 +1127,7 @@ html.dark :is(
   .discount-header-back,
   .dc-description,
   .dc-empty,
+  .fbt-cat-ic,
   .fb-page-item,
   .fb-check-row,
   .fb-toggle-row,
@@ -1352,6 +1361,7 @@ html.dark :is(
   .dc-advanced h3,
   .aw-export-formats b,
   .fb-inspector label,
+  .fbt-start b,
   .fb-editor-title input,
   .fb-element-head h3,
   .fb-block-group h4,
@@ -1539,6 +1549,7 @@ html.dark :is(
   .crm-table-person,
   .dc-code,
   .dc-value,
+  .fbt-cats-title,
   .fb-canvas-section,
   .fb-custom-heading,
   .fb-manager-card-head,
@@ -1578,6 +1589,7 @@ html.dark :is(
   .ai-funnel-section,
   .af-select-popover,
   .af-perf-chart-dot,
+  .ah-card,
   .automation-loading,
   .automation-loading-spinner,
   .bc-system-week,
@@ -1826,6 +1838,7 @@ html.dark :is(
   .dc-stat small,
   .dc-sort>svg,
   .fb-seg button,
+  .fbt-start small,
   .fb-viewport-switch button,
   .fb-dropdown button,
   .fb-dropdown b,
@@ -2949,6 +2962,7 @@ html.dark :is(
   .an-tabs button.active,
   .an-checks label.on,
   .aw-dns-steps span.active,
+  .ak-subtabs button.is-on,
   .bc-module-tabs>button:hover,
   .bc-module-tabs>button.active,
   .bc-more>summary:hover,
@@ -3365,6 +3379,7 @@ html.dark :is(
   .pdd-url-input,
   .pdd-btn-secondary,
   .crm-custom-select-trigger,
+  .fbt-start,
   .fb-block-button,
   .fb-delete-step-dialog,
   .pf-select-hero-image,
@@ -4620,6 +4635,7 @@ html.dark :is(
 }
 html.dark :is(
   .aw-thumbnail.agency .aw-thumb-hero h4,
+  .fbt-cats button[aria-current="true"] .fbt-cat-ic,
   .fb-page-item.active>svg:first-child,
   .ob-field>span:not(.ob-optional),
   .pp-page .pp-tabs>button.active
@@ -5818,7 +5834,8 @@ html.dark :is(
     border-color: var(--ui-border)
 }
 html.dark :is(
-  .dc-thumbnails>span
+  .dc-thumbnails>span,
+  .fbt-start > span
 ):not([data-form-theme]):not([data-form-theme] *):not([data-public-asset]):not([data-public-asset] *):not(:where(.tb-block,.tb-form-showcase,.aw-live-preview,.aw-asset-image,.aw-step-image,.fb-site-window,.fb-live-preview-frame,.fn-focused-canvas,.pf-page,.pf-thumb,.pf-renderer,.pf-canvas,.bk-public,.bk-preview-frame,.bk-live-preview,.lp-page,.product-live-preview,.pp-live-preview,.cw-live-preview,.checkout-screen,.landing-page,[role=switch],.af-switch,.aw-default,.bk-switch-track,.aw-primary,.aw-primary-split,.button-primary,.bk-button.primary,.cw-button.primary,.st-button.primary,.crm-button.primary)):not(:where(.tb-block,.tb-form-showcase,.aw-live-preview,.aw-asset-image,.aw-step-image,.fb-site-window,.fb-live-preview-frame,.fn-focused-canvas,.pf-page,.pf-thumb,.pf-renderer,.pf-canvas,.bk-public,.bk-preview-frame,.bk-live-preview,.lp-page,.product-live-preview,.pp-live-preview,.cw-live-preview,.checkout-screen,.landing-page,[role=switch],.af-switch,.aw-default,.bk-switch-track,.aw-primary,.aw-primary-split,.button-primary,.bk-button.primary,.cw-button.primary,.st-button.primary,.crm-button.primary) *) {
     background: var(--ui-surface-hover);
     color: var(--ui-accent-text)

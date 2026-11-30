@@ -49,6 +49,7 @@ import { translateText, useUILanguage } from '../../i18n/display';
 import { useCurrency } from '../../context/CurrencyContext';
 import { isPlatformTeamRole } from '../../router/platformAccess';
 import type { RootState } from '../../store';
+import { AdminCustomSelect } from '../../pages/admin/AdminDashboardControls';
 import { useAdminOverviewData } from '../../pages/admin/useAdminOverviewData';
 import { safeDate } from '../../utils/safeDate';
 import { showToast } from '../../utils/toast';
@@ -249,6 +250,8 @@ export const AskUpklickDrawer: React.FC<AskUpklickDrawerProps> = ({ open, onClos
   const [scope, setScope] = useState<string>('all');
   const [scopeOpen, setScopeOpen] = useState(false);
   const [scopeQuery, setScopeQuery] = useState('');
+  const [scopeFocusIdx, setScopeFocusIdx] = useState(-1);
+  const [histScopeOpen, setHistScopeOpen] = useState(false);
 
   const [input, setInput] = useState('');
   const [deepReportMode, setDeepReportMode] = useState(false);
@@ -386,6 +389,13 @@ export const AskUpklickDrawer: React.FC<AskUpklickDrawerProps> = ({ open, onClos
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        if (
+          e.defaultPrevented ||
+          histScopeOpen ||
+          document.querySelector('.adm-cselect-popup[data-state="open"]')
+        ) {
+          return;
+        }
         if (scopeOpen) {
           setScopeOpen(false);
           return;
@@ -416,13 +426,15 @@ export const AskUpklickDrawer: React.FC<AskUpklickDrawerProps> = ({ open, onClos
       window.removeEventListener('keydown', onKeyDown);
       document.removeEventListener('mousedown', onPointerDown);
     };
-  }, [open, scopeOpen, attachMenuOpen, showHistory, onClose]);
+  }, [open, scopeOpen, histScopeOpen, attachMenuOpen, showHistory, onClose]);
 
   useEffect(() => {
     if (scopeOpen) {
+      setScopeFocusIdx(-1);
       window.setTimeout(() => scopeSearchRef.current?.focus(), 20);
     } else {
       setScopeQuery('');
+      setScopeFocusIdx(-1);
     }
   }, [scopeOpen]);
 
@@ -483,6 +495,40 @@ export const AskUpklickDrawer: React.FC<AskUpklickDrawerProps> = ({ open, onClos
       ws => ws.name.toLowerCase().includes(q) || ws.id.toLowerCase().includes(q),
     );
   }, [clientWorkspaces, scopeQuery]);
+
+  const navigableScopeIds = useMemo(() => {
+    const hasFilter = Boolean(scopeQuery.trim());
+    const topIds = hasFilter ? [] : ['all', 'self'];
+    return [...topIds, ...filteredClientWorkspaces.map(w => w.id)];
+  }, [scopeQuery, filteredClientWorkspaces]);
+
+  const historyScopeOptions = useMemo(
+    () => [
+      {
+        value: 'all_scopes',
+        label: translateText('All scopes'),
+        icon: <Layers size={11} />,
+      },
+      {
+        value: 'all',
+        label: translateText('All client accounts'),
+        sublabel: `(${clientWorkspaces.length})`,
+        icon: <Layers size={11} />,
+      },
+      {
+        value: 'self',
+        label: translateText('This account'),
+        icon: <Building2 size={11} />,
+      },
+      ...clientWorkspaces.map(ws => ({
+        value: ws.id,
+        label: ws.name,
+        sublabel: ws.hint || undefined,
+        icon: ws.initials,
+      })),
+    ],
+    [clientWorkspaces, uiLanguage],
+  );
 
   const scopeLabel = useMemo(() => {
     if (scope === 'all') return translateText('All client accounts');
@@ -1313,7 +1359,42 @@ export const AskUpklickDrawer: React.FC<AskUpklickDrawerProps> = ({ open, onClos
 
           {/* Refined Custom Searchable Scope Selector + Live Balance Chip */}
           <div className="auk-scope-bar">
-            <div className="auk-scope-dropdown" ref={scopeWrapRef}>
+            <div
+              className="auk-scope-dropdown"
+              ref={scopeWrapRef}
+              onKeyDown={e => {
+                if (!scopeOpen) {
+                  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                    e.preventDefault();
+                    setAttachMenuOpen(false);
+                    setScopeOpen(true);
+                  }
+                  return;
+                }
+                if (e.key === 'ArrowDown') {
+                  e.preventDefault();
+                  setScopeFocusIdx(prev =>
+                    navigableScopeIds.length > 0 ? (prev + 1) % navigableScopeIds.length : -1,
+                  );
+                } else if (e.key === 'ArrowUp') {
+                  e.preventDefault();
+                  setScopeFocusIdx(prev =>
+                    navigableScopeIds.length > 0
+                      ? prev <= 0
+                        ? navigableScopeIds.length - 1
+                        : prev - 1
+                      : -1,
+                  );
+                } else if (
+                  e.key === 'Enter' &&
+                  scopeFocusIdx >= 0 &&
+                  scopeFocusIdx < navigableScopeIds.length
+                ) {
+                  e.preventDefault();
+                  handleSelectScope(navigableScopeIds[scopeFocusIdx]);
+                }
+              }}
+            >
               <button
                 type="button"
                 className={`auk-scope-trigger${scopeOpen ? ' is-open' : ''}`}
@@ -1337,7 +1418,10 @@ export const AskUpklickDrawer: React.FC<AskUpklickDrawerProps> = ({ open, onClos
                       ref={scopeSearchRef}
                       type="text"
                       value={scopeQuery}
-                      onChange={e => setScopeQuery(e.target.value)}
+                      onChange={e => {
+                        setScopeQuery(e.target.value);
+                        setScopeFocusIdx(0);
+                      }}
                       placeholder={translateText('Search client accounts...')}
                       aria-label={translateText('Search client accounts...')}
                     />
@@ -1360,7 +1444,8 @@ export const AskUpklickDrawer: React.FC<AskUpklickDrawerProps> = ({ open, onClos
                           type="button"
                           role="option"
                           aria-selected={scope === 'all'}
-                          className={`auk-scope-option${scope === 'all' ? ' is-selected' : ''}`}
+                          className={`auk-scope-option${scope === 'all' ? ' is-selected' : ''}${navigableScopeIds[scopeFocusIdx] === 'all' ? ' is-focused' : ''}`}
+                          onMouseEnter={() => setScopeFocusIdx(navigableScopeIds.indexOf('all'))}
                           onClick={() => handleSelectScope('all')}
                         >
                           <span className="auk-scope-opt-main">
@@ -1383,7 +1468,8 @@ export const AskUpklickDrawer: React.FC<AskUpklickDrawerProps> = ({ open, onClos
                           type="button"
                           role="option"
                           aria-selected={scope === 'self'}
-                          className={`auk-scope-option${scope === 'self' ? ' is-selected' : ''}`}
+                          className={`auk-scope-option${scope === 'self' ? ' is-selected' : ''}${navigableScopeIds[scopeFocusIdx] === 'self' ? ' is-focused' : ''}`}
+                          onMouseEnter={() => setScopeFocusIdx(navigableScopeIds.indexOf('self'))}
                           onClick={() => handleSelectScope('self')}
                         >
                           <span className="auk-scope-opt-main">
@@ -1408,13 +1494,15 @@ export const AskUpklickDrawer: React.FC<AskUpklickDrawerProps> = ({ open, onClos
                         </div>
                         {filteredClientWorkspaces.map(ws => {
                           const selected = scope === ws.id;
+                          const focused = navigableScopeIds[scopeFocusIdx] === ws.id;
                           return (
                             <button
                               key={ws.id}
                               type="button"
                               role="option"
                               aria-selected={selected}
-                              className={`auk-scope-option${selected ? ' is-selected' : ''}`}
+                              className={`auk-scope-option${selected ? ' is-selected' : ''}${focused ? ' is-focused' : ''}`}
+                              onMouseEnter={() => setScopeFocusIdx(navigableScopeIds.indexOf(ws.id))}
                               onClick={() => handleSelectScope(ws.id)}
                             >
                               <span className="auk-scope-opt-main">
@@ -1495,21 +1583,15 @@ export const AskUpklickDrawer: React.FC<AskUpklickDrawerProps> = ({ open, onClos
                 </div>
 
                 <div className="auk-hist-filter-row">
-                  <select
-                    className="auk-hist-scope-select"
-                    aria-label={translateText('Filter by scope')}
+                  <AdminCustomSelect
+                    size="xs"
+                    fullWidth
+                    ariaLabel={translateText('Filter by scope')}
                     value={historyScopeFilter}
-                    onChange={e => setHistoryScopeFilter(e.target.value)}
-                  >
-                    <option value="all_scopes">{translateText('All scopes')}</option>
-                    <option value="all">{translateText('All client accounts')}</option>
-                    <option value="self">{translateText('This account')}</option>
-                    {clientWorkspaces.map(ws => (
-                      <option key={ws.id} value={ws.id}>
-                        {ws.hint ? `${ws.name} (${ws.hint})` : ws.name}
-                      </option>
-                    ))}
-                  </select>
+                    options={historyScopeOptions}
+                    onChange={setHistoryScopeFilter}
+                    onOpenChange={setHistScopeOpen}
+                  />
                 </div>
 
                 <div className="auk-hist-chips" role="tablist" aria-label={translateText('Filter conversations')}>

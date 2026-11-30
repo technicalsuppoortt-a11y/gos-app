@@ -1,5 +1,6 @@
 import { useCurrency } from '../../context/CurrencyContext';
 import { AdminDashboard } from './AdminDashboard';
+import { AdminAnalytics } from './AdminAnalytics';
 import { WorkspaceBrandSettings } from './WorkspaceBrandSettings';
 import { AdminOperations } from './AdminOperations';
 import { AdminLiveManagement } from './AdminLiveManagement';
@@ -26,9 +27,10 @@ export function AdminWorkspace() {
   const [params] = useSearchParams();
   const module = modules.find(m => m.id === (id === 'funnels' ? 'funnels-websites' : id === 'dashboard-management' ? 'templates' : id)) ?? modules[0];
   if (id === 'dashboard') return <AdminDashboard/>;
+  if (id === 'analytics') return <AdminAnalytics/>;
   if (id === 'landing') return <LandingEditor/>;
   if (id === 'settings') return <WorkspaceBrandSettings/>;
-  if (id === 'conversations' || id === 'analytics' || id === 'ai-usage' || id === 'integrations' || id === 'transactions') return <AdminOperations key={id} moduleId={id}/>;
+  if (id === 'conversations' || id === 'ai-usage' || id === 'integrations' || id === 'transactions') return <AdminOperations key={id} moduleId={id}/>;
   if (id === 'payments-gateways') return <PaymentMethodsPanel scope="admin"/>;
   if (id === 'domains') return <DomainsPage scope="admin"/>;
   if (id === 'plans') return <AdminPlansPage/>;

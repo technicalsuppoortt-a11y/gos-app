@@ -127,3 +127,50 @@ test('Stripe test/live modes require a verified balance and matching saved envir
     assert.equal(report.gateways[0].mode, mode);
   }
 });
+
+test('admin health reports manual payment methods and real Meta/external connection states without fabricating healthy', async () => {
+  const methods = [
+    stripeMethod,
+    { provider: 'instapay', type: 'manual', name: 'InstaPay', account: 'merchant@instapay', enabled: true },
+    { provider: 'vodafone', type: 'manual', name: 'Vodafone Cash', account: '01000000000', enabled: false },
+  ];
+  const f = fixture(methods, {
+    stripe: { credentials: { secretKey: 'sk_live_key', mode: 'live' } },
+    'tenants/admin/preferences/marketingTracking': { metaId: '123456789012', enabled: true },
+    'settings/adminGeneral': { values: { smtpHost: 'smtp.upklick.net', senderEmail: 'noreply@upklick.net' } },
+  });
+  const reqWithToken = { rawRequest: { headers: { authorization: 'Bearer test-jwt' } } };
+  const report = await adminDashboardStatusRequest(reqWithToken, {
+    ...f,
+    fetcher: async (url, options) => {
+      if (url.endsWith('/api/v1/ai/channels')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            channels: [
+              { channel: 'messenger', status: 'connected', enabled: true, name: 'Upklick Official' },
+              { channel: 'instagram', status: 'idle', enabled: false },
+              { channel: 'whatsapp', status: 'connected', enabled: true, name: '+201000000000' },
+            ],
+          }),
+        };
+      }
+      return f.fetcher(url, options);
+    },
+  });
+  assert.deepEqual(
+    report.paymentMethods.map(m => [m.id, m.status]),
+    [
+      ['manual-instapay', 'healthy'],
+      ['manual-vodafone', 'disabled'],
+    ],
+  );
+  const byId = Object.fromEntries(report.connections.map(c => [c.id, c]));
+  assert.equal(byId['meta-messenger'].status, 'healthy');
+  assert.equal(byId['meta-instagram'].status, 'not_configured');
+  assert.equal(byId['meta-whatsapp'].status, 'healthy');
+  assert.equal(byId['marketing-tracking'].status, 'healthy');
+  assert.equal(byId['platform-smtp'].status, 'healthy');
+  assert.equal(byId['integration-gmail'].status, 'not_configured');
+});
