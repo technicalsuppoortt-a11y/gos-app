@@ -24,6 +24,7 @@ import { showToast } from "../utils/toast";
 import {
   Activity,
   Archive,
+  LayoutDashboard,
   Calendar,
   Pencil,
   ArrowRight,
@@ -72,7 +73,11 @@ import {
   Workflow,
   Megaphone,
   LayoutGrid,
+  RefreshCw, Layers, CheckCircle2,
 } from "lucide-react";
+import { BarsCard, KpiRow, SectionHead, SubTabs, TopList } from "./automation-hub/SectionKit";
+
+const SECTION_LABEL: Partial<Record<string, string>> = { "Flow Builder": "Automation Flows", Automations: "Follow-Up", Campaign: "WhatsApp", Templates: "WhatsApp", Email: "Email Marketing", SMS: "SMS", "Track Leads": "Track Leads", "Settings & Analysis": "Settings & Analysis" };
 import {
   FOLLOW_UP_LIFECYCLE,
   addLeadActivity,
@@ -91,6 +96,8 @@ import { LeadTrackingPanel } from './LeadTrackingPanel';
 // Loaded only when the tab opens, so React Flow stays out of the main bundle.
 const FlowBuilderTab = React.lazy(() => import("./flow-builder/FlowBuilder").then(module => ({ default: module.FlowBuilderTab })));
 const CampaignsTab = React.lazy(() => import("./campaigns/Campaigns").then(module => ({ default: module.CampaignsTab })));
+const AutomationHub = React.lazy(() => import("./automation-hub/AutomationHub").then(module => ({ default: module.AutomationHub })));
+const ChannelSoon = React.lazy(() => import("./automation-hub/ChannelSoon").then(module => ({ default: module.ChannelSoon })));
 const WaTemplatesTab = React.lazy(() => import("./templates/WaTemplates").then(module => ({ default: module.WaTemplatesTab })));
 
 type Props = { notify?: (message: string) => void; section?: "follow-up" | "automation" };
@@ -106,6 +113,8 @@ type Tab =
   | "Analytics"
   | "Settings"
   | "Campaign"
+  | "Email"
+  | "SMS"
   | "Settings & Analysis";
 type Channel = {
   id: string;
@@ -352,11 +361,14 @@ const tabIcons: Record<Tab, React.ElementType | null> = {
   Analytics: BarChart3,
   Settings: Settings,
   Campaign: Megaphone,
+  Email: null,
+  SMS: null,
   "Settings & Analysis": BarChart3,
 };
 // Automation & Campaign page: same screens, grouped under its own tabs.
-const automationTabs: Tab[] = ["Flow Builder", "Track Leads", "Campaign", "Automations", "Templates", "Settings & Analysis"];
+const automationTabs: Tab[] = ["Overview", "Flow Builder", "Track Leads", "Campaign", "Automations", "Templates", "Settings & Analysis"];
 const automationTabMeta: Partial<Record<Tab, { label: string; icon: React.ElementType; bg: string; fg: string }>> = {
+  Overview: { label: "Overview", icon: LayoutDashboard, bg: "#EDE9FE", fg: "#7C3AED" },
   "Flow Builder": { label: "Automation", icon: Zap, bg: "#FFEDD5", fg: "#EA580C" },
   "Track Leads": { label: "Track Leads", icon: Target, bg: "#F3E8FF", fg: "#7C3AED" },
   Campaign: { label: "Campaign", icon: Megaphone, bg: "#FCE7F3", fg: "#DB2777" },
@@ -630,10 +642,22 @@ export const AIFollowUp: React.FC<Props> = ({ notify: notifyParent, section = "f
   const [tab, setTab] = React.useState<Tab>(() => {
     if (initialTab === "track-leads" || initialTab === "tracks") return "Track Leads";
     if (initialTab === "campaigns") return "Campaign";
-    return initialTab === "flows" || initialTab === "channels" || isAutomation ? "Flow Builder" : "Overview";
+    return initialTab === "flows" || initialTab === "channels" ? "Flow Builder" : "Overview";
   });
+  // The header shows "Workspace / Automation / <section>" on the Automation page.
+  React.useEffect(() => {
+    if (!isAutomation) return;
+    window.dispatchEvent(new CustomEvent("automation-section", { detail: tab === "Overview" ? null : SECTION_LABEL[tab] ?? tab }));
+  }, [isAutomation, tab]);
+  React.useEffect(() => {
+    if (!isAutomation) return;
+    const home = () => setTab("Overview");
+    window.addEventListener("automation-home", home);
+    return () => { window.removeEventListener("automation-home", home); window.dispatchEvent(new CustomEvent("automation-section", { detail: null })); };
+  }, [isAutomation]);
   const startCampaign = React.useRef(initialTab === "campaigns" && query.get("action") === "new");
   const [dateRange, setDateRange] = React.useState("Last 7 days");
+  const [followUpTab, setFollowUpTab] = React.useState<"Overview" | "Sequences" | "Templates">("Overview");
   const [conversationChannel, setConversationChannel] = React.useState("All");
   const api = useGosAI();
   const channelsOn: Record<string, boolean> = { ...api.assistant.channels, website: api.assistant.channels.webchat };
@@ -1918,7 +1942,30 @@ export const AIFollowUp: React.FC<Props> = ({ notify: notifyParent, section = "f
     </section>
   );
   const renderAutomationTab = () => (
-    <section className="af-panel af-full-panel">
+    <>
+    {isAutomation && (
+      <div className="ak-section">
+        <SectionHead icon={<RefreshCw size={32} strokeWidth={1.8} />} title="Follow-Up" subtitle="Automate your lead and customer follow-up to get more responses and sales.">
+          <button type="button" className="ak-btn" onClick={() => openWorkflowEditor(undefined, "new-sequence")}><Plus size={16} />{translateText("Create Follow-Up")}</button>
+        </SectionHead>
+        <SubTabs tabs={["Overview", "Sequences", "Templates"] as const} value={followUpTab} onChange={setFollowUpTab} />
+        {followUpTab === "Overview" && <>
+          <KpiRow items={[
+            { label: "Follow-Up Sequences", value: String(workflows.length), icon: Layers },
+            { label: "Active", value: String(workflows.filter(w => w.active).length), icon: CheckCircle2 },
+            { label: "Total steps", value: String(workflows.reduce((n, w) => n + w.sequenceSteps.length, 0)), icon: Send },
+            { label: "Conversions", value: "—", hint: translateText("Coming soon"), icon: Target },
+          ]} />
+          <div className="ak-row">
+            <BarsCard title="Follow-Up Performance" legend={["Steps"]} empty="No follow-ups yet."
+              rows={workflows.map(w => ({ label: w.name, a: w.sequenceSteps.length }))} />
+            <TopList title="Active Sequences" empty="No active sequences." items={workflows.filter(w => w.active).slice(0, 5).map(w => ({ name: w.name, value: translateText("Active") }))} />
+          </div>
+        </>}
+        {followUpTab === "Templates" && renderTemplatesTab()}
+      </div>
+    )}
+    {(!isAutomation || followUpTab === "Sequences") &&     <section className="af-panel af-full-panel">
       <div className="af-panel-heading">
         <div>
           <h2>{translateText("Automation Workflows")}</h2>
@@ -2011,7 +2058,8 @@ export const AIFollowUp: React.FC<Props> = ({ notify: notifyParent, section = "f
         <span>
           <b>{translateText("Consent guard enabled.")}</b>{translateText(" WhatsApp and social messages require explicit channel consent. Missing permission blocks sends.")}</span>
       </div>
-    </section>
+    </section>}
+    </>
   );
   const renderSettingsTab = () => (
     <section className="af-panel af-full-panel">
@@ -2222,7 +2270,7 @@ export const AIFollowUp: React.FC<Props> = ({ notify: notifyParent, section = "f
         </React.Suspense>
       );
     if (tab === "Templates") return renderTemplatesTab();
-    if (tab === "Automations" && isAutomation) return <>{renderAutomationTab()}{renderTemplatesTab()}</>;
+    if (tab === "Automations" && isAutomation) return renderAutomationTab();
     if (tab === "Automations") return renderAutomationTab();
     if (tab === "Flow Builder")
       return (
@@ -2230,11 +2278,17 @@ export const AIFollowUp: React.FC<Props> = ({ notify: notifyParent, section = "f
           <FlowBuilderTab />
         </React.Suspense>
       );
+    if (tab === "Email" || tab === "SMS")
+      return (
+        <React.Suspense fallback={<AutomationLoading label={translateText("Loading…")} />}>
+          <ChannelSoon kind={tab === "Email" ? "email" : "sms"} />
+        </React.Suspense>
+      );
     if (tab === "Settings") return renderSettingsTab();
     if (tab === "Campaign")
       return (
         <React.Suspense fallback={<AutomationLoading label={translateText("Loading campaigns…")} />}>
-          <CampaignsTab startInEditor={startCampaign.current} onEditorOpened={() => { startCampaign.current = false; }} />
+          <CampaignsTab startInEditor={startCampaign.current} onEditorOpened={() => { startCampaign.current = false; }} templates={<React.Suspense fallback={<AutomationLoading label={translateText("Loading templates…")} />}><WaTemplatesTab /></React.Suspense>} />
         </React.Suspense>
       );
     if (tab === "Settings & Analysis")
@@ -2282,21 +2336,13 @@ export const AIFollowUp: React.FC<Props> = ({ notify: notifyParent, section = "f
     <main className={`af-page ${isAutomation ? 'af-automation-page' : ''} flex w-full min-w-0 flex-1 flex-col ${tab === 'Knowledge' || tab === 'Track Leads' ? 'af-page-knowledge min-h-full h-auto overflow-visible' : 'h-full min-h-0 overflow-hidden'}`}>
       {api.error && <div className="af-safety-note" role="alert">{api.error}<button className="af-button-secondary" onClick={api.retry}>{translateText("Retry")}</button></div>}
       {agentConfig.error && <div className="af-safety-note" role="alert">{agentConfig.error}<button className="af-button-secondary" onClick={agentConfig.retry}>{translateText("Retry assistant settings")}</button></div>}
-      <div className="af-page-title">
+      {!isAutomation && <div className="af-page-title">
         <div>
           <h1>
-            {isAutomation ? <Zap size={21} /> : <Sparkles size={21} />}{translateText(isAutomation ? " Automation & Campaign" : " AI Follow-Up")}</h1>
+            {isAutomation ? <Zap size={21} /> : <Sparkles size={21} />}{translateText(isAutomation ? " Automation" : " AI Follow-Up")}</h1>
           <p>{translateText(isAutomation ? "Automations, campaigns, follow-ups and templates in one place" : "Conversations, follow up with leads and turn them into customers")}</p>
         </div>
         <div className="module-header-actions">
-          <button
-            type="button"
-            className="af-button-primary"
-            onClick={() => setTab("Track Leads")}
-          >
-            <Target size={15} /> {translateText("Track Leads")}
-          </button>
-          <a className="af-button-secondary" href="/dashboard/follow-up?tab=templates">{translateText("Automation templates")} <ArrowRight size={14}/></a>
         {/* Underlying assistant creation handler preserved */}
         {/*
         <button
@@ -2311,9 +2357,9 @@ export const AIFollowUp: React.FC<Props> = ({ notify: notifyParent, section = "f
           <Plus size={15} />{translateText(" Create AI Assistant")}</button>
         */}
         </div>
-      </div>
+      </div>}
       {!isAutomation && <div className="af-channel-row">{localizeNode(renderChannelCards())}</div>}
-      <div className="af-tabs-row">
+      {!isAutomation && <div className="af-tabs-row">
         <nav className={`af-tabs${isAutomation ? " af-tabs-grid" : ""}`} aria-label={translateText("AI Follow-Up sections")}>
           {localizeNode((isAutomation ? automationTabs : tabs).map((item) => {
             const meta = isAutomation ? automationTabMeta[item] : undefined;
@@ -2351,7 +2397,7 @@ export const AIFollowUp: React.FC<Props> = ({ notify: notifyParent, section = "f
             }))}
           />
         </div>
-      </div>
+      </div>}
       {!isAutomation && localizeNode(renderKpis())}
       <div hidden={tab !== 'Knowledge'} className={`w-full ${tab === 'Knowledge' ? 'af-knowledge-tab-wrap min-h-0' : 'flex-1 min-h-0 overflow-y-auto'}`}>
         {renderKnowledgeTab()}
@@ -2366,7 +2412,11 @@ export const AIFollowUp: React.FC<Props> = ({ notify: notifyParent, section = "f
           transition={{ duration: 0.2 }}
         >
           {localizeNode(tab === "Overview"
-            ? renderOverview()
+            ? isAutomation
+              ? <React.Suspense fallback={<AutomationLoading label={translateText("Loading…")} />}>
+                  <AutomationHub onOpen={(target, action) => { if (target === "Campaign" && action === "new") startCampaign.current = true; if (target === "Flow Builder" && action === "new") sessionStorage.setItem("fb-open-create", "1"); setTab(target); }} />
+                </React.Suspense>
+              : renderOverview()
             : tab === "Conversations"
               ? renderConversationTab()
               : renderOtherTab())}

@@ -68,3 +68,29 @@
 .fbt-name { width: min(520px, 100%); }
 .fbt-step { display: block; font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--primary); }
 .fbt-name-outline { max-height: 220px; }
+
+/* Create Automation: start options row + channel logos in categories */
+.fbt-starts-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; padding: 4px 24px 16px; }
+.fbt-start { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: 12px; align-items: center; padding: 14px 16px; border: 1px solid #ECE9F6; border-radius: 14px; background: #FFFFFF; cursor: pointer; font: inherit; color: #27263C; text-align: start; }
+.fbt-start:hover { border-color: #A78BFA; }
+.fbt-start.is-on { border: 2px solid #7C3AED; background: #F5F1FF; padding: 13px 15px; cursor: default; }
+.fbt-start > span { grid-row: span 2; width: 42px; height: 42px; border-radius: 12px; background: #EDE9FE; color: #7C3AED; display: inline-flex; align-items: center; justify-content: center; }
+.fbt-start b { font-size: 14px; color: #0F172A; }
+.fbt-start small { font-size: 12px; color: #6E6D82; }
+html.dark .fbt-start { background: #192033; border-color: #2C2F45; color: #F1F5F9; }
+html.dark .fbt-start.is-on { background: #35264F; border-color: #A78BFA; }
+html.dark .fbt-start b { color: #FFFFFF; }
+html.dark .fbt-start small { color: #A3A9BE; }
+html.dark .fbt-start > span { background: #35264F; color: #C4B5FD; }
+.fbt-cat-name { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+.fbt-cats-title { margin: 12px 8px 6px; font-size: 13px; font-weight: 800; color: #0F172A; }
+html.dark .fbt-cats-title { color: #FFFFFF; }
+.fbt-cat-ic { width: 22px; display: inline-flex; justify-content: center; color: #6E6D82; flex: none; }
+.fbt-cats button[aria-current="true"] .fbt-cat-ic { color: #7C3AED; }
+.fbt-cat-sep { margin-top: 10px; position: relative; }
+.fbt-cat-sep::before { content: ""; position: absolute; inset-inline: 8px; top: -6px; border-top: 1px solid #ECE9F6; }
+html.dark .fbt-cat-sep::before { border-color: #2C2F45; }
+.fbt-card-main { position: relative; }
+.fbt-go { position: absolute; inset-inline-end: 12px; top: 50%; translate: 0 -50%; width: 26px; height: 26px; border-radius: 999px; background: #F3EEFF; color: #7C3AED; display: inline-flex; align-items: center; justify-content: center; }
+html.dark .fbt-go { background: #35264F; color: #C4B5FD; }
+.fbt-card-main { padding-inline-end: 46px !important; }
