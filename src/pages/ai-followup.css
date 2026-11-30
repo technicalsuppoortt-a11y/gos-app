@@ -1889,3 +1889,6 @@ html.dark .af-empty-bot-icon {
 .af-automation-page :is(.af-button-primary,.fb-btn-primary,.cp-btn-primary),
 .af-automation-page :is(.af-button-primary,.fb-btn-primary,.cp-btn-primary) :is(span,svg),
 .af-automation-page .af-tabs.af-tabs-grid button.active .af-tab-icon svg{color:#fff!important}
+
+/* Automation page: each section starts with its "Automation › Section" breadcrumb */
+.af-automation-page .af-auto-crumb { margin: 4px 0 14px; }

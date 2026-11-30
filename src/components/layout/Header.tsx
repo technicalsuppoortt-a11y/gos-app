@@ -40,7 +40,7 @@ const pageCopy: Record<string, { title: string; description: string }> = {
   '/dashboard/inbox': { title: 'Inbox', description: 'Manage all your customer conversations in one place.' },
   '/dashboard/crm': { title: 'CRM & Leads', description: 'Build relationships and keep your pipeline moving.' },
   '/dashboard/contacts': { title: 'Contacts', description: 'View and manage all your customer contacts and leads.' },
-  '/dashboard/automation': { title: 'Automation & Campaign', description: 'Automations, campaigns, follow-ups and templates in one place.' },
+  '/dashboard/automation': { title: 'Automation', description: 'Automations, campaigns, follow-ups and templates in one place.' },
   '/dashboard/follow-up': { title: 'AI Follow-up', description: 'Thoughtful follow-ups that help every lead move forward.' },
   '/dashboard/products': { title: 'Products & Payments', description: 'Manage your offers, products and connected payments.' },
   '/dashboard/products-payments': { title: 'Products & Payments', description: 'Manage your offers, products and connected payments.' },
@@ -79,7 +79,7 @@ const USER_SEARCH_ITEMS = [
   { title: 'Inbox', path: '/dashboard/inbox', category: 'Navigation' },
   { title: 'CRM & Leads', path: '/dashboard/crm', category: 'Navigation' },
   { title: 'Contacts', path: '/dashboard/contacts', category: 'Navigation' },
-  { title: 'Automation & Campaign', path: '/dashboard/automation', category: 'Navigation' },
+  { title: 'Automation', path: '/dashboard/automation', category: 'Navigation' },
   { title: 'AI Follow-Up', path: '/dashboard/follow-up', category: 'Navigation' },
   { title: 'Booking & Calendar', path: '/dashboard/booking', category: 'Navigation' },
   { title: 'Products & Payments', path: '/dashboard/products-payments', category: 'Navigation' },
@@ -141,6 +141,13 @@ export const Header: React.FC<HeaderProps> = ({ title, onMenu, onToggleAskUpklic
   const dashboardSection = location.pathname.match(/^\/dashboard\/[^/]+/)?.[0];
   const copy = pageCopy[location.pathname] ?? (dashboardSection ? pageCopy[dashboardSection] : undefined) ?? { title: 'Workspace settings', description: 'Manage your workspace and business preferences.' };
   const pageTitle = title ?? copy.title;
+  const isAutomationPage = location.pathname === '/dashboard/automation';
+  const [automationSection, setAutomationSection] = useState<string | null>(null);
+  useEffect(() => {
+    const onSection = (e: Event) => setAutomationSection((e as CustomEvent<string | null>).detail ?? null);
+    window.addEventListener('automation-section', onSection);
+    return () => window.removeEventListener('automation-section', onSection);
+  }, []);
   const isDiscountEditor = /^\/dashboard\/products-payments\/discounts\/(?:new|[^/]+\/edit)\/?$/.test(location.pathname);
   const isDiscountEdit = isDiscountEditor && /\/edit\/?$/.test(location.pathname);
   const isDiscountDashboard = ['/dashboard/products', '/dashboard/products-payments'].includes(location.pathname) && new URLSearchParams(location.search).get('tab') === 'discounts';
@@ -267,7 +274,7 @@ export const Header: React.FC<HeaderProps> = ({ title, onMenu, onToggleAskUpklic
           <button type="button" onClick={() => navigate('/dashboard/products-payments')}>{translateText("Products & Payments")}</button>
           <i aria-hidden="true">/</i><h1 className="min-w-0 truncate max-w-[200px] sm:max-w-[300px] md:max-w-[400px] inline-block align-bottom" dir="auto" title={productName} aria-current="page">{productName}</h1>
         </nav>
-      ) : isDiscountEditor || isDiscountDashboard ? <nav className="layout-header-breadcrumb discount-header-breadcrumb" aria-label={translateText("Breadcrumb")}><button type="button" onClick={() => navigate('/dashboard/products-payments')}>{translateText("Products & Payments")}</button><i aria-hidden="true">/</i>{localizeNode(isDiscountEditor ? <><button type="button" onClick={backToDiscounts}>{translateText("Discounts")}</button><i aria-hidden="true">/</i><h1 aria-current="page">{localizeNode(discountTitle)}</h1></> : <h1 aria-current="page">{translateText("Discounts")}</h1>)}</nav> : <div className="layout-header-breadcrumb min-w-0 flex-1"><span>{translateText("Workspace")}</span><i>/</i><h1 className="min-w-0 truncate" title={translateText(pageTitle)}>{localizeNode(pageTitle)}</h1></div>)}
+      ) : isDiscountEditor || isDiscountDashboard ? <nav className="layout-header-breadcrumb discount-header-breadcrumb" aria-label={translateText("Breadcrumb")}><button type="button" onClick={() => navigate('/dashboard/products-payments')}>{translateText("Products & Payments")}</button><i aria-hidden="true">/</i>{localizeNode(isDiscountEditor ? <><button type="button" onClick={backToDiscounts}>{translateText("Discounts")}</button><i aria-hidden="true">/</i><h1 aria-current="page">{localizeNode(discountTitle)}</h1></> : <h1 aria-current="page">{translateText("Discounts")}</h1>)}</nav> : isAutomationPage && automationSection ? <nav className="layout-header-breadcrumb discount-header-breadcrumb min-w-0 flex-1" aria-label={translateText("Breadcrumb")}><span>{translateText("Workspace")}</span><i aria-hidden="true">/</i><button type="button" onClick={() => window.dispatchEvent(new Event('automation-home'))}>{translateText("Automation")}</button><i aria-hidden="true">/</i><h1 className="min-w-0 truncate" aria-current="page">{translateText(automationSection)}</h1></nav> : <div className="layout-header-breadcrumb min-w-0 flex-1"><span>{translateText("Workspace")}</span><i>/</i><h1 className="min-w-0 truncate" title={translateText(pageTitle)}>{localizeNode(pageTitle)}</h1></div>)}
     </div>
     <div className="layout-header-actions">
       {canReturnToLaunchBrandWorkspace() && (

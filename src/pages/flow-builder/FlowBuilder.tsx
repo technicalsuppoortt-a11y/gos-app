@@ -1,7 +1,8 @@
 import { AutomationLoading } from '../AutomationLoading'
 import { formatDisplayMessage, translateText, useUILanguage } from '../../i18n/display'
 import { useEffect, useRef, useState } from 'react'
-import { ArrowLeft, ChevronDown, FilePlus2, LayoutTemplate, Play, Search, Sparkles, Trash2, Workflow } from 'lucide-react'
+import { ArrowLeft, FilePlus2, Layers, LayoutTemplate, Play, Plus, Search, Send, Sparkles, Target, Trash2, Workflow, Zap } from 'lucide-react'
+import { BarsCard, KpiRow, SectionHead, SubTabs, TopList } from '../automation-hub/SectionKit'
 import { api, ApiError } from './api'
 import { LimitsFields } from './Inspector'
 import { Simulator } from './Simulator'
@@ -54,30 +55,39 @@ function FlowList({ onOpen }: { onOpen: (t: Target) => void }) {
   const [error, setError] = useState<string | null>(null)
   const [filter, setFilter] = useState<Filter>('all')
   const [q, setQ] = useState('')
-  const [menu, setMenu] = useState(false)
-  const [dialog, setDialog] = useState<'templates' | 'ai' | null>(null)
-  const menuRef = useRef<HTMLDivElement>(null)
+  // The Automation overview's "Create Automation" button lands here with the create dialog open.
+  const [dialog, setDialog] = useState<'templates' | 'ai' | null>(() => {
+    if (sessionStorage.getItem('fb-open-create') !== '1') return null
+    sessionStorage.removeItem('fb-open-create')
+    return 'templates'
+  })
 
   useEffect(() => { api.list().then(setFlows).catch(e => setError(e.message)) }, [])
+  const [section, setSection] = useState<'Overview' | 'Flows' | 'Templates'>('Overview')
+  // Per-flow totals from the node stats the backend keeps (sent / completed per step).
+  const [totals, setTotals] = useState<Record<string, { sent: number; completed: number }>>({})
   useEffect(() => {
-    if (!menu) return
-    const close = (e: Event) => { if (e instanceof KeyboardEvent ? e.key === 'Escape' : !menuRef.current?.contains(e.target as Node)) setMenu(false) }
-    document.addEventListener('mousedown', close)
-    document.addEventListener('keydown', close)
-    return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', close) }
-  }, [menu])
+    if (!flows) return
+    let alive = true
+    Promise.all(flows.slice(0, 30).map(f => api.stats(f.id).then(rows => [f.id, Object.values(rows ?? {}).reduce((t, r) => ({ sent: t.sent + (r.sent || 0), completed: t.completed + (r.completed || 0) }), { sent: 0, completed: 0 })] as const).catch(() => null)))
+      .then(list => { if (alive) setTotals(Object.fromEntries(list.filter(Boolean) as [string, { sent: number; completed: number }][])) })
+    return () => { alive = false }
+  }, [flows])
 
   // A new automation starts as a draft in this browser; it is named and saved as the last step.
-  const blank = () => { setMenu(false); onOpen({ draft: startFlowDraft('', emptyGraph()).id }) }
+  const blank = () => { onOpen({ draft: startFlowDraft('', emptyGraph()).id }) }
   /** Templates and AI drafts become a new draft, with their name as the suggestion. */
   const fromGraph = async (name: string, graph: Graph) => { onOpen({ draft: startFlowDraft(name, graph).id }) }
-  const choose = (next: 'templates' | 'ai') => { setMenu(false); setDialog(next) }
+  const choose = (next: 'templates' | 'ai') => { setDialog(next) }
   const removeDraft = (d: FlowWorkDraft) => {
     if (!window.confirm(translateText('Delete this draft? This cannot be undone.'))) return
     deleteFlowDraft(d.id); setDrafts(listFlowDrafts())
   }
 
   const unsaved = drafts.filter(d => !d.flowId)
+  const rate = (a: number, b: number) => (b ? Math.round((a / b) * 100) : 0)
+  const sumSent = Object.values(totals).reduce((n, x) => n + x.sent, 0)
+  const sumDone = Object.values(totals).reduce((n, x) => n + x.completed, 0)
   const edited = new Set(drafts.map(d => d.flowId).filter(Boolean))
   const count = (f: Filter) => (flows?.filter(x => f === 'all' || x.status === f).length ?? 0) + (f === 'all' || f === 'draft' ? unsaved.length : 0)
   const s = q.trim().toLowerCase()
@@ -95,21 +105,32 @@ function FlowList({ onOpen }: { onOpen: (t: Target) => void }) {
 
   return (
     <main className="fbp-list">
-      <header className="fbp-list-head">
-        <div><h1>{translateText('Automations')}</h1><p className="fb-muted">{translateText('Reply, follow up and label contacts automatically.')}</p></div>
-        <button type="button" className="fb-btn fb-btn-secondary fbp-icon-text" onClick={() => setDialog('templates')}><LayoutTemplate size={16} />{translateText('Templates')}</button>
-        <div className="fbp-menu-wrap" ref={menuRef}>
-          <button type="button" className="fb-btn fb-btn-primary fbp-icon-text" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu(m => !m)}>
-            {translateText('Create automation')}<ChevronDown size={16} />
-          </button>
-          {menu && <div className="fbp-menu" role="menu" aria-label={translateText('Create automation')}><Options /></div>}
-        </div>
-      </header>
+      <div className="ak-section">
+        <SectionHead icon={<Zap size={32} strokeWidth={1.8} />} title="Automation Flows" subtitle="Create automated workflows to engage, follow up and convert leads.">
+          <button type="button" className="ak-btn ak-btn-outline" onClick={() => setDialog('templates')}><LayoutTemplate size={16} />{translateText('Templates')}</button>
+          <button type="button" className="ak-btn" onClick={() => setDialog('templates')}><Plus size={16} />{translateText('Create Flow')}</button>
+        </SectionHead>
+        <SubTabs tabs={['Overview', 'Flows', 'Templates'] as const} value={section} onChange={v => v === 'Templates' ? setDialog('templates') : setSection(v)} />
+        {section === 'Overview' && <>
+          <KpiRow items={[
+            { label: 'Active Flows', value: flows ? String(flows.filter(f => f.status === 'live').length) : '…', icon: Layers },
+            { label: 'Messages Sent', value: flows ? sumSent.toLocaleString('en-US') : '…', icon: Send },
+            { label: 'Completion Rate', value: flows ? `${rate(sumDone, sumSent)}%` : '…', icon: Target },
+            { label: 'Total Flows', value: flows ? String(flows.length + unsaved.length) : '…', icon: Workflow },
+          ]} />
+          <div className="ak-row">
+            <BarsCard title="Flow Performance" legend={['Sent', 'Completed']} empty="Publish a flow to see its results here."
+              rows={(flows ?? []).filter(f => totals[f.id]?.sent).slice(0, 8).map(f => ({ label: f.name, a: totals[f.id].sent, b: totals[f.id].completed }))} />
+            <TopList title="Top Performing Flows" empty="No flow results yet."
+              items={(flows ?? []).filter(f => totals[f.id]?.sent).map(f => ({ name: f.name, r: rate(totals[f.id].completed, totals[f.id].sent) })).sort((x, y) => y.r - x.r).slice(0, 3).map(x => ({ name: x.name, value: `${x.r}%` }))} />
+          </div>
+        </>}
+      </div>
 
       {error && <p className="fb-error" role="alert">{translateText('Could not load automations: ')}{error}</p>}
       {flows === null && !error && <AutomationLoading label={translateText('Loading…')} />}
 
-      {flows && flows.length === 0 && !unsaved.length && (
+      {section === 'Flows' && flows && flows.length === 0 && !unsaved.length && (
         <section className="fbp-empty">
           <span className="fbp-empty-icon"><Workflow size={26} /></span>
           <h2>{translateText('Create your first automation')}</h2>
@@ -118,7 +139,7 @@ function FlowList({ onOpen }: { onOpen: (t: Target) => void }) {
         </section>
       )}
 
-      {flows && (flows.length > 0 || unsaved.length > 0) && (
+      {section === 'Flows' && flows && (flows.length > 0 || unsaved.length > 0) && (
         <>
           <div className="fbp-toolbar">
             <div className="fbp-filters" role="tablist" aria-label={translateText('Filter by status')}>
@@ -160,7 +181,7 @@ function FlowList({ onOpen }: { onOpen: (t: Target) => void }) {
         </>
       )}
 
-      {dialog === 'templates' && <TemplateLibrary onUse={fromGraph} onClose={() => setDialog(null)} />}
+      {dialog === 'templates' && <TemplateLibrary onUse={fromGraph} onClose={() => setDialog(null)} onScratch={() => { setDialog(null); blank() }} onAI={() => setDialog('ai')} />}
       {dialog === 'ai' && <AIBuild onUse={fromGraph} onClose={() => setDialog(null)} />}
     </main>
   )

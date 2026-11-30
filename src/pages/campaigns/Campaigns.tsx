@@ -1,6 +1,6 @@
 import { AutomationLoading } from '../AutomationLoading'
 import React from 'react'
-import { ArrowLeft, Check, Copy, Download, FileUp, Info, Megaphone, Plus, RefreshCw, Search, Send, X } from 'lucide-react'
+import { ArrowLeft, Check, CheckCircle2, Copy, Download, Eye, FileUp, Info, Megaphone, MessageCircle, Plus, RefreshCw, Search, Send, Target, X } from 'lucide-react'
 import { gosApi } from '../../backend/gosApi'
 import { useUILanguage, translateText as t } from '../../i18n/display'
 import i18n from '../../i18n/i18n'
@@ -12,6 +12,7 @@ import {
   type Recipient, type RecipientStatus, type VariableSource, type WaTemplate,
 } from './api'
 import './campaigns.css'
+import { BarsCard, KpiRow, SectionHead, SubTabs, TopList, WhatsAppLogo } from '../automation-hub/SectionKit'
 
 type View = { name: 'list' } | { name: 'edit'; campaign?: Campaign } | { name: 'report'; id: string }
 type Lead = { id: string; name?: string; phone?: string; tags?: string[]; lifecycle_stage?: string }
@@ -40,7 +41,7 @@ const headerOf = (tpl?: WaTemplate) => tpl?.components.find(c => c.type.toUpperC
 const varLabel = (key: string) => { const [component, ...rest] = key.split('.'); const name = rest[rest.length - 1]; return component === 'body' ? `{{${name}}}` : `${component} {{${name}}}` }
 const buttonsOf = (tpl?: WaTemplate) => tpl?.components.find(c => c.type.toUpperCase() === 'BUTTONS')?.buttons ?? []
 
-export function CampaignsTab({ startInEditor = false, onEditorOpened }: { startInEditor?: boolean; onEditorOpened?: () => void }) {
+export function CampaignsTab({ startInEditor = false, onEditorOpened, templates }: { startInEditor?: boolean; onEditorOpened?: () => void; templates?: React.ReactNode }) {
   useUILanguage()
   const [view, setView] = React.useState<View>(() => ({ name: startInEditor ? 'edit' : 'list' }))
   React.useEffect(() => {
@@ -48,7 +49,7 @@ export function CampaignsTab({ startInEditor = false, onEditorOpened }: { startI
   }, [startInEditor, onEditorOpened])
   return (
     <div className="cp-root">
-      {view.name === 'list' && <CampaignList onNew={() => setView({ name: 'edit' })} onOpen={c => setView(c.status === 'draft' ? { name: 'edit', campaign: c } : { name: 'report', id: c.id })} />}
+      {view.name === 'list' && <CampaignList templates={templates} onNew={() => setView({ name: 'edit' })} onOpen={c => setView(c.status === 'draft' ? { name: 'edit', campaign: c } : { name: 'report', id: c.id })} />}
       {view.name === 'edit' && <CampaignWizard initial={view.campaign} onDone={() => setView({ name: 'list' })} />}
       {view.name === 'report' && <CampaignReport id={view.id} onBack={() => setView({ name: 'list' })} onDuplicate={c => setView({ name: 'edit', campaign: c })} />}
     </div>
@@ -57,7 +58,8 @@ export function CampaignsTab({ startInEditor = false, onEditorOpened }: { startI
 
 /* ------------------------------------------------------------------ list */
 
-function CampaignList({ onNew, onOpen }: { onNew: () => void; onOpen: (c: Campaign) => void }) {
+function CampaignList({ onNew, onOpen, templates }: { onNew: () => void; onOpen: (c: Campaign) => void; templates?: React.ReactNode }) {
+  const [section, setSection] = React.useState<'Overview' | 'Templates' | 'Campaigns'>('Overview')
   const [campaigns, setCampaigns] = React.useState<Campaign[] | null>(null)
   const [error, setError] = React.useState('')
   const [filter, setFilter] = React.useState<CampaignStatus | 'all'>('all')
@@ -73,24 +75,43 @@ function CampaignList({ onNew, onOpen }: { onNew: () => void; onOpen: (c: Campai
   const totals = all.reduce((sum, c) => ({
     sent: sum.sent + c.stats.sent, delivered: sum.delivered + c.stats.delivered, read: sum.read + c.stats.read, replied: sum.replied + c.stats.replied,
   }), { sent: 0, delivered: 0, read: 0, replied: 0 })
+  const sentCampaigns = [...all].filter(c => c.stats.sent > 0).sort((a, b) => String(a.created_at ?? '').localeCompare(String(b.created_at ?? '')))
+  const byTemplate = new Map<string, { sent: number; replied: number }>()
+  for (const c of sentCampaigns) {
+    const key = c.template?.name ?? '—'
+    const cur = byTemplate.get(key) ?? { sent: 0, replied: 0 }
+    byTemplate.set(key, { sent: cur.sent + c.stats.sent, replied: cur.replied + c.stats.replied })
+  }
+  const topTemplates = [...byTemplate.entries()].map(([name, v]) => ({ name, rate: pct(v.replied, v.sent) }))
+    .sort((a, b) => b.rate - a.rate).slice(0, 3).map(x => ({ name: x.name, value: `${x.rate}% ${t('replies')}` }))
   const shown = all.filter(c => (filter === 'all' || c.status === filter) && c.name.toLowerCase().includes(query.trim().toLowerCase()))
 
   return (
     <div className="cp-stack">
-      <header className="cp-head">
-        <div>
-          <h2>{t('WhatsApp campaigns')}</h2>
-          <p className="cp-muted">{t('Send approved Meta templates to your customers, now or at a time you choose.')}</p>
+      <div className="ak-section">
+        <SectionHead icon={<WhatsAppLogo size={34} />} title="WhatsApp" subtitle="Manage WhatsApp templates, send messages and automate conversations.">
+          {templates && <button type="button" className="ak-btn ak-btn-outline" onClick={() => setSection('Templates')}><Plus size={16} />{t('Create Template')}</button>}
+          <button type="button" className="ak-btn" onClick={onNew}><Send size={16} />{t('Send Message')}</button>
+        </SectionHead>
+        <SubTabs tabs={['Overview', 'Templates', 'Campaigns'] as const} value={section} onChange={setSection} />
+        {section === 'Overview' && <>
+        <KpiRow items={[
+          { label: 'Messages Sent', value: totals.sent.toLocaleString('en-US'), icon: Send },
+          { label: 'Delivery Rate', value: `${pct(totals.delivered, totals.sent)}%`, icon: CheckCircle2 },
+          { label: 'Read Rate', value: `${pct(totals.read, totals.delivered)}%`, icon: Eye },
+          { label: 'Replies', value: totals.replied.toLocaleString('en-US'), icon: MessageCircle },
+          { label: 'Conversions', value: '—', hint: t('Coming soon'), icon: Target },
+        ]} />
+        <div className="ak-row">
+          <BarsCard title="WhatsApp Performance" legend={['Sent', 'Replies']} empty="Send a campaign to see its results here."
+            rows={sentCampaigns.slice(-8).map(c => ({ label: c.name, a: c.stats.sent, b: c.stats.replied }))} />
+          <TopList title="Top Templates" empty="No template results yet." items={topTemplates} />
         </div>
-        <button type="button" className="cp-btn cp-btn-primary" onClick={onNew}><Plus size={17} />{t('New campaign')}</button>
-      </header>
-
-      <div className="cp-kpis">
-        <Kpi label={t('Messages sent')} value={totals.sent.toLocaleString('en-US')} />
-        <Kpi label={t('Delivery rate')} value={`${pct(totals.delivered, totals.sent)}%`} />
-        <Kpi label={t('Read rate')} value={`${pct(totals.read, totals.delivered)}%`} />
-        <Kpi label={t('Customer replies')} value={totals.replied.toLocaleString('en-US')} />
+        </>}
+        {section === 'Templates' && templates}
       </div>
+
+      {section === 'Campaigns' && (
 
       <section className="cp-card cp-flush">
         <div className="cp-toolbar">
@@ -135,12 +156,15 @@ function CampaignList({ onNew, onOpen }: { onNew: () => void; onOpen: (c: Campai
           </div>
         )}
       </section>
+      )}
     </div>
   )
 }
 
-function Kpi({ label, value, hint, tone }: { label: string; value: string; hint?: string; tone?: 'danger' }) {
-  return <div className="cp-card cp-kpi"><span className="cp-muted">{label}</span><b className={tone === 'danger' ? 'cp-danger' : ''}>{value}</b>{hint && <small className="cp-muted">{hint}</small>}</div>
+function Kpi({ label, value, hint, tone, icon: Icon }: { label: string; value: string; hint?: string; tone?: 'danger'; icon?: React.ElementType }) {
+  const body = <><span className="cp-muted">{label}</span><b className={tone === 'danger' ? 'cp-danger' : ''}>{value}</b>{hint && <small className="cp-muted">{hint}</small>}</>
+  if (!Icon) return <div className="cp-card cp-kpi">{body}</div>
+  return <div className="cp-card cp-kpi cp-kpi-icon"><span className="cp-kpi-ic" aria-hidden="true"><Icon size={20} /></span><div>{body}</div></div>
 }
 
 function StatusBadge({ status, progress }: { status: CampaignStatus | RecipientStatus; progress?: number }) {

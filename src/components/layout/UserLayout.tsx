@@ -27,7 +27,7 @@ const userItems: SidebarItem[] = [
   { name: 'Inbox', href: '/inbox', icon: MessageCircle,  },
   { name: 'CRM & Leads', href: '/crm', icon: Users, end: false, activePaths: ['/crm'] },
   { name: 'Contacts', href: '/contacts', icon: Contact, end: false, activePaths: ['/dashboard/contacts', '/contacts'] },
-  { name: 'Automation & Campaign', href: '/automation', icon: Zap },
+  { name: 'Automation', href: '/automation', icon: Zap },
   { name: 'AI Follow-Up', href: '/follow-up', icon: Send },
   { name: 'Booking & Calendar', href: '/booking', icon: CalendarDays },
   { name: 'Products & Payments', href: '/products', icon: CreditCard, activePaths: ['/dashboard/products-payments'] },
