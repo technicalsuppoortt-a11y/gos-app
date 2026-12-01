@@ -20,20 +20,7 @@ export function integrationState(data: Record<string, unknown>) {
   } as const;
 }
 
-// Keep the demo connection shape aligned with the live settings adapter.
-export function integrationState(data: Record<string, unknown>) {
-  const status = String(data.status ?? '').toUpperCase().replaceAll(' ', '_');
-  const account = typeof data.account === 'string' ? data.account.trim() : '';
-  const isConnected = status === 'CONNECTED' && Boolean(account);
-  const needsAttention = status === 'NEEDS_ATTENTION' && Boolean(account);
-  return {
-    status: isConnected ? 'Connected' : needsAttention ? 'Needs Attention' : 'Not connected',
-    ...(account && (isConnected || needsAttention) ? { account } : {}),
-    ...(typeof data.problem === 'string' && data.problem && needsAttention ? { problem: data.problem } : {}),
-    ...(typeof data.providerStatus === 'string' && data.providerStatus && isConnected ? { providerStatus: data.providerStatus } : {}),
-    sync: isConnected && data.sync === true,
-  } as const;
-}
+
 export async function firebaseSettingsRequest<T>(path: string, body?: any, method = body === undefined ? 'GET' : 'POST'): Promise<T> {
   const settings = read<any>('settings', {});
   if (path === '/settings') {
