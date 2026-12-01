@@ -92,6 +92,28 @@ export const WebChatIcon: React.FC<IconProps> = ({ size = 16, className }) => { 
   </svg>
 )); };
 
+export const TelegramIcon: React.FC<IconProps> = ({ size = 16, className }) => {
+  useUILanguage();
+  const id = useSvgId("tg");
+  return (
+    <svg viewBox="0 0 24 24" width={size} height={size} className={className} aria-hidden="true">
+      <defs>
+        <linearGradient id={id} x1="0.2" y1="0" x2="0.8" y2="1">
+          <stop offset="0" stopColor="#2AABEE" />
+          <stop offset="1" stopColor="#229ED9" />
+        </linearGradient>
+      </defs>
+      <circle cx="12" cy="12" r="12" fill={`url(#${id})`} />
+      <path
+        fill="#fff"
+        d="M17.42 7.24c.23-.1.48.09.42.36l-1.98 9.48c-.14.64-.53.8-1.08.5l-2.98-2.2-1.44 1.38c-.16.16-.3.3-.6.3l.22-3.03 5.52-4.98c.24-.21-.05-.33-.37-.12l-6.82 4.3-2.94-.92c-.64-.2-.65-.64.14-.95z"
+      />
+    </svg>
+  );
+};
+
+export type AdminSocialChannelId = "messenger" | "instagram" | "whatsapp" | "webchat" | "telegram";
+
 const iconMap: Record<ChannelId, React.FC<IconProps>> = {
   email: Mail,
   instagram: InstagramIcon,
@@ -101,11 +123,31 @@ const iconMap: Record<ChannelId, React.FC<IconProps>> = {
   webchat: WebChatIcon,
 };
 
+const adminIconMap: Record<AdminSocialChannelId, React.FC<IconProps>> = {
+  messenger: MessengerIcon,
+  instagram: InstagramIcon,
+  whatsapp: WhatsAppIcon,
+  webchat: WebChatIcon,
+  telegram: TelegramIcon,
+};
+
 export const ChannelIcon: React.FC<IconProps & { channel: ChannelId }> = ({
   channel,
   ...props
 }) => {
   useUILanguage();
-  const Icon = iconMap[channel];
+  const Icon = iconMap[channel] ?? WebChatIcon;
+  return <Icon {...props} />;
+};
+
+export const AdminChannelIcon: React.FC<IconProps & { channel: AdminSocialChannelId | string }> = ({
+  channel,
+  ...props
+}) => {
+  useUILanguage();
+  const clean = String(channel || "").trim().toLowerCase();
+  const Icon =
+    adminIconMap[clean as AdminSocialChannelId] ??
+    (clean === "facebook" ? MessengerIcon : clean === "email" ? Mail : WebChatIcon);
   return <Icon {...props} />;
 };

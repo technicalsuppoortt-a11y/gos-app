@@ -38,6 +38,7 @@ export async function persistPlatformTools(tools: ToolItem[], expectedRevision: 
     if ((old.data()?.revision ?? 0) !== expectedRevision) throw new Error('Tools changed in another session. Review the latest values and try again.');
     tx.set(ref, { tools: values, revision: expectedRevision + 1, updatedBy: uid, updatedAt: serverTimestamp() });
   });
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event('gos:ai-status-changed'));
 }
 const routes: Record<string, string> = { copilot: 'ai-copilot', funnels: 'funnel-builder', websites: 'funnel-builder', forms: 'funnel-builder', domains: 'custom-domains', crm: 'crm-pipeline', contacts: 'crm-pipeline', inbox: 'unified-inbox', 'unified-inbox': 'unified-inbox', booking: 'booking-engine', products: 'products-payments', 'products-payments': 'products-payments', 'follow-up': 'ai-followup', 'ai-followup': 'ai-followup', analytics: 'analytics-bi', integrations: 'webhooks-api', templates: 'email-sms', academy: 'client-portal' };
 /** Wrap only authenticated user layouts; existing pages and permissions remain in place. */

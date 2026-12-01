@@ -349,6 +349,10 @@ async function syncCanonicalLeadAndConversationDocs(params: {
   scope: string;
   leadId?: string;
   conversationId?: string;
+  customerName?: string;
+  customerEmail?: string;
+  customerPhone?: string;
+  channel?: string;
   assignedTo: string;
   assignedAgentName: string;
   takenOver?: boolean;
@@ -359,6 +363,10 @@ async function syncCanonicalLeadAndConversationDocs(params: {
     scope,
     leadId,
     conversationId,
+    customerName,
+    customerEmail,
+    customerPhone,
+    channel,
     assignedTo,
     assignedAgentName,
     takenOver,
@@ -406,11 +414,21 @@ async function syncCanonicalLeadAndConversationDocs(params: {
     await setDoc(
       doc(db, 'tenants', scope, 'conversations', conversationId),
       {
+        ...(customerName ? { customer_name: customerName, name: customerName } : {}),
+        ...(customerEmail ? { email: customerEmail } : {}),
+        ...(customerPhone ? { phone: customerPhone } : {}),
+        ...(channel ? { channel } : {}),
         assignedTo,
         assigneeId: assignedTo,
         assignedAgentName,
         assignee: assignedAgentName,
-        ...(typeof takenOver === 'boolean' ? { takenOver, aiAutoReply: !takenOver } : {}),
+        ...(typeof takenOver === 'boolean'
+          ? {
+              takenOver,
+              aiAutoReply: !takenOver,
+              ...(takenOver ? { handoffReason: 'Take over conversation' } : {}),
+            }
+          : {}),
         ...(handoffTimestamp ? { handoffTimestamp } : {}),
         updatedAt: nowIso,
       },
@@ -509,6 +527,10 @@ export async function routeUnifiedLeadOrConversation(params: {
         scope,
         leadId: resolvedLeadId,
         conversationId: params.conversationId,
+        customerName: merged.customerName,
+        customerEmail: merged.customerEmail,
+        customerPhone: merged.customerPhone,
+        channel: merged.channel,
         assignedTo: merged.assignedTo,
         assignedAgentName: merged.assignedAgentName,
         takenOver: merged.takenOver,
@@ -592,6 +614,10 @@ export async function routeUnifiedLeadOrConversation(params: {
     scope,
     leadId: resolvedLeadId,
     conversationId: params.conversationId || nextConvIds[0],
+    customerName: record.customerName,
+    customerEmail: record.customerEmail,
+    customerPhone: record.customerPhone,
+    channel: record.channel,
     assignedTo: record.assignedTo,
     assignedAgentName: record.assignedAgentName,
     takenOver: record.takenOver,
@@ -749,6 +775,10 @@ export async function assignUnifiedRecordManually(params: {
     scope,
     leadId: resolvedLeadId,
     conversationId: params.conversationId || nextConvIds[0],
+    customerName: record.customerName,
+    customerEmail: record.customerEmail,
+    customerPhone: record.customerPhone,
+    channel: record.channel,
     assignedTo: record.assignedTo,
     assignedAgentName: record.assignedAgentName,
     takenOver: record.takenOver,

@@ -61,8 +61,8 @@ export async function gosRequest<T>(input: string, options: { method?: string; b
       if (method === 'GET') return { meta: { app_id: null, graph_version: 'v27.0', login_config_id: null, whatsapp_config_id: null, ready: false, channels: { messenger: false, instagram: false, whatsapp: false }, webhook_url: '', verify_token: null } } as T;
       throw new Error('Connecting Meta channels is not available in the demo account.');
     }
-    if (parts[1] === 'channels') { const current = read('assistant', { live_enabled: false, channels: { whatsapp: true, instagram: true, webchat: true } }); if (method === 'PUT' && parts[2]) write('assistant', { ...current, channels: { ...current.channels, [parts[2]]: !!body.enabled } }); return { channels: read('assistant', { live_enabled: false, channels: { whatsapp: true, instagram: true, webchat: true } }).channels } as T; }
-    if (parts[1] === 'assistant') { if (method !== 'GET') write('assistant', { ...read('assistant', { live_enabled: false, channels: {} }), ...body }); return { assistant: read('assistant', { live_enabled: false, channels: { whatsapp: true, instagram: true } }) } as T; }
+    if (parts[1] === 'channels') { const current = read('assistant', { live_enabled: true, channels: { whatsapp: true, instagram: true, webchat: true } }); if (method === 'PUT' && parts[2]) { write('assistant', { ...current, channels: { ...current.channels, [parts[2]]: !!body.enabled } }); if (typeof window !== 'undefined') window.dispatchEvent(new Event('gos:ai-status-changed')); } return { channels: read('assistant', { live_enabled: true, channels: { whatsapp: true, instagram: true, webchat: true } }).channels } as T; }
+    if (parts[1] === 'assistant') { if (method !== 'GET') { write('assistant', { ...read('assistant', { live_enabled: true, channels: { whatsapp: true, instagram: true, webchat: true } }), ...body }); if (typeof window !== 'undefined') window.dispatchEvent(new Event('gos:ai-status-changed')); } return { assistant: read('assistant', { live_enabled: true, channels: { whatsapp: true, instagram: true, webchat: true } }) } as T; }
     if (parts[1] === 'lead-tracking') {
       const trackIds = ['bookings', 'products', 'funnels', 'meta', 'copilot', 'webchat'] as const;
       const defaultTracks = Object.fromEntries(trackIds.map(t => [t, { enabled: true, channel: 'auto', whatsapp_template: '', whatsapp_language: 'ar' }]));
@@ -317,6 +317,7 @@ export async function gosRequest<T>(input: string, options: { method?: string; b
             use_emojis: values.use_emojis !== 'false',
             channels: { whatsapp: values.whatsapp === 'true', instagram: values.instagram === 'true', messenger: values.messenger === 'true', webchat: values.webchat === 'true' },
           });
+          if (typeof window !== 'undefined') window.dispatchEvent(new Event('gos:ai-status-changed'));
           return { ok: true, kind, recordId: 'assistant', message: ar ? 'تم تحديث إعدادات المساعد الذكي بنجاح.' : 'Updated AI Assistant settings.', href: '/dashboard/follow-up', hrefLabel: ar ? 'فتح المتابعة الذكية' : 'Open AI Follow-Up' } as T;
         }
         if (kind === 'landing') {

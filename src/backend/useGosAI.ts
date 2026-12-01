@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { gosApi, type GosAssistant, type GosSource } from './gosApi';
+import { notifyUnifiedAIStatusChanged, publishAssistantToUnifiedAIStore } from './aiStatusStore';
+import { store } from '../store';
 import { showToast } from '../utils/toast';
 
 export function useGosAI() {
@@ -23,6 +25,16 @@ export function useGosAI() {
         if (controller.signal.aborted) return;
         if (!Array.isArray(knowledge.sources) || !config.assistant?.channels) throw new Error('The Upklick API returned invalid knowledge or assistant data.');
         setSources(knowledge.sources); setAssistant(config.assistant); setLoading(false);
+        const st = store.getState().auth;
+        const normalizedRole = String(st.role || '').toUpperCase();
+        publishAssistantToUnifiedAIStore(
+          `${normalizedRole}:${st.user?.id || ''}:${st.tenant?.id || ''}:${Boolean(st.impersonation)}:`,
+          config.assistant as Partial<GosAssistant> & Record<string, unknown>,
+          knowledge.sources,
+          normalizedRole,
+          st.tenant?.id || st.user?.id,
+          st.user?.id,
+        );
         if (knowledge.sources.some(source => ['queued', 'processing'].includes(source.status))) timer = setTimeout(poll, 3000);
       } catch (e) { if (!controller.signal.aborted) { setError((e as Error).message); setLoading(false); } }
     }
@@ -49,7 +61,22 @@ export function useGosAI() {
   const updateAssistant = async (changes: Partial<GosAssistant>) => {
     if (mutation.current || loading || error) return false;
     mutation.current = true; setSaving(true);
-    try { const result = await gosApi.updateAssistant(changes); setAssistant(result.assistant); return true; }
+    try {
+      const result = await gosApi.updateAssistant(changes);
+      setAssistant(result.assistant);
+      const st = store.getState().auth;
+      const normalizedRole = String(st.role || '').toUpperCase();
+      publishAssistantToUnifiedAIStore(
+        `${normalizedRole}:${st.user?.id || ''}:${st.tenant?.id || ''}:${Boolean(st.impersonation)}:`,
+        result.assistant as Partial<GosAssistant> & Record<string, unknown>,
+        sources,
+        normalizedRole,
+        st.tenant?.id || st.user?.id,
+        st.user?.id,
+      );
+      notifyUnifiedAIStatusChanged();
+      return true;
+    }
     catch (e) { showToast.error((e as Error).message); return false; }
     finally { mutation.current = false; setSaving(false); }
   };

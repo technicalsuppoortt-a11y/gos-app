@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { collection, doc, onSnapshot, setDoc } from 'firebase/firestore';
+import { collection, doc, onSnapshot, setDoc, type Firestore } from 'firebase/firestore';
 import { db } from './firebase';
 import { browserStorage } from '../utils/browserStorage';
 
@@ -8,7 +8,7 @@ export type WorkspaceNotificationCategory = 'Support' | 'Leads' | 'Bookings' | '
 export interface WorkspaceNotificationRecord {
   id: string;
   tenantId: string;
-  type: 'lead.assigned' | 'conversation.handoff' | 'shift.updated' | 'shift.status' | 'system';
+  type: 'lead.assigned' | 'conversation.handoff' | 'conversation.evaluation' | 'shift.updated' | 'shift.status' | 'system';
   category: WorkspaceNotificationCategory;
   recipientIds: string[];
   recipientEmails: string[];
@@ -55,6 +55,7 @@ export async function pushWorkspaceNotification(
     id?: string;
     createdAt?: string;
   },
+  database: Firestore = db,
 ): Promise<string | null> {
   if (!scope) return null;
   const id =
@@ -88,7 +89,7 @@ export async function pushWorkspaceNotification(
     createdAt,
   };
   try {
-    await setDoc(doc(db, 'settings', `notifications_${scope}`, 'items', id), payload, { merge: true });
+    await setDoc(doc(database, 'settings', `notifications_${scope}`, 'items', id), payload, { merge: true });
     return id;
   } catch {
     return null;

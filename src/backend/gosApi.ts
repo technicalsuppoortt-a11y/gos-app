@@ -224,13 +224,33 @@ export const gosApi = {
   firestoreStatus: () => gosRequest('/firestore/status'),
   sources: (signal?: AbortSignal) => gosRequest<{ sources: GosSource[] }>('/ai/sources', { signal }),
   source: (sourceId: string, signal?: AbortSignal) => gosRequest<{ source: GosSource }>(`/ai/sources/${id(sourceId)}`, { signal }),
-  createSource,
-  uploadSource: (input: GosSourceInput | FormData) => gosRequest<{ source: GosSource }>('/ai/sources', { method: 'POST', body: input }),
+  createSource: async (input: GosSourceInput | FormData) => {
+    const res = await createSource(input);
+    if (typeof window !== 'undefined') window.dispatchEvent(new Event('gos:ai-status-changed'));
+    return res;
+  },
+  uploadSource: async (input: GosSourceInput | FormData) => {
+    const res = await gosRequest<{ source: GosSource }>('/ai/sources', { method: 'POST', body: input });
+    if (typeof window !== 'undefined') window.dispatchEvent(new Event('gos:ai-status-changed'));
+    return res;
+  },
   training: (signal?: AbortSignal) => gosRequest<GosTraining & { training?: GosTraining }>('/ai/training', { signal }),
   channels: (signal?: AbortSignal) => gosRequest<{ channels: Record<string, boolean | { enabled: boolean; status?: string; external_id?: string | null }> | { channel: string; enabled: boolean; status?: string; external_id?: string | null }[] }>('/ai/channels', { signal }),
-  updateChannel: (channel: string, enabled: boolean, credentials?: { external_id?: string; access_token?: string }) => gosRequest<unknown>(`/ai/channels/${id(channel)}`, { method: 'PUT', body: { enabled, ...credentials } }),
-  deleteSource: (sourceId: string) => gosRequest(`/ai/sources/${id(sourceId)}`, { method: 'DELETE' }),
-  clearSources: () => gosRequest<{ deleted: number }>('/ai/sources', { method: 'DELETE', body: { confirm: true } }),
+  updateChannel: async (channel: string, enabled: boolean, credentials?: { external_id?: string; access_token?: string }) => {
+    const res = await gosRequest<unknown>(`/ai/channels/${id(channel)}`, { method: 'PUT', body: { enabled, ...credentials } });
+    if (typeof window !== 'undefined') window.dispatchEvent(new Event('gos:ai-status-changed'));
+    return res;
+  },
+  deleteSource: async (sourceId: string) => {
+    const res = await gosRequest(`/ai/sources/${id(sourceId)}`, { method: 'DELETE' });
+    if (typeof window !== 'undefined') window.dispatchEvent(new Event('gos:ai-status-changed'));
+    return res;
+  },
+  clearSources: async () => {
+    const res = await gosRequest<{ deleted: number }>('/ai/sources', { method: 'DELETE', body: { confirm: true } });
+    if (typeof window !== 'undefined') window.dispatchEvent(new Event('gos:ai-status-changed'));
+    return res;
+  },
   assistant: (signal?: AbortSignal) => gosRequest<{ assistant: GosAssistant }>('/ai/assistant', { signal }),
   updateAssistant: async (body: Partial<GosAssistant>) => {
     const result = await (body.live_enabled === true
@@ -266,7 +286,13 @@ export const gosApi = {
       throw error;
     }
   },
-  submitCopilotAction: (body: CopilotActionInput, signal?: AbortSignal) => gosRequest<{ ok: boolean; kind: CopilotFormKind; formId?: string | null; recordId?: string; message: string; href?: string; hrefLabel?: string; leads?: ApiRecord[] | null; asset?: ApiRecord | null; summary?: CopilotAssetSummary | null; conversation?: ApiRecord | null }>('/ai/copilot/action', { method: 'POST', body, signal }),
+  submitCopilotAction: async (body: CopilotActionInput, signal?: AbortSignal) => {
+    const res = await gosRequest<{ ok: boolean; kind: CopilotFormKind; formId?: string | null; recordId?: string; message: string; href?: string; hrefLabel?: string; leads?: ApiRecord[] | null; asset?: ApiRecord | null; summary?: CopilotAssetSummary | null; conversation?: ApiRecord | null }>('/ai/copilot/action', { method: 'POST', body, signal });
+    if (typeof window !== 'undefined' && (body.kind === 'update_assistant' || body.kind === 'create_knowledge')) {
+      window.dispatchEvent(new Event('gos:ai-status-changed'));
+    }
+    return res;
+  },
   transcribeCopilotAudio: (body: { audio: string; format: string; language?: string } | FormData, signal?: AbortSignal) => gosRequest<{ transcript: string }>('/ai/copilot/transcribe', { method: 'POST', body, signal }),
   copilotVoice: (body: { audio: string; format: string; conversationId?: string; requestId?: string; focus?: string; thinkingLevel?: CopilotThinkingLevel; replyStyle?: CopilotReplyStyle; useEmojis?: boolean; uiLanguage?: string; language?: string; isNewConversation?: boolean; history?: CopilotHistoryMessage[] }, signal?: AbortSignal) => gosRequest<ApiRecord>('/ai/copilot/voice', { method: 'POST', body, signal }),
   copilotVoiceStream: async (body: { audio: string; format: string; conversationId?: string; requestId?: string; focus?: string; thinkingLevel?: CopilotThinkingLevel; replyStyle?: CopilotReplyStyle; useEmojis?: boolean; uiLanguage?: string; language?: string; isNewConversation?: boolean; history?: CopilotHistoryMessage[] }, handlers: GosStreamHandlers = {}, signal?: AbortSignal): Promise<ApiRecord> => {

@@ -68,6 +68,7 @@ import { showToast } from "../utils/toast";
 import { Select } from "../components/ui/Select";
 import { ChannelIcon } from "./inbox/ChannelIcons";
 import { RemoteAttachment } from "./inbox/RemoteAttachment";
+import { WorkspaceEvaluationReportsBanner } from "./inbox/WorkspaceEvaluationReportsBanner";
 import {
   channelMeta,
   channelOrder,
@@ -653,6 +654,7 @@ export const Inbox: React.FC<Props> = ({ aiMode, setAiMode, setSent }) => {
   const toggleWorkspaceAi = async (value: boolean) => {
     if (demoInbox) {
       setAiMode(value);
+      void gosApi.updateAssistant({ live_enabled: value }).catch(() => null);
       showToast.success(value ? translateText("AI replies resumed across all channels.") : translateText("AI replies paused across all channels."));
       return;
     }
@@ -1467,6 +1469,13 @@ export const Inbox: React.FC<Props> = ({ aiMode, setAiMode, setSent }) => {
               </AnimatePresence>
             </div>
           </header>
+
+          {!demoInbox && (
+            <WorkspaceEvaluationReportsBanner
+              activeConversationId={active.id}
+              onSelectConversation={setActiveId}
+            />
+          )}
 
           {/* Live AI & Knowledge Base status banner */}
           {!demoInbox && active.id && (readyKnowledgeCount === 0 || !workspaceAiLive || !activeChannelLive || active.aiState === 'handoff' || active.takenOver || active.aiState === 'human_takeover') && (

@@ -3,6 +3,7 @@ import { AdminDashboard } from './AdminDashboard';
 import { AdminAnalytics } from './AdminAnalytics';
 import { WorkspaceBrandSettings } from './WorkspaceBrandSettings';
 import { AdminOperations } from './AdminOperations';
+import { AdminConversationsHub } from './AdminConversationsHub';
 import { AdminLiveManagement } from './AdminLiveManagement';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, Navigate, useLocation, useSearchParams } from 'react-router-dom';
@@ -30,7 +31,8 @@ export function AdminWorkspace() {
   if (id === 'analytics') return <AdminAnalytics/>;
   if (id === 'landing') return <LandingEditor/>;
   if (id === 'settings') return <WorkspaceBrandSettings/>;
-  if (id === 'conversations' || id === 'ai-usage' || id === 'integrations' || id === 'transactions') return <AdminOperations key={id} moduleId={id}/>;
+  if (id === 'conversations') return <AdminConversationsHub/>;
+  if (id === 'ai-usage' || id === 'integrations' || id === 'transactions') return <AdminOperations key={id} moduleId={id}/>;
   if (id === 'payments-gateways') return <PaymentMethodsPanel scope="admin"/>;
   if (id === 'domains') return <DomainsPage scope="admin"/>;
   if (id === 'plans') return <AdminPlansPage/>;

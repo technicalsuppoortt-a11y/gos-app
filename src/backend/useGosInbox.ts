@@ -1,6 +1,76 @@
 import { useCallback, useEffect, useState } from 'react';
+import { doc, setDoc } from 'firebase/firestore';
+import { auth, db } from './firebase';
 import { gosApi, type ApiRecord } from './gosApi';
+import { store } from '../store';
 import type { Attachment, Conversation, InboxLiveAction, InboxMessageButton } from '../pages/inbox/inboxData';
+
+const mirroredThreadFingerprints = new Map<string, string>();
+
+function mirrorInboxThreadsToFirestore(threads: Conversation[]): void {
+  try {
+    if (!auth.currentUser) return;
+    const authState = store.getState().auth;
+    const scope = authState.tenant?.id || authState.user?.id || '';
+    if (!scope || scope.includes('/')) return;
+
+    for (const thread of threads.slice(0, 40)) {
+      if (!thread.id || thread.id.startsWith('demo-') || thread.id.startsWith('crm-')) continue;
+      const safeId = thread.id.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 120);
+      if (!safeId) continue;
+      const compactMessages = (thread.messages || []).slice(-60).map(m => ({
+        id: m.id,
+        sender: m.sender,
+        text: (m.text || '').slice(0, 4000),
+        time: m.time || '',
+        ...(m.status ? { status: m.status } : {}),
+        ...(m.action?.type ? { actionType: m.action.type, actionLabel: m.action.label || '' } : {}),
+      }));
+      const fingerprint = JSON.stringify([
+        scope,
+        thread.name,
+        thread.channel,
+        thread.preview,
+        thread.time,
+        thread.unread,
+        thread.takenOver,
+        thread.aiState,
+        thread.assignee,
+        compactMessages.length,
+        compactMessages.at(-1)?.id,
+      ]);
+      const cacheKey = `${scope}:${safeId}`;
+      if (mirroredThreadFingerprints.get(cacheKey) === fingerprint) continue;
+      mirroredThreadFingerprints.set(cacheKey, fingerprint);
+
+      void setDoc(
+        doc(db, 'settings', `inboxMirror_${scope}`, 'conversations', safeId),
+        {
+          id: thread.id,
+          tenantId: scope,
+          name: thread.name,
+          ...(thread.avatar ? { avatar: thread.avatar } : {}),
+          channel: thread.source || thread.channel,
+          preview: (thread.preview || '').slice(0, 600),
+          time: thread.time || '',
+          unread: Number(thread.unread || 0),
+          stage: thread.stage || '',
+          phone: thread.phone || '',
+          email: thread.email || '',
+          assignee: thread.assignee || '',
+          aiAutoReply: Boolean(thread.aiAutoReply),
+          aiState: thread.aiState || '',
+          takenOver: Boolean(thread.takenOver),
+          ...(compactMessages.length > 0 ? { messages: compactMessages } : {}),
+          mirroredAt: new Date().toISOString(),
+        },
+        { merge: true },
+      ).catch(() => null);
+    }
+  } catch {
+    /* Never disrupt Inbox rendering if Firestore mirror is unavailable */
+  }
+}
 
 const MEDIA_LABEL = /^\[(Image|Video|Voice message|Document|Sticker|Media)\]$/;
 
@@ -152,7 +222,9 @@ export function useGosInbox(enabled: boolean, selectedId: string) {
           ? early
           : target ? await gosApi.conversation(target, controller.signal) : null;
         if (controller.signal.aborted) return;
-        setConversations(result.conversations.map(row => detail && detail.conversation.id === row.id ? normalizeConversation(detail.conversation, detail.messages) : normalizeConversation(row)));
+        const normalizedList = result.conversations.map(row => detail && detail.conversation.id === row.id ? normalizeConversation(detail.conversation, detail.messages) : normalizeConversation(row));
+        setConversations(normalizedList);
+        mirrorInboxThreadsToFirestore(normalizedList);
         setSettledOnce(true);
         setLoading(false);
         setError('');

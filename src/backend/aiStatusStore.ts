@@ -1,0 +1,802 @@
+import { useEffect, useSyncExternalStore } from 'react';
+import { useLocation } from 'react-router-dom';
+import { useSelector } from 'react-redux';
+import { collection, doc, onSnapshot, query, setDoc, where } from 'firebase/firestore';
+import { auth, db, primaryDb } from './firebase';
+import { gosApi, type GosAssistant, type GosSource } from './gosApi';
+import type { RootState } from '../store';
+
+export type UnifiedAIStatus =
+  | 'Checking'
+  | 'Active'
+  | 'Ready'
+  | 'Syncing'
+  | 'Disabled'
+  | 'Error';
+
+export interface PlatformToolEntry {
+  enabled?: boolean;
+  status?: string;
+}
+
+interface WorkspaceMirroredAIState {
+  tenantId: string;
+  userId?: string;
+  status: UnifiedAIStatus;
+  isEnabled: boolean;
+  updatedAt: string;
+}
+
+const LOCAL_MIRROR_STORAGE_KEY = 'gos.ai-status.workspaces.v1';
+const BROADCAST_CHANNEL_NAME = 'gos:ai-status-sync';
+
+/**
+ * Normalizes boolean / number / string / enum variations returned by the backend AI endpoints
+ * into a single canonical boolean.
+ */
+export function isAiEnabled(
+  assistant: (Partial<GosAssistant> & Record<string, unknown>) | null | undefined,
+): boolean {
+  if (!assistant || typeof assistant !== 'object') return false;
+
+  const rawFlag =
+    assistant.live_enabled ??
+    assistant.isAiEnabled ??
+    assistant.is_ai_enabled ??
+    assistant.enabled ??
+    assistant.ai_enabled ??
+    assistant.is_active ??
+    assistant.active;
+
+  if (typeof rawFlag === 'boolean') return rawFlag;
+  if (typeof rawFlag === 'number') return rawFlag === 1;
+  if (typeof rawFlag === 'string') {
+    const clean = rawFlag.trim().toLowerCase();
+    if (['true', '1', 'yes', 'on', 'active', 'enabled', 'live', 'ready'].includes(clean)) {
+      return true;
+    }
+    if (['false', '0', 'no', 'off', 'disabled', 'paused', 'inactive'].includes(clean)) {
+      return false;
+    }
+  }
+
+  const rawEnum = assistant.aiStatus ?? assistant.ai_status ?? assistant.status;
+  if (typeof rawEnum === 'string') {
+    const st = rawEnum.trim().toLowerCase();
+    if (['active', 'enabled', 'live', 'ready', 'online', 'syncing'].includes(st)) return true;
+    if (['disabled', 'paused', 'inactive', 'off'].includes(st)) return false;
+  }
+
+  return false;
+}
+
+function hasAnyEnabledChannel(channels: unknown): boolean | null {
+  if (!channels) return null;
+  if (Array.isArray(channels)) {
+    if (channels.length === 0) return null;
+    return channels.some(item => {
+      if (typeof item === 'boolean') return item;
+      if (item && typeof item === 'object') {
+        const rec = item as Record<string, unknown>;
+        if (typeof rec.enabled === 'boolean') return rec.enabled;
+        if (typeof rec.status === 'string') {
+          return ['connected', 'active', 'enabled', 'live'].includes(rec.status.toLowerCase());
+        }
+      }
+      return false;
+    });
+  }
+  if (typeof channels === 'object') {
+    const vals = Object.values(channels as Record<string, unknown>);
+    if (vals.length === 0) return null;
+    return vals.some(v => {
+      if (typeof v === 'boolean') return v;
+      if (typeof v === 'number') return v === 1;
+      if (typeof v === 'string') return ['true', '1', 'active', 'enabled', 'connected'].includes(v.toLowerCase());
+      if (v && typeof v === 'object') {
+        const rec = v as Record<string, unknown>;
+        if (typeof rec.enabled === 'boolean') return rec.enabled;
+        if (typeof rec.status === 'string') {
+          return ['connected', 'active', 'enabled', 'live'].includes(rec.status.toLowerCase());
+        }
+      }
+      return false;
+    });
+  }
+  return null;
+}
+
+export function isPlatformAiToolsEnabled(
+  tools: Record<string, PlatformToolEntry> | null | undefined,
+): boolean {
+  if (!tools || typeof tools !== 'object') return true;
+  const followUp = tools['ai-followup'];
+  const copilot = tools['ai-copilot'];
+  if (!followUp && !copilot) return true;
+
+  const isToolOn = (entry?: PlatformToolEntry) => {
+    if (!entry) return true;
+    if (entry.enabled === false) return false;
+    if (typeof entry.status === 'string' && /^(disabled|maintenance)$/i.test(entry.status.trim())) {
+      return false;
+    }
+    return true;
+  };
+
+  if (followUp && !isToolOn(followUp)) return false;
+  if (!followUp && copilot && !isToolOn(copilot)) return false;
+  return true;
+}
+
+/**
+ * Computes the canonical header badge status from normalized backend payloads.
+ */
+export function normalizeBackendAiStatus(params: {
+  assistant?: (Partial<GosAssistant> & Record<string, unknown>) | null;
+  sources?: GosSource[] | null;
+  platformTools?: Record<string, PlatformToolEntry> | null;
+}): UnifiedAIStatus {
+  const { assistant, sources, platformTools } = params;
+
+  if (!isPlatformAiToolsEnabled(platformTools)) {
+    return 'Disabled';
+  }
+
+  const enabled = isAiEnabled(assistant);
+  if (!enabled) {
+    return 'Disabled';
+  }
+
+  if (Array.isArray(sources)) {
+    if (sources.some(s => ['error', 'failed'].includes(String(s?.status || '').toLowerCase()))) {
+      return 'Error';
+    }
+    if (
+      sources.some(s =>
+        ['queued', 'processing', 'indexing'].includes(String(s?.status || '').toLowerCase()),
+      )
+    ) {
+      return 'Syncing';
+    }
+  }
+
+  const anyChannelActive = hasAnyEnabledChannel(assistant?.channels);
+  if (anyChannelActive === false) {
+    return 'Ready';
+  }
+  return 'Active';
+}
+
+function loadPersistedWorkspaceMirrors(): Map<string, WorkspaceMirroredAIState> {
+  const map = new Map<string, WorkspaceMirroredAIState>();
+  if (typeof window === 'undefined') return map;
+  try {
+    const raw = window.localStorage.getItem(LOCAL_MIRROR_STORAGE_KEY);
+    if (!raw) return map;
+    const parsed = JSON.parse(raw) as Record<string, WorkspaceMirroredAIState>;
+    if (parsed && typeof parsed === 'object') {
+      for (const [k, v] of Object.entries(parsed)) {
+        if (v && typeof v.status === 'string') {
+          map.set(k, v);
+        }
+      }
+    }
+  } catch {
+    /* ignore storage access errors */
+  }
+  return map;
+}
+
+function savePersistedWorkspaceMirrors(map: Map<string, WorkspaceMirroredAIState>) {
+  if (typeof window === 'undefined') return;
+  try {
+    const plain: Record<string, WorkspaceMirroredAIState> = {};
+    for (const [k, v] of map.entries()) {
+      plain[k] = v;
+    }
+    window.localStorage.setItem(LOCAL_MIRROR_STORAGE_KEY, JSON.stringify(plain));
+  } catch {
+    /* ignore storage quota */
+  }
+}
+
+const workspaceMirrors = loadPersistedWorkspaceMirrors();
+const statusByScopeCache = new Map<string, UnifiedAIStatus>();
+const listeners = new Set<() => void>();
+
+let broadcastChannel: BroadcastChannel | null = null;
+if (typeof window !== 'undefined' && typeof BroadcastChannel !== 'undefined') {
+  try {
+    broadcastChannel = new BroadcastChannel(BROADCAST_CHANNEL_NAME);
+    broadcastChannel.onmessage = event => {
+      const msg = event?.data as
+        | { type?: string; record?: WorkspaceMirroredAIState; aliases?: string[] }
+        | undefined;
+      if (msg?.type === 'ai-status-mirror' && msg.record?.tenantId) {
+        workspaceMirrors.set(msg.record.tenantId, msg.record);
+        for (const alias of msg.aliases ?? []) {
+          if (alias) workspaceMirrors.set(alias, msg.record);
+        }
+        window.dispatchEvent(new Event('gos:ai-status-changed'));
+        emitChange();
+      } else if (msg?.type === 'ai-status-refresh') {
+        window.dispatchEvent(new Event('gos:ai-status-changed'));
+      }
+    };
+  } catch {
+    broadcastChannel = null;
+  }
+}
+
+interface StoreSnapshot {
+  scopeKey: string;
+  status: UnifiedAIStatus;
+  platformTools: Record<string, PlatformToolEntry>;
+  adminFocusedWorkspaceId: string;
+  updatedAt: number;
+}
+
+let currentSnapshot: StoreSnapshot = {
+  scopeKey: '',
+  status: 'Checking',
+  platformTools: {},
+  adminFocusedWorkspaceId: '',
+  updatedAt: 0,
+};
+
+function emitChange() {
+  listeners.forEach(fn => fn());
+}
+
+function subscribeStore(listener: () => void) {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+function getStoreSnapshot(): StoreSnapshot {
+  return currentSnapshot;
+}
+
+export function setAdminFocusedWorkspaceScope(workspaceId: string) {
+  const clean = String(workspaceId || '').trim();
+  if (currentSnapshot.adminFocusedWorkspaceId === clean) return;
+  currentSnapshot = {
+    ...currentSnapshot,
+    adminFocusedWorkspaceId: clean,
+    updatedAt: Date.now(),
+  };
+  emitChange();
+  notifyUnifiedAIStatusChanged();
+}
+
+function recordWorkspaceMirror(
+  record: WorkspaceMirroredAIState,
+  aliases: string[] = [],
+  persistFirestore = false,
+) {
+  const cleanKeys = [
+    ...new Set([record.tenantId, record.userId ?? '', ...aliases].map(s => s.trim()).filter(Boolean)),
+  ];
+  for (const key of cleanKeys) {
+    workspaceMirrors.set(key, record);
+  }
+  savePersistedWorkspaceMirrors(workspaceMirrors);
+
+  if (persistFirestore && auth.currentUser) {
+    for (const key of cleanKeys) {
+      if (key.includes('/')) continue;
+      void setDoc(doc(db, 'settings', `aiStatusMirror_${key}`), record, { merge: true }).catch(
+        () => null,
+      );
+    }
+  }
+
+  try {
+    broadcastChannel?.postMessage({
+      type: 'ai-status-mirror',
+      record,
+      aliases: cleanKeys,
+    });
+  } catch {
+    /* ignore */
+  }
+}
+
+export function publishAssistantToUnifiedAIStore(
+  scopeKey: string,
+  assistant: Partial<GosAssistant> & Record<string, unknown>,
+  sources?: GosSource[],
+  _role?: string | null,
+  tenantId?: string,
+  userId?: string,
+) {
+  const nextStatus = normalizeBackendAiStatus({
+    assistant,
+    sources: sources ?? null,
+    platformTools: currentSnapshot.platformTools,
+  });
+
+  statusByScopeCache.set(scopeKey, nextStatus);
+  if (currentSnapshot.scopeKey === scopeKey && currentSnapshot.status !== nextStatus) {
+    currentSnapshot = {
+      ...currentSnapshot,
+      status: nextStatus,
+      updatedAt: Date.now(),
+    };
+    emitChange();
+  }
+
+  const effectiveTenant = (tenantId || userId || '').trim();
+  if (effectiveTenant) {
+    const bareId = effectiveTenant.replace(/^workspace-/, '');
+    const aliases = [
+      effectiveTenant,
+      bareId,
+      bareId ? `workspace-${bareId}` : '',
+      userId || '',
+    ].filter(Boolean);
+    recordWorkspaceMirror(
+      {
+        tenantId: effectiveTenant,
+        ...(userId ? { userId } : {}),
+        status: nextStatus,
+        isEnabled: isAiEnabled(assistant),
+        updatedAt: new Date().toISOString(),
+      },
+      aliases,
+      true,
+    );
+  }
+}
+
+export function notifyUnifiedAIStatusChanged() {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new Event('gos:ai-status-changed'));
+  }
+  try {
+    broadcastChannel?.postMessage({ type: 'ai-status-refresh' });
+  } catch {
+    /* ignore */
+  }
+}
+
+function resolveAdminUnifiedStatus(params: {
+  adminAssistant: (Partial<GosAssistant> & Record<string, unknown>) | null;
+  adminSources: GosSource[] | null;
+  platformTools: Record<string, PlatformToolEntry>;
+  focusedWorkspaceId: string;
+  managedWorkspaceIds: string[];
+  backendHealthy: boolean;
+}): UnifiedAIStatus {
+  const {
+    adminAssistant,
+    adminSources,
+    platformTools,
+    focusedWorkspaceId,
+    managedWorkspaceIds,
+    backendHealthy,
+  } = params;
+
+  if (!isPlatformAiToolsEnabled(platformTools)) {
+    return 'Disabled';
+  }
+
+  // 1. If a specific workspace is selected on /admin/conversations, reflect its exact backend status
+  if (focusedWorkspaceId) {
+    const bare = focusedWorkspaceId.replace(/^workspace-/, '');
+    const focusedMirror =
+      workspaceMirrors.get(focusedWorkspaceId) ??
+      workspaceMirrors.get(bare) ??
+      workspaceMirrors.get(`workspace-${bare}`);
+    if (focusedMirror && focusedMirror.status !== 'Checking') {
+      return focusedMirror.status;
+    }
+  }
+
+  // 2. If the admin's own backend assistant is explicitly enabled, normalize it directly
+  if (adminAssistant && isAiEnabled(adminAssistant)) {
+    return normalizeBackendAiStatus({
+      assistant: adminAssistant,
+      sources: adminSources,
+      platformTools,
+    });
+  }
+
+  // 3. Check the active / pinned sub-account workspace if one was recently viewed on /dashboard
+  if (typeof window !== 'undefined') {
+    try {
+      const activeSubId = (window.localStorage.getItem('activeSubAccountId') || '').trim();
+      if (activeSubId) {
+        const subMirror =
+          workspaceMirrors.get(`workspace-${activeSubId}`) ?? workspaceMirrors.get(activeSubId);
+        if (subMirror && subMirror.status !== 'Checking') {
+          return subMirror.status;
+        }
+      }
+    } catch {
+      /* ignore */
+    }
+  }
+
+  // 4. Aggregate across managed workspaces that have synced their backend AI status
+  const candidateMirrors: WorkspaceMirroredAIState[] = [];
+  const seenTenants = new Set<string>();
+  const lookupIds =
+    managedWorkspaceIds.length > 0
+      ? managedWorkspaceIds
+      : [...workspaceMirrors.keys()];
+
+  for (const id of lookupIds) {
+    const bare = id.replace(/^workspace-/, '');
+    const m =
+      workspaceMirrors.get(id) ??
+      workspaceMirrors.get(`workspace-${bare}`) ??
+      workspaceMirrors.get(bare);
+    if (m && m.status !== 'Checking' && !seenTenants.has(m.tenantId)) {
+      seenTenants.add(m.tenantId);
+      candidateMirrors.push(m);
+    }
+  }
+
+  if (candidateMirrors.length > 0) {
+    // Sort most recently updated workspace first
+    candidateMirrors.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    if (candidateMirrors.some(m => m.status === 'Active')) return 'Active';
+    if (candidateMirrors.some(m => m.status === 'Syncing')) return 'Syncing';
+    if (candidateMirrors.some(m => m.status === 'Ready')) return 'Ready';
+    if (candidateMirrors.some(m => m.status === 'Error')) return 'Error';
+    return 'Disabled';
+  }
+
+  // 5. Fallback before any workspace mirror is recorded: Admin accounts govern platform/workspace AI
+  // rather than owning a personal /dashboard/follow-up bot, so reflect backend & platform tool readiness.
+  return backendHealthy ? 'Active' : 'Error';
+}
+
+let platformToolsUnsub: (() => void) | null = null;
+let platformToolsRefCount = 0;
+
+function retainPlatformToolsWatcher() {
+  platformToolsRefCount += 1;
+  if (!platformToolsUnsub) {
+    try {
+      platformToolsUnsub = onSnapshot(
+        doc(primaryDb, 'settings', 'platformTools'),
+        snap => {
+          const tools = (snap.data()?.tools ?? {}) as Record<string, PlatformToolEntry>;
+          currentSnapshot = {
+            ...currentSnapshot,
+            platformTools: tools,
+            updatedAt: Date.now(),
+          };
+          notifyUnifiedAIStatusChanged();
+          emitChange();
+        },
+        () => {
+          /* keep defaults if auxiliary settings doc is unavailable */
+        },
+      );
+    } catch {
+      platformToolsUnsub = null;
+    }
+  }
+  return () => {
+    platformToolsRefCount = Math.max(0, platformToolsRefCount - 1);
+    if (platformToolsRefCount === 0 && platformToolsUnsub) {
+      platformToolsUnsub();
+      platformToolsUnsub = null;
+    }
+  };
+}
+
+export function useUnifiedAIStatus(): UnifiedAIStatus {
+  const location = useLocation();
+  const userId = useSelector((s: RootState) => s.auth.user?.id || '');
+  const tenantId = useSelector((s: RootState) => s.auth.tenant?.id || '');
+  const role = useSelector((s: RootState) => s.auth.role || '');
+  const isImpersonating = useSelector((s: RootState) => Boolean(s.auth.impersonation));
+
+  const snap = useSyncExternalStore(subscribeStore, getStoreSnapshot, getStoreSnapshot);
+  const focusedWs = snap.adminFocusedWorkspaceId;
+  const normalizedRole = String(role || '').toUpperCase();
+  const isAdminSurfaceRole =
+    (normalizedRole === 'ADMIN' || normalizedRole === 'SUPER_ADMIN') && !isImpersonating;
+
+  const scopeKey = `${normalizedRole}:${userId}:${tenantId}:${isImpersonating}:${isAdminSurfaceRole ? focusedWs : ''}`;
+
+  useEffect(() => {
+    return retainPlatformToolsWatcher();
+  }, []);
+
+  // Real-time Firestore listener for workspace AI status mirrors when in Admin view
+  useEffect(() => {
+    if (!userId || !isAdminSurfaceRole || !auth.currentUser) return;
+
+    let active = true;
+    const mirrorUnsubs = new Map<string, () => void>();
+    const managedIdsSet = new Set<string>();
+
+    const watchMirrorDoc = (wsId: string) => {
+      const clean = wsId.trim();
+      if (!clean || clean.includes('/') || mirrorUnsubs.has(clean)) return;
+      managedIdsSet.add(clean);
+      try {
+        const unsub = onSnapshot(
+          doc(primaryDb, 'settings', `aiStatusMirror_${clean}`),
+          docSnap => {
+            if (!active || !docSnap.exists()) return;
+            const raw = docSnap.data() as Partial<WorkspaceMirroredAIState>;
+            if (!raw || typeof raw.status !== 'string') return;
+            const record: WorkspaceMirroredAIState = {
+              tenantId: String(raw.tenantId || clean),
+              ...(raw.userId ? { userId: String(raw.userId) } : {}),
+              status: raw.status as UnifiedAIStatus,
+              isEnabled: Boolean(raw.isEnabled),
+              updatedAt: String(raw.updatedAt || new Date().toISOString()),
+            };
+            workspaceMirrors.set(clean, record);
+            savePersistedWorkspaceMirrors(workspaceMirrors);
+            window.dispatchEvent(new Event('gos:ai-status-changed'));
+          },
+          () => {
+            /* optional doc */
+          },
+        );
+        mirrorUnsubs.set(clean, unsub);
+      } catch {
+        /* ignore */
+      }
+    };
+
+    if (focusedWs) {
+      watchMirrorDoc(focusedWs);
+      const bare = focusedWs.replace(/^workspace-/, '');
+      if (bare) {
+        watchMirrorDoc(bare);
+        watchMirrorDoc(`workspace-${bare}`);
+      }
+    }
+
+    try {
+      const activeSub = (window.localStorage.getItem('activeSubAccountId') || '').trim();
+      if (activeSub) {
+        watchMirrorDoc(activeSub);
+        watchMirrorDoc(`workspace-${activeSub}`);
+      }
+    } catch {
+      /* ignore */
+    }
+
+    let tenantsUnsub: (() => void) | null = null;
+    let usersUnsub: (() => void) | null = null;
+
+    try {
+      const tenantsQuery =
+        normalizedRole === 'SUPER_ADMIN'
+          ? collection(primaryDb, 'tenants')
+          : query(collection(primaryDb, 'tenants'), where('ownerId', '==', userId));
+      tenantsUnsub = onSnapshot(
+        tenantsQuery,
+        qSnap => {
+          if (!active) return;
+          for (const d of qSnap.docs.slice(0, 25)) {
+            watchMirrorDoc(d.id);
+          }
+        },
+        () => {},
+      );
+    } catch {
+      tenantsUnsub = null;
+    }
+
+    try {
+      const usersQuery =
+        normalizedRole === 'SUPER_ADMIN'
+          ? query(collection(primaryDb, 'users'), where('role', '==', 'USER'))
+          : query(collection(primaryDb, 'users'), where('supportParentId', '==', userId));
+      usersUnsub = onSnapshot(
+        usersQuery,
+        qSnap => {
+          if (!active) return;
+          for (const d of qSnap.docs.slice(0, 25)) {
+            const uData = d.data();
+            watchMirrorDoc(d.id);
+            watchMirrorDoc(`workspace-${d.id}`);
+            if (typeof uData?.tenantId === 'string' && uData.tenantId.trim()) {
+              watchMirrorDoc(uData.tenantId.trim());
+            }
+          }
+        },
+        () => {},
+      );
+    } catch {
+      usersUnsub = null;
+    }
+
+    return () => {
+      active = false;
+      tenantsUnsub?.();
+      usersUnsub?.();
+      mirrorUnsubs.forEach(fn => fn());
+      mirrorUnsubs.clear();
+    };
+  }, [userId, isAdminSurfaceRole, normalizedRole, focusedWs]);
+
+  useEffect(() => {
+    if (!userId) return;
+
+    const cached = statusByScopeCache.get(scopeKey);
+    if (currentSnapshot.scopeKey !== scopeKey) {
+      currentSnapshot = {
+        ...currentSnapshot,
+        scopeKey,
+        status: cached ?? 'Checking',
+        updatedAt: Date.now(),
+      };
+      emitChange();
+    }
+
+    const controller = new AbortController();
+    let inFlight = false;
+    let lastAdminAssistant: (Partial<GosAssistant> & Record<string, unknown>) | null = null;
+    let lastAdminSources: GosSource[] | null = null;
+    let lastBackendHealthy = true;
+
+    const recomputeAdminFromMirrors = () => {
+      if (!isAdminSurfaceRole || controller.signal.aborted) return;
+      const resolved = resolveAdminUnifiedStatus({
+        adminAssistant: lastAdminAssistant,
+        adminSources: lastAdminSources,
+        platformTools: currentSnapshot.platformTools,
+        focusedWorkspaceId: currentSnapshot.adminFocusedWorkspaceId,
+        managedWorkspaceIds: [...workspaceMirrors.keys()],
+        backendHealthy: lastBackendHealthy,
+      });
+      statusByScopeCache.set(scopeKey, resolved);
+      if (currentSnapshot.scopeKey === scopeKey && currentSnapshot.status !== resolved) {
+        currentSnapshot = {
+          ...currentSnapshot,
+          status: resolved,
+          updatedAt: Date.now(),
+        };
+        emitChange();
+      }
+    };
+
+    const refresh = async () => {
+      if (inFlight || document.hidden || controller.signal.aborted) {
+        if (isAdminSurfaceRole) recomputeAdminFromMirrors();
+        return;
+      }
+      inFlight = true;
+      try {
+        if (!isPlatformAiToolsEnabled(currentSnapshot.platformTools)) {
+          statusByScopeCache.set(scopeKey, 'Disabled');
+          if (!controller.signal.aborted) {
+            currentSnapshot = {
+              ...currentSnapshot,
+              scopeKey,
+              status: 'Disabled',
+              updatedAt: Date.now(),
+            };
+            emitChange();
+          }
+          return;
+        }
+
+        if (isAdminSurfaceRole) {
+          const [healthRes, assistantRes, sourcesRes] = await Promise.allSettled([
+            gosApi.health(controller.signal),
+            gosApi.assistant(controller.signal),
+            gosApi.sources(controller.signal),
+          ]);
+          if (controller.signal.aborted) return;
+
+          lastAdminAssistant =
+            assistantRes.status === 'fulfilled' && assistantRes.value?.assistant
+              ? (assistantRes.value.assistant as Partial<GosAssistant> & Record<string, unknown>)
+              : null;
+          lastAdminSources =
+            sourcesRes.status === 'fulfilled' && Array.isArray(sourcesRes.value?.sources)
+              ? sourcesRes.value.sources
+              : null;
+          lastBackendHealthy =
+            healthRes.status === 'fulfilled' || assistantRes.status === 'fulfilled';
+
+          const resolved = resolveAdminUnifiedStatus({
+            adminAssistant: lastAdminAssistant,
+            adminSources: lastAdminSources,
+            platformTools: currentSnapshot.platformTools,
+            focusedWorkspaceId: currentSnapshot.adminFocusedWorkspaceId,
+            managedWorkspaceIds: [...workspaceMirrors.keys()],
+            backendHealthy: lastBackendHealthy,
+          });
+
+          statusByScopeCache.set(scopeKey, resolved);
+          currentSnapshot = {
+            ...currentSnapshot,
+            scopeKey,
+            status: resolved,
+            updatedAt: Date.now(),
+          };
+          emitChange();
+          return;
+        }
+
+        // Standard User Workspace or Impersonated Sub-Account Workspace
+        const [{ assistant }, { sources }] = await Promise.all([
+          gosApi.assistant(controller.signal),
+          gosApi.sources(controller.signal),
+        ]);
+        if (controller.signal.aborted) return;
+
+        if (!assistant || typeof assistant !== 'object' || !Array.isArray(sources)) {
+          throw new Error('Invalid AI status payload.');
+        }
+
+        publishAssistantToUnifiedAIStore(
+          scopeKey,
+          assistant as Partial<GosAssistant> & Record<string, unknown>,
+          sources,
+          normalizedRole,
+          tenantId || userId,
+          userId,
+        );
+      } catch {
+        if (!controller.signal.aborted) {
+          const fallback: UnifiedAIStatus = !isPlatformAiToolsEnabled(currentSnapshot.platformTools)
+            ? 'Disabled'
+            : 'Error';
+          statusByScopeCache.set(scopeKey, fallback);
+          currentSnapshot = {
+            ...currentSnapshot,
+            scopeKey,
+            status: fallback,
+            updatedAt: Date.now(),
+          };
+          emitChange();
+        }
+      } finally {
+        inFlight = false;
+      }
+    };
+
+    void refresh();
+    const interval = window.setInterval(() => {
+      void refresh();
+    }, 30_000);
+
+    const onStatusChanged = () => {
+      if (isAdminSurfaceRole) recomputeAdminFromMirrors();
+      void refresh();
+    };
+
+    const onStorage = (e: StorageEvent) => {
+      if (!e.key || e.key === LOCAL_MIRROR_STORAGE_KEY || e.key === 'activeSubAccountId') {
+        const latest = loadPersistedWorkspaceMirrors();
+        for (const [k, v] of latest.entries()) workspaceMirrors.set(k, v);
+        if (isAdminSurfaceRole) recomputeAdminFromMirrors();
+        void refresh();
+      }
+    };
+
+    window.addEventListener('focus', onStatusChanged);
+    window.addEventListener('gos:ai-status-changed', onStatusChanged);
+    window.addEventListener('storage', onStorage);
+    document.addEventListener('visibilitychange', onStatusChanged);
+
+    return () => {
+      controller.abort();
+      window.clearInterval(interval);
+      window.removeEventListener('focus', onStatusChanged);
+      window.removeEventListener('gos:ai-status-changed', onStatusChanged);
+      window.removeEventListener('storage', onStorage);
+      document.removeEventListener('visibilitychange', onStatusChanged);
+    };
+  }, [scopeKey, isAdminSurfaceRole, userId, tenantId, normalizedRole, location.pathname]);
+
+  if (snap.scopeKey === scopeKey) return snap.status;
+  return statusByScopeCache.get(scopeKey) ?? 'Checking';
+}
