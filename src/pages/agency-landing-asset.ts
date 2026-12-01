@@ -1,7 +1,7 @@
 import { translateText } from '../i18n/display';
 import type { BuilderPage, BuilderSection } from './BuilderWorkspace';
 import type { Asset } from './asset-model';
-import { defaultCMS } from './landing/cms';
+import { landingContent } from './landing/landing-content';
 
 /** Asset IDs use this prefix so a workspace can recognise its seeded landing copy. */
 export const AGENCY_LANDING_PREFIX = 'agency-landing-';
@@ -10,8 +10,7 @@ export const AGENCY_LANDING_PREFIX = 'agency-landing-';
  * Maps the public landing page's shipped CMS copy to native website builder blocks.
  */
 export function buildAgencyLandingAsset(language: 'en' | 'ar' = 'en'): Asset {
-  const cms = defaultCMS();
-  const copy = cms[language];
+  const copy = structuredClone(landingContent[language]);
   const name = language === 'ar' ? 'صفحة الهبوط الرئيسية' : translateText('Landing Page');
   const image = '/dashboard/hero-landscape.png';
   const title = [copy.hero.titleA, copy.hero.titleB].filter(Boolean).join(' ');
