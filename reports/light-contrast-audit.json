@@ -1,10 +1,10 @@
 {
-  "scannedStylesheets": 129,
-  "correctedDeclarations": 873,
+  "scannedStylesheets": 130,
+  "correctedDeclarations": 874,
   "correctedVariables": 12,
   "referenceSurface": "#ffffff",
   "minimumRatio": 4.5,
-  "utilityOccurrences": 281,
+  "utilityOccurrences": 282,
   "utilities": [
     {
       "file": "src/components/common/PagePlaceholder.tsx",
@@ -23,32 +23,37 @@
     },
     {
       "file": "src/components/layout/Header.tsx",
-      "line": 386,
+      "line": 389,
       "utility": "text-slate-400"
     },
     {
       "file": "src/components/layout/Header.tsx",
-      "line": 407,
+      "line": 413,
       "utility": "text-slate-400"
     },
     {
       "file": "src/components/layout/Header.tsx",
-      "line": 412,
+      "line": 418,
+      "utility": "text-slate-400"
+    },
+    {
+      "file": "src/components/layout/Header.tsx",
+      "line": 423,
       "utility": "text-slate-500"
     },
     {
       "file": "src/components/layout/Header.tsx",
-      "line": 531,
+      "line": 548,
       "utility": "text-gray-500"
     },
     {
       "file": "src/components/layout/Header.tsx",
-      "line": 592,
+      "line": 609,
       "utility": "text-gray-400"
     },
     {
       "file": "src/components/layout/Header.tsx",
-      "line": 594,
+      "line": 611,
       "utility": "text-gray-400"
     },
     {
@@ -203,17 +208,17 @@
     },
     {
       "file": "src/pages/AssetViews.tsx",
-      "line": 312,
+      "line": 314,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/AssetViews.tsx",
-      "line": 312,
+      "line": 314,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/AssetViews.tsx",
-      "line": 312,
+      "line": 314,
       "utility": "text-slate-500"
     },
     {
@@ -808,32 +813,32 @@
     },
     {
       "file": "src/pages/BuilderWorkspace.tsx",
-      "line": 601,
+      "line": 621,
       "utility": "text-gray-500"
     },
     {
       "file": "src/pages/BuilderWorkspace.tsx",
-      "line": 604,
+      "line": 624,
       "utility": "text-gray-500"
     },
     {
       "file": "src/pages/BuilderWorkspace.tsx",
-      "line": 628,
+      "line": 648,
       "utility": "text-gray-500"
     },
     {
       "file": "src/pages/BuilderWorkspace.tsx",
-      "line": 703,
+      "line": 723,
       "utility": "text-slate-100"
     },
     {
       "file": "src/pages/BuilderWorkspace.tsx",
-      "line": 703,
+      "line": 723,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/BuilderWorkspace.tsx",
-      "line": 703,
+      "line": 723,
       "utility": "text-slate-500"
     },
     {
@@ -1078,7 +1083,7 @@
     },
     {
       "file": "src/pages/FunnelInsights.tsx",
-      "line": 45,
+      "line": 49,
       "utility": "text-slate-500"
     },
     {
@@ -1358,22 +1363,22 @@
     },
     {
       "file": "src/pages/settings/BillingPanel.tsx",
-      "line": 593,
+      "line": 587,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/settings/BillingPanel.tsx",
-      "line": 712,
+      "line": 706,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/settings/BillingPanel.tsx",
-      "line": 790,
+      "line": 784,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/settings/BillingPanel.tsx",
-      "line": 812,
+      "line": 806,
       "utility": "text-slate-500"
     },
     {
@@ -4305,6 +4310,14 @@
       "selector": ".af-composer-hint",
       "before": "#94a3b8",
       "after": "#475569",
+      "contrastOnWhite": 2.56
+    },
+    {
+      "file": "src/pages/ai-generator-modal.css",
+      "line": 259,
+      "selector": ".gos-ai-char-count",
+      "before": "#94a3b8",
+      "after": "#334155",
       "contrastOnWhite": 2.56
     },
     {

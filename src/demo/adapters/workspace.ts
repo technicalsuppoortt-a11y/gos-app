@@ -29,6 +29,21 @@ export function reflectAssetPublication(published: Asset, result: { url: string;
   const current = read<{ assets: Asset[]; domains: unknown[] }>('gos.assets.workspace.v1', { assets: rows<Asset>('assets'), domains: rows('domains') });
   void cloudStorage.setItem('gos.assets.workspace.v1', JSON.stringify({ ...current, assets: current.assets.map(asset => applyAssetPublication(asset, published, result)) }));
 }
+export function reflectAssetUnpublication(assetId: string) {
+  const current = read<{ assets: Asset[]; domains: unknown[] }>('gos.assets.workspace.v1', { assets: rows<Asset>('assets'), domains: rows('domains') });
+  void cloudStorage.setItem('gos.assets.workspace.v1', JSON.stringify({
+    ...current,
+    assets: current.assets.map(asset => asset.id !== assetId ? asset : {
+      ...asset,
+      publishedUrl: '',
+      document: {
+        ...asset.document,
+        funnel: { ...asset.document.funnel, status: 'Draft' },
+        pages: asset.document.pages.map(page => ({ ...page, status: 'Draft' })),
+      },
+    }),
+  }));
+}
 export function readCloud<T>(key: string, fallback: T): T { return read(workspaceKey(key), fallback); }
 export function normalizeFirestoreData<T>(value: T): T { return value; }
 export function useCloudState<T>(key: string, fallback: T): [T, Dispatch<SetStateAction<T>>] {
