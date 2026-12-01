@@ -667,7 +667,7 @@ export function PlatformDeployment({ number = "04" }: { number?: string }) {
                     <small dir="ltr">app.upklick.net</small>
                   </span>
                   <span className={styles["miniSiteViewport"]} aria-hidden="true" inert>
-                    <LandingPreviewBridge viewport={{ width: 1280, height: 850 }} />
+                    <LandingPreviewBridge viewport={{ width: 1280, height: 850 }} fit="width" />
                   </span>
                   <button
                     type="button"

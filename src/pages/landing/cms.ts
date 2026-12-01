@@ -1,6 +1,7 @@
 import { landingContent, type LandingCopy } from './landing-content';
 import { storageGet, storageSet } from '../../utils/browserStorage';
 import { isDemoSessionActive } from '../../demo/mode';
+import { canEditPlatformLanding, requirePlatformLandingEditor } from '../../backend/landingGovernance';
 
 export type LandingCMS = {
   en: LandingCopy;
@@ -110,6 +111,7 @@ export function normalizeCMS(rawValue: unknown, fallback = defaultCMS()): Landin
 
 export function readCMS(draft = false): LandingCMS {
   const fallback = defaultCMS();
+  if (draft && !canEditPlatformLanding()) return fallback;
   try {
     const raw = storageGet(draft ? 'gos.landing.draft.v1' : 'gos.landing.published.v1');
     if (!raw && draft) return readCMS(false);
@@ -122,7 +124,7 @@ export function readCMS(draft = false): LandingCMS {
   return fallback;
 }
 
-export function writeCMS(value: LandingCMS, draft = false) {
+function writeCMS(value: LandingCMS, draft = false) {
   const saved = storageSet(draft ? 'gos.landing.draft.v1' : 'gos.landing.published.v1', JSON.stringify(value));
   if (saved) window.dispatchEvent(new Event(cmsEvent));
   return saved;
@@ -135,29 +137,28 @@ export async function publishCMS(value: LandingCMS, draft = false): Promise<{ lo
     ...(draft ? {} : { publishedAt: timestamp }),
     updatedAt: timestamp,
   };
-  const local = writeCMS(payload, draft);
-  if (!draft && local) {
-    writeCMS(payload, true);
-  }
-  if (isDemoSessionActive()) return { local, cloud: false };
   try {
-    const [{ doc, setDoc }, firebaseMod] = await Promise.all([
+    await requirePlatformLandingEditor();
+    const [{ doc, writeBatch }, firebaseMod] = await Promise.all([
       import('firebase/firestore'),
       import('../../backend/firebase'),
     ]);
     const targetDb = firebaseMod.primaryDb ?? firebaseMod.db;
-    if (!targetDb) return { local, cloud: false };
-    await setDoc(doc(targetDb, 'settings', draft ? 'landingContentDraft' : 'landingContent'), payload);
-    if (!draft) {
-      await setDoc(doc(targetDb, 'settings', 'landingContentDraft'), payload).catch(() => {});
-    }
+    if (!targetDb) return { local: false, cloud: false };
+    const batch = writeBatch(targetDb);
+    batch.set(doc(targetDb, 'settings', 'landingContentDraft'), payload);
+    if (!draft) batch.set(doc(targetDb, 'settings', 'landingContent'), payload);
+    await batch.commit();
+    const local = writeCMS(payload, draft);
+    if (!draft) writeCMS(payload, true);
     return { local, cloud: true };
   } catch {
-    return { local, cloud: false };
+    return { local: false, cloud: false };
   }
 }
 
 export function subscribeCMS(draft: boolean, onChange: (cms: LandingCMS) => void): () => void {
+  if (draft && !canEditPlatformLanding()) return () => {};
   const refreshLocal = () => onChange(readCMS(draft));
   window.addEventListener(cmsEvent, refreshLocal);
   window.addEventListener('storage', refreshLocal);

@@ -301,7 +301,7 @@ export function useWorkspacePreferenceState() {
     scope, uid, tenantId,
     canPublish: !impersonation && (role === 'ADMIN' || role === 'SUPER_ADMIN'),
     hasSavedWorkspace: Boolean(current?.workspace),
-    values: current?.workspace ?? publicValues,
+    values: role === 'SUPER_ADMIN' && !impersonation ? publicValues : current?.workspace ?? publicValues,
     publicValues,
     publicSync,
     personal: current?.personal ?? inheritWorkspacePreferences,
