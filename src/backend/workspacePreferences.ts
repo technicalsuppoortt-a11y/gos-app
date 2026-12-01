@@ -136,7 +136,7 @@ export async function savePersonalPreferences(uid: string, patch: PersonalPrefer
   await setDoc(personalPreferencesRef(uid), patch, { merge: true });
 }
 
-export async function saveWorkspacePreferences(tenantId: string, values: WorkspacePreferences, publishPlatform: boolean, personalPatch: PersonalPreferences, publishPublicSite = publishPlatform) {
+export async function saveWorkspacePreferences(tenantId: string, values: WorkspacePreferences, publishPlatform: boolean, personalPatch: PersonalPreferences, _publishPublicSite = publishPlatform) {
   const uid = auth.currentUser?.uid;
   if (!uid || !tenantId) throw new Error('Sign in to change workspace settings.');
   const batch = writeBatch(db);
@@ -145,13 +145,6 @@ export async function saveWorkspacePreferences(tenantId: string, values: Workspa
   if (publishPlatform) {
     // Preserve the existing projection for linked client workspaces.
     batch.set(doc(db, 'dashboardBrands', uid), record);
-    if (publishPublicSite && !tenantId.startsWith('phoenix_')) {
-      const { name, logoUrl, theme, language, currency, mode, timezone } = values;
-      const stampedLogoUrl = `${logoUrl.split('#')[0]}#rev=${Date.now()}`;
-      batch.set(doc(db, 'settings', 'publicAppearance'), {
-        values: { name, logoUrl: stampedLogoUrl, theme, language, currency, mode, timezone },
-      });
-    }
   }
   await batch.commit();
   if (Object.keys(personalPatch).length) {

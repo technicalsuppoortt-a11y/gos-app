@@ -73,24 +73,24 @@ service cloud.firestore {
       return v is map
         && v.get('name', '') is string && v.get('name', '').size() <= 180
         && v.get('theme', 'violet') in ['violet', 'slate', 'midnight', 'emerald', 'amber', 'ocean', 'royal', 'crimson', 'cyber', 'minimalist']
-        && v.get('language', 'en') in ['en', 'ar']
+        && v.get('language', 'en') in ['en', 'ar', 'nl', 'de']
         && v.get('mode', 'system') in ['light', 'dark', 'system'];
     }
     // The public landing page reads only the platform's presentation defaults.
     match /settings/publicAppearance {
       allow get: if true;
-      allow create, update: if featureAdmin()
+      allow create, update: if platformRole(['SUPER_ADMIN', 'super_admin'])
         && request.resource.data.keys().hasOnly(['values'])
         && request.resource.data.values.keys().hasOnly(['name', 'logoUrl', 'theme', 'language', 'currency', 'mode', 'timezone'])
         && validDashboardBrand();
     }
     match /settings/landingContent {
       allow get: if true;
-      allow create, update: if platformSuperadmin();
+      allow create, update: if platformRole(['SUPER_ADMIN', 'super_admin']);
       allow delete: if false;
     }
     match /settings/landingContentDraft {
-      allow read, write: if platformSuperadmin();
+      allow read, write: if platformRole(['SUPER_ADMIN', 'super_admin']);
     }
     match /publicTenantBrands/{slug} {
       allow get: if true;
@@ -605,12 +605,15 @@ service cloud.firestore {
     function isLegacyCustomerPortalSetting(id) {
       return id.matches('^customer(Account|Purchases|PortalEmails).*');
     }
+    function isLandingSetting(id) {
+      return id in ['publicAppearance', 'landingContent', 'landingContentDraft'];
+    }
     match /settings/{settingId} {
-      allow read: if !isLegacyCustomerPortalSetting(settingId);
-      allow write: if !isLegacyCustomerPortalSetting(settingId) && (featureAdmin() || superAdmin() || signedIn() && !customerAccount() || platformRole(['SUPER_ADMIN', 'PLATFORM_SUPPORT', 'PLATFORM_FINANCE']));
+      allow read: if !isLandingSetting(settingId) && !isLegacyCustomerPortalSetting(settingId);
+      allow write: if !isLandingSetting(settingId) && !isLegacyCustomerPortalSetting(settingId) && (featureAdmin() || superAdmin() || signedIn() && !customerAccount() || platformRole(['SUPER_ADMIN', 'PLATFORM_SUPPORT', 'PLATFORM_FINANCE']));
       match /{allChildren=**} {
-        allow read: if !isLegacyCustomerPortalSetting(settingId);
-        allow write: if !isLegacyCustomerPortalSetting(settingId) && (featureAdmin() || superAdmin() || signedIn() && !customerAccount() || platformRole(['SUPER_ADMIN', 'PLATFORM_SUPPORT', 'PLATFORM_FINANCE']));
+        allow read: if !isLandingSetting(settingId) && !isLegacyCustomerPortalSetting(settingId);
+        allow write: if !isLandingSetting(settingId) && !isLegacyCustomerPortalSetting(settingId) && (featureAdmin() || superAdmin() || signedIn() && !customerAccount() || platformRole(['SUPER_ADMIN', 'PLATFORM_SUPPORT', 'PLATFORM_FINANCE']));
       }
     }
     match /{document=**} { allow read, write: if false; }

@@ -27,7 +27,6 @@ export function getSubdomainBrandSlug(
 export function isLandingBrandContext(): boolean {
   if (active) return true;
   if (typeof window === 'undefined') return false;
-  if (new URLSearchParams(window.location.search).get('brand-preview') === '1') return true;
   return Boolean(getSubdomainBrandSlug());
 }
 
