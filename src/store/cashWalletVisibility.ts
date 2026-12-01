@@ -8,8 +8,9 @@ export function canViewTopbarWallet({ auth }: { auth: AuthState }): boolean {
   if (!auth.isAuthenticated) return false;
   if (auth.role === 'ADMIN' || auth.role === 'SUPER_ADMIN') return true;
   if (auth.role === 'USER') {
+    if (auth.user?.accountType === 'agency') return true;
     if (auth.user?.cashWalletRestricted) return false;
-    if (auth.impersonation && auth.user?.accountType !== 'agency') return false;
+    if (auth.impersonation) return false;
     return true;
   }
   return false;

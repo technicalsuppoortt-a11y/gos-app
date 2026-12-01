@@ -60,11 +60,13 @@ type RawChannelRow = {
 
 function normalizeSavedIntegrationStatus(raw: Record<string, unknown> | undefined): DashboardHealthStatus {
   if (!raw) return 'not_configured';
-  const statusStr = String(raw.status ?? '').trim().toLowerCase();
-  if (raw.enabled === false || statusStr === 'disabled' || statusStr === 'paused') return 'disabled';
-  if (/^(error|failed|rejected|invalid|expired)$/.test(statusStr)) return 'error';
-  if (/^(connected|active|healthy|operational|verified)$/.test(statusStr)) return 'healthy';
-  if (/^(needs attention|warning|pending)$/.test(statusStr)) return 'unverified';
+  const statusStr = String(raw.status ?? '').trim().toLowerCase().replace(/_/g, ' ');
+  const hasCredential = Boolean(String(raw.account ?? raw.configuration ?? raw.webhookUrl ?? raw.external_id ?? '').trim());
+  if (raw.enabled === false || statusStr === 'disabled' || statusStr === 'paused' || statusStr === 'not connected' || statusStr === 'disconnected') {
+    return 'not_configured';
+  }
+  if (/^(error|failed|rejected|invalid|expired)$/.test(statusStr) && hasCredential) return 'error';
+  if (statusStr === 'connected' && hasCredential) return 'healthy';
   return 'not_configured';
 }
 
@@ -279,7 +281,8 @@ async function probeLiveAdminSupplements(
       (spec.channel === 'instagram' ? savedIntegrationsMap.meta : undefined);
 
     if (liveMatch) {
-      const isConnected = liveMatch.status === 'connected' || liveMatch.enabled === true;
+      const hasLinked = Boolean(liveMatch.external_id || liveMatch.name || (Array.isArray(liveMatch.pages) && liveMatch.pages.length > 0));
+      const isConnected = liveMatch.status === 'connected' && hasLinked;
       const pageCount = Array.isArray(liveMatch.pages) ? liveMatch.pages.length : 0;
       connections.push({
         id: spec.id,
@@ -387,7 +390,7 @@ async function probeLiveAdminSupplements(
       trackingDoc = globalTracking;
     }
   }
-  if (trackingDoc && (trackingDoc.metaId || trackingDoc.googleId || trackingDoc.webhookUrl)) {
+  if (trackingDoc && trackingDoc.enabled !== false && (trackingDoc.metaId || trackingDoc.googleId || trackingDoc.webhookUrl)) {
     const parts = [
       trackingDoc.metaId ? 'Meta Pixel' : '',
       trackingDoc.googleId ? 'Google Analytics (GA4)' : '',
@@ -399,11 +402,8 @@ async function probeLiveAdminSupplements(
       kind: 'Marketing & Webhooks',
       category: 'connection',
       mode: 'cloud',
-      status: trackingDoc.enabled !== false ? 'healthy' : 'disabled',
-      detail:
-        trackingDoc.enabled !== false
-          ? `Active (${parts.join(' · ')}).`
-          : `Configured (${parts.join(' · ')}) · Currently paused.`,
+      status: 'healthy',
+      detail: `Connected (${parts.join(' · ')}).`,
       latencyMs: null,
       manageTo: '/admin/integrations',
     });
@@ -415,7 +415,7 @@ async function probeLiveAdminSupplements(
       category: 'connection',
       mode: 'cloud',
       status: 'not_configured',
-      detail: 'No Meta Pixel, GA4, or marketing webhook configured.',
+      detail: 'Not connected.',
       latencyMs: null,
       manageTo: '/admin/integrations',
     });

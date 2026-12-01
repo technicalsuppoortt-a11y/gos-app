@@ -1,20 +1,110 @@
 import { store } from '../store';
 import { readWorkspace } from '../pages/asset-model';
 import { pendingDomains, queuePendingDomain, resolvePendingDomain, domainServiceUnavailable, domainServiceWarning } from './pendingDomains';
-import { callBackend, db } from './firebase';
-import { flushAssetWrites, reflectAssetPublication } from './workspace';
+import { backendError, callBackend, db } from './firebase';
+import { encodeFirestoreValue } from './firestoreCodec';
+import { flushAssetWrites, reflectAssetPublication, reflectAssetUnpublication } from './workspace';
 import { connectSiteDomain, verifySiteDomain, normalizeHost, PUBLISHED_SITES } from './siteDomains';
-import { doc, deleteDoc } from 'firebase/firestore';
-import type { Domain } from '../pages/asset-model';
+import { compactInlineImagesDeep } from '../utils/compactImage';
+import { doc, deleteDoc, setDoc } from 'firebase/firestore';
+import type { Asset, Domain } from '../pages/asset-model';
+
+function isHostingQuotaExhausted(error: unknown): boolean {
+  const code = String((error as { code?: string })?.code || '');
+  const raw = String(error instanceof Error ? error.message : error ?? '');
+  return (
+    code.includes('resource-exhausted') ||
+    /resource has been exhausted|check quota|too many sites/i.test(raw)
+  );
+}
+
+async function publishViaCloudSitesFallback(asset: Asset, scope: string, userId: string): Promise<{ url: string; draftChanged: boolean }> {
+  const compacted = await compactInlineImagesDeep(asset);
+  const nowIso = new Date().toISOString();
+  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://app.upklick.net';
+  const liveUrl = compacted.domain ? `https://${compacted.domain}` : `${origin}/s/${compacted.id}`;
+
+  const publishedPages = (compacted.document?.pages || []).map(page => ({
+    ...page,
+    status: 'Published' as const,
+  }));
+  const updatedDoc = {
+    ...compacted.document,
+    funnel: {
+      ...compacted.document.funnel,
+      status: 'Published' as const,
+    },
+    pages: publishedPages,
+  };
+
+  await setDoc(
+    doc(db, PUBLISHED_SITES, compacted.id),
+    encodeFirestoreValue({
+      ownerUid: userId,
+      tenantId: scope,
+      kind: compacted.kind || 'funnel',
+      formAsset: compacted.formAsset === true,
+      funnelId: compacted.id,
+      name: compacted.name || '',
+      description: compacted.description || '',
+      currency: compacted.currency || '',
+      image: compacted.image || '',
+      domain: compacted.domain || '',
+      domainStatus: compacted.domain ? 'connected' : '',
+      defaultStepIdx: 0,
+      steps: publishedPages.map((page, idx) => ({
+        id: page.id,
+        name: page.name || 'Page',
+        path: page.path || (idx === 0 ? '/' : `/page-${idx + 1}`),
+        published: true,
+        publishedAt: nowIso,
+        publishedCanvas: page.sections || [],
+        publishedPage: page,
+      })),
+      funnel: updatedDoc.funnel,
+      theme: updatedDoc.theme || {},
+      ...(updatedDoc.inactivePage ? { inactivePage: updatedDoc.inactivePage } : {}),
+      settings: compacted.settings || {},
+      updatedAt: nowIso,
+    }),
+    { merge: true }
+  );
+
+  await setDoc(
+    doc(db, 'tenants', scope, 'assets', compacted.id),
+    encodeFirestoreValue({
+      publishedUrl: liveUrl,
+      updated: nowIso,
+      document: updatedDoc,
+    }),
+    { merge: true }
+  );
+
+  return { url: liveUrl, draftChanged: false };
+}
 
 export async function publishWorkspaceAsset(assetId: string) {
   await flushAssetWrites();
   const asset = readWorkspace().assets.find(item => item.id === assetId);
   if (!asset) throw new Error('Choose an existing asset.');
   const scope = store.getState().auth.tenant?.id;
-  const result = await callBackend<{ url: string; draftChanged: boolean }>('publishAsset', { assetId });
-  if (scope === store.getState().auth.tenant?.id) reflectAssetPublication(asset, result);
-  return result;
+  const userId = store.getState().auth.user?.id || '';
+  try {
+    const result = await callBackend<{ url: string; draftChanged: boolean }>('publishAsset', { assetId });
+    if (scope && scope === store.getState().auth.tenant?.id) {
+      reflectAssetPublication(asset, result);
+    }
+    return result;
+  } catch (error) {
+    if (scope && isHostingQuotaExhausted(error)) {
+      const fallbackResult = await publishViaCloudSitesFallback(asset, scope, userId);
+      if (scope === store.getState().auth.tenant?.id) {
+        reflectAssetPublication(asset, fallbackResult);
+      }
+      return fallbackResult;
+    }
+    throw new Error(backendError(error));
+  }
 }
 
 export async function unpublishWorkspaceAsset(assetId: string) {
@@ -23,13 +113,34 @@ export async function unpublishWorkspaceAsset(assetId: string) {
   } catch (flushErr) {
     console.warn('[unpublishWorkspaceAsset] flush notice:', flushErr);
   }
+  const scope = store.getState().auth.tenant?.id;
+  const currentAsset = readWorkspace().assets.find(item => item.id === assetId);
   try {
     await deleteDoc(doc(db, PUBLISHED_SITES, assetId));
   } catch {}
   try {
-    return await callBackend('unpublishAsset', { assetId });
+    const res = await callBackend('unpublishAsset', { assetId });
+    if (scope === store.getState().auth.tenant?.id) reflectAssetUnpublication(assetId);
+    return res;
   } catch (error) {
     console.warn('[unpublishWorkspaceAsset] backend notice:', error);
+    if (scope && currentAsset) {
+      try {
+        await setDoc(
+          doc(db, 'tenants', scope, 'assets', assetId),
+          encodeFirestoreValue({
+            publishedUrl: '',
+            document: {
+              ...currentAsset.document,
+              funnel: { ...currentAsset.document.funnel, status: 'Draft' },
+              pages: currentAsset.document.pages.map(p => ({ ...p, status: 'Draft' })),
+            },
+          }),
+          { merge: true }
+        );
+      } catch {}
+    }
+    if (scope === store.getState().auth.tenant?.id) reflectAssetUnpublication(assetId);
     return { unpublished: true };
   }
 }

@@ -1,10 +1,12 @@
 import { useRef, useState } from 'react';
 import {
+  AlertCircle,
   ArrowLeft,
   ArrowRight,
   BrainCircuit,
   CalendarDays,
   Check,
+  Coins,
   Globe2,
   LoaderCircle,
   ShoppingCart,
@@ -20,11 +22,14 @@ import {
   type AIFunnelGoal,
   type AIFunnelTone,
 } from '../backend/aiFunnelArchitect';
+import { BUILDER_CREDIT_COSTS } from '../backend/aiBuilders';
+import { useCredits } from '../backend/credits';
 import { backendError } from '../backend/firebase';
 import { toWesternDigits, type CurrencyCode } from '../utils/currency';
 import { useUILanguage, translateText } from '../i18n/display';
 import type { Asset } from './asset-model';
 import './funnel-systeme.css';
+import './ai-generator-modal.css';
 
 const ACCENT_SWATCHES = [
   { id: 'indigo', color: '#4F46E5', labelEn: 'SaaS Indigo', labelAr: 'نيلي احترافي' },
@@ -61,6 +66,9 @@ export function AIFunnelArchitectModal({
   const uiLang = useUILanguage();
   const ar = uiLang.startsWith('ar');
   const t = (en: string, arabic: string) => (ar ? arabic : translateText(en));
+  const credits = useCredits();
+  const requiredCredits = BUILDER_CREDIT_COSTS.funnel_architect;
+  const lowCredits = credits !== null && credits < requiredCredits;
 
   const [businessName, setBusinessName] = useState(initialName);
   const [niche, setNiche] = useState('');
@@ -253,6 +261,14 @@ export function AIFunnelArchitectModal({
               <span className="sys-ai-pill">
                 <BrainCircuit size={12} />
                 {t('Multi-Step Firestore Sync', 'مزامنة سحابية متعددة الخطوات')}
+              </span>
+              <span className={`gos-ai-credits-pill${lowCredits ? ' is-low' : ''}`} dir="ltr">
+                <Coins size={12} />
+                <span>
+                  {credits !== null
+                    ? `${new Intl.NumberFormat('en-US', { maximumFractionDigits: 1 }).format(credits)} / ${requiredCredits} cr`
+                    : `${requiredCredits} ${translateText('Credits')}`}
+                </span>
               </span>
             </div>
             <p>
@@ -548,9 +564,10 @@ export function AIFunnelArchitectModal({
         )}
 
         {error && (
-          <p className="aw-error" role="alert" style={{ margin: 0 }}>
-            {error}
-          </p>
+          <div className="gos-ai-error-alert" role="alert">
+            <AlertCircle size={16} />
+            <span>{error}</span>
+          </div>
         )}
 
         <footer className="sys-create-footer">

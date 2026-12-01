@@ -641,6 +641,8 @@ export async function firebaseSettingsRequest<T>(path: string, body?: unknown, m
           nextRecord = {
             provider,
             status: 'NOT_CONNECTED',
+            account: '',
+            providerStatus: '',
             sync: false,
             updatedAt: nowIso,
             updatedBy: user.uid,
@@ -688,7 +690,16 @@ export async function firebaseSettingsRequest<T>(path: string, body?: unknown, m
   }
 }
 
-function integrationState(data: Record<string, unknown>) {
+export function integrationState(data: Record<string, unknown>) {
   const status = String(data.status ?? '').toUpperCase().replaceAll(' ', '_');
-  return { status: status === 'CONNECTED' ? 'Connected' : status === 'NEEDS_ATTENTION' ? 'Needs Attention' : 'Not Connected', ...(typeof data.account === 'string' ? { account: data.account } : {}), ...(typeof data.problem === 'string' ? { problem: data.problem } : {}), ...(typeof data.providerStatus === 'string' ? { providerStatus: data.providerStatus } : {}), sync: data.sync === true };
+  const account = typeof data.account === 'string' ? data.account.trim() : '';
+  const isConnected = status === 'CONNECTED' && Boolean(account);
+  const needsAttention = status === 'NEEDS_ATTENTION' && Boolean(account);
+  return {
+    status: isConnected ? 'Connected' : needsAttention ? 'Needs Attention' : 'Not connected',
+    ...(account && (isConnected || needsAttention) ? { account } : {}),
+    ...(typeof data.problem === 'string' && data.problem && needsAttention ? { problem: data.problem } : {}),
+    ...(typeof data.providerStatus === 'string' && data.providerStatus && isConnected ? { providerStatus: data.providerStatus } : {}),
+    sync: isConnected && data.sync === true,
+  } as const;
 }

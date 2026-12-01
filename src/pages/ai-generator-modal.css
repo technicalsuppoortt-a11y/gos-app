@@ -1,0 +1,548 @@
+/* ==========================================================================
+   Polished AI Generator Modal UI/UX & High-Contrast Red Error Alerts
+   Supports Light/Dark Mode, All 10 Themes, Desktop/Mobile, and RTL/LTR
+   ========================================================================== */
+
+.gos-ai-modal {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding-top: 2px;
+}
+
+.gos-ai-hero {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, rgba(124, 58, 237, 0.08), rgba(79, 70, 229, 0.05));
+  border: 1px solid rgba(124, 58, 237, 0.2);
+}
+
+html.dark .gos-ai-hero {
+  background: linear-gradient(135deg, rgba(124, 58, 237, 0.18), rgba(30, 41, 59, 0.7));
+  border-color: rgba(167, 139, 250, 0.28);
+}
+
+.gos-ai-hero-main {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-width: 0;
+  flex: 1;
+}
+
+.gos-ai-hero-icon {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  background: linear-gradient(135deg, #7c3aed, #6366f1);
+  color: #ffffff !important;
+  flex-shrink: 0;
+  box-shadow: 0 6px 16px -4px rgba(124, 58, 237, 0.45);
+}
+
+.gos-ai-hero-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.gos-ai-hero-copy strong {
+  font-size: 13.5px;
+  font-weight: 700;
+  line-height: 1.35;
+  color: var(--ui-text-primary, #0f172a);
+}
+
+html.dark .gos-ai-hero-copy strong {
+  color: #f8fafc !important;
+}
+
+.gos-ai-hero-copy p {
+  margin: 0 !important;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--ui-text-secondary, #475569);
+}
+
+html.dark .gos-ai-hero-copy p {
+  color: #cbd5e1 !important;
+}
+
+.gos-ai-credits-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+  background: #ffffff;
+  color: #4f46e5;
+  border: 1px solid rgba(99, 102, 241, 0.28);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
+}
+
+html.dark .gos-ai-credits-pill {
+  background: rgba(15, 23, 42, 0.75);
+  color: #c4b5fd !important;
+  border-color: rgba(167, 139, 250, 0.32);
+}
+
+.gos-ai-credits-pill.is-low {
+  background: #fef2f2 !important;
+  color: #dc2626 !important;
+  border-color: #fca5a5 !important;
+}
+
+html.dark .gos-ai-credits-pill.is-low {
+  background: rgba(127, 29, 29, 0.45) !important;
+  color: #fca5a5 !important;
+  border-color: rgba(248, 113, 113, 0.5) !important;
+}
+
+/* Stepper */
+.gos-ai-steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.gos-ai-step {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 11px;
+  border-radius: 11px;
+  border: 1px solid var(--ui-border, #e2e8f0);
+  background: var(--ui-surface-muted, #f8fafc);
+  font-size: 12px;
+  font-weight: 600;
+  color: #64748b;
+  transition: all 0.16s ease;
+  min-width: 0;
+}
+
+html.dark .gos-ai-step {
+  background: rgba(15, 23, 42, 0.55);
+  border-color: rgba(51, 65, 85, 0.85);
+  color: #94a3b8;
+}
+
+.gos-ai-step.is-active {
+  border-color: rgba(124, 58, 237, 0.5);
+  background: rgba(124, 58, 237, 0.08);
+  color: #6d28d9;
+}
+
+html.dark .gos-ai-step.is-active {
+  border-color: rgba(167, 139, 250, 0.55);
+  background: rgba(124, 58, 237, 0.2);
+  color: #e9d5ff !important;
+}
+
+.gos-ai-step.is-done {
+  border-color: rgba(16, 185, 129, 0.38);
+  background: rgba(16, 185, 129, 0.07);
+  color: #047857;
+}
+
+html.dark .gos-ai-step.is-done {
+  border-color: rgba(52, 211, 153, 0.35);
+  background: rgba(16, 185, 129, 0.14);
+  color: #6ee7b7 !important;
+}
+
+.gos-ai-step-badge {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  flex-shrink: 0;
+  background: rgba(148, 163, 184, 0.2);
+  color: currentColor;
+}
+
+.gos-ai-step.is-active .gos-ai-step-badge {
+  background: #7c3aed;
+  color: #ffffff !important;
+}
+
+.gos-ai-step.is-done .gos-ai-step-badge {
+  background: #10b981;
+  color: #ffffff !important;
+}
+
+/* Form Body & Fields */
+.gos-ai-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.gos-ai-fields-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.gos-ai-section-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-bottom: 2px;
+}
+
+.gos-ai-section-heading h3 {
+  margin: 0 !important;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ui-text-primary, #0f172a);
+}
+
+html.dark .gos-ai-section-heading h3 {
+  color: #f8fafc !important;
+}
+
+.gos-ai-section-heading span {
+  font-size: 12px;
+  color: var(--ui-text-secondary, #64748b);
+}
+
+html.dark .gos-ai-section-heading span {
+  color: #94a3b8 !important;
+}
+
+.gos-ai-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.gos-ai-field-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ui-text-primary, #1e293b);
+}
+
+html.dark .gos-ai-field-label {
+  color: #e2e8f0 !important;
+}
+
+.gos-ai-req {
+  color: #ef4444 !important;
+  font-style: normal;
+  margin-inline-start: 2px;
+}
+
+.gos-ai-char-count {
+  font-size: 11px;
+  font-weight: 500;
+  color: #94a3b8;
+  font-variant-numeric: tabular-nums;
+}
+
+.gos-ai-field input,
+.gos-ai-field textarea {
+  width: 100%;
+  border-radius: 10px;
+  border: 1px solid var(--ui-border, #cbd5e1);
+  background: var(--ui-surface, #ffffff);
+  color: var(--ui-text-primary, #0f172a);
+  padding: 10px 12px;
+  font-size: 13px;
+  line-height: 1.5;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+html.dark .gos-ai-field input,
+html.dark .gos-ai-field textarea {
+  background: #0f172a;
+  border-color: #334155;
+  color: #f8fafc;
+}
+
+.gos-ai-field input:focus,
+.gos-ai-field textarea:focus {
+  outline: none;
+  border-color: #7c3aed;
+  box-shadow: 0 0 0 3px rgba(124, 58, 237, 0.16);
+}
+
+/* Quick Prompt Chips */
+.gos-ai-prompt-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.gos-ai-prompt-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  background: rgba(248, 250, 252, 0.9);
+  color: #334155;
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.gos-ai-prompt-chip:hover {
+  border-color: #7c3aed;
+  background: rgba(124, 58, 237, 0.08);
+  color: #6d28d9;
+}
+
+html.dark .gos-ai-prompt-chip {
+  background: rgba(30, 41, 59, 0.8);
+  border-color: rgba(71, 85, 105, 0.7);
+  color: #cbd5e1;
+}
+
+html.dark .gos-ai-prompt-chip:hover {
+  border-color: #a78bfa;
+  background: rgba(124, 58, 237, 0.22);
+  color: #f5f3ff;
+}
+
+/* Palette Picker */
+.gos-ai-palettes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  border: 0;
+  padding: 0;
+  margin: 4px 0 0;
+}
+
+.gos-ai-palettes legend {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ui-text-primary, #1e293b);
+  margin-bottom: 8px;
+}
+
+html.dark .gos-ai-palettes legend {
+  color: #e2e8f0 !important;
+}
+
+.gos-ai-palette-btn {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 11px 12px;
+  border-radius: 11px;
+  border: 1px solid var(--ui-border, #e2e8f0);
+  background: var(--ui-surface, #ffffff);
+  color: var(--ui-text-primary, #334155);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+html.dark .gos-ai-palette-btn {
+  background: #0f172a;
+  border-color: #334155;
+  color: #e2e8f0;
+}
+
+.gos-ai-palette-btn[aria-pressed="true"] {
+  border-color: #7c3aed;
+  background: rgba(124, 58, 237, 0.08);
+  box-shadow: 0 0 0 2px rgba(124, 58, 237, 0.15);
+}
+
+html.dark .gos-ai-palette-btn[aria-pressed="true"] {
+  border-color: #a78bfa;
+  background: rgba(124, 58, 237, 0.22);
+}
+
+.gos-ai-palette-btn > svg {
+  margin-inline-start: auto;
+  color: #7c3aed;
+}
+
+html.dark .gos-ai-palette-btn > svg {
+  color: #c4b5fd;
+}
+
+/* Review Card */
+.gos-ai-review-card {
+  display: grid;
+  grid-template-columns: minmax(110px, 145px) 1fr;
+  gap: 11px 14px;
+  padding: 16px;
+  border-radius: 12px;
+  border: 1px solid var(--ui-border, #e2e8f0);
+  background: var(--ui-surface-muted, #f8fafc);
+  font-size: 12.5px;
+  margin: 0;
+}
+
+html.dark .gos-ai-review-card {
+  background: rgba(15, 23, 42, 0.65);
+  border-color: #334155;
+}
+
+.gos-ai-review-card dt {
+  color: #64748b;
+  font-weight: 500;
+}
+
+html.dark .gos-ai-review-card dt {
+  color: #94a3b8 !important;
+}
+
+.gos-ai-review-card dd {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+  color: var(--ui-text-primary, #0f172a);
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+
+html.dark .gos-ai-review-card dd {
+  color: #f8fafc !important;
+}
+
+.gos-ai-review-note {
+  margin: 0 !important;
+  font-size: 12px;
+  line-height: 1.55;
+  color: #64748b;
+}
+
+html.dark .gos-ai-review-note {
+  color: #94a3b8 !important;
+}
+
+/* ==========================================================================
+   HIGH-CONTRAST RED ERROR ALERTS (Immune to Theme / Dark-Mode Overrides)
+   ========================================================================== */
+.gos-ai-error-alert,
+p.aw-error,
+.aw-error {
+  display: flex !important;
+  align-items: flex-start !important;
+  gap: 10px !important;
+  margin: 2px 0 0 !important;
+  padding: 12px 14px !important;
+  border-radius: 12px !important;
+  background-color: #fef2f2 !important;
+  border: 1px solid #f87171 !important;
+  color: #b91c1c !important;
+  font-size: 12.5px !important;
+  font-weight: 600 !important;
+  line-height: 1.5 !important;
+  box-shadow: 0 2px 10px -2px rgba(220, 38, 38, 0.14) !important;
+}
+
+.gos-ai-error-alert svg,
+.aw-error svg {
+  color: #dc2626 !important;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.gos-ai-error-alert *,
+.aw-error * {
+  color: inherit !important;
+}
+
+html.dark .gos-ai-error-alert,
+html.dark p.aw-error,
+html.dark .aw-error,
+[data-mode="dark"] .gos-ai-error-alert,
+[data-mode="dark"] .aw-error {
+  background-color: rgba(127, 29, 29, 0.36) !important;
+  border: 1px solid rgba(248, 113, 113, 0.65) !important;
+  color: #fecaca !important;
+  box-shadow: 0 4px 16px -4px rgba(239, 68, 68, 0.28) !important;
+}
+
+html.dark .gos-ai-error-alert svg,
+html.dark .aw-error svg,
+[data-mode="dark"] .gos-ai-error-alert svg,
+[data-mode="dark"] .aw-error svg {
+  color: #f87171 !important;
+}
+
+/* Footer Actions */
+.gos-ai-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 14px;
+  margin-top: 2px;
+  border-top: 1px solid var(--ui-border, #e2e8f0);
+}
+
+html.dark .gos-ai-footer {
+  border-top-color: #1e293b;
+}
+
+.gos-ai-footer button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 40px;
+  padding: 0 18px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+@media (max-width: 640px) {
+  .gos-ai-hero {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .gos-ai-credits-pill {
+    align-self: flex-start;
+  }
+  .gos-ai-steps {
+    grid-template-columns: 1fr;
+  }
+  .gos-ai-palettes {
+    grid-template-columns: 1fr;
+  }
+  .gos-ai-review-card {
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+  .gos-ai-footer {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+  .gos-ai-footer button {
+    width: 100%;
+  }
+}

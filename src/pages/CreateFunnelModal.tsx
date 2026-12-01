@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import { collection, onSnapshot } from 'firebase/firestore';
 import { useSelector } from 'react-redux';
-import { Users, ShoppingCart, Wand2, Sparkles, LoaderCircle } from 'lucide-react';
+import { Users, ShoppingCart, Wand2, Sparkles, LoaderCircle, AlertCircle } from 'lucide-react';
 import { Modal } from './settings/kit';
 import { AssetSelect } from './AssetControls';
 import { AIFunnelArchitectModal } from './AIFunnelArchitectModal';
-import { db } from '../backend/firebase';
+import { backendError, db } from '../backend/firebase';
 import { SITE_DOMAINS, mapFirestoreDomainToModel, normalizeHost } from '../backend/siteDomains';
 import { useCurrency } from '../context/CurrencyContext';
 import { SUPPORTED_CURRENCIES, isCurrencyCode, type CurrencyCode } from '../utils/currency';
@@ -15,6 +15,7 @@ import type { Asset, Domain } from './asset-model';
 import { readWorkspace } from './asset-model';
 import type { RootState } from '../store';
 import './funnel-systeme.css';
+import './ai-generator-modal.css';
 
 const CURRENCY_AR_NAMES: Record<string, string> = {
   USD: 'الدولار الأمريكي (USD)',
@@ -213,7 +214,7 @@ export function CreateFunnelModal({
       });
       await onCreate(created, true);
     } catch (err) {
-      setError(err instanceof Error ? err.message : translateText('Could not create funnel.'));
+      setError(backendError(err));
     } finally {
       setSaving(false);
     }
@@ -300,9 +301,10 @@ export function CreateFunnelModal({
         </label>
 
         {error && (
-          <p className="aw-error" role="alert" style={{ margin: 0 }}>
-            {error}
-          </p>
+          <div className="gos-ai-error-alert" role="alert">
+            <AlertCircle size={16} />
+            <span>{error}</span>
+          </div>
         )}
 
         <footer className="sys-create-footer">

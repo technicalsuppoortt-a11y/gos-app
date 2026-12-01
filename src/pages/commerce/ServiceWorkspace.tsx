@@ -10,6 +10,7 @@ import { Card, Description, Dialog, Field, RichDescription, Select, Status, Togg
 import { readMembers } from '../booking/model';
 import { RatingBadge } from './ProductReviews';
 import { useDigitalFieldError } from './DigitalValidation';
+import { readCompactImageDataUrl } from '../../utils/compactImage';
 
 export function ServiceInformation({ product: p, experience: e, editing, update, customize }: FormProps) {
   useUILanguage();
@@ -38,8 +39,8 @@ export function ServiceGallery({ product: p, experience: e, editing, update, cus
     busy(true);
     try {
       const uploaded = await Promise.all(Array.from(files).slice(0, 7 - images.length).map(file => {
-        if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 2 * 1024 * 1024) throw new Error('Choose JPG, PNG or WebP images under 2 MB.');
-        return new Promise<string>((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result)); reader.onerror = () => reject(new Error('Could not read image.')); reader.readAsDataURL(file); });
+        if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 5 * 1024 * 1024) throw new Error('Choose JPG, PNG or WebP images under 5 MB.');
+        return readCompactImageDataUrl(file);
       }));
       if (!p.image) { update({ image: uploaded[0] }); customize({ gallery: [...e.gallery, ...uploaded.slice(1)].slice(0, 6) }); }
       else customize({ gallery: [...e.gallery, ...uploaded].slice(0, 6) });

@@ -436,7 +436,19 @@
   border-radius: 14px;
   background: var(--form-surface, #f8fafc);
   border: 1px solid var(--form-border, #e2e8f0);
-  transition: transform 0.15s ease, border-color 0.15s ease;
+  text-align: start;
+  width: 100%;
+  font-family: inherit;
+  transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.forms-stat-card.is-interactive {
+  cursor: pointer;
+}
+
+.forms-stat-card.is-active-filter {
+  border-color: #7C3AED;
+  box-shadow: 0 0 0 2px rgba(124, 58, 237, 0.16);
 }
 
 .forms-stat-card:hover {
@@ -482,6 +494,13 @@
   gap: 14px;
 }
 
+.forms-search-container {
+  position: relative;
+  min-width: 310px;
+  max-width: 440px;
+  flex: 1 1 320px;
+}
+
 .forms-search-box {
   display: flex;
   align-items: center;
@@ -490,7 +509,8 @@
   border-radius: 12px;
   background: var(--form-surface, #f8fafc);
   border: 1px solid var(--form-border, #e2e8f0);
-  min-width: 280px;
+  width: 100%;
+  box-sizing: border-box;
   color: var(--form-text-muted, #64748b);
   transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
   box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.03);
@@ -500,10 +520,218 @@
   border-color: #cbd5e1;
 }
 
-.forms-search-box:focus-within {
+.forms-search-box:focus-within,
+.forms-search-box.is-focused {
   border-color: #7C3AED;
-  background: #ffffff;
+  background: var(--form-bg, #ffffff);
   box-shadow: 0 0 0 3px rgba(124, 58, 237, 0.15), 0 1px 2px 0 rgba(0, 0, 0, 0.05);
+}
+
+.forms-search-dropdown {
+  position: absolute;
+  top: calc(100% + 8px);
+  inset-inline: 0;
+  z-index: 60;
+  border-radius: 14px;
+  background: var(--ui-surface, var(--form-bg, #ffffff));
+  border: 1px solid var(--ui-border, var(--form-border, #e2e8f0));
+  box-shadow: 0 18px 38px -10px rgba(15, 23, 42, 0.22), 0 6px 14px -4px rgba(15, 23, 42, 0.08);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  animation: formsSearchPop 0.14s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.dark .forms-search-dropdown,
+[data-theme='dark'] .forms-search-dropdown {
+  background: var(--ui-surface, #0f172a);
+  border-color: var(--ui-border, #334155);
+  box-shadow: 0 20px 44px -10px rgba(0, 0, 0, 0.65);
+}
+
+@keyframes formsSearchPop {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.forms-search-dropdown-header {
+  padding: 11px 12px 10px;
+  border-bottom: 1px solid var(--ui-border, var(--form-border, #e2e8f0));
+  background: var(--ui-surface-subtle, var(--form-surface, #f8fafc));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.forms-search-dropdown-title {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--form-text-muted, #64748b);
+}
+
+.forms-search-quick-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.forms-search-filter-chip {
+  border: 1px solid var(--ui-border, var(--form-border, #e2e8f0));
+  background: var(--ui-surface, var(--form-bg, #ffffff));
+  color: var(--form-text-muted, #64748b);
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+
+.forms-search-filter-chip:hover {
+  border-color: #A78BFA;
+  color: var(--form-text, #0f172a);
+}
+
+.forms-search-filter-chip.active {
+  background: #7C3AED;
+  border-color: #7C3AED;
+  color: #ffffff;
+}
+
+.forms-search-dropdown-list {
+  max-height: 270px;
+  overflow-y: auto;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.forms-search-dropdown-item {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  border-radius: 10px;
+  padding: 9px 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  cursor: pointer;
+  text-align: start;
+  color: var(--form-text, #0f172a);
+  transition: background 0.12s ease;
+}
+
+.forms-search-dropdown-item:hover,
+.forms-search-dropdown-item.is-highlighted {
+  background: var(--form-primary-light, rgba(124, 58, 237, 0.08));
+}
+
+.forms-search-item-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1;
+}
+
+.forms-search-item-icon {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  background: rgba(124, 58, 237, 0.12);
+  color: #7C3AED;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.forms-search-item-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 2px;
+}
+
+.forms-search-item-text strong {
+  font-size: 13.5px;
+  font-weight: 650;
+  color: var(--form-text, #0f172a);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.forms-search-item-text small {
+  font-size: 11.5px;
+  color: var(--form-text-muted, #64748b);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.forms-search-dropdown-empty {
+  padding: 22px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--form-text-muted, #64748b);
+}
+
+.forms-search-dropdown-footer {
+  padding: 8px 10px;
+  border-top: 1px solid var(--ui-border, var(--form-border, #e2e8f0));
+  background: var(--ui-surface-subtle, var(--form-surface, #f8fafc));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.forms-search-footer-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 11px;
+  border-radius: 8px;
+  border: 1px solid var(--ui-border, var(--form-border, #e2e8f0));
+  background: var(--ui-surface, var(--form-bg, #ffffff));
+  color: var(--form-text, #0f172a);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+
+.forms-search-footer-btn:hover {
+  border-color: #7C3AED;
+}
+
+.forms-search-footer-btn.primary {
+  background: #7C3AED;
+  border-color: #7C3AED;
+  color: #ffffff;
+}
+
+@media (max-width: 700px) {
+  .forms-search-container {
+    min-width: 0;
+    max-width: 100%;
+    flex: 1 1 100%;
+  }
 }
 
 .forms-search-box svg {

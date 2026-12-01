@@ -1536,11 +1536,13 @@ export function AdminDashboard() {
                         ? item.status === 'unreachable'
                           ? translateText('Unreachable')
                           : translateText('Check failed')
-                        : isDisabled
-                          ? translateText('Disabled')
-                          : isNotConfigured
-                            ? translateText('Not configured')
-                            : translateText('Unverified');
+                        : isConnection
+                          ? translateText('Not connected')
+                          : isDisabled
+                            ? translateText('Disabled')
+                            : isNotConfigured
+                              ? translateText('Not configured')
+                              : translateText('Unverified');
 
                     const categoryLabel =
                       item.category === 'connection'

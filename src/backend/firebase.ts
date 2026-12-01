@@ -13,6 +13,8 @@ import { connectFunctionsEmulator, getFunctions, httpsCallable } from 'firebase/
 import { getStorage } from 'firebase/storage';
 import publicDefaults from './gos-public-config.json';
 import { showToast } from '../utils/toast';
+import i18n from '../i18n/i18n';
+import { translateText } from '../i18n/display';
 
 const env = import.meta.env;
 const publicConfig: FirebaseOptions = publicDefaults;
@@ -216,6 +218,40 @@ export async function sendOfficialPasswordResetEmail(email: string, continueUrl?
   }
 }
 
+function msgByLang(copy: { en: string; ar: string; nl: string; de: string }): string {
+  const lang = (i18n.resolvedLanguage || i18n.language || 'en').toLowerCase();
+  if (lang.startsWith('ar')) return copy.ar;
+  if (lang.startsWith('nl')) return copy.nl;
+  if (lang.startsWith('de')) return copy.de;
+  return copy.en;
+}
+
+function unwrapRawErrorMessage(raw: string): string {
+  let text = String(raw || '').trim();
+  if (!text) return '';
+  if (text.startsWith('{') || text.includes('"error"')) {
+    const start = text.indexOf('{');
+    const end = text.lastIndexOf('}');
+    if (start >= 0 && end > start) {
+      try {
+        const parsed = JSON.parse(text.slice(start, end + 1));
+        const nested = parsed?.error?.message || parsed?.message;
+        if (typeof nested === 'string' && nested.trim()) {
+          text = nested.trim();
+        }
+      } catch {
+        /* keep original string */
+      }
+    }
+  }
+  text = text
+    .replace(/^FirebaseError:\s*/i, '')
+    .replace(/\s*\((?:functions|firestore|auth|storage)\/[a-z-]+\)\.?$/i, '')
+    .replace(/\s*\[\d{3}\]\.?$/g, '')
+    .trim();
+  return text;
+}
+
 export async function callBackend<T>(name: string, data: unknown, timeout?: number, transport = functions): Promise<T> {
   try {
     return (await httpsCallable<unknown, T>(transport, name, timeout === undefined ? undefined : { timeout })(data)).data;
@@ -228,18 +264,127 @@ export async function callBackend<T>(name: string, data: unknown, timeout?: numb
     throw error;
   }
 }
+
 export function backendError(error: unknown): string {
-  const code = (error as { code?: string })?.code;
-  const message = error instanceof Error ? error.message : String(error);
-  if (code === 'auth/invalid-credential') return 'The email or password is incorrect.';
-  if (code === 'auth/too-many-requests') return 'Too many attempts. Please try again later.';
-  if (['auth/network-request-failed', 'unavailable', 'deadline-exceeded', 'functions/unavailable'].includes(code ?? '')) return 'Connection lost. Check your network and try again.';
-  if (code === 'unauthenticated' || code === 'auth/requires-recent-login') return 'Your session has expired. Sign in again to continue.';
-  if (code === 'resource-exhausted') return 'The service is temporarily busy. Please try again later.';
-  if (code === 'permission-denied' || code === 'functions/permission-denied') return 'You do not have permission for this action.';
-  if (code === 'auth/expired-action-code' || code === 'auth/invalid-action-code') return 'This reset link has expired or has already been used. Request a new link.';
-  if (code === 'functions/internal' || code === 'internal' || message.includes('internal') || message.includes('CORS') || message.includes('Failed to fetch')) {
-    return 'The service is temporarily unavailable. Please try again shortly.';
+  const errObj = (error ?? {}) as { code?: string; details?: { creditBucket?: 'ai' | 'email'; shared?: boolean } };
+  const code = errObj.code;
+  const rawMessage = error instanceof Error ? error.message : String(error ?? '');
+  const cleanMessage = unwrapRawErrorMessage(rawMessage);
+  const lower = cleanMessage.toLowerCase();
+
+  if (code === 'auth/invalid-credential') {
+    return msgByLang({
+      en: 'The email or password is incorrect.',
+      ar: 'البريد الإلكتروني أو كلمة المرور غير صحيحة.',
+      nl: 'Het e-mailadres of wachtwoord is onjuist.',
+      de: 'Die E-Mail-Adresse oder das Passwort ist falsch.',
+    });
   }
-  return error instanceof Error ? error.message : 'The action could not be completed. Please try again.';
+  if (code === 'auth/too-many-requests') {
+    return msgByLang({
+      en: 'Too many attempts. Please try again later.',
+      ar: 'محاولات كثيرة جداً. يرجى المحاولة لاحقاً.',
+      nl: 'Te veel pogingen. Probeer het later opnieuw.',
+      de: 'Zu viele Versuche. Bitte versuchen Sie es später erneut.',
+    });
+  }
+  if (['auth/network-request-failed', 'unavailable', 'deadline-exceeded', 'functions/unavailable', 'functions/deadline-exceeded'].includes(code ?? '')) {
+    return msgByLang({
+      en: 'Connection interrupted. Please check your internet connection and try again.',
+      ar: 'انقطع الاتصال مؤقتاً. يرجى التحقق من اتصال الإنترنت والمحاولة مرة أخرى.',
+      nl: 'Verbinding onderbroken. Controleer uw internetverbinding en probeer het opnieuw.',
+      de: 'Verbindung unterbrochen. Bitte prüfen Sie Ihre Internetverbindung und versuchen Sie es erneut.',
+    });
+  }
+  if (code === 'unauthenticated' || code === 'functions/unauthenticated' || code === 'auth/requires-recent-login') {
+    return msgByLang({
+      en: 'Your session has expired. Please sign in again to continue.',
+      ar: 'انتهت صلاحية الجلسة. يرجى تسجيل الدخول مرة أخرى للمتابعة.',
+      nl: 'Uw sessie is verlopen. Meld u opnieuw aan om door te gaan.',
+      de: 'Ihre Sitzung ist abgelaufen. Bitte melden Sie sich erneut an, um fortzufahren.',
+    });
+  }
+  if (
+    (code === 'functions/resource-exhausted' || code === 'resource-exhausted') &&
+    (errObj.details?.creditBucket || /insufficient.*credit|not enough.*credit|out of.*credit|credit balance|activate a plan|shared.*credit/i.test(cleanMessage))
+  ) {
+    if (errObj.details?.shared) {
+      return msgByLang({
+        en: 'Shared AI credits are exhausted. Ask your Platform Admin to top up credits or renew the active plan.',
+        ar: 'نفد رصيد الذكاء الاصطناعي المشترك. يرجى التواصل مع مسؤول المنصة لشحن الرصيد أو تجديد الباقة.',
+        nl: 'Gedeelde AI-tegoeden zijn opgebruikt. Vraag uw platformbeheerder om tegoed aan te vullen.',
+        de: 'Das gemeinsame KI-Guthaben ist aufgebraucht. Bitten Sie Ihren Plattform-Administrator um eine Aufladung.',
+      });
+    }
+    return msgByLang({
+      en: 'You do not have enough available credits for this action. Please top up your credits or upgrade your plan.',
+      ar: 'لا يتوفر لديك رصيد كافٍ لإتمام هذه العملية. يرجى شحن الرصيد أو ترقية باقتك الحالية.',
+      nl: 'U heeft onvoldoende beschikbaar tegoed voor deze actie. Vul uw tegoed aan of upgrade uw abonnement.',
+      de: 'Sie haben nicht genügend verfügbares Guthaben für diese Aktion. Bitte laden Sie Ihr Guthaben auf oder upgraden Sie Ihren Tarif.',
+    });
+  }
+  if (
+    /ai generation is unavailable|ai service is configured|ai service has not been configured/i.test(lower) ||
+    cleanMessage === 'FAILED_PRECONDITION'
+  ) {
+    return msgByLang({
+      en: 'AI generation is temporarily unavailable right now. Please try again in a moment.',
+      ar: 'خدمة الإنشاء بالذكاء الاصطناعي غير متاحة مؤقتاً. يرجى المحاولة مرة أخرى بعد لحظات.',
+      nl: 'AI-generatie is momenteel tijdelijk niet beschikbaar. Probeer het zo opnieuw.',
+      de: 'Die KI-Generierung ist vorübergehend nicht verfügbar. Bitte versuchen Sie es gleich erneut.',
+    });
+  }
+  if (
+    /resource has been exhausted|check quota|maximum allowed size|document.*too large|exceeds the maximum size/i.test(lower) ||
+    code === 'resource-exhausted' ||
+    code === 'functions/resource-exhausted'
+  ) {
+    if (/maximum allowed size|document.*too large|exceeds the maximum size/i.test(lower)) {
+      return msgByLang({
+        en: 'This item contains media that is too large to save directly. Try using smaller or compressed images.',
+        ar: 'حجم الصور أو المرفقات كبير جداً للحفظ المباشر. يرجى استخدام صور أصغر حجماً والمحاولة مرة أخرى.',
+        nl: 'Dit item bevat media die te groot zijn om op te slaan. Gebruik kleinere of gecomprimeerde afbeeldingen.',
+        de: 'Dieses Element enthält zu große Mediendateien. Bitte verwenden Sie kleinere oder komprimierte Bilder.',
+      });
+    }
+    return msgByLang({
+      en: 'Cloud capacity limit reached for this request. Please retry in a moment or remove large embedded media.',
+      ar: 'تم الوصول إلى الحد المسموح لهذه العملية مؤقتاً. يرجى المحاولة بعد لحظات أو تقليل حجم الوسائط المرفقة.',
+      nl: 'Capaciteitslimiet bereikt voor dit verzoek. Probeer het zo opnieuw of verklein grote mediabestanden.',
+      de: 'Kapazitätsgrenze für diese Anfrage erreicht. Bitte versuchen Sie es gleich erneut oder verkleinern Sie große Mediendateien.',
+    });
+  }
+  if (code === 'permission-denied' || code === 'functions/permission-denied') {
+    return msgByLang({
+      en: 'You do not have permission to perform this action.',
+      ar: 'ليست لديك الصلاحية لتنفيذ هذا الإجراء.',
+      nl: 'U heeft geen toestemming om deze actie uit te voeren.',
+      de: 'Sie haben keine Berechtigung, diese Aktion auszuführen.',
+    });
+  }
+  if (code === 'auth/expired-action-code' || code === 'auth/invalid-action-code') {
+    return msgByLang({
+      en: 'This reset link has expired or has already been used. Request a new link.',
+      ar: 'انتهت صلاحية رابط إعادة التعيين أو تم استخدامه مسبقاً. يرجى طلب رابط جديد.',
+      nl: 'Deze herstellink is verlopen of al gebruikt. Vraag een nieuwe link aan.',
+      de: 'Dieser Link zum Zurücksetzen ist abgelaufen oder wurde bereits verwendet. Fordern Sie einen neuen Link an.',
+    });
+  }
+  if (code === 'functions/internal' || code === 'internal' || lower === 'internal' || rawMessage.includes('CORS') || rawMessage.includes('Failed to fetch')) {
+    return msgByLang({
+      en: 'The service is temporarily unavailable. Please try again shortly.',
+      ar: 'الخدمة غير متاحة مؤقتاً. يرجى المحاولة مرة أخرى بعد قليل.',
+      nl: 'De service is tijdelijk niet beschikbaar. Probeer het binnenkort opnieuw.',
+      de: 'Der Dienst ist vorübergehend nicht verfügbar. Bitte versuchen Sie es in Kürze erneut.',
+    });
+  }
+  if (cleanMessage) {
+    return translateText(cleanMessage);
+  }
+  return msgByLang({
+    en: 'The action could not be completed. Please try again.',
+    ar: 'تعذّر إكمال الإجراء. يرجى المحاولة مرة أخرى.',
+    nl: 'De actie kon niet worden voltooid. Probeer het opnieuw.',
+    de: 'Die Aktion konnte nicht abgeschlossen werden. Bitte versuchen Sie es erneut.',
+  });
 }

@@ -495,7 +495,12 @@ export async function executeBilling(operation, data, actor, base, now = new Dat
     fail('failed-precondition', sharedBillingMessage);
   }
   async function agencyPayer(account) {
-    const uid = agencyBillingOwnerId(account);
+    let uid = agencyBillingOwnerId(account);
+    if (!uid && account?.tenantId) {
+      const tenantDoc = await store.get(`tenants/${account.tenantId}`);
+      const candidate = tenantDoc?.billingOwnerId || tenantDoc?.createdBy;
+      if (typeof candidate === 'string' && /^[\w-]{1,128}$/.test(candidate)) uid = candidate;
+    }
     const owner = uid && await store.get(`users/${uid}`);
     if (!isAgencyBillingOwner(owner)) fail('failed-precondition', 'The Agency user billing owner is unavailable.');
     return { uid, role: owner.role };

@@ -9,6 +9,7 @@ import { ArrowDown, ArrowUp, BookOpen, CalendarDays, Check, Download, FileText, 
 import type { CommerceConfig, Product, ProductExperience } from './model';
 import { lessonData, productKind } from './model';
 import { downloadFile, uploadDigitalFile, type ProductFileUploader } from './files';
+import { readCompactImageDataUrl } from '../../utils/compactImage';
 import { Card, Description, Field, RichDescription, Select, Toggle } from './primitives';
 import { ProviderSelect, ServiceCustomerPreview, ServiceDescription, ServiceGallery, ServiceInformation } from './ServiceWorkspace';
 export interface FormProps {
@@ -35,8 +36,8 @@ export function DescriptionCard({ product, editing, update }: FormProps) {
   return <Card title={translateText("Product Description")}>{localizeNode(editing ? <RichDescription value={product.description} onChange={description => update({ description })}/> : <Description text={product.description || 'Add a description for this offer.'}/>)}</Card>;
 }
 async function readImage(file: File) {
-  if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 2 * 1024 * 1024) throw new Error('Choose a JPG, PNG or WebP image under 2 MB.');
-  return new Promise<string>((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result)); reader.onerror = () => reject(new Error('Could not read this image.')); reader.readAsDataURL(file); });
+  if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 5 * 1024 * 1024) throw new Error('Choose a JPG, PNG or WebP image under 5 MB.');
+  return readCompactImageDataUrl(file);
 }
 export function DigitalHeadingCover({ product, editing, update, error, busy }: FormProps) {
   useUILanguage();

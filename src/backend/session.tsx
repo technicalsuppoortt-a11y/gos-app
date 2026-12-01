@@ -129,7 +129,7 @@ export async function endActivation() {
 }
 
 const resolvedProfileSignatures = new WeakMap<User, string>();
-const profileSignature = (value: Record<string, unknown> | undefined) => JSON.stringify([value?.role, value?.tenantId, value?.name, value?.avatar, value?.accountType, value?.allowedTabs, value?.mustChangePassword, value?.portalPasswordChangeRequired]);
+const profileSignature = (value: Record<string, unknown> | undefined) => JSON.stringify([value?.role, value?.tenantId, value?.name, value?.avatar, value?.accountType, value?.billingOwnerId, value?.supportParentId, value?.createdBy, value?.allowedTabs, value?.mustChangePassword, value?.portalPasswordChangeRequired]);
 const customerPwClearedKey = (uid: string) => `gos.portal.pw_changed:${uid}`;
 const suspendedStatus = (value: unknown) => ['deactivated', 'inactive', 'suspended', 'deleted'].includes(String(value).toLowerCase());
 
@@ -316,8 +316,17 @@ export async function resolveSession(user: User, forceRefreshToken = false): Pro
   const restricted = (value: Role | undefined) => value === 'PLATFORM_SUPPORT' || value === 'PLATFORM_FINANCE';
   const role: Role = restricted(normalizedDataRole) || restricted(claimRole) ? normalizedDataRole : claimRole || normalizedDataRole;
   const agency = data?.accountType === 'agency' || tokenResult.claims.accountType === 'agency';
-  const cashWalletRestricted = [claimRole, normalizedDataRole].some(value => value === 'ADMIN' || value === 'SUPER_ADMIN')
-    || typeof tokenResult.claims.impersonatedBy === 'string';
+  const cashWalletRestricted = !agency && (
+    [claimRole, normalizedDataRole].some(value => value === 'ADMIN' || value === 'SUPER_ADMIN')
+    || typeof tokenResult.claims.impersonatedBy === 'string'
+  );
+  const resolvedBillingOwnerId =
+    (typeof data?.billingOwnerId === 'string' && data.billingOwnerId) ||
+    (agency && typeof data?.createdBy === 'string' && data.createdBy) ||
+    (agency && typeof data?.supportParentId === 'string' && data.supportParentId) ||
+    (agency && typeof tokenResult.claims.impersonatedBy === 'string' && tokenResult.claims.impersonatedBy) ||
+    '';
+  const resolvedSupportParentId = typeof data?.supportParentId === 'string' ? data.supportParentId : '';
 
   const tenantId = (typeof claimTenantId === 'string' && claimTenantId)
     ? claimTenantId
@@ -361,6 +370,8 @@ export async function resolveSession(user: User, forceRefreshToken = false): Pro
       ...(mustChangePassword ? { requiresPasswordChange: true, mustChangePassword: true } : { mustChangePassword: false }),
       avatar: data?.avatar || user.photoURL || undefined,
       ...(agency ? { accountType: 'agency' } : {}),
+      ...(resolvedBillingOwnerId ? { billingOwnerId: resolvedBillingOwnerId } : {}),
+      ...(resolvedSupportParentId ? { supportParentId: resolvedSupportParentId } : {}),
       ...(cashWalletRestricted ? { cashWalletRestricted: true } : {}),
       ...(Array.isArray(data?.allowedTabs)
         ? { allowedTabs: data.allowedTabs.filter((item: unknown): item is string => typeof item === 'string') }

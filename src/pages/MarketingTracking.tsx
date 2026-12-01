@@ -87,7 +87,9 @@ export function MarketingTracking() {
     showToast.success(global ? 'Test event added to Realtime' : 'Test event added to Event Logs');
   }
 
-  const badge = (ok: boolean) => <Badge tone={ok ? 'green' : 'orange'}>{t(ok ? 'Ready' : 'Needs review')}</Badge>;
+  const badge = (ok: boolean, readyLabel = 'Connected') => (
+    <Badge tone={ok ? 'green' : 'neutral'}>{t(ok ? readyLabel : 'Not connected')}</Badge>
+  );
   const saveButton = <button type="submit" className="st-primary" disabled={writeDisabled}><Save size={16} aria-hidden="true"/>{t(busy ? 'Saving…' : 'Save Changes')}</button>;
 
   function renderConnections() {
@@ -96,13 +98,25 @@ export function MarketingTracking() {
         <div className="pixel-connect-grid">
           {providers.map(provider => {
             const providerChecks = checks.filter(([label]) => label === provider.idCheck || label === provider.scriptCheck);
+            const savedId = source.config[provider.key].trim();
+            const draftId = draft[provider.key].trim();
+            const isValidSaved = provider.key === 'metaId' ? validMeta(savedId) : validGoogle(savedId);
+            const isValidDraft = provider.key === 'metaId' ? validMeta(draftId) : validGoogle(draftId);
+            const isConnected = Boolean(savedId) && isValidSaved && source.config.enabled;
+            const hasInvalidInput = Boolean(draftId) && !isValidDraft;
             return <section className="pixel-connect-card" key={provider.key} aria-label={t(provider.name)}>
               <header className="pixel-card-header">
                 <div className="pixel-connect-heading">
                   <span className={`pixel-connect-logo pixel-connect-${provider.style}`} aria-hidden="true">{provider.mark}</span>
                   <div><h3>{t(provider.name)}</h3><p>{t(provider.description)}</p></div>
                 </div>
-                {badge(providerChecks.every(([, ok]) => ok))}
+                {isConnected ? (
+                  <Badge tone="green">{t('Connected')}</Badge>
+                ) : hasInvalidInput ? (
+                  <Badge tone="orange">{t('Invalid ID')}</Badge>
+                ) : (
+                  <Badge tone="neutral">{t('Not connected')}</Badge>
+                )}
               </header>
               <Field label={provider.field}>
                 <input dir="ltr" inputMode={provider.key === 'metaId' ? 'numeric' : 'text'} placeholder={provider.placeholder} value={draft[provider.key]}

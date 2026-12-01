@@ -21,7 +21,11 @@ import {
   Unplug,
 } from 'lucide-react';
 import { useSelector } from 'react-redux';
+import { collection, doc, onSnapshot, setDoc } from 'firebase/firestore';
 import type { RootState } from '../../store';
+import { auth, db } from '../../backend/firebase';
+import { integrationState } from '../../backend/settings';
+import { profileSettingsRef } from '../../backend/workspacePreferences';
 import { InstagramIcon, FacebookIcon } from '../inbox/ChannelIcons';
 import { Badge, Card, Field, Modal, Toggle } from './kit';
 import { friendlyError, safeExternalUrl, settingsApiEnabled, settingsRequest } from './data';
@@ -260,7 +264,51 @@ type Provider = typeof providers[number];
 export function IntegrationsPanel({ data, refresh }: { data: SettingsData; refresh: () => Promise<void> }) {
   useUILanguage();
   const [demoConnections] = useDemoState<Record<string, IntegrationState>>('integrations', {});
-  if (localDemoEnabled) data = { ...data, integrations: { ...data.integrations, ...demoConnections } };
+  const tenantId = useSelector((s: RootState) => s.auth.tenant?.id ?? '');
+  const uid = useSelector((s: RootState) => s.auth.user?.id ?? '');
+  const [liveSavedMap, setLiveSavedMap] = useState<Record<string, IntegrationState>>({});
+  const [liveCollectionMap, setLiveCollectionMap] = useState<Record<string, IntegrationState>>({});
+
+  useEffect(() => {
+    if (!tenantId || !uid || !auth.currentUser) {
+      setLiveSavedMap({});
+      setLiveCollectionMap({});
+      return;
+    }
+    const unsubProfile = onSnapshot(
+      profileSettingsRef(tenantId, uid),
+      snap => {
+        const raw = (snap.data()?.value?.integrations ?? {}) as Record<string, Record<string, unknown>>;
+        setLiveSavedMap(
+          Object.fromEntries(Object.entries(raw).map(([id, item]) => [id, integrationState(item ?? {})]))
+        );
+      },
+      () => {}
+    );
+    const unsubCol = onSnapshot(
+      collection(db, 'tenants', tenantId, 'integrations'),
+      snap => {
+        const next: Record<string, IntegrationState> = {};
+        snap.docs.forEach(d => {
+          next[d.id] = integrationState(d.data() as Record<string, unknown>);
+        });
+        setLiveCollectionMap(next);
+      },
+      () => {}
+    );
+    return () => {
+      unsubProfile();
+      unsubCol();
+    };
+  }, [tenantId, uid]);
+
+  const mergedIntegrations: Record<string, IntegrationState> = {
+    ...data.integrations,
+    ...(!auth.currentUser && localDemoEnabled ? demoConnections : {}),
+    ...liveSavedMap,
+    ...liveCollectionMap,
+  };
+  data = { ...data, integrations: mergedIntegrations };
 
   const [category, setCategory] = useState('All integrations');
   const [search, setSearch] = useState('');
@@ -287,14 +335,47 @@ export function IntegrationsPanel({ data, refresh }: { data: SettingsData; refre
       `${p.name} ${p.description} ${p.capabilities.join(' ')} ${translateText(p.name)} ${translateText(p.description)} ${p.capabilities.map(c => translateText(c)).join(' ')}`.toLowerCase().includes(search.toLowerCase()),
   );
 
-  // Messenger, Instagram and WhatsApp use the real channel connection (the same one the AI and flows reply on).
+  // Messenger, Instagram and WhatsApp use the real channel connection (the same one the AI and flows reply on) and mirror status to Firebase.
   const meta = useMetaChannels();
+  useEffect(() => {
+    if (!tenantId || !uid || !auth.currentUser || !Array.isArray(meta.channels)) return;
+    const nowIso = new Date().toISOString();
+    meta.channels.forEach(ch => {
+      const hasLinked = Boolean(ch.external_id || ch.name || (Array.isArray(ch.pages) && ch.pages.length > 0));
+      const connected = ch.status === 'connected' && hasLinked;
+      const docId = ch.channel === 'messenger' ? 'meta' : ch.channel;
+      void setDoc(
+        doc(db, 'tenants', tenantId, 'integrations', docId),
+        {
+          provider: docId,
+          channel: ch.channel,
+          name: ch.channel === 'messenger' ? 'Facebook Messenger' : ch.channel === 'instagram' ? 'Instagram' : 'WhatsApp Business',
+          category: 'Communication',
+          status: connected ? 'CONNECTED' : 'NOT_CONNECTED',
+          account: connected ? String(ch.name || ch.external_id || ch.pages?.[0]?.name || '') : '',
+          providerStatus: connected ? 'operational' : '',
+          sync: connected,
+          updatedAt: nowIso,
+          updatedBy: uid,
+        },
+        { merge: true }
+      ).catch(() => {});
+    });
+  }, [meta.channels, tenantId, uid]);
+
   const pagesOf = (c: Channel): ChannelPage[] =>
     c.pages?.length ? c.pages : [{ id: c.external_id ?? '', external_id: c.external_id ?? '', name: c.name }];
   const stateOf = (p: Provider): IntegrationState => {
-    if (!p.channel) return data.integrations[p.connectionId] ?? { status: 'Not Connected' };
+    if (!p.channel) {
+      const saved = data.integrations[p.connectionId];
+      if (!saved || (saved.status !== 'Connected' && saved.status !== 'Needs Attention') || !saved.account) {
+        return { status: 'Not connected' };
+      }
+      return saved;
+    }
     const c = meta.channels?.find(x => x.channel === p.channel);
-    if (c?.status !== 'connected') return { status: 'Not Connected' };
+    const hasLinked = Boolean(c && (c.external_id || c.name || (Array.isArray(c.pages) && c.pages.length > 0)));
+    if (c?.status !== 'connected' || !hasLinked) return { status: 'Not connected' };
     const pages = pagesOf(c);
     // Messenger / Instagram list their Pages under the card, so the summary only counts them.
     const account = p.channel !== 'whatsapp' && pages.length > 1
@@ -832,26 +913,6 @@ function ConnectionModal({
   useEffect(() => {
     if (returned) void validate();
   }, [returned, validate]);
-
-  // Clicking Connect in local development completes a simulated authorization immediately.
-  useEffect(() => {
-    if (!localDemoEnabled || returned || state?.status === 'Connected') return;
-    let cancelled = false;
-    void settingsRequest<IntegrationState>(`/integrations/${provider.connectionId}/authorize`, {})
-      .then(result => {
-        if (!cancelled) {
-          setConnection(result);
-          if (result.account) setAccountInput(result.account);
-          setStep(1);
-        }
-      })
-      .catch(e => {
-        if (!cancelled) setError(friendlyError(e));
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [provider.connectionId, returned, state?.status]);
 
   async function authorize() {
     setBusy(true);

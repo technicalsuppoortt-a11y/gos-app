@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useSelector } from 'react-redux';
-import { collection, doc, onSnapshot, query, where } from 'firebase/firestore';
+import { collection, doc, getDoc, onSnapshot, query, where } from 'firebase/firestore';
 import { auth, backendError, callBackend, db, primaryDb } from './firebase';
 import { isDemoAccount } from './demoContext';
 import { store, type RootState } from '../store';
 import { isPlatformTeamRole } from '../router/platformAccess';
 import type { AddonItem, BillingCoupon, BillingInvoice, BillingPlan, BillingRequest, BillingSubscription, BillingWallet, CommunicationWallet, CouponScope, CouponType, InvoiceLineItem, InvoiceParty, LedgerEntry, ProviderBillingSettings, WalletAnalyticsReport, WalletLedgerRow } from '../../functions/billing-engine.js';
-import { DEFAULT_BILLING_SETTINGS, PLATFORM, WALLET_CURRENCY, convertMoney } from '../../functions/billing-engine.js';
+import { DEFAULT_BILLING_SETTINGS, isLive, PLATFORM, WALLET_CURRENCY, convertMoney } from '../../functions/billing-engine.js';
 
 export type { AddonItem, BillingCoupon, BillingInvoice, BillingPlan, BillingRequest, BillingSubscription, BillingWallet, CommunicationWallet, CouponScope, CouponType, Currency, InvoiceLineItem, InvoiceParty, LedgerEntry, LocalizedText, ProviderBillingSettings, WalletAnalyticsReport, WalletLedgerRow } from '../../functions/billing-engine.js';
 export { DEFAULT_BILLING_SETTINGS, PLATFORM, TOOL_IDS, CHANNEL_IDS, COMMUNICATION_CHANNELS, WALLET_CURRENCY, EXCHANGE_RATES, convertMoney, BILLING_TYPES, CURRENCIES, DEFAULT_TRIAL, COUPON_TYPES, COUPON_SCOPES, normalizeCouponCode, effectiveStatus, entitledTools, isLive } from '../../functions/billing-engine.js';
@@ -79,31 +79,167 @@ export const useSubscription = (uid: string | null) => useDoc<BillingSubscriptio
 export const usePrimarySubscription = (uid: string | null) => useDoc<BillingSubscription>(uid ? `billingSubscriptions/${uid}` : null, primaryDb);
 export const useWallet = (uid: string | null) => useDoc<BillingWallet>(uid ? `billingWallets/${uid}` : null);
 
-type AgencyBillingSummary = { active: boolean; credits: number; emailCredits?: number; communicationBalance: number; currency: string };
+export type AgencyBillingSummary = { active: boolean; credits: number; emailCredits?: number; communicationBalance: number; currency: string };
 
 export function useAgencyBilling(uid: string | null): Live<AgencyBillingSummary | null> {
+  const impersonationAdminId = useSelector((s: RootState) => s.auth.impersonation?.user?.id ?? '');
+  const userBillingOwnerId = useSelector((s: RootState) => s.auth.user?.billingOwnerId || s.auth.user?.supportParentId || s.auth.user?.ownerId || '');
+  const tenantId = useSelector((s: RootState) => s.auth.tenant?.id ?? '');
+  const [resolvedOwnerId, setResolvedOwnerId] = useState<string>('');
   const [state, setState] = useState<Live<AgencyBillingSummary | null> & { uid: string | null }>({ uid: null, data: null, loading: false, error: '' });
+
+  // Resolve Parent Admin UID from auth state, users/{uid}, or tenants/{tenantId}
   useEffect(() => {
-    if (!uid) return;
-    let active = true;
-    const refresh = async () => {
+    if (!uid) {
+      setResolvedOwnerId('');
+      return;
+    }
+    const direct = userBillingOwnerId || impersonationAdminId;
+    if (direct) {
+      setResolvedOwnerId(direct);
+      return;
+    }
+    let cancelled = false;
+    const targetDb = impersonationAdminId ? primaryDb : db;
+    void (async () => {
       try {
-        if (auth.currentUser?.uid !== uid) throw new Error('Sign in as the Agency user to view shared billing.');
+        const userSnap = await getDoc(doc(targetDb, 'users', uid)).catch(() => null);
+        const uData = userSnap?.data();
+        const fromUser = uData?.billingOwnerId || uData?.createdBy || uData?.supportParentId || uData?.ownerId || uData?.ownerUid;
+        if (!cancelled && typeof fromUser === 'string' && fromUser) {
+          setResolvedOwnerId(fromUser);
+          return;
+        }
+        if (tenantId) {
+          const tenantSnap = await getDoc(doc(targetDb, 'tenants', tenantId)).catch(() => null);
+          const tData = tenantSnap?.data();
+          const fromTenant = tData?.billingOwnerId || tData?.createdBy;
+          if (!cancelled && typeof fromTenant === 'string' && fromTenant) {
+            setResolvedOwnerId(fromTenant);
+          }
+        }
+      } catch {
+        /* Fallback handled by sharedBilling callable below */
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [uid, userBillingOwnerId, impersonationAdminId, tenantId]);
+
+  useEffect(() => {
+    if (!uid) {
+      setState({ uid: null, data: null, loading: false, error: '' });
+      return;
+    }
+    let mounted = true;
+    let hasLiveSnapshot = false;
+    setState(prev => (prev.uid === uid && prev.data ? prev : { uid, data: null, loading: true, error: '' }));
+
+    const unsubs: Array<() => void> = [];
+
+    // 1. Live Firebase onSnapshot synchronization with Parent Admin's Wallet & Credits
+    if (resolvedOwnerId && !isDemoAccount) {
+      const targetDb = impersonationAdminId ? primaryDb : db;
+      let creditSnapData: Record<string, any> | null | undefined = undefined;
+      let commSnapData: Record<string, any> | null | undefined = undefined;
+      let subSnapData: Record<string, any> | null | undefined = undefined;
+
+      const emitFromSnapshots = () => {
+        if (!mounted) return;
+        if (creditSnapData === undefined && commSnapData === undefined) return;
+        hasLiveSnapshot = true;
+        const credits = Number(creditSnapData?.balance ?? 0);
+        const emailCredits = Number(creditSnapData?.emailCredits ?? 0);
+        const commBal = commSnapData
+          ? Math.max(0, Math.round(((Number(commSnapData.balance) || 0) - (Number(commSnapData.held) || 0)) * 10000) / 10000)
+          : 0;
+        const currency = typeof commSnapData?.currency === 'string' && commSnapData.currency ? commSnapData.currency : WALLET_CURRENCY;
+        const active = subSnapData ? isLive(subSnapData as BillingSubscription) : (credits > 0 || commBal > 0 || Boolean(impersonationAdminId));
+        setState({
+          uid,
+          data: {
+            active,
+            credits: Number.isFinite(credits) ? credits : 0,
+            emailCredits: Number.isFinite(emailCredits) ? emailCredits : 0,
+            communicationBalance: Number.isFinite(commBal) ? commBal : 0,
+            currency,
+          },
+          loading: false,
+          error: '',
+        });
+      };
+
+      unsubs.push(
+        onSnapshot(
+          doc(targetDb, 'billingWallets', resolvedOwnerId),
+          snap => {
+            creditSnapData = snap.exists() ? snap.data() : null;
+            emitFromSnapshots();
+          },
+          () => {}
+        ),
+        onSnapshot(
+          doc(targetDb, 'communicationWallets', resolvedOwnerId),
+          snap => {
+            commSnapData = snap.exists() ? snap.data() : null;
+            emitFromSnapshots();
+          },
+          () => {}
+        ),
+        onSnapshot(
+          doc(targetDb, 'billingSubscriptions', resolvedOwnerId),
+          snap => {
+            subSnapData = snap.exists() ? snap.data() : null;
+            emitFromSnapshots();
+          },
+          () => {}
+        )
+      );
+    }
+
+    // 2. Authoritative callable sync (works even before firestore.rules redeployment & triggers lazy billing cycle refresh)
+    const refreshFromCallable = async () => {
+      try {
+        if (!isDemoAccount) {
+          await auth.authStateReady();
+          // Skip callable only if primary admin fallback is active without an agency auth token
+          if (auth.currentUser && auth.currentUser.uid !== uid) {
+            return;
+          }
+          if (!auth.currentUser) return;
+        }
         const data = await billing<AgencyBillingSummary>('sharedBilling');
-        if (active) setState({ uid, data, loading: false, error: '' });
+        if (mounted && data) {
+          setState({ uid, data, loading: false, error: '' });
+        }
       } catch (error) {
-        if (active) setState({ uid, data: null, loading: false, error: backendError(error) });
+        if (mounted && !hasLiveSnapshot) {
+          setState(prev =>
+            prev.uid === uid && prev.data
+              ? prev
+              : { uid, data: null, loading: false, error: backendError(error) }
+          );
+        }
       }
     };
-    void refresh();
-    const timer = window.setInterval(refresh, 30000);
-    window.addEventListener('focus', refresh);
-    return () => {
-      active = false;
-      window.clearInterval(timer);
-      window.removeEventListener('focus', refresh);
+
+    void refreshFromCallable();
+    const timer = window.setInterval(refreshFromCallable, 20000);
+    const onFocusOrChange = () => {
+      void refreshFromCallable();
     };
-  }, [uid]);
+    window.addEventListener('focus', onFocusOrChange);
+    window.addEventListener('gos:credits-changed', onFocusOrChange);
+    return () => {
+      mounted = false;
+      unsubs.forEach(fn => fn());
+      window.clearInterval(timer);
+      window.removeEventListener('focus', onFocusOrChange);
+      window.removeEventListener('gos:credits-changed', onFocusOrChange);
+    };
+  }, [uid, resolvedOwnerId, impersonationAdminId]);
+
   return state.uid === uid ? state : { data: null, loading: Boolean(uid), error: '' };
 }
 export const useTrial = (ownerId: string | null) => useDoc<BillingPlan>(ownerId ? `billingPlans/${ownerId}__trial` : null);

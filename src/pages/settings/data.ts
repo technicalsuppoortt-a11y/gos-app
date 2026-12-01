@@ -1,5 +1,6 @@
 import { cloudStorage } from '../../backend/workspace';
 import { firebaseSettingsRequest } from '../../backend/settings';
+import { auth } from '../../backend/firebase';
 import { store } from '../../store';
 import { demoIntegrationRequest, localDemoEnabled, readDemo } from '../../backend/localDemo';
 import { getPhoenixBrand } from '../../backend/phoenixBrand';
@@ -12,7 +13,7 @@ export interface Profile {
   mode?: 'light' | 'dark' | 'system';
   hasUserOverrides?: boolean;
 }
-export interface IntegrationState { status: 'Connected' | 'Not Connected' | 'Needs Attention'; account?: string; problem?: string; providerStatus?: string; sync?: boolean }
+export interface IntegrationState { status: 'Connected' | 'Not connected' | 'Not Connected' | 'Needs Attention'; account?: string; problem?: string; providerStatus?: string; sync?: boolean }
 export interface Transaction { id: string; date: string; type: string; description: string; service: string; amount: number; balance: number }
 export interface PaymentMethod { id: string; name: string; detail: string; kind: 'card' | 'paypal' | 'bank' }
 export interface SettingsData {
@@ -98,12 +99,9 @@ export function readSettings(): SettingsData {
   return defaults;
 }
 export async function settingsRequest<T>(path: string, body?: unknown, method = body === undefined ? 'GET' : 'POST'): Promise<T> {
-  const demo = demoIntegrationRequest(path, body, method);
-  if (demo !== undefined) {
-    if (method !== 'GET') {
-      void firebaseSettingsRequest(path, body, method).catch(() => {});
-    }
-    return demo as T;
+  if (!auth.currentUser) {
+    const demo = demoIntegrationRequest(path, body, method);
+    if (demo !== undefined) return demo as T;
   }
   const result = await firebaseSettingsRequest<T>(path, body, method);
   if (path === '/settings' && method === 'GET') {
@@ -116,7 +114,10 @@ export async function settingsRequest<T>(path: string, body?: unknown, method = 
       business: mergeBusinessDefaults(defaults.business, saved.business),
       payment: { ...defaults.payment, ...saved.payment },
       recharge: { ...defaults.recharge, ...saved.recharge },
-      integrations: { ...saved.integrations, ...(localDemoEnabled ? readDemo<Record<string, IntegrationState>>('integrations', {}) : {}) },
+      integrations: {
+        ...saved.integrations,
+        ...(!auth.currentUser && localDemoEnabled ? readDemo<Record<string, IntegrationState>>('integrations', {}) : {}),
+      },
       hasSavedProfile: saved.hasSavedProfile ?? Boolean(saved.profile?.hasUserOverrides),
     } as T;
   }

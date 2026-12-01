@@ -310,10 +310,10 @@ export const agencyGosUsage = onCall({ timeoutSeconds: 120, memory: '512MiB', co
   meteredGosRequest(request, gosUsageDependencies()));
 export const gosLiveUsage = gosMeteringSecret ? onRequest({ invoker: 'public', timeoutSeconds: 30, secrets: gosSecrets },
   createLiveUsageHandler({ db, secret: () => gosMeteringSecret.value() })) : undefined;
-export const generateBuilderDraft = onCall({ secrets: openaiKey ? [openaiKey] : [], timeoutSeconds: 90 }, request =>
-  generateBuilderDraftRequest(request, { db, workspace, apiKey: openaiKey?.value(), model: openaiModel.value() }));
-export const generateFlowDraft = onCall({ secrets: openaiKey ? [openaiKey] : [], timeoutSeconds: 90 }, request =>
-  generateFlowDraftRequest(request, { db, workspace, apiKey: openaiKey?.value(), model: openaiModel.value() }));
+export const generateBuilderDraft = onCall({ cors: true, invoker: 'public', secrets: [...(openaiKey ? [openaiKey] : []), ...gosSecrets], timeoutSeconds: 90 }, request =>
+  generateBuilderDraftRequest(request, { db, workspace, apiKey: openaiKey?.value(), model: openaiModel.value(), gosApiBase: gosApiBase.value(), gatewaySecret: gosMeteringSecret?.value() }));
+export const generateFlowDraft = onCall({ cors: true, invoker: 'public', secrets: [...(openaiKey ? [openaiKey] : []), ...gosSecrets], timeoutSeconds: 90 }, request =>
+  generateFlowDraftRequest(request, { db, workspace, apiKey: openaiKey?.value(), model: openaiModel.value(), gosApiBase: gosApiBase.value(), gatewaySecret: gosMeteringSecret?.value() }));
 export const manageUser = onCall(async request => {
   const user = await actor(request);
   if (!['ADMIN', 'SUPER_ADMIN'].includes(user.role)) throw new HttpsError('permission-denied', 'Administrator access is required.');

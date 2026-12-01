@@ -1066,6 +1066,29 @@ export function reflectAssetPublication(published: import('../pages/asset-model'
   cache.set('entity:assets', JSON.stringify(assets.map((asset: import('../pages/asset-model').Asset) => applyAssetPublication(asset, published, result))));
   notify('gos.assets.workspace.v1');
 }
+
+export function reflectAssetUnpublication(assetId: string) {
+  const assets = JSON.parse(cache.get('entity:assets') ?? '[]');
+  cache.set(
+    'entity:assets',
+    JSON.stringify(
+      assets.map((asset: import('../pages/asset-model').Asset) =>
+        asset.id !== assetId
+          ? asset
+          : {
+              ...asset,
+              publishedUrl: '',
+              document: {
+                ...asset.document,
+                funnel: { ...asset.document.funnel, status: 'Draft' },
+                pages: asset.document.pages.map(page => ({ ...page, status: 'Draft' })),
+              },
+            }
+      )
+    )
+  );
+  notify('gos.assets.workspace.v1');
+}
 /** True once the current tenant workspace has loaded every listed resource. */
 export function workspaceResourcesReady(resources: readonly string[]) { return !!tenantId && loaded && resources.every(resource => initializedResources.has(resource)); }
 export const cloudStorage = {

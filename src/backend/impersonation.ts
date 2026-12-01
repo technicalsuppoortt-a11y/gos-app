@@ -57,7 +57,14 @@ export async function switchToUser(id: string, tenantId?: string, fallbackAccoun
       if (inheritedPhoenixBrand) phoenixBrand.restorePhoenixBrand?.(inheritedPhoenixBrand);
       else phoenixBrand.clearPhoenixBrand();
       const role = result.role ?? 'USER';
-      store.dispatch(startImpersonation({ user: result.user, tenant: result.tenant, role, token }));
+      const parentAdminUid = state.impersonation?.user.id ?? state.user?.id;
+      const enrichedUser: User = {
+        ...result.user,
+        ...(result.user.accountType === 'agency' && !result.user.billingOwnerId && parentAdminUid
+          ? { billingOwnerId: parentAdminUid }
+          : {}),
+      };
+      store.dispatch(startImpersonation({ user: enrichedUser, tenant: result.tenant, role, token }));
       return role;
     } catch (error) {
       switchError = error;
@@ -101,7 +108,17 @@ export async function switchToUser(id: string, tenantId?: string, fallbackAccoun
           name: resolvedName,
           email: resolvedEmail,
           ...(resolvedAvatar ? { avatar: resolvedAvatar } : {}),
-          ...(isAgency ? { accountType: 'agency' } : {}),
+          ...(isAgency
+            ? {
+                accountType: 'agency',
+                billingOwnerId:
+                  docData?.billingOwnerId ||
+                  docData?.createdBy ||
+                  docData?.supportParentId ||
+                  state.impersonation?.user.id ||
+                  state.user?.id,
+              }
+            : {}),
         },
         tenant: {
           id: resolvedTenantId,

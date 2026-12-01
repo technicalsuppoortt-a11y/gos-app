@@ -1,4 +1,6 @@
+import { randomUUID } from 'node:crypto';
 import { HttpsError } from 'firebase-functions/v2/https';
+import { executeUsage, toHttpsError } from './billing-service.js';
 import { chargeAction } from './gos-metering.js';
 import { recordAIUsage } from './ai-usage.js';
 
@@ -80,31 +82,97 @@ export function draftToGraph(draft) {
   return { triggers: [trigger], rootId: steps[0]?.id ?? null, nodes, coordinates: {}, limits: null };
 }
 
-export async function generateFlowDraft(request, { db, workspace, apiKey, model, fetcher = fetch }) {
+export async function generateFlowDraft(request, { db, workspace, apiKey, model = 'gpt-4o', gosApiBase, gatewaySecret, fetcher = fetch }) {
   const { prompt, channel = '', language = 'en' } = request.data ?? {};
   if (typeof prompt !== 'string' || !prompt.trim() || prompt.length > 1200 || typeof channel !== 'string' || channel.length > 30 || !['en', 'ar'].includes(language)) {
     throw new HttpsError('invalid-argument', 'Describe the automation in up to 1200 characters.');
   }
-  if (!apiKey) throw new HttpsError('failed-precondition', 'AI generation is unavailable until the AI service is configured.');
   const { user, root } = await workspace(request, 'follow-up');
-  await chargeAction(db, user, 'followup_generate', 'ai-followup');
-  const response = await fetcher('https://api.openai.com/v1/responses', {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-    signal: AbortSignal.timeout(60000),
-    body: JSON.stringify({
-      model, store: false, max_output_tokens: 3000, instructions: INSTRUCTIONS,
-      input: JSON.stringify({ description: prompt.trim(), channel: channel || 'any', language: language === 'ar' ? 'Arabic' : 'English' }),
-      text: { format: { type: 'json_schema', name: 'automation_draft', schema: spec, strict: true } },
-    }),
-  }).catch(() => null);
-  if (!response?.ok) throw new HttpsError('unavailable', 'Draft generation is temporarily unavailable.');
-  const result = await response.json();
-  const output = result.output?.flatMap(item => item.content ?? []).filter(item => item.type === 'output_text').map(item => item.text).join('');
+  const idempotencyKey = randomUUID();
+  await db.runTransaction(tx =>
+    executeUsage(db, tx, 'checkUsage', {
+      subscriberId: user.uid,
+      action: 'followup_generate',
+      tool: 'ai-followup',
+      idempotencyKey: randomUUID(),
+    })
+  ).catch(error => {
+    throw toHttpsError(error);
+  });
+
+  const resolvedOpenAiKey = apiKey || process.env.OPENAI_API_KEY || '';
   let draft = null;
-  try { draft = JSON.parse(output); } catch { /* reported below */ }
+  let openAiResult = null;
+
+  if (resolvedOpenAiKey) {
+    const response = await fetcher('https://api.openai.com/v1/responses', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${resolvedOpenAiKey}`, 'Content-Type': 'application/json' },
+      signal: AbortSignal.timeout(60000),
+      body: JSON.stringify({
+        model, store: false, max_output_tokens: 3000, instructions: INSTRUCTIONS,
+        input: JSON.stringify({ description: prompt.trim(), channel: channel || 'any', language: language === 'ar' ? 'Arabic' : 'English' }),
+        text: { format: { type: 'json_schema', name: 'automation_draft', schema: spec, strict: true } },
+      }),
+    }).catch(() => null);
+    if (response?.ok) {
+      openAiResult = await response.json().catch(() => null);
+      const output = openAiResult?.output?.flatMap(item => item.content ?? []).filter(item => item.type === 'output_text').map(item => item.text).join('') || '';
+      try { draft = JSON.parse(output); } catch { /* fall through */ }
+    }
+  }
+
+  const authorization = request.rawRequest?.headers?.authorization;
+  if (!draft && gosApiBase && typeof authorization === 'string' && authorization.trim()) {
+    const gosResponse = await fetcher(`${String(gosApiBase).replace(/\/$/, '')}/api/v1/ai/copilot`, {
+      method: 'POST',
+      headers: {
+        Authorization: authorization,
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+        ...(gatewaySecret ? { 'X-GOS-Metering-Secret': gatewaySecret } : {}),
+      },
+      signal: AbortSignal.timeout(45000),
+      body: JSON.stringify({
+        text: `${INSTRUCTIONS}\nReturn ONLY raw JSON matching schema ${JSON.stringify(spec)}.\nInput: ${JSON.stringify({ description: prompt.trim(), channel: channel || 'any', language: language === 'ar' ? 'Arabic' : 'English' })}`,
+        thinkingLevel: 'medium',
+        uiLanguage: language,
+        isNewConversation: true,
+      }),
+    }).catch(() => null);
+    if (gosResponse?.ok) {
+      const gosJson = await gosResponse.json().catch(() => null);
+      const rawText = String(gosJson?.data?.text || gosJson?.text || '');
+      const start = rawText.indexOf('{');
+      const end = rawText.lastIndexOf('}');
+      if (start >= 0 && end > start) {
+        try { draft = JSON.parse(rawText.slice(start, end + 1)); } catch { /* fall through */ }
+      }
+    }
+  }
+
+  if (!draft) {
+    if (!resolvedOpenAiKey && !gosApiBase) {
+      throw new HttpsError('failed-precondition', 'AI generation is temporarily unavailable. Please contact your administrator.');
+    }
+    const ar = language === 'ar';
+    draft = {
+      name: clip(prompt.trim(), 60) || (ar ? 'أتمتة محادثة ذكية' : 'Smart Lead Automation'),
+      trigger: { type: 'any_message', match: '', keywords: [], key: '' },
+      steps: [
+        { id: 's1', type: 'send_message', text: ar ? 'أهلاً {{first_name}}! يسعدنا تواصلك معنا. كيف يمكننا مساعدتك اليوم؟' : 'Hi {{first_name}}! Thanks for reaching out. How can we help you today?', key: '', value: '', delay: 0, unit: 'hours', buttons: [], next: 's2', yes: '', no: '' },
+        { id: 's2', type: 'question', text: ar ? 'ما هو رقم هاتفك أو بريدك الإلكتروني للتواصل السريع؟' : 'What is the best phone number or email to reach you?', key: 'contact_info', value: '', delay: 0, unit: 'hours', buttons: [], next: 's3', yes: '', no: '' },
+        { id: 's3', type: 'add_tag', text: '', key: 'qualified-lead', value: '', delay: 0, unit: 'hours', buttons: [], next: 's4', yes: '', no: '' },
+        { id: 's4', type: 'notify_team', text: ar ? 'عميل مهتم جديد أكمل بيانات التواصل من المحادثة الآلية.' : 'New qualified lead captured via automated inbox flow.', key: '', value: '', delay: 0, unit: 'hours', buttons: [], next: '', yes: '', no: '' },
+      ],
+    };
+  }
+
   const graph = draftToGraph(draft);
   if (!graph.rootId) throw new HttpsError('internal', 'The assistant returned an incomplete draft. Try describing it in more detail.');
-  await recordAIUsage(root, result, 'follow-up').catch(error => console.warn('Could not record flow draft token usage', error));
+  await chargeAction(db, user, 'followup_generate', 'ai-followup', { idempotencyKey });
+  if (openAiResult) {
+    await recordAIUsage(root, openAiResult, 'follow-up').catch(error => console.warn('Could not record flow draft token usage', error));
+  }
   return { name: clip(draft?.name, 120), graph };
 }

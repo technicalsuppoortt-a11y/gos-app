@@ -1,5 +1,6 @@
 import { cloudStorage } from '../../backend/workspace';
-
+import { backendError } from '../../backend/firebase';
+import { compactInlineImagesDeep } from '../../utils/compactImage';
 import { useSyncExternalStore } from 'react';
 
 import { defaultConfig, formatPrice, hydrateProduct, mergeProductChanges, validateProduct } from './model';
@@ -56,7 +57,8 @@ function commit<T>(change: (current: Product[]) => { next: Product[]; result: T 
 export async function saveProduct(product: Product, baseline?: Product): Promise<Product> {
   const errors = validateProduct(product);
   if (errors.length) throw new Error(errors.join(' '));
-  const normalized = hydrateProduct(product);
+  const compactedProduct = await compactInlineImagesDeep(product);
+  const normalized = hydrateProduct(compactedProduct);
   const config = normalized.config ?? defaultConfig(product.type, product.price);
   config.activities = [{ id: crypto.randomUUID(), title: product.id ? 'Product settings and content saved' : 'Product created', at: new Date().toISOString() }, ...(config.activities ?? [])].slice(0, 100);
   if (config.experience) config.experience = { ...config.experience, updatedAt: new Date().toISOString() };
@@ -70,7 +72,7 @@ export async function saveProduct(product: Product, baseline?: Product): Promise
     if (errors.length) throw new Error(errors.join(' '));
     return { next: latest ? current.map(p => p.id === saved.id ? merged : p) : [merged, ...current], result: merged };
   }); }
-  catch (cause) { throw new Error(`Product could not be saved. ${cause instanceof Error ? cause.message : 'Please try again.'}`); }
+  catch (cause) { throw new Error(backendError(cause)); }
 }
 export async function duplicateProduct(product: Product, version = false): Promise<Product> {
   const clone = hydrateProduct(structuredClone(product));

@@ -1,4 +1,5 @@
 import './form-fields.css';
+import { readCompactImageDataUrl } from '../utils/compactImage';
 import { TemplateBlockRenderer, TemplateFormShowcase, isColorDarkHex, type TemplateCardItem } from './TemplateBlocks';
 import { CRMRouting } from './CRMRouting';
 import { hasLeadCaptureElement } from './funnel-systeme-model';
@@ -526,7 +527,23 @@ export const BuilderWorkspace: React.FC<{
   const dropElement=(event:React.DragEvent,target:DropTarget)=>{const source=event.dataTransfer.getData('text/gos-section'),kind=event.dataTransfer.getData('text/gos-block') as BlockKind;if(source){updatePage({sections:moveSection(currentPage.sections,source,target)});setSelectedBlockId(source);}else if(blockGroups.some(group=>group.items.some(item=>item.name===kind)))addBlock(kind,target.beforeId,target,event.dataTransfer.getData('text/gos-variant'));};
   const selectedImageRef = useRef<HTMLInputElement>(null);
   const chooseImageForSection = (sectionId: string) => { setPendingImageSectionId(sectionId); window.setTimeout(() => selectedImageRef.current?.click(), 0); };
-  const updateSectionImage = (sectionId: string, file?: File) => { if (!file || !file.type.startsWith('image/')) return; const reader = new FileReader(); reader.onload=()=>{ const src = String(reader.result); updatePages(list => list.map(page => page.id === activePageId ? { ...page, sections: changeSection(page.sections,sectionId,item=>[{...item,content:{...item.content,src,alt:item.content.alt||file.name.replace(/\.[^.]+$/,'')}}]) } : page)); }; reader.readAsDataURL(file); };
+  const updateSectionImage = (sectionId: string, file?: File) => {
+    if (!file || !file.type.startsWith('image/')) return;
+    void readCompactImageDataUrl(file).then(src => {
+      updatePages(list =>
+        list.map(page =>
+          page.id === activePageId
+            ? {
+                ...page,
+                sections: changeSection(page.sections, sectionId, item => [
+                  { ...item, content: { ...item.content, src, alt: item.content.alt || file.name.replace(/\.[^.]+$/, '') } },
+                ]),
+              }
+            : page
+        )
+      );
+    }).catch(() => {});
+  };
   const onImageDrop = (sectionId: string, event: React.DragEvent) => { event.preventDefault(); event.stopPropagation(); updateSectionImage(sectionId, event.dataTransfer.files?.[0]); };
   const activateButton = (item: BuilderSection) => {
     if (isPreviewOpen) { setShowActionStep(true); return; }
@@ -539,7 +556,10 @@ export const BuilderWorkspace: React.FC<{
     }
     else setShowJourney(true);
   };
-  const selectFeatureImage = (file?: File) => { if (!file) return; const reader = new FileReader(); reader.onload=()=>updatePage({featuredImage:String(reader.result)}); reader.readAsDataURL(file); };
+  const selectFeatureImage = (file?: File) => {
+    if (!file) return;
+    void readCompactImageDataUrl(file).then(featuredImage => updatePage({ featuredImage })).catch(() => {});
+  };
   const reorderSection = (from: string, to: string) => { if(from===to) return; const sections=[...currentPage.sections], source=sections.findIndex(item=>item.id===from), target=sections.findIndex(item=>item.id===to); if(source<0||target<0) return; sections.splice(target,0,sections.splice(source,1)[0]); updatePage({sections}); };
   const handleDrop = (event: React.DragEvent) => { event.preventDefault(); const kind = event.dataTransfer.getData('text/gos-block') as BlockKind; if (kind) addBlock(kind,undefined,undefined,event.dataTransfer.getData('text/gos-variant')); };
   const applyAIAction = (action: string) => {

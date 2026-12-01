@@ -9,6 +9,8 @@ export interface User {
   requiresPasswordChange?: boolean;
   mustChangePassword?: boolean;
   accountType?: 'agency';
+  billingOwnerId?: string;
+  supportParentId?: string;
   cashWalletRestricted?: boolean;
   allowedTabs?: string[];
   isTeamMember?: boolean;

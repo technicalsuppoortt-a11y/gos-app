@@ -504,20 +504,14 @@ export function BillingPanel({
 
       {agencyUid ? (
         tab === "overview" ? (
-          <AgencyBilling uid={agencyUid} showWalletBalance={!managed} />
+          <AgencyBilling uid={agencyUid} showWalletBalance />
         ) : tab === "wallet" ? (
           <div className="space-y-4">
-            <AgencyBilling uid={agencyUid} showWalletBalance={!managed} />
+            <AgencyBilling uid={agencyUid} showWalletBalance />
             <MetaWalletPanel integrations={integrations} />
           </div>
         ) : (
-          <Card title="Shared billing">
-            <p>
-              {translateText(
-                "The Platform Admin manages billing for this workspace.",
-              )}
-            </p>
-          </Card>
+          <AgencyBilling uid={agencyUid} showWalletBalance />
         )
       ) : (
         <>

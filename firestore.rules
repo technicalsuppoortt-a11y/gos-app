@@ -175,6 +175,14 @@ service cloud.firestore {
     function agencyUser() {
       return exists(/databases/$(database)/documents/users/$(request.auth.uid)) && profile().get('accountType', '') == 'agency';
     }
+    function agencyBillingOwner(ownerId) {
+      return agencyUser() && ownerId != '' && (
+        profile().get('billingOwnerId', '') == ownerId ||
+        profile().get('createdBy', '') == ownerId ||
+        profile().get('supportParentId', '') == ownerId ||
+        profile().get('ownerId', '') == ownerId
+      );
+    }
     match /billingPlans/{planId} {
       allow read: if superAdmin() || featureAdmin() || signedIn() && (
         resource.data.ownerId == request.auth.uid ||
@@ -184,11 +192,11 @@ service cloud.firestore {
       allow write: if false;
     }
     match /billingSubscriptions/{subscriberId} {
-      allow read: if platformSuperadmin() || platformFinance() || signedIn() && (request.auth.uid == subscriberId || featureAdmin() || billingParty(subscriberId, resource.data.providerId));
+      allow read: if platformSuperadmin() || platformFinance() || signedIn() && (request.auth.uid == subscriberId || featureAdmin() || agencyBillingOwner(subscriberId) || billingParty(subscriberId, resource.data.providerId));
       allow write: if false;
     }
     match /billingWallets/{walletId} {
-      allow read: if signedIn() && (request.auth.uid == walletId || featureAdmin() || billingParty(walletId, resource.data.providerId));
+      allow read: if signedIn() && (request.auth.uid == walletId || featureAdmin() || agencyBillingOwner(walletId) || billingParty(walletId, resource.data.providerId));
       allow write: if false;
     }
     match /billingLedger/{entryId} {
@@ -230,7 +238,7 @@ service cloud.firestore {
     }
     // Communication Wallet (external carrier costs) — separate from plan credits; server-owned.
     match /communicationWallets/{walletId} {
-      allow read: if signedIn() && (request.auth.uid == walletId || featureAdmin() || billingParty(walletId, resource.data.providerId));
+      allow read: if signedIn() && (request.auth.uid == walletId || featureAdmin() || agencyBillingOwner(walletId) || billingParty(walletId, resource.data.providerId));
       allow get: if platformFinance() && walletId == 'platform';
       allow list: if platformFinance() && resource.data.providerId == 'platform';
       allow write: if false;

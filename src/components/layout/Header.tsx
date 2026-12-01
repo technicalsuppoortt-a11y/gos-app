@@ -214,12 +214,15 @@ export const Header: React.FC<HeaderProps> = ({ title, onMenu, onToggleAskUpklic
     );
   }, [searchQuery, searchableNav, uiLang]);
 
+  const suggestedSearchItems = useMemo(() => searchableNav.slice(0, 8), [searchableNav]);
+  const displayedSearchItems = searchQuery.trim() ? searchResults : suggestedSearchItems;
+
   useEffect(() => {
     setActiveSearchIdx(0);
   }, [searchQuery]);
 
   const handleSearchSubmit = (targetPath?: string) => {
-    const chosen = targetPath || searchResults[activeSearchIdx]?.path || searchResults[0]?.path;
+    const chosen = targetPath || displayedSearchItems[activeSearchIdx]?.path || displayedSearchItems[0]?.path;
     if (chosen) {
       navigate(chosen);
       setSearchQuery('');
@@ -321,7 +324,7 @@ export const Header: React.FC<HeaderProps> = ({ title, onMenu, onToggleAskUpklic
               data-bwignore="true"
               data-form-type="other"
               role="combobox"
-              aria-expanded={searchOpen && hasSearchQuery}
+              aria-expanded={searchOpen}
               aria-controls="header-search-listbox"
               aria-autocomplete="list"
               aria-label={translateText("Search")} 
@@ -331,16 +334,16 @@ export const Header: React.FC<HeaderProps> = ({ title, onMenu, onToggleAskUpklic
               onFocus={() => { setSearchOpen(true); }}
               onKeyDown={e => {
                 if (e.key === 'ArrowDown') {
-                  if (searchResults.length > 0) {
+                  if (displayedSearchItems.length > 0) {
                     e.preventDefault();
                     setSearchOpen(true);
-                    setActiveSearchIdx(prev => (prev + 1) % searchResults.length);
+                    setActiveSearchIdx(prev => (prev + 1) % displayedSearchItems.length);
                   }
                 } else if (e.key === 'ArrowUp') {
-                  if (searchResults.length > 0) {
+                  if (displayedSearchItems.length > 0) {
                     e.preventDefault();
                     setSearchOpen(true);
-                    setActiveSearchIdx(prev => (prev - 1 + searchResults.length) % searchResults.length);
+                    setActiveSearchIdx(prev => (prev - 1 + displayedSearchItems.length) % displayedSearchItems.length);
                   }
                 } else if (e.key === 'Enter') {
                   e.preventDefault();
@@ -372,7 +375,7 @@ export const Header: React.FC<HeaderProps> = ({ title, onMenu, onToggleAskUpklic
             )}
           </label>
           <AnimatePresence>
-            {localizeNode(searchOpen && hasSearchQuery && (
+            {localizeNode(searchOpen && (
               <motion.div
                 id="header-search-listbox"
                 role="listbox"
@@ -383,11 +386,12 @@ export const Header: React.FC<HeaderProps> = ({ title, onMenu, onToggleAskUpklic
                 transition={{ duration: 0.15 }}
                 className="layout-search-results absolute start-0 top-[calc(100%+6px)] min-w-full w-80 max-w-[calc(100vw-24px)] max-h-80 overflow-y-auto rounded-xl bg-white dark:bg-gray-900 border border-slate-200 dark:border-slate-800 shadow-xl z-50 p-1.5"
               >
-                <div className="text-[10px] font-semibold text-slate-400 dark:text-slate-500 px-2 py-1 uppercase tracking-wider">
-                  {translateText("Pages & Navigation")}
+                <div className="flex items-center justify-between gap-2 text-[10px] font-semibold text-slate-400 dark:text-slate-500 px-2 py-1 uppercase tracking-wider">
+                  <span>{translateText(hasSearchQuery ? "Search Results" : "Quick Navigation")}</span>
+                  <span dir="ltr" className="font-mono text-[9.5px] opacity-80">↑↓ · ↵</span>
                 </div>
-                {searchResults.length > 0 ? (
-                  searchResults.map((result, idx) => {
+                {displayedSearchItems.length > 0 ? (
+                  displayedSearchItems.map((result, idx) => {
                     const isHighlighted = idx === activeSearchIdx;
                     return (
                       <button
@@ -403,7 +407,14 @@ export const Header: React.FC<HeaderProps> = ({ title, onMenu, onToggleAskUpklic
                             : 'text-slate-700 dark:text-slate-200 hover:bg-purple-50 dark:hover:bg-purple-950/40 hover:text-purple-600 dark:hover:text-purple-400'
                         }`}
                       >
-                        <span className="min-w-0 truncate">{translateText(result.title)}</span>
+                        <span className="min-w-0 flex flex-col">
+                          <span className="truncate">{translateText(result.title)}</span>
+                          {result.category && (
+                            <small className="text-[10px] font-normal text-slate-400 dark:text-slate-500 truncate">
+                              {translateText(result.category)}
+                            </small>
+                          )}
+                        </span>
                         <span className="shrink-0 text-[10px] text-slate-400 dark:text-slate-500 font-normal">{translateText("Jump to")} ↵</span>
                       </button>
                     );
@@ -420,6 +431,12 @@ export const Header: React.FC<HeaderProps> = ({ title, onMenu, onToggleAskUpklic
       ))}
 
       <AdminTrialCountdownBadge/>
+      {agency && (
+        <div className="hidden xl:flex items-center gap-1.5">
+          <CreditBadge variant="pill" />
+          <WalletBadge variant="pill" />
+        </div>
+      )}
       <GetAppButton/>
       <div className="layout-preference-controls"><CurrencySelector/><LanguageSwitcher/><ThemeToggle/></div>
       <DemoAccountControl/>

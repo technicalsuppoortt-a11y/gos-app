@@ -1,5 +1,5 @@
 import { gosApi } from './gosApi';
-import { generateBuilderDraft, type FunnelArchitectDraft } from './aiBuilders';
+import { generateBuilderDraft, verifyAvailableAICredits, type FunnelArchitectDraft } from './aiBuilders';
 import { toWesternDigits, type CurrencyCode } from '../utils/currency';
 import { createDefaultInactivePage } from '../pages/funnel-systeme-model';
 import type { BuilderDocument, BuilderPage, BuilderSection } from '../pages/BuilderWorkspace';
@@ -1201,53 +1201,50 @@ export async function generateAIFunnelAsset(
   ].join('\n');
 
   if (!isDemo) {
-    try {
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 20000);
-      try {
-        const copilotRes = await gosApi.copilot(
-          {
-            text: structuredPrompt,
-            thinkingLevel: 'medium',
-            uiLanguage: brief.language,
-            isNewConversation: true,
-          },
-          controller.signal
-        );
-        if (copilotRes?.text) {
-          aiPartial = extractJsonObject(copilotRes.text);
-        }
-      } finally {
-        clearTimeout(timeout);
-      }
-    } catch {
-      // Fall through to Cloud Function builder draft
-    }
+    // 1. Check available credits BEFORE running AI funnel generation; block immediately if insufficient
+    await verifyAvailableAICredits('funnel_architect');
 
-    if (!aiPartial) {
+    const rethrowIfBlocked = (err: unknown) => {
+      const code = String((err as { code?: string })?.code || '');
+      const msg = String(err instanceof Error ? err.message : err ?? '');
+      if (
+        code.includes('resource-exhausted') ||
+        code.includes('permission-denied') ||
+        code.includes('unauthenticated') ||
+        /insufficient|not enough|exhausted|permission|غير كاف|نفد رصيد|صلاحية|onvoldoende|tegoed|guthaben|berechtigung/i.test(msg)
+      ) {
+        throw err;
+      }
+    };
+
+    try {
+      const cloudDraft = await generateBuilderDraft('funnel_architect', structuredPrompt);
+      if (cloudDraft) {
+        aiPartial = cloudDraft;
+      }
+    } catch (err) {
+      rethrowIfBlocked(err);
       try {
-        const cloudDraft = await generateBuilderDraft('funnel_architect', structuredPrompt);
-        if (cloudDraft) aiPartial = cloudDraft;
-      } catch {
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 20000);
         try {
-          const basicDraft = await generateBuilderDraft('funnel', structuredPrompt);
-          if (basicDraft) {
-            aiPartial = {
-              headline: basicDraft.headline,
-              subheadline: basicDraft.description,
-              cta: basicDraft.cta,
-              benefits: basicDraft.benefits?.map(b => ({
-                title: b,
-                description: baseSynthesized.subheadline,
-              })),
-              faq: basicDraft.faq,
-              orderSummary: basicDraft.nextStep,
-              thankYouBody: basicDraft.confirmation,
-            };
+          const copilotRes = await gosApi.copilot(
+            {
+              text: structuredPrompt,
+              thinkingLevel: 'medium',
+              uiLanguage: brief.language,
+              isNewConversation: true,
+            },
+            controller.signal
+          );
+          if (copilotRes?.text) {
+            aiPartial = extractJsonObject(copilotRes.text);
           }
-        } catch {
-          // Fall back cleanly to domain-tailored synthesizer
+        } finally {
+          clearTimeout(timeout);
         }
+      } catch (fallbackErr) {
+        rethrowIfBlocked(fallbackErr);
       }
     }
   }

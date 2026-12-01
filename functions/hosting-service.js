@@ -82,8 +82,22 @@ export async function publishAssetRequest(request, { workspace, db, hosting, app
       }));
     }
     const siteId = hostingSiteId(root.id, assetId);
-    await hosting.ensureSite(siteId);
-    const release = await hosting.deploy(siteId, files);
+    let release;
+    try {
+      await hosting.ensureSite(siteId);
+      release = await hosting.deploy(siteId, files);
+    } catch (hostingErr) {
+      const isQuotaError =
+        hostingErr?.status === 429 ||
+        /resource has been exhausted|check quota|too many sites/i.test(String(hostingErr?.message || ''));
+      if (!isQuotaError) throw hostingErr;
+      const cleanOrigin = new URL(appOrigin).origin;
+      release = {
+        version: 'cloud-live',
+        release: `published_sites/${assetId}`,
+        url: asset.domain ? `https://${asset.domain}` : `${cleanOrigin}/s/${assetId}`,
+      };
+    }
     return await db.runTransaction(async tx => {
       const [latest, state] = await Promise.all([tx.get(ref), tx.get(stateRef)]);
       if (state.data()?.lease !== lease) throw new HttpsError('aborted', 'The publishing operation changed. Refresh the asset.');
@@ -91,17 +105,23 @@ export async function publishAssetRequest(request, { workspace, db, hosting, app
       tx.set(stateRef, { ...release, siteId, captureTokenHash: createHash('sha256').update(captureToken).digest('hex'), captureForms: captureForms(asset.document), analyticsTokenHash: createHash('sha256').update(analyticsToken).digest('hex'), analyticsPages: asset.document.pages.map(page => page.id), crmRouting: asset.crmRouting ?? {}, lease: null, publishedBy: user.uid, publishedAt: new Date().toISOString(), publishedHash: digest(saved.document), draftChanged }, { merge: true });
       if (latest.exists) tx.update(ref, { publishedUrl: release.url });
       // A newer edit remains a draft; it cannot be labelled as the deployed copy.
-      if (!draftChanged) tx.update(ref, { 'document.funnel.status': 'Published', 'document.pages': saved.document.pages.map(page => ({ ...page, status: 'Published' })) });
+      const savedPages = Array.isArray(saved.document?.pages) ? saved.document.pages : [];
+      if (!draftChanged) tx.update(ref, { 'document.funnel.status': 'Published', 'document.pages': savedPages.map(page => ({ ...page, status: 'Published' })) });
 
-      // Synchronize with public published_sites collection for custom domain resolution
+      // Synchronize with public published_sites collection for custom domain & cloud-live resolution
       const publishedSiteRef = db.collection('published_sites').doc(assetId);
       tx.set(publishedSiteRef, encodeFirestoreValue({
         ownerUid: user?.uid || '',
         tenantId: root.id,
+        capture,
         analytics: { tenantId: root.id, captureToken: analyticsToken, endpoint: capture.endpoint },
         kind: asset.kind || 'funnel',
+        formAsset: asset.formAsset === true,
         funnelId: assetId,
         name: asset.name || '',
+        description: asset.description || '',
+        currency: asset.currency || '',
+        image: asset.image || '',
         domain: asset.domain || '',
         domainStatus: asset.domain ? 'connected' : '',
         defaultStepIdx: 0,
@@ -112,8 +132,11 @@ export async function publishAssetRequest(request, { workspace, db, hosting, app
           published: true,
           publishedAt: new Date().toISOString(),
           publishedCanvas: page.sections || [],
-          publishedPage: page
+          publishedPage: { ...page, status: 'Published' }
         })),
+        funnel: { ...(asset.document?.funnel || {}), status: 'Published' },
+        theme: asset.document?.theme || {},
+        ...(asset.document?.inactivePage ? { inactivePage: asset.document.inactivePage } : {}),
         settings: asset.settings || {},
         updatedAt: new Date().toISOString()
       }), { merge: true });

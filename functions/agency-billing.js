@@ -1,7 +1,7 @@
 export function agencyBillingOwnerId(account) {
   if (account?.accountType !== 'agency') return null;
-  // Older accounts recorded the provisioning administrator as createdBy.
-  const id = account.billingOwnerId || account.createdBy || account.supportParentId;
+  // Older accounts recorded the provisioning administrator as createdBy / supportParentId / ownerId.
+  const id = account.billingOwnerId || account.createdBy || account.supportParentId || account.ownerId || account.ownerUid;
   return typeof id === 'string' && /^[\w-]{1,128}$/.test(id) ? id : null;
 }
 

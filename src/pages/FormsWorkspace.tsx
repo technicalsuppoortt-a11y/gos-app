@@ -5,6 +5,8 @@ import { useUILanguage, translateText, localizeNode, formatDisplayMessage } from
 import React, { useState, useMemo } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { createPortal } from 'react-dom';
+import { useSelector } from 'react-redux';
+import { collection, onSnapshot, query, where } from 'firebase/firestore';
 import { createPageAsset } from './page-templates';
 import type { Asset, Workspace } from './asset-model';
 import { readWorkspace } from './asset-model';
@@ -12,10 +14,13 @@ import type { BuilderSection } from './BuilderWorkspace';
 import { BuilderWorkspace } from './BuilderWorkspace';
 import { findFormSection } from './form-sections';
 import { changeSection } from './funnel-tree';
-import { flushAssetWrites } from '../backend/workspace';
+import { flushAssetWrites, normalizeFirestoreData } from '../backend/workspace';
+import { decodeFirestoreValue } from '../backend/firestoreCodec';
 import { CRMRouting } from './CRMRouting';
 import { publishWorkspaceAsset, unpublishWorkspaceAsset, deleteWorkspaceAsset } from '../backend/hosting';
-import { backendError } from '../backend/firebase';
+import { backendError, db } from '../backend/firebase';
+import { PUBLISHED_SITES } from '../backend/siteDomains';
+import type { RootState } from '../store';
 import { generateBuilderDraft } from '../backend/aiBuilders';
 import { BuilderBriefDialog } from './BuilderBriefDialog';
 import { showToast } from '../utils/toast';
@@ -32,6 +37,8 @@ import {
   ArrowUp,
   ArrowDown,
   Eye,
+  EyeOff,
+  Inbox,
   Settings2,
   CheckCircle2,
   Sparkles,
@@ -291,6 +298,8 @@ export function FormsWorkspace({ workspace, save, go, initialSelected, onComplet
   const returnUrl = useMemo(() => searchParams.get('returnUrl') || (location.state as any)?.returnUrl || '', [searchParams, location.state]);
   const currentFunnelId = useMemo(() => searchParams.get('currentFunnelId') || (location.state as any)?.currentFunnelId || '', [searchParams, location.state]);
 
+  const tenantId = useSelector((s: RootState) => s.auth.tenant?.id ?? '');
+  const crmPipelines = useSelector((s: RootState) => s.crm.pipelines).filter(p => !p.archived);
   const [selected, setSelected] = useState<string>(initialSelected ?? querySelected);
   const ar = useUILanguage().startsWith('ar');
   const [formMode, setFormMode] = useState<'fast' | 'advanced'>('fast');
@@ -300,7 +309,97 @@ export function FormsWorkspace({ workspace, save, go, initialSelected, onComplet
   const [busy, setBusy] = useState(false);
   const [showAiDraft, setShowAiDraft] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'All' | 'Published' | 'Draft'>('All');
+  const [statusFilter, setStatusFilter] = useState<'All' | 'Published' | 'Draft' | 'CRM Connected'>('All');
+  const [searchFocused, setSearchFocused] = useState(false);
+  const [activeSearchIdx, setActiveSearchIdx] = useState(0);
+  const searchContainerRef = React.useRef<HTMLDivElement>(null);
+
+  // Real-time Firebase state for forms, published_sites, leads & pipelines
+  const [firebaseFormsMap, setFirebaseFormsMap] = useState<Map<string, Asset>>(() => new Map());
+  const [livePublishedSites, setLivePublishedSites] = useState<Map<string, string>>(() => new Map());
+  const [liveFormLeadsCount, setLiveFormLeadsCount] = useState<number>(0);
+  const [liveFormLeadsByAsset, setLiveFormLeadsByAsset] = useState<Map<string, number>>(() => new Map());
+  const [optimisticPub, setOptimisticPub] = useState<Record<string, { published: boolean; url?: string }>>({});
+
+  React.useEffect(() => {
+    function handleOutsideSearch(event: MouseEvent) {
+      if (searchContainerRef.current && !searchContainerRef.current.contains(event.target as Node)) {
+        setSearchFocused(false);
+      }
+    }
+    document.addEventListener('mousedown', handleOutsideSearch);
+    return () => document.removeEventListener('mousedown', handleOutsideSearch);
+  }, []);
+
+  React.useEffect(() => {
+    if (!tenantId) {
+      setFirebaseFormsMap(new Map());
+      setLivePublishedSites(new Map());
+      setLiveFormLeadsCount(0);
+      setLiveFormLeadsByAsset(new Map());
+      return;
+    }
+
+    const unsubAssets = onSnapshot(
+      collection(db, 'tenants', tenantId, 'assets'),
+      snap => {
+        const next = new Map<string, Asset>();
+        snap.docs.forEach(docSnap => {
+          const decoded = decodeFirestoreValue(normalizeFirestoreData({ ...docSnap.data(), id: docSnap.id })) as Asset;
+          if (decoded?.formAsset && !decoded.archived) {
+            next.set(docSnap.id, decoded);
+          }
+        });
+        setFirebaseFormsMap(next);
+      },
+      () => {}
+    );
+
+    const unsubPublished = onSnapshot(
+      query(collection(db, PUBLISHED_SITES), where('tenantId', '==', tenantId)),
+      snap => {
+        const next = new Map<string, string>();
+        const origin = typeof window !== 'undefined' ? window.location.origin : 'https://app.upklick.net';
+        snap.docs.forEach(docSnap => {
+          const d = docSnap.data();
+          const url = d.domain ? `https://${d.domain}` : `${origin}/s/${docSnap.id}`;
+          next.set(docSnap.id, url);
+        });
+        setLivePublishedSites(next);
+      },
+      () => {}
+    );
+
+    const unsubLeads = onSnapshot(
+      collection(db, 'tenants', tenantId, 'leads'),
+      snap => {
+        let total = 0;
+        const byAsset = new Map<string, number>();
+        snap.docs.forEach(docSnap => {
+          const d = docSnap.data();
+          const assetRefId = String(d.assetId || d.formAssetId || d.funnelId || '');
+          const isFormLead =
+            Boolean(assetRefId) ||
+            /form|funnel|website|landing/i.test(String(d.source || d.channel || ''));
+          if (isFormLead) {
+            total += 1;
+            if (assetRefId) {
+              byAsset.set(assetRefId, (byAsset.get(assetRefId) ?? 0) + 1);
+            }
+          }
+        });
+        setLiveFormLeadsCount(total);
+        setLiveFormLeadsByAsset(byAsset);
+      },
+      () => {}
+    );
+
+    return () => {
+      unsubAssets();
+      unsubPublished();
+      unsubLeads();
+    };
+  }, [tenantId]);
 
   // Modals & Deletion State
   const [showCRMModal, setShowCRMModal] = useState(false);
@@ -347,7 +446,76 @@ export function FormsWorkspace({ workspace, save, go, initialSelected, onComplet
     }
   };
 
-  const forms = useMemo(() => workspace.assets.filter(a => a.formAsset && !a.archived), [workspace.assets]);
+  const forms = useMemo(() => {
+    const localForms = workspace.assets.filter(a => a.formAsset && !a.archived);
+    const localIds = new Set(localForms.map(a => a.id));
+    const merged = localForms.map(local => {
+      const fb = firebaseFormsMap.get(local.id);
+      const opt = optimisticPub[local.id];
+      const liveSiteUrl = livePublishedSites.get(local.id) || '';
+      const resolvedUrl =
+        opt !== undefined
+          ? opt.url || ''
+          : local.publishedUrl || fb?.publishedUrl || liveSiteUrl;
+      const resolvedCrm = local.crmRouting?.pipelineId
+        ? local.crmRouting
+        : fb?.crmRouting?.pipelineId
+          ? fb.crmRouting
+          : local.crmRouting;
+      return {
+        ...local,
+        ...(resolvedUrl ? { publishedUrl: resolvedUrl } : { publishedUrl: '' }),
+        ...(resolvedCrm ? { crmRouting: resolvedCrm } : {}),
+      };
+    });
+    firebaseFormsMap.forEach((fbAsset, id) => {
+      if (!localIds.has(id) && !fbAsset.archived) {
+        const liveSiteUrl = livePublishedSites.get(id) || '';
+        merged.push({
+          ...fbAsset,
+          publishedUrl: fbAsset.publishedUrl || liveSiteUrl || '',
+        });
+      }
+    });
+    return merged;
+  }, [workspace.assets, firebaseFormsMap, livePublishedSites, optimisticPub]);
+
+  const isFormLive = React.useCallback(
+    (item: Asset): boolean => {
+      const opt = optimisticPub[item.id];
+      if (opt !== undefined) return opt.published;
+      const fb = firebaseFormsMap.get(item.id);
+      if (livePublishedSites.has(item.id)) return true;
+      if (fb?.document?.funnel?.status === 'Published') return true;
+      return item.document?.funnel?.status === 'Published';
+    },
+    [optimisticPub, firebaseFormsMap, livePublishedSites]
+  );
+
+  const isFormRouted = React.useCallback((item: Asset): boolean => {
+    if (item.crmRouting?.pipelineId) return true;
+    const sec = findFormSection(item.document?.pages?.[0]?.sections ?? []);
+    return Boolean(sec?.content?.crmPipelineId);
+  }, []);
+
+  const handleUnpublishForm = async (targetForm: Asset) => {
+    setBusy(true);
+    setOptimisticPub(prev => ({ ...prev, [targetForm.id]: { published: false, url: '' } }));
+    try {
+      await unpublishWorkspaceAsset(targetForm.id);
+      showToast.success(formatDisplayMessage('Form "{{0}}" unpublished and moved to Draft.', targetForm.name));
+    } catch (err) {
+      setOptimisticPub(prev => {
+        const copy = { ...prev };
+        delete copy[targetForm.id];
+        return copy;
+      });
+      showToast.error(backendError(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const asset = useMemo(() => forms.find(a => a.id === selected), [forms, selected]);
   const block = findFormSection(asset?.document.pages[0]?.sections ?? []);
   const fields: FormField[] = useMemo(() => {
@@ -623,21 +791,59 @@ export function FormsWorkspace({ workspace, save, go, initialSelected, onComplet
 
   // Filtered forms in Hub
   const filteredForms = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
     return forms.filter(f => {
-      const matchesSearch = f.name.toLowerCase().includes(searchQuery.toLowerCase());
+      const pub = isFormLive(f);
+      const routed = isFormRouted(f);
+      const matchesSearch =
+        !q ||
+        f.name.toLowerCase().includes(q) ||
+        (f.description || '').toLowerCase().includes(q);
       const matchesStatus =
         statusFilter === 'All'
           ? true
           : statusFilter === 'Published'
-          ? f.document.funnel.status === 'Published'
-          : f.document.funnel.status !== 'Published';
+            ? pub
+            : statusFilter === 'CRM Connected'
+              ? routed
+              : !pub;
       return matchesSearch && matchesStatus;
     });
-  }, [forms, searchQuery, statusFilter]);
+  }, [forms, searchQuery, statusFilter, isFormLive, isFormRouted]);
 
-  // Form Stats
-  const publishedCount = useMemo(() => forms.filter(f => f.document.funnel.status === 'Published').length, [forms]);
-  const routedCount = useMemo(() => forms.filter(f => Boolean(f.crmRouting?.pipelineId)).length, [forms]);
+  // Suggestions shown when focusing the search box
+  const searchSuggestions = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const list = forms.filter(f => {
+      const pub = isFormLive(f);
+      const routed = isFormRouted(f);
+      const matchesStatus =
+        statusFilter === 'All'
+          ? true
+          : statusFilter === 'Published'
+            ? pub
+            : statusFilter === 'CRM Connected'
+              ? routed
+              : !pub;
+      if (!matchesStatus) return false;
+      if (!q) return true;
+      const sec = findFormSection(f.document?.pages?.[0]?.sections ?? []);
+      const rawFields = sec?.content?.customFields || '';
+      return (
+        f.name.toLowerCase().includes(q) ||
+        (f.description || '').toLowerCase().includes(q) ||
+        rawFields.toLowerCase().includes(q)
+      );
+    });
+    return [...list]
+      .sort((a, b) => String(b.updated || '').localeCompare(String(a.updated || '')))
+      .slice(0, 6);
+  }, [forms, searchQuery, statusFilter, isFormLive, isFormRouted]);
+
+  // Live Form Stats backed by Firebase
+  const publishedCount = useMemo(() => forms.filter(f => isFormLive(f)).length, [forms, isFormLive]);
+  const draftCount = useMemo(() => Math.max(0, forms.length - publishedCount), [forms.length, publishedCount]);
+  const routedCount = useMemo(() => forms.filter(f => isFormRouted(f)).length, [forms, isFormRouted]);
 
   // Handle Interactive Preview Submit
   const handlePreviewSubmit = (e: React.FormEvent) => {
@@ -665,7 +871,7 @@ export function FormsWorkspace({ workspace, save, go, initialSelected, onComplet
   // VIEW: FORM BUILDER STUDIO
   // =========================================================================
   if (selected && asset && block) {
-    const isPublished = asset.document.funnel.status === 'Published';
+    const isPublished = isFormLive(asset);
     const formTitle = block.content.title || asset.name;
     const submitBtnText = block.content.button || translateText('Submit');
     const successMsg = block.content.successMessage || translateText('Thank you. We will be in touch.');
@@ -741,7 +947,8 @@ export function FormsWorkspace({ workspace, save, go, initialSelected, onComplet
                   setBusy(true);
                   try {
                     await flushAssetWrites();
-                    await publishWorkspaceAsset(asset.id);
+                    const res = await publishWorkspaceAsset(asset.id);
+                    setOptimisticPub(prev => ({ ...prev, [asset.id]: { published: true, url: res.url } }));
                     if (onComplete) {
                       onComplete(readWorkspace().assets.find(item => item.id === asset.id) ?? asset);
                     } else if (returnUrl) {
@@ -782,7 +989,7 @@ export function FormsWorkspace({ workspace, save, go, initialSelected, onComplet
               style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
             >
               <Layers size={14} color="#7C3AED" />
-              {translateText("CRM Routing ")}{asset.crmRouting?.pipelineId ? '✓' : ''}
+              {translateText("CRM Routing ")}{isFormRouted(asset) ? '✓' : ''}
             </button>
 
             {asset.publishedUrl && (
@@ -792,6 +999,18 @@ export function FormsWorkspace({ workspace, save, go, initialSelected, onComplet
                 style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
               >
                 <Share2 size={14} />{translateText(" Share & Embed")}
+              </button>
+            )}
+
+            {!onComplete && !returnToBuilder && !returnUrl && isPublished && (
+              <button
+                className="aw-secondary"
+                disabled={busy}
+                onClick={() => void handleUnpublishForm(asset)}
+                title={translateText("Unpublish form and return to Draft")}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+              >
+                <EyeOff size={14} />{translateText(" Unpublish")}
               </button>
             )}
 
@@ -814,6 +1033,7 @@ export function FormsWorkspace({ workspace, save, go, initialSelected, onComplet
                   setBusy(true);
                   try {
                     const res = await publishWorkspaceAsset(asset.id);
+                    setOptimisticPub(prev => ({ ...prev, [asset.id]: { published: true, url: res.url } }));
                     showToast.success(res.draftChanged ? formatDisplayMessage('Published {{0}}. Newer edits remain a draft.', res.url) : formatDisplayMessage('Form live at {{0}}', res.url));
                   } catch (e) {
                     showToast.error(backendError(e));
@@ -839,7 +1059,11 @@ export function FormsWorkspace({ workspace, save, go, initialSelected, onComplet
                 ...document,
                 pages: document.pages.map((page, index) => index || findFormSection(page.sections) ? page : { ...page, sections: [...page.sections, block] })
               }, name: document.funnel.name, updated: new Date().toISOString() }))}
-              onPublish={() => publishWorkspaceAsset(asset.id)} />
+              onPublish={async () => {
+                const res = await publishWorkspaceAsset(asset.id);
+                setOptimisticPub(prev => ({ ...prev, [asset.id]: { published: true, url: res.url } }));
+                return res;
+              }} />
           </div>
         ) : activeTab === 'builder' ? (
           <>
@@ -1764,6 +1988,45 @@ export function FormsWorkspace({ workspace, save, go, initialSelected, onComplet
                 <p style={{ margin: 0, fontSize: 14, color: 'var(--form-text-muted)' }}>
                   {translateText("Route all incoming form submissions directly into your CRM pipelines. When leads submit this form, they will automatically appear in your chosen pipeline and stage.")}
                 </p>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, padding: '10px 12px', borderRadius: 10, border: '1px solid var(--form-border)', background: 'var(--form-surface)' }}>
+                  <span style={{ fontSize: 13, fontWeight: 600, color: asset.crmRouting?.pipelineId ? '#059669' : 'var(--form-text-muted)' }}>
+                    {asset.crmRouting?.pipelineId
+                      ? `${translateText('CRM Connected')} · ${crmPipelines.find(p => p.id === asset.crmRouting?.pipelineId)?.name || translateText('Main Pipeline')}`
+                      : translateText('Not connected to a CRM pipeline')}
+                  </span>
+                  {asset.crmRouting?.pipelineId ? (
+                    <button
+                      type="button"
+                      className="aw-secondary"
+                      style={{ padding: '5px 10px', fontSize: 12 }}
+                      onClick={() => {
+                        void updateAsset(a => ({ ...a, crmRouting: {} }));
+                        showToast.info(translateText('CRM pipeline disconnected'));
+                      }}
+                    >
+                      {translateText('Disconnect')}
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="aw-primary"
+                      style={{ padding: '5px 12px', fontSize: 12 }}
+                      onClick={() => {
+                        const defaultPipe = crmPipelines[0];
+                        void updateAsset(a => ({
+                          ...a,
+                          crmRouting: {
+                            pipelineId: defaultPipe?.id || 'main',
+                            stageId: defaultPipe?.stages?.[0]?.id || 'LEAD_CAPTURED',
+                          },
+                        }));
+                        showToast.success(translateText('CRM pipeline connected'));
+                      }}
+                    >
+                      {translateText('Connect Pipeline')}
+                    </button>
+                  )}
+                </div>
                 <CRMRouting
                   value={asset.crmRouting}
                   onChange={crmRouting => void updateAsset(a => ({ ...a, crmRouting }))}
@@ -2103,9 +2366,13 @@ export function FormsWorkspace({ workspace, save, go, initialSelected, onComplet
         </div>
       </div>
 
-      {/* Stats Ribbon */}
+      {/* Live Firebase Analytics Ribbon */}
       <div className="forms-stats-ribbon">
-        <div className="forms-stat-card">
+        <button
+          type="button"
+          className={`forms-stat-card is-interactive ${statusFilter === 'All' ? 'is-active-filter' : ''}`}
+          onClick={() => setStatusFilter('All')}
+        >
           <div className="forms-stat-icon">
             <FileText size={20} />
           </div>
@@ -2113,9 +2380,13 @@ export function FormsWorkspace({ workspace, save, go, initialSelected, onComplet
             <span className="forms-stat-val">{forms.length}</span>
             <span className="forms-stat-label">{translateText("Total Forms Created")}</span>
           </div>
-        </div>
+        </button>
 
-        <div className="forms-stat-card">
+        <button
+          type="button"
+          className={`forms-stat-card is-interactive ${statusFilter === 'Published' ? 'is-active-filter' : ''}`}
+          onClick={() => setStatusFilter(prev => (prev === 'Published' ? 'All' : 'Published'))}
+        >
           <div className="forms-stat-icon" style={{ background: 'rgba(16, 185, 129, 0.12)', color: '#059669' }}>
             <Globe size={20} />
           </div>
@@ -2123,9 +2394,13 @@ export function FormsWorkspace({ workspace, save, go, initialSelected, onComplet
             <span className="forms-stat-val">{publishedCount}</span>
             <span className="forms-stat-label">{translateText("Published & Live")}</span>
           </div>
-        </div>
+        </button>
 
-        <div className="forms-stat-card">
+        <button
+          type="button"
+          className={`forms-stat-card is-interactive ${statusFilter === 'CRM Connected' ? 'is-active-filter' : ''}`}
+          onClick={() => setStatusFilter(prev => (prev === 'CRM Connected' ? 'All' : 'CRM Connected'))}
+        >
           <div className="forms-stat-icon" style={{ background: 'rgba(167, 139, 250, 0.18)', color: '#7C3AED' }}>
             <Layers size={20} />
           </div>
@@ -2133,32 +2408,208 @@ export function FormsWorkspace({ workspace, save, go, initialSelected, onComplet
             <span className="forms-stat-val">{routedCount}</span>
             <span className="forms-stat-label">{translateText("CRM Pipelines Connected")}</span>
           </div>
+        </button>
+
+        <div className="forms-stat-card">
+          <div className="forms-stat-icon" style={{ background: 'rgba(59, 130, 246, 0.12)', color: '#2563EB' }}>
+            <Inbox size={20} />
+          </div>
+          <div className="forms-stat-info">
+            <span className="forms-stat-val">{liveFormLeadsCount}</span>
+            <span className="forms-stat-label">{translateText("Form Submissions")}</span>
+          </div>
         </div>
       </div>
 
       {/* Filters & Search Toolbar */}
       <div className="forms-filter-bar">
-        <div className="forms-search-box">
-          <Search size={16} />
-          <input
-            placeholder={translateText("Search forms by name...")}
-            value={searchQuery}
-            onChange={e => setSearchQuery(e.target.value)}
-          />
-          {searchQuery && (
-            <button
-              type="button"
-              onClick={() => setSearchQuery('')}
-              style={{ border: 0, background: 'transparent', padding: 2, cursor: 'pointer', color: '#94a3b8', display: 'flex' }}
-              title={translateText("Clear search")}
-            >
-              <X size={14} />
-            </button>
+        <div className="forms-search-container" ref={searchContainerRef}>
+          <div className={`forms-search-box ${searchFocused ? 'is-focused' : ''}`}>
+            <Search size={16} />
+            <input
+              role="combobox"
+              aria-expanded={searchFocused}
+              aria-label={translateText("Search forms by name...")}
+              placeholder={translateText("Search forms by name...")}
+              value={searchQuery}
+              onFocus={() => {
+                setSearchFocused(true);
+                setActiveSearchIdx(0);
+              }}
+              onChange={e => {
+                setSearchQuery(e.target.value);
+                setSearchFocused(true);
+                setActiveSearchIdx(0);
+              }}
+              onKeyDown={e => {
+                if (e.key === 'Escape') {
+                  setSearchFocused(false);
+                  return;
+                }
+                if (e.key === 'ArrowDown') {
+                  e.preventDefault();
+                  setSearchFocused(true);
+                  setActiveSearchIdx(i => (searchSuggestions.length ? (i + 1) % searchSuggestions.length : 0));
+                } else if (e.key === 'ArrowUp') {
+                  e.preventDefault();
+                  setSearchFocused(true);
+                  setActiveSearchIdx(i =>
+                    searchSuggestions.length ? (i - 1 + searchSuggestions.length) % searchSuggestions.length : 0
+                  );
+                } else if (e.key === 'Enter' && searchFocused && searchSuggestions[activeSearchIdx]) {
+                  e.preventDefault();
+                  const chosen = searchSuggestions[activeSearchIdx];
+                  const chosenBlock = findFormSection(chosen.document?.pages?.[0]?.sections ?? []);
+                  let chosenFields: FormField[] = [];
+                  try {
+                    chosenFields = JSON.parse(chosenBlock?.content.customFields || '[]');
+                  } catch {
+                    chosenFields = [];
+                  }
+                  setSearchFocused(false);
+                  setSelected(chosen.id);
+                  setSelectedFieldId(chosenFields[0]?.id || '');
+                }
+              }}
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchQuery('');
+                  setActiveSearchIdx(0);
+                }}
+                style={{ border: 0, background: 'transparent', padding: 2, cursor: 'pointer', color: '#94a3b8', display: 'flex' }}
+                title={translateText("Clear search")}
+              >
+                <X size={14} />
+              </button>
+            )}
+          </div>
+
+          {searchFocused && (
+            <div className="forms-search-dropdown" role="listbox" aria-label={translateText("Form search suggestions")}>
+              <div className="forms-search-dropdown-header">
+                <span className="forms-search-dropdown-title">
+                  {searchQuery.trim()
+                    ? translateText("Matching Forms")
+                    : translateText("Quick Access & Filters")}
+                </span>
+                <div className="forms-search-quick-filters">
+                  {(
+                    [
+                      { key: 'All', label: `${translateText('All')} (${forms.length})` },
+                      { key: 'Published', label: `${translateText('Published')} (${publishedCount})` },
+                      { key: 'Draft', label: `${translateText('Draft')} (${draftCount})` },
+                      { key: 'CRM Connected', label: `${translateText('CRM Connected')} (${routedCount})` },
+                    ] as const
+                  ).map(pill => (
+                    <button
+                      key={pill.key}
+                      type="button"
+                      className={`forms-search-filter-chip ${statusFilter === pill.key ? 'active' : ''}`}
+                      onMouseDown={e => e.preventDefault()}
+                      onClick={() => {
+                        setStatusFilter(pill.key);
+                        setActiveSearchIdx(0);
+                      }}
+                    >
+                      {pill.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="forms-search-dropdown-list">
+                {searchSuggestions.length === 0 ? (
+                  <div className="forms-search-dropdown-empty">
+                    <Search size={18} />
+                    <span>
+                      {searchQuery.trim()
+                        ? translateText("No forms match your search")
+                        : translateText("No forms in this filter yet")}
+                    </span>
+                  </div>
+                ) : (
+                  searchSuggestions.map((item, idx) => {
+                    const isPub = isFormLive(item);
+                    const routed = isFormRouted(item);
+                    const itemBlock = findFormSection(item.document?.pages?.[0]?.sections ?? []);
+                    let itemFieldsCount = 0;
+                    try {
+                      itemFieldsCount = JSON.parse(itemBlock?.content.customFields || '[]').length;
+                    } catch {
+                      itemFieldsCount = 0;
+                    }
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        role="option"
+                        aria-selected={idx === activeSearchIdx}
+                        className={`forms-search-dropdown-item ${idx === activeSearchIdx ? 'is-highlighted' : ''}`}
+                        onMouseEnter={() => setActiveSearchIdx(idx)}
+                        onClick={() => {
+                          setSearchFocused(false);
+                          setSelected(item.id);
+                          try {
+                            const parsed = JSON.parse(itemBlock?.content.customFields || '[]');
+                            setSelectedFieldId(parsed[0]?.id || '');
+                          } catch {
+                            setSelectedFieldId('');
+                          }
+                        }}
+                      >
+                        <div className="forms-search-item-main">
+                          <span className="forms-search-item-icon">
+                            <FileText size={15} />
+                          </span>
+                          <div className="forms-search-item-text">
+                            <strong>{item.name}</strong>
+                            <small>
+                              {itemFieldsCount} {itemFieldsCount === 1 ? translateText('field') : translateText('fields')}
+                              {routed ? ` · ${translateText('CRM Connected')}` : ''}
+                            </small>
+                          </div>
+                        </div>
+                        <span className={`form-status-pill ${isPub ? 'published' : 'draft'}`}>
+                          <span className="form-status-dot" />
+                          {isPub ? translateText('Published') : translateText('Draft')}
+                        </span>
+                      </button>
+                    );
+                  })
+                )}
+              </div>
+
+              <div className="forms-search-dropdown-footer">
+                <button
+                  type="button"
+                  className="forms-search-footer-btn"
+                  onClick={() => {
+                    setSearchFocused(false);
+                    setShowAiDraft(true);
+                  }}
+                >
+                  <Sparkles size={14} /> {translateText('Create form with AI')}
+                </button>
+                <button
+                  type="button"
+                  className="forms-search-footer-btn primary"
+                  onClick={() => {
+                    setSearchFocused(false);
+                    void createBlank();
+                  }}
+                >
+                  <Plus size={14} /> {translateText('Create Blank Form')}
+                </button>
+              </div>
+            </div>
           )}
         </div>
 
         <div className="forms-status-tabs">
-          {(['All', 'Published', 'Draft'] as const).map(tab => (
+          {(['All', 'Published', 'Draft', 'CRM Connected'] as const).map(tab => (
             <button
               key={tab}
               className={`forms-status-tab ${statusFilter === tab ? 'active' : ''}`}
@@ -2175,7 +2626,7 @@ export function FormsWorkspace({ workspace, save, go, initialSelected, onComplet
         <div className="forms-hub-empty">
           <FileText size={40} color="#7C3AED" style={{ margin: '0 auto 16px' }} />
           <h3 style={{ fontSize: 18, fontWeight: 700, margin: '0 0 8px 0' }}>
-            {searchQuery ? translateText("No forms match your search") : translateText("No forms created yet")}
+            {searchQuery || statusFilter !== 'All' ? translateText("No forms match your search") : translateText("No forms created yet")}
           </h3>
           <p style={{ color: 'var(--form-text-muted)', fontSize: 14, margin: '0 0 20px 0' }}>
             {translateText("Start with a ready-made template or build a custom form from scratch.")}
@@ -2191,7 +2642,9 @@ export function FormsWorkspace({ workspace, save, go, initialSelected, onComplet
       ) : (
         <div className="forms-cards-grid">
           {filteredForms.map(item => {
-            const isPub = item.document.funnel.status === 'Published';
+            const isPub = isFormLive(item);
+            const isRouted = isFormRouted(item);
+            const submissionsForForm = liveFormLeadsByAsset.get(item.id) ?? 0;
             const itemBlock = findFormSection(item.document.pages[0]?.sections ?? []);
             let itemFields: FormField[] = [];
             try {
@@ -2216,13 +2669,18 @@ export function FormsWorkspace({ workspace, save, go, initialSelected, onComplet
                       <span className="form-meta-tag">
                         <FileText size={12} /> {itemFields.length} {itemFields.length === 1 ? translateText("field") : translateText("fields")}
                       </span>
-                      {item.crmRouting?.pipelineId ? (
+                      {isRouted ? (
                         <span className="form-meta-tag" style={{ color: '#059669', borderColor: 'rgba(16, 185, 129, 0.3)' }}>
                           <CheckCircle2 size={12} />{translateText(" CRM Connected")}
                         </span>
                       ) : (
                         <span className="form-meta-tag">
                           <HelpCircle size={12} />{translateText(" Unrouted")}
+                        </span>
+                      )}
+                      {submissionsForForm > 0 && (
+                        <span className="form-meta-tag" style={{ color: '#2563EB', borderColor: 'rgba(59, 130, 246, 0.3)' }}>
+                          <Inbox size={12} /> {submissionsForForm}
                         </span>
                       )}
                     </div>
@@ -2243,7 +2701,7 @@ export function FormsWorkspace({ workspace, save, go, initialSelected, onComplet
                     {translateText("Edit & Customize")}
                   </button>
 
-                  {item.publishedUrl && (
+                  {isPub && item.publishedUrl && (
                     <a
                       className="form-icon-btn"
                       href={item.publishedUrl}
@@ -2253,6 +2711,18 @@ export function FormsWorkspace({ workspace, save, go, initialSelected, onComplet
                     >
                       <ExternalLink size={15} />
                     </a>
+                  )}
+
+                  {isPub && (
+                    <button
+                      type="button"
+                      className="form-icon-btn"
+                      disabled={busy}
+                      title={translateText("Unpublish form")}
+                      onClick={() => void handleUnpublishForm(item)}
+                    >
+                      <EyeOff size={15} />
+                    </button>
                   )}
 
                   <button

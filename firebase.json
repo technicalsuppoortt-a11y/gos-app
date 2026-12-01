@@ -70,7 +70,7 @@
         ]
       },
       {
-        "source": "/{dashboard,onboarding,admin,super-admin,auth,login,crm,funnels,websites,domains,book,product-preview}{,/**}",
+        "source": "/{dashboard,onboarding,admin,super-admin,auth,login,crm,funnels,websites,domains,book,product-preview,s,p}{,/**}",
         "headers": [
           {
             "key": "Cache-Control",

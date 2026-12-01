@@ -61,7 +61,9 @@ function statusLabel(status: string, ar: boolean): string {
     completed: ['Completed', 'مكتمل'],
     paid: ['Paid', 'مدفوع'],
     connected: ['Connected', 'متصل'],
-    disconnected: ['Disconnected', 'غير متصل'],
+    disconnected: ['Not connected', 'غير مرتبط'],
+    'not connected': ['Not connected', 'غير مرتبط'],
+    not_connected: ['Not connected', 'غير مرتبط'],
     active: ['Active', 'نشط'],
     paused: ['Paused', 'متوقف'],
     failed: ['Failed', 'فشل'],
@@ -307,7 +309,8 @@ export function AdminOperations({ moduleId }: { moduleId: AdminOperationsModuleI
     };
     const trackingRows: Row[] = [];
     if (trackingSettings && (trackingSettings.enabled || trackingSettings.webhookUrl || trackingSettings.metaId || trackingSettings.googleId)) {
-      const trackingStatus = trackingSettings.enabled ? 'Connected' : 'Paused';
+      const hasTrackingCreds = Boolean(trackingSettings.webhookUrl || trackingSettings.metaId || trackingSettings.googleId);
+      const trackingStatus = trackingSettings.enabled && hasTrackingCreds ? 'Connected' : 'Not connected';
       const titleText = t('Marketing Tracking & Webhook', 'تتبع التسويق وWebhook');
       const wsText = t('Platform', 'المنصة');
       const catText = 'Tracking / Webhook';
@@ -320,17 +323,26 @@ export function AdminOperations({ moduleId }: { moduleId: AdminOperationsModuleI
         cells: renderIntegrationCells(titleText, wsText, catText, trackingStatus, epText, dtText),
       });
     }
+    const resolveIntegrationRowStatus = (d: Record<string, unknown>): string => {
+      const rawStatus = String(d.status ?? '').trim().toLowerCase().replace(/_/g, ' ');
+      const hasCred = Boolean(String(d.account ?? d.configuration ?? d.webhookUrl ?? d.url ?? d.endpoint ?? d.external_id ?? '').trim());
+      if (d.enabled === false || rawStatus === 'not connected' || rawStatus === 'disconnected' || rawStatus === 'paused' || rawStatus === 'disabled') {
+        return 'Not connected';
+      }
+      if (rawStatus === 'connected' && hasCred) return 'Connected';
+      return 'Not connected';
+    };
     if (tab === 0) {
       columns = [t('Integration', 'التطبيق'), t('Workspace', 'مساحة العمل'), t('Category / Channel', 'الفئة / القناة'), t('Status', 'الحالة'), t('Account / Endpoint', 'الحساب / الرابط'), t('Last update', 'آخر تحديث')];
       rows = [
         ...trackingRows,
         ...integrationRecords.map(r => {
           const d: Record<string, unknown> = r.data;
-          const st = String(d.status ?? (d.enabled === false ? 'Disconnected' : 'Connected'));
+          const st = resolveIntegrationRowStatus(d);
           const titleText = String(d.name ?? d.provider ?? d.channel ?? r.id);
           const wsName = workspace(r);
           const catText = String(d.category ?? d.channel ?? d.type ?? 'Integration');
-          const epText = String(d.account ?? d.webhookUrl ?? d.url ?? d.endpoint ?? d.email ?? d.problem ?? '—');
+          const epText = String(d.account ?? d.configuration ?? d.webhookUrl ?? d.url ?? d.endpoint ?? d.email ?? d.problem ?? '—');
           const dtText = dateValue(d.updatedAt ?? d.lastSyncAt ?? d.createdAt) || '—';
           return {
             id: r.path,
@@ -346,7 +358,7 @@ export function AdminOperations({ moduleId }: { moduleId: AdminOperationsModuleI
         .filter(r => /webhook/i.test(String(r.id ?? r.data.type ?? r.data.channel ?? '')) || Boolean(r.data.webhookUrl || r.data.url || r.data.endpoint))
         .map(r => {
           const d: Record<string, unknown> = r.data;
-          const st = String(d.status ?? 'Active');
+          const st = resolveIntegrationRowStatus(d);
           const titleText = String(d.name ?? r.id);
           const wsName = workspace(r);
           const epText = String(d.webhookUrl ?? d.url ?? d.endpoint ?? '—');
@@ -484,7 +496,14 @@ export function AdminOperations({ moduleId }: { moduleId: AdminOperationsModuleI
       : moduleId === 'transactions'
         ? t('Transactions', 'المعاملات')
         : t('Analytics', 'التحليلات');
-  const connectedIntegrationsCount = scoped('integrations').filter(r => /^(connected|active|healthy|operational)$/i.test(String(r.data.status ?? (r.data.enabled === false ? 'Disconnected' : 'Connected')))).length + (trackingSettings?.enabled ? 1 : 0);
+  const connectedIntegrationsCount =
+    scoped('integrations').filter(r => {
+      const d = r.data;
+      const rawSt = String(d.status ?? '').trim().toLowerCase().replace(/_/g, ' ');
+      const hasCred = Boolean(String(d.account ?? d.configuration ?? d.webhookUrl ?? d.url ?? d.endpoint ?? d.external_id ?? '').trim());
+      return d.enabled !== false && rawSt === 'connected' && hasCred;
+    }).length +
+    (trackingSettings?.enabled && Boolean(trackingSettings.metaId || trackingSettings.googleId || trackingSettings.webhookUrl) ? 1 : 0);
   const allTransactionsCount = scoped('transactions').length + scoped('orders').length + billingRequests.length;
   const completedTransactionsCount = scoped('transactions').filter(r => /^(completed|paid|succeeded|confirmed|approved)$/i.test(String(r.data.status))).length
     + scoped('orders').filter(r => /^(completed|paid|succeeded|confirmed|approved)$/i.test(String(r.data.status))).length

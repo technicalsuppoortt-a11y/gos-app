@@ -51,6 +51,7 @@ const SuperAdminDashboard = lazy(() => import('../pages/super-admin/SuperAdminDa
 const BookingEditorPage = lazy(() => import('../pages/booking/BookingEditorPage'));
 const AppointmentEditorPage = lazy(() => import('../pages/booking/AppointmentEditorPage'));
 const PublicBookingPage = lazy(() => import('../pages/booking/PublicBookingPage'));
+const PublicPublishedAssetPage = lazy(() => import('../pages/PublicPublishedAssetPage').then(module => ({ default: module.PublicPublishedAssetPage })));
 
 const PagePlaceholder = lazy(() => import('../components/common/PagePlaceholder').then(module => ({ default: module.PagePlaceholder })));
 const ActivityPage = lazy(() => import('../pages/ActivityPage').then(module => ({ default: module.ActivityPage })));
@@ -109,6 +110,8 @@ export const router = createBrowserRouter([
   { path: '/template-preview/:templateId', element: <GuardedLayout roles={['USER']}><TemplatePreviewPage /></GuardedLayout> },
   { path: '/asset-preview/:assetId/:pageId?', element: <ProtectedRoute allowedRoles={['USER']}><WorkspaceData><Suspended><AssetStandalonePreview /></Suspended></WorkspaceData></ProtectedRoute> },
   { path: '/book/:slug', element: <Suspended><PublicBookingPage /></Suspended> },
+  { path: '/s/:assetId/*', element: <Suspended><PublicPublishedAssetPage /></Suspended> },
+  { path: '/p/:assetId/*', element: <Suspended><PublicPublishedAssetPage /></Suspended> },
   { path: '/commerce/policies/:kind', element: <Suspended><CommercePolicyPage /></Suspended> },
   { path: '/privacy', element: <Suspended><LegalPage section="privacy" /></Suspended> },
   { path: '/privacy-policy', element: <Suspended><LegalPage section="privacy" /></Suspended> },

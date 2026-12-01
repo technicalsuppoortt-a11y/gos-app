@@ -1,5 +1,8 @@
 import { useCurrency } from '../../context/CurrencyContext';
-function Badge({ value }: { value: string }) { return <span className={`saw-badge saw-${value.toLowerCase()}`}>{t(value)}</span>; }
+function Badge({ value }: { value: string }) {
+  const slug = value.toLowerCase() === 'not connected' ? 'disconnected' : value.toLowerCase().replace(/\s+/g, '-');
+  return <span className={`saw-badge saw-${slug}`}>{t(value)}</span>;
+}
 function Stat({ label, value, note }: { label: string; value: string | number; note: string }) { return <article className="saw-stat"><span>{t(label)}</span><strong>{value}</strong><small>{t(note)}</small></article>; }
 function Modal({ title, children, close }: PropsWithChildren<{ title: string; close: () => void }>) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -1051,12 +1054,12 @@ function Settings() {
 function Integrations() {
   const gateways = usePaymentMethods({ scope: 'super_admin' }), tracking = useTrackingConfig(true);
   const stripe = gateways.methods.find(row => row.provider === 'stripe' && row.enabled);
-  const gatewayStatus = stripe?.status ?? 'Disconnected';
+  const gatewayStatus = stripe?.status === 'Connected' ? 'Connected' : 'Not connected';
   const others = gateways.methods.filter(row => row.type === 'gateway' && row.provider !== 'stripe' && row.enabled);
-  const trackingStatus = (valid: boolean) => valid ? (tracking.config.enabled ? 'Enabled' : 'Configured') : 'Disconnected';
+  const trackingStatus = (valid: boolean) => (valid && tracking.config.enabled ? 'Connected' : 'Not connected');
   const cards = [
     { name: 'Stripe', description: 'Payment gateway credentials and checkout settings', status: gatewayStatus, to: '/super-admin/payment-methods' },
-    { name: 'Payment gateways', description: 'Configure additional providers and manual payment methods', status: others.some(row => row.status === 'Connected') ? 'Connected' : others.length ? 'Configured' : 'Disconnected', to: '/super-admin/payment-methods' },
+    { name: 'Payment gateways', description: 'Configure additional providers and manual payment methods', status: others.some(row => row.status === 'Connected') ? 'Connected' : 'Not connected', to: '/super-admin/payment-methods' },
     { name: 'Meta Pixel', description: 'Platform-wide Meta event tracking', status: trackingStatus(validMeta(tracking.config.metaId)), to: '/super-admin/marketing-tracking' },
     { name: 'Google Analytics', description: 'Platform-wide GA4 measurement settings', status: trackingStatus(validGoogle(tracking.config.googleId)), to: '/super-admin/marketing-tracking' },
   ];
