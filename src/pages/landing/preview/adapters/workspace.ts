@@ -24,6 +24,7 @@ export const cloudStorage = {
   removeItem: async () => { throw new Error('This is a read-only demonstration.'); },
 };
 export const flushAssetWrites = async () => {};
+export function reflectAssetPublication() { throw new Error('This is a read-only demonstration.'); }
 export function readCloud<T>(key: string, fallback: T): T { return JSON.parse(cloudStorage.getItem(key) ?? 'null') ?? fallback; }
 export function normalizeFirestoreData<T>(value: T): T { return value; }
 export function useEntities<T>(resource: string): T[] {

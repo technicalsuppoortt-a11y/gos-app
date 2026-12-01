@@ -2,6 +2,8 @@ import { useEffect, useSyncExternalStore, type Dispatch, type ReactNode, type Se
 import { read, rows, write, subscribe, workspaceKey } from '../store';
 import { store } from '../../store';
 import { hydrateCRM } from '../../store/slices/crmSlice';
+import { applyAssetPublication } from '../../backend/assetPublication';
+import type { Asset } from '../../pages/asset-model';
 
 // Store writes replace values (never mutate them), so a serialized snapshot can
 // be cached per value; widgets sharing an entity avoid re-serializing it.
@@ -23,6 +25,10 @@ export const cloudStorage = {
   async removeItem(key: string) { write(workspaceKey(key), null); },
 };
 export const flushAssetWrites = async () => {};
+export function reflectAssetPublication(published: Asset, result: { url: string; draftChanged: boolean }) {
+  const current = read<{ assets: Asset[]; domains: unknown[] }>('gos.assets.workspace.v1', { assets: rows<Asset>('assets'), domains: rows('domains') });
+  void cloudStorage.setItem('gos.assets.workspace.v1', JSON.stringify({ ...current, assets: current.assets.map(asset => applyAssetPublication(asset, published, result)) }));
+}
 export function readCloud<T>(key: string, fallback: T): T { return read(workspaceKey(key), fallback); }
 export function normalizeFirestoreData<T>(value: T): T { return value; }
 export function useCloudState<T>(key: string, fallback: T): [T, Dispatch<SetStateAction<T>>] {
