@@ -1,0 +1,83 @@
+.saw-workspace .platform-appearance { gap: 0; }
+.saw-workspace .platform-appearance > .saw-panel { padding: clamp(18px, 2.5vw, 30px); }
+.platform-appearance-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.saw-workspace .platform-appearance-heading h2 { margin: 0 0 6px; }
+.saw-workspace .platform-appearance-heading p { margin: 0; }
+.platform-appearance-section { margin-top: 26px; padding-top: 24px; border-top: 1px solid var(--gp-border, var(--saw-border)); min-width: 0; }
+.saw-workspace .platform-appearance h3 { display: flex; align-items: center; gap: 8px; font-size: 15px; margin: 0 0 6px; font-weight: 650; }
+.platform-appearance .saw-form-grid { margin-top: 18px; align-items: start; }
+.platform-appearance fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+.platform-appearance .adm-cselect, .platform-appearance .adm-cselect-trigger { width: 100%; }
+.saw-workspace .platform-appearance .adm-cselect-trigger { min-height: 42px; border-radius: 10px; background: var(--gp-surface, transparent); border-color: var(--gp-border, var(--saw-border)); color: inherit; }
+.platform-logo-fields { display: grid; grid-template-columns: minmax(180px, 250px) minmax(0, 1fr); gap: 22px; align-items: center; margin-top: 18px; }
+.platform-logo-preview { display: grid; place-items: center; min-height: 116px; padding: 18px; border: 1px dashed var(--gp-border, var(--saw-border)); border-radius: 12px; background: var(--gp-background, transparent); overflow: hidden; }
+.platform-logo-preview img { max-width: 100%; width: 180px; height: 64px; object-fit: contain; }
+.platform-logo-upload { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.platform-logo-upload input { width: 100%; min-width: 0; }
+.platform-logo-upload input::file-selector-button { margin-inline-end: 12px; border: 0; border-radius: 6px; padding: 8px 12px; background: var(--gp-soft, #ede9fe); color: var(--gp-accent-text, #7c3aed); font: inherit; cursor: pointer; }
+.saw-workspace .platform-appearance-footer { justify-content: flex-end; padding-top: 22px; margin-top: 26px; border-top: 1px solid var(--gp-border, var(--saw-border)); }
+.platform-theme-picker { min-width: 0; }
+.saw-workspace .platform-theme-mode { display: flex; flex: none; border: 1px solid var(--gp-border, var(--saw-border)); border-radius: 9px; padding: 3px; gap: 3px; }
+.saw-workspace .platform-theme-mode button { padding: 6px 12px; border: 0; background: transparent; border-radius: 6px; color: inherit; min-height: 30px; }
+.saw-workspace .platform-theme-mode button[aria-pressed=true] { background: var(--gp-soft, #ede9fe); color: var(--gp-accent-text, #7c3aed); }
+.platform-theme-inspector { display: grid; grid-template-columns: minmax(220px, 1fr) minmax(0, 1.25fr); gap: 24px; padding: 20px; margin-top: 20px; border: 1px solid var(--gp-border, var(--saw-border)); border-radius: 14px; background: var(--gp-background, transparent); }
+.platform-theme-inspector-copy { display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 14px; min-width: 0; }
+.platform-theme-title { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.platform-theme-title h4 { font-size: 17px; margin: 0; }
+.platform-theme-title > span { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: var(--gp-accent-text, inherit); }
+.saw-workspace .platform-theme-inspector-copy p { margin: 0; }
+.platform-theme-swatches { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 24px; width: 100%; }
+.platform-theme-swatches > div { display: flex; align-items: center; gap: 8px; font-size: 11px; }
+.platform-theme-swatches i { width: 28px; height: 28px; border: 1px solid #94a3b855; border-radius: 8px; flex: none; }
+.platform-theme-swatches code { display: block; font-size: 10px; opacity: .7; }
+.platform-theme-gallery { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin-top: 18px; }
+.saw-workspace .platform-theme-option { display: block; text-align: start; min-width: 0; border: 1px solid var(--gp-border, var(--saw-border)); padding: 8px; border-radius: 11px; background: var(--gp-surface, transparent); color: inherit; box-shadow: none; }
+.saw-workspace .platform-theme-option[aria-pressed=true] { outline: 2px solid var(--gp-primary, #7c3aed); outline-offset: 1px; }
+.platform-theme-option-label { display: flex; align-items: center; justify-content: space-between; gap: 5px; margin-top: 10px; font-size: 11px; }
+.platform-theme-option-label b { font-weight: 600; min-width: 0; }
+.platform-theme-option-label svg { flex: none; color: var(--gp-accent-text, inherit); }
+.platform-theme-option-swatches { display: flex; gap: 4px; margin-top: 8px; }
+.platform-theme-option-swatches i { width: 15px; height: 15px; border: 1px solid #94a3b855; border-radius: 50%; }
+.saw-workspace .platform-theme-note { margin: 16px 0 0; font-size: 12px; }
+.platform-appearance :is(button, input):focus-visible { outline: 2px solid var(--gp-primary, #7c3aed); outline-offset: 3px; }
+.platform-settings-general { min-width: 0; }
+.platform-settings-general .saw-settings { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+.platform-settings-general .saw-settings > .saw-actions { grid-column: 1 / -1; justify-content: flex-end; }
+.saw-workspace .platform-settings-general .saw-panel { padding: clamp(18px, 2.5vw, 30px); }
+.platform-settings-general .saw-form-grid { margin-top: 20px; }
+/* Isolated previews consume the same palette values as the live workspace. */
+.platform-theme-mini { border: 1px solid var(--pt-border); border-radius: 8px; overflow: hidden; background: var(--pt-background); color: var(--pt-text); text-align: start; font-size: 10px; }
+.platform-theme-mini-bar { height: 20px; display: flex; align-items: center; gap: 4px; padding: 0 8px; border-bottom: 1px solid var(--pt-border); background: var(--pt-surface); }
+.platform-theme-mini-bar > span { width: 4px; height: 4px; border-radius: 50%; background: var(--pt-mutedText); opacity: .4; }
+.platform-theme-mini-body { display: flex; min-height: 170px; }
+.platform-theme-mini-sidebar { width: 38px; flex: none; display: flex; flex-direction: column; align-items: center; gap: 12px; padding-top: 12px; background: var(--pt-surface); border-inline-end: 1px solid var(--pt-border); color: var(--pt-primary); }
+.platform-theme-mini-sidebar i { height: 4px; width: 16px; background: var(--pt-soft); border-radius: 2px; }
+.platform-theme-mini-sidebar i:first-of-type { background: var(--pt-primary); }
+.platform-theme-mini-main { flex: 1; min-width: 0; padding: 14px; }
+.platform-theme-mini-main > b { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--pt-text); font-size: 12px; }
+.platform-theme-mini-copy { display: block; width: 65%; height: 4px; background: var(--pt-mutedText); opacity: .4; margin-top: 7px; border-radius: 3px; }
+.platform-theme-mini-metrics { display: flex; gap: 6px; margin-top: 12px; }
+.platform-theme-mini-metrics i { height: 24px; flex: 1; border: 1px solid var(--pt-border); border-radius: 4px; background: var(--pt-surface); }
+.platform-theme-mini-chart { height: 43px; display: flex; gap: 6px; align-items: end; padding-top: 8px; margin-top: 6px; }
+.platform-theme-mini-chart i { flex: 1; background: var(--pt-primary); opacity: .7; border-radius: 2px 2px 0 0; height: 45%; }
+.platform-theme-mini-chart i:nth-child(2n) { height: 75%; opacity: 1; }
+.platform-theme-mini-chart i:nth-child(3n) { height: 100%; }
+.platform-theme-mini-action { display: inline-block; margin-top: 10px; padding: 4px 10px; background: var(--pt-buttonBackground); color: white; border-radius: 4px; font-size: 9px; }
+.platform-theme-option .platform-theme-mini-body { min-height: 82px; }
+.platform-theme-option .platform-theme-mini-bar { height: 13px; }
+.platform-theme-option .platform-theme-mini-sidebar { width: 22px; padding-top: 8px; gap: 8px; }
+.platform-theme-option .platform-theme-mini-sidebar i { width: 10px; height: 3px; }
+.platform-theme-option .platform-theme-mini-main { padding: 8px; }
+.platform-theme-option .platform-theme-mini-main > b { font-size: 7px; }
+.platform-theme-option .platform-theme-mini-metrics { margin-top: 8px; gap: 3px; }
+.platform-theme-option .platform-theme-mini-metrics i { height: 12px; }
+.platform-theme-option .platform-theme-mini-chart { height: 24px; gap: 4px; }
+.platform-theme-option .platform-theme-mini-action, .platform-theme-option .platform-theme-mini-copy { display: none; }
+@media(max-width:1100px) { .platform-theme-gallery { grid-template-columns: repeat(3, minmax(0, 1fr)); } .platform-settings-general .saw-settings { grid-template-columns: minmax(0, 1fr); } }
+@media(max-width:640px) {
+  .platform-appearance-heading { flex-wrap: wrap; }
+  .platform-theme-inspector { grid-template-columns: minmax(0, 1fr); padding: 14px; gap: 18px; }
+  .platform-theme-gallery { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .platform-logo-fields { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .platform-appearance-footer > button { flex: 1; justify-content: center; }
+}

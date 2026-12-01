@@ -1,0 +1,14 @@
+.sa-topbar .sa-menu-button.sa-parent-back {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid var(--gp-border, #dce1ef);
+  border-radius: 10px;
+  background: var(--gp-surface, #fff);
+  color: var(--gp-text, #172033);
+  cursor: pointer;
+}
+.sa-topbar .sa-parent-back:focus-visible { outline: 2px solid var(--gp-primary, #7c3aed); outline-offset: 3px; }

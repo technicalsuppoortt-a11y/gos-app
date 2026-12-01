@@ -232,9 +232,13 @@ export const gosApi = {
   deleteSource: (sourceId: string) => gosRequest(`/ai/sources/${id(sourceId)}`, { method: 'DELETE' }),
   clearSources: () => gosRequest<{ deleted: number }>('/ai/sources', { method: 'DELETE', body: { confirm: true } }),
   assistant: (signal?: AbortSignal) => gosRequest<{ assistant: GosAssistant }>('/ai/assistant', { signal }),
-  updateAssistant: (body: Partial<GosAssistant>) => body.live_enabled === true
-    ? meteredRequest<{ assistant: GosAssistant }>({ action: 'liveEnable', payload: { ...body, live_enabled: true } })
-    : gosRequest<{ assistant: GosAssistant }>('/ai/assistant', { method: 'PUT', body }),
+  updateAssistant: async (body: Partial<GosAssistant>) => {
+    const result = await (body.live_enabled === true
+      ? meteredRequest<{ assistant: GosAssistant }>({ action: 'liveEnable', payload: { ...body, live_enabled: true } })
+      : gosRequest<{ assistant: GosAssistant }>('/ai/assistant', { method: 'PUT', body }));
+    if (typeof window !== 'undefined') window.dispatchEvent(new Event('gos:ai-status-changed'));
+    return result;
+  },
   leadTracking: (sync = true, signal?: AbortSignal) => gosRequest<LeadTrackingOverview>(`/ai/lead-tracking?sync=${sync ? '1' : '0'}`, { signal }),
   updateLeadTrackingSettings: (body: Record<string, any>) => gosRequest<LeadTrackingOverview>('/ai/lead-tracking/settings', { method: 'PUT', body }),
   syncLeadTracking: () => gosRequest<LeadTrackingOverview>('/ai/lead-tracking/sync', { method: 'POST', body: {} }),

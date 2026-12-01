@@ -7,6 +7,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { createPortal } from 'react-dom';
 import { createPageAsset } from './page-templates';
 import type { Asset, Workspace } from './asset-model';
+import { readWorkspace } from './asset-model';
 import type { BuilderSection } from './BuilderWorkspace';
 import { BuilderWorkspace } from './BuilderWorkspace';
 import { findFormSection } from './form-sections';
@@ -742,7 +743,7 @@ export function FormsWorkspace({ workspace, save, go, initialSelected, onComplet
                     await flushAssetWrites();
                     await publishWorkspaceAsset(asset.id);
                     if (onComplete) {
-                      onComplete(asset);
+                      onComplete(readWorkspace().assets.find(item => item.id === asset.id) ?? asset);
                     } else if (returnUrl) {
                       const separator = returnUrl.includes('?') ? '&' : '?';
                       const targetUrl = `${returnUrl}${separator}connectFormId=${asset.id}`;
@@ -813,7 +814,7 @@ export function FormsWorkspace({ workspace, save, go, initialSelected, onComplet
                   setBusy(true);
                   try {
                     const res = await publishWorkspaceAsset(asset.id);
-                    showToast.success(`Form live at ${res.url}`);
+                    showToast.success(res.draftChanged ? formatDisplayMessage('Published {{0}}. Newer edits remain a draft.', res.url) : formatDisplayMessage('Form live at {{0}}', res.url));
                   } catch (e) {
                     showToast.error(backendError(e));
                   } finally {

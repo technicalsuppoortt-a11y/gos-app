@@ -2,38 +2,19 @@ import { store } from '../store';
 import { readWorkspace } from '../pages/asset-model';
 import { pendingDomains, queuePendingDomain, resolvePendingDomain, domainServiceUnavailable, domainServiceWarning } from './pendingDomains';
 import { callBackend, db } from './firebase';
-import { flushAssetWrites } from './workspace';
-import { connectSiteDomain, verifySiteDomain, disconnectSiteDomain, syncAssetToPublishedSites, normalizeHost, PUBLISHED_SITES } from './siteDomains';
+import { flushAssetWrites, reflectAssetPublication } from './workspace';
+import { connectSiteDomain, verifySiteDomain, normalizeHost, PUBLISHED_SITES } from './siteDomains';
 import { doc, deleteDoc } from 'firebase/firestore';
 import type { Domain } from '../pages/asset-model';
 
 export async function publishWorkspaceAsset(assetId: string) {
-  try {
-    await flushAssetWrites();
-  } catch (flushErr) {
-    console.warn('[publishWorkspaceAsset] flush writes notice:', flushErr);
-  }
+  await flushAssetWrites();
   const asset = readWorkspace().assets.find(item => item.id === assetId);
-  const userId = store.getState().auth.user?.id || '';
-  if (asset) {
-    try {
-      await syncAssetToPublishedSites(asset, userId);
-    } catch (e) {
-      console.warn('[publishWorkspaceAsset] sync to published_sites warning:', e);
-    }
-  }
-  try {
-    return await callBackend<{ url: string; draftChanged: boolean }>('publishAsset', { assetId });
-  } catch (error: any) {
-    // If backend returns permission-denied or error, check if asset was synced to published_sites
-    // and provide fallback published URL so user is not blocked
-    if (asset) {
-      const fallbackUrl = `${window.location.origin}/preview/${assetId}`;
-      console.warn('[publishWorkspaceAsset] using synced fallback URL:', fallbackUrl, error);
-      return { url: fallbackUrl, draftChanged: false };
-    }
-    throw error;
-  }
+  if (!asset) throw new Error('Choose an existing asset.');
+  const scope = store.getState().auth.tenant?.id;
+  const result = await callBackend<{ url: string; draftChanged: boolean }>('publishAsset', { assetId });
+  if (scope === store.getState().auth.tenant?.id) reflectAssetPublication(asset, result);
+  return result;
 }
 
 export async function unpublishWorkspaceAsset(assetId: string) {

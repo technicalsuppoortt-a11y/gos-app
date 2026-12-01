@@ -13,6 +13,7 @@ import { beginWrite } from './writeStatus';
 import { WorkspaceAccessError, WorkspaceLoading } from '../components/common/WorkspaceLoading';
 import { encodeFirestoreValue, decodeFirestoreValue } from './firestoreCodec';
 import { createAssetPersistence } from './assetPersistence';
+import { applyAssetPublication } from './assetPublication';
 import { safeDate } from '../utils/safeDate';
 
 const isAuthFailure = (error: unknown) => ['permission-denied', 'unauthenticated'].includes((error as { code?: string })?.code || '');
@@ -1059,6 +1060,12 @@ const assetPersistence = createAssetPersistence({
   },
 });
 export const flushAssetWrites = () => assetPersistence.flush();
+/** Reflect the committed release without issuing a second, potentially stale editor save. */
+export function reflectAssetPublication(published: import('../pages/asset-model').Asset, result: { url: string; draftChanged: boolean }) {
+  const assets = JSON.parse(cache.get('entity:assets') ?? '[]');
+  cache.set('entity:assets', JSON.stringify(assets.map((asset: import('../pages/asset-model').Asset) => applyAssetPublication(asset, published, result))));
+  notify('gos.assets.workspace.v1');
+}
 /** True once the current tenant workspace has loaded every listed resource. */
 export function workspaceResourcesReady(resources: readonly string[]) { return !!tenantId && loaded && resources.every(resource => initializedResources.has(resource)); }
 export const cloudStorage = {

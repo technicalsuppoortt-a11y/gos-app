@@ -6,7 +6,7 @@ import { showToast as authToast } from '../../utils/toast';
 import { useUILanguage, translateText, translateTextForLanguage, localizeNode } from '../../i18n/display';
 import React, { useEffect, useRef, useState } from 'react';
 import { Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { Activity, BarChart3, Bell, CreditCard, Globe, PanelsTopLeft, Landmark, Layers, LayoutDashboard, LogOut, Puzzle, Search, Settings, Users, ShieldCheck, Menu, X, Grid2X2, MessageCircle, Workflow } from 'lucide-react';
+import { Activity, ArrowLeft, BarChart3, Bell, CreditCard, Globe, PanelsTopLeft, Landmark, Layers, LayoutDashboard, LogOut, Puzzle, Search, Settings, Users, ShieldCheck, Menu, X, Grid2X2, MessageCircle, Workflow } from 'lucide-react';
 import { matchesLocalizedSearch } from '../../utils/arabicSearch';
 import { useSelector } from 'react-redux';
 import type { RootState } from '../../store';
@@ -18,6 +18,8 @@ import '../../pages/admin/admin-workspace.css';
 import './super-admin.css';
 import { GetAppButton } from './GetAppButton';
 import { PlatformAccountSwitcher } from './PlatformAccountSwitcher';
+import { parentWorkspaceLocation } from './headerNavigation';
+import './header-navigation.css';
 
 const navigation: { label: string; ar?: string; to: string; icon: typeof LayoutDashboard; end?: boolean }[] = [
   { label: 'Overview', to: '/super-admin', icon: LayoutDashboard, end: true },
@@ -41,6 +43,7 @@ export const SuperAdminLayout: React.FC = () => {
   const { role, user } = useSelector((state: RootState) => state.auth);
   const location = useLocation();
   const navigate = useNavigate();
+  const parentLocation = parentWorkspaceLocation(location.pathname, location.search);
   const [liveTabsOverride, setLiveTabsOverride] = useState<string[] | undefined>(undefined);
   useEffect(() => {
     if (role === 'SUPER_ADMIN') {
@@ -179,7 +182,7 @@ export const SuperAdminLayout: React.FC = () => {
     </aside>
     <main className="sa-main">
       <header className="sa-topbar">
-        <button className="sa-menu-button" aria-label={translateText("Open navigation")} aria-expanded={mobileOpen} onClick={() => setMobileOpen(true)}><Menu size={19}/></button>
+        <button type="button" className={`sa-menu-button${parentLocation ? ' sa-parent-back' : ''}`} aria-label={translateText(parentLocation ? 'Back' : 'Open navigation')} aria-expanded={parentLocation ? undefined : mobileOpen} onClick={() => parentLocation ? navigate(parentLocation) : setMobileOpen(true)}>{parentLocation ? <ArrowLeft size={19}/> : <Menu size={19}/>}</button>
         <span className="sa-breadcrumb">{translateText("Platform ")}<i>/</i>{translateText(" Super Admin")}</span>
         <div className="relative" ref={saSearchRef}>
           <label className="sa-search">

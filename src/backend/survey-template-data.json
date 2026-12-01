@@ -1,0 +1,267 @@
+[
+  {
+    "id": "upklick-survey-nps",
+    "name": "Customer Satisfaction & NPS Survey",
+    "nameAr": "استبيان رضا العملاء ومؤشر التوصية",
+    "description": "Measure customer loyalty, satisfaction, and opportunities for improvement.",
+    "descriptionAr": "قياس ولاء العملاء ورضاهم وفرص تحسين تجربتهم.",
+    "tags": [
+      "survey",
+      "NPS",
+      "customer satisfaction",
+      "loyalty",
+      "enquête",
+      "Umfrage",
+      "استبيان"
+    ],
+    "fields": [
+      {
+        "id": "recommend",
+        "label": "How likely are you to recommend us? (0–10)",
+        "labelAr": "ما مدى احتمال أن توصي بنا؟ (0–10)",
+        "type": "radio",
+        "required": true,
+        "options": [
+          "0",
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7",
+          "8",
+          "9",
+          "10"
+        ]
+      },
+      {
+        "id": "satisfaction",
+        "label": "How satisfied are you with your experience?",
+        "labelAr": "ما مدى رضاك عن تجربتك؟",
+        "type": "select",
+        "required": true,
+        "options": [
+          "Very satisfied",
+          "Satisfied",
+          "Neutral",
+          "Dissatisfied",
+          "Very dissatisfied"
+        ],
+        "optionsAr": [
+          "راضٍ جداً",
+          "راضٍ",
+          "محايد",
+          "غير راضٍ",
+          "غير راضٍ إطلاقاً"
+        ]
+      },
+      {
+        "id": "improvement",
+        "label": "What could we improve?",
+        "labelAr": "ما الذي يمكننا تحسينه؟",
+        "type": "textarea",
+        "required": false,
+        "options": []
+      },
+      {
+        "id": "email",
+        "label": "Email address (optional)",
+        "labelAr": "البريد الإلكتروني (اختياري)",
+        "type": "email",
+        "required": false,
+        "options": []
+      }
+    ]
+  },
+  {
+    "id": "upklick-survey-qualification",
+    "name": "Lead Qualification Survey",
+    "nameAr": "استبيان تأهيل العملاء المحتملين",
+    "description": "Qualify prospects by their goals, budget, timeline, and decision-making role.",
+    "descriptionAr": "تأهيل العملاء حسب أهدافهم وميزانيتهم والجدول الزمني ودورهم في اتخاذ القرار.",
+    "tags": [
+      "survey",
+      "lead",
+      "qualification",
+      "discovery",
+      "enquête",
+      "Umfrage",
+      "استبيان"
+    ],
+    "fields": [
+      {
+        "id": "name",
+        "label": "Full name",
+        "labelAr": "الاسم الكامل",
+        "type": "text",
+        "required": true,
+        "options": []
+      },
+      {
+        "id": "email",
+        "label": "Work email",
+        "labelAr": "البريد الإلكتروني للعمل",
+        "type": "email",
+        "required": true,
+        "options": []
+      },
+      {
+        "id": "goal",
+        "label": "What is your main business goal?",
+        "labelAr": "ما هدفك التجاري الرئيسي؟",
+        "type": "textarea",
+        "required": true,
+        "options": []
+      },
+      {
+        "id": "budget",
+        "label": "Estimated budget",
+        "labelAr": "الميزانية التقديرية",
+        "type": "select",
+        "required": true,
+        "options": [
+          "Under $1,000",
+          "$1,000–$5,000",
+          "$5,000–$15,000",
+          "$15,000+"
+        ],
+        "optionsAr": [
+          "أقل من 1,000 دولار",
+          "1,000–5,000 دولار",
+          "5,000–15,000 دولار",
+          "أكثر من 15,000 دولار"
+        ]
+      },
+      {
+        "id": "timeline",
+        "label": "When would you like to start?",
+        "labelAr": "متى ترغب في البدء؟",
+        "type": "radio",
+        "required": true,
+        "options": [
+          "Immediately",
+          "Within a month",
+          "Within three months",
+          "Just exploring"
+        ],
+        "optionsAr": [
+          "فوراً",
+          "خلال شهر",
+          "خلال ثلاثة أشهر",
+          "أستكشف الخيارات"
+        ]
+      },
+      {
+        "id": "role",
+        "label": "Your role in the decision",
+        "labelAr": "دورك في اتخاذ القرار",
+        "type": "select",
+        "required": true,
+        "options": [
+          "Decision maker",
+          "Recommender",
+          "Researcher"
+        ],
+        "optionsAr": [
+          "صاحب القرار",
+          "مقدم التوصية",
+          "باحث"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "upklick-survey-service-feedback",
+    "name": "Post-Service Feedback Survey",
+    "nameAr": "استبيان ملاحظات ما بعد الخدمة",
+    "description": "Capture service quality, resolution, and actionable feedback after every engagement.",
+    "descriptionAr": "جمع تقييم جودة الخدمة ونتائجها وملاحظات قابلة للتنفيذ بعد كل تجربة.",
+    "tags": [
+      "survey",
+      "feedback",
+      "post-service",
+      "service quality",
+      "enquête",
+      "Umfrage",
+      "استبيان"
+    ],
+    "fields": [
+      {
+        "id": "service",
+        "label": "Which service did you receive?",
+        "labelAr": "ما الخدمة التي تلقيتها؟",
+        "type": "text",
+        "required": true,
+        "options": []
+      },
+      {
+        "id": "quality",
+        "label": "How would you rate the service?",
+        "labelAr": "كيف تقيّم الخدمة؟",
+        "type": "radio",
+        "required": true,
+        "options": [
+          "Excellent",
+          "Good",
+          "Average",
+          "Poor",
+          "Very poor"
+        ],
+        "optionsAr": [
+          "ممتازة",
+          "جيدة",
+          "متوسطة",
+          "ضعيفة",
+          "ضعيفة جداً"
+        ]
+      },
+      {
+        "id": "resolved",
+        "label": "Was your request fully resolved?",
+        "labelAr": "هل تم حل طلبك بالكامل؟",
+        "type": "radio",
+        "required": true,
+        "options": [
+          "Yes",
+          "Partially",
+          "No"
+        ],
+        "optionsAr": [
+          "نعم",
+          "جزئياً",
+          "لا"
+        ]
+      },
+      {
+        "id": "feedback",
+        "label": "Tell us about your experience",
+        "labelAr": "أخبرنا عن تجربتك",
+        "type": "textarea",
+        "required": false,
+        "options": []
+      },
+      {
+        "id": "followup",
+        "label": "May we contact you about your feedback?",
+        "labelAr": "هل يمكننا التواصل معك بشأن ملاحظاتك؟",
+        "type": "checkbox",
+        "required": false,
+        "options": [
+          "Yes, please contact me"
+        ],
+        "optionsAr": [
+          "نعم، يرجى التواصل معي"
+        ]
+      },
+      {
+        "id": "email",
+        "label": "Email address (optional)",
+        "labelAr": "البريد الإلكتروني (اختياري)",
+        "type": "email",
+        "required": false,
+        "options": []
+      }
+    ]
+  }
+]

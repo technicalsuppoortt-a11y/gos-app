@@ -3,7 +3,7 @@ export type Category = typeof categories[number];
 /** Admin template management is limited to the 7 core legacy sections. User-facing galleries still use `categories`. */
 export const adminTemplateCategories: Category[] = ['Funnels', 'Websites', 'Forms', 'Booking Pages', 'CRM Pipelines', 'Automations', 'Products'];
 export const industries = ['E-commerce', 'Fitness/Coaching', 'Real Estate', 'SaaS/Agency', 'Healthcare/Clinic', 'Professional Services', 'Business', 'Software', 'Project Management', 'B2B', 'Medical', 'Product Development', 'Coaching'];
-export const goals = ['Lead Generation', 'Direct Sale', 'Appointment Booking', 'Customer Onboarding', 'Automation Flow'];
+export const goals = ['Lead Generation', 'Direct Sale', 'Appointment Booking', 'Customer Onboarding', 'Automation Flow', 'Survey'];
 export const destinations = ['Module template collection'];
 export type Template = { id: string; name: string; description: string; category: Category; industry: string; goal: string; source: 'official' | 'team' | 'mine'; tags: string[]; updated: string; popularity: number; color: string; thumbnail?: string; destination?: string; masterId?: string; content: { headline: string; steps: string[]; settings: { enabled: boolean; language: string } } };
 

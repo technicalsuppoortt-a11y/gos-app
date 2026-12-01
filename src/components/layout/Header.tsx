@@ -23,6 +23,8 @@ import { AdminTrialCountdownBadge } from './AdminTrialCountdownBadge';
 import { isLive, useSubscription } from '../../backend/billing';
 import { canReturnToLaunchBrandWorkspace, returnToLaunchBrandWorkspace } from '../../branding/launchBrandPreview';
 import { useModuleAccess, moduleForPath } from '../../pages/settings/useModuleAccess';
+import { parentWorkspaceLocation } from './headerNavigation';
+import { AIStatusBadge } from './AIStatusBadge';
 
 const pageCopy: Record<string, { title: string; description: string }> = {
   '/dashboard/marketing-tracking': { title: 'Marketing Tracking', description: 'Pixels, events and conversion insights.' },
@@ -153,6 +155,14 @@ export const Header: React.FC<HeaderProps> = ({ title, onMenu, onToggleAskUpklic
   const isDiscountDashboard = ['/dashboard/products', '/dashboard/products-payments'].includes(location.pathname) && new URLSearchParams(location.search).get('tab') === 'discounts';
   const discountTitle = isDiscountEdit ? 'Edit Discount' : 'Create New Discount';
   const backToDiscounts = () => navigate('/dashboard/products-payments?tab=discounts');
+  const parentLocation = parentWorkspaceLocation(location.pathname, location.search);
+  const automationBack = isAutomationPage && !!automationSection;
+  const showBack = !!parentLocation || automationBack || isDiscountDashboard;
+  const goBack = () => {
+    if (parentLocation) navigate(parentLocation);
+    else if (automationBack) window.dispatchEvent(new Event('automation-home'));
+    else if (isDiscountDashboard) navigate(location.pathname);
+  };
 
   const productMatch = location.pathname.match(/^\/dashboard\/products-payments\/(?:products|course)\/([^/]+)/);
   const isProductWorkspace = !!productMatch;
@@ -254,20 +264,19 @@ export const Header: React.FC<HeaderProps> = ({ title, onMenu, onToggleAskUpklic
     <div className="layout-header-title">
       <button 
         className="layout-menu-button" 
-        onClick={onMenu ?? (() => {
+        type="button"
+        onClick={showBack ? goBack : onMenu ?? (() => {
           if (typeof window !== 'undefined' && window.innerWidth >= 768) {
             dispatch(toggleSidebarCollapse());
           } else {
             dispatch(toggleSidebar());
           }
         })} 
-        aria-label={translateText("Toggle navigation")}
-        title={translateText("Toggle navigation")}
+        aria-label={translateText(showBack ? 'Back' : 'Toggle navigation')}
+        title={translateText(showBack ? 'Back' : 'Toggle navigation')}
       >
-        <Menu size={19}/>
+        {showBack ? <ArrowLeft size={19}/> : <Menu size={19}/>}
       </button>
-      {localizeNode(isDiscountEditor && <button type="button" className="discount-header-back" onClick={backToDiscounts} aria-label={translateText("Back to Discounts")}><ArrowLeft size={18}/></button>)}
-      {localizeNode(isProductWorkspace && <button type="button" className="discount-header-back" onClick={() => navigate('/dashboard/products-payments')} aria-label={translateText("Back to Products")}><ArrowLeft size={18}/></button>)}
       {localizeNode(isProductWorkspace ? (
         <nav className="layout-header-breadcrumb discount-header-breadcrumb" aria-label={translateText("Breadcrumb")}>
           <span>{translateText("Workspace")}</span><i aria-hidden="true">/</i>
@@ -277,6 +286,7 @@ export const Header: React.FC<HeaderProps> = ({ title, onMenu, onToggleAskUpklic
       ) : isDiscountEditor || isDiscountDashboard ? <nav className="layout-header-breadcrumb discount-header-breadcrumb" aria-label={translateText("Breadcrumb")}><button type="button" onClick={() => navigate('/dashboard/products-payments')}>{translateText("Products & Payments")}</button><i aria-hidden="true">/</i>{localizeNode(isDiscountEditor ? <><button type="button" onClick={backToDiscounts}>{translateText("Discounts")}</button><i aria-hidden="true">/</i><h1 aria-current="page">{localizeNode(discountTitle)}</h1></> : <h1 aria-current="page">{translateText("Discounts")}</h1>)}</nav> : isAutomationPage && automationSection ? <nav className="layout-header-breadcrumb discount-header-breadcrumb min-w-0 flex-1" aria-label={translateText("Breadcrumb")}><span>{translateText("Workspace")}</span><i aria-hidden="true">/</i><button type="button" onClick={() => window.dispatchEvent(new Event('automation-home'))}>{translateText("Automation")}</button><i aria-hidden="true">/</i><h1 className="min-w-0 truncate" aria-current="page">{translateText(automationSection)}</h1></nav> : <div className="layout-header-breadcrumb min-w-0 flex-1"><span>{translateText("Workspace")}</span><i>/</i><h1 className="min-w-0 truncate" title={translateText(pageTitle)}>{localizeNode(pageTitle)}</h1></div>)}
     </div>
     <div className="layout-header-actions">
+      {(role === 'USER' || role === 'ADMIN') && canAccess('follow-up') && <AIStatusBadge/>}
       {canReturnToLaunchBrandWorkspace() && (
         <button
           type="button"

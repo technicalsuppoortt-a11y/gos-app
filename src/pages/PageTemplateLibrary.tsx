@@ -10,6 +10,7 @@ import type { PageTemplate } from './page-templates';
 import { TemplateDesignThumbnail, templateDesignAsset } from './TemplateDesign';
 import { UserStepTemplatesCatalog } from './UserStepTemplatesCatalog';
 import './pagefly-editor.css';
+import { matchesLocalizedSearch } from '../utils/arabicSearch';
 
 export function PageTemplateCards({templates=[],install}:{templates?:PageTemplate[];install:(template:PageTemplate)=>void | Promise<unknown>}) {
   const language = useUILanguage();
@@ -68,7 +69,7 @@ export function PageTemplateLibrary({install,initialCategory='All',showStepTempl
   const filtered=categoryTemplates.filter(template=>{
     const matchInd = industry==='All industries' || template.industry===industry;
     const matchGoal = goal==='All goals' || template.goal===goal;
-    const matchQuery = `${template.name} ${template.title} ${template.industry} ${template.goal} ${template.description || ""} ${template.tags?.join(" ") || ""} ${template.categoryLabel || ""}`.toLowerCase().includes(search.toLowerCase());
+    const matchQuery = matchesLocalizedSearch(search.trim(), [template.name, template.title, template.industry, template.goal, translateText(template.goal), template.description || '', ...(template.tags || []), template.categoryLabel || '']);
     return matchInd && matchGoal && matchQuery;
   });
 

@@ -842,10 +842,12 @@ function LandingFooter({
 
 export const LandingPage: React.FC = () => {
   const phoenix = usePhoenixBrand();
+  const { effective: { theme: platformTheme } } = useWorkspacePreferences();
   const brand = isLandingBrandContext() ? phoenix : null;
   const brandName = brand?.brand.name;
   const language = useSelector((state: RootState) => state.ui.language);
-  const preview = new URLSearchParams(window.location.search).get('cms-preview') === '1';
+  const canPreview = useSelector((state: RootState) => state.auth.role === 'SUPER_ADMIN' && !state.auth.impersonation);
+  const preview = canPreview && new URLSearchParams(window.location.search).get('cms-preview') === '1';
   const [cms, setCMS] = useState(() => readCMS(preview));
 
   useEffect(() => subscribeCMS(preview, setCMS), [preview]);
@@ -891,7 +893,7 @@ export const LandingPage: React.FC = () => {
   }, []);
 
   const copy = useMemo(() => {
-    const original = language === 'en' || language === 'ar' ? cms[language] : landingContent[language] ?? cms.en;
+    const original = cms[language] ?? cms.en;
     // Normalize any legacy saved CMS CTA labels ("Book a Free Consultation" / Arabic equivalent) to "Start Now"
     const normalizedCta = landingContent[language]?.nav.book ?? 'Start Now';
     const withUpdatedCta: LandingCopy = {
@@ -1077,7 +1079,7 @@ export const LandingPage: React.FC = () => {
   const closeVideo = useCallback(() => setVideoOpen(false), []);
 
   return (
-    <div ref={rootRef} className="lp" dir={dir} lang={language} data-launch-brand={brand?.brand.theme ? '' : undefined}>
+    <div ref={rootRef} className="lp" dir={dir} lang={language} data-launch-brand={brand?.brand.theme || platformTheme !== 'violet' ? '' : undefined}>
       <Header
         copy={copy}
         navLinks={navLinks}

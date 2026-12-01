@@ -1,0 +1,6 @@
+.topbar-ai-status { display: inline-flex; align-items: center; gap: 6px; flex: none; min-height: 30px; padding: 5px 9px; border: 1px solid var(--gp-border, #e2e8f0); border-radius: 9px; color: var(--gp-muted-text, #64748b); background: var(--gp-surface, transparent); font-size: 11px; white-space: nowrap; }
+.topbar-ai-status i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.topbar-ai-status[data-status=active], .topbar-ai-status[data-status=ready] { color: var(--gp-success, #059669); }
+.topbar-ai-status[data-status=syncing], .topbar-ai-status[data-status=checking] { color: var(--gp-accent-text, #7c3aed); }
+.topbar-ai-status[data-status=error] { color: var(--gp-danger, #e11d48); }
+@media(max-width:1279px) { .topbar-ai-status > span { display: none; } .topbar-ai-status { padding: 5px 7px; gap: 4px; } }

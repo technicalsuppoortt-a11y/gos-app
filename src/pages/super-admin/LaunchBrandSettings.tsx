@@ -5,6 +5,7 @@ import { primaryAuth } from '../../backend/firebase';
 import { useUILanguage, translateText } from '../../i18n/display';
 import type { RootState } from '../../store';
 import './launch-brand-settings.css';
+import { PlatformAppearanceSettings } from './PlatformAppearanceSettings';
 
 const LazyLandingEditor = React.lazy(() =>
   import('../admin/LandingEditor').then(mod => ({ default: mod.LandingEditor })),
@@ -26,7 +27,7 @@ export function SystemSettingsSections({ children }: PropsWithChildren) {
       <button type="button" aria-pressed={launchBrand} className={launchBrand ? 'saw-primary' : undefined} onClick={() => setParams({ section: 'launch-brand' })}>{ar ? 'إعدادات لانش براند' : translateText('Launch Brand Settings')}</button>
       <button type="button" aria-pressed={landingPage} className={landingPage ? 'saw-primary' : undefined} onClick={() => setParams({ section: 'landing-page' })}>{ar ? 'صفحة الهبوط' : translateText('Landing Page')}</button>
     </nav>
-    {launchBrand ? <LaunchBrandSettings/> : landingPage ? <Suspense fallback={null}><LazyLandingEditor/></Suspense> : children}
+    {launchBrand ? <LaunchBrandSettings/> : landingPage ? <Suspense fallback={null}><LazyLandingEditor/></Suspense> : <><PlatformAppearanceSettings/><div className="platform-settings-general">{children}</div></>}
   </>;
 }
 

@@ -106,20 +106,14 @@ test('carrier charges hold and settle the admin wallet while retaining Agency us
   assert.equal((await run('walletLedger', {}, agency)).entries[0].provider_cost, undefined);
 });
 
-test('the website seed is a draft at the root and carries editable blocks and a form', () => {
+test('Agency provisioning never copies the platform landing page', () => {
   const { db } = fixture();
-  const [[assetRef, asset], [markerRef, marker]] = agencyLandingWrites(db.doc(rootPath), agency.uid, now, 'ar');
-  assert.equal(markerRef.path, seedPath);
-  assert.equal(marker.value.assetId, assetRef.id);
-  assert.equal(asset.kind, 'website');
-  assert.equal(asset.document.funnel.status, 'Draft');
-  const [page] = asset.document.pages;
-  assert.equal(page.path, '/');
-  assert.ok(page.sections.some(section => ['Form', 'Contact Form'].includes(section.type)));
-  assert.ok(page.sections.some(section => section.children?.[0]?.gosNestedArrayV1));
+  for (const language of ['ar', 'en', 'nl', 'de']) {
+    assert.deepEqual(agencyLandingWrites(db.doc(rootPath), agency.uid, now, language), []);
+  }
 });
 
-test('legacy repair adopts an existing landing, retires its old plan, and honors a subsequent deletion', async () => {
+test('legacy repair preserves owned assets and shared billing without provisioning landing content', async () => {
   const landing = `${rootPath}/assets/agency-landing-existing`;
   const { rows, db } = fixture({
     [landing]: { name: 'Edited website' },
@@ -127,7 +121,7 @@ test('legacy repair adopts an existing landing, retires its old plan, and honors
   });
   await assert.rejects(reconcileAgencyWorkspace(db, { ...agency, accountType: undefined }), { code: 'permission-denied' });
   await reconcileAgencyWorkspace(db, agency, 'en');
-  assert.equal(rows.get(seedPath).value.assetId, 'agency-landing-existing');
+  assert.equal(rows.has(seedPath), false);
   assert.equal(rows.get(landing).name, 'Edited website');
   assert.equal(rows.get('users/agency').billingOwnerId, 'admin');
   assert.equal(rows.get(rootPath).billingOwnerId, 'admin');
@@ -135,4 +129,13 @@ test('legacy repair adopts an existing landing, retires its old plan, and honors
   rows.delete(landing);
   await reconcileAgencyWorkspace(db, agency, 'ar');
   assert.equal([...rows.keys()].some(path => path.startsWith(`${rootPath}/assets/`)), false);
+});
+
+test('preparing a fresh agency workspace never creates landing assets or seed markers', async () => {
+  const { rows, db } = fixture();
+  await reconcileAgencyWorkspace(db, agency, 'en');
+  await reconcileAgencyWorkspace(db, agency, 'ar');
+  assert.equal(rows.has(seedPath), false);
+  assert.equal([...rows.keys()].some(path => path.startsWith(`${rootPath}/assets/`)), false);
+  assert.equal(rows.get(rootPath).billingOwnerId, admin.uid);
 });

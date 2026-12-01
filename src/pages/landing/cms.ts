@@ -6,6 +6,8 @@ import { canEditPlatformLanding, requirePlatformLandingEditor } from '../../back
 export type LandingCMS = {
   en: LandingCopy;
   ar: LandingCopy;
+  nl: LandingCopy;
+  de: LandingCopy;
   bookingUrl: string;
   loginUrl: string;
   pricingTitle: { en: string; ar: string };
@@ -29,6 +31,8 @@ export function defaultCMS(): LandingCMS {
   return {
     en: structuredClone(landingContent.en),
     ar: structuredClone(landingContent.ar),
+    nl: structuredClone(landingContent.nl),
+    de: structuredClone(landingContent.de),
     bookingUrl: '/dashboard/booking',
     loginUrl: '/login',
     pricingTitle: { en: 'A plan for every stage', ar: 'خطة مناسبة لكل مرحلة' },
@@ -93,6 +97,8 @@ export function normalizeCMS(rawValue: unknown, fallback = defaultCMS()): Landin
   const merged: LandingCMS = {
     en: mergeMatchingShape(src.en, fallback.en),
     ar: mergeMatchingShape(src.ar, fallback.ar),
+    nl: mergeMatchingShape(src.nl, fallback.nl),
+    de: mergeMatchingShape(src.de, fallback.de),
     bookingUrl,
     loginUrl,
     pricingTitle: mergeMatchingShape(src.pricingTitle, fallback.pricingTitle),
@@ -160,6 +166,7 @@ export async function publishCMS(value: LandingCMS, draft = false): Promise<{ lo
 export function subscribeCMS(draft: boolean, onChange: (cms: LandingCMS) => void): () => void {
   if (draft && !canEditPlatformLanding()) return () => {};
   const refreshLocal = () => onChange(readCMS(draft));
+  refreshLocal();
   window.addEventListener(cmsEvent, refreshLocal);
   window.addEventListener('storage', refreshLocal);
   let disposed = false;

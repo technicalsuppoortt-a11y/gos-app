@@ -4,6 +4,7 @@ import catalogNl from './locales/display-nl.json';
 import patternsNl from './locales/patterns-nl.json';
 import catalogDe from './locales/display-de.json';
 import patternsDe from './locales/patterns-de.json';
+import landingGovernance from './locales/landing-governance.json';
 
 export type TranslatedLocale = 'ar' | 'nl' | 'de';
 
@@ -58,9 +59,9 @@ function createBundle(
 }
 
 const bundles: Readonly<Record<TranslatedLocale, LocaleBundle>> = {
-  ar: createBundle(catalogAr, patternsAr),
-  nl: createBundle(catalogNl, patternsNl),
-  de: createBundle(catalogDe, patternsDe),
+  ar: createBundle({ ...catalogAr, ...landingGovernance.ar }, patternsAr),
+  nl: createBundle({ ...catalogNl, ...landingGovernance.nl }, patternsNl),
+  de: createBundle({ ...catalogDe, ...landingGovernance.de }, patternsDe),
 };
 
 const arActions: Readonly<Record<string, string>> = {
