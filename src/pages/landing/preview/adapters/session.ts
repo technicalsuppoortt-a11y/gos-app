@@ -1,5 +1,8 @@
 import type { ReactNode } from 'react';
 export class SessionError extends Error {}
+export const PHOENIX_HANDOFF_TOKEN_KEY = 'gos.phoenix.handoff_token';
+export const login = async (..._args: unknown[]) => { throw new SessionError('This is a read-only demonstration.'); };
+export const resolveSession = login;
 export const forceSignOut = async () => {};
 export const logoutFirebase = async () => {};
 export const consumeAuthNotice = () => null;

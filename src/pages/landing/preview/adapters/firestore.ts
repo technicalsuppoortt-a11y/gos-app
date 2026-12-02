@@ -2,6 +2,7 @@ import { cloudStorage, readEntity } from './workspace';
 type Ref = { path: string; collection?: boolean };
 export const doc = (_db: unknown, ...parts: string[]): Ref => ({ path: parts.join('/') });
 export const collection = (_db: unknown, ...parts: string[]): Ref => ({ path: parts.join('/'), collection: true });
+export const collectionGroup = collection;
 export const getFirestore = () => ({});
 export const initializeFirestore = () => ({});
 export const query = (ref: Ref, ..._constraints: unknown[]) => ref;
