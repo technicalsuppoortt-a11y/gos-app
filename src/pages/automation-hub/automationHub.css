@@ -177,3 +177,6 @@ html.dark .ak-subtabs button.is-on { background: #35264F; color: #C4B5FD; border
 .ak-note { margin: 0; padding: 10px 14px; border-radius: 10px; background: #F3EEFF; color: #5B21B6; font-size: 13px; }
 html.dark .ak-note { background: #35264F; color: #E9D5FF; }
 .ak-donut-wrap { display: flex; flex-wrap: wrap; align-items: center; gap: 24px; }
+.ah-head-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.ah-btn-ghost { background: var(--tint); color: var(--primary) !important; }
+.ah-btn-ghost:hover { background: var(--tint); filter: brightness(.96); }

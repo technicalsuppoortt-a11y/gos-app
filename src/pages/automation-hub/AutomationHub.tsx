@@ -1,11 +1,12 @@
 import React from 'react'
-import { ArrowRight, CheckCircle2, Clock, Mail, MessageCircle, MessageSquareText, Plus, RefreshCw, Send, Target, Zap } from 'lucide-react'
+import { ArrowRight, CheckCircle2, PlayCircle, Clock, Mail, MessageCircle, MessageSquareText, Plus, RefreshCw, Send, Target, X, Zap } from 'lucide-react'
 import { useUILanguage, translateText as t } from '../../i18n/display'
 import { api as flowApi } from '../flow-builder/api'
 import { campaignsApi, type Campaign } from '../campaigns/api'
 import type { Flow } from '../flow-builder/types'
 import './automationHub.css'
 import { WhatsAppLogo } from './SectionKit'
+import { AutomationCycleDemo, type DemoKind } from './AutomationCycleDemo'
 
 /** Tabs of the Automation page the hub links to (AIFollowUp's Tab names). */
 export type HubTarget = 'Flow Builder' | 'Automations' | 'Campaign' | 'Email' | 'SMS'
@@ -20,6 +21,7 @@ export function AutomationHub({ onOpen }: { onOpen: (target: HubTarget, action?:
   const [flows, setFlows] = React.useState<FlowRow[] | null>(null)
   const [campaigns, setCampaigns] = React.useState<Campaign[] | null>(null)
   const [error, setError] = React.useState('')
+  const [demo, setDemo] = React.useState<DemoKind | null>(null)
 
   const load = React.useCallback(() => {
     setError('')
@@ -63,8 +65,13 @@ export function AutomationHub({ onOpen }: { onOpen: (target: HubTarget, action?:
           <span className="ak-title-ic" aria-hidden="true"><Zap size={34} strokeWidth={1.8} /></span>
           <div><h2>{t('Automation')}</h2><p>{t('Automate your marketing, follow-up, and communication in one place.')}</p></div>
         </div>
-        <button type="button" className="ah-btn" onClick={() => onOpen('Flow Builder', 'new')}><Plus size={16} />{t('Create Automation')}</button>
+        <div className="ah-head-actions">
+          <button type="button" className="ah-btn ah-btn-ghost" aria-pressed={!!demo} onClick={() => setDemo(d => (d ? null : 'flows'))}>{demo ? <X size={16} /> : <PlayCircle size={16} />}{t(demo ? 'Exit demo' : 'Watch demo')}</button>
+          <button type="button" className="ah-btn" onClick={() => onOpen('Flow Builder', 'new')}><Plus size={16} />{t('Create Automation')}</button>
+        </div>
       </header>
+
+      {demo && <AutomationCycleDemo initial={demo} onExit={() => setDemo(null)} onOpen={(target, action) => { setDemo(null); onOpen(target, action) }} />}
 
       <section className="ah-areas" aria-label={t('Automation areas')}>
         {areas.map(a => a.target ? (
