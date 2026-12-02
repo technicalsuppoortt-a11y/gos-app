@@ -147,6 +147,13 @@ export function UserStepTemplatesCatalog({
         <label>
           <Search size={15} />
           <input
+            type="text"
+            autoComplete="off"
+            autoCorrect="off"
+            spellCheck={false}
+            data-lpignore="true"
+            data-1p-ignore="true"
+            data-form-type="other"
             aria-label={t('Search step templates', 'ابحث في قوالب الخطوات')}
             value={search}
             onChange={e => setSearch(e.target.value)}

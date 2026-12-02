@@ -7,7 +7,6 @@ import { beginActivation, endActivation } from './session';
 import type { Role, Tenant } from '../types/auth';
 import type { Invite } from '../pages/onboarding/onboarding-store';
 import { auth, backendError, callBackend, db, primaryDb, sendOfficialPasswordResetEmail } from './firebase';
-import { showToast } from '../utils/toast';
 import { isOwnedSwitchAccount } from './switchAccountOwnership';
 import { translateTextForLanguage } from '../i18n/display';
 
@@ -152,34 +151,87 @@ export function useAdminUsers(ownedOnly = false) {
   const [state, setState] = useState<{ scope: string; invites: Invite[]; loading: boolean; error: string }>({ scope, invites: [], loading: true, error: '' });
 
   useEffect(() => {
-    if (effectiveRole !== 'ADMIN' && effectiveRole !== 'SUPER_ADMIN') {
+    if (!uid || (effectiveRole !== 'ADMIN' && effectiveRole !== 'SUPER_ADMIN')) {
       setState({ scope, invites: [], loading: false, error: '' });
       return;
     }
-    const users = collection(primaryDb, 'users');
-    const q = effectiveRole === 'SUPER_ADMIN' ? users : query(users, where('role', '==', 'USER'));
 
-    const unsubscribe = onSnapshot(
-      q,
-      snapshot => {
-        // Provisional invitation docs consumed during activation are superseded by the UID-keyed record.
-        const items = snapshot.docs.flatMap(item => {
-          const data = item.data();
-          if (data.activatedUid || data.deletedAt || effectiveRole === 'ADMIN' && data.defaultAgencyFor && data.defaultAgencyFor !== uid) return [];
-          if (ownedOnly && effectiveRole === 'ADMIN' && !isOwnedSwitchAccount(uid, data)) return [];
-          return [{ ...data, email: data.email || data.contactEmail || '', id: item.id } as Invite];
-        });
-        setState({ scope, invites: items, loading: false, error: '' });
-      },
-      error => {
-        const message = backendError(error);
-        setState(prev => ({ scope, invites: prev.scope === scope ? prev.invites : [], loading: false, error: message }));
+    const usersCol = collection(primaryDb, 'users');
+
+    // SUPER_ADMIN views platform-wide accounts (or owned accounts when ownedOnly is true)
+    if (effectiveRole === 'SUPER_ADMIN') {
+      const unsubscribe = onSnapshot(
+        usersCol,
+        snapshot => {
+          const items = snapshot.docs.flatMap(item => {
+            const data = item.data();
+            if (data.activatedUid || data.deletedAt) return [];
+            if (ownedOnly && item.id === uid) return [];
+            return [{ ...data, email: data.email || data.contactEmail || '', id: item.id } as Invite];
+          });
+          setState({ scope, invites: items, loading: false, error: '' });
+        },
+        error => {
+          const message = backendError(error);
+          setState(prev => ({ scope, invites: prev.scope === scope ? prev.invites : [], loading: false, error: message }));
+        },
+      );
+      return () => unsubscribe();
+    }
+
+    // STRICT PER-ADMIN ISOLATION (effectiveRole === 'ADMIN'):
+    // Query only accounts owned by this Admin across indexed ownership fields; never download or expose other admins' users.
+    const ownershipFields = ['supportParentId', 'billingOwnerId', 'createdBy', 'ownerId'] as const;
+    const buckets = new Map<string, Map<string, Record<string, any>>>();
+    const pendingFields = new Set<string>(ownershipFields);
+    let lastError = '';
+
+    const publish = () => {
+      const merged = new Map<string, Invite>();
+      for (const bucket of buckets.values()) {
+        for (const [docId, data] of bucket.entries()) {
+          if (docId === uid || data.activatedUid || data.deletedAt) continue;
+          if (data.role && data.role !== 'USER') continue;
+          if (data.defaultAgencyFor && data.defaultAgencyFor !== uid) continue;
+          if (!isOwnedSwitchAccount(uid, data)) continue;
+          merged.set(docId, {
+            ...data,
+            email: data.email || data.contactEmail || '',
+            id: docId,
+          } as Invite);
+        }
       }
+      if (pendingFields.size === 0 || merged.size > 0) {
+        setState({
+          scope,
+          invites: [...merged.values()],
+          loading: false,
+          error: merged.size > 0 ? '' : lastError,
+        });
+      }
+    };
+
+    const unsubs = ownershipFields.map(field =>
+      onSnapshot(
+        query(usersCol, where(field, '==', uid)),
+        snapshot => {
+          const map = new Map<string, Record<string, any>>();
+          snapshot.docs.forEach(d => map.set(d.id, d.data()));
+          buckets.set(field, map);
+          pendingFields.delete(field);
+          lastError = '';
+          publish();
+        },
+        error => {
+          pendingFields.delete(field);
+          lastError = backendError(error);
+          publish();
+        },
+      ),
     );
 
     return () => {
-      unsubscribe();
-
+      unsubs.forEach(fn => fn());
     };
   }, [effectiveRole, uid, ownedOnly, scope]);
 

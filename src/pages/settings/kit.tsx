@@ -29,13 +29,22 @@ export function Modal({
 }) {
   useUILanguage();
   const ref = useRef<HTMLDivElement>(null), titleId = useId();
+  const closeRef = useRef(close);
+  const disableEscapeRef = useRef(disableEscapeClose);
+  useEffect(() => {
+    closeRef.current = close;
+    disableEscapeRef.current = disableEscapeClose;
+  }, [close, disableEscapeClose]);
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
-    const focusable = () => Array.from(ref.current?.querySelectorAll<HTMLElement>('button:not(:disabled),a[href],input,select,textarea,[tabindex="0"]') ?? []);
-    focusable()[0]?.focus();
+    const focusable = () => Array.from(ref.current?.querySelectorAll<HTMLElement>('button:not(:disabled),a[href],input:not(:disabled),select:not(:disabled),textarea:not(:disabled),[tabindex="0"]') ?? []);
+    const initialTarget =
+      ref.current?.querySelector<HTMLElement>('[autofocus],input:not([type="hidden"]):not(:disabled),textarea:not(:disabled)') ??
+      focusable()[0];
+    initialTarget?.focus();
     const before = document.body.style.overflow; document.body.style.overflow = 'hidden';
     const key = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !disableEscapeClose) close();
+      if (e.key === 'Escape' && !disableEscapeRef.current) closeRef.current();
       if (e.key === 'Tab') {
         const items = focusable(), first = items[0], last = items.at(-1);
         if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last?.focus(); }
@@ -44,7 +53,7 @@ export function Modal({
     };
     document.addEventListener('keydown', key);
     return () => { document.body.style.overflow = before; document.removeEventListener('keydown', key); previous?.focus(); };
-  }, [close, disableEscapeClose]);
+  }, []);
   return (
     <div
       className="st-modal-scrim"

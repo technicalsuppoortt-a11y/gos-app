@@ -17,7 +17,7 @@ export const themePaletteDetails: Record<
     primary: '#7c3aed',
     accent: '#a78bfa',
     soft: '#ede9fe',
-    hover: '#a78bfa',
+    hover: '#6d28d9',
     darkBg: '#0a0c1b',
     badge: ['Default Brand', 'السمة الافتراضية'],
     desc: ['Signature royal violet & indigo contrast', 'بنفسجي ملكي متوازن وعصري'],

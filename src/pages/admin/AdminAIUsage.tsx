@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { useSelector } from 'react-redux';
 import { doc, onSnapshot } from 'firebase/firestore';
 import {
   Activity,
@@ -24,6 +25,7 @@ import { downloadCSV } from './repository';
 import type { RecordRow } from './catalog';
 import { numberValue, resourceOf, tokenCount } from './operations-model';
 import type { LiveRecord } from './live-model';
+import type { RootState } from '../../store';
 import './admin-ai-usage.css';
 
 interface AdminAIUsageProps {
@@ -88,6 +90,8 @@ export function AdminAIUsage({
 }: AdminAIUsageProps) {
   const ar = useUILanguage().startsWith('ar');
   const t = (en: string, arabic: string) => (ar ? arabic : translateText(en));
+  const { user: authUser, role: authRole } = useSelector((s: RootState) => s.auth);
+  const policyDocId = authRole === 'SUPER_ADMIN' ? 'platformTools' : authUser?.id ? `platformTools_admin_${authUser.id}` : 'platformTools';
 
   const [policy, setPolicy] = useState<{
     model: string;
@@ -108,10 +112,10 @@ export function AdminAIUsage({
   const [walletPage, setWalletPage] = useState(1);
   const [activeSection, setActiveSection] = useState<'usage' | 'wallets' | 'policy'>('usage');
 
-  // Global platform policy from settings/platformTools
+  // Scoped AI Copilot policy per Admin (falling back to defaults if unconfigured)
   useEffect(() => {
     return onSnapshot(
-      doc(primaryDb, 'settings', 'platformTools'),
+      doc(primaryDb, 'settings', policyDocId),
       snapshot => {
         const settings: Record<string, unknown> = snapshot.data()?.tools?.['ai-copilot']?.settings ?? {};
         setPolicy({
@@ -133,7 +137,7 @@ export function AdminAIUsage({
         });
       }
     );
-  }, []);
+  }, [policyDocId]);
 
   // Aggregated live usage rows
   const usageRows = useMemo(() => {

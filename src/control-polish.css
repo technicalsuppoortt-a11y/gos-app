@@ -23,7 +23,7 @@ html.dark :is(.crm-custom-select-popup,.crm-options-popup,.dc-select-popup,.fb-d
 html.dark :is(.aw-select-popup,.commerce-select-content,.bk-select-content,.adm-select-popup,.ui-select-panel) [role=option]:is([data-highlighted],[data-state=checked]) { color: var(--ws-accent, #A78BFA) !important; }
 :is(.aw-select-popup,.commerce-select-content,.bk-select-content,.adm-select-popup,.ui-select-panel)[data-state=closed] { animation: control-close .12s ease-in; }
 :is(.aw-select-popup,.commerce-select-content,.bk-select-content,.adm-select-popup,.ui-select-panel) [data-radix-select-viewport] { max-height: min(320px, var(--radix-select-content-available-height)); scrollbar-width: thin; scrollbar-color: var(--ws-accent, #A78BFA) transparent; }
-:is(.layout-dashboard-shell,.role-shell,[role=dialog]) :is([role=combobox],input[type=search],input[placeholder*="Search"],input[placeholder*="search"]):focus-visible { outline: 2px solid var(--ws-accent, #7C3AED); outline-offset: 2px; }
+:is(.layout-dashboard-shell,.role-shell,[role=dialog]) :is([role=combobox],input[type=search],input[placeholder*="Search"],input[placeholder*="search"]):not(.layout-search input,.aw-search input,.pf-template-filters input,.tl-search input,.forms-search-box input,.cfp-search input):focus-visible { outline: 2px solid var(--ws-accent, #7C3AED); outline-offset: 2px; }
 :is(.layout-dashboard-shell,.role-shell) :is([role=combobox],input[type=search]) { transition: border-color .18s, box-shadow .18s; }
 :is(.layout-dashboard-shell,.role-shell) [role=combobox][data-state=open] { border-color: var(--ws-accent, #7C3AED); box-shadow: 0 0 0 3px var(--ws-glow, #7c3aed1f); }
 /* The native-compatible adapter is also used by settings, CRM and form editors. */
@@ -71,9 +71,17 @@ html.dark .pf-template-filters input::placeholder { color: #cbd5e1; }
 @layer composite-input-focus {
   .lp-trial-input-wrap input:is(:focus, :focus-visible),
   .layout-header .layout-search input:is(:focus, :focus-visible),
+  .aw-search input:is(:focus, :focus-visible),
+  .pf-template-filters input:is(:focus, :focus-visible),
+  .tl-search input:is(:focus, :focus-visible),
+  .forms-search-box input:is(:focus, :focus-visible),
+  .cfp-search input:is(:focus, :focus-visible),
   .ai-composer textarea[name="gos_copilot_prompt_composer"]:is(:focus, :focus-visible),
   .lp-trial-input-wrap:focus-within,
   .layout-header .layout-search:focus-within,
+  .aw-workspace .aw-search:focus-within,
+  .pf-template-filters > label:focus-within,
+  .forms-search-box:focus-within,
   .ai-composer:has(textarea[name="gos_copilot_prompt_composer"]:focus) {
     outline: none !important;
     box-shadow: none !important;

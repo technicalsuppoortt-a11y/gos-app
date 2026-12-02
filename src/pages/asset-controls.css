@@ -17,8 +17,9 @@
 .aw-controls>.aw-select { min-width: 130px; }
 .aw-modal-body .aw-select,.aw-settings label>.aw-select { display: block; width: 100%; }
 .aw-modal-body .aw-select-trigger,.aw-settings .aw-select-trigger { height: 39px; font-size: 12px; }
-.aw-workspace .aw-search,.aw-editor-host .aw-search { position: relative; border-radius: 10px; box-shadow: 0 1px 2px #0f172a03; transition: border-color .2s,box-shadow .2s,background-color .2s; }
-.aw-workspace .aw-search:focus-within,.aw-editor-host .aw-search:focus-within { border-color: #A78BFA; box-shadow: 0 0 0 3px #f3e8ff; }
+.aw-workspace .aw-search,.aw-editor-host .aw-search { position: relative; border-radius: 10px; box-shadow: none; transition: border-color .18s,background-color .18s; }
+.aw-workspace .aw-search:focus-within,.aw-editor-host .aw-search:focus-within { border-color: #cbd5e1; box-shadow: none; outline: none; }
+.aw-workspace .aw-search input:is(:focus,:focus-visible),.aw-editor-host .aw-search input:is(:focus,:focus-visible),.pf-template-filters input:is(:focus,:focus-visible),.forms-search-box input:is(:focus,:focus-visible) { border: 0 !important; outline: none !important; box-shadow: none !important; }
 .aw-search>svg { flex: none; }
 .aw-search-clear { display: grid; place-items: center; flex: none; width: 21px; height: 21px; padding: 0; border: 0; border-radius: 5px; background: #f8fafc; color: #94a3b8; cursor: pointer; animation: aw-popover-in .15s ease-out; transition: color .15s,background-color .15s; }
 .aw-search-clear:hover { background: #f3e8ff; color: #7C3AED; }

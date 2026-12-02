@@ -1,10 +1,10 @@
 import { AssetAsyncButton } from './AssetAsyncButton';
 import { useUILanguage, translateText, localizeNode } from '../i18n/display';
 import { useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { ArrowRight, File, LayoutGrid, Sparkles } from 'lucide-react';
 import { Modal } from './settings/kit';
 import { createPageAsset } from './page-templates';
-import { AIWebsiteDialog } from './AIWebsiteDialog';
 import { PageTemplateLibrary } from './PageTemplateLibrary';
 import { CreateFunnelModal } from './CreateFunnelModal';
 import type { PageTemplate } from './page-templates';
@@ -23,15 +23,17 @@ export function PageInitializationDialog({
   create: (asset: Asset, openWorkspace?: boolean) => void | Promise<unknown>;
 }) {
   useUILanguage();
-  const [choice, setChoice] = useState<'blank' | 'template' | 'ai'>('blank');
+  const navigate = useNavigate();
+  const location = useLocation();
+  const [choice, setChoice] = useState<'blank' | 'template'>('blank');
   const [name, setName] = useState('');
+  const base = location.pathname.startsWith('/dashboard') ? '/dashboard' : '';
 
   if (kind === 'funnel') {
     return <CreateFunnelModal domains={domains} close={close} onCreate={create} />;
   }
 
   const install = (template?: PageTemplate) => create(createPageAsset(kind, name, template));
-  if (choice === 'ai') return <AIWebsiteDialog kind={kind} close={() => setChoice('blank')} onCreate={create} />;
   return (
     <Modal title={translateText('Create a new page')} close={close}>
       <div className="pf-initialization">
@@ -69,10 +71,14 @@ export function PageInitializationDialog({
             <span>{translateText('Start with a ready-to-edit design.')}</span>
           </button>
           <button
+            type="button"
             role="tab"
             aria-selected={false}
             className="pf-ai-choice"
-            onClick={() => setChoice('ai')}
+            onClick={() => {
+              close();
+              navigate(`${base}/websites/ai`, { state: { initialName: name.trim() } });
+            }}
           >
             <Sparkles size={24} />
             <b>{translateText('Create with AI')}</b>

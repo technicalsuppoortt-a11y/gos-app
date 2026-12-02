@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useSelector } from 'react-redux';
 import { onAuthStateChanged } from 'firebase/auth';
-import { collection, deleteDoc, doc, onSnapshot, query, serverTimestamp, setDoc, where, type Query, type QuerySnapshot, type FirestoreError } from 'firebase/firestore';
+import { collection, deleteDoc, doc, onSnapshot, query, serverTimestamp, setDoc, where, type DocumentSnapshot, type Query, type QuerySnapshot, type FirestoreError } from 'firebase/firestore';
 import { getDownloadURL, getStorage, ref, uploadBytes } from 'firebase/storage';
 import { firebaseApp, primaryAuth, primaryDb, backendError } from './firebase';
 import { decodeFirestoreValue, encodeFirestoreValue } from './firestoreCodec';
@@ -12,6 +12,7 @@ import { initializeTemplateAsset } from '../pages/system-template-assets';
 import { validateSystemTemplate } from '../pages/system-template-validation';
 import { isPlatformTeamRole } from '../router/platformAccess';
 import { buildOfficialFunnelManagedTemplates } from './officialTemplateDesigns';
+import { isOwnedSwitchAccount } from './switchAccountOwnership';
 
 type SessionSnapshotCache = {
   tenants: Directory;
@@ -22,14 +23,91 @@ type SessionSnapshotCache = {
 };
 
 const sessionCaches = new Map<string, SessionSnapshotCache>();
+const SWR_STORAGE_PREFIX = 'gos.admin.mgmt.swr.v2:';
+const SWR_TTL_MS = 15 * 60 * 1000;
+const SWR_MAX_CHARS = 320_000;
+
+function swrStorageKey(sessionKey: string): string {
+  return `${SWR_STORAGE_PREFIX}${sessionKey}`;
+}
+
+function hydrateCacheFromSessionStorage(sessionKey: string, entry: SessionSnapshotCache) {
+  if (!sessionKey || typeof sessionStorage === 'undefined') return;
+  try {
+    const raw = sessionStorage.getItem(swrStorageKey(sessionKey));
+    if (!raw) return;
+    const parsed = JSON.parse(raw) as {
+      savedAt?: number;
+      tenants?: Directory;
+      users?: Directory;
+      rows?: Record<string, LiveRecord[]>;
+      hydrated?: string[];
+    };
+    if (!parsed || typeof parsed.savedAt !== 'number' || Date.now() - parsed.savedAt > SWR_TTL_MS) {
+      sessionStorage.removeItem(swrStorageKey(sessionKey));
+      return;
+    }
+    if (parsed.tenants && typeof parsed.tenants === 'object') entry.tenants = { ...parsed.tenants };
+    if (parsed.users && typeof parsed.users === 'object') entry.users = { ...parsed.users };
+    if (parsed.rows && typeof parsed.rows === 'object') {
+      for (const [addr, list] of Object.entries(parsed.rows)) {
+        if (Array.isArray(list)) entry.rows.set(addr, list);
+      }
+    }
+    if (Array.isArray(parsed.hydrated)) {
+      for (const h of parsed.hydrated) {
+        if (typeof h === 'string') entry.hydrated.add(h);
+      }
+    }
+  } catch {
+    /* Ignore malformed or unavailable sessionStorage */
+  }
+}
+
+function persistCacheToSessionStorage(sessionKey: string, entry: SessionSnapshotCache) {
+  if (!sessionKey || typeof sessionStorage === 'undefined') return;
+  try {
+    const rowsObj: Record<string, LiveRecord[]> = {};
+    for (const [addr, list] of entry.rows.entries()) {
+      rowsObj[addr] = list.slice(0, 120);
+    }
+    const serialized = JSON.stringify({
+      savedAt: Date.now(),
+      tenants: entry.tenants,
+      users: entry.users,
+      rows: rowsObj,
+      hydrated: [...entry.hydrated],
+    });
+    if (serialized.length <= SWR_MAX_CHARS) {
+      sessionStorage.setItem(swrStorageKey(sessionKey), serialized);
+    }
+  } catch {
+    /* Ignore quota errors */
+  }
+}
 
 function getSessionCache(sessionKey: string): SessionSnapshotCache {
   let entry = sessionCaches.get(sessionKey);
   if (!entry) {
     entry = { tenants: {}, users: {}, templates: [], rows: new Map(), hydrated: new Set() };
+    hydrateCacheFromSessionStorage(sessionKey, entry);
     sessionCaches.set(sessionKey, entry);
   }
   return entry;
+}
+
+function isOwnedTenantDoc(adminUid: string, adminTenantId: string, id: string, data: Record<string, any> | undefined, ownedTenantIds: Set<string>): boolean {
+  if (!adminUid || !id || id === 'platform') return false;
+  if (id === adminUid || id === `workspace-${adminUid}` || (adminTenantId && id === adminTenantId)) return true;
+  if (ownedTenantIds.has(id)) return true;
+  if (!data) return false;
+  return (
+    data.ownerId === adminUid ||
+    data.ownerUid === adminUid ||
+    data.billingOwnerId === adminUid ||
+    data.supportParentId === adminUid ||
+    data.createdBy === adminUid
+  );
 }
 
 function snapshotFromCache(
@@ -97,10 +175,11 @@ function snapshotFromCache(
 
 // This hook never enters the tenant workspace store, changes backend context, or writes tenant documents.
 export function useAdminManagement(resources: readonly ManagementResource[], templates = false, serverOnly = false, reload = 0, enabled = true, dashboard = false) {
-  const { role, user, impersonation } = useSelector((s: RootState) => s.auth);
+  const { role, user, tenant, impersonation } = useSelector((s: RootState) => s.auth);
   const key = resources.join(',');
-  const sessionKey = user?.id && !impersonation ? `${user.id}:${role}` : '';
-  const scope = `${user?.id ?? ''}:${role}:${!!impersonation}:${key}:${templates}:${serverOnly}:${reload}`;
+  const adminTenantId = tenant?.id && tenant.id !== 'platform' ? tenant.id : '';
+  const sessionKey = user?.id && !impersonation ? `${user.id}:${adminTenantId}:${role}` : '';
+  const scope = `${user?.id ?? ''}:${adminTenantId}:${role}:${!!impersonation}:${key}:${templates}:${serverOnly}:${reload}`;
   const [state, setState] = useState<{ scope: string; records: LiveRecord[]; tenants: Directory; users: Directory; templates: ManagedTemplate[]; loading: boolean; error: string; sourceErrors: Record<string, string>; pendingSources: string[] }>(() =>
     snapshotFromCache(sessionKey, scope, resources, templates, serverOnly),
   );
@@ -111,14 +190,21 @@ export function useAdminManagement(resources: readonly ManagementResource[], tem
     }
     const initial = snapshotFromCache(sessionKey, scope, resources, templates, serverOnly);
     setState(initial);
-    if (!user || impersonation || !(role === 'ADMIN' || isPlatformTeamRole(role))) {
+    const platformScope = isPlatformTeamRole(role);
+    if (!user || impersonation || !(role === 'ADMIN' || platformScope)) {
       setState({ ...initial, records: [], tenants: {}, users: {}, templates: [], loading: false, error: 'Administrator access is required.' });
       return;
     }
     const cache = getSessionCache(sessionKey);
     let active = true, generation = 0;
     let cleanups: (() => void)[] = [];
-    const stop = () => { generation++; cleanups.forEach(fn => fn()); cleanups = []; };
+    let persistTimer: ReturnType<typeof setTimeout> | undefined;
+    const stop = () => {
+      generation++;
+      clearTimeout(persistTimer);
+      cleanups.forEach(fn => fn());
+      cleanups = [];
+    };
     const authStop = onAuthStateChanged(primaryAuth, account => {
       stop();
       if (!account || account.uid !== user.id) {
@@ -133,6 +219,7 @@ export function useAdminManagement(resources: readonly ManagementResource[], tem
       const pending = new Set<string>(warm.pendingSources);
       const tenants: Directory = { ...warm.tenants }, users: Directory = { ...warm.users };
       const listeners = new Map<string, () => void>();
+      const directTenantListeners = new Map<string, () => void>();
       const rows = new Map<string, LiveRecord[]>();
       for (const tid of Object.keys(tenants)) {
         for (const res of resources) {
@@ -144,7 +231,17 @@ export function useAdminManagement(resources: readonly ManagementResource[], tem
       const failures: Record<string, string> = {};
       let fatalError = '';
       let publishTimer: ReturnType<typeof setTimeout> | undefined;
-      cleanups.push(() => clearTimeout(publishTimer));
+      cleanups.push(() => {
+        clearTimeout(publishTimer);
+        clearTimeout(persistTimer);
+      });
+      const schedulePersist = () => {
+        if (serverOnly || !sessionKey) return;
+        clearTimeout(persistTimer);
+        persistTimer = setTimeout(() => {
+          if (valid()) persistCacheToSessionStorage(sessionKey, cache);
+        }, 250);
+      };
       const commit = () => {
         publishTimer = undefined;
         if (valid()) {
@@ -159,10 +256,9 @@ export function useAdminManagement(resources: readonly ManagementResource[], tem
             sourceErrors: { ...failures },
             pendingSources: [...pending],
           }));
+          schedulePersist();
         }
       };
-      // Coalesce the dashboard's collection fan-out into one aggregate per frame.
-      // Other management consumers retain their synchronous publication behavior.
       const publish = () => {
         if (!dashboard || serverOnly) { commit(); return; }
         if (publishTimer === undefined) publishTimer = setTimeout(commit, 16);
@@ -170,7 +266,7 @@ export function useAdminManagement(resources: readonly ManagementResource[], tem
       const fail = (label: string, error: unknown) => {
         if (!valid()) return;
         pending.delete(label);
-        if (isPlatformTeamRole(role) && role !== 'SUPER_ADMIN') { publish(); return; }
+        if (platformScope && role !== 'SUPER_ADMIN') { publish(); return; }
         if (label === 'directory' || label === 'templates') {
           fatalError = backendError(error);
           rows.clear();
@@ -185,59 +281,251 @@ export function useAdminManagement(resources: readonly ManagementResource[], tem
       };
       const watch = (target: Query, source: string, next: (snapshot: QuerySnapshot) => void, error: (error: FirestoreError) => void) => onSnapshot(target, { includeMetadataChanges: serverOnly }, snapshot => {
         if (!valid()) return;
-        // The production dashboard never promotes an SDK cache snapshot to live data when serverOnly is true.
         if (serverOnly && snapshot.metadata.fromCache) { pending.add(source); publish(); return; }
         delete failures[source];
         next(snapshot);
       }, error);
-      cleanups.push(() => { listeners.forEach(fn => fn()); listeners.clear(); });
-      if (!templates) cleanups.push(watch(query(collection(primaryDb, 'users'), where('role', '==', 'USER')), 'users', snapshot => {
-        if (!valid()) return;
-        Object.keys(users).forEach(id => delete users[id]);
-        snapshot.docs.forEach(item => { users[item.id] = item.data(); });
-        cache.users = { ...users };
-        cache.hydrated.add('users');
-        pending.delete('users'); publish();
-      }, error => fail('users', error)));
-      if (templates) cleanups.push(watch(collection(primaryDb, 'templateCatalog'), 'templates', snapshot => {
-        if (!valid()) return;
-        const decoded = snapshot.docs.map(item => ({ ...decodeFirestoreValue(item.data()), id: item.id }));
-        cache.templates = decoded;
-        cache.hydrated.add('templates');
-        setState(s => ({ ...s, scope, templates: decoded }));
-        pending.delete('templates'); publish();
-      }, error => fail('templates', error)));
-      if (templates) return;
-      cleanups.push(watch(collection(primaryDb, 'tenants'), 'directory', snapshot => {
-        if (!valid()) return;
-        const ids = new Set(snapshot.docs.map(item => item.id));
-        for (const id of Object.keys(tenants)) if (!ids.has(id)) delete tenants[id];
-        for (const [address, unsubscribe] of listeners) if (!ids.has(address.split('/')[0])) {
-          unsubscribe(); listeners.delete(address); rows.delete(address); cache.rows.delete(address); cache.hydrated.delete(address); pending.delete(address); delete failures[address];
+      cleanups.push(() => {
+        listeners.forEach(fn => fn());
+        listeners.clear();
+        directTenantListeners.forEach(fn => fn());
+        directTenantListeners.clear();
+      });
+
+      if (templates) {
+        cleanups.push(watch(collection(primaryDb, 'templateCatalog'), 'templates', snapshot => {
+          if (!valid()) return;
+          const decoded = snapshot.docs.map(item => ({ ...decodeFirestoreValue(item.data()), id: item.id }));
+          cache.templates = decoded;
+          cache.hydrated.add('templates');
+          setState(s => ({ ...s, scope, templates: decoded }));
+          pending.delete('templates'); publish();
+        }, error => fail('templates', error)));
+        return;
+      }
+
+      const attachResourceListeners = (tenantId: string) => {
+        for (const resource of resources) {
+          const address = `${tenantId}/${resource}`;
+          if (listeners.has(address)) continue;
+          if (!cache.hydrated.has(address) || serverOnly) pending.add(address);
+          listeners.set(address, watch(collection(primaryDb, 'tenants', tenantId, resource), address, records => {
+            if (!valid() || !tenants[tenantId]) return;
+            const mapped = records.docs.map(record => ({ id: record.id, path: record.ref.path, workspaceId: tenantId, data: decodeFirestoreValue(record.data()) }));
+            rows.set(address, mapped);
+            cache.rows.set(address, mapped);
+            cache.hydrated.add(address);
+            pending.delete(address); publish();
+          }, error => { rows.delete(address); cache.rows.delete(address); cache.hydrated.delete(address); pending.delete(address); fail(address, error); publish(); }));
         }
-        snapshot.docs.forEach(item => {
-          tenants[item.id] = item.data();
-          for (const resource of resources) {
-            const address = `${item.id}/${resource}`;
-            if (listeners.has(address)) continue;
-            if (!cache.hydrated.has(address) || serverOnly) pending.add(address);
-            listeners.set(address, watch(collection(primaryDb, 'tenants', item.id, resource), address, records => {
-              if (!valid() || !tenants[item.id]) return;
-              const mapped = records.docs.map(record => ({ id: record.id, path: record.ref.path, workspaceId: item.id, data: decodeFirestoreValue(record.data()) }));
-              rows.set(address, mapped);
-              cache.rows.set(address, mapped);
-              cache.hydrated.add(address);
-              pending.delete(address); publish();
-            }, error => { rows.delete(address); cache.rows.delete(address); cache.hydrated.delete(address); pending.delete(address); fail(address, error); publish(); }));
+      };
+
+      const pruneDisallowedTenants = (allowedIds: Set<string>) => {
+        for (const id of Object.keys(tenants)) {
+          if (!allowedIds.has(id)) delete tenants[id];
+        }
+        for (const [address, unsubscribe] of listeners) {
+          if (!allowedIds.has(address.split('/')[0])) {
+            unsubscribe();
+            listeners.delete(address);
+            rows.delete(address);
+            cache.rows.delete(address);
+            cache.hydrated.delete(address);
+            pending.delete(address);
+            delete failures[address];
           }
-        });
+        }
+      };
+
+      if (platformScope) {
+        // Platform Super Admin & authorized platform staff view all platform workspaces
+        cleanups.push(watch(query(collection(primaryDb, 'users'), where('role', '==', 'USER')), 'users', snapshot => {
+          if (!valid()) return;
+          Object.keys(users).forEach(id => delete users[id]);
+          snapshot.docs.forEach(item => { users[item.id] = item.data(); });
+          cache.users = { ...users };
+          cache.hydrated.add('users');
+          pending.delete('users'); publish();
+        }, error => fail('users', error)));
+
+        cleanups.push(watch(collection(primaryDb, 'tenants'), 'directory', snapshot => {
+          if (!valid()) return;
+          const ids = new Set(snapshot.docs.map(item => item.id));
+          pruneDisallowedTenants(ids);
+          snapshot.docs.forEach(item => {
+            tenants[item.id] = item.data();
+            attachResourceListeners(item.id);
+          });
+          cache.tenants = { ...tenants };
+          cache.hydrated.add('directory');
+          pending.delete('directory'); publish();
+        }, error => fail('directory', error)));
+        return;
+      }
+
+      // =========================================================================
+      // STRICT PER-ADMIN ISOLATION (role === 'ADMIN')
+      // Only query & attach listeners to this Admin's own workspace + owned sub-accounts
+      // =========================================================================
+      const userBuckets = new Map<string, Map<string, Record<string, any>>>();
+      const userQueryFields = ['supportParentId', 'billingOwnerId', 'createdBy', 'ownerId'] as const;
+      const pendingUserFields = new Set<string>(userQueryFields);
+
+      const tenantQueryBuckets = new Map<string, Map<string, Record<string, any>>>();
+      const tenantQueryFields = ['ownerId', 'ownerUid', 'billingOwnerId', 'supportParentId'] as const;
+      const pendingTenantFields = new Set<string>(tenantQueryFields);
+      const directTenantDocs = new Map<string, Record<string, any> | null>();
+
+      const computeOwnedTenantIds = (): Set<string> => {
+        const ids = new Set<string>();
+        const primaryOwnId = adminTenantId || `workspace-${user.id}`;
+        ids.add(primaryOwnId);
+        if (adminTenantId && adminTenantId !== user.id) ids.add(user.id);
+        for (const [subUid, uData] of Object.entries(users)) {
+          const tid = typeof uData.tenantId === 'string' && uData.tenantId.trim() && uData.tenantId !== 'platform'
+            ? uData.tenantId.trim()
+            : `workspace-${subUid}`;
+          ids.add(tid);
+        }
+        return ids;
+      };
+
+      const reconcileScopedTenants = () => {
+        if (!valid()) return;
+        const ownedTenantIds = computeOwnedTenantIds();
+
+        // Ensure direct doc listeners exist for the Admin's own workspace & owned sub-account workspaces
+        for (const tid of ownedTenantIds) {
+          if (directTenantListeners.has(tid)) continue;
+          directTenantListeners.set(
+            tid,
+            onSnapshot(
+              doc(primaryDb, 'tenants', tid),
+              (snap: DocumentSnapshot) => {
+                if (!valid()) return;
+                directTenantDocs.set(tid, snap.exists() ? (snap.data() as Record<string, any>) : null);
+                reconcileScopedTenants();
+              },
+              () => {
+                if (!valid()) return;
+                directTenantDocs.set(tid, null);
+                reconcileScopedTenants();
+              },
+            ),
+          );
+        }
+        for (const [tid, unsub] of directTenantListeners.entries()) {
+          if (!ownedTenantIds.has(tid)) {
+            unsub();
+            directTenantListeners.delete(tid);
+            directTenantDocs.delete(tid);
+          }
+        }
+
+        const mergedTenants: Directory = {};
+        for (const bucket of tenantQueryBuckets.values()) {
+          for (const [tid, tData] of bucket.entries()) {
+            if (isOwnedTenantDoc(user.id, adminTenantId, tid, tData, ownedTenantIds)) {
+              mergedTenants[tid] = tData;
+            }
+          }
+        }
+        for (const tid of ownedTenantIds) {
+          const directData = directTenantDocs.get(tid);
+          if (directData) {
+            mergedTenants[tid] = directData;
+          } else if (!mergedTenants[tid] && (tid === (adminTenantId || `workspace-${user.id}`) || directTenantDocs.has(tid))) {
+            const matchingUser = Object.entries(users).find(([, u]) => u.tenantId === tid)
+              ?? (tid.startsWith('workspace-') ? [tid.slice('workspace-'.length), users[tid.slice('workspace-'.length)]] : undefined);
+            const fallbackName = matchingUser?.[1]?.name
+              ? `${matchingUser[1].name}'s workspace`
+              : tid === adminTenantId || tid === user.id || tid === `workspace-${user.id}`
+                ? user.name || 'Main Workspace'
+                : tid;
+            mergedTenants[tid] = { name: fallbackName, ownerId: user.id };
+          }
+        }
+
+        const allowedIds = new Set(Object.keys(mergedTenants));
+        pruneDisallowedTenants(allowedIds);
+        for (const [tid, tData] of Object.entries(mergedTenants)) {
+          tenants[tid] = tData;
+          attachResourceListeners(tid);
+        }
+
         cache.tenants = { ...tenants };
-        cache.hydrated.add('directory');
-        pending.delete('directory'); publish();
-      }, error => fail('directory', error)));
+        if (pendingTenantFields.size === 0 && pendingUserFields.size === 0) {
+          cache.hydrated.add('directory');
+          pending.delete('directory');
+        }
+        publish();
+      };
+
+      const reconcileScopedUsers = () => {
+        if (!valid()) return;
+        const mergedUsers: Directory = {};
+        for (const bucket of userBuckets.values()) {
+          for (const [uidKey, uData] of bucket.entries()) {
+            if (uidKey !== user.id && uData.role === 'USER' && isOwnedSwitchAccount(user.id, uData)) {
+              mergedUsers[uidKey] = uData;
+            }
+          }
+        }
+        Object.keys(users).forEach(id => delete users[id]);
+        Object.assign(users, mergedUsers);
+        cache.users = { ...users };
+        if (pendingUserFields.size === 0) {
+          cache.hydrated.add('users');
+          pending.delete('users');
+        }
+        reconcileScopedTenants();
+      };
+
+      for (const field of userQueryFields) {
+        cleanups.push(
+          watch(
+            query(collection(primaryDb, 'users'), where(field, '==', user.id)),
+            `users:${field}`,
+            snapshot => {
+              const map = new Map<string, Record<string, any>>();
+              snapshot.docs.forEach(d => map.set(d.id, d.data()));
+              userBuckets.set(field, map);
+              pendingUserFields.delete(field);
+              reconcileScopedUsers();
+            },
+            () => {
+              pendingUserFields.delete(field);
+              reconcileScopedUsers();
+            },
+          ),
+        );
+      }
+
+      for (const field of tenantQueryFields) {
+        cleanups.push(
+          watch(
+            query(collection(primaryDb, 'tenants'), where(field, '==', user.id)),
+            `tenants:${field}`,
+            snapshot => {
+              const map = new Map<string, Record<string, any>>();
+              snapshot.docs.forEach(d => map.set(d.id, d.data()));
+              tenantQueryBuckets.set(field, map);
+              pendingTenantFields.delete(field);
+              reconcileScopedTenants();
+            },
+            () => {
+              pendingTenantFields.delete(field);
+              reconcileScopedTenants();
+            },
+          ),
+        );
+      }
+
+      // Immediately start resolving the Admin's own workspace without waiting for user queries
+      reconcileScopedTenants();
     });
     return () => { active = false; authStop(); stop(); };
-  }, [key, templates, role, user?.id, !!impersonation, serverOnly, reload, enabled, sessionKey, scope, dashboard]);
+  }, [key, templates, role, user?.id, adminTenantId, !!impersonation, serverOnly, reload, enabled, sessionKey, scope, dashboard]);
   return state.scope === scope ? state : snapshotFromCache(sessionKey, scope, resources, templates, serverOnly);
 }
 

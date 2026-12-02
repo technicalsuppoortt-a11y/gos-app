@@ -1,7 +1,30 @@
+/* Semantic baseline tokens across default, Light/Dark, and custom workspace themes. */
+:root {
+  --switch-bg-checked: var(--gp-action-bg, #7c3aed);
+  --switch-bg-checked-hover: var(--gp-action-hover, #6d28d9);
+  --switch-bg-unchecked: #cbd5e1;
+  --switch-bg-unchecked-hover: #94a3b8;
+  --switch-thumb: #ffffff;
+  --switch-thumb-checked: var(--gp-on-action, #ffffff);
+  --switch-border: rgba(15, 23, 42, 0.14);
+  --hover-bg: var(--gp-soft, #ede9fe);
+  --hover-text: var(--gp-accent-text, #6d28d9);
+  --border-color: var(--gp-border, #e2e8f0);
+}
+
+:is(html.dark, html[data-theme='dark']) {
+  --switch-bg-unchecked: #334155;
+  --switch-bg-unchecked-hover: #475569;
+  --switch-border: rgba(255, 255, 255, 0.18);
+  --hover-bg: var(--gp-soft, rgba(167, 139, 250, 0.16));
+  --hover-text: var(--gp-accent-text, #c4b5fd);
+  --border-color: var(--gp-border, #2d3558);
+}
+
 /* Workspace colors are shared with the Phoenix color roles and the public shell. */
 html[data-workspace-theme] {
-  --ws-accent: var(--gp-primary, #7c3aed);
-  --ws-hover: var(--gp-hover, var(--gp-primary, #6d28d9));
+  --ws-accent: var(--gp-action-bg, var(--gp-primary, #7c3aed));
+  --ws-hover: var(--gp-action-hover, var(--gp-hover, #6d28d9));
   --ws-soft: var(--gp-soft, #ede9fe);
   --ws-border-subtle: color-mix(in srgb, var(--ws-accent) 27%, var(--gp-surface));
   --ws-glow: color-mix(in srgb, var(--ws-accent) 26%, transparent);
@@ -550,7 +573,12 @@ html[data-workspace-theme] :is(input, select, textarea):not(
   .ob-search input,
   .command-input input,
   .toolbar-search input,
-  .conversation-search input
+  .conversation-search input,
+  .aw-search input,
+  .pf-template-filters input,
+  .tl-search input,
+  .forms-search-box input,
+  .cfp-search input
 ):focus {
   border-color: var(--ws-accent) !important;
   box-shadow: 0 0 0 3px var(--ws-glow) !important;
@@ -566,7 +594,12 @@ html[data-workspace-theme] :is(input, select, textarea, button):not(
   .ob-search input,
   .command-input input,
   .toolbar-search input,
-  .conversation-search input
+  .conversation-search input,
+  .aw-search input,
+  .pf-template-filters input,
+  .tl-search input,
+  .forms-search-box input,
+  .cfp-search input
 ):focus-visible {
   outline: 2px solid var(--ws-accent) !important;
   outline-offset: 2px !important;
@@ -1578,4 +1611,131 @@ html.dark .ws-settings-stack .st-card,
   animation: ws-spin 0.8s linear infinite;
   display: inline-block;
   vertical-align: middle;
+}
+
+
+/* ==========================================================================
+   Unified Switch Controls & Interactive Hover Tokens Across All Themes
+   ========================================================================== */
+:is(.ob-toggle, .adm-tool-switch, .st-toggle, button[role="switch"]:is(.ob-toggle, .adm-tool-switch, .st-toggle)) {
+  background: var(--switch-bg-unchecked, #cbd5e1) !important;
+  border: 1px solid var(--switch-border, rgba(15, 23, 42, 0.14)) !important;
+  box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.08) !important;
+  transition: background-color 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease !important;
+}
+
+:is(.ob-toggle, .adm-tool-switch, .st-toggle):hover:not(:disabled):not(.on):not([aria-checked="true"]) {
+  background: var(--switch-bg-unchecked-hover, #94a3b8) !important;
+}
+
+:is(.ob-toggle.on, .adm-tool-switch.on, .st-toggle.on, .ob-toggle[aria-checked="true"], .adm-tool-switch[aria-checked="true"], .st-toggle[aria-checked="true"]) {
+  background: var(--switch-bg-checked, var(--ws-accent, #7c3aed)) !important;
+  border-color: var(--switch-bg-checked, var(--ws-accent, #7c3aed)) !important;
+  box-shadow: none !important;
+}
+
+:is(.ob-toggle.on, .adm-tool-switch.on, .st-toggle.on, .ob-toggle[aria-checked="true"], .adm-tool-switch[aria-checked="true"], .st-toggle[aria-checked="true"]):hover:not(:disabled) {
+  background: var(--switch-bg-checked-hover, var(--ws-hover, #6d28d9)) !important;
+  border-color: var(--switch-bg-checked-hover, var(--ws-hover, #6d28d9)) !important;
+}
+
+:is(.ob-toggle > span, .adm-tool-switch > .adm-tool-switch-knob, .st-toggle > span) {
+  background: var(--switch-thumb, #ffffff) !important;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.28) !important;
+}
+
+:is(.ob-toggle.on > span, .adm-tool-switch.on > .adm-tool-switch-knob, .st-toggle.on > span, .ob-toggle[aria-checked="true"] > span, .adm-tool-switch[aria-checked="true"] > .adm-tool-switch-knob, .st-toggle[aria-checked="true"] > span) {
+  background: var(--switch-thumb-checked, #ffffff) !important;
+}
+
+/* Sub-Account Switcher Semantic Pill & Action Controls */
+.ws-switcher-role-pill {
+  background: var(--hover-bg, var(--ws-soft, #ede9fe)) !important;
+  color: var(--hover-text, var(--ws-accent, #6d28d9)) !important;
+  border: 1px solid color-mix(in srgb, var(--hover-text, #7c3aed) 22%, transparent) !important;
+}
+
+.ws-switcher-action-btn {
+  background: var(--hover-bg, var(--ws-soft, #ede9fe)) !important;
+  color: var(--hover-text, var(--ws-accent, #6d28d9)) !important;
+  border: 1px solid color-mix(in srgb, var(--hover-text, #7c3aed) 26%, var(--border-color, #e2e8f0)) !important;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease !important;
+}
+
+.ws-switcher-action-btn svg,
+.ws-switcher-action-btn span {
+  color: inherit !important;
+}
+
+.ws-switcher-action-btn:hover:not(:disabled) {
+  background: var(--switch-bg-checked, var(--ws-accent, #7c3aed)) !important;
+  color: var(--switch-thumb-checked, var(--gp-on-action, #ffffff)) !important;
+  border-color: var(--switch-bg-checked, var(--ws-accent, #7c3aed)) !important;
+}
+
+.ws-switcher-action-btn:hover:not(:disabled) :is(svg, span) {
+  color: var(--switch-thumb-checked, var(--gp-on-action, #ffffff)) !important;
+}
+
+.ws-switcher-active-pill {
+  background: var(--switch-bg-checked, var(--ws-accent, #7c3aed)) !important;
+  color: var(--switch-thumb-checked, var(--gp-on-action, #ffffff)) !important;
+}
+
+.ws-switcher-active-pill :is(svg, span) {
+  color: var(--switch-thumb-checked, var(--gp-on-action, #ffffff)) !important;
+}
+
+.ws-switcher-busy-pill {
+  background: var(--hover-bg, var(--ws-soft, #ede9fe)) !important;
+  color: var(--hover-text, var(--ws-accent, #6d28d9)) !important;
+  border: 1px solid color-mix(in srgb, var(--hover-text, #7c3aed) 26%, transparent) !important;
+}
+
+.ws-switcher-busy-pill :is(svg, span) {
+  color: inherit !important;
+}
+
+.ws-switcher-pin-btn.is-pinned {
+  background: var(--hover-bg, var(--ws-soft, #ede9fe)) !important;
+  color: var(--hover-text, var(--ws-accent, #6d28d9)) !important;
+}
+
+.ws-switcher-pin-btn:not(.is-pinned):hover {
+  background: var(--hover-bg, var(--ws-soft, #ede9fe)) !important;
+  color: var(--hover-text, var(--ws-accent, #6d28d9)) !important;
+}
+
+.ws-switcher-manage-btn:hover {
+  background: var(--hover-bg, var(--ws-soft, #ede9fe)) !important;
+  color: var(--hover-text, var(--ws-accent, #6d28d9)) !important;
+}
+
+.ws-switcher-manage-btn:hover :is(svg, span) {
+  color: inherit !important;
+}
+
+/* Interactive Admin Hover Token Harmonization */
+html[data-workspace-theme] :is(
+  .au-view-pill-btn:hover,
+  .ob-icon:hover:not(:disabled),
+  .au-saved-views-btn:hover,
+  .adm-ov-head-btn:hover,
+  .adm-ov-quick-link:hover,
+  .adm-btn-refresh:hover:not(:disabled),
+  .adm-tool-config-btn:hover
+) {
+  background: var(--hover-bg, var(--ws-soft)) !important;
+  color: var(--hover-text, var(--ws-accent)) !important;
+  border-color: var(--hover-text, var(--ws-accent)) !important;
+}
+
+html[data-workspace-theme] :is(
+  .au-view-pill-btn:hover,
+  .ob-icon:hover:not(:disabled),
+  .adm-ov-head-btn:hover,
+  .adm-ov-quick-link:hover,
+  .adm-btn-refresh:hover:not(:disabled)
+) :is(svg, span, strong) {
+  color: inherit !important;
 }

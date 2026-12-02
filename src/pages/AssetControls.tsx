@@ -73,7 +73,7 @@ export function AssetSearch({ value, onChange, placeholder, label = placeholder,
   }, [shortcut]);
   return <div className={`aw-search ${className}`}>
     <Search size={15} aria-hidden="true"/>
-    <input ref={input} id={id} aria-label={translateText(label)} aria-keyshortcuts={shortcut ? '/' : undefined} value={value} onChange={event => onChange(event.target.value)} placeholder={translateText(placeholder)}/>
+    <input ref={input} id={id} type="text" autoComplete="off" autoCorrect="off" spellCheck={false} data-lpignore="true" data-1p-ignore="true" data-form-type="other" aria-label={translateText(label)} aria-keyshortcuts={shortcut ? '/' : undefined} value={value} onChange={event => onChange(event.target.value)} placeholder={translateText(placeholder)}/>
     {localizeNode(value && <button type="button" className="aw-search-clear" aria-label={translateText(`Clear ${label}`)} onClick={() => { onChange(''); input.current?.focus(); }}><X size={13}/></button>)}
     {localizeNode(shortcut && <kbd aria-hidden="true">/</kbd>)}
   </div>;

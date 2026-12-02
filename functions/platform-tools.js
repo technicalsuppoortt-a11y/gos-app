@@ -10,9 +10,22 @@ export function toolAvailable(tool, plan = '') {
 export async function checkPlatformTool(db, tenantId, permission) {
   const id = permissionTools[permission];
   if (!id) return;
-  const tool = (await db.doc('settings/platformTools').get()).data()?.tools?.[id];
-  if (!tool) return;
-  const tenant = (await db.doc(`tenants/${tenantId}`).get()).data() ?? {};
+  const [globalDoc, tenantSnap] = await Promise.all([
+    db.doc('settings/platformTools').get(),
+    db.doc(`tenants/${tenantId}`).get(),
+  ]);
+  const tenant = tenantSnap.data() ?? {};
   const plan = typeof tenant.plan === 'string' ? tenant.plan : tenant.planId ?? tenant.subscription?.plan ?? '';
-  if (!toolAvailable(tool, String(plan))) throw new HttpsError('failed-precondition', tool.maintenanceNotice || 'This tool is unavailable for this workspace. Contact your administrator.');
+  const globalTool = globalDoc.data()?.tools?.[id];
+  if (globalTool && !toolAvailable(globalTool, String(plan))) {
+    throw new HttpsError('failed-precondition', globalTool.maintenanceNotice || 'This tool is unavailable for this workspace. Contact your administrator.');
+  }
+  const adminOwnerId = tenant.supportParentId || tenant.billingOwnerId || tenant.ownerId || tenant.ownerUid || '';
+  if (adminOwnerId && typeof adminOwnerId === 'string' && !adminOwnerId.includes('/')) {
+    const adminToolDoc = await db.doc(`settings/platformTools_admin_${adminOwnerId}`).get().catch(() => null);
+    const adminTool = adminToolDoc?.data()?.tools?.[id];
+    if (adminTool && !toolAvailable(adminTool, String(plan))) {
+      throw new HttpsError('failed-precondition', adminTool.maintenanceNotice || 'This tool is unavailable for this workspace. Contact your administrator.');
+    }
+  }
 }

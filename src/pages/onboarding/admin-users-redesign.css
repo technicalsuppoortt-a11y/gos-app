@@ -550,18 +550,19 @@ html.dark .au-portal-backdrop {
   min-height: 30px;
   padding: 4px 13px;
   border-radius: 8px;
-  border: 1px solid var(--au-border);
+  border: 1px solid var(--border-color, var(--au-border));
   background: var(--au-surface);
-  color: var(--au-accent);
+  color: var(--hover-text, var(--au-accent));
   font-size: 11.5px;
   font-weight: 650;
   cursor: pointer;
-  transition: background 0.14s ease, border-color 0.14s ease;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
 }
 
 .au-view-pill-btn:hover {
-  background: var(--au-accent-soft);
-  border-color: var(--au-accent);
+  background: var(--hover-bg, var(--au-accent-soft));
+  border-color: var(--hover-text, var(--au-accent));
+  color: var(--hover-text, var(--au-accent));
 }
 
 .au-accounts-card .ob-pagination-bar {

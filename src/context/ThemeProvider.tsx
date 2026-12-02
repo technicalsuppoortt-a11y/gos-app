@@ -88,6 +88,19 @@ const ThemeRuntime: React.FC<ThemeProviderProps> = ({ children, publicPage }) =>
     set('header-text', resolvedTokens.headerText);
     set('footer-text', resolvedTokens.footerText);
 
+    // Semantic cross-theme switch & interactive hover tokens (guaranteed WCAG contrast in Light & Dark)
+    const setSemantic = (name: string, val: string) => root.style.setProperty(name, val);
+    setSemantic('--switch-bg-checked', resolvedTokens.actionBg);
+    setSemantic('--switch-bg-checked-hover', resolvedTokens.actionHover);
+    setSemantic('--switch-bg-unchecked', theme === 'dark' ? '#334155' : '#cbd5e1');
+    setSemantic('--switch-bg-unchecked-hover', theme === 'dark' ? '#475569' : '#94a3b8');
+    setSemantic('--switch-thumb', '#ffffff');
+    setSemantic('--switch-thumb-checked', resolvedTokens.onAction);
+    setSemantic('--switch-border', theme === 'dark' ? 'rgba(255, 255, 255, 0.18)' : 'rgba(15, 23, 42, 0.14)');
+    setSemantic('--hover-bg', resolvedTokens.soft);
+    setSemantic('--hover-text', resolvedTokens.accentText);
+    setSemantic('--border-color', modeColors.border || (theme === 'dark' ? '#2d3558' : '#cbd5e1'));
+
     const font = (value: string) => `"${value.replace(/["\\]/g, '')}", sans-serif`;
     set('body-font', font(language === 'ar' ? design.typography.arabic : design.typography.body));
     set('heading-font', font(language === 'ar' ? design.typography.arabic : design.typography.heading));
@@ -112,8 +125,12 @@ const ThemeRuntime: React.FC<ThemeProviderProps> = ({ children, publicPage }) =>
       const buttons = Array.from(element.querySelectorAll('button'));
       if (element instanceof HTMLButtonElement) buttons.unshift(element);
       for (const button of buttons) {
-        if (button.closest('.aw-live-preview,.pf-page,.pf-renderer,.pf-canvas,.landing-page,.lp')) continue;
-        button.toggleAttribute('data-phoenix-action', /primary|bg-(?:purple|violet|indigo)|st-save|send-button|fb-publish|layout-header-cta/.test(button.className));
+        if (button.closest('.aw-live-preview,.pf-page,.pf-renderer,.pf-canvas,.landing-page,.lp,.ws-switcher-popover')) continue;
+        if (button.getAttribute('role') === 'switch' || /\b(?:ob-toggle|adm-tool-switch|st-toggle|ws-switcher-action-btn|ws-switcher-pin-btn|ws-switcher-manage-btn|au-view-pill-btn|ob-icon)\b/.test(button.className)) {
+          button.removeAttribute('data-phoenix-action');
+          continue;
+        }
+        button.toggleAttribute('data-phoenix-action', /primary|(?<!hover:)bg-(?:purple|violet|indigo)-(?:500|600|700)|st-save|send-button|fb-publish|layout-header-cta/.test(button.className));
       }
     };
     // Inline chart fills/strokes are React-owned and arrive after lazy routes.
@@ -138,7 +155,11 @@ const ThemeRuntime: React.FC<ThemeProviderProps> = ({ children, publicPage }) =>
       delete root.dataset.gpBrand;
       delete root.dataset.gpWorkspace;
       delete root.dataset.gpButtons;
-      for (const key of Array.from(root.style)) if (key.startsWith('--gp-')) root.style.removeProperty(key);
+      for (const key of Array.from(root.style)) {
+        if (key.startsWith('--gp-') || key.startsWith('--switch-') || key === '--hover-bg' || key === '--hover-text' || key === '--border-color') {
+          root.style.removeProperty(key);
+        }
+      }
     };
   }, [hasWorkspaceTheme, palette, phoenixTheme, publicPage, theme, language, themePreview]);
 

@@ -437,7 +437,7 @@ async function collectAdminConnections({ request, db, user, apiBase, fetcher }) 
       break;
     }
   }
-  if (!trackingDoc) {
+  if (!trackingDoc && user.role === 'SUPER_ADMIN') {
     const globalTracking = await safeGetDocData(db, 'settings/marketingTracking');
     if (globalTracking && (globalTracking.metaId || globalTracking.googleId || globalTracking.webhookUrl || globalTracking.enabled)) {
       trackingDoc = globalTracking;
@@ -475,8 +475,9 @@ async function collectAdminConnections({ request, db, user, apiBase, fetcher }) 
     });
   }
 
-  // Platform Email (SMTP)
-  const adminGeneral = await safeGetDocData(db, 'settings/adminGeneral');
+  // Platform Email (SMTP) — strictly scoped per Admin unless SUPER_ADMIN
+  const smtpDocPath = user.role === 'SUPER_ADMIN' ? 'settings/adminGeneral' : `settings/adminGeneral_${user.uid}`;
+  const adminGeneral = await safeGetDocData(db, smtpDocPath);
   const smtpValues = adminGeneral?.values ?? adminGeneral;
   if (smtpValues?.smtpHost) {
     connections.push({
@@ -567,13 +568,18 @@ export async function adminDashboardStatusRequest(request, { actor, db, apiBase,
     }
   })();
 
+  const isSuper = user.role === 'SUPER_ADMIN';
   const scopedPayments = await dashboardAdminPaymentSettings(db, user);
   const fallbackMethods = Array.isArray(paymentDoc.data()?.methods) ? paymentDoc.data().methods : [];
-  const effectiveMethods = scopedPayments.hasScopedDoc ? scopedPayments.methods : fallbackMethods;
+  const effectiveMethods = scopedPayments.hasScopedDoc
+    ? scopedPayments.methods
+    : isSuper
+      ? fallbackMethods
+      : [];
 
-  // Preserve exact Stripe override semantics when fallback settings/paymentMethods was used
+  // Preserve exact Stripe override semantics when SUPER_ADMIN fallback settings/paymentMethods was used
   const gatewayMethods = effectiveMethods.filter(m => m && m.type === 'gateway');
-  if (!scopedPayments.hasScopedDoc) {
+  if (!scopedPayments.hasScopedDoc && isSuper) {
     const stripeScoped = scopedPayments.methods.find(m => m.provider === 'stripe' && m.type === 'gateway');
     const stripeIdx = gatewayMethods.findIndex(m => m.provider === 'stripe');
     if (stripeIdx >= 0) gatewayMethods.splice(stripeIdx, 1, ...(stripeScoped ? [stripeScoped] : []));

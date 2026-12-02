@@ -18,6 +18,7 @@ import {
   Eye,
   EyeOff,
   Layers,
+  Loader2,
   Mail,
   MoreHorizontal,
   Pencil,
@@ -686,10 +687,53 @@ export function AdminUsers() {
   };
 
   const handleSwitchUser = async (target: Invite) => {
+    if (switchingUser) return;
+    if (target.role && target.role !== 'USER' && identity.role !== 'SUPER_ADMIN') {
+      showToast.error(
+        t(
+          'Only sub-account workspaces can be switched into from here.',
+          'يمكن التبديل إلى مساحات عمل الحسابات الفرعية فقط من هنا.',
+        ),
+      );
+      return;
+    }
+    const status = getStatus(target);
+    if (status === 'Pending') {
+      showToast.error(
+        t(
+          'This sub-account has not completed activation yet.',
+          'لم يكمل هذا الحساب الفرعي خطوة التفعيل بعد.',
+        ),
+      );
+      return;
+    }
+    if (status === 'Inactive') {
+      showToast.error(
+        t(
+          'Activate this sub-account first before switching into its workspace.',
+          'قم بتفعيل هذا الحساب الفرعي أولاً قبل التبديل إلى مساحة عمله.',
+        ),
+      );
+      return;
+    }
+
     setSwitchingUser(target.id);
     try {
-      await switchToUser(target.id, target.tenantId, target);
-      navigate('/dashboard', { replace: true });
+      const targetRole = await switchToUser(target.id, target.tenantId, target);
+      if (identity.uid) {
+        try {
+          localStorage.setItem(`activeSubAccountId:${identity.uid}`, target.id);
+        } catch {}
+      }
+      showToast.success(
+        t(
+          `Switched to ${target.name || target.email}`,
+          `تم التبديل إلى ${target.name || target.email}`,
+        ),
+      );
+      navigate(targetRole === 'ADMIN' ? '/admin/dashboard' : '/dashboard', {
+        replace: true,
+      });
     } catch (err) {
       showToast.error(backendError(err));
     } finally {
@@ -1437,19 +1481,49 @@ export function AdminUsers() {
                             <button
                               type="button"
                               className="ob-icon"
-                              title={t(
-                                'Switch to user dashboard',
-                                'التبديل إلى لوحة المستخدم',
-                              )}
+                              title={
+                                isUserPending
+                                  ? t(
+                                      'Pending activation — complete invite first',
+                                      'بانتظار التفعيل — أكمل الدعوة أولاً',
+                                    )
+                                  : !isUserActive
+                                    ? t(
+                                        'Account inactive — activate first to switch',
+                                        'الحساب غير نشط — فعّله أولاً للتبديل',
+                                      )
+                                    : t(
+                                        'Switch to user dashboard',
+                                        'التبديل إلى لوحة المستخدم',
+                                      )
+                              }
                               aria-label={`${t('Switch to', 'التبديل إلى')} ${i.name || i.email}`}
+                              aria-busy={switchingUser === i.id}
                               disabled={
                                 !!switchingUser ||
-                                i.role !== 'USER' ||
-                                isUserPending
+                                (i.role !== 'USER' && identity.role !== 'SUPER_ADMIN')
                               }
+                              style={
+                                isUserPending || !isUserActive
+                                  ? { opacity: 0.52 }
+                                  : undefined
+                              }
+                              onMouseEnter={() => {
+                                if (isUserActive) {
+                                  void import('../../router/index')
+                                    .then((m) =>
+                                      m.preloadInitialRoute?.('/dashboard'),
+                                    )
+                                    .catch(() => {});
+                                }
+                              }}
                               onClick={() => void handleSwitchUser(i)}
                             >
-                              <ArrowRightLeft size={17} />
+                              {switchingUser === i.id ? (
+                                <Loader2 size={16} className="au-spin" />
+                              ) : (
+                                <ArrowRightLeft size={17} />
+                              )}
                             </button>
 
                             <UserActions

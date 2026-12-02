@@ -3,27 +3,128 @@ import { doc, onSnapshot, runTransaction, serverTimestamp } from 'firebase/fires
 import { useSelector } from 'react-redux';
 import type { RootState } from '../store';
 import { useLocation } from 'react-router-dom';
-import { db, auth, backendError } from './firebase';
+import { db, auth, primaryAuth, primaryDb, backendError } from './firebase';
 import { initialTools, type ToolItem } from '../pages/admin/tools-data';
 import { localizePair, translateText, useUILanguage } from '../i18n/display';
 import { toolPolicyAllows } from './toolPolicy';
 import { effectiveStatus, entitledTools, useSubscription } from './billing';
 import { isDemoAccount } from './demoContext';
 import { isDemoSessionActive } from '../demo/mode';
+import { store } from '../store';
 
 type ToolState = Pick<ToolItem, 'enabled' | 'status' | 'settings' | 'accessTier'> & { maintenanceNotice: string };
 export type PlatformTools = Record<string, ToolState>;
+
 // Unconfigured workspaces preserve their existing availability. Saving one tool
 // must never activate sample maintenance/disabled states on unrelated modules.
 export const defaultPlatformTools = initialTools.map(tool => ({ ...tool, enabled: true, status: 'Active' as const }));
+
+function mergeToolMaps(globalTools: PlatformTools, adminTools: PlatformTools): PlatformTools {
+  const merged: PlatformTools = { ...globalTools };
+  for (const [id, adminEntry] of Object.entries(adminTools)) {
+    const globalEntry = globalTools[id];
+    // Global Super Admin Maintenance/Disabled policy overrides workspace-level enablement,
+    // while each Admin's own toggles/settings remain strictly isolated from other Admins.
+    if (globalEntry && (globalEntry.enabled === false || ['Disabled', 'Maintenance'].includes(globalEntry.status ?? ''))) {
+      merged[id] = globalEntry;
+    } else {
+      merged[id] = {
+        ...globalEntry,
+        ...adminEntry,
+        settings: { ...(globalEntry?.settings ?? {}), ...(adminEntry?.settings ?? {}) },
+      };
+    }
+  }
+  return merged;
+}
+
+export function resolveAdminToolsDocId(role: string | null | undefined, uid: string | null | undefined): string {
+  if (role === 'SUPER_ADMIN') return 'platformTools';
+  if (uid) return `platformTools_admin_${uid}`;
+  return 'platformTools';
+}
+
 export function usePlatformTools() {
-  const [state, setState] = useState<{ tools: PlatformTools; loading: boolean; error: string; revision: number }>({ tools: {}, loading: true, error: '', revision: 0 });
-  useEffect(() => onSnapshot(doc(db, 'settings', 'platformTools'), snap => setState({ tools: snap.data()?.tools ?? {}, loading: false, error: '', revision: snap.data()?.revision ?? 0 }), error => setState(s => ({ ...s, loading: false, error: backendError(error) }))), []);
+  const authState = useSelector((s: RootState) => s.auth);
+  const effectiveRole = authState.impersonation?.role ?? authState.role;
+  const adminOwnerId =
+    effectiveRole === 'SUPER_ADMIN'
+      ? ''
+      : effectiveRole === 'ADMIN'
+        ? authState.impersonation?.user.id ?? authState.user?.id ?? ''
+        : authState.user?.billingOwnerId || authState.user?.supportParentId || '';
+
+  const [state, setState] = useState<{ tools: PlatformTools; loading: boolean; error: string; revision: number }>({
+    tools: {},
+    loading: true,
+    error: '',
+    revision: 0,
+  });
+
+  useEffect(() => {
+    let globalTools: PlatformTools = {};
+    let adminTools: PlatformTools = {};
+    let globalRev = 0;
+    let adminRev = 0;
+    let globalReady = false;
+    let adminReady = !adminOwnerId;
+
+    const sync = () => {
+      const isSuper = effectiveRole === 'SUPER_ADMIN';
+      const effectiveTools = isSuper ? globalTools : mergeToolMaps(globalTools, adminTools);
+      const effectiveRevision = isSuper ? globalRev : adminOwnerId ? adminRev : globalRev;
+      if (globalReady && adminReady) {
+        setState({ tools: effectiveTools, loading: false, error: '', revision: effectiveRevision });
+      }
+    };
+
+    const unsubGlobal = onSnapshot(
+      doc(primaryDb, 'settings', 'platformTools'),
+      snap => {
+        globalTools = (snap.data()?.tools ?? {}) as PlatformTools;
+        globalRev = snap.data()?.revision ?? 0;
+        globalReady = true;
+        sync();
+      },
+      error => {
+        globalReady = true;
+        setState(s => ({ ...s, loading: false, error: adminOwnerId ? '' : backendError(error) }));
+        sync();
+      },
+    );
+
+    let unsubAdmin: (() => void) | null = null;
+    if (adminOwnerId) {
+      unsubAdmin = onSnapshot(
+        doc(primaryDb, 'settings', `platformTools_admin_${adminOwnerId}`),
+        snap => {
+          adminTools = (snap.data()?.tools ?? {}) as PlatformTools;
+          adminRev = snap.data()?.revision ?? 0;
+          adminReady = true;
+          sync();
+        },
+        error => {
+          adminReady = true;
+          setState(s => ({ ...s, loading: false, error: backendError(error) }));
+          sync();
+        },
+      );
+    }
+
+    return () => {
+      unsubGlobal();
+      unsubAdmin?.();
+    };
+  }, [effectiveRole, adminOwnerId]);
+
   return state;
 }
+
 export async function persistPlatformTools(tools: ToolItem[], expectedRevision: number) {
   await auth.authStateReady();
-  const uid = auth.currentUser?.uid;
+  const authState = store.getState().auth;
+  const effectiveRole = authState.impersonation?.role ?? authState.role;
+  const uid = primaryAuth.currentUser?.uid || auth.currentUser?.uid || authState.user?.id;
   if (!uid) throw new Error('Sign in to save tool settings.');
   for (const tool of tools) for (const field of tool.settingFields) {
     const value = tool.settings[field.key];
@@ -32,15 +133,18 @@ export async function persistPlatformTools(tools: ToolItem[], expectedRevision: 
     if (field.options && !field.options.includes(String(value))) throw new Error(`Choose a valid ${field.label[0]}.`);
   }
   const values = Object.fromEntries(tools.map(t => [t.id, { enabled: t.enabled, status: t.status, settings: t.settings, accessTier: t.accessTier, maintenanceNotice: t.maintenanceNotice ?? '' }]));
-  await runTransaction(db, async tx => {
-    const ref = doc(db, 'settings', 'platformTools');
+  const docId = resolveAdminToolsDocId(effectiveRole, uid);
+  await runTransaction(primaryDb, async tx => {
+    const ref = doc(primaryDb, 'settings', docId);
     const old = await tx.get(ref);
     if ((old.data()?.revision ?? 0) !== expectedRevision) throw new Error('Tools changed in another session. Review the latest values and try again.');
-    tx.set(ref, { tools: values, revision: expectedRevision + 1, updatedBy: uid, updatedAt: serverTimestamp() });
+    tx.set(ref, { tools: values, revision: expectedRevision + 1, updatedBy: uid, ownerId: uid, updatedAt: serverTimestamp() });
   });
   if (typeof window !== 'undefined') window.dispatchEvent(new Event('gos:ai-status-changed'));
 }
+
 const routes: Record<string, string> = { copilot: 'ai-copilot', funnels: 'funnel-builder', websites: 'funnel-builder', forms: 'funnel-builder', domains: 'custom-domains', crm: 'crm-pipeline', contacts: 'crm-pipeline', inbox: 'unified-inbox', 'unified-inbox': 'unified-inbox', booking: 'booking-engine', products: 'products-payments', 'products-payments': 'products-payments', 'follow-up': 'ai-followup', 'ai-followup': 'ai-followup', analytics: 'analytics-bi', integrations: 'webhooks-api', templates: 'email-sms', academy: 'client-portal' };
+
 /** Wrap only authenticated user layouts; existing pages and permissions remain in place. */
 export function PlatformToolBoundary({ children }: { children: ReactNode }) {
   if (isDemoAccount || isDemoSessionActive()) return children;
@@ -65,11 +169,7 @@ function AuthenticatedPlatformToolBoundary({ children }: { children: ReactNode }
       setPlan(String(typeof tenant?.plan === 'string' ? tenant.plan : tenant?.planId ?? tenant?.subscription?.plan ?? '').toLowerCase());
     }, () => setPlan(''));
   }, [tenantId]);
-  // Optional policy lookup must not block the original workspace while the
-  // settings rules are being deployed, or when this auxiliary read is offline.
   if (!loading && !error && !toolPolicyAllows(tool, plan)) return <section className="module-access-message"><h1>{localizePair(initialTools.find(t => t.id === id)?.name)}</h1><p>{tool?.maintenanceNotice || (ar ? 'هذه الأداة غير متاحة حاليًا. تواصل مع المسؤول.' : translateText('This tool is currently unavailable. Contact your administrator.'))}</p><a href="/dashboard/support">{ar ? 'الدعم' : translateText('Contact support')}</a></section>;
-  // Billing entitlement: only enforced once the account has a billing subscription,
-  // so workspaces that were never placed on a plan keep their existing access.
   if (id && sub && !subLoading) {
     const status = effectiveStatus(sub);
     const name = localizePair(initialTools.find(t => t.id === id)?.name);

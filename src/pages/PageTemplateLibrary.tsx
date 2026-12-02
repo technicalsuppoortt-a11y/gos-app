@@ -45,7 +45,7 @@ export function PageTemplateCards({templates=[],install}:{templates?:PageTemplat
   }))}</>;
 }
 
-export function PageTemplateLibrary({install,initialCategory='All',showStepTemplates=false}:{install:(template:PageTemplate)=>void | Promise<unknown>;initialCategory?:'All'|'Funnels'|'Websites'|'Forms';showStepTemplates?:boolean}) {
+export function PageTemplateLibrary({install,initialCategory='All',showStepTemplates=false,onCategoryChange}:{install:(template:PageTemplate)=>void | Promise<unknown>;initialCategory?:'All'|'Funnels'|'Websites'|'Forms';showStepTemplates?:boolean;onCategoryChange?:(category:'All'|'Funnels'|'Websites'|'Forms')=>void}) {
   const uiLang = useUILanguage();
   const ar = uiLang.startsWith('ar');
   const [category,setCategory]=useState(initialCategory);
@@ -55,6 +55,7 @@ export function PageTemplateLibrary({install,initialCategory='All',showStepTempl
   useEffect(() => {
     if (initialCategory) {
       setCategory(initialCategory);
+      onCategoryChange?.(initialCategory);
       if (initialCategory !== 'Funnels') setFunnelSubMode('full');
       setIndustry('All industries');
       setGoal('All goals');
@@ -85,6 +86,7 @@ export function PageTemplateLibrary({install,initialCategory='All',showStepTempl
           aria-selected={category===tab}
           onClick={() => {
             setCategory(tab);
+            onCategoryChange?.(tab);
             if (tab !== 'Funnels') setFunnelSubMode('full');
             setIndustry('All industries');
             setGoal('All goals');
@@ -134,7 +136,7 @@ export function PageTemplateLibrary({install,initialCategory='All',showStepTempl
     <div className="pf-template-filters">
       <label>
         <Search size={15}/>
-        <input aria-label={translateText("Search templates")} value={search} onChange={e=>setSearch(e.target.value)} placeholder={translateText("Search templates by name, style, or topic...")}/>
+        <input type="text" autoComplete="off" autoCorrect="off" spellCheck={false} data-lpignore="true" data-1p-ignore="true" data-form-type="other" aria-label={translateText("Search templates")} value={search} onChange={e=>setSearch(e.target.value)} placeholder={translateText("Search templates by name, style, or topic...")}/>
         {search && (
           <button
             type="button"

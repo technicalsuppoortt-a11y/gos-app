@@ -25,21 +25,55 @@ import { dateValue, numberValue, resourceOf, tokenCount } from './operations-mod
 
 export const ADMIN_OVERVIEW_RESOURCES: readonly ManagementResource[] = [
   'leads',
-  'pipelines',
   'conversations',
-  'messages',
   'assets',
-  'calendars',
-  'bookings',
-  'products',
   'orders',
   'transactions',
-  'integrations',
   'events',
-  'auditLogs',
-  'aiUsage',
-  'modelAllocations',
 ] as const;
+
+const BILLING_SWR_PREFIX = 'gos.admin.billing.swr.v1:';
+const BILLING_SWR_TTL_MS = 15 * 60 * 1000;
+
+interface CachedBillingOverview {
+  savedAt: number;
+  subscriptions: BillingSubscription[];
+  billingRequests: BillingRequest[];
+  billingInvoices: BillingInvoice[];
+}
+
+function readCachedBillingOverview(cacheKey: string): CachedBillingOverview | null {
+  if (!cacheKey || typeof sessionStorage === 'undefined') return null;
+  try {
+    const raw = sessionStorage.getItem(`${BILLING_SWR_PREFIX}${cacheKey}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as CachedBillingOverview;
+    if (!parsed || typeof parsed.savedAt !== 'number' || Date.now() - parsed.savedAt > BILLING_SWR_TTL_MS) {
+      sessionStorage.removeItem(`${BILLING_SWR_PREFIX}${cacheKey}`);
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function writeCachedBillingOverview(cacheKey: string, data: Omit<CachedBillingOverview, 'savedAt'>) {
+  if (!cacheKey || typeof sessionStorage === 'undefined') return;
+  try {
+    const serialized = JSON.stringify({
+      savedAt: Date.now(),
+      subscriptions: data.subscriptions.slice(0, 150),
+      billingRequests: data.billingRequests.slice(0, 40),
+      billingInvoices: data.billingInvoices.slice(0, 150),
+    });
+    if (serialized.length <= 200_000) {
+      sessionStorage.setItem(`${BILLING_SWR_PREFIX}${cacheKey}`, serialized);
+    }
+  } catch {
+    /* Ignore quota errors */
+  }
+}
 
 export type OverviewRange = '7d' | '30d' | '90d' | 'custom';
 export type OverviewChartMetric = 'leads' | 'clients' | 'revenue';
@@ -250,6 +284,7 @@ export function useAdminOverviewData(
     ar?: boolean;
     uiLang?: string;
     dateFilter?: OverviewCustomDateRange | null;
+    healthImmediate?: boolean;
   } = {},
 ) {
   const {
@@ -259,36 +294,61 @@ export function useAdminOverviewData(
     ar = false,
     uiLang = 'en',
     dateFilter = null,
+    healthImmediate = false,
   } = options;
   const { user, role, tenant } = useSelector((s: RootState) => s.auth);
   const uid = user?.id || '';
   const superAdmin = isPlatformTeamRole(role);
+  const billingCacheKey = uid ? `${uid}:${role ?? ''}` : '';
 
   const management = useAdminManagement(ADMIN_OVERVIEW_RESOURCES, false, false, reload, enabled, true);
-  const health = useDashboardHealth(reload, true);
+  const health = useDashboardHealth(reload, !healthImmediate);
 
   const primaryLib = useTemplateLibrary(enabled ? (superAdmin ? 'system' : 'general') : null);
   const secondaryLib = useTemplateLibrary(enabled ? (superAdmin ? 'client' : 'mine') : null);
 
-  const [subscriptions, setSubscriptions] = useState<BillingSubscription[]>([]);
-  const [subsLoading, setSubsLoading] = useState(true);
-  const [billingRequests, setBillingRequests] = useState<BillingRequest[]>([]);
-  const [billingInvoices, setBillingInvoices] = useState<BillingInvoice[]>([]);
+  const initialCachedBilling = useMemo(() => readCachedBillingOverview(billingCacheKey), [billingCacheKey]);
+  const [subscriptions, setSubscriptions] = useState<BillingSubscription[]>(() => initialCachedBilling?.subscriptions ?? []);
+  const [subsLoading, setSubsLoading] = useState(() => !initialCachedBilling);
+  const [subsSyncing, setSubsSyncing] = useState(true);
+  const [billingRequests, setBillingRequests] = useState<BillingRequest[]>(() => initialCachedBilling?.billingRequests ?? []);
+  const [billingInvoices, setBillingInvoices] = useState<BillingInvoice[]>(() => initialCachedBilling?.billingInvoices ?? []);
 
   useEffect(() => {
     if (!enabled || !uid || !primaryAuth.currentUser) {
       setSubscriptions([]);
       setSubsLoading(false);
+      setSubsSyncing(false);
       return;
     }
-    setSubsLoading(true);
+    const warm = reload === 0 ? readCachedBillingOverview(billingCacheKey) : null;
+    if (warm) {
+      setSubscriptions(warm.subscriptions);
+      setBillingRequests(warm.billingRequests);
+      setBillingInvoices(warm.billingInvoices);
+      setSubsLoading(false);
+    } else {
+      setSubsLoading(true);
+    }
+    setSubsSyncing(true);
     const subsMap = new Map<string, BillingSubscription>();
+    let latestReqs: BillingRequest[] = warm?.billingRequests ?? [];
+    let latestInvs: BillingInvoice[] = warm?.billingInvoices ?? [];
     let providerReady = false;
     let selfReady = superAdmin;
 
     const sync = () => {
-      setSubscriptions([...subsMap.values()]);
-      if (providerReady && selfReady) setSubsLoading(false);
+      const nextSubs = [...subsMap.values()];
+      setSubscriptions(nextSubs);
+      if (providerReady && selfReady) {
+        setSubsLoading(false);
+        setSubsSyncing(false);
+        writeCachedBillingOverview(billingCacheKey, {
+          subscriptions: nextSubs,
+          billingRequests: latestReqs,
+          billingInvoices: latestInvs,
+        });
+      }
     };
 
     const q = superAdmin
@@ -346,7 +406,15 @@ export function useAdminOverviewData(
           const list = snap.docs
             .map(d => ({ ...(d.data() as BillingRequest), id: d.id }))
             .filter(r => !isPendingGatewayRequest(r));
+          latestReqs = list;
           setBillingRequests(list);
+          if (providerReady && selfReady) {
+            writeCachedBillingOverview(billingCacheKey, {
+              subscriptions: [...subsMap.values()],
+              billingRequests: latestReqs,
+              billingInvoices: latestInvs,
+            });
+          }
         },
         () => setBillingRequests([]),
       ),
@@ -362,14 +430,22 @@ export function useAdminOverviewData(
           const list = snap.docs
             .map(d => ({ ...(d.data() as BillingInvoice), id: d.id }))
             .filter(inv => !isPendingGatewayInvoice(inv));
+          latestInvs = list;
           setBillingInvoices(list);
+          if (providerReady && selfReady) {
+            writeCachedBillingOverview(billingCacheKey, {
+              subscriptions: [...subsMap.values()],
+              billingRequests: latestReqs,
+              billingInvoices: latestInvs,
+            });
+          }
         },
         () => setBillingInvoices([]),
       ),
     );
 
     return () => stops.forEach(fn => fn());
-  }, [enabled, uid, superAdmin, reload]);
+  }, [enabled, uid, superAdmin, reload, billingCacheKey]);
 
   const selfWorkspaceId = tenant?.id || (uid ? `workspace-${uid}` : '');
 
@@ -1052,10 +1128,35 @@ export function useAdminOverviewData(
     [healthItems],
   );
 
+  const pendingSet = useMemo(() => new Set(management.pendingSources), [management.pendingSources]);
+  const hasPendingResource = (resName: ManagementResource) =>
+    !management.error &&
+    (pendingSet.has('directory') ||
+      [...pendingSet].some(src => src.endsWith(`/${resName}`)));
+
+  const leadsLoading = hasPendingResource('leads') && computed.totalLeads === 0;
+  const dealsSubsLoading = (leadsLoading || subsLoading) && computed.activeSubscriptions.length === 0 && computed.activeDealsCount === 0;
+  const revenueLoading =
+    (subsLoading || hasPendingResource('orders') || hasPendingResource('transactions')) &&
+    computed.mrrUsd === 0 &&
+    computed.recordedRevenueUsdTotal === 0;
+  const conversationsLoading = hasPendingResource('conversations') && computed.recentConversations.length === 0;
+  const templatesLoading = (primaryLib.loading || secondaryLib.loading) && computed.topTemplates.length === 0;
+  const activityLoading =
+    !management.error &&
+    (pendingSet.has('users') || hasPendingResource('events')) &&
+    computed.recentActivity.length === 0;
+
   return {
-    loading: !management.error && (management.loading || subsLoading),
-    templatesLoading: primaryLib.loading || secondaryLib.loading,
-    syncing: management.loading || subsLoading,
+    loading: !management.error && (leadsLoading && dealsSubsLoading && revenueLoading),
+    leadsLoading,
+    dealsSubsLoading,
+    revenueLoading,
+    conversationsLoading,
+    templatesLoading,
+    activityLoading,
+    clientsLoading: !management.error && (pendingSet.has('directory') || pendingSet.has('users')) && computed.allTimeClientAccounts === 0,
+    syncing: management.loading || subsSyncing,
     error: management.error,
     selfWorkspaceId,
     uid,

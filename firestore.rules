@@ -616,9 +616,19 @@ service cloud.firestore {
     function isLandingSetting(id) {
       return id in ['publicAppearance', 'landingContent', 'landingContentDraft'];
     }
+    function isAdminScopedSetting(id) {
+      return id.matches('^(platformTools_admin|adminGeneral)_.*');
+    }
+    function ownsAdminScopedSetting(id) {
+      return request.auth != null && (
+        id == 'platformTools_admin_' + request.auth.uid ||
+        id == 'adminGeneral_' + request.auth.uid ||
+        platformSuperadmin()
+      );
+    }
     match /settings/{settingId} {
       allow read: if !isLandingSetting(settingId) && !isLegacyCustomerPortalSetting(settingId);
-      allow write: if !isLandingSetting(settingId) && !isLegacyCustomerPortalSetting(settingId) && (featureAdmin() || superAdmin() || signedIn() && !customerAccount() || platformRole(['SUPER_ADMIN', 'PLATFORM_SUPPORT', 'PLATFORM_FINANCE']));
+      allow write: if !isLandingSetting(settingId) && !isLegacyCustomerPortalSetting(settingId) && (!isAdminScopedSetting(settingId) || ownsAdminScopedSetting(settingId)) && (featureAdmin() || superAdmin() || signedIn() && !customerAccount() || platformRole(['SUPER_ADMIN', 'PLATFORM_SUPPORT', 'PLATFORM_FINANCE']));
       match /{allChildren=**} {
         allow read: if !isLandingSetting(settingId) && !isLegacyCustomerPortalSetting(settingId);
         allow write: if !isLandingSetting(settingId) && !isLegacyCustomerPortalSetting(settingId) && (featureAdmin() || superAdmin() || signedIn() && !customerAccount() || platformRole(['SUPER_ADMIN', 'PLATFORM_SUPPORT', 'PLATFORM_FINANCE']));

@@ -345,56 +345,207 @@ export function BusinessAssets({ tenantId }: { tenantId: string }) {
 
     attachWorkspaceListeners(tenantId);
 
-    const unsubUsers = onSnapshot(
-      query(collection(primaryDb, 'users'), where('role', '==', 'USER')),
-      snap => {
-        const nextUsers: Record<string, Invite> = {};
-        snap.docs.forEach(item => {
-          const data = item.data();
-          if (data.activatedUid) return;
-          const invite = { ...data, id: item.id } as Invite;
-          nextUsers[item.id] = invite;
-          if (invite.tenantId) {
-            attachWorkspaceListeners(invite.tenantId);
-          }
-        });
-        setUsersMap(nextUsers);
-      },
-      () => {}
-    );
+    const adminUid = authState.user?.id || '';
+    const isSuperAdminView = authState.role === 'SUPER_ADMIN';
 
-    const unsubTenants = onSnapshot(
-      collection(primaryDb, 'tenants'),
-      { includeMetadataChanges: true },
-      snap => {
-        const nextTenants: Record<string, WorkspaceMetadata> = {};
-        snap.docs.forEach(item => {
-          const data: WorkspaceMetadata = item.data();
-          nextTenants[item.id] = data;
-          attachWorkspaceListeners(item.id);
-          if (!snap.metadata.fromCache && data.accountType === 'agency' && !data.agencyLandingSeeded && data.ownerId && !preparing.has(item.id)) {
-            preparing.add(item.id);
-            void callBackend('prepareAgencyWorkspace', { id: data.ownerId, language: ar ? 'ar' : 'en' }).catch(error => {
-              console.warn('Could not prepare the Agency user workspace.', error);
-            });
-          }
-        });
-        setTenantsMap(nextTenants);
-        setLoading(false);
-      },
-      e => {
-        setError(backendError(e));
-        setLoading(false);
+    if (isSuperAdminView) {
+      const unsubUsers = onSnapshot(
+        query(collection(primaryDb, 'users'), where('role', '==', 'USER')),
+        snap => {
+          const nextUsers: Record<string, Invite> = {};
+          snap.docs.forEach(item => {
+            const data = item.data();
+            if (data.activatedUid || data.deletedAt) return;
+            const invite = { ...data, id: item.id } as Invite;
+            nextUsers[item.id] = invite;
+            if (invite.tenantId) {
+              attachWorkspaceListeners(invite.tenantId);
+            }
+          });
+          setUsersMap(nextUsers);
+        },
+        () => {}
+      );
+
+      const unsubTenants = onSnapshot(
+        collection(primaryDb, 'tenants'),
+        { includeMetadataChanges: true },
+        snap => {
+          const nextTenants: Record<string, WorkspaceMetadata> = {};
+          snap.docs.forEach(item => {
+            const data: WorkspaceMetadata = item.data();
+            nextTenants[item.id] = data;
+            attachWorkspaceListeners(item.id);
+            if (!snap.metadata.fromCache && data.accountType === 'agency' && !data.agencyLandingSeeded && data.ownerId && !preparing.has(item.id)) {
+              preparing.add(item.id);
+              void callBackend('prepareAgencyWorkspace', { id: data.ownerId, language: ar ? 'ar' : 'en' }).catch(error => {
+                console.warn('Could not prepare the Agency user workspace.', error);
+              });
+            }
+          });
+          setTenantsMap(nextTenants);
+          setLoading(false);
+        },
+        e => {
+          setError(backendError(e));
+          setLoading(false);
+        }
+      );
+
+      return () => {
+        unsubUsers();
+        unsubTenants();
+        perTenantUnsubs.forEach(fn => fn());
+        perTenantUnsubs.clear();
+      };
+    }
+
+    // STRICT PER-ADMIN ISOLATION (authState.role === 'ADMIN'):
+    // Only watch this Admin's own workspace + sub-accounts/tenants owned by this Admin.
+    if (!adminUid) {
+      setLoading(false);
+      return () => {
+        perTenantUnsubs.forEach(fn => fn());
+        perTenantUnsubs.clear();
+      };
+    }
+
+    const isOwnedRecord = (data: Record<string, any> | undefined) => {
+      if (!data) return false;
+      const owner = data.supportParentId || data.billingOwnerId || data.createdBy || data.ownerId || data.ownerUid || '';
+      return owner === adminUid;
+    };
+
+    const userFields = ['supportParentId', 'billingOwnerId', 'createdBy', 'ownerId'] as const;
+    const userBuckets = new Map<string, Map<string, Record<string, any>>>();
+    const tenantFields = ['ownerId', 'ownerUid', 'billingOwnerId', 'supportParentId'] as const;
+    const tenantBuckets = new Map<string, Map<string, WorkspaceMetadata>>();
+    const directTenantDocs = new Map<string, WorkspaceMetadata>();
+    const directTenantUnsubs = new Map<string, () => void>();
+    let pendingCount = userFields.length + tenantFields.length;
+
+    const syncScopedDirectory = () => {
+      const mergedUsers: Record<string, Invite> = {};
+      const ownedWorkspaceIds = new Set<string>([tenantId]);
+
+      for (const bucket of userBuckets.values()) {
+        for (const [uidKey, data] of bucket.entries()) {
+          if (uidKey === adminUid || data.activatedUid || data.deletedAt) continue;
+          if (data.role && data.role !== 'USER') continue;
+          if (!isOwnedRecord(data)) continue;
+          const invite = { ...data, id: uidKey } as Invite;
+          mergedUsers[uidKey] = invite;
+          const subTid = invite.tenantId || `workspace-${uidKey}`;
+          ownedWorkspaceIds.add(subTid);
+        }
       }
-    );
+      setUsersMap(mergedUsers);
+
+      for (const wid of ownedWorkspaceIds) {
+        if (directTenantUnsubs.has(wid)) continue;
+        directTenantUnsubs.set(
+          wid,
+          onSnapshot(
+            doc(primaryDb, 'tenants', wid),
+            snap => {
+              if (snap.exists()) {
+                directTenantDocs.set(wid, snap.data() as WorkspaceMetadata);
+                syncScopedDirectory();
+              }
+            },
+            () => {}
+          )
+        );
+      }
+
+      const mergedTenants: Record<string, WorkspaceMetadata> = {};
+      for (const [wid, tData] of directTenantDocs.entries()) {
+        if (wid === tenantId || ownedWorkspaceIds.has(wid) || isOwnedRecord(tData as Record<string, any>)) {
+          mergedTenants[wid] = tData;
+        }
+      }
+      for (const bucket of tenantBuckets.values()) {
+        for (const [wid, tData] of bucket.entries()) {
+          if (wid === 'platform') continue;
+          if (wid === tenantId || ownedWorkspaceIds.has(wid) || isOwnedRecord(tData as Record<string, any>)) {
+            mergedTenants[wid] = tData;
+            ownedWorkspaceIds.add(wid);
+          }
+        }
+      }
+
+      for (const wid of ownedWorkspaceIds) {
+        attachWorkspaceListeners(wid);
+        const data = mergedTenants[wid];
+        if (data?.accountType === 'agency' && !data.agencyLandingSeeded && data.ownerId && !preparing.has(wid)) {
+          preparing.add(wid);
+          void callBackend('prepareAgencyWorkspace', { id: data.ownerId, language: ar ? 'ar' : 'en' }).catch(() => {});
+        }
+      }
+
+      for (const [wid, unsub] of perTenantUnsubs.entries()) {
+        if (!ownedWorkspaceIds.has(wid)) {
+          unsub();
+          perTenantUnsubs.delete(wid);
+        }
+      }
+
+      setTenantsMap(mergedTenants);
+      if (pendingCount <= 0) setLoading(false);
+    };
+
+    const unsubs: Array<() => void> = [];
+    for (const field of userFields) {
+      unsubs.push(
+        onSnapshot(
+          query(collection(primaryDb, 'users'), where(field, '==', adminUid)),
+          snap => {
+            const map = new Map<string, Record<string, any>>();
+            snap.docs.forEach(d => map.set(d.id, d.data()));
+            userBuckets.set(field, map);
+            pendingCount = Math.max(0, pendingCount - 1);
+            syncScopedDirectory();
+          },
+          () => {
+            pendingCount = Math.max(0, pendingCount - 1);
+            syncScopedDirectory();
+          }
+        )
+      );
+    }
+
+    for (const field of tenantFields) {
+      unsubs.push(
+        onSnapshot(
+          query(collection(primaryDb, 'tenants'), where(field, '==', adminUid)),
+          snap => {
+            const map = new Map<string, WorkspaceMetadata>();
+            snap.docs.forEach(d => map.set(d.id, d.data() as WorkspaceMetadata));
+            tenantBuckets.set(field, map);
+            pendingCount = Math.max(0, pendingCount - 1);
+            syncScopedDirectory();
+          },
+          e => {
+            pendingCount = Math.max(0, pendingCount - 1);
+            if (pendingCount <= 0) {
+              setError(backendError(e));
+              setLoading(false);
+            }
+          }
+        )
+      );
+    }
+
+    syncScopedDirectory();
 
     return () => {
-      unsubUsers();
-      unsubTenants();
+      unsubs.forEach(fn => fn());
+      directTenantUnsubs.forEach(fn => fn());
+      directTenantUnsubs.clear();
       perTenantUnsubs.forEach(fn => fn());
       perTenantUnsubs.clear();
     };
-  }, [tenantId, isAdminView, ar]);
+  }, [tenantId, isAdminView, authState.role, authState.user?.id, ar]);
 
   // Build normalized directory of workspaces (Admin, Agency users, Team Members)
   const workspaces = useMemo<WorkspaceDirectoryEntry[]>(() => {

@@ -83,6 +83,7 @@ async function probeLiveAdminSupplements(
   uid: string,
   userTenantId: string | undefined,
   existingGatewayIds: Set<string>,
+  isSuperAdmin = false,
 ): Promise<{
   extraGateways: DashboardHealthItem[];
   paymentMethods: DashboardHealthItem[];
@@ -226,23 +227,23 @@ async function probeLiveAdminSupplements(
     liveChannels = null;
   }
 
-  // Saved workspace & profile integrations
-  const savedProfileSettings = await safeDocData(['users', uid, 'preferences', 'settings']);
+  // Saved workspace & profile integrations (parallelized across candidate IDs)
+  const [savedProfileSettings, ...tenantIntegrationSnaps] = await Promise.all([
+    safeDocData(['users', uid, 'preferences', 'settings']),
+    ...candidateIds.map(scopeId =>
+      getDocs(collection(primaryDb, 'tenants', scopeId, 'integrations')).catch(() => null),
+    ),
+  ]);
   const savedIntegrationsMap: Record<string, Record<string, any>> = {
     ...(savedProfileSettings?.value?.integrations ?? {}),
   };
 
-  for (const scopeId of candidateIds) {
-    try {
-      const snap = await getDocs(collection(primaryDb, 'tenants', scopeId, 'integrations'));
-      snap.docs.forEach(d => {
-        if (!d.id.startsWith('paymentGateway_')) {
-          savedIntegrationsMap[d.id] = { ...(savedIntegrationsMap[d.id] ?? {}), ...d.data() };
-        }
-      });
-    } catch {
-      /* Ignore unreadable tenant integration subcollection */
-    }
+  for (const snap of tenantIntegrationSnaps) {
+    snap?.docs.forEach(d => {
+      if (!d.id.startsWith('paymentGateway_')) {
+        savedIntegrationsMap[d.id] = { ...(savedIntegrationsMap[d.id] ?? {}), ...d.data() };
+      }
+    });
   }
 
   const connections: DashboardHealthItem[] = [];
@@ -369,16 +370,18 @@ async function probeLiveAdminSupplements(
     });
   }
 
-  // Meta Pixel, GA4 & Marketing Webhook Tracking
-  let trackingDoc: Record<string, any> | null = null;
-  for (const scopeId of candidateIds) {
-    const t = await safeDocData(['tenants', scopeId, 'preferences', 'marketingTracking']);
-    if (t && (t.metaId || t.googleId || t.webhookUrl || t.enabled)) {
-      trackingDoc = t;
-      break;
-    }
-  }
-  if (!trackingDoc) {
+  // Meta Pixel, GA4 & Marketing Webhook Tracking (strictly per-admin unless SUPER_ADMIN)
+  const trackingCandidates = await Promise.all(
+    candidateIds.map(scopeId =>
+      safeDocData(['tenants', scopeId, 'preferences', 'marketingTracking']),
+    ),
+  );
+  let trackingDoc: Record<string, any> | null =
+    trackingCandidates.find(
+      (t): t is Record<string, any> =>
+        Boolean(t && (t.metaId || t.googleId || t.webhookUrl || t.enabled)),
+    ) ?? null;
+  if (!trackingDoc && isSuperAdmin) {
     const globalTracking = await safeDocData(['settings', 'marketingTracking']);
     if (
       globalTracking &&
@@ -421,8 +424,11 @@ async function probeLiveAdminSupplements(
     });
   }
 
-  // Platform Email (SMTP)
-  const adminGeneral = await safeDocData(['settings', 'adminGeneral']);
+  // Platform Email (SMTP) — strictly scoped per Admin
+  const adminGeneral = await safeDocData([
+    'settings',
+    isSuperAdmin ? 'adminGeneral' : `adminGeneral_${uid}`,
+  ]);
   const smtpVals = adminGeneral?.values ?? adminGeneral;
   if (smtpVals?.smtpHost) {
     connections.push({
@@ -440,23 +446,23 @@ async function probeLiveAdminSupplements(
     });
   }
 
-  // Custom Domains & SSL
+  // Custom Domains & SSL (parallelized)
   try {
     let activeDomains = 0;
     let pendingDomains = 0;
-    for (const scopeId of candidateIds.slice(0, 2)) {
-      const domSnap = await getDocs(collection(primaryDb, 'tenants', scopeId, 'domains')).catch(
-        () => null,
-      );
+    const [ownedSnap, ...domSnaps] = await Promise.all([
+      getDocs(query(collection(primaryDb, 'domains'), where('ownerUid', '==', uid))).catch(() => null),
+      ...candidateIds.slice(0, 2).map(scopeId =>
+        getDocs(collection(primaryDb, 'tenants', scopeId, 'domains')).catch(() => null),
+      ),
+    ]);
+    domSnaps.forEach(domSnap => {
       domSnap?.docs.forEach(d => {
         const st = String(d.data()?.status || '').toLowerCase();
         if (/^(active|verified|connected|live)$/.test(st)) activeDomains++;
         else pendingDomains++;
       });
-    }
-    const ownedSnap = await getDocs(
-      query(collection(primaryDb, 'domains'), where('ownerUid', '==', uid)),
-    ).catch(() => null);
+    });
     ownedSnap?.docs.forEach(d => {
       const st = String(d.data()?.status || '').toLowerCase();
       if (/^(active|verified|connected|live|registered)$/.test(st)) activeDomains++;
@@ -633,26 +639,43 @@ export function useDashboardHealth(reload: number, deferInitial = false) {
               ) {
                 throw new Error('The backend returned an invalid health report.');
               }
-              const serverGatewayIds = new Set(result.data.gateways.map(g => g.id));
-              const supplements = await probeLiveAdminSupplements(user.id, tenantId, serverGatewayIds);
+              const isSuper = role === 'SUPER_ADMIN';
+              const serverGatewayIds = isSuper
+                ? new Set(result.data.gateways.map(g => g.id))
+                : new Set<string>();
+              const supplements = await probeLiveAdminSupplements(
+                user.id,
+                tenantId,
+                serverGatewayIds,
+                isSuper,
+              );
+
+              // For non-SUPER_ADMIN, never trust global payment/SMTP/tracking fallbacks from legacy callable builds
+              const baseGateways = isSuper ? result.data.gateways : [];
+              const basePaymentMethods = isSuper ? (result.data.paymentMethods ?? []) : [];
+              const baseConnections = isSuper
+                ? (result.data.connections ?? [])
+                : (result.data.connections ?? []).filter(
+                    c => c.id !== 'marketing-tracking' && c.id !== 'platform-smtp',
+                  );
 
               const mergedData: DashboardHealth = {
                 checkedAt: result.data.checkedAt,
                 services: mergeById(result.data.services, [], 'service'),
                 gateways: mergeById(
-                  result.data.gateways,
+                  baseGateways,
                   supplements.extraGateways,
                   'payment',
                   '/admin/payments-gateways',
                 ),
                 paymentMethods: mergeById(
-                  result.data.paymentMethods ?? [],
+                  basePaymentMethods,
                   supplements.paymentMethods,
                   'payment',
                   '/admin/payments-gateways',
                 ),
                 connections: mergeById(
-                  result.data.connections ?? [],
+                  baseConnections,
                   supplements.connections,
                   'connection',
                   '/admin/integrations',
@@ -694,7 +717,7 @@ export function useDashboardHealth(reload: number, deferInitial = false) {
       } else {
         // Let the primary overview listeners and first paint run before optional probes.
         // Explicit status checks still start immediately.
-        timer = setTimeout(() => void check(Boolean(prevData)), deferInitial && reload === 0 ? 1200 : 0);
+        timer = setTimeout(() => void check(Boolean(prevData)), deferInitial && reload === 0 ? 2500 : 0);
       }
     });
     return () => {

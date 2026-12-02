@@ -74,6 +74,7 @@ interface FormsWorkspaceProps {
   initialSelected?: string;
   onComplete?: (asset: Asset) => void;
   onCancel?: () => void;
+  onStudioChange?: (open: boolean) => void;
 }
 
 const PRESET_OPTIONS: Record<string, string[]> = {
@@ -276,7 +277,7 @@ function DeleteFormModal({ form, isOpen, onClose, onConfirm, deleting }: DeleteF
   );
 }
 
-export function FormsWorkspace({ workspace, save, go, initialSelected, onComplete, onCancel }: FormsWorkspaceProps) {
+export function FormsWorkspace({ workspace, save, go, initialSelected, onComplete, onCancel, onStudioChange }: FormsWorkspaceProps) {
   useUILanguage();
   const location = useLocation();
   const navigate = useNavigate();
@@ -322,14 +323,15 @@ export function FormsWorkspace({ workspace, save, go, initialSelected, onComplet
   const [optimisticPub, setOptimisticPub] = useState<Record<string, { published: boolean; url?: string }>>({});
 
   React.useEffect(() => {
-    function handleOutsideSearch(event: MouseEvent) {
-      if (searchContainerRef.current && !searchContainerRef.current.contains(event.target as Node)) {
-        setSearchFocused(false);
-      }
+    if (querySelected && querySelected !== selected) {
+      setSelected(querySelected);
     }
-    document.addEventListener('mousedown', handleOutsideSearch);
-    return () => document.removeEventListener('mousedown', handleOutsideSearch);
-  }, []);
+  }, [querySelected]);
+
+  React.useEffect(() => {
+    onStudioChange?.(Boolean(selected));
+    return () => onStudioChange?.(false);
+  }, [selected, onStudioChange]);
 
   React.useEffect(() => {
     if (!tenantId) {
@@ -713,21 +715,62 @@ export function FormsWorkspace({ workspace, save, go, initialSelected, onComplet
 
   const createAiForm = async (brief: string) => {
     const generated = await generateBuilderDraft('form', brief);
+    const isArabicForm = /[\u0600-\u06FF]/.test(`${generated.name} ${generated.description} ${brief}`);
     const asset = createPageAsset('form', generated.name.slice(0, 120));
     const page = asset.document.pages[0];
     const form = findFormSection(page.sections);
     const fields: FormField[] = generated.fields.map(field => ({ ...field, id: crypto.randomUUID() }));
+    const isBookingOrQuote = /book|consult|appointment|quote|audit|demo|استشار|موعد|عرض سعر|حجز/i.test(`${brief} ${generated.name}`);
+    const submitLabel = isArabicForm
+      ? isBookingOrQuote
+        ? 'تأكيد وإرسال الطلب'
+        : 'إرسال البيانات الآن'
+      : isBookingOrQuote
+        ? 'Request Consultation'
+        : 'Submit Details';
+    const successCopy = isArabicForm
+      ? `تم استلام بياناتك في "${generated.name}" بنجاح! سيتواصل معك فريقنا قريباً.`
+      : `Thank you! Your submission for "${generated.name}" has been received and our team will reach out shortly.`;
+    const preset = FORM_BACKGROUND_PRESETS[0];
     if (form) {
-      form.content.customFields = JSON.stringify(fields);
+      form.content.title = generated.name;
       form.content.body = generated.description;
+      form.content.cta = submitLabel;
+      form.content.buttonText = submitLabel;
+      form.content.successMessage = successCopy;
+      form.content.customFields = JSON.stringify(fields);
+      if (preset) {
+        form.styles = { ...form.styles, backgroundColor: preset.cardBackground };
+        form.content.themeBackgroundId = preset.id;
+        form.content.themeCardBg = preset.cardBackground;
+        form.content.themeCardBorder = preset.cardBorder;
+        form.content.themeTextColor = preset.textColor;
+      }
     }
+    page.headline = generated.name;
     page.subheadline = generated.description;
+    if (preset) page.backgroundColor = preset.background;
     asset.description = generated.description;
     await save(current => ({ ...current, assets: [asset, ...current.assets] }));
     setSelected(asset.id);
     setSelectedFieldId(fields[0]?.id ?? '');
     showToast.success(translateText('Form draft created'));
   };
+
+  React.useEffect(() => {
+    const onCreateBlank = () => {
+      if (!busy) void createBlank('New Lead Capture Form');
+    };
+    const onCreateAi = () => {
+      if (!busy) setShowAiDraft(true);
+    };
+    window.addEventListener('gos:forms-create-blank', onCreateBlank);
+    window.addEventListener('gos:forms-create-ai', onCreateAi);
+    return () => {
+      window.removeEventListener('gos:forms-create-blank', onCreateBlank);
+      window.removeEventListener('gos:forms-create-ai', onCreateAi);
+    };
+  }, [busy]);
 
   const autoCreatedRef = React.useRef(false);
   React.useEffect(() => {
@@ -2427,48 +2470,26 @@ export function FormsWorkspace({ workspace, save, go, initialSelected, onComplet
           <div className={`forms-search-box ${searchFocused ? 'is-focused' : ''}`}>
             <Search size={16} />
             <input
-              role="combobox"
-              aria-expanded={searchFocused}
+              type="text"
+              autoComplete="off"
+              autoCorrect="off"
+              spellCheck={false}
+              data-lpignore="true"
+              data-1p-ignore="true"
+              data-form-type="other"
               aria-label={translateText("Search forms by name...")}
               placeholder={translateText("Search forms by name...")}
               value={searchQuery}
-              onFocus={() => {
-                setSearchFocused(true);
-                setActiveSearchIdx(0);
-              }}
+              onFocus={() => setSearchFocused(true)}
+              onBlur={() => setSearchFocused(false)}
               onChange={e => {
                 setSearchQuery(e.target.value);
-                setSearchFocused(true);
                 setActiveSearchIdx(0);
               }}
               onKeyDown={e => {
-                if (e.key === 'Escape') {
-                  setSearchFocused(false);
-                  return;
-                }
-                if (e.key === 'ArrowDown') {
+                if (e.key === 'Escape' && searchQuery) {
                   e.preventDefault();
-                  setSearchFocused(true);
-                  setActiveSearchIdx(i => (searchSuggestions.length ? (i + 1) % searchSuggestions.length : 0));
-                } else if (e.key === 'ArrowUp') {
-                  e.preventDefault();
-                  setSearchFocused(true);
-                  setActiveSearchIdx(i =>
-                    searchSuggestions.length ? (i - 1 + searchSuggestions.length) % searchSuggestions.length : 0
-                  );
-                } else if (e.key === 'Enter' && searchFocused && searchSuggestions[activeSearchIdx]) {
-                  e.preventDefault();
-                  const chosen = searchSuggestions[activeSearchIdx];
-                  const chosenBlock = findFormSection(chosen.document?.pages?.[0]?.sections ?? []);
-                  let chosenFields: FormField[] = [];
-                  try {
-                    chosenFields = JSON.parse(chosenBlock?.content.customFields || '[]');
-                  } catch {
-                    chosenFields = [];
-                  }
-                  setSearchFocused(false);
-                  setSelected(chosen.id);
-                  setSelectedFieldId(chosenFields[0]?.id || '');
+                  setSearchQuery('');
                 }
               }}
             />
@@ -2486,126 +2507,6 @@ export function FormsWorkspace({ workspace, save, go, initialSelected, onComplet
               </button>
             )}
           </div>
-
-          {searchFocused && (
-            <div className="forms-search-dropdown" role="listbox" aria-label={translateText("Form search suggestions")}>
-              <div className="forms-search-dropdown-header">
-                <span className="forms-search-dropdown-title">
-                  {searchQuery.trim()
-                    ? translateText("Matching Forms")
-                    : translateText("Quick Access & Filters")}
-                </span>
-                <div className="forms-search-quick-filters">
-                  {(
-                    [
-                      { key: 'All', label: `${translateText('All')} (${forms.length})` },
-                      { key: 'Published', label: `${translateText('Published')} (${publishedCount})` },
-                      { key: 'Draft', label: `${translateText('Draft')} (${draftCount})` },
-                      { key: 'CRM Connected', label: `${translateText('CRM Connected')} (${routedCount})` },
-                    ] as const
-                  ).map(pill => (
-                    <button
-                      key={pill.key}
-                      type="button"
-                      className={`forms-search-filter-chip ${statusFilter === pill.key ? 'active' : ''}`}
-                      onMouseDown={e => e.preventDefault()}
-                      onClick={() => {
-                        setStatusFilter(pill.key);
-                        setActiveSearchIdx(0);
-                      }}
-                    >
-                      {pill.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="forms-search-dropdown-list">
-                {searchSuggestions.length === 0 ? (
-                  <div className="forms-search-dropdown-empty">
-                    <Search size={18} />
-                    <span>
-                      {searchQuery.trim()
-                        ? translateText("No forms match your search")
-                        : translateText("No forms in this filter yet")}
-                    </span>
-                  </div>
-                ) : (
-                  searchSuggestions.map((item, idx) => {
-                    const isPub = isFormLive(item);
-                    const routed = isFormRouted(item);
-                    const itemBlock = findFormSection(item.document?.pages?.[0]?.sections ?? []);
-                    let itemFieldsCount = 0;
-                    try {
-                      itemFieldsCount = JSON.parse(itemBlock?.content.customFields || '[]').length;
-                    } catch {
-                      itemFieldsCount = 0;
-                    }
-                    return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        role="option"
-                        aria-selected={idx === activeSearchIdx}
-                        className={`forms-search-dropdown-item ${idx === activeSearchIdx ? 'is-highlighted' : ''}`}
-                        onMouseEnter={() => setActiveSearchIdx(idx)}
-                        onClick={() => {
-                          setSearchFocused(false);
-                          setSelected(item.id);
-                          try {
-                            const parsed = JSON.parse(itemBlock?.content.customFields || '[]');
-                            setSelectedFieldId(parsed[0]?.id || '');
-                          } catch {
-                            setSelectedFieldId('');
-                          }
-                        }}
-                      >
-                        <div className="forms-search-item-main">
-                          <span className="forms-search-item-icon">
-                            <FileText size={15} />
-                          </span>
-                          <div className="forms-search-item-text">
-                            <strong>{item.name}</strong>
-                            <small>
-                              {itemFieldsCount} {itemFieldsCount === 1 ? translateText('field') : translateText('fields')}
-                              {routed ? ` · ${translateText('CRM Connected')}` : ''}
-                            </small>
-                          </div>
-                        </div>
-                        <span className={`form-status-pill ${isPub ? 'published' : 'draft'}`}>
-                          <span className="form-status-dot" />
-                          {isPub ? translateText('Published') : translateText('Draft')}
-                        </span>
-                      </button>
-                    );
-                  })
-                )}
-              </div>
-
-              <div className="forms-search-dropdown-footer">
-                <button
-                  type="button"
-                  className="forms-search-footer-btn"
-                  onClick={() => {
-                    setSearchFocused(false);
-                    setShowAiDraft(true);
-                  }}
-                >
-                  <Sparkles size={14} /> {translateText('Create form with AI')}
-                </button>
-                <button
-                  type="button"
-                  className="forms-search-footer-btn primary"
-                  onClick={() => {
-                    setSearchFocused(false);
-                    void createBlank();
-                  }}
-                >
-                  <Plus size={14} /> {translateText('Create Blank Form')}
-                </button>
-              </div>
-            </div>
-          )}
         </div>
 
         <div className="forms-status-tabs">

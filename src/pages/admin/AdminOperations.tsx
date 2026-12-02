@@ -1,7 +1,7 @@
 import { useCurrency } from '../../context/CurrencyContext';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { collection, doc, onSnapshot } from 'firebase/firestore';
+import { collection, doc, onSnapshot, query, where } from 'firebase/firestore';
 import { useSelector } from 'react-redux';
 import {
   Activity,
@@ -145,7 +145,7 @@ function formatPrettyDate(iso: string, ar: boolean, lang = 'en'): { day: string;
 export function AdminOperations({ moduleId }: { moduleId: AdminOperationsModuleId }) {
   const { formatPrice } = useCurrency();
   const [reload, setReload] = useState(0);
-  const { user, role } = useSelector((s: RootState) => s.auth);
+  const { user, role, tenant } = useSelector((s: RootState) => s.auth);
   const { records, tenants, loading, error, sourceErrors = {}, pendingSources = loading ? ['directory'] : [] } = useAdminManagement(resources[moduleId], false, false, reload);
   const [billingRequests, setBillingRequests] = useState<Record<string, any>[]>([]);
   const [trackingSettings, setTrackingSettings] = useState<Record<string, any> | null>(null);
@@ -166,8 +166,12 @@ export function AdminOperations({ moduleId }: { moduleId: AdminOperationsModuleI
       return;
     }
     try {
+      const reqRef =
+        role === 'SUPER_ADMIN'
+          ? collection(primaryDb, 'billingRequests')
+          : query(collection(primaryDb, 'billingRequests'), where('providerId', '==', uid));
       return onSnapshot(
-        collection(primaryDb, 'billingRequests'),
+        reqRef,
         snapshot => {
           const all = snapshot.docs.map(item => ({ ...item.data(), id: item.id })) as Record<string, any>[];
           const scopedList = role === 'SUPER_ADMIN'
@@ -187,20 +191,26 @@ export function AdminOperations({ moduleId }: { moduleId: AdminOperationsModuleI
       setTrackingSettings(null);
       return;
     }
-    if (!primaryAuth.currentUser) {
+    const uid = user?.id || primaryAuth.currentUser?.uid || '';
+    if (!uid || !primaryAuth.currentUser) {
       setTrackingSettings(null);
       return;
     }
+    const scopeTenantId = tenant?.id && tenant.id !== 'platform' ? tenant.id : `workspace-${uid}`;
+    const trackingRef =
+      role === 'SUPER_ADMIN'
+        ? doc(primaryDb, 'settings', 'marketingTracking')
+        : doc(primaryDb, 'tenants', scopeTenantId, 'preferences', 'marketingTracking');
     try {
       return onSnapshot(
-        doc(primaryDb, 'settings', 'marketingTracking'),
+        trackingRef,
         snapshot => setTrackingSettings(snapshot.exists() ? snapshot.data() : null),
         () => setTrackingSettings(null)
       );
     } catch {
       setTrackingSettings(null);
     }
-  }, [moduleId, reload]);
+  }, [moduleId, user?.id, tenant?.id, role, reload]);
 
   const [params, setParams] = useSearchParams();
   const tabs = moduleId === 'conversations'

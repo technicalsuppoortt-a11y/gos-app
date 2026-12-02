@@ -16,12 +16,8 @@ export const AdminTrialCountdownBadge: React.FC = () => {
   const impersonation = useSelector((state: RootState) => state.auth.impersonation);
 
   const inPreview = isLaunchBrandPreview();
-  const adminOwnerId = !inPreview
-    ? role === 'ADMIN'
-      ? currentUser?.id ?? null
-      : impersonation?.role === 'ADMIN'
-        ? impersonation.user?.id ?? null
-        : null
+  const adminOwnerId = !inPreview && role === 'ADMIN' && !impersonation
+    ? currentUser?.id ?? null
     : null;
 
   const { data: subscription } = usePrimarySubscription(adminOwnerId);

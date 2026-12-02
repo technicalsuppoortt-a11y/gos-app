@@ -536,6 +536,62 @@ export function buildAIFunnelAsset(brief: AIFunnelBrief, draft: FunnelArchitectD
     { backgroundColor: '#f8fafc', padding: '36', textAlign: align }
   );
 
+  const nextStepsCols: BuilderSection[][] = (
+    ar
+      ? [
+          {
+            title: '01. تحقق من بريدك الإلكتروني',
+            desc: `أرسلنا رسالة تأكيد فورية من ${w(brief.businessName)} تحتوي على كافة التفاصيل والروابط المهمة.`,
+          },
+          {
+            title: '02. ابدأ بتطبيق الخطوة الأولى',
+            desc: `استخدم ${w(brief.offer || brief.businessName)} مباشرة لتطبيق التوصيات العملية وتحقيق نتائج سريعة.`,
+          },
+          {
+            title: '03. تواصل مع فريق الدعم عند الحاجة',
+            desc: 'فريقنا جاهز للإجابة عن استفساراتك ومساعدتك في كل مرحلة من مراحل التنفيذ.',
+          },
+        ]
+      : [
+          {
+            title: '01. Check Your Inbox',
+            desc: `We just sent a confirmation email from ${w(brief.businessName)} with your direct links and summary.`,
+          },
+          {
+            title: '02. Start Your Quick-Win Step',
+            desc: `Open ${w(brief.offer || brief.businessName)} and follow the first milestone for immediate momentum.`,
+          },
+          {
+            title: '03. Reach Out Anytime',
+            desc: 'Reply directly to your confirmation email if you need personalized guidance from our team.',
+          },
+        ]
+  ).map(stepItem => [
+    makeSection(
+      'Heading',
+      stepItem.title,
+      '',
+      { headingTag: 'H3' },
+      { padding: '12', textAlign: align, backgroundColor: '#ffffff' }
+    ),
+    makeSection(
+      'Paragraph',
+      '',
+      stepItem.desc,
+      {},
+      { padding: '12', textAlign: align, backgroundColor: '#ffffff' }
+    ),
+  ]);
+
+  const nextStepsChecklistSection = makeSection(
+    'Columns',
+    ar ? 'خطواتك التالية للبدء فوراً' : 'Your Next 3 Steps to Get Started',
+    '',
+    { columnLayout: '3 Col (33/33/33)', gap: '20' },
+    { backgroundColor: '#f8fafc', padding: '36', textAlign: align },
+    nextStepsCols
+  );
+
   const pages: BuilderPage[] = [];
 
   if (brief.goal === 'audience') {
@@ -671,6 +727,7 @@ export function buildAIFunnelAsset(brief: AIFunnelBrief, draft: FunnelArchitectD
           },
           { backgroundColor: '#ffffff', padding: '24', textAlign: 'Center' }
         ),
+        nextStepsChecklistSection,
       ],
     };
 
@@ -870,6 +927,7 @@ export function buildAIFunnelAsset(brief: AIFunnelBrief, draft: FunnelArchitectD
           },
           { backgroundColor: '#ffffff', padding: '24', textAlign: 'Center' }
         ),
+        nextStepsChecklistSection,
       ],
     };
 
@@ -1102,6 +1160,7 @@ export function buildAIFunnelAsset(brief: AIFunnelBrief, draft: FunnelArchitectD
           },
           { backgroundColor: '#ffffff', padding: '24', textAlign: 'Center' }
         ),
+        nextStepsChecklistSection,
       ],
     };
 

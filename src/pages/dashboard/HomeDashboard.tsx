@@ -345,7 +345,7 @@ const QUICK_ACTIONS: { label: string; icon: IconC; tone: Tone; to: string }[] =
       label: "Create Funnel",
       icon: IcFunnel,
       tone: "purple",
-      to: "/dashboard/funnels?action=new",
+      to: "/dashboard/funnels/new",
     },
     {
       label: "Create Website",
@@ -398,7 +398,7 @@ const TOOLS: {
     meta: "Open workspace",
     icon: IcWebsite,
     tone: "purple",
-    to: "/dashboard/funnels",
+    to: "/dashboard/websites",
   },
   {
     name: "CRM & Leads",

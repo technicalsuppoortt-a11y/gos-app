@@ -1,10 +1,13 @@
+import { store } from '../../store';
 import { storageGet, storageSet } from '../../utils/browserStorage';
 import { seedRows, type RecordRow } from './catalog';
 import { readSystemTemplates, saveSystemTemplates } from './template-library';
-// Keep original storage addresses so inserting Leads cannot shift existing CRM data.
+// Scope admin local fallback storage strictly per signed-in Admin UID so browser storage never leaks across accounts.
 function recordKey(moduleId:string,tab:number) {
- if(moduleId==='crm') return tab===0?'gos.admin.v1.leads.0':`gos.admin.v1.crm.${tab-1}`;
- return `gos.admin.v1.${moduleId}.${tab}`;
+ const authState = store.getState().auth;
+ const scopeUid = authState.impersonation?.user.id ?? authState.user?.id ?? 'anon';
+ const base = moduleId==='crm' ? (tab===0?'leads.0':`crm.${tab-1}`) : `${moduleId}.${tab}`;
+ return `gos.admin.v2.${scopeUid}.${base}`;
 }
 function liveSites(rows:RecordRow[]) { return rows.filter(row=>row.status==='Published' && row.tenant!=='Platform' && !row.category && !!row.domain); }
 export function readRows(moduleId:string, tab:number):RecordRow[] {

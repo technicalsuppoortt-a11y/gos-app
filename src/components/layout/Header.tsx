@@ -1,21 +1,23 @@
 import { logoutFirebase } from '../../backend/session';
 import { useUILanguage, translateText, translateTextForLanguage, localizeNode } from '../../i18n/display';
+import { LOCALE_OPTIONS, normalizeLocale } from '../../i18n/initialLocale';
+import { storageSet } from '../../utils/browserStorage';
+import { SUPPORTED_CURRENCIES, type CurrencyCode } from '../../utils/currency';
+import { useWorkspacePreferences } from '../../backend/workspacePreferences';
 import React, { useState, useRef, useEffect, useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { ArrowLeft, ChevronDown, ChevronRight, Menu, Search, Sparkles, User, Settings, LogOut, X } from 'lucide-react';
+import { ArrowLeft, Check, ChevronDown, ChevronRight, Coins, Download, Globe, Menu, Moon, Search, Sparkles, Sun, User, Settings, LogOut, X } from 'lucide-react';
 import { matchesLocalizedSearch } from '../../utils/arabicSearch';
 import { useDispatch, useSelector } from 'react-redux';
 import type { RootState } from '../../store';
-import { toggleSidebar, toggleSidebarCollapse } from '../../store/slices/uiSlice';
+import { setCurrency, setLanguage, setTheme, toggleSidebar, toggleSidebarCollapse, type Language } from '../../store/slices/uiSlice';
 import { showToast } from '../../utils/toast';
-import { LanguageSwitcher } from '../ui/LanguageSwitcher';
-import { CurrencySelector } from '../ui/CurrencySelector';
-import { ThemeToggle } from '../ui/ThemeToggle';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useProducts } from '../../pages/commerce/repository';
 import { NotificationCenter } from './NotificationCenter';
 import './product-header.css';
-import { GetAppButton } from './GetAppButton';
+import { InstallAppModal, useInstallAppController } from './GetAppButton';
 import { CreditBadge } from './CreditBadge';
 import { WalletBadge } from './WalletBadge';
 import { DemoAccountControl } from './DemoAccountControl';
@@ -35,7 +37,10 @@ const pageCopy: Record<string, { title: string; description: string }> = {
   '/dashboard': { title: 'Dashboard', description: 'A clear view of what’s happening across your workspace.' },
   '/dashboard/booking': { title: 'Booking & Calendar', description: 'Create booking links, manage your availability and let clients book appointments with you.' },
   '/dashboard/funnels': { title: 'Funnel & Website', description: 'Build and manage the paths that turn visitors into customers.' },
+  '/dashboard/funnels/new': { title: 'Create Funnel', description: 'Configure your funnel goal, domain and currency.' },
+  '/dashboard/funnels/ai': { title: 'Create Funnel with AI', description: 'Generate a personalized multi-step funnel from your business brief.' },
   '/dashboard/websites': { title: 'Websites', description: 'Build and manage your websites.' },
+  '/dashboard/websites/ai': { title: 'Create Website with AI', description: 'Generate a personalized multi-section website from your business brief.' },
   '/dashboard/forms': { title: 'Forms', description: 'Build forms and manage submissions.' },
   '/dashboard/copilot': { title: 'AI Copilot', description: 'Work with your business assistant.' },
   '/dashboard/integrations': { title: 'Integrations', description: 'Connect the tools that keep your business in sync.' },
@@ -115,11 +120,21 @@ interface HeaderProps {
 export const Header: React.FC<HeaderProps> = ({ title, onMenu, onToggleAskUpklick, isAskUpklickOpen }) => {
   const uiLang = useUILanguage();
   const ar = uiLang.startsWith('ar');
+  const { i18n } = useTranslation();
   const workspaceBackLabel = ar ? 'الرجوع إلى مساحة العمل' : translateText('Back to Workspace');
   const dispatch = useDispatch();
+  const { setPreference } = useWorkspacePreferences();
   const currentUser = useSelector((state: RootState) => state.auth.user);
   const role = useSelector((state: RootState) => state.auth.role);
+  const theme = useSelector((state: RootState) => state.ui.theme);
+  const reduxLang = useSelector((state: RootState) => state.ui.language);
+  const currency = useSelector((state: RootState) => state.ui.currency);
   const canAccess = useModuleAccess();
+  const installController = useInstallAppController();
+
+  const activeLocaleCode: Language = normalizeLocale(reduxLang) ?? normalizeLocale(uiLang) ?? 'en';
+  const activeLocaleItem = LOCALE_OPTIONS.find(item => item.code === activeLocaleCode) ?? LOCALE_OPTIONS[1];
+  const activeCurrencyItem = SUPPORTED_CURRENCIES.find(c => c.code === currency) || SUPPORTED_CURRENCIES[0];
 
   const agency = currentUser?.accountType === 'agency';
   const subOwnerId = currentUser?.ownerId || currentUser?.id || null;
@@ -137,7 +152,33 @@ export const Header: React.FC<HeaderProps> = ({ title, onMenu, onToggleAskUpklic
   const navigate = useNavigate();
   const location = useLocation();
   const [profileOpen, setProfileOpen] = useState(false);
+  const [activePrefPanel, setActivePrefPanel] = useState<'language' | 'currency' | null>(null);
   const profileRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!profileOpen) setActivePrefPanel(null);
+  }, [profileOpen]);
+
+  const handleSelectLanguage = (newLang: Language) => {
+    storageSet('user_selected_lang', newLang);
+    storageSet('i18nextLng', newLang);
+    void i18n.changeLanguage(newLang);
+    dispatch(setLanguage(newLang));
+    if (setPreference) setPreference({ language: newLang });
+    setActivePrefPanel(null);
+  };
+
+  const handleSelectCurrency = (code: CurrencyCode) => {
+    if (setPreference) setPreference({ currency: code });
+    else dispatch(setCurrency(code));
+    setActivePrefPanel(null);
+  };
+
+  const handleSetThemeMode = (nextMode: 'light' | 'dark') => {
+    if (theme === nextMode) return;
+    dispatch(setTheme(nextMode));
+    if (setPreference) setPreference({ mode: nextMode });
+  };
 
   const isAdminSurface = location.pathname.startsWith('/admin');
   const dashboardSection = location.pathname.match(/^\/dashboard\/[^/]+/)?.[0];
@@ -170,6 +211,19 @@ export const Header: React.FC<HeaderProps> = ({ title, onMenu, onToggleAskUpklic
   const products = useProducts();
   const product = isProductWorkspace ? products.find(p => p.id === productId) : null;
   const productName = product ? product.name : (productId === 'new' ? translateText('Create Product') : '');
+
+  const assetCreatorMatch = location.pathname.match(/^(\/dashboard)?\/(funnels|websites)\/(new|ai)\/?$/);
+  const isAssetCreatorPage = !!assetCreatorMatch;
+  const assetCreatorParentPath = assetCreatorMatch
+    ? `${assetCreatorMatch[1] || ''}/${assetCreatorMatch[2]}`
+    : '/dashboard/funnels';
+  const assetCreatorTitle = assetCreatorMatch
+    ? assetCreatorMatch[2] === 'websites'
+      ? 'Create Website with AI'
+      : assetCreatorMatch[3] === 'ai'
+        ? 'Create Funnel with AI'
+        : 'Create Funnel'
+    : '';
 
   const [searchQuery, setSearchQuery] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
@@ -286,6 +340,12 @@ export const Header: React.FC<HeaderProps> = ({ title, onMenu, onToggleAskUpklic
           <button type="button" onClick={() => navigate('/dashboard/products-payments')}>{translateText("Products & Payments")}</button>
           <i aria-hidden="true">/</i><h1 className="min-w-0 truncate max-w-[200px] sm:max-w-[300px] md:max-w-[400px] inline-block align-bottom" dir="auto" title={productName} aria-current="page">{productName}</h1>
         </nav>
+      ) : isAssetCreatorPage ? (
+        <nav className="layout-header-breadcrumb discount-header-breadcrumb min-w-0 flex-1" aria-label={translateText("Breadcrumb")}>
+          <span>{translateText("Workspace")}</span><i aria-hidden="true">/</i>
+          <button type="button" onClick={() => navigate(assetCreatorParentPath)}>{translateText("Funnel & Website")}</button>
+          <i aria-hidden="true">/</i><h1 className="min-w-0 truncate" aria-current="page">{translateText(assetCreatorTitle)}</h1>
+        </nav>
       ) : isDiscountEditor || isDiscountDashboard ? <nav className="layout-header-breadcrumb discount-header-breadcrumb" aria-label={translateText("Breadcrumb")}><button type="button" onClick={() => navigate('/dashboard/products-payments')}>{translateText("Products & Payments")}</button><i aria-hidden="true">/</i>{localizeNode(isDiscountEditor ? <><button type="button" onClick={backToDiscounts}>{translateText("Discounts")}</button><i aria-hidden="true">/</i><h1 aria-current="page">{localizeNode(discountTitle)}</h1></> : <h1 aria-current="page">{translateText("Discounts")}</h1>)}</nav> : isAutomationPage && automationSection ? <nav className="layout-header-breadcrumb discount-header-breadcrumb min-w-0 flex-1" aria-label={translateText("Breadcrumb")}><span>{translateText("Workspace")}</span><i aria-hidden="true">/</i><button type="button" onClick={() => window.dispatchEvent(new Event('automation-home'))}>{translateText("Automation")}</button><i aria-hidden="true">/</i><h1 className="min-w-0 truncate" aria-current="page">{translateText(automationSection)}</h1></nav> : <div className="layout-header-breadcrumb min-w-0 flex-1"><span>{translateText("Workspace")}</span><i>/</i><h1 className="min-w-0 truncate" title={translateText(pageTitle)}>{localizeNode(pageTitle)}</h1></div>)}
     </div>
     <div className="layout-header-actions">
@@ -384,7 +444,7 @@ export const Header: React.FC<HeaderProps> = ({ title, onMenu, onToggleAskUpklic
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, y: 4, scale: 0.98 }}
                 transition={{ duration: 0.15 }}
-                className="layout-search-results absolute start-0 top-[calc(100%+6px)] min-w-full w-80 max-w-[calc(100vw-24px)] max-h-80 overflow-y-auto rounded-xl bg-white dark:bg-gray-900 border border-slate-200 dark:border-slate-800 shadow-xl z-50 p-1.5"
+                className="layout-search-results absolute start-0 top-[calc(100%+6px)] min-w-full w-96 max-w-[min(540px,calc(100vw-24px))] max-h-80 overflow-y-auto rounded-xl bg-white dark:bg-gray-900 border border-slate-200 dark:border-slate-800 shadow-xl z-50 p-1.5"
               >
                 <div className="flex items-center justify-between gap-2 text-[10px] font-semibold text-slate-400 dark:text-slate-500 px-2 py-1 uppercase tracking-wider">
                   <span>{translateText(hasSearchQuery ? "Search Results" : "Quick Navigation")}</span>
@@ -430,15 +490,7 @@ export const Header: React.FC<HeaderProps> = ({ title, onMenu, onToggleAskUpklic
         </div>
       ))}
 
-      <AdminTrialCountdownBadge/>
-      {agency && (
-        <div className="hidden xl:flex items-center gap-1.5">
-          <CreditBadge variant="pill" />
-          <WalletBadge variant="pill" />
-        </div>
-      )}
-      <GetAppButton/>
-      <div className="layout-preference-controls"><CurrencySelector/><LanguageSwitcher/><ThemeToggle/></div>
+      {isAdminSurface && <AdminTrialCountdownBadge/>}
       <DemoAccountControl/>
       {localizeNode(
         isTeamMember && ownerDisplayName && (
@@ -496,6 +548,10 @@ export const Header: React.FC<HeaderProps> = ({ title, onMenu, onToggleAskUpklic
       <div className="relative" ref={profileRef} onKeyDown={event => {
         if (event.key !== 'Escape' || !profileOpen) return;
         event.stopPropagation();
+        if (activePrefPanel) {
+          setActivePrefPanel(null);
+          return;
+        }
         setProfileOpen(false);
         profileRef.current?.querySelector<HTMLButtonElement>('.layout-header-user')?.focus();
       }}>
@@ -534,7 +590,7 @@ export const Header: React.FC<HeaderProps> = ({ title, onMenu, onToggleAskUpklic
               exit={{ opacity: 0, y: 5, scale: 0.98 }}
               transition={{ duration: 0.15, ease: "easeOut" }}
               id="workspace-profile-menu"
-              className="layout-profile-popup absolute end-0 top-[calc(100%+8px)] w-72 rounded-2xl bg-white shadow-[0_14px_40px_-8px_rgba(15,23,42,0.14),0_0_0_1px_rgba(15,23,42,0.06)] overflow-hidden z-50 dark:bg-gray-900 dark:shadow-[0_18px_44px_-10px_rgba(0,0,0,0.65),0_0_0_1px_rgba(255,255,255,0.1)]"
+              className="layout-profile-popup absolute end-0 top-[calc(100%+8px)] w-[304px] rounded-2xl bg-white shadow-[0_14px_40px_-8px_rgba(15,23,42,0.14),0_0_0_1px_rgba(15,23,42,0.06)] overflow-x-hidden overflow-y-auto z-50 dark:bg-gray-900 dark:shadow-[0_18px_44px_-10px_rgba(0,0,0,0.65),0_0_0_1px_rgba(255,255,255,0.1)]"
             >
               <div className="p-3.5 border-b border-gray-100 dark:border-gray-800">
                 <div className="flex items-center gap-3">
@@ -604,6 +660,205 @@ export const Header: React.FC<HeaderProps> = ({ title, onMenu, onToggleAskUpklic
                 <CreditBadge variant="menu" onSelect={() => setProfileOpen(false)} />
                 <WalletBadge variant="menu" onSelect={() => setProfileOpen(false)} />
               </div>
+
+              {/* Workspace Preferences: Theme, Language, Currency & Install App */}
+              <div className="p-2 border-b border-gray-100 space-y-1 dark:border-gray-800">
+                {/* Theme Mode Control */}
+                <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl">
+                  <span className="flex items-center gap-2.5 text-xs font-medium text-gray-700 dark:text-gray-300">
+                    {theme === 'light' ? (
+                      <Sun size={15} className="text-amber-500 shrink-0" />
+                    ) : (
+                      <Moon size={15} className="text-indigo-400 shrink-0" />
+                    )}
+                    <span>{ar ? 'المظهر' : translateText('Theme')}</span>
+                  </span>
+                  <div
+                    role="radiogroup"
+                    aria-label={ar ? 'وضع المظهر' : translateText('Theme mode')}
+                    className="inline-flex items-center rounded-lg bg-slate-100 p-0.5 dark:bg-slate-800"
+                  >
+                    <button
+                      type="button"
+                      role="radio"
+                      aria-checked={theme === 'light'}
+                      onClick={() => handleSetThemeMode('light')}
+                      className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-semibold transition-all ${
+                        theme === 'light'
+                          ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-700 dark:text-white'
+                          : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
+                      }`}
+                    >
+                      <Sun size={12} />
+                      <span>{ar ? 'فاتح' : translateText('Light')}</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="radio"
+                      aria-checked={theme === 'dark'}
+                      onClick={() => handleSetThemeMode('dark')}
+                      className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-semibold transition-all ${
+                        theme === 'dark'
+                          ? 'bg-slate-900 text-white shadow-xs dark:bg-indigo-600 dark:text-white'
+                          : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
+                      }`}
+                    >
+                      <Moon size={12} />
+                      <span>{ar ? 'داكن' : translateText('Dark')}</span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* Language Control */}
+                <div className="rounded-xl">
+                  <button
+                    type="button"
+                    aria-haspopup="listbox"
+                    aria-expanded={activePrefPanel === 'language'}
+                    aria-label={`${ar ? 'اللغة' : translateText('Language')} (${activeLocaleItem.nativeLabel})`}
+                    onClick={() => setActivePrefPanel(prev => (prev === 'language' ? null : 'language'))}
+                    className="w-full flex items-center justify-between gap-2 px-2.5 py-2 text-xs font-medium text-gray-700 hover:bg-gray-50 rounded-xl transition-colors dark:text-gray-300 dark:hover:bg-gray-800/60"
+                  >
+                    <span className="flex items-center gap-2.5 min-w-0">
+                      <Globe size={15} className="text-gray-400 shrink-0" />
+                      <span>{ar ? 'اللغة' : translateText('Language')}</span>
+                    </span>
+                    <span className="flex items-center gap-1.5 shrink-0">
+                      <span className="inline-flex items-center gap-1.5 rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-700 dark:bg-slate-800 dark:text-slate-200">
+                        <span dir="ltr">{activeLocaleItem.shortLabel}</span>
+                        <span className="font-normal opacity-80" dir={activeLocaleItem.dir}>· {activeLocaleItem.nativeLabel}</span>
+                      </span>
+                      <ChevronDown size={13} className={`text-gray-400 transition-transform duration-150 ${activePrefPanel === 'language' ? 'rotate-180' : ''}`} />
+                    </span>
+                  </button>
+                  {activePrefPanel === 'language' && (
+                    <div
+                      role="listbox"
+                      aria-label={ar ? 'اختر اللغة' : translateText('Select Language')}
+                      className="mt-1 mx-1 rounded-xl border border-slate-200/80 bg-slate-50/80 p-1 space-y-0.5 dark:border-slate-700/80 dark:bg-slate-800/50"
+                    >
+                      {LOCALE_OPTIONS.map(item => {
+                        const isSelected = item.code === activeLocaleCode;
+                        return (
+                          <button
+                            key={item.code}
+                            type="button"
+                            role="option"
+                            lang={item.code}
+                            data-lang={item.code}
+                            aria-selected={isSelected}
+                            onClick={() => handleSelectLanguage(item.code)}
+                            className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-xs transition-colors text-start ${
+                              isSelected
+                                ? 'bg-purple-50 text-[var(--ws-accent,#7C3AED)] font-bold dark:bg-purple-950/50 dark:text-purple-300'
+                                : 'text-slate-700 hover:bg-white dark:text-slate-200 dark:hover:bg-slate-800'
+                            }`}
+                          >
+                            <span className="flex items-center gap-2 min-w-0">
+                              <span className="global-language-badge" dir="ltr">{item.shortLabel}</span>
+                              <span className="truncate" dir={item.dir}>{item.nativeLabel}</span>
+                            </span>
+                            {isSelected && <Check size={13} className="text-[var(--ws-accent,#7C3AED)] shrink-0" />}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+
+                {/* Currency Control */}
+                <div className="rounded-xl">
+                  <button
+                    type="button"
+                    aria-haspopup="listbox"
+                    aria-expanded={activePrefPanel === 'currency'}
+                    aria-label={`${translateText('Select Currency')} (${activeCurrencyItem.code})`}
+                    onClick={() => setActivePrefPanel(prev => (prev === 'currency' ? null : 'currency'))}
+                    className="w-full flex items-center justify-between gap-2 px-2.5 py-2 text-xs font-medium text-gray-700 hover:bg-gray-50 rounded-xl transition-colors dark:text-gray-300 dark:hover:bg-gray-800/60"
+                  >
+                    <span className="flex items-center gap-2.5 min-w-0">
+                      <Coins size={15} className="text-gray-400 shrink-0" />
+                      <span>{ar ? 'العملة' : translateText('Currency')}</span>
+                    </span>
+                    <span className="flex items-center gap-1.5 shrink-0">
+                      <span className="inline-flex items-center gap-1.5 rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-700 dark:bg-slate-800 dark:text-slate-200" dir="ltr">
+                        <img
+                          className="global-currency-flag"
+                          alt=""
+                          src={new URL(`../../assets/currency-flags/${activeCurrencyItem.flag}.svg`, import.meta.url).href}
+                        />
+                        <span>{activeCurrencyItem.code}</span>
+                      </span>
+                      <ChevronDown size={13} className={`text-gray-400 transition-transform duration-150 ${activePrefPanel === 'currency' ? 'rotate-180' : ''}`} />
+                    </span>
+                  </button>
+                  {activePrefPanel === 'currency' && (
+                    <div className="mt-1 mx-1 rounded-xl border border-slate-200/80 bg-slate-50/80 p-1 dark:border-slate-700/80 dark:bg-slate-800/50">
+                      <div
+                        role="listbox"
+                        aria-label={translateText('Select Currency')}
+                        className="max-h-44 overflow-y-auto overscroll-contain space-y-0.5 pe-0.5"
+                      >
+                        {SUPPORTED_CURRENCIES.map(item => {
+                          const isSelected = item.code === activeCurrencyItem.code;
+                          return (
+                            <button
+                              key={item.code}
+                              type="button"
+                              role="option"
+                              aria-selected={isSelected}
+                              onClick={() => handleSelectCurrency(item.code)}
+                              className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-xs transition-colors text-start ${
+                                isSelected
+                                  ? 'bg-purple-50 text-[var(--ws-accent,#7C3AED)] font-bold dark:bg-purple-950/50 dark:text-purple-300'
+                                  : 'text-slate-700 hover:bg-white dark:text-slate-200 dark:hover:bg-slate-800'
+                              }`}
+                            >
+                              <span className="flex items-center gap-2 min-w-0" dir="ltr">
+                                <img
+                                  className="global-currency-flag shrink-0"
+                                  alt=""
+                                  src={new URL(`../../assets/currency-flags/${item.flag}.svg`, import.meta.url).href}
+                                />
+                                <span className="font-semibold">{item.code}</span>
+                                <span className="text-[10.5px] opacity-75 font-normal truncate" dir="auto">· {translateText(item.name)}</span>
+                              </span>
+                              {isSelected && <Check size={13} className="text-[var(--ws-accent,#7C3AED)] shrink-0" />}
+                            </button>
+                          );
+                        })}
+                      </div>
+                      <a
+                        className="global-currency-attribution block pt-1 mt-1 border-t border-slate-200/70 dark:border-slate-700/70"
+                        href="https://www.exchangerate-api.com"
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        {ar ? 'أسعار الصرف من Exchange Rate API' : translateText('Rates By Exchange Rate API')}
+                      </a>
+                    </div>
+                  )}
+                </div>
+
+                {/* Install App Control */}
+                {installController.canInstall && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setProfileOpen(false);
+                      installController.openModal();
+                    }}
+                    className="w-full flex items-center justify-between gap-2 px-2.5 py-2 text-xs font-medium text-gray-700 hover:bg-gray-50 rounded-xl transition-colors dark:text-gray-300 dark:hover:bg-gray-800/60"
+                  >
+                    <span className="flex items-center gap-2.5">
+                      <Download size={15} className="text-[var(--ws-accent,#7C3AED)] shrink-0" />
+                      <span>{ar ? 'تثبيت التطبيق' : translateText('Get App')}</span>
+                    </span>
+                    <ChevronRight size={13} className="text-gray-400 rtl:rotate-180 shrink-0" />
+                  </button>
+                )}
+              </div>
+
               <div className="p-1.5">
                 <button onClick={() => { navigate('/dashboard/settings/profile'); setProfileOpen(false); }} className="w-full flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 rounded-lg transition-colors dark:text-gray-300 dark:hover:bg-gray-800/50">
                   <User size={15} className="text-gray-400" />{translateText(" View Profile")}</button>
@@ -617,6 +872,7 @@ export const Header: React.FC<HeaderProps> = ({ title, onMenu, onToggleAskUpklic
             </motion.div>
           ))}
         </AnimatePresence>
+        <InstallAppModal controller={installController} />
       </div>
     </div>
   </header>;

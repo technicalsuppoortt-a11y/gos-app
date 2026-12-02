@@ -405,7 +405,7 @@ export function useAgencyTemplates(ownerId: string | null) {
         for (const docSnap of snap.docs) {
           const data = docSnap.data();
           if (!data) continue;
-          if (ownerId !== 'platform' && data.ownerId && data.ownerId !== ownerId) {
+          if (ownerId !== 'platform' && data.ownerId !== ownerId) {
             continue;
           }
           if (typeof data.baseBuiltInId === 'string' && data.baseBuiltInId) {

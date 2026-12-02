@@ -1,26 +1,36 @@
 import { useEffect, useState } from 'react';
+import { useSelector } from 'react-redux';
 import { doc, onSnapshot, runTransaction, serverTimestamp } from 'firebase/firestore';
-import { auth, backendError, db } from '../../backend/firebase';
+import { auth, backendError, primaryDb } from '../../backend/firebase';
 import { useUILanguage, translateText } from '../../i18n/display';
+import type { RootState } from '../../store';
 
 const defaults = { name: 'Upklick', supportEmail: '', logoUrl: '/upclick-logo.svg', primaryColor: '#7C3AED', timezone: 'Africa/Cairo', smtpHost: '', smtpPort: 587, senderEmail: '', smtpSecretReference: '' };
 export function AdminGeneral() {
   const ar = useUILanguage().startsWith('ar');
+  const { user, role } = useSelector((s: RootState) => s.auth);
+  const uid = user?.id || '';
+  const docId = role === 'SUPER_ADMIN' ? 'adminGeneral' : uid ? `adminGeneral_${uid}` : '';
   const [draft, setDraft] = useState(defaults), [revision, setRevision] = useState(0);
   const [loading, setLoading] = useState(true), [busy, setBusy] = useState(false), [dirty, setDirty] = useState(false), [error, setError] = useState(''), [saved, setSaved] = useState(false);
-  useEffect(() => onSnapshot(doc(db, 'settings', 'adminGeneral'), snap => {
-    if (!dirty) { setDraft({ ...defaults, ...snap.data()?.values }); setRevision(snap.data()?.revision ?? 0); }
-    setLoading(false);
-  }, e => { setLoading(false); setError(backendError(e)); }), [dirty]);
+  useEffect(() => {
+    if (!docId) { setLoading(false); return; }
+    setLoading(true);
+    return onSnapshot(doc(primaryDb, 'settings', docId), snap => {
+      if (!dirty) { setDraft({ ...defaults, ...snap.data()?.values }); setRevision(snap.data()?.revision ?? 0); }
+      setLoading(false);
+    }, e => { setLoading(false); setError(backendError(e)); });
+  }, [docId, dirty]);
   async function save() {
+    if (!docId) return;
     setBusy(true); setError(''); setSaved(false);
     try {
       Intl.DateTimeFormat('en', { timeZone: draft.timezone });
       if (draft.logoUrl && !draft.logoUrl.startsWith('/') && !draft.logoUrl.startsWith('https://')) throw new Error('Use a local path or HTTPS URL for the logo.');
-      await runTransaction(db, async tx => {
-        const target = doc(db, 'settings', 'adminGeneral');
+      await runTransaction(primaryDb, async tx => {
+        const target = doc(primaryDb, 'settings', docId);
         if (((await tx.get(target)).data()?.revision ?? 0) !== revision) throw new Error('Settings changed in another session. Reload before saving.');
-        tx.set(target, { values: draft, revision: revision + 1, updatedAt: serverTimestamp(), updatedBy: auth.currentUser?.uid });
+        tx.set(target, { values: draft, revision: revision + 1, updatedAt: serverTimestamp(), updatedBy: auth.currentUser?.uid || uid });
       });
       setRevision(r => r + 1); setDirty(false); setSaved(true);
     } catch (e) { setError(backendError(e)); } finally { setBusy(false); }

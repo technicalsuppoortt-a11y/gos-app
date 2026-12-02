@@ -24,6 +24,12 @@ html[data-gp-brand="true"] {
   --bl-accent-2: var(--gp-accent-text, var(--gp-primary));
   --bl-accent-soft: var(--gp-soft);
   --bl-gradient: var(--gp-action-gradient, linear-gradient(115deg, var(--gp-action-bg), var(--gp-action-hover)));
+  --switch-bg-checked: var(--gp-action-bg, var(--gp-primary));
+  --switch-bg-checked-hover: var(--gp-action-hover, var(--gp-hover));
+  --switch-thumb-checked: var(--gp-on-action, #ffffff);
+  --hover-bg: var(--gp-soft);
+  --hover-text: var(--gp-accent-text, var(--gp-action-bg));
+  --border-color: var(--gp-border);
 }
 html[data-gp-brand] body { font-family: var(--gp-body-font); }
 html[data-gp-brand] :is(button,input,textarea,select) { font-family: var(--gp-body-font) !important; }
@@ -362,4 +368,134 @@ html[data-gp-brand="true"].dark .bl .bl-ref-cta-btn.current:not([data-form-theme
   background: rgba(16, 185, 129, 0.18) !important;
   color: #34d399 !important;
   border-color: rgba(52, 211, 153, 0.42) !important;
+}
+
+/* ==========================================================================
+   High-Specificity Toggle Switch & Hover Contrast Above @scope [data-gp-brand]x4
+   ========================================================================== */
+html[data-gp-brand="true"][data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] :is(
+  .ob-toggle,
+  .adm-tool-switch,
+  .st-toggle,
+  .aw-default > span,
+  button[role="switch"]
+):not(.on):not([aria-checked="true"]):not([data-public-asset]):not([data-public-asset] *):not([data-form-theme]):not([data-form-theme] *) {
+  background: var(--switch-bg-unchecked, #cbd5e1) !important;
+  border: 1px solid var(--switch-border, rgba(15, 23, 42, 0.14)) !important;
+}
+
+html[data-gp-brand="true"][data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] :is(
+  .ob-toggle,
+  .adm-tool-switch,
+  .st-toggle,
+  button[role="switch"]
+):not(.on):not([aria-checked="true"]):hover:not(:disabled):not([data-public-asset]):not([data-public-asset] *):not([data-form-theme]):not([data-form-theme] *) {
+  background: var(--switch-bg-unchecked-hover, #94a3b8) !important;
+}
+
+html[data-gp-brand="true"][data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] :is(
+  .ob-toggle.on,
+  .adm-tool-switch.on,
+  .st-toggle.on,
+  .ob-toggle[aria-checked="true"],
+  .adm-tool-switch[aria-checked="true"],
+  .st-toggle[aria-checked="true"],
+  .aw-default input:checked + span,
+  button[role="switch"][aria-checked="true"]
+):not([data-public-asset]):not([data-public-asset] *):not([data-form-theme]):not([data-form-theme] *) {
+  background: var(--switch-bg-checked, var(--gp-action-bg, #7c3aed)) !important;
+  border: 1px solid var(--switch-bg-checked, var(--gp-action-bg, #7c3aed)) !important;
+}
+
+html[data-gp-brand="true"][data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] :is(
+  .ob-toggle.on,
+  .adm-tool-switch.on,
+  .st-toggle.on,
+  .ob-toggle[aria-checked="true"],
+  .adm-tool-switch[aria-checked="true"],
+  .st-toggle[aria-checked="true"],
+  button[role="switch"][aria-checked="true"]
+):hover:not(:disabled):not([data-public-asset]):not([data-public-asset] *):not([data-form-theme]):not([data-form-theme] *) {
+  background: var(--switch-bg-checked-hover, var(--gp-action-hover, #6d28d9)) !important;
+  border-color: var(--switch-bg-checked-hover, var(--gp-action-hover, #6d28d9)) !important;
+}
+
+html[data-gp-brand="true"][data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] :is(
+  .ob-toggle > span,
+  .adm-tool-switch > .adm-tool-switch-knob,
+  .st-toggle > span,
+  .aw-default > span > i,
+  button[role="switch"] > span:only-child
+):not([data-public-asset]):not([data-public-asset] *):not([data-form-theme]):not([data-form-theme] *) {
+  background: var(--switch-thumb, #ffffff) !important;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.28) !important;
+}
+
+html[data-gp-brand="true"][data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] :is(
+  .ob-toggle.on > span,
+  .adm-tool-switch.on > .adm-tool-switch-knob,
+  .st-toggle.on > span,
+  .ob-toggle[aria-checked="true"] > span,
+  .adm-tool-switch[aria-checked="true"] > .adm-tool-switch-knob,
+  .st-toggle[aria-checked="true"] > span,
+  .aw-default input:checked + span > i,
+  button[role="switch"][aria-checked="true"] > span:only-child
+):not([data-public-asset]):not([data-public-asset] *):not([data-form-theme]):not([data-form-theme] *) {
+  background: var(--switch-thumb-checked, var(--gp-on-action, #ffffff)) !important;
+}
+
+/* Sub-Account Switcher & Admin Action Pill Hover Contrast Above @scope [data-gp-brand]x4 */
+html[data-gp-brand="true"][data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .ws-switcher-action-btn {
+  background: var(--hover-bg, var(--gp-soft)) !important;
+  color: var(--hover-text, var(--gp-accent-text)) !important;
+  border-color: color-mix(in srgb, var(--hover-text, var(--gp-accent-text)) 26%, var(--border-color, var(--gp-border))) !important;
+}
+html[data-gp-brand="true"][data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .ws-switcher-action-btn :is(svg, span) {
+  color: inherit !important;
+}
+html[data-gp-brand="true"][data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .ws-switcher-action-btn:hover:not(:disabled) {
+  background: var(--switch-bg-checked, var(--gp-action-bg)) !important;
+  color: var(--switch-thumb-checked, var(--gp-on-action, #ffffff)) !important;
+  border-color: var(--switch-bg-checked, var(--gp-action-bg)) !important;
+}
+html[data-gp-brand="true"][data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .ws-switcher-action-btn:hover:not(:disabled) :is(svg, span) {
+  color: var(--switch-thumb-checked, var(--gp-on-action, #ffffff)) !important;
+}
+html[data-gp-brand="true"][data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .ws-switcher-active-pill {
+  background: var(--switch-bg-checked, var(--gp-action-bg)) !important;
+  color: var(--switch-thumb-checked, var(--gp-on-action, #ffffff)) !important;
+}
+html[data-gp-brand="true"][data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .ws-switcher-active-pill :is(svg, span) {
+  color: var(--switch-thumb-checked, var(--gp-on-action, #ffffff)) !important;
+}
+html[data-gp-brand="true"][data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] :is(.ws-switcher-role-pill, .ws-switcher-busy-pill, .ws-switcher-pin-btn.is-pinned) {
+  background: var(--hover-bg, var(--gp-soft)) !important;
+  color: var(--hover-text, var(--gp-accent-text)) !important;
+}
+html[data-gp-brand="true"][data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] :is(.ws-switcher-pin-btn:not(.is-pinned):hover, .ws-switcher-manage-btn:hover) {
+  background: var(--hover-bg, var(--gp-soft)) !important;
+  color: var(--hover-text, var(--gp-accent-text)) !important;
+}
+html[data-gp-brand="true"][data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] :is(
+  .au-view-pill-btn:hover,
+  .ob-icon:hover:not(:disabled),
+  .au-saved-views-btn:hover,
+  .adm-ov-head-btn:hover,
+  .adm-ov-quick-link:hover,
+  .adm-btn-refresh:hover:not(:disabled),
+  .adm-tool-config-btn:hover,
+  .st-secondary:hover:not(:disabled)
+):not([data-public-asset]):not([data-public-asset] *):not([data-form-theme]):not([data-form-theme] *) {
+  background: var(--hover-bg, var(--gp-soft)) !important;
+  color: var(--hover-text, var(--gp-accent-text)) !important;
+  border-color: var(--hover-text, var(--gp-accent-text)) !important;
+}
+html[data-gp-brand="true"][data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] :is(
+  .au-view-pill-btn:hover,
+  .ob-icon:hover:not(:disabled),
+  .adm-ov-head-btn:hover,
+  .adm-ov-quick-link:hover,
+  .adm-btn-refresh:hover:not(:disabled)
+) :is(svg, span, strong):not([data-public-asset]):not([data-public-asset] *):not([data-form-theme]):not([data-form-theme] *) {
+  color: inherit !important;
 }

@@ -511,7 +511,15 @@ export function AdminDashboard() {
     ar,
     uiLang,
     dateFilter: customDateFilter,
+    healthImmediate: activeTab === 'health',
   });
+
+  const isChartLoading =
+    chartMetric === 'revenue'
+      ? overview.revenueLoading
+      : chartMetric === 'clients'
+        ? overview.clientsLoading
+        : overview.leadsLoading;
 
   // Automatically default chart metric to 'clients' when leads are empty so real account growth is spotlighted immediately
   useEffect(() => {
@@ -904,7 +912,7 @@ export function AdminDashboard() {
                 </span>
               </div>
               <strong className="adm-ov-kpi-value">
-                {overview.loading ? <OverviewSkeleton kind="value" /> : overview.totalLeads.toLocaleString('en-US')}
+                {overview.leadsLoading ? <OverviewSkeleton kind="value" /> : overview.totalLeads.toLocaleString('en-US')}
               </strong>
               <div className="adm-ov-kpi-foot">
                 {renderDelta(overview.leadsDeltaPct)}
@@ -922,7 +930,7 @@ export function AdminDashboard() {
                 </span>
               </div>
               <strong className="adm-ov-kpi-value">
-                {overview.loading
+                {overview.dealsSubsLoading
                   ? <OverviewSkeleton kind="value" />
                   : (overview.activeSubscriptions.length + overview.activeDealsCount).toLocaleString('en-US')}
               </strong>
@@ -946,7 +954,7 @@ export function AdminDashboard() {
                 </span>
               </div>
               <strong className="adm-ov-kpi-value">
-                {overview.loading ? <OverviewSkeleton kind="value" /> : formatPrice(primaryRevenueValue, 'USD')}
+                {overview.revenueLoading ? <OverviewSkeleton kind="value" /> : formatPrice(primaryRevenueValue, 'USD')}
               </strong>
               <div className="adm-ov-kpi-foot">{renderDelta(overview.revenueDeltaPct)}</div>
             </article>
@@ -959,7 +967,7 @@ export function AdminDashboard() {
                 </span>
               </div>
               <strong className="adm-ov-kpi-value">
-                {overview.loading ? <OverviewSkeleton kind="value" /> : `${overview.conversionRate}%`}
+                {overview.leadsLoading ? <OverviewSkeleton kind="value" /> : `${overview.conversionRate}%`}
               </strong>
               <div className="adm-ov-kpi-foot">
                 {overview.conversionDeltaPts !== null ? (
@@ -1076,7 +1084,7 @@ export function AdminDashboard() {
                 </div>
               </div>
 
-              {overview.loading ? <OverviewSkeleton kind="chart" /> : <OverviewLineChart
+              {isChartLoading ? <OverviewSkeleton kind="chart" /> : <OverviewLineChart
                 points={chartSeries}
                 metric={chartMetric}
                 ar={ar}
@@ -1096,7 +1104,7 @@ export function AdminDashboard() {
                 )}
               </div>
 
-              {overview.loading ? <OverviewSkeleton kind="ring" /> : <div className="adm-ov-donut-body">
+              {overview.leadsLoading ? <OverviewSkeleton kind="ring" /> : <div className="adm-ov-donut-body">
                 <div
                   className="adm-ov-donut-ring-wrap"
                   onMouseLeave={() => setHoveredDonutKey(null)}
@@ -1205,7 +1213,7 @@ export function AdminDashboard() {
                 </Link>
               </div>
 
-              {overview.loading ? <OverviewSkeleton /> : overview.recentConversations.length > 0 ? (
+              {overview.conversationsLoading ? <OverviewSkeleton /> : overview.recentConversations.length > 0 ? (
                 <div className="adm-ov-conv-list">
                   {overview.recentConversations.map(conv => (
                     <Link key={conv.id} to="/admin/conversations" className="adm-ov-conv-item">
@@ -1241,7 +1249,7 @@ export function AdminDashboard() {
                 </Link>
               </div>
 
-              {overview.loading || overview.templatesLoading ? <OverviewSkeleton /> : overview.topTemplates.length > 0 ? (
+              {overview.templatesLoading ? <OverviewSkeleton /> : overview.topTemplates.length > 0 ? (
                 <table className="adm-ov-tpl-table">
                   <thead>
                     <tr>
@@ -1294,7 +1302,7 @@ export function AdminDashboard() {
                 </Link>
               </div>
 
-              {overview.loading ? <OverviewSkeleton /> : overview.recentActivity.length > 0 ? (
+              {overview.activityLoading ? <OverviewSkeleton /> : overview.recentActivity.length > 0 ? (
                 <div className="adm-ov-activity-list">
                   {overview.recentActivity.map(act => (
                     <div key={act.id} className="adm-ov-activity-row">

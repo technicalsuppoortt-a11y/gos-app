@@ -24,7 +24,16 @@ import { showToast } from '../../utils/toast';
 import { translateText, useUILanguage } from '../../i18n/display';
 import type { Invite } from '../../pages/onboarding/onboarding-store';
 
-const PIN_KEY = 'gos_pinned_sub_accounts';
+const PIN_KEY_PREFIX = 'gos_pinned_sub_accounts';
+const ACTIVE_SUB_KEY_PREFIX = 'activeSubAccountId';
+
+function readScopedPins(scopeId: string): string[] {
+  try {
+    const raw = localStorage.getItem(`${PIN_KEY_PREFIX}:${scopeId}`);
+    if (raw) return JSON.parse(raw) as string[];
+  } catch {}
+  return [];
+}
 
 const AVATAR_COLORS = [
   'bg-purple-100 text-purple-700 dark:bg-purple-900/40 dark:text-purple-300',
@@ -72,33 +81,31 @@ export function WorkspaceSwitcher({ isCollapsed = false, className = '', liveInv
   const searchInputRef = useRef<HTMLInputElement>(null);
   const [position, setPosition] = useState<{ top: number; left: number; width?: number }>({ top: 0, left: 0, width: 356 });
 
-  // Pinned sub-accounts persistent state
-  const [pinnedIds, setPinnedIds] = useState<string[]>(() => {
-    try {
-      const raw = localStorage.getItem(PIN_KEY);
-      return raw ? (JSON.parse(raw) as string[]) : [];
-    } catch {
-      return [];
-    }
-  });
-
-  const togglePin = (id: string, e: React.MouseEvent) => {
-    e.stopPropagation();
-    setPinnedIds(prev => {
-      const next = prev.includes(id) ? prev.filter(x => x !== id) : [id, ...prev];
-      try {
-        localStorage.setItem(PIN_KEY, JSON.stringify(next));
-      } catch {}
-      return next;
-    });
-  };
-
   const currentUser = useSelector((state: RootState) => state.auth.user);
   const role = useSelector((state: RootState) => state.auth.role);
   const impersonation = useSelector((state: RootState) => state.auth.impersonation);
 
   const isImpersonating = !!impersonation;
   const isAdminOrImpersonating = role === 'ADMIN' || role === 'SUPER_ADMIN' || isImpersonating;
+  const adminScopeId = impersonation?.user.id || currentUser?.id || 'default';
+
+  // Pinned sub-accounts persistent state (strictly scoped per Admin UID)
+  const [pinnedIds, setPinnedIds] = useState<string[]>(() => readScopedPins(adminScopeId));
+
+  useEffect(() => {
+    setPinnedIds(readScopedPins(adminScopeId));
+  }, [adminScopeId]);
+
+  const togglePin = (id: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    setPinnedIds(prev => {
+      const next = prev.includes(id) ? prev.filter(x => x !== id) : [id, ...prev];
+      try {
+        localStorage.setItem(`${PIN_KEY_PREFIX}:${adminScopeId}`, JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+  };
 
   // Update floating popover position relative to trigger button
   const updatePosition = () => {
@@ -129,6 +136,9 @@ export function WorkspaceSwitcher({ isCollapsed = false, className = '', liveInv
   useEffect(() => {
     if (isOpen) {
       updatePosition();
+      void import('../../router/index')
+        .then(m => m.preloadInitialRoute?.(isImpersonating ? '/admin/dashboard' : '/dashboard'))
+        .catch(() => {});
       const onResizeOrScroll = () => updatePosition();
       window.addEventListener('resize', onResizeOrScroll);
       window.addEventListener('scroll', onResizeOrScroll, true);
@@ -137,7 +147,7 @@ export function WorkspaceSwitcher({ isCollapsed = false, className = '', liveInv
         window.removeEventListener('scroll', onResizeOrScroll, true);
       };
     }
-  }, [isOpen]);
+  }, [isOpen, isImpersonating]);
 
   // Click outside listener
   useEffect(() => {
@@ -223,17 +233,29 @@ export function WorkspaceSwitcher({ isCollapsed = false, className = '', liveInv
       setIsOpen(false);
       return;
     }
+    if (account.status && /^(pending|invited)$/i.test(account.status)) {
+      showToast.error(translateText('This sub-account has not completed activation yet.'));
+      return;
+    }
+    if (account.status && /^(deactivated|inactive|suspended|deleted)$/i.test(account.status)) {
+      showToast.error(translateText('Activate this sub-account before switching into its workspace.'));
+      return;
+    }
 
     setSwitchingId(account.id);
     try {
       const targetRole = await switchToUser(account.id, account.tenantId, account);
-      if (!platform) localStorage.setItem('activeSubAccountId', account.id);
+      if (!platform) {
+        try {
+          localStorage.setItem(`${ACTIVE_SUB_KEY_PREFIX}:${adminScopeId}`, account.id);
+        } catch {}
+      }
       showToast.success(translateText(`Switched to ${account.name || account.email}`));
       setIsOpen(false);
       navigate(targetRole === 'ADMIN' ? '/admin/dashboard' : '/dashboard', { replace: true });
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Could not switch to sub-account';
-      showToast.error(msg);
+      showToast.error(translateText(msg));
     } finally {
       setSwitchingId(null);
     }
@@ -250,13 +272,18 @@ export function WorkspaceSwitcher({ isCollapsed = false, className = '', liveInv
     setSwitchingId('main');
     try {
       const targetPath = await returnToAdmin();
-      if (!platform) localStorage.removeItem('activeSubAccountId');
+      if (!platform) {
+        try {
+          localStorage.removeItem(`${ACTIVE_SUB_KEY_PREFIX}:${adminScopeId}`);
+          localStorage.removeItem(ACTIVE_SUB_KEY_PREFIX);
+        } catch {}
+      }
       showToast.success(translateText(platform ? 'Returned to platform view' : 'Switched back to Main Admin Account'));
       setIsOpen(false);
       navigate(targetPath, { replace: true });
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Could not return to admin';
-      showToast.error(msg);
+      showToast.error(translateText(msg));
     } finally {
       setSwitchingId(null);
     }
@@ -363,7 +390,7 @@ export function WorkspaceSwitcher({ isCollapsed = false, className = '', liveInv
                 width: position.width,
                 zIndex: 99999,
               }}
-              className="rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 shadow-[0_20px_50px_rgba(0,0,0,0.18)] dark:shadow-[0_20px_50px_rgba(0,0,0,0.5),0_0_0_1px_rgba(255,255,255,0.05)] overflow-hidden"
+              className="ws-switcher-popover rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 shadow-[0_20px_50px_rgba(0,0,0,0.18)] dark:shadow-[0_20px_50px_rgba(0,0,0,0.5),0_0_0_1px_rgba(255,255,255,0.05)] overflow-hidden"
               role="dialog"
               aria-label={translateText('Account Switcher Menu')}
             >
@@ -459,7 +486,7 @@ export function WorkspaceSwitcher({ isCollapsed = false, className = '', liveInv
                         <span className="font-bold text-xs text-gray-900 dark:text-gray-100 truncate">
                           {platform ? translateText('Platform view') : adminAccount.name}
                         </span>
-                        <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-[var(--ws-soft,#EDE9FE)] text-[var(--ws-accent,#7C3AED)]">
+                        <span className="ws-switcher-role-pill px-1.5 py-0.5 rounded text-[10px] font-bold">
                           {translateText(platform ? 'Platform' : 'Admin')}
                         </span>
                       </div>
@@ -471,12 +498,12 @@ export function WorkspaceSwitcher({ isCollapsed = false, className = '', liveInv
 
                   <div className="flex items-center gap-2 flex-shrink-0 ms-2">
                     {!isImpersonating ? (
-                      <span className="w-5 h-5 rounded-full bg-[var(--ws-accent,#7C3AED)] text-white flex items-center justify-center shadow-xs">
+                      <span className="ws-switcher-active-pill w-5 h-5 rounded-full flex items-center justify-center shadow-xs">
                         <Check size={12} strokeWidth={3} />
                       </span>
                     ) : switchingId === 'main' ? (
-                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold text-[var(--ws-accent,#7C3AED)] bg-[var(--ws-soft,#EDE9FE)] border border-[var(--ws-border-subtle,#ddd6fe)]">
-                        <Loader2 size={11} className="animate-spin text-[var(--ws-accent,#7C3AED)]" />
+                      <span className="ws-switcher-busy-pill inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold">
+                        <Loader2 size={11} className="animate-spin" />
                         <span>{translateText('Switching…')}</span>
                       </span>
                     ) : (
@@ -486,7 +513,7 @@ export function WorkspaceSwitcher({ isCollapsed = false, className = '', liveInv
                           e.stopPropagation();
                           handleSwitchToAdmin();
                         }}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold text-[var(--ws-accent,#7C3AED)] bg-[var(--ws-soft,#EDE9FE)] hover:bg-[var(--ws-accent,#7C3AED)] hover:text-white border border-[var(--ws-border-subtle,#ddd6fe)] shadow-xs hover:shadow transition-all duration-150 cursor-pointer"
+                        className="ws-switcher-action-btn inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold shadow-xs hover:shadow transition-all duration-150 cursor-pointer"
                       >
                         <ArrowRightLeft size={11} strokeWidth={2.2} />
                         <span>{translateText('Switch')}</span>
@@ -580,10 +607,10 @@ export function WorkspaceSwitcher({ isCollapsed = false, className = '', liveInv
                             onClick={(e) => togglePin(account.id, e)}
                             title={isPinned ? translateText('Unpin sub-account') : translateText('Pin to top')}
                             aria-label={isPinned ? translateText('Unpin sub-account') : translateText('Pin to top')}
-                            className={`p-1.5 rounded-lg text-xs transition-all duration-150 cursor-pointer ${
+                            className={`ws-switcher-pin-btn p-1.5 rounded-lg text-xs transition-all duration-150 cursor-pointer ${
                               isPinned
-                                ? 'text-[var(--ws-accent,#7C3AED)] bg-[var(--ws-soft,#EDE9FE)] hover:opacity-90'
-                                : 'text-gray-400 dark:text-gray-500 hover:text-[var(--ws-accent,#7C3AED)] hover:bg-[var(--ws-soft,#EDE9FE)] opacity-70 group-hover:opacity-100'
+                                ? 'is-pinned hover:opacity-90'
+                                : 'text-gray-400 dark:text-gray-500 opacity-70 group-hover:opacity-100'
                             }`}
                           >
                             <Pin size={12} className={isPinned ? 'fill-current -rotate-45' : '-rotate-45'} />
@@ -591,13 +618,13 @@ export function WorkspaceSwitcher({ isCollapsed = false, className = '', liveInv
 
                           {/* Switch Action / Active Status */}
                           {isActive ? (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold text-white bg-[var(--ws-accent,#7C3AED)] shadow-xs">
+                            <span className="ws-switcher-active-pill inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold shadow-xs">
                               <Check size={11} strokeWidth={3} />
                               <span>{translateText('Active')}</span>
                             </span>
                           ) : isBusy ? (
-                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold text-[var(--ws-accent,#7C3AED)] bg-[var(--ws-soft,#EDE9FE)] border border-[var(--ws-border-subtle,#ddd6fe)]">
-                              <Loader2 size={11} className="animate-spin text-[var(--ws-accent,#7C3AED)]" />
+                            <span className="ws-switcher-busy-pill inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold">
+                              <Loader2 size={11} className="animate-spin" />
                               <span>{translateText('Switching…')}</span>
                             </span>
                           ) : (
@@ -607,7 +634,7 @@ export function WorkspaceSwitcher({ isCollapsed = false, className = '', liveInv
                                 e.stopPropagation();
                                 handleSwitchTo(account);
                               }}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold text-[var(--ws-accent,#7C3AED)] bg-[var(--ws-soft,#EDE9FE)] hover:bg-[var(--ws-accent,#7C3AED)] hover:text-white border border-[var(--ws-border-subtle,#ddd6fe)] shadow-xs hover:shadow transition-all duration-150 cursor-pointer group-hover:border-[var(--ws-accent,#7C3AED)]"
+                              className="ws-switcher-action-btn inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold shadow-xs hover:shadow transition-all duration-150 cursor-pointer"
                             >
                               <ArrowRightLeft size={11} strokeWidth={2.2} />
                               <span>{translateText('Switch')}</span>
@@ -628,7 +655,7 @@ export function WorkspaceSwitcher({ isCollapsed = false, className = '', liveInv
                     setIsOpen(false);
                     navigate('/admin/users');
                   }}
-                  className="w-full flex items-center justify-center gap-2 py-1.5 px-3 rounded-xl text-xs font-semibold text-gray-600 dark:text-gray-300 hover:text-[var(--ws-accent,#7C3AED)] hover:bg-white dark:hover:bg-gray-800 transition-colors"
+                  className="ws-switcher-manage-btn w-full flex items-center justify-center gap-2 py-1.5 px-3 rounded-xl text-xs font-semibold text-gray-600 dark:text-gray-300 transition-colors"
                 >
                   <Layers size={14} />
                   <span>{translateText('Manage All Sub Accounts')}</span>
