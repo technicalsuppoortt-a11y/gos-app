@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import { collection, onSnapshot } from 'firebase/firestore';
 import { useSelector } from 'react-redux';
-import { Users, ShoppingCart, Wand2, Sparkles, LoaderCircle, AlertCircle } from 'lucide-react';
+import { Users, ShoppingCart, Wand2, Sparkles, LayoutTemplate, LoaderCircle, AlertCircle } from 'lucide-react';
 import { Modal } from './settings/kit';
 import { AssetSelect } from './AssetControls';
 import { AIFunnelArchitectModal } from './AIFunnelArchitectModal';
+import { TemplateSelectionModal } from './TemplateSelectionModal';
+import { createPageAsset } from './page-templates';
 import { backendError, db } from '../backend/firebase';
 import { SITE_DOMAINS, mapFirestoreDomainToModel, normalizeHost } from '../backend/siteDomains';
 import { useCurrency } from '../context/CurrencyContext';
@@ -55,7 +57,8 @@ export function CreateFunnelModal({
   const [currency, setCurrency] = useState<CurrencyCode>(
     isCurrencyCode(contextCurrency) ? contextCurrency : 'EUR'
   );
-  const [goalType, setGoalType] = useState<FunnelGoalType>('audience');
+  const [goalType, setGoalType] = useState<FunnelGoalType | 'template'>('audience');
+  const [templateModalOpen, setTemplateModalOpen] = useState(false);
   const [showAiFlow, setShowAiFlow] = useState(false);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
@@ -147,7 +150,7 @@ export function CreateFunnelModal({
   }
 
   const goalCards: {
-    id: FunnelGoalType;
+    id: FunnelGoalType | 'template';
     title: string;
     desc: string;
     icon: typeof Users;
@@ -168,6 +171,13 @@ export function CreateFunnelModal({
       desc: ar ? 'بيع منتج أو خدمة' : translateText('Sell a product or service'),
       icon: ShoppingCart,
       stepsHint: ar ? 'نموذج الطلب + صفحة الشكر' : translateText('Order Form + Thank You Page'),
+    },
+    {
+      id: 'template',
+      title: ar ? 'قالب جاهز' : translateText('Template'),
+      desc: ar ? 'اختر من مكتبة القوالب الجاهزة' : translateText('Choose from conversion-ready templates'),
+      icon: LayoutTemplate,
+      stepsHint: ar ? 'فتح نافذة اختيار القوالب' : translateText('Opens template picker popup'),
     },
     {
       id: 'custom',
@@ -194,6 +204,10 @@ export function CreateFunnelModal({
     if (saving) return;
     if (goalType === 'ai') {
       setShowAiFlow(true);
+      return;
+    }
+    if (goalType === 'template') {
+      setTemplateModalOpen(true);
       return;
     }
     const cleanName = name.trim();
@@ -272,7 +286,8 @@ export function CreateFunnelModal({
                 className={`sys-goal-card ${active ? 'active' : ''} ${card.id === 'ai' ? 'is-ai' : ''}`}
                 onClick={() => {
                   setGoalType(card.id);
-                  if (card.id === 'ai') setError('');
+                  if (card.id === 'ai' || card.id === 'template') setError('');
+                  if (card.id === 'template') setTemplateModalOpen(true);
                 }}
               >
                 <span className="sys-goal-icon">
@@ -328,6 +343,32 @@ export function CreateFunnelModal({
           </button>
         </footer>
       </form>
+      <TemplateSelectionModal
+        open={templateModalOpen}
+        category="Funnels"
+        onClose={() => setTemplateModalOpen(false)}
+        onInstall={async tpl => {
+          const baseAsset = createPageAsset('funnel', name.trim() || tpl.name, tpl);
+          const domainVal = selectedDomain === '__default__' ? '' : selectedDomain;
+          await onCreate(
+            {
+              ...baseAsset,
+              domain: domainVal,
+              currency,
+              document: {
+                ...baseAsset.document,
+                funnel: {
+                  ...baseAsset.document.funnel,
+                  currency,
+                  funnelActive: true,
+                },
+              },
+            },
+            true,
+          );
+          setTemplateModalOpen(false);
+        }}
+      />
     </Modal>
   );
 }

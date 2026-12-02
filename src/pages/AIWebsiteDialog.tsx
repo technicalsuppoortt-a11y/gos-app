@@ -5,6 +5,7 @@ import { AlertCircle, ArrowLeft, ArrowRight, Check, Coins, LoaderCircle, Sparkle
 import { Modal } from './settings/kit';
 import { AssetSelect } from './AssetControls';
 import { createPageAsset, pageTemplates } from './page-templates';
+import { pickWebsiteImage } from '../backend/aiWebsiteArchitect';
 import { BUILDER_CREDIT_COSTS, generateBuilderDraft } from '../backend/aiBuilders';
 import { useCredits } from '../backend/credits';
 import { backendError } from '../backend/firebase';
@@ -65,11 +66,21 @@ export function AIWebsiteDialog({
     setError('');
     try {
       const templateGoal = goal === 'Sell products' ? 'Sales' : goal === 'Book appointments' ? 'Bookings' : 'Lead generation';
-      const candidates = pageTemplates.filter(template => template.mode === kind && template.goal === templateGoal);
+      const sameModeTemplates = pageTemplates.filter(t => t.mode === kind);
+      const industryWords = industry.toLowerCase().split(/[^a-z0-9\u0600-\u06FF]+/).filter(w => w.length >= 3);
+      const matchIndustry = (list: typeof pageTemplates) =>
+        list.find(item => {
+          const hay = `${item.industry} ${item.name} ${(item.tags || []).join(' ')}`.toLowerCase();
+          return industryWords.some(word => hay.includes(word));
+        });
+      const candidates = sameModeTemplates.filter(template => template.goal === templateGoal);
       const template =
-        candidates.find(item => new RegExp(item.industry.split(' ')[0], 'i').test(industry)) ??
+        matchIndustry(candidates) ??
+        matchIndustry(sameModeTemplates) ??
+        candidates.find(item => !/construct|build|contract/i.test(`${item.industry} ${item.name}`)) ??
         candidates[0] ??
-        pageTemplates.find(item => item.mode === kind)!;
+        sameModeTemplates[0]!;
+      const matchedHeroImage = pickWebsiteImage(industry, `${goal} ${audience.trim()}`, title);
       const brief = JSON.stringify({ businessName: title, businessType: industry, audience: audience.trim(), goal });
       const funnelDraft = kind === 'funnel' ? await generateBuilderDraft('funnel', brief) : null;
       const copy = funnelDraft ?? (await generateBuilderDraft('website', brief));
@@ -77,19 +88,27 @@ export function AIWebsiteDialog({
         ...template,
         builderDocument: undefined,
         mode: kind,
+        image: matchedHeroImage,
         color: palette.colors[0],
         title: copy.headline,
         body: copy.description,
         benefits: copy.benefits,
         cta: copy.cta,
       });
+      created.image = matchedHeroImage;
       const document = created.document;
       document.theme = { color: palette.colors[0], font: 'Manrope', corners: 'Rounded' };
       document.funnel = { ...document.funnel, goal, audience: audience.trim(), offer: `${title} · ${industry}` };
-      document.pages.forEach(page => {
+      document.pages.forEach((page, idx) => {
         page.seoTitle = `${page.name} | ${title}`;
         page.seoDescription = copy.description;
-        page.backgroundColor = palette.colors[2];
+        page.backgroundColor = '#ffffff';
+        if (idx === 0) page.featuredImage = matchedHeroImage;
+        page.sections.forEach(sec => {
+          if (sec.type === 'Hero') {
+            sec.content.src = matchedHeroImage;
+          }
+        });
       });
       const home = document.pages[0];
       home.sections = home.sections.filter(section => section.type !== 'Testimonials');

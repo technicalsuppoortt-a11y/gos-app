@@ -11,6 +11,7 @@ import { recordAnalyticsView } from '../backend/publicAnalytics';
 import { Toaster } from 'sonner';
 import { showToast } from '../utils/toast';
 import { SectionPreview } from './BuilderWorkspace';
+import { BuilderPublicTenantContext } from './BuilderEnhancedElements';
 import { columnCount, columnGrid, deviceElement, elementHidden, elementStyle } from './element-properties';
 import type { BuilderSection } from './BuilderWorkspace';
 import type { Asset } from './asset-model';
@@ -111,6 +112,33 @@ export function PublishedPage({ asset, pageId, onNavigate, capture, analytics = 
       rootSelector: '[data-public-asset="true"]',
       onNavigatePage: navigate,
       onOpenPopup: sec => setPopupTrigger(sec),
+      onOpenBookingOrPaymentModal: kind => {
+        const flow = asset.document.funnel.pagesFlow;
+        const nextId = flow[flow.indexOf(page.id) + 1];
+        if (nextId) {
+          navigate(nextId);
+          return;
+        }
+        setPopupTrigger({
+          ...item,
+          content: {
+            ...item.content,
+            popupSource: 'inline-lead',
+            popupTitle:
+              kind === 'payment'
+                ? item.content.productName || item.content.productId || t('Complete Your Order', 'أكمل طلبك')
+                : t('Book Your Session', 'احجز جلستك'),
+            popupBody:
+              kind === 'payment'
+                ? t('Enter your details below to proceed to checkout.', 'أدخل بياناتك أدناه للمتابعة إلى الدفع.')
+                : t('Share your contact details and our team will confirm your booking.', 'شارك بيانات التواصل لتأكيد حجزك.'),
+            popupCta:
+              kind === 'payment'
+                ? item.content.button || t('Proceed to Payment', 'المتابعة للدفع')
+                : t('Confirm Booking', 'تأكيد الحجز'),
+          },
+        });
+      },
     });
   };
 
@@ -154,6 +182,7 @@ export function PublishedPage({ asset, pageId, onNavigate, capture, analytics = 
   });
 
   return (
+    <BuilderPublicTenantContext.Provider value={capture?.tenantId}>
     <BuilderFormCaptureContext.Provider value={async submission => { if (!readOnly) return sendBuilderLead(asset.id, page.id, device, submission, capture); throw new Error('This is a read-only preview.'); }}>
       <main
         className={`fb-site-frame ${device} ${asset.formAsset ? 'is-form-page' : ''} ${isDarkBg ? 'dark-form' : ''}`}
@@ -290,6 +319,7 @@ export function PublishedPage({ asset, pageId, onNavigate, capture, analytics = 
         {!thumbnail && <Toaster />}
       </main>
     </BuilderFormCaptureContext.Provider>
+    </BuilderPublicTenantContext.Provider>
   );
 }
 

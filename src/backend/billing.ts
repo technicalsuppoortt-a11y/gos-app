@@ -247,6 +247,62 @@ export const useSubscribers = (providerId: string | null) => useCollection<Billi
 export const useProviderWallets = (providerId: string | null) => useCollection<BillingWallet>('billingWallets', 'providerId', providerId);
 export const useProviderCommunicationWallets = (providerId: string | null) => useCollection<CommunicationWallet>('communicationWallets', 'providerId', providerId);
 
+/** Live subscription & credit wallet lookup by owned client UIDs so Sub-Accounts list, Account Details, and Plans KPIs stay 100% in sync even when providerId differs. */
+export function useOwnedClientBilling(clientIds: readonly string[]) {
+  const stableKey = useMemo(() => [...new Set(clientIds.filter(Boolean))].sort().join(','), [clientIds]);
+  const [subscriptions, setSubscriptions] = useState<Record<string, BillingSubscription>>({});
+  const [wallets, setWallets] = useState<Record<string, BillingWallet>>({});
+
+  useEffect(() => {
+    const ids = stableKey ? stableKey.split(',') : [];
+    if (!ids.length) {
+      setSubscriptions({});
+      setWallets({});
+      return;
+    }
+    const unsubs: Array<() => void> = [];
+    for (const id of ids) {
+      unsubs.push(
+        onSnapshot(
+          doc(db, 'billingSubscriptions', id),
+          snap => {
+            setSubscriptions(prev => {
+              if (!snap.exists()) {
+                if (!(id in prev)) return prev;
+                const next = { ...prev };
+                delete next[id];
+                return next;
+              }
+              return { ...prev, [id]: { ...(snap.data() as BillingSubscription), id } };
+            });
+          },
+          () => {},
+        ),
+        onSnapshot(
+          doc(db, 'billingWallets', id),
+          snap => {
+            setWallets(prev => {
+              if (!snap.exists()) {
+                if (!(id in prev)) return prev;
+                const next = { ...prev };
+                delete next[id];
+                return next;
+              }
+              return { ...prev, [id]: { ...(snap.data() as BillingWallet), id } };
+            });
+          },
+          () => {},
+        ),
+      );
+    }
+    return () => {
+      unsubs.forEach(fn => fn());
+    };
+  }, [stableKey]);
+
+  return { subscriptions, wallets };
+}
+
 export function useBillingSettings(providerId: string | null) {
   const docPath = providerId ? `billingSettings/${providerId}` : null;
   const state = useDoc<ProviderBillingSettings>(docPath);

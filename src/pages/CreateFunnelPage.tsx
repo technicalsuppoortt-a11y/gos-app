@@ -12,22 +12,20 @@ import {
   Layers3,
   LayoutTemplate,
   LoaderCircle,
-  Search,
   ShieldCheck,
   ShoppingCart,
   Sparkles,
   Users,
   Wand2,
-  X,
 } from 'lucide-react';
 import { AssetSelect } from './AssetControls';
+import { TemplateSelectionModal } from './TemplateSelectionModal';
 import { backendError, db } from '../backend/firebase';
 import { SITE_DOMAINS, mapFirestoreDomainToModel, normalizeHost } from '../backend/siteDomains';
 import { usePageTemplateCatalogState } from '../backend/pageTemplateCatalog';
 import { useCurrency } from '../context/CurrencyContext';
 import { SUPPORTED_CURRENCIES, isCurrencyCode, type CurrencyCode } from '../utils/currency';
 import { useUILanguage, translateText } from '../i18n/display';
-import { matchesLocalizedSearch } from '../utils/arabicSearch';
 import { createSystemeFunnelAsset } from './funnel-systeme-model';
 import { createPageAsset, type PageTemplate } from './page-templates';
 import type { Asset, Domain } from './asset-model';
@@ -78,48 +76,22 @@ export function CreateFunnelPage({
   const [currency, setCurrency] = useState<CurrencyCode>(
     isCurrencyCode(contextCurrency) ? contextCurrency : 'USD',
   );
-  const [templateQuery, setTemplateQuery] = useState('');
-  const [templateIndustry, setTemplateIndustry] = useState('All industries');
   const [selectedTemplateId, setSelectedTemplateId] = useState('');
+  const [templateModalOpen, setTemplateModalOpen] = useState(false);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const [liveDomains, setLiveDomains] = useState<Domain[]>([]);
 
-  const { templates: catalogTemplates, loading: loadingTemplates } = usePageTemplateCatalogState();
+  const { templates: catalogTemplates } = usePageTemplateCatalogState();
 
   const funnelTemplates = useMemo(
     () => catalogTemplates.filter(tpl => tpl.mode === 'funnel'),
     [catalogTemplates],
   );
 
-  const industries = useMemo(
-    () => ['All industries', ...new Set(funnelTemplates.map(tpl => tpl.industry).filter(Boolean))],
-    [funnelTemplates],
-  );
-
-  const filteredTemplates = useMemo(
-    () =>
-      funnelTemplates.filter(tpl => {
-        const matchIndustry =
-          templateIndustry === 'All industries' || tpl.industry === templateIndustry;
-        const matchSearch = matchesLocalizedSearch(templateQuery.trim(), [
-          tpl.name,
-          tpl.title,
-          tpl.industry,
-          tpl.goal,
-          translateText(tpl.goal),
-          tpl.description || '',
-          ...(tpl.tags || []),
-        ]);
-        return matchIndustry && matchSearch;
-      }),
-    [funnelTemplates, templateIndustry, templateQuery],
-  );
-
   const selectedTemplate: PageTemplate | undefined = useMemo(
-    () =>
-      funnelTemplates.find(tpl => tpl.id === selectedTemplateId) ?? filteredTemplates[0],
-    [funnelTemplates, filteredTemplates, selectedTemplateId],
+    () => funnelTemplates.find(tpl => tpl.id === selectedTemplateId) ?? funnelTemplates[0],
+    [funnelTemplates, selectedTemplateId],
   );
 
   useEffect(() => {
@@ -474,6 +446,9 @@ export function CreateFunnelPage({
                     onClick={() => {
                       setOption(card.id);
                       if (error) setError('');
+                      if (card.id === 'template') {
+                        setTemplateModalOpen(true);
+                      }
                     }}
                   >
                     <span className="cfp-option-icon" aria-hidden="true">
@@ -561,145 +536,66 @@ export function CreateFunnelPage({
                 />
               </div>
             </div>
-          </section>
 
-          {/* Optional Step 3 when 'template' is active: Inline Template Picker */}
-          {option === 'template' && (
-            <section className="cfp-card" aria-labelledby="cfp-step-templates">
-              <div className="cfp-section-head">
-                <h2 id="cfp-step-templates">
-                  <span className="cfp-step-num">3</span>
-                  {ar ? 'اختر قالب المسار' : translateText('Select a Funnel Template')}
-                </h2>
-                <span className="cfp-section-sub">
-                  {ar
-                    ? `${filteredTemplates.length} قالب متاح`
-                    : `${filteredTemplates.length} ${translateText('templates available')}`}
-                </span>
-              </div>
-
-              <div className="cfp-template-toolbar">
-                <div className="cfp-search">
-                  <Search size={15} aria-hidden="true" />
-                  <input
-                    type="text"
-                    autoComplete="off"
-                    autoCorrect="off"
-                    spellCheck={false}
-                    data-lpignore="true"
-                    data-1p-ignore="true"
-                    data-form-type="other"
-                    aria-label={translateText('Search templates')}
-                    value={templateQuery}
-                    onChange={e => setTemplateQuery(e.target.value)}
-                    placeholder={
-                      ar
-                        ? 'ابحث عن قالب بالاسم أو المجال أو الهدف...'
-                        : translateText('Search funnel templates by name, industry, or goal...')
-                    }
-                  />
-                  {templateQuery && (
-                    <button
-                      type="button"
-                      className="cfp-search-clear"
-                      onClick={() => setTemplateQuery('')}
-                      aria-label={translateText('Clear search')}
+            {option === 'template' && (
+              <div className="cfp-selected-tpl-banner">
+                <div className="cfp-selected-tpl-info">
+                  <span className="cfp-selected-tpl-thumb" aria-hidden="true">
+                    {selectedTemplate?.thumbnail || selectedTemplate?.image ? (
+                      <img src={selectedTemplate.thumbnail || selectedTemplate.image} alt="" />
+                    ) : (
+                      <LayoutTemplate size={18} />
+                    )}
+                  </span>
+                  <div className="cfp-selected-tpl-copy">
+                    <small>
+                      {ar ? 'القالب المحدد' : translateText('Selected Funnel Template')}
+                    </small>
+                    <b>
+                      {selectedTemplate
+                        ? selectedTemplate.name
+                        : ar
+                          ? 'لم يتم اختيار قالب بعد'
+                          : translateText('No template selected yet')}
+                    </b>
+                  </div>
+                </div>
+                <div className="cfp-selected-tpl-actions">
+                  {selectedTemplate && (
+                    <a
+                      className="cfp-secondary-btn"
+                      style={{ height: 34, padding: '0 12px', width: 'auto', textDecoration: 'none' }}
+                      href={`/template-preview/${encodeURIComponent(selectedTemplate.id)}?${new URLSearchParams({
+                        source: selectedTemplate.previewSource || 'catalog',
+                        lang: ar ? 'ar' : 'en',
+                      }).toString()}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
                     >
-                      <X size={12} />
-                    </button>
+                      <Eye size={13} />
+                      <span>{translateText('Preview')}</span>
+                    </a>
                   )}
+                  <button
+                    type="button"
+                    className="cfp-tpl-browse-btn"
+                    onClick={() => setTemplateModalOpen(true)}
+                  >
+                    <LayoutTemplate size={14} />
+                    <span>
+                      {selectedTemplate
+                        ? ar
+                          ? 'تغيير القالب'
+                          : translateText('Change Template')
+                        : ar
+                          ? 'تصفح القوالب'
+                          : translateText('Browse Templates')}
+                    </span>
+                  </button>
                 </div>
-
-                <AssetSelect
-                  label="Template industry"
-                  value={templateIndustry}
-                  options={industries}
-                  onChange={setTemplateIndustry}
-                />
               </div>
-
-              {loadingTemplates ? (
-                <p className="cfp-section-sub" role="status">
-                  {translateText('Loading templates…')}
-                </p>
-              ) : filteredTemplates.length === 0 ? (
-                <p className="cfp-section-sub">
-                  {ar
-                    ? 'لا توجد قوالب مطابقة لبحثك الحالي.'
-                    : translateText('No templates match these filters.')}
-                </p>
-              ) : (
-                <div className="cfp-template-grid">
-                  {filteredTemplates.slice(0, 12).map(tpl => {
-                    const isPicked = selectedTemplate?.id === tpl.id;
-                    const cover = tpl.thumbnail || tpl.image || '';
-                    const previewHref = `/template-preview/${encodeURIComponent(tpl.id)}?${new URLSearchParams({
-                      source: tpl.previewSource || 'catalog',
-                      lang: ar ? 'ar' : 'en',
-                    })}`;
-                    return (
-                      <div
-                        key={`${tpl.previewSource || 'catalog'}:${tpl.id}`}
-                        role="button"
-                        tabIndex={0}
-                        aria-pressed={isPicked}
-                        className={`cfp-tpl-card${isPicked ? ' is-selected' : ''}`}
-                        onClick={() => {
-                          setSelectedTemplateId(tpl.id);
-                          if (error) setError('');
-                        }}
-                        onKeyDown={e => {
-                          if (e.key === 'Enter' || e.key === ' ') {
-                            e.preventDefault();
-                            setSelectedTemplateId(tpl.id);
-                          }
-                        }}
-                      >
-                        <div className="cfp-tpl-thumb">
-                          {cover ? (
-                            <img src={cover} alt="" loading="lazy" decoding="async" />
-                          ) : (
-                            <div className="cfp-tpl-thumb-fallback">
-                              <small>{tpl.industry}</small>
-                              <strong>{tpl.title || tpl.name}</strong>
-                            </div>
-                          )}
-                          <a
-                            className="cfp-tpl-preview-link"
-                            href={previewHref}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            onClick={e => e.stopPropagation()}
-                          >
-                            <Eye size={11} />
-                            {translateText('Preview')}
-                          </a>
-                        </div>
-                        <div className="cfp-tpl-body">
-                          <b>{tpl.name}</b>
-                          <small>
-                            {translateText(tpl.industry)} · {translateText(tpl.goal)}
-                          </small>
-                          <div className="cfp-tpl-select-row">
-                            <span>
-                              {isPicked
-                                ? ar
-                                  ? 'تم الاختيار'
-                                  : translateText('Selected')
-                                : ar
-                                  ? 'اختيار القالب'
-                                  : translateText('Select template')}
-                            </span>
-                            {isPicked && <Check size={14} />}
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </section>
-          )}
+            )}
+          </section>
         </div>
 
         {/* Sticky Right-Hand Blueprint Summary */}
@@ -801,6 +697,17 @@ export function CreateFunnelPage({
           </div>
         </aside>
       </form>
+
+      <TemplateSelectionModal
+        open={templateModalOpen}
+        category="Funnels"
+        selectedId={selectedTemplate?.id}
+        onClose={() => setTemplateModalOpen(false)}
+        onSelect={tpl => {
+          setSelectedTemplateId(tpl.id);
+          if (error) setError('');
+        }}
+      />
     </div>
   );
 }

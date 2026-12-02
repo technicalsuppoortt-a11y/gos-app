@@ -1,5 +1,5 @@
 import { BookingSelect as DashboardSelect } from '../booking/BookingSelect';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSelector } from 'react-redux';
 import { 
   BookOpen, Check, CheckCircle2, ChevronDown, ChevronUp, Copy, 
@@ -215,6 +215,20 @@ const comingSoonProviders = new Set(gateways.filter(gateway => gateway.comingSoo
 const brandAssets: Record<string, string> = { vodafone: 'vodafone.svg', instapay: 'instapay.png', etisalat: 'etisalat.ico', orange: 'orange.svg', stc: 'stc.svg' };
 const ManualIcon = ({ provider }: { provider: string }) => provider === 'bank' ? <Landmark size={24}/> : <span className={`pm-brand-frame ${provider}`}><img className="pm-brand-logo" src={`/payment-brands/${brandAssets[provider]}`} alt="" aria-hidden="true"/></span>;
 
+const gatewayConfigCache = new Map<string, GatewayConfiguration>();
+function isMockPaymentsTransport() {
+  return typeof window !== 'undefined' && typeof (window as any).__publicPayments === 'function';
+}
+function defaultGatewayConfiguration(provider: GatewayProvider): GatewayConfiguration {
+  return {
+    mode: 'sandbox',
+    region: provider === 'paytabs' ? 'SAU' : 'EGY',
+    fields: {},
+    configuredSecrets: {},
+    gatewayRevision: 0,
+  };
+}
+
 export function PaymentMethodsPanel({ scope }: { scope?: PaymentScope } = {}) {
   useUILanguage();
   const source = usePaymentMethods(scope ? { scope } : undefined);
@@ -225,21 +239,45 @@ export function PaymentMethodsPanel({ scope }: { scope?: PaymentScope } = {}) {
   const [gateway, setGateway] = useState<GatewayConfiguration | null>(null);
   const [credentials, setCredentials] = useState<Record<string, string>>({});
   const [gatewayLoading, setGatewayLoading] = useState(false);
+  const dirtyFieldsRef = useRef<Set<string>>(new Set());
   const [visibleSecrets, setVisibleSecrets] = useState<Record<string, boolean>>({});
   const [testing, setTesting] = useState(false), [testResult, setTestResult] = useState<{ ok: boolean; message: string } | null>(null);
   const [webhookCopied, setWebhookCopied] = useState(false);
-  const close = useCallback(() => { if (!busy && !testing) { setDraft(null); setCredentials({}); setGateway(null); setVisibleSecrets({}); setTestResult(null); } }, [busy, testing]);
+  const close = useCallback(() => { if (!busy && !testing) { dirtyFieldsRef.current.clear(); setDraft(null); setCredentials({}); setGateway(null); setVisibleSecrets({}); setTestResult(null); } }, [busy, testing]);
   const gatewayProvider = draft?.type === 'gateway' ? draft.provider as GatewayProvider : null;
   const { getGateway } = source;
+  const gatewayCacheKey = useCallback((provider: GatewayProvider) => `${source.scope}:${source.tenantId}:${provider}`, [source.scope, source.tenantId]);
+  useEffect(() => {
+    if (!admin || loading || isMockPaymentsTransport()) return;
+    let active = true;
+    (['stripe', 'paymob'] as GatewayProvider[]).forEach(provider => {
+      const key = gatewayCacheKey(provider);
+      if (gatewayConfigCache.has(key)) return;
+      void getGateway(provider).then(cfg => {
+        if (active && !isMockPaymentsTransport()) gatewayConfigCache.set(key, cfg);
+      }).catch(() => {});
+    });
+    return () => { active = false; };
+  }, [admin, loading, getGateway, gatewayCacheKey]);
   useEffect(() => {
     if (!gatewayProvider) return;
     let active = true;
     void getGateway(gatewayProvider).then(config => {
-      if (active) { setGateway(config); setCredentials({ ...config.fields, mode: config.mode, region: config.region }); }
+      if (!active) return;
+      if (!isMockPaymentsTransport()) gatewayConfigCache.set(gatewayCacheKey(gatewayProvider), config);
+      setGateway(config);
+      setCredentials(prev => {
+        const dirty = dirtyFieldsRef.current;
+        const merged: Record<string, string> = { ...config.fields, mode: config.mode, region: config.region };
+        dirty.forEach(k => {
+          if (prev[k] !== undefined) merged[k] = prev[k];
+        });
+        return merged;
+      });
     }).catch(error => { if (active) setFailure(error instanceof Error ? error.message : 'Could not load gateway configuration.'); })
       .finally(() => { if (active) setGatewayLoading(false); });
     return () => { active = false; };
-  }, [gatewayProvider, getGateway]);
+  }, [gatewayProvider, getGateway, gatewayCacheKey]);
   const identityChanged = !!gatewayProvider && !!gateway && (credentials.mode !== gateway.mode || gatewayProvider === 'paytabs' && credentials.region !== gateway.region || gatewayFields[gatewayProvider].some(field => !field.secret && !field.link && (credentials[field.key]?.trim() ?? '') !== (gateway.fields[field.key] ?? '')));
   const added = methods;
   const enabledCount = methods.filter(method => method.enabled).length;
@@ -260,8 +298,21 @@ export function PaymentMethodsPanel({ scope }: { scope?: PaymentScope } = {}) {
   function configure(id: string) {
     const provider = paymentProviders.find(([key]) => key === id);
     if (!provider || disabled || comingSoonProviders.has(id)) return;
+    dirtyFieldsRef.current.clear();
     setSelected(id); setFailure(''); setTestResult(null); setWebhookCopied(false);
-    setGateway(null); setCredentials({}); setVisibleSecrets({}); setGatewayLoading(provider[2] === 'gateway');
+    setVisibleSecrets({});
+    if (provider[2] === 'gateway') {
+      const gProvider = id as GatewayProvider;
+      const cached = !isMockPaymentsTransport() ? gatewayConfigCache.get(gatewayCacheKey(gProvider)) : undefined;
+      const seed = cached ?? defaultGatewayConfiguration(gProvider);
+      setGateway(seed);
+      setCredentials({ ...seed.fields, mode: seed.mode, region: seed.region });
+      setGatewayLoading(!cached);
+    } else {
+      setGateway(null);
+      setCredentials({});
+      setGatewayLoading(false);
+    }
     setDraft(methods.find(method => method.provider === id) ?? { id, provider: id, name: provider[1], type: provider[2], account: '', instructions: '', enabled: true, status: 'Configured' });
   }
   async function persist(next: PaymentMethod[]) {
@@ -301,10 +352,11 @@ export function PaymentMethodsPanel({ scope }: { scope?: PaymentScope } = {}) {
     } finally { setTesting(false); }
   }
   async function persistGateway() {
-    if (!draft || !gatewayProvider || !gateway || busy || gatewayLoading) return;
+    if (!draft || !gatewayProvider || !gateway || busy) return;
     setBusy(true); setFailure('');
     try {
       await source.saveGateway(gatewayProvider, draft.account, draft.enabled, credentials, gateway.gatewayRevision);
+      if (!isMockPaymentsTransport()) gatewayConfigCache.delete(gatewayCacheKey(gatewayProvider));
       if (gatewayProvider === 'stripe') {
         // Public-only Stripe settings are synchronized for checkout; secrets stay private.
         await syncStripePublicConfig(source.scope, source.tenantId, {
@@ -432,10 +484,10 @@ export function PaymentMethodsPanel({ scope }: { scope?: PaymentScope } = {}) {
                 </button>
               </div>
             </Field>}
-            {gatewayLoading && <p className="st-note" role="status">{t('Loading gateway configuration…')}</p>}
+            {gatewayLoading && <p className="st-note" role="status" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><Loader2 size={13} className="animate-spin" />{t('Syncing saved gateway keys…')}</p>}
             {gateway && gatewayProvider && <>
-              <Field label={t("Mode")}><DashboardSelect aria-label={t('Mode')} value={credentials.mode} onChange={event => setCredentials({ ...credentials, mode: event.target.value })}><option value="sandbox">{t('Sandbox')}</option><option value="live">{t('Live')}</option></DashboardSelect></Field>
-              {gatewayProvider === 'paytabs' && <Field label={t("PayTabs region")}><DashboardSelect aria-label={t('PayTabs region')} value={credentials.region} onChange={event => setCredentials({ ...credentials, region: event.target.value })}>{paytabsRegions.map(region => <option key={region} value={region}>{t(({ SAU: 'Saudi Arabia', ARE: 'United Arab Emirates', EGY: 'Egypt', OMN: 'Oman', JOR: 'Jordan', IRQ: 'Iraq', KWT: 'Kuwait', GLOBAL: 'Global' })[region] ?? region)}</option>)}</DashboardSelect></Field>}
+              <Field label={t("Mode")}><DashboardSelect aria-label={t('Mode')} value={credentials.mode} onChange={event => { dirtyFieldsRef.current.add('mode'); setCredentials({ ...credentials, mode: event.target.value }); }}><option value="sandbox">{t('Sandbox')}</option><option value="live">{t('Live')}</option></DashboardSelect></Field>
+              {gatewayProvider === 'paytabs' && <Field label={t("PayTabs region")}><DashboardSelect aria-label={t('PayTabs region')} value={credentials.region} onChange={event => { dirtyFieldsRef.current.add('region'); setCredentials({ ...credentials, region: event.target.value }); }}>{paytabsRegions.map(region => <option key={region} value={region}>{t(({ SAU: 'Saudi Arabia', ARE: 'United Arab Emirates', EGY: 'Egypt', OMN: 'Oman', JOR: 'Jordan', IRQ: 'Iraq', KWT: 'Kuwait', GLOBAL: 'Global' })[region] ?? region)}</option>)}</DashboardSelect></Field>}
               {gatewayFields[gatewayProvider].map(field => <Field key={`${gatewayProvider}-${field.key}`} label={t(field.optional ? `${field.label} (optional)` : field.label)}>
                 {field.secret ? (
                   <div className="st-password-wrap">
@@ -447,7 +499,7 @@ export function PaymentMethodsPanel({ scope }: { scope?: PaymentScope } = {}) {
                       maxLength={4096} 
                       value={credentials[field.key] ?? ''} 
                       placeholder={field.secret && gateway.configuredSecrets[field.key] && !identityChanged ? t('Saved securely — leave blank to keep') : ''} 
-                      onChange={event => setCredentials({ ...credentials, [field.key]: event.target.value })}
+                      onChange={event => { dirtyFieldsRef.current.add(field.key); setCredentials({ ...credentials, [field.key]: event.target.value }); }}
                     />
                     <button
                       type="button"
@@ -468,7 +520,7 @@ export function PaymentMethodsPanel({ scope }: { scope?: PaymentScope } = {}) {
                     maxLength={4096} 
                     placeholder={gatewayFieldPlaceholder(gatewayProvider, field.key, field.link)}
                     value={credentials[field.key] ?? ''} 
-                    onChange={event => setCredentials({ ...credentials, [field.key]: event.target.value })}
+                    onChange={event => { dirtyFieldsRef.current.add(field.key); setCredentials({ ...credentials, [field.key]: event.target.value }); }}
                   />
                 )}
               </Field>)}
@@ -486,7 +538,7 @@ export function PaymentMethodsPanel({ scope }: { scope?: PaymentScope } = {}) {
           </>}
           <div className="st-preference"><span>{t('Enable payment method')}</span><Toggle label="Enable payment method" checked={draft.enabled} onChange={enabled => setDraft({ ...draft, enabled })}/></div>
           {failure && <p role="alert" className="st-error">{failure}</p>}
-          <div className="st-modal-actions"><button type="button" className="st-secondary" disabled={busy} onClick={close}>{t('Cancel')}</button><button className="st-primary" disabled={busy || draft.type === 'gateway' && (gatewayLoading || !gateway)}>{t(busy ? 'Saving…' : 'Save Changes')}</button></div>
+          <div className="st-modal-actions"><button type="button" className="st-secondary" disabled={busy} onClick={close}>{t('Cancel')}</button><button className="st-primary" disabled={busy || (draft.type === 'gateway' && !gateway)}>{t(busy ? 'Saving…' : 'Save Changes')}</button></div>
         </fieldset>
       </form>
     </Modal>}

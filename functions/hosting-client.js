@@ -56,6 +56,8 @@ export function publicationResourcePaths(asset, manifest, template = '') {
     if (!/^\/[a-z0-9_./-]+$/i.test(normalized) || normalized.includes('..') || normalized.startsWith('//') || /\.html?$/i.test(normalized)) throw new Error('The publication contains an invalid resource path.');
     files.add(normalized);
   }
+  const isDashboardOnlyDynamicChunk = key =>
+    /(?:^|\/)(?:_router-|src\/pages\/(?:admin|super-admin|onboarding|DashboardPage|AIFollowUp)|.*pagefly\/templates\/)/i.test(key);
   function visit(key) {
     if (visited.has(key)) return;
     visited.add(key);
@@ -63,7 +65,10 @@ export function publicationResourcePaths(asset, manifest, template = '') {
     if (!entry?.file) throw new Error('The published runtime is missing from the Hosting manifest. Rebuild and deploy the dashboard.');
     add(entry.file);
     for (const path of [...(entry.css ?? []), ...(entry.assets ?? [])]) add(path);
-    for (const key of [...(entry.imports ?? []), ...(entry.dynamicImports ?? [])]) visit(key);
+    for (const nextKey of entry.imports ?? []) visit(nextKey);
+    for (const nextKey of entry.dynamicImports ?? []) {
+      if (!isDashboardOnlyDynamicChunk(nextKey)) visit(nextKey);
+    }
   }
   visit('published.html');
   for (const match of template.matchAll(/\b(?:src|href)="(\/assets\/[^"?#]+)"/g)) {
@@ -81,7 +86,7 @@ export function publicationResourcePaths(asset, manifest, template = '') {
     }
   }
   media({ image: asset.image, document: asset.document });
-  if (files.size > 400) throw new Error('This publication has too many runtime resources.');
+  if (files.size > 2000) throw new Error('This publication has too many runtime resources.');
   return [...files];
 }
 

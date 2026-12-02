@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useSelector } from 'react-redux';
-import { doc, onSnapshot } from 'firebase/firestore';
+import { collection, doc, onSnapshot, query, where } from 'firebase/firestore';
 import {
   Activity,
   Bot,
@@ -139,7 +139,80 @@ export function AdminAIUsage({
     );
   }, [policyDocId]);
 
-  // Aggregated live usage rows
+  const [ledgerAiEntries, setLedgerAiEntries] = useState<Array<Record<string, any>>>([]);
+
+  useEffect(() => {
+    const uid = authUser?.id || '';
+    if (!uid && authRole !== 'SUPER_ADMIN') {
+      setLedgerAiEntries([]);
+      return;
+    }
+    const ledgerMap = new Map<string, Record<string, any>>();
+    const emit = () => {
+      const filtered = [...ledgerMap.values()].filter(entry => {
+        if (entry.type !== 'usage') return false;
+        if (entry.bucket === 'email' || String(entry.action || '').startsWith('email_send_')) return false;
+        return Math.abs(numberValue(entry.amount)) > 0;
+      });
+      setLedgerAiEntries(filtered);
+    };
+    const stops: Array<() => void> = [];
+    if (authRole === 'SUPER_ADMIN') {
+      stops.push(
+        onSnapshot(
+          query(collection(primaryDb, 'billingLedger'), where('type', '==', 'usage')),
+          snap => {
+            ledgerMap.clear();
+            snap.docs.forEach(d => ledgerMap.set(d.id, { ...d.data(), id: d.id }));
+            emit();
+          },
+          () => {},
+        ),
+      );
+    } else if (uid) {
+      stops.push(
+        onSnapshot(
+          query(collection(primaryDb, 'billingLedger'), where('providerId', '==', uid)),
+          snap => {
+            for (const [k, v] of [...ledgerMap.entries()]) {
+              if (v.walletId !== uid) ledgerMap.delete(k);
+            }
+            snap.docs.forEach(d => ledgerMap.set(d.id, { ...d.data(), id: d.id }));
+            emit();
+          },
+          () => {},
+        ),
+        onSnapshot(
+          query(collection(primaryDb, 'billingLedger'), where('walletId', '==', uid)),
+          snap => {
+            snap.docs.forEach(d => ledgerMap.set(d.id, { ...d.data(), id: d.id }));
+            emit();
+          },
+          () => {},
+        ),
+      );
+      const ownedOwnerIds = new Set<string>();
+      for (const tData of Object.values(tenants)) {
+        const oid = String(tData?.ownerUid ?? tData?.ownerId ?? '');
+        if (oid && oid !== uid) ownedOwnerIds.add(oid);
+      }
+      for (const oid of ownedOwnerIds) {
+        stops.push(
+          onSnapshot(
+            query(collection(primaryDb, 'billingLedger'), where('walletId', '==', oid)),
+            snap => {
+              snap.docs.forEach(d => ledgerMap.set(d.id, { ...d.data(), id: d.id }));
+              emit();
+            },
+            () => {},
+          ),
+        );
+      }
+    }
+    return () => stops.forEach(fn => fn());
+  }, [authUser?.id, authRole, tenants]);
+
+  // Aggregated live usage rows (syncing tenants/{tid}/aiUsage + billingLedger AI credit deductions)
   const usageRows = useMemo(() => {
     const grouped = new Map<
       string,
@@ -149,10 +222,18 @@ export function AdminAIUsage({
         ownerId: string;
         model: string;
         tokens: number;
+        creditsUsed: number;
         budget: number | null;
         status: string;
       }
     >();
+
+    const seenRefIds = new Set<string>();
+    const workspaceByOwner = new Map<string, string>();
+    Object.entries(tenants).forEach(([wid, tData]) => {
+      const oid = String(tData?.ownerUid ?? tData?.ownerId ?? '');
+      if (oid && !workspaceByOwner.has(oid)) workspaceByOwner.set(oid, wid);
+    });
 
     for (const r of records) {
       const wid = r.workspaceId;
@@ -164,12 +245,15 @@ export function AdminAIUsage({
         ownerId: String(tenants[wid]?.ownerUid || tenants[wid]?.ownerId || ''),
         model,
         tokens: 0,
+        creditsUsed: 0,
         budget: null,
         status: 'Active',
       };
 
       if (resourceOf(r) === 'aiUsage') {
+        seenRefIds.add(r.id);
         entry.tokens += tokenCount(r.data);
+        entry.creditsUsed += numberValue(r.data.credits ?? r.data.creditCost ?? r.data.creditsUsed);
       }
       if (resourceOf(r) === 'modelAllocations') {
         entry.budget = numberValue(r.data.tokenBudget ?? r.data.budget);
@@ -181,24 +265,55 @@ export function AdminAIUsage({
       }
     }
 
+    const defaultModel = policy.model || 'gpt-4o';
+    const fallbackTid = Object.keys(tenants)[0] || (authUser?.id ? `workspace-${authUser.id}` : 'main');
+    for (const led of ledgerAiEntries) {
+      const walletId = String(led.walletId || led.subscriberId || '');
+      const explicitWid = typeof led.workspaceId === 'string' && tenants[led.workspaceId] ? led.workspaceId : '';
+      const wid =
+        explicitWid ||
+        workspaceByOwner.get(walletId) ||
+        (tenants[`workspace-${walletId}`] ? `workspace-${walletId}` : tenants[walletId] ? walletId : fallbackTid);
+      const key = `${wid}:${defaultModel}`;
+      const tData = tenants[wid];
+      const entry = grouped.get(key) ?? {
+        workspaceId: wid,
+        workspaceName: String(tData?.name || authUser?.name || wid),
+        ownerId: String(tData?.ownerUid || tData?.ownerId || walletId),
+        model: defaultModel,
+        tokens: 0,
+        creditsUsed: 0,
+        budget: null,
+        status: 'Active',
+      };
+      const credits = Math.abs(numberValue(led.amount));
+      entry.creditsUsed += credits;
+      if (!led.refId || !seenRefIds.has(String(led.refId))) {
+        const explicitTokens = tokenCount(led);
+        entry.tokens += explicitTokens > 0 ? explicitTokens : Math.round(credits * 1000);
+      }
+      grouped.set(key, entry);
+    }
+
     // Include workspaces that are registered even if tokens are zero
     Object.entries(tenants).forEach(([wid, tData]) => {
-      const defaultModelKey = `${wid}:${policy.model || 'gpt-4o'}`;
+      const defaultModelKey = `${wid}:${defaultModel}`;
       if (!grouped.has(defaultModelKey)) {
         grouped.set(defaultModelKey, {
           workspaceId: wid,
           workspaceName: String(tData.name || wid),
           ownerId: String(tData.ownerUid || tData.ownerId || ''),
-          model: policy.model || 'gpt-4o',
+          model: defaultModel,
           tokens: 0,
+          creditsUsed: 0,
           budget: null,
           status: 'Active',
         });
       }
     });
 
-    return Array.from(grouped.values()).sort((a, b) => b.tokens - a.tokens);
-  }, [records, tenants, policy.model]);
+    return Array.from(grouped.values()).sort((a, b) => b.tokens - a.tokens || b.creditsUsed - a.creditsUsed);
+  }, [records, tenants, policy.model, ledgerAiEntries, authUser?.id, authUser?.name]);
 
   const allModels = useMemo(() => {
     return Array.from(new Set(usageRows.map(r => r.model))).filter(Boolean).sort();
@@ -219,6 +334,10 @@ export function AdminAIUsage({
 
   const totalTokens = useMemo(() => {
     return usageRows.reduce((sum, r) => sum + r.tokens, 0);
+  }, [usageRows]);
+
+  const totalCreditsUsed = useMemo(() => {
+    return usageRows.reduce((sum, r) => sum + r.creditsUsed, 0);
   }, [usageRows]);
 
   const pageSize = 6;
@@ -299,7 +418,14 @@ export function AdminAIUsage({
           <div className="aiu-kpi-meta">
             <span>{t('Total Tokens Consumed', 'إجمالي الرموز المستهلكة')}</span>
             <strong dir="ltr">{loading ? '…' : totalTokens.toLocaleString('en-US')}</strong>
-            <small>{t('Across all connected LLMs & Copilot sessions', 'عبر جميع نماذج LLM وجلسات Copilot')}</small>
+            <small>
+              {totalCreditsUsed > 0
+                ? t(
+                    `${totalCreditsUsed.toLocaleString('en-US')} AI credits consumed · Synced with Analytics`,
+                    `${totalCreditsUsed.toLocaleString('en-US')} نقطة ذكاء مستهلكة · متزامن مع التحليلات`
+                  )
+                : t('Across all connected LLMs & Copilot sessions', 'عبر جميع نماذج LLM وجلسات Copilot')}
+            </small>
           </div>
         </div>
 
@@ -599,9 +725,17 @@ export function AdminAIUsage({
                       </div>
                     </td>
                     <td>
-                      <span className="aiu-token-count" dir="ltr">
-                        {row.tokens.toLocaleString('en-US')}
-                      </span>
+                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                        <span className="aiu-token-count" dir="ltr">
+                          {row.tokens.toLocaleString('en-US')}
+                        </span>
+                        {row.creditsUsed > 0 && (
+                          <span className="aiu-credits-badge" dir="ltr">
+                            <Coins size={11} />
+                            <span>{row.creditsUsed.toLocaleString('en-US')} {t('credits', 'نقطة')}</span>
+                          </span>
+                        )}
+                      </div>
                     </td>
                     <td>
                       <span dir="ltr" style={{ fontSize: 13, color: '#475569', fontWeight: 600 }}>

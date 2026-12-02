@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { Check, ChevronRight } from 'lucide-react';
 import { useDispatch, useSelector } from 'react-redux';
-import { updateUserProfile } from '../../store/slices/authSlice';
+import { updateTenantProfile, updateUserProfile } from '../../store/slices/authSlice';
 import type { RootState } from '../../store';
 import { showToast } from '../../utils/toast';
 import { Card, Field, PanelHeading, Toggle } from './kit';
@@ -67,14 +67,32 @@ function SettingsWorkspaceView() {
     } catch (e) { setError(friendlyError(e)); } finally { setLoading(false); }
   }, []);
   useEffect(() => { if (active.slug !== 'domains') void refresh(); }, [refresh, active.slug]);
-  async function save(next: SettingsData, personalPreferences?: PersonalPreferences) {
-    const result = await settingsRequest<{ profile: SettingsData['profile'] }>('/settings', {
-      profile: next.profile, business: next.business, payment: next.payment, personalPreferences,
+  async function save(next: SettingsData, personalPreferences?: PersonalPreferences, emailChangeRequested = false) {
+    const result = await settingsRequest<{ profile: SettingsData['profile']; business?: SettingsData['business'] }>('/settings', {
+      profile: next.profile,
+      business: next.business,
+      payment: next.payment,
+      personalPreferences,
+      emailChangeRequested,
     }, 'PATCH');
-    const savedProfile = { ...next.profile, ...result.profile };
-    setData({ ...next, profile: savedProfile });
-    dispatch(updateUserProfile({ name: savedProfile.name, avatar: savedProfile.photo ?? '' }));
-    showToast.success('Changes saved');
+    const savedProfile = {
+      ...next.profile,
+      ...result.profile,
+      email: result.profile?.email?.trim() || next.profile.email,
+    };
+    const savedBusiness = result.business ? { ...next.business, ...result.business } : next.business;
+    setData({ ...next, profile: savedProfile, business: savedBusiness });
+    dispatch(
+      updateUserProfile({
+        name: savedProfile.name,
+        ...(savedProfile.email ? { email: savedProfile.email } : {}),
+        avatar: savedProfile.photo ?? '',
+      })
+    );
+    if (savedBusiness?.name) {
+      dispatch(updateTenantProfile({ name: savedBusiness.name }));
+    }
+    showToast.success(translateText('Changes saved'));
   }
   if (segment === 'general' || segment === 'business-assets' || segment === 'tools') return <Navigate to="/dashboard/settings/profile" replace />;
   const retiredBillingPath = /^\/dashboard\/settings\/billing\/(?:payment-methods|payments)\/?$/.test(location.pathname);
@@ -89,7 +107,7 @@ function SettingsWorkspaceView() {
     const query = new URLSearchParams(location.search);
     if (!query.has('tab')) {
       if (segment && ['wallet', 'billing-wallet', 'billing-and-wallet'].includes(segment)) query.set('tab', 'wallet');
-      if (segment && ['plans', 'plans-pricing', 'plans-and-pricing', 'pricing'].includes(segment) && !agencyUid) query.set('tab', 'plans');
+      if (segment && ['plans', 'plans-pricing', 'plans-and-pricing', 'pricing'].includes(segment)) query.set('tab', 'plans');
     }
     return <Navigate to={{ pathname: '/dashboard/settings/billing', search: query.toString(), hash: location.hash }} replace/>;
   }
@@ -125,12 +143,12 @@ function BusinessPanel({ data, save }: { data: SettingsData; save: (data: Settin
     <form className="st-business-form w-full" onSubmit={async e => { e.preventDefault(); setBusy(true); setError(''); try { await save({ ...data, business: draft }); } catch (e) { setError(friendlyError(e)); } finally { setBusy(false); } }}>
       <Card title={translateText("Business identity")} description="Your brand appears on customer-facing pages and communications." className="w-full">
         <div className="st-form-grid two">
-          <Field label={translateText("Business name")}><input required value={draft.name} onChange={e => update('name', e.target.value)}/></Field>
+          <Field label={translateText("Business name")}><input required dir="auto" style={{ unicodeBidi: 'plaintext' }} value={draft.name} onChange={e => update('name', e.target.value)}/></Field>
           <Field label={translateText("Business type")}><Select value={draft.type} onChange={value => update('type', value)} options={['Creative services', 'Consulting', 'Education', 'Retail', 'Other']} /></Field>
           <Field label={translateText("Business email")}><input type="email" required value={draft.email} onChange={e => update('email', e.target.value)}/></Field>
           <Field label={translateText("Phone number")}><input type="tel" value={draft.phone} onChange={e => update('phone', e.target.value)}/></Field>
-          <Field label={translateText("Business address")} className="full-span"><input value={draft.address} onChange={e => update('address', e.target.value)}/></Field>
-          <Field label={translateText("Public description")} className="full-span"><textarea value={draft.description} onChange={e => update('description', e.target.value)}/></Field>
+          <Field label={translateText("Business address")} className="full-span"><input dir="auto" style={{ unicodeBidi: 'plaintext' }} value={draft.address} onChange={e => update('address', e.target.value)}/></Field>
+          <Field label={translateText("Public description")} className="full-span"><textarea dir="auto" style={{ unicodeBidi: 'plaintext' }} value={draft.description} onChange={e => update('description', e.target.value)}/></Field>
         </div>
       </Card>
       {localizeNode(error && <p className="st-error" role="alert">{localizeNode(error)}</p>)}

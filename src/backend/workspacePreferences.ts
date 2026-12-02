@@ -7,6 +7,7 @@ import { store, type RootState } from '../store';
 import { updateUserProfile } from '../store/slices/authSlice';
 import { isCurrencyCode } from '../utils/currency';
 import { isSupportedLocale, normalizeLocale, type SupportedLocale } from '../i18n/initialLocale';
+import { readCompactImageDataUrl } from '../utils/compactImage';
 
 export const DEFAULT_BRAND_NAME = 'Upklick';
 export const DEFAULT_BRAND_LOGO_URL = '/upclick-logo.svg';
@@ -132,8 +133,17 @@ export function profileSettingsRef(tenantId: string, uid: string, workspaceDb = 
 }
 
 export async function savePersonalPreferences(uid: string, patch: PersonalPreferences) {
-  if (auth.currentUser?.uid !== uid) throw new Error('Sign in to change your preferences.');
-  await setDoc(personalPreferencesRef(uid), patch, { merge: true });
+  if (!auth.currentUser) throw new Error('Sign in to change your preferences.');
+  if (auth.currentUser.uid !== uid) {
+    if (!store.getState().auth.impersonation) throw new Error('Sign in to change your preferences.');
+    await setDoc(doc(db, 'settings', `personalPreferences_${uid}`), { ...patch, updatedAt: new Date().toISOString(), updatedBy: auth.currentUser.uid }, { merge: true });
+    return;
+  }
+  try {
+    await setDoc(personalPreferencesRef(uid), patch, { merge: true });
+  } catch {
+    await setDoc(doc(db, 'settings', `personalPreferences_${uid}`), { ...patch, updatedAt: new Date().toISOString(), updatedBy: auth.currentUser.uid }, { merge: true });
+  }
 }
 
 export async function saveWorkspacePreferences(tenantId: string, values: WorkspacePreferences, publishPlatform: boolean, personalPatch: PersonalPreferences, _publishPublicSite = publishPlatform) {
@@ -237,10 +247,20 @@ export function useWorkspacePreferenceState() {
       ownBrand = brand(snapshot.data()?.values);
       publish('self');
     }, cause => failed('self', cause));
-    const stopPersonal = onSnapshot(personalPreferencesRef(uid), snapshot => {
-      personal = readPersonal(snapshot.data());
+    let personalPrimary: PersonalPreferences = {};
+    let personalMirror: PersonalPreferences = {};
+    const syncPersonal = () => {
+      personal = { ...personalMirror, ...personalPrimary };
       publish('personal');
+    };
+    const stopPersonal = onSnapshot(personalPreferencesRef(uid), snapshot => {
+      personalPrimary = readPersonal(snapshot.data());
+      syncPersonal();
     }, cause => failed('personal', cause));
+    const stopPersonalMirror = onSnapshot(doc(workspaceDb, 'settings', `personalPreferences_${uid}`), snapshot => {
+      personalMirror = readPersonal(snapshot.data());
+      syncPersonal();
+    }, () => {});
 
     const stopProfile = onSnapshot(doc(workspaceDb, 'users', uid), snapshot => {
       if (!active) return;
@@ -290,7 +310,7 @@ export function useWorkspacePreferenceState() {
       publish('profile');
     }, cause => failed('profile', cause));
 
-    return () => { active = false; stopTenant(); stopSelf(); stopPersonal(); stopProfile(); stopParent(); stopLegacy(); };
+    return () => { active = false; stopTenant(); stopSelf(); stopPersonal(); stopPersonalMirror(); stopProfile(); stopParent(); stopLegacy(); };
   }, [uid, tenantId, adminUid, role, scope]);
 
   const current = uid && scope === account.scope ? account : null;
@@ -335,11 +355,19 @@ export async function uploadBrandFile(tenantId: string, file: File, logo = false
 }
 
 export async function uploadProfilePhoto(uid: string, file: File) {
-  if (auth.currentUser?.uid !== uid) throw new Error('Sign in to change your profile photo.');
+  if (!auth.currentUser) throw new Error('Sign in to change your profile photo.');
   if (!['image/jpeg', 'image/png', 'image/gif'].includes(file.type) || !file.size || file.size > 5 * 1024 * 1024) {
     throw new Error('Choose a JPG, PNG or GIF image up to 5 MB.');
   }
-  const target = ref(storage, 'profilePhotos/' + uid + '/' + crypto.randomUUID());
-  await uploadBytes(target, file, { contentType: file.type });
-  return getDownloadURL(target);
+  if (auth.currentUser.uid !== uid) {
+    if (!store.getState().auth.impersonation) throw new Error('Sign in to change your profile photo.');
+    return readCompactImageDataUrl(file);
+  }
+  try {
+    const target = ref(storage, 'profilePhotos/' + uid + '/' + crypto.randomUUID());
+    await uploadBytes(target, file, { contentType: file.type });
+    return await getDownloadURL(target);
+  } catch {
+    return readCompactImageDataUrl(file);
+  }
 }

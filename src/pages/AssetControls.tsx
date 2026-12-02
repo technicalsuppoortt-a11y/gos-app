@@ -7,6 +7,7 @@ import { useSelectPortal } from '../components/ui/select-layer';
 
 type Option = string | { value: string; label: string; disabled?: boolean; preserveLabel?: boolean };
 type SelectProps = {
+  name?: string;
   value?: string;
   defaultValue?: string;
   options: readonly Option[];
@@ -21,7 +22,7 @@ type SelectProps = {
 const emptyOption = '__aw_empty__';
 
 /** The module uses the same Radix select primitive as the shared commerce controls. */
-export function AssetSelect({ value, defaultValue = '', options, onChange, label, placeholder = 'Choose an option', className = '', required, disabled, language }: SelectProps) {
+export function AssetSelect({ name, value, defaultValue = '', options, onChange, label, placeholder = 'Choose an option', className = '', required, disabled, language }: SelectProps) {
   const { language: locale, translateText, localizeNode } = useDisplayLanguage(language);
   const [internal, setInternal] = useState(defaultValue);
   const [open, setOpen] = useState(false);
@@ -41,6 +42,7 @@ export function AssetSelect({ value, defaultValue = '', options, onChange, label
   const selected = items.find(item => item.value === current);
   const labelFor = (option?: (typeof items)[number]) => option?.preserveLabel ? option.label : translateText(option?.label || placeholder);
   return <span className={`aw-select ${className}`}>
+    {name && <input type="hidden" name={name} value={current} />}
     <Select.Root dir={locale.startsWith('ar') ? 'rtl' : 'ltr'} open={open} onOpenChange={next => { portal.onOpenChange(next); setOpen(next); }} value={current || (selected && !selected.disabled && !required ? emptyOption : '')} onValueChange={next => { const value = next === emptyOption ? '' : next; setInternal(value); onChange?.(value); }} required={required} disabled={disabled}>
       <Select.Trigger ref={portal.trigger} className="aw-select-trigger" aria-label={translateText(label)}>
         <Select.Value placeholder={translateText(placeholder)}>{labelFor(selected)}</Select.Value>

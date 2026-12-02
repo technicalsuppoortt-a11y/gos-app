@@ -106,8 +106,12 @@ export default defineConfig({
       input: { dashboard: 'index.html', published: 'published.html', landingPreview: 'landing-preview.html' },
       output: {
         manualChunks(id) {
-          if (id.includes('pagefly/templates/')) {
-            const name = id.split('?')[0].split('/').pop()?.replace('.ts', '');
+          const norm = id.replaceAll('\\', '/');
+          if (norm.includes('/src/router/platformAccess')) {
+            return 'platform-access';
+          }
+          if (norm.includes('pagefly/templates/')) {
+            const name = norm.split('?')[0].split('/').pop()?.replace('.ts', '');
             return 'template-' + name + (id.endsWith('?landing-demo') ? '-landing-demo' : id.endsWith('?account-demo') ? '-account-demo' : '');
           }
         }

@@ -1,7 +1,9 @@
 import { BookingSelect as DashboardSelect } from '../booking/BookingSelect';
 import React, { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
+import { useSelector } from 'react-redux';
 import * as Select from '@radix-ui/react-select';
+import type { RootState } from '../../store';
 import {
   Search,
   X,
@@ -48,7 +50,10 @@ export function AdminTools() {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'All' | ToolStatus>('All');
   const [categoryFilter, setCategoryFilter] = useState<string>('All');
+  const [categoryOpen, setCategoryOpen] = useState(false);
   const [configuringTool, setConfiguringTool] = useState<ToolItem | null>(null);
+  const effectiveRole = useSelector((s: RootState) => s.auth.impersonation?.role ?? s.auth.role);
+  const isSuperAdmin = effectiveRole === 'SUPER_ADMIN';
 
   const source = usePlatformTools();
   const [saving, setSaving] = useState(false);
@@ -102,17 +107,29 @@ export function AdminTools() {
 
   // Toggle quick switch on card
   const handleQuickToggle = async (tool: ToolItem) => {
+    if (isSuperAdmin && tool.enabled) {
+      const ok = window.confirm(
+        ar
+          ? `سيؤدي تعطيل "${tool.name[1]}" إلى إيقافها لجميع المسؤولين والعملاء على المنصة. هل تريد المتابعة؟`
+          : translateText(`Disabling "${tool.name[0]}" applies globally across all administrator and client workspaces. Continue?`)
+      );
+      if (!ok) return;
+    }
     const updated = tools.map(item => item.id === tool.id ? { ...item, enabled: !item.enabled, status: (!item.enabled ? 'Active' : 'Disabled') as ToolStatus } : item);
     if (!await commit(updated)) return;
     const wasEnabled = tool.enabled;
     const toolTitle = localizePair(tool.name);
     if (wasEnabled) {
       showToast.info(
-        ar ? `تم تعطيل ${toolTitle} عالمياً.` : translateText(`${toolTitle} disabled globally across all tenants.`)
+        isSuperAdmin
+          ? (ar ? `تم تعطيل ${toolTitle} عالمياً.` : translateText(`${toolTitle} disabled globally across all tenants.`))
+          : (ar ? `تم تعطيل ${toolTitle} لمساحة عملك.` : translateText(`${toolTitle} disabled for your workspace & sub-accounts.`))
       );
     } else {
       showToast.success(
-        ar ? `تم تفعيل ${toolTitle} عالمياً.` : translateText(`${toolTitle} activated globally across all tenants.`)
+        isSuperAdmin
+          ? (ar ? `تم تفعيل ${toolTitle} عالمياً.` : translateText(`${toolTitle} activated globally across all tenants.`))
+          : (ar ? `تم تفعيل ${toolTitle} لمساحة عملك.` : translateText(`${toolTitle} activated for your workspace & sub-accounts.`))
       );
     }
   };
@@ -126,7 +143,9 @@ export function AdminTools() {
     }));
     if (!await commit(next)) return;
     showToast.success(
-      ar ? 'تم تفعيل جميع الأدوات عالمياً.' : translateText('All platform tools enabled globally.')
+      isSuperAdmin
+        ? (ar ? 'تم تفعيل جميع الأدوات عالمياً.' : translateText('All platform tools enabled globally.'))
+        : (ar ? 'تم تفعيل جميع الأدوات لمساحة عملك.' : translateText('All tools enabled for your workspace & sub-accounts.'))
     );
   };
 
@@ -276,8 +295,13 @@ export function AdminTools() {
             {/* Professional Category Filter Dropdown */}
             <Select.Root
               dir={ar ? 'rtl' : 'ltr'}
+              open={categoryOpen}
+              onOpenChange={setCategoryOpen}
               value={categoryFilter}
-              onValueChange={(val) => setCategoryFilter(val)}
+              onValueChange={(val) => {
+                setCategoryFilter(val);
+                setCategoryOpen(false);
+              }}
             >
               <Select.Trigger
                 className={`adm-tools-cat-trigger ${categoryFilter !== 'All' ? 'is-active' : ''}`}
@@ -496,6 +520,7 @@ export function AdminTools() {
         <ToolConfigDrawer
           tool={configuringTool}
           revision={source.revision}
+          isSuperAdmin={isSuperAdmin}
           ar={ar}
           t={t}
           onClose={() => setConfiguringTool(null)}
@@ -510,13 +535,14 @@ export function AdminTools() {
 interface ToolConfigDrawerProps {
   tool: ToolItem;
   revision: number;
+  isSuperAdmin?: boolean;
   ar: boolean;
   t: (en: string, ar: string) => string;
   onClose: () => void;
   onSave: (tool: ToolItem) => void;
 }
 
-function ToolConfigDrawer({ tool, revision, ar, t, onClose, onSave }: ToolConfigDrawerProps) {
+function ToolConfigDrawer({ tool, revision, isSuperAdmin = false, ar, t, onClose, onSave }: ToolConfigDrawerProps) {
   const [draft, setDraft] = useState<ToolItem>({ ...tool });
   const drawerRef = useRef<HTMLDivElement>(null);
   const Icon = tool.icon;
@@ -591,6 +617,37 @@ function ToolConfigDrawer({ tool, revision, ar, t, onClose, onSave }: ToolConfig
           >
             <X size={18} />
           </button>
+        </div>
+
+        {/* Scope Isolation / Global Warning Banner */}
+        <div
+          role="note"
+          style={{
+            margin: '12px 20px 0',
+            padding: '10px 12px',
+            borderRadius: 10,
+            fontSize: 12,
+            lineHeight: 1.45,
+            display: 'flex',
+            alignItems: 'flex-start',
+            gap: 8,
+            background: isSuperAdmin ? 'rgba(245, 158, 11, 0.12)' : 'rgba(99, 102, 241, 0.1)',
+            border: isSuperAdmin ? '1px solid rgba(245, 158, 11, 0.35)' : '1px solid rgba(99, 102, 241, 0.28)',
+            color: isSuperAdmin ? '#b45309' : '#4338ca',
+          }}
+        >
+          <ShieldAlert size={15} style={{ flexShrink: 0, marginTop: 2 }} />
+          <span>
+            {isSuperAdmin
+              ? t(
+                  'Global Platform Scope: Saving changes here updates this tool across all administrator and client workspaces.',
+                  'نطاق المنصة العام: حفظ التغييرات هنا يطبق إعدادات الأداة على جميع حسابات المسؤولين والعملاء.'
+                )
+              : t(
+                  'Isolated Workspace Scope: Changes apply strictly to your workspace and your sub-accounts — other tenants are never affected.',
+                  'نطاق معزول لمساحة عملك: تُطبّق التغييرات فقط على مساحة عملك وحساباتك الفرعية دون التأثير على أي مستأجرين آخرين.'
+                )}
+          </span>
         </div>
 
         {/* Operational Status Section */}

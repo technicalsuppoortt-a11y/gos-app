@@ -14,11 +14,11 @@ function isHostingQuotaExhausted(error: unknown): boolean {
   const raw = String(error instanceof Error ? error.message : error ?? '');
   return (
     code.includes('resource-exhausted') ||
-    /resource has been exhausted|check quota|too many sites/i.test(raw)
+    /resource has been exhausted|check quota|too many sites|too many runtime resources|exceeds the supported runtime resource size|hosting access was denied|hosting runtime manifest|published runtime is missing|dashboard deployment changed|published-page frontend entry/i.test(raw)
   );
 }
 
-async function publishViaCloudSitesFallback(asset: Asset, scope: string, userId: string): Promise<{ url: string; draftChanged: boolean }> {
+async function publishViaCloudSitesFallback(asset: Asset, scope: string, userId: string): Promise<{ url: string; draftChanged: boolean; publishedAt?: string }> {
   const compacted = await compactInlineImagesDeep(asset);
   const nowIso = new Date().toISOString();
   const origin = typeof window !== 'undefined' ? window.location.origin : 'https://app.upklick.net';
@@ -28,6 +28,16 @@ async function publishViaCloudSitesFallback(asset: Asset, scope: string, userId:
     ...page,
     status: 'Published' as const,
   }));
+  const existingVersions = Array.isArray(compacted.document?.versions) ? compacted.document.versions : [];
+  const nextVersions = [
+    {
+      id: `ver-${Date.now()}`,
+      version: `v1.${existingVersions.length + 1}`,
+      status: 'Published' as const,
+      savedAt: nowIso,
+    },
+    ...existingVersions,
+  ].slice(0, 15);
   const updatedDoc = {
     ...compacted.document,
     funnel: {
@@ -35,6 +45,7 @@ async function publishViaCloudSitesFallback(asset: Asset, scope: string, userId:
       status: 'Published' as const,
     },
     pages: publishedPages,
+    versions: nextVersions,
   };
 
   await setDoc(
@@ -80,7 +91,7 @@ async function publishViaCloudSitesFallback(asset: Asset, scope: string, userId:
     { merge: true }
   );
 
-  return { url: liveUrl, draftChanged: false };
+  return { url: liveUrl, draftChanged: false, publishedAt: nowIso };
 }
 
 export async function publishWorkspaceAsset(assetId: string) {
@@ -103,7 +114,7 @@ export async function publishWorkspaceAsset(assetId: string) {
       }
       return fallbackResult;
     }
-    throw new Error(backendError(error));
+    throw typeof backendError === 'function' ? new Error(backendError(error)) : error;
   }
 }
 

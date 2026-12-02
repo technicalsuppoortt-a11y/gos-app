@@ -4,6 +4,7 @@ import {
   AlertTriangle,
   Ban,
   BarChart3,
+  CalendarDays,
   Check,
   CheckCircle2,
   ChevronDown,
@@ -83,7 +84,32 @@ const STEP_TYPE_OPTIONS = [
   { value: 'Booking', en: 'Booking Page', ar: 'صفحة حجز موعد' },
 ];
 
+const STEP_TYPE_DEFAULT_SLUGS: Record<string, string> = {
+  'Opt-in': '/opt-in',
+  Sales: '/sales-page',
+  'Order Form': '/order-form',
+  'Thank You': '/thank-you',
+  Upsell: '/upsell-offer',
+  Booking: '/booking-page',
+};
+
+function defaultSlugForStepType(stepType: string): string {
+  const matched = STEP_TYPE_OPTIONS.find(
+    o =>
+      o.value.toLowerCase() === (stepType || '').trim().toLowerCase() ||
+      o.en.toLowerCase() === (stepType || '').trim().toLowerCase()
+  );
+  return (matched && STEP_TYPE_DEFAULT_SLUGS[matched.value]) || '/opt-in';
+}
+
 function stepIcon(stepType?: string) {
+  const raw = (stepType || '').trim().toLowerCase();
+  if (raw.includes('booking') || raw.includes('calendar') || raw.includes('appointment')) {
+    return CalendarDays;
+  }
+  if (raw.includes('upsell') || raw.includes('downsell')) {
+    return Sparkles;
+  }
   const cat = normalizeStepCategory(stepType);
   if (cat === 'Order Form') return ShoppingCart;
   if (cat === 'Thank You') return CheckCircle2;
@@ -92,10 +118,13 @@ function stepIcon(stepType?: string) {
 }
 
 function stepTypeLabel(stepType: string | undefined, ar: boolean): string {
+  const raw = (stepType || '').trim().toLowerCase();
   const found = STEP_TYPE_OPTIONS.find(
-    o => o.value.toLowerCase() === (stepType || '').trim().toLowerCase()
+    o => o.value.toLowerCase() === raw || o.en.toLowerCase() === raw
   );
   if (found) return ar ? found.ar : translateText(found.en);
+  if (raw.includes('booking')) return ar ? 'صفحة حجز موعد' : translateText('Booking Page');
+  if (raw.includes('upsell')) return ar ? 'عرض إضافي (Upsell)' : translateText('Upsell Offer');
   const cat = normalizeStepCategory(stepType);
   if (ar) {
     return cat === 'Order Form'
@@ -148,20 +177,22 @@ export function FunnelStepWorkspace({
   const [affiliateOpen, setAffiliateOpen] = useState(true);
   const [salesLimitOpen, setSalesLimitOpen] = useState(false);
 
-  // Modals for Add Step, Coupon, Order Bump, Automation Rule
+  // Modals for Add Step, Coupon, Order Bump, Automation Rule, Template Confirm
   const [addStepOpen, setAddStepOpen] = useState(false);
   const [newStepName, setNewStepName] = useState('');
   const [newStepType, setNewStepType] = useState('Opt-in');
-  const [newStepSlug, setNewStepSlug] = useState('');
+  const [newStepSlug, setNewStepSlug] = useState('/opt-in');
+  const [slugManuallyEdited, setSlugManuallyEdited] = useState(false);
+  const [pendingTemplate, setPendingTemplate] = useState<LocalizedGlobalFunnelTemplate | null>(null);
 
   const [couponModalOpen, setCouponModalOpen] = useState(false);
   const [couponCode, setCouponCode] = useState('');
   const [couponType, setCouponType] = useState<'percentage' | 'fixed'>('percentage');
-  const [couponAmount, setCouponAmount] = useState('20');
+  const [couponAmount, setCouponAmount] = useState('');
 
   const [bumpModalOpen, setBumpModalOpen] = useState(false);
   const [bumpTitle, setBumpTitle] = useState('');
-  const [bumpPrice, setBumpPrice] = useState('19');
+  const [bumpPrice, setBumpPrice] = useState('');
   const [bumpDesc, setBumpDesc] = useState('');
 
   const [ruleModalOpen, setRuleModalOpen] = useState(false);
@@ -188,21 +219,33 @@ export function FunnelStepWorkspace({
   const pages = asset.document.pages;
   const steps = asset.document.steps;
   const currentStep = steps.find(s => s.pageId === activePage?.id);
-  const currentStepCategory = normalizeStepCategory(
-    activePage?.stepCategory || currentStep?.category || currentStep?.type
-  );
+  const currentResolvedStepType =
+    currentStep?.type || activePage?.stepType || activePage?.stepCategory || currentStep?.category || 'Opt-in';
+  const currentStepCategory = normalizeStepCategory(currentResolvedStepType);
+  const isSalesStep =
+    currentStepCategory === 'Sales' ||
+    currentStepCategory === 'Order Form' ||
+    /sale|order|checkout|upsell|downsell|offer/i.test(currentResolvedStepType);
   const inactivePage = asset.document.inactivePage ?? createDefaultInactivePage(asset.name);
   const funnelActive = asset.document.funnel.funnelActive !== false;
 
   const needsTemplateSelection =
     !viewingInactive &&
     Boolean(activePage) &&
-    (activePage?.templateSelected === false || changingTemplate);
+    ((activePage?.templateSelected === false && currentStepCategory !== 'Thank You') || changingTemplate);
 
   const stepHasLeadCapture = useMemo(
-    () => Boolean(activePage && hasLeadCaptureElement(activePage)),
-    [activePage]
+    () => Boolean(activePage && (hasLeadCaptureElement(activePage) || (!isSalesStep && currentStepCategory === 'Opt-in'))),
+    [activePage, isSalesStep, currentStepCategory]
   );
+
+  const openAddStepModal = () => {
+    setNewStepName('');
+    setNewStepType('Opt-in');
+    setNewStepSlug('/opt-in');
+    setSlugManuallyEdited(false);
+    setAddStepOpen(true);
+  };
 
   const updateCurrentPage = (updater: (p: BuilderPage) => BuilderPage) => {
     if (!activePage) return;
@@ -211,7 +254,12 @@ export function FunnelStepWorkspace({
       updated: new Date().toISOString(),
       document: {
         ...cur.document,
-        pages: cur.document.pages.map(p => (p.id === activePage.id ? updater(p) : p)),
+        pages: cur.document.pages.map(p =>
+          p.id === activePage.id ? { ...updater(p), templateSelected: true } : p
+        ),
+        steps: cur.document.steps.map(s =>
+          s.pageId === activePage.id ? { ...s, templateSelected: true } : s
+        ),
       },
     }));
   };
@@ -237,7 +285,7 @@ export function FunnelStepWorkspace({
     }));
   };
 
-  const handleSelectGlobalTemplate = (tpl: LocalizedGlobalFunnelTemplate) => {
+  const applyGlobalTemplate = (tpl: LocalizedGlobalFunnelTemplate) => {
     if (!activePage) return;
     const idx = pages.findIndex(p => p.id === activePage.id);
     const nextPageId = pages[idx + 1]?.id;
@@ -254,39 +302,54 @@ export function FunnelStepWorkspace({
         ),
       },
     }));
+    setPendingTemplate(null);
     setChangingTemplate(false);
     showToast.success(t('Template applied to funnel step!', 'تم تطبيق القالب على الخطوة بنجاح!'));
   };
 
-  const handleStartBlankStep = () => {
+  const handleSelectGlobalTemplate = (tpl: LocalizedGlobalFunnelTemplate) => {
     if (!activePage) return;
+    setPendingTemplate(tpl);
+  };
+
+  const handleStartBlankStep = (clearToBlankCanvas = false) => {
+    if (!activePage) return;
+    const nextPage: BuilderPage = {
+      ...activePage,
+      templateSelected: true,
+      ...(clearToBlankCanvas && activePage.templateSelected === false ? { sections: [] } : {}),
+    };
     void updateAsset(asset.id, cur => ({
       ...cur,
       updated: new Date().toISOString(),
       document: {
         ...cur.document,
-        pages: cur.document.pages.map(p =>
-          p.id === activePage.id ? { ...p, templateSelected: true } : p
-        ),
+        pages: cur.document.pages.map(p => (p.id === activePage.id ? nextPage : p)),
         steps: cur.document.steps.map(s =>
           s.pageId === activePage.id ? { ...s, templateSelected: true } : s
         ),
       },
     }));
     setChangingTemplate(false);
+    return nextPage;
   };
 
   const handleCreateStep = (e: React.FormEvent) => {
     e.preventDefault();
     const cleanName = newStepName.trim();
     if (!cleanName) return;
+    const nameSlug = cleanName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    const fallbackSlug = defaultSlugForStepType(newStepType);
     const rawSlug =
       newStepSlug.trim() ||
-      `/${cleanName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || `step-${pages.length + 1}`}`;
-    const normalizedPath = rawSlug.startsWith('/') ? rawSlug : `/${rawSlug}`;
-    const uniquePath = pages.some(p => p.path === normalizedPath)
-      ? `${normalizedPath}-${pages.length + 1}`
-      : normalizedPath;
+      (nameSlug ? `/${nameSlug}` : fallbackSlug);
+    const cleanedSlug = rawSlug.replace(/[^a-zA-Z0-9/_-]/g, '-').replace(/-+/g, '-');
+    const normalizedPath = (cleanedSlug.startsWith('/') ? cleanedSlug : `/${cleanedSlug}`).replace(/\/+$/, '') || fallbackSlug;
+    let uniquePath = normalizedPath;
+    let suffix = 2;
+    while (pages.some(p => p.path === uniquePath)) {
+      uniquePath = `${normalizedPath}-${suffix++}`;
+    }
     const pageId = crypto.randomUUID();
     const newPage = buildDefaultStepPage({
       id: pageId,
@@ -322,7 +385,8 @@ export function FunnelStepWorkspace({
     setSubTab('Configuration');
     setAddStepOpen(false);
     setNewStepName('');
-    setNewStepSlug('');
+    setNewStepSlug('/opt-in');
+    setSlugManuallyEdited(false);
     showToast.success(t('Funnel step added', 'تمت إضافة الخطوة بنجاح'));
   };
 
@@ -454,9 +518,11 @@ export function FunnelStepWorkspace({
         <div className="sys-step-list">
           {pages.map((page, idx) => {
             const st = steps.find(s => s.pageId === page.id);
-            const Icon = stepIcon(page.stepCategory || st?.category || st?.type);
+            const resolvedStepType = st?.type || page.stepType || page.stepCategory || st?.category;
+            const Icon = stepIcon(resolvedStepType);
             const isSelected = !viewingInactive && activePage?.id === page.id;
-            const unconfigured = page.templateSelected === false;
+            const isThankYouStep = normalizeStepCategory(resolvedStepType) === 'Thank You';
+            const unconfigured = page.templateSelected === false && !isThankYouStep;
             return (
               <div
                 key={page.id}
@@ -490,7 +556,7 @@ export function FunnelStepWorkspace({
                   <span className="sys-step-meta">
                     <b className="sys-step-name">{page.name}</b>
                     <small className="sys-step-type">
-                      {stepTypeLabel(page.stepCategory || st?.type, ar)}
+                      {stepTypeLabel(resolvedStepType, ar)}
                       {unconfigured && (
                         <AlertTriangle
                           size={12}
@@ -515,12 +581,7 @@ export function FunnelStepWorkspace({
           <button
             type="button"
             className="sys-add-step-btn"
-            onClick={() => {
-              setNewStepName('');
-              setNewStepSlug('');
-              setNewStepType('Opt-in');
-              setAddStepOpen(true);
-            }}
+            onClick={openAddStepModal}
           >
             <Plus size={15} />
             <span>{t('Add step', 'أضف خطوة')}</span>
@@ -689,7 +750,7 @@ export function FunnelStepWorkspace({
                   <button
                     type="button"
                     className="aw-primary"
-                    onClick={() => setAddStepOpen(true)}
+                    onClick={openAddStepModal}
                   >
                     <Plus size={15} />
                     {t('Add First Step', 'أضف الخطوة الأولى')}
@@ -702,7 +763,7 @@ export function FunnelStepWorkspace({
                       <h2>
                         {activePage.name}{' '}
                         <span className="sys-cat-pill">
-                          {globalTemplateCategoryLabel(currentStepCategory, ar)}
+                          {stepTypeLabel(currentResolvedStepType, ar)}
                         </span>
                       </h2>
                       <p>
@@ -725,7 +786,7 @@ export function FunnelStepWorkspace({
                       <button
                         type="button"
                         className="aw-secondary"
-                        onClick={handleStartBlankStep}
+                        onClick={() => handleStartBlankStep(false)}
                       >
                         <FileText size={14} />
                         {t('Skip & Configure Step', 'تخطي والانتقال للإعدادات')}
@@ -734,8 +795,8 @@ export function FunnelStepWorkspace({
                         type="button"
                         className="aw-primary"
                         onClick={() => {
-                          handleStartBlankStep();
-                          editPage(activePage);
+                          const next = handleStartBlankStep(true) ?? activePage;
+                          editPage(next);
                         }}
                       >
                         <Pencil size={14} />
@@ -832,7 +893,7 @@ export function FunnelStepWorkspace({
                     <div className="sys-step-action-row">
                       <div>
                         <span className="sys-cat-pill">
-                          {stepTypeLabel(activePage.stepCategory || currentStep?.type, ar)}
+                          {stepTypeLabel(currentResolvedStepType, ar)}
                         </span>
                       </div>
                       <div className="sys-step-toolbar">
@@ -931,6 +992,9 @@ export function FunnelStepWorkspace({
                     </section>
                   )}
 
+                  {/* Sales-only settings: shown only for Sales, Order Form, and Upsell steps */}
+                  {isSalesStep && (
+                    <>
                   {/* Affiliate Commissions Card */}
                   <section className="sys-card sys-collapsible">
                     <button
@@ -1269,6 +1333,8 @@ export function FunnelStepWorkspace({
                       {t('Add order bump', 'إضافة order bump')}
                     </button>
                   </div>
+                    </>
+                  )}
                 </div>
               ) : null
             )}
@@ -1376,27 +1442,65 @@ export function FunnelStepWorkspace({
                     <input
                       type="checkbox"
                       role="switch"
+                      disabled={pages.length < 2}
                       aria-label={t('Enable A/B test', 'تفعيل اختبار A/B')}
-                      checked={Boolean(abTest.enabled)}
-                      onChange={e =>
+                      checked={pages.length >= 2 && Boolean(abTest.enabled)}
+                      onChange={e => {
+                        if (pages.length < 2) return;
+                        const defaultVariant =
+                          abTest.variantPageId || pages.find(p => p.id !== activePage.id)?.id || '';
                         updateStepConfig({
                           abTest: {
                             ...abTest,
+                            variantPageId: defaultVariant,
                             enabled: e.target.checked,
                             startedAt: e.target.checked ? new Date().toISOString() : abTest.startedAt,
                           },
-                        })
-                      }
+                        });
+                      }}
                     />
                     <span className="sys-switch-slider" />
                   </label>
                 </div>
+
+                {pages.length < 2 && (
+                  <div
+                    role="alert"
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 12,
+                      flexWrap: 'wrap',
+                      padding: '12px 14px',
+                      marginBottom: 16,
+                      borderRadius: 10,
+                      border: '1px solid rgba(245, 158, 11, 0.35)',
+                      background: 'rgba(245, 158, 11, 0.1)',
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 13 }}>
+                      <AlertTriangle size={16} style={{ color: '#d97706', flexShrink: 0 }} />
+                      <span>
+                        {t(
+                          'A/B testing requires at least 2 steps in this funnel. Add another step first to compare variants.',
+                          'يتطلب اختبار A/B وجود خطوتين على الأقل في هذا المسار. أضف خطوة أخرى أولاً للمقارنة.'
+                        )}
+                      </span>
+                    </div>
+                    <button type="button" className="aw-secondary" onClick={openAddStepModal}>
+                      <Plus size={14} />
+                      {t('Add Step', 'أضف خطوة')}
+                    </button>
+                  </div>
+                )}
 
                 <div className="sys-config-grid">
                   <label className="sys-field">
                     <span>{t('Variant B Challenger Page', 'الصفحة المنافسة (النسخة B)')}</span>
                     <AssetSelect
                       label="Variant B page"
+                      disabled={pages.length < 2}
                       value={abTest.variantPageId || ''}
                       options={[
                         { value: '', label: t('Choose a variant step...', 'اختر خطوة منافسة...') },
@@ -1412,6 +1516,7 @@ export function FunnelStepWorkspace({
                     <span>{t('Conversion Goal Metric', 'هدف التحويل الأساسي')}</span>
                     <AssetSelect
                       label="Conversion goal"
+                      disabled={pages.length < 2}
                       value={abTest.goal || 'optin'}
                       options={[
                         { value: 'optin', label: t('Opt-in / Lead Captured', 'تسجيل العميل (Opt-in)') },
@@ -1438,6 +1543,7 @@ export function FunnelStepWorkspace({
                     min={10}
                     max={90}
                     step={5}
+                    disabled={pages.length < 2}
                     value={abTest.trafficSplit ?? 50}
                     onChange={e =>
                       updateStepConfig({
@@ -1745,8 +1851,15 @@ export function FunnelStepWorkspace({
                 required
                 maxLength={100}
                 value={newStepName}
-                onChange={e => setNewStepName(e.target.value)}
-                placeholder={t('e.g. Sales Page or Upsell Offer', 'مثال: صفحة المبيعات أو نموذج الطلب')}
+                onChange={e => {
+                  const val = e.target.value;
+                  setNewStepName(val);
+                  if (!slugManuallyEdited) {
+                    const ascii = val.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+                    setNewStepSlug(ascii ? `/${ascii}` : defaultSlugForStepType(newStepType));
+                  }
+                }}
+                placeholder={t('e.g. Strategy Call Booking or VIP Upsell', 'مثال: حجز استشارة أو عرض إضافي')}
               />
             </label>
             <label>
@@ -1759,7 +1872,12 @@ export function FunnelStepWorkspace({
                   label: ar ? o.ar : translateText(o.en),
                   preserveLabel: true,
                 }))}
-                onChange={setNewStepType}
+                onChange={nextType => {
+                  setNewStepType(nextType);
+                  if (!slugManuallyEdited) {
+                    setNewStepSlug(defaultSlugForStepType(nextType));
+                  }
+                }}
               />
             </label>
             <label>
@@ -1767,8 +1885,11 @@ export function FunnelStepWorkspace({
               <input
                 dir="ltr"
                 value={newStepSlug}
-                onChange={e => setNewStepSlug(e.target.value)}
-                placeholder="/sales-page"
+                onChange={e => {
+                  setSlugManuallyEdited(true);
+                  setNewStepSlug(e.target.value);
+                }}
+                placeholder={defaultSlugForStepType(newStepType)}
               />
             </label>
             <footer>
@@ -1780,6 +1901,35 @@ export function FunnelStepWorkspace({
               </button>
             </footer>
           </form>
+        </Modal>
+      )}
+
+      {/* Confirm Template Application Modal */}
+      {pendingTemplate && activePage && (
+        <Modal
+          title={t('Apply Template to Step?', 'تأكيد تطبيق القالب')}
+          close={() => setPendingTemplate(null)}
+        >
+          <div className="aw-modal-body" dir={ar ? 'rtl' : 'ltr'}>
+            <p style={{ fontSize: 13.5, lineHeight: 1.6, marginBottom: 16 }}>
+              {ar
+                ? `هل تريد تطبيق القالب "${pendingTemplate.title}" على الخطوة "${activePage.name}"؟ سيتم استبدال محتوى الصفحة الحالي بهذا القالب.`
+                : `Apply "${pendingTemplate.title}" to "${activePage.name}"? Any existing design on this step will be replaced.`}
+            </p>
+            <footer>
+              <button type="button" className="aw-secondary" onClick={() => setPendingTemplate(null)}>
+                {t('Cancel', 'إلغاء')}
+              </button>
+              <button
+                type="button"
+                className="aw-primary"
+                onClick={() => applyGlobalTemplate(pendingTemplate)}
+              >
+                <Check size={14} />
+                {t('Apply Template', 'تطبيق القالب')}
+              </button>
+            </footer>
+          </div>
         </Modal>
       )}
 
@@ -1801,6 +1951,7 @@ export function FunnelStepWorkspace({
               };
               updateStepConfig({ coupons: [...coupons, nextCoupon] });
               setCouponCode('');
+              setCouponAmount('');
               setCouponModalOpen(false);
               showToast.success(t('Coupon added to step', 'تمت إضافة الكوبون بنجاح'));
             }}
@@ -1813,7 +1964,7 @@ export function FunnelStepWorkspace({
                 dir="ltr"
                 value={couponCode}
                 onChange={e => setCouponCode(e.target.value.toUpperCase())}
-                placeholder="SAVE20"
+                placeholder={t('e.g. SAVE20', 'مثال: SAVE20')}
               />
             </label>
             <label>
@@ -1837,6 +1988,7 @@ export function FunnelStepWorkspace({
                 dir="ltr"
                 value={couponAmount}
                 onChange={e => setCouponAmount(e.target.value)}
+                placeholder="20"
               />
             </label>
             <footer>
@@ -1869,6 +2021,7 @@ export function FunnelStepWorkspace({
               };
               updateStepConfig({ orderBumps: [...orderBumps, nextBump] });
               setBumpTitle('');
+              setBumpPrice('');
               setBumpDesc('');
               setBumpModalOpen(false);
               showToast.success(t('Order bump added', 'تمت إضافة الـ Order Bump'));
@@ -1890,9 +2043,11 @@ export function FunnelStepWorkspace({
                 type="number"
                 min={0}
                 step="0.01"
+                required
                 dir="ltr"
                 value={bumpPrice}
                 onChange={e => setBumpPrice(e.target.value)}
+                placeholder="19.00"
               />
             </label>
             <label>

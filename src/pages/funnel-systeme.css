@@ -900,10 +900,12 @@
   border-color: #334155;
 }
 
-.sys-pill.active {
+.sys-pill.active,
+.dark .sys-pill.active,
+.sys-workspace.is-dark .sys-pill.active {
   background: #0284c7;
   border-color: #0284c7;
-  color: #ffffff;
+  color: #ffffff !important;
 }
 
 .sys-tpl-search {

@@ -416,7 +416,7 @@ service cloud.firestore {
         allow get: if signedIn() && request.auth.uid == userId;
         allow create, update: if signedIn() && request.auth.uid == userId
           && request.resource.data.keys().hasOnly(['language', 'currency', 'mode', 'timezone', 'dateFormat'])
-          && request.resource.data.get('language', null) in [null, 'en', 'ar']
+          && request.resource.data.get('language', null) in [null, 'en', 'ar', 'nl', 'de']
           && request.resource.data.get('mode', null) in [null, 'light', 'dark', 'system']
           && (request.resource.data.get('currency', null) == null || request.resource.data.currency.matches('[A-Z]{3}'))
           && (request.resource.data.get('timezone', null) == null || request.resource.data.timezone is string && request.resource.data.timezone.size() <= 100)
@@ -500,6 +500,11 @@ service cloud.firestore {
         && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['billingOwnerId', 'agencyLandingSeeded'])
         && (resource.data.get('accountType', '') != 'agency' && request.resource.data.get('accountType', '') != 'agency'
           || !request.resource.data.diff(resource.data).affectedKeys().hasAny(['accountType', 'ownerId', 'ownerUid']));
+      allow update: if tenant(tenantId)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'updatedAt'])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.name.size() <= 180;
       allow delete: if tenantAdmin() && resource.data.get('accountType', '') != 'agency';
       match /members/{userId} {
         allow read: if tenant(tenantId) || signedIn() && (profile().role == 'SUPER_ADMIN' || profile().role == 'ADMIN');

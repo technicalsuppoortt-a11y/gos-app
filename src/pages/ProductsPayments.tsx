@@ -934,8 +934,9 @@ function TransactionsView({ notify }: { notify?: (s: string) => void }) {
     notify?.(translateText('Transactions exported to CSV.'));
   };
 
+  const hasTransactions = transactions.length > 0;
   const completedCount = transactions.filter(t => t.status === 'Completed').length;
-  const rate = transactions.length > 0 ? Math.round((completedCount / transactions.length) * 100) : 100;
+  const rate = hasTransactions ? Math.round((completedCount / transactions.length) * 100) : null;
   const startIdx = filteredTxns.length === 0 ? 0 : (currentPage - 1) * pageSize + 1;
   const endIdx = Math.min(currentPage * pageSize, filteredTxns.length);
 
@@ -971,8 +972,8 @@ function TransactionsView({ notify }: { notify?: (s: string) => void }) {
           </div>
           <div>
             <small>{translateText('Success Rate')}</small>
-            <b>{rate}%</b>
-            <em>{translateText(`${completedCount} completed successfully`)}</em>
+            <b>{rate !== null ? `${rate}%` : '—'}</b>
+            <em>{hasTransactions ? translateText(`${completedCount} completed successfully`) : translateText('No transactions yet')}</em>
           </div>
         </div>
       </div>

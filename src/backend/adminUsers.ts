@@ -19,15 +19,38 @@ export function generateActivationLink(id: string, email: string): string {
   return `${origin}/auth/reset-password?email=${encodeURIComponent(email)}&mode=activation&id=${encodeURIComponent(id)}`;
 }
 
-export async function getActivationLink(id: string): Promise<string> {
+export async function getActivationLink(id: string, fallbackEmail?: string): Promise<string> {
   const existing = links.get(id);
   if (existing) return existing;
 
   const pending = linkRequests.get(id);
   if (pending) return pending;
   const request = callBackend<{ link: string }>('manageUser', { operation: 'activationLink', id })
-    .then(result => { links.set(id, result.link); return result.link; })
-    .finally(() => { linkRequests.delete(id); });
+    .then(result => {
+      links.set(id, result.link);
+      return result.link;
+    })
+    .catch(async err => {
+      let email = (fallbackEmail || '').trim().toLowerCase();
+      if (!email) {
+        try {
+          const snap = await getDoc(doc(primaryDb, 'users', id));
+          const data = snap.data();
+          email = String(data?.email || data?.contactEmail || '').trim().toLowerCase();
+        } catch {
+          // Ignore fallback lookup error
+        }
+      }
+      if (email) {
+        const fallback = generateActivationLink(id, email);
+        links.set(id, fallback);
+        return fallback;
+      }
+      throw err;
+    })
+    .finally(() => {
+      linkRequests.delete(id);
+    });
   linkRequests.set(id, request);
   return request;
 }
@@ -183,6 +206,7 @@ export function useAdminUsers(ownedOnly = false) {
     // Query only accounts owned by this Admin across indexed ownership fields; never download or expose other admins' users.
     const ownershipFields = ['supportParentId', 'billingOwnerId', 'createdBy', 'ownerId'] as const;
     const buckets = new Map<string, Map<string, Record<string, any>>>();
+    const succeededFields = new Set<string>();
     const pendingFields = new Set<string>(ownershipFields);
     let lastError = '';
 
@@ -206,7 +230,7 @@ export function useAdminUsers(ownedOnly = false) {
           scope,
           invites: [...merged.values()],
           loading: false,
-          error: merged.size > 0 ? '' : lastError,
+          error: merged.size > 0 || succeededFields.size > 0 ? '' : lastError,
         });
       }
     };
@@ -218,6 +242,7 @@ export function useAdminUsers(ownedOnly = false) {
           const map = new Map<string, Record<string, any>>();
           snapshot.docs.forEach(d => map.set(d.id, d.data()));
           buckets.set(field, map);
+          succeededFields.add(field);
           pendingFields.delete(field);
           lastError = '';
           publish();

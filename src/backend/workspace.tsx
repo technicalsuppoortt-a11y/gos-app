@@ -41,11 +41,61 @@ export function normalizeFirestoreData<T>(val: T): T {
 // Compatibility boundary for existing editors. No browser persistence or sample fallback.
 // All data is scoped by the authenticated tenant, and cleared on account/workspace changes.
 const cache = new Map<string, string>();
+const parsedEntityCache = new Map<string, { raw: string; value: unknown[] }>();
 const subscribers = new Set<() => void>();
 let tenantId = '';
 let loaded = false;
 const initializedResources = new Set<string>();
 const revisions = new Map<string, number>();
+
+const SWR_TTL_MS = 15 * 60 * 1000;
+const SWR_MAX_ENTRY_CHARS = 180_000;
+function swrStorageKey(scope: string, uid: string) {
+  return `gos.ws.swr.v2:${scope}:${uid}`;
+}
+function readWorkspaceSwr(scope: string, uid: string): { entries: [string, string][]; initialized: string[]; permissions?: string[] } | null {
+  try {
+    if (typeof sessionStorage === 'undefined') return null;
+    const raw = sessionStorage.getItem(swrStorageKey(scope, uid));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { ts?: number; entries?: [string, string][]; initialized?: string[]; permissions?: string[] };
+    if (!parsed || typeof parsed.ts !== 'number' || Date.now() - parsed.ts > SWR_TTL_MS) return null;
+    if (!Array.isArray(parsed.entries) || !Array.isArray(parsed.initialized)) return null;
+    return { entries: parsed.entries, initialized: parsed.initialized, permissions: parsed.permissions };
+  } catch {
+    return null;
+  }
+}
+function writeWorkspaceSwr(scope: string, uid: string, permissions?: string[]) {
+  try {
+    if (typeof sessionStorage === 'undefined' || !scope || !uid) return;
+    const entries: [string, string][] = [];
+    const initialized: string[] = [];
+    for (const res of initializedResources) {
+      if (res === 'workspaceState') {
+        initialized.push(res);
+        continue;
+      }
+      const key = `entity:${res}`;
+      const val = cache.get(key);
+      if (typeof val === 'string' && val.length <= SWR_MAX_ENTRY_CHARS) {
+        entries.push([key, val]);
+        initialized.push(res);
+      }
+    }
+    for (const [k, v] of cache.entries()) {
+      if (!k.startsWith('entity:') && v.length <= 32_000) {
+        entries.push([k, v]);
+      }
+    }
+    sessionStorage.setItem(
+      swrStorageKey(scope, uid),
+      JSON.stringify({ ts: Date.now(), entries, initialized, permissions })
+    );
+  } catch {
+    // Ignore storage quota errors safely.
+  }
+}
 const rawEntitySnapshots = new Map<string, Record<string, any>[]>();
 const rawCheckoutRequests = new Map<'tenant' | 'mirror', Record<string, any>[]>();
 const commerceResources = new Set(['products', 'orders', 'transactions', 'contacts', 'discounts', 'leads', 'bookings', 'calendars']);
@@ -1190,10 +1240,22 @@ export function useCloudState<T>(key: string, fallback: T): [T, Dispatch<SetStat
   }];
 }
 export function useEntities<T>(resource: typeof entityCollections[number]): T[] {
-  const raw = useSyncExternalStore(subscribe, () => cloudStorage.getItem(`entity:${resource}`));
-  // A stable serialized snapshot avoids infinite useSyncExternalStore render loops.
-  return raw ? JSON.parse(raw) as T[] : [];
+  const key = `entity:${resource}`;
+  const raw = useSyncExternalStore(subscribe, () => cloudStorage.getItem(key));
+  // Memoize parsed snapshot by raw string so multiple hooks share one array reference per update.
+  if (!raw) return EMPTY_ENTITIES as T[];
+  const hit = parsedEntityCache.get(key);
+  if (hit && hit.raw === raw) return hit.value as T[];
+  try {
+    const parsed = JSON.parse(raw) as T[];
+    const arr = Array.isArray(parsed) ? parsed : (EMPTY_ENTITIES as T[]);
+    parsedEntityCache.set(key, { raw, value: arr });
+    return arr;
+  } catch {
+    return EMPTY_ENTITIES as T[];
+  }
 }
+const EMPTY_ENTITIES: never[] = [];
 export function WorkspaceData({ children }: { children: ReactNode }) {
   const role = useSelector((state: RootState) => state.auth.role);
   const scope = useSelector((state: RootState) => state.auth.tenant?.id);
@@ -1210,10 +1272,19 @@ export function WorkspaceData({ children }: { children: ReactNode }) {
   const [timedOut, setTimedOut] = useState(false);
   useEffect(() => {
     assetPersistence.reset();
-    cache.clear(); resetRawCommerceCache(); initializedResources.clear(); revisions.clear(); tenantId = ''; loaded = false;
+    cache.clear(); parsedEntityCache.clear(); resetRawCommerceCache(); initializedResources.clear(); revisions.clear(); tenantId = ''; loaded = false;
     notify();
     if (!scope || !userId || !hasToken) return;
     tenantId = scope;
+    let swrTimer: ReturnType<typeof setTimeout> | null = null;
+    let activePermissions: string[] = ['*'];
+    const scheduleSwrSave = () => {
+      if (swrTimer) clearTimeout(swrTimer);
+      swrTimer = setTimeout(() => {
+        swrTimer = null;
+        if (tenantId === scope) writeWorkspaceSwr(scope, userId, activePermissions);
+      }, 350);
+    };
     let crmState = store.getState().crm;
     let hydrating = false;
     const unsubscribeCrm = store.subscribe(() => {
@@ -1248,7 +1319,10 @@ export function WorkspaceData({ children }: { children: ReactNode }) {
       notify();
     };
     window.addEventListener('storage', onPendingBookingLeadEvent);
-    const applyMembership = (member?: Record<string, any>) => {
+    const applyMembership = (
+      member?: Record<string, any>,
+      swrSeed?: { entries: [string, string][]; initialized: string[]; permissions?: string[] } | null
+    ) => {
       if (!isActiveSession()) return;
       const isDeactivated =
         member?.status === 'Deactivated' ||
@@ -1262,18 +1336,36 @@ export function WorkspaceData({ children }: { children: ReactNode }) {
       const permissions = Array.isArray(member?.permissions) && member.permissions.length > 0
         ? (member.permissions as string[])
         : ['*'];
-      const signature = JSON.stringify([true, permissions]);
+      activePermissions = permissions;
+      const resources = entityCollections.filter(resource => resource === 'members' || permissions.includes('*') || permissions.includes('analytics') || permissions.includes(resourcePermissions[resource]));
+      const allowed = ['workspaceState', ...resources];
+      const signature = JSON.stringify(allowed);
       if (signature === permissionSignature) return;
       permissionSignature = signature;
       const current = ++generation;
       unsubscribers.forEach(unsubscribe => unsubscribe());
       unsubscribers = [];
       assetPersistence.reset();
-      cache.clear(); resetRawCommerceCache(); initializedResources.clear(); loaded = false; hydrate(); notify();
-      setStatus({ sessionKey, ready: false, error: '' });
-      const resources = entityCollections.filter(resource => resource === 'members' || permissions.includes('*') || permissions.includes('analytics') || permissions.includes(resourcePermissions[resource]));
-      const allowed = ['workspaceState', ...resources];
+      cache.clear(); parsedEntityCache.clear(); resetRawCommerceCache(); initializedResources.clear(); loaded = false;
+      if (swrSeed) {
+        const allowedSet = new Set(allowed);
+        for (const [k, v] of swrSeed.entries) {
+          if (k.startsWith('entity:')) {
+            const res = k.slice('entity:'.length);
+            if (!allowedSet.has(res)) continue;
+          }
+          cache.set(k, v);
+        }
+        for (const res of swrSeed.initialized) {
+          if (allowedSet.has(res)) initializedResources.add(res);
+        }
+      }
+      hydrate(); notify();
       allowedResources.current = allowed;
+      const initialNeeded = workspaceResources(pathRef.current, allowed);
+      const swrReady = Boolean(swrSeed && initialNeeded.every(resource => initializedResources.has(resource)));
+      if (swrReady) loaded = true;
+      setStatus({ sessionKey, ready: swrReady, error: '' });
       const subscribed = new Set<string>();
       const failures = new Map<string, string>();
       const isCurrent = () => isActiveSession() && current === generation;
@@ -1370,6 +1462,7 @@ export function WorkspaceData({ children }: { children: ReactNode }) {
               const crmEntitiesChanged = previous.get('entity:leads') !== cache.get('entity:leads') || previous.get('entity:pipelines') !== cache.get('entity:pipelines');
               if ((changed && (resource === 'leads' || resource === 'pipelines') || crmEntitiesChanged) && initializedResources.has('leads') && initializedResources.has('pipelines')) hydrate();
               updateStatus();
+              scheduleSwrSave();
               if (changed) notify();
             } catch (error) {
               failResource(resource, error);
@@ -1389,6 +1482,7 @@ export function WorkspaceData({ children }: { children: ReactNode }) {
               failures.delete(resource);
               if ((resource === 'leads' || resource === 'pipelines') && initializedResources.has('leads') && initializedResources.has('pipelines')) hydrate();
               updateStatus();
+              scheduleSwrSave();
             } catch (error) {
               failResource(resource, error);
             }
@@ -1398,6 +1492,11 @@ export function WorkspaceData({ children }: { children: ReactNode }) {
       };
       requestResources.current();
     };
+    const swrInitial = readWorkspaceSwr(scope, userId);
+    const isLikelyWorkspaceOwner = scope === userId || scope === `workspace-${userId}`;
+    if (swrInitial || isLikelyWorkspaceOwner) {
+      applyMembership(swrInitial?.permissions ? { permissions: swrInitial.permissions } : undefined, swrInitial);
+    }
     let tenantMemData: Record<string, any> | undefined;
     let settingsMemData: Record<string, any> | undefined;
     const syncMergedMembership = () => {
@@ -1417,6 +1516,7 @@ export function WorkspaceData({ children }: { children: ReactNode }) {
     return () => {
       active = false;
       generation++;
+      if (swrTimer) clearTimeout(swrTimer);
       requestResources.current = () => {};
       window.removeEventListener('storage', onPendingBookingLeadEvent);
       assetPersistence.reset();
@@ -1425,6 +1525,7 @@ export function WorkspaceData({ children }: { children: ReactNode }) {
       settingsMembershipUnsubscribe();
       unsubscribers.forEach(unsubscribe => unsubscribe());
       cache.clear();
+      parsedEntityCache.clear();
       resetRawCommerceCache();
       initializedResources.clear();
       loaded = false;

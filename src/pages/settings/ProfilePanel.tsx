@@ -22,7 +22,7 @@ import { inheritWorkspacePreferences, preferenceDefaults, useWorkspacePreference
 
 export function ProfilePanel({ data, save }: {
   data: SettingsData;
-  save: (data: SettingsData, preferences: PersonalPreferences) => Promise<void>;
+  save: (data: SettingsData, preferences: PersonalPreferences, emailChangeRequested?: boolean) => Promise<void>;
 }) {
   const language = useUILanguage();
   const file = useRef<HTMLInputElement>(null), navigate = useNavigate();
@@ -90,7 +90,23 @@ export function ProfilePanel({ data, save }: {
       setError('');
       try {
         const uploaded = photo ? { photo: await uploadProfilePhoto(uid, photo.file) } : {};
-        await save({ ...data, profile: { ...data.profile, ...edits, ...uploaded } }, preferences);
+        const emailChangedByUser =
+          typeof edits.email === 'string' &&
+          Boolean(edits.email.trim()) &&
+          edits.email.trim().toLowerCase() !== (data.profile.email || '').trim().toLowerCase();
+        await save(
+          {
+            ...data,
+            profile: {
+              ...data.profile,
+              ...edits,
+              email: (edits.email ?? data.profile.email).trim() || data.profile.email,
+              ...uploaded,
+            },
+          },
+          preferences,
+          emailChangedByUser
+        );
         setPhoto(null);
         setEdits({});
         setPreferences({});
@@ -100,7 +116,7 @@ export function ProfilePanel({ data, save }: {
         setBusy(false);
       }
     }}>
-      <fieldset className="min-w-0" disabled={busy || loading || !!preferencesError}>
+      <fieldset className="min-w-0" disabled={busy || loading}>
       <div className="st-profile-grid">
         <Card className="st-profile-form">
           <div className="st-section-title"><h3>{translateText("Profile Photo")}</h3><p>{translateText("This photo will be used across your account.")}</p></div>
@@ -131,7 +147,7 @@ export function ProfilePanel({ data, save }: {
 
           <div className="st-section-title"><h3>{translateText("Personal Information")}</h3><p>{translateText("Update your personal details.")}</p></div>
           <div className="st-form-grid">
-            <Field label={translateText("Full Name")}><input required maxLength={100} autoComplete="name" value={draft.name} onChange={e => update('name', e.target.value)}/></Field>
+            <Field label={translateText("Full Name")}><input required maxLength={100} dir="auto" style={{ unicodeBidi: 'plaintext' }} autoComplete="name" value={draft.name} onChange={e => update('name', e.target.value)}/></Field>
             <Field label={translateText("Email Address")}><input type="email" required autoComplete="email" value={draft.email} onChange={e => update('email', e.target.value)}/></Field>
             <Field label={translateText("Phone Number")}><span className="st-phone-field"><span aria-label={translateText("Egypt")}>🇪🇬</span><input type="tel" autoComplete="tel" value={draft.phone} onChange={e => update('phone', e.target.value)}/></span></Field>
             <Field label={translateText("Language")}>
@@ -190,7 +206,7 @@ export function ProfilePanel({ data, save }: {
           <Card title={translateText("Profile Preview")} description="This is how your profile appears to clients.">
             <div className="st-preview">
               {avatarView()}
-              <b>{draft.name}</b>
+              <b dir="auto">{draft.name}</b>
               <small>{draft.title}</small>
               <p dir="auto">{draft.bio}</p>
               <div className="st-socials">
@@ -208,7 +224,7 @@ export function ProfilePanel({ data, save }: {
       {localizeNode((error || preferencesError) && <p className="st-error" role="alert">{localizeNode(error || preferencesError)}</p>)}
       <div className="st-form-footer">
         <button type="button" className="st-danger" onClick={() => { setError(''); setDeleteOpen(true); }}><Trash2 size={14}/>{translateText("Delete Account")}</button>
-        <button className="st-primary" disabled={busy || loading || !!preferencesError}><Check size={15}/>{localizeNode(busy ? 'Saving…' : 'Save Changes')}</button>
+        <button className="st-primary" disabled={busy || loading}><Check size={15}/>{localizeNode(busy ? 'Saving…' : 'Save Changes')}</button>
       </div>
       </fieldset>
     </form>

@@ -213,9 +213,60 @@ export function buildDefaultStepPage(params: {
   templateSelected?: boolean;
 }): BuilderPage {
   const { id, name, path, stepType, nextPageId, templateSelected = false } = params;
+  const rawType = (stepType || '').trim().toLowerCase();
+  const isBookingStep = rawType.includes('booking') || rawType.includes('calendar') || rawType.includes('appointment');
+  const isUpsellStep = rawType.includes('upsell') || rawType.includes('downsell');
   const category = normalizeStepCategory(stepType);
-  const sections: BuilderSection[] =
-    category === 'Order Form'
+  const sections: BuilderSection[] = isBookingStep
+    ? [
+        makeDefaultSection(
+          'Booking',
+          name || 'Book Your Consultation',
+          'Choose a convenient date and time below to confirm your session.',
+          {
+            calendar: 'Consultations',
+            serviceType: 'Consultation · 30 minutes',
+            timeSlots: 'Today · 2:00 PM,Tomorrow · 10:30 AM,Friday · 4:00 PM',
+            button: 'Confirm Booking',
+            bookingMode: 'step',
+            ...(nextPageId ? { destinationType: 'Next Step', destination: nextPageId } : {}),
+          }
+        ),
+      ]
+    : isUpsellStep
+      ? [
+          makeDefaultSection(
+            'Hero',
+            name || 'Wait! Special One-Time Upgrade Offer',
+            'Add this exclusive upgrade to your order right now with one click.',
+            {
+              button: 'Yes! Add This Upgrade',
+              destinationType: nextPageId ? 'Next Step' : 'Scroll to Section',
+              destination: nextPageId || '',
+            }
+          ),
+          makeDefaultSection(
+            'Pricing',
+            'Special Member Upgrade',
+            'Available only on this page before completing your order.',
+            {
+              plans: JSON.stringify([
+                {
+                  id: crypto.randomUUID(),
+                  name: name || 'VIP Upgrade',
+                  price: '47',
+                  period: 'one-time',
+                  features: ['Instant access', 'Bonus implementation templates', 'Priority support'],
+                  button: 'Upgrade My Order',
+                  highlighted: true,
+                },
+              ]),
+              ...(nextPageId ? { destinationType: 'Next Step', destination: nextPageId } : {}),
+            },
+            'Center'
+          ),
+        ]
+      : category === 'Order Form'
       ? [
           makeDefaultSection('Heading', name, 'Complete your details below to get instant access.', { headingTag: 'H1' }, 'Center'),
           makeDefaultSection(
@@ -325,6 +376,7 @@ export function buildDefaultStepPage(params: {
     backgroundColor: '#ffffff',
     isFunnelStep: true,
     templateSelected,
+    stepType,
     stepCategory: category,
     stepConfig: {
       offerType: category === 'Order Form' ? 'digital' : undefined,
@@ -505,6 +557,7 @@ export function cloneTemplateIntoStep(
     status: 'Draft',
     isFunnelStep: targetPage.isFunnelStep ?? true,
     crmRouting: targetPage.crmRouting ? structuredClone(targetPage.crmRouting) : undefined,
+    stepType: targetPage.stepType || clonedTemplate.stepType,
     stepCategory: targetPage.stepCategory || clonedTemplate.stepCategory,
     stepConfig: targetPage.stepConfig ? structuredClone(targetPage.stepConfig) : clonedTemplate.stepConfig,
     templateSelected: true,

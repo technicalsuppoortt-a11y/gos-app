@@ -19,7 +19,7 @@ import { getCnameTarget, getApexIpTarget, isApexDomain, verifySiteDomain, type D
 import type { Domain } from './asset-model';
 type Props = {
     dialog: Dialog;
-    kind: BuilderMode;
+    kind: BuilderMode | 'form';
     workspace: Workspace;
     setWorkspace: Dispatch<SetStateAction<Workspace>>;
     updateAsset: (id: string, update: (a: Asset) => Asset) => void | Promise<unknown>;
@@ -141,18 +141,19 @@ export function AssetDialog({ dialog, kind, workspace, setWorkspace, updateAsset
                 return;
             }
             if (kind === 'funnel' && !stepType.trim()) { setError('Enter a step type.'); return; }
-            const id = crypto.randomUUID(), document = createBuilderDocument(kind, title, asset.image), presetIndex = ({ Landing: 0, Form: 1, 'Thank You': 2, Booking: 3, Confirmation: 4 } as Record<string, number>)[stepType.trim()], preset = document.pages[kind === 'funnel' ? presetIndex ?? 0 : 0], page = { ...preset, id, name: title, path: url, isFunnelStep: kind === 'funnel' };
+            const id = crypto.randomUUID(), document = createBuilderDocument(kind === 'form' ? 'website' : kind, title, asset.image), presetIndex = ({ Landing: 0, Form: 1, 'Thank You': 2, Booking: 3, Confirmation: 4 } as Record<string, number>)[stepType.trim()], preset = document.pages[kind === 'funnel' ? presetIndex ?? 0 : 0], page = { ...preset, id, name: title, path: url, isFunnelStep: kind === 'funnel' };
             await updateAsset(asset.id, item => ({ ...item, document: { ...item.document, pages: [...item.document.pages, page], steps: kind === 'funnel' ? [...item.document.steps, { id, label: title, pageId: id, type: stepType.trim() }] : [], funnel: { ...item.document.funnel, pagesFlow: [...item.document.pages.map(page => page.id), id], status: 'Draft' } } }));
             selected(id);
             close();
             return;
         }
-        const id = crypto.randomUUID(), image = dialog.template === 'Clinic Website' ? images.nutrition : dialog.template === 'Agency Website' ? images.agency : images.fitness, document = createBuilderDocument(kind, title, image, kind === 'funnel' ? 1 : 7, dialog.template);
+        const effectiveKind: BuilderMode = kind === 'form' ? 'website' : kind;
+        const id = crypto.randomUUID(), image = dialog.template === 'Clinic Website' ? images.nutrition : dialog.template === 'Agency Website' ? images.agency : images.fitness, document = createBuilderDocument(effectiveKind, title, image, effectiveKind === 'funnel' ? 1 : 7, dialog.template);
         if (dialog.type === 'ai') {
             document.pages[0].sections[0].content.title = title;
             document.pages[0].sections[0].content.body = path || 'Discover how we can help you grow.';
         }
-        const created: Asset = { id, kind, name: title, domain: '', image, document, updated: new Date().toISOString(), description: dialog.template ?? 'Your new customer experience', settings: { seo: title, navigation: document.pages.map(page => page.name).join(', '), color: '#7C3AED' } };
+        const created: Asset = { id, kind: effectiveKind, ...(kind === 'form' ? { formAsset: true } : {}), name: title, domain: '', image, document, updated: new Date().toISOString(), description: dialog.template ?? 'Your new customer experience', settings: { seo: title, navigation: document.pages.map(page => page.name).join(', '), color: '#7C3AED' } };
         await setWorkspace(current => ({ ...current, assets: [created, ...current.assets] }));
         close();
         go(`${section}/${id}`);
@@ -163,7 +164,7 @@ export function AssetDialog({ dialog, kind, workspace, setWorkspace, updateAsset
         }
         finally { saveLock.current = false; setSaving(false); }
     };
-    if (dialog.type === 'create') return <PageInitializationDialog kind={kind} domains={workspace.domains} close={close} create={async (created, openWorkspace)=>{await setWorkspace(current=>({...current,assets:[created,...current.assets]}));close();if(created.kind==='funnel'&&(openWorkspace||!created.document.pages.length)){go('funnels/'+created.id);}else{go((created.kind==='website'?'websites':'funnels')+'/'+created.id+'/edit/'+created.document.pages[0].id);}}}/>;
+    if (dialog.type === 'create') return <PageInitializationDialog kind={kind} domains={workspace.domains} close={close} create={async (created, openWorkspace)=>{await setWorkspace(current=>({...current,assets:[created,...current.assets]}));close();if(created.formAsset){go('forms?selected='+created.id);}else if(created.kind==='funnel'&&(openWorkspace||!created.document.pages.length)){go('funnels/'+created.id);}else{go((created.kind==='website'?'websites':'funnels')+'/'+created.id+'/edit/'+created.document.pages[0].id);}}}/>;
     if (dialog.type === 'preview' && asset) return <AssetPreviewDialog asset={asset} pageId={dialog.pageId} close={close}/>;
     if (dialog.type === 'ai') {
       if (kind === 'funnel') {
@@ -178,7 +179,7 @@ export function AssetDialog({ dialog, kind, workspace, setWorkspace, updateAsset
           />
         );
       }
-      return <AIWebsiteDialog kind={kind} setWorkspace={setWorkspace} close={close} go={go}/>;
+      return <AIWebsiteDialog kind={kind === 'form' ? 'website' : kind} setWorkspace={setWorkspace} close={close} go={go}/>;
     }
     return <Modal title={translateText(dialog.type === 'domain' ? 'Connect a domain' : dialog.type === 'delete' ? 'Delete ' + (dialog.pageId ? (kind === 'funnel' ? 'step' : 'page') : 'asset') : dialog.type === 'preview' ? `${asset?.name} · Preview` : dialog.type === 'add' ? `Add ${kind === 'funnel' ? 'step' : 'page'}` : dialog.type === 'rename' ? 'Rename asset' : `Create ${kind}`)} close={close}><div className={'aw-modal-body '+(dialog.type==='preview'&&kind==='funnel'?'aw-funnel-preview':'')}>
  {localizeNode(dialog.type === 'delete' ? <><p>{localizeNode(dialog.pageId ? 'This page and its content' : 'This asset and all its pages')}{translateText(" will be removed from this workspace. This cannot be undone.")}</p>{localizeNode(asset?.document.pages.length === 1 && dialog.pageId ? <p className="aw-error">{translateText("Keep at least one page. Delete the entire asset if you no longer need it.")}</p> : <AssetAsyncButton className="aw-danger" busyText="Deleting..." onClick={async () => {

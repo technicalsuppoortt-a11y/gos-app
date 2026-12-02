@@ -40,32 +40,52 @@ export interface AIWebsiteBrief {
 
 const WEBSITE_HERO_IMAGES: { match: RegExp; url: string }[] = [
   {
-    match: /fitness|gym|coach|health|wellness|nutrition|رياض|تدريب|لياق|تغذية|صحة/i,
+    match: /fitness|gym|workout|athlet|personal train|coach|wellness|yoga|pilates|nutrition|weight|strength|sport|رياض|تدريب|لياق|نادي|تغذية|صحة|مدرب/i,
     url: 'https://images.unsplash.com/photo-1571019614242-c5c5dee9f50b?auto=format&fit=crop&w=1400&q=80',
   },
   {
-    match: /clinic|medical|dental|doctor|beauty|skin|عياد|طب|تجميل|أسنان/i,
+    match: /clinic|medical|dental|doctor|hospital|therap|physio|عياد|طب|مستشفى|أسنان|علاج/i,
     url: 'https://images.unsplash.com/photo-1629909613654-28e377c37b09?auto=format&fit=crop&w=1400&q=80',
   },
   {
-    match: /real estate|property|interior|architecture|home|عقار|ديكور|تصميم داخلي|منازل/i,
+    match: /beauty|salon|spa|skin|cosmetic|hair|aesthetic|تجميل|صالون|بشرة|عناية/i,
+    url: 'https://images.unsplash.com/photo-1560066984-138dadb4c035?auto=format&fit=crop&w=1400&q=80',
+  },
+  {
+    match: /real estate|property|interior|architecture|decor|home|villa|عقار|ديكور|تصميم داخلي|معمار|منازل/i,
     url: 'https://images.unsplash.com/photo-1600585154340-be6161a56a0c?auto=format&fit=crop&w=1400&q=80',
   },
   {
-    match: /course|academy|education|training|masterclass|كورس|أكاديمي|تعليم|دورة/i,
+    match: /course|academy|education|school|learn|masterclass|tutor|training|كورس|أكاديمي|تعليم|دورة|معهد/i,
     url: 'https://images.unsplash.com/photo-1522202176988-66273c2fd55f?auto=format&fit=crop&w=1400&q=80',
   },
   {
-    match: /ecommerce|store|shop|retail|product|متجر|تجارة|منتج/i,
+    match: /restaurant|cafe|coffee|food|bakery|kitchen|chef|catering|مطعم|كافيه|قهوة|طعام|مخبز/i,
+    url: 'https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?auto=format&fit=crop&w=1400&q=80',
+  },
+  {
+    match: /ecommerce|e-commerce|store|shop|retail|fashion|boutique|product|متجر|تجارة|أزياء|تسوق|منتج/i,
     url: 'https://images.unsplash.com/photo-1556742049-0cfed4f6a45d?auto=format&fit=crop&w=1400&q=80',
+  },
+  {
+    match: /law|legal|attorney|finance|accounting|tax|insurance|invest|محام|قانون|مالي|محاسب|تأمين|استثمار/i,
+    url: 'https://images.unsplash.com/photo-1454165804606-c3d57bc86b40?auto=format&fit=crop&w=1400&q=80',
+  },
+  {
+    match: /construct|contractor|builder|renovat|roof|plumb|مقاول|بناء|تشطيب|إنشاء/i,
+    url: 'https://images.unsplash.com/photo-1504307651254-35680f356dfd?auto=format&fit=crop&w=1400&q=80',
+  },
+  {
+    match: /saas|software|tech|ai|digital|marketing|agency|consult|برمج|تقني|تسويق|وكال|استشار/i,
+    url: 'https://images.unsplash.com/photo-1497366216548-37526070297c?auto=format&fit=crop&w=1400&q=80',
   },
 ];
 
 const DEFAULT_WEBSITE_HERO =
   'https://images.unsplash.com/photo-1497366216548-37526070297c?auto=format&fit=crop&w=1400&q=80';
 
-function pickWebsiteImage(niche: string, offer: string): string {
-  const combined = `${niche} ${offer}`;
+export function pickWebsiteImage(niche: string, offer = '', name = ''): string {
+  const combined = `${niche} ${offer} ${name}`;
   return WEBSITE_HERO_IMAGES.find(item => item.match.test(combined))?.url || DEFAULT_WEBSITE_HERO;
 }
 
@@ -207,7 +227,7 @@ export function buildAIWebsiteAsset(
   const align = ar ? 'Right' : 'Left';
   const accent = brief.accentColor || '#7C3AED';
   const surfaceTint = brief.surfaceTint || '#f8fafc';
-  const heroImg = pickWebsiteImage(brief.niche, brief.servicesOrOffer);
+  const heroImg = pickWebsiteImage(brief.niche, brief.servicesOrOffer, brief.businessName);
   const siteTitle = w(brief.websiteName?.trim() || brief.businessName.trim());
 
   const customFieldsPayload = draft.formFields.map((f, idx) => ({
@@ -326,6 +346,7 @@ export function buildAIWebsiteAsset(
         draft.subheadline,
         {
           button: draft.cta,
+          src: heroImg,
           image: heroImg,
           destinationType: homePrimaryDestType,
           destination: homePrimaryDest,
@@ -342,21 +363,9 @@ export function buildAIWebsiteAsset(
         '',
         '',
         {
-          items: JSON.stringify(
-            ar
-              ? [
-                  { value: '98%', label: 'نسبة رضا العملاء' },
-                  { value: '24/7', label: 'دعم ومتابعة احترافية' },
-                  { value: '4.9 / 5', label: 'متوسط تقييم الخدمة' },
-                  { value: '100%', label: 'حلول مخصصة لأهدافك' },
-                ]
-              : [
-                  { value: '98%', label: 'Client Satisfaction' },
-                  { value: '24/7', label: 'Dedicated Support' },
-                  { value: '4.9 / 5', label: 'Verified Client Rating' },
-                  { value: '100%', label: 'Tailored Execution' },
-                ],
-          ),
+          items: ar
+            ? '98% نسبة رضا العملاء · 24/7 دعم ومتابعة احترافية · 4.9/5 متوسط تقييم الخدمة · 100% حلول مخصصة لأهدافك'
+            : '98% Client Satisfaction · 24/7 Dedicated Support · 4.9/5 Verified Client Rating · 100% Tailored Execution',
         },
         { backgroundColor: '#ffffff', padding: '26', textAlign: 'Center' },
       ),

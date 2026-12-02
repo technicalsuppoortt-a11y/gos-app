@@ -23,6 +23,7 @@ import { PUBLISHED_SITES } from '../backend/siteDomains';
 import type { RootState } from '../store';
 import { generateBuilderDraft } from '../backend/aiBuilders';
 import { BuilderBriefDialog } from './BuilderBriefDialog';
+import { TemplateSelectionModal } from './TemplateSelectionModal';
 import { showToast } from '../utils/toast';
 import { pageTemplates, type FormField, type FormFieldType, FORM_BACKGROUND_PRESETS, type FormBackgroundPreset } from './page-template-data';
 import { usePageTemplateCatalog } from '../backend/pageTemplateCatalog';
@@ -407,6 +408,7 @@ export function FormsWorkspace({ workspace, save, go, initialSelected, onComplet
   const [showCRMModal, setShowCRMModal] = useState(false);
   const [showShareModal, setShowShareModal] = useState(false);
   const [showThemeModal, setShowThemeModal] = useState(false);
+  const [showTemplateModal, setShowTemplateModal] = useState(false);
   const [formToDelete, setFormToDelete] = useState<Asset | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
 
@@ -764,11 +766,16 @@ export function FormsWorkspace({ workspace, save, go, initialSelected, onComplet
     const onCreateAi = () => {
       if (!busy) setShowAiDraft(true);
     };
+    const onBrowseTemplates = () => {
+      if (!busy) setShowTemplateModal(true);
+    };
     window.addEventListener('gos:forms-create-blank', onCreateBlank);
     window.addEventListener('gos:forms-create-ai', onCreateAi);
+    window.addEventListener('gos:forms-browse-templates', onBrowseTemplates);
     return () => {
       window.removeEventListener('gos:forms-create-blank', onCreateBlank);
       window.removeEventListener('gos:forms-create-ai', onCreateAi);
+      window.removeEventListener('gos:forms-browse-templates', onBrowseTemplates);
     };
   }, [busy]);
 
@@ -2393,8 +2400,9 @@ export function FormsWorkspace({ workspace, save, go, initialSelected, onComplet
         <div className="forms-hub-actions">
           <button type="button" className="aw-secondary" disabled={busy} onClick={() => setShowAiDraft(true)}><Sparkles size={16} /> {translateText('Create form with AI')}</button>
           <button
+            type="button"
             className="aw-secondary"
-            onClick={() => go('funnels?tab=templates&category=Forms')}
+            onClick={() => setShowTemplateModal(true)}
             style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}
           >
             <Sparkles size={16} color="#7C3AED" />{translateText(" Browse Form Templates")}
@@ -2533,10 +2541,10 @@ export function FormsWorkspace({ workspace, save, go, initialSelected, onComplet
             {translateText("Start with a ready-made template or build a custom form from scratch.")}
           </p>
           <div className="forms-hub-empty-actions">
-            <button className="aw-secondary" onClick={() => go('funnels?tab=templates&category=Forms')}>
+            <button type="button" className="aw-secondary" onClick={() => setShowTemplateModal(true)}>
               <Sparkles size={15} />{translateText(" Browse Templates")}
             </button>
-            <button className="aw-primary" onClick={() => void createBlank()}>
+            <button type="button" className="aw-primary" onClick={() => void createBlank()}>
               <Plus size={15} />{translateText(" Create Blank Form")}</button>
           </div>
         </div>
@@ -2642,6 +2650,15 @@ export function FormsWorkspace({ workspace, save, go, initialSelected, onComplet
 
       {/* MODAL: PROFESSIONAL DELETE FORM CONFIRMATION */}
       {showAiDraft && <BuilderBriefDialog title={translateText("Create form with AI")} placeholder={translateText("Describe the form’s purpose and the information you need to collect.")} close={() => setShowAiDraft(false)} generate={createAiForm} />}
+      <TemplateSelectionModal
+        open={showTemplateModal}
+        category="Forms"
+        onClose={() => setShowTemplateModal(false)}
+        onInstall={async tpl => {
+          await applyTemplate(tpl.id);
+          setShowTemplateModal(false);
+        }}
+      />
       {formToDelete && (
         <DeleteFormModal
           form={formToDelete}

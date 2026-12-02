@@ -1,6 +1,7 @@
 import { useSearchParams } from 'react-router-dom';
 import { AlertTriangle, Coins, Crown, FileText, Gem, Gift, Inbox, Layers, Package, Sparkles, Store, Users, Wallet } from 'lucide-react';
-import { entitledTools, isLive, isPendingGatewayRequest, PLATFORM, useBillingIdentity, useBillingRefresh, useCommunicationWallet, usePlans, useProviderWallets, useRequests, useSubscribers, useSubscription, useWallet, WALLET_CURRENCY } from '../../backend/billing';
+import { entitledTools, isLive, isPendingGatewayRequest, PLATFORM, useBillingIdentity, useBillingRefresh, useCommunicationWallet, useOwnedClientBilling, usePlans, useProviderWallets, useRequests, useSubscribers, useSubscription, useWallet, WALLET_CURRENCY } from '../../backend/billing';
+import { useAdminUsers } from '../../backend/adminUsers';
 import { MySubscription } from './MySubscription';
 import { InvoicesPanel } from './InvoicesPanel';
 import { PlanCatalog } from './PlanCatalog';
@@ -34,16 +35,57 @@ function ProviderConsole({ ownerId, isPlatform, allowedTools, locked }: { ownerI
   const { data: subscribers } = useSubscribers(ownerId);
   const { data: wallets } = useProviderWallets(ownerId);
   const { data: requests } = useRequests('providerId', ownerId);
+  const { invites: ownedInvites } = useAdminUsers();
+  const ownedClientIds = isPlatform
+    ? []
+    : ownedInvites
+        .filter(i => i.accountType !== 'agency' && i.role !== 'ADMIN' && i.role !== 'SUPER_ADMIN')
+        .map(i => i.id);
+  const { subscriptions: ownedSubsMap, wallets: ownedWalletsMap } = useOwnedClientBilling(ownedClientIds);
+
+  const mergedSubscribers = (() => {
+    if (isPlatform) return subscribers;
+    const byId = new Map<string, (typeof subscribers)[number]>();
+    for (const s of subscribers) {
+      const sid = (s as unknown as { subscriberId?: string }).subscriberId || s.id;
+      if (sid) byId.set(sid, s);
+    }
+    for (const [sid, s] of Object.entries(ownedSubsMap)) {
+      if (s && !byId.has(sid)) {
+        const inv = ownedInvites.find(i => i.id === sid);
+        byId.set(sid, {
+          ...s,
+          subscriberId: s.subscriberId || sid,
+          subscriberName: s.subscriberName || inv?.name || inv?.email || sid,
+          subscriberEmail: s.subscriberEmail || inv?.email || '',
+        });
+      }
+    }
+    return [...byId.values()];
+  })();
+
+  const mergedWallets = (() => {
+    if (isPlatform) return wallets;
+    const byId = new Map<string, (typeof wallets)[number]>();
+    for (const w of wallets) {
+      if (w?.id) byId.set(w.id, w);
+    }
+    for (const [wid, w] of Object.entries(ownedWalletsMap)) {
+      if (w && !byId.has(wid)) byId.set(wid, w);
+    }
+    return [...byId.values()];
+  })();
+
   const pending = requests.filter(request => request.status === 'pending' && !isPendingGatewayRequest(request)).length;
-  const live = subscribers.filter(sub => isLive(sub));
-  const issued = wallets.reduce((sum, wallet) => sum + (wallet.balance ?? 0), 0);
+  const live = mergedSubscribers.filter(sub => isLive(sub));
+  const issued = mergedWallets.reduce((sum, wallet) => sum + (wallet.balance ?? 0), 0);
   const currencies = [...new Set(plans.filter(plan => plan.kind === 'plan').map(plan => plan.currency))];
   const mrr = currencies.length === 1 ? live.filter(sub => sub.plan?.kind === 'plan').reduce((sum, sub) => sum + (sub.plan.billingType === 'monthly' ? sub.plan.price : sub.plan.billingType === 'annual' ? sub.plan.price / 12 : 0), 0) : null;
 
   return (
     <>
       <div className="bl-stats">
-        <Stat icon={<Users size={18} />} label={isPlatform ? c.t('Active admins', 'الأدمن النشطون') : c.t('Active clients', 'العملاء النشطون')} value={c.num(live.length)} hint={c.t(`${subscribers.length} total subscribers`, `${c.num(subscribers.length)} مشترك إجمالًا`)} tone="violet" />
+        <Stat icon={<Users size={18} />} label={isPlatform ? c.t('Active admins', 'الأدمن النشطون') : c.t('Active clients', 'العملاء النشطون')} value={c.num(live.length)} hint={c.t(`${mergedSubscribers.length} total subscribers`, `${c.num(mergedSubscribers.length)} مشترك إجمالًا`)} tone="violet" />
         <Stat icon={<Layers size={18} />} label={c.t('Published plans', 'الباقات المنشورة')} value={c.num(plans.filter(plan => plan.kind === 'plan' && plan.visible).length)} hint={c.t(`${plans.filter(plan => plan.kind === 'addon').length} add-ons`, `${c.num(plans.filter(plan => plan.kind === 'addon').length)} إضافات`)} />
         <Stat icon={<Coins size={18} />} label={isPlatform ? c.t('Credits held by admins', 'رصيد لدى الأدمن') : c.t('Credits held by clients', 'رصيد لدى العملاء')} value={c.num(issued)} hint={c.t('Current cycle balances', 'أرصدة الدورة الحالية')} tone="violet" />
         <Stat icon={<Inbox size={18} />} label={c.t('Pending requests', 'طلبات معلقة')} value={c.num(pending)} hint={mrr !== null ? c.t(`≈ ${c.money(Math.round(mrr), currencies[0])} MRR`, `≈ ${c.money(Math.round(mrr), currencies[0])} إيراد شهري`) : c.t('Awaiting your approval', 'بانتظار موافقتك')} tone="amber" />
@@ -58,12 +100,12 @@ function ProviderConsole({ ownerId, isPlatform, allowedTools, locked }: { ownerI
         { id: 'ai-settings', label: c.t('AI Settings', 'إعدادات الذكاء الاصطناعي'), icon: <Sparkles size={14} /> },
         { id: 'wallet', label: c.t('Meta Advertising & API Wallet', 'محفظة إعلانات Meta وواجهات API'), icon: <Wallet size={14} /> },
       ]} />
-      {tab === 'plans' && <PlanCatalog kind="plan" plans={plans} subscribers={subscribers} isPlatform={isPlatform} allowedTools={allowedTools} locked={locked} ownerId={ownerId} />}
-      {tab === 'addons' && <PlanCatalog kind="addon" plans={plans} subscribers={subscribers} isPlatform={isPlatform} allowedTools={allowedTools} locked={locked} ownerId={ownerId} />}
-      {tab === 'trial' && <TrialSettings trial={plans.find(plan => plan.kind === 'trial')} subscribers={subscribers} isPlatform={isPlatform} allowedTools={allowedTools} locked={locked} />}
+      {tab === 'plans' && <PlanCatalog kind="plan" plans={plans} subscribers={mergedSubscribers} isPlatform={isPlatform} allowedTools={allowedTools} locked={locked} ownerId={ownerId} />}
+      {tab === 'addons' && <PlanCatalog kind="addon" plans={plans} subscribers={mergedSubscribers} isPlatform={isPlatform} allowedTools={allowedTools} locked={locked} ownerId={ownerId} />}
+      {tab === 'trial' && <TrialSettings trial={plans.find(plan => plan.kind === 'trial')} subscribers={mergedSubscribers} isPlatform={isPlatform} allowedTools={allowedTools} locked={locked} />}
       {tab === 'requests' && <RequestsPanel requests={requests} mode="incoming" title={isPlatform ? c.t('Requests from admins', 'طلبات الأدمن') : c.t('Requests from your clients', 'طلبات عملائك')} />}
       {tab === 'invoices' && <InvoicesPanel mode="provider" audience={isPlatform ? 'super_admin' : 'admin'} ownerId={ownerId} />}
-      {tab === 'subscribers' && <SubscribersPanel subscribers={subscribers} wallets={wallets} plans={plans} isPlatform={isPlatform} title={isPlatform ? c.t('Admins & credits', 'الأدمن والرصيد') : c.t('Clients & credits', 'العملاء والرصيد')} />}
+      {tab === 'subscribers' && <SubscribersPanel subscribers={mergedSubscribers} wallets={mergedWallets} plans={plans} isPlatform={isPlatform} title={isPlatform ? c.t('Admins & credits', 'الأدمن والرصيد') : c.t('Clients & credits', 'العملاء والرصيد')} />}
       {tab === 'wallet' && <AdminBillingHub ownerId={ownerId} isPlatform={isPlatform} />}
       {tab === 'ai-settings' && <AICreditSettings key={ownerId} isPlatform={isPlatform} />}
     </>

@@ -28,6 +28,8 @@ import {
 } from '../../backend/billing';
 import { consumeAndVerifyPaymobReturn } from '../../backend/paymobService';
 import { consumeAndVerifyStripeReturn } from '../../backend/stripeService';
+import { useCurrency } from '../../context/CurrencyContext';
+import { SUPPORTED_CURRENCIES } from '../../utils/currency';
 import { showToast } from '../../utils/toast';
 import { LedgerTable } from './ProviderPanels';
 import { WalletTopupModal } from './WalletTopupModal';
@@ -122,7 +124,11 @@ export function SubscriberWalletPanel({ audience }: { audience: 'admin' | 'user'
     }
   }, [commWallet]);
 
+  const { currency: activeCurrency, convertAmount } = useCurrency();
   const currency = commWallet?.currency || WALLET_CURRENCY;
+  const displayCurrency = activeCurrency || currency;
+  const currencySymbol =
+    SUPPORTED_CURRENCIES.find(item => item.code === displayCurrency)?.symbol || displayCurrency;
   const available = commWallet
     ? Math.max(0, (commWallet.balance ?? 0) - (commWallet.held ?? 0))
     : 0;
@@ -206,7 +212,7 @@ export function SubscriberWalletPanel({ audience }: { audience: 'admin' | 'user'
   return (
     <div className="space-y-5">
       {/* Hierarchy Explanation Banner */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-indigo-200/80 bg-indigo-50/70 px-4 py-3.5 text-xs text-indigo-950 dark:border-indigo-500/25 dark:bg-indigo-500/10 dark:text-indigo-200">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-indigo-200/80 bg-indigo-50/70 px-4 py-3.5 text-xs text-indigo-950 dark:border-indigo-400/30 dark:bg-indigo-950/60 dark:text-indigo-100">
         <div className="flex items-center gap-2.5">
           <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-indigo-600 text-white">
             {audience === 'admin' ? <Users size={16} /> : <ShieldCheck size={16} />}
@@ -274,7 +280,7 @@ export function SubscriberWalletPanel({ audience }: { audience: 'admin' | 'user'
                 <Wallet size={13} />
                 {c.t('Available Wallet Balance', 'رصيد المحفظة المتاح')}
               </span>
-              <span className="font-mono text-xs font-semibold text-slate-400">{currency}</span>
+              <span className="font-mono text-xs font-semibold text-slate-400">{displayCurrency}</span>
             </div>
 
             <div className="mt-4 font-mono text-3xl font-extrabold tracking-tight text-white">
@@ -320,8 +326,8 @@ export function SubscriberWalletPanel({ audience }: { audience: 'admin' | 'user'
           <div className="mt-4 space-y-2.5 border-t border-white/10 pt-4">
             <label className="block text-[11px] font-semibold text-white/85">
               {c.t(
-                `Choose or enter a specific top-up amount (${currency})`,
-                `اختر أو أدخل مبلغ شحن محدد (${currency})`,
+                `Choose or enter a specific top-up amount (${displayCurrency})`,
+                `اختر أو أدخل مبلغ شحن محدد (${displayCurrency})`,
               )}
             </label>
             <div className="grid grid-cols-5 gap-1.5">
@@ -338,14 +344,14 @@ export function SubscriberWalletPanel({ audience }: { audience: 'admin' | 'user'
                         : 'border-white/15 bg-white/5 text-white/90 hover:border-emerald-400/60 hover:bg-white/10'
                     }`}
                   >
-                    {currency === 'EUR' ? `€${preset}` : `${preset}`}
+                    {currencySymbol === displayCurrency ? `${displayCurrency} ${preset}` : `${currencySymbol}${preset}`}
                   </button>
                 );
               })}
             </div>
             <div className="relative">
               <span className="pointer-events-none absolute inset-y-0 start-0 flex items-center ps-3 text-xs font-bold text-white/70">
-                {currency === 'EUR' ? '€' : currency}
+                {currencySymbol}
               </span>
               <input
                 type="text"
@@ -365,7 +371,7 @@ export function SubscriberWalletPanel({ audience }: { audience: 'admin' | 'user'
                 }}
                 placeholder={c.t('Enter specific amount…', 'أدخل مبلغًا محددًا…')}
                 aria-label={c.t('Enter specific wallet top-up amount', 'أدخل مبلغ شحن المحفظة')}
-                className="w-full rounded-xl border border-white/15 bg-white/10 py-2 ps-8 pe-3 font-mono text-xs font-bold text-white placeholder:text-white/50 focus:border-emerald-400 focus:bg-white/15 focus:outline-none"
+                className={`w-full rounded-xl border border-white/15 bg-white/10 py-2 ${currencySymbol.length > 2 ? 'ps-12' : 'ps-8'} pe-3 font-mono text-xs font-bold text-white placeholder:text-white/50 focus:border-emerald-400 focus:bg-white/15 focus:outline-none`}
               />
             </div>
             {!isTopupAmountValid && (
@@ -388,8 +394,8 @@ export function SubscriberWalletPanel({ audience }: { audience: 'admin' | 'user'
               <Plus size={16} />
               {isTopupAmountValid
                 ? c.t(
-                    `Top Up ${c.money(parsedTopupAmount, currency)}`,
-                    `شحن ${c.money(parsedTopupAmount, currency)}`,
+                    `Top Up ${c.money(parsedTopupAmount, displayCurrency)}`,
+                    `شحن ${c.money(parsedTopupAmount, displayCurrency)}`,
                   )
                 : c.t('Top Up Wallet', 'شحن المحفظة')}
             </button>
@@ -519,7 +525,7 @@ export function SubscriberWalletPanel({ audience }: { audience: 'admin' | 'user'
 
               <div>
                 <label className="mb-1 block text-[11px] font-semibold text-slate-600 dark:text-slate-400">
-                  {c.t(`Low Wallet Alert (${currency})`, `تنبيه انخفاض المحفظة (${currency})`)}
+                  {c.t(`Low Wallet Alert (${displayCurrency})`, `تنبيه انخفاض المحفظة (${displayCurrency})`)}
                 </label>
                 <input
                   type="number"
@@ -683,7 +689,12 @@ export function SubscriberWalletPanel({ audience }: { audience: 'admin' | 'user'
 
       {topupOpen && (
         <WalletTopupModal
-          initialAmount={isTopupAmountValid ? parsedTopupAmount : 50}
+          initialAmount={Math.max(
+            1,
+            Math.round(
+              convertAmount(isTopupAmountValid ? parsedTopupAmount : 50, displayCurrency, currency) * 100,
+            ) / 100,
+          )}
           currency={currency}
           onClose={() => setTopupOpen(false)}
         />

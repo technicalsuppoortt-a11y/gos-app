@@ -422,5 +422,16 @@ export function resolveDisplayTranslation(text: string, language: string = 'ar')
     }
   }
 
+  if (text === 'Active Plans') {
+    if (locale === 'ar') return 'الباقات النشطة';
+    if (locale === 'nl') return 'Actieve pakketten';
+    if (locale === 'de') return 'Aktive Tarife';
+  }
+  if (text === 'No transactions yet') {
+    if (locale === 'ar') return 'لا توجد معاملات بعد';
+    if (locale === 'nl') return 'Nog geen transacties';
+    if (locale === 'de') return 'Noch keine Transaktionen';
+  }
+
   return undefined;
 }

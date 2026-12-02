@@ -52,6 +52,17 @@ export function defaultSettings(): SettingsData {
       emailNotifications: true,
       marketing: false,
       currency: 'USD',
+      memberSince: (() => {
+        const raw = (user as { createdAt?: string; created?: string } | null)?.createdAt
+          || (user as { created?: string } | null)?.created
+          || auth.currentUser?.metadata?.creationTime
+          || '';
+        if (!raw) return '';
+        const parsed = new Date(raw);
+        return Number.isNaN(parsed.getTime())
+          ? raw
+          : parsed.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+      })(),
     },
     business: {
       name: phoenix?.brand.name || tenant?.name || DEFAULT_BRAND_NAME,
@@ -88,7 +99,12 @@ export function readSettings(): SettingsData {
     if (saved && typeof saved.profile?.name === 'string') {
       return {
         ...defaults,
-        profile: { ...defaults.profile, ...saved.profile, name: saved.profile.name?.trim() || defaults.profile.name },
+        profile: {
+          ...defaults.profile,
+          ...saved.profile,
+          name: saved.profile.name?.trim() || defaults.profile.name,
+          email: saved.profile.email?.trim() || defaults.profile.email,
+        },
         business: mergeBusinessDefaults(defaults.business, saved.business),
         payment: { ...defaults.payment, ...saved.payment },
         recharge: { ...defaults.recharge, ...saved.recharge },
@@ -110,7 +126,12 @@ export async function settingsRequest<T>(path: string, body?: unknown, method = 
     return {
       ...defaults,
       ...saved,
-      profile: { ...defaults.profile, ...saved.profile, name: saved.profile?.name?.trim() || defaults.profile.name },
+      profile: {
+        ...defaults.profile,
+        ...saved.profile,
+        name: saved.profile?.name?.trim() || defaults.profile.name,
+        email: saved.profile?.email?.trim() || defaults.profile.email,
+      },
       business: mergeBusinessDefaults(defaults.business, saved.business),
       payment: { ...defaults.payment, ...saved.payment },
       recharge: { ...defaults.recharge, ...saved.recharge },

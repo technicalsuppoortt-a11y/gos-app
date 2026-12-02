@@ -48,10 +48,15 @@ const authSlice = createSlice({
         state.user = { ...state.user, ...action.payload };
       }
     },
+    updateTenantProfile: (state, action: PayloadAction<Partial<Tenant>>) => {
+      if (state.tenant) {
+        state.tenant = { ...state.tenant, ...action.payload };
+      }
+    },
   },
 });
 
-export const { loginSuccess, logout, startImpersonation, stopImpersonation, updateUserProfile } = authSlice.actions;
+export const { loginSuccess, logout, startImpersonation, stopImpersonation, updateUserProfile, updateTenantProfile } = authSlice.actions;
 export type { AuthState, Role, Tenant, User };
 export { AUTH_STORAGE_KEY };
 export default authSlice.reducer;

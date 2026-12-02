@@ -23,6 +23,7 @@ import { FunnelDomainPicker } from './FunnelDomainPicker';
 import { CreateFunnelPage } from './CreateFunnelPage';
 import { CreateFunnelWithAIPage } from './CreateFunnelWithAIPage';
 import { CreateWebsiteWithAIPage } from './CreateWebsiteWithAIPage';
+import { TemplateSelectionModal, type TemplateModalCategory } from './TemplateSelectionModal';
 import type { CurrencyCode } from '../utils/currency';
 import './funnel-builder.css';
 import './asset-workspace.css';
@@ -78,11 +79,12 @@ export function FunnelBuilder() {
       ? { type: 'create' }
       : null,
   );
-  const [dialogKindOverride, setDialogKindOverride] = useState<BuilderMode | null>(null);
+  const [dialogKindOverride, setDialogKindOverride] = useState<BuilderMode | 'form' | null>(null);
   const [showArchived, setShowArchived] = useState(false);
   const [reorder, setReorder] = useState(false);
   const [formStudioOpen, setFormStudioOpen] = useState(false);
   const [templateCat, setTemplateCat] = useState<'All' | 'Funnels' | 'Websites' | 'Forms'>('All');
+  const [quickTemplateModalCat, setQuickTemplateModalCat] = useState<TemplateModalCategory | null>(null);
 
   const kind: BuilderMode = section === 'websites' || section === 'forms' ? 'website' : 'funnel';
   const isCreatorRoute =
@@ -126,6 +128,7 @@ export function FunnelBuilder() {
         document: {
           ...document,
           inactivePage: document.inactivePage ?? item.document.inactivePage,
+          versions: document.versions ?? item.document.versions,
         },
         name: document.funnel.name,
         settings: { ...item.settings, color: document.theme?.color ?? item.settings.color },
@@ -182,7 +185,75 @@ export function FunnelBuilder() {
     setDialog(value);
   };
 
-  const editPage = (page: BuilderPage) => asset && go(`${section}/${asset.id}/edit/${page.id}`);
+  const editPage = (page: BuilderPage) => {
+    if (!asset) return;
+    if (kind === 'funnel' && page.id !== '__inactive__' && page.templateSelected === false) {
+      void updateAsset(asset.id, cur => ({
+        ...cur,
+        updated: new Date().toISOString(),
+        document: {
+          ...cur.document,
+          pages: cur.document.pages.map(p =>
+            p.id === page.id ? { ...p, templateSelected: true, sections: [] } : p,
+          ),
+          steps: cur.document.steps.map(s =>
+            s.pageId === page.id ? { ...s, templateSelected: true } : s,
+          ),
+        },
+      }));
+    }
+    go(`${section}/${asset.id}/edit/${page.id}`);
+  };
+
+  const ensurePublishReadyAsset = async (target: Asset) => {
+    const usedPaths = new Set<string>();
+    let changed = false;
+    const repairedPages = target.document.pages.map((page, idx) => {
+      const fallback = idx === 0 && target.kind === 'website' ? '/' : `/step-${idx + 1}`;
+      const cleaned = (page.path || fallback)
+        .trim()
+        .replace(/[^a-zA-Z0-9/_-]/g, '-')
+        .replace(/\/+/g, '/')
+        .replace(/\/+$/, '');
+      const basePath = cleaned ? (cleaned.startsWith('/') ? cleaned : `/${cleaned}`) : fallback;
+      let uniquePath = basePath;
+      let suffix = 2;
+      while (usedPaths.has(uniquePath.toLowerCase())) {
+        uniquePath = `${basePath === '/' ? '/page' : basePath}-${suffix++}`;
+      }
+      usedPaths.add(uniquePath.toLowerCase());
+      if (uniquePath !== page.path) changed = true;
+      return uniquePath === page.path ? page : { ...page, path: uniquePath };
+    });
+    const validIds = new Set(repairedPages.map(p => p.id));
+    const filteredSteps = (target.document.steps ?? []).filter(s => validIds.has(s.pageId));
+    const rawFlow = target.document.funnel.pagesFlow ?? [];
+    const repairedFlow =
+      target.kind === 'funnel'
+        ? repairedPages.map(p => p.id)
+        : rawFlow.filter(id => validIds.has(id));
+    if (
+      filteredSteps.length !== (target.document.steps ?? []).length ||
+      repairedFlow.join('|') !== rawFlow.join('|')
+    ) {
+      changed = true;
+    }
+    if (changed) {
+      await updateAsset(target.id, cur => ({
+        ...cur,
+        updated: new Date().toISOString(),
+        document: {
+          ...cur.document,
+          pages: repairedPages,
+          steps: filteredSteps,
+          funnel: {
+            ...cur.document.funnel,
+            pagesFlow: repairedFlow,
+          },
+        },
+      }));
+    }
+  };
 
   const publishLock = useRef(false);
   const publish = async () => {
@@ -193,6 +264,7 @@ export function FunnelBuilder() {
     }
     publishLock.current = true;
     try {
+      await ensurePublishReadyAsset(asset);
       const result = await publishWorkspaceAsset(asset.id);
       showToast.success(
         result.draftChanged
@@ -216,12 +288,19 @@ export function FunnelBuilder() {
         copy.name += ' (Copy)';
         copy.document.funnel.name = copy.name;
         copy.document.funnel.status = 'Draft';
+        copy.document.pages = copy.document.pages.map(p => ({ ...p, status: 'Draft' }));
+        copy.document.versions = [];
         copy.domain = '';
         delete copy.publishedUrl;
         copy.sampleData = false;
         copy.updated = new Date().toISOString();
         await setWorkspace(current => ({ ...current, assets: [copy, ...current.assets] }));
-        showToast.success('Asset duplicated');
+        showToast.success(
+          translateText(item.kind === 'website' ? 'Website duplicated' : 'Funnel duplicated'),
+        );
+        if (assetId === item.id) {
+          go(`${section}/${copy.id}`);
+        }
       },
     },
     {
@@ -235,36 +314,53 @@ export function FunnelBuilder() {
     { label: kind === 'funnel' ? 'Edit Step' : 'Edit Page', onSelect: () => editPage(page) },
     {
       label: 'Duplicate',
-      onSelect: () => {
+      onSelect: async () => {
         if (!asset) return;
-        return updateAsset(asset.id, item => {
+        let createdPageId = '';
+        let createdPageName = '';
+        await updateAsset(asset.id, item => {
           const copy = duplicateBuilderPage(page, item.document.pages);
+          createdPageId = copy.id;
+          createdPageName = copy.name;
+          const sourcePageIndex = item.document.pages.findIndex(p => p.id === page.id);
+          const nextPages = [...item.document.pages];
+          const insertAt = sourcePageIndex >= 0 ? sourcePageIndex + 1 : nextPages.length;
+          nextPages.splice(insertAt, 0, copy);
+
           const sourceStep = item.document.steps.find(step => step.pageId === page.id);
+          const sourceStepIndex = item.document.steps.findIndex(step => step.pageId === page.id);
+          const nextSteps = [...item.document.steps];
+          if (kind === 'funnel') {
+            nextSteps.splice(sourceStepIndex >= 0 ? sourceStepIndex + 1 : nextSteps.length, 0, {
+              id: copy.id,
+              label: copy.name,
+              pageId: copy.id,
+              type: sourceStep?.type ?? page.stepType ?? 'Opt-in',
+              category: sourceStep?.category ?? page.stepCategory,
+              templateSelected: sourceStep?.templateSelected ?? page.templateSelected,
+            });
+          }
           return {
             ...item,
+            updated: new Date().toISOString(),
             document: {
               ...item.document,
-              pages: [...item.document.pages, copy],
-              steps:
-                kind === 'funnel'
-                  ? [
-                      ...item.document.steps,
-                      {
-                        id: copy.id,
-                        label: copy.name,
-                        pageId: copy.id,
-                        type: sourceStep?.type ?? 'Landing',
-                      },
-                    ]
-                  : [],
+              pages: nextPages,
+              steps: kind === 'funnel' ? nextSteps : [],
               funnel: {
                 ...item.document.funnel,
-                pagesFlow: [...item.document.funnel.pagesFlow, copy.id],
+                pagesFlow: nextPages.map(p => p.id),
                 status: 'Draft',
               },
             },
           };
         });
+        if (createdPageId) {
+          setSelectedPage(createdPageId);
+          showToast.success(
+            `${translateText(kind === 'funnel' ? 'Step duplicated' : 'Page duplicated')}: ${createdPageName}`,
+          );
+        }
       },
     },
     { label: 'Delete', onSelect: () => open({ type: 'delete', assetId: asset?.id, pageId: page.id }) },
@@ -531,7 +627,10 @@ export function FunnelBuilder() {
               updated: new Date().toISOString(),
             }))
           }
-          onPublish={() => publishWorkspaceAsset(asset.id)}
+          onPublish={async () => {
+            await ensurePublishReadyAsset(asset);
+            return publishWorkspaceAsset(asset.id);
+          }}
           onBack={() => go(`${section}/${asset.id}`)}
         />
         {localizeNode(modal)}
@@ -560,7 +659,10 @@ export function FunnelBuilder() {
           selectedPageId={editTarget?.id}
           onStepChange={next => go(`${section}/${asset.id}/edit/${next}`)}
           onDocumentChange={updateDocument}
-          onPublish={() => publishWorkspaceAsset(asset.id)}
+          onPublish={async () => {
+            await ensurePublishReadyAsset(asset);
+            return publishWorkspaceAsset(asset.id);
+          }}
           onBack={() => go(asset.formAsset ? 'forms' : `${section}/${asset.id}`)}
         />
         {localizeNode(modal)}
@@ -580,7 +682,8 @@ export function FunnelBuilder() {
 
   const handlePrimaryCreate = () => {
     if (section === 'forms') {
-      window.dispatchEvent(new Event('gos:forms-create-blank'));
+      setDialogKindOverride('form');
+      setDialog({ type: 'create' });
       return;
     }
     if (section === 'websites') {
@@ -598,21 +701,23 @@ export function FunnelBuilder() {
             onSelect: () => window.dispatchEvent(new Event('gos:forms-create-blank')),
           },
           {
-            label: 'Build with AI',
-            onSelect: () => window.dispatchEvent(new Event('gos:forms-create-ai')),
+            label: 'Choose a template',
+            onSelect: () => setQuickTemplateModalCat('Forms'),
           },
           {
-            label: 'Browse templates',
-            onSelect: () => navigate(`${base}/funnels?tab=templates&category=Forms`),
+            label: 'Build with AI',
+            onSelect: () => window.dispatchEvent(new Event('gos:forms-create-ai')),
           },
         ]
       : section === 'websites'
         ? [
             { label: 'Create blank', onSelect: () => void installAsset(createPageAsset('website', '')) },
+            { label: 'Choose a template', onSelect: () => setQuickTemplateModalCat('Websites') },
             { label: 'Build with AI', onSelect: () => go('websites/ai') },
           ]
         : [
             { label: 'Create blank', onSelect: () => void installAsset(createPageAsset('funnel', '')) },
+            { label: 'Choose a template', onSelect: () => setQuickTemplateModalCat('Funnels') },
             { label: 'Build with AI', onSelect: () => go('funnels/ai') },
           ];
 
@@ -757,6 +862,15 @@ export function FunnelBuilder() {
         ),
       )}
       {localizeNode(modal)}
+      <TemplateSelectionModal
+        open={Boolean(quickTemplateModalCat)}
+        category={quickTemplateModalCat ?? 'Funnels'}
+        onClose={() => setQuickTemplateModalCat(null)}
+        onInstall={async tpl => {
+          await installTemplate(tpl);
+          setQuickTemplateModalCat(null);
+        }}
+      />
     </div>
   );
 }

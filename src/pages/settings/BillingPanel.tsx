@@ -1,4 +1,5 @@
 import { useCurrency } from "../../context/CurrencyContext";
+import { SUPPORTED_CURRENCIES } from "../../utils/currency";
 import { useUILanguage, translateText, localizeNode } from "../../i18n/display";
 import { useCallback, useMemo, useRef, useState } from "react";
 import {
@@ -174,7 +175,7 @@ export function BillingPanel({
   agencyUid: string | null;
 }) {
   const language = useUILanguage();
-  const { formatPrice } = useCurrency();
+  const { currency: activeCurrency, formatPrice, convertAmount } = useCurrency();
   const managed = !useSelector(canViewCashWallet);
   const [params, setParams] = useSearchParams();
   const urlTab = params.get("tab");
@@ -240,7 +241,10 @@ export function BillingPanel({
   const { data: wallet } = useCommunicationWallet(uid);
   const { data: sub } = useSubscription(uid);
   const { data: ledger } = useCommunicationLedger(uid, wallet?.updatedAt);
-  const { data: userRequests } = useRequests("requesterId", uid);
+  const { data: userRequests } = useRequests(
+    "requesterId",
+    identity.uid || auth.currentUser?.uid || agencyUid || null,
+  );
 
   const pendingTopup = useMemo(() => {
     return (userRequests || []).find(
@@ -250,10 +254,14 @@ export function BillingPanel({
 
   const [notice, setNotice] = useState("");
   const walletCurrency = wallet?.currency ?? WALLET_CURRENCY;
-  const fmt = (value: number) =>
+  const displayCurrency = activeCurrency || walletCurrency;
+  const displaySymbol =
+    SUPPORTED_CURRENCIES.find((c) => c.code === displayCurrency)?.symbol ||
+    displayCurrency;
+  const fmt = (value: number, sourceCurrency: string = walletCurrency) =>
     formatPrice(
       value,
-      walletCurrency,
+      sourceCurrency,
       Math.abs(value) < 0.01 && value !== 0 ? 4 : 0,
     );
   const balance = live
@@ -503,8 +511,21 @@ export function BillingPanel({
       </nav>
 
       {agencyUid ? (
-        tab === "overview" ? (
-          <AgencyBilling uid={agencyUid} showWalletBalance />
+        tab === "plans" ? (
+          <MySubscription
+            audience="user"
+            section="plans"
+            onSectionChange={(next) => setTab(next)}
+          />
+        ) : tab === "invoices" ? (
+          <div className="space-y-4 bl">
+            <InvoicesPanel mode="subscriber" audience="user" />
+            <RequestsPanel
+              requests={userRequests}
+              mode="outgoing"
+              title={translateText("Payment Requests & Receipts")}
+            />
+          </div>
         ) : tab === "wallet" ? (
           <div className="space-y-4">
             <AgencyBilling uid={agencyUid} showWalletBalance />
@@ -565,12 +586,12 @@ export function BillingPanel({
                       <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-400">
                         {translateText("You requested a wallet top-up of")}{" "}
                         <strong className="font-bold text-slate-900 dark:text-slate-100">
-                          €
-                          {(
+                          {fmt(
                             pendingTopup.totalAmount ??
-                            pendingTopup.subtotal ??
-                            0
-                          ).toFixed(2)}
+                              pendingTopup.subtotal ??
+                              0,
+                            pendingTopup.currency || walletCurrency,
+                          )}
                         </strong>{" "}
                         {translateText("via")}{" "}
                         <span className="font-semibold text-slate-800 dark:text-slate-200">
@@ -692,7 +713,7 @@ export function BillingPanel({
                                 disabled={!!pendingTopup}
                                 onClick={() => handleSelectTopupPreset(n)}
                               >
-                                {fmt(n)}
+                                {fmt(n, displayCurrency)}
                               </button>
                             )),
                           )}
@@ -700,11 +721,11 @@ export function BillingPanel({
                         <div className="mb-3">
                           <label className="mb-1 block text-[11px] font-semibold text-slate-600 dark:text-slate-300">
                             {translateText("Or enter a specific amount")} (
-                            {walletCurrency})
+                            {displayCurrency})
                           </label>
                           <div className="relative">
                             <span className="absolute inset-y-0 flex items-center text-xs font-bold pointer-events-none start-0 ps-3 text-slate-400">
-                              {walletCurrency === "EUR" ? "€" : walletCurrency}
+                              {displaySymbol}
                             </span>
                             <input
                               type="text"
@@ -730,7 +751,7 @@ export function BillingPanel({
                               aria-label={translateText(
                                 "Enter specific wallet top-up amount",
                               )}
-                              className="w-full py-2 text-xs font-semibold transition-colors bg-white border rounded-lg border-slate-200 ps-8 pe-3 text-slate-900 focus:border-purple-500 focus:outline-none focus:ring-2 focus:ring-purple-500/20 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                              className={`w-full py-2 text-xs font-semibold transition-colors bg-white border rounded-lg border-slate-200 ${displaySymbol.length > 2 ? "ps-12" : "ps-8"} pe-3 text-slate-900 focus:border-purple-500 focus:outline-none focus:ring-2 focus:ring-purple-500/20 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100`}
                             />
                           </div>
                           {!isCustomAmountValid && (
@@ -759,7 +780,7 @@ export function BillingPanel({
                         >
                           {pendingTopup
                             ? translateText("Awaiting Admin Approval")
-                            : `${translateText("Top Up")} ${fmt(amount)}`}
+                            : `${translateText("Top Up")} ${fmt(amount, displayCurrency)}`}
                           {!pendingTopup && <ArrowRight size={15} />}
                         </button>
                       </Card>
@@ -862,9 +883,7 @@ export function BillingPanel({
                               />
                             </Field>
                             <Field
-                              label={translateText(
-                                "Low Wallet Balance Alert (€)",
-                              )}
+                              label={`${translateText("Low Wallet Balance Alert")} (${displaySymbol})`}
                             >
                               <input
                                 type="number"
@@ -957,8 +976,13 @@ export function BillingPanel({
 
           {!managed && showTopup && (
             <WalletTopupModal
-              initialAmount={amount}
-              currency={wallet?.currency ?? WALLET_CURRENCY}
+              initialAmount={Math.max(
+                1,
+                Math.round(
+                  convertAmount(amount, displayCurrency, walletCurrency) * 100,
+                ) / 100,
+              )}
+              currency={walletCurrency}
               onClose={close}
               onSuccess={() => {
                 close();

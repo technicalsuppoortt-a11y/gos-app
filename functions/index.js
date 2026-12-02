@@ -291,8 +291,8 @@ export const apiVerifyDomain = onRequest({ cors: true, timeoutSeconds: 60 }, asy
 export const siteProxy = onRequest({ timeoutSeconds: 60 }, (req, res) => {
   return handleDomainProxy(req, res, { db, appOrigin: appOrigin.value() });
 });
-export const activateUser = onCall(request => completeUserActivation(request, { db, auth }));
-export const prepareAgencyWorkspace = onCall(async request => {
+export const activateUser = onCall({ cors: true, invoker: 'public' }, request => completeUserActivation(request, { db, auth }));
+export const prepareAgencyWorkspace = onCall({ cors: true, invoker: 'public' }, async request => {
   const user = await actor(request);
   const { id, language } = request.data ?? {};
   if (id === undefined) return reconcileAgencyWorkspace(db, user, language);
@@ -306,7 +306,7 @@ export const prepareAgencyWorkspace = onCall(async request => {
 
 // Keep the deployed callable name for existing dashboard clients.
 const gosUsageDependencies = () => ({ db, workspace, baseUrl: gosApiBase.value(), gatewaySecret: gosMeteringSecret?.value() });
-export const agencyGosUsage = onCall({ timeoutSeconds: 120, memory: '512MiB', concurrency: 4, secrets: gosSecrets }, request =>
+export const agencyGosUsage = onCall({ cors: true, invoker: 'public', timeoutSeconds: 120, memory: '512MiB', concurrency: 4, secrets: gosSecrets }, request =>
   meteredGosRequest(request, gosUsageDependencies()));
 export const gosLiveUsage = gosMeteringSecret ? onRequest({ invoker: 'public', timeoutSeconds: 30, secrets: gosSecrets },
   createLiveUsageHandler({ db, secret: () => gosMeteringSecret.value() })) : undefined;
@@ -314,7 +314,7 @@ export const generateBuilderDraft = onCall({ cors: true, invoker: 'public', secr
   generateBuilderDraftRequest(request, { db, workspace, apiKey: openaiKey?.value(), model: openaiModel.value(), gosApiBase: gosApiBase.value(), gatewaySecret: gosMeteringSecret?.value() }));
 export const generateFlowDraft = onCall({ cors: true, invoker: 'public', secrets: [...(openaiKey ? [openaiKey] : []), ...gosSecrets], timeoutSeconds: 90 }, request =>
   generateFlowDraftRequest(request, { db, workspace, apiKey: openaiKey?.value(), model: openaiModel.value(), gosApiBase: gosApiBase.value(), gatewaySecret: gosMeteringSecret?.value() }));
-export const manageUser = onCall(async request => {
+export const manageUser = onCall({ cors: true, invoker: 'public' }, async request => {
   const user = await actor(request);
   if (!['ADMIN', 'SUPER_ADMIN'].includes(user.role)) throw new HttpsError('permission-denied', 'Administrator access is required.');
   const { operation, id, email, name, role = 'USER', tenantId: requestedTenantId, accountType, password } = userManagementRequest(request.data);
@@ -366,27 +366,50 @@ export const manageUser = onCall(async request => {
     if (requestedTenantId !== undefined && requestedTenantId !== target.tenantId) throw new HttpsError('failed-precondition', 'The user workspace changed. Refresh the users list and try again.');
     return createImpersonationSession(user, target, id, { db, auth });
   }
-  if (operation === 'activationLink') return { link: buildActivationLink(await auth.generatePasswordResetLink(target.email), appOrigin.value()) };
+  if (operation === 'activationLink') {
+    const targetEmail = String(target.email || target.contactEmail || '').trim().toLowerCase();
+    if (!targetEmail) throw new HttpsError('failed-precondition', 'This account does not have an email address.');
+    try {
+      return { link: buildActivationLink(await auth.generatePasswordResetLink(targetEmail), appOrigin.value()) };
+    } catch (err) {
+      const fallbackOrigin = String(appOrigin.value() || 'https://app.upklick.net').replace(/\/+$/, '');
+      if (err?.code === 'auth/user-not-found') {
+        try {
+          await auth.createUser({ uid: id, email: targetEmail, displayName: String(target.name || targetEmail.split('@')[0]).slice(0, 150) });
+          return { link: buildActivationLink(await auth.generatePasswordResetLink(targetEmail), fallbackOrigin) };
+        } catch {
+          // Fall back to direct activation reset route
+        }
+      }
+      return { link: `${fallbackOrigin}/auth/reset-password?email=${encodeURIComponent(targetEmail)}&mode=activation&id=${encodeURIComponent(id)}` };
+    }
+  }
   if (operation === 'role') {
     if (target.accountType === 'agency') throw new HttpsError('failed-precondition', 'Agency user accounts use the user role.');
     if (user.role !== 'SUPER_ADMIN' || !['USER', 'ADMIN'].includes(role)) throw new HttpsError('permission-denied', 'Only a super administrator can assign administrator roles.');
-    const account = await auth.getUser(id);
-    await auth.setCustomUserClaims(id, { ...account.customClaims, role });
+    try {
+      const account = await auth.getUser(id);
+      await auth.setCustomUserClaims(id, { ...account.customClaims, role });
+      await auth.revokeRefreshTokens(id);
+    } catch (err) {
+      if (err?.code !== 'auth/user-not-found') throw err;
+    }
     await ref.update({ role });
-    await auth.revokeRefreshTokens(id);
   } else if (operation === 'status') {
     const disabled = request.data.status === 'Deactivated' || request.data.status === 'Inactive';
-    if (!disabled && ['Pending', 'Invited'].includes(target.status) && !target.activatedAt) {
-      // If user is pending, admin can choose to activate directly or wait for sign in
-    }
-    const account = await auth.getUser(id);
     const nextStatus = disabled ? 'Deactivated' : 'Active';
     // Deny access in Firestore before revoking Auth sessions.
     if (disabled) await ref.update({ status: 'Deactivated' });
-    await auth.updateUser(id, { disabled });
-    if (disabled) await auth.revokeRefreshTokens(id);
+    try {
+      await auth.updateUser(id, { disabled });
+      if (disabled) await auth.revokeRefreshTokens(id);
+    } catch (err) {
+      if (err?.code !== 'auth/user-not-found') throw err;
+    }
     await ref.update({ status: nextStatus });
-    await db.doc(`tenants/${target.tenantId}/members/${id}`).update({ status: nextStatus, active: nextStatus === 'Active' });
+    if (target.tenantId) {
+      await db.doc(`tenants/${target.tenantId}/members/${id}`).set({ status: nextStatus, active: nextStatus === 'Active', updatedAt: new Date().toISOString() }, { merge: true });
+    }
   } else if (operation === 'delete') {
     await ref.update({ status: 'Deactivated' });
     if (target.accountType === 'agency') {
@@ -396,9 +419,15 @@ export const manageUser = onCall(async request => {
         if (['active', 'trialing'].includes(previous?.status)) tx.update(subscription, { status: 'cancelled', statusBeforeSharedBilling: previous.status });
       });
     }
-    await auth.deleteUser(id);
+    try {
+      await auth.deleteUser(id);
+    } catch (err) {
+      if (err?.code !== 'auth/user-not-found') throw err;
+    }
     await ref.delete();
-    await db.doc(`tenants/${target.tenantId}/members/${id}`).delete();
+    if (target.tenantId) {
+      await db.doc(`tenants/${target.tenantId}/members/${id}`).delete().catch(() => {});
+    }
   } else throw new HttpsError('invalid-argument', 'Unsupported account operation.');
   await db.collection('userManagementAudit').add({ actorId: user.uid, type: `user.${operation}`, userId: id, createdAt: FieldValue.serverTimestamp() });
   return { success: true };

@@ -12,12 +12,23 @@ function canonicalJson(value: unknown): string {
   return JSON.stringify(value);
 }
 
-export function applyAssetPublication(asset: Asset, published: Asset, result: { url: string; draftChanged: boolean }): Asset {
+export function applyAssetPublication(asset: Asset, published: Asset, result: { url: string; draftChanged: boolean; publishedAt?: string }): Asset {
   if (asset.id !== published.id) return asset;
   const unchanged =
     !result.draftChanged &&
     canonicalJson(asset.document) === canonicalJson(published.document) &&
     canonicalJson(asset.crmRouting ?? {}) === canonicalJson(published.crmRouting ?? {});
+  const existingVersions = Array.isArray(asset.document.versions) ? asset.document.versions : [];
+  const savedAt = result.publishedAt || new Date().toISOString();
+  const nextVersions = [
+    {
+      id: `ver-${Date.now()}`,
+      version: `v1.${existingVersions.length + 1}`,
+      status: 'Published' as const,
+      savedAt,
+    },
+    ...existingVersions,
+  ].slice(0, 15);
   return {
     ...asset,
     publishedUrl: result.url,
@@ -27,6 +38,7 @@ export function applyAssetPublication(asset: Asset, published: Asset, result: { 
             ...asset.document,
             funnel: { ...asset.document.funnel, status: 'Published' },
             pages: asset.document.pages.map(page => ({ ...page, status: 'Published' })),
+            versions: nextVersions,
           },
         }
       : {}),

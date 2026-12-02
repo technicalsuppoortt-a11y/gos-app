@@ -87,10 +87,11 @@ export async function publishAssetRequest(request, { workspace, db, hosting, app
       await hosting.ensureSite(siteId);
       release = await hosting.deploy(siteId, files);
     } catch (hostingErr) {
-      const isQuotaError =
+      const isQuotaOrHostingError =
         hostingErr?.status === 429 ||
-        /resource has been exhausted|check quota|too many sites/i.test(String(hostingErr?.message || ''));
-      if (!isQuotaError) throw hostingErr;
+        hostingErr?.status === 403 ||
+        /resource has been exhausted|check quota|too many sites|too many runtime resources|exceeds the supported runtime resource size|hosting access was denied/i.test(String(hostingErr?.message || ''));
+      if (!isQuotaOrHostingError) throw hostingErr;
       const cleanOrigin = new URL(appOrigin).origin;
       release = {
         version: 'cloud-live',
@@ -98,15 +99,22 @@ export async function publishAssetRequest(request, { workspace, db, hosting, app
         url: asset.domain ? `https://${asset.domain}` : `${cleanOrigin}/s/${assetId}`,
       };
     }
+    const publishedAtIso = new Date().toISOString();
     return await db.runTransaction(async tx => {
       const [latest, state] = await Promise.all([tx.get(ref), tx.get(stateRef)]);
       if (state.data()?.lease !== lease) throw new HttpsError('aborted', 'The publishing operation changed. Refresh the asset.');
       const draftChanged = !latest.exists || digest(latest.data().document) !== digest(saved.document) || digest(latest.data().crmRouting ?? {}) !== digest(saved.crmRouting ?? {});
-      tx.set(stateRef, { ...release, siteId, captureTokenHash: createHash('sha256').update(captureToken).digest('hex'), captureForms: captureForms(asset.document), analyticsTokenHash: createHash('sha256').update(analyticsToken).digest('hex'), analyticsPages: asset.document.pages.map(page => page.id), crmRouting: asset.crmRouting ?? {}, lease: null, publishedBy: user.uid, publishedAt: new Date().toISOString(), publishedHash: digest(saved.document), draftChanged }, { merge: true });
+      tx.set(stateRef, { ...release, siteId, captureTokenHash: createHash('sha256').update(captureToken).digest('hex'), captureForms: captureForms(asset.document), analyticsTokenHash: createHash('sha256').update(analyticsToken).digest('hex'), analyticsPages: asset.document.pages.map(page => page.id), crmRouting: asset.crmRouting ?? {}, lease: null, publishedBy: user.uid, publishedAt: publishedAtIso, publishedHash: digest(saved.document), draftChanged }, { merge: true });
       if (latest.exists) tx.update(ref, { publishedUrl: release.url });
       // A newer edit remains a draft; it cannot be labelled as the deployed copy.
       const savedPages = Array.isArray(saved.document?.pages) ? saved.document.pages : [];
-      if (!draftChanged) tx.update(ref, { 'document.funnel.status': 'Published', 'document.pages': savedPages.map(page => ({ ...page, status: 'Published' })) });
+      const existingVersions = Array.isArray(asset.document?.versions) ? asset.document.versions : [];
+      const nextVersionNum = existingVersions.length + 1;
+      const nextVersions = [
+        { id: `ver-${Date.now()}`, version: `v1.${nextVersionNum}`, status: 'Published', savedAt: publishedAtIso },
+        ...existingVersions,
+      ].slice(0, 15);
+      if (!draftChanged) tx.update(ref, { 'document.funnel.status': 'Published', 'document.pages': savedPages.map(page => ({ ...page, status: 'Published' })), 'document.versions': encodeFirestoreValue(nextVersions) });
 
       // Synchronize with public published_sites collection for custom domain & cloud-live resolution
       const publishedSiteRef = db.collection('published_sites').doc(assetId);

@@ -1,8 +1,8 @@
 import { EmailAuthProvider, multiFactor, reauthenticateWithCredential, updatePassword, updateProfile, verifyBeforeUpdateEmail } from 'firebase/auth';
-import { collection, deleteDoc, doc, getDoc, getDocs, limit, orderBy, query, setDoc, writeBatch } from 'firebase/firestore';
+import { collection, deleteDoc, doc, getDoc, getDocs, limit, orderBy, query, setDoc } from 'firebase/firestore';
 import { auth, backendError, db, provisionTeamMemberAuth } from './firebase';
 import { store } from '../store';
-import { updateUserProfile } from '../store/slices/authSlice';
+import { updateTenantProfile, updateUserProfile } from '../store/slices/authSlice';
 import { personalPreferencesRef, profileSettingsRef, type PersonalPreferences } from './workspacePreferences';
 import { showToast } from '../utils/toast';
 import {
@@ -45,34 +45,41 @@ export async function firebaseSettingsRequest<T>(path: string, body?: unknown, m
     }
     if (path.startsWith('/security/')) throw new Error('This security feature requires additional authentication configuration.');
     const session = store.getState().auth;
-    if (path === '/settings' && method !== 'GET' && session.impersonation && session.user?.id !== user.uid) {
+    const isImpersonatedFallback = Boolean(session.impersonation && session.user?.id && session.user.id !== user.uid);
+    const targetUid = isImpersonatedFallback ? session.user!.id : user.uid;
+
+    const [actorDoc, targetDoc] = await Promise.all([
+      getDoc(doc(db, 'users', user.uid)).catch(() => null),
+      targetUid === user.uid ? Promise.resolve(null) : getDoc(doc(db, 'users', targetUid)).catch(() => null),
+    ]);
+    const actorProfile = actorDoc?.data();
+    const profile = (targetUid === user.uid ? actorProfile : targetDoc?.data()) ?? actorProfile;
+    const actorRoleUpper = String(actorProfile?.role ?? session.impersonation?.role ?? session.role ?? '').toUpperCase();
+    const roleUpper = String(profile?.role ?? session.role ?? '').toUpperCase();
+    const isPlatformAdmin = ['ADMIN', 'SUPER_ADMIN'].includes(actorRoleUpper) || ['ADMIN', 'SUPER_ADMIN'].includes(roleUpper);
+
+    if (isImpersonatedFallback && !isPlatformAdmin) {
       throw new Error('Sign in to your account to update these settings.');
     }
-    // Use the authenticated account's tenant, never an arbitrary tenant from a request.
-    const userDoc = await getDoc(doc(db, 'users', user.uid));
-    const profile = userDoc.data();
-    const roleUpper = String(profile?.role ?? '').toUpperCase();
-    const isPlatformAdmin = ['ADMIN', 'SUPER_ADMIN'].includes(roleUpper);
 
-    let scope = typeof profile?.tenantId === 'string' ? profile.tenantId : '';
+    let scope =
+      (session.user?.id === targetUid && session.tenant?.id ? session.tenant.id : '') ||
+      (typeof profile?.tenantId === 'string' ? profile.tenantId : '');
     if (!scope) {
       try {
-        const tenantSnap = await getDoc(doc(db, 'tenants', user.uid));
-        if (tenantSnap.exists()) scope = user.uid;
+        const tenantSnap = await getDoc(doc(db, 'tenants', targetUid));
+        if (tenantSnap.exists()) scope = targetUid;
       } catch {
         // ignore
       }
     }
-    if (!scope && isPlatformAdmin) {
+    if (!scope && isPlatformAdmin && !session.impersonation && roleUpper !== 'USER') {
       scope = 'platform';
     }
     if (!scope && profile?.status === 'Active') {
-      scope = user.uid;
+      scope = `workspace-${targetUid}`;
     }
-    if (!scope && session.user?.id === user.uid) {
-      scope = session.tenant?.id ?? '';
-    }
-    if (!scope) scope = `workspace-${user.uid}`;
+    if (!scope) scope = `workspace-${targetUid}`;
 
     let isMember = false, hasMemberDoc = false;
     let memberRole = '';
@@ -132,50 +139,281 @@ export async function firebaseSettingsRequest<T>(path: string, body?: unknown, m
       throw new Error('You do not have permission for this action.');
     }
 
-    // Preserve compatibility with settings already saved by the former callable.
-    const key = `gos-settings-v1:${scope}:${user.uid}`;
-    const ref = profileSettingsRef(scope, user.uid);
+    // Preserve compatibility with settings already saved by the former callable and mirror for both Normal & Agency users.
+    const key = `gos-settings-v1:${scope}:${targetUid}`;
+    const ref = profileSettingsRef(scope, targetUid);
+    const profileMirrorRef = doc(db, 'settings', `userProfile_${scope}_${targetUid}`);
+    const businessMirrorRef = doc(db, 'settings', `workspaceBusiness_${scope}`);
     const integrations = collection(db, 'tenants', scope, 'integrations');
     if (path === '/settings') {
+      const formatMemberSince = (raw: unknown): string => {
+        if (!raw) return '';
+        const d =
+          raw instanceof Date
+            ? raw
+            : typeof (raw as { toDate?: () => Date }).toDate === 'function'
+              ? (raw as { toDate: () => Date }).toDate()
+              : new Date(String(raw));
+        if (Number.isNaN(d.getTime())) return typeof raw === 'string' ? raw : '';
+        return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+      };
+      const authoritativeEmail = String(
+        profile?.email ||
+          profile?.contactEmail ||
+          (targetUid === user.uid ? user.email : '') ||
+          session.user?.email ||
+          ''
+      ).trim();
+      const authoritativeMemberSince = formatMemberSince(
+        profile?.created ||
+          profile?.activatedAt ||
+          profile?.createdAt ||
+          profile?.invitedAt ||
+          profile?.updatedAt ||
+          (targetUid === user.uid ? user.metadata?.creationTime : '') ||
+          user.metadata?.creationTime
+      );
+
       if (method === 'GET') {
-        const [saved, connections] = await Promise.all([
-          getDoc(ref).catch(error => { if ((error as { code?: string }).code !== 'permission-denied') throw error; return null; }),
+        const [saved, profileMirrorSnap, businessMirrorSnap, tenantDocSnap, connections] = await Promise.all([
+          targetUid === user.uid
+            ? getDoc(ref).catch(error => {
+                if ((error as { code?: string }).code !== 'permission-denied') throw error;
+                return null;
+              })
+            : Promise.resolve(null),
+          getDoc(profileMirrorRef).catch(() => null),
+          getDoc(businessMirrorRef).catch(() => null),
+          getDoc(doc(db, 'tenants', scope)).catch(() => null),
           getDocs(integrations).catch(error => {
             if ((error as { code?: string }).code !== 'permission-denied') throw error;
             return null;
           }),
         ]);
-        const savedData = saved?.data()?.value ?? {};
+        const primaryUpdated = String(saved?.data()?.updatedAt ?? '');
+        const savedData = (saved?.data()?.value ?? {}) as Record<string, any>;
+        const mirrorProfileDoc = profileMirrorSnap?.exists() ? profileMirrorSnap.data() : null;
+        const mirrorBusinessDoc = businessMirrorSnap?.exists() ? businessMirrorSnap.data() : null;
+        const tenantDocData = tenantDocSnap?.exists() ? tenantDocSnap.data() : null;
+
+        const baseProfile: Record<string, any> =
+          mirrorProfileDoc?.profile && String(mirrorProfileDoc.updatedAt ?? '') >= primaryUpdated
+            ? { ...(savedData.profile ?? {}), ...mirrorProfileDoc.profile }
+            : { ...(mirrorProfileDoc?.profile ?? {}), ...(savedData.profile ?? {}) };
+
+        const baseBusiness: Record<string, any> =
+          mirrorBusinessDoc?.business && String(mirrorBusinessDoc.updatedAt ?? '') >= primaryUpdated
+            ? { ...(savedData.business ?? {}), ...mirrorBusinessDoc.business }
+            : { ...(mirrorBusinessDoc?.business ?? {}), ...(savedData.business ?? {}) };
+
+        const resolvedProfile: Record<string, unknown> = {
+          ...baseProfile,
+          name:
+            (typeof baseProfile.name === 'string' && baseProfile.name.trim()) ||
+            profile?.name ||
+            session.user?.name ||
+            '',
+          email:
+            (typeof baseProfile.email === 'string' && baseProfile.email.trim()) ||
+            authoritativeEmail,
+          photo:
+            typeof baseProfile.photo === 'string' && baseProfile.photo
+              ? baseProfile.photo
+              : profile?.avatar || session.user?.avatar || '',
+          memberSince:
+            (typeof baseProfile.memberSince === 'string' && baseProfile.memberSince.trim()) ||
+            authoritativeMemberSince,
+        };
+
+        const resolvedBusiness: Record<string, unknown> = {
+          ...baseBusiness,
+          ...(typeof baseBusiness.name === 'string' && baseBusiness.name.trim()
+            ? { name: baseBusiness.name.trim() }
+            : typeof tenantDocData?.name === 'string' && tenantDocData.name.trim()
+              ? { name: tenantDocData.name.trim() }
+              : typeof profile?.tenantName === 'string' && profile.tenantName.trim()
+                ? { name: profile.tenantName.trim() }
+                : {}),
+          ...(typeof baseBusiness.email === 'string' && baseBusiness.email.trim()
+            ? { email: baseBusiness.email.trim() }
+            : authoritativeEmail
+              ? { email: authoritativeEmail }
+              : {}),
+        };
+
         const savedIntegrations = Object.fromEntries(
           Object.entries((savedData.integrations ?? {}) as Record<string, Record<string, unknown>>).map(([id, item]) => [id, integrationState(item ?? {})]),
         );
         const connectionMap = Object.fromEntries((connections?.docs ?? []).map(item => [item.id, integrationState(item.data())]));
-        return { ...savedData, integrations: { ...savedIntegrations, ...connectionMap }, hasSavedProfile: Boolean(savedData.profile) } as T;
+        return {
+          ...savedData,
+          ...(mirrorProfileDoc?.payment && !savedData.payment ? { payment: mirrorProfileDoc.payment } : {}),
+          profile: resolvedProfile,
+          business: resolvedBusiness,
+          integrations: { ...savedIntegrations, ...connectionMap },
+          hasSavedProfile: Boolean(savedData.profile || mirrorProfileDoc?.profile),
+        } as T;
       }
+
       if (!['PATCH', 'POST'].includes(method)) throw new Error('This settings action is not supported.');
-      const data = body as { profile?: Record<string, unknown>; business?: Record<string, unknown>; payment?: Record<string, unknown>; personalPreferences?: PersonalPreferences };
-      if (typeof data?.profile?.name !== 'string' || typeof data?.business?.name !== 'string') throw new Error('Enter your profile and business details.');
-      const nextProfile: Record<string, unknown> = { ...data.profile, email: user.email ?? '' };
-      if (typeof data.profile.email === 'string' && data.profile.email && data.profile.email !== user.email) {
-        await verifyBeforeUpdateEmail(user, data.profile.email);
+      const data = body as {
+        profile?: Record<string, unknown>;
+        business?: Record<string, unknown>;
+        payment?: Record<string, unknown>;
+        personalPreferences?: PersonalPreferences;
+        emailChangeRequested?: boolean;
+      };
+      if (typeof data?.profile?.name !== 'string' || typeof data?.business?.name !== 'string') {
+        throw new Error('Enter your profile and business details.');
+      }
+
+      const submittedEmail = typeof data.profile.email === 'string' ? data.profile.email.trim() : '';
+      const preservedEmail = submittedEmail || authoritativeEmail;
+      const nextProfile: Record<string, unknown> = {
+        ...data.profile,
+        name: data.profile.name.trim() || profile?.name || session.user?.name || '',
+        email: preservedEmail,
+        memberSince:
+          (typeof data.profile.memberSince === 'string' && data.profile.memberSince.trim()) ||
+          authoritativeMemberSince,
+      };
+      const nextBusiness: Record<string, unknown> = {
+        ...data.business,
+        name: data.business.name.trim(),
+        email:
+          (typeof data.business.email === 'string' && data.business.email.trim()) ||
+          preservedEmail,
+      };
+
+      const shouldVerifyNewEmail =
+        data.emailChangeRequested === true &&
+        !session.impersonation &&
+        targetUid === user.uid &&
+        Boolean(submittedEmail) &&
+        /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(submittedEmail) &&
+        Boolean(authoritativeEmail) &&
+        submittedEmail.toLowerCase() !== authoritativeEmail.toLowerCase();
+
+      if (shouldVerifyNewEmail) {
+        await verifyBeforeUpdateEmail(user, submittedEmail);
         showToast.info('Verify the email sent to your new address to complete the change.');
       }
-      const batch = writeBatch(db);
-      batch.set(ref, { key, value: { profile: nextProfile, business: data.business, ...(data.payment ? { payment: data.payment } : {}) }, updatedAt: new Date().toISOString(), updatedBy: user.uid }, { merge: true });
-      batch.set(doc(db, 'users', user.uid), { name: nextProfile.name, ...(typeof nextProfile.photo === 'string' ? { avatar: nextProfile.photo } : {}) }, { merge: true });
-      if (data.personalPreferences && Object.keys(data.personalPreferences).length) {
-        batch.set(personalPreferencesRef(user.uid), data.personalPreferences, { merge: true });
+
+      const now = new Date().toISOString();
+      const coreWrites: Promise<unknown>[] = [
+        setDoc(
+          profileMirrorRef,
+          {
+            profile: nextProfile,
+            ...(data.payment ? { payment: data.payment } : {}),
+            tenantId: scope,
+            userId: targetUid,
+            updatedAt: now,
+            updatedBy: user.uid,
+          },
+          { merge: true }
+        ),
+        setDoc(
+          businessMirrorRef,
+          {
+            business: nextBusiness,
+            tenantId: scope,
+            updatedAt: now,
+            updatedBy: user.uid,
+          },
+          { merge: true }
+        ),
+      ];
+
+      if (targetUid === user.uid) {
+        coreWrites.push(
+          setDoc(
+            ref,
+            {
+              key,
+              value: {
+                profile: nextProfile,
+                business: nextBusiness,
+                ...(data.payment ? { payment: data.payment } : {}),
+              },
+              updatedAt: now,
+              updatedBy: user.uid,
+            },
+            { merge: true }
+          )
+        );
       }
-      await batch.commit();
+
+      const coreResults = await Promise.allSettled(coreWrites);
+      if (coreResults.every(r => r.status === 'rejected')) {
+        throw (coreResults[0] as PromiseRejectedResult).reason;
+      }
+
+      // Secondary sync writes (non-blocking if restricted by legacy rules before rule deploy)
+      const syncWrites: Promise<unknown>[] = [
+        setDoc(
+          doc(db, 'tenants', scope),
+          { name: nextBusiness.name, updatedAt: now },
+          { merge: true }
+        ).catch(() => {}),
+      ];
+      if (targetUid === user.uid) {
+        syncWrites.push(
+          setDoc(
+            doc(db, 'users', user.uid),
+            {
+              name: nextProfile.name,
+              ...(typeof nextProfile.photo === 'string' ? { avatar: nextProfile.photo } : {}),
+            },
+            { merge: true }
+          ).catch(() => {})
+        );
+        if (data.personalPreferences && Object.keys(data.personalPreferences).length) {
+          syncWrites.push(
+            setDoc(personalPreferencesRef(user.uid), data.personalPreferences, { merge: true }).catch(() => {
+              const legacySafe: Record<string, unknown> = { ...data.personalPreferences };
+              if (legacySafe.language && !['en', 'ar'].includes(String(legacySafe.language))) {
+                delete legacySafe.language;
+              }
+              return Object.keys(legacySafe).length
+                ? setDoc(personalPreferencesRef(user.uid), legacySafe, { merge: true }).catch(() => {})
+                : undefined;
+            })
+          );
+        }
+      } else if (data.personalPreferences && Object.keys(data.personalPreferences).length) {
+        syncWrites.push(
+          setDoc(
+            doc(db, 'settings', `personalPreferences_${targetUid}`),
+            { ...data.personalPreferences, updatedAt: now, updatedBy: user.uid },
+            { merge: true }
+          ).catch(() => {})
+        );
+      }
+      await Promise.allSettled(syncWrites);
+
       store.dispatch(
         updateUserProfile({
           name: nextProfile.name as string,
+          ...(preservedEmail ? { email: preservedEmail } : {}),
           ...(typeof nextProfile.photo === 'string' ? { avatar: nextProfile.photo } : {}),
         }),
       );
+      if (typeof nextBusiness.name === 'string' && nextBusiness.name) {
+        store.dispatch(updateTenantProfile({ name: nextBusiness.name }));
+      }
       // Firestore is authoritative: an Auth display-name refresh cannot undo a saved profile.
-      try { await updateProfile(user, { displayName: nextProfile.name as string, ...(typeof nextProfile.photo === 'string' ? { photoURL: nextProfile.photo } : {}) }); } catch { /* Retry on a later profile save. */ }
-      return { success: true, profile: nextProfile } as T;
+      if (!session.impersonation && targetUid === user.uid) {
+        try {
+          await updateProfile(user, {
+            displayName: nextProfile.name as string,
+            ...(typeof nextProfile.photo === 'string' ? { photoURL: nextProfile.photo } : {}),
+          });
+        } catch {
+          /* Retry on a later profile save. */
+        }
+      }
+      return { success: true, profile: nextProfile, business: nextBusiness } as T;
     }
 
     if (path === '/team' && method === 'GET') {

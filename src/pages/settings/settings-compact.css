@@ -9,7 +9,7 @@
 .st-workspace .st-form-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px; }
 .st-workspace .st-field { min-width: 0; display: flex; flex-direction: column; gap: 7px; }
 .st-workspace .st-field textarea { min-height: 110px; resize: vertical; }
-.st-workspace .st-form-footer { position: sticky; bottom: 0; z-index: 5; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-top: 20px; padding: 14px 0; background: var(--gos-surface, var(--st-surface)); border-top: 1px solid var(--gos-border, var(--st-border)); }
+.st-workspace .st-form-footer { position: sticky; bottom: 0; z-index: 5; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-top: 20px; padding: 14px 0; padding-inline-end: 74px; background: var(--gos-surface, var(--st-surface)); border-top: 1px solid var(--gos-border, var(--st-border)); }
 .st-workspace .st-form-footer > span { color: var(--gos-muted); font-size: 13px; }
 .st-workspace .st-save-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .st-workspace .st-preference { gap: 12px; padding-block: 14px; }

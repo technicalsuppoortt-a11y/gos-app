@@ -4,6 +4,9 @@ import { useEntities } from '../../backend/workspace';
 import type { Asset } from '../asset-model';
 import { formatDisplayMessage, useUILanguage, localizeNode, translateText } from '../../i18n/display';
 import React from "react";
+
+type DashboardMetrics = ReturnType<typeof useBusinessMetrics>;
+const DashboardMetricsContext = React.createContext<DashboardMetrics | null>(null);
 import { useNavigate } from "react-router-dom";
 import {
   ArrowDown,
@@ -759,7 +762,7 @@ function CreateNewMenu() {
 /* ------------------------------------------------------------------ */
 function HeroBanner() {
   const phoenix = usePhoenixBrand();
-  const m = useBusinessMetrics();
+  const m = React.useContext(DashboardMetricsContext)!;
   const language = useUILanguage();
   const userName = useSelector((state: RootState) => state.auth.user?.name || 'Mohamed');
   const pills = [
@@ -869,7 +872,7 @@ function HeroBanner() {
 }
 
 function KpiRow() {
-  const m = useBusinessMetrics();
+  const m = React.useContext(DashboardMetricsContext)!;
   const KPIS = [
     { label: 'Total Leads', value: String(m.leads.length), icon: IcUsers, tone: 'purple' as Tone, change: '—', points: m.daily.map(day => day.events) },
     { label: 'Verified Revenue', value: m.money(m.revenue), icon: IcEuro, tone: 'green' as Tone, change: '—', points: m.daily.map(day => day.revenue) },
@@ -995,7 +998,7 @@ function ToolsGrid() {
 }
 
 function RevenueOverview() {
-  const m = useBusinessMetrics();
+  const m = React.useContext(DashboardMetricsContext)!;
   const REVENUE_DAYS = m.daily.map(day => day.revenue);
   useUILanguage();
   const [range, setRange] = React.useState<RangeKey>("30");
@@ -1204,8 +1207,18 @@ function RevenueOverview() {
 }
 
 function RecentActivity() {
-  const m = useBusinessMetrics();
-  const ACTIVITY = withUniqueListIds([...m.events].sort((a,b) => parseTimestampMs(b.createdAt) - parseTimestampMs(a.createdAt))).map(event => ({ id: event.id, text: eventLabel(event.type) + ' · ' + resourceLabel(event.resource), time: new Date(parseTimestampMs(event.createdAt) || Date.now()).toLocaleString('en-US'), icon: IcZap, tone: 'purple' as Tone }));
+  const m = React.useContext(DashboardMetricsContext)!;
+  const ACTIVITY = React.useMemo(
+    () =>
+      withUniqueListIds([...m.events].sort((a, b) => parseTimestampMs(b.createdAt) - parseTimestampMs(a.createdAt))).map(event => ({
+        id: event.id,
+        text: eventLabel(event.type) + ' · ' + resourceLabel(event.resource),
+        time: new Date(parseTimestampMs(event.createdAt) || Date.now()).toLocaleString('en-US'),
+        icon: IcZap,
+        tone: 'purple' as Tone,
+      })),
+    [m.events]
+  );
   useUILanguage();
   const navigate = useNavigate();
   return (
@@ -1245,8 +1258,24 @@ function RankBadge({ n }: { n: number }) {
 
 function TopFunnels() {
   const assets = useEntities<Asset>('assets');
-  const m = useBusinessMetrics();
-  const FUNNELS = assets.filter(asset => asset.kind === 'funnel').map(asset => ({ name: asset.name, leads: m.events.filter(event => event.type === 'lead.captured' && event.resourceId === asset.id).length, conv: '—', trend: 0, img: asset.image }));
+  const m = React.useContext(DashboardMetricsContext)!;
+  const FUNNELS = React.useMemo(() => {
+    const leadCounts = new Map<string, number>();
+    for (const event of m.events) {
+      if (event.type === 'lead.captured' && event.resourceId) {
+        leadCounts.set(event.resourceId, (leadCounts.get(event.resourceId) ?? 0) + 1);
+      }
+    }
+    return assets
+      .filter(asset => asset.kind === 'funnel')
+      .map(asset => ({
+        name: asset.name,
+        leads: leadCounts.get(asset.id) ?? 0,
+        conv: '—',
+        trend: 0,
+        img: asset.image,
+      }));
+  }, [assets, m.events]);
   useUILanguage();
   const navigate = useNavigate();
   return (
@@ -1304,8 +1333,20 @@ function TopFunnels() {
 }
 
 function TopProducts() {
-  const m = useBusinessMetrics();
-  const PRODUCTS = m.products.map(product => ({ name: product.name, sales: m.paid.filter(order => order.productId === product.id).length, revenue: m.money(m.paid.filter(order => order.productId === product.id && order.currency === m.currency).reduce((sum, order) => sum + (typeof order.amount === 'number' ? order.amount : 0), 0)), img: product.image ?? '' })).sort((a,b) => b.sales - a.sales);
+  const m = React.useContext(DashboardMetricsContext)!;
+  const PRODUCTS = React.useMemo(
+    () =>
+      m.products
+        .map(product => {
+          const orders = m.paid.filter(order => order.productId === product.id);
+          const rev = orders
+            .filter(order => order.currency === m.currency)
+            .reduce((sum, order) => sum + (typeof order.amount === 'number' ? order.amount : 0), 0);
+          return { name: product.name, sales: orders.length, revenue: m.money(rev), img: product.image ?? '' };
+        })
+        .sort((a, b) => b.sales - a.sales),
+    [m.products, m.paid, m.currency, m.money]
+  );
   useUILanguage();
   const navigate = useNavigate();
   return (
@@ -1347,22 +1388,25 @@ function TopProducts() {
 
 export function HomeDashboard() {
   useUILanguage();
+  const metrics = useBusinessMetrics();
 
   return (
-    <div
-      className="gos-home-dashboard flex origin-top-left rtl:origin-top-right flex-col gap-2 bg-slate-50/50 font-sans dark:bg-transparent w-full flex-1 min-h-0"
-    >
-      <div className="home-command-section"><HeroBanner /><QuickActions /></div>
-      <KpiRow />
-      <div className="gos-row gos-row--middle grid grid-cols-1 lg:grid-cols-2 items-stretch gap-2 flex-1 min-h-0">
-        <ToolsGrid />
-        <RevenueOverview />
+    <DashboardMetricsContext.Provider value={metrics}>
+      <div
+        className="gos-home-dashboard flex origin-top-left rtl:origin-top-right flex-col gap-2 bg-slate-50/50 font-sans dark:bg-transparent w-full flex-1 min-h-0"
+      >
+        <div className="home-command-section"><HeroBanner /><QuickActions /></div>
+        <KpiRow />
+        <div className="gos-row gos-row--middle grid grid-cols-1 lg:grid-cols-2 items-stretch gap-2 flex-1 min-h-0">
+          <ToolsGrid />
+          <RevenueOverview />
+        </div>
+        <div className="gos-row gos-row--bottom grid grid-cols-1 md:grid-cols-3 items-stretch gap-2 flex-1 min-h-0">
+          <RecentActivity />
+          <TopFunnels />
+          <TopProducts />
+        </div>
       </div>
-      <div className="gos-row gos-row--bottom grid grid-cols-1 md:grid-cols-3 items-stretch gap-2 flex-1 min-h-0">
-        <RecentActivity />
-        <TopFunnels />
-        <TopProducts />
-      </div>
-    </div>
+    </DashboardMetricsContext.Provider>
   );
 }

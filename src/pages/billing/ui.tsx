@@ -129,12 +129,13 @@ export function Toggle({ checked, onChange, label, id }: { checked: boolean; onC
 
 export function ToolPicker({ value, onChange, allowed, c }: { value: string[]; onChange: (value: string[]) => void; allowed?: string[] | null; c: Copy }) {
   const available = TOOL_IDS.filter(id => !allowed || allowed.includes(id));
+  const validSelected = available.filter(id => value.includes(id));
   return (
     <div className="bl-section">
       <div className="bl-section-head">
-        <b>{c.t('Tool access', 'صلاحيات الأدوات')} <span className="bl-pill blue plain">{c.num(value.length)} / {c.num(available.length)}</span></b>
+        <b>{c.t('Tool access', 'صلاحيات الأدوات')} <span className="bl-pill blue plain">{c.num(validSelected.length)} / {c.num(available.length)}</span></b>
         <div className="bl-toolbar-group">
-          <button type="button" className="bl-btn sm" onClick={() => onChange(available)}>{c.t('Select all', 'تحديد الكل')}</button>
+          <button type="button" className="bl-btn sm" onClick={() => onChange([...available])}>{c.t('Select all', 'تحديد الكل')}</button>
           <button type="button" className="bl-btn sm danger" onClick={() => onChange([])}>{c.t('Clear', 'إلغاء الكل')}</button>
         </div>
       </div>
@@ -142,10 +143,10 @@ export function ToolPicker({ value, onChange, allowed, c }: { value: string[]; o
       <div className="bl-tools">
         {TOOL_IDS.map(id => {
           const locked = !!allowed && !allowed.includes(id);
-          const checked = value.includes(id);
+          const checked = !locked && validSelected.includes(id);
           return (
             <label key={id} className="bl-tool" data-checked={checked} data-locked={locked}>
-              <input type="checkbox" disabled={locked} checked={checked} onChange={event => onChange(event.target.checked ? [...value, id] : value.filter(item => item !== id))} />
+              <input type="checkbox" disabled={locked} checked={checked} onChange={event => onChange(event.target.checked ? [...validSelected.filter(item => item !== id), id] : validSelected.filter(item => item !== id))} />
               <span>{toolName(id, c.ar)}</span>
               {locked ? <Lock size={13} /> : checked ? <Check size={13} /> : null}
             </label>

@@ -69,16 +69,71 @@ html.dark .aw-preview-close:hover{background:#1e293b;color:#f8fafc;border-color:
   color: #0f172a !important;
 }
 
-/* Headings in Light Preview */
+/* Headings in Light Preview & Light Builder Canvas (even when dashboard shell is in Dark Mode) */
 .aw-preview-site:not(.dark) :is(h1, h2, h3, h4, h5, h6, .fb-custom-heading, [data-element-part$="::title"]):not(.aw-preview-hero *):not(.fb-hero-section *):not(.tb-block *):not(.tb-form-showcase *):not(.sys-pro-step *),
-.aw-preview-site.light :is(h1, h2, h3, h4, h5, h6, .fb-custom-heading, [data-element-part$="::title"]):not(.aw-preview-hero *):not(.fb-hero-section *):not(.tb-block *):not(.tb-form-showcase *):not(.sys-pro-step *) {
+.aw-preview-site.light :is(h1, h2, h3, h4, h5, h6, .fb-custom-heading, [data-element-part$="::title"]):not(.aw-preview-hero *):not(.fb-hero-section *):not(.tb-block *):not(.tb-form-showcase *):not(.sys-pro-step *),
+.fb-site-window:not(.dark) .fb-canvas-section:not(.fb-hero-section):not([data-section-dark="true"]):not(.has-template-layout):not(.has-form-showcase):not(.sys-pro-step) :is(h1, h2, h3, h4, h5, h6, .fb-custom-heading, .fn-inline-copy h1, .fn-inline-copy h2, .fn-inline-copy h3, .fn-inline-copy h4, [data-element-part$="::title"]),
+.fb-live-page:not(.dark) .fb-canvas-section:not(.fb-hero-section):not([data-section-dark="true"]):not(.has-template-layout):not(.has-form-showcase):not(.sys-pro-step) :is(h1, h2, h3, h4, h5, h6, .fb-custom-heading, [data-element-part$="::title"]) {
   color: #0f172a !important;
 }
 
-/* Body / Paragraphs / Subheadings in Light Preview */
+/* Body / Paragraphs / Subheadings in Light Preview & Light Builder Canvas */
 .aw-preview-site:not(.dark) :is(p, .fb-custom-text, [data-element-part$="::body"]):not(.aw-preview-hero *):not(.fb-hero-section *):not(.tb-block *):not(.tb-form-showcase *):not(.sys-pro-step *),
-.aw-preview-site.light :is(p, .fb-custom-text, [data-element-part$="::body"]):not(.aw-preview-hero *):not(.fb-hero-section *):not(.tb-block *):not(.tb-form-showcase *):not(.sys-pro-step *) {
+.aw-preview-site.light :is(p, .fb-custom-text, [data-element-part$="::body"]):not(.aw-preview-hero *):not(.fb-hero-section *):not(.tb-block *):not(.tb-form-showcase *):not(.sys-pro-step *),
+.fb-site-window:not(.dark) .fb-canvas-section:not(.fb-hero-section):not([data-section-dark="true"]):not(.has-template-layout):not(.has-form-showcase):not(.sys-pro-step) :is(p, .fb-custom-text, .fn-inline-copy p, [data-element-part$="::body"]),
+.fb-live-page:not(.dark) .fb-canvas-section:not(.fb-hero-section):not([data-section-dark="true"]):not(.has-template-layout):not(.has-form-showcase):not(.sys-pro-step) :is(p, .fb-custom-text, [data-element-part$="::body"]) {
   color: #334155 !important;
+}
+
+/* Prevent dashboard Dark Mode from darkening light-page canvas sections & columns */
+.fb-site-window:not(.dark) .fn-column {
+  background: #ffffff !important;
+  border-color: #e2e8f0 !important;
+  color: #0f172a !important;
+}
+
+.fb-site-window:not(.dark) .fb-canvas-section[data-section-dark="false"]:not(.fb-hero-section):not(.has-template-layout):not(.has-form-showcase) {
+  color: #0f172a !important;
+}
+
+/* Dark section contrast (inside any page when section background itself is dark) */
+.fb-canvas-section[data-section-dark="true"]:not(.has-template-layout):not(.has-form-showcase) :is(h1, h2, h3, h4, h5, h6, .fb-custom-heading, .fn-inline-copy h1, .fn-inline-copy h2, .fn-inline-copy h3, .fn-inline-copy h4, [data-element-part$="::title"]) {
+  color: #f8fafc !important;
+}
+
+.fb-canvas-section[data-section-dark="true"]:not(.has-template-layout):not(.has-form-showcase) :is(p, .fb-custom-text, .fn-inline-copy p, [data-element-part$="::body"]) {
+  color: #cbd5e1 !important;
+}
+
+/* Clean word-wrapping on Hero & Section Headings — never split words mid-word (e.g. Personalize / d) */
+:is(.fb-hero-copy, .aw-preview-hero) {
+  width: min(100%, 76%) !important;
+}
+
+:is(.fb-hero-copy, .aw-preview-hero) :is(h1, h2) {
+  max-width: min(100%, 680px) !important;
+  font-size: clamp(22px, 2.6vw, 40px) !important;
+  line-height: 1.14 !important;
+  letter-spacing: -0.02em !important;
+  word-break: normal !important;
+  overflow-wrap: break-word !important;
+  hyphens: none !important;
+}
+
+.fb-live-page .fb-hero-copy :is(h1, h2),
+.fb-site-frame[data-public-asset] .fb-hero-copy :is(h1, h2) {
+  max-width: min(100%, 780px) !important;
+  font-size: clamp(28px, 4vw, 52px) !important;
+}
+
+/* Desktop & Live Preview Pricing Card Centering */
+.fb-price-grid {
+  display: grid !important;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 340px)) !important;
+  justify-content: center !important;
+  gap: 18px !important;
+  max-width: 1120px !important;
+  margin-inline: auto !important;
 }
 
 .aw-preview-site:not(.dark) :is(small, span:not(.fb-section-eyebrow):not(.fb-hero-kicker *)):not(.aw-preview-hero *):not(.fb-hero-section *):not(.tb-block *):not(.tb-form-showcase *):not(.sys-pro-step *),

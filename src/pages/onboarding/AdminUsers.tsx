@@ -47,6 +47,7 @@ import { switchToUser } from '../../backend/impersonation';
 import {
   PLATFORM,
   useBillingIdentity,
+  useOwnedClientBilling,
   usePlans,
   useProviderWallets,
   useSubscribers,
@@ -382,14 +383,20 @@ export function AdminUsers() {
   const { data: plans } = usePlans(providerOwnerId, true);
   const { data: providerWallets } = useProviderWallets(providerOwnerId);
   const { data: providerSubscribers } = useSubscribers(providerOwnerId);
+  const ownedClientIds = React.useMemo(() => invites.map((i) => i.id), [invites]);
+  const { subscriptions: directSubscriptions, wallets: directWallets } =
+    useOwnedClientBilling(ownedClientIds);
 
   const walletsByUserId = React.useMemo(() => {
     const map = new Map<string, number>();
     for (const w of providerWallets) {
       if (w?.id) map.set(w.id, w.balance ?? 0);
     }
+    for (const [id, w] of Object.entries(directWallets)) {
+      if (w) map.set(id, w.balance ?? 0);
+    }
     return map;
-  }, [providerWallets]);
+  }, [providerWallets, directWallets]);
 
   const subscribersByUserId = React.useMemo(() => {
     const map = new Map<string, BillingSubscription>();
@@ -397,8 +404,11 @@ export function AdminUsers() {
       const subId = (sub as unknown as { subscriberId?: string }).subscriberId || sub.id;
       if (subId) map.set(subId, sub);
     }
+    for (const [id, sub] of Object.entries(directSubscriptions)) {
+      if (sub) map.set(id, sub);
+    }
     return map;
-  }, [providerSubscribers]);
+  }, [providerSubscribers, directSubscriptions]);
 
   // Agency Templates & Permissions from real Firebase
   const templatesOwnerKey = identity.uid || providerOwnerId || 'admin';
@@ -545,10 +555,11 @@ export function AdminUsers() {
       : activationUrl(sentId)
     : '';
 
+  const sentEmail = sent?.email ?? '';
   React.useEffect(() => {
     if (!sentId) return;
     let active = true;
-    getActivationLink(sentId)
+    getActivationLink(sentId, sentEmail)
       .then((link) => {
         if (active) setSetupLinkState({ id: sentId, link });
       })
@@ -558,11 +569,11 @@ export function AdminUsers() {
     return () => {
       active = false;
     };
-  }, [sentId]);
+  }, [sentId, sentEmail]);
 
-  const copy = async (id: string, _email?: string) => {
+  const copy = async (id: string, email?: string) => {
     try {
-      const link = await getActivationLink(id);
+      const link = await getActivationLink(id, email);
       if (link) {
         await navigator.clipboard.writeText(link);
         showToast.success(t('Activation link copied', 'تم نسخ رابط التفعيل'));
@@ -823,7 +834,7 @@ export function AdminUsers() {
           </span>
           <h1>{t('Sub Accounts', 'الحسابات الفرعية')}</h1>
           <span className="au-count-pill">
-            {activeTab === 'templates' ? agencyTemplates.length : invites.length}
+            {invites.length}
           </span>
         </div>
 
@@ -2222,7 +2233,9 @@ export function AdminUsers() {
                 {t('Full name', 'الاسم الكامل')}
                 <input
                   name="name"
-                  placeholder="Alex Morgan"
+                  defaultValue=""
+                  autoComplete="off"
+                  placeholder={t('Enter full name', 'أدخل الاسم الكامل')}
                   maxLength={80}
                   required={isAgency}
                 />
@@ -2232,10 +2245,12 @@ export function AdminUsers() {
                 <input
                   autoFocus
                   name="email"
+                  defaultValue=""
+                  autoComplete="off"
                   required
                   type="email"
                   dir="ltr"
-                  placeholder="alex@company.com"
+                  placeholder={t('name@company.com', 'name@company.com')}
                 />
               </label>
             </div>
