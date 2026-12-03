@@ -26,10 +26,18 @@ export function BrandLogoImage({
   onError?: () => void;
 }) {
   const signature = JSON.stringify({ identity, primary, monochrome, layout, palette, draw });
+  const immediateRasterUrl = isRasterBrandLogo(identity) ? brandLogoImageUrl(identity) : undefined;
   const [ready, setReady] = useState<{ signature: string; url: string } | null>(null);
+  const resolvedUrl =
+    ready?.signature === signature
+      ? ready.url
+      : immediateRasterUrl;
   useEffect(() => {
     let active = true;
     if (isRasterBrandLogo(identity)) {
+      if (brandLogoImageUrl(identity)) {
+        return () => { active = false; };
+      }
       resolveBrandLogoImage(identity).then(url => {
         if (!url) throw new Error("Logo image unavailable");
         if (active) setReady({ signature, url });
@@ -54,13 +62,13 @@ export function BrandLogoImage({
       active = false;
     };
   }, [signature]);
-  const drawingPending = (draw || isRasterBrandLogo(identity)) && ready?.signature !== signature;
+  const drawingPending = (draw || isRasterBrandLogo(identity)) && !resolvedUrl;
   return (
     <img
       className={className}
       src={
-        ready?.signature === signature
-          ? ready.url
+        resolvedUrl
+          ? resolvedUrl
           : drawingPending ? undefined : brandLogoImageUrl(identity) || logoDataUrl(layout === "card" ? createBrandLogoCardSvg(identity, primary) : createBrandLogoSvg(identity, primary, { monochrome, palette }))
       }
       style={drawingPending ? { visibility: "hidden" } : undefined}

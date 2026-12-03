@@ -86,8 +86,6 @@ export function GosLiveFrame({
   const [attempt, setAttempt] = useState(0);
   const latestConfigRef = useRef(configuration);
   latestConfigRef.current = configuration;
-  const message = JSON.stringify(configuration);
-  const config = previewConfigHash(message);
   const back = onBackToWorkspace ?? onExitPreview;
   const separator = path.includes("?") ? "&" : "?";
   const source = `${path}${separator}launch-brand-preview=1${back ? "&launch-brand-back=1" : ""}`;
@@ -101,10 +99,6 @@ export function GosLiveFrame({
     if (frame.current) frame.current.__launchBrandConfig = nextConfig;
     target?.postMessage({ type: "launch-brand:brand", configuration: nextConfig }, window.location.origin);
   }, []);
-
-  useLayoutEffect(() => {
-    if (frame.current) frame.current.__launchBrandConfig = latestConfigRef.current;
-  }, [message]);
 
   useLayoutEffect(() => {
     const element = box.current;
@@ -133,7 +127,9 @@ export function GosLiveFrame({
   const isAr = configuration.brand.language === "ar";
 
   useSyncExternalStore(subscribePreviewSnapshots, previewSnapshotVersion);
-  const snapshot = layoutWidth && layoutHeight ? readPreviewSnapshot(path, layoutWidth, layoutHeight, config) : null;
+  const snapshot = status !== "ready" && layoutWidth && layoutHeight
+    ? readPreviewSnapshot(path, layoutWidth, layoutHeight, previewConfigHash(JSON.stringify(configuration)))
+    : null;
 
   useLayoutEffect(() => {
     readyRef.current = false;
@@ -144,37 +140,19 @@ export function GosLiveFrame({
     return () => window.clearTimeout(timeout);
   }, [source, attempt]);
 
-  const capture = useRef({ path, layoutWidth, layoutHeight, config });
-  capture.current = { path, layoutWidth, layoutHeight, config };
+  const capture = useRef({ path, layoutWidth, layoutHeight });
+  capture.current = { path, layoutWidth, layoutHeight };
 
+  // 1. Frame readiness & postMessage handshake (runs only when source/attempt/path changes).
   useLayoutEffect(() => {
     const target = frame.current?.contentWindow;
     if (!target) return;
     let timer = 0;
     let saveTimer = 0;
-    let inactiveSyncTimer = 0;
     let idleId: number | null = null;
     let disposed = false;
     const idle = (window as Window & { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number }).requestIdleCallback;
     const cancelIdle = (window as Window & { cancelIdleCallback?: (id: number) => void }).cancelIdleCallback;
-
-    const scheduleSnapshotCapture = (doc: Document, delayMs: number) => {
-      window.clearTimeout(saveTimer);
-      if (idleId !== null) { cancelIdle?.(idleId); idleId = null; }
-      saveTimer = window.setTimeout(() => {
-        if (disposed) return;
-        const runCapture = () => {
-          if (disposed) return;
-          const current = capture.current;
-          if (snapshotSavedConfigRef.current === `${current.path}|${current.layoutWidth}x${current.layoutHeight}|${current.config}`) return;
-          if (!isPageStyledAndReady(target, doc, path, latestConfigRef.current.brand.mode, true)) return;
-          snapshotSavedConfigRef.current = `${current.path}|${current.layoutWidth}x${current.layoutHeight}|${current.config}`;
-          savePreviewSnapshot(current.path, current.layoutWidth, current.layoutHeight, current.config, doc);
-        };
-        if (idle) idleId = idle(runCapture, { timeout: 2000 });
-        else runCapture();
-      }, delayMs);
-    };
 
     const painted = (callback: () => void) => {
       let done = false;
@@ -191,15 +169,25 @@ export function GosLiveFrame({
         timer = window.setTimeout(waitForContent, 50);
         return;
       }
-      if (readyRef.current) {
-        setStatus("ready");
-        if (active) scheduleSnapshotCapture(doc, 4200);
-        return;
-      }
       painted(() => {
+        if (disposed) return;
         readyRef.current = true;
         setStatus("ready");
-        if (active) scheduleSnapshotCapture(doc, 1200);
+        saveTimer = window.setTimeout(() => {
+          if (disposed) return;
+          const runCapture = () => {
+            if (disposed) return;
+            const current = capture.current;
+            const hash = previewConfigHash(JSON.stringify(latestConfigRef.current));
+            const key = `${current.path}|${current.layoutWidth}x${current.layoutHeight}|${hash}`;
+            if (snapshotSavedConfigRef.current === key) return;
+            if (!isPageStyledAndReady(target, doc, path, latestConfigRef.current.brand.mode, true)) return;
+            snapshotSavedConfigRef.current = key;
+            savePreviewSnapshot(current.path, current.layoutWidth, current.layoutHeight, hash, doc);
+          };
+          if (idle) idleId = idle(runCapture, { timeout: 2000 });
+          else runCapture();
+        }, 1200);
       });
     };
     const onMessage = (event: MessageEvent) => {
@@ -208,23 +196,61 @@ export function GosLiveFrame({
       if (event.data?.type === "launch-brand:back") back?.();
     };
     window.addEventListener("message", onMessage);
-    if (active || !readyRef.current) {
-      sendBrand(target);
-      waitForContent();
-    } else {
-      inactiveSyncTimer = window.setTimeout(() => {
-        if (!disposed) sendBrand(target);
-      }, 260);
-    }
+    sendBrand(target);
+    waitForContent();
     return () => {
       disposed = true;
       window.clearTimeout(timer);
       window.clearTimeout(saveTimer);
-      window.clearTimeout(inactiveSyncTimer);
       if (idleId !== null) cancelIdle?.(idleId);
       window.removeEventListener("message", onMessage);
     };
-  }, [active, back, message, sendBrand, source, attempt, path, configuration.brand.mode, layoutWidth, layoutHeight]);
+  }, [back, sendBrand, source, attempt, path]);
+
+  // 2. Fast live brand/color sync (< 0.05ms postMessage, zero getComputedStyle layout thrashing).
+  useLayoutEffect(() => {
+    const target = frame.current?.contentWindow;
+    if (!target) return;
+    let inactiveSyncTimer = 0;
+    let saveTimer = 0;
+    let idleId: number | null = null;
+    let disposed = false;
+    const idle = (window as Window & { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number }).requestIdleCallback;
+    const cancelIdle = (window as Window & { cancelIdleCallback?: (id: number) => void }).cancelIdleCallback;
+
+    if (active || !readyRef.current) {
+      sendBrand(target);
+      if (active && readyRef.current) {
+        saveTimer = window.setTimeout(() => {
+          if (disposed) return;
+          const runCapture = () => {
+            if (disposed) return;
+            let doc: Document;
+            try { doc = target.document; } catch { return; }
+            const current = capture.current;
+            const hash = previewConfigHash(JSON.stringify(latestConfigRef.current));
+            const key = `${current.path}|${current.layoutWidth}x${current.layoutHeight}|${hash}`;
+            if (snapshotSavedConfigRef.current === key) return;
+            if (!isPageStyledAndReady(target, doc, path, latestConfigRef.current.brand.mode, true)) return;
+            snapshotSavedConfigRef.current = key;
+            savePreviewSnapshot(current.path, current.layoutWidth, current.layoutHeight, hash, doc);
+          };
+          if (idle) idleId = idle(runCapture, { timeout: 2500 });
+          else runCapture();
+        }, 4500);
+      }
+    } else {
+      inactiveSyncTimer = window.setTimeout(() => {
+        if (!disposed) sendBrand(target);
+      }, 280);
+    }
+    return () => {
+      disposed = true;
+      window.clearTimeout(inactiveSyncTimer);
+      window.clearTimeout(saveTimer);
+      if (idleId !== null) cancelIdle?.(idleId);
+    };
+  }, [active, configuration, path, sendBrand]);
 
   const snapshotScale = snapshot && layoutWidth ? (layoutWidth / snapshot.width) * scale : scale;
   const snapshotHeight = snapshot && layoutWidth ? Math.round(layoutHeight * snapshot.width / layoutWidth) : 0;

@@ -12,6 +12,7 @@ export type SaveActivity = {
 type ActivityState = {
   owner: string | null;
   status: "idle" | "saving" | "saved" | "error";
+  dirty: boolean;
   events: SaveActivity[];
   toastId: string | null;
   toastStartedAt: number;
@@ -24,6 +25,7 @@ type ActivityState = {
 const initialState: ActivityState = {
   owner: null,
   status: "idle",
+  dirty: false,
   events: [],
   toastId: null,
   toastStartedAt: 0,
@@ -67,7 +69,11 @@ const slice = createSlice({
     },
     setStatus: (state, action: PayloadAction<ActivityState["status"]>) => {
       state.status = action.payload;
+      if (action.payload === "saved") state.dirty = false;
       if (action.payload !== "error") state.saveErrorCode = null;
+    },
+    setDirty: (state, action: PayloadAction<boolean>) => {
+      state.dirty = action.payload;
     },
     record: (state, action: PayloadAction<SaveActivity>) => {
       const event = action.payload;

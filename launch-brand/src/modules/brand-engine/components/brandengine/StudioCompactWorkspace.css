@@ -160,7 +160,6 @@
 .studio-compact-workspace .studio-element-generate > span { display: inline; }
 .studio-compact-workspace .studio-compact-editor .studio-section-heading > .studio-element-generate { flex-basis: auto; }
 .studio-compact-workspace .studio-element-generate:hover:not(:disabled) {
-  transform: translateY(-1.5px);
   background: var(--lb-gradient);
   border-color: transparent;
   color: #ffffff;
@@ -657,7 +656,6 @@
   transition: border-color 180ms ease, background 180ms ease, box-shadow 180ms ease, transform 170ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 .studio-compact-workspace :is(.studio-name-options, .studio-palette-grid, .studio-font-options) > button:hover:not(:disabled) {
-  transform: translateY(-1.5px);
   background-image: var(--lb-arch-tile-hover-bg);
   border-color: color-mix(in srgb, var(--lb-teal) 48%, var(--lb-card-border));
   box-shadow: var(--lb-glass-glow);
@@ -1448,12 +1446,11 @@
 .studio-compact-workspace .studio-generator-slot .studio-element-result { min-width: 0; padding: 10px; gap: 6px; }
 .studio-compact-workspace .studio-generator-slot .lb-typewriter { font-size: 17px; overflow-wrap: anywhere; }
 .studio-compact-workspace .studio-generator-slot .studio-generation-results .studio-logo-results {
-  max-height: clamp(190px, 42dvh, 360px);
-  overflow-x: hidden;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-gutter: stable;
-  scrollbar-width: thin;
+  max-height: none;
+  overflow: visible;
+}
+.studio-compact-workspace .studio-generator-slot .studio-element-result {
+  scroll-margin-block: 16px;
 }
 @media (min-width: 1024px) and (min-height: 620px) {
   .compact-workspace-shell .bs-root.studio-compact-workspace .studio-compact-editor:has(> .studio-editor-tabs #studio-tab-logo[aria-selected="true"]) {

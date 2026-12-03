@@ -1,8 +1,10 @@
 export const loadBrandWorkspace = () => import('../modules/brand-engine/BrandEngineModule');
 
 export function preloadBrandWorkspace() {
-  void loadBrandWorkspace().then(() => import('../modules/brand-engine/pages/workspacePages'))
-    .then(module => module.preloadWorkspacePage()).catch(() => undefined);
+  void Promise.all([
+    loadBrandWorkspace(),
+    import('../modules/brand-engine/pages/workspacePages').then(module => module.preloadWorkspaceFromSearch()),
+  ]).catch(() => undefined);
 }
 
 // Start after the signed-in Phoenix screen has had time to paint. The same

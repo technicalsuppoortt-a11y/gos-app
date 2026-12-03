@@ -29,20 +29,16 @@ import {
 // import { MarketingStrategy } from "@/modules/brand-engine/components/brandengine/MarketingStrategy";
 // import { ContentPlanner } from "@/modules/brand-engine/components/brandengine/ContentPlanner";
 // import { AICenter } from "@/modules/brand-engine/components/brandengine/AICenter";
-import { BusinessDiscoveryStep } from "@/modules/brand-engine/components/brandengine/BusinessDiscoveryStep";
 import "@/modules/brand-engine/components/brandengine/WizardNavigationColors.css";
 import { getDiscoverySelection } from "@/modules/brand-engine/data/discovery";
-// import {
-//   RocketIllustration,
-//   PaletteIllustration,
-//   BuilderIllustration,
-//   BotIllustration,
-//   MegaphoneIllustration,
-// } from "@/modules/brand-engine/components/brandengine/JourneyIllustrations";
 import { store } from "@/modules/brand-engine/store";
 import { DraftSaveStatus } from "../components/brandengine/DraftSaveStatus";
 import "../components/brandengine/WizardCompactFooter.css";
 
+const loadBusinessDiscoveryStep = () =>
+  import("../components/brandengine/BusinessDiscoveryStep").then((module) => ({
+    default: module.BusinessDiscoveryStep,
+  }));
 const loadBrandingStudio = () =>
   import("../components/brandengine/BrandingStudio").then((module) => ({
     default: module.BrandingStudio,
@@ -51,6 +47,7 @@ const loadPlatformDeployment = () =>
   import("../components/brandengine/PlatformDeployment").then((module) => ({
     default: module.PlatformDeployment,
   }));
+const BusinessDiscoveryStep = lazy(loadBusinessDiscoveryStep);
 const BrandingStudio = lazy(loadBrandingStudio);
 const PlatformDeployment = lazy(loadPlatformDeployment);
 
@@ -187,6 +184,7 @@ export function WizardPage() {
     const idle = (window as Window & { requestIdleCallback?: (cb: () => void) => number }).requestIdleCallback;
     const cancelIdle = (window as Window & { cancelIdleCallback?: (id: number) => void }).cancelIdleCallback;
     const warmChunks = () => {
+      void loadBusinessDiscoveryStep();
       void loadBrandingStudio();
       void loadPlatformDeployment();
     };

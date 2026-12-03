@@ -237,12 +237,16 @@ function resolveIdentityLanguage(discovery = {}, branding = {}) {
   const requested = discovery.choices?.discoverDraft?.profile?.language;
   const normalize = (value) => {
     if (typeof value !== "string") return "";
-    if (/^(ar|arabic|العربية|عربي)$/i.test(value.trim())) return "Arabic";
-    if (/^(en|english|الإنجليزية|انجليزي)$/i.test(value.trim())) return "English";
-    if (/^(bilingual|both|en-ar|عربي وإنجليزي)$/i.test(value.trim())) return "Bilingual";
+    const v = value.trim();
+    if (/^(ar|arabic|العربية|عربي)$/i.test(v)) return "Arabic";
+    if (/^(nl|nl-[a-z]+|dutch|nederlands|هولندي)$/i.test(v)) return "Dutch";
+    if (/^(de|de-[a-z]+|german|deutsch|ألماني)$/i.test(v)) return "German";
+    if (/^(en|en-[a-z]+|english|الإنجليزية|انجليزي)$/i.test(v)) return "English";
+    if (/^(bilingual|both|en-ar|عربي وإنجليزي)$/i.test(v)) return "Bilingual";
     return "";
   };
-  return (branding.choices?.brandLanguageConfirmed ? normalize(branding.brandLanguage) : "") || normalize(requested) || normalize(branding.brandLanguage) || "English";
+  const docLang = typeof document !== "undefined" ? normalize(document.documentElement?.lang || "") : "";
+  return (branding.choices?.brandLanguageConfirmed ? normalize(branding.brandLanguage) : "") || normalize(requested) || normalize(branding.brandLanguage) || docLang || "English";
 }
 function brandBrief(discovery = {}, branding = {}, configuration) {
   const selection = discovery.choices?.nicheSelection;

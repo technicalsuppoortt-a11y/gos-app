@@ -35,7 +35,7 @@ export function createBrandElementContracts({ fonts, obj, str, candidateSchema, 
       if (typeof value !== "string" || value.length > (key === "interest" ? 200 : 400)) throw new Error("Element answers are too long.");
       result[key] = value.trim();
     }
-    result.nameLength = answers.nameLength === "one" ? "one" : "two";
+    result.nameLength = answers.nameLength === "one" ? "one" : answers.nameLength === "two" ? "two" : "any";
     return result;
   };
   const coreColors = value => {
@@ -115,13 +115,17 @@ export function createBrandElementContracts({ fonts, obj, str, candidateSchema, 
       if (element === "name") {
         result.name = text(item.name ?? item.brandName, 80);
         const words = result.name.trim().split(/\s+/).length;
-        const expectedWords = answers.nameLength === "one" ? 1 : 2;
-        if (words !== expectedWords) throw new Error("Generated name does not match the selected word count.");
+        if (answers.nameLength === "one" && words !== 1) throw new Error("Generated name does not match the selected word count.");
+        if (answers.nameLength === "two" && words !== 2) throw new Error("Generated name does not match the selected word count.");
+        if (answers.nameLength !== "one" && answers.nameLength !== "two" && (words < 1 || words > 2))
+          throw new Error("Generated name must be 1 or 2 words.");
         if (/^(brand name|your brand|اسم البراند|اسم العلامة التجارية)$/i.test(result.name)) throw new Error("Placeholder brand name.");
-        const language = ["Arabic", "English"].includes(answers.preference) ? answers.preference : brief?.language;
+        if (/\b(بلس|برو|لاب|حلول ذكية)\b/u.test(result.name)) throw new Error("Generic filler brand name.");
+        const supportedNameLanguages = ["Arabic", "English", "Dutch", "German"];
+        const language = supportedNameLanguages.includes(answers.preference) ? answers.preference : brief?.language;
         const letters = result.name.match(/\p{L}/gu) || [];
         if (!letters.length || (language === "Arabic" && letters.some(letter => !/\p{Script=Arabic}/u.test(letter))) ||
-          (language === "English" && letters.some(letter => !/\p{Script=Latin}/u.test(letter)))) throw new Error("Wrong name language.");
+          (["English", "Dutch", "German"].includes(language) && letters.some(letter => !/\p{Script=Latin}/u.test(letter)))) throw new Error("Wrong name language.");
       }
       if (element === "tagline") result.tagline = text(item.tagline, 160);
       if (element === "colors") result.coreColors = coreColors(item.coreColors);

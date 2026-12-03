@@ -13,6 +13,7 @@ import { saveFailureCode, saveFailureMessage } from './data/saveFailure';
 import { AppShell } from './components/brandengine/AppShell';
 import { preloadAllWorkspacePages, preloadWorkspacePage } from './pages/workspacePages';
 import { fingerprintBrandPages } from './data/brandPages';
+import { syncBrandEngineFloatingPortal } from './lib/portalContainer';
 // Start reading saved preview snapshots while the draft loads.
 import './components/brandengine/gos-live/previewSnapshot';
 import './academy-theme.css';
@@ -73,6 +74,7 @@ export default function BrandEngineModule({ headerTarget }: { headerTarget?: HTM
   }, [owner, user?.uid]);
   useEffect(() => {
     syncDisplayPreferences(store, { language, theme });
+    syncBrandEngineFloatingPortal(theme, language);
   }, [language, theme, owner]);
   return <Provider store={store}>
     <section className={`brand-engine-module ${theme}`} dir={language === 'ar' ? 'rtl' : 'ltr'}>

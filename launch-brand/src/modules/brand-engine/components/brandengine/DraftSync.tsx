@@ -69,7 +69,16 @@ export function DraftSync() {
     let active = true;
     let saveTimer = 0;
     let statusTimer = 0;
+    let idleId: number | null = null;
     let lastBrandRef = store.getState().brand;
+    const idle = (window as Window & { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number }).requestIdleCallback;
+    const cancelIdle = (window as Window & { cancelIdleCallback?: (id: number) => void }).cancelIdleCallback;
+
+    const runIdle = (fn: () => void) => {
+      if (idleId !== null) { cancelIdle?.(idleId); idleId = null; }
+      if (idle) idleId = idle(() => { idleId = null; if (active) fn(); }, { timeout: 1200 });
+      else fn();
+    };
 
     const scheduleSave = (immediateStatus = false) => {
       if (!active) return;
@@ -81,61 +90,69 @@ export function DraftSync() {
       }
       window.clearTimeout(statusTimer);
       window.clearTimeout(saveTimer);
+      if (idleId !== null) { cancelIdle?.(idleId); idleId = null; }
 
       const markSaving = () => {
         if (!active) return;
         const currentContent = fingerprintBrandPages(store.getState().brand);
         if (acknowledged.current.uid === uid && currentContent === acknowledged.current.content) {
+          if (store.getState().activity.dirty) dispatch(activityActions.setDirty(false));
           if (store.getState().activity.status === "saving") {
             dispatch(activityActions.setStatus("saved"));
           }
           return;
         }
+        if (!store.getState().activity.dirty) dispatch(activityActions.setDirty(true));
         if (store.getState().activity.status !== "saving") {
           dispatch(activityActions.setStatus("saving"));
         }
       };
 
       if (immediateStatus) {
-        markSaving();
+        runIdle(markSaving);
       } else {
-        statusTimer = window.setTimeout(markSaving, 320);
+        statusTimer = window.setTimeout(() => runIdle(markSaving), 950);
       }
 
       saveTimer = window.setTimeout(() => {
         if (!active) return;
-        const content = fingerprintBrandPages(store.getState().brand);
-        if (acknowledged.current.uid === uid && content === acknowledged.current.content) {
-          if (store.getState().activity.status !== "saved") {
-            dispatch(activityActions.setStatus("saved"));
+        runIdle(() => {
+          if (!active) return;
+          const content = fingerprintBrandPages(store.getState().brand);
+          if (acknowledged.current.uid === uid && content === acknowledged.current.content) {
+            if (store.getState().activity.dirty) dispatch(activityActions.setDirty(false));
+            if (store.getState().activity.status !== "saved") {
+              dispatch(activityActions.setStatus("saved"));
+            }
+            return;
           }
-          return;
-        }
-        if (store.getState().activity.status !== "saving") {
-          dispatch(activityActions.setStatus("saving"));
-        }
-        saveBrandDraft()
-          .then(() => {
-            if (!active) return;
-            acknowledged.current = { uid, content: fingerprintBrandPages(store.getState().brand) };
-            dispatch(activityActions.setStatus("saved"));
-          })
-          .catch((error: unknown) => {
-            if (!active) return;
-            const errorCode = saveFailureCode(error);
-            dispatch(activityActions.saveFailed(errorCode));
-            dispatch(
-              activityActions.record({
-                id: crypto.randomUUID(),
-                type: "error",
-                timestamp: Date.now(),
-                pageIds: changedPages(acknowledged.current.content, content),
-                read: false,
-                errorCode,
-              }),
-            );
-          });
-      }, 1350);
+          if (!store.getState().activity.dirty) dispatch(activityActions.setDirty(true));
+          if (store.getState().activity.status !== "saving") {
+            dispatch(activityActions.setStatus("saving"));
+          }
+          saveBrandDraft()
+            .then(() => {
+              if (!active) return;
+              acknowledged.current = { uid, content: fingerprintBrandPages(store.getState().brand) };
+              dispatch(activityActions.setStatus("saved"));
+            })
+            .catch((error: unknown) => {
+              if (!active) return;
+              const errorCode = saveFailureCode(error);
+              dispatch(activityActions.saveFailed(errorCode));
+              dispatch(
+                activityActions.record({
+                  id: crypto.randomUUID(),
+                  type: "error",
+                  timestamp: Date.now(),
+                  pageIds: changedPages(acknowledged.current.content, content),
+                  read: false,
+                  errorCode,
+                }),
+              );
+            });
+        });
+      }, 1850);
     };
 
     // Run once on mount/retry if unsaved changes exist.
@@ -154,6 +171,7 @@ export function DraftSync() {
       unsubscribe();
       window.clearTimeout(statusTimer);
       window.clearTimeout(saveTimer);
+      if (idleId !== null) cancelIdle?.(idleId);
     };
   }, [uid, retry, dispatch]);
 

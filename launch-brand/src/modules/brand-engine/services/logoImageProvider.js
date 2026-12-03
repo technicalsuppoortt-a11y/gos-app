@@ -166,3 +166,9 @@ export async function generateLogoImage(connection, { prompt, referenceParts = [
     usage: result.usageMetadata || {},
   };
 }
+
+export async function generateLogoImagesParallel(connection, requests, fetcher = fetch) {
+  if (!Array.isArray(requests) || requests.length === 0) return [];
+  if (requests.length === 1) return [await generateLogoImage(connection, requests[0], fetcher)];
+  return Promise.all(requests.map(request => generateLogoImage(connection, request, fetcher)));
+}

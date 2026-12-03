@@ -45,31 +45,32 @@ export function useLiveBrandConfiguration(languageOverride?: "ar" | "en"): LiveB
 
   const brand = useDashboardBrand();
   const showAcademyLogo = !brand.name && !brand.identity.logo;
+  const hasExplicitLogo = Boolean(brand.logoUrl || rawUploadedLogo?.url);
   const signature = useMemo(
-    () => JSON.stringify({ identity: brand.identity, primary: brand.primary }),
-    [brand.identity, brand.primary],
+    () => (hasExplicitLogo || showAcademyLogo ? "" : JSON.stringify({ identity: brand.identity, primary: brand.primary })),
+    [hasExplicitLogo, showAcademyLogo, brand.identity, brand.primary],
   );
   const [prepared, setPrepared] = useState<{ signature: string; url: string } | null>(null);
   useEffect(() => {
     let active = true;
-    if (!showAcademyLogo && !brand.logoUrl && !rawUploadedLogo?.assetId && !rawUploadedLogo?.url) {
+    if (!showAcademyLogo && !hasExplicitLogo && !rawUploadedLogo?.assetId && signature) {
       const timer = window.setTimeout(() => {
         prepareBrandLogoSvg(brand.identity, brand.primary)
           .then((svg) => { if (active) setPrepared({ signature, url: logoDataUrl(tightenBrandLogoSvg(svg)) }); })
           .catch(() => {});
-      }, 180);
+      }, 240);
       return () => {
         active = false;
         window.clearTimeout(timer);
       };
     }
     return () => { active = false; };
-  }, [signature, showAcademyLogo, brand.logoUrl, rawUploadedLogo?.assetId, rawUploadedLogo?.url, brand.identity, brand.primary]);
+  }, [signature, showAcademyLogo, hasExplicitLogo, rawUploadedLogo?.assetId, brand.identity, brand.primary]);
 
   const fallbackVector = useMemo(
-    () => (showAcademyLogo ? "" : logoDataUrl(tightenBrandLogoSvg(createBrandLogoSvg(brand.identity, brand.primary)))),
+    () => (showAcademyLogo || hasExplicitLogo ? "" : logoDataUrl(tightenBrandLogoSvg(createBrandLogoSvg(brand.identity, brand.primary)))),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [showAcademyLogo, signature],
+    [showAcademyLogo, hasExplicitLogo, signature],
   );
   const currentVector = prepared?.signature === signature ? prepared.url : fallbackVector;
   const logo = dashboardLogo(brand.logoUrl, rawUploadedLogo, showAcademyLogo ? joeAcademyLogoUrl : currentVector);

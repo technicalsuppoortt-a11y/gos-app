@@ -35,8 +35,8 @@ function StudioPreviewSurfaceComponent({ surface, device, onSurfaceChange, onDev
   const id = useId();
   const host = useRef<HTMLDivElement>(null);
   const [frameSize, setFrameSize] = useState({ width: 0, height: 0 });
-  const width = device === "desktop" ? 1280 : device === "tablet" ? 768 : 390;
-  const baseHeight = device === "desktop" ? 850 : device === "tablet" ? 1024 : 844;
+  const width = device === "desktop" ? 1400 : device === "tablet" ? 768 : 390;
+  const baseHeight = device === "desktop" ? 780 : device === "tablet" ? 1024 : 844;
   const height = baseHeight;
   useEffect(() => {
     const stage = host.current;

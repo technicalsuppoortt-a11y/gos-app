@@ -2167,7 +2167,6 @@
     box-shadow 200ms ease;
 }
 .discover-market-only .profile-options > button:hover:not(:disabled) {
-  transform: translateY(-2px);
   border-color: color-mix(in srgb, var(--lb-teal) 55%, var(--lb-card-border));
   background-image: var(--lb-arch-tile-hover-bg);
   box-shadow: var(--lb-glass-glow), var(--lb-glass-highlight);

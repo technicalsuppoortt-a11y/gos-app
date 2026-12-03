@@ -57,7 +57,9 @@ export function findLogoContentBounds(pixels: Uint8ClampedArray, width: number, 
   };
 }
 
-export async function transparentLogoPng(dataUrl: string): Promise<string> {
+export async function transparentLogoPngWithDimensions(
+  dataUrl: string,
+): Promise<{ dataUrl: string; width: number; height: number }> {
   const image = new Image();
   image.src = dataUrl;
   await image.decode();
@@ -71,14 +73,24 @@ export async function transparentLogoPng(dataUrl: string): Promise<string> {
   const pixels = context.getImageData(0, 0, width, height);
   const changed = removeLogoWhiteMatte(pixels.data, width, height);
   const bounds = findLogoContentBounds(pixels.data, width, height);
-  if (!changed && !bounds.cropped && dataUrl.startsWith('data:image/png;')) return dataUrl;
+  if (!changed && !bounds.cropped && dataUrl.startsWith('data:image/png;')) {
+    return { dataUrl, width, height };
+  }
   context.putImageData(pixels, 0, 0);
-  if (!bounds.cropped) return canvas.toDataURL('image/png');
+  if (!bounds.cropped) {
+    return { dataUrl: canvas.toDataURL('image/png'), width, height };
+  }
   const croppedCanvas = document.createElement('canvas');
   croppedCanvas.width = bounds.width;
   croppedCanvas.height = bounds.height;
   const croppedContext = croppedCanvas.getContext('2d');
-  if (!croppedContext) return canvas.toDataURL('image/png');
+  if (!croppedContext) {
+    return { dataUrl: canvas.toDataURL('image/png'), width, height };
+  }
   croppedContext.drawImage(canvas, bounds.x, bounds.y, bounds.width, bounds.height, 0, 0, bounds.width, bounds.height);
-  return croppedCanvas.toDataURL('image/png');
+  return { dataUrl: croppedCanvas.toDataURL('image/png'), width: bounds.width, height: bounds.height };
+}
+
+export async function transparentLogoPng(dataUrl: string): Promise<string> {
+  return (await transparentLogoPngWithDimensions(dataUrl)).dataUrl;
 }

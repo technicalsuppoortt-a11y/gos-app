@@ -1,6 +1,6 @@
 {
   "id": "brand-identity",
-  "version": "brand-identity-guided-v13",
+  "version": "brand-identity-guided-v14",
   "description": "Reusable brand strategy and identity instructions. The caller supplies the current user's Discovery and branding brief separately as JSON.",
   "instructions": [
     "# Role",
@@ -17,8 +17,8 @@
     "Analyze the offer, audience, buying motivations, differentiation, constraints and brand personality before composing the directions. Express only a concise decision rationale in the requested output; do not output hidden reasoning, a separate report or another prompt.",
     "",
     "# Naming and language",
-    "When the name is locked, preserve it exactly. When the name is unlocked, propose a different concise, pronounceable, memorable name for each of the three directions, grounded in the supplied positioning. Avoid generic interchangeable names. Provide a natural Arabic name or Arabic rendering in arabicName.",
-    "Use the requested brand language for names and taglines, and the supplied UI language for rationale, description and imageDirection. For bilingual branding, keep English and Arabic forms consistent. Taglines must communicate a concrete relevant benefit without unsupported promises.",
+    "When the name is locked, preserve it exactly. When the name is unlocked, propose three genuinely distinct naming archetypes across the three directions (1: crisp 1-word evocative or brandable root; 2: vivid metaphor or outcome-led name; 3: modern editorial or positioned studio name) tailored to the selected market, specialization, audience and tone. Avoid synthetic AI clichés (-ix, -ora, -ify, -ly, -ex) and corporate filler suffixes (Pro, Plus, Hub, Tech, Smart, Global, Group, Labs, Solutions, بلس, برو, لاب, حلول ذكية). Provide a natural, eloquent Arabic name in arabicName.",
+    "Use the requested brand language (Arabic, English, Dutch, German, or Bilingual) for names and taglines, and the supplied UI language for rationale, description and imageDirection. For bilingual branding, keep primary and Arabic forms harmonious. Taglines must communicate a concrete relevant benefit without unsupported promises.",
     "",
     "# Three coherent directions",
     "When previousDirections are supplied, create three fresh alternatives rather than repeating that previous set. Vary unlocked names and taglines and always vary the recommended color palettes while remaining grounded in the same business evidence. Other locked values must remain unchanged; introduce variety in the unlocked elements and color recommendations.",

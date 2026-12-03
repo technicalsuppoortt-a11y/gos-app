@@ -200,6 +200,7 @@ export async function uploadBrandImage(
   file: File,
   kind: "logo" | "creative",
   options?: {
+    assetId?: string;
     metadata: Record<string, unknown>;
     activate: () => boolean;
     onProgress?: (progress: number) => void;
@@ -214,7 +215,11 @@ export async function uploadBrandImage(
       throw new Error("The signed-in account changed.");
   };
   checkAccount();
-  const assetId = crypto.randomUUID();
+  const assetId =
+    options?.assetId && /^[a-z0-9-]{8,100}$/i.test(options.assetId)
+      ? options.assetId
+      : crypto.randomUUID();
+  cacheAsset(uid, assetId, url);
   options?.onProgress?.(10);
   const parts = splitBrandImage(url);
   const base = {

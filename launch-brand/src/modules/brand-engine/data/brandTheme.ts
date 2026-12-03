@@ -5,7 +5,7 @@ export type { BrandFont, ArabicBrandFont } from "./brandFonts.ts";
 /** Versioned visual identity. Legacy page envelopes remain compatible. */
 export type BrandElement = "name" | "tagline" | "colors" | "typography" | "logo";
 export type BrandCoreColors = Pick<BrandColors, "primary" | "secondary" | "buttonBackground">;
-export type BrandElementAnswers = { preference: string; detail: string; interest?: string; nameLength?: "one" | "two" };
+export type BrandElementAnswers = { preference: string; detail: string; interest?: string; nameLength?: "any" | "one" | "two" };
 export type BrandElementCandidate = {
   qualityStatus?: 'approved' | 'pending' | 'rejected';
   id: string;

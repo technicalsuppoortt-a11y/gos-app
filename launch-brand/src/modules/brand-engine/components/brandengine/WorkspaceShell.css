@@ -1,7 +1,7 @@
 @scope (.brand-engine-module) {
 /* Signature SaaS Workspace Shell — Frosted Surfaces & Vibrant Teal-to-Ocean-Blue Gradient */
 .compact-workspace-shell {
-  --workspace-sidebar-width: 288px;
+  --workspace-sidebar-width: 272px;
   --studio-footer-inset: var(--workspace-sidebar-width);
   width: 100%;
   min-width: 0;

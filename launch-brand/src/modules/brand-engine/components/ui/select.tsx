@@ -1,5 +1,5 @@
 "use client";
-import { brandEnginePortalContainer } from "../../lib/portalContainer";
+import { brandEngineFloatingPortalContainer } from "../../lib/portalContainer";
 
 
 import * as React from "react";
@@ -66,7 +66,7 @@ const SelectContent = React.forwardRef<
   React.ElementRef<typeof SelectPrimitive.Content>,
   React.ComponentPropsWithoutRef<typeof SelectPrimitive.Content>
 >(({ className, children, position = "popper", ...props }, ref) => (
-  <SelectPrimitive.Portal container={brandEnginePortalContainer()} >
+  <SelectPrimitive.Portal container={brandEngineFloatingPortalContainer()} >
     <SelectPrimitive.Content
       ref={ref}
       className={cn(

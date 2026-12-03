@@ -89,6 +89,7 @@ export function startLaunchBrandSession() {
   });
 
   let leavingForPlatform = false;
+  let ticketVerifiedNotDeployed = false;
   const leaveForPlatform = () => {
     leavingForPlatform = true;
     if (auth.currentUser) {
@@ -100,14 +101,17 @@ export function startLaunchBrandSession() {
     window.location.replace('/admin');
   };
   const signIn = (async () => {
-    await setPersistence(auth, browserSessionPersistence);
+    const [, ticketResult] = await Promise.all([
+      setPersistence(auth, browserSessionPersistence),
+      ticket ? exchangeTicket(ticket) : Promise.resolve(null),
+    ]);
     if (devPreview) { await signInWithCustomToken(auth, devPreviewToken()); return; }
-    if (!ticket) return;
-    const result = await exchangeTicket(ticket);
-    if ('platformDeployed' in result) { leaveForPlatform(); return; }
-    if (result.language === 'ar' || result.language === 'en') useStore.getState().setLanguage(result.language);
-    if (result.theme === 'light' || result.theme === 'dark') useStore.getState().setTheme(result.theme);
-    await signInWithCustomToken(auth, result.customToken);
+    if (!ticketResult) return;
+    if ('platformDeployed' in ticketResult) { leaveForPlatform(); return; }
+    ticketVerifiedNotDeployed = true;
+    if (ticketResult.language === 'ar' || ticketResult.language === 'en') useStore.getState().setLanguage(ticketResult.language);
+    if (ticketResult.theme === 'light' || ticketResult.theme === 'dark') useStore.getState().setTheme(ticketResult.theme);
+    await signInWithCustomToken(auth, ticketResult.customToken);
   })();
 
   void signIn.catch(async error => {
@@ -128,15 +132,28 @@ export function startLaunchBrandSession() {
         return;
       }
       try {
-        const claims = (await user.getIdTokenResult()).claims as Record<string, unknown>;
+        // Kick off workspace draft prefetch on the same Firestore connection immediately
+        // in parallel with token/status/profile checks instead of waiting for BrandEngineModule mount.
+        void import('../modules/brand-engine/services/brandDraft')
+          .then(m => m.prefetchBrandDraft(user.uid))
+          .catch(() => undefined);
+
+        const skipStatusCheck = devPreview || ticketVerifiedNotDeployed;
+        ticketVerifiedNotDeployed = false;
+
+        const [tokenResult, statusResult, profileSnap] = await Promise.all([
+          user.getIdTokenResult(),
+          skipStatusCheck ? Promise.resolve({ deployed: false }) : requestGosPlatform('platform-status'),
+          devPreview ? Promise.resolve(null) : getDoc(doc(db, 'users', user.uid)),
+        ]);
+        if (auth.currentUser?.uid !== user.uid) return;
+        const claims = tokenResult.claims as Record<string, unknown>;
         if (claims.launchBrand !== true) throw new Error('Not a Launch Brand session.');
-        if (!devPreview) {
-          const { deployed } = await requestGosPlatform('platform-status');
-          if (auth.currentUser?.uid !== user.uid) return;
-          if (deployed === true) { leaveForPlatform(); return; }
-          if (deployed !== false) throw new Error('Could not verify Launch Brand access.');
+        if (!skipStatusCheck) {
+          if (statusResult.deployed === true) { leaveForPlatform(); return; }
+          if (statusResult.deployed !== false) throw new Error('Could not verify Launch Brand access.');
         }
-        const profile = devPreview ? null : (await getDoc(doc(db, 'users', user.uid))).data() ?? null;
+        const profile = profileSnap ? profileSnap.data() ?? null : null;
         state.setUser(accountUser(user, claims, profile));
         state.setUserProfile(profile ? { id: user.uid, ...profile } : null);
         state.setRole(normalizeRole(profile?.role));

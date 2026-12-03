@@ -169,12 +169,18 @@
     transform 160ms ease;
 }
 
-.compact-phase:not(.is-active) .compact-phase-tab:hover {
-  transform: translateY(-0.5px);
+.compact-phase:not(.is-active):not(.is-complete) .compact-phase-tab:hover {
   border-color: var(--lb-card-border-strong);
   background: var(--lb-card);
   color: var(--lb-text);
   box-shadow: 0 2px 8px -3px rgb(15 23 42 / 0.08);
+}
+
+.compact-phase.is-complete:not(.is-active) .compact-phase-tab:hover {
+  border-color: var(--lb-teal);
+  background: var(--lb-accent-surface);
+  color: var(--lb-text);
+  box-shadow: 0 3px 10px -4px rgb(8 145 178 / 0.24);
 }
 
 .compact-phase-badge {
@@ -192,7 +198,7 @@
   transition: background 180ms ease, color 180ms ease, border-color 180ms ease;
 }
 
-.compact-phase:not(.is-active) .compact-phase-tab:hover .compact-phase-badge {
+.compact-phase:not(.is-active):not(.is-complete) .compact-phase-tab:hover .compact-phase-badge {
   background: var(--lb-accent-surface);
   color: var(--lb-accent-text);
 }

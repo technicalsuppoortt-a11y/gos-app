@@ -48,6 +48,7 @@ export function installLaunchBrandPreview() {
   installed = true;
   active = true;
   workspaceBack = params.get('launch-brand-back') === '1';
+  document.documentElement.dataset.launchBrandPreview = 'true';
   // Same-origin parent frame provides the current brand synchronously so the
   // very first React render already uses the chosen colors, logo, and mode.
   try {

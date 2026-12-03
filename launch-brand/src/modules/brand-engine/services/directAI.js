@@ -152,12 +152,31 @@ async function pages(uid, ids = ["business_discovery", "branding"]) {
     exists: item.exists(),
   }));
 }
-async function task(uid, id, kind, connection, operation, inputFingerprint = null, logoAttempt = false) {
+async function loadHistoricalLogoRequestIds(uid) {
+  return readLogoHistory(
+    (
+      await getDocs(
+        query(collection(db, "users", uid, "aiJobs"), where("kind", "==", "generateBrandElement")),
+      )
+    ).docs.map((item) => ({ id: item.id, data: item.data() })),
+  ).requestIds;
+}
+
+async function task(
+  uid,
+  id,
+  kind,
+  connection,
+  operation,
+  inputFingerprint = null,
+  logoAttempt = false,
+  prefetchedHistoricalIds = null,
+) {
   if (!/^[a-zA-Z0-9-]{1,80}$/.test(id || "")) throw aiFailure("invalid-argument", "Invalid request identifier.");
   const job = doc(db, "users", uid, "aiJobs", id), lease = crypto.randomUUID(), startedAt = Date.now();
-  const historicalRequestIds = logoAttempt ? readLogoHistory((await getDocs(query(
-    collection(db, "users", uid, "aiJobs"), where("kind", "==", "generateBrandElement"),
-  ))).docs.map(item => ({ id: item.id, data: item.data() }))).requestIds : [];
+  const historicalRequestIds = logoAttempt
+    ? (prefetchedHistoricalIds ?? await loadHistoricalLogoRequestIds(uid))
+    : [];
   unchanged(uid);
   let logoSlot;
   const cached = await runTransaction(db, async tx => {
@@ -174,20 +193,32 @@ async function task(uid, id, kind, connection, operation, inputFingerprint = nul
   });
   if (cached) return cached;
   let result;
-  const progress = async (stage, preview) => {
-    await runTransaction(db, async tx => {
-      const saved = (await tx.get(job)).data(); unchanged(uid);
-      if (saved?.lease !== lease || saved.status !== "running") return;
-      // A validated draft may be shown while quality review runs. Only
-      // status=complete exposes final suggestions to history/attempt accounting.
-      tx.set(job, { ...saved, stage,
-        ...(preview ? { result: { element: 'logo', preview } }
-          : stage === 'generating' && saved.result?.preview ? { result: null } : {}),
-      });
-    });
+  let finished = false;
+  let progressChain = Promise.resolve();
+  const progress = (stage, preview) => {
+    if (finished) return Promise.resolve();
+    progressChain = progressChain
+      .then(() => {
+        if (finished || auth.currentUser?.uid !== uid) return;
+        return runTransaction(db, async tx => {
+          if (finished) return;
+          const saved = (await tx.get(job)).data(); unchanged(uid);
+          if (saved?.lease !== lease || saved.status !== "running") return;
+          // A validated draft may be shown while quality review runs. Only
+          // status=complete exposes final suggestions to history/attempt accounting.
+          tx.set(job, { ...saved, stage,
+            ...(preview ? { result: { element: 'logo', preview } }
+              : stage === 'generating' && saved.result?.preview ? { result: null } : {}),
+          });
+        });
+      })
+      .catch(() => {});
+    return Promise.resolve();
   };
   try { result = await operation(progress); unchanged(uid); }
   catch (error) {
+    finished = true;
+    await progressChain;
     const cancelled = error?.diagnostic === "user-cancelled";
     const status = cancelled ? "cancelled" : ["provider-timeout", "provider-network", "usage-persistence", "provider-invalid-response"].includes(error.diagnostic) ? "unknown" : "failed";
     if (auth.currentUser?.uid === uid) await runTransaction(db, async tx => {
@@ -198,6 +229,8 @@ async function task(uid, id, kind, connection, operation, inputFingerprint = nul
     if (!cancelled) void recordBrowserOperation(uid, id, kind, status, startedAt).catch(() => {});
     throw error;
   }
+  finished = true;
+  await progressChain;
   await runTransaction(db, async tx => {
     const previous = await tx.get(job); unchanged(uid);
     if (previous.data()?.lease !== lease) throw aiFailure("already-exists", "The request changed.");
@@ -363,12 +396,14 @@ export async function invokeDirectAI(name, input, options = {}) {
   const suppliedBranding = suppliedPages?.find(p => p.pageId === "branding");
   const needsRemotePages = (name === "generateBrandIdentity" || name === "generateBrandElement") && !(suppliedDiscovery && suppliedBranding);
 
-  const [connection, fetchedPages] = await Promise.all([
+  const isLogoElement = name === "generateBrandElement" && input?.element === "logo";
+  const [connection, fetchedPages, prefetchedLogoHistory] = await Promise.all([
     savedConnection(
       uid,
       { operation: operationNames[name] || name, requestId: input.requestId || input.messageId || input.analysisId },
     ),
     needsRemotePages ? pages(uid) : Promise.resolve(null),
+    isLogoElement ? loadHistoricalLogoRequestIds(uid) : Promise.resolve(null),
   ]);
   if (["analyzeDiscoveryProfile", "translateDiscoveryAnalysis"].includes(name))
     return discoveryAction(name, input, uid, connection, task);
@@ -409,7 +444,7 @@ export async function invokeDirectAI(name, input, options = {}) {
     }
     const brief = brandBrief(discovery.parameters, branding.parameters, configuration);
     // The generator's current selection takes precedence over saved Discovery language.
-    if (element === "name" && ["Arabic", "English"].includes(answers.preference))
+    if (element === "name" && ["Arabic", "English", "Dutch", "German"].includes(answers.preference))
       brief.language = answers.preference;
     if (element === "logo" && (!brief.name?.trim() || /^(brand name|your brand|اسم البراند|اسم العلامة التجارية)$/i.test(brief.name.trim())))
       throw aiFailure("failed-precondition", "Choose your brand name before generating a logo.");
@@ -422,6 +457,9 @@ export async function invokeDirectAI(name, input, options = {}) {
       brief.theme?.light?.buttonBackground,
     ].filter(color => /^#[0-9a-f]{6}$/i.test(color || ""));
 
+    const isFastRasterLogo =
+      element === "logo" && LOGO_OUTPUT === "raster" && ["gemini", "openai"].includes(connection.provider);
+
     return task(
       uid,
       input.requestId,
@@ -429,19 +467,35 @@ export async function invokeDirectAI(name, input, options = {}) {
       connection,
       async (progress) => {
         if (signal?.aborted) throw Object.assign(aiFailure("cancelled", "Generation cancelled."), { diagnostic: "user-cancelled" });
-        const logoReferenceParts = element === "logo" ? await createLogoReferenceParts(brief) : [];
-        if (element === "logo" && LOGO_OUTPUT === "raster" && ["gemini", "openai"].includes(connection.provider)) {
+        if (isFastRasterLogo) {
           const imageConnection = trackedBrowserConnection({ ...connection, model: logoImageModelFor(connection.provider), request: undefined }, uid,
             { requestId: input.requestId, operation: "branding" });
-          const result = await generateRasterLogo({ uid, requestId: input.requestId, brief, answers,
-            imageConnection, reviewConnection: connection, referenceParts: logoReferenceParts,
+          const result = await generateRasterLogo({
+            uid,
+            requestId: input.requestId,
+            brief,
+            answers,
+            imageConnection,
+            reviewConnection: connection,
+            referenceParts: [],
             previousSuggestions: previousElementSuggestions,
-            progress, generateReview: generateProviderText, signal,
+            progress,
+            generateReview: generateProviderText,
+            signal,
+            fastMode: true,
+            onImmediateSuggestions: (immediateSuggestions) => {
+              options?.onImmediateResult?.({
+                suggestions: immediateSuggestions,
+                promptVersion: brandElementPromptVersion,
+                inputFingerprint: fingerprint,
+              });
+            },
           });
           return { ...result, element, sourceRevision: branding.revision || null,
             discoveryRevision: discovery.revision || null, inputFingerprint: fingerprint,
             promptVersion: brandElementPromptVersion };
         }
+        const logoReferenceParts = element === "logo" ? await createLogoReferenceParts(brief) : [];
         const generationOptions = {
           instruction: element ? elementInstruction : generationInstruction,
           contents: [
@@ -455,7 +509,14 @@ export async function invokeDirectAI(name, input, options = {}) {
                 ]),
                 {
                   text: JSON.stringify({
-                    uiLanguage: input.language === "ar" ? "Arabic" : "English",
+                    uiLanguage:
+                      input.language === "ar"
+                        ? "Arabic"
+                        : input.language === "nl"
+                          ? "Dutch"
+                          : input.language === "de"
+                            ? "German"
+                            : "English",
                     brief,
                     ...(element ? {
                       element,
@@ -476,15 +537,20 @@ export async function invokeDirectAI(name, input, options = {}) {
                               .filter(Boolean)
                           : [];
                         const autoBusinessField = [brief.subNiche, brief.niche, ...discoveryInterests].filter(Boolean).join(" · ");
+                        const wordCountMode = answers.nameLength === "one" ? "one" : answers.nameLength === "two" ? "two" : "any";
                         return {
                           nameRequirements: {
                             count: 3,
                             language: brief.language,
-                            exactWordCount: answers.nameLength === "one" ? 1 : 2,
+                            wordCountMode,
+                            ...(wordCountMode === "one" ? { exactWordCount: 1 } : wordCountMode === "two" ? { exactWordCount: 2 } : { allowedWordCounts: [1, 2] }),
                             businessField: answers.interest || autoBusinessField,
                             selectedMarket: brief.niche || "",
                             selectedSpecialization: brief.subNiche || "",
                             selectedInterests: discoveryInterests,
+                            targetAudience: brief.audience || "",
+                            desiredOutcome: brief.desiredOutcome || "",
+                            brandVoices: Array.isArray(brief.voices) ? brief.voices : [],
                             style: answers.detail,
                           },
                         };
@@ -680,6 +746,7 @@ export async function invokeDirectAI(name, input, options = {}) {
       },
       fingerprint,
       element === "logo",
+      prefetchedLogoHistory,
     );
   }
   return task(uid, input.requestId, name, connection, async (progress) => {

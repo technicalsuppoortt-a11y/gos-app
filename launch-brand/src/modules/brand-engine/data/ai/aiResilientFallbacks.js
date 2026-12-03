@@ -456,10 +456,14 @@ function resolveIndustryKey(brief = {}, answers = {}) {
 
 const INDUSTRY_LEXICON = {
   health: {
-    oneEn: ["Vitalis", "CuraNova", "MedVantage", "Kinexia", "Healix", "Sanovia", "Aurelia", "Clinova", "Velora"],
-    twoEn: ["Vitalis Care", "Cura Clinic", "Kinexia Health", "Nova Physio", "Sanovia Medical", "Aurelia Wellness", "Pulse Point", "Clarity Care", "Veritas Health"],
-    oneAr: ["شفاء", "عافية", "نبض", "رعاية", "توازن", "حيوية", "سند", "ارتقاء", "صفاء"],
-    twoAr: ["نبض العافية", "مدار الشفاء", "قمة الرعاية", "أفق الصحة", "مركز توازن", "عيادة صفاء", "نور العافية", "ركن الرعاية", "دار الحيوية"],
+    oneEn: ["Vitalis", "Sanitas", "Aurelia", "Solace", "Clarity", "Sana", "Verve", "Meridian", "Linden"],
+    twoEn: ["Sana Clinic", "Linden Care", "Aurelia Health", "Clear Pulse", "Solace Medical", "Calm Harbor", "Veritas Care", "True Balance", "Kindred Health"],
+    oneAr: ["عافية", "شفاء", "نبض", "سند", "رواء", "توازن", "صفاء", "طمأنينة", "ملاذ"],
+    twoAr: ["نبض العافية", "دار الصفاء", "ملاذ الرعاية", "ركن التوازن", "نور الشفاء", "سند الطبي", "واحة الطمأنينة", "أفق العافية", "رواء كلينك"],
+    oneNl: ["Zorgvliet", "Helder", "Vitaal", "Rustpunt", "Sana", "Baken"],
+    twoNl: ["Helder Zorg", "Vitaal Huis", "Zorg Kompas", "Rustpunt Kliniek", "Puur Balans", "Sana Praktijk"],
+    oneDe: ["Sanitas", "Vitalis", "Klarheit", "Ruhepol", "Aurelia", "Balance"],
+    twoDe: ["Praxis Klar", "Vitalis Haus", "Aurelia Klinik", "Sanitas Punkt", "Ruhepol Medizin", "Gesund Werk"],
     palettes: [
       ["#0D9488", "#0284C7"],
       ["#0891B2", "#1D4ED8"],
@@ -467,10 +471,14 @@ const INDUSTRY_LEXICON = {
     ],
   },
   fitness: {
-    oneEn: ["Kinetix", "Strivon", "Elevon", "Voltix", "Aethel", "Peakora", "Vigorix", "Pulseon", "ironix"],
-    twoEn: ["Kinetix Club", "Peak Form", "Stride Studio", "Core Momentum", "Vitality Lab", "Elevate Fit", "Apex Motion", "Prime Pulse", " Terra Fit"],
-    oneAr: ["همة", "عزم", "قوة", "رشاقة", "وثبة", "نشاط", "تحدي", "انطلاق", "ذروة"],
-    twoAr: ["نبض اللياقة", "ذروة النشاط", "نادي العزم", "مدار القوة", "أفق الرشاقة", "مركز الهمة", "مسار التحدي", "طاقة الحركة", "قمة الأداء"],
+    oneEn: ["Tempo", "Stride", "Cadence", "Kudos", "Vigor", "Summit", "Forge", "Momentum", "Forma"],
+    twoEn: ["Peak Form", "True Cadence", "Iron Tempo", "Core Stride", "Forma Club", "Pure Vigor", "Summit Athletics", "North Barbell", "Kinetic House"],
+    oneAr: ["همة", "عزم", "وثبة", "ذروة", "انطلاق", "بأس", "رشاقة", "حيوية", "ميدان"],
+    twoAr: ["ذروة الأداء", "نادي العزم", "مدار القوة", "همة الرياضي", "ميدان اللياقة", "وثبة النشاط", "ركن الرشاقة", "قمة التحدي", "دار الهمة"],
+    oneNl: ["Kracht", "Tempo", "Vorm", "Spurt", "Balans", "Topvorm"],
+    twoNl: ["Puur Kracht", "Sterk Vorm", "Tempo Club", "Vorm Atleet", "Topvorm Huis", "Kern Beweging"],
+    oneDe: ["Kraftwerk", "Schwung", "Gipfel", "Ausdauer", "Forma", "Impuls"],
+    twoDe: ["Klar Kraft", "Gipfel Athletik", "Forma Club", "Purer Impuls", "Stark Bewegung", "Kern Training"],
     palettes: [
       ["#0D9488", "#2563EB"],
       ["#EA580C", "#0F766E"],
@@ -478,10 +486,14 @@ const INDUSTRY_LEXICON = {
     ],
   },
   realestate: {
-    oneEn: ["Domovia", "Keystone", "Urbana", "havenix", "Terranova", "Archiqo", "Estatesy", "Crestia", "Pillarx"],
-    twoEn: ["Keystone Living", "Crest Estates", "Prime Haven", "Terra Capital", "Horizon Realty", "Summit Spaces", "Urban Pillar", "Noble Square", "Vantage Homes"],
-    oneAr: ["عمار", "إعمار", "صرح", "مسكن", "بنيان", "رواسي", "أركان", "مقام", "ديار"],
-    twoAr: ["صرح العقار", "رواسي الديار", "أركان المسكن", "أفق البنيان", "قمة الإعمار", "مدار العقارية", "نخبة المقام", "دار الأصالة", "بوابة العمار"],
+    oneEn: ["Keystone", "Hearth", "Pillar", "Arbor", "Domain", "dwelling", "Portico", "Courtyard", "Foundry"].map(w => w.charAt(0).toUpperCase() + w.slice(1)),
+    twoEn: ["Keystone Living", "Arbor Estates", "Stone Courtyard", "True Domain", "Harbor Homes", "Noble Pillar", "Cedar Square", "Westward Realty", "Meridian Spaces"],
+    oneAr: ["صرح", "رواسي", "ديار", "مقام", "بنيان", "أركان", "مسكن", "عمران", "إيوان"],
+    twoAr: ["رواسي الديار", "صرح العمران", "أركان المقام", "إيوان السكن", "دار الأصالة", "نخبة البنيان", "أفق الديار", "بوابة المقام", "ركيزة العقار"],
+    oneNl: ["Woonbaken", "Erfgoed", "Steenhoek", "Domijn", "Kade", "Pijler"],
+    twoNl: ["Steenhoek Wonen", "Helder Vastgoed", "Kade Huizen", "Edel Erf", "Noord Pijler", "Woon Kompas"],
+    oneDe: ["Grundstein", "Wohnwerk", "Domizil", "Quartier", "Bogen", "Anker"],
+    twoDe: ["Grundstein Wohnen", "Quartier Eins", "Edel Domizil", "Anker Immobilien", "Nord Bogen", "Raum Kultur"],
     palettes: [
       ["#1E3A8A", "#0D9488"],
       ["#0F766E", "#B45309"],
@@ -489,10 +501,14 @@ const INDUSTRY_LEXICON = {
     ],
   },
   ecommerce: {
-    oneEn: ["Cartiva", "Mercato", "Shopora", "Veloce", "Loomix", "Trendix", "Bazaaro", "Curatix", "Modava"],
-    twoEn: ["Curated Co", "Prime Basket", "Veloce Goods", "Modern Loom", "Aura Market", "Swift Cart", "vivid Vault", "Pure Parcel", "Urban Shelf"],
-    oneAr: ["سوقنا", "متجري", "رواج", "نخبة", "مقتنى", "أناقة", "سلة", "إشراق", "تألق"],
-    twoAr: ["متجر النخبة", "سلة الأناقة", "دار المقتنى", "أفق الرواج", "ركن التألق", "واحة التسوق", "نبض المتجر", "سوق الإشراق", "عالم الجودة"],
+    oneEn: ["Mercato", "Veloce", "Parcel", "Loom", "Covet", "Trove", "Kiosk", "Bespoke", "kinship"].map(w => w.charAt(0).toUpperCase() + w.slice(1)),
+    twoEn: ["Veloce Goods", "Modern Loom", "Daily Trove", "Pure Parcel", "Fine Supply", "Craft Basket", "Open Mercato", "Cedar Shelf", "North Market"],
+    oneAr: ["مقتنى", "رواج", "سلة", "نخبة", "تألق", "رونق", "زاد", "قطاف", "مواسم"],
+    twoAr: ["دار المقتنى", "سلة النخبة", "قطاف المواسم", "ركن الرواج", "واحة الأناقة", "متجر الأصالة", "زاد الجودة", "نور المقتنيات", "عالم الرونق"],
+    oneNl: ["Winkelier", "Vondst", "Keur", "Marktplaats", "Schat", " mandje"].map(w => w.trim().charAt(0).toUpperCase() + w.trim().slice(1)),
+    twoNl: ["Mooi Vondst", "Fijn Keur", "Puur Waren", "Noord Markt", "Schat Kamer", "Dagelijks Goed"],
+    oneDe: ["Kontor", "Fundstück", "Marktwerk", "Feinkost", " Unikat", "Laden"].map(w => w.trim().charAt(0).toUpperCase() + w.trim().slice(1)),
+    twoDe: ["Fein Kontor", "Echt Unikat", "Gutes Werk", "Nord Waren", "Klar Handel", "Alltag Schatz"],
     palettes: [
       ["#0891B2", "#7C3AED"],
       ["#0F766E", "#EA580C"],
@@ -500,10 +516,14 @@ const INDUSTRY_LEXICON = {
     ],
   },
   education: {
-    oneEn: ["Learnix", "Scholara", "Mentora", "lumina", "Acadex", "Cogniva", "Skillora", "Edvance", "Mindset"],
-    twoEn: ["Lumina Academy", "Mentora Hub", "Skill Path", "Bright Cohort", "Next Chapter", "Mastery Lab", "Apex Scholars", "Clarity Campus", "Future Guild"],
-    oneAr: ["منارة", "معرفة", "إدراك", "رواد", "إتقان", "نبراس", "تعلم", "بصيرة", "ارتقاء"],
-    twoAr: ["منارة العلم", "أكاديمية إتقان", "أفق المعرفة", "نبراس الرواد", "مسار الإدراك", "بوابة البصيرة", "جيل المستقبل", "منصة ارتقاء", "دار المهارة"],
+    oneEn: ["Lumina", "Beacon", "Praxis", "Canon", "Lyceum", "Compass", "Folio", "Guild", "Primer"],
+    twoEn: ["Lumina Academy", "Clear Path", "Bright Cohort", "Mastery Guild", "Open Folio", "True Primer", "First Chapter", "North Campus", "Civic Scholars"],
+    oneAr: ["منارة", "نبراس", "إتقان", "بصيرة", "معرفة", "إدراك", "رواق", "مدارك", "نهى"],
+    twoAr: ["منارة العلم", "رواق المعرفة", "أكاديمية إتقان", "نبراس الرواد", "مدارك الفكر", "بوابة البصيرة", "مسار الإدراك", "دار المهارة", "أفق التعلم"],
+    oneNl: ["Baken", "Wijsheid", "Leerpad", "Gilde", "Kompas", "Kennis"],
+    twoNl: ["Helder Leerpad", "Kennis Gilde", "Noord Academie", "Open Baken", "Slim Kompas", "Meester Werk"],
+    oneDe: ["Leuchtturm", "Wissen", "Lehrwerk", "Kompass", "Fokus", "Akademie"],
+    twoDe: ["Klar Wissen", "Meister Pfad", "Nord Akademie", "Fokus Schule", "Denk Raum", "Lern Werk"],
     palettes: [
       ["#1D4ED8", "#0D9488"],
       ["#0891B2", "#4F46E5"],
@@ -511,10 +531,14 @@ const INDUSTRY_LEXICON = {
     ],
   },
   finance: {
-    oneEn: ["Ledgera", "Equitix", "Valora", "Finovia", "Aegis", "Capita", "Meridian", "Veritas", "Solvent"],
-    twoEn: ["Meridian Wealth", "Aegis Capital", "Valora Advisory", "Clear Ledger", "Summit Equity", "Northstar Trust", "Prime Fiduciary", "Harbor Finance", "Crest Partners"],
-    oneAr: ["ثروة", "أصول", "ميزان", "حصاد", "عوائد", "رصيد", "ركيزة", "نماء", "ائتمان"],
-    twoAr: ["نماء المالية", "ميزان الأصول", "ركيزة الثروة", "أفق العوائد", "قمة الحصاد", "مدار الاستثمار", "صرح الائتمان", "دار الرصيد", "ثقة المستثمر"],
+    oneEn: ["Meridian", "Aegis", "Veritas", "Ledger", "Harbor", "Bastion", "Cairn", "Sterling", "Reserve"],
+    twoEn: ["Meridian Wealth", "Aegis Capital", "Clear Ledger", "Harbor Trust", "Sterling Reserve", "Northstar Equity", "True Balance", "Cairn Advisory", "Stone Fiduciary"],
+    oneAr: ["نماء", "ركيزة", "ميزان", "حصاد", "أصول", "ملاءة", "رصيد", "ثروة", "ميثاق"],
+    twoAr: ["نماء المالية", "ميزان الأصول", "ركيزة الثروة", "ميثاق الاستثمار", "دار الملاءة", "أفق العوائد", "قمة الحصاد", "ثقة المستثمر", "صرح الأصول"],
+    oneNl: ["anker", "Balans", "Koers", "Kapitaal", "Kluis", "Vesting"].map(w => w.charAt(0).toUpperCase() + w.slice(1)),
+    twoNl: ["Vaste Koers", "Helder Balans", "Anker Vermogen", "Noord Kapitaal", "Eerlijk Rendement", "Sterk Fundament"],
+    oneDe: ["Anker", "Bilanz", "Festung", "Wertwerk", "Kompass", "Treuhand"],
+    twoDe: ["Klar Bilanz", "Anker Vermögen", "Nord Treuhand", "Wert Kontor", "Sicher Kurs", "Fels Kapital"],
     palettes: [
       ["#0F766E", "#1E3A8A"],
       ["#1D4ED8", "#047857"],
@@ -522,10 +546,14 @@ const INDUSTRY_LEXICON = {
     ],
   },
   beauty: {
-    oneEn: ["Lumiere", "Velvetia", "Aurabeau", "Seraphia", "Glowra", "Elara", "Pureza", "Celestia", "Fiora"],
-    twoEn: ["Lumiere Glow", "Velvet Atelier", "Pure Radiance", "Aura Aesthetics", "Silk Haven", "Bloom Studio", "Serene Skin", "Opal Beauty", "Grace Lounge"],
-    oneAr: ["رونق", "إشراقة", "جمال", "نعومة", "حرير", "بهاء", "لؤلؤة", "تألق", "نضارة"],
-    twoAr: ["رونق الجمال", "لمسة حرير", "دار الإشراقة", "عالم النضارة", "بهاء العناية", "واحة التألق", "سر الأنوثة", "لؤلؤة البهاء", "استوديو رونق"],
+    oneEn: ["Lumiere", "Elara", "Satin", "Opal", "bloom", "Fiora", "solenne", "Aura", "Camellia"].map(w => w.charAt(0).toUpperCase() + w.slice(1)),
+    twoEn: ["Velvet Atelier", "Pure Radiance", "Silk Haven", "Opal Maison", "Camellia Lounge", "Serene Skin", "Fine Bloom", "Quiet Grace", "Golden Aura"],
+    oneAr: ["رونق", "بهاء", "حرير", "نضارة", "إشراقة", "مخمل", "لؤلؤة", "رواء", "سندس"],
+    twoAr: ["لمسة حرير", "رونق الجمال", "دار الإشراقة", "واحة النضارة", "بهاء العناية", "لؤلؤة البهاء", "مخمل للتجميل", "سر النعومة", "ألق الجمال"],
+    oneNl: ["Zijde", "Glans", "Parel", "Bloei", "Zacht", "Ateljee"],
+    twoNl: ["Puur Glans", "Zijde Salon", "Zacht Huid", "Mooi Bloei", "Parel Huis", "Fijn Ateljee"],
+    oneDe: ["Seide", "Glanz", "Perle", "Blüte", "Anmut", "Atelier"],
+    twoDe: ["Pur Glanz", "Seide Atelier", "Sanft Haut", "Edel Blüte", "Perle Haus", "Fein Anmut"],
     palettes: [
       ["#0D9488", "#BE185D"],
       ["#7C3AED", "#0891B2"],
@@ -533,10 +561,14 @@ const INDUSTRY_LEXICON = {
     ],
   },
   hospitality: {
-    oneEn: ["Savoria", "Taverna", "Voyago", "Hearthix", "oasisa", "Bistora", "Solara", "Nomadia", "havenly"],
-    twoEn: ["Golden Hearth", "Savoria Table", "Azure Horizon", "Oasis Stays", "Craft Kitchen", "Harbor House", "Velvet Roast", "Summit Escapes", "Warm Gather"],
-    oneAr: ["ضيافة", "مذاق", "واحة", "رحال", "أصالة", "نسيم", "مرسى", "مواسم", "كرم"],
-    twoAr: ["كرم الضيافة", "واحة الأصالة", "مذاق النخبة", "مرسى الرحال", "نسيم المواسم", "دار الكرم", "أفق السفر", "ركن المذاق", "بوابة الواحة"],
+    oneEn: ["Taverna", "Hearth", "Solara", "Saffron", "Olive", "Harbor", "Roast", "Bistro", "Nomad"],
+    twoEn: ["Golden Hearth", "Warm Table", "Olive Courtyard", "Saffron Kitchen", "Harbor House", "Velvet Roast", "Cedar Stays", "Quiet Oasis", "Coast Gather"],
+    oneAr: ["مذاق", "واحة", "مرسى", "نسيم", "كرم", "أصالة", "مواسم", "سمر", "مضافة"],
+    twoAr: ["كرم الضيافة", "واحة الأصالة", "مرسى النخبة", "مذاق المواسم", "دار الكرم", "نسيم المرسى", "مضافة الأصيل", "ركن المذاق", "بوابة الواحة"],
+    oneNl: ["Haard", "Smaak", "Haven", "Tafel", "Oase", "Gastvrij"],
+    twoNl: ["Warme Haard", "Puur Smaak", "Gouden Tafel", "Rust Haven", "Fijne Keuken", "Open Gast"],
+    oneDe: ["Herd", "Genuss", "Hafen", "Tafel", "Oase", "Einkehr"],
+    twoDe: ["Goldener Herd", "Fein Genuss", "Ruhiger Hafen", "Gute Tafel", "Kultur Küche", "Gast Haus"],
     palettes: [
       ["#0F766E", "#D97706"],
       ["#0891B2", "#1D4ED8"],
@@ -544,10 +576,14 @@ const INDUSTRY_LEXICON = {
     ],
   },
   tech: {
-    oneEn: ["Veloce", "Synthex", "Cloudora", "Nexora", "Vectra", "Quantix", "Aetheris", "Flowbit", "Stratos"],
-    twoEn: ["Veloce Cloud", "Nexora AI", "Stratos Labs", "Vectra Systems", "Flow Engine", "Pulse Stack", "Clarity Tech", "Orbit Logic", "Apex Neural"],
-    oneAr: ["تقنية", "سحابة", "منظومة", "ابتكار", "ذكي", "مدار", "برمجة", "رقمنة", "نواة"],
-    twoAr: ["مدار التقنية", "نواة الابتكار", "أفق الرقمنة", "سحابة المستقبل", "منظومة الذكاء", "مسار البرمجة", "قمة الأنظمة", "بوابة السحابة", "حلول ذكية"],
+    oneEn: ["Linear", "Vectra", "Stratos", "Kernel", "Prism", "Relay", "Arc", "Lattice", "Vertex"],
+    twoEn: ["Vectra Cloud", "Stratos Engine", "Clear Relay", "Arc Logic", "Lattice Core", "North Stack", "Swift Signal", "Solid Frame", "True Orbit"],
+    oneAr: ["مدار", "نواة", "أفق", "منطق", "ومضة", "نبضة", "بنية", "مسار", "برق"],
+    twoAr: ["نواة الابتكار", "مدار السحابة", "أفق الرقمنة", "بنية المستقبل", "منطق الأنظمة", "مسار البيانات", "ومضة الرقمية", "ركيزة السحابة", "قمة الهندسة"],
+    oneNl: ["Kern", "Straal", "Netwerk", "Helder", "Spoor", "Kracht"],
+    twoNl: ["Helder Kern", "Snel Spoor", "Vast Netwerk", "Slimme Brug", "Noord Cloud", " digitaal Werk"].map(w => w.trim().charAt(0).toUpperCase() + w.trim().slice(1)),
+    oneDe: ["Kern", "Vektor", "Strahl", "Gefüge", "Impuls", "horizont"].map(w => w.charAt(0).toUpperCase() + w.slice(1)),
+    twoDe: ["Klar Kern", "Vektor Werk", "Schnell Impuls", "Nord Cloud", "Stark Gefüge", "Logik Raum"],
     palettes: [
       ["#0891B2", "#1D4ED8"],
       ["#2563EB", "#0D9488"],
@@ -555,10 +591,14 @@ const INDUSTRY_LEXICON = {
     ],
   },
   agency: {
-    oneEn: ["Amplifyx", "Catalyst", "Scaleora", "Vanguard", "Brandix", "Sparkle", "Elevare", "Signalx", "Growthly"],
-    twoEn: ["Signal Studio", "Scale Partners", "Catalyst Growth", "Vanguard Media", "Prime Reach", "Bold Funnel", "Apex Demand", "Clear Impact", "North Agency"],
-    oneAr: ["انتشار", "تأثير", "ريادة", "إبداع", "صدى", "انطلاقة", "بصمة", "نمو", "توهج"],
-    twoAr: ["بصمة الإبداع", "صدى الانتشار", "أفق الريادة", "مسار النمو", "وكالة التأثير", "قوة الانطلاقة", "مدار التسويق", "نخبة التوهج", "صناعة الأثر"],
+    oneEn: ["Catalyst", "Vanguard", "Signal", "Motive", "Anvil", "North", "Anthem", "Beacon", "Foundry"],
+    twoEn: ["Signal Collective", "Catalyst Growth", "Vanguard Media", "Clear Impact", "Bold Motive", "North Partners", "True Reach", "Sharp Story", "Bright Foundry"],
+    oneAr: ["بصمة", "صدى", "أثر", "ريادة", "انطلاقة", "وهج", "إبداع", "تأثير", "مدى"],
+    twoAr: ["بصمة الإبداع", "صناعة الأثر", "صدى الانتشار", "مدى التأثير", "وهج الريادة", "أفق النمو", "انطلاقة البراند", "نخبة الإبداع", "دار الرؤية"],
+    oneNl: ["Signaal", "Voorsprong", "Kracht", "Vonk", "Koers", "Blik"],
+    twoNl: ["Scherp Blik", "Helder Signaal", "Sterk Merk", "Nieuwe Vonk", "Vaste Koers", "Groei Kamer"],
+    oneDe: ["Impuls", "Weitblick", "Funke", "Vorwärts", "Klang", "Kontur"],
+    twoDe: ["Klar Kontur", "Stark Impuls", "Neuer Funke", "Weitblick Werk", "Marken Kraft", "Echt Wirkung"],
     palettes: [
       ["#0891B2", "#2563EB"],
       ["#0D9488", "#4F46E5"],
@@ -566,10 +606,14 @@ const INDUSTRY_LEXICON = {
     ],
   },
   coaching: {
-    oneEn: ["Northstar", "Elevon", "Clarityx", "Mentoris", "Ascendia", "Catalyze", "Strivex", "Luminor", "Praxis"],
-    twoEn: ["Northstar Advisory", "Elevate Coaching", "Clarity Path", "Summit Mentors", "Catalyst Executive", "Prime Momentum", "True Compass", "Apex Strategy", "Vantage Growth"],
-    oneAr: ["بوصلة", "تمكين", "إرشاد", "طموح", "ريادة", "ارتقاء", "آفاق", "قيادة", "مسار"],
-    twoAr: ["بوصلة القيادة", "أفق التمكين", "مسار الطموح", "قمة الإرشاد", "نخبة الريادة", "مدار الارتقاء", "صناعة القادة", "خطوة نجاح", "رؤية واضحة"],
+    oneEn: ["Northstar", "Praxis", "Compass", "Ascent", "Clarity", "Summit", "Cadence", "Vantage", "Anchor"],
+    twoEn: ["Northstar Advisory", "True Compass", "Clarity Path", "Summit Counsel", "Vantage Point", "Steady Ascent", "First Principle", "Executive Harbour", "Open Horizon"],
+    oneAr: ["بوصلة", "تمكين", "ارتقاء", "آفاق", "بصيرة", "ريادة", "مسار", "قيادة", "رؤية"],
+    twoAr: ["بوصلة القيادة", "أفق التمكين", "مسار الطموح", "صناعة القادة", "رؤية واضحة", "قمة الإرشاد", "مدار الارتقاء", "نخبة البصيرة", "خطوة ريادة"],
+    oneNl: ["Kompas", "Inzicht", "Koers", "Groei", "Baken", "Toppunt"],
+    twoNl: ["Helder Kompas", "Vaste Koers", "Nieuw Inzicht", "Sterk Leiderschap", "Groei Pad", "Open Horizont"],
+    oneDe: ["Kompass", "Weitblick", "Aufstieg", "Klarheit", "Gipfel", "Leitbild"],
+    twoDe: ["Klarer Kompass", "Sicher Aufstieg", "Weitblick Rat", "Fokus Führung", "Starkes Leitbild", "Neuer Horizont"],
     palettes: [
       ["#0891B2", "#1D4ED8"],
       ["#0D9488", "#0284C7"],
@@ -578,20 +622,40 @@ const INDUSTRY_LEXICON = {
   },
 };
 
-function sanitizeBrandNameWords(rawName, targetWords, isArabic, fallbackPool, usedSet, index) {
+function selectLanguagePool(pack, lang, lengthMode) {
+  const pickPair = (one, two) => {
+    if (lengthMode === "one") return one;
+    if (lengthMode === "two") return two;
+    // Smart mix ("any"): interleave punchy 1-word and positioned 2-word names
+    const mixed = [];
+    const max = Math.max(one.length, two.length);
+    for (let i = 0; i < max; i++) {
+      if (one[i]) mixed.push(one[i]);
+      if (two[i]) mixed.push(two[i]);
+    }
+    return mixed;
+  };
+  if (lang === "Arabic") return pickPair(pack.oneAr, pack.twoAr);
+  if (lang === "Dutch") return pickPair(pack.oneNl || pack.oneEn, pack.twoNl || pack.twoEn);
+  if (lang === "German") return pickPair(pack.oneDe || pack.oneEn, pack.twoDe || pack.twoEn);
+  return pickPair(pack.oneEn, pack.twoEn);
+}
+
+function sanitizeBrandNameWords(rawName, lengthMode, lang, fallbackPool, usedSet, index) {
+  const isArabic = lang === "Arabic";
   const cleanScript = (str) => {
     if (typeof str !== "string") return "";
     if (isArabic) {
       return str
         .replace(/[^\p{Script=Arabic}\s]/gu, " ")
+        .replace(/\b(بلس|برو|لاب)\b/gu, " ")
         .replace(/\s+/g, " ")
         .trim();
     }
-    // Split camelCase and hyphens first
     const expanded = str
       .replace(/([a-z])([A-Z])/g, "$1 $2")
       .replace(/[-_./&+]+/g, " ")
-      .replace(/[^A-Za-z\s]/g, " ")
+      .replace(/[^\p{Script=Latin}\s]/gu, " ")
       .replace(/\s+/g, " ")
       .trim();
     return expanded;
@@ -599,11 +663,23 @@ function sanitizeBrandNameWords(rawName, targetWords, isArabic, fallbackPool, us
 
   let candidate = cleanScript(rawName);
   let words = candidate ? candidate.split(/\s+/).filter(Boolean) : [];
-  if (words.length > targetWords) {
-    words = words.slice(0, targetWords);
-  } else if (words.length === 1 && targetWords === 2) {
-    const suffix = isArabic ? ["بلس", "برو", "لاب"][index % 3] : ["Studio", "Group", "Labs"][index % 3];
-    words = [words[0], suffix];
+  if (lengthMode === "one" && words.length > 1) {
+    words = [words[0]];
+  } else if (lengthMode === "two") {
+    if (words.length > 2) words = words.slice(0, 2);
+    else if (words.length === 1) {
+      const companions =
+        isArabic
+          ? ["الأصالة", "الريادة", "النخبة"]
+          : lang === "Dutch"
+            ? ["Atelier", "Kompas", "Huis"]
+            : lang === "German"
+              ? ["Atelier", "Kontor", "Werk"]
+              : ["Atelier", "Collective", "House"];
+      words = [words[0], companions[index % companions.length]];
+    }
+  } else if (words.length > 2) {
+    words = words.slice(0, 2);
   }
 
   let formatted = words
@@ -612,18 +688,33 @@ function sanitizeBrandNameWords(rawName, targetWords, isArabic, fallbackPool, us
     .slice(0, 76)
     .trim();
 
+  const wordCount = formatted ? formatted.split(/\s+/).length : 0;
+  const validWordCount =
+    lengthMode === "one"
+      ? wordCount === 1
+      : lengthMode === "two"
+        ? wordCount === 2
+        : wordCount >= 1 && wordCount <= 2;
+
   const isPlaceholder = /^(brand name|your brand|اسم البراند|اسم العلامة التجارية)$/i.test(formatted);
   if (
     !formatted ||
     isPlaceholder ||
-    formatted.split(/\s+/).length !== targetWords ||
+    !validWordCount ||
     usedSet.has(formatted.toLocaleLowerCase())
   ) {
     for (const option of fallbackPool) {
       const normalizedOption = cleanScript(option);
+      const optionWords = normalizedOption ? normalizedOption.split(/\s+/).length : 0;
+      const optionMatchesCount =
+        lengthMode === "one"
+          ? optionWords === 1
+          : lengthMode === "two"
+            ? optionWords === 2
+            : optionWords >= 1 && optionWords <= 2;
       if (
         normalizedOption &&
-        normalizedOption.split(/\s+/).length === targetWords &&
+        optionMatchesCount &&
         !usedSet.has(normalizedOption.toLocaleLowerCase())
       ) {
         formatted = normalizedOption;
@@ -648,14 +739,15 @@ export function buildFallbackElementSuggestions(
   const isArabicUi = brief?.language === "Arabic";
 
   if (element === "name") {
-    const lang = ["Arabic", "English"].includes(answers?.preference)
+    const supportedLangs = ["Arabic", "English", "Dutch", "German"];
+    const lang = supportedLangs.includes(answers?.preference)
       ? answers.preference
-      : brief?.language === "Arabic"
-        ? "Arabic"
+      : supportedLangs.includes(brief?.language)
+        ? brief.language
         : "English";
     const isArabic = lang === "Arabic";
-    const twoWords = answers?.nameLength !== "one";
-    const pool = isArabic ? (twoWords ? pack.twoAr : pack.oneAr) : twoWords ? pack.twoEn : pack.oneEn;
+    const lengthMode = answers?.nameLength === "one" ? "one" : answers?.nameLength === "two" ? "two" : "any";
+    const pool = selectLanguagePool(pack, lang, lengthMode);
     const used = new Set(
       (Array.isArray(previousSuggestions) ? previousSuggestions : [])
         .map((item) => String(item?.name || "").trim().toLocaleLowerCase())
@@ -670,22 +762,22 @@ export function buildFallbackElementSuggestions(
       }
     }
     while (chosen.length < 3) {
-      const idx = chosen.length + 1;
+      const idx = chosen.length;
       const fallback = isArabic
-        ? twoWords
-          ? `مدار الريادة`
-          : `ريادة`
-        : twoWords
-          ? `Vantage ${["Core", "Prime", "Edge"][idx % 3]}`
-          : `Vantix${["a", "o", "i"][idx % 3]}`;
+        ? lengthMode === "one"
+          ? ["ميثاق", "أفق", "رواسي"][idx % 3]
+          : ["أفق الريادة", "دار الأصالة", "مدار النخبة"][idx % 3]
+        : lengthMode === "one"
+          ? ["Meridian", "Northstar", "Solace"][idx % 3]
+          : ["Vantage House", "Clear Horizon", "True Meridian"][idx % 3];
       chosen.push(fallback);
     }
     return chosen.slice(0, 3).map((name, index) => ({
       id: `${requestId}-${index}`,
       name,
       rationale: isArabic
-        ? `اسم مميز وسهل التذكر يعكس تخصص ${marketLabel} ويمنح حضورًا احترافيًا فوريًا.`
-        : `Memorable, high-clarity brand name tailored to ${marketLabel} with strong market authority.`,
+        ? `اسم أصيل وسهل التذكر مصمم لمجال ${marketLabel} بحضور احترافي قوي.`
+        : `Authentic, memorable brand identity tailored to ${marketLabel} with clear positioning.`,
     }));
   }
 
@@ -872,24 +964,18 @@ export function repairElementSuggestionsPayload(
     const rationale = rationaleRaw.slice(0, maxRat);
 
     if (element === "name") {
-      const lang = ["Arabic", "English"].includes(answers?.preference)
+      const supportedLangs = ["Arabic", "English", "Dutch", "German"];
+      const lang = supportedLangs.includes(answers?.preference)
         ? answers.preference
-        : brief?.language === "Arabic"
-          ? "Arabic"
+        : supportedLangs.includes(brief?.language)
+          ? brief.language
           : "English";
-      const isArabic = lang === "Arabic";
-      const targetWords = answers?.nameLength === "one" ? 1 : 2;
-      const pool = isArabic
-        ? targetWords === 1
-          ? pack.oneAr
-          : pack.twoAr
-        : targetWords === 1
-          ? pack.oneEn
-          : pack.twoEn;
+      const lengthMode = answers?.nameLength === "one" ? "one" : answers?.nameLength === "two" ? "two" : "any";
+      const pool = selectLanguagePool(pack, lang, lengthMode);
       const cleanName = sanitizeBrandNameWords(
         item.name ?? item.brandName ?? "",
-        targetWords,
-        isArabic,
+        lengthMode,
+        lang,
         pool,
         usedNames,
         i,

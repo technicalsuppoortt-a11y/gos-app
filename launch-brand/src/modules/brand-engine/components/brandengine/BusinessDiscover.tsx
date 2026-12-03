@@ -55,7 +55,6 @@ import {
 } from "@/modules/brand-engine/services/discoveryAnalysis";
 import { saveBrandDraft } from "@/modules/brand-engine/services/brandDraft";
 import { aiError } from "@/modules/brand-engine/services/aiConnection";
-import { exportDiscoveryPDF } from "@/modules/brand-engine/services/discoveryExport";
 import "./BusinessDiscover.css";
 import { DiscoverProfileForm } from "./DiscoverProfileForm";
 // import { DiscoveryResearchPreview } from "./DiscoveryResearchPreview";
@@ -1251,6 +1250,7 @@ export function BusinessDiscover(_props: {
             onClick={async () => {
               setExporting(true);
               try {
+                const { exportDiscoveryPDF } = await import("@/modules/brand-engine/services/discoveryExport");
                 await exportDiscoveryPDF(report, ar);
               } catch {
                 setError(t("Could not export the PDF. Please try again.", "تعذر تصدير PDF. حاول مرة أخرى."));

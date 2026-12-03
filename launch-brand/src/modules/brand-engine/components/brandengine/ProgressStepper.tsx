@@ -28,7 +28,7 @@ export function ProgressStepper() {
   };
 
   return (
-    <TooltipProvider delayDuration={450}>
+    <TooltipProvider delayDuration={380} disableHoverableContent>
       <nav className="compact-phase-stepper" aria-label="Brand building phases">
         <ol className="compact-phase-track">
           {phases.map((phase) => {

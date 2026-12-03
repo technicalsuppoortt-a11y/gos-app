@@ -13,6 +13,8 @@ export type LogoDrawingPreviewProps = {
   ar: boolean;
   compact?: boolean | undefined;
   animate?: boolean | undefined;
+  onRevealStart?: (() => void) | undefined;
+  onRevealComplete?: (() => void) | undefined;
 };
 
 type VectorShape = {
@@ -193,7 +195,7 @@ export function LogoDrawingPreview(props: LogoDrawingPreviewProps) {
   return <LogoReveal key={props.identity.id} {...props} />;
 }
 
-const REVEAL_DURATION_MS = 2750;
+const REVEAL_DURATION_MS = 1850;
 // Keep the original timeline across remounts, palette changes and StrictMode.
 const revealStarts = new Map<string, number>();
 
@@ -204,6 +206,8 @@ function LogoReveal({
   ar,
   compact = false,
   animate = false,
+  onRevealStart,
+  onRevealComplete,
 }: LogoDrawingPreviewProps) {
   const raster = isRasterBrandLogo(identity);
   const [rasterState, setRasterState] = useState<"loading" | "ready" | "error">(
@@ -211,12 +215,28 @@ function LogoReveal({
   );
   const [progress, setProgress] = useState(animate ? 0 : 100);
   const rafRef = useRef<number | null>(null);
+  const revealStartNotifiedRef = useRef(false);
+  const revealCompleteNotifiedRef = useRef(false);
+  const onRevealStartRef = useRef(onRevealStart);
+  const onRevealCompleteRef = useRef(onRevealComplete);
+  useEffect(() => {
+    onRevealStartRef.current = onRevealStart;
+    onRevealCompleteRef.current = onRevealComplete;
+  }, [onRevealStart, onRevealComplete]);
   const t = (en: string, arabic: string) => (ar ? arabic : en);
 
   useEffect(() => {
     if (raster && rasterState !== "ready") return;
+    if (animate && !revealStartNotifiedRef.current) {
+      revealStartNotifiedRef.current = true;
+      onRevealStartRef.current?.();
+    }
     if (!animate || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       setProgress(100);
+      if (animate && !revealCompleteNotifiedRef.current) {
+        revealCompleteNotifiedRef.current = true;
+        onRevealCompleteRef.current?.();
+      }
       return;
     }
     const startTime = revealStarts.get(identity.id) ?? performance.now();
@@ -227,6 +247,9 @@ function LogoReveal({
       setProgress(pct);
       if (pct < 100) {
         rafRef.current = requestAnimationFrame(step);
+      } else if (!revealCompleteNotifiedRef.current) {
+        revealCompleteNotifiedRef.current = true;
+        onRevealCompleteRef.current?.();
       }
     };
     rafRef.current = requestAnimationFrame(step);
@@ -239,7 +262,11 @@ function LogoReveal({
     if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
     revealStarts.set(identity.id, performance.now() - REVEAL_DURATION_MS);
     setProgress(100);
-  }, [identity.id]);
+    if (animate && !revealCompleteNotifiedRef.current) {
+      revealCompleteNotifiedRef.current = true;
+      onRevealCompleteRef.current?.();
+    }
+  }, [animate, identity.id]);
 
   const loaded = useCallback(() => setRasterState("ready"), []);
   const failed = useCallback(() => setRasterState("error"), []);

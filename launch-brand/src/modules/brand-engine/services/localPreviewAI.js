@@ -32,7 +32,7 @@ export async function invokeLocalPreviewAI(name, input = {}) {
     const element = String(input.element || "name");
     const answers = normalizeElementAnswers(input.answers ?? {});
     const brief = brandBrief(discoveryParams, brandingParams, questionnaire);
-    if (element === "name" && ["Arabic", "English"].includes(answers.preference)) {
+    if (element === "name" && ["Arabic", "English", "Dutch", "German"].includes(answers.preference)) {
       brief.language = answers.preference;
     }
     const prev =

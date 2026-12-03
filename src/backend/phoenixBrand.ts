@@ -193,6 +193,56 @@ export function getPhoenixBrand() { return configuration; }
 export function usePhoenixBrand() {
   return useSyncExternalStore(fn => { listeners.add(fn); return () => { listeners.delete(fn); }; }, () => configuration);
 }
+
+export type PhoenixWorkspaceIdentity = {
+  uid: string;
+  logo: string;
+  brand: {
+    name: string;
+    language: 'ar' | 'en';
+    mode: 'light' | 'dark';
+    theme?: { paletteId: string };
+  };
+};
+let cachedWorkspaceIdentity: PhoenixWorkspaceIdentity | null = null;
+function getPhoenixWorkspaceIdentitySnapshot(): PhoenixWorkspaceIdentity | null {
+  if (!configuration) {
+    cachedWorkspaceIdentity = null;
+    return null;
+  }
+  const hasTheme = Boolean(configuration.brand.theme);
+  const paletteId = configuration.brand.theme?.paletteId;
+  if (
+    cachedWorkspaceIdentity &&
+    cachedWorkspaceIdentity.uid === configuration.uid &&
+    cachedWorkspaceIdentity.logo === configuration.logo &&
+    cachedWorkspaceIdentity.brand.name === configuration.brand.name &&
+    cachedWorkspaceIdentity.brand.language === configuration.brand.language &&
+    cachedWorkspaceIdentity.brand.mode === configuration.brand.mode &&
+    Boolean(cachedWorkspaceIdentity.brand.theme) === hasTheme &&
+    cachedWorkspaceIdentity.brand.theme?.paletteId === paletteId
+  ) {
+    return cachedWorkspaceIdentity;
+  }
+  cachedWorkspaceIdentity = {
+    uid: configuration.uid,
+    logo: configuration.logo,
+    brand: {
+      name: configuration.brand.name,
+      language: configuration.brand.language,
+      mode: configuration.brand.mode,
+      ...(hasTheme ? { theme: { paletteId: paletteId ?? '' } } : {}),
+    },
+  };
+  return cachedWorkspaceIdentity;
+}
+/** Subscribes only to workspace identity/mode/language/paletteId so live color/swatch updates never re-render the entire app tree. */
+export function usePhoenixWorkspaceIdentity() {
+  return useSyncExternalStore(
+    fn => { listeners.add(fn); return () => { listeners.delete(fn); }; },
+    getPhoenixWorkspaceIdentitySnapshot,
+  );
+}
 export async function loadPhoenixBrand(uid: string, sourceUid: string, tenantId: string, email: string) {
   const current = (await getDoc(doc(db, 'users', uid, 'brandEngine', 'current'))).data();
   if (current?.status !== 'prepared' || current.sourceUid !== sourceUid || current.tenantId !== tenantId) throw new Error('لم يكتمل تجهيز منصتك. أعد المحاولة من Phoenix.');

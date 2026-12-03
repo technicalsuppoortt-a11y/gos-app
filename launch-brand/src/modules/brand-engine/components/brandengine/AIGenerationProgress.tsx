@@ -293,24 +293,26 @@ export function AIGenerationProgress({
         </div>
       </div>
 
-      {/* Real-time 3-step neural phase pills */}
-      <div className="ai-generation-phases" aria-hidden="true">
-        {[
-          t("Analyzing market intent", "تحليل السوق"),
-          t("Generating neural assets", "توليد العناصر"),
-          t("Finalizing branding", "اعتماد الهوية"),
-        ].map((label, idx) => {
-          const stateAttr = idx < activePhaseIdx ? "done" : idx === activePhaseIdx && busy ? "active" : "pending";
-          return (
-            <span key={label} className="ai-phase-chip" data-phase={stateAttr}>
-              <i />
-              {label}
-            </span>
-          );
-        })}
-      </div>
+      {/* Real-time 3-step neural phase pills (shown while active or on error; compact on completion) */}
+      {(busy || failed) && (
+        <div className="ai-generation-phases" aria-hidden="true">
+          {[
+            t("Analyzing market intent", "تحليل السوق"),
+            t("Generating neural assets", "توليد العناصر"),
+            t("Finalizing branding", "اعتماد الهوية"),
+          ].map((label, idx) => {
+            const stateAttr = idx < activePhaseIdx ? "done" : idx === activePhaseIdx && busy ? "active" : "pending";
+            return (
+              <span key={label} className="ai-phase-chip" data-phase={stateAttr}>
+                <i />
+                {label}
+              </span>
+            );
+          })}
+        </div>
+      )}
 
-      {logo && (
+      {logo && (busy || failed) && (
         <div className="ai-logo-journey">
           <ol aria-label={t("Logo generation stages", "مراحل توليد اللوجو")}>
             {logoStages.map((item, index) => {
@@ -352,15 +354,10 @@ export function AIGenerationProgress({
                   "Stages update as the job reports them. Your logo's drawing reveal appears when the artwork arrives.",
                   "المراحل بتتحدّث حسب تقدم العملية. عرض رسم اللوجو بيظهر لما التصميم يوصل.",
                 )
-              : failed
-                ? t(
-                    "You can retry when ready. A completed logo has not been confirmed for this request.",
-                    "تقدر تعيد المحاولة. لسه ما اتأكدش اكتمال لوجو للطلب ده.",
-                  )
-                : t(
-                    "Your finished logo is ready below.",
-                    "اللوجو النهائي جاهز تحت.",
-                  )}
+              : t(
+                  "You can retry when ready. A completed logo has not been confirmed for this request.",
+                  "تقدر تعيد المحاولة. لسه ما اتأكدش اكتمال لوجو للطلب ده.",
+                )}
           </p>
         </div>
       )}
@@ -378,24 +375,26 @@ export function AIGenerationProgress({
         </div>
       )}
 
-      <div className="ai-generation-timing" aria-live="off">
-        <Clock3 size={14} />
-        <span>
-          {t("Elapsed", "الوقت المنقضي")}: {elapsed} {t("sec", "ثانية")}
-        </span>
-        {busy && (
+      {(busy || failed) && (
+        <div className="ai-generation-timing" aria-live="off">
+          <Clock3 size={14} />
           <span>
-            {estimate && upperRemaining > 0
-              ? t(
-                  `About ${lowerRemaining === upperRemaining ? upperRemaining : `${lowerRemaining}–${upperRemaining}`} sec remaining`,
-                  `متبقي تقريبًا ${lowerRemaining === upperRemaining ? upperRemaining : `${lowerRemaining}–${upperRemaining}`} ثانية`,
-                )
-              : estimate
-                ? t("Taking longer than previous runs; still working", "أطول من العمليات السابقة؛ التوليد مستمر")
-                : t("Live neural synthesis active…", "التوليد الذكي نشط الآن…")}
+            {t("Elapsed", "الوقت المنقضي")}: {elapsed} {t("sec", "ثانية")}
           </span>
-        )}
-      </div>
+          {busy && (
+            <span>
+              {estimate && upperRemaining > 0
+                ? t(
+                    `About ${lowerRemaining === upperRemaining ? upperRemaining : `${lowerRemaining}–${upperRemaining}`} sec remaining`,
+                    `متبقي تقريبًا ${lowerRemaining === upperRemaining ? upperRemaining : `${lowerRemaining}–${upperRemaining}`} ثانية`,
+                  )
+                : estimate
+                  ? t("Taking longer than previous runs; still working", "أطول من العمليات السابقة؛ التوليد مستمر")
+                  : t("Live neural synthesis active…", "التوليد الذكي نشط الآن…")}
+            </span>
+          )}
+        </div>
+      )}
 
       {busy && elapsed >= 30 && (
         <small>

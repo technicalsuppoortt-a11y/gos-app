@@ -19,12 +19,26 @@ interface ThemeProviderProps {
   publicPage?: boolean;
 }
 
+let brandCssLoaded = false;
+function ensureBrandCssLoaded() {
+  if (brandCssLoaded) return;
+  brandCssLoaded = true;
+  void ('CSSScopeRule' in window ? import('./phoenix-brand-scoped.css') : import('./phoenix-brand-generated.css'));
+}
+
 export const ThemeProvider: React.FC<ThemeProviderProps> = ({ children, publicPage }) => (
-  <WorkspaceCustomization publicPage={publicPage}><ThemeRuntime publicPage={publicPage}>{children}</ThemeRuntime></WorkspaceCustomization>
+  <WorkspaceCustomization publicPage={publicPage}>
+    <ThemeTokenSync publicPage={publicPage} />
+    <ThemeContent>{children}</ThemeContent>
+  </WorkspaceCustomization>
 );
 
-const ThemeRuntime: React.FC<ThemeProviderProps> = ({ children, publicPage }) => {
+const ThemeContent: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   useUILanguage();
+  return localizeNode(children);
+};
+
+const ThemeTokenSync: React.FC<{ publicPage?: boolean }> = ({ publicPage }) => {
   const rawUiTheme = useSelector((state: RootState) => state.ui.theme);
   const language = useSelector((state: RootState) => state.ui.language);
   const phoenixTheme = usePhoenixBrand()?.brand.theme;
@@ -56,7 +70,7 @@ const ThemeRuntime: React.FC<ThemeProviderProps> = ({ children, publicPage }) =>
     .map(name => `family=${encodeURIComponent(name).replaceAll('%20', '+')}:wght@${weights[name]!.join(';')}`)
     .join('&');
 
-  // 1. Lightweight CSS custom property & attribute updates (< 0.2ms; zero DOM tree walk or teardown flash).
+  // 1. Lightweight CSS custom property & attribute updates (< 0.2ms; zero DOM tree walk or React child re-render).
   useLayoutEffect(() => {
     const root = document.documentElement;
     const set = (key: string, value: string) => {
@@ -65,7 +79,7 @@ const ThemeRuntime: React.FC<ThemeProviderProps> = ({ children, publicPage }) =>
     };
     if (isCustomBrand) {
       root.dataset.gpBrand = 'true';
-      void ('CSSScopeRule' in window ? import('./phoenix-brand-scoped.css') : import('./phoenix-brand-generated.css'));
+      ensureBrandCssLoaded();
     } else {
       delete root.dataset.gpBrand;
     }
@@ -212,5 +226,5 @@ const ThemeRuntime: React.FC<ThemeProviderProps> = ({ children, publicPage }) =>
     if (i18n.language !== language) void i18n.changeLanguage(language);
   }, [language]);
 
-  return localizeNode(children);
+  return null;
 };

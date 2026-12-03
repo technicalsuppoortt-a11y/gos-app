@@ -1,20 +1,21 @@
 import { Check, Cloud, LoaderCircle, TriangleAlert } from 'lucide-react';
 import { useAppDispatch, useAppSelector } from '../../store/hooks';
 import { activityActions } from '../../store/activitySlice';
-import { hasUnsavedBrandDraft, isDevPreview } from '../../services/brandDraft';
+import { isDevPreview } from '../../services/brandDraft';
 import { saveFailureMessage } from '../../data/saveFailure';
 
 export function DraftSaveStatus() {
   const dispatch = useAppDispatch();
-  const brand = useAppSelector(state => state.brand);
-  const activity = useAppSelector(state => state.activity);
-  const ar = brand.language === 'ar';
-  const uid = brand.userProfile?.uid;
+  const ar = useAppSelector(state => state.brand.language === 'ar');
+  const uid = useAppSelector(state => state.brand.userProfile?.uid);
+  const status = useAppSelector(state => state.activity.status);
+  const dirtyFlag = useAppSelector(state => state.activity.dirty);
+  const saveErrorCode = useAppSelector(state => state.activity.saveErrorCode);
   const preview = isDevPreview();
-  const dirty = Boolean(uid && hasUnsavedBrandDraft(uid));
-  const failed = !preview && activity.status === 'error';
-  const saving = !preview && activity.status === 'saving';
-  const saved = !preview && activity.status === 'saved' && !dirty;
+  const dirty = Boolean(uid && dirtyFlag);
+  const failed = !preview && status === 'error';
+  const saving = !preview && status === 'saving';
+  const saved = !preview && status === 'saved' && !dirty;
   const label = preview ? (ar ? 'معاينة محلية' : 'Local preview')
     : failed ? (ar ? 'تعذّر الحفظ' : 'Could not save')
     : saving ? (ar ? 'جارٍ الحفظ…' : 'Saving…')
@@ -26,6 +27,6 @@ export function DraftSaveStatus() {
       {failed ? <TriangleAlert size={16} aria-hidden="true" /> : saving ? <LoaderCircle size={16} className="save-spin" aria-hidden="true" /> : saved ? <Check size={16} aria-hidden="true" /> : <Cloud size={16} aria-hidden="true" />}
       {label}
     </span>
-    {failed && <><small>{saveFailureMessage(activity.saveErrorCode, ar)}</small><button type="button" onClick={() => dispatch(activityActions.retrySave())}>{ar ? 'إعادة المحاولة' : 'Retry'}</button></>}
+    {failed && <><small>{saveFailureMessage(saveErrorCode, ar)}</small><button type="button" onClick={() => dispatch(activityActions.retrySave())}>{ar ? 'إعادة المحاولة' : 'Retry'}</button></>}
   </div>;
 }

@@ -571,3 +571,45 @@ html.dark[data-gp-brand="true"] .lp:not(.lp-native-preview) :is(
 ) {
   color: var(--gp-muted-text) !important;
 }
+
+/* ==========================================================================
+   Launch Brand Dashboard Preview Layout Alignment (?view=dashboard & Studio)
+   Matches real gos-app User Dashboard density, flush header-to-content edges,
+   and natural card/grid proportions without wide gutters or empty stretched boxes.
+   ========================================================================== */
+html[data-launch-brand-preview="true"] .user-dashboard-shell .layout-header {
+  padding-inline: 20px;
+}
+html[data-launch-brand-preview="true"] .user-dashboard-shell .layout-main:not(.layout-main-inbox) {
+  padding: 12px 20px 18px;
+}
+html[data-launch-brand-preview="true"] .user-dashboard-shell .layout-route-content {
+  max-width: 100%;
+  margin: 0;
+}
+html[data-launch-brand-preview="true"] .user-dashboard-shell.is-dashboard-route .layout-main {
+  padding: 8px 18px 10px;
+  gap: 8px;
+}
+html[data-launch-brand-preview="true"] .user-dashboard-shell .gos-home-dashboard {
+  justify-content: flex-start;
+  gap: 8px;
+}
+html[data-launch-brand-preview="true"] .user-dashboard-shell .gos-home-dashboard .gos-row {
+  gap: 10px;
+}
+html[data-launch-brand-preview="true"] .user-dashboard-shell .pp-page {
+  height: auto;
+  max-height: 100%;
+  gap: 10px;
+}
+html[data-launch-brand-preview="true"] .user-dashboard-shell .pp-page .pp-workspace,
+html[data-launch-brand-preview="true"] .user-dashboard-shell .pp-page .pp-catalog {
+  flex: 0 1 auto;
+  max-height: 100%;
+}
+html[data-launch-brand-preview="true"] .user-dashboard-shell .pp-page .pp-products:not(.list) {
+  flex: 0 1 auto;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 12px;
+}

@@ -19,6 +19,13 @@ const rasterKey = (identity: BrandIdentity) => `${identity.logo?.image?.ownerUid
 const inlineImage = (value?: string) => value && /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(value) ? value : undefined;
 export const brandLogoImageUrl = (identity: BrandIdentity) => inlineImage(identity.logo?.image?.dataUrl) || rasterImages.get(rasterKey(identity));
 
+export function primeRasterBrandLogo(ownerUid: string, assetId: string, dataUrl: string) {
+  const valid = inlineImage(dataUrl);
+  if (!ownerUid || !assetId || !valid) return;
+  rasterImages.set(`${ownerUid}:${assetId}`, valid);
+  if (rasterImages.size > 30) rasterImages.delete(rasterImages.keys().next().value!);
+}
+
 export function createRasterBrandLogoSvg(dataUrl: string | undefined, name: string) {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="400" viewBox="0 0 1200 400" role="img"><title>${xml(name)} logo</title>${dataUrl ? `<image href="${xml(dataUrl)}" x="0" y="0" width="1200" height="400" preserveAspectRatio="xMidYMid meet"/>` : ""}</svg>`;
 }

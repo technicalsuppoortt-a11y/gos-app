@@ -70,26 +70,34 @@ export function StudioGuidedChoices({
     colors = theme[activeBrandMode];
   const [templatesOpen, setTemplatesOpen] = useState(false);
   const [paletteFilter, setPaletteFilter] = useState<"all" | StudioColorStyle>("all");
+  const [localSwatches, setLocalSwatches] = useState<Partial<BrandColors>>({});
   const colorFrameRef = useRef<number | null>(null);
   const pendingColorPatchRef = useRef<Partial<BrandColors>>({});
   const latestThemeRef = useRef({ theme, activeBrandMode });
   latestThemeRef.current = { theme, activeBrandMode };
+  useEffect(() => {
+    setLocalSwatches({});
+  }, [theme.paletteId, activeBrandMode]);
   useEffect(() => () => {
     if (colorFrameRef.current !== null) cancelAnimationFrame(colorFrameRef.current);
   }, []);
   const updateLiveSwatch = (key: keyof BrandColors, rawHex: string) => {
     const value = rawHex.toUpperCase();
-    pendingColorPatchRef.current = {
-      ...pendingColorPatchRef.current,
+    const patch: Partial<BrandColors> = {
       [key]: value,
       ...(key === "primary" ? { focus: value } : {}),
       ...(key === "buttonBackground" ? { onPrimary: readableBrandForeground(value) } : {}),
       ...(key === "background" ? { headerBackground: value } : {}),
     };
+    setLocalSwatches((prev) => ({ ...prev, ...patch }));
+    pendingColorPatchRef.current = {
+      ...pendingColorPatchRef.current,
+      ...patch,
+    };
     if (colorFrameRef.current !== null) return;
     colorFrameRef.current = requestAnimationFrame(() => {
       colorFrameRef.current = null;
-      const patch = pendingColorPatchRef.current;
+      const queued = pendingColorPatchRef.current;
       pendingColorPatchRef.current = {};
       const { theme: currentTheme, activeBrandMode: currentMode } = latestThemeRef.current;
       dispatch(
@@ -98,7 +106,7 @@ export function StudioGuidedChoices({
           paletteId: "custom",
           [currentMode]: {
             ...currentTheme[currentMode],
-            ...patch,
+            ...queued,
           },
         }),
       );
@@ -559,14 +567,15 @@ export function StudioGuidedChoices({
             <div className="studio-live-swatches-row">
               {(
                 [
-                  ["primary", t("Brand", "الأساسي"), colors.primary],
-                  ["secondary", t("Accent", "الثانوي"), colors.secondary],
+                  ["primary", t("Brand", "الأساسي"), localSwatches.primary ?? colors.primary],
+                  ["secondary", t("Accent", "الثانوي"), localSwatches.secondary ?? colors.secondary],
                   [
                     "buttonBackground",
                     t("Button", "الأزرار"),
-                    colors.buttonBackground.toUpperCase() === "#FFFFFF" ? colors.primary : colors.buttonBackground,
+                    localSwatches.buttonBackground ??
+                      (colors.buttonBackground.toUpperCase() === "#FFFFFF" ? colors.primary : colors.buttonBackground),
                   ],
-                  ["background", t("Surface", "الخلفية"), colors.background],
+                  ["background", t("Surface", "الخلفية"), localSwatches.background ?? colors.background],
                 ] as const
               ).map(([key, label, value]) => (
                 <label key={key} className="studio-live-swatch-chip">

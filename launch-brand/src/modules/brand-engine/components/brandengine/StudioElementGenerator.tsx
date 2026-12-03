@@ -1,5 +1,5 @@
 import { brandEnginePortalContainer } from "../../lib/portalContainer";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import * as Dialog from "@/modules/brand-engine/lib/inlinePanel";
 import { LoaderCircle, Sparkles, X } from 'lucide-react';
 import { actions } from "@/modules/brand-engine/store/brandSlice";
@@ -160,7 +160,7 @@ function StudioElementGeneratorContent({
       state.pageParameters["branding"]?.["elementQuestionDrafts"] as
         Partial<Record<BrandElement, BrandElementAnswers>> | undefined
     )?.[element] ||
-      generation?.answers || { preference: "", detail: "", interest: "", nameLength: "two" },
+      generation?.answers || { preference: "", detail: "", interest: "", nameLength: "any" },
   );
   const restoreLogoHistory = () => {
     if (element !== "logo" || !logoAttempts.suggestions.length ||
@@ -188,18 +188,112 @@ function StudioElementGeneratorContent({
   }, [answers, element, dispatch, state.pageParameters]);
   const existingLogoIds = useRef(new Set(rawSuggestions.map(candidate => candidate.id)));
   const revealRequested = useRef(false);
+  const userManualScrollRef = useRef(false);
+  const autoScrollGuardUntilRef = useRef(0);
   const activeRegionRef = useRef<HTMLDivElement>(null);
+
+  const smoothScrollTargetIntoView = useCallback((target: HTMLElement | null) => {
+    if (!target || typeof window === "undefined") return;
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const behavior: ScrollBehavior = reducedMotion ? "auto" : "smooth";
+    autoScrollGuardUntilRef.current = performance.now() + 700;
+
+    let scrolledAncestor = false;
+    let parent = target.parentElement;
+    while (parent && parent !== document.body && parent !== document.documentElement) {
+      const style = window.getComputedStyle(parent);
+      const canScrollY =
+        (style.overflowY === "auto" || style.overflowY === "scroll") &&
+        parent.scrollHeight > parent.clientHeight + 4;
+      if (canScrollY) {
+        const containerRect = parent.getBoundingClientRect();
+        const targetRect = target.getBoundingClientRect();
+        // Account for CSS zoom on ancestor shell (.launch-brand-page uses zoom: 0.75 on desktop)
+        const scale = containerRect.height > 0 && parent.clientHeight > 0
+          ? containerRect.height / parent.clientHeight
+          : 1;
+        const safeScale = Number.isFinite(scale) && scale > 0.2 ? scale : 1;
+        const deltaTop = (targetRect.top - containerRect.top) / safeScale;
+        const targetHeight = targetRect.height / safeScale;
+        const viewHeight = parent.clientHeight;
+        const desiredOffset =
+          targetHeight < viewHeight - 24
+            ? Math.max(12, Math.round((viewHeight - targetHeight) * 0.42))
+            : 12;
+        const nextTop = Math.max(
+          0,
+          Math.min(
+            parent.scrollHeight - viewHeight,
+            Math.round(parent.scrollTop + deltaTop - desiredOffset),
+          ),
+        );
+        if (Math.abs(nextTop - parent.scrollTop) > 6) {
+          parent.scrollTo({ top: nextTop, behavior });
+        }
+        scrolledAncestor = true;
+      }
+      parent = parent.parentElement;
+    }
+
+    // Mobile / document-level scroll fallback when no inner pane scrolls
+    if (!scrolledAncestor) {
+      target.scrollIntoView({ behavior, block: "center", inline: "nearest" });
+    }
+  }, []);
+
+  // Track intentional user manual scroll after completion so we never fight the user.
+  useEffect(() => {
+    if (busy || !revealRequested.current) return;
+    const markManualScroll = () => {
+      if (performance.now() < autoScrollGuardUntilRef.current) return;
+      userManualScrollRef.current = true;
+    };
+    const onKeyScroll = (e: KeyboardEvent) => {
+      if (["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "].includes(e.key)) {
+        const tag = (e.target as HTMLElement | null)?.tagName;
+        if (tag !== "INPUT" && tag !== "TEXTAREA" && tag !== "SELECT") {
+          markManualScroll();
+        }
+      }
+    };
+    window.addEventListener("wheel", markManualScroll, { passive: true });
+    window.addEventListener("touchmove", markManualScroll, { passive: true });
+    window.addEventListener("keydown", onKeyScroll, { passive: true });
+    return () => {
+      window.removeEventListener("wheel", markManualScroll);
+      window.removeEventListener("touchmove", markManualScroll);
+      window.removeEventListener("keydown", onKeyScroll);
+    };
+  }, [busy, suggestions.length]);
+
+  const scrollLatestLogoIntoView = useCallback(() => {
+    if (userManualScrollRef.current) return;
+    requestAnimationFrame(() => {
+      if (userManualScrollRef.current) return;
+      const region = activeRegionRef.current;
+      const card = region?.querySelector<HTMLElement>(".studio-element-result:last-child") ?? region;
+      smoothScrollTargetIntoView(card);
+    });
+  }, [smoothScrollTargetIntoView]);
+
   useEffect(() => {
     const frame = requestAnimationFrame(() => {
       const region = activeRegionRef.current;
-      // A logo history can be taller than the viewport; focus the current work.
-      const target = busy
-        ? region?.querySelector('.ai-generation-progress')
-        : element === 'logo' ? region?.querySelector('.studio-element-result:last-child') : region;
-      (target ?? region)?.scrollIntoView({ behavior: "smooth", block: "center" });
+      if (!region) return;
+      if (busy) {
+        const progressEl = region.querySelector<HTMLElement>(".ai-generation-progress") ?? region;
+        smoothScrollTargetIntoView(progressEl);
+        return;
+      }
+      if (userManualScrollRef.current) return;
+      const target =
+        element === "logo"
+          ? region.querySelector<HTMLElement>(".studio-element-result:last-child") ?? region
+          : region.querySelector<HTMLElement>(".studio-generation-results") ?? region;
+      smoothScrollTargetIntoView(target);
     });
     return () => cancelAnimationFrame(frame);
-  }, [busy, suggestions.length, element]);
+  }, [busy, suggestions.length, element, smoothScrollTargetIntoView]);
   const [localError, setLocalError] = useState("");
   const visibleError = element === 'logo' && /Firebase|firestore|permission|صلاحيات|AI Center/i.test(localError || error)
     ? t('Generation is temporarily unavailable. We are reconnecting automatically.', 'التوليد غير متاح مؤقتًا. بنحاول نرجّعه تلقائيًا.') : localError || error;
@@ -217,6 +311,8 @@ function StudioElementGeneratorContent({
       [
         ["Arabic", t("Arabic", "عربي")],
         ["English", t("English", "إنجليزي")],
+        ["Dutch", t("Dutch (Nederlands)", "هولندي (Nederlands)")],
+        ["German", t("German (Deutsch)", "ألماني (Deutsch)")],
       ],
     ],
     tagline: [
@@ -331,6 +427,7 @@ function StudioElementGeneratorContent({
           if (logoUnavailable) return;
           setLocalError("");
           existingLogoIds.current = new Set(rawSuggestions.map(candidate => candidate.id));
+          userManualScrollRef.current = false;
           revealRequested.current = true;
           try {
             await onGenerate(element, answers);
@@ -373,11 +470,17 @@ function StudioElementGeneratorContent({
                 <StudioSelect
                   id="studio-name-length"
                   label={t("Name length", "عدد كلمات الاسم")}
-                  value={answers.nameLength || "two"}
+                  value={answers.nameLength || "any"}
                   disabled={busy}
                   ar={ar}
-                  onChange={(value) => setAnswers({ ...answers, nameLength: value === "one" ? "one" : "two" })}
+                  onChange={(value) =>
+                    setAnswers({
+                      ...answers,
+                      nameLength: value === "one" ? "one" : value === "two" ? "two" : "any",
+                    })
+                  }
                   options={[
+                    { value: "any", label: t("Smart mix (1–2 words)", "مزيج احترافي (كلمة أو كلمتين)") },
                     { value: "one", label: t("One word", "كلمة واحدة") },
                     { value: "two", label: t("Two words", "كلمتين") },
                   ]}
@@ -545,6 +648,16 @@ function StudioElementGeneratorContent({
               {element === "logo" && c.logo && c.mark && (
                 <LogoDrawingPreview
                   animate={revealRequested.current && !existingLogoIds.current.has(c.id)}
+                  onRevealStart={
+                    revealRequested.current && !existingLogoIds.current.has(c.id)
+                      ? scrollLatestLogoIntoView
+                      : undefined
+                  }
+                  onRevealComplete={
+                    revealRequested.current && !existingLogoIds.current.has(c.id)
+                      ? scrollLatestLogoIntoView
+                      : undefined
+                  }
                   primary={theme.light.primary}
                   palette={[theme.light.primary, theme.light.secondary, theme.light.buttonBackground]}
                   ar={ar}

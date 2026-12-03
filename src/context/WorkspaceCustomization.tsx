@@ -14,7 +14,7 @@ import {
   type WorkspacePreferences,
 } from '../backend/workspacePreferences';
 import { backendError } from '../backend/firebase';
-import { usePhoenixBrand } from '../backend/phoenixBrand';
+import { usePhoenixWorkspaceIdentity } from '../backend/phoenixBrand';
 import { setCurrency, setLanguage, setTheme } from '../store/slices/uiSlice';
 import type { RootState } from '../store';
 import { storageGet } from '../utils/browserStorage';
@@ -38,7 +38,7 @@ export function WorkspaceCustomization({ children, publicPage }: { children: Rea
   const personal = publicPage ? {} : state.personal;
   const currencyPreference = useCurrencyPreference(publicPage ? '' : uid);
   const [lastTopbarChange, setLastTopbarChange] = useState<{ scope: string; patch: PersonalPreferences }>();
-  const phoenix = usePhoenixBrand();
+  const phoenix = usePhoenixWorkspaceIdentity();
   const dispatch = useDispatch();
   const sessionReady = useSessionReady();
   const role = useSelector((s: RootState) => s.auth.role);
