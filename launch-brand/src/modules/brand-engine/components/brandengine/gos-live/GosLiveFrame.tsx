@@ -255,7 +255,7 @@ export function GosLiveFrame({
   const snapshotScale = snapshot && layoutWidth ? (layoutWidth / snapshot.width) * scale : scale;
   const snapshotHeight = snapshot && layoutWidth ? Math.round(layoutHeight * snapshot.width / layoutWidth) : 0;
   // Keep the matching snapshot or shimmer visible until the live Demo Account React tree has styled & painted.
-  const showSnapshot = Boolean(snapshot) && status !== "ready";
+  const showSnapshot = Boolean(snapshot?.html?.trim()) && status !== "ready";
 
   return (
     <div
@@ -293,7 +293,7 @@ export function GosLiveFrame({
         </div>
       )}
       {showSnapshot && snapshot && <iframe title={`${title} snapshot`} srcDoc={snapshot.html}
-        sandbox="allow-same-origin" aria-hidden="true" tabIndex={-1}
+        sandbox="" aria-hidden="true" tabIndex={-1}
         style={{ border: 0, display: "block", width: snapshot.width, height: snapshotHeight, transform: `scale(${snapshotScale})`, transformOrigin: isAr ? "top right" : "top left", position: "absolute", top: 0, [isAr ? "right" : "left"]: 0, pointerEvents: "none" }} />}
       {(status === "error" || (status === "slow" && !snapshot)) && <div className="gos-live-loading gos-live-loading--action" role={status === "error" ? "alert" : "status"} aria-live="polite" dir={isAr ? "rtl" : "ltr"}>
         <span>{status === "slow" ? (isAr ? "المعاينة تستغرق وقتًا أطول من المتوقع." : "The preview is taking longer than expected.")

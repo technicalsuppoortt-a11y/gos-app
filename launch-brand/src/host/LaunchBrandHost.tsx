@@ -5,7 +5,8 @@ import AppNotifications from '../components/AppNotifications';
 import { useStore } from '../store/useStore';
 import OpenFromAcademy from './OpenFromAcademy';
 import { JOE_ACADEMY_ORIGIN } from './config';
-const AdminSettingsHost = lazy(() => import('./AdminSettingsHost'));
+import { retryImport } from '../lib/chunkRecovery';
+const AdminSettingsHost = lazy(() => retryImport(() => import('./AdminSettingsHost')));
 
 function ExternalRedirect({ to }: { to: string }) {
   useEffect(() => { window.location.replace(to); }, [to]);
@@ -33,8 +34,9 @@ export default function LaunchBrandHost() {
     <ThemeClass />
     <AppNotifications theme={theme} language={language} />
     <Routes>
-      <Route path="/launch-brand" element={<LaunchBrandPage />} />
       <Route path="/launch-brand/admin-settings" element={<Suspense fallback={null}><AdminSettingsHost /></Suspense>} />
+      <Route path="/launch-brand/*" element={<LaunchBrandPage />} />
+      <Route path="/launch-brand" element={<LaunchBrandPage />} />
       <Route path="/" element={<ExternalRedirect to={`${JOE_ACADEMY_ORIGIN}/dashboard`} />} />
       <Route path="*" element={<OpenFromAcademy />} />
     </Routes>

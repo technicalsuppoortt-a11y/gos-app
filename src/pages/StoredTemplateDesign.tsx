@@ -34,6 +34,16 @@ const viewportStyles = `
   }
 `;
 
+function sanitizeStaticTemplateHtml(html: string): string {
+  if (!html) return '';
+  return html
+    .replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi, '')
+    .replace(/<script\b[^>]*\/?>/gi, '')
+    .replace(/<noscript\b[^>]*>[\s\S]*?<\/noscript\s*>/gi, '')
+    .replace(/\s+on[a-z0-9_-]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+    .replace(/(href|src|action|formaction)\s*=\s*(["'])\s*javascript:[^"']*\2/gi, '$1=$2#$2');
+}
+
 export function StoredTemplateDesign({ design, language, title, thumbnail }: {
   design: TemplateDesignDocument; language: string; title: string; thumbnail: boolean;
 }) {
@@ -42,10 +52,11 @@ export function StoredTemplateDesign({ design, language, title, thumbnail }: {
   useEffect(() => () => observer.current?.disconnect(), []);
   const arabic = language.startsWith('ar');
   const locale = arabic ? 'ar' : 'en';
+  const safeHtml = sanitizeStaticTemplateHtml(design.html);
   const source = `<!doctype html><html lang="${locale}" dir="${arabic ? 'rtl' : 'ltr'}"><head>
     <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
     <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src https://images.unsplash.com https://firebasestorage.googleapis.com data:; form-action 'none'; base-uri 'none'">
-    <style>${design.css}\n${viewportStyles}</style></head><body>${design.html}</body></html>`;
+    <style>${design.css}\n${viewportStyles}</style></head><body>${safeHtml}</body></html>`;
   return <iframe className="stored-template-design" title={title} srcDoc={source} sandbox="allow-same-origin"
     referrerPolicy="no-referrer" tabIndex={-1} inert={thumbnail} style={{ height: thumbnail ? 1240 : height }}
     onLoad={event => {

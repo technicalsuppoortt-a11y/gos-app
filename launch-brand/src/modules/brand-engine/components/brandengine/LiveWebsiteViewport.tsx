@@ -12,6 +12,14 @@ export function LiveWebsiteViewport({ children, title }: { children: ReactNode; 
   const [attempt, setAttempt] = useState(0);
   const ar = /[\u0600-\u06ff]/u.test(title);
   useLayoutEffect(() => {
+    if (mount) return;
+    const existing = frame.current?.contentDocument?.getElementById("website-preview-root");
+    if (existing) {
+      setStyleStatus("loading");
+      setMount(existing);
+    }
+  }, [mount, attempt]);
+  useLayoutEffect(() => {
     const doc = mount?.ownerDocument;
     if (!doc) return;
     if (frame.current) frame.current.style.visibility = "hidden";

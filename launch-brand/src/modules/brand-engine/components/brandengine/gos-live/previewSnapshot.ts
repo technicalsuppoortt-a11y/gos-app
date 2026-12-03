@@ -13,9 +13,9 @@ export type PreviewSnapshot = {
   saved: number;
 };
 
-const OLD_DB_NAMES = ["launch-brand-preview", "launch-brand-preview-v2"];
+const OLD_DB_NAMES = ["launch-brand-preview", "launch-brand-preview-v2", "launch-brand-preview-v3"];
 const OLD_SESSION_PREFIX = "launch-brand:preview-snapshot:";
-const DB_NAME = "launch-brand-preview-v3";
+const DB_NAME = "launch-brand-preview-v4";
 const STORE = "snapshots";
 const LIFETIME = 14 * 24 * 60 * 60 * 1000;
 const MAX_SNAPSHOTS = 8;
@@ -84,6 +84,41 @@ function openDatabase(): Promise<IDBDatabase | null> {
   return database;
 }
 
+const FORBIDDEN_SNAPSHOT_NODES =
+  "script, noscript, iframe, frame, frameset, object, embed, applet, base, meta[http-equiv], link[rel=modulepreload], link[rel=preload][as=script], #app-preloader, .workspace-loading";
+
+const URL_ATTRIBUTES = ["href", "src", "xlink:href", "action", "formaction"];
+
+function sanitizeSnapshotRoot(root: ParentNode) {
+  root.querySelectorAll(FORBIDDEN_SNAPSHOT_NODES).forEach(node => node.remove());
+  root.querySelectorAll("*").forEach(element => {
+    for (const attribute of Array.from(element.attributes)) {
+      const name = attribute.name.toLowerCase();
+      if (name.startsWith("on")) {
+        element.removeAttribute(attribute.name);
+        continue;
+      }
+      if (URL_ATTRIBUTES.includes(name) && /^\s*(?:javascript|vbscript|data:text\/html):/i.test(attribute.value)) {
+        element.removeAttribute(attribute.name);
+      }
+    }
+    if (element instanceof HTMLTemplateElement && element.content) {
+      sanitizeSnapshotRoot(element.content);
+    }
+  });
+}
+
+/** Belt-and-suspenders string scrub so even legacy/cached HTML never triggers about:srcdoc script blocks. */
+export function stripStaticPreviewScripts(html: string): string {
+  if (!html) return "";
+  return html
+    .replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi, "")
+    .replace(/<script\b[^>]*\/?>/gi, "")
+    .replace(/<noscript\b[^>]*>[\s\S]*?<\/noscript\s*>/gi, "")
+    .replace(/\s+on[a-z0-9_-]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, "")
+    .replace(/(href|src|action|formaction)\s*=\s*(["'])\s*javascript:[^"']*\2/gi, '$1=$2#$2');
+}
+
 /** Starts reading saved snapshots as soon as Launch Brand loads. */
 export const previewSnapshotsReady: Promise<void> = (async () => {
   purgeLegacySnapshots();
@@ -99,9 +134,11 @@ export const previewSnapshotsReady: Promise<void> = (async () => {
   let changed = false;
   for (const snapshot of saved) {
     if (!snapshot || typeof snapshot.html !== "string" || !fresh(snapshot)) continue;
+    const sanitizedHtml = stripStaticPreviewScripts(snapshot.html);
+    if (!sanitizedHtml.trim()) continue;
     const current = memory.get(snapshot.key);
     if (current && current.saved >= snapshot.saved) continue;
-    memory.set(snapshot.key, snapshot);
+    memory.set(snapshot.key, { ...snapshot, html: sanitizedHtml });
     changed = true;
   }
   if (changed) { prune(); notify(); }
@@ -199,19 +236,15 @@ export function savePreviewSnapshot(path: string, width: number, height: number,
         /* Cross-origin font stylesheets keep their <link> tag. */
       }
     });
-    root.querySelectorAll("script, iframe, object, embed, base, meta[http-equiv], link[rel=modulepreload], #app-preloader, .workspace-loading")
-      .forEach(node => node.remove());
+    sanitizeSnapshotRoot(root);
     const head = root.querySelector("head");
     if (head && doc.location?.origin) {
       const base = doc.createElement("base");
       base.href = `${doc.location.origin}/`;
       head.prepend(base);
     }
-    root.querySelectorAll("*").forEach(element => {
-      for (const attribute of Array.from(element.attributes)) if (/^on/i.test(attribute.name)) element.removeAttribute(attribute.name);
-    });
     root.querySelector("body")?.setAttribute("inert", "");
-    html = "<!doctype html>" + root.outerHTML;
+    html = stripStaticPreviewScripts("<!doctype html>" + root.outerHTML);
   } catch { return; }
   if (html.length > MAX_HTML) return;
   const snapshot: PreviewSnapshot = {

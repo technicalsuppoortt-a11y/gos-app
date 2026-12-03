@@ -7,6 +7,10 @@ import './i18n';
 import LaunchBrandHost from './host/LaunchBrandHost'
 import { startLaunchBrandSession } from './host/session'
 import { preloadBrandWorkspace } from './services/preloadBrandWorkspace'
+import { installLaunchBrandChunkRecovery, LaunchBrandErrorBoundary } from './lib/chunkRecovery'
+
+installLaunchBrandChunkRecovery();
+document.documentElement.style.visibility = '';
 
 // gos-app host for Launch Brand. Joe Academy's own App shell is not copied:
 // this file only signs the user in from their Joe Academy ticket and renders
@@ -18,6 +22,8 @@ if (!window.location.pathname.startsWith('/launch-brand/admin-settings')) {
 }
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <LaunchBrandHost />
+    <LaunchBrandErrorBoundary>
+      <LaunchBrandHost />
+    </LaunchBrandErrorBoundary>
   </StrictMode>,
 )

@@ -24,8 +24,8 @@ export function useWorkspaceNavigation() {
       lastSearch.current = location.search;
       if (requested && requested !== current) {
         const target = workspaceViews[requested];
-        dispatch(actions.setStep(target.step));
         dispatch(actions.setMode(target.mode));
+        dispatch(actions.setStep(target.step));
         return;
       }
     }

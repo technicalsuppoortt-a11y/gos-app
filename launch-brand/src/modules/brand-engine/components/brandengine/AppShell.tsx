@@ -70,6 +70,7 @@ export function AppShell({ headerTarget }: { headerTarget?: HTMLElement | null }
   // preview iframes only when opened so hidden full-app iframes never compete
   // with active editing on the main thread.
   const [wizardMounted, setWizardMounted] = useState(() => mode === "wizard");
+  const renderWizard = wizardMounted || mode === "wizard";
   useEffect(() => {
     if (mode === "wizard" && !wizardMounted) setWizardMounted(true);
   }, [mode, wizardMounted]);
@@ -112,7 +113,7 @@ export function AppShell({ headerTarget }: { headerTarget?: HTMLElement | null }
               className="workspace-main flex flex-col flex-1"
               style={mode !== "wizard" ? { padding: 0, margin: 0, height: "100%" } : {}}
             >
-              {wizardMounted && (
+              {renderWizard && (
                 <div
                   style={mode === "wizard" ? { display: "contents" } : hiddenViewStyle}
                   aria-hidden={mode !== "wizard" || undefined}

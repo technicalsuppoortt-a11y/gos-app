@@ -34,19 +34,26 @@ import { getDiscoverySelection } from "@/modules/brand-engine/data/discovery";
 import { store } from "@/modules/brand-engine/store";
 import { DraftSaveStatus } from "../components/brandengine/DraftSaveStatus";
 import "../components/brandengine/WizardCompactFooter.css";
+import { LaunchBrandErrorBoundary, retryImport } from "../../../lib/chunkRecovery";
 
 const loadBusinessDiscoveryStep = () =>
-  import("../components/brandengine/BusinessDiscoveryStep").then((module) => ({
-    default: module.BusinessDiscoveryStep,
-  }));
+  retryImport(() =>
+    import("../components/brandengine/BusinessDiscoveryStep").then((module) => ({
+      default: module.BusinessDiscoveryStep,
+    })),
+  );
 const loadBrandingStudio = () =>
-  import("../components/brandengine/BrandingStudio").then((module) => ({
-    default: module.BrandingStudio,
-  }));
+  retryImport(() =>
+    import("../components/brandengine/BrandingStudio").then((module) => ({
+      default: module.BrandingStudio,
+    })),
+  );
 const loadPlatformDeployment = () =>
-  import("../components/brandengine/PlatformDeployment").then((module) => ({
-    default: module.PlatformDeployment,
-  }));
+  retryImport(() =>
+    import("../components/brandengine/PlatformDeployment").then((module) => ({
+      default: module.PlatformDeployment,
+    })),
+  );
 const BusinessDiscoveryStep = lazy(loadBusinessDiscoveryStep);
 const BrandingStudio = lazy(loadBrandingStudio);
 const PlatformDeployment = lazy(loadPlatformDeployment);
@@ -210,9 +217,11 @@ export function WizardPage() {
       </button>}
       {studioVisible && (
         <section className="studio-page-frame">
-          <Suspense fallback={<JoeAcademyLoader />}>
-            <BrandingStudio onSaveActionChange={onStudioSaveActionChange} onResetActionChange={onStudioResetActionChange} />
-          </Suspense>
+          <LaunchBrandErrorBoundary language={language}>
+            <Suspense fallback={<JoeAcademyLoader />}>
+              <BrandingStudio onSaveActionChange={onStudioSaveActionChange} onResetActionChange={onStudioResetActionChange} />
+            </Suspense>
+          </LaunchBrandErrorBoundary>
         </section>
       )}
       {activeStep !== 14 && (

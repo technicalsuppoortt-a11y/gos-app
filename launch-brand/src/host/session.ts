@@ -81,10 +81,8 @@ export function startLaunchBrandSession() {
   if (ticket) window.history.replaceState(null, '', window.location.pathname + window.location.search);
 
   // Restoring from the back-forward cache skips auth initialization.
-  window.addEventListener('pagehide', event => {
-    if (event.persisted) document.documentElement.style.visibility = 'hidden';
-  });
   window.addEventListener('pageshow', event => {
+    document.documentElement.style.visibility = '';
     if (event.persisted) window.location.reload();
   });
 

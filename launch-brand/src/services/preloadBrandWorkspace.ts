@@ -1,4 +1,6 @@
-export const loadBrandWorkspace = () => import('../modules/brand-engine/BrandEngineModule');
+import { retryImport } from '../lib/chunkRecovery';
+
+export const loadBrandWorkspace = () => retryImport(() => import('../modules/brand-engine/BrandEngineModule'));
 
 export function preloadBrandWorkspace() {
   void Promise.all([

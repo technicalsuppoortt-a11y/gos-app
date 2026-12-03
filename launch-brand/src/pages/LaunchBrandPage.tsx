@@ -12,6 +12,7 @@ import { isWorkspacePreview, readWorkspaceView } from '../modules/brand-engine/d
 import { usePhoenixTheme } from '../modules/brand-engine/hooks/usePhoenixTheme';
 import './launch-brand-page.css';
 import { loadBrandWorkspace, preloadBrandWorkspace } from '../services/preloadBrandWorkspace';
+import { LaunchBrandErrorBoundary } from '../lib/chunkRecovery';
 
 const BrandEngineModule = lazy(loadBrandWorkspace);
 export default function LaunchBrandPage() {
@@ -42,7 +43,9 @@ export default function LaunchBrandPage() {
     </header>
     <div className="launch-brand-content">
       {isAuthLoading ? loading : <PlanAccessGuard access={ROUTE_ACCESS['/launch-brand']}>
-        <Suspense fallback={loading}><BrandEngineModule headerTarget={headerTarget} /></Suspense>
+        <LaunchBrandErrorBoundary language={language}>
+          <Suspense fallback={loading}><BrandEngineModule headerTarget={headerTarget} /></Suspense>
+        </LaunchBrandErrorBoundary>
       </PlanAccessGuard>}
     </div>
   </div>;

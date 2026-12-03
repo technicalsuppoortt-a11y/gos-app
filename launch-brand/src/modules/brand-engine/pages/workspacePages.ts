@@ -1,17 +1,18 @@
 import { lazy } from 'react';
 import type { AppMode } from '../data/types';
 import { readWorkspaceView, workspaceViews } from '../data/workspaceNavigation';
+import { retryImport } from '../../../lib/chunkRecovery';
 import { BuilderPage as EagerBuilderPage } from './BuilderPage';
 import { DashboardPage as EagerDashboardPage } from './DashboardPage';
 
 const loaders = {
-  wizard: () => import('./WizardPage').then(module => ({ default: module.WizardPage })),
+  wizard: () => retryImport(() => import('./WizardPage').then(module => ({ default: module.WizardPage }))),
   builder: () => Promise.resolve({ default: EagerBuilderPage }),
   dashboard: () => Promise.resolve({ default: EagerDashboardPage }),
 };
-const loadDiscovery = () => import('../components/brandengine/BusinessDiscoveryStep').then(module => ({ default: module.BusinessDiscoveryStep }));
-const loadBranding = () => import('../components/brandengine/BrandingStudio').then(module => ({ default: module.BrandingStudio }));
-const loadDeployment = () => import('../components/brandengine/PlatformDeployment').then(module => ({ default: module.PlatformDeployment }));
+const loadDiscovery = () => retryImport(() => import('../components/brandengine/BusinessDiscoveryStep').then(module => ({ default: module.BusinessDiscoveryStep })));
+const loadBranding = () => retryImport(() => import('../components/brandengine/BrandingStudio').then(module => ({ default: module.BrandingStudio })));
+const loadDeployment = () => retryImport(() => import('../components/brandengine/PlatformDeployment').then(module => ({ default: module.PlatformDeployment })));
 
 export const WizardPage = lazy(loaders.wizard);
 export const BuilderPage = EagerBuilderPage;

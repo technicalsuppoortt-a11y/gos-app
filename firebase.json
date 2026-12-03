@@ -70,6 +70,33 @@
         ]
       },
       {
+        "source": "/launch-brand",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-cache, no-store, must-revalidate"
+          }
+        ]
+      },
+      {
+        "source": "/launch-brand/",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-cache, no-store, must-revalidate"
+          }
+        ]
+      },
+      {
+        "source": "/launch-brand/index.html",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-cache, no-store, must-revalidate"
+          }
+        ]
+      },
+      {
         "source": "/{dashboard,onboarding,admin,super-admin,auth,login,crm,funnels,websites,domains,book,product-preview,s,p}{,/**}",
         "headers": [
           {
@@ -89,6 +116,19 @@
       },
       {
         "source": "/assets/**",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "public, max-age=31536000, immutable"
+          },
+          {
+            "key": "Access-Control-Allow-Origin",
+            "value": "*"
+          }
+        ]
+      },
+      {
+        "source": "/launch-brand/assets/**",
         "headers": [
           {
             "key": "Cache-Control",

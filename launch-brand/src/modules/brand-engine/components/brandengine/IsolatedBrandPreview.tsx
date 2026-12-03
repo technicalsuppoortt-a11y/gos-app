@@ -73,6 +73,14 @@ export function IsolatedBrandPreview({
     }
   };
   useEffect(() => {
+    if (target) return;
+    const existing = frame.current?.contentDocument?.getElementById("brand-preview-root");
+    if (existing) {
+      copyStyles();
+      setTarget(existing);
+    }
+  }, [target]);
+  useEffect(() => {
     if (!target) return;
     const observer = new MutationObserver(copyStyles);
     observer.observe(document.head, { childList: true, subtree: true, characterData: true });

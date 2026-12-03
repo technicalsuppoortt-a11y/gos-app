@@ -13,6 +13,7 @@ import { saveFailureCode, saveFailureMessage } from './data/saveFailure';
 import { AppShell } from './components/brandengine/AppShell';
 import { preloadAllWorkspacePages, preloadWorkspacePage } from './pages/workspacePages';
 import { fingerprintBrandPages } from './data/brandPages';
+import { readWorkspaceView, workspaceViews } from './data/workspaceNavigation';
 import { syncBrandEngineFloatingPortal } from './lib/portalContainer';
 // Start reading saved preview snapshots while the draft loads.
 import './components/brandengine/gos-live/previewSnapshot';
@@ -37,6 +38,14 @@ export default function BrandEngineModule({ headerTarget }: { headerTarget?: HTM
     void loadBrandDraft(uid, { workspaceOnly: true, progress: useStore.getState().userProfile?.brandEngineProgress }).then(draft => {
       if (!current || auth.currentUser?.uid !== uid) return;
       store.dispatch(actions.hydrateUserDraft(draft));
+      // Honor explicit URL view (?view=branding, ?view=dashboard, etc.) immediately before mounting AppShell
+      // so deep links render the requested view on frame 0 without flashing another workspace mode.
+      const requestedView = readWorkspaceView(window.location.search);
+      if (requestedView) {
+        const target = workspaceViews[requestedView];
+        store.dispatch(actions.setMode(target.mode));
+        store.dispatch(actions.setStep(target.step));
+      }
       // A saved draft must not override the current Phoenix display preferences.
       const preferences = useStore.getState();
       syncDisplayPreferences(store, preferences);
