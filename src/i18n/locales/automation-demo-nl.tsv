@@ -1,0 +1,105 @@
+TRIGGER	TRIGGER
+BUILD	BOUWEN
+TEST	TEST
+CONNECT	KOPPELEN
+LIVE	LIVE
+Choose what starts the automation.	Kies wat de automatisering start.
+Each step of the reply is added automatically.	Elke stap van het antwoord wordt automatisch toegevoegd.
+Watch a customer talk to your automation.	Bekijk hoe een klant met je automatisering praat.
+Choose where the automation works.	Kies waar de automatisering werkt.
+Your automation now works 24/7 on its own.	Je automatisering werkt nu 24/7 zelfstandig.
+When should it start?	Wanneer moet het starten?
+A customer messages your page	Een klant stuurt je pagina een bericht
+New comment	Nieuwe reactie
+Someone comments on a post	Iemand reageert op een bericht
+A lead form is submitted	Er is een leadformulier ingediend
+Your flow	Je flow
+Welcome message	Welkomstbericht
+Hi! How can we help?	Hoi! Waarmee kunnen we helpen?
+Booking · Prices · Other	Boeken · Prijzen · Anders
+Book appointment	Afspraak boeken
+Sends available times	Stuurt beschikbare tijden
+Hi, I want to book a session	Hoi, ik wil een sessie boeken
+Hi Sara! 👋 How can we help you today?	Hoi Sara! 👋 Waarmee kunnen we je vandaag helpen?
+Great! Available: Sat 4 PM or Sun 6 PM ✅	Top! Beschikbaar: za 16:00 of zo 18:00 ✅
+Conversations handled	Afgehandelde gesprekken
+Leads captured	Verzamelde leads
+Appointments booked	Geboekte afspraken
+Build my first flow	Bouw mijn eerste flow
+LEAD	LEAD
+TIMING	TIMING
+MESSAGE	BERICHT
+FOLLOW-UP	OPVOLGING
+RESULT	RESULTAAT
+A customer asked and did not reply again.	Een klant stelde een vraag en reageerde daarna niet meer.
+Choose when to follow up automatically.	Kies wanneer je automatisch opvolgt.
+AI writes a friendly follow-up message.	AI schrijft een vriendelijk opvolgbericht.
+Follow-ups go out on time, without you.	Opvolgingen gaan op tijd de deur uit, zonder jou.
+The customer replies and becomes a lead.	De klant reageert en wordt een lead.
+Sara asked about prices — then went silent	Sara vroeg naar de prijzen — en bleef daarna stil
+Last message 3h ago · No reply	Laatste bericht 3 u geleden · Geen antwoord
+Follow-up timing	Timing van opvolging
+After 1 hour	Na 1 uur
+Friendly reminder	Vriendelijke herinnering
+After 1 day	Na 1 dag
+Special offer	Speciale aanbieding
+After 3 days	Na 3 dagen
+Last check-in	Laatste check-in
+How much is the package?	Hoeveel kost het pakket?
+It is 1,500 EGP and includes 4 sessions.	Het kost 1.500 EGP en bevat 4 sessies.
+Hi Sara 😊 did you have any other questions about the package?	Hoi Sara 😊 had je nog andere vragen over het pakket?
+Good news! 10% off if you book this week 🎉	Goed nieuws! 10% korting als je deze week boekt 🎉
+Great, I want to book!	Top, ik wil boeken!
+Leads followed up	Opgevolgde leads
+Replied back	Teruggereageerd
+Became customers	Klant geworden
+Set up follow-up	Opvolging instellen
+TEMPLATE	SJABLOON
+PERSONALIZE	PERSONALISEREN
+PREVIEW	VOORBEELD
+AUDIENCE	DOELGROEP
+SENT	VERZONDEN
+Pick a ready WhatsApp template.	Kies een kant-en-klaar WhatsApp-sjabloon.
+Name, date and time fill in for every customer.	Naam, datum en tijd worden per klant ingevuld.
+See exactly what the customer will see.	Zie precies wat de klant ziet.
+Choose who receives the message.	Kies wie het bericht ontvangt.
+Messages are delivered and read.	Berichten zijn afgeleverd en gelezen.
+Appointment reminder	Afspraakherinnering
+4:00 PM	16:00
+Hi Sara 👋 This is a reminder of your appointment on Saturday at 4:00 PM.	Hoi Sara 👋 Dit is een herinnering aan je afspraak op zaterdag om 16:00.
+Reply 1 to confirm or 2 to reschedule.	Antwoord 1 om te bevestigen of 2 om te verzetten.
+Confirmed ✅ See you Saturday!	Bevestigd ✅ Tot zaterdag!
+All customers · 1,240	Alle klanten · 1.240
+Booked this week · 86	Deze week geboekt · 86
+New leads · 312	Nieuwe leads · 312
+Create WhatsApp campaign	WhatsApp-campagne maken
+Sara asked about prices	Sara vroeg naar de prijzen
+10:00 AM	10:00
+Follow-up 1 sent automatically	Opvolging 1 automatisch verzonden
+11:00 AM · after 1 hour	11:00 · na 1 uur
+Follow-up 2 with offer	Opvolging 2 met aanbieding
+Next day · 10:00 AM	Volgende dag · 10:00
+Sara replied: “I want to book!”	Sara antwoordde: “Ik wil boeken!”
+Next day · 10:12 AM	Volgende dag · 10:12
+Demo type	Type demo
+Exit	Afsluiten
+Tap to connect	Tik om te koppelen
+Example numbers for one week	Voorbeeldcijfers voor één week
+Watch demo	Demo bekijken
+Build automated flows across multiple channels.	Bouw geautomatiseerde flows over meerdere kanalen.
+Never miss a lead. Automate your follow-up.	Mis nooit een lead. Automatiseer je opvolging.
+Manage WhatsApp templates and messages.	Beheer WhatsApp-sjablonen en -berichten.
+Send campaigns, newsletters and automations.	Verstuur campagnes, nieuwsbrieven en automatiseringen.
+Send text messages and automated alerts.	Verstuur sms-berichten en automatische meldingen.
+Total Messages	Totaal berichten
+Replies	Antwoorden
+Some numbers could not be loaded.	Sommige cijfers konden niet worden geladen.
+active flows	actieve flows
+reply rate	antwoordpercentage
+Automate your marketing, follow-up, and communication in one place.	Automatiseer je marketing, opvolging en communicatie op één plek.
+Create Automation	Automatisering maken
+Automation areas	Automatiseringsonderdelen
+Key numbers	Kerncijfers
+Messages sent per campaign	Verzonden berichten per campagne
+Send campaigns to see the trend.	Verstuur campagnes om de trend te zien.
+Conversions, Email and SMS are coming soon.	Conversies, e-mail en sms komen binnenkort.
