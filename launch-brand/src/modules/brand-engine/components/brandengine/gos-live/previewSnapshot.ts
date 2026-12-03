@@ -18,7 +18,7 @@ const OLD_SESSION_PREFIX = "launch-brand:preview-snapshot:";
 const DB_NAME = "launch-brand-preview-v4";
 const STORE = "snapshots";
 const LIFETIME = 14 * 24 * 60 * 60 * 1000;
-const MAX_SNAPSHOTS = 8;
+const MAX_SNAPSHOTS = 6;
 const MAX_HTML = 10_000_000;
 
 const memory = new Map<string, PreviewSnapshot>();
@@ -102,15 +102,22 @@ function sanitizeSnapshotRoot(root: ParentNode) {
         element.removeAttribute(attribute.name);
       }
     }
-    if (element instanceof HTMLTemplateElement && element.content) {
-      sanitizeSnapshotRoot(element.content);
+    // Elements come from the preview frame's realm, so compare tag names rather than `instanceof`.
+    if (element.tagName === "TEMPLATE") {
+      const content = (element as HTMLTemplateElement).content;
+      if (content) sanitizeSnapshotRoot(content);
     }
   });
 }
 
+const UNSAFE_MARKUP = /<(?:no)?script\b/i;
+
 /** Belt-and-suspenders string scrub so even legacy/cached HTML never triggers about:srcdoc script blocks. */
 export function stripStaticPreviewScripts(html: string): string {
   if (!html) return "";
+  // Snapshots are sanitized as DOM when captured; skip the multi-megabyte regex
+  // passes entirely unless script markup is actually present.
+  if (!UNSAFE_MARKUP.test(html)) return html;
   return html
     .replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi, "")
     .replace(/<script\b[^>]*\/?>/gi, "")

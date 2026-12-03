@@ -6,6 +6,7 @@ import { StudioSelect } from "./StudioSelect";
 import { AIGenerateMark } from "./AIGenerateMark";
 import { actions } from "@/modules/brand-engine/store/brandSlice";
 import { useAppDispatch, useAppSelector } from "@/modules/brand-engine/store/hooks";
+import { useDeferredBrandMode } from "@/modules/brand-engine/hooks/useDeferredBrandMode";
 import {
   brandFonts,
   arabicBrandFonts,
@@ -66,6 +67,7 @@ export function StudioGuidedChoices({
     t = (en: string, arabic: string) => (ar ? arabic : en);
   const fontPreview = t("Your brand, clearly.", "هوية واضحة لبراندك");
   const activeBrandMode = resolveBrandMode(state);
+  const [displayBrandMode, selectBrandMode] = useDeferredBrandMode(activeBrandMode);
   const theme = resolveBrandTheme(state),
     colors = theme[activeBrandMode];
   const [templatesOpen, setTemplatesOpen] = useState(false);
@@ -450,14 +452,14 @@ export function StudioGuidedChoices({
               style={{ display: "inline-flex", alignItems: "center", gap: 4, marginInlineStart: "auto", padding: 3, borderRadius: 999, border: "1px solid var(--lb-card-border, rgba(148,163,184,0.28))" }}
             >
               {(["light", "dark"] as const).map((surfaceMode) => {
-                const activeMode = resolveBrandMode(state) === surfaceMode;
+                const activeMode = displayBrandMode === surfaceMode;
                 return (
                   <button
                     key={surfaceMode}
                     type="button"
                     aria-pressed={activeMode}
                     disabled={busy}
-                    onClick={() => dispatch(actions.setPageParameter({ pageId: "branding", key: "brandMode", value: surfaceMode }))}
+                    onClick={() => selectBrandMode(surfaceMode)}
                     style={{
                       display: "inline-flex",
                       alignItems: "center",

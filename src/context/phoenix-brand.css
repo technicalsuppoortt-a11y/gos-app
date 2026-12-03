@@ -577,6 +577,13 @@ html.dark[data-gp-brand="true"] .lp:not(.lp-native-preview) :is(
    Matches real gos-app User Dashboard density, flush header-to-content edges,
    and natural card/grid proportions without wide gutters or empty stretched boxes.
    ========================================================================== */
+/* Light/Dark flips from the Launch Brand preview recolor every surface in one
+   pass instead of running hundreds of color transitions on the shared thread. */
+html.gp-theme-switching *,
+html.gp-theme-switching *::before,
+html.gp-theme-switching *::after {
+  transition: none !important;
+}
 html[data-launch-brand-preview="true"] .user-dashboard-shell .layout-header {
   padding-inline: 20px;
 }

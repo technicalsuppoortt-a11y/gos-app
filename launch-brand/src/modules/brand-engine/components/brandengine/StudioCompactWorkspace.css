@@ -1379,6 +1379,12 @@
     aspect-ratio: 1280 / 850;
     margin-inline: auto;
   }
+  /* Desktop preview matches the 1400 × 780 dashboard viewport exactly, so the
+     live dashboard fills the frame without empty bands above or below it. */
+  .compact-workspace-shell .studio-compact-workspace .studio-live-preview.studio-live-preview--compact:not(.is-expanded) .studio-preview-stage[data-preview-device="desktop"] {
+    max-width: calc((100cqh - 144px) * 1400 / 780);
+    aspect-ratio: 1400 / 780;
+  }
   .compact-workspace-shell .studio-compact-workspace .studio-compact-editor > .studio-guided-section {
     gap: 10px;
     min-height: 0;

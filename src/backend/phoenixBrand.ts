@@ -169,8 +169,45 @@ function scheduleBrowserRasterTrim(uid: string, revision: string, sourceUrl: str
   })();
 }
 
+/** Same brand input as the preview currently shown (logo strings compare by identity/value). */
+let lastPreviewInput: PhoenixConfiguration | null = null;
+function samePreviewInput(a: PhoenixConfiguration | null, b: PhoenixConfiguration) {
+  if (!a) return false;
+  if (a === b) return true;
+  if (a.uid !== b.uid || a.logo !== b.logo || Boolean(a.logoHasWordmark) !== Boolean(b.logoHasWordmark)) return false;
+  try {
+    return JSON.stringify(a.brand) === JSON.stringify(b.brand) && JSON.stringify(a.pages ?? {}) === JSON.stringify(b.pages ?? {});
+  } catch {
+    return false;
+  }
+}
+
+/** Suspend CSS transitions for the frame in which light/dark flips, so every surface recolors in one pass. */
+let themeSwitchRelease = 0;
+function suppressThemeTransitions() {
+  if (typeof document === 'undefined') return;
+  const root = document.documentElement;
+  root.classList.add('gp-theme-switching');
+  window.clearTimeout(themeSwitchRelease);
+  const release = () => root.classList.remove('gp-theme-switching');
+  try {
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      window.clearTimeout(themeSwitchRelease);
+      themeSwitchRelease = window.setTimeout(release, 50);
+    }));
+  } catch { /* Fallback below still releases the class. */ }
+  // Hidden/throttled frames may not run animation frames; never keep transitions off.
+  themeSwitchRelease = window.setTimeout(release, 450);
+}
+
 /** Launch Brand live preview (branding/launchBrandPreview.ts): show a brand without saving it. */
 export function previewPhoenixBrand(next: PhoenixConfiguration) {
+  // The parent re-sends the same brand on handshakes, tab switches and reloads;
+  // skip identical input so the whole dashboard never re-renders for nothing.
+  if (configurationRevision === "launch-brand-preview" && samePreviewInput(lastPreviewInput, next)) return;
+  const previousMode = configurationRevision === "launch-brand-preview" ? configuration?.brand.mode : undefined;
+  lastPreviewInput = next;
+  if (previousMode && previousMode !== next.brand?.mode) suppressThemeTransitions();
   const normalizedLogo = normalizeLogoDataUrl(next.logo);
   const cached = trimmedRasterCache.get(normalizedLogo);
   configuration = {

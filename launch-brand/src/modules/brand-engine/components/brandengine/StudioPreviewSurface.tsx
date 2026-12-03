@@ -1,8 +1,8 @@
-import { memo, useEffect, useId, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { Laptop, Maximize2, Moon, Smartphone, Sun, Tablet } from 'lucide-react';
-import { actions } from "@/modules/brand-engine/store/brandSlice";
-import { useAppDispatch, useAppSelector } from "@/modules/brand-engine/store/hooks";
+import { useAppSelector } from "@/modules/brand-engine/store/hooks";
 import { resolveBrandMode } from "@/modules/brand-engine/data/studioColorPresets";
+import { useDeferredBrandMode } from "@/modules/brand-engine/hooks/useDeferredBrandMode";
 import { LandingPreviewBridge } from "./landing-preview/LandingPreviewBridge";
 import { BrandedDashboard } from "./BrandedDashboard";
 import "./StudioPreviewSurface.css";
@@ -10,6 +10,19 @@ import "./StudioPreviewSurface.css";
 export type StudioPreviewSurface = "landing" | "dashboard";
 const layer = { width: "100%", height: "100%" } as const;
 export type StudioPreviewDevice = "desktop" | "tablet" | "mobile";
+
+const DEVICE_SIZES: Record<StudioPreviewDevice, { width: number; height: number }> = {
+  desktop: { width: 1400, height: 780 },
+  tablet: { width: 768, height: 1024 },
+  mobile: { width: 390, height: 844 },
+};
+// Desktop adapts its virtual height to the stage so the page fills the frame
+// edge to edge (no letterbox bands above or below the dashboard).
+const DESKTOP_MIN_HEIGHT = 640;
+const DESKTOP_MAX_HEIGHT = 1400;
+// The hidden sibling preview starts only after the visible one is ready, so the
+// first preview never competes with a second full page for the main thread.
+const SIBLING_FALLBACK_MS = 7000;
 
 function StudioPreviewSurfaceComponent({ surface, device, onSurfaceChange, onDeviceChange,
   expanded = false, onExpand,
@@ -19,49 +32,52 @@ function StudioPreviewSurfaceComponent({ surface, device, onSurfaceChange, onDev
   onDeviceChange: (device: StudioPreviewDevice) => void;
   expanded?: boolean; onExpand?: () => void;
 }) {
-  const dispatch = useAppDispatch();
   const ar = useAppSelector((s) => s.brand.language === "ar");
   const rawBrandMode = useAppSelector((s) => s.brand.pageParameters["branding"]?.["brandMode"]);
   const paletteId = useAppSelector((s) => s.brand.brandTheme?.paletteId);
   const brandPalette = useAppSelector((s) => s.brand.brandPalette);
   const hostTheme = useAppSelector((s) => s.brand.theme);
-  const brandMode = resolveBrandMode({
+  const storedBrandMode = resolveBrandMode({
     pageParameters: { branding: { brandMode: rawBrandMode } },
     brandTheme: paletteId ? ({ paletteId } as never) : null,
     brandPalette,
     theme: hostTheme,
   });
+  const [brandMode, selectBrandMode] = useDeferredBrandMode(storedBrandMode);
   const t = (en: string, arabic: string) => ar ? arabic : en;
   const id = useId();
   const host = useRef<HTMLDivElement>(null);
-  const [frameSize, setFrameSize] = useState({ width: 0, height: 0 });
-  const width = device === "desktop" ? 1400 : device === "tablet" ? 768 : 390;
-  const baseHeight = device === "desktop" ? 780 : device === "tablet" ? 1024 : 844;
-  const height = baseHeight;
-  useEffect(() => {
+  const [stageSize, setStageSize] = useState({ width: 0, height: 0 });
+  // Measure before paint so the device frame and skeleton appear on the first frame.
+  useLayoutEffect(() => {
     const stage = host.current;
     if (!stage) return;
     const measure = () => {
-      const availableWidth = Math.max(1, stage.clientWidth);
-      const availableHeight = Math.max(1, stage.clientHeight);
-      const scale = Math.min(1, availableWidth / width, availableHeight / baseHeight);
-      const nextWidth = width * scale;
-      const nextHeight = baseHeight * scale;
-      setFrameSize(previous => previous.width === nextWidth && previous.height === nextHeight
-        ? previous : { width: nextWidth, height: nextHeight });
+      const next = { width: Math.max(0, stage.clientWidth), height: Math.max(0, stage.clientHeight) };
+      setStageSize(previous => previous.width === next.width && previous.height === next.height ? previous : next);
     };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(stage);
     return () => observer.disconnect();
-  }, [width, baseHeight, device, expanded]);
+  }, []);
 
-  // Mount the active preview immediately, and warm up the sibling tab in idle time
-  // so primary boot is uncontested while tab switching stays instant.
+  const { width, height: deviceHeight } = DEVICE_SIZES[device];
+  const measured = stageSize.width > 0 && stageSize.height > 0;
+  const height = device === "desktop" && measured
+    ? Math.min(DESKTOP_MAX_HEIGHT, Math.max(DESKTOP_MIN_HEIGHT, (width * stageSize.height) / stageSize.width))
+    : deviceHeight;
+  const scale = measured ? Math.min(1, stageSize.width / width, stageSize.height / height) : 0;
+  const frameSize = scale ? { width: width * scale, height: height * scale } : null;
+
+  // Mount the active preview immediately; warm up the sibling tab once the
+  // visible preview is ready (or after a fallback delay) in idle time.
   const [mounted, setMounted] = useState<Record<StudioPreviewSurface, boolean>>(() => ({
     dashboard: surface === "dashboard",
     landing: surface === "landing",
   }));
+  const [activeReady, setActiveReady] = useState(false);
+  const handleReady = useCallback(() => setActiveReady(true), []);
   useEffect(() => {
     setMounted(current => current[surface] ? current : { ...current, [surface]: true });
   }, [surface]);
@@ -71,16 +87,17 @@ function StudioPreviewSurfaceComponent({ surface, device, onSurfaceChange, onDev
     const idle = (window as Window & { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number }).requestIdleCallback;
     const cancelIdle = (window as Window & { cancelIdleCallback?: (id: number) => void }).cancelIdleCallback;
     const timer = window.setTimeout(() => {
-      if (idle) idleId = idle(() => setMounted({ dashboard: true, landing: true }), { timeout: 1500 });
+      if (idle) idleId = idle(() => setMounted({ dashboard: true, landing: true }), { timeout: 2000 });
       else setMounted({ dashboard: true, landing: true });
-    }, 900);
+    }, activeReady ? 800 : SIBLING_FALLBACK_MS);
     return () => {
       window.clearTimeout(timer);
       if (idleId !== null) cancelIdle?.(idleId);
     };
-  }, [mounted.dashboard, mounted.landing]);
+  }, [mounted.dashboard, mounted.landing, activeReady]);
 
   const surfaces = ["dashboard", "landing"] as const;
+  const viewport = { width, height };
   return <div className={`studio-live-preview studio-live-preview--compact${expanded ? " is-expanded" : ""}`} dir={ar ? "rtl" : "ltr"} data-brand-mode={brandMode}>
     <div className="studio-preview-controls">
       <div className="studio-preview-surfaces" role="tablist" aria-label={t("Preview surface", "نوع المعاينة")}>
@@ -113,7 +130,7 @@ function StudioPreviewSurfaceComponent({ surface, device, onSurfaceChange, onDev
               aria-label={label}
               title={label}
               aria-pressed={activeMode}
-              onClick={() => dispatch(actions.setPageParameter({ pageId: "branding", key: "brandMode", value: modeValue }))}
+              onClick={() => selectBrandMode(modeValue)}
             >
               {modeValue === "light" ? <Sun size={14} aria-hidden="true" /> : <Moon size={14} aria-hidden="true" />}
               <span>{label}</span>
@@ -135,17 +152,17 @@ function StudioPreviewSurfaceComponent({ surface, device, onSurfaceChange, onDev
     </div>
     <div ref={host} className="studio-preview-stage" data-preview-stage data-preview-device={device} data-brand-mode={brandMode}
       id={`${id}-panel`} role="tabpanel" aria-labelledby={`${id}-${surface}`} tabIndex={0}>
-      <div className="studio-preview-device-frame" style={{ position: "relative", width: frameSize.width || "100%", height: frameSize.height || "100%" }}>
+      {frameSize && <div className="studio-preview-device-frame" style={{ position: "relative", width: frameSize.width, height: frameSize.height }}>
         {/* Both previews stay loaded at real dimensions so switching tabs or devices never reloads them. */}
         {mounted.dashboard && <div className="studio-preview-layer" data-inactive={surface !== "dashboard" ? "true" : undefined} aria-hidden={surface !== "dashboard" || undefined} inert={surface !== "dashboard"} style={layer}>
-          <BrandedDashboard active={surface === "dashboard"} readOnly viewport={{ width, height }} />
+          <BrandedDashboard active={surface === "dashboard"} readOnly viewport={viewport} onReady={surface === "dashboard" ? handleReady : undefined} />
         </div>}
         {mounted.landing && <div className="studio-preview-layer" data-inactive={surface !== "landing" ? "true" : undefined} aria-hidden={surface !== "landing" || undefined} inert={surface !== "landing"} style={layer}>
-          <LandingPreviewBridge active={surface === "landing"} viewport={{ width, height }} title={t("Live landing page preview", "معاينة صفحة الهبوط الحالية")} />
+          <LandingPreviewBridge active={surface === "landing"} viewport={viewport} onReady={surface === "landing" ? handleReady : undefined} title={t("Live landing page preview", "معاينة صفحة الهبوط الحالية")} />
         </div>}
-      </div>
+      </div>}
     </div>
-    <span className="studio-preview-caption"><span dir="ltr">{width} × {height}</span> · {t("Current draft · preview only", "المسودة الحالية · للمعاينة فقط")}</span>
+    <span className="studio-preview-caption"><span dir="ltr">{width} × {Math.round(height)}</span> · {t("Current draft · preview only", "المسودة الحالية · للمعاينة فقط")}</span>
   </div>;
 }
 

@@ -6,6 +6,14 @@ body:has(.launch-brand-page),
   overflow: hidden;
 }
 
+/* Theme flips recolor every surface at once; suspend transitions for that frame
+   so the switch is a single cheap style pass instead of hundreds of animations. */
+html.lb-theme-switching *,
+html.lb-theme-switching *::before,
+html.lb-theme-switching *::after {
+  transition: none !important;
+}
+
 .launch-brand-page {
   --launch-brand-ui-scale: 0.75;
   display: flex;

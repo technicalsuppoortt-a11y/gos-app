@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect } from 'react';
+import { lazy, Suspense, useEffect, useLayoutEffect } from 'react';
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import LaunchBrandPage from '../pages/LaunchBrandPage';
 import AppNotifications from '../components/AppNotifications';
@@ -15,10 +15,26 @@ function ExternalRedirect({ to }: { to: string }) {
 
 function ThemeClass() {
   const theme = useStore(state => state.theme);
-  useEffect(() => {
+  // Layout effect: flip the root class in the same frame as React's commit, with
+  // transitions suspended so hundreds of surfaces don't animate their colors at once.
+  useLayoutEffect(() => {
+    const root = document.documentElement;
     const dark = theme === 'dark' || (theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
-    document.documentElement.classList.toggle('dark', dark);
-    document.documentElement.classList.toggle('light', !dark);
+    if (root.classList.contains('dark') === dark && root.classList.contains('light') === !dark) return;
+    root.classList.add('lb-theme-switching');
+    root.classList.toggle('dark', dark);
+    root.classList.toggle('light', !dark);
+    let second = 0;
+    const first = requestAnimationFrame(() => {
+      second = requestAnimationFrame(() => root.classList.remove('lb-theme-switching'));
+    });
+    const fallback = window.setTimeout(() => root.classList.remove('lb-theme-switching'), 400);
+    return () => {
+      cancelAnimationFrame(first);
+      cancelAnimationFrame(second);
+      window.clearTimeout(fallback);
+      root.classList.remove('lb-theme-switching');
+    };
   }, [theme]);
   return null;
 }

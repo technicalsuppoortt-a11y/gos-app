@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { LiveBrandConfiguration } from "./liveBrand";
 import {
   previewConfigHash,
@@ -7,6 +7,7 @@ import {
   savePreviewSnapshot,
   subscribePreviewSnapshots,
 } from "./previewSnapshot";
+import { GosPreviewSkeleton } from "./GosPreviewSkeleton";
 import "./gosLive.css";
 
 // gos-app's Demo Account mode starts when the frame's window name is this value
@@ -15,37 +16,74 @@ import "./gosLive.css";
 const GOS_DEMO_WINDOW = "gos-demo-account";
 const DESKTOP_WIDTH = 1440;
 const DESKTOP_HEIGHT = 900;
+// Readiness is checked strictly first, then progressively relaxed, so a missing
+// optional stylesheet or a theme-attribute race can never leave the preview stuck.
+const STRICT_READY_MS = 4000;
+const FORCE_READY_MS = 9000;
+const SLOW_NOTICE_MS = 20000;
+
+type Readiness = "strict" | "relaxed" | "force";
+
+function hasPageStructure(doc: Document, path: string) {
+  if (path === "/") return Boolean(doc.querySelector(".lp-header") && doc.querySelector(".lp-hero"));
+  return Boolean(
+    doc.querySelector(".layout-dashboard-shell") &&
+      doc.querySelector(".layout-header") &&
+      doc.querySelector(".gos-home-dashboard"),
+  );
+}
+
+function hasRenderedApp(doc: Document) {
+  const first = doc.getElementById("root")?.firstElementChild;
+  return Boolean(first && first.id !== "app-preloader");
+}
 
 function isPageStyledAndReady(
   target: Window,
   doc: Document,
   path: string,
   expectedMode: "light" | "dark",
+  readiness: Readiness,
   allowInteractiveTheme = false,
 ): boolean {
-  // An iframe can briefly expose an empty document while navigating. Resize
-  // checks must keep waiting until its root exists instead of stopping on an error.
-  const currentTheme = doc.documentElement?.dataset.theme;
-  if (currentTheme !== expectedMode && !(allowInteractiveTheme && (currentTheme === "light" || currentTheme === "dark"))) {
+  // An iframe can briefly expose an empty document while navigating.
+  const root = doc.documentElement;
+  if (!root || !doc.body) return false;
+  if (readiness === "force") return hasPageStructure(doc, path) || hasRenderedApp(doc);
+  const currentTheme = root.dataset.theme;
+  if (readiness === "strict") {
+    if (currentTheme !== expectedMode && !(allowInteractiveTheme && (currentTheme === "light" || currentTheme === "dark"))) {
+      return false;
+    }
+    if (doc.querySelector(".workspace-loading")) return false;
+    const links = doc.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]');
+    for (const link of Array.from(links)) {
+      if (link.href && link.href.startsWith(window.location.origin) && !link.sheet) return false;
+    }
+  } else if (currentTheme !== "light" && currentTheme !== "dark") {
     return false;
   }
-  if (doc.querySelector(".workspace-loading")) return false;
-  const links = doc.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]');
-  for (const link of Array.from(links)) {
-    if (link.href && link.href.startsWith(window.location.origin) && !link.sheet) return false;
-  }
+  if (!hasPageStructure(doc, path)) return false;
+  if (readiness !== "strict") return true;
   if (path === "/") {
     const header = doc.querySelector(".lp-header");
-    const hero = doc.querySelector(".lp-hero");
-    if (!header || !hero) return false;
-    return target.getComputedStyle(header).position === "sticky";
+    return Boolean(header) && target.getComputedStyle(header!).position === "sticky";
   }
-  const shell = doc.querySelector(".layout-dashboard-shell");
-  const header = doc.querySelector(".layout-header");
-  const home = doc.querySelector(".gos-home-dashboard");
-  if (!shell || !header || !home) return false;
+  const shell = doc.querySelector(".layout-dashboard-shell")!;
+  const header = doc.querySelector(".layout-header")!;
   return target.getComputedStyle(shell).display === "flex" && target.getComputedStyle(header).display === "flex";
 }
+
+/** A snapshot is only worth keeping when the real, styled page is on screen. */
+function canCaptureSnapshot(doc: Document, path: string) {
+  const theme = doc.documentElement?.dataset.theme;
+  return (theme === "light" || theme === "dark") && !doc.querySelector(".workspace-loading") && hasPageStructure(doc, path);
+}
+
+type IdleWindow = Window & {
+  requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+  cancelIdleCallback?: (id: number) => void;
+};
 
 /**
  * A live view of a real gos-app page (served from this same site), with the
@@ -64,6 +102,7 @@ export function GosLiveFrame({
   fit = "contain",
   onExitPreview,
   onBackToWorkspace,
+  onReady,
 }: {
   path: string;
   title: string;
@@ -76,16 +115,25 @@ export function GosLiveFrame({
   fit?: "contain" | "width" | undefined;
   onExitPreview?: (() => void) | undefined;
   onBackToWorkspace?: (() => void) | undefined;
+  onReady?: (() => void) | undefined;
 }) {
   const frame = useRef<HTMLIFrameElement & { __launchBrandConfig?: LiveBrandConfiguration }>(null);
   const box = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ width: width ?? 0, height: height ?? 0 });
   const [status, setStatus] = useState<"loading" | "slow" | "error" | "ready">("loading");
   const readyRef = useRef(false);
+  const pendingSyncRef = useRef(false);
   const snapshotSavedConfigRef = useRef("");
+  const restartReadinessRef = useRef<() => void>(() => {});
   const [attempt, setAttempt] = useState(0);
   const latestConfigRef = useRef(configuration);
   latestConfigRef.current = configuration;
+  // Hash once per configuration (the logo can be a large data URL), never per render.
+  const configHash = useMemo(() => previewConfigHash(JSON.stringify(configuration)), [configuration]);
+  const configHashRef = useRef(configHash);
+  configHashRef.current = configHash;
+  const onReadyRef = useRef(onReady);
+  onReadyRef.current = onReady;
   const back = onBackToWorkspace ?? onExitPreview;
   const separator = path.includes("?") ? "&" : "?";
   const source = `${path}${separator}launch-brand-preview=1${back ? "&launch-brand-back=1" : ""}`;
@@ -97,7 +145,9 @@ export function GosLiveFrame({
   const sendBrand = useCallback((target: Window | null | undefined) => {
     const nextConfig = latestConfigRef.current;
     if (frame.current) frame.current.__launchBrandConfig = nextConfig;
-    target?.postMessage({ type: "launch-brand:brand", configuration: nextConfig }, window.location.origin);
+    try {
+      target?.postMessage({ type: "launch-brand:brand", configuration: nextConfig }, window.location.origin);
+    } catch { /* The frame is navigating; the ready handshake re-sends the brand. */ }
   }, []);
 
   useLayoutEffect(() => {
@@ -125,10 +175,11 @@ export function GosLiveFrame({
   const layoutWidth = Math.round(typeof frameWidth === "number" ? frameWidth : size.width);
   const layoutHeight = Math.round(typeof frameHeight === "number" ? frameHeight : size.height);
   const isAr = configuration.brand.language === "ar";
+  const mode = configuration.brand.mode;
 
   useSyncExternalStore(subscribePreviewSnapshots, previewSnapshotVersion);
   const snapshot = status !== "ready" && layoutWidth && layoutHeight
-    ? readPreviewSnapshot(path, layoutWidth, layoutHeight, previewConfigHash(JSON.stringify(configuration)))
+    ? readPreviewSnapshot(path, layoutWidth, layoutHeight, configHash)
     : null;
 
   useLayoutEffect(() => {
@@ -136,7 +187,7 @@ export function GosLiveFrame({
     setStatus("loading");
     const timeout = window.setTimeout(() => {
       setStatus(current => current === "loading" ? "slow" : current);
-    }, 20000);
+    }, SLOW_NOTICE_MS);
     return () => window.clearTimeout(timeout);
   }, [source, attempt]);
 
@@ -151,48 +202,73 @@ export function GosLiveFrame({
     let saveTimer = 0;
     let idleId: number | null = null;
     let disposed = false;
-    const idle = (window as Window & { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number }).requestIdleCallback;
-    const cancelIdle = (window as Window & { cancelIdleCallback?: (id: number) => void }).cancelIdleCallback;
+    let startedAt = performance.now();
+    const { requestIdleCallback: idle, cancelIdleCallback: cancelIdle } = window as IdleWindow;
 
     const painted = (callback: () => void) => {
       let done = false;
       const run = () => { if (!done && !disposed) { done = true; callback(); } };
       try { target.requestAnimationFrame(() => target.requestAnimationFrame(run)); } catch { /* ignored */ }
-      window.setTimeout(run, 100);
+      window.setTimeout(run, 120);
     };
-    const waitForContent = () => {
+    const readiness = (): Readiness => {
+      const elapsed = performance.now() - startedAt;
+      return elapsed < STRICT_READY_MS ? "strict" : elapsed < FORCE_READY_MS ? "relaxed" : "force";
+    };
+    const schedule = (ms: number) => {
       window.clearTimeout(timer);
-      if (disposed) return;
-      let doc: Document;
-      try { doc = target.document; } catch { return; }
-      if (!isPageStyledAndReady(target, doc, path, latestConfigRef.current.brand.mode, readyRef.current)) {
-        timer = window.setTimeout(waitForContent, 50);
-        return;
-      }
-      painted(() => {
+      if (!disposed) timer = window.setTimeout(waitForContent, ms);
+    };
+    const scheduleSnapshot = () => {
+      window.clearTimeout(saveTimer);
+      saveTimer = window.setTimeout(() => {
         if (disposed) return;
+        const runCapture = () => {
+          if (disposed) return;
+          let doc: Document;
+          try { doc = target.document; } catch { return; }
+          const current = capture.current;
+          const key = `${current.path}|${current.layoutWidth}x${current.layoutHeight}|${configHashRef.current}`;
+          if (snapshotSavedConfigRef.current === key || !canCaptureSnapshot(doc, path)) return;
+          snapshotSavedConfigRef.current = key;
+          savePreviewSnapshot(current.path, current.layoutWidth, current.layoutHeight, configHashRef.current, doc);
+        };
+        if (idle) idleId = idle(runCapture, { timeout: 4000 });
+        else runCapture();
+      }, 2500);
+    };
+    function waitForContent() {
+      window.clearTimeout(timer);
+      if (disposed || readyRef.current) return;
+      let doc: Document;
+      // Never stop polling on a transient navigation/opaque-document error.
+      try { doc = target!.document; } catch { schedule(150); return; }
+      let ready = false;
+      try { ready = isPageStyledAndReady(target!, doc, path, latestConfigRef.current.brand.mode, readiness()); }
+      catch { ready = false; }
+      if (!ready) { schedule(60); return; }
+      painted(() => {
+        if (disposed || readyRef.current) return;
         readyRef.current = true;
         setStatus("ready");
-        saveTimer = window.setTimeout(() => {
-          if (disposed) return;
-          const runCapture = () => {
-            if (disposed) return;
-            const current = capture.current;
-            const hash = previewConfigHash(JSON.stringify(latestConfigRef.current));
-            const key = `${current.path}|${current.layoutWidth}x${current.layoutHeight}|${hash}`;
-            if (snapshotSavedConfigRef.current === key) return;
-            if (!isPageStyledAndReady(target, doc, path, latestConfigRef.current.brand.mode, true)) return;
-            snapshotSavedConfigRef.current = key;
-            savePreviewSnapshot(current.path, current.layoutWidth, current.layoutHeight, hash, doc);
-          };
-          if (idle) idleId = idle(runCapture, { timeout: 2000 });
-          else runCapture();
-        }, 1200);
+        onReadyRef.current?.();
+        scheduleSnapshot();
       });
-    };
+    }
+    restartReadinessRef.current = waitForContent;
     const onMessage = (event: MessageEvent) => {
       if (event.source !== target || event.origin !== window.location.origin) return;
-      if (event.data?.type === "launch-brand:ready") { sendBrand(target); waitForContent(); }
+      if (event.data?.type === "launch-brand:ready") {
+        // A second "ready" means the page inside the frame reloaded (for
+        // example after a gos-app deploy); show the skeleton until it repaints.
+        if (readyRef.current) {
+          readyRef.current = false;
+          setStatus("loading");
+        }
+        startedAt = performance.now();
+        sendBrand(target);
+        waitForContent();
+      }
       if (event.data?.type === "launch-brand:back") back?.();
     };
     window.addEventListener("message", onMessage);
@@ -204,49 +280,49 @@ export function GosLiveFrame({
       window.clearTimeout(saveTimer);
       if (idleId !== null) cancelIdle?.(idleId);
       window.removeEventListener("message", onMessage);
+      restartReadinessRef.current = () => {};
     };
   }, [back, sendBrand, source, attempt, path]);
 
-  // 2. Fast live brand/color sync (< 0.05ms postMessage, zero getComputedStyle layout thrashing).
+  // 2. Live brand sync: coalesced to one postMessage per frame. Hidden (inactive)
+  // previews defer their update until shown (this effect re-runs on `active`),
+  // so only the visible gos page re-renders on each brand or mode change.
   useLayoutEffect(() => {
     const target = frame.current?.contentWindow;
     if (!target) return;
-    let inactiveSyncTimer = 0;
+    if (!active && readyRef.current) {
+      pendingSyncRef.current = true;
+      return;
+    }
+    let disposed = false;
     let saveTimer = 0;
     let idleId: number | null = null;
-    let disposed = false;
-    const idle = (window as Window & { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number }).requestIdleCallback;
-    const cancelIdle = (window as Window & { cancelIdleCallback?: (id: number) => void }).cancelIdleCallback;
-
-    if (active || !readyRef.current) {
-      sendBrand(target);
-      if (active && readyRef.current) {
-        saveTimer = window.setTimeout(() => {
+    const { requestIdleCallback: idle, cancelIdleCallback: cancelIdle } = window as IdleWindow;
+    const raf = requestAnimationFrame(() => {
+      if (disposed) return;
+      pendingSyncRef.current = false;
+      sendBrand(frame.current?.contentWindow);
+    });
+    if (active && readyRef.current) {
+      saveTimer = window.setTimeout(() => {
+        if (disposed) return;
+        const runCapture = () => {
           if (disposed) return;
-          const runCapture = () => {
-            if (disposed) return;
-            let doc: Document;
-            try { doc = target.document; } catch { return; }
-            const current = capture.current;
-            const hash = previewConfigHash(JSON.stringify(latestConfigRef.current));
-            const key = `${current.path}|${current.layoutWidth}x${current.layoutHeight}|${hash}`;
-            if (snapshotSavedConfigRef.current === key) return;
-            if (!isPageStyledAndReady(target, doc, path, latestConfigRef.current.brand.mode, true)) return;
-            snapshotSavedConfigRef.current = key;
-            savePreviewSnapshot(current.path, current.layoutWidth, current.layoutHeight, hash, doc);
-          };
-          if (idle) idleId = idle(runCapture, { timeout: 2500 });
-          else runCapture();
-        }, 4500);
-      }
-    } else {
-      inactiveSyncTimer = window.setTimeout(() => {
-        if (!disposed) sendBrand(target);
-      }, 280);
+          let doc: Document;
+          try { doc = target.document; } catch { return; }
+          const current = capture.current;
+          const key = `${current.path}|${current.layoutWidth}x${current.layoutHeight}|${configHashRef.current}`;
+          if (snapshotSavedConfigRef.current === key || !canCaptureSnapshot(doc, path)) return;
+          snapshotSavedConfigRef.current = key;
+          savePreviewSnapshot(current.path, current.layoutWidth, current.layoutHeight, configHashRef.current, doc);
+        };
+        if (idle) idleId = idle(runCapture, { timeout: 4000 });
+        else runCapture();
+      }, 5000);
     }
     return () => {
       disposed = true;
-      window.clearTimeout(inactiveSyncTimer);
+      cancelAnimationFrame(raf);
       window.clearTimeout(saveTimer);
       if (idleId !== null) cancelIdle?.(idleId);
     };
@@ -254,48 +330,37 @@ export function GosLiveFrame({
 
   const snapshotScale = snapshot && layoutWidth ? (layoutWidth / snapshot.width) * scale : scale;
   const snapshotHeight = snapshot && layoutWidth ? Math.round(layoutHeight * snapshot.width / layoutWidth) : 0;
-  // Keep the matching snapshot or shimmer visible until the live Demo Account React tree has styled & painted.
   const showSnapshot = Boolean(snapshot?.html?.trim()) && status !== "ready";
+  // The skeleton paints on the first frame and stays under any snapshot, so the
+  // preview is never an empty white box while the live page starts.
+  const showSkeleton = status !== "ready" && status !== "error";
 
   return (
     <div
       ref={box}
       className="gos-live-frame"
+      data-status={status}
       style={{ position: "relative", overflow: "hidden", width: width ?? "100%", height: height ?? "100%" }}
     >
       <iframe
         key={`${source}:${attempt}`}
         ref={frame}
+        className="gos-live-iframe"
         name={GOS_DEMO_WINDOW}
         title={title}
         src={source}
-        onLoad={() => { sendBrand(frame.current?.contentWindow); }}
+        onLoad={() => {
+          sendBrand(frame.current?.contentWindow);
+          restartReadinessRef.current();
+        }}
         onError={() => setStatus("error")}
         style={{ border: 0, display: "block", width: frameWidth, height: frameHeight, transform: scale === 1 ? undefined : `scale(${scale})`, transformOrigin: isAr ? "top right" : "top left", position: scale === 1 ? undefined : "absolute", top: 0, [isAr ? "right" : "left"]: 0, opacity: status === "ready" ? 1 : 0 }}
       />
-      {status === "loading" && !snapshot && (
-        <div
-          aria-hidden="true"
-          style={{
-            position: "absolute",
-            inset: 0,
-            background: configuration.brand.mode === "dark" ? "#0f172a" : "#f8fafc",
-            display: "flex",
-            flexDirection: "column",
-            gap: 12,
-            padding: 18,
-            pointerEvents: "none",
-          }}
-        >
-          <div style={{ height: 28, borderRadius: 999, background: configuration.brand.mode === "dark" ? "rgba(148,163,184,0.12)" : "rgba(15,23,42,0.06)" }} />
-          <div style={{ height: 84, width: "68%", margin: "12px auto 0", borderRadius: 14, background: configuration.brand.mode === "dark" ? "rgba(148,163,184,0.1)" : "rgba(15,23,42,0.05)" }} />
-          <div style={{ flex: 1, borderRadius: 16, background: configuration.brand.mode === "dark" ? "rgba(148,163,184,0.08)" : "rgba(15,23,42,0.04)" }} />
-        </div>
-      )}
+      {showSkeleton && <GosPreviewSkeleton variant={path === "/" ? "landing" : "dashboard"} mode={mode} rtl={isAr} />}
       {showSnapshot && snapshot && <iframe title={`${title} snapshot`} srcDoc={snapshot.html}
         sandbox="" aria-hidden="true" tabIndex={-1}
-        style={{ border: 0, display: "block", width: snapshot.width, height: snapshotHeight, transform: `scale(${snapshotScale})`, transformOrigin: isAr ? "top right" : "top left", position: "absolute", top: 0, [isAr ? "right" : "left"]: 0, pointerEvents: "none" }} />}
-      {(status === "error" || (status === "slow" && !snapshot)) && <div className="gos-live-loading gos-live-loading--action" role={status === "error" ? "alert" : "status"} aria-live="polite" dir={isAr ? "rtl" : "ltr"}>
+        style={{ border: 0, display: "block", width: snapshot.width, height: snapshotHeight, transform: `scale(${snapshotScale})`, transformOrigin: isAr ? "top right" : "top left", position: "absolute", top: 0, [isAr ? "right" : "left"]: 0, zIndex: 2, pointerEvents: "none" }} />}
+      {(status === "error" || status === "slow") && <div className={`gos-live-loading gos-live-loading--action${status === "slow" ? " gos-live-loading--notice" : ""}`} role={status === "error" ? "alert" : "status"} aria-live="polite" dir={isAr ? "rtl" : "ltr"}>
         <span>{status === "slow" ? (isAr ? "المعاينة تستغرق وقتًا أطول من المتوقع." : "The preview is taking longer than expected.")
           : (isAr ? "تعذر تحميل المعاينة." : "The preview could not be loaded.")}</span>
         <span className="gos-live-loading-detail">{isAr ? "تعديلاتك ما زالت في المحرر. يمكنك إعادة تحميل المعاينة." : "Your edits are still in the editor. You can reload the preview."}</span>

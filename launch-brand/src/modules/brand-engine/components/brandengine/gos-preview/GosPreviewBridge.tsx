@@ -12,8 +12,10 @@ export function GosPreviewBridge({
   height,
   fullPage,
   viewport,
+  fit,
   onExitPreview,
   onBackToWorkspace,
+  onReady,
   language,
 }: {
   active?: boolean | undefined;
@@ -21,8 +23,10 @@ export function GosPreviewBridge({
   height?: number | undefined;
   fullPage?: boolean | undefined;
   viewport?: { width: number; height: number } | undefined;
+  fit?: "contain" | "width" | undefined;
   onExitPreview?: (() => void) | undefined;
   onBackToWorkspace?: (() => void) | undefined;
+  onReady?: (() => void) | undefined;
   autoRotate?: boolean;
   language?: "ar" | "en";
 }) {
@@ -37,8 +41,10 @@ export function GosPreviewBridge({
       height={height}
       fullPage={fullPage}
       viewport={viewport}
+      fit={fit}
       onExitPreview={onExitPreview}
       onBackToWorkspace={onBackToWorkspace}
+      onReady={onReady}
     />
   );
 }
