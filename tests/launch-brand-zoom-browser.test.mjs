@@ -45,6 +45,10 @@ const server = await createServer({
         import '@/launch-brand-identity.css';
         import '@/modules/brand-engine/components/brandengine/WorkspaceShell.css';
         import '@/pages/launch-brand-page.css';
+        // Match production: the lazy workspace's module styles arrive after the page CSS.
+        import '@/modules/brand-engine/academy-theme.css';
+        import { brandEngineFloatingPortalContainer } from '@/modules/brand-engine/lib/portalContainer';
+        brandEngineFloatingPortalContainer();
         store.dispatch(actions.setStep(14));
         store.dispatch(actions.setMode('wizard'));
         store.dispatch(actions.setUserProfile({uid:'zoom-fixture',displayName:'Layout test',email:''}));
@@ -79,6 +83,13 @@ try {
   });
   await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/launch-brand/__zoom?devpreview=1&view=branding`);
   await page.locator('#studio-tab-name').waitFor({timeout: 60000});
+  const portalLayout = await page.locator('[data-lb-floating-portal]').evaluate(element => {
+    const style = getComputedStyle(element);
+    const rect = element.getBoundingClientRect();
+    return { position: style.position, width: rect.width, height: rect.height, background: style.backgroundColor };
+  });
+  assert.deepEqual(portalLayout, { position: 'fixed', width: 0, height: 0, background: 'rgba(0, 0, 0, 0)' }, 'Floating portal must not collapse or cover the workspace when module styles load later');
+  assert.equal(await page.locator('#root').evaluate(element => element.getBoundingClientRect().width === innerWidth), true, 'Workspace keeps the full viewport width');
   for (const language of ['en', 'ar']) {
     await page.evaluate(language => window.setLanguage(language), language);
     // Browser zoom reduces the CSS viewport: 1366x768 at 125% is ~1093x614.

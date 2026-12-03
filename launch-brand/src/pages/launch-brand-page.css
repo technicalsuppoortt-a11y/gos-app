@@ -68,7 +68,9 @@ body:has(.launch-brand-page),
 .launch-brand-page--preview .workspace-main { min-height: 0; height: 100%; }
 .launch-brand-page--preview [data-gos-preview] { border-radius: 0 !important; }
 
-[data-lb-floating-portal] {
+/* Stay stronger than the module styles loaded later by BrandEngineModule.
+   This host is a body sibling of #root; a full-size flex item collapses the app. */
+.brand-engine-module[data-lb-floating-portal] {
   position: fixed;
   inset: 0 auto auto 0;
   width: 0;
