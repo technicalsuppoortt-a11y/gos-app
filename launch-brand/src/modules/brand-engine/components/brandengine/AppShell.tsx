@@ -9,7 +9,6 @@ import { DraftSync } from "./DraftSync";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/modules/brand-engine/components/ui/sheet";
 import { useIsMobile } from "@/modules/brand-engine/hooks/use-mobile";
 import { useWorkspaceNavigation } from "@/modules/brand-engine/hooks/useWorkspaceNavigation";
-import type { AppMode } from "@/modules/brand-engine/data/types";
 import "./MobileWorkspace.css";
 import "./WorkspaceTheme.css";
 import "./WorkspaceShell.css";
@@ -36,16 +35,18 @@ const activePreviewStyle: CSSProperties = {
 
 export function AppShell({ headerTarget }: { headerTarget?: HTMLElement | null }) {
   useWorkspaceNavigation();
-  const { mode, language, activeStep } = useAppSelector((s) => s.brand);
+  const mode = useAppSelector((s) => s.brand.mode);
+  const language = useAppSelector((s) => s.brand.language);
+  const activeStep = useAppSelector((s) => s.brand.activeStep);
   // The sidebar is the single reference for project navigation. Preserve a
   // returning person's choice; show labels on the first visit.
   const [sidebarCollapsed, setSidebarCollapsedState] = useState(() => {
     try { return localStorage.getItem("launch-brand:sidebar-collapsed") === "true"; } catch { return false; }
   });
-  const setSidebarCollapsed = (value: boolean) => {
+  const setSidebarCollapsed = useCallback((value: boolean) => {
     setSidebarCollapsedState(value);
     try { localStorage.setItem("launch-brand:sidebar-collapsed", String(value)); } catch { /* storage unavailable */ }
-  };
+  }, []);
   const [navigationOpen, setNavigationOpen] = useState(false);
   const isMobile = useIsMobile();
   const dispatch = useAppDispatch();
@@ -65,23 +66,13 @@ export function AppShell({ headerTarget }: { headerTarget?: HTMLElement | null }
     if (!isMobile || !innerWorkspace) setNavigationOpen(false);
   }, [isMobile, innerWorkspace]);
 
-  // Mount the active view first, then warm-mount the other views in the background
-  // so opening Dashboard or Website & Funnel is 0ms instant and never reloads frames.
-  const [warmed, setWarmed] = useState<Record<AppMode, boolean>>(() => ({
-    wizard: mode === "wizard",
-    dashboard: mode === "dashboard",
-    builder: mode === "builder",
-  }));
+  // Keep wizard warm once visited, but mount full-screen Builder / Dashboard
+  // preview iframes only when opened so hidden full-app iframes never compete
+  // with active editing on the main thread.
+  const [wizardMounted, setWizardMounted] = useState(() => mode === "wizard");
   useEffect(() => {
-    setWarmed(current => current[mode] ? current : { ...current, [mode]: true });
-  }, [mode]);
-  useEffect(() => {
-    if (warmed.wizard && warmed.dashboard && warmed.builder) return;
-    const timer = window.setTimeout(() => {
-      setWarmed({ wizard: true, dashboard: true, builder: true });
-    }, 350);
-    return () => window.clearTimeout(timer);
-  }, [warmed.wizard, warmed.dashboard, warmed.builder]);
+    if (mode === "wizard" && !wizardMounted) setWizardMounted(true);
+  }, [mode, wizardMounted]);
 
   return (
     <div
@@ -121,7 +112,7 @@ export function AppShell({ headerTarget }: { headerTarget?: HTMLElement | null }
               className="workspace-main flex flex-col flex-1"
               style={mode !== "wizard" ? { padding: 0, margin: 0, height: "100%" } : {}}
             >
-              {warmed.wizard && (
+              {wizardMounted && (
                 <div
                   style={mode === "wizard" ? { display: "contents" } : hiddenViewStyle}
                   aria-hidden={mode !== "wizard" || undefined}
@@ -130,21 +121,13 @@ export function AppShell({ headerTarget }: { headerTarget?: HTMLElement | null }
                   <WizardPage />
                 </div>
               )}
-              {warmed.builder && (
-                <div
-                  style={mode === "builder" ? activePreviewStyle : hiddenViewStyle}
-                  aria-hidden={mode !== "builder" || undefined}
-                  inert={mode !== "builder"}
-                >
+              {mode === "builder" && (
+                <div style={activePreviewStyle}>
                   <BuilderPage />
                 </div>
               )}
-              {warmed.dashboard && (
-                <div
-                  style={mode === "dashboard" ? activePreviewStyle : hiddenViewStyle}
-                  aria-hidden={mode !== "dashboard" || undefined}
-                  inert={mode !== "dashboard"}
-                >
+              {mode === "dashboard" && (
+                <div style={activePreviewStyle}>
                   <DashboardPage onExitPreview={exitDashboard} onBackToWorkspace={backToWorkspace} />
                 </div>
               )}

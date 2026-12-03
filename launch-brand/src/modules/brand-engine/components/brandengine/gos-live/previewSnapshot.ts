@@ -22,6 +22,7 @@ const MAX_SNAPSHOTS = 8;
 const MAX_HTML = 10_000_000;
 
 const memory = new Map<string, PreviewSnapshot>();
+const cachedStylesheetRules = new Map<string, string>();
 const listeners = new Set<() => void>();
 let version = 0;
 let database: Promise<IDBDatabase | null> | null = null;
@@ -178,9 +179,19 @@ export function savePreviewSnapshot(path: string, width: number, height: number,
       const copyLink = copyLinks[index];
       if (!copyLink) return;
       try {
-        const sheet = (liveLink as HTMLLinkElement).sheet;
-        if (!sheet) return;
-        const rules = Array.from(sheet.cssRules).map(rule => rule.cssText).join("\n");
+        const href = (liveLink as HTMLLinkElement).href;
+        let rules = href ? cachedStylesheetRules.get(href) : undefined;
+        if (rules === undefined) {
+          const sheet = (liveLink as HTMLLinkElement).sheet;
+          if (!sheet) return;
+          rules = Array.from(sheet.cssRules).map(rule => rule.cssText).join("\n");
+          if (href) {
+            cachedStylesheetRules.set(href, rules);
+            if (cachedStylesheetRules.size > 24) {
+              cachedStylesheetRules.delete(cachedStylesheetRules.keys().next().value!);
+            }
+          }
+        }
         const style = doc.createElement("style");
         style.textContent = rules;
         copyLink.replaceWith(style);

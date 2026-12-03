@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { shallowEqual } from "react-redux";
 import { doc, getDoc } from "firebase/firestore";
 import { db } from "@/modules/brand-engine/firebase";
 import { useAppSelector } from "@/modules/brand-engine/store/hooks";
@@ -8,14 +9,35 @@ import { storage } from '../../../../lib/firebase';
 import { cachedBrandAssetUrl, resolveFirestoreBrandImage } from "@/modules/brand-engine/services/brandAssets";
 import { brandLogoImageUrl, resolveBrandLogoImage } from '../../services/brandLogo';
 import type { BrandIdentity } from '../../data/types';
+import type { BrandState } from "@/modules/brand-engine/store/brandSlice";
 
 type BrandLogoAsset = { assetId?: string; url?: string; origin?: string; identity?: BrandIdentity };
 export function useDashboardBrand(assetOverride?: BrandLogoAsset) {
-  const state = useAppSelector((root) => root.brand);
-  const uid = state.userProfile?.uid;
-  const asset =
-    assetOverride ??
-    (state.pageParameters["branding"]?.["uploadedLogo"] as BrandLogoAsset | undefined);
+  const slice = useAppSelector(
+    (root) => ({
+      uid: root.brand.userProfile?.uid,
+      uploadedLogo: root.brand.pageParameters["branding"]?.["uploadedLogo"] as BrandLogoAsset | undefined,
+      brandMode: root.brand.pageParameters["branding"]?.["brandMode"],
+      brandTheme: root.brand.brandTheme,
+      brandPalette: root.brand.brandPalette,
+      fontPersonality: root.brand.fontPersonality,
+      brandName: root.brand.brandName,
+      tagline: root.brand.tagline,
+      selectedBrandIdentity: root.brand.selectedBrandIdentity,
+      business: root.brand.business,
+      subNiche: root.brand.subNiche,
+      brandDescription: root.brand.brandDescription,
+      businessDescription: root.brand.businessDescription,
+      targetAudience: root.brand.targetAudience,
+      brandKeywords: root.brand.brandKeywords,
+      brandVoices: root.brand.brandVoices,
+      brandLanguage: root.brand.brandLanguage,
+      theme: root.brand.theme,
+    }),
+    shallowEqual,
+  );
+  const uid = slice.uid;
+  const asset = assetOverride ?? slice.uploadedLogo;
   const assetId = asset?.assetId;
   const [logo, setLogo] = useState<{ key: string; url: string } | null>(null);
   const [logoError, setLogoError] = useState(false);
@@ -59,8 +81,21 @@ export function useDashboardBrand(assetOverride?: BrandLogoAsset) {
       active = false;
     };
   }, [uid, assetId, key, cachedUrl, nativeIdentity]);
+  const derived = useMemo(
+    () =>
+      dashboardBrand({
+        ...slice,
+        pageParameters: {
+          branding: {
+            ...(slice.brandMode ? { brandMode: slice.brandMode } : {}),
+            ...(slice.uploadedLogo ? { uploadedLogo: slice.uploadedLogo } : {}),
+          },
+        },
+      } as unknown as BrandState),
+    [slice],
+  );
   return {
-    ...dashboardBrand(state),
+    ...derived,
     logoUrl: cachedUrl || (logo?.key === key ? logo.url : undefined),
     logoError,
     generatedLogo: asset?.origin === "generated_logo",

@@ -22,7 +22,7 @@
   flex: 0 0 auto;
   overflow-x: auto;
 }
-.studio-live-preview--compact :is(.studio-preview-surfaces, .studio-preview-devices) {
+.studio-live-preview--compact :is(.studio-preview-surfaces, .studio-preview-modes, .studio-preview-devices) {
   display: flex;
   align-items: center;
   flex-wrap: nowrap;
@@ -35,6 +35,11 @@
 }
 .studio-live-preview--compact .studio-preview-surfaces { flex: 1 0 auto; }
 .studio-live-preview--compact .studio-preview-surfaces button { flex: 1; }
+.studio-live-preview--compact .studio-preview-modes { flex: 0 0 auto; }
+.studio-live-preview--compact .studio-preview-modes button { padding-inline: 8px; font-size: 11.5px; }
+@media (max-width: 560px) {
+  .studio-live-preview--compact .studio-preview-modes button span { display: none; }
+}
 .studio-live-preview--compact .studio-preview-devices { flex: 0 0 auto; }
 .studio-live-preview.studio-live-preview--compact .studio-preview-controls button {
   display: inline-flex;
@@ -91,6 +96,13 @@
 }
 .studio-live-preview--compact .studio-preview-stage[data-preview-device="desktop"] {
   background: var(--lb-card, var(--card));
+}
+.studio-live-preview--compact .studio-preview-stage[data-brand-mode="dark"] {
+  background: #0b1020;
+  border-color: rgba(148, 163, 184, 0.24);
+}
+.studio-live-preview--compact .studio-preview-stage[data-brand-mode="dark"] .studio-preview-device-frame {
+  background: #0f172a;
 }
 .studio-live-preview--compact .studio-preview-device-frame {
   flex: 0 0 auto;

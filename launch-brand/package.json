@@ -7,7 +7,7 @@
   "scripts": {
     "dev": "vite",
     "dev:preview": "node scripts/dev-preview.mjs",
-    "build": "tsc -p tsconfig.app.json && vite build && node scripts/copy-public.mjs",
+    "build": "tsc -p tsconfig.app.json && node --max-old-space-size=2048 ./node_modules/vite/bin/vite.js build && node scripts/copy-public.mjs",
     "typecheck": "tsc -p tsconfig.app.json"
   },
   "dependencies": {

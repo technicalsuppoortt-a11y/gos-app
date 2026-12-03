@@ -1,6 +1,6 @@
 import { doc, onSnapshot } from "firebase/firestore";
 import { db } from "@/modules/brand-engine/firebase";
-import { invokeAI as invoke } from "@/modules/brand-engine/services/aiBackend";
+import { invokeAI as invoke, type InvokeAIOptions } from "@/modules/brand-engine/services/aiBackend";
 import type {
   BrandCandidate,
   BrandElement,
@@ -58,6 +58,7 @@ export const generateBrandIdentity = (
   requestId: string,
   language: string,
   inputFingerprint: string,
+  options?: InvokeAIOptions,
 ) =>
   invoke<{
     candidates: BrandCandidate[];
@@ -66,7 +67,7 @@ export const generateBrandIdentity = (
     model: string;
     inputFingerprint: string;
     promptVersion: string;
-  }>("generateBrandIdentity", { requestId, language, inputFingerprint });
+  }>("generateBrandIdentity", { requestId, language, inputFingerprint }, options);
 export const sendAICenterMessage = (
   requestId: string,
   message: string,
@@ -79,13 +80,14 @@ export const generateBrandElement = (
   requestId: string,
   language: string,
   inputFingerprint: string,
+  options?: InvokeAIOptions,
 ) =>
   invoke<{
     suggestions: BrandElementCandidate[];
     element: BrandElement;
     inputFingerprint: string;
     promptVersion: string;
-  }>("generateBrandElement", { element, answers, requestId, language, inputFingerprint });
+  }>("generateBrandElement", { element, answers, requestId, language, inputFingerprint }, options);
 export function aiError(error: unknown, ar: boolean) {
   const diagnostic =
     (error as { diagnostic?: string; details?: { diagnostic?: string } })?.diagnostic ||

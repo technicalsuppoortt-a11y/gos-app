@@ -28,7 +28,7 @@ export async function renderLogoReviewImage(identity, primary) {
   return { inlineData: { mimeType: 'image/png', data: canvas.toDataURL('image/png').split(',')[1] } };
 }
 
-export async function reviewBrandLogoQuality({ connection, brief, answers, identities, referenceParts = [], previousParts = [], generate, render = renderLogoReviewImage }) {
+export async function reviewBrandLogoQuality({ connection, brief, answers, identities, referenceParts = [], previousParts = [], generate, render = renderLogoReviewImage, signal }) {
   const count = identities.length;
   if (count < 1 || count > 3) throw Object.assign(new Error('The visual logo review was incomplete.'), { diagnostic: 'brand-logo-review' });
   const schema = structuredClone(reviewSchema);
@@ -62,7 +62,7 @@ export async function reviewBrandLogoQuality({ connection, brief, answers, ident
         'For each failed option give a concrete visual correction tied to the brief, not generic advice to make it more professional. Approve only when all criteria pass. Do not claim trademark clearance or guaranteed originality.',
       ],
     }) }, ...comparison, ...previous, ...parts] }],
-    schema, constrainSchema: true, maxTokens: 3072, thinkingBudget: 768,
+    schema, constrainSchema: true, maxTokens: 1536, thinkingBudget: 128, ...(signal ? { signal } : {}),
   };
   for (let attempt = 0; attempt < 2; attempt++) {
     try {

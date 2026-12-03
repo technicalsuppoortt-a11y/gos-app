@@ -499,3 +499,75 @@ html[data-gp-brand="true"][data-gp-brand][data-gp-brand][data-gp-brand][data-gp-
 ) :is(svg, span, strong):not([data-public-asset]):not([data-public-asset] *):not([data-form-theme]):not([data-form-theme] *) {
   color: inherit !important;
 }
+
+/* ==========================================================================
+   Landing Page (.lp) True Light & Dark Mode Surface, Text & Border Fidelity
+   ========================================================================== */
+html[data-gp-brand="true"]:not(.dark) .lp:not(.lp-native-preview) {
+  color-scheme: light;
+  background: var(--gp-background) !important;
+  color: var(--gp-text) !important;
+}
+html[data-gp-brand="true"]:not(.dark) .lp:not(.lp-native-preview) .lp-header {
+  background: color-mix(in srgb, var(--gp-header-background, var(--gp-surface)) 90%, transparent) !important;
+  border-bottom-color: var(--gp-border) !important;
+}
+html.dark[data-gp-brand="true"] .lp:not(.lp-native-preview) {
+  color-scheme: dark;
+  background: var(--gp-background) !important;
+  color: var(--gp-text) !important;
+}
+html.dark[data-gp-brand="true"] .lp:not(.lp-native-preview) .lp-header {
+  background: color-mix(in srgb, var(--gp-header-background, var(--gp-background)) 88%, transparent) !important;
+  border-bottom-color: var(--gp-border) !important;
+}
+html.dark[data-gp-brand="true"] .lp:not(.lp-native-preview) :is(.lp-hero, .lp-demo, .lp-how, .lp-testimonials, #pricing) {
+  background:
+    radial-gradient(56% 64% at 82% 12%, color-mix(in srgb, var(--gp-action-bg, var(--gp-primary)) 16%, transparent), transparent 68%),
+    var(--gp-background) !important;
+}
+html.dark[data-gp-brand="true"] .lp:not(.lp-native-preview) :is(.lp-problem, .lp-solution, .lp-compare, .lp-tools, .lp-faq) {
+  background: color-mix(in srgb, var(--gp-surface) 45%, var(--gp-background)) !important;
+  border-color: var(--gp-border) !important;
+}
+html.dark[data-gp-brand="true"] .lp:not(.lp-native-preview) :is(
+  .lp-mock,
+  .lp-pain-card,
+  .lp-quote,
+  .lp-engine__strip,
+  .lp-chat,
+  .lp-can,
+  .lp-tool,
+  .lp-review,
+  .lp-faq__item,
+  .lp-pricing-card,
+  .lp-business__list li
+) {
+  background: var(--gp-surface) !important;
+  border-color: var(--gp-border) !important;
+  color: var(--gp-text) !important;
+}
+html.dark[data-gp-brand="true"] .lp:not(.lp-native-preview) :is(
+  .lp-hero__title,
+  .lp-h2,
+  .lp-logo,
+  .lp-pain-card b,
+  .lp-tool b,
+  .lp-step b,
+  .lp-review__foot b,
+  .lp-faq__item > button,
+  .lp-business__title
+) {
+  color: var(--gp-text) !important;
+}
+html.dark[data-gp-brand="true"] .lp:not(.lp-native-preview) :is(
+  .lp-hero__lead,
+  .lp-lead,
+  .lp-pain-card p,
+  .lp-tool small,
+  .lp-step small,
+  .lp-review p,
+  .lp-faq__answer p
+) {
+  color: var(--gp-muted-text) !important;
+}

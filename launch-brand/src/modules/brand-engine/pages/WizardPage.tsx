@@ -39,13 +39,20 @@ import { getDiscoverySelection } from "@/modules/brand-engine/data/discovery";
 //   BotIllustration,
 //   MegaphoneIllustration,
 // } from "@/modules/brand-engine/components/brandengine/JourneyIllustrations";
-import type { AppDispatch, RootState } from "@/modules/brand-engine/store";
 import { store } from "@/modules/brand-engine/store";
 import { DraftSaveStatus } from "../components/brandengine/DraftSaveStatus";
 import "../components/brandengine/WizardCompactFooter.css";
 
-const BrandingStudio = lazy(() => import("../components/brandengine/BrandingStudio").then(module => ({ default: module.BrandingStudio })));
-const PlatformDeployment = lazy(() => import("../components/brandengine/PlatformDeployment").then(module => ({ default: module.PlatformDeployment })));
+const loadBrandingStudio = () =>
+  import("../components/brandengine/BrandingStudio").then((module) => ({
+    default: module.BrandingStudio,
+  }));
+const loadPlatformDeployment = () =>
+  import("../components/brandengine/PlatformDeployment").then((module) => ({
+    default: module.PlatformDeployment,
+  }));
+const BrandingStudio = lazy(loadBrandingStudio);
+const PlatformDeployment = lazy(loadPlatformDeployment);
 
 
 // let initialBootDelayed = false;
@@ -131,7 +138,13 @@ const PlatformDeployment = lazy(() => import("../components/brandengine/Platform
 //
 export function WizardPage() {
   const dispatch = useAppDispatch();
-  const state = useAppSelector((s) => s.brand);
+  const rawActiveStep = useAppSelector((s) => s.brand.activeStep);
+  const mode = useAppSelector((s) => s.brand.mode);
+  const language = useAppSelector((s) => s.brand.language);
+  const deploymentInProgress = useAppSelector((s) => s.brand.phoenixPreparation.state === "transferring");
+  const hasNicheSelection = useAppSelector((s) =>
+    Boolean(getDiscoverySelection(s.brand.pageParameters["business_discovery"]?.["nicheSelection"])),
+  );
   const [architecture, setArchitecture] = useState<number | null>(null);
   const studioSaveAction = useRef<StudioSaveAction | null>(null);
   const studioResetAction = useRef<StudioResetAction | null>(null);
@@ -166,39 +179,40 @@ export function WizardPage() {
       setStudioSaving(false);
     }
   };
-  const deploymentInProgress = state.phoenixPreparation.state === "transferring";
-  const activeStep = getWizardStepId(state.activeStep);
-  const inWizard = state.mode === "wizard";
-  // Keep the Identity Studio (and its live preview frames) mounted and warm in the
-  // background so entering it or returning to it is instant.
-  const [studioMounted, setStudioMounted] = useState(() => activeStep === 14);
-  if (activeStep === 14 && !studioMounted) setStudioMounted(true);
+  const activeStep = getWizardStepId(rawActiveStep);
+  const inWizard = mode === "wizard";
+  // Preload step module chunks in idle time without mounting hidden preview iframes
+  // during Discovery or Deployment.
   useEffect(() => {
-    if (studioMounted) return;
-    const timer = window.setTimeout(() => setStudioMounted(true), 450);
+    const idle = (window as Window & { requestIdleCallback?: (cb: () => void) => number }).requestIdleCallback;
+    const cancelIdle = (window as Window & { cancelIdleCallback?: (id: number) => void }).cancelIdleCallback;
+    const warmChunks = () => {
+      void loadBrandingStudio();
+      void loadPlatformDeployment();
+    };
+    if (idle) {
+      const id = idle(warmChunks);
+      return () => cancelIdle?.(id);
+    }
+    const timer = window.setTimeout(warmChunks, 300);
     return () => window.clearTimeout(timer);
-  }, [studioMounted]);
+  }, []);
   const current = steps.find((s) => s.id === activeStep);
   const index = wizardOrder.indexOf(activeStep);
-  const isRtl = state.language === "ar";
-  const t = translations[state.language];
+  const isRtl = language === "ar";
+  const t = translations[language];
 
   if (!current) return null;
   const studioVisible = inWizard && activeStep === 14;
   return (
-    <div className={`wizard ${inWizard && state.activeStep === 1 ? "vision-mode" : ""} ${studioVisible ? "wizard--brand-studio" : ""} ${inWizard && activeStep === 18 ? "wizard--deployment" : ""} ${inWizard && activeStep === 4 ? "wizard--website" : ""}`}>
+    <div className={`wizard ${inWizard && rawActiveStep === 1 ? "vision-mode" : ""} ${studioVisible ? "wizard--brand-studio" : ""} ${inWizard && activeStep === 18 ? "wizard--deployment" : ""} ${inWizard && activeStep === 4 ? "wizard--website" : ""}`}>
       {deploymentInProgress && <button type="button" className="deployment-status-pill" onClick={() => dispatch(actions.setStep(18))} aria-live="polite">
         <Rocket aria-hidden="true" />
         {isRtl ? "جارٍ إرسال إعداداتك إلى Joe Academy" : "Sending your configuration to Joe Academy"}
       </button>}
-      {studioMounted && (
-        <section
-          className="studio-page-frame"
-          aria-hidden={!studioVisible || undefined}
-          inert={!studioVisible}
-          style={studioVisible ? undefined : { position: "fixed", inset: 0, visibility: "hidden", pointerEvents: "none", zIndex: -1, overflow: "hidden" }}
-        >
-          <Suspense fallback={studioVisible ? <JoeAcademyLoader /> : null}>
+      {studioVisible && (
+        <section className="studio-page-frame">
+          <Suspense fallback={<JoeAcademyLoader />}>
             <BrandingStudio onSaveActionChange={onStudioSaveActionChange} onResetActionChange={onStudioResetActionChange} />
           </Suspense>
         </section>
@@ -209,16 +223,16 @@ export function WizardPage() {
             key={activeStep}
             initial={{ opacity: 0, y: 6, scale: 0.996 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, transition: { duration: 0.14 } }}
-            transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
+            exit={{ opacity: 0, transition: { duration: 0.12 } }}
+            transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
           >
             <Suspense fallback={<JoeAcademyLoader />}>
-              {renderStep(activeStep, index + 1, state, dispatch, onStudioSaveActionChange)}
+              {renderStep(activeStep, index + 1, language)}
             </Suspense>
           </motion.div>
         </AnimatePresence>
       )}
-      {state.activeStep !== 1 && state.activeStep !== 13 && (
+      {rawActiveStep !== 1 && rawActiveStep !== 13 && (
         <div className="wizard-footer">
           <div className="step-caption">
             {t.step} {index + 1} {t.of} {wizardOrder.length}
@@ -275,8 +289,8 @@ export function WizardPage() {
             </Button>
             <Button
               onClick={() => activeStep === 14 ? void saveAndContinue() : dispatch(actions.nextStep())}
-              disabled={index === wizardOrder.length - 1 || (activeStep === 14 && (studioSaveDisabled || studioSaving)) || (state.activeStep === 13 && !getDiscoverySelection(state.pageParameters["business_discovery"]?.["nicheSelection"]))}
-              title={state.activeStep === 13 && !getDiscoverySelection(state.pageParameters["business_discovery"]?.["nicheSelection"]) ? (isRtl ? "اختار المجال والتخصص الفرعي أولًا" : "Select your niche and specialization first") : undefined}
+              disabled={index === wizardOrder.length - 1 || (activeStep === 14 && (studioSaveDisabled || studioSaving)) || (rawActiveStep === 13 && !hasNicheSelection)}
+              title={rawActiveStep === 13 && !hasNicheSelection ? (isRtl ? "اختار المجال والتخصص الفرعي أولًا" : "Select your niche and specialization first") : undefined}
             >
               {isRtl ? (
                 <>
@@ -302,11 +316,9 @@ export function WizardPage() {
 function renderStep(
   id: number,
   displayIndex: number,
-  s: RootState["brand"],
-  _dispatch: AppDispatch,
-  _onStudioSaveActionChange: (action: StudioSaveAction | null) => void,
+  language: "ar" | "en",
 ) {
-  const ar = s.language === "ar";
+  const ar = language === "ar";
   const title = (n: number) => {
     const x = steps.find((v) => v.id === n);
     return (ar ? x?.titleAr : x?.title) ?? "Joe Academy";

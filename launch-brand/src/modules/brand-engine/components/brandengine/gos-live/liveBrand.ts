@@ -1,9 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useAppSelector } from "@/modules/brand-engine/store/hooks";
 import { useDashboardBrand } from "../useDashboardBrand";
 import { createBrandLogoSvg, prepareBrandLogoSvg, tightenBrandLogoSvg, logoDataUrl } from "@/modules/brand-engine/services/brandLogo";
-import { selectBrandPreview } from "../gos-preview/model/selectBrandPreview";
 import { dashboardLogo } from "../gos-preview/model/dashboardLogo";
+import { resolveBrandMode } from "@/modules/brand-engine/data/studioColorPresets";
+import type { DiscoveryDraft } from "@/modules/brand-engine/data/discoveryProfile";
 import { joeAcademyLogoUrl } from "@/components/ui/JoeAcademyLogo";
 
 /**
@@ -22,41 +23,87 @@ export type LiveBrandConfiguration = {
   pages: Record<string, never>;
 };
 
-/** Same logo resolution GosPreviewBridge used for the old snapshot preview. */
-export function useLiveBrandConfiguration(language?: "ar" | "en"): LiveBrandConfiguration {
-  const state = useAppSelector((s) => s.brand);
+const EMPTY_PAGES: Record<string, never> = {};
+
+/** Lightweight memoized brand configuration without rebuilding full settings tables on every keystroke. */
+export function useLiveBrandConfiguration(languageOverride?: "ar" | "en"): LiveBrandConfiguration {
+  const uid = useAppSelector((s) => s.brand.userProfile?.uid ?? "signed-out");
+  const uiLanguage = useAppSelector((s) => s.brand.language);
+  const rawDiscoverDraft = useAppSelector(
+    (s) => s.brand.pageParameters["business_discovery"]?.["discoverDraft"] as Partial<DiscoveryDraft> | undefined,
+  );
+  const rawUploadedLogo = useAppSelector(
+    (s) => s.brand.pageParameters["branding"]?.["uploadedLogo"] as { assetId?: string; url?: string } | undefined,
+  );
+  const rawBrandMode = useAppSelector((s) => s.brand.pageParameters["branding"]?.["brandMode"]);
+  const brandThemeState = useAppSelector((s) => s.brand.brandTheme);
+  const brandPalette = useAppSelector((s) => s.brand.brandPalette);
+  const hostTheme = useAppSelector((s) => s.brand.theme);
+  const business = useAppSelector((s) => s.brand.business);
+  const brandDescription = useAppSelector((s) => s.brand.brandDescription);
+  const businessDescription = useAppSelector((s) => s.brand.businessDescription);
+
   const brand = useDashboardBrand();
   const showAcademyLogo = !brand.name && !brand.identity.logo;
-  const asset = state.pageParameters["branding"]?.["uploadedLogo"] as { assetId?: string; url?: string } | undefined;
-  const signature = JSON.stringify({ identity: brand.identity, primary: brand.primary });
+  const signature = useMemo(
+    () => JSON.stringify({ identity: brand.identity, primary: brand.primary }),
+    [brand.identity, brand.primary],
+  );
   const [prepared, setPrepared] = useState<{ signature: string; url: string } | null>(null);
   useEffect(() => {
     let active = true;
-    if (!showAcademyLogo && !brand.logoUrl && !asset?.assetId && !asset?.url) {
-      prepareBrandLogoSvg(brand.identity, brand.primary)
-        .then((svg) => { if (active) setPrepared({ signature, url: logoDataUrl(tightenBrandLogoSvg(svg)) }); })
-        .catch(() => {});
+    if (!showAcademyLogo && !brand.logoUrl && !rawUploadedLogo?.assetId && !rawUploadedLogo?.url) {
+      const timer = window.setTimeout(() => {
+        prepareBrandLogoSvg(brand.identity, brand.primary)
+          .then((svg) => { if (active) setPrepared({ signature, url: logoDataUrl(tightenBrandLogoSvg(svg)) }); })
+          .catch(() => {});
+      }, 180);
+      return () => {
+        active = false;
+        window.clearTimeout(timer);
+      };
     }
     return () => { active = false; };
-  }, [signature, showAcademyLogo, brand.logoUrl, asset?.assetId, asset?.url]);
-  const currentVector = prepared?.signature === signature
-    ? prepared.url
-    : logoDataUrl(tightenBrandLogoSvg(createBrandLogoSvg(brand.identity, brand.primary)));
-  const logo = dashboardLogo(brand.logoUrl, asset, showAcademyLogo ? joeAcademyLogoUrl : currentVector);
-  const model = selectBrandPreview(state, logo);
-  return {
-    uid: model.owner,
-    brand: {
-      name: logo === joeAcademyLogoUrl ? "Joe Academy" : model.name,
-      tagline: model.tagline,
-      description: model.description || "",
-      business: model.business || "",
-      language: language ?? model.language,
-      mode: model.theme === "dark" ? "dark" : "light",
-      theme: model.design,
-    },
-    logo: model.logoUrl,
-    logoHasWordmark: logo !== joeAcademyLogoUrl && (brand.generatedLogo || (!brand.logoUrl && !asset?.url)),
-    pages: {},
-  };
+  }, [signature, showAcademyLogo, brand.logoUrl, rawUploadedLogo?.assetId, rawUploadedLogo?.url, brand.identity, brand.primary]);
+
+  const fallbackVector = useMemo(
+    () => (showAcademyLogo ? "" : logoDataUrl(tightenBrandLogoSvg(createBrandLogoSvg(brand.identity, brand.primary)))),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [showAcademyLogo, signature],
+  );
+  const currentVector = prepared?.signature === signature ? prepared.url : fallbackVector;
+  const logo = dashboardLogo(brand.logoUrl, rawUploadedLogo, showAcademyLogo ? joeAcademyLogoUrl : currentVector);
+
+  const preferredLanguage = rawDiscoverDraft?.profile?.language === "both"
+    ? rawDiscoverDraft.profile.defaultLanguage
+    : rawDiscoverDraft?.profile?.language;
+  const resolvedLanguage = languageOverride ?? (preferredLanguage === "ar" || preferredLanguage === "en" ? preferredLanguage : uiLanguage);
+  const mode = resolveBrandMode({
+    pageParameters: { branding: { brandMode: rawBrandMode } },
+    brandTheme: brandThemeState,
+    brandPalette,
+    theme: hostTheme,
+  });
+  const description = brandDescription || businessDescription || "";
+  const logoHasWordmark = logo !== joeAcademyLogoUrl && (brand.generatedLogo || (!brand.logoUrl && !rawUploadedLogo?.url));
+  const resolvedName = logo === joeAcademyLogoUrl ? "Joe Academy" : brand.name;
+
+  return useMemo(
+    () => ({
+      uid,
+      brand: {
+        name: resolvedName,
+        tagline: brand.tagline,
+        description,
+        business: business || "",
+        language: resolvedLanguage,
+        mode,
+        theme: brand.theme,
+      },
+      logo,
+      logoHasWordmark,
+      pages: EMPTY_PAGES,
+    }),
+    [uid, resolvedName, brand.tagline, description, business, resolvedLanguage, mode, brand.theme, logo, logoHasWordmark],
+  );
 }

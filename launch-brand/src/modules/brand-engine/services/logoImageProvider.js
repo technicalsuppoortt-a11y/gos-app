@@ -30,12 +30,24 @@ function imageData(value, diagnostic) {
   return { contentType, data };
 }
 
+function combineImageSignal(userSignal, timeoutMs) {
+  const timeoutSignal = AbortSignal.timeout(timeoutMs);
+  if (!userSignal) return timeoutSignal;
+  if (typeof AbortSignal.any === 'function') return AbortSignal.any([userSignal, timeoutSignal]);
+  return userSignal.aborted ? userSignal : timeoutSignal;
+}
+
 async function imageRequest(url, init, fetcher = fetch) {
+  const userSignal = init?.signal;
   let response;
   // An overloaded model (500/502/503/504) produced no image, so it is safe to ask again.
   for (let attempt = 0; ; attempt++) {
-    try { response = await fetcher(url, { ...init, signal: AbortSignal.timeout(180000) }); }
-    catch (error) { throw failure('unavailable', ['TimeoutError', 'AbortError'].includes(error?.name) ? 'provider-timeout' : 'provider-network'); }
+    if (userSignal?.aborted) throw Object.assign(aiFailure('cancelled', 'Logo generation cancelled.'), { diagnostic: 'user-cancelled' });
+    try { response = await fetcher(url, { ...init, signal: combineImageSignal(userSignal, 180000) }); }
+    catch (error) {
+      if (userSignal?.aborted) throw Object.assign(aiFailure('cancelled', 'Logo generation cancelled.'), { diagnostic: 'user-cancelled' });
+      throw failure('unavailable', ['TimeoutError', 'AbortError'].includes(error?.name) ? 'provider-timeout' : 'provider-network');
+    }
     if (![500, 502, 503, 504].includes(response.status) || attempt >= 2) break;
     await new Promise(resolve => setTimeout(resolve, attempt ? 4000 : 1500));
   }
@@ -69,17 +81,17 @@ function openAISize(aspectRatio) {
 
 // Reference boards and previous concepts go to the image edits endpoint as
 // visual guidance; text-only briefs use image generations.
-async function generateOpenAILogoImage(connection, { prompt, referenceParts, aspectRatio }, fetcher) {
+async function generateOpenAILogoImage(connection, { prompt, referenceParts, aspectRatio, signal }, fetcher) {
   const guidance = referenceParts.filter(part => typeof part?.text === 'string').map(part => part.text).join('\n');
   const referenceImages = referenceParts.filter(part => part.inlineData).map(part => part.inlineData);
   const brief = `Create exactly ONE finished, professional brand logo image from this design brief. Clean vector-style artwork, crisp edges, balanced negative space, no mockups, no photos, no grids, no alternatives, no watermark.\n\n${guidance ? guidance + '\n\n' : ''}${prompt.trim()}`;
   let lastError;
   for (const model of openAILogoImageModels) {
-    const body = { model, prompt: brief.slice(0, 30000), n: 1, size: openAISize(aspectRatio), quality: 'high', output_format: 'png',
+    const body = { model, prompt: brief.slice(0, 30000), n: 1, size: openAISize(aspectRatio), quality: 'medium', output_format: 'png',
       ...(referenceImages.length ? { images: referenceImages.map(reference => ({ image_url: `data:${reference.mimeType};base64,${reference.data}` })) } : {}),
     };
     const url = `https://api.openai.com/v1/images/${referenceImages.length ? 'edits' : 'generations'}`;
-    const init = { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${connection.apiKey.trim()}` }, body: JSON.stringify(body) };
+    const init = { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${connection.apiKey.trim()}` }, body: JSON.stringify(body), ...(signal ? { signal } : {}) };
     let result;
     try {
       result = connection.request ? await connection.request(url, init, fetcher, imageRequest) : await imageRequest(url, init, fetcher);
@@ -105,7 +117,7 @@ async function generateOpenAILogoImage(connection, { prompt, referenceParts, asp
   throw lastError || failure('failed-precondition', 'provider-model');
 }
 
-export async function generateLogoImage(connection, { prompt, referenceParts = [], aspectRatio = '1:1' }, fetcher = fetch) {
+export async function generateLogoImage(connection, { prompt, referenceParts = [], aspectRatio = '1:1', signal }, fetcher = fetch) {
   if (!['gemini', 'openai'].includes(connection?.provider)) throw failure('failed-precondition', 'provider-use-gemini');
   if (typeof connection.apiKey !== 'string' || !connection.apiKey.trim() || ['\r', '\n', '\0'].some(character => connection.apiKey.includes(character)))
     throw failure('invalid-argument', 'provider-key');
@@ -122,15 +134,16 @@ export async function generateLogoImage(connection, { prompt, referenceParts = [
     throw aiFailure('invalid-argument', 'Invalid logo image reference.');
   });
   if (referenceImages > 3 || references.length > 12) throw aiFailure('invalid-argument', 'Use at most three logo reference images.');
-  if (connection.provider === 'openai') return generateOpenAILogoImage(connection, { prompt, referenceParts: references, aspectRatio }, fetcher);
+  if (connection.provider === 'openai') return generateOpenAILogoImage(connection, { prompt, referenceParts: references, aspectRatio, signal }, fetcher);
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${logoImageModel}:generateContent`;
   const init = {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-goog-api-key': connection.apiKey.trim() },
     body: JSON.stringify({
       contents: [{ role: 'user', parts: [...references, { text: `Create exactly ONE finished logo image from this design brief. Return the actual image, not JSON, SVG code, a grid, alternatives, or a mockup.\n\n${prompt.trim()}` }] }],
-      generationConfig: { responseModalities: ['TEXT', 'IMAGE'], imageConfig: { aspectRatio, imageSize: '2K' } },
+      generationConfig: { responseModalities: ['TEXT', 'IMAGE'], imageConfig: { aspectRatio, imageSize: '1K' } },
     }),
+    ...(signal ? { signal } : {}),
   };
   // Never retry inference here: a timed-out image request may already be billed.
   const result = connection.request ? await connection.request(url, init, fetcher, imageRequest) : await imageRequest(url, init, fetcher);

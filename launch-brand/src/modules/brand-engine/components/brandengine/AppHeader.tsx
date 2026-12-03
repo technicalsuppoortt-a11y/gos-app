@@ -14,8 +14,8 @@ export function AppHeader({ onOpenNavigation }: { onOpenNavigation?: (() => void
   // const setLanguage = useStore(state => state.setLanguage);
   // const setTheme = useStore(state => state.setTheme);
   const dispatch = useAppDispatch();
-  // const { mode, language, theme, activeStep } = useAppSelector((s) => s.brand);
-  const { mode, language } = useAppSelector((s) => s.brand);
+  const mode = useAppSelector((s) => s.brand.mode);
+  const language = useAppSelector((s) => s.brand.language);
   const t = translations[language];
   const modes: { id: AppMode; label: string }[] = [
     { id: "wizard", label: t.wizard },

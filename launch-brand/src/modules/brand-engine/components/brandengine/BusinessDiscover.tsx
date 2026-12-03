@@ -1,5 +1,5 @@
 // import { brandEnginePortalContainer } from "../../lib/portalContainer";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 // import * as Dialog from "@radix-ui/react-dialog";
 import {
   ArrowLeft,
@@ -116,17 +116,22 @@ export function BusinessDiscover(_props: {
   kicker: string;
   intro: string;
 }) {
-  const dispatch = useAppDispatch(),
-    state = useAppSelector((s) => s.brand),
-    ar = state.language === "ar";
+  const dispatch = useAppDispatch();
+  const language = useAppSelector((s) => s.brand.language);
+  const owner = useAppSelector((s) => s.brand.userProfile?.uid);
+  const brandName = useAppSelector((s) => s.brand.brandName);
+  const businessDescription = useAppSelector((s) => s.brand.businessDescription);
+  const targetAudience = useAppSelector((s) => s.brand.targetAudience);
+  const rawNicheSelection = useAppSelector((s) => s.brand.pageParameters["business_discovery"]?.["nicheSelection"]);
+  const rawDiscoverDraft = useAppSelector((s) => s.brand.pageParameters["business_discovery"]?.["discoverDraft"]);
+  const ar = language === "ar";
   const t = (en: string, arabic: string) => (ar ? arabic : en);
-  const published = useDiscoveryCatalog(),
-    owner = state.userProfile?.uid;
-  const saved = getDiscoverySelection(
-    state.pageParameters["business_discovery"]?.["nicheSelection"],
+  const published = useDiscoveryCatalog();
+  const saved = useMemo(() => getDiscoverySelection(rawNicheSelection), [rawNicheSelection]);
+  const draft = useMemo(
+    () => (rawDiscoverDraft as DiscoveryDraft | undefined) || { profile: emptyDiscoveryProfile() },
+    [rawDiscoverDraft],
   );
-  const draft = (state.pageParameters["business_discovery"]?.["discoverDraft"] as
-    DiscoveryDraft | undefined) || { profile: emptyDiscoveryProfile() };
   const [config, setConfig] = useState(defaultDiscoveryConfiguration),
     [configError, setConfigError] = useState(false);
   const [configAttempt, setConfigAttempt] = useState(0);
@@ -203,7 +208,7 @@ export function BusinessDiscover(_props: {
     : published.catalog;
   const selection =
     getDiscoveryDraftSelection(draft) ||
-    (!state.pageParameters["business_discovery"]?.["discoverDraft"] && saved
+    (!rawDiscoverDraft && saved
       ? { nicheId: saved.nicheId, subNicheId: saved.subNicheId, source: "manual" as const }
       : undefined);
   const sub = catalog?.subNiches.find(
@@ -367,11 +372,13 @@ export function BusinessDiscover(_props: {
     draft.offer ??
     (sub
       ? `${ar ? sub.nameAr : sub.nameEn}: ${ar ? sub.desiredOutcomeAr : sub.desiredOutcomeEn}`
-      : state.businessDescription);
+      : businessDescription);
   const audience =
-    draft.audience ?? (sub ? (ar ? sub.buyerProfileAr : sub.buyerProfileEn) : state.targetAudience);
-  const preview =
-    catalog && sub ? cloneDiscoveryWorkspace(catalog, sub, state.brandName, state.language) : null;
+    draft.audience ?? (sub ? (ar ? sub.buyerProfileAr : sub.buyerProfileEn) : targetAudience);
+  const preview = useMemo(
+    () => (catalog && sub ? cloneDiscoveryWorkspace(catalog, sub, brandName, language) : null),
+    [catalog, sub, brandName, language],
+  );
   const qualificationAnswers = sub
     ? getDiscoveryQualificationAnswers(
         draft,
@@ -514,7 +521,12 @@ export function BusinessDiscover(_props: {
     if (/agency|consult|b2b|prof|biz|business/.test(key)) return BriefcaseBusiness;
     return Compass;
   };
-  const topNiches = catalog ? getActiveNiches(catalog).slice(0, 4) : [];
+  const activeNiches = useMemo(() => (catalog ? getActiveNiches(catalog) : []), [catalog]);
+  const activeChooserItems = useMemo(
+    () => (catalog ? (chooserNiche ? getActiveSubNiches(catalog, chooserNiche) : activeNiches) : []),
+    [catalog, chooserNiche, activeNiches],
+  );
+  const topNiches = useMemo(() => activeNiches.slice(0, 4), [activeNiches]);
   const openMarketDirectly = (nicheId: string) => {
     setChooser(true);
     setChooserNiche(nicheId);
@@ -694,10 +706,7 @@ export function BusinessDiscover(_props: {
               {catalog ? (
                 <>
                   <div className="discover-market-grid">
-                    {(chooserNiche
-                      ? getActiveSubNiches(catalog, chooserNiche)
-                      : getActiveNiches(catalog)
-                    )
+                    {activeChooserItems
                       .slice(chooserPage * 8, chooserPage * 8 + 8)
                       .map((item, index) => {
                         const isSelected = item.id === (chooserNiche
@@ -768,15 +777,7 @@ export function BusinessDiscover(_props: {
                     <Pager
                       ar={ar}
                       page={chooserPage}
-                      last={Math.max(
-                        0,
-                        Math.ceil(
-                          (chooserNiche
-                            ? getActiveSubNiches(catalog, chooserNiche)
-                            : getActiveNiches(catalog)
-                          ).length / 8,
-                        ) - 1,
-                      )}
+                      last={Math.max(0, Math.ceil(activeChooserItems.length / 8) - 1)}
                       onChange={setChooserPage}
                     />
                   </div>

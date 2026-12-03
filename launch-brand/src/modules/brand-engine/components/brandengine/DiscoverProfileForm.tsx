@@ -1,4 +1,4 @@
-import { useState, useEffect, useId, type ReactNode } from "react";
+import { memo, useState, useEffect, useId, type ReactNode } from "react";
 import {
   Stethoscope,
   Dumbbell,
@@ -158,7 +158,7 @@ function Options({
   );
 }
 
-export function DiscoverProfileForm({
+export const DiscoverProfileForm = memo(function DiscoverProfileForm({
   profile,
   config,
   edit,
@@ -366,4 +366,4 @@ export function DiscoverProfileForm({
       />
     </fieldset>
   );
-}
+});

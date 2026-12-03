@@ -52,16 +52,24 @@ export function trackedBrowserConnection(connection, uid, context = {}) {
       Object.assign(event, normalizeUsage(connection.provider, result.usageMetadata || result.usage || {}), { status: 'success' });
     } catch (cause) {
       error = cause;
-      event.status = ['provider-timeout', 'provider-network', 'provider-invalid-response'].includes(cause.diagnostic) ? 'unknown' : 'failed';
+      event.status = cause?.diagnostic === 'user-cancelled' ? 'cancelled'
+        : ['provider-timeout', 'provider-network', 'provider-invalid-response'].includes(cause.diagnostic) ? 'unknown' : 'failed';
     }
     event.completedAt = Date.now(); event.durationMs = event.completedAt - now;
-    let persisted = false;
-    for (let i = 0; i < 3 && !persisted; i++) {
-      try { await finalizeBrowserUsage(uid, event); persisted = true; } catch { /* Retry storage only, never inference. */ }
+    const persistUsage = async () => {
+      for (let i = 0; i < 3; i++) {
+        try { await finalizeBrowserUsage(uid, event); return true; } catch { /* Retry storage only, never inference. */ }
+      }
+      return false;
+    };
+    if (!error) {
+      // Return generated results immediately to keep UI responsive while persisting telemetry in background.
+      void persistUsage();
+      return result;
     }
-    if (!persisted) throw failure('unavailable', 'usage-persistence');
-    if (error) throw error;
-    return result;
+    const persisted = await persistUsage();
+    if (!persisted && error.diagnostic !== 'user-cancelled') throw failure('unavailable', 'usage-persistence');
+    throw error;
   } };
 }
 export async function recordBrowserOperation(uid, requestId, operation, status, startedAt) {

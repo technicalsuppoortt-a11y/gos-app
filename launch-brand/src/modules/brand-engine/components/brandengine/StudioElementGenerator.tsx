@@ -27,6 +27,7 @@ export function StudioElementGenerator({
   connected,
   error,
   requestId,
+  onCancel,
   onClose,
   onGenerate,
   onApply,
@@ -36,6 +37,7 @@ export function StudioElementGenerator({
   connected: boolean;
   error: string;
   requestId?: string | undefined;
+  onCancel?: (() => void) | undefined;
   onClose: () => void;
   onGenerate: (element: BrandElement, answers: BrandElementAnswers) => Promise<boolean>;
   onApply: (element: BrandElement, candidate: BrandElementCandidate) => boolean;
@@ -46,7 +48,10 @@ export function StudioElementGenerator({
     <Dialog.Root
       open={Boolean(element)}
       onOpenChange={(open) => {
-        if (!open && !busy) onClose();
+        if (!open) {
+          if (busy && onCancel) onCancel();
+          onClose();
+        }
       }}
     >
       <Dialog.Portal container={brandEnginePortalContainer()}>
@@ -60,7 +65,10 @@ export function StudioElementGenerator({
               ?.focus({ preventScroll: true });
           }}
           onEscapeKeyDown={(e) => {
-            if (busy) e.preventDefault();
+            if (busy && onCancel) {
+              e.preventDefault();
+              onCancel();
+            }
           }}
           onPointerDownOutside={(e) => {
             if (busy) e.preventDefault();
@@ -77,6 +85,7 @@ export function StudioElementGenerator({
               connected={connected}
               error={error}
               requestId={requestId}
+              onCancel={onCancel}
               onClose={onClose}
               onGenerate={onGenerate}
               onApply={onApply}
@@ -94,6 +103,7 @@ function StudioElementGeneratorContent({
   connected,
   error,
   requestId,
+  onCancel,
   onClose,
   onGenerate,
   onApply,
@@ -103,6 +113,7 @@ function StudioElementGeneratorContent({
   connected: boolean;
   error: string;
   requestId?: string | undefined;
+  onCancel?: (() => void) | undefined;
   onClose: () => void;
   onGenerate: (element: BrandElement, answers: BrandElementAnswers) => Promise<boolean>;
   onApply: (element: BrandElement, candidate: BrandElementCandidate) => boolean;
@@ -264,7 +275,6 @@ function StudioElementGeneratorContent({
       </div>
       <Dialog.Close
         className="studio-dialog-close"
-        disabled={busy}
         aria-label={t("Close", "إغلاق")}
       >
         <X size={20} />
@@ -405,22 +415,38 @@ function StudioElementGeneratorContent({
                   "بناءً على إجابات وتحليل Discovery المحفوظين",
                 )}
           </small>
-          <button
-            className="studio-done-button studio-element-generate"
-            type="submit"
-            disabled={busy || !connected || logoUnavailable}
-          >
-            {busy ? <LoaderCircle size={16} className="animate-spin" /> : <Sparkles size={16} />}
-            {busy
-              ? t("Generating…", "جارٍ التوليد…")
-              : logoLimitReached
-                ? t("All 3 attempts used", "استخدمت الـ٣ محاولات")
-              : element === "logo" && generation?.suggestions.length
-                ? t("Generate next logo", "ولّد اللوجو التالي")
-              : generation?.suggestions.length
-                ? t("Generate Again", "ولّد بدائل جديدة")
-                : labels[element]}
-          </button>
+          <div style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
+            {busy && onCancel && (
+              <button
+                type="button"
+                className="studio-cancel-generation"
+                onClick={() => {
+                  setLocalError("");
+                  onCancel();
+                }}
+              >
+                {t("Cancel", "إلغاء")}
+              </button>
+            )}
+            <button
+              className="studio-done-button studio-element-generate"
+              type="submit"
+              disabled={busy || !connected || logoUnavailable}
+            >
+              {busy ? <LoaderCircle size={16} className="animate-spin" /> : <Sparkles size={16} />}
+              {busy
+                ? t("Generating…", "جارٍ التوليد…")
+                : logoLimitReached
+                  ? t("All 3 attempts used", "استخدمت الـ٣ محاولات")
+                : element === "logo" && generation?.suggestions.length
+                  ? t("Generate next logo", "ولّد اللوجو التالي")
+                : visibleError
+                  ? t("Retry", "إعادة المحاولة")
+                : generation?.suggestions.length
+                  ? t("Generate Again", "ولّد بدائل جديدة")
+                  : labels[element]}
+            </button>
+          </div>
         </div>
       </form>
       {element === "logo" && (
@@ -480,7 +506,7 @@ function StudioElementGeneratorContent({
               </span>
               {element === "name" && (
                 <>
-                  <TypewriterText text={c.name ?? ""} delay={index * 900} />
+                  <TypewriterText text={c.name ?? ""} delay={index * 110} speed={26} />
                   {c.arabicName && c.arabicName !== c.name && <small>{c.arabicName}</small>}
                 </>
               )}

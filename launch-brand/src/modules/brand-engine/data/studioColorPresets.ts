@@ -831,17 +831,22 @@ export function studioPresetTheme(id: string, base: BrandTheme): BrandTheme {
     focus: primary,
     onPrimary: readableBrandForeground(buttonBackground),
   };
+  const baseDarkBg = preset?.darkBackground ?? mix(primary, "#0B1020", 0.14);
   const dark = preset
     ? [
-        mix(primary, "#0B1020", 0.14),
-        mix(primary, "#151C2F", 0.16),
+        baseDarkBg,
+        mix(baseDarkBg, "#243049", 0.56),
         "#F2F4F8",
-        mix(primary, "#2D364C", 0.18),
-        mix(primary, "#080C18", 0.12),
+        mix(primary, "#334155", 0.2),
+        mix(baseDarkBg, "#060913", 0.55),
       ]
     : undefined;
-  const darkPrimary = preset ? mix(primary, "#FFFFFF", 0.82) : primary;
-  const darkSecondary = preset ? mix(secondary, "#FFFFFF", 0.78) : secondary;
+  const darkPrimary = preset
+    ? (preset.darkPrimary ?? mix(primary, "#FFFFFF", 0.36))
+    : "#818CF8";
+  const darkSecondary = preset
+    ? mix(secondary, "#FFFFFF", 0.42)
+    : "#A78BFA";
   return {
     ...theme,
     paletteId: preset?.id ?? "dashboard-default",
@@ -882,7 +887,14 @@ export function studioPresetTheme(id: string, base: BrandTheme): BrandTheme {
             footerBackground: dark[4]!,
             mutedText: mix(primary, "#BBC2CF", 0.08),
           }
-        : {}),
+        : {
+            background: "#0B1020",
+            headerBackground: "#111827",
+            surface: "#151D30",
+            text: "#F1F5F9",
+            mutedText: "#94A3B8",
+            border: "#28354E",
+          }),
     },
   };
 }

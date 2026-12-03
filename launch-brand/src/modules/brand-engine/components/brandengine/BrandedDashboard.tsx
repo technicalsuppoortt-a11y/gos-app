@@ -2,6 +2,7 @@ import { GosPreviewBridge } from "./gos-preview/GosPreviewBridge";
 
 /** Every dashboard surface is a presentation-only GOS preview. */
 export function BrandedDashboard({
+  active = true,
   width,
   height,
   fullPage,
@@ -9,6 +10,7 @@ export function BrandedDashboard({
   onExitPreview,
   onBackToWorkspace,
 }: {
+  active?: boolean | undefined;
   preview?: boolean;
   readOnly?: boolean;
   fullPage?: boolean | undefined;
@@ -18,5 +20,5 @@ export function BrandedDashboard({
   onExitPreview?: (() => void) | undefined;
   onBackToWorkspace?: (() => void) | undefined;
 } = {}) {
-  return <GosPreviewBridge width={width} height={height} fullPage={fullPage} viewport={viewport} onExitPreview={onExitPreview} onBackToWorkspace={onBackToWorkspace} />;
+  return <GosPreviewBridge active={active} width={width} height={height} fullPage={fullPage} viewport={viewport} onExitPreview={onExitPreview} onBackToWorkspace={onBackToWorkspace} />;
 }

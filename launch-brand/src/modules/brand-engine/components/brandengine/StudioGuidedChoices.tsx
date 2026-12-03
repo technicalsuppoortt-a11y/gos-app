@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type ReactNode, type KeyboardEvent } from "react";
 import * as RadixDialog from "@radix-ui/react-dialog";
 import { ArrowLeft, ArrowRight, Check, Globe, Moon, Palette, ShieldCheck, Sun, Type, X } from "lucide-react";
 import { defaultBrandFont } from "@/modules/brand-engine/data/brandFonts";
@@ -9,7 +9,9 @@ import { useAppDispatch, useAppSelector } from "@/modules/brand-engine/store/hoo
 import {
   brandFonts,
   arabicBrandFonts,
+  readableBrandForeground,
   resolveBrandTheme,
+  type BrandColors,
   type BrandElement,
   type BrandElementCandidate,
   type BrandElementGeneration,
@@ -63,11 +65,45 @@ export function StudioGuidedChoices({
   const ar = state.language === "ar",
     t = (en: string, arabic: string) => (ar ? arabic : en);
   const fontPreview = t("Your brand, clearly.", "هوية واضحة لبراندك");
+  const activeBrandMode = resolveBrandMode(state);
   const theme = resolveBrandTheme(state),
-    colors = theme[resolveBrandMode(state)];
+    colors = theme[activeBrandMode];
   const [templatesOpen, setTemplatesOpen] = useState(false);
-  const [pendingPalette, setPendingPalette] = useState<string | null>(null);
   const [paletteFilter, setPaletteFilter] = useState<"all" | StudioColorStyle>("all");
+  const colorFrameRef = useRef<number | null>(null);
+  const pendingColorPatchRef = useRef<Partial<BrandColors>>({});
+  const latestThemeRef = useRef({ theme, activeBrandMode });
+  latestThemeRef.current = { theme, activeBrandMode };
+  useEffect(() => () => {
+    if (colorFrameRef.current !== null) cancelAnimationFrame(colorFrameRef.current);
+  }, []);
+  const updateLiveSwatch = (key: keyof BrandColors, rawHex: string) => {
+    const value = rawHex.toUpperCase();
+    pendingColorPatchRef.current = {
+      ...pendingColorPatchRef.current,
+      [key]: value,
+      ...(key === "primary" ? { focus: value } : {}),
+      ...(key === "buttonBackground" ? { onPrimary: readableBrandForeground(value) } : {}),
+      ...(key === "background" ? { headerBackground: value } : {}),
+    };
+    if (colorFrameRef.current !== null) return;
+    colorFrameRef.current = requestAnimationFrame(() => {
+      colorFrameRef.current = null;
+      const patch = pendingColorPatchRef.current;
+      pendingColorPatchRef.current = {};
+      const { theme: currentTheme, activeBrandMode: currentMode } = latestThemeRef.current;
+      dispatch(
+        actions.setBrandTheme({
+          ...currentTheme,
+          paletteId: "custom",
+          [currentMode]: {
+            ...currentTheme[currentMode],
+            ...patch,
+          },
+        }),
+      );
+    });
+  };
   const tabs = useRef<Array<HTMLButtonElement | null>>([]);
   const sections = [
     { id: "name" as const, label: t("Name", "الاسم") },
@@ -88,9 +124,10 @@ export function StudioGuidedChoices({
     tabs.current[next]?.focus();
   };
   const pickPreset = (id: string) => {
-    dispatch(actions.setBrandTheme(studioPresetTheme(id, theme)));
+    const nextTheme = studioPresetTheme(id, theme);
     const preset = studioColorPresets.find((item) => item.id === id);
     const targetMode = preset ? preset.mode : "light";
+    dispatch(actions.setBrandTheme(nextTheme));
     dispatch(actions.setPageParameter({ pageId: "branding", key: "brandMode", value: targetMode }));
   };
   const generations = (state.pageParameters["branding"]?.["elementGenerations"] || {}) as Partial<
@@ -262,12 +299,19 @@ export function StudioGuidedChoices({
               {brandSlug}.upklick.net
             </span>
           </div>
-          <div className="lb-wordmark-stage">
+          <div
+            className="lb-wordmark-stage"
+            style={
+              activeBrandMode === "dark"
+                ? { backgroundColor: colors.background, backgroundImage: "none", borderBottom: `1px solid ${colors.border}` }
+                : undefined
+            }
+          >
             <span
               className="lb-wordmark-mark"
               style={{
-                backgroundColor: `${colors.primary}16`,
-                borderColor: `${colors.primary}38`,
+                backgroundColor: `${colors.primary}22`,
+                borderColor: `${colors.primary}48`,
                 color: colors.primary,
               }}
             >
@@ -288,7 +332,7 @@ export function StudioGuidedChoices({
             <span>
               {t("Font:", "الخط:")} <strong dir="ltr">{activeFontName}</strong>
             </span>
-            <span>{resolveBrandMode(state) === "dark" ? t("Dark Surface", "الوضع الداكن") : t("Light Surface", "الوضع الفاتح")}</span>
+            <span>{activeBrandMode === "dark" ? t("Dark Surface", "الوضع الداكن") : t("Light Surface", "الوضع الفاتح")}</span>
           </div>
         </div>
 
@@ -503,10 +547,44 @@ export function StudioGuidedChoices({
             </div>
           </div>
 
-          <RadixDialog.Root open={templatesOpen} onOpenChange={(open) => {
-            setTemplatesOpen(open);
-            if (!open) setPendingPalette(null);
-          }}>
+          <div className="studio-live-swatches-bar" aria-label={t("Live color swatches", "تخصيص الألوان المباشر")}>
+            <div className="studio-live-swatches-head">
+              <strong>
+                {activeBrandMode === "dark"
+                  ? t("Custom swatches (Dark mode)", "ألوان مخصصة (الوضع الداكن)")
+                  : t("Custom swatches (Light mode)", "ألوان مخصصة (الوضع الفاتح)")}
+              </strong>
+              <small>{t("Applies live", "تطبيق فوري")}</small>
+            </div>
+            <div className="studio-live-swatches-row">
+              {(
+                [
+                  ["primary", t("Brand", "الأساسي"), colors.primary],
+                  ["secondary", t("Accent", "الثانوي"), colors.secondary],
+                  [
+                    "buttonBackground",
+                    t("Button", "الأزرار"),
+                    colors.buttonBackground.toUpperCase() === "#FFFFFF" ? colors.primary : colors.buttonBackground,
+                  ],
+                  ["background", t("Surface", "الخلفية"), colors.background],
+                ] as const
+              ).map(([key, label, value]) => (
+                <label key={key} className="studio-live-swatch-chip">
+                  <input
+                    type="color"
+                    disabled={busy}
+                    value={value}
+                    aria-label={label}
+                    onChange={(event) => updateLiveSwatch(key, event.target.value)}
+                  />
+                  <span className="studio-live-swatch-dot" style={{ backgroundColor: value }} aria-hidden="true" />
+                  <span>{label}</span>
+                </label>
+              ))}
+            </div>
+          </div>
+
+          <RadixDialog.Root open={templatesOpen} onOpenChange={setTemplatesOpen}>
             <RadixDialog.Portal>
               <RadixDialog.Overlay className="studio-palettes-gallery-overlay" />
               <RadixDialog.Content
@@ -565,7 +643,7 @@ export function StudioGuidedChoices({
                   {filteredPresets.map((preset) => {
                     const swatches = studioPresetSwatches(preset);
                     const style = studioPresetStyle(preset);
-                    const isSelected = (pendingPalette ?? theme.paletteId) === preset.id;
+                    const isSelected = theme.paletteId === preset.id;
                     return (
                       <button
                         type="button"
@@ -574,7 +652,8 @@ export function StudioGuidedChoices({
                         disabled={busy}
                         className={`studio-gallery-palette-card ${isSelected ? "is-selected" : ""}`}
                         onClick={() => {
-                          setPendingPalette(preset.id);
+                          setTemplatesOpen(false);
+                          pickPreset(preset.id);
                         }}
                       >
                         <span
@@ -606,15 +685,13 @@ export function StudioGuidedChoices({
                   <span className="studio-gallery-wcag-note">
                     <ShieldCheck size={14} aria-hidden="true" />
                     {t(
-                      "All templates automatically adapt across Light & Dark UpKlick dashboards.",
-                      "جميع القوالب تتكيف تلقائيًا مع الوضع الفاتح والداكن في لوحة تحكم UpKlick.",
+                      "Click any template to apply it immediately across Light & Dark previews.",
+                      "اضغط على أي قالب لتطبيقه فورًا على معاينة الداشبورد وصفحة الهبوط.",
                     )}
                   </span>
-                  <button type="button" className="studio-custom-colors-done" disabled={busy} onClick={() => {
-                    if (pendingPalette) pickPreset(pendingPalette);
-                    setPendingPalette(null);
-                    setTemplatesOpen(false);
-                  }}>{t("Done", "تم")}</button>
+                  <button type="button" className="studio-custom-colors-done" disabled={busy} onClick={() => setTemplatesOpen(false)}>
+                    {t("Done", "تم")}
+                  </button>
                 </div>
               </RadixDialog.Content>
             </RadixDialog.Portal>
@@ -655,13 +732,22 @@ export function StudioGuidedChoices({
               {selectedTypographyFont}
             </span>
           </div>
-          <div className="studio-type-specimen-body">
+          <div
+            className="studio-type-specimen-body"
+            style={
+              activeBrandMode === "dark"
+                ? { backgroundColor: colors.background, color: colors.text }
+                : undefined
+            }
+          >
             <span className="studio-type-specimen-glyph" style={{ fontFamily: selectedTypographyFont }}>
               {ar || state.brandLanguage === "Arabic" ? "أب" : "Aa"}
             </span>
             <div className="studio-type-specimen-sample" style={{ fontFamily: selectedTypographyFont }}>
-              <strong dir="auto">{trimmedBrandName || t("Modern SaaS Identity", "هوية رقمية احترافية")}</strong>
-              <span dir={ar ? "rtl" : "ltr"}>
+              <strong dir="auto" style={activeBrandMode === "dark" ? { color: colors.text } : undefined}>
+                {trimmedBrandName || t("Modern SaaS Identity", "هوية رقمية احترافية")}
+              </strong>
+              <span dir={ar ? "rtl" : "ltr"} style={activeBrandMode === "dark" ? { color: colors.mutedText } : undefined}>
                 {t(
                   "Engineered for crisp readability across hero headlines, metrics, and UI controls.",
                   "مصمم بوضوح فائق للعناوين الرئيسية والأرقام وعناصر واجهة المستخدم.",

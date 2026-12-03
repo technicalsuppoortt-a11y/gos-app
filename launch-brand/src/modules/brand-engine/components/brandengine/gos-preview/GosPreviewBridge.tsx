@@ -7,6 +7,7 @@ import { GosLiveFrame } from "../gos-live/GosLiveFrame";
  * this brand applied, instead of the frozen dashboard snapshots used on Joe Academy.
  */
 export function GosPreviewBridge({
+  active = true,
   width,
   height,
   fullPage,
@@ -15,6 +16,7 @@ export function GosPreviewBridge({
   onBackToWorkspace,
   language,
 }: {
+  active?: boolean | undefined;
   width?: number | undefined;
   height?: number | undefined;
   fullPage?: boolean | undefined;
@@ -30,6 +32,7 @@ export function GosPreviewBridge({
       path="/dashboard"
       title="Dashboard"
       configuration={configuration}
+      active={active}
       width={width}
       height={height}
       fullPage={fullPage}

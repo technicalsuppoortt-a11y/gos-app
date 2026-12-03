@@ -127,3 +127,4 @@
       7- merge in one section with professioanl horzenzintal bars - The product you will sell to your clients section - Fully ready infrastructure - Full White-Label section - Commercial control & integrated payment gateways section - with real icons and brands of paynebt gateways and methods - Launch & operation steps
       8- keep The plan & FAQ in isolated section
       9- merge Book a Free Consultation section in Complete Follow-Up System section
+=================

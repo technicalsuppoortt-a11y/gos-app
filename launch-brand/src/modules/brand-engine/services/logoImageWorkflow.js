@@ -12,6 +12,7 @@ export async function generateRasterLogo({
   uid, requestId, brief, answers, imageConnection, reviewConnection, referenceParts = [], previousSuggestions = [],
   progress = async () => {}, generate = generateLogoImage, review = reviewBrandLogoQuality,
   generateReview, prepareImage = prepareDefault, persistImage = persistDefault, loadPreviousImage = loadPreviousDefault,
+  signal,
 }) {
   const previousImages = await Promise.allSettled(previousSuggestions.filter(candidate => candidate.logo?.image?.ownerUid === uid).slice(-2).map(async candidate => {
     const dataUrl = await loadPreviousImage({ ...candidate, name: brief.name });
@@ -34,14 +35,17 @@ export async function generateRasterLogo({
         prompt: buildLogoImagePrompt({ brief, answers, previousSuggestions, reviewFeedback }),
         referenceParts: imageReferences,
         aspectRatio: '16:9',
+        signal,
       });
     } catch (error) {
+      if (error?.diagnostic === 'user-cancelled') throw error;
       if (fallbackArtwork) { generated = fallbackArtwork.generated; recovered = true; }
       else {
         if (error.diagnostic === 'provider-model') throw Object.assign(error, { diagnostic: 'brand-logo-image-model' });
         throw error;
       }
     }
+    if (signal?.aborted) throw Object.assign(new Error('Logo generation cancelled.'), { code: 'ai/cancelled', diagnostic: 'user-cancelled' });
     await progress('validating');
     const prepared = recovered ? fallbackArtwork.prepared : await prepareImage(generated.dataUrl);
     const font = brief.language === 'Arabic' ? brief.theme.typography.arabic : brief.theme.typography.heading;
@@ -55,33 +59,42 @@ export async function generateRasterLogo({
           width: prepared.width, height: prepared.height, dataUrl: prepared.dataUrl || generated.dataUrl },
       },
     };
-    // Persist the validated image before previewing it. Jobs only carry a small
-    // asset reference, and a draft never activates the logo or enters history.
-    let image = recovered ? fallbackArtwork.image : undefined;
-    for (let saveAttempt = 0; !image && saveAttempt < 3; saveAttempt++) {
-      try { image = await persistImage(prepared.file, identity); }
-      catch (error) {
-        const transient = /unavailable|deadline-exceeded|network-request-failed/.test(error.code || '') || /timed? out|took too long|network/i.test(error.message || '');
-        if (!transient || saveAttempt === 2) throw Object.assign(error, { diagnostic: error.diagnostic || 'brand-logo-image-save' });
+    const persistArtwork = async () => {
+      let savedImage = recovered ? fallbackArtwork.image : undefined;
+      for (let saveAttempt = 0; !savedImage && saveAttempt < 3; saveAttempt++) {
+        try { savedImage = await persistImage(prepared.file, identity); }
+        catch (error) {
+          const transient = /unavailable|deadline-exceeded|network-request-failed/.test(error.code || '') || /timed? out|took too long|network/i.test(error.message || '');
+          if (!transient || saveAttempt === 2) throw Object.assign(error, { diagnostic: error.diagnostic || 'brand-logo-image-save' });
+        }
       }
-    }
+      return savedImage;
+    };
+    let qualityStatus = recovered ? 'rejected' : 'approved';
+    let shouldRetryWeakLogo = false;
+    const runQualityReview = async () => {
+      if (recovered) return;
+      try {
+        await review({ connection: reviewConnection, brief, answers, identities: [identity], referenceParts, previousParts, generate: generateReview, signal });
+      } catch (error) {
+        if (error?.diagnostic === 'user-cancelled') throw error;
+        if (attempt === 0 && error.diagnostic === 'brand-weak-logo') {
+          reviewFeedback = String(error.message).slice(0, 1600);
+          shouldRetryWeakLogo = true;
+          return;
+        }
+        qualityStatus = error.diagnostic === 'brand-weak-logo' ? 'rejected' : 'pending';
+      }
+    };
+    const [image] = await Promise.all([persistArtwork(), runQualityReview()]);
     const suggestion = { id: identity.id, rationale: identity.logo.concept, mark: identity.mark,
       logo: { ...identity.logo, image } };
-    await progress('design-review', { ...suggestion, qualityStatus: 'pending' });
-    let qualityStatus = recovered ? 'rejected' : 'approved';
-    try {
-      if (!recovered) await review({ connection: reviewConnection, brief, answers, identities: [identity], referenceParts, previousParts, generate: generateReview });
-    } catch (error) {
-      if (attempt === 0 && error.diagnostic === 'brand-weak-logo') {
-        reviewFeedback = String(error.message).slice(0, 1600);
-        fallbackArtwork = { generated, prepared, image };
-        continue;
-      }
-      // Preserve real artwork when an advisory review fails. Never label it approved
-      // or spend a credit; the user can inspect and download the saved design.
-      qualityStatus = error.diagnostic === 'brand-weak-logo' ? 'rejected' : 'pending';
+    if (shouldRetryWeakLogo) {
+      fallbackArtwork = { generated, prepared, image };
+      continue;
     }
-    await progress('saving');
+    await progress('design-review', { ...suggestion, qualityStatus: 'pending' });
+    void progress('saving');
     return {
       qualityStatus,
       suggestions: [{ ...suggestion, qualityStatus }],

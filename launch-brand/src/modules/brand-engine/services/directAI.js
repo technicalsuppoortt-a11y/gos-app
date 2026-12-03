@@ -1,4 +1,4 @@
-import { loadBrowserConnection, loadSavedPlatformCredential, browserConnectionActions, browserConnectionAction } from "./browserAIConnections.js";
+import { loadBrowserConnection, loadSavedPlatformCredential, browserConnectionActions, browserConnectionAction, invalidateBrowserConnectionCache } from "./browserAIConnections.js";
 import { trackedBrowserConnection, recordBrowserOperation } from "./browserUsage.js";
 import {
   doc,
@@ -79,15 +79,26 @@ const current = () => {
 const unchanged = (uid) => {
   if (current() !== uid) throw aiFailure("unauthenticated", "The signed-in account changed.");
 };
+const verifiedAccountCache = new Map();
+const ACCOUNT_CACHE_TTL_MS = 60_000;
+
 async function account(adminOnly = false) {
-  const uid = current(),
+  const uid = current();
+  const now = Date.now();
+  const cached = verifiedAccountCache.get(uid);
+  let profile = cached && cached.expiresAt > now ? cached.profile : null;
+  if (!profile) {
     profile = (await getDoc(doc(db, "users", uid))).data();
-  unchanged(uid);
+    unchanged(uid);
+    if (profile) verifiedAccountCache.set(uid, { profile, expiresAt: now + ACCOUNT_CACHE_TTL_MS });
+  }
   if (
     !isActivePlatformMember(profile) ||
     (adminOnly && !isPlatformAdmin(profile))
-  )
+  ) {
+    verifiedAccountCache.delete(uid);
     throw aiFailure("permission-denied", "Your account cannot perform this action.");
+  }
   return uid;
 }
 async function savedConnection(uid, context = {}) {
@@ -159,7 +170,7 @@ async function task(uid, id, kind, connection, operation, inputFingerprint = nul
       logoSlot = await reserveLogoAttempt(tx, slots, id, serverTimestamp(), historicalRequestIds, lease);
       unchanged(uid);
     }
-    tx.set(job, { kind, lease, inputFingerprint, status: "running", stage: "profile", startedAt }); return null;
+    tx.set(job, { kind, lease, inputFingerprint, status: "running", stage: "generating", startedAt }); return null;
   });
   if (cached) return cached;
   let result;
@@ -177,13 +188,14 @@ async function task(uid, id, kind, connection, operation, inputFingerprint = nul
   };
   try { result = await operation(progress); unchanged(uid); }
   catch (error) {
-    const status = ["provider-timeout", "provider-network", "usage-persistence", "provider-invalid-response"].includes(error.diagnostic) ? "unknown" : "failed";
+    const cancelled = error?.diagnostic === "user-cancelled";
+    const status = cancelled ? "cancelled" : ["provider-timeout", "provider-network", "usage-persistence", "provider-invalid-response"].includes(error.diagnostic) ? "unknown" : "failed";
     if (auth.currentUser?.uid === uid) await runTransaction(db, async tx => {
       const saved = (await tx.get(job)).data(); if (saved?.lease !== lease) return;
       if (logoSlot) await finishLogoAttempt(tx, logoSlot, lease, false);
       tx.set(job, { ...saved, status, completedAt: Date.now() });
     }).catch(() => {});
-    await recordBrowserOperation(uid, id, kind, status, startedAt).catch(() => {});
+    if (!cancelled) void recordBrowserOperation(uid, id, kind, status, startedAt).catch(() => {});
     throw error;
   }
   await runTransaction(db, async tx => {
@@ -192,7 +204,7 @@ async function task(uid, id, kind, connection, operation, inputFingerprint = nul
     if (logoSlot) await finishLogoAttempt(tx, logoSlot, lease, !['pending', 'rejected'].includes(result.qualityStatus));
     tx.set(job, { ...previous.data(), status: "complete", stage: "complete", result, completedAt: Date.now() });
   });
-  await recordBrowserOperation(uid, id, kind, "complete", startedAt).catch(() => {});
+  void recordBrowserOperation(uid, id, kind, "complete", startedAt).catch(() => {});
   return result;
 }
 async function copilot(uid, input, connection) {
@@ -283,7 +295,9 @@ async function copilot(uid, input, connection) {
   await batch.commit();
   return { messageId: reply.id };
 }
-export async function invokeDirectAI(name, input) {
+export async function invokeDirectAI(name, input, options = {}) {
+  const signal = options?.signal;
+  if (signal?.aborted) throw Object.assign(aiFailure("cancelled", "Generation cancelled."), { diagnostic: "user-cancelled" });
   const uid = await account(
     [
       "testAIConnection",
@@ -306,18 +320,19 @@ export async function invokeDirectAI(name, input) {
     batch.delete(doc(db, "aiConnections", "default"));
     batch.set(doc(db, "aiAdminAudit", crypto.randomUUID()), { uid, action: "disconnect-platform", createdAt: serverTimestamp() });
     await batch.commit();
+    invalidateBrowserConnectionCache();
     return { disconnected: true };
   }
   if (["testAIConnection", "saveAIConnection"].includes(name)) {
-    const options = settings(input);
+    const connOptions = settings(input);
     let apiKey = (input.apiKey || "").trim();
     if (!apiKey) {
       apiKey = await loadSavedPlatformCredential(uid, input.provider);
     }
-    const { connection, models } = await checked({ ...input, ...options, apiKey }, uid);
+    const { connection, models } = await checked({ ...input, ...connOptions, apiKey }, uid);
     unchanged(uid);
     const metadata = {
-      ...options,
+      ...connOptions,
       provider: connection.provider,
       models,
       model: connection.model,
@@ -338,19 +353,31 @@ export async function invokeDirectAI(name, input) {
       batch.set(doc(db, "aiConnections", "default"), metadata);
       batch.set(doc(db, "aiAdminAudit", crypto.randomUUID()), { uid, action: "save-platform", provider: connection.provider, model: connection.model, createdAt: serverTimestamp() });
       await batch.commit();
+      invalidateBrowserConnectionCache();
     }
     return { ...metadata, models };
   }
   const operationNames = { analyzeDiscoveryProfile: "discovery_analysis", translateDiscoveryAnalysis: "translation", brandCopilot: "copilot", generateBrandIdentity: "branding", generateBrandElement: "branding", generateDiscoveryContent: "discovery_content", aiCenterChat: "chat" };
-  const connection = await savedConnection(
-    uid,
-    { operation: operationNames[name] || name, requestId: input.requestId || input.messageId || input.analysisId },
-  );
+  const suppliedPages = Array.isArray(options?.workspacePages) ? options.workspacePages : null;
+  const suppliedDiscovery = suppliedPages?.find(p => p.pageId === "business_discovery");
+  const suppliedBranding = suppliedPages?.find(p => p.pageId === "branding");
+  const needsRemotePages = (name === "generateBrandIdentity" || name === "generateBrandElement") && !(suppliedDiscovery && suppliedBranding);
+
+  const [connection, fetchedPages] = await Promise.all([
+    savedConnection(
+      uid,
+      { operation: operationNames[name] || name, requestId: input.requestId || input.messageId || input.analysisId },
+    ),
+    needsRemotePages ? pages(uid) : Promise.resolve(null),
+  ]);
   if (["analyzeDiscoveryProfile", "translateDiscoveryAnalysis"].includes(name))
     return discoveryAction(name, input, uid, connection, task);
   if (name === "brandCopilot") return copilot(uid, input, connection);
   if (name === "generateBrandIdentity" || name === "generateBrandElement") {
-    const [discovery, branding] = await pages(uid);
+    const [discovery, branding] = fetchedPages ?? [
+      { pageId: "business_discovery", parameters: suppliedDiscovery.parameters || {}, revision: suppliedDiscovery.revision ?? null, exists: true },
+      { pageId: "branding", parameters: suppliedBranding.parameters || {}, revision: suppliedBranding.revision ?? null, exists: true },
+    ];
     if (!discovery.exists || !branding.exists)
       throw aiFailure("failed-precondition", "Save your business brief and brand first.");
     const element = name === "generateBrandElement" ? input.element : null;
@@ -401,7 +428,7 @@ export async function invokeDirectAI(name, input) {
       name,
       connection,
       async (progress) => {
-        await progress("generating");
+        if (signal?.aborted) throw Object.assign(aiFailure("cancelled", "Generation cancelled."), { diagnostic: "user-cancelled" });
         const logoReferenceParts = element === "logo" ? await createLogoReferenceParts(brief) : [];
         if (element === "logo" && LOGO_OUTPUT === "raster" && ["gemini", "openai"].includes(connection.provider)) {
           const imageConnection = trackedBrowserConnection({ ...connection, model: logoImageModelFor(connection.provider), request: undefined }, uid,
@@ -409,7 +436,7 @@ export async function invokeDirectAI(name, input) {
           const result = await generateRasterLogo({ uid, requestId: input.requestId, brief, answers,
             imageConnection, reviewConnection: connection, referenceParts: logoReferenceParts,
             previousSuggestions: previousElementSuggestions,
-            progress, generateReview: generateProviderText,
+            progress, generateReview: generateProviderText, signal,
           });
           return { ...result, element, sourceRevision: branding.revision || null,
             discoveryRevision: discovery.revision || null, inputFingerprint: fingerprint,
@@ -477,8 +504,9 @@ export async function invokeDirectAI(name, input) {
             },
           ],
           schema: element ? brandElementSchema(element) : brandDirectionSchema,
-          maxTokens: element === "name" ? 5000 : element && element !== "logo" ? 4096 : 16384,
-          thinkingBudget: element === "logo" ? 1536 : 768,
+          maxTokens: element && element !== "logo" ? 1536 : 16384,
+          thinkingBudget: element === "logo" ? 512 : element ? 0 : 256,
+          signal,
         };
 
         let requestOptions = generationOptions;
@@ -488,7 +516,7 @@ export async function invokeDirectAI(name, input) {
           let generated;
           try {
             generated = await generateProviderText(connection, requestOptions);
-            await progress("validating");
+            void progress("validating").catch(() => {});
             const rawParsed = extractJsonPayload(generated.text);
             if (element) {
               try {
@@ -587,7 +615,7 @@ export async function invokeDirectAI(name, input) {
             }
             break;
           } catch (error) {
-            if (["ai/unauthenticated", "ai/permission-denied"].includes(error?.code)) throw error;
+            if (["ai/unauthenticated", "ai/permission-denied", "ai/cancelled"].includes(error?.code) || error?.diagnostic === "user-cancelled") throw error;
             const outputLimited = error?.diagnostic === "provider-output-limit";
             if (attempt === 0 && (generated || outputLimited)) {
               await progress("generating");

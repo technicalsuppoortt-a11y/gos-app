@@ -19,15 +19,37 @@ export async function removeLegacyPersonalAI(uid) {
   owner(uid);
   await batch.commit();
 }
+const connectionCache = new Map();
+const CONNECTION_CACHE_TTL_MS = 45_000;
+export function invalidateBrowserConnectionCache(uid) {
+  if (uid) connectionCache.delete(uid);
+  else connectionCache.clear();
+}
+
 export async function loadBrowserConnection(uid, context = {}) {
-  const settings = (await getDoc(settingsRef(uid))).data() || {};
-  const policy = (await getDoc(doc(db, 'aiConnections', 'default'))).data() || {};
-  const saved = (await getDoc(doc(db, 'tenants', 'global'))).data();
+  const now = Date.now();
+  const cached = connectionCache.get(uid);
+  if (cached && cached.expiresAt > now) {
+    owner(uid);
+    return trackedBrowserConnection(cached.connection, uid, context);
+  }
+  const [settingsSnap, policySnap, savedSnap] = await Promise.all([
+    getDoc(settingsRef(uid)),
+    getDoc(doc(db, 'aiConnections', 'default')),
+    getDoc(doc(db, 'tenants', 'global')),
+  ]);
+  const settings = settingsSnap.data() || {};
+  const policy = policySnap.data() || {};
+  const saved = savedSnap.data();
   const connection = { ...saved, apiKey: saved?.provider === 'gemini' ? saved.geminiApiKey : saved?.openaiApiKey, source: 'platform' };
   connection.dailyUserLimit = Math.min(settings.dailyUserLimit || 50, connection.dailyUserLimit || policy.dailyUserLimit || 50);
   connection.maxOutputTokens = Math.min(settings.maxOutputTokens || 5000, connection.maxOutputTokens || policy.maxOutputTokens || 5000);
   owner(uid);
-  if (connection.status !== 'connected' || !connection.apiKey || connection.aiPaused) throw aiFailure('failed-precondition', 'Save and activate the selected AI connection.');
+  if (connection.status !== 'connected' || !connection.apiKey || connection.aiPaused) {
+    connectionCache.delete(uid);
+    throw aiFailure('failed-precondition', 'Save and activate the selected AI connection.');
+  }
+  connectionCache.set(uid, { connection, expiresAt: now + CONNECTION_CACHE_TTL_MS });
   return trackedBrowserConnection(connection, uid, context);
 }
 // Administration must be able to reuse a saved key even while AI is paused.
@@ -47,7 +69,7 @@ export async function browserConnectionAction(name, input, uid) {
     batch.update(doc(db, 'tenants', 'global'), { aiPaused: input.paused });
     batch.update(doc(db, 'aiConnections', 'default'), { aiPaused: input.paused });
     batch.set(doc(db, 'aiAdminAudit', crypto.randomUUID()), { uid, action: input.paused ? 'pause-platform' : 'resume-platform', createdAt: serverTimestamp() });
-    owner(uid); await batch.commit(); return { paused: input.paused };
+    owner(uid); await batch.commit(); invalidateBrowserConnectionCache(); return { paused: input.paused };
   }
   if (name === 'saveUserAIUsageSettings') {
     const policy = (await getDoc(doc(db, 'aiConnections', 'default'))).data() || {};
@@ -56,6 +78,6 @@ export async function browserConnectionAction(name, input, uid) {
       if (!Number.isInteger(input[field]) || input[field] < floor || input[field] > ceiling) throw aiFailure('invalid-argument', 'Limits exceed platform policy.');
     if (input.monthlyTokenAlert != null && (!Number.isSafeInteger(input.monthlyTokenAlert) || input.monthlyTokenAlert < 1)) throw aiFailure('invalid-argument', 'Invalid monthly alert.');
     const batch = writeBatch(db); batch.set(settingsRef(uid), { source: 'platform', dailyUserLimit: input.dailyUserLimit, maxOutputTokens: input.maxOutputTokens, monthlyTokenAlert: input.monthlyTokenAlert ?? old.monthlyTokenAlert ?? null });
-    owner(uid); await batch.commit(); return { saved: true };
+    owner(uid); await batch.commit(); invalidateBrowserConnectionCache(uid); return { saved: true };
   }
 }

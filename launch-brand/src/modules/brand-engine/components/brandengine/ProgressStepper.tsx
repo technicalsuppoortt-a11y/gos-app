@@ -15,7 +15,10 @@ const phaseDestinations: Record<number, { mode: AppMode; step: number }> = {
 
 export function ProgressStepper() {
   const dispatch = useAppDispatch();
-  const { activeStep, mode, language, completedSteps } = useAppSelector((s) => s.brand);
+  const activeStep = useAppSelector((s) => s.brand.activeStep);
+  const mode = useAppSelector((s) => s.brand.mode);
+  const language = useAppSelector((s) => s.brand.language);
+  const completedSteps = useAppSelector((s) => s.brand.completedSteps);
   const completed = new Set(completedSteps.map((step) => (step === 4 || step === 5 ? step : getWizardStepId(step))));
 
   const navigateToPhase = (phaseId: number, fallbackStep?: number) => {

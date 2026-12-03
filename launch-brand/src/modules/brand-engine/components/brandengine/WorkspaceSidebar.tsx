@@ -42,7 +42,11 @@ export function WorkspaceSidebar({ collapsed, onCollapsedChange, mobile = false,
   onNavigate?: (() => void) | undefined;
 }) {
   const dispatch = useAppDispatch();
-  const { activeStep, mode, language, theme, completedSteps } = useAppSelector((state) => state.brand);
+  const activeStep = useAppSelector((state) => state.brand.activeStep);
+  const mode = useAppSelector((state) => state.brand.mode);
+  const language = useAppSelector((state) => state.brand.language);
+  const theme = useAppSelector((state) => state.brand.theme);
+  const completedSteps = useAppSelector((state) => state.brand.completedSteps);
   const t = translations[language];
   const isRtl = language === "ar";
   const isDark = theme === "dark";

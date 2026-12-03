@@ -203,19 +203,39 @@ export function BrandingStudio({
       : state.pageParameters["branding"]?.["customLogo"]
   ) as { assetId?: string; origin?: string } | undefined;
   const customBrand = useDashboardBrand(customLogo ?? {});
-  const updateColor = (key: keyof BrandColors, value: string) =>
-    dispatch(
-      actions.setBrandTheme({
-        ...theme,
-        paletteId: "custom",
-        [mode]: {
-          ...colors,
-          [key]: value,
-          ...(key === "primary" ? { focus: value } : {}),
-          ...(key === "buttonBackground" ? { onPrimary: readableBrandForeground(value) } : {}),
-        },
-      }),
-    );
+  const colorRafRef = useRef<number | null>(null);
+  const pendingColorRef = useRef<Partial<BrandColors>>({});
+  const latestThemeModeRef = useRef({ theme, mode });
+  latestThemeModeRef.current = { theme, mode };
+  useEffect(() => () => {
+    if (colorRafRef.current !== null) cancelAnimationFrame(colorRafRef.current);
+  }, []);
+  const updateColor = (key: keyof BrandColors, rawValue: string) => {
+    const value = rawValue.toUpperCase();
+    pendingColorRef.current = {
+      ...pendingColorRef.current,
+      [key]: value,
+      ...(key === "primary" ? { focus: value } : {}),
+      ...(key === "buttonBackground" ? { onPrimary: readableBrandForeground(value) } : {}),
+    };
+    if (colorRafRef.current !== null) return;
+    colorRafRef.current = requestAnimationFrame(() => {
+      colorRafRef.current = null;
+      const patch = pendingColorRef.current;
+      pendingColorRef.current = {};
+      const { theme: currentTheme, mode: currentMode } = latestThemeModeRef.current;
+      dispatch(
+        actions.setBrandTheme({
+          ...currentTheme,
+          paletteId: "custom",
+          [currentMode]: {
+            ...currentTheme[currentMode],
+            ...patch,
+          },
+        }),
+      );
+    });
+  };
   const save = async (): Promise<boolean> => {
     const uid = currentUid.current;
     if (busy || pendingLogo) return false;
@@ -247,6 +267,24 @@ export function BrandingStudio({
   useEffect(() => () => onSaveActionChange?.(null), [onSaveActionChange]);
   const connectionRef = useRef(connection);
   connectionRef.current = connection;
+  const abortControllerRef = useRef<AbortController | null>(null);
+  const elementResultCacheRef = useRef<
+    Map<string, { suggestions: BrandElementCandidate[]; promptVersion: string }>
+  >(new Map());
+  useEffect(
+    () => () => {
+      abortControllerRef.current?.abort();
+    },
+    [],
+  );
+  const cancelGeneration = useCallback(() => {
+    abortControllerRef.current?.abort();
+    abortControllerRef.current = null;
+    activeRequest.current = null;
+    activeElementRequest.current = null;
+    setBusy((current) => (current === "generate" ? null : current));
+    setError("");
+  }, []);
   const generationFingerprint = () => {
     const current = store.getState().brand;
     const pages = serializeBrandPages(current);
@@ -298,16 +336,20 @@ export function BrandingStudio({
     if (activeRequest.current?.fingerprint !== fingerprint)
       activeRequest.current = { fingerprint, id: crypto.randomUUID() };
     const requestId = activeRequest.current.id;
+    abortControllerRef.current?.abort();
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
     setBusy("generate");
     setError("");
 
     try {
-      if (!isDevPreview()) await saveBrandDraft();
-      if (currentUid.current !== uid) return;
-      if (generationFingerprint() !== fingerprint)
-        throw new Error("Brand inputs changed while saving.");
-      const result = await generateBrandIdentity(requestId, state.language, fingerprint);
-      if (currentUid.current !== uid) return;
+      const workspacePages = serializeBrandPages(store.getState().brand, ["business_discovery", "branding"]);
+      if (!isDevPreview()) void saveBrandDraft().catch(() => {});
+      const result = await generateBrandIdentity(requestId, state.language, fingerprint, {
+        signal: controller.signal,
+        workspacePages,
+      });
+      if (controller.signal.aborted || currentUid.current !== uid) return;
       if (generationFingerprint() !== fingerprint || result.inputFingerprint !== fingerprint) {
         activeRequest.current = null;
         setError(
@@ -331,7 +373,7 @@ export function BrandingStudio({
         throw designError;
       }
       dispatch(actions.appendBrandCandidates(result.candidates));
-      if (!isDevPreview()) await saveBrandDraft();
+      if (!isDevPreview()) void saveBrandDraft().catch(() => {});
       toast.success(
         t(
           "Three complete identities are ready. Choose one to apply.",
@@ -340,8 +382,13 @@ export function BrandingStudio({
       );
       activeRequest.current = null;
     } catch (e) {
+      if ((e as { diagnostic?: string })?.diagnostic === "user-cancelled" || controller.signal.aborted) {
+        activeRequest.current = null;
+        return;
+      }
       if (currentUid.current === uid) setError(aiError(e, ar));
     } finally {
+      if (abortControllerRef.current === controller) abortControllerRef.current = null;
       if (currentUid.current === uid) setBusy(null);
     }
   };
@@ -392,26 +439,62 @@ export function BrandingStudio({
       );
     }
     const fingerprint = brandElementFingerprint(generationFingerprint(), element, answers);
+    const existingBefore = (store.getState().brand.pageParameters["branding"]?.["elementGenerations"] ||
+      {}) as Partial<Record<BrandElement, BrandElementGeneration>>;
+    const priorForElement = existingBefore[element];
+    const cacheKey = `${uid}:${element}:${fingerprint}`;
+    const cachedBatch =
+      element !== "logo" && (!priorForElement || priorForElement.suggestions.length === 0)
+        ? elementResultCacheRef.current.get(cacheKey)
+        : undefined;
+    if (cachedBatch) {
+      dispatch(
+        actions.setPageParameter({
+          pageId: "branding",
+          key: "elementGenerations",
+          value: {
+            ...existingBefore,
+            [element]: {
+              answers,
+              suggestions: cachedBatch.suggestions,
+              batches: [
+                {
+                  answers,
+                  suggestionIds: cachedBatch.suggestions.map((item) => item.id),
+                  inputFingerprint: fingerprint,
+                  promptVersion: cachedBatch.promptVersion,
+                  generatedAt: Date.now(),
+                },
+              ],
+              inputFingerprint: fingerprint,
+              promptVersion: cachedBatch.promptVersion,
+            },
+          },
+        }),
+      );
+      return true;
+    }
+
     if (activeElementRequest.current?.fingerprint !== fingerprint)
       activeElementRequest.current = { fingerprint, id: crypto.randomUUID() };
     const requestId = activeElementRequest.current.id;
+    abortControllerRef.current?.abort();
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
     setBusy("generate");
     setError("");
     try {
-      if (!isDevPreview()) await saveBrandDraft();
-      if (currentUid.current !== uid) return false;
-      if (brandElementFingerprint(generationFingerprint(), element, answers) !== fingerprint)
-        throw new Error(
-          t("Your inputs changed. Generate again.", "المدخلات اتغيرت. ولّد من جديد."),
-        );
+      const workspacePages = serializeBrandPages(store.getState().brand, ["business_discovery", "branding"]);
+      if (!isDevPreview()) void saveBrandDraft().catch(() => {});
       const result = await generateBrandElement(
         element,
         answers,
         requestId,
         state.language,
         fingerprint,
+        { signal: controller.signal, workspacePages },
       );
-      if (currentUid.current !== uid) return false;
+      if (controller.signal.aborted || currentUid.current !== uid) return false;
       if (
         brandElementFingerprint(generationFingerprint(), element, answers) !== fingerprint ||
         result.inputFingerprint !== fingerprint
@@ -429,6 +512,15 @@ export function BrandingStudio({
             mark: c.mark!,
             logo: c.logo!,
           });
+      if (element !== "logo" && result.suggestions.length > 0) {
+        elementResultCacheRef.current.set(cacheKey, {
+          suggestions: result.suggestions,
+          promptVersion: result.promptVersion,
+        });
+        if (elementResultCacheRef.current.size > 24) {
+          elementResultCacheRef.current.delete(elementResultCacheRef.current.keys().next().value!);
+        }
+      }
       const existing = (store.getState().brand.pageParameters["branding"]?.["elementGenerations"] ||
         {}) as Partial<Record<BrandElement, BrandElementGeneration>>;
       const previousGeneration = existing[element];
@@ -471,16 +563,20 @@ export function BrandingStudio({
           },
         }),
       );
-      if (!isDevPreview()) await saveBrandDraft();
-      if (currentUid.current !== uid) return false;
+      if (!isDevPreview()) void saveBrandDraft().catch(() => {});
       activeElementRequest.current = null;
       return true;
     } catch (e) {
+      if ((e as { diagnostic?: string })?.diagnostic === "user-cancelled" || controller.signal.aborted) {
+        activeElementRequest.current = null;
+        return false;
+      }
       if ((e as { diagnostic?: string })?.diagnostic === "brand-invalid-logo")
         activeElementRequest.current = null;
       if (currentUid.current === uid) setError(aiError(e, ar));
       return false;
     } finally {
+      if (abortControllerRef.current === controller) abortControllerRef.current = null;
       if (currentUid.current === uid) setBusy(null);
     }
   };
@@ -638,15 +734,6 @@ export function BrandingStudio({
     mark: logoIdentity.mark,
     logo: logoIdentity.logo,
   });
-  const _inlineLogoSrc = useMemo(
-    () =>
-      showAcademyLogo
-        ? joeAcademyLogoUrl
-        : logoDataUrl(createBrandLogoSvg(logoIdentity, theme.light.primary, { palette: identityPalette })),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [showAcademyLogo, logoIdentityKey, theme.light.primary, identityPalette],
-  );
-  void _inlineLogoSrc;
   const language = state.language;
   const showAdvanced = advanced,
     setShowAdvanced = setAdvanced;
@@ -704,16 +791,18 @@ export function BrandingStudio({
     if (!state.userProfile?.uid || busy === "upload" || pendingLogo) return;
     let active = true;
     setLogoError("");
-    if (manualLogo || isDevPreview()) {
+    if (manualLogo || isDevPreview() || !state.brandName.trim()) {
       setLogoStatus("saved");
       return;
     }
     setLogoStatus("saving");
-    const timer = window.setTimeout(async () => {
+    let idleId: number | null = null;
+    const idle = (window as Window & { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number }).requestIdleCallback;
+    const cancelIdle = (window as Window & { cancelIdleCallback?: (id: number) => void }).cancelIdleCallback;
+    const runLogoPersist = async () => {
+      if (!active) return;
       try {
         await ensureBrandLogoSaved();
-        if (!active) return;
-        await saveBrandDraft();
         if (active) setLogoStatus("saved");
       } catch (e) {
         if (active) {
@@ -721,31 +810,41 @@ export function BrandingStudio({
           setLogoError(e instanceof Error ? e.message : "Logo save failed.");
         }
       }
-    }, 700);
+    };
+    const timer = window.setTimeout(() => {
+      if (!active) return;
+      if (idle) idleId = idle(() => { void runLogoPersist(); }, { timeout: 1500 });
+      else void runLogoPersist();
+    }, 2200);
     return () => {
       active = false;
       clearTimeout(timer);
+      if (idleId !== null) cancelIdle?.(idleId);
     };
-  }, [fingerprint, manualLogo, savedLogo, state.userProfile?.uid, logoRetry, busy, pendingLogo]);
+  }, [fingerprint, manualLogo, savedLogo, state.userProfile?.uid, state.brandName, logoRetry, busy, pendingLogo]);
   const { logo: _generatedGeometry, ...templateIdentity } = logoIdentity;
   const directionLogoCandidate =
     appliedDirection ??
     state.brandCandidates.find((candidate) => candidate.id === state.selectedBrandIdentity.id);
-  const appliedConcept: BrandIdentity | null = directionLogoCandidate
-    ? {
-        id: directionLogoCandidate.id,
-        name: directionLogoCandidate.name,
-        tagline: directionLogoCandidate.tagline,
-        palette: directionLogoCandidate.theme.paletteId,
-        typography: directionLogoCandidate.theme.typography.heading,
-        mark: directionLogoCandidate.mark,
-        vibe: "AI DIRECTION",
-        ...(directionLogoCandidate.arabicName
-          ? { arabicName: directionLogoCandidate.arabicName }
-          : {}),
-        ...(directionLogoCandidate.logo ? { logo: directionLogoCandidate.logo } : {}),
-      }
-    : null;
+  const appliedConcept: BrandIdentity | null = useMemo(
+    () =>
+      directionLogoCandidate
+        ? {
+            id: directionLogoCandidate.id,
+            name: directionLogoCandidate.name,
+            tagline: directionLogoCandidate.tagline,
+            palette: directionLogoCandidate.theme.paletteId,
+            typography: directionLogoCandidate.theme.typography.heading,
+            mark: directionLogoCandidate.mark,
+            vibe: "AI DIRECTION",
+            ...(directionLogoCandidate.arabicName
+              ? { arabicName: directionLogoCandidate.arabicName }
+              : {}),
+            ...(directionLogoCandidate.logo ? { logo: directionLogoCandidate.logo } : {}),
+          }
+        : null,
+    [directionLogoCandidate],
+  );
   const templateTypography = /\p{Script=Arabic}/u.test(state.brandName)
     ? theme.typography.arabic
     : theme.typography.heading;
@@ -756,32 +855,48 @@ export function BrandingStudio({
   );
   const elementGenerations = state.pageParameters["branding"]?.["elementGenerations"] as
     Partial<Record<BrandElement, BrandElementGeneration>> | undefined;
-  const generatedLogoConcepts: BrandIdentity[] = (elementGenerations?.logo?.suggestions ?? [])
-    .filter(
-      (
-        candidate,
-      ): candidate is BrandElementCandidate & {
-        mark: BrandIdentity["mark"];
-        logo: NonNullable<BrandIdentity["logo"]>;
-      } => Boolean(candidate.mark && candidate.logo),
-    )
-    .map((candidate) => ({
-      ...templateIdentity,
-      id: candidate.id,
-      mark: candidate.mark,
-      logo: candidate.logo,
-      vibe: "AI LOGO",
-    }));
-  const concepts = [
-    ...(appliedConcept ? [appliedConcept] : []),
-    ...generatedLogoConcepts,
-    ...templateConcepts,
-  ];
-  const favoriteConcepts = concepts.filter((c) => favoriteIdentities.includes(c.id));
-  const galleryConcepts = [...concepts].sort(
-    (a, b) =>
-      Number(b.id === state.selectedBrandIdentity.id) -
-      Number(a.id === state.selectedBrandIdentity.id),
+  const rawLogoSuggestions = elementGenerations?.logo?.suggestions;
+  const generatedLogoConcepts: BrandIdentity[] = useMemo(
+    () =>
+      (rawLogoSuggestions ?? [])
+        .filter(
+          (
+            candidate,
+          ): candidate is BrandElementCandidate & {
+            mark: BrandIdentity["mark"];
+            logo: NonNullable<BrandIdentity["logo"]>;
+          } => Boolean(candidate.mark && candidate.logo),
+        )
+        .map((candidate) => ({
+          ...templateIdentity,
+          id: candidate.id,
+          mark: candidate.mark,
+          logo: candidate.logo,
+          vibe: "AI LOGO",
+        })),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [rawLogoSuggestions, logoIdentityKey],
+  );
+  const concepts = useMemo(
+    () => [
+      ...(appliedConcept ? [appliedConcept] : []),
+      ...generatedLogoConcepts,
+      ...templateConcepts,
+    ],
+    [appliedConcept, generatedLogoConcepts, templateConcepts],
+  );
+  const favoriteConcepts = useMemo(
+    () => concepts.filter((c) => favoriteIdentities.includes(c.id)),
+    [concepts, favoriteIdentities],
+  );
+  const galleryConcepts = useMemo(
+    () =>
+      [...concepts].sort(
+        (a, b) =>
+          Number(b.id === state.selectedBrandIdentity.id) -
+          Number(a.id === state.selectedBrandIdentity.id),
+      ),
+    [concepts, state.selectedBrandIdentity.id],
   );
   const visibleConcepts = showFavorites
     ? favoriteConcepts
@@ -1378,7 +1493,9 @@ export function BrandingStudio({
               connected={Boolean(connection && !connection.aiPaused)}
               error={error}
               requestId={elementToGenerate ? activeElementRequest.current?.id : undefined}
+              onCancel={cancelGeneration}
               onClose={() => {
+                if (busy === "generate") cancelGeneration();
                 setElementToGenerate(null);
                 if (currentUid.current && !isDevPreview())
                   void saveBrandDraft().catch((error) => toast.error(aiError(error, ar)));
@@ -1438,7 +1555,14 @@ export function BrandingStudio({
               </div>
             </div>
             <div className="bs-logo-workspace">
-              <div className={`bs-logo-preview ${pendingLogo ? "pending" : ""}`}>
+              <div
+                className={`bs-logo-preview ${pendingLogo ? "pending" : ""}`}
+                style={
+                  mode === "dark"
+                    ? { backgroundColor: colors.background, borderColor: colors.border, color: colors.text }
+                    : undefined
+                }
+              >
                 {pendingLogo ? (
                   <img
                     src={pendingLogo.url}
@@ -1459,10 +1583,10 @@ export function BrandingStudio({
                     compact
                     identity={{
                       ...logoIdentity,
-                      name: logoIdentity.name.trim() || (ar ? "?????? ????????" : "Your Brand"),
+                      name: logoIdentity.name.trim() || (ar ? "براندك" : "Your Brand"),
                     }}
-                    primary={theme.light.primary}
-                    palette={identityPalette}
+                    primary={colors.primary}
+                    palette={[colors.primary, colors.secondary, colors.buttonBackground]}
                     ar={ar}
                   />
                 )}
@@ -1726,6 +1850,7 @@ export function BrandingStudio({
             error={error}
             logoUrl={brand.logoUrl}
             onGenerate={() => void generate()}
+            onCancel={cancelGeneration}
             onGenerateName={() => {
               setError("");
               setElementToGenerate("name");

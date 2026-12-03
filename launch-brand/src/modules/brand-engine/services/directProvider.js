@@ -5,11 +5,23 @@ const providerFailure = (code, diagnostic) => Object.assign(aiFailure(code, "AI 
 // requests produced nothing (and are not billed), so they are retried twice.
 const TRANSIENT_STATUSES = [500, 502, 503, 504];
 const RETRY_DELAYS = [1500, 4000];
+function combineAbortSignal(userSignal, timeoutMs) {
+  const timeoutSignal = AbortSignal.timeout(timeoutMs);
+  if (!userSignal) return timeoutSignal;
+  if (typeof AbortSignal.any === "function") return AbortSignal.any([userSignal, timeoutSignal]);
+  return userSignal.aborted ? userSignal : timeoutSignal;
+}
+
 async function providerRequest(url, init, fetcher = fetch) {
+  const userSignal = init?.signal;
   let response;
   for (let attempt = 0; ; attempt++) {
-    try { response = await fetcher(url, { ...init, signal: AbortSignal.timeout(85000) }); }
-    catch (error) { throw providerFailure("unavailable", error?.name === "TimeoutError" ? "provider-timeout" : "provider-network"); }
+    if (userSignal?.aborted) throw Object.assign(aiFailure("cancelled", "Generation cancelled."), { diagnostic: "user-cancelled" });
+    try { response = await fetcher(url, { ...init, signal: combineAbortSignal(userSignal, 85000) }); }
+    catch (error) {
+      if (userSignal?.aborted) throw Object.assign(aiFailure("cancelled", "Generation cancelled."), { diagnostic: "user-cancelled" });
+      throw providerFailure("unavailable", error?.name === "TimeoutError" ? "provider-timeout" : "provider-network");
+    }
     if (!TRANSIENT_STATUSES.includes(response.status) || attempt >= RETRY_DELAYS.length) break;
     await new Promise(resolve => setTimeout(resolve, RETRY_DELAYS[attempt]));
   }
@@ -46,9 +58,9 @@ export async function providerModels(connection, fetcher = fetch) {
   if (!models.includes(model) || !/^[a-zA-Z0-9._-]{1,120}$/.test(model)) throw aiFailure("failed-precondition", "The chosen model is not available to this key.");
   return { model, models: models.sort().slice(0, 60) };
 }
-export async function generateProviderText(connection, { instruction, contents, schema, maxTokens = 5000, mode = "standard", connectionTest = false, thinkingBudget, constrainSchema = false, requireSearch = false, allowTruncatedResearch = false }, fetcher = fetch) {
+export async function generateProviderText(connection, { instruction, contents, schema, maxTokens = 5000, mode = "standard", connectionTest = false, thinkingBudget, constrainSchema = false, requireSearch = false, allowTruncatedResearch = false, signal }, fetcher = fetch) {
   const provider = connection.provider;
-  const request = (url, init, fetcher) => connection.request ? connection.request(url, init, fetcher, providerRequest) : providerRequest(url, init, fetcher);
+  const request = (url, init, fetcher) => connection.request ? connection.request(url, { ...init, ...(signal ? { signal } : {}) }, fetcher, providerRequest) : providerRequest(url, { ...init, ...(signal ? { signal } : {}) }, fetcher);
   const system = `${connection.systemInstructions || ""}\n\n${instruction}${schema ? `\nReturn valid JSON matching this schema exactly: ${JSON.stringify(schema)}` : ""}`;
   // Structured multi-candidate brand/logo JSON needs sufficient output budget even when default maxOutputTokens is 5000.
   const ceiling = schema ? Math.max(connection.maxOutputTokens || 5000, 12288) : (connection.maxOutputTokens || 5000);

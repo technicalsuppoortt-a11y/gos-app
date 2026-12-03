@@ -25,43 +25,68 @@ export const ThemeProvider: React.FC<ThemeProviderProps> = ({ children, publicPa
 
 const ThemeRuntime: React.FC<ThemeProviderProps> = ({ children, publicPage }) => {
   useUILanguage();
-  const theme = useSelector((state: RootState) => state.ui.theme);
+  const rawUiTheme = useSelector((state: RootState) => state.ui.theme);
   const language = useSelector((state: RootState) => state.ui.language);
   const phoenixTheme = usePhoenixBrand()?.brand.theme;
   const { effective, hasWorkspaceTheme, themePreview } = useWorkspacePreferences();
+  const inLaunchBrandPreview = isLaunchBrandPreview();
+  const theme: 'light' | 'dark' =
+    inLaunchBrandPreview && (effective.mode === 'light' || effective.mode === 'dark')
+      ? effective.mode
+      : rawUiTheme;
   const palette = effective.theme;
+
+  const workspace = workspaceTheme(palette);
+  const allowPhoenix = publicPage ? isLandingBrandContext() : !hasWorkspaceTheme;
+  const usePhoenixDesign =
+    (inLaunchBrandPreview || allowPhoenix) &&
+    Boolean(phoenixTheme) &&
+    phoenixTheme?.paletteId !== 'dashboard-default';
+  const design = usePhoenixDesign && phoenixTheme
+    ? phoenixTheme
+    : phoenixTheme?.paletteId === 'dashboard-default' && (inLaunchBrandPreview || allowPhoenix)
+      ? workspaceTheme('violet')
+      : workspace;
+  const customWorkspace = design === workspace && palette !== 'violet';
+  const isCustomBrand = (customWorkspace || usePhoenixDesign) && design.paletteId !== 'dashboard-default';
+
+  const weights: Record<string, number[]> = { ...fontCatalog.latin, ...fontCatalog.arabic };
+  const fontFamiliesKey = [...new Set(Object.values(design.typography))]
+    .filter(name => weights[name])
+    .map(name => `family=${encodeURIComponent(name).replaceAll('%20', '+')}:wght@${weights[name]!.join(';')}`)
+    .join('&');
+
+  // 1. Lightweight CSS custom property & attribute updates (< 0.2ms; zero DOM tree walk or teardown flash).
   useLayoutEffect(() => {
     const root = document.documentElement;
-    const workspace = workspaceTheme(palette);
-    const allowPhoenix = publicPage ? isLandingBrandContext() : !hasWorkspaceTheme;
-    const design = (isLaunchBrandPreview() || allowPhoenix) && phoenixTheme ? phoenixTheme : workspace;
     const set = (key: string, value: string) => {
       const property = key.replace(/[A-Z]/g, letter => '-' + letter.toLowerCase());
       root.style.setProperty('--gp-' + property, value);
     };
-    // The original Violet Indigo stylesheet is already the complete default design.
-    const customWorkspace = design === workspace && palette !== 'violet';
-    const isCustomBrand = (customWorkspace || design !== workspace) && design.paletteId !== 'dashboard-default';
     if (isCustomBrand) {
       root.dataset.gpBrand = 'true';
-      // Browsers with CSS @scope get the same rules in a far smaller, faster stylesheet.
       void ('CSSScopeRule' in window ? import('./phoenix-brand-scoped.css') : import('./phoenix-brand-generated.css'));
+    } else {
+      delete root.dataset.gpBrand;
     }
+    if (design === workspace && customWorkspace) root.dataset.gpWorkspace = '';
+    else delete root.dataset.gpWorkspace;
+
     const rawModeColors = design[theme] as Record<string, string>;
     const modeColors =
-      design === workspace
+      !usePhoenixDesign
         ? rawModeColors
         : normalizeDashboardModeColors(rawModeColors, theme, design.light?.primary);
     for (const [key, value] of Object.entries(modeColors)) {
       if (typeof value === 'string' && CSS.supports('color', value)) set(key, value);
     }
     const resolvedTokens = resolveDashboardBrandTokens(modeColors, theme, {
-      isWorkspacePalette: design === workspace,
+      isWorkspacePalette: !usePhoenixDesign,
       lightPrimary: design.light?.primary,
     });
-    if (design === workspace) {
-      if (customWorkspace) root.dataset.gpWorkspace = '';
-      for (const [key, value] of Object.entries(workspace.gradients[theme])) {
+    if (!usePhoenixDesign) {
+      const workspaceGradients = (design as ReturnType<typeof workspaceTheme>).gradients[theme];
+      for (const [key, value] of Object.entries(workspaceGradients)) {
         if (CSS.supports('background-image', value)) set(key, value);
       }
       if (
@@ -88,7 +113,6 @@ const ThemeRuntime: React.FC<ThemeProviderProps> = ({ children, publicPage }) =>
     set('header-text', resolvedTokens.headerText);
     set('footer-text', resolvedTokens.footerText);
 
-    // Semantic cross-theme switch & interactive hover tokens (guaranteed WCAG contrast in Light & Dark)
     const setSemantic = (name: string, val: string) => root.style.setProperty(name, val);
     setSemantic('--switch-bg-checked', resolvedTokens.actionBg);
     setSemantic('--switch-bg-checked-hover', resolvedTokens.actionHover);
@@ -105,16 +129,40 @@ const ThemeRuntime: React.FC<ThemeProviderProps> = ({ children, publicPage }) =>
     set('body-font', font(language === 'ar' ? design.typography.arabic : design.typography.body));
     set('heading-font', font(language === 'ar' ? design.typography.arabic : design.typography.heading));
     set('arabic-font', font(design.typography.arabic));
-    const weights: Record<string, number[]> = { ...fontCatalog.latin, ...fontCatalog.arabic };
-    const families = [...new Set(Object.values(design.typography))].filter(name => weights[name]).map(name => `family=${encodeURIComponent(name).replaceAll('%20', '+')}:wght@${weights[name].join(';')}`);
-    const fontSheet = document.createElement('link');
-    fontSheet.rel = 'stylesheet';
-    fontSheet.href = `https://fonts.googleapis.com/css2?${families.join('&')}&display=swap`;
-    if (families.length) document.head.append(fontSheet);
     set('radius', `${design.appearance.radius}px`);
     set('button-radius', design.buttons.shape === 'pill' ? '999px' : design.buttons.shape === 'square' ? '0px' : `${design.appearance.radius}px`);
     root.dataset.gpButtons = design.buttons.variant;
     set('shadow', design.appearance.shadow === 'none' ? 'none' : '0 4px 18px color-mix(in srgb, var(--gp-text) 7%, transparent)');
+  }, [customWorkspace, design, isCustomBrand, language, palette, phoenixTheme, publicPage, theme, themePreview, usePhoenixDesign, workspace]);
+
+  // 2. Clean up root tokens only when ThemeRuntime unmounts.
+  useLayoutEffect(() => () => {
+    const root = document.documentElement;
+    delete root.dataset.gpBrand;
+    delete root.dataset.gpWorkspace;
+    delete root.dataset.gpButtons;
+    for (const key of Array.from(root.style)) {
+      if (key.startsWith('--gp-') || key.startsWith('--switch-') || key === '--hover-bg' || key === '--hover-text' || key === '--border-color') {
+        root.style.removeProperty(key);
+      }
+    }
+  }, []);
+
+  // 3. Load Google Fonts stylesheet only when typography families actually change.
+  useLayoutEffect(() => {
+    if (!fontFamiliesKey) return;
+    const fontSheet = document.createElement('link');
+    fontSheet.rel = 'stylesheet';
+    fontSheet.href = `https://fonts.googleapis.com/css2?${fontFamiliesKey}&display=swap`;
+    document.head.append(fontSheet);
+    return () => {
+      fontSheet.remove();
+    };
+  }, [fontFamiliesKey]);
+
+  // 4. Bind inline SVG/chart colors once while custom brand mode is active; CSS variables update them live.
+  useLayoutEffect(() => {
+    if (!isCustomBrand) return;
     const restorers = new WeakMap<Element, Array<() => void>>();
     const bind = (element: Element) => {
       bindCapturedBrandColors(element, (target, restore) => {
@@ -133,42 +181,28 @@ const ThemeRuntime: React.FC<ThemeProviderProps> = ({ children, publicPage }) =>
         button.toggleAttribute('data-phoenix-action', /primary|(?<!hover:)bg-(?:purple|violet|indigo)-(?:500|600|700)|st-save|send-button|fb-publish|layout-header-cta/.test(button.className));
       }
     };
-    // Inline chart fills/strokes are React-owned and arrive after lazy routes.
-    // Reapply only when values change, preserving customer website artwork.
     const observer = new MutationObserver(records => {
-      if (!isCustomBrand) return;
       for (const record of records) {
         if (record.type === 'attributes' && record.target instanceof Element) bind(record.target);
         for (const node of record.addedNodes) if (node instanceof Element) bind(node);
       }
     });
-    if (isCustomBrand) bind(document.body);
-    observer.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['style','fill','stroke','stop-color'] });
+    bind(document.body);
+    observer.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['style', 'fill', 'stroke', 'stop-color'] });
     return () => {
       observer.disconnect();
-      if (isCustomBrand) {
-        for (const element of document.querySelectorAll('[style], [fill], [stroke], [stop-color]')) {
-          restorers.get(element)?.reverse().forEach(restore => restore());
-        }
-      }
-      fontSheet.remove();
-      delete root.dataset.gpBrand;
-      delete root.dataset.gpWorkspace;
-      delete root.dataset.gpButtons;
-      for (const key of Array.from(root.style)) {
-        if (key.startsWith('--gp-') || key.startsWith('--switch-') || key === '--hover-bg' || key === '--hover-text' || key === '--border-color') {
-          root.style.removeProperty(key);
-        }
+      for (const element of document.querySelectorAll('[style], [fill], [stroke], [stop-color]')) {
+        restorers.get(element)?.reverse().forEach(restore => restore());
       }
     };
-  }, [hasWorkspaceTheme, palette, phoenixTheme, publicPage, theme, language, themePreview]);
+  }, [isCustomBrand]);
 
   useLayoutEffect(() => {
     document.documentElement.classList.toggle('dark', theme === 'dark');
     document.documentElement.dataset.theme = theme;
     document.documentElement.style.colorScheme = theme;
-    storageSet('theme', theme);
-  }, [theme]);
+    if (!inLaunchBrandPreview) storageSet('theme', theme);
+  }, [theme, inLaunchBrandPreview]);
 
   useLayoutEffect(() => {
     const direction = language === 'ar' ? 'rtl' : 'ltr';

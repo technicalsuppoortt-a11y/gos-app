@@ -5,7 +5,8 @@ import { auth, db } from "@/lib/firebase";
 import { preparePhoenixConfiguration } from "@/modules/brand-engine/services/brandDraft";
 import { fingerprintBrandPages } from "@/modules/brand-engine/data/brandPages";
 import { confirmedDeploymentSteps } from "@/modules/brand-engine/data/deploymentProgress";
-import { useEffect, useState } from "react";
+import { resolveBrandMode } from "@/modules/brand-engine/data/studioColorPresets";
+import { useEffect, useMemo, useState } from "react";
 import {
   ArrowRight,
   Check,
@@ -178,7 +179,22 @@ export function PlatformDeployment({ number = "04" }: { number?: string }) {
   const [gosReady, setGosReady] = useState(false);
   const [platformSignInError, setPlatformSignInError] = useState("");
   const [platformSigningIn, setPlatformSigningIn] = useState(false);
-  const fingerprint = fingerprintBrandPages(brand);
+  const [miniPreviewReady, setMiniPreviewReady] = useState(false);
+  useEffect(() => {
+    const idle = (window as Window & { requestIdleCallback?: (cb: () => void) => number }).requestIdleCallback;
+    const cancelIdle = (window as Window & { cancelIdleCallback?: (id: number) => void }).cancelIdleCallback;
+    if (idle) {
+      const id = idle(() => setMiniPreviewReady(true));
+      return () => cancelIdle?.(id);
+    }
+    const timer = window.setTimeout(() => setMiniPreviewReady(true), 140);
+    return () => window.clearTimeout(timer);
+  }, []);
+  const fingerprint = useMemo(
+    () => (brand.phoenixPreparation.state === "prepared" ? fingerprintBrandPages(brand) : ""),
+    [brand],
+  );
+  const brandMode = resolveBrandMode(brand);
   const deploymentState: DeploymentState =
     syncingGos || brand.phoenixPreparation.state === "transferring"
       ? "deploying"
@@ -429,7 +445,7 @@ export function PlatformDeployment({ number = "04" }: { number?: string }) {
                   <div className={styles["specItem"]}>
                     <small>{language === "ar" ? "نظام الألوان" : "Theme System"}</small>
                     <strong>
-                      {brand.theme === "dark"
+                      {brandMode === "dark"
                         ? language === "ar"
                           ? "داكن · WCAG"
                           : "Dark · WCAG AA"
@@ -667,7 +683,7 @@ export function PlatformDeployment({ number = "04" }: { number?: string }) {
                     <small dir="ltr">app.upklick.net</small>
                   </span>
                   <span className={styles["miniSiteViewport"]} aria-hidden="true" inert>
-                    <LandingPreviewBridge viewport={{ width: 1280, height: 850 }} fit="width" />
+                    {miniPreviewReady && <LandingPreviewBridge viewport={{ width: 1280, height: 850 }} fit="width" />}
                   </span>
                   <button
                     type="button"

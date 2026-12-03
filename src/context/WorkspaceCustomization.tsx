@@ -54,24 +54,26 @@ export function WorkspaceCustomization({ children, publicPage }: { children: Rea
   const [draft, setDraft] = useState<{ scope: string; patch: Partial<WorkspacePreferences> } | null>(null);
   const [previewPersonal, setPreviewPersonal] = useState<PersonalPreferences>({});
   const [localPersonal, setLocalPersonal] = useState<{ scope: string; patch: PersonalPreferences }>({ scope: '', patch: {} });
-  const prevPhoenixAppearanceRef = useRef<{ mode?: string; language?: string }>({
+  const prevPhoenixAppearanceRef = useRef<{ mode?: string; language?: string; paletteId?: string }>({
     mode: phoenix?.brand.mode,
     language: phoenix?.brand.language,
+    paletteId: phoenix?.brand.theme?.paletteId,
   });
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const prev = prevPhoenixAppearanceRef.current;
     const nextMode = phoenix?.brand.mode;
     const nextLanguage = phoenix?.brand.language;
-    if (prev.mode !== nextMode || prev.language !== nextLanguage) {
-      prevPhoenixAppearanceRef.current = { mode: nextMode, language: nextLanguage };
+    const nextPaletteId = phoenix?.brand.theme?.paletteId;
+    if (prev.mode !== nextMode || prev.language !== nextLanguage || prev.paletteId !== nextPaletteId) {
+      prevPhoenixAppearanceRef.current = { mode: nextMode, language: nextLanguage, paletteId: nextPaletteId };
       setPreviewPersonal(current => ({
         ...current,
-        ...(prev.mode !== nextMode ? { mode: undefined } : {}),
+        ...(prev.mode !== nextMode || prev.paletteId !== nextPaletteId ? { mode: undefined } : {}),
         ...(prev.language !== nextLanguage ? { language: undefined } : {}),
       }));
     }
-  }, [phoenix?.brand.mode, phoenix?.brand.language]);
+  }, [phoenix?.brand.mode, phoenix?.brand.language, phoenix?.brand.theme?.paletteId]);
 
   const preview = useCallback((patch: Partial<WorkspacePreferences> | null) => {
     setDraft(current => patch ? { scope, patch } : current?.scope === scope ? null : current);

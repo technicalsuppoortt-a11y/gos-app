@@ -20,6 +20,7 @@ export function StudioOptionalDirections({
   error = "",
   logoUrl,
   onGenerate,
+  onCancel,
   onGenerateName,
   onApply,
 }: {
@@ -30,6 +31,7 @@ export function StudioOptionalDirections({
   error?: string;
   logoUrl?: string | undefined;
   onGenerate: () => void;
+  onCancel?: (() => void) | undefined;
   onGenerateName: () => void;
   onApply: (candidate: BrandCandidate, parts: BrandDirectionParts) => void;
 }) {
@@ -108,7 +110,10 @@ export function StudioOptionalDirections({
       <Dialog.Root
         open={resultsOpen && !candidate}
         onOpenChange={(open) => {
-          if (!generating) setResultsOpen(open);
+          if (!open && generating && onCancel) {
+            onCancel();
+          }
+          if (!generating || onCancel) setResultsOpen(open);
         }}
       >
         <Dialog.Portal container={brandEnginePortalContainer()}>
@@ -117,7 +122,10 @@ export function StudioOptionalDirections({
             className="studio-theme studio-choice-dialog studio-element-dialog studio-directions-results"
             dir={ar ? "rtl" : "ltr"}
             onEscapeKeyDown={(event) => {
-              if (generating) event.preventDefault();
+              if (generating) {
+                if (onCancel) onCancel();
+                else event.preventDefault();
+              }
             }}
             onInteractOutside={(event) => {
               if (generating) event.preventDefault();
@@ -131,28 +139,41 @@ export function StudioOptionalDirections({
               )}
             </Dialog.Description>
             <Dialog.Close
-              disabled={busy}
+              disabled={busy && !onCancel}
               className="studio-dialog-close"
               aria-label={t("Close", "إغلاق")}
             >
               <X size={20} />
             </Dialog.Close>
             <div className="studio-optional-body">
-              <button
-                type="button"
-                className="studio-element-generate"
-                disabled={busy || !connected}
-                onClick={onGenerate}
-              >
-                {generating ? (
-                  <LoaderCircle size={16} className="animate-spin" />
-                ) : (
-                  <AIGenerateMark size={16} />
+              <div className="studio-element-action-row">
+                <button
+                  type="button"
+                  className="studio-element-generate"
+                  disabled={busy || !connected}
+                  onClick={onGenerate}
+                >
+                  {generating ? (
+                    <LoaderCircle size={16} className="animate-spin" />
+                  ) : (
+                    <AIGenerateMark size={16} />
+                  )}
+                  {generating
+                    ? t("Generating…", "جارٍ التوليد…")
+                    : error
+                      ? t("Retry AI Directions", "إعادة توليد الاتجاهات")
+                      : t("Generate AI Directions", "ولّد اتجاهات AI")}
+                </button>
+                {generating && onCancel && (
+                  <button
+                    type="button"
+                    className="studio-cancel-generation"
+                    onClick={onCancel}
+                  >
+                    {t("Cancel", "إلغاء")}
+                  </button>
                 )}
-                {generating
-                  ? t("Generating…", "جارٍ التوليد…")
-                  : t("Generate AI Directions", "ولّد اتجاهات AI")}
-              </button>
+              </div>
               <AIGenerationProgress
                 busy={generating}
                 error={error}

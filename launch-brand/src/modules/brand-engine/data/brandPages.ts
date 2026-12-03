@@ -89,9 +89,21 @@ export function hydrateBrandPages(pages: SavedBrandPage[]): Partial<BrandState> 
   return { ...draft, pageParameters } as Partial<BrandState>;
 }
 
+const compareKeys = new Intl.Collator().compare;
+
 export function fingerprintPages(pages: SavedBrandPage[]) {
-  return JSON.stringify(pages, (_key, value) => value && typeof value === "object" && !Array.isArray(value)
-    ? Object.fromEntries(Object.entries(value).sort(([left], [right]) => left.localeCompare(right))) : value);
+  return JSON.stringify(pages, (_key, value) => {
+    if (!value || typeof value !== "object" || Array.isArray(value)) return value;
+    const keys = Object.keys(value as Record<string, unknown>);
+    if (keys.length <= 1) return value;
+    keys.sort(compareKeys);
+    const ordered: Record<string, unknown> = {};
+    for (let i = 0; i < keys.length; i++) {
+      const k = keys[i]!;
+      ordered[k] = (value as Record<string, unknown>)[k];
+    }
+    return ordered;
+  });
 }
 export function fingerprintBrandPages(state: BrandState) {
   return fingerprintPages(serializeWorkspacePages(state));
