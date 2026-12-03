@@ -243,17 +243,17 @@
     },
     {
       "file": "src/pages/AssetViews.tsx",
-      "line": 314,
+      "line": 315,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/AssetViews.tsx",
-      "line": 314,
+      "line": 315,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/AssetViews.tsx",
-      "line": 314,
+      "line": 315,
       "utility": "text-slate-500"
     },
     {
@@ -718,12 +718,7 @@
     },
     {
       "file": "src/pages/billing/SubscriberWalletPanel.tsx",
-      "line": 277,
-      "utility": "text-slate-400"
-    },
-    {
-      "file": "src/pages/billing/SubscriberWalletPanel.tsx",
-      "line": 286,
+      "line": 283,
       "utility": "text-slate-400"
     },
     {
@@ -733,47 +728,52 @@
     },
     {
       "file": "src/pages/billing/SubscriberWalletPanel.tsx",
-      "line": 300,
+      "line": 298,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/billing/SubscriberWalletPanel.tsx",
-      "line": 303,
-      "utility": "text-slate-200"
+      "line": 306,
+      "utility": "text-slate-400"
     },
     {
       "file": "src/pages/billing/SubscriberWalletPanel.tsx",
       "line": 309,
+      "utility": "text-slate-200"
+    },
+    {
+      "file": "src/pages/billing/SubscriberWalletPanel.tsx",
+      "line": 315,
       "utility": "text-slate-300"
     },
     {
       "file": "src/pages/billing/SubscriberWalletPanel.tsx",
-      "line": 417,
+      "line": 423,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/billing/SubscriberWalletPanel.tsx",
-      "line": 461,
+      "line": 467,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/billing/SubscriberWalletPanel.tsx",
-      "line": 560,
+      "line": 566,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/billing/SubscriberWalletPanel.tsx",
-      "line": 591,
+      "line": 597,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/billing/SubscriberWalletPanel.tsx",
-      "line": 610,
+      "line": 616,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/billing/SubscriberWalletPanel.tsx",
-      "line": 673,
+      "line": 679,
       "utility": "text-slate-500"
     },
     {
@@ -848,32 +848,32 @@
     },
     {
       "file": "src/pages/BuilderWorkspace.tsx",
-      "line": 621,
+      "line": 649,
       "utility": "text-gray-500"
     },
     {
       "file": "src/pages/BuilderWorkspace.tsx",
-      "line": 624,
+      "line": 652,
       "utility": "text-gray-500"
     },
     {
       "file": "src/pages/BuilderWorkspace.tsx",
-      "line": 648,
+      "line": 676,
       "utility": "text-gray-500"
     },
     {
       "file": "src/pages/BuilderWorkspace.tsx",
-      "line": 723,
+      "line": 752,
       "utility": "text-slate-100"
     },
     {
       "file": "src/pages/BuilderWorkspace.tsx",
-      "line": 723,
+      "line": 752,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/BuilderWorkspace.tsx",
-      "line": 723,
+      "line": 752,
       "utility": "text-slate-500"
     },
     {
@@ -898,72 +898,72 @@
     },
     {
       "file": "src/pages/dashboard/HomeDashboard.tsx",
-      "line": 30,
+      "line": 33,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/dashboard/HomeDashboard.tsx",
-      "line": 83,
+      "line": 86,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/dashboard/HomeDashboard.tsx",
-      "line": 717,
+      "line": 720,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/dashboard/HomeDashboard.tsx",
-      "line": 859,
+      "line": 862,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/dashboard/HomeDashboard.tsx",
-      "line": 988,
+      "line": 991,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/dashboard/HomeDashboard.tsx",
-      "line": 1103,
+      "line": 1106,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/dashboard/HomeDashboard.tsx",
-      "line": 1178,
+      "line": 1181,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/dashboard/HomeDashboard.tsx",
-      "line": 1190,
+      "line": 1193,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/dashboard/HomeDashboard.tsx",
-      "line": 1219,
+      "line": 1232,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/dashboard/HomeDashboard.tsx",
-      "line": 1225,
+      "line": 1238,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/dashboard/HomeDashboard.tsx",
-      "line": 1239,
+      "line": 1252,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/dashboard/HomeDashboard.tsx",
-      "line": 1260,
+      "line": 1289,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/dashboard/HomeDashboard.tsx",
-      "line": 1286,
+      "line": 1315,
       "utility": "text-slate-300"
     },
     {
       "file": "src/pages/dashboard/HomeDashboard.tsx",
-      "line": 1319,
+      "line": 1360,
       "utility": "text-slate-500"
     },
     {
@@ -1398,22 +1398,22 @@
     },
     {
       "file": "src/pages/settings/BillingPanel.tsx",
-      "line": 587,
+      "line": 608,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/settings/BillingPanel.tsx",
-      "line": 706,
+      "line": 727,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/settings/BillingPanel.tsx",
-      "line": 784,
+      "line": 805,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/settings/BillingPanel.tsx",
-      "line": 806,
+      "line": 827,
       "utility": "text-slate-500"
     },
     {
