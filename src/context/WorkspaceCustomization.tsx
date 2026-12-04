@@ -24,6 +24,7 @@ import i18n from '../i18n/i18n';
 import { showToast } from '../utils/toast';
 import './workspace-customization.css';
 import { isLandingBrandContext, isLaunchBrandPreview } from '../branding/launchBrandPreview';
+import { applyWorkspaceFavicon } from '../branding/workspaceFavicon';
 import { useCurrencyPreference } from '../backend/currencyPreference';
 import { isCurrencyCode } from '../utils/currency';
 import { CurrencyProvider } from './CurrencyContext';
@@ -174,19 +175,7 @@ export function WorkspaceCustomization({ children, publicPage }: { children: Rea
   const tabLogo = isDefaultBrandLogo(workspace.logoUrl) ? phoenix?.logo : workspace.logoUrl;
   useEffect(() => {
     if (publicPage || !uid || !tabLogo) return;
-    const icon = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
-    if (!icon) return;
-    const previous = { href: icon.getAttribute('href'), type: icon.getAttribute('type'), sizes: icon.getAttribute('sizes') };
-    icon.href = tabLogo;
-    // Let the browser detect the saved logo format, including PNG and SVG.
-    icon.removeAttribute('type');
-    icon.removeAttribute('sizes');
-    return () => {
-      for (const [name, value] of Object.entries(previous)) {
-        if (value === null) icon.removeAttribute(name);
-        else icon.setAttribute(name, value);
-      }
-    };
+    return applyWorkspaceFavicon(tabLogo);
   }, [publicPage, uid, tabLogo]);
 
   const adminSyncedRef = useRef('');
