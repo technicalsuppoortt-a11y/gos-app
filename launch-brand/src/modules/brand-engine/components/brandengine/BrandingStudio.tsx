@@ -1895,7 +1895,8 @@ export function BrandingStudio({
               setElementToGenerate(element);
             }}
           />
-          <details className="studio-directions-disclosure">
+          {/* Temporarily hide the optional brand directions section. */}
+          {Boolean(false) && <details className="studio-directions-disclosure">
             <summary>{t("Explore more brand directions", "استكشف اتجاهات إضافية للبراند")}</summary>
             <StudioOptionalDirections
             key={state.userProfile?.uid}
@@ -1913,7 +1914,7 @@ export function BrandingStudio({
             }}
             onApply={(candidate, parts) => void applyDirection(candidate, parts)}
             />
-          </details>
+          </details>}
         </div>
         <div className="studio-workspace-column studio-workspace-secondary">
           <section className="studio-preview-launch" aria-labelledby="studio-preview-heading">
