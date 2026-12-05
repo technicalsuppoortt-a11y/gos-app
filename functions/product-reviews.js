@@ -20,6 +20,7 @@ export function publicProduct(p, id) {
   const c = p.config || {}, e = c.experience || {};
   return { id, name: p.name, type: p.type, price: p.price, image: p.image || '', description: p.description || '', status: p.status, stats: [], sales: '0', revenue: '', art: '', tag: p.type,
     ...storedSummary(p), config: {
+      staticPages: (Array.isArray(c.staticPages) ? c.staticPages : []).filter(page => page && page.enabled === true).map(page => ({ id: page.id || '', kind: page.kind || '', title: page.title || '', slug: page.slug || '', body: page.body || '', enabled: true })),
       amount: c.amount || 0, currency: c.currency || 'EUR', billing: c.billing || 'One-time', installments: c.installments || 3, frequency: c.frequency || 'Monthly',
       duration: c.duration || 60, bookingUrl: c.bookingUrl || '', bookingSlots: c.bookingSlots || [], fulfillment: '', access: c.access || 'Lifetime access', delivery: c.delivery || 'Instant', taxRate: c.taxRate || 0,
       salesTemplate: c.salesTemplate || 'hero', salesUrl: c.salesUrl || '', salesVideoUrl: c.salesVideoUrl || '', downloadLimit: c.downloadLimit || 0,

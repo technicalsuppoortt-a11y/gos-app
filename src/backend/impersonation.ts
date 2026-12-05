@@ -1,9 +1,9 @@
 import { deleteApp, initializeApp, type FirebaseApp } from 'firebase/app';
-import { getAuth, inMemoryPersistence, setPersistence, signInWithCustomToken, signOut } from 'firebase/auth';
+import { getAuth, initializeAuth, inMemoryPersistence, signInWithCustomToken, signOut } from 'firebase/auth';
 import { doc, getDoc } from 'firebase/firestore';
 import { callBackend, firebaseConfig, primaryAuth, primaryDb, primaryFunctions, setBackendContext } from './firebase';
 import { store } from '../store';
-import { loginSuccess, startImpersonation, stopImpersonation } from '../store/slices/authSlice';
+import { startImpersonation, stopImpersonation } from '../store/slices/authSlice';
 import type { Role, Tenant, User } from '../types/auth';
 import * as phoenixBrand from './phoenixBrand';
 import { isOwnedSwitchAccount } from './switchAccountOwnership';
@@ -11,6 +11,8 @@ import { notifyUnifiedAIStatusChanged } from './aiStatusStore';
 
 let secondaryApp: FirebaseApp | null = null;
 let switching = false;
+let sessionGeneration = 0;
+let sessionExpiryTimer: ReturnType<typeof setTimeout> | undefined;
 
 interface CachedImpersonationResult {
   customToken: string;
@@ -22,6 +24,36 @@ interface CachedImpersonationResult {
 
 const impersonationTokenCache = new Map<string, CachedImpersonationResult>();
 const TOKEN_CACHE_TTL_MS = 12 * 60 * 1000;
+type WarmSession = { app: FirebaseApp; result: CachedImpersonationResult; ownerId: string };
+const warmSessions = new Map<string, WarmSession>();
+const pendingSwitches = new Map<string, Promise<'ADMIN' | 'USER'>>();
+
+function disposeSession(app: FirebaseApp) {
+  void signOut(getAuth(app)).catch(() => {}).finally(() => deleteApp(app).catch(() => {}));
+}
+
+function pruneWarmSessions(ownerId?: string) {
+  if (sessionExpiryTimer) clearTimeout(sessionExpiryTimer);
+  for (const [key, session] of warmSessions) {
+    if (session.result.expiresAt <= Date.now() || (ownerId && session.ownerId !== ownerId)) {
+      warmSessions.delete(key); impersonationTokenCache.delete(key);
+      if (session.app !== secondaryApp) disposeSession(session.app);
+    }
+  }
+  // Keep a small, bounded set of in-memory identities, never persisted logins.
+  for (const [key, session] of warmSessions) {
+    if (warmSessions.size <= 3) break;
+    if (session.app === secondaryApp) continue;
+    warmSessions.delete(key); impersonationTokenCache.delete(key); disposeSession(session.app);
+  }
+  const nextExpiry = Math.min(...Array.from(warmSessions.values(), session => session.result.expiresAt));
+  if (Number.isFinite(nextExpiry)) sessionExpiryTimer = setTimeout(() => pruneWarmSessions(), Math.max(1, nextExpiry - Date.now()));
+}
+
+function releaseActiveContext() {
+  const app = secondaryApp; secondaryApp = null; setBackendContext();
+  if (app && !Array.from(warmSessions.values()).some(session => session.app === app)) disposeSession(app);
+}
 
 export interface SubAccountFallback {
   id?: string;
@@ -44,8 +76,30 @@ function prewarmRoute(path: string) {
     .catch(() => {});
 }
 
+export function preloadAccountSwitchRoutes() {
+  prewarmRoute('/dashboard');
+  prewarmRoute('/admin/dashboard');
+}
+
+function applyTargetSession(session: Parameters<typeof startImpersonation>[0]) {
+  // The original admin remains the principal for every authorized target switch.
+  if (store.getState().auth.impersonation && store.getState().auth.impersonation?.role === 'ADMIN') store.dispatch(stopImpersonation());
+  store.dispatch(startImpersonation(session));
+}
+
 /** The administrator's Firebase login is never replaced or persisted as a target login. */
-export async function switchToUser(id: string, tenantId?: string, fallbackAccount?: SubAccountFallback) {
+export function switchToUser(id: string, tenantId?: string, fallbackAccount?: SubAccountFallback): Promise<'ADMIN' | 'USER'> {
+  const state = store.getState().auth;
+  const key = `${state.impersonation?.user.id || state.user?.id || ''}:${id}:${tenantId || ''}`;
+  const pending = pendingSwitches.get(key);
+  if (pending) return pending;
+  const operation = performSwitchToUser(id, tenantId, fallbackAccount);
+  pendingSwitches.set(key, operation);
+  void operation.finally(() => { if (pendingSwitches.get(key) === operation) pendingSwitches.delete(key); }).catch(() => {});
+  return operation;
+}
+
+async function performSwitchToUser(id: string, tenantId?: string, fallbackAccount?: SubAccountFallback): Promise<'ADMIN' | 'USER'> {
   if (typeof id !== 'string' || !id.trim() || id !== id.trim() || id.includes('/')) throw new Error('Choose a valid user account.');
   if (tenantId !== undefined && tenantId !== '' && (typeof tenantId !== 'string' || !tenantId.trim() || tenantId !== tenantId.trim() || tenantId.includes('/'))) {
     throw new Error('Choose a valid user workspace.');
@@ -76,12 +130,32 @@ export async function switchToUser(id: string, tenantId?: string, fallbackAccoun
   const adminToken = state.impersonation?.token || state.token || '';
   const inheritedPhoenixBrand = effectiveRole === 'ADMIN' ? phoenixBrand.getPhoenixBrand?.() ?? null : null;
   const cacheKey = `${parentAdminUid}:${id}:${tenantId ?? ''}`;
+  const generation = sessionGeneration;
+  pruneWarmSessions(parentAdminUid);
   switching = true;
   let app: FirebaseApp | null = null;
   let switchError: unknown;
   try {
     try {
       const now = Date.now();
+      const warm = warmSessions.get(cacheKey);
+      if (warm && getAuth(warm.app).currentUser?.uid === id) {
+        const token = await getAuth(warm.app).currentUser!.getIdToken();
+        if (generation !== sessionGeneration || primaryAuth.currentUser?.uid !== parentAdminUid || !store.getState().auth.isAuthenticated) throw new Error('Your session changed. Try again.');
+        if (secondaryApp !== warm.app) releaseActiveContext();
+        secondaryApp = warm.app; setBackendContext(warm.app);
+        if (inheritedPhoenixBrand) phoenixBrand.restorePhoenixBrand?.(inheritedPhoenixBrand);
+        else phoenixBrand.clearPhoenixBrand();
+        const role = warm.result.role ?? 'USER';
+        const user = { ...warm.result.user, ...(warm.result.user.accountType === 'agency' && !warm.result.user.billingOwnerId ? { billingOwnerId: parentAdminUid } : {}) };
+        applyTargetSession({ user, tenant: warm.result.tenant, role, token });
+        notifyUnifiedAIStatusChanged();
+        return role;
+      }
+      // Initialize the isolated in-memory app while the server authorizes the target.
+      app = initializeApp(firebaseConfig, `impersonation-${crypto.randomUUID()}`);
+      const targetAuth = initializeAuth(app, { persistence: inMemoryPersistence });
+      const authReady = targetAuth.authStateReady();
       const cachedResult = impersonationTokenCache.get(cacheKey);
       const result =
         cachedResult && cachedResult.expiresAt > now
@@ -104,16 +178,16 @@ export async function switchToUser(id: string, tenantId?: string, fallbackAccoun
         });
       }
 
-      app = initializeApp(firebaseConfig, `impersonation-${crypto.randomUUID()}`);
-      const targetAuth = getAuth(app);
-      await setPersistence(targetAuth, inMemoryPersistence);
+      await authReady;
       const credential = await signInWithCustomToken(targetAuth, result.customToken);
       const token = await credential.user.getIdToken();
-      if (primaryAuth.currentUser?.uid !== parentAdminUid) {
+      if (generation !== sessionGeneration || primaryAuth.currentUser?.uid !== parentAdminUid || !store.getState().auth.isAuthenticated) {
         throw new Error('Your session changed. Try again.');
       }
-      if (secondaryApp) clearImpersonationContext(true);
+      if (secondaryApp) releaseActiveContext();
       secondaryApp = app;
+      warmSessions.set(cacheKey, { app, ownerId: parentAdminUid, result: { ...result, expiresAt: impersonationTokenCache.get(cacheKey)?.expiresAt ?? now + TOKEN_CACHE_TTL_MS } });
+      pruneWarmSessions(parentAdminUid);
       setBackendContext(app);
       if (inheritedPhoenixBrand) phoenixBrand.restorePhoenixBrand?.(inheritedPhoenixBrand);
       else phoenixBrand.clearPhoenixBrand();
@@ -124,18 +198,20 @@ export async function switchToUser(id: string, tenantId?: string, fallbackAccoun
           ? { billingOwnerId: parentAdminUid }
           : {}),
       };
-      store.dispatch(startImpersonation({ user: enrichedUser, tenant: result.tenant, role, token }));
+      applyTargetSession({ user: enrichedUser, tenant: result.tenant, role, token });
       notifyUnifiedAIStatusChanged();
       return role;
     } catch (error) {
       impersonationTokenCache.delete(cacheKey);
+      const failedWarm = warmSessions.get(cacheKey);
+      if (failedWarm) { warmSessions.delete(cacheKey); if (failedWarm.app !== secondaryApp) disposeSession(failedWarm.app); }
       switchError = error;
       if (app) {
         await signOut(getAuth(app)).catch(() => {});
         await deleteApp(app).catch(() => {});
         app = null;
       }
-      if (!fallbackAccount) throw error;
+      if (generation !== sessionGeneration || !fallbackAccount) throw error;
     }
 
     // Client-side impersonation fallback for verified owned active sub-accounts
@@ -170,11 +246,10 @@ export async function switchToUser(id: string, tenantId?: string, fallbackAccoun
     const resolvedTenantId = (tenantId && tenantId.trim()) || docData?.tenantId || cached?.tenantId || (resolvedRole === 'ADMIN' ? id : `workspace-${id}`);
     const resolvedTenantName = docData?.tenantName || `${resolvedName}'s workspace`;
 
-    if (!store.getState().auth.isAuthenticated || primaryAuth.currentUser?.uid !== parentAdminUid) throw switchError;
-    clearImpersonationContext(true);
+    if (generation !== sessionGeneration || !store.getState().auth.isAuthenticated || primaryAuth.currentUser?.uid !== parentAdminUid) throw switchError;
+    releaseActiveContext();
     if (inheritedPhoenixBrand) phoenixBrand.restorePhoenixBrand?.(inheritedPhoenixBrand);
-    store.dispatch(
-      startImpersonation({
+    applyTargetSession({
         user: {
           id,
           name: resolvedName,
@@ -199,8 +274,7 @@ export async function switchToUser(id: string, tenantId?: string, fallbackAccoun
         },
         role: resolvedRole,
         token: adminToken,
-      })
-    );
+      });
     notifyUnifiedAIStatusChanged();
     return resolvedRole;
   } finally {
@@ -209,14 +283,20 @@ export async function switchToUser(id: string, tenantId?: string, fallbackAccoun
 }
 
 export function clearImpersonationContext(preserveBrand = false) {
+  sessionGeneration++;
+  if (sessionExpiryTimer) clearTimeout(sessionExpiryTimer);
   const app = secondaryApp;
   secondaryApp = null;
+  const apps = new Set(Array.from(warmSessions.values(), session => session.app));
+  if (app) apps.add(app);
+  warmSessions.clear(); impersonationTokenCache.clear(); pendingSwitches.clear();
   setBackendContext();
   if (!preserveBrand) phoenixBrand.clearPhoenixBrand();
-  if (app) void signOut(getAuth(app)).catch(() => {}).finally(() => deleteApp(app).catch(() => {}));
+  apps.forEach(disposeSession);
 }
 
 export async function returnToAdmin(): Promise<string> {
+  const generation = ++sessionGeneration;
   const original = store.getState().auth.impersonation;
   if (!original) return '/admin/dashboard';
   const adminUid = primaryAuth.currentUser?.uid;
@@ -226,8 +306,7 @@ export async function returnToAdmin(): Promise<string> {
   prewarmRoute(initialTarget);
 
   // Optimistic immediate session restoration (<20ms) so UI transitions without waiting on Firestore/Brand I/O
-  clearImpersonationContext(true);
-  store.dispatch(loginSuccess({ ...original, role: original.role }));
+  releaseActiveContext();
   store.dispatch(stopImpersonation());
   notifyUnifiedAIStatusChanged();
 
@@ -235,7 +314,7 @@ export async function returnToAdmin(): Promise<string> {
   void getDoc(doc(primaryDb, 'users', adminUid))
     .then(snapshot => {
       const profile = snapshot.data();
-      if (!profile || primaryAuth.currentUser?.uid !== adminUid) return;
+      if (!profile || generation !== sessionGeneration || store.getState().auth.impersonation || store.getState().auth.user?.id !== adminUid || primaryAuth.currentUser?.uid !== adminUid) return;
       if (/^(deactivated|inactive|suspended|deleted)$/i.test(profile.status || '')) return;
       if (typeof profile.phoenixUid === 'string' && profile.phoenixUid) {
         void phoenixBrand

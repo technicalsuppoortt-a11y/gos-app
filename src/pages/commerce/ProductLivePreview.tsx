@@ -1,3 +1,4 @@
+import { ProductStaticPageView } from './ProductStaticPages';
 import { useAssetWorkspace } from '../asset-store';
 import { ProductSalesPage } from './ProductSalesPage';
 import { ExternalPagePreview } from './PagePreviewFrame';
@@ -89,10 +90,10 @@ export function ProductLivePreview() {
   return <MotionConfig reducedMotion="user"><div className={`cp-preview cp-${kind} lp-page cx-sales-${c.salesTemplate || 'hero'}`}>
     <div className="cp-preview-banner"><Sparkles size={13}/><span>{translateText("Live preview · Synced with your editor · No payments collected")}</span></div>
     {!inFunnel && <motion.nav className="lp-nav" initial={{ opacity: 0 }} animate={{ opacity: 1 }}><button onClick={back} className="lp-wordmark" aria-label={translateText("Back to product")}><span>{product.name.slice(0, 1)}</span>{product.name}</button><motion.button whileHover={{ scale: 1.02 }} whileTap={{ scale: .98 }} className="lp-nav-action" onClick={buy}>{localizeNode(kind === 'course' ? 'Enroll now' : kind === 'service' ? 'Book a session' : 'Get access')}<ArrowRight size={14}/></motion.button></motion.nav>}
-    <AnimatePresence mode="wait" initial={false}><motion.div key={params.get('view') || kind} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: .22 }}>
+    <div hidden={params.has('page')}><AnimatePresence mode="wait" initial={false}><motion.div key={params.get('view') || kind} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: .22 }}>
       {params.get('view') === 'thank-you' ? <ThankYouPage product={product}/> : <ProductFunnelLayout product={product}>{checkout ? <><button className="cp-back" onClick={back}><ArrowLeft size={14}/>{translateText(" Back to product")}</button><CheckoutScreen product={product} submissionScope={tenantId ? { tenantId, ownerId } : undefined}/><button className="cw-button cx-thankyou-trigger" onClick={() => setParams({view:'thank-you'})}>{translateText('Preview thank-you page')}</button></> : c.salesTemplate === 'external' ? <ExternalPagePreview url={c.salesUrl} title={translateText('Custom sales page')}/> : <ProductSalesPage product={product} buy={buy} progressScope={'live-' + token}/>}</ProductFunnelLayout>}
-    </motion.div></AnimatePresence>
-    {!checkout && <ProductReviews key={product.id} product={product} tenantId={tenantId} onSubmitted={summary => setProduct(current => current ? { ...current, ...summary } : current)}/>}
+    </motion.div></AnimatePresence></div><ProductStaticPageView product={product}/>
+    {!params.has('page') && !checkout && <ProductReviews key={product.id} product={product} tenantId={tenantId} onSubmitted={summary => setProduct(current => current ? { ...current, ...summary } : current)}/>}
     {displayProduct?.status === 'Active' && displayProduct.config?.experience?.visibility !== 'Private' && <div className="lp-container" style={{ paddingBlock: 16 }}><a className="cw-button" href={`/product-preview/${encodeURIComponent(displayProduct.id)}?workspace=${encodeURIComponent(tenantId)}`} target="_blank" rel="noopener noreferrer">{translateText('Open public page')}</a></div>}
     {!inFunnel && <footer className="lp-footer"><span>{product.name}</span><span>{localizeNode(product.type)}{translateText(" · Customer experience preview")}</span></footer>}
   </div></MotionConfig>;

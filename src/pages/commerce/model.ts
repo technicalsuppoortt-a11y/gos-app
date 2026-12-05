@@ -1,3 +1,4 @@
+import type { StaticPageContent } from '../static-pages';
 export const productTypes = ['Service', 'Digital Product', 'Course'] as const;
 export type ProductType = typeof productTypes[number] | 'Course / Membership' | 'Subscription' | 'Bundle' | 'Physical Product' | ProductKind;
 export type StatKind = 'sales' | 'revenue' | 'bookings' | 'members';
@@ -34,6 +35,7 @@ export interface Student { id: string; name: string; email: string; status: 'Act
 export interface CommerceOrder { id: string; customer: string; email: string; at: string; amount: number; currency: CommerceConfig['currency']; status: 'Paid' | 'Pending' | 'Refunded' | 'Rejected'; productName?: string; sample?: boolean }
 export interface CommerceActivity { id: string; title: string; at: string }
 export interface CommerceConfig {
+  staticPages?: StaticPageContent[];
   crmRouting?: { pipelineId?: string; stageId?: string };
   salesVideoUrl?: string; thankYouVideoUrl?: string; customCheckoutFields?: CheckoutField[]; thankYouTemplate?: ThankYouTemplate; salesTemplate?: SalesTemplate;
   students?: Student[]; orders?: CommerceOrder[]; activities?: CommerceActivity[];
@@ -151,6 +153,9 @@ export function formatPrice(config: CommerceConfig, format?: (amount: number, cu
 export function validateProduct(product: Product, publish = false): string[] {
   const c = product.config ?? defaultConfig(product.type, product.price);
   const errors: string[] = [];
+  const enabledPages = (c.staticPages || []).filter(page => page.enabled);
+  if (enabledPages.some(page => !page.title.trim() || !page.body.trim() || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(page.slug))) errors.push('Static pages need a title, content and a valid URL slug.');
+  if (new Set(enabledPages.map(page => page.slug)).size !== enabledPages.length) errors.push('Static page URL slugs must be unique.');
   if (!productTypes.includes(product.type as typeof productTypes[number])) errors.push('Choose Service, Digital Product or Course as the product type.');
   if (!product.name.trim()) errors.push('Enter a product name.');
   if (!Number.isFinite(c.amount) || c.amount < 0) errors.push('Price must be zero or greater.');

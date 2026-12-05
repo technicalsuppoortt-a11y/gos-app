@@ -1,3 +1,4 @@
+import './static-pages.css';
 import { brandKitCssVars } from '../branding/activeBrandKit';
 import { hydrateBuilderAsset } from './builder-hydration';
 import { isColorDarkHex } from './TemplateBlocks';
@@ -239,7 +240,7 @@ export function PublishedPage({ asset, pageId, onNavigate, capture, analytics = 
             <nav className="fb-live-desktop-nav" aria-label={t('Site navigation', 'التنقّل في الموقع')}>
               {asset.settings.navigation.split(',').map((label, index) => {
                 const target = asset.document.pages.find(p => p.name.toLowerCase() === label.trim().toLowerCase());
-                return target ? <button key={index} className={target.id === pageId ? 'active' : ''} onClick={() => navigate(target.id)}>{label.trim()}</button> : null;
+                return target && !target.hideFromNavigation ? <button key={index} className={target.id === pageId ? 'active' : ''} onClick={() => navigate(target.id)}>{label.trim()}</button> : null;
               })}
             </nav>
             <button
@@ -254,7 +255,7 @@ export function PublishedPage({ asset, pageId, onNavigate, capture, analytics = 
               <nav className="fb-preview-mobile-menu">
                 {asset.settings.navigation.split(',').map((label, index) => {
                   const target = asset.document.pages.find(p => p.name.toLowerCase() === label.trim().toLowerCase());
-                  return target ? (
+                  return target && !target.hideFromNavigation ? (
                     <button key={index} onClick={() => { setMobileNavOpen(false); navigate(target.id); }}>
                       {label.trim()}
                       <ArrowRight size={13} />
@@ -266,10 +267,11 @@ export function PublishedPage({ asset, pageId, onNavigate, capture, analytics = 
           </header>
         ) : null}
 
-        <div className={asset.formAsset && !hasShowcaseForm ? "fb-standalone-form-container" : "fb-live-page-body"}>
+        <div className={asset.formAsset && !hasShowcaseForm ? "fb-standalone-form-container" : `fb-live-page-body ${page.staticPageKind ? 'static-builder-document' : ''}`}>
           {!(page.hideOnMobile && device === 'mobile') && render(page.sections)}
         </div>
 
+        {asset.document.pages.some(item => item.staticPageKind && !item.hideFromNavigation) && <nav className="static-page-links" aria-label={t('Pages', 'الصفحات')}>{asset.document.pages.filter(item => item.staticPageKind && !item.hideFromNavigation).map(item => <button key={item.id} onClick={() => navigate(item.id)}>{item.name}</button>)}</nav>}
         {productSection}
 
         {asset.formAsset ? (

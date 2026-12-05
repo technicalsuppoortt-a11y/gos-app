@@ -1,3 +1,4 @@
+import { ProductStaticPages } from './ProductStaticPages';
 import { useCurrency } from '../../context/CurrencyContext';
 import { CRMRouting } from '../CRMRouting';
 import { TagManager } from './TagManager';
@@ -449,7 +450,7 @@ function ProductWorkspaceView({ mode, defaultTab, templateEditor }: {
         {localizeNode(active === 'access' && <AccessForm {...props}/>)}
         {localizeNode(active === 'funnel' && <FunnelConnections {...props}/>)}
         {localizeNode(active === 'automation' && <AutomationForm {...props}/>)}
-        {localizeNode(active === 'settings' && <><ProductSettings {...props}/><CurrencySettings {...props}/></>)}
+        {localizeNode(active === 'settings' && <><ProductSettings {...props}/><ProductStaticPages {...props}/><CurrencySettings {...props}/></>)}
       </main><aside className="tw-workspace-sidebar">
         {localizeNode(kind === 'service' && active !== 'pricing' ? <ServiceSidebar {...props} onTab={target => target === 'checkout' ? tab('checkout') : editTab(target)} onStatus={enabled => { if (enabled) { const validation = validateProduct(draft, true); if (validation.length) { invalid(validation); return; } } update({ status: enabled ? 'Active' : 'Draft' }); }}/> : active === 'pricing' ? <><CurrencySettings {...props}/><CheckoutSettings {...props}/><OfferSettings {...props}/><ProductAccessRules {...props}/></> : <>
           <Card title={translateText(kind === 'course' ? 'Course Status' : 'Product Status')}><div className="cw-publish-status"><span>{localizeNode(editing ? 'Publishing status' : 'Status')}</span><Status status={p.status}/></div>{localizeNode(editing && <><Field label={translateText("Publishing status")}><Select value={p.status} options={['Draft', 'Active']} onChange={status => { if (status === 'Active') { const validation = validateProduct(draft, true); if (validation.length) { invalid(validation); return; } } update({ status: status as Product['status'] }); }}/></Field></>)}{localizeNode(editing && <Field label={translateText("Visibility")}><Select value={e.visibility} options={['Published', 'Private', 'Unlisted']} onChange={visibility => customize({ visibility: visibility as ProductExperience['visibility'] })}/></Field>)}{localizeNode(!editing && <div className="tw-dates"><span>{translateText("Created ")}<b>{localizeNode(p.createdAt ? new Date(p.createdAt).toLocaleDateString('en-GB') : 'Catalog product')}</b></span><span>{translateText("Last updated ")}<b>{localizeNode(e.updatedAt ? new Date(e.updatedAt).toLocaleDateString('en-GB') : '—')}</b></span></div>)}{localizeNode(editing && <p className="cw-help">{localizeNode(p.status === 'Draft' ? 'Your product stays private until you publish.' : 'Save your changes to update this active product.')}</p>)}</Card>

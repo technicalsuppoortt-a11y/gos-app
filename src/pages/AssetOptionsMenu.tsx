@@ -1,22 +1,18 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { MoreHorizontal } from 'lucide-react';
 import { AssetAsyncButton } from './AssetAsyncButton';
-import { localizeNode, translateText } from '../i18n/display';
+import { translateText, useUILanguage } from '../i18n/display';
+import { useAnchoredMenu } from './useAnchoredMenu';
+import './static-pages.css';
 
-/** Asset actions retain the workspace menu styling while awaiting persistence. */
 export function AssetOptionsMenu({ label, actions }: { label: string; actions: { label: string; onSelect: () => unknown }[] }) {
-  const [open, setOpen] = useState(false), [busy, setBusy] = useState(false);
-  const root = useRef<HTMLDivElement>(null), lock = useRef(false);
-  useEffect(() => {
-    if (!open) return;
-    const outside = (event: PointerEvent) => { if (!lock.current && !root.current?.contains(event.target as Node)) setOpen(false); };
-    const escape = (event: KeyboardEvent) => { if (event.key === 'Escape' && !lock.current) { setOpen(false); root.current?.querySelector('button')?.focus(); } };
-    document.addEventListener('pointerdown', outside); document.addEventListener('keydown', escape);
-    return () => { document.removeEventListener('pointerdown', outside); document.removeEventListener('keydown', escape); };
-  }, [open]);
-  return <div className="crm-options" ref={root}><button className="crm-options-trigger" aria-label={translateText(label)} aria-expanded={open} disabled={busy} onClick={() => setOpen(!open)}><MoreHorizontal size={16}/></button>{open && <div className="crm-options-popup" aria-label={translateText(label)}>{actions.map(action => <AssetAsyncButton key={action.label} disabled={busy} busyText={/publish/i.test(action.label) ? 'Publishing...' : /create|duplicate/i.test(action.label) ? 'Creating...' : 'Saving...'} onClick={async () => {
+  const language = useUILanguage();
+  const [open, setOpen] = useState(false), [busy, setBusy] = useState(false), lock = useRef(false);
+  const { trigger, popup, style } = useAnchoredMenu(open, () => setOpen(false), busy);
+  return <div className="crm-options"><button type="button" ref={trigger} className="crm-options-trigger" aria-label={translateText(label)} aria-haspopup="menu" aria-expanded={open} disabled={busy} onClick={event => { event.stopPropagation(); setOpen(value => !value); }} onKeyDown={event => { if (['ArrowDown', 'ArrowUp'].includes(event.key)) { event.preventDefault(); setOpen(true); } }}><MoreHorizontal size={16}/></button>{open && createPortal(<div ref={popup} role="menu" dir={language.startsWith('ar') ? 'rtl' : 'ltr'} className="sp-action-menu" aria-label={translateText(label)} style={style}>{actions.map(action => <AssetAsyncButton type="button" role="menuitem" key={action.label} disabled={busy} data-danger={/delete/i.test(action.label) || undefined} busyText={/publish/i.test(action.label) ? 'Publishing...' : /create|duplicate/i.test(action.label) ? 'Creating...' : 'Saving...'} onClick={async () => {
     if (lock.current) return;
     lock.current = true; setBusy(true);
     try { await action.onSelect(); setOpen(false); } finally { lock.current = false; setBusy(false); }
-  }}>{localizeNode(action.label)}</AssetAsyncButton>)}</div>}</div>;
+  }}>{translateText(action.label)}</AssetAsyncButton>)}</div>, document.body)}</div>;
 }

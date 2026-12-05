@@ -117,17 +117,6 @@
 .tw-service .sw-included .cw-button{margin-top:8px;font-size:9px}
 .sw-included p{font-size:9px;color:#8c93a9;line-height:1.5}
 .tw-service .cw-errors{font-size:10px;margin-bottom:8px;padding:8px 12px}
-@media(min-width:900px){
-  .user-dashboard-shell:has(.tw-service) .layout-workspace{margin-inline-start:clamp(150px,14.65vw,210px)}
-  .user-dashboard-shell:has(.tw-service) .layout-sidebar{width:clamp(150px,14.65vw,210px)}
-  .user-dashboard-shell:has(.tw-service) .layout-nav-item{font-size:clamp(8px,.78vw,11px);min-height:24px;gap:9px;padding:0 7px;border-radius:6px}
-  .user-dashboard-shell:has(.tw-service) .layout-nav-item>svg{width:13px;height:13px}
-  .user-dashboard-shell:has(.tw-service) .layout-brand{padding-inline-start:5px}
-  .user-dashboard-shell:has(.tw-service) .layout-brand-wordmark b{font-size:22px}
-  .user-dashboard-shell:has(.tw-service) .layout-brand-copy small{font-size:7px}
-  .user-dashboard-shell:has(.sw-content-page) .layout-workspace{min-height:100dvh}
-  html[dir="rtl"] .user-dashboard-shell:has(.tw-service) .layout-workspace{margin-left:0;margin-right:clamp(150px,14.65vw,210px)}
-}
 @media(min-width:900px) and (max-height:750px){
   .tw-service .sw-topbar{margin-bottom:8px}
   .tw-service .tw-breadcrumb{margin-bottom:8px}

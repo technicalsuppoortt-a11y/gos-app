@@ -19,7 +19,7 @@ import {
 } from 'lucide-react';
 import type { RootState } from '../../store';
 import { useAdminUsers } from '../../backend/adminUsers';
-import { switchToUser, returnToAdmin } from '../../backend/impersonation';
+import { switchToUser, returnToAdmin, preloadAccountSwitchRoutes } from '../../backend/impersonation';
 import { showToast } from '../../utils/toast';
 import { translateText, useUILanguage } from '../../i18n/display';
 import type { Invite } from '../../pages/onboarding/onboarding-store';
@@ -73,8 +73,9 @@ export function WorkspaceSwitcher({ isCollapsed = false, className = '', liveInv
   const agencyLabel = useUILanguage().startsWith('ar') ? 'مستخدم وكالة' : translateText('Agency user');
   const navigate = useNavigate();
   const [isOpen, setIsOpen] = useState(false);
-  useEffect(() => { onOpenChange?.(isOpen); }, [isOpen, onOpenChange]);
+  useEffect(() => { onOpenChange?.(isOpen); if (isOpen) preloadAccountSwitchRoutes(); }, [isOpen, onOpenChange]);
   const [searchQuery, setSearchQuery] = useState('');
+  const switchLock = useRef(false);
   const [switchingId, setSwitchingId] = useState<string | null>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
@@ -228,7 +229,7 @@ export function WorkspaceSwitcher({ isCollapsed = false, className = '', liveInv
 
   // Switch to a Sub-Account
   const handleSwitchTo = async (account: SwitchableAccount) => {
-    if (switchingId) return;
+    if (switchLock.current || switchingId) return;
     if (isImpersonating && currentUser?.id === account.id) {
       setIsOpen(false);
       return;
@@ -242,6 +243,7 @@ export function WorkspaceSwitcher({ isCollapsed = false, className = '', liveInv
       return;
     }
 
+    switchLock.current = true;
     setSwitchingId(account.id);
     try {
       const targetRole = await switchToUser(account.id, account.tenantId, account);
@@ -257,18 +259,20 @@ export function WorkspaceSwitcher({ isCollapsed = false, className = '', liveInv
       const msg = err instanceof Error ? err.message : 'Could not switch to sub-account';
       showToast.error(translateText(msg));
     } finally {
+      switchLock.current = false;
       setSwitchingId(null);
     }
   };
 
   // Switch back to Main Admin Account
   const handleSwitchToAdmin = async () => {
-    if (switchingId) return;
+    if (switchLock.current || switchingId) return;
     if (!isImpersonating) {
       setIsOpen(false);
       return;
     }
 
+    switchLock.current = true;
     setSwitchingId('main');
     try {
       const targetPath = await returnToAdmin();
@@ -285,6 +289,7 @@ export function WorkspaceSwitcher({ isCollapsed = false, className = '', liveInv
       const msg = err instanceof Error ? err.message : 'Could not return to admin';
       showToast.error(translateText(msg));
     } finally {
+      switchLock.current = false;
       setSwitchingId(null);
     }
   };

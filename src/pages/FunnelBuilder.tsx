@@ -137,7 +137,15 @@ export function FunnelBuilder() {
           versions: document.versions ?? item.document.versions,
         },
         name: document.funnel.name,
-        settings: { ...item.settings, color: document.theme?.color ?? item.settings.color },
+        settings: {
+          ...item.settings,
+          color: document.theme?.color ?? item.settings.color,
+          navigation: item.settings.navigation.split(',').map(label => {
+            const previous = item.document.pages.find(page => page.name.toLowerCase() === label.trim().toLowerCase());
+            const renamed = previous && document.pages.find(page => page.id === previous.id);
+            return renamed && renamed.name !== previous?.name ? renamed.name : label;
+          }).join(','),
+        },
         updated: new Date().toISOString(),
       }));
     }
