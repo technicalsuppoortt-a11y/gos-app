@@ -46,6 +46,7 @@ import { unpublishAssetRequest, publishAssetRequest, hostingDomainRequest, delet
 import { verifyAndProvisionDomain, disconnectSiteDomain, deleteSiteDomain, verifyDomainDns, normalizeHost } from './domain-verification.js';
 import { handleDomainProxy } from './domain-proxy.js';
 import { domainProviderRequest, createDomainProviderApiHandler } from './domain-provider.js';
+import { emailProviderRequest } from './email-provider.js';
 
 // Allows deploying the remaining services while the owner provisions the AI secret.
 const openaiKey = process.env.DEPLOY_COPILOT === 'true' ? defineSecret('OPENAI_API_KEY') : null;
@@ -82,6 +83,7 @@ export const stripeGateway = onCall({ cors: true, invoker: 'public', timeoutSeco
 export const paymobGateway = createPaymobCallable({ actor, db });
 // Multi-tier Domain Provider & Registrar System (Superadmin root provider, Admin delegated scope, User domain hub).
 export const domainProvider = onCall({ cors: true, invoker: 'public', timeoutSeconds: 60 }, request => domainProviderRequest(request, { actor, db }));
+export const emailProvider = onCall({ cors: true, invoker: 'public', timeoutSeconds: 120, memory: '512MiB' }, request => emailProviderRequest(request, { actor, db }));
 export const domainProviderApi = onRequest({ cors: true, timeoutSeconds: 60 }, (req, res) => createDomainProviderApiHandler({ db, auth, actor })(req, res));
 // Register in Stripe Dashboard → Developers → Webhooks (event: checkout.session.completed).
 export const stripeWebhook = onRequest({ timeoutSeconds: 30 }, (req, res) => createStripeWebhookHandler({ db })(req, res));

@@ -1,9 +1,10 @@
-import { Globe, Headset, Landmark, Radio, Building2, Link2, ShieldAlert, ShieldCheck, UserRound, Users, Wallet } from 'lucide-react';
+import { Globe, Headset, Landmark, Mail, Radio, Building2, Link2, ShieldAlert, ShieldCheck, UserRound, Users, Wallet } from 'lucide-react';
 
 export const settingsTabs = [
   { slug: 'profile', name: 'Profile', icon: UserRound },
   { slug: 'business', name: 'Business', icon: Building2 },
   { slug: 'domains', name: 'Domains', icon: Globe },
+  { slug: 'email', name: 'Email', icon: Mail },
   { slug: 'billing', name: 'Plans & Billing', icon: Wallet },
   { slug: 'payment-methods', name: 'Payment Methods', icon: Landmark },
   { slug: 'integrations', name: 'Integrations', icon: Link2 },
@@ -32,5 +33,7 @@ export const settingsAliases: Record<string, string> = {
   pricing: 'billing',
   domain: 'domains',
   'custom-domains': 'domains',
+  'email-provider': 'email',
+  'email-sending': 'email',
 };
 

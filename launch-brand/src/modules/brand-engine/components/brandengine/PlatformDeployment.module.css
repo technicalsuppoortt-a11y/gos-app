@@ -1029,13 +1029,11 @@
     flex: none;
   }
   .deploymentGrid {
-    grid-template-columns: minmax(0, 1fr);
     height: auto;
     flex: none;
   }
   .mainColumn,
   .workspaceCard {
-    grid-column: 1 / -1;
     height: auto;
   }
   .progress {
@@ -1048,6 +1046,16 @@
   .workspaceBody {
     flex: none;
     overflow: visible;
+  }
+}
+
+@media (max-width: 1023px) {
+  .deploymentGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .mainColumn,
+  .workspaceCard {
+    grid-column: 1 / -1;
   }
 }
 

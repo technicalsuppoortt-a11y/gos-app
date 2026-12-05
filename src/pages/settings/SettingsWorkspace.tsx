@@ -21,6 +21,7 @@ import { settingsTabs as tabs, settingsAliases as aliases } from './navigation';
 import { KnowledgePanel } from './KnowledgePanel';
 import { PrivacyPolicyPanel } from './PrivacyPolicyPanel';
 import { DomainsSettingsPanel } from './DomainsSettingsPanel';
+import { EmailProviderPage } from './EmailProviderPage';
 import { type PersonalPreferences } from '../../backend/workspacePreferences';
 import './settings-controls.css';
 import './settings.css';
@@ -66,7 +67,7 @@ function SettingsWorkspaceView() {
       }
     } catch (e) { setError(friendlyError(e)); } finally { setLoading(false); }
   }, []);
-  useEffect(() => { if (active.slug !== 'domains') void refresh(); }, [refresh, active.slug]);
+  useEffect(() => { if (active.slug !== 'domains' && active.slug !== 'email') void refresh(); }, [refresh, active.slug]);
   async function save(next: SettingsData, personalPreferences?: PersonalPreferences, emailChangeRequested = false) {
     const result = await settingsRequest<{ profile: SettingsData['profile']; business?: SettingsData['business'] }>('/settings', {
       profile: next.profile,
@@ -102,6 +103,7 @@ function SettingsWorkspaceView() {
     return <Navigate to={{ pathname: '/dashboard/settings/billing', search: billingQuery.toString(), hash: location.hash }} replace/>;
   }
   if (active.slug === 'domains') return <DomainsSettingsPanel/>;
+  if (active.slug === 'email') return <EmailProviderPage/>;
   if (active.slug === 'payment-methods') return <PaymentMethodsPanel scope="user"/>;
   if (active.slug === 'billing' && segment !== 'billing') {
     const query = new URLSearchParams(location.search);
