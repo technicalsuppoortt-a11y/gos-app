@@ -18,6 +18,10 @@ mock.module('../domain-verification.js', {
       operations.push({ host, ...scope, disconnect: true });
       return { ok: true, host };
     },
+    deleteSiteDomain: async (host, scope) => {
+      operations.push({ host, ...scope, deleted: true });
+      return { ok: true, host };
+    },
   },
 });
 

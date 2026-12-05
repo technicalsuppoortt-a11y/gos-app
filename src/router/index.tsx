@@ -62,6 +62,8 @@ const PaymentMethodsPanel = lazy(() => import('../pages/settings/PaymentMethodsP
 const SuperAdminWorkspace = lazy(() => import('../pages/super-admin/SuperAdminWorkspace').then(module => ({ default: module.SuperAdminWorkspace })));
 const SuperAdminPlansPage = lazy(() => import('../pages/billing/PlansPages').then(module => ({ default: module.SuperAdminPlansPage })));
 const DomainsPage = lazy(() => import('../app/admin/DomainsPage').then(module => ({ default: module.DomainsPage })));
+const EmailProviderPage = lazy(() => import('../pages/settings/EmailProviderPage').then(module => ({ default: module.EmailProviderPage })));
+const EmailUnsubscribePage = lazy(() => import('../pages/settings/EmailUnsubscribePage').then(module => ({ default: module.EmailUnsubscribePage })));
 const AICopilot = lazy(() => import('../pages/AICopilot').then(module => ({ default: module.AICopilot })));
 const AssetStandalonePreview = lazy(() => import('../pages/AssetStandalonePreview').then(module => ({ default: module.AssetStandalonePreview })));
 const FunnelBuilder = lazy(() => import('../pages/FunnelBuilder').then(module => ({ default: module.FunnelBuilder })));
@@ -121,6 +123,7 @@ export const router = createBrowserRouter([
   { path: '/contact-us', element: <Suspended><LegalPage section="contact" /></Suspended> },
   { path: '/Terms-of-Service', element: <Navigate to="/terms-of-service" replace /> },
   { path: '/terms', element: <Navigate to="/terms-of-service" replace /> },
+  { path: '/email/unsubscribe', element: <Suspended><EmailUnsubscribePage /></Suspended> },
   { path: '/data-deletion', element: <Suspended><DataDeletionPage /></Suspended> },
   { path: '/Data-Deletion', element: <Navigate to="/data-deletion" replace /> },
   { path: '/data-deletion-instructions', element: <Navigate to="/data-deletion" replace /> },
@@ -209,6 +212,7 @@ export const router = createBrowserRouter([
       { path: 'users', element: <Suspended><AdminUsers /></Suspended> },
       { path: 'dashboard', element: <Suspended><AdminDashboard /></Suspended> },
       { path: 'business-assets', element: <Suspended><BusinessAssetsPage /></Suspended> },
+      { path: 'email', element: <Suspended><EmailProviderPage /></Suspended> },
       ...['conversations', 'plans', 'payments-gateways', 'user-billing-settings', 'transactions', 'funnels', 'funnels-websites', 'crm', 'booking', 'products', 'templates', 'analytics', 'landing', 'ai-usage', 'domains', 'integrations', 'settings'].map(path => ({ path, element: <Suspended><AdminWorkspace /></Suspended> })),
       { path: 'templates/new', element: <Suspended><AdminTemplateEditorPage scope="mine" /></Suspended> },
       { path: 'templates/:templateId/edit', element: <Suspended><AdminTemplateEditorPage scope="mine" /></Suspended> },
@@ -243,6 +247,7 @@ export const router = createBrowserRouter([
       { path: 'automation-templates/:templateId/edit', element: <Suspended><AutomationTemplateEditor scope="system" /></Suspended> },
       { path: 'integrations', element: <Suspended><SuperAdminWorkspace /></Suspended> },
       { path: 'domains', element: <Suspended><DomainsPage scope="super_admin" /></Suspended> },
+      { path: 'email', element: <Suspended><EmailProviderPage scope="super_admin" /></Suspended> },
       { path: 'payment-methods', element: <Suspended><PaymentMethodsPanel scope="super_admin" /></Suspended> },
       { path: 'meta-app', element: <Suspended><MetaAppSettings /></Suspended> },
       { path: 'payments', element: <Suspended><SuperAdminWorkspace /></Suspended> },

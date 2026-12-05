@@ -366,6 +366,10 @@ service cloud.firestore {
     match /domainRegistrarConfigurations/{provider} {
       allow read, write: if false;
     }
+    // Amazon SES SMTP and API secrets are written only by the emailProvider callable.
+    match /emailProviderConfigurations/{provider} {
+      allow read, write: if false;
+    }
     match /domain_settings/{docId} {
       allow read: if signedIn() || platformSuperadmin() || platformTeamCan(['domains']);
       allow write: if false;
@@ -568,7 +572,7 @@ service cloud.firestore {
       match /{collectionName}/{id} {
         allow read: if (featureAdmin() || superAdmin() || (tenant(tenantId) && canRead(tenantId, collectionName))) && (collectionName != 'copilotConversations' || resource.data.actorId == request.auth.uid) && collectionName in ['products', 'calendars', 'bookings', 'contacts', 'leads', 'pipelines', 'conversations', 'messages', 'workflows', 'workflowRuns', 'scheduledActions', 'knowledge', 'templates', 'discounts', 'transactions', 'orders', 'checkoutRequests', 'events', 'integrations', 'auditLogs', 'assets', 'domains', 'copilotConversations', 'userTemplates', 'files', 'handoffLogs', 'aiUsage', 'modelAllocations'];
         allow create, update, delete: if (
-          collectionName in ['knowledge', 'integrations', 'auditLogs'] && (featureAdmin() || superAdmin() || permit(tenantId, 'settings') || permit(tenantId, 'products') || tenant(tenantId)) ||
+          collectionName in ['knowledge', 'integrations', 'auditLogs'] && id != 'emailProvider' && (featureAdmin() || superAdmin() || permit(tenantId, 'settings') || permit(tenantId, 'products') || tenant(tenantId)) ||
           collectionName == 'calendars' && permit(tenantId, 'booking') ||
           collectionName in ['leads', 'contacts', 'pipelines'] && permit(tenantId, 'crm') ||
           collectionName == 'conversations' && permit(tenantId, 'inbox') ||

@@ -559,6 +559,7 @@ export function AgencyPermissionsSelector({
               'analytics',
               'settings:profile',
               'settings:domains',
+              'settings:email',
               'settings:payment-methods',
               'settings:pixel',
             ]);
