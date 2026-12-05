@@ -1,6 +1,6 @@
 {
-  "scannedStylesheets": 132,
-  "correctedDeclarations": 878,
+  "scannedStylesheets": 133,
+  "correctedDeclarations": 879,
   "correctedVariables": 12,
   "referenceSurface": "#ffffff",
   "minimumRatio": 4.5,
@@ -23,72 +23,72 @@
     },
     {
       "file": "src/components/layout/Header.tsx",
-      "line": 449,
+      "line": 452,
       "utility": "text-slate-400"
     },
     {
       "file": "src/components/layout/Header.tsx",
-      "line": 473,
+      "line": 476,
       "utility": "text-slate-400"
     },
     {
       "file": "src/components/layout/Header.tsx",
-      "line": 478,
+      "line": 481,
       "utility": "text-slate-400"
     },
     {
       "file": "src/components/layout/Header.tsx",
-      "line": 483,
+      "line": 486,
       "utility": "text-slate-500"
     },
     {
       "file": "src/components/layout/Header.tsx",
-      "line": 604,
+      "line": 607,
       "utility": "text-gray-500"
     },
     {
       "file": "src/components/layout/Header.tsx",
-      "line": 689,
+      "line": 692,
       "utility": "text-slate-500"
     },
     {
       "file": "src/components/layout/Header.tsx",
-      "line": 703,
+      "line": 706,
       "utility": "text-slate-500"
     },
     {
       "file": "src/components/layout/Header.tsx",
-      "line": 723,
+      "line": 726,
       "utility": "text-gray-400"
     },
     {
       "file": "src/components/layout/Header.tsx",
-      "line": 731,
+      "line": 734,
       "utility": "text-gray-400"
     },
     {
       "file": "src/components/layout/Header.tsx",
-      "line": 780,
+      "line": 783,
       "utility": "text-gray-400"
     },
     {
       "file": "src/components/layout/Header.tsx",
-      "line": 792,
+      "line": 795,
       "utility": "text-gray-400"
     },
     {
       "file": "src/components/layout/Header.tsx",
-      "line": 857,
+      "line": 860,
       "utility": "text-gray-400"
     },
     {
       "file": "src/components/layout/Header.tsx",
-      "line": 864,
+      "line": 867,
       "utility": "text-gray-400"
     },
     {
       "file": "src/components/layout/Header.tsx",
-      "line": 866,
+      "line": 869,
       "utility": "text-gray-400"
     },
     {
@@ -138,12 +138,12 @@
     },
     {
       "file": "src/components/layout/SuperAdminLayout.tsx",
-      "line": 230,
+      "line": 231,
       "utility": "text-slate-400"
     },
     {
       "file": "src/components/layout/SuperAdminLayout.tsx",
-      "line": 246,
+      "line": 247,
       "utility": "text-slate-400"
     },
     {
@@ -243,17 +243,17 @@
     },
     {
       "file": "src/pages/AssetViews.tsx",
-      "line": 315,
+      "line": 318,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/AssetViews.tsx",
-      "line": 315,
+      "line": 318,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/AssetViews.tsx",
-      "line": 315,
+      "line": 318,
       "utility": "text-slate-500"
     },
     {
@@ -848,32 +848,32 @@
     },
     {
       "file": "src/pages/BuilderWorkspace.tsx",
-      "line": 649,
+      "line": 665,
       "utility": "text-gray-500"
     },
     {
       "file": "src/pages/BuilderWorkspace.tsx",
-      "line": 652,
+      "line": 668,
       "utility": "text-gray-500"
     },
     {
       "file": "src/pages/BuilderWorkspace.tsx",
-      "line": 676,
+      "line": 692,
       "utility": "text-gray-500"
     },
     {
       "file": "src/pages/BuilderWorkspace.tsx",
-      "line": 752,
+      "line": 768,
       "utility": "text-slate-100"
     },
     {
       "file": "src/pages/BuilderWorkspace.tsx",
-      "line": 752,
+      "line": 768,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/BuilderWorkspace.tsx",
-      "line": 752,
+      "line": 768,
       "utility": "text-slate-500"
     },
     {
@@ -5174,7 +5174,7 @@
     {
       "file": "src/pages/booking/booking-editor-reference.css",
       "line": 83,
-      "selector": ".bk-configurator-heading svg:first-child,\r\n.bk-reference-editor .bk-configurator-heading svg:first-child",
+      "selector": ".bk-configurator-heading svg:first-child,\n.bk-reference-editor .bk-configurator-heading svg:first-child",
       "before": "#979bb0",
       "after": "#334155",
       "contrastOnWhite": 2.75
@@ -5334,7 +5334,7 @@
     {
       "file": "src/pages/commerce/checkout-requests.css",
       "line": 409,
-      "selector": ".cr-ref-code,\r\n.cr-ref-tag",
+      "selector": ".cr-ref-code,\n.cr-ref-tag",
       "before": "#94a3b8",
       "after": "#334155",
       "contrastOnWhite": 2.56
@@ -5502,7 +5502,7 @@
     {
       "file": "src/pages/commerce/customer-portal.css",
       "line": 1904,
-      "selector": ".cportal-password-input-wrap button.cportal-password-toggle,\r\n.cportal-password-toggle",
+      "selector": ".cportal-password-input-wrap button.cportal-password-toggle,\n.cportal-password-toggle",
       "before": "#94a3b8",
       "after": "#334155",
       "contrastOnWhite": 2.56
@@ -6506,6 +6506,14 @@
       "before": "#94a3b8",
       "after": "#475569",
       "contrastOnWhite": 2.56
+    },
+    {
+      "file": "src/pages/crm/crm-workspace.css",
+      "line": 820,
+      "selector": ".crm-contacts-table td.crm-source-cell small.crm-source-detail",
+      "before": "#8b96aa",
+      "after": "#475569",
+      "contrastOnWhite": 2.98
     },
     {
       "file": "src/pages/discounts-workspace.css",

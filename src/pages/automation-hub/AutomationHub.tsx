@@ -66,8 +66,8 @@ export function AutomationHub({ onOpen }: { onOpen: (target: HubTarget, action?:
           <div><h2>{t('Automation')}</h2><p>{t('Automate your marketing, follow-up, and communication in one place.')}</p></div>
         </div>
         <div className="ah-head-actions">
-          <button type="button" className="ah-btn ah-btn-ghost" aria-pressed={!!demo} onClick={() => setDemo(d => (d ? null : 'flows'))}>{demo ? <X size={16} /> : <PlayCircle size={16} />}{t(demo ? 'Exit demo' : 'Watch demo')}</button>
-          <button type="button" className="ah-btn" onClick={() => onOpen('Flow Builder', 'new')}><Plus size={16} />{t('Create Automation')}</button>
+          <button type="button" className="ah-btn ah-btn-ghost" aria-pressed={!!demo} onClick={() => setDemo(d => (d ? null : 'flows'))}>{demo ? <X size={16} aria-hidden="true" /> : <PlayCircle size={16} aria-hidden="true" />}<span>{t(demo ? 'Exit demo' : 'Watch demo')}</span></button>
+          <button type="button" className="ah-btn" onClick={() => onOpen('Flow Builder', 'new')}><Plus size={16} aria-hidden="true" /><span>{t('Create Automation')}</span></button>
         </div>
       </header>
 

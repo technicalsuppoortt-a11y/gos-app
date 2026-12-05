@@ -1,8 +1,8 @@
 import { BookingSelect as DashboardSelect } from '../booking/BookingSelect';
-import React, { useCallback, useState, useEffect, useRef } from 'react';
+import React, { useCallback, useId, useState, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { Link, useLocation } from 'react-router-dom';
 import { useSelector } from 'react-redux';
-import * as Select from '@radix-ui/react-select';
 import type { RootState } from '../../store';
 import {
   Search,
@@ -53,22 +53,44 @@ export function AdminTools() {
   const [categoryMenu, setCategoryMenu] = useState({ open: false, context: '' });
   const categoryTrigger = useRef<HTMLButtonElement>(null);
   const categoryContent = useRef<HTMLDivElement>(null);
+  const categoryMenuId = useId();
+  const [categoryPosition, setCategoryPosition] = useState({ top: 0, left: 0, width: 260 });
   const location = useLocation();
   const categoryContext = JSON.stringify([location.key, search, statusFilter, categoryFilter, language]);
+  // Retire the old open state permanently so returning to an earlier filter
+  // value cannot resurrect its menu.
+  if (categoryMenu.context !== categoryContext) setCategoryMenu({ open: false, context: categoryContext });
   const categoryOpen = categoryMenu.open && categoryMenu.context === categoryContext;
   const setCategoryOpen = useCallback((open: boolean) => setCategoryMenu({ open, context: categoryContext }), [categoryContext]);
   useEffect(() => {
     if (!categoryOpen) return;
-    const outside = (event: PointerEvent) => {
-      const target = event.target as Node;
-      if (!categoryTrigger.current?.contains(target) && !categoryContent.current?.contains(target)) setCategoryOpen(false);
+    const outside = (event: Event) => {
+      const path = event.composedPath();
+      if (!path.includes(categoryTrigger.current!) && !path.includes(categoryContent.current!)) setCategoryOpen(false);
     };
     const escape = (event: KeyboardEvent) => {
       if (event.key === 'Escape') { setCategoryOpen(false); categoryTrigger.current?.focus(); }
     };
-    document.addEventListener('pointerdown', outside, true);
-    document.addEventListener('keydown', escape, true);
-    return () => { document.removeEventListener('pointerdown', outside, true); document.removeEventListener('keydown', escape, true); };
+    const close = () => setCategoryOpen(false);
+    categoryContent.current?.querySelector<HTMLButtonElement>('[aria-checked="true"]')?.focus();
+    window.addEventListener('pointerdown', outside, true);
+    window.addEventListener('click', outside, true);
+    window.addEventListener('focusin', outside, true);
+    window.addEventListener('keydown', escape, true);
+    window.addEventListener('resize', close);
+    window.addEventListener('blur', close);
+    // Scroll events inside the menu belong to its own viewport.
+    const scroll = (event: Event) => { if (!(event.target instanceof Node) || !categoryContent.current?.contains(event.target)) close(); };
+    window.addEventListener('scroll', scroll, true);
+    return () => {
+      window.removeEventListener('pointerdown', outside, true);
+      window.removeEventListener('click', outside, true);
+      window.removeEventListener('focusin', outside, true);
+      window.removeEventListener('keydown', escape, true);
+      window.removeEventListener('resize', close);
+      window.removeEventListener('blur', close);
+      window.removeEventListener('scroll', scroll, true);
+    };
   }, [categoryOpen, setCategoryOpen]);
   const [configuringTool, setConfiguringTool] = useState<ToolItem | null>(null);
   const effectiveRole = useSelector((s: RootState) => s.auth.impersonation?.role ?? s.auth.role);
@@ -312,74 +334,86 @@ export function AdminTools() {
             </div>
 
             {/* Professional Category Filter Dropdown */}
-            <Select.Root
-              dir={ar ? 'rtl' : 'ltr'}
-              open={categoryOpen}
-              onOpenChange={setCategoryOpen}
-              value={categoryFilter}
-              onValueChange={(val) => {
-                setCategoryFilter(val);
-                setCategoryOpen(false);
-              }}
-            >
-              <Select.Trigger
+            <>
+              <button
+                type="button"
                 ref={categoryTrigger}
                 className={`adm-tools-cat-trigger ${categoryFilter !== 'All' ? 'is-active' : ''}`}
                 aria-label={t('Filter by category', 'تصفية حسب الفئة')}
+                aria-haspopup="menu"
+                aria-expanded={categoryOpen}
+                aria-controls={categoryOpen ? categoryMenuId : undefined}
+                data-state={categoryOpen ? 'open' : 'closed'}
+                onClick={() => {
+                  const rect = categoryTrigger.current!.getBoundingClientRect();
+                  const width = Math.min(260, window.innerWidth - 24);
+                  setCategoryPosition({ width, left: Math.max(12, Math.min(ar ? rect.right - width : rect.left, window.innerWidth - width - 12)), top: Math.max(12, Math.min(rect.bottom + 6, window.innerHeight - 300)) });
+                  setCategoryOpen(!categoryOpen);
+                }}
+                onKeyDown={event => { if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); event.currentTarget.click(); } }}
               >
                 <div className="adm-tools-cat-trigger-content">
                   <SlidersHorizontal size={13} className="adm-tools-cat-icon" />
                   <span className="adm-tools-cat-prefix">{t('Category:', 'الفئة:')}</span>
-                  <Select.Value>
+                  <span>
                     {categoryFilter === 'All'
                       ? t('All Categories', 'جميع الفئات')
                       : (() => { const found = CATEGORY_OPTIONS.find((c) => c.id === categoryFilter); return found ? (ar ? found.labelAr : translateText(found.labelEn)) : categoryFilter; })()}
-                  </Select.Value>
+                  </span>
                 </div>
-                <Select.Icon className="adm-tools-cat-chevron">
+                <span className="adm-tools-cat-chevron">
                   <ChevronDown size={13} />
-                </Select.Icon>
-              </Select.Trigger>
+                </span>
+              </button>
 
-              <Select.Portal>
-                <Select.Content
+              {categoryOpen && createPortal(
+                <div
                   ref={categoryContent}
-                  onEscapeKeyDown={() => setCategoryOpen(false)}
-                  onPointerDownOutside={() => setCategoryOpen(false)}
+                  id={categoryMenuId}
+                  role="menu"
+                  aria-label={t('Filter by category', 'تصفية حسب الفئة')}
                   dir={ar ? 'rtl' : 'ltr'}
                   className="adm-tools-cat-popup"
-                  position="popper"
-                  sideOffset={6}
-                  collisionPadding={12}
-                  align="start"
+                  style={{ position: 'fixed', ...categoryPosition }}
+                  onKeyDown={event => {
+                    if (event.key === 'Tab') { setCategoryOpen(false); return; }
+                    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+                    event.preventDefault();
+                    const items = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]'));
+                    const index = items.indexOf(document.activeElement as HTMLButtonElement);
+                    const next = event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1 : (index + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
+                    items[next]?.focus();
+                  }}
                 >
-                  <Select.Viewport className="adm-tools-cat-viewport">
+                  <div className="adm-tools-cat-viewport">
                     {CATEGORY_OPTIONS.map((cat) => {
                       const count = categoryCounts[cat.id] ?? 0;
                       const label = ar ? cat.labelAr : translateText(cat.labelEn);
                       return (
-                        <Select.Item
+                        <button
+                          type="button"
                           key={cat.id}
-                          value={cat.id}
+                          role="menuitemradio"
+                          aria-checked={categoryFilter === cat.id}
+                          data-state={categoryFilter === cat.id ? 'checked' : 'unchecked'}
                           className="adm-tools-cat-item"
-                          textValue={label}
+                          onClick={() => { setCategoryFilter(cat.id); setCategoryOpen(false); categoryTrigger.current?.focus(); }}
                         >
                           <div className="adm-tools-cat-item-left">
-                            <Select.ItemText>{label}</Select.ItemText>
+                            {label}
                           </div>
                           <div className="adm-tools-cat-item-right">
                             <span className="adm-tools-cat-item-count">{count}</span>
-                            <Select.ItemIndicator className="adm-tools-cat-check">
+                            {categoryFilter === cat.id && <span className="adm-tools-cat-check">
                               <Check size={13} />
-                            </Select.ItemIndicator>
+                            </span>}
                           </div>
-                        </Select.Item>
+                        </button>
                       );
                     })}
-                  </Select.Viewport>
-                </Select.Content>
-              </Select.Portal>
-            </Select.Root>
+                  </div>
+                </div>, document.body)}
+            </>
           </div>
 
           {/* Professional Action Buttons */}

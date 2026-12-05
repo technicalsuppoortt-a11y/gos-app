@@ -381,6 +381,11 @@
 }
 
 .adm-tools-cat-item {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  text-align: start;
+  font-family: inherit;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -397,7 +402,9 @@
   transition: background 0.12s, color 0.12s;
 }
 
-.adm-tools-cat-item[data-highlighted] {
+.adm-tools-cat-item[data-highlighted],
+.adm-tools-cat-item:hover,
+.adm-tools-cat-item:focus-visible {
   background: var(--adm-soft);
   color: var(--adm-accent);
 }
