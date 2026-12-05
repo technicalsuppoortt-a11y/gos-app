@@ -25,6 +25,8 @@ export const demoUser = {
   },
 };
 export const getAuth = () => ({ currentUser: demoUser, authStateReady: async () => {} });
+// Match isolated Firebase initialization without creating a real demo login.
+export const initializeAuth = (_app?: unknown, _dependencies?: unknown) => getAuth();
 export const onIdTokenChanged = (_auth: unknown, callback: (user: unknown) => void) => {
   queueMicrotask(() => callback(demoUser));
   return () => {};

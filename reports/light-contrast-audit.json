@@ -1,7 +1,7 @@
 {
-  "scannedStylesheets": 133,
+  "scannedStylesheets": 134,
   "correctedDeclarations": 879,
-  "correctedVariables": 12,
+  "correctedVariables": 13,
   "referenceSurface": "#ffffff",
   "minimumRatio": 4.5,
   "utilityOccurrences": 289,
@@ -93,47 +93,47 @@
     },
     {
       "file": "src/components/layout/SubAccountSwitcher.tsx",
-      "line": 353,
+      "line": 358,
       "utility": "text-slate-500"
     },
     {
       "file": "src/components/layout/SubAccountSwitcher.tsx",
-      "line": 369,
+      "line": 374,
       "utility": "text-slate-400"
     },
     {
       "file": "src/components/layout/SubAccountSwitcher.tsx",
-      "line": 400,
+      "line": 405,
       "utility": "text-gray-400"
     },
     {
       "file": "src/components/layout/SubAccountSwitcher.tsx",
-      "line": 423,
+      "line": 428,
       "utility": "text-gray-400"
     },
     {
       "file": "src/components/layout/SubAccountSwitcher.tsx",
-      "line": 493,
+      "line": 498,
       "utility": "text-gray-500"
     },
     {
       "file": "src/components/layout/SubAccountSwitcher.tsx",
-      "line": 526,
+      "line": 531,
       "utility": "text-gray-400"
     },
     {
       "file": "src/components/layout/SubAccountSwitcher.tsx",
-      "line": 543,
+      "line": 548,
       "utility": "text-gray-400"
     },
     {
       "file": "src/components/layout/SubAccountSwitcher.tsx",
-      "line": 596,
+      "line": 601,
       "utility": "text-gray-500"
     },
     {
       "file": "src/components/layout/SubAccountSwitcher.tsx",
-      "line": 613,
+      "line": 618,
       "utility": "text-gray-400"
     },
     {
@@ -848,37 +848,37 @@
     },
     {
       "file": "src/pages/BuilderWorkspace.tsx",
-      "line": 665,
+      "line": 717,
       "utility": "text-gray-500"
     },
     {
       "file": "src/pages/BuilderWorkspace.tsx",
-      "line": 668,
+      "line": 720,
       "utility": "text-gray-500"
     },
     {
       "file": "src/pages/BuilderWorkspace.tsx",
-      "line": 692,
+      "line": 744,
       "utility": "text-gray-500"
     },
     {
       "file": "src/pages/BuilderWorkspace.tsx",
-      "line": 768,
+      "line": 822,
       "utility": "text-slate-100"
     },
     {
       "file": "src/pages/BuilderWorkspace.tsx",
-      "line": 768,
+      "line": 822,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/BuilderWorkspace.tsx",
-      "line": 768,
+      "line": 822,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/commerce/ProductWorkspace.tsx",
-      "line": 390,
+      "line": 391,
       "utility": "text-slate-500"
     },
     {
@@ -1551,6 +1551,15 @@
       "before": "#8a8da6",
       "after": "#475569",
       "contrastOnWhite": 3.26
+    },
+    {
+      "file": "src/pages/static-pages.css",
+      "line": 21,
+      "selector": ".sp-action-menu, .sp-dialog, .sp-settings-card, .static-page-document",
+      "property": "--sp-muted-surface",
+      "before": "#f7f8fc",
+      "after": "#475569",
+      "contrastOnWhite": 1.06
     },
     {
       "file": "src/pages/super-admin/admin-workspace.css",
