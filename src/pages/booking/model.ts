@@ -28,6 +28,7 @@ export type BookingPage = {
   questions: Question[]; requireApproval: boolean;
   qualificationQuestions?: QualificationQuestion[];
   afterBooking: AfterBooking;
+  brandSnapshot?: BookingBrandSnapshot;
 } & SectionSettings;
 export type Appointment = {
   id: string; calendarId: string; serviceName: string; name: string; email: string; whatsapp: string;
@@ -41,6 +42,17 @@ export type Member = { id: string; name: string; email: string; role: 'Admin' | 
 export const KEYS = { pages: 'gos.booking-links.v1', appointments: 'gos.booking.appointments.v2', contacts: 'gos.booking.contacts.v2', members: 'gos.booking.members.v2' };
 export const COLORS: Record<string, string> = { violet: '#7960e9', mint: '#10a993', purple: '#a855d9', blue: '#488ce1', rose: '#ef7186', amber: '#d99a32' };
 export const bookingColor = (value: string) => COLORS[value] || (/^#[0-9a-f]{6}$/i.test(value) ? value : COLORS.violet);
+/** Brand identity stamped on a booking page when saved so public visitors see the owner's Brand Kit. */
+export type BookingBrandSnapshot = { name: string; logoUrl: string; color: string };
+/**
+ * Untouched pages keep the named default key ('violet'); palette/custom picks are
+ * stored as hex. Untouched pages follow the active Brand Kit color instead of purple.
+ */
+export function resolveBookingColor(value: string | undefined, brandColor?: string): string {
+  const brand = typeof brandColor === 'string' && /^#[0-9a-f]{6}$/i.test(brandColor) ? brandColor : '';
+  if ((!value || value === 'violet') && brand) return brand;
+  return bookingColor(value || 'violet');
+}
 export const TIMEZONES = ['Africa/Cairo', 'Asia/Riyadh', 'Asia/Dubai', 'Europe/London', 'Europe/Paris', 'Europe/Bucharest', 'Europe/Istanbul', 'America/New_York', 'America/Los_Angeles', 'Asia/Kolkata', 'Asia/Singapore', 'Asia/Tokyo', 'Australia/Sydney', 'UTC'];
 export const uid = () => crypto.randomUUID();
 export const slugify = (name: string) => name.trim().toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '');

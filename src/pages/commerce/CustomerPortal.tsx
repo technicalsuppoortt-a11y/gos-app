@@ -39,6 +39,7 @@ import { auth, backendError, db } from '../../backend/firebase';
 import { firebaseSettingsRequest } from '../../backend/settings';
 import { useProducts } from './repository';
 import { logoutFirebase } from '../../backend/session';
+import { DEFAULT_BRAND_NAME, isDefaultBrandLogo, useWorkspacePreferences } from '../../backend/workspacePreferences';
 import {
   buildCustomerProductSnapshot,
   getPortalFile,
@@ -105,6 +106,7 @@ export function CustomerPortal({ preview, previewRoute = false, previewReviews }
   const navigate = useNavigate();
   const { purchaseId } = useParams<{ purchaseId?: string }>();
   const { user, tenant, role } = useSelector((state: RootState) => state.auth);
+  const { effective: portalBrand } = useWorkspacePreferences();
   const products = useProducts();
   const { items, loading, email, error, needsVerification } = useCustomerPortalLibrary();
   const [params] = useSearchParams();
@@ -231,8 +233,8 @@ export function CustomerPortal({ preview, previewRoute = false, previewReviews }
 
         if (rawProd && active) {
           // Look for customer in approved checkout requests
-          let buyerName = 'Fady Reda';
-          let buyerEmail = 'fady10@gmail.com';
+          let buyerName = '';
+          let buyerEmail = '';
           let reqAmount = Number(rawProd.config?.amount || 0);
           let reqCurrency = String(rawProd.config?.currency || 'USD');
 
@@ -255,10 +257,12 @@ export function CustomerPortal({ preview, previewRoute = false, previewReviews }
             }
           }
 
-          if (buyerName === 'Fady Reda' && Array.isArray(rawProd.config?.students) && rawProd.config.students.length > 0) {
+          if (!buyerName && Array.isArray(rawProd.config?.students) && rawProd.config.students.length > 0) {
             buyerName = rawProd.config.students[0].name || buyerName;
             buyerEmail = rawProd.config.students[0].email || buyerEmail;
           }
+          if (!buyerName) buyerName = user?.name || 'Customer';
+          if (!buyerEmail) buyerEmail = user?.email || '';
 
           const snapshot = buildCustomerProductSnapshot(rawProd, targetProduct, rawProd.name, rawProd.type);
           const nowIso = rawProd.createdAt || new Date().toISOString();
@@ -335,14 +339,18 @@ export function CustomerPortal({ preview, previewRoute = false, previewReviews }
     [items]
   );
 
-  // Decouple customer identity from merchant/admin profile
+  // Decouple customer identity from merchant/admin profile. The header always
+  // reflects the authenticated session; never fall back to sample buyer data.
   const isCustomerAccount = role === 'CUSTOMER';
-  const effectiveCustomerName = isCustomerAccount
-    ? (user?.name || email.split('@')[0] || t('Customer'))
-    : (activePurchase?.customerName || items[0]?.customerName || 'Fady Reda');
-  const effectiveCustomerEmail = isCustomerAccount
-    ? (user?.email || email)
-    : (activePurchase?.customerEmail || items[0]?.customerEmail || 'fady10@gmail.com');
+  const sessionName = (user?.name || '').trim();
+  const sessionEmail = (user?.email || email || '').trim();
+  const effectiveCustomerName = sessionName
+    || (isCustomerAccount ? '' : (activePurchase?.customerName || '').trim())
+    || sessionEmail.split('@')[0]
+    || t('Customer');
+  const effectiveCustomerEmail = sessionEmail || (isCustomerAccount ? '' : activePurchase?.customerEmail || '');
+  const portalBrandName = portalBrand.name && portalBrand.name !== DEFAULT_BRAND_NAME ? portalBrand.name : (tenant?.name || '');
+  const portalLogo = !isDefaultBrandLogo(portalBrand.logoUrl) ? portalBrand.logoUrl : '';
 
   const initials = (effectiveCustomerName || effectiveCustomerEmail || 'C')
     .trim()
@@ -394,16 +402,17 @@ export function CustomerPortal({ preview, previewRoute = false, previewReviews }
           >
             <span className="cportal-brand-mark">
               <img
-                src="/upclick-mark.svg"
+                src={portalLogo || '/upclick-mark.svg'}
                 width="32"
                 height="32"
-                alt="Upklick"
+                alt={portalBrandName || 'Upklick'}
                 className="cportal-brand-mark-img"
+                style={portalLogo ? { objectFit: 'contain' } : undefined}
               />
             </span>
             <span className="cportal-brand-copy">
-              <b>{t('Customer Portal')}</b>
-              <small>{t('Purchased Library & Learning Hub')}</small>
+              <b dir="auto">{portalBrandName || t('Customer Portal')}</b>
+              <small>{portalBrandName ? t('Customer Portal') : t('Purchased Library & Learning Hub')}</small>
             </span>
           </button>
 

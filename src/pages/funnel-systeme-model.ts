@@ -212,7 +212,7 @@ export function buildDefaultStepPage(params: {
   nextPageId?: string;
   templateSelected?: boolean;
 }): BuilderPage {
-  const { id, name, path, stepType, nextPageId, templateSelected = false } = params;
+  const { id, name, path, stepType, nextPageId, templateSelected = true } = params;
   const rawType = (stepType || '').trim().toLowerCase();
   const isBookingStep = rawType.includes('booking') || rawType.includes('calendar') || rawType.includes('appointment');
   const isUpsellStep = rawType.includes('upsell') || rawType.includes('downsell');

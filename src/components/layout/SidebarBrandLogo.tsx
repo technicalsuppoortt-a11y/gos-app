@@ -16,12 +16,14 @@ function extractBrandMark(src: string) {
   }
 }
 
-export function SidebarBrandLogo({ src, name, className, collapsed, wordmark = false }: {
+export function SidebarBrandLogo({ src, name, className, collapsed, wordmark = false, onShape }: {
   src: string;
   name: string;
   className: string;
   collapsed: boolean;
   wordmark?: boolean;
+  /** Reports whether the loaded logo is a wide (wordmark-style) image. */
+  onShape?: (wide: boolean, src: string) => void;
 }) {
   const mark = useMemo(() => collapsed ? extractBrandMark(src) : '', [collapsed, src]);
   const [wideLogo, setWideLogo] = useState('');
@@ -32,6 +34,8 @@ export function SidebarBrandLogo({ src, name, className, collapsed, wordmark = f
   }
 
   return <img src={mark || src} alt={alt} className={className} onLoad={({currentTarget}) => {
-    if (!mark && currentTarget.naturalWidth > currentTarget.naturalHeight * 1.5) setWideLogo(src);
+    const wide = currentTarget.naturalWidth > currentTarget.naturalHeight * 1.5;
+    if (!mark && wide) setWideLogo(src);
+    if (!mark) onShape?.(wide, src);
   }}/>;
 }

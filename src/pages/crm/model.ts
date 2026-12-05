@@ -16,6 +16,16 @@ export const mainPipeline: Pipeline = { id: 'main', name: 'Main Pipeline', stage
 export const templateStages = (labels: string[]): PipelineStage[] => labels.map((label, i) => ({ id: i === labels.length - 1 ? 'PAYMENT_COMPLETED' : stageIds.filter(id => id !== 'PAYMENT_COMPLETED')[i], label, color: colors[i] }));
 export const owners = ['Unassigned'];
 export const sources = ['Website', 'Instagram', 'WhatsApp', /* 'Facebook', */ 'Website Chat', 'Booking', 'Services', 'Forms', 'AI Copilot', 'Referral', 'LinkedIn', 'Email'];
+/** Specific origin of a contact (funnel/form/page name, campaign) shown under the Source badge. */
+export function leadSourceDetail(lead: Partial<CanonicalLead> & Record<string, any>): string {
+  const direct = [lead.sourceAssetName, lead.sourceName, lead.sourceDetail, lead.formName, lead.funnelName, lead.utmSource ?? lead.utm_source, lead.campaign]
+    .find(value => typeof value === 'string' && value.trim());
+  const step = typeof lead.sourceStep === 'string' ? lead.sourceStep.trim() : '';
+  if (direct) return step && !String(direct).includes(step) ? `${String(direct).trim()} · ${step}` : String(direct).trim();
+  const activities = Array.isArray(lead.activities) ? lead.activities : [];
+  const capture = activities.find((item: Record<string, any>) => item?.type === 'capture' && typeof item.detail === 'string' && item.detail.trim() && item.detail !== 'Added to CRM');
+  return capture ? String(capture.detail).trim() : '';
+}
 export const euro = (value: number) => new Intl.NumberFormat('en-IE', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 }).format(value);
 export function activityTime(at: string): number {
   const parsed = Date.parse(at);
@@ -94,6 +104,11 @@ export function normalizeCRMLead(row: Record<string, any>, existing?: Partial<Ca
     })),
   });
 }
+export function isLegacyBookingMirror(legacy: Partial<CanonicalLead>, canonical: Partial<CanonicalLead>): boolean {
+  if (!/^[a-f0-9]{32}$/.test(canonical.id || '') || !legacy.email?.trim() || legacy.email.trim().toLowerCase() !== canonical.email?.trim().toLowerCase()) return false;
+  if (legacy.id?.startsWith('lead-screening-')) return legacy.source === 'Booking';
+  return Boolean(legacy.id?.startsWith('lead-booking-') && canonical.bookingId && canonical.bookingId === (legacy.bookingId || legacy.id.slice('lead-booking-'.length)));
+}
 export function mergeCRMLeads(apiRows: Partial<CanonicalLead>[], workspaceRows: Partial<CanonicalLead>[]): CanonicalLead[] {
   const records = new Map<string, CanonicalLead>();
   const modified = (lead: CanonicalLead) => Math.max(0, ...[lead.lastActivity, (lead as any).updatedAt, (lead as any).updated_at].map(value => Date.parse(value || '') || 0));
@@ -110,6 +125,20 @@ export function mergeCRMLeads(apiRows: Partial<CanonicalLead>[], workspaceRows: 
       tasks: workspace.tasks ?? api.tasks, attachedProducts: workspace.attachedProducts ?? api.attachedProducts,
       nextFollowUpAt: primary.nextFollowUpAt || secondary.nextFollowUpAt, nextFollowUp: primary.nextFollowUp || secondary.nextFollowUp,
     });
+  }
+  // Only collapse known generated booking mirrors into their server contact.
+  // Equal emails on independently captured CRM rows retain their native IDs.
+  for (const legacy of records.values()) {
+    if (!/^lead-(booking|screening)-/.test(legacy.id)) continue;
+    const canonical = [...records.values()].find(item => isLegacyBookingMirror(legacy, item));
+    if (!canonical) continue;
+    records.set(canonical.id, { ...legacy, ...canonical,
+      tags: [...new Set([...legacy.tags, ...canonical.tags])],
+      notes: [...new Set([...legacy.notes, ...canonical.notes])],
+      activities: [...new Map([...legacy.activities, ...canonical.activities].map(item => [item.id, item])).values()],
+      tasks: canonical.tasks ?? legacy.tasks, attachedProducts: canonical.attachedProducts ?? legacy.attachedProducts,
+    });
+    records.delete(legacy.id);
   }
   return [...records.values()];
 }

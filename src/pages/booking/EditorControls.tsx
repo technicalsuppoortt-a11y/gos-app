@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check } from 'lucide-react';
 import { BookingSelect } from './BookingSelect';
-import { bookingColor } from './model';
+import { resolveBookingColor } from './model';
 
 export function Toggle({ label, checked, change, disabled = false }: { label: string; checked: boolean; change: (value: boolean) => void; disabled?: boolean }) {
   useUILanguage();
@@ -24,7 +24,9 @@ export function PresetNumber({ label, value, values, change, unit = 'minutes', m
 }
 
 const palette = [['Blue','#3b82f6'],['Purple','#7C3AED'],['Pink','#ec4899'],['Red','#ef4444'],['Orange','#f97316'],['Amber','#f59e0b'],['Green','#22c55e'],['Emerald','#10b981'],['Teal','#14b8a6'],['Cyan','#06b6d4'],['Sky','#0ea5e9'],['Indigo','#7C3AED'],['Fuchsia','#7C3AED'],['Rose','#f43f5e'],['Slate','#64748b'],['Zinc','#71717a'],['Lime','#84cc16'],['Yellow','#eab308'],['Coral','#ff7f50'],['Navy','#0F172A'],['Maroon','#800000'],['Crimson','#dc143c'],['Lavender','#e6e6fa'],['Plum','#dda0dd'],['Forest Green','#228b22']];
-export function ColorPicker({ value, change }: { value: string; change: (value: string) => void }) {
+export function ColorPicker({ value, change, brandColor }: { value: string; change: (value: string) => void; brandColor?: string }) {
+  const shown = resolveBookingColor(value, brandColor);
+  const followsBrand = Boolean(brandColor) && shown === brandColor && (!value || value === 'violet');
   useUILanguage();
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null), panel = useRef<HTMLDivElement>(null);
@@ -37,5 +39,5 @@ export function ColorPicker({ value, change }: { value: string; change: (value: 
     place(); document.addEventListener('pointerdown', close); document.addEventListener('keydown', escape); window.addEventListener('resize', place); window.addEventListener('scroll', place, true); panel.current?.querySelector<HTMLButtonElement>('button')?.focus();
     return () => { document.removeEventListener('pointerdown', close); document.removeEventListener('keydown', escape); window.removeEventListener('resize', place); window.removeEventListener('scroll', place, true); };
   }, [open]);
-  return <div className="bk-color-picker-control"><span className="bk-control-label">{translateText("Page color")}</span><button ref={trigger} type="button" className="bk-button bk-color-trigger" aria-label={translateText("Choose page color")} aria-expanded={open} aria-haspopup="dialog" onClick={() => setOpen(!open)}><i style={{ background: bookingColor(value) }}/>{localizeNode(bookingColor(value))}</button>{open && createPortal(<div ref={panel} role="dialog" aria-label={translateText("Page color")} className="bk-color-popover bk-form" style={position}><div className="bk-palette">{localizeNode(palette.map(([name, color]) => <button type="button" key={name} style={{ background: color }} aria-label={translateText(name)} aria-pressed={bookingColor(value) === color} onClick={() => { change(color); setOpen(false); trigger.current?.focus(); }}>{localizeNode(bookingColor(value) === color && <Check size={16}/>)}</button>))}</div><label>{translateText("Custom color")}<input aria-label={translateText("Custom color")} type="color" value={bookingColor(value)} onChange={e => change(e.target.value)}/></label><button type="button" className="bk-button" onClick={() => { setOpen(false); trigger.current?.focus(); }}>{translateText("Done")}</button></div>, document.body)}</div>;
+  return <div className="bk-color-picker-control"><span className="bk-control-label">{translateText("Page color")}</span><button ref={trigger} type="button" className="bk-button bk-color-trigger" aria-label={translateText("Choose page color")} aria-expanded={open} aria-haspopup="dialog" onClick={() => setOpen(!open)}><i style={{ background: shown }}/>{localizeNode(followsBrand ? translateText('Brand color') : shown)}</button>{open && createPortal(<div ref={panel} role="dialog" aria-label={translateText("Page color")} className="bk-color-popover bk-form" style={position}><div className="bk-palette">{localizeNode(palette.map(([name, color]) => <button type="button" key={name} style={{ background: color }} aria-label={translateText(name)} aria-pressed={shown === color} onClick={() => { change(color); setOpen(false); trigger.current?.focus(); }}>{localizeNode(shown === color && <Check size={16}/>)}</button>))}</div><label>{translateText("Custom color")}<input aria-label={translateText("Custom color")} type="color" value={shown} onChange={e => change(e.target.value)}/></label>{brandColor && <button type="button" className="bk-button" aria-pressed={followsBrand} onClick={() => { change('violet'); setOpen(false); trigger.current?.focus(); }}><i style={{ display: 'inline-block', width: 12, height: 12, borderRadius: 999, background: brandColor, marginInlineEnd: 6, verticalAlign: 'middle' }}/>{translateText('Use brand color')}</button>}<button type="button" className="bk-button" onClick={() => { setOpen(false); trigger.current?.focus(); }}>{translateText("Done")}</button></div>, document.body)}</div>;
 }

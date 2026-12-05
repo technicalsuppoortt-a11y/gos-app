@@ -65,20 +65,35 @@ export async function supportRequest(request, { actor, db, copyAttachment = copy
   }
   if (data.operation === 'directory') return { users: profiles.map(p => ({ id: p.uid, name: p.name || p.email || p.uid, role: p.role, supportParentId: p.supportParentId ?? '' })) };
   // Older accounts inherit the administrator recorded in their creation audit.
-  for (const p of profiles) {
-    if (p.supportParentId || !['USER', 'ADMIN'].includes(p.role)) continue;
+  // Only profiles that can affect this actor's eligibility are resolved, and the
+  // lookups run in parallel with shared caches so Support opens quickly.
+  const actorRole = user.role;
+  const affectsActor = p => p.uid === user.uid
+    || (actorRole === 'ADMIN' && p.role === 'USER')
+    || (['SUPER_ADMIN', 'PLATFORM_SUPPORT'].includes(actorRole) && p.role === 'ADMIN');
+  const creatorCache = new Map();
+  const candidateCache = new Map();
+  const loadCreator = id => {
+    if (!creatorCache.has(id)) creatorCache.set(id, db.doc(`users/${id}`).get().then(s => s.data() ?? null));
+    return creatorCache.get(id);
+  };
+  const loadCandidates = role => {
+    if (!candidateCache.has(role)) candidateCache.set(role, db.collection('users').where('role', '==', role).where('status', '==', 'Active').limit(2).get());
+    return candidateCache.get(role);
+  };
+  await Promise.all(profiles.filter(p => !p.supportParentId && ['USER', 'ADMIN'].includes(p.role) && affectsActor(p)).map(async p => {
     const parentRole = p.role === 'USER' ? 'ADMIN' : 'SUPER_ADMIN';
     const workspaceAdmins = p.role === 'USER' && p.tenantId ? profiles.filter(a => a.role === 'ADMIN' && a.status === 'Active' && a.tenantId === p.tenantId) : [];
     const audit = await db.collection('userManagementAudit').where('userId', '==', p.uid).where('type', '==', 'user.created').limit(1).get();
     const creatorId = audit.docs[0]?.data().actorId;
-    const creator = creatorId ? (await db.doc(`users/${creatorId}`).get()).data() : null;
+    const creator = creatorId ? await loadCreator(creatorId) : null;
     if (creator?.role === parentRole && creator.status === 'Active') p.supportParentId = creatorId;
     else if (workspaceAdmins.length === 1) p.supportParentId = workspaceAdmins[0].uid;
     else {
-      const candidates = await db.collection('users').where('role', '==', parentRole).where('status', '==', 'Active').limit(2).get();
+      const candidates = await loadCandidates(parentRole);
       p.supportParentId = candidates.docs.length === 1 ? candidates.docs[0].id : '';
     }
-  }
+  }));
   const current = profiles.find(p => p.uid === user.uid);
   const contacts = profiles.filter(p => current && mayChat(current, p));
   if (data.operation === 'contacts') return { contacts: contacts.map(p => ({ id: p.uid, name: p.name || p.email || 'Support contact', role: p.role === 'PLATFORM_SUPPORT' ? 'SUPER_ADMIN' : p.role })) };

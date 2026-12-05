@@ -40,7 +40,7 @@ export interface AIWebsiteBrief {
 
 const WEBSITE_HERO_IMAGES: { match: RegExp; url: string }[] = [
   {
-    match: /fitness|gym|workout|athlet|personal train|coach|wellness|yoga|pilates|nutrition|weight|strength|sport|رياض|تدريب|لياق|نادي|تغذية|صحة|مدرب/i,
+    match: /fitness|gym|workout|athlet|personal train|fitness coach|wellness|yoga|pilates|nutrition|weight|strength|sport|رياض|لياق|نادي|تغذية|صحة|مدرب رياضي/i,
     url: 'https://images.unsplash.com/photo-1571019614242-c5c5dee9f50b?auto=format&fit=crop&w=1400&q=80',
   },
   {
@@ -85,8 +85,11 @@ const DEFAULT_WEBSITE_HERO =
   'https://images.unsplash.com/photo-1497366216548-37526070297c?auto=format&fit=crop&w=1400&q=80';
 
 export function pickWebsiteImage(niche: string, offer = '', name = ''): string {
-  const combined = `${niche} ${offer} ${name}`;
-  return WEBSITE_HERO_IMAGES.find(item => item.match.test(combined))?.url || DEFAULT_WEBSITE_HERO;
+  for (const context of [niche, offer, name]) {
+    const match = WEBSITE_HERO_IMAGES.find(item => item.match.test(context));
+    if (match) return match.url;
+  }
+  return DEFAULT_WEBSITE_HERO;
 }
 
 function w(text: unknown, fallback = ''): string {

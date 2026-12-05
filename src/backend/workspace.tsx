@@ -2,13 +2,13 @@ import { useEffect, useRef, useState, useSyncExternalStore, type Dispatch, type 
 import { useSelector } from 'react-redux';
 import { useLocation } from 'react-router-dom';
 import { isAnalyticsRoute, workspaceResources } from './workspaceResources';
-import { collection, doc, onSnapshot, query, setDoc, where, writeBatch } from 'firebase/firestore';
+import { collection, doc, onSnapshot, query, runTransaction, setDoc, where, writeBatch } from 'firebase/firestore';
 import { db, backendError, callBackend } from './firebase';
 import { forceSignOut, SessionError } from './session';
 import { store, type RootState } from '../store';
 import { showToast } from '../utils/toast';
 import { hydrateCRM, type CanonicalLead } from '../store/slices/crmSlice';
-import { mergeCRMLeads, type Pipeline } from '../pages/crm/model';
+import { isLegacyBookingMirror, mergeCRMLeads, type Pipeline } from '../pages/crm/model';
 import { beginWrite } from './writeStatus';
 import { WorkspaceAccessError, WorkspaceLoading } from '../components/common/WorkspaceLoading';
 import { encodeFirestoreValue, decodeFirestoreValue } from './firestoreCodec';
@@ -924,7 +924,7 @@ function reconcileCommerceFromRequests() {
       });
       if (idx < 0) {
         currentLeads.unshift(pLead);
-        bookingLeadsToPersist.push(pLead);
+        if (/^[a-f0-9]{32}$/.test(pLead.id)) bookingLeadsToPersist.push(pLead);
       } else {
         const existing = currentLeads[idx];
         const alreadyBooked = existing.bookingStatus === 'Booked' || existing.bookingStatus === 'Completed';
@@ -968,7 +968,7 @@ function reconcileCommerceFromRequests() {
         };
         if (JSON.stringify(existing) !== JSON.stringify(nextLead)) {
           currentLeads[idx] = nextLead;
-          bookingLeadsToPersist.push(nextLead);
+          if (/^[a-f0-9]{32}$/.test(nextLead.id)) bookingLeadsToPersist.push(nextLead);
         }
       }
     }
@@ -995,7 +995,7 @@ function reconcileCommerceFromRequests() {
           : cal?.crmRouting?.stageId || 'BOOKING';
         const now = b.createdAt || b.start || new Date().toISOString();
         const newLead = {
-          id: `lead-booking-${b.id}`,
+          id: b.leadId || `lead-booking-${b.id}`,
           bookingId: b.id,
           name: fullName,
           email: bEmail,
@@ -1039,11 +1039,35 @@ function reconcileCommerceFromRequests() {
           createdAt: now,
         };
         currentLeads.unshift(newLead);
-        bookingLeadsToPersist.push(newLead);
+        // Only the booking backend owns contact creation. Provisional rows stay local.
       }
     }
 
-    cache.set('entity:leads', JSON.stringify(currentLeads));
+    // Retire only the known legacy mirror when its server-owned booking contact
+    // has arrived. Preserve notes, activities and CRM settings atomically.
+    const cleanupScope = tenantId || store.getState().auth.tenant?.id || '';
+    if (cleanupScope) for (const legacy of currentLeads) {
+      if (!/^lead-(booking|screening)-/.test(legacy?.id || '')) continue;
+      const canonical = currentLeads.find(item => isLegacyBookingMirror(legacy, item));
+      if (!canonical) continue;
+      const signatureKey = `booking-cleanup:${cleanupScope}:${legacy.id}`;
+      const signature = JSON.stringify([canonical, legacy]);
+      if (syncedCommerceLeadSignatures.get(signatureKey) === signature) continue;
+      syncedCommerceLeadSignatures.set(signatureKey, signature);
+      void runTransaction(db, async transaction => {
+        const canonicalRef = doc(db, 'tenants', cleanupScope, 'leads', canonical.id);
+        const legacyRef = doc(db, 'tenants', cleanupScope, 'leads', legacy.id);
+        const [server, mirror] = await Promise.all([transaction.get(canonicalRef), transaction.get(legacyRef)]);
+        if (!server.exists() || !mirror.exists()) return;
+        const primary = { ...decodeFirestoreValue(server.data()), id: server.id };
+        const secondary = { ...decodeFirestoreValue(mirror.data()), id: mirror.id };
+        const merged = mergeCRMLeads([primary], [secondary]);
+        if (merged.length !== 1) return;
+        transaction.set(canonicalRef, encodeFirestoreValue(merged[0]), { merge: true });
+        transaction.delete(legacyRef);
+      }).catch(() => { syncedCommerceLeadSignatures.delete(signatureKey); });
+    }
+    cache.set('entity:leads', JSON.stringify(mergeCRMLeads([], currentLeads)));
     const activeScopeBooking = tenantId || store.getState().auth.tenant?.id || '';
     if (activeScopeBooking && bookingLeadsToPersist.length > 0) {
       for (const lead of bookingLeadsToPersist) {

@@ -1,3 +1,6 @@
+import { useActiveBrandKit, brandKitCssVars } from '../branding/activeBrandKit';
+import { applyFunnelBrand } from '../branding/funnelBrand';
+import '../branding/funnel-brand.css';
 import { thumbnailImageProps } from '../utils/thumbnailImages';
 import { CRMRouting } from './CRMRouting';
 import { FunnelStepWorkspace } from './FunnelStepWorkspace';
@@ -583,6 +586,9 @@ export function PagePreview({ asset, page, device, onNavigate, isDark: explicitD
     isDark?: boolean;
 }) {
   useUILanguage();
+  const kit = useActiveBrandKit();
+  asset = applyFunnelBrand(asset, kit);
+  page = asset.document.pages.find(item => item.id === page.id) ?? page;
   const isPageWhite = !page.backgroundColor || ['#ffffff', '#fff', 'white', 'rgb(255, 255, 255)', 'rgb(255,255,255)'].includes(page.backgroundColor.trim().toLowerCase());
   const isCustomDark = Boolean(page.backgroundColor && isColorDark(page.backgroundColor));
   const isDark = explicitDark !== undefined ? explicitDark : isCustomDark;
@@ -601,10 +607,10 @@ export function PagePreview({ asset, page, device, onNavigate, isDark: explicitD
     });
   };
 
-  return <div className={`aw-live-preview ${device.toLowerCase()} ${isDark ? 'dark' : 'light'}`} style={{ '--preview-accent': asset.settings.color, '--fb-accent': asset.settings.color, '--fb-heading-font': asset.document.theme?.font ?? 'Manrope' } as React.CSSProperties}>
+  return <div data-funnel-brand={asset.document.brandKit ? 'true' : undefined} className={`aw-live-preview ${device.toLowerCase()} ${isDark ? 'dark' : 'light'}`} style={{ ...(asset.document.brandKit ? brandKitCssVars(asset.document.brandKit) : {}), '--preview-accent': asset.settings.color, '--fb-accent': asset.settings.color, '--fb-heading-font': asset.document.theme?.font ?? 'Manrope' } as React.CSSProperties}>
     <div className="aw-browser"><i /><i /><i /><span>{localizeNode(asset.domain || 'Unconnected domain')}{localizeNode(page.path)}</span></div>
     <div className={`aw-preview-site ${isDark ? 'dark' : 'light'}`} style={{ backgroundColor: canvasBg }}>
-      {localizeNode(page.showHeader && <nav><b>{asset.name.split(' ')[0].toUpperCase()}</b><div>{localizeNode(asset.settings.navigation.split(',').map((label, i) => { const match = asset.document.pages.find(p => p.name.toLowerCase() === label.trim().toLowerCase()); return <button key={i} onClick={() => { if (match)
+      {localizeNode(page.showHeader && <nav><b>{(asset.document.brandKit?.name || asset.name).split(' ')[0].toUpperCase()}</b><div>{localizeNode(asset.settings.navigation.split(',').map((label, i) => { const match = asset.document.pages.find(p => p.name.toLowerCase() === label.trim().toLowerCase()); return <button key={i} onClick={() => { if (match)
         onNavigate(match.id); }}>{label.trim()}</button>; }))}</div></nav>)}
       {page.hideOnMobile && device === 'Mobile' ? <Empty title={translateText("Hidden on mobile")} description={translateText("This page is hidden at this breakpoint.")}/> : page.sections.map(section => {
         const hasTemplateLayout = Boolean(section.content.templateLayout);
@@ -612,11 +618,11 @@ export function PagePreview({ asset, page, device, onNavigate, isDark: explicitD
         const isWhiteSection = !section.styles.backgroundColor || ['#ffffff', '#fff', 'white', 'rgb(255, 255, 255)', 'rgb(255,255,255)'].includes(section.styles.backgroundColor.trim().toLowerCase());
         const sectionDark = Boolean(section.styles.backgroundColor && isColorDark(section.styles.backgroundColor)) || (isWhiteSection && isDark);
         const sectionBg = hasFormShowcase ? 'transparent' : (section.type === 'Hero' && !hasTemplateLayout ? '#080e19' : (!isWhiteSection ? section.styles.backgroundColor : (isDark ? 'transparent' : (section.styles.backgroundColor || '#ffffff'))));
-        return <section key={section.id} className={`fb-canvas-section ${section.type === 'Hero' && !hasTemplateLayout ? 'aw-preview-hero fb-hero-section' : hasTemplateLayout || hasFormShowcase ? '' : 'aw-preview-content'} ${hasTemplateLayout ? 'has-template-layout' : ''} ${hasFormShowcase ? 'has-form-showcase' : ''}`} style={{ backgroundColor: sectionBg, padding: hasTemplateLayout || hasFormShowcase ? 0 : section.styles.padding + 'px', textAlign: section.styles.textAlign.toLowerCase() as React.CSSProperties['textAlign'], display: section.styles.visibility === 'Hidden' || (section.styles.visibility === 'Desktop only' && device !== 'Desktop') || (section.styles.visibility === 'Tablet only' && device !== 'Tablet') || (section.styles.visibility === 'Mobile only' && device !== 'Mobile') ? 'none' : undefined }}>
+        return <section key={section.id} data-section-dark={sectionDark ? 'true' : 'false'} className={`fb-canvas-section ${section.type === 'Hero' && !hasTemplateLayout ? 'aw-preview-hero fb-hero-section' : hasTemplateLayout || hasFormShowcase ? '' : 'aw-preview-content'} ${hasTemplateLayout ? 'has-template-layout' : ''} ${hasFormShowcase ? 'has-form-showcase' : ''}`} style={{ backgroundColor: sectionBg, padding: hasTemplateLayout || hasFormShowcase ? 0 : section.styles.padding + 'px', textAlign: section.styles.textAlign.toLowerCase() as React.CSSProperties['textAlign'], display: section.styles.visibility === 'Hidden' || (section.styles.visibility === 'Desktop only' && device !== 'Desktop') || (section.styles.visibility === 'Tablet only' && device !== 'Tablet') || (section.styles.visibility === 'Mobile only' && device !== 'Mobile') ? 'none' : undefined }}>
           {section.type === 'Hero' && !hasTemplateLayout ? <><img loading="lazy" decoding="async" {...thumbnailImageProps(page.featuredImage || asset.image)} src={page.featuredImage || asset.image} alt={translateText("")}/><OrderedElementParts item={section}><div><small>{translateText("FEATURED")}</small><h2 data-element-part={section.id+'::title'}>{section.content.title}</h2><p data-element-part={section.id+'::body'}>{section.content.body}</p>{section.content.button && <button data-element-part={section.id+'::button'} onClick={()=>previewAction(section)}>{section.content.button}<ArrowRight size={14}/></button>}</div></OrderedElementParts></> : <SectionPreview device={device.toLowerCase()} item={section} isDark={sectionDark} onAction={previewAction} onImagePick={() => { }} onImageDrop={event => event.preventDefault()} onNotify={message => showToast.info(message)}/>}
         </section>;
       })}
-      {localizeNode(page.showFooter && <footer>{asset.name}{translateText(" · Built for your growth")}</footer>)}
+      {localizeNode(page.showFooter && <footer>{asset.document.brandKit?.name || asset.name}{translateText(" · Built for your growth")}</footer>)}
     </div>
   </div>;
 }

@@ -144,6 +144,7 @@ export async function publishAssetRequest(request, { workspace, db, hosting, app
         })),
         funnel: { ...(asset.document?.funnel || {}), status: 'Published' },
         theme: asset.document?.theme || {},
+        ...(asset.document?.brandKit ? { brandKit: asset.document.brandKit } : {}),
         ...(asset.document?.inactivePage ? { inactivePage: asset.document.inactivePage } : {}),
         settings: asset.settings || {},
         updatedAt: new Date().toISOString()

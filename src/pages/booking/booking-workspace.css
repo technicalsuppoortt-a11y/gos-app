@@ -2508,3 +2508,9 @@ button.bk-meta-badge:hover {
     padding: 4px 12px 18px;
   }
 }
+
+/* Brand Kit: logo in the public/preview header and brand-tinted soft surfaces */
+.bk-public-brand .bk-public-brand-logo{display:block;height:28px;width:auto;max-width:120px;object-fit:contain}
+.bk-public-brand b{max-width:min(320px,50vw);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;unicode-bidi:plaintext}
+.bk-preview-frame .bk-public,.bk-public{--bk-soft:color-mix(in srgb,var(--booking-color,#7C3AED) 10%,#fff)}
+.dark .bk-preview-frame .bk-public,.dark .bk-public{--bk-soft:color-mix(in srgb,var(--booking-color,#A78BFA) 18%,#1c2030)}

@@ -13,6 +13,7 @@ import {
 import { Tracking } from '../../backend/marketingTracking';
 import { useUILanguage, translateText } from '../../i18n/display';
 import { BookingBrandingFooter } from './BookingBrandingFooter';
+import { BookingBrandHeader, useBookingBrand } from './BookingBrandHeader';
 import { callBackend } from '../../backend/firebase';
 import type { BookingPage, Appointment } from './model';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -35,7 +36,6 @@ import {
   displayedSlots,
   troubleshootSlots,
   remainingSpots,
-  bookingColor,
   dateKey,
   readPages as readWorkspaceBookingPages,
   uid,
@@ -309,6 +309,7 @@ function PublicBookingFlow({
     return token;
   };
   const page = pages.find(p => p.slug === slug) || pages[0];
+  const bookingBrand = useBookingBrand(page);
   const localRules = useMemo(() => {
     if (!page) return [];
     const raw = extractCalendarQualificationRules(page as unknown as Record<string, unknown>);
@@ -388,11 +389,7 @@ function PublicBookingFlow({
         className="bk-public h-screen overflow-hidden flex flex-col"
         style={{ '--booking-color': '#2563EB' } as React.CSSProperties}
       >
-        <header className="bk-public-brand">
-          <CalendarDays size={21} />
-          <b>{translateText('Upklick')}</b>
-          <span>{translateText('Booking')}</span>
-        </header>
+        <BookingBrandHeader name={bookingBrand.name} logoUrl={bookingBrand.logoUrl} label={translateText('Booking')} />
         <div className="bk-public-scroll custom-scrollbar">
           <div className="bk-public-shell">
             <div className="bk-state-card">
@@ -636,7 +633,7 @@ function PublicBookingFlow({
   };
 
   const activeDesign = resolveBookingDesign(page, allDesigns);
-  const effectiveBrandColor = activeDesign?.color || bookingColor(page.color);
+  const effectiveBrandColor = activeDesign?.color || bookingBrand.color;
 
   const shellContent = (
     <div className="bk-public-shell">
@@ -749,11 +746,7 @@ function PublicBookingFlow({
       style={{ '--booking-color': effectiveBrandColor } as React.CSSProperties}
     >
       {!activeDesign && (
-        <header className="bk-public-brand">
-          <CalendarDays size={21} />
-          <b>{translateText('Upklick')}</b>
-          <span>{screeningText(locale.lang, 'Booking')}</span>
-        </header>
+        <BookingBrandHeader name={bookingBrand.name} logoUrl={bookingBrand.logoUrl} label={screeningText(locale.lang, 'Booking')} />
       )}
       <div className="bk-public-scroll custom-scrollbar">
         {activeDesign ? (

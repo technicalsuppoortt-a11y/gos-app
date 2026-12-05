@@ -1,7 +1,7 @@
 import { SidebarBrandLogo } from './SidebarBrandLogo';
 import { SupportQuickChat } from '../../pages/support/SupportQuickChat';
 import { AskUpklickDrawer } from './AskUpklickDrawer';
-import { isDefaultBrandLogo, useWorkspacePreferences } from '../../backend/workspacePreferences';
+import { DEFAULT_BRAND_NAME, isDefaultBrandLogo, useWorkspacePreferences } from '../../backend/workspacePreferences';
 import { usePhoenixBrand } from '../../backend/phoenixBrand';
 import { logoutFirebase } from '../../backend/session';
 import { showToast as authToast } from '../../utils/toast';
@@ -28,6 +28,10 @@ export function AdminLayout() {
   const brandName = (hasWorkspaceTheme ? workspaceBrand?.name : (phoenixConfig?.brand.name.trim() || workspaceBrand?.name)) || 'Upklick';
   const hasCustomWorkspaceLogo = Boolean(hasWorkspaceTheme && workspaceBrand?.logoUrl && !isDefaultBrandLogo(workspaceBrand.logoUrl));
   const hasFallbackWorkspaceLogo = Boolean(workspaceBrand?.logoUrl && !isDefaultBrandLogo(workspaceBrand.logoUrl));
+  const workspaceTenantName = useSelector((state: RootState) => state.auth.tenant?.name || '');
+  // Name shown beside a custom workspace logo; falls back to the tenant's business name.
+  const logoBrandName = (workspaceBrand?.name && workspaceBrand.name !== DEFAULT_BRAND_NAME ? workspaceBrand.name : workspaceTenantName).trim();
+  const [wideLogoSrc, setWideLogoSrc] = useState('');
   const language = useUILanguage();
   const ar = language.startsWith('ar');
   const location = useLocation();
@@ -132,13 +136,19 @@ export function AdminLayout() {
             style={{ display: 'flex', alignItems: 'center', justifyContent: collapsed ? 'center' : undefined, flex: collapsed ? '0 0 auto' : undefined, width: collapsed ? '100%' : undefined, gap: collapsed ? 0 : 8, textDecoration: 'none', color: 'inherit' }}
           >
             {hasCustomWorkspaceLogo ? (
-              <SidebarBrandLogo src={workspaceBrand.logoUrl} name={brandName} className="workspace-logo" collapsed={collapsed} />
+              <SidebarBrandLogo src={workspaceBrand.logoUrl} name={logoBrandName || brandName} className="workspace-logo" collapsed={collapsed} onShape={(wide, src) => setWideLogoSrc(wide ? src : '')} />
             ) : savedBrand?.logo ? (
               <SidebarBrandLogo src={savedBrand.logo} name={savedBrand.brand.name} collapsed={collapsed} wordmark={savedBrand.logoHasWordmark} className={`phoenix-logo ${savedBrand.logoHasWordmark ? 'phoenix-logo-wordmark' : 'phoenix-logo-mark'}`} />
             ) : hasFallbackWorkspaceLogo ? (
-              <SidebarBrandLogo src={workspaceBrand.logoUrl} name={brandName} className="workspace-logo" collapsed={collapsed} />
+              <SidebarBrandLogo src={workspaceBrand.logoUrl} name={logoBrandName || brandName} className="workspace-logo" collapsed={collapsed} onShape={(wide, src) => setWideLogoSrc(wide ? src : '')} />
             ) : (
               <span className="layout-brand-icon"><img src="/upclick-mark.svg" alt="" width="32" height="32" /></span>
+            )}
+            {/* Business name beside a custom (non-wordmark) workspace logo. */}
+            {!collapsed && (hasCustomWorkspaceLogo || (!savedBrand?.logo && hasFallbackWorkspaceLogo)) && logoBrandName && wideLogoSrc !== workspaceBrand.logoUrl && (
+              <div className="layout-brand-copy layout-brand-copy--with-logo">
+                <span className="layout-brand-wordmark"><b dir="auto" title={logoBrandName}>{logoBrandName}</b></span>
+              </div>
             )}
             {!collapsed && !hasCustomWorkspaceLogo && !(savedBrand?.logo && savedBrand.logoHasWordmark) && !hasFallbackWorkspaceLogo && (
               <div className="layout-brand-copy">

@@ -1,6 +1,8 @@
 import { BookingSelect as DashboardSelect } from './booking/BookingSelect';
 import { TemplateFormShowcase, isHalfWidthFormField } from './TemplateBlocks';
-import { resolveFormTheme } from './form-theme';
+import { hexLuminance, normalizeHexColor, resolveFormTheme } from './form-theme';
+import { FormCustomThemeEditor, type FormCustomColors } from './FormCustomThemeEditor';
+import { useActiveBrandKit } from '../branding/activeBrandKit';
 import { useUILanguage, translateText, localizeNode, formatDisplayMessage } from '../i18n/display';
 import React, { useState, useMemo } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -408,6 +410,7 @@ export function FormsWorkspace({ workspace, save, go, initialSelected, onComplet
   const [showCRMModal, setShowCRMModal] = useState(false);
   const [showShareModal, setShowShareModal] = useState(false);
   const [showThemeModal, setShowThemeModal] = useState(false);
+  const brandKit = useActiveBrandKit();
   const [showTemplateModal, setShowTemplateModal] = useState(false);
   const [formToDelete, setFormToDelete] = useState<Asset | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -828,7 +831,9 @@ export function FormsWorkspace({ workspace, save, go, initialSelected, onComplet
                           themeBackgroundId: preset.id,
                           themeCardBg: preset.cardBackground,
                           themeCardBorder: preset.cardBorder,
-                          themeTextColor: preset.textColor
+                          themeTextColor: preset.textColor,
+                          themeAccentColor: '',
+                          themeIsDark: ''
                         }
                       }])
               }
@@ -836,6 +841,42 @@ export function FormsWorkspace({ workspace, save, go, initialSelected, onComplet
       }
     }));
     showToast.success(`Theme set to "${preset.name}"`);
+    setShowThemeModal(false);
+  };
+
+  // Custom colour theme (exact brand colours via picker or hex input)
+  const applyCustomColors = (colors: FormCustomColors) => {
+    const isDark = hexLuminance(colors.cardBackground) < 0.22;
+    const cardBorder = `1px solid ${isDark ? '#ffffff26' : '#0f172a1f'}`;
+    void updateAsset(a => ({
+      ...a,
+      updated: new Date().toISOString(),
+      document: {
+        ...a.document,
+        pages: a.document.pages.map((p, i) =>
+          i
+            ? p
+            : {
+                ...p,
+                backgroundColor: colors.background,
+                sections: changeSection(p.sections, block?.id ?? '', s => [{
+                  ...s,
+                  styles: { ...s.styles, backgroundColor: colors.cardBackground },
+                  content: {
+                    ...s.content,
+                    themeBackgroundId: 'custom',
+                    themeCardBg: colors.cardBackground,
+                    themeCardBorder: cardBorder,
+                    themeTextColor: colors.text,
+                    themeAccentColor: colors.accent,
+                    themeIsDark: isDark ? 'true' : 'false',
+                  }
+                }])
+              }
+        )
+      }
+    }));
+    showToast.success(translateText('Custom colors applied'));
     setShowThemeModal(false);
   };
 
@@ -2370,6 +2411,17 @@ export function FormsWorkspace({ workspace, save, go, initialSelected, onComplet
                     );
                   })}
                 </div>
+                <FormCustomThemeEditor
+                  key={`${block.id}:${currentThemeId}:${block.content.themeAccentColor || ''}`}
+                  initial={{
+                    background: normalizeHexColor(currentBg) || (isDarkCanvas ? '#0f172a' : '#ffffff'),
+                    cardBackground: normalizeHexColor(block.content.themeCardBg || block.styles.backgroundColor || '') || (isDarkCanvas ? '#1e293b' : '#ffffff'),
+                    text: normalizeHexColor(formTheme.text) || (isDarkCanvas ? '#f8fafc' : '#0f172a'),
+                    accent: normalizeHexColor(block.content.themeAccentColor || '') || brandKit.primary,
+                  }}
+                  brandColors={brandKit.isCustom ? { accent: brandKit.primary } : undefined}
+                  onApply={applyCustomColors}
+                />
               </div>
 
               <div className="form-modal-footer">

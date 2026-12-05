@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useSelector } from 'react-redux';
 import { collection, limit, onSnapshot, orderBy, query, where } from 'firebase/firestore';
 import { ref, uploadBytes } from 'firebase/storage';
-import { ArrowLeft, CheckCheck, MessageCircle, Mic, Square, Paperclip, Reply, Send, X, Plus, MoreHorizontal, Copy, Forward, Pencil, Trash2, Smile, Pin, PinOff } from 'lucide-react';
+import { ArrowLeft, CheckCheck, MessageCircle, Mic, Square, Paperclip, Reply, Send, X, Plus, MoreHorizontal, Copy, Forward, Pencil, Trash2, Smile, Pin, PinOff, RefreshCw } from 'lucide-react';
 import type { RootState } from '../../store';
 import { db, storage, callBackend, backendError } from '../../backend/firebase';
 import { useUILanguage, translateText } from '../../i18n/display';
@@ -38,7 +38,10 @@ function SupportLinkedText({ text }: { text: string }) {
   );
 }
 
-const request = <T,>(data: Record<string, unknown>) => callBackend<T>('supportChat', data);
+const request = <T,>(data: Record<string, unknown>, timeout?: number) => callBackend<T>('supportChat', data, timeout);
+// Fail fast instead of hanging on "Loading contacts…" (callable default is 70 s).
+const CONTACTS_TIMEOUT_MS = 20000;
+const CONTACTS_CACHE_PREFIX = 'gos-support-contacts:';
 const emojis = ['👍', '❤️', '😂', '🎉', '🙏', '👀'];
 export function SupportChat() {
   const { user, role } = useSelector((s: RootState) => s.auth);
@@ -49,6 +52,7 @@ export function SupportChat() {
   const [pinnedMessages, setPinnedMessages] = useState<Message[]>([]);
   const [search, setSearch] = useState(''), [text, setText] = useState(''), [files, setFiles] = useState<File[]>([]), [reply, setReply] = useState<Message | null>(null);
   const [error, setError] = useState(''), [notice, setNotice] = useState(''), [loading, setLoading] = useState(true), [busy, setBusy] = useState(false);
+  const [contactsError, setContactsError] = useState(''), contactsLoaded = useRef(false);
   const [contactRevision, setContactRevision] = useState(0), [tab, setTab] = useState<'USER' | 'SUPER_ADMIN'>('USER');
   const [picker, setPicker] = useState<'new' | Message | null>(null), [pickerSearch, setPickerSearch] = useState('');
   const [editing, setEditing] = useState<string | null>(null), [editText, setEditText] = useState('');
@@ -60,7 +64,7 @@ export function SupportChat() {
   const recorder = useRef<MediaRecorder | null>(null), mounted = useRef(true), recordingTimer = useRef<ReturnType<typeof setInterval> | undefined>(undefined);
   const olderScroll = useRef<{ top: number; height: number } | null>(null), serial = useRef(0);
   useEffect(() => {
-    serial.current++; setSelected(null); setMessages([]); setRooms([]); setContacts([]); setBusy(false); setError(''); setNotice(''); pending.current = null;
+    serial.current++; setSelected(null); setMessages([]); setRooms([]); setContacts([]); setBusy(false); setError(''); setNotice(''); setContactsError(''); contactsLoaded.current = false; pending.current = null;
     if (recorder.current?.state === 'recording') recorder.current.stop();
     recorder.current?.stream.getTracks().forEach(track => track.stop());
     clearInterval(recordingTimer.current); setRecording(false);
@@ -97,13 +101,31 @@ export function SupportChat() {
     } catch (e) { stream?.getTracks().forEach(track => track.stop()); setError(backendError(e)); }
   }
   useEffect(() => {
-    let active = true; setLoading(true); setError('');
-    void request<{ contacts: Contact[] }>({ operation: 'contacts' }).then(r => {
+    let active = true; setError(''); setContactsError('');
+    // Render the last known contact list instantly while the backend refreshes it.
+    const cacheKey = user?.id ? `${CONTACTS_CACHE_PREFIX}${user.id}:${role}` : '';
+    let cached: Contact[] | null = null;
+    if (cacheKey) { try { const raw = sessionStorage.getItem(cacheKey); if (raw) cached = JSON.parse(raw) as Contact[]; } catch { cached = null; } }
+    if (cached && Array.isArray(cached)) {
+      setContacts(cached); setLoading(false);
+      if (role === 'USER' && cached.length === 1) setSelected(previous => previous ?? cached![0]);
+    } else if (!contactsLoaded.current) setLoading(true);
+    void request<{ contacts: Contact[] }>({ operation: 'contacts' }, CONTACTS_TIMEOUT_MS).then(r => {
       if (!active) return;
-      setContacts(r.contacts);
-      if (role === 'USER' && r.contacts.length === 1) setSelected(r.contacts[0]);
-    }).catch(e => { if (active) setError(backendError(e)); }).finally(() => { if (active) setLoading(false); });
+      const next = Array.isArray(r?.contacts) ? r.contacts : [];
+      contactsLoaded.current = true;
+      setContacts(next); setContactsError('');
+      if (cacheKey) { try { sessionStorage.setItem(cacheKey, JSON.stringify(next)); } catch { /* storage unavailable */ } }
+      if (role === 'USER' && next.length === 1) setSelected(previous => previous ?? next[0]);
+    }).catch(e => {
+      if (!active) return;
+      const timedOut = (e as { code?: string })?.code?.includes('deadline-exceeded');
+      const message = timedOut ? t('Loading contacts took too long. Check your connection and try again.', 'استغرق تحميل جهات الاتصال وقتًا طويلًا. تحقّق من الاتصال وحاول مرة أخرى.') : backendError(e);
+      // Keep any cached list usable; surface the failure inline with a retry action.
+      setContactsError(message);
+    }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.id, role, contactRevision]);
   useEffect(() => {
     if (!user) return;
@@ -193,8 +215,9 @@ export function SupportChat() {
       {role === 'SUPER_ADMIN' && <SupportAssignments onSaved={() => { setSelected(null); setContactRevision(n => n + 1); }}/>}
       {role === 'ADMIN' && <div className="support-role-tabs" role="tablist" aria-label={t('Conversation groups', 'مجموعات المحادثات')}>{(['USER', 'SUPER_ADMIN'] as const).map(value => <button type="button" role="tab" key={value} aria-selected={tab === value} disabled={busy || recording} onClick={() => changeTab(value)}>{value === 'USER' ? t('Users', 'المستخدمون') : t('Super Admin', 'المسؤول الأعلى')}<span>{contacts.filter(c => c.role === value).length}</span></button>)}</div>}
       <div className="support-search-row"><input aria-label={t('Search contacts', 'بحث جهات الاتصال')} placeholder={t('Search conversations…', 'بحث المحادثات…')} value={search} onChange={e => setSearch(e.target.value)}/><button type="button" className="support-new-chat" aria-label={t('New Chat', 'محادثة جديدة')} title={t('New Chat', 'محادثة جديدة')} disabled={busy || recording || loading} onClick={() => { setPickerSearch(''); setContactRevision(n => n + 1); setPicker('new'); }}><Plus size={20}/></button></div>
-      {loading && <p role="status">{t('Loading contacts…', 'جار التحميل…')}</p>}
-      {!loading && !listContacts.length && <div className="support-no-chats"><p>{!scopedContacts.length ? t('No assigned contacts in this section.', 'لا توجد جهات اتصال معيّنة في هذا القسم.') : t('No conversations yet. Start a new chat.', 'لا توجد محادثات بعد. ابدأ محادثة جديدة.')}</p>{scopedContacts.length > 0 && <button type="button" onClick={() => setPicker('new')}><Plus size={16}/>{t('New Chat', 'محادثة جديدة')}</button>}</div>}
+      {loading && !contactsError && <div className="support-contacts-loading" role="status" aria-live="polite"><span className="sr-only">{t('Loading contacts…', 'جار التحميل…')}</span>{[0, 1, 2].map(i => <div key={i} className="support-contact-skeleton" aria-hidden="true"><i/><span><b/><small/></span></div>)}</div>}
+      {contactsError && <div className="support-contacts-error" role="alert"><p>{contactsError}</p><button type="button" onClick={() => { setContactsError(''); setContactRevision(n => n + 1); }}><RefreshCw size={15}/>{t('Retry', 'إعادة المحاولة')}</button></div>}
+      {!loading && !contactsError && !listContacts.length && <div className="support-no-chats"><p>{!scopedContacts.length ? t('No assigned contacts in this section.', 'لا توجد جهات اتصال معيّنة في هذا القسم.') : t('No conversations yet. Start a new chat.', 'لا توجد محادثات بعد. ابدأ محادثة جديدة.')}</p>{scopedContacts.length > 0 && <button type="button" onClick={() => setPicker('new')}><Plus size={16}/>{t('New Chat', 'محادثة جديدة')}</button>}</div>}
       {listContacts.map(c => { const r = getRoom(c), unread = !!r?.lastAuthorId && r.lastAuthorId !== user?.id && r?.updatedAt && (!r.readAt?.[user!.id] || r.updatedAt.toMillis() > r.readAt[user!.id].toMillis()); return <button key={c.id} disabled={busy || recording} className={selected?.id === c.id ? 'active' : ''} onClick={() => choose(c)}><span className="support-avatar">{c.name.slice(0, 2)}</span><span><b>{c.name}</b><span className={`support-role-badge role-${c.role.toLowerCase()}`}>{roleLabel(c.role, ar)}</span><small>{r?.hiddenPreviewFor?.includes(user!.id) ? '' : r?.lastMessage}</small></span>{unread && <i className="support-unread"/>}</button>; })}
     </aside>
     <div className="support-thread">{selected ? <><header><button type="button" aria-label={t('Back to contacts', 'عودة')} onClick={() => setSelected(null)} disabled={busy || recording}><ArrowLeft size={18}/></button><span className="support-avatar">{selected.name.slice(0, 2)}</span><div><b>{selected.name}</b><small>{t('Private support conversation', 'محادثة دعم خاصة')}</small></div><span className={`support-role-badge role-${selected.role.toLowerCase()}`}>{roleLabel(selected.role, ar)}</span></header>

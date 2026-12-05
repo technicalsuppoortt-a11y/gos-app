@@ -1,0 +1,34 @@
+/* Customer-facing content only; dashboard theme and editor controls keep their own tokens. */
+[data-funnel-brand="true"] :is(.fb-live-page-body,.fn-focused-canvas,.aw-preview-site) {
+  font-family: var(--brand-kit-body-font);
+}
+[data-funnel-brand="true"] .fb-canvas-section {
+  --funnel-copy: #0f172a;
+  --funnel-muted: #475569;
+  color: var(--funnel-copy);
+}
+[data-funnel-brand="true"] .fb-canvas-section[data-section-dark="true"],
+[data-funnel-brand="true"] .fb-hero-section {
+  --funnel-copy: #f8fafc;
+  --funnel-muted: #cbd5e1;
+}
+[data-funnel-brand="true"] .fb-canvas-section:not(.has-template-layout) > :is(h1,h2,h3,h4,h5,h6),
+[data-funnel-brand="true"] :is(.fn-inline-copy,.fb-hero-copy) > :is(h1,h2,h3,h4,h5,h6),
+[data-funnel-brand="true"] .aw-preview-hero [data-element-part$="::title"] {
+  color: var(--funnel-copy) !important;
+  font-family: var(--brand-kit-heading-font) !important;
+}
+[data-funnel-brand="true"] :is(.fn-inline-copy,.fb-hero-copy) > p,
+[data-funnel-brand="true"] .fb-canvas-section:not(.has-template-layout) > p,
+[data-funnel-brand="true"] .aw-preview-hero p { color: var(--funnel-muted) !important; }
+[data-funnel-brand="true"] :is(.fb-site-primary,.aw-preview-hero button,.tb-block button:not([aria-label]),.fb-canvas-section [data-element-type="Button"]) {
+  background: var(--brand-kit-primary) !important;
+  border-color: var(--brand-kit-primary) !important;
+  color: var(--brand-kit-on-primary) !important;
+  border-radius: var(--brand-kit-button-radius) !important;
+  font-family: var(--brand-kit-body-font) !important;
+}
+[data-funnel-brand="true"] :is(.fb-site-primary,.aw-preview-hero button):hover {
+  background: var(--brand-kit-primary-hover) !important;
+}
+[data-funnel-brand="true"] .has-template-layout :is(h1,h2,h3,h4,h5,h6) { font-family: var(--brand-kit-heading-font) !important; }

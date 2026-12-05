@@ -54,6 +54,69 @@ body:has(#root > :is(.asset-standalone-preview, .fb-site-frame[data-public-asset
 .fb-site-frame[data-public-asset] .fb-custom-form input:is([type=checkbox],[type=radio]) { accent-color: #7C3AED; }
 .fb-site-frame[data-public-asset] .fb-custom-form button:disabled { opacity: .65; cursor: wait; }
 
+/* Basic funnel steps use the same form controls in previews and hosted pages. */
+.fb-site-frame[data-public-asset]:not(.is-form-page) .fb-demo-form {
+  display: grid;
+  gap: 16px;
+  width: min(100%, 560px);
+  margin: 24px auto 0;
+  text-align: start;
+}
+.fb-site-frame[data-public-asset]:not(.is-form-page) .fb-demo-form :is(input:not([type=checkbox]):not([type=radio]),textarea,select) {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 48px;
+  padding: 12px 14px;
+  border: 1px solid var(--form-border, #cbd5e1);
+  border-radius: var(--brand-kit-button-radius, 10px);
+  background: var(--form-bg, #ffffff);
+  color: var(--form-text, #0f172a);
+  font: inherit;
+}
+.fb-site-frame[data-public-asset]:not(.is-form-page) .fb-demo-form :is(input,textarea,select):focus-visible {
+  outline: 2px solid var(--brand-kit-primary, var(--fb-accent, #7c3aed));
+  outline-offset: 2px;
+}
+.fb-site-frame[data-public-asset]:not(.is-form-page) .fb-demo-form .fb-site-primary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 12px 20px;
+  border: 0;
+  border-radius: var(--brand-kit-button-radius, 10px);
+  background: var(--brand-kit-primary, var(--fb-accent, #7c3aed));
+  color: var(--brand-kit-on-primary, #ffffff);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.fb-site-frame[data-public-asset] .fb-thank-you-banner {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 24px;
+  width: min(100%, 840px);
+  min-height: min(65dvh, 640px);
+  margin-inline: auto;
+  padding: clamp(32px, 7vw, 80px) 20px;
+  text-align: center;
+}
+.fb-site-frame[data-public-asset] .fb-thank-you-banner h1 { font-size: clamp(28px, 4vw, 48px); line-height: 1.2; }
+.fb-site-frame[data-public-asset] .fb-thank-you-banner p { max-width: 640px; font-size: 18px; line-height: 1.7; }
+.fb-site-frame[data-public-asset] .fb-thank-you-check { width: 72px; height: 72px; display: grid; place-items: center; border-radius: 50%; background: #ecfdf5; color: #047857; }
+.fb-site-frame[data-public-asset][data-funnel-step] { min-height: 100dvh; }
+.fb-site-frame[data-public-asset][data-funnel-step="Order Form"] .fb-live-page-body > .fb-canvas-section:not(.has-template-layout) {
+  box-sizing: border-box;
+  width: calc(100% - 32px);
+  max-width: 960px;
+  margin: 24px auto;
+  border-radius: 20px;
+}
+
 /* Scope viewport overrides to the visitor renderer, including simulated widths. */
 .fb-site-frame[data-public-asset] .fb-live-wordmark {
   min-width: 0;

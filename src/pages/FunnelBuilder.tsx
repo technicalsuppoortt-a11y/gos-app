@@ -1,3 +1,6 @@
+import { useMemo } from 'react';
+import { useActiveBrandKit } from '../branding/activeBrandKit';
+import { applyFunnelBrand } from '../branding/funnelBrand';
 import { FormsWorkspace } from './FormsWorkspace';
 import { createDefaultInactivePage } from './funnel-systeme-model';
 import { usePublishedAssetUrl } from './PublishedAssetLink';
@@ -45,7 +48,9 @@ export function FunnelBuilder() {
   useUILanguage();
   const navigate = useNavigate();
   const location = useLocation();
-  const [workspace, setWorkspace] = useAssetWorkspace();
+  const [storedWorkspace, setWorkspace] = useAssetWorkspace();
+  const brandKit = useActiveBrandKit();
+  const workspace = useMemo(() => ({ ...storedWorkspace, assets: storedWorkspace.assets.map(item => applyFunnelBrand(item, brandKit)) }), [storedWorkspace, brandKit]);
 
   const segments = location.pathname.split('/').filter(Boolean);
   const sectionIndex = segments[0] === 'dashboard' ? 1 : 0;
@@ -118,7 +123,7 @@ export function FunnelBuilder() {
   const updateAsset = (id: string, update: (value: Asset) => Asset) =>
     setWorkspace(current => ({
       ...current,
-      assets: current.assets.map(item => (item.id === id ? update(item) : item)),
+      assets: current.assets.map(item => (item.id === id ? applyFunnelBrand(update(item), brandKit) : item)),
     }));
 
   const updateDocument = (document: BuilderDocument) => {
@@ -127,6 +132,7 @@ export function FunnelBuilder() {
         ...item,
         document: {
           ...document,
+          brandKit: asset.document.brandKit,
           inactivePage: document.inactivePage ?? item.document.inactivePage,
           versions: document.versions ?? item.document.versions,
         },
@@ -141,7 +147,7 @@ export function FunnelBuilder() {
     navigate(`${/^(funnels|websites|forms|domains)(?:\/|$|\?)/.test(target) ? base : '/dashboard'}/${target}`);
 
   const installAsset = async (created: Asset, openOverview = false) => {
-    await setWorkspace(current => ({ ...current, assets: [created, ...current.assets] }));
+    await setWorkspace(current => ({ ...current, assets: [applyFunnelBrand(created, brandKit), ...current.assets] }));
     setDialog(null);
     setDialogKindOverride(null);
     if (created.formAsset) {
@@ -194,7 +200,7 @@ export function FunnelBuilder() {
         document: {
           ...cur.document,
           pages: cur.document.pages.map(p =>
-            p.id === page.id ? { ...p, templateSelected: true, sections: [] } : p,
+            p.id === page.id ? { ...p, templateSelected: true } : p,
           ),
           steps: cur.document.steps.map(s =>
             s.pageId === page.id ? { ...s, templateSelected: true } : s,
@@ -206,6 +212,13 @@ export function FunnelBuilder() {
   };
 
   const ensurePublishReadyAsset = async (target: Asset) => {
+    await updateAsset(target.id, current => applyFunnelBrand(current, brandKit));
+    for (const page of target.document.pages) {
+      const test = page.stepConfig?.abTest;
+      if (!test?.enabled) continue;
+      if (!target.document.pages.some(candidate => candidate.id === test.variantPageId && candidate.id !== page.id)) throw new Error(translateText('Choose a different page for Variant B before publishing.'));
+      if (!Number.isFinite(test.trafficSplit) || test.trafficSplit < 10 || test.trafficSplit > 90 || !['optin', 'sale', 'next_step'].includes(test.goal)) throw new Error(translateText('Check the A/B conversion metric and traffic split before publishing.'));
+    }
     const usedPaths = new Set<string>();
     let changed = false;
     const repairedPages = target.document.pages.map((page, idx) => {

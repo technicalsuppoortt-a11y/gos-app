@@ -1,6 +1,6 @@
 import { BookingSelect as DashboardSelect } from '../booking/BookingSelect';
-import React, { useState, useEffect, useRef } from 'react';
-import { Link } from 'react-router-dom';
+import React, { useCallback, useState, useEffect, useRef } from 'react';
+import { Link, useLocation } from 'react-router-dom';
 import { useSelector } from 'react-redux';
 import * as Select from '@radix-ui/react-select';
 import type { RootState } from '../../store';
@@ -50,7 +50,26 @@ export function AdminTools() {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'All' | ToolStatus>('All');
   const [categoryFilter, setCategoryFilter] = useState<string>('All');
-  const [categoryOpen, setCategoryOpen] = useState(false);
+  const [categoryMenu, setCategoryMenu] = useState({ open: false, context: '' });
+  const categoryTrigger = useRef<HTMLButtonElement>(null);
+  const categoryContent = useRef<HTMLDivElement>(null);
+  const location = useLocation();
+  const categoryContext = JSON.stringify([location.key, search, statusFilter, categoryFilter, language]);
+  const categoryOpen = categoryMenu.open && categoryMenu.context === categoryContext;
+  const setCategoryOpen = useCallback((open: boolean) => setCategoryMenu({ open, context: categoryContext }), [categoryContext]);
+  useEffect(() => {
+    if (!categoryOpen) return;
+    const outside = (event: PointerEvent) => {
+      const target = event.target as Node;
+      if (!categoryTrigger.current?.contains(target) && !categoryContent.current?.contains(target)) setCategoryOpen(false);
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') { setCategoryOpen(false); categoryTrigger.current?.focus(); }
+    };
+    document.addEventListener('pointerdown', outside, true);
+    document.addEventListener('keydown', escape, true);
+    return () => { document.removeEventListener('pointerdown', outside, true); document.removeEventListener('keydown', escape, true); };
+  }, [categoryOpen, setCategoryOpen]);
   const [configuringTool, setConfiguringTool] = useState<ToolItem | null>(null);
   const effectiveRole = useSelector((s: RootState) => s.auth.impersonation?.role ?? s.auth.role);
   const isSuperAdmin = effectiveRole === 'SUPER_ADMIN';
@@ -304,6 +323,7 @@ export function AdminTools() {
               }}
             >
               <Select.Trigger
+                ref={categoryTrigger}
                 className={`adm-tools-cat-trigger ${categoryFilter !== 'All' ? 'is-active' : ''}`}
                 aria-label={t('Filter by category', 'تصفية حسب الفئة')}
               >
@@ -323,6 +343,9 @@ export function AdminTools() {
 
               <Select.Portal>
                 <Select.Content
+                  ref={categoryContent}
+                  onEscapeKeyDown={() => setCategoryOpen(false)}
+                  onPointerDownOutside={() => setCategoryOpen(false)}
                   dir={ar ? 'rtl' : 'ltr'}
                   className="adm-tools-cat-popup"
                   position="popper"

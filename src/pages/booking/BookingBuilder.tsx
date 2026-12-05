@@ -35,7 +35,7 @@ import {
   normalizeBookingPage,
   publicUrl,
   slugify,
-  bookingColor,
+  resolveBookingColor,
   syncQualificationQuestions,
   uid,
   TIMEZONES,
@@ -45,6 +45,7 @@ import type { BookingPage } from './model';
 import { LOCATION_TYPES, safeHttpUrl } from './booking-section-schema';
 import type { LocationOption, LocationType } from './booking-section-schema';
 import { BookingLivePreview } from './BookingLivePreview';
+import { bookingBrandSnapshot, useBookingBrand } from './BookingBrandHeader';
 import {
   applyDesignToTemplateSettings,
   resolveBookingDesign,
@@ -204,6 +205,10 @@ export function BookingBuilder({
   );
   const { workspaceDesigns, templateDesigns, allDesigns, workspace, setWorkspace } =
     useBookingWebsiteAndTemplateCatalog();
+  // Active workspace Brand Kit: drives untouched page colors and is stamped on save
+  // so anonymous visitors of the public page see the same brand.
+  const bookingBrand = useBookingBrand(draft);
+  const brandSnapshot = templateEditor ? undefined : bookingBrandSnapshot(bookingBrand.kit);
   const [templateFilter, setTemplateFilter] = useState<'all' | 'websites' | 'templates'>('all');
 
   const [tab, setTab] = useState('Page');
@@ -384,6 +389,7 @@ export function BookingBuilder({
       locationOptions: draft.locations.map(l => l.label),
       questions: normalizedQuestions,
       qualificationQuestions,
+      ...(brandSnapshot ? { brandSnapshot } : {}),
       afterBooking: {
         ...draft.afterBooking,
         redirectUrl: redirect,
@@ -419,7 +425,7 @@ export function BookingBuilder({
   return (
     <main
       className="bk-editor-page bk-reference-editor overflow-hidden flex flex-col"
-      style={{ '--booking-color': bookingColor(draft.color) } as CSSProperties}
+      style={{ '--booking-color': resolveBookingColor(draft.color, bookingBrand.brandColor) } as CSSProperties}
     >
       <header className="bk-editor-header">
         <button
@@ -568,7 +574,7 @@ export function BookingBuilder({
                       <option value="ar">{translateText('Arabic')}</option>
                     </BookingSelect>
                   </label>
-                  <ColorPicker value={draft.color} change={v => field('color', v)} />
+                  <ColorPicker value={draft.color} change={v => field('color', v)} brandColor={bookingBrand.brandColor || undefined} />
                 </div>
                 <Toggle
                   label="Display Upklick branding"
@@ -1078,7 +1084,7 @@ export function BookingBuilder({
                     >
                       <div
                         className="bk-tpl-picker-swatch"
-                        style={{ background: bookingColor(draft.color) }}
+                        style={{ background: resolveBookingColor(draft.color, bookingBrand.brandColor) }}
                       >
                         <CalendarDays size={16} />
                       </div>

@@ -16,3 +16,43 @@
 [data-form-theme] .form-custom-select-dropdown { background: var(--form-bg) !important; color: var(--form-text) !important; }
 [data-form-theme] .form-custom-select-option { color: var(--form-text) !important; }
 [data-form-theme] .form-custom-select-option:is(:hover,.is-selected) { color: var(--form-accent-text) !important; background: #7c3aed26 !important; }
+
+/* Custom colour themes: an exact brand accent drives the submit button and selection accents. */
+:where([data-form-theme])[style*="--form-accent:"] .fb-site-primary,
+:where([data-form-theme]) [style*="--form-accent:"] .fb-site-primary {
+  background: var(--form-accent) !important; border-color: var(--form-accent) !important; color: var(--form-on-accent, #fff) !important;
+}
+:where([data-form-theme])[style*="--form-accent:"] :is(input[type=checkbox],input[type=radio]),
+:where([data-form-theme]) [style*="--form-accent:"] :is(input[type=checkbox],input[type=radio]) { accent-color: var(--form-accent); }
+:where([data-form-theme])[style*="--form-accent:"] .fb-custom-form :is(input,textarea,select):focus-visible,
+:where([data-form-theme]) [style*="--form-accent:"] .fb-custom-form :is(input,textarea,select):focus-visible { outline: 2px solid var(--form-accent); outline-offset: 1px; }
+
+/* Custom colour editor inside the "Form Background & Theme" dialog */
+.form-custom-theme { margin-top: 18px; padding: 16px; border: 1.5px solid var(--form-border); border-radius: 12px; background: var(--form-bg); }
+.form-custom-theme-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.form-custom-theme-head b { display: block; font-size: 13px; color: var(--form-text); }
+.form-custom-theme-head small { display: block; margin-top: 2px; font-size: 11.5px; color: var(--form-text-muted); }
+.form-custom-theme-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 220px); gap: 16px; align-items: start; }
+.form-custom-theme-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; }
+.form-custom-color-row { display: grid; gap: 5px; font-size: 11.5px; color: var(--form-text); }
+.form-custom-color-row > span { font-weight: 600; }
+.form-custom-color-inputs { display: flex; align-items: center; gap: 6px; }
+.form-custom-color-inputs input[type=color] { width: 34px; height: 32px; flex: none; padding: 2px; border: 1px solid var(--form-border); border-radius: 8px; background: var(--form-bg); cursor: pointer; }
+.form-custom-color-inputs input[type=text] { width: 100%; min-width: 0; height: 32px; padding: 0 10px; border: 1px solid var(--form-border); border-radius: 8px; background: var(--form-bg); color: var(--form-text); font: 600 12px/1 ui-monospace, SFMono-Regular, Menlo, monospace; text-transform: lowercase; direction: ltr; text-align: left; }
+.form-custom-color-inputs input[type=text][aria-invalid=true] { border-color: #ef4444; box-shadow: 0 0 0 2px #ef444426; }
+.form-custom-color-row small[role=alert] { color: #ef4444; font-size: 11px; }
+.form-custom-theme-preview { min-height: 150px; display: grid; place-items: center; padding: 16px; border-radius: 10px; border: 1px solid var(--form-border); }
+.form-custom-theme-preview-card { width: 100%; display: grid; gap: 8px; padding: 14px; border-radius: 10px; box-shadow: 0 6px 18px #0000001f; }
+.form-custom-theme-preview-card b { font-size: 13px; }
+.form-custom-theme-preview-card i { display: block; height: 22px; border-radius: 6px; border: 1px solid currentColor; opacity: .35; }
+.form-custom-theme-preview-card span { display: grid; place-items: center; height: 28px; border-radius: 7px; font-size: 11px; font-weight: 700; }
+.form-custom-theme-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+.form-custom-theme-contrast { font-size: 11px; color: #b45309; }
+@media (max-width: 640px) { .form-custom-theme-grid { grid-template-columns: 1fr; } }
+
+/* Template forms retain their layout while following explicitly saved custom colors. */
+.tb-form-showcase[data-form-custom] { background: var(--form-card-bg) !important; color: var(--form-text) !important; }
+.tb-form-showcase[data-form-custom] :is(.tb-trainer-left,.tb-arch-right) { background: var(--form-card-bg) !important; }
+.tb-form-showcase[data-form-custom] :is(h1,h2,h3,p,label,.tb-trainer-left > div) { color: var(--form-text) !important; }
+.tb-form-showcase[data-form-custom] :is(.fb-radio-option,.fb-custom-field) span { color: var(--form-text) !important; }
+.tb-form-showcase[data-form-custom] button[type=submit] { background: var(--form-accent) !important; color: var(--form-on-accent) !important; border-color: var(--form-accent) !important; }

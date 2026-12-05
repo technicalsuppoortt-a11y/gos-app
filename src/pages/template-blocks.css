@@ -169,7 +169,7 @@
 }
 
 .tb-bd-vsl-bar {
-  background: #c84b31;
+  background: var(--brand-kit-primary, #c84b31);
   color: #ffffff !important;
   font-size: 12px;
   font-weight: 800;
@@ -254,7 +254,7 @@
   display: block;
   width: 38%;
   height: 100%;
-  background: #c84b31;
+  background: var(--brand-kit-primary, #c84b31);
 }
 
 .tb-bd-vsl-foot {
@@ -275,12 +275,12 @@
   display: block;
   font-size: 16px;
   font-weight: 900;
-  color: #df5638 !important;
+  color: var(--brand-kit-primary, #df5638) !important;
   margin-bottom: 16px;
 }
 
 .tb-bd-cta-btn {
-  background: #c84b31;
+  background: var(--brand-kit-primary, #c84b31);
   color: #ffffff !important;
   padding: 13px 28px;
   border-radius: 8px;
@@ -377,7 +377,7 @@
   width: 18px;
   height: 18px;
   border-radius: 50%;
-  background: #c84b31;
+  background: var(--brand-kit-primary, #c84b31);
   color: #ffffff !important;
   display: inline-grid;
   place-items: center;
@@ -392,7 +392,7 @@
 }
 
 .tb-bd-callout {
-  background: #c84b31;
+  background: var(--brand-kit-primary, #c84b31);
   color: #ffffff !important;
   border-radius: 8px;
   padding: 13px 16px;
@@ -575,7 +575,7 @@
 
 .tb-sp-badge-ok {
   background: #ecfdf5;
-  color: #059669 !important;
+  color: var(--brand-kit-primary, #059669) !important;
   font-size: 11px;
   font-weight: 700;
   padding: 4px 10px;
@@ -612,7 +612,7 @@
   height: 20px;
   border-radius: 50%;
   background: #ede9fe;
-  color: #6d28d9 !important;
+  color: var(--brand-kit-primary, #6d28d9) !important;
   display: grid;
   place-items: center;
   font-style: normal;
@@ -728,8 +728,8 @@
 
 .tb-sp-gbtn {
   display: inline-block;
-  border: 1px solid #c4b5fd;
-  color: #6d28d9 !important;
+  border: 1px solid var(--brand-kit-primary, #c4b5fd);
+  color: var(--brand-kit-primary, #6d28d9) !important;
   font-size: 11px;
   font-weight: 700;
   padding: 4px 12px;
@@ -767,7 +767,7 @@
   width: 28px;
   height: 28px;
   border-radius: 50%;
-  background: #1da1f2;
+  background: var(--brand-kit-primary, #1da1f2);
   color: #ffffff !important;
   display: grid;
   place-items: center;
@@ -839,7 +839,7 @@
 
 .tb-pm-bars-card {
   background: #f0f9ff;
-  border: 1px solid #bae6fd;
+  border: 1px solid var(--brand-kit-primary, #bae6fd);
   border-radius: 10px;
   padding: 14px;
   display: flex;
@@ -924,8 +924,8 @@
   margin: 0 auto 8px;
   border-radius: 10px;
   background: #ecfdf5;
-  border: 1px solid #a7f3d0;
-  color: #059669 !important;
+  border: 1px solid var(--brand-kit-primary, #a7f3d0);
+  color: var(--brand-kit-primary, #059669) !important;
   display: grid;
   place-items: center;
   font-style: normal;
@@ -1064,7 +1064,7 @@
 .tb-cc-nav {
   max-width: 1040px;
   margin: 0 auto 28px;
-  background: linear-gradient(90deg, #6d28d9 0%, #7c3aed 100%);
+  background: linear-gradient(90deg, var(--brand-kit-primary, #6d28d9) 0%, var(--brand-kit-primary, #7c3aed) 100%);
   color: #ffffff !important;
   border-radius: 999px;
   padding: 10px 12px 10px 22px;
@@ -1089,7 +1089,7 @@
   height: 146px;
   border-radius: 50%;
   padding: 6px;
-  background: linear-gradient(135deg, #fb7185, #38bdf8);
+  background: linear-gradient(135deg, var(--brand-kit-primary, #fb7185), var(--brand-kit-primary, #38bdf8));
   box-shadow: 0 14px 30px rgba(0, 0, 0, 0.28);
 }
 
@@ -1152,7 +1152,7 @@
 
 .tb-trainer-right {
   position: relative;
-  background: #facc15;
+  background: var(--brand-kit-primary, #facc15);
   min-height: 420px;
   overflow: hidden;
   display: flex;
@@ -1301,7 +1301,7 @@
   width: 100%;
   min-height: 50px;
   border-radius: 999px;
-  background: #facc15 !important;
+  background: var(--brand-kit-primary, #facc15) !important;
   color: #111827 !important;
   font-size: 13.5px;
   font-weight: 900;

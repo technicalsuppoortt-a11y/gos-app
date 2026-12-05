@@ -93,6 +93,7 @@ const USER_SEARCH_ITEMS = [
   { title: 'Products & Payments', path: '/dashboard/products-payments', category: 'Navigation' },
   { title: 'My Purchases', path: '/dashboard/products?tab=products&sub=purchases', category: 'Products' },
   { title: 'Customer Portal', path: '/portal', category: 'Products' },
+  { title: 'Marketplace', path: '/dashboard/settings/integrations', category: 'Settings' },
   { title: 'Checkout Requests', path: '/dashboard/products?tab=requests', category: 'Products' },
   { title: 'Orders', path: '/dashboard/products?tab=orders', category: 'Products' },
   { title: 'Transactions', path: '/dashboard/products?tab=transactions', category: 'Products' },

@@ -1,3 +1,4 @@
+import { resolveFormTheme } from './form-theme';
 import React, { useState } from 'react';
 import { CheckCircle2, LoaderCircle } from 'lucide-react';
 import type { BuilderSection } from './BuilderWorkspace';
@@ -156,6 +157,8 @@ export function TemplateFormShowcase({
   const [sent, setSent] = useState(false);
   const capture = useBuilderFormCapture(item);
   const layout = item.content.formLayout || 'flooring-sheet';
+  const customTheme = item.content.themeBackgroundId === 'custom' ? resolveFormTheme({ backgroundColor: '' }, item) : undefined;
+  const customThemeProps = customTheme ? { 'data-form-theme': customTheme.dark ? 'dark' : 'light', 'data-form-custom': 'true', style: customTheme.variables } : {};
   const fields = parseFields(item.content.customFields);
   const title = item.content.title || '';
   const body = item.content.body || '';
@@ -291,7 +294,7 @@ export function TemplateFormShowcase({
 
   if (layout === 'trainer-split') {
     return (
-      <div className="tb-form-showcase is-trainer">
+      <div className="tb-form-showcase is-trainer" {...customThemeProps}>
         <div className="tb-trainer-left">
           <EditableElementPart
             device={device}
@@ -334,7 +337,7 @@ export function TemplateFormShowcase({
 
   if (layout === 'architecture-split') {
     return (
-      <div className="tb-form-showcase is-architecture">
+      <div className="tb-form-showcase is-architecture" {...customThemeProps}>
         <div className="tb-arch-photo">
           <SafeImg src={mediaImg} alt={title} />
         </div>
@@ -367,7 +370,7 @@ export function TemplateFormShowcase({
   }
 
   return (
-    <div className="tb-form-showcase is-flooring">
+    <div className="tb-form-showcase is-flooring" {...customThemeProps}>
       <EditableElementPart
         device={device}
         item={item}
@@ -514,16 +517,16 @@ export function TemplateBlockRenderer({
        2. SOFTWARE PLATFORM
        ====================================================================== */
     case 'pastel-saas-mock': {
-      const roleColors = ['#7c3aed', '#06b6d4', '#f59e0b'];
+      const roleColors = ['var(--brand-kit-primary, #7c3aed)', 'var(--brand-kit-primary, #06b6d4)', 'var(--brand-kit-primary, #f59e0b)'];
       return (
         <div className="tb-block tb-sp-wrap">
           <div className="tb-sp-shell">
             <div className="tb-sp-nav">
               <span className="tb-sp-clover">
-                <i style={{ background: '#06b6d4' }} />
-                <i style={{ background: '#f59e0b' }} />
-                <i style={{ background: '#ec4899' }} />
-                <i style={{ background: '#8b5cf6' }} />
+                <i style={{ background: 'var(--brand-kit-primary, #06b6d4)' }} />
+                <i style={{ background: 'var(--brand-kit-primary, #f59e0b)' }} />
+                <i style={{ background: 'var(--brand-kit-primary, #ec4899)' }} />
+                <i style={{ background: 'var(--brand-kit-primary, #8b5cf6)' }} />
               </span>
               <div className="tb-sp-links">
                 {(items.length ? items : ['About', 'Features', 'Use Cases', 'Testimonials']).map((lbl, i) => (
@@ -584,7 +587,7 @@ export function TemplateBlockRenderer({
     }
 
     case 'logo-trust-bar': {
-      const dotColors = ['#38bdf8', '#06b6d4', '#a855f7', '#6366f1', '#0ea5e9'];
+      const dotColors = ['var(--brand-kit-primary, #38bdf8)', 'var(--brand-kit-primary, #06b6d4)', 'var(--brand-kit-primary, #a855f7)', 'var(--brand-kit-primary, #6366f1)', 'var(--brand-kit-primary, #0ea5e9)'];
       return (
         <div className="tb-block tb-logo-bar">
           <div className="tb-container">
@@ -648,7 +651,7 @@ export function TemplateBlockRenderer({
        3. PROJECT MANAGEMENT AI
        ====================================================================== */
     case 'sky-ai-dashboard': {
-      const kpiColors = ['#0284c7', '#ea580c', '#d97706', '#059669'];
+      const kpiColors = ['var(--brand-kit-primary, #0284c7)', 'var(--brand-kit-primary, #ea580c)', 'var(--brand-kit-primary, #d97706)', 'var(--brand-kit-primary, #059669)'];
       return (
         <div className="tb-block tb-pm-hero">
           <div className="tb-pm-nav">
@@ -660,7 +663,7 @@ export function TemplateBlockRenderer({
               <button
                 type="button"
                 className="tb-btn"
-                style={{ background: '#1da1f2', color: '#fff', padding: '9px 18px', borderRadius: 6, fontSize: 12 }}
+                style={{ background: 'var(--brand-kit-primary, #1da1f2)', color: '#fff', padding: '9px 18px', borderRadius: 6, fontSize: 12 }}
                 onClick={triggerCta}
               >
                 {c.button}
@@ -682,7 +685,7 @@ export function TemplateBlockRenderer({
               <button
                 type="button"
                 className="tb-btn"
-                style={{ border: '1.5px solid #38bdf8', background: '#fff', color: '#0284c7', padding: '9px 26px', borderRadius: 99, fontSize: 12.5 }}
+                style={{ border: '1.5px solid #38bdf8', background: '#fff', color: 'var(--brand-kit-primary, #0284c7)', padding: '9px 26px', borderRadius: 99, fontSize: 12.5 }}
                 onClick={triggerCta}
               >
                 {c.secondaryButton}
@@ -719,11 +722,11 @@ export function TemplateBlockRenderer({
               </div>
               <div className="tb-pm-bars-card">
                 <div className="tb-pm-bars">
-                  <i style={{ height: '48%', background: '#38bdf8' }} />
-                  <i style={{ height: '82%', background: '#0284c7' }} />
-                  <i style={{ height: '64%', background: '#f59e0b' }} />
-                  <i style={{ height: '95%', background: '#1da1f2' }} />
-                  <i style={{ height: '72%', background: '#38bdf8' }} />
+                  <i style={{ height: '48%', background: 'var(--brand-kit-primary, #38bdf8)' }} />
+                  <i style={{ height: '82%', background: 'var(--brand-kit-primary, #0284c7)' }} />
+                  <i style={{ height: '64%', background: 'var(--brand-kit-primary, #f59e0b)' }} />
+                  <i style={{ height: '95%', background: 'var(--brand-kit-primary, #1da1f2)' }} />
+                  <i style={{ height: '72%', background: 'var(--brand-kit-primary, #38bdf8)' }} />
                 </div>
               </div>
             </div>
@@ -750,7 +753,7 @@ export function TemplateBlockRenderer({
               <div style={{ display: 'grid', gap: 10, marginBottom: 18 }}>
                 {items.map((chk, idx) => (
                   <div key={idx} style={{ display: 'flex', alignItems: 'flex-start', gap: 10, fontSize: 13.5, color: '#334155' }}>
-                    <span style={{ width: 20, height: 20, borderRadius: 5, background: '#1da1f2', color: '#fff', display: 'inline-grid', placeItems: 'center', fontSize: 11, fontWeight: 900, flexShrink: 0, marginTop: 2 }}>
+                    <span style={{ width: 20, height: 20, borderRadius: 5, background: 'var(--brand-kit-primary, #1da1f2)', color: '#fff', display: 'inline-grid', placeItems: 'center', fontSize: 11, fontWeight: 900, flexShrink: 0, marginTop: 2 }}>
                       ✓
                     </span>
                     <span>{chk}</span>
@@ -761,7 +764,7 @@ export function TemplateBlockRenderer({
                 <button
                   type="button"
                   className="tb-btn"
-                  style={{ background: '#1da1f2', color: '#fff', padding: '11px 22px', borderRadius: 7, fontSize: 12.5 }}
+                  style={{ background: 'var(--brand-kit-primary, #1da1f2)', color: '#fff', padding: '11px 22px', borderRadius: 7, fontSize: 12.5 }}
                   onClick={triggerCta}
                 >
                   {c.button}
@@ -782,7 +785,7 @@ export function TemplateBlockRenderer({
               <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', fontSize: 12, fontWeight: 700, color: '#475569' }}>
                 {(c.specs || 'Website Visits · AI Workflows · Resolved Tickets').split('·').map((leg, i) => (
                   <span key={i} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                    <i style={{ width: 14, height: 5, borderRadius: 99, background: ['#1da1f2', '#38bdf8', '#fb923c'][i % 3], display: 'inline-block' }} />
+                    <i style={{ width: 14, height: 5, borderRadius: 99, background: ['var(--brand-kit-primary, #1da1f2)', 'var(--brand-kit-primary, #38bdf8)', 'var(--brand-kit-primary, #fb923c)'][i % 3], display: 'inline-block' }} />
                     <span>{leg.trim()}</span>
                   </span>
                 ))}
@@ -817,7 +820,7 @@ export function TemplateBlockRenderer({
                     padding: '16px 18px',
                     fontSize: 14,
                     fontWeight: 800,
-                    color: '#0369a1',
+                    color: 'var(--brand-kit-primary, #0369a1)',
                   }}
                 >
                   {pill}
@@ -839,7 +842,7 @@ export function TemplateBlockRenderer({
             <div className="tb-container">
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 28, flexWrap: 'wrap', gap: 12 }}>
                 <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 16, fontWeight: 800, color: '#111827' }}>
-                  <span style={{ width: 26, height: 26, borderRadius: '50%', background: '#f15a29', color: '#fff', display: 'grid', placeItems: 'center', fontSize: 13 }}>☀</span>
+                  <span style={{ width: 26, height: 26, borderRadius: '50%', background: 'var(--brand-kit-primary, #f15a29)', color: '#fff', display: 'grid', placeItems: 'center', fontSize: 13 }}>☀</span>
                   <span>{c.brandName || 'Logoipsum'}</span>
                 </div>
                 <div style={{ display: 'flex', gap: 18, fontSize: 13, fontWeight: 700, color: '#1f2937', flexWrap: 'wrap' }}>
@@ -854,7 +857,7 @@ export function TemplateBlockRenderer({
                 item={item}
                 part="title"
                 tag="h1"
-                style={{ fontSize: 'clamp(34px, 4.6vw, 52px)', lineHeight: 1.08, fontWeight: 900, color: '#22b573', margin: '0 auto 14px' }}
+                style={{ fontSize: 'clamp(34px, 4.6vw, 52px)', lineHeight: 1.08, fontWeight: 900, color: 'var(--brand-kit-primary, #22b573)', margin: '0 auto 14px' }}
               >
                 {c.title}
               </EditableElementPart>
@@ -864,7 +867,7 @@ export function TemplateBlockRenderer({
                   <button
                     type="button"
                     className="tb-btn"
-                    style={{ background: '#f15a29', color: '#fff', padding: '13px 26px', borderRadius: 7, fontSize: 13.5, boxShadow: '0 10px 22px rgba(241,90,41,0.28)' }}
+                    style={{ background: 'var(--brand-kit-primary, #f15a29)', color: '#fff', padding: '13px 26px', borderRadius: 7, fontSize: 13.5, boxShadow: '0 10px 22px rgba(241,90,41,0.28)' }}
                     onClick={triggerCta}
                   >
                     {c.button}
@@ -887,7 +890,7 @@ export function TemplateBlockRenderer({
                   .split('·')
                   .map((chk, i) => (
                     <span key={i}>
-                      <i style={{ color: '#22b573', fontStyle: 'normal', marginInlineEnd: 5 }}>✓</i>
+                      <i style={{ color: 'var(--brand-kit-primary, #22b573)', fontStyle: 'normal', marginInlineEnd: 5 }}>✓</i>
                       {chk.trim()}
                     </span>
                   ))}
@@ -909,8 +912,8 @@ export function TemplateBlockRenderer({
       return (
         <div className="tb-block" style={{ background: '#ffffff', paddingTop: 12 }}>
           <div className="tb-container" style={{ textAlign: 'center', paddingBottom: 36 }}>
-            <div style={{ color: '#f15a29', fontSize: 16, letterSpacing: 2, marginBottom: 4 }}>★★★★★</div>
-            {c.eyebrow && <div style={{ color: '#22b573', fontSize: 15, fontStyle: 'italic', fontWeight: 700, marginBottom: 6 }}>{c.eyebrow}</div>}
+            <div style={{ color: 'var(--brand-kit-primary, #f15a29)', fontSize: 16, letterSpacing: 2, marginBottom: 4 }}>★★★★★</div>
+            {c.eyebrow && <div style={{ color: 'var(--brand-kit-primary, #22b573)', fontSize: 15, fontStyle: 'italic', fontWeight: 700, marginBottom: 6 }}>{c.eyebrow}</div>}
             <EditableElementPart
               device={device}
               item={item}
@@ -927,7 +930,7 @@ export function TemplateBlockRenderer({
                     <SafeImg src={rev.image} alt={rev.title} className="tb-img-cover" />
                   </div>
                   <b style={{ display: 'block', fontSize: 14.5, color: '#0f172a' }}>{rev.title}</b>
-                  <small style={{ display: 'block', fontSize: 11.5, color: '#22b573', fontWeight: 700, marginBottom: 10 }}>{rev.tag}</small>
+                  <small style={{ display: 'block', fontSize: 11.5, color: 'var(--brand-kit-primary, #22b573)', fontWeight: 700, marginBottom: 10 }}>{rev.tag}</small>
                   <p style={{ fontSize: 13, color: '#475569', lineHeight: 1.55, margin: 0 }}>{rev.body}</p>
                 </div>
               ))}
@@ -936,7 +939,7 @@ export function TemplateBlockRenderer({
               <button
                 type="button"
                 className="tb-btn"
-                style={{ background: '#f15a29', color: '#fff', padding: '13px 28px', borderRadius: 7, fontSize: 14 }}
+                style={{ background: 'var(--brand-kit-primary, #f15a29)', color: '#fff', padding: '13px 28px', borderRadius: 7, fontSize: 14 }}
                 onClick={triggerCta}
               >
                 {c.button}
@@ -951,7 +954,7 @@ export function TemplateBlockRenderer({
                   <h3 style={{ fontSize: 20, fontWeight: 800, color: '#fff', margin: '0 0 4px' }}>{c.footerTitle}</h3>
                   {c.footerNote && <p style={{ fontSize: 13, color: '#ddd6fe', margin: 0 }}>{c.footerNote}</p>}
                 </div>
-                <span style={{ background: 'rgba(255,255,255,0.12)', border: '1px solid rgba(255,255,255,0.2)', padding: '10px 18px', borderRadius: 99, fontSize: 13, fontWeight: 800, color: '#6ee7b7' }}>
+                <span style={{ background: 'rgba(255,255,255,0.12)', border: '1px solid rgba(255,255,255,0.2)', padding: '10px 18px', borderRadius: 99, fontSize: 13, fontWeight: 800, color: 'var(--brand-kit-primary, #6ee7b7)' }}>
                   {c.badge || 'SaaS Growth Engine · +312% Pipeline ✈'}
                 </span>
               </div>
@@ -968,7 +971,7 @@ export function TemplateBlockRenderer({
         <div className="tb-block">
           <div style={{ background: '#ffffff', padding: '14px clamp(20px, 4vw, 54px)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid #f1f5f9', flexWrap: 'wrap', gap: 12 }}>
             <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontWeight: 800, fontSize: 15, color: '#0f172a' }}>
-              <i style={{ width: 24, height: 24, borderRadius: '50%', background: '#2ac3e2', color: '#fff', display: 'grid', placeItems: 'center', fontStyle: 'normal', fontSize: 12 }}>⚡</i>
+              <i style={{ width: 24, height: 24, borderRadius: '50%', background: 'var(--brand-kit-primary, #2ac3e2)', color: '#fff', display: 'grid', placeItems: 'center', fontStyle: 'normal', fontSize: 12 }}>⚡</i>
               <b>{c.brandName || 'Logoipsum'}</b>
             </div>
             <div style={{ display: 'flex', gap: 18, fontSize: 12.5, fontWeight: 700, color: '#334155', flexWrap: 'wrap' }}>
@@ -981,7 +984,7 @@ export function TemplateBlockRenderer({
             <SafeImg src={c.src || c.image} alt={c.title} />
             <div className="tb-med-overlay" />
             <div style={{ position: 'relative', zIndex: 2, maxWidth: 540, color: '#ffffff' }}>
-              {c.eyebrow && <div style={{ color: '#2ac3e2', fontSize: 13, fontWeight: 800, marginBottom: 8 }}>{c.eyebrow}</div>}
+              {c.eyebrow && <div style={{ color: 'var(--brand-kit-primary, #2ac3e2)', fontSize: 13, fontWeight: 800, marginBottom: 8 }}>{c.eyebrow}</div>}
               <EditableElementPart
                 device={device}
                 item={item}
@@ -994,7 +997,7 @@ export function TemplateBlockRenderer({
               <div style={{ display: 'grid', gap: 7, marginBottom: 20, fontSize: 13.5, color: '#e2e8f0' }}>
                 {items.map((b, i) => (
                   <span key={i}>
-                    <i style={{ color: '#2ac3e2', fontStyle: 'normal', fontWeight: 900, marginInlineEnd: 8 }}>✓</i>
+                    <i style={{ color: 'var(--brand-kit-primary, #2ac3e2)', fontStyle: 'normal', fontWeight: 900, marginInlineEnd: 8 }}>✓</i>
                     {b}
                   </span>
                 ))}
@@ -1003,7 +1006,7 @@ export function TemplateBlockRenderer({
                 <button
                   type="button"
                   className="tb-btn"
-                  style={{ background: '#2ac3e2', color: '#042037', fontSize: 13.5, padding: '12px 26px', borderRadius: 99, boxShadow: '0 10px 24px rgba(42,195,226,0.34)' }}
+                  style={{ background: 'var(--brand-kit-primary, #2ac3e2)', color: '#042037', fontSize: 13.5, padding: '12px 26px', borderRadius: 99, boxShadow: '0 10px 24px rgba(42,195,226,0.34)' }}
                   onClick={triggerCta}
                 >
                   {c.button}
@@ -1013,7 +1016,7 @@ export function TemplateBlockRenderer({
           </div>
           {c.caption && (
             <div style={{ background: '#102a4c', color: '#ffffff', padding: '16px 24px', textAlign: 'center' }}>
-              <small style={{ display: 'block', color: '#38bdf8', fontSize: 11.5, fontWeight: 700, marginBottom: 8 }}>{c.badge || 'As Seen On'}</small>
+              <small style={{ display: 'block', color: 'var(--brand-kit-primary, #38bdf8)', fontSize: 11.5, fontWeight: 700, marginBottom: 8 }}>{c.badge || 'As Seen On'}</small>
               <div style={{ display: 'flex', justifyContent: 'center', gap: 32, flexWrap: 'wrap', fontSize: 14, fontWeight: 800, color: '#e2e8f0' }}>
                 {c.caption.split('·').map((lg, i) => (
                   <span key={i}>{lg.trim()}</span>
@@ -1028,7 +1031,7 @@ export function TemplateBlockRenderer({
       return (
         <div className="tb-block" style={{ background: '#f4f8fb', padding: '42px 0', textAlign: 'center' }}>
           <div className="tb-container">
-            {c.eyebrow && <div style={{ color: '#2ac3e2', fontSize: 14, fontStyle: 'italic', fontWeight: 700, marginBottom: 4 }}>{c.eyebrow}</div>}
+            {c.eyebrow && <div style={{ color: 'var(--brand-kit-primary, #2ac3e2)', fontSize: 14, fontStyle: 'italic', fontWeight: 700, marginBottom: 4 }}>{c.eyebrow}</div>}
             <EditableElementPart
               device={device}
               item={item}
@@ -1059,7 +1062,7 @@ export function TemplateBlockRenderer({
                       borderRadius: '50%',
                       border: '1.5px solid #67e8f9',
                       background: '#ecfeff',
-                      color: '#0891b2',
+                      color: 'var(--brand-kit-primary, #0891b2)',
                       margin: '0 auto 12px',
                       display: 'grid',
                       placeItems: 'center',
@@ -1082,7 +1085,7 @@ export function TemplateBlockRenderer({
         <div className="tb-block" style={{ background: '#ffffff', padding: '44px 0' }}>
           <div className="tb-container">
             <div style={{ textAlign: 'center', marginBottom: 28 }}>
-              {c.eyebrow && <div style={{ color: '#2ac3e2', fontSize: 14, fontStyle: 'italic', fontWeight: 700, marginBottom: 4 }}>{c.eyebrow}</div>}
+              {c.eyebrow && <div style={{ color: 'var(--brand-kit-primary, #2ac3e2)', fontSize: 14, fontStyle: 'italic', fontWeight: 700, marginBottom: 4 }}>{c.eyebrow}</div>}
               <EditableElementPart
                 device={device}
                 item={item}
@@ -1098,7 +1101,7 @@ export function TemplateBlockRenderer({
               <div>
                 {c.subtitle && <h3 style={{ fontSize: 21, fontWeight: 900, color: '#0f172a', margin: '0 0 10px' }}>{c.subtitle}</h3>}
                 {c.description && <p style={{ fontSize: 14, color: '#475569', lineHeight: 1.65, margin: '0 0 14px' }}>{c.description}</p>}
-                {c.badge && <div style={{ fontSize: 13.5, fontWeight: 800, color: '#0891b2' }}>✓ {c.badge}</div>}
+                {c.badge && <div style={{ fontSize: 13.5, fontWeight: 800, color: 'var(--brand-kit-primary, #0891b2)' }}>✓ {c.badge}</div>}
               </div>
               <div style={{ height: 260, borderRadius: 12, overflow: 'hidden', boxShadow: '0 16px 34px rgba(15,23,42,0.1)' }}>
                 <SafeImg src={c.image || c.src} alt={c.subtitle || c.title} className="tb-img-cover" />
@@ -1168,7 +1171,7 @@ export function TemplateBlockRenderer({
                 <div style={{ display: 'flex', justifyContent: 'center', gap: 28, flexWrap: 'wrap', fontSize: 14, fontWeight: 800, color: '#f8fafc' }}>
                   {items.map((lg, i) => (
                     <span key={i}>
-                      <i style={{ color: '#f472b6', fontStyle: 'normal', marginInlineEnd: 5 }}>{i % 2 === 0 ? '❖' : '✦'}</i>
+                      <i style={{ color: 'var(--brand-kit-primary, #f472b6)', fontStyle: 'normal', marginInlineEnd: 5 }}>{i % 2 === 0 ? '❖' : '✦'}</i>
                       {lg}
                     </span>
                   ))}
@@ -1200,7 +1203,7 @@ export function TemplateBlockRenderer({
                   <div className="tb-grid-3" style={{ gap: 10 }}>
                     {cards.map((yr, i) => (
                       <div key={i} style={{ borderTop: '2px solid #a855f7', paddingTop: 10 }}>
-                        <b style={{ display: 'block', fontSize: 13, color: '#f472b6', marginBottom: 4 }}>{yr.title}</b>
+                        <b style={{ display: 'block', fontSize: 13, color: 'var(--brand-kit-primary, #f472b6)', marginBottom: 4 }}>{yr.title}</b>
                         <p style={{ fontSize: 11, lineHeight: 1.45, color: '#cbd5e1', margin: 0 }}>{yr.body}</p>
                       </div>
                     ))}
@@ -1232,7 +1235,7 @@ export function TemplateBlockRenderer({
         <div className="tb-block" style={{ background: '#ffffff', padding: '48px 0' }}>
           <div className="tb-container tb-split-2">
             <div>
-              {c.eyebrow && <div style={{ fontSize: 11.5, fontWeight: 800, letterSpacing: 1.1, color: '#6366f1', textTransform: 'uppercase', marginBottom: 8 }}>{c.eyebrow}</div>}
+              {c.eyebrow && <div style={{ fontSize: 11.5, fontWeight: 800, letterSpacing: 1.1, color: 'var(--brand-kit-primary, #6366f1)', textTransform: 'uppercase', marginBottom: 8 }}>{c.eyebrow}</div>}
               <EditableElementPart
                 device={device}
                 item={item}
@@ -1257,7 +1260,7 @@ export function TemplateBlockRenderer({
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 14 }}>
               {cards.map((st, idx) => (
                 <div key={idx} style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 14, padding: '20px 18px' }}>
-                  <strong style={{ display: 'block', fontSize: 28, fontWeight: 900, color: '#6d28d9', marginBottom: 4 }}>{st.title}</strong>
+                  <strong style={{ display: 'block', fontSize: 28, fontWeight: 900, color: 'var(--brand-kit-primary, #6d28d9)', marginBottom: 4 }}>{st.title}</strong>
                   <span style={{ fontSize: 13, color: '#475569', fontWeight: 600 }}>{st.body}</span>
                 </div>
               ))}
@@ -1301,18 +1304,18 @@ export function TemplateBlockRenderer({
               }}
             >
               <div>
-                {c.eyebrow && <small style={{ display: 'block', color: '#60a5fa', fontSize: 11.5, fontWeight: 800, letterSpacing: 1.2, marginBottom: 6 }}>{c.eyebrow}</small>}
+                {c.eyebrow && <small style={{ display: 'block', color: 'var(--brand-kit-primary, #60a5fa)', fontSize: 11.5, fontWeight: 800, letterSpacing: 1.2, marginBottom: 6 }}>{c.eyebrow}</small>}
                 <h3 style={{ fontSize: 21, fontWeight: 800, color: '#fff', margin: 0 }}>{c.subtitle}</h3>
               </div>
               <div style={{ display: 'flex', gap: 10, justifyContent: 'center', flexWrap: 'wrap', background: 'rgba(16,8,24,0.75)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 14, padding: 16 }}>
                 {[
-                  ['#0284c7', 'E'],
-                  ['#e11d48', 'M'],
-                  ['#16a34a', '🌱'],
-                  ['#d97706', 'G'],
-                  ['#2563eb', '❄'],
-                  ['#059669', 'ZF'],
-                  ['#ea580c', '⛩'],
+                  ['var(--brand-kit-primary, #0284c7)', 'E'],
+                  ['var(--brand-kit-primary, #e11d48)', 'M'],
+                  ['var(--brand-kit-primary, #16a34a)', '🌱'],
+                  ['var(--brand-kit-primary, #d97706)', 'G'],
+                  ['var(--brand-kit-primary, #2563eb)', '❄'],
+                  ['var(--brand-kit-primary, #059669)', 'ZF'],
+                  ['var(--brand-kit-primary, #ea580c)', '⛩'],
                 ].map(([bg, sym], i) => (
                   <span key={i} style={{ width: 38, height: 38, borderRadius: 9, background: bg, color: '#fff', display: 'grid', placeItems: 'center', fontWeight: 900, fontSize: 13 }}>
                     {sym}
@@ -1350,7 +1353,7 @@ export function TemplateBlockRenderer({
             <div style={{ paddingBottom: 36 }}>
               {c.eyebrow && (
                 <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, background: '#fff', border: '1px solid #e2e8f0', borderRadius: 99, padding: '4px 14px 4px 6px', fontSize: 12, color: '#475569', fontWeight: 600, marginBottom: 14 }}>
-                  <b style={{ background: '#7c3aed', color: '#fff', fontSize: 10.5, padding: '2px 8px', borderRadius: 99 }}>{c.badge || 'NEW'}</b>
+                  <b style={{ background: 'var(--brand-kit-primary, #7c3aed)', color: '#fff', fontSize: 10.5, padding: '2px 8px', borderRadius: 99 }}>{c.badge || 'NEW'}</b>
                   <span>{c.eyebrow}</span>
                 </div>
               )}
@@ -1369,7 +1372,7 @@ export function TemplateBlockRenderer({
                   <button
                     type="button"
                     className="tb-btn"
-                    style={{ background: '#7c3aed', color: '#fff', padding: '12px 24px', borderRadius: 99, fontSize: 13.5, boxShadow: '0 10px 24px rgba(124,58,237,0.3)' }}
+                    style={{ background: 'var(--brand-kit-primary, #7c3aed)', color: '#fff', padding: '12px 24px', borderRadius: 99, fontSize: 13.5, boxShadow: '0 10px 24px rgba(124,58,237,0.3)' }}
                     onClick={triggerCta}
                   >
                     {c.button}
@@ -1401,7 +1404,7 @@ export function TemplateBlockRenderer({
       return (
         <div className="tb-block" style={{ background: '#ffffff', padding: '42px 0', textAlign: 'center' }}>
           <div className="tb-container">
-            {c.eyebrow && <div style={{ fontSize: 11.5, fontWeight: 800, letterSpacing: 1.2, color: '#7c3aed', textTransform: 'uppercase', marginBottom: 6 }}>{c.eyebrow}</div>}
+            {c.eyebrow && <div style={{ fontSize: 11.5, fontWeight: 800, letterSpacing: 1.2, color: 'var(--brand-kit-primary, #7c3aed)', textTransform: 'uppercase', marginBottom: 6 }}>{c.eyebrow}</div>}
             <EditableElementPart
               device={device}
               item={item}
@@ -1415,7 +1418,7 @@ export function TemplateBlockRenderer({
             <div className="tb-grid-5" style={{ maxWidth: 820, margin: '0 auto 22px' }}>
               {items.map((pt, i) => (
                 <div key={i} style={{ background: '#f5f3ff', borderRadius: 10, padding: '11px 10px', fontSize: 13, fontWeight: 800, color: '#1e1b4b', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 7 }}>
-                  <i style={{ width: 18, height: 18, borderRadius: 5, background: '#7c3aed', color: '#fff', fontStyle: 'normal', fontSize: 10, display: 'grid', placeItems: 'center' }}>◈</i>
+                  <i style={{ width: 18, height: 18, borderRadius: 5, background: 'var(--brand-kit-primary, #7c3aed)', color: '#fff', fontStyle: 'normal', fontSize: 10, display: 'grid', placeItems: 'center' }}>◈</i>
                   <span>{pt}</span>
                 </div>
               ))}
@@ -1427,7 +1430,7 @@ export function TemplateBlockRenderer({
                   style={{
                     background: '#ffffff',
                     border: '1px solid #ede9fe',
-                    borderTop: `3px solid ${idx === 1 ? '#22d3ee' : '#7c3aed'}`,
+                    borderTop: `3px solid ${idx === 1 ? 'var(--brand-kit-primary, #22d3ee)' : 'var(--brand-kit-primary, #7c3aed)'}`,
                     borderRadius: 14,
                     padding: '20px 16px',
                     boxShadow: '0 8px 24px rgba(15,23,42,0.04)',
@@ -1451,20 +1454,20 @@ export function TemplateBlockRenderer({
                 <SafeImg src={c.image || c.src} alt={c.title} className="tb-img-cover" style={{ objectPosition: 'center top' }} />
               </div>
               {c.badge && (
-                <div style={{ position: 'absolute', top: 16, insetInlineEnd: -10, background: '#7c3aed', color: '#fff', padding: '8px 14px', borderRadius: 10, boxShadow: '0 10px 22px rgba(124,58,237,0.32)' }}>
+                <div style={{ position: 'absolute', top: 16, insetInlineEnd: -10, background: 'var(--brand-kit-primary, #7c3aed)', color: '#fff', padding: '8px 14px', borderRadius: 10, boxShadow: '0 10px 22px rgba(124,58,237,0.32)' }}>
                   <b style={{ display: 'block', fontSize: 15, fontWeight: 900 }}>{c.badge}</b>
                   {c.caption && <small style={{ fontSize: 9.5, fontWeight: 800, color: '#ede9fe' }}>{c.caption}</small>}
                 </div>
               )}
               {c.calloutBody && (
                 <div style={{ position: 'absolute', bottom: -12, insetInlineStart: -8, insetInlineEnd: 16, background: '#fff', borderRadius: 10, padding: '10px 12px', boxShadow: '0 12px 28px rgba(15,23,42,0.1)', border: '1px solid #f1f5f9' }}>
-                  <b style={{ display: 'block', fontSize: 10, color: '#7c3aed', marginBottom: 2 }}>{c.calloutTitle || 'CREDENTIALS'}</b>
+                  <b style={{ display: 'block', fontSize: 10, color: 'var(--brand-kit-primary, #7c3aed)', marginBottom: 2 }}>{c.calloutTitle || 'CREDENTIALS'}</b>
                   <span style={{ display: 'block', fontSize: 11.5, color: '#334155', fontWeight: 600 }}>{c.calloutBody}</span>
                 </div>
               )}
             </div>
             <div>
-              {c.eyebrow && <div style={{ fontSize: 11.5, fontWeight: 800, letterSpacing: 1.2, color: '#7c3aed', textTransform: 'uppercase', marginBottom: 6 }}>{c.eyebrow}</div>}
+              {c.eyebrow && <div style={{ fontSize: 11.5, fontWeight: 800, letterSpacing: 1.2, color: 'var(--brand-kit-primary, #7c3aed)', textTransform: 'uppercase', marginBottom: 6 }}>{c.eyebrow}</div>}
               <EditableElementPart
                 device={device}
                 item={item}
@@ -1482,7 +1485,7 @@ export function TemplateBlockRenderer({
               <p style={{ fontSize: 14, lineHeight: 1.65, color: '#475569', margin: '0 0 12px', whiteSpace: 'pre-line' }}>{c.body}</p>
               {c.brandName && (
                 <div style={{ marginTop: 12 }}>
-                  <b style={{ display: 'block', fontSize: 18, fontStyle: 'italic', fontWeight: 900, color: '#7c3aed' }}>{c.brandName}</b>
+                  <b style={{ display: 'block', fontSize: 18, fontStyle: 'italic', fontWeight: 900, color: 'var(--brand-kit-primary, #7c3aed)' }}>{c.brandName}</b>
                   {c.brandSlogan && <small style={{ fontSize: 12, color: '#64748b' }}>{c.brandSlogan}</small>}
                 </div>
               )}
@@ -1499,7 +1502,7 @@ export function TemplateBlockRenderer({
         <div className="tb-block">
           <div style={{ background: 'linear-gradient(90deg, #1e1b4b 0%, #312e81 100%)', color: '#e0e7ff', fontSize: 12.5, fontWeight: 700, padding: '11px clamp(18px, 4vw, 46px)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
             <span>{c.badge || 'FLASH FOUNDING OFFER · PRE-LINKED SALES + ORDER FORM + THANK YOU'}</span>
-            <span style={{ background: 'rgba(251,191,36,0.18)', border: '1px solid rgba(251,191,36,0.55)', color: '#fde68a', padding: '4px 14px', borderRadius: 99, fontWeight: 800, fontSize: 12 }}>
+            <span style={{ background: 'rgba(251,191,36,0.18)', border: '1px solid rgba(251,191,36,0.55)', color: 'var(--brand-kit-primary, #fde68a)', padding: '4px 14px', borderRadius: 99, fontWeight: 800, fontSize: 12 }}>
               {c.caption || 'Offer Reserved · 00 : 14 : 59'}
             </span>
           </div>
@@ -1507,7 +1510,7 @@ export function TemplateBlockRenderer({
             <div className="tb-container tb-split-2">
               <div>
                 {c.eyebrow && (
-                  <span style={{ display: 'inline-block', background: 'rgba(99,102,241,0.22)', border: '1px solid rgba(129,140,248,0.48)', color: '#c7d2fe', fontSize: 11.5, fontWeight: 800, padding: '5px 14px', borderRadius: 99, marginBottom: 14 }}>
+                  <span style={{ display: 'inline-block', background: 'rgba(99,102,241,0.22)', border: '1px solid rgba(129,140,248,0.48)', color: 'var(--brand-kit-primary, #c7d2fe)', fontSize: 11.5, fontWeight: 800, padding: '5px 14px', borderRadius: 99, marginBottom: 14 }}>
                     {c.eyebrow}
                   </span>
                 )}
@@ -1531,7 +1534,7 @@ export function TemplateBlockRenderer({
                     {c.button}
                   </button>
                 )}
-                <div style={{ display: 'flex', gap: 16, marginTop: 18, fontSize: 12.5, color: '#a5b4fc', fontWeight: 600, flexWrap: 'wrap' }}>
+                <div style={{ display: 'flex', gap: 16, marginTop: 18, fontSize: 12.5, color: 'var(--brand-kit-primary, #a5b4fc)', fontWeight: 600, flexWrap: 'wrap' }}>
                   {items.map((tr, i) => (
                     <span key={i}>{tr}</span>
                   ))}
@@ -1547,7 +1550,7 @@ export function TemplateBlockRenderer({
                       <strong style={{ fontSize: 32, fontWeight: 900, color: '#fff' }}>{c.calloutTitle || '$97'}</strong>{' '}
                       <del style={{ fontSize: 15, color: '#94a3b8' }}>$297</del>
                     </div>
-                    <span style={{ background: '#10b981', color: '#052e16', fontSize: 11.5, fontWeight: 800, padding: '4px 11px', borderRadius: 99 }}>
+                    <span style={{ background: 'var(--brand-kit-primary, #10b981)', color: '#052e16', fontSize: 11.5, fontWeight: 800, padding: '4px 11px', borderRadius: 99 }}>
                       {c.calloutBody || 'SAVE 67% TODAY'}
                     </span>
                   </div>
@@ -1564,7 +1567,7 @@ export function TemplateBlockRenderer({
         <div className="tb-block" style={{ background: '#ffffff', padding: '44px 0' }}>
           <div className="tb-container tb-split-2" style={{ alignItems: 'start' }}>
             <div>
-              {c.eyebrow && <div style={{ color: '#4f46e5', fontSize: 12, fontWeight: 800, textTransform: 'uppercase', letterSpacing: 0.8, marginBottom: 6 }}>{c.eyebrow}</div>}
+              {c.eyebrow && <div style={{ color: 'var(--brand-kit-primary, #4f46e5)', fontSize: 12, fontWeight: 800, textTransform: 'uppercase', letterSpacing: 0.8, marginBottom: 6 }}>{c.eyebrow}</div>}
               <EditableElementPart
                 device={device}
                 item={item}
@@ -1581,7 +1584,7 @@ export function TemplateBlockRenderer({
                       <b style={{ fontSize: 14, color: '#0f172a', display: 'block' }}>{st.title}</b>
                       <span style={{ fontSize: 12.5, color: '#64748b' }}>{st.body}</span>
                     </div>
-                    <span style={{ fontSize: 12, fontWeight: 800, color: '#4f46e5', background: '#eef2ff', padding: '5px 11px', borderRadius: 8, whiteSpace: 'nowrap' }}>
+                    <span style={{ fontSize: 12, fontWeight: 800, color: 'var(--brand-kit-primary, #4f46e5)', background: '#eef2ff', padding: '5px 11px', borderRadius: 8, whiteSpace: 'nowrap' }}>
                       {st.tag}
                     </span>
                   </div>
@@ -1591,7 +1594,7 @@ export function TemplateBlockRenderer({
             <div style={{ background: '#ffffff', border: '2px solid #4f46e5', borderRadius: 16, padding: 24, boxShadow: '0 18px 42px rgba(79,70,229,0.12)' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14, paddingBottom: 10, borderBottom: '1px solid #e2e8f0' }}>
                 <b style={{ fontSize: 15, color: '#0f172a' }}>{c.subtitle || 'Express Order Form · Step 2'}</b>
-                <small style={{ color: '#059669', fontWeight: 700 }}>🔒 256-Bit SSL</small>
+                <small style={{ color: 'var(--brand-kit-primary, #059669)', fontWeight: 700 }}>🔒 256-Bit SSL</small>
               </div>
               {items.map((fi, i) => (
                 <div key={i} style={{ height: 42, border: '1px solid #cbd5e1', borderRadius: 8, padding: '0 14px', display: 'flex', alignItems: 'center', fontSize: 13, color: '#64748b', marginBottom: 10, background: '#f8fafc' }}>
@@ -1619,7 +1622,7 @@ export function TemplateBlockRenderer({
         <div className="tb-block">
           <div style={{ background: '#064e3b', color: '#d1fae5', fontSize: 12.5, fontWeight: 700, padding: '11px clamp(18px, 4vw, 46px)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
             <span>{c.badge || 'FREE 28-PAGE PLAYBOOK · OPT-IN SQUEEZE + INSTANT THANK YOU DOWNLOAD'}</span>
-            <span style={{ background: 'rgba(16,185,129,0.25)', border: '1px solid rgba(52,211,153,0.55)', color: '#a7f3d0', padding: '4px 14px', borderRadius: 99, fontWeight: 800, fontSize: 12 }}>
+            <span style={{ background: 'rgba(16,185,129,0.25)', border: '1px solid rgba(52,211,153,0.55)', color: 'var(--brand-kit-primary, #a7f3d0)', padding: '4px 14px', borderRadius: 99, fontWeight: 800, fontSize: 12 }}>
               {c.caption || 'Bonus Checklist · 00 : 19 : 59'}
             </span>
           </div>
@@ -1627,7 +1630,7 @@ export function TemplateBlockRenderer({
             <div className="tb-container tb-split-2">
               <div>
                 {c.eyebrow && (
-                  <span style={{ display: 'inline-block', background: 'rgba(16,185,129,0.22)', border: '1px solid rgba(110,231,183,0.45)', color: '#a7f3d0', fontSize: 11.5, fontWeight: 800, padding: '5px 14px', borderRadius: 99, marginBottom: 14 }}>
+                  <span style={{ display: 'inline-block', background: 'rgba(16,185,129,0.22)', border: '1px solid rgba(110,231,183,0.45)', color: 'var(--brand-kit-primary, #a7f3d0)', fontSize: 11.5, fontWeight: 800, padding: '5px 14px', borderRadius: 99, marginBottom: 14 }}>
                     {c.eyebrow}
                   </span>
                 )}
@@ -1645,7 +1648,7 @@ export function TemplateBlockRenderer({
                   {cards.map((st, idx) => (
                     <div key={idx} style={{ background: 'rgba(255,255,255,0.09)', border: '1px solid rgba(255,255,255,0.16)', borderRadius: 12, padding: '12px 14px' }}>
                       <strong style={{ display: 'block', fontSize: 21, fontWeight: 900, color: '#fff' }}>{st.title}</strong>
-                      <span style={{ fontSize: 12, color: '#a7f3d0' }}>{st.body}</span>
+                      <span style={{ fontSize: 12, color: 'var(--brand-kit-primary, #a7f3d0)' }}>{st.body}</span>
                     </div>
                   ))}
                 </div>
@@ -1666,7 +1669,7 @@ export function TemplateBlockRenderer({
                       })
                     }
                   >
-                    <span style={{ display: 'inline-block', background: '#ecfdf5', color: '#047857', fontSize: 11, fontWeight: 800, padding: '4px 12px', borderRadius: 99, marginBottom: 10 }}>
+                    <span style={{ display: 'inline-block', background: '#ecfdf5', color: 'var(--brand-kit-primary, #047857)', fontSize: 11, fontWeight: 800, padding: '4px 12px', borderRadius: 99, marginBottom: 10 }}>
                       {c.calloutTitle || '100% FREE INSTANT ACCESS'}
                     </span>
                     <h3 style={{ fontSize: 20, fontWeight: 800, color: '#0f172a', margin: '0 0 6px' }}>{c.subtitle}</h3>
@@ -1720,7 +1723,7 @@ export function TemplateBlockRenderer({
               )}
             </div>
             <div>
-              {c.eyebrow && <div style={{ color: '#059669', fontSize: 12, fontWeight: 800, textTransform: 'uppercase', letterSpacing: 0.8, marginBottom: 6 }}>{c.eyebrow}</div>}
+              {c.eyebrow && <div style={{ color: 'var(--brand-kit-primary, #059669)', fontSize: 12, fontWeight: 800, textTransform: 'uppercase', letterSpacing: 0.8, marginBottom: 6 }}>{c.eyebrow}</div>}
               <EditableElementPart
                 device={device}
                 item={item}
@@ -1751,9 +1754,9 @@ export function TemplateBlockRenderer({
           <div className="tb-container tb-grid-3">
             {cards.map((rc, idx) => (
               <div key={idx} style={{ background: 'rgba(255,255,255,0.08)', border: '1px solid rgba(255,255,255,0.14)', borderRadius: 12, padding: '18px 20px' }}>
-                <small style={{ color: emerald ? '#6ee7b7' : '#a5b4fc', fontSize: 11.5, fontWeight: 800, display: 'block', marginBottom: 6 }}>{rc.tag}</small>
+                <small style={{ color: emerald ? 'var(--brand-kit-primary, #6ee7b7)' : 'var(--brand-kit-primary, #a5b4fc)', fontSize: 11.5, fontWeight: 800, display: 'block', marginBottom: 6 }}>{rc.tag}</small>
                 <p style={{ fontSize: 13, color: '#f1f5f9', lineHeight: 1.55, margin: '0 0 8px' }}>{rc.body}</p>
-                <b style={{ fontSize: 12.5, color: emerald ? '#a7f3d0' : '#c7d2fe' }}>{rc.title}</b>
+                <b style={{ fontSize: 12.5, color: emerald ? 'var(--brand-kit-primary, #a7f3d0)' : 'var(--brand-kit-primary, #c7d2fe)' }}>{rc.title}</b>
               </div>
             ))}
           </div>
@@ -1770,7 +1773,7 @@ export function TemplateBlockRenderer({
           <div style={{ padding: '16px clamp(20px, 4vw, 54px)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid #f1f5f9', gap: 12 }}>
             <span style={{ fontWeight: 900, fontSize: 16, color: '#0f1f38' }}>{c.brandName || 'CLEARPATH MORTGAGE'}</span>
             {c.button && (
-              <button type="button" className="tb-btn" style={{ background: '#d97706', color: '#fff', fontSize: 12.5, padding: '9px 18px', borderRadius: 7 }} onClick={triggerCta}>
+              <button type="button" className="tb-btn" style={{ background: 'var(--brand-kit-primary, #d97706)', color: '#fff', fontSize: 12.5, padding: '9px 18px', borderRadius: 7 }} onClick={triggerCta}>
                 {c.button}
               </button>
             )}
@@ -1793,7 +1796,7 @@ export function TemplateBlockRenderer({
               </EditableElementPart>
               <p style={{ fontSize: 15, color: '#475569', lineHeight: 1.6, margin: '0 0 22px' }}>{c.body}</p>
               {c.button && (
-                <button type="button" className="tb-btn" style={{ background: '#d97706', color: '#fff', padding: '13px 26px', borderRadius: 8, fontSize: 14 }} onClick={triggerCta}>
+                <button type="button" className="tb-btn" style={{ background: 'var(--brand-kit-primary, #d97706)', color: '#fff', padding: '13px 26px', borderRadius: 8, fontSize: 14 }} onClick={triggerCta}>
                   {c.button}
                 </button>
               )}
@@ -1819,7 +1822,7 @@ export function TemplateBlockRenderer({
           <div className="tb-container">
             <div className="tb-split-2" style={{ alignItems: 'end', marginBottom: 24 }}>
               <div>
-                {c.eyebrow && <small style={{ color: '#d97706', fontWeight: 800, fontSize: 11.5, letterSpacing: 1 }}>{c.eyebrow}</small>}
+                {c.eyebrow && <small style={{ color: 'var(--brand-kit-primary, #d97706)', fontWeight: 800, fontSize: 11.5, letterSpacing: 1 }}>{c.eyebrow}</small>}
                 <EditableElementPart
                   device={device}
                   item={item}
@@ -1835,7 +1838,7 @@ export function TemplateBlockRenderer({
             <div className="tb-grid-4">
               {cards.map((cd, i) => (
                 <div key={i} style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 12, padding: 18 }}>
-                  <i style={{ display: 'inline-block', width: 26, height: 4, borderRadius: 2, background: c.badge || '#d97706', marginBottom: 10 }} />
+                  <i style={{ display: 'inline-block', width: 26, height: 4, borderRadius: 2, background: c.badge || 'var(--brand-kit-primary, #d97706)', marginBottom: 10 }} />
                   <b style={{ fontSize: 14.5, display: 'block', marginBottom: 6, color: '#0f1f38' }}>{cd.title}</b>
                   <p style={{ fontSize: 12.5, color: '#64748b', lineHeight: 1.5, margin: 0 }}>{cd.body}</p>
                 </div>
@@ -1851,7 +1854,7 @@ export function TemplateBlockRenderer({
           <div className="tb-container">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'end', marginBottom: 24, flexWrap: 'wrap', gap: 12 }}>
               <div>
-                {c.eyebrow && <small style={{ color: '#fbbf24', fontWeight: 700, fontSize: 11.5, letterSpacing: 1 }}>{c.eyebrow}</small>}
+                {c.eyebrow && <small style={{ color: 'var(--brand-kit-primary, #fbbf24)', fontWeight: 700, fontSize: 11.5, letterSpacing: 1 }}>{c.eyebrow}</small>}
                 <EditableElementPart device={device} item={item} part="title" tag="h2" style={{ fontSize: 28, fontWeight: 800, color: '#fff', margin: '4px 0 0' }}>
                   {c.title}
                 </EditableElementPart>
@@ -1861,7 +1864,7 @@ export function TemplateBlockRenderer({
             <div className="tb-grid-4">
               {cards.map((st, idx) => (
                 <div key={idx} style={{ background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.12)', borderRadius: 12, padding: 18 }}>
-                  <span style={{ display: 'inline-grid', placeItems: 'center', width: 28, height: 28, borderRadius: 6, background: '#d97706', color: '#fff', fontSize: 13, fontWeight: 800, marginBottom: 10 }}>
+                  <span style={{ display: 'inline-grid', placeItems: 'center', width: 28, height: 28, borderRadius: 6, background: 'var(--brand-kit-primary, #d97706)', color: '#fff', fontSize: 13, fontWeight: 800, marginBottom: 10 }}>
                     {idx + 1}
                   </span>
                   <b style={{ display: 'block', fontSize: 14.5, color: '#fff', marginBottom: 5 }}>{st.title}</b>
@@ -1881,7 +1884,7 @@ export function TemplateBlockRenderer({
             <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
               {c.phoneLabel && <span style={{ fontSize: 13, fontWeight: 700, color: '#111827' }}>{c.phoneLabel}</span>}
               {c.button && (
-                <button type="button" className="tb-btn" style={{ background: '#dc2626', color: '#fff', padding: '9px 18px', borderRadius: 6, fontSize: 12.5 }} onClick={triggerCta}>
+                <button type="button" className="tb-btn" style={{ background: 'var(--brand-kit-primary, #dc2626)', color: '#fff', padding: '9px 18px', borderRadius: 6, fontSize: 12.5 }} onClick={triggerCta}>
                   {c.button}
                 </button>
               )}
@@ -1890,7 +1893,7 @@ export function TemplateBlockRenderer({
           <div className="tb-container tb-split-2" style={{ paddingBlock: 38 }}>
             <div>
               {c.badge && (
-                <span style={{ display: 'inline-block', background: '#fef2f2', color: '#dc2626', border: '1px solid #fecaca', padding: '5px 12px', borderRadius: 5, fontSize: 11.5, fontWeight: 800, marginBottom: 12 }}>
+                <span style={{ display: 'inline-block', background: '#fef2f2', color: 'var(--brand-kit-primary, #dc2626)', border: '1px solid #fecaca', padding: '5px 12px', borderRadius: 5, fontSize: 11.5, fontWeight: 800, marginBottom: 12 }}>
                   {c.badge}
                 </span>
               )}
@@ -1905,7 +1908,7 @@ export function TemplateBlockRenderer({
               </EditableElementPart>
               <p style={{ fontSize: 14.5, color: '#4b5563', lineHeight: 1.6, margin: '0 0 20px' }}>{c.body}</p>
               {c.button && (
-                <button type="button" className="tb-btn" style={{ background: '#dc2626', color: '#fff', padding: '13px 24px', borderRadius: 7, fontSize: 14 }} onClick={triggerCta}>
+                <button type="button" className="tb-btn" style={{ background: 'var(--brand-kit-primary, #dc2626)', color: '#fff', padding: '13px 24px', borderRadius: 7, fontSize: 14 }} onClick={triggerCta}>
                   {c.button}
                 </button>
               )}
@@ -1916,7 +1919,7 @@ export function TemplateBlockRenderer({
                 <SafeImg src={c.src || c.image} alt={c.title} className="tb-img-cover" />
               </div>
               <div style={{ padding: '12px 18px', display: 'flex', justifyContent: 'space-between', fontSize: 13, fontWeight: 700, color: '#111827' }}>
-                <span style={{ color: '#dc2626' }}>{c.calloutTitle || '$0 Multi-Point Inspection'}</span>
+                <span style={{ color: 'var(--brand-kit-primary, #dc2626)' }}>{c.calloutTitle || '$0 Multi-Point Inspection'}</span>
                 <span>{c.calloutBody || '35–45 Min Express Bay'}</span>
               </div>
             </div>
@@ -1929,30 +1932,30 @@ export function TemplateBlockRenderer({
         <div className="tb-block" style={{ background: '#ffffff', padding: '42px 0' }}>
           <div className="tb-container tb-split-2">
             <div>
-              {c.eyebrow && <small style={{ color: '#dc2626', fontWeight: 800, fontSize: 12 }}>{c.eyebrow}</small>}
+              {c.eyebrow && <small style={{ color: 'var(--brand-kit-primary, #dc2626)', fontWeight: 800, fontSize: 12 }}>{c.eyebrow}</small>}
               <EditableElementPart device={device} item={item} part="title" tag="h2" style={{ fontSize: 'clamp(22px, 2.8vw, 30px)', fontWeight: 900, color: '#111827', margin: '4px 0 14px' }}>
                 {c.title}
               </EditableElementPart>
               <div style={{ display: 'grid', gap: 9, marginBottom: 18 }}>
                 {items.map((li, i) => (
                   <div key={i} style={{ fontSize: 14, color: '#374151', fontWeight: 500 }}>
-                    <span style={{ color: '#dc2626', fontWeight: 900, marginInlineEnd: 8 }}>✓</span>
+                    <span style={{ color: 'var(--brand-kit-primary, #dc2626)', fontWeight: 900, marginInlineEnd: 8 }}>✓</span>
                     {li}
                   </div>
                 ))}
               </div>
               {c.button && (
-                <button type="button" className="tb-btn" style={{ background: '#dc2626', color: '#fff', padding: '12px 22px', borderRadius: 6, fontSize: 13.5 }} onClick={triggerCta}>
+                <button type="button" className="tb-btn" style={{ background: 'var(--brand-kit-primary, #dc2626)', color: '#fff', padding: '12px 22px', borderRadius: 6, fontSize: 13.5 }} onClick={triggerCta}>
                   {c.button}
                 </button>
               )}
             </div>
             <div style={{ background: '#111827', color: '#fff', borderRadius: 14, padding: 30, textAlign: 'center', boxShadow: '0 20px 40px rgba(17,24,39,0.2)' }}>
-              <small style={{ color: '#fca5a5', fontWeight: 800, fontSize: 12 }}>{c.badge || 'VOUCHER PRICE TODAY'}</small>
+              <small style={{ color: 'var(--brand-kit-primary, #fca5a5)', fontWeight: 800, fontSize: 12 }}>{c.badge || 'VOUCHER PRICE TODAY'}</small>
               <strong style={{ fontSize: 58, fontWeight: 900, lineHeight: 1.05, display: 'block', margin: '8px 0', color: '#fff' }}>$0</strong>
               <p style={{ fontSize: 13, color: '#9ca3af', margin: '0 0 18px' }}>{c.body}</p>
               {c.secondaryButton && (
-                <button type="button" className="tb-btn" style={{ width: '100%', background: '#dc2626', color: '#fff', padding: '13px 20px', borderRadius: 7, fontSize: 14 }} onClick={triggerCta}>
+                <button type="button" className="tb-btn" style={{ width: '100%', background: 'var(--brand-kit-primary, #dc2626)', color: '#fff', padding: '13px 20px', borderRadius: 7, fontSize: 14 }} onClick={triggerCta}>
                   {c.secondaryButton}
                 </button>
               )}
@@ -1971,7 +1974,7 @@ export function TemplateBlockRenderer({
             <div className="tb-grid-5">
               {items.map((p, i) => (
                 <div key={i} style={{ border: '1px solid #e5e7eb', borderRadius: 10, padding: '16px 12px', background: '#fff' }}>
-                  <i style={{ display: 'inline-grid', placeItems: 'center', width: 30, height: 30, borderRadius: 7, background: '#fef2f2', color: '#dc2626', fontStyle: 'normal', fontWeight: 900, fontSize: 13, marginBottom: 8 }}>
+                  <i style={{ display: 'inline-grid', placeItems: 'center', width: 30, height: 30, borderRadius: 7, background: '#fef2f2', color: 'var(--brand-kit-primary, #dc2626)', fontStyle: 'normal', fontWeight: 900, fontSize: 13, marginBottom: 8 }}>
                     0{i + 1}
                   </i>
                   <b style={{ display: 'block', fontSize: 12.5, color: '#111827' }}>{p}</b>
@@ -1982,7 +1985,7 @@ export function TemplateBlockRenderer({
           {c.subtitle && (
             <div style={{ background: '#111827', color: '#fff', padding: '34px 0', textAlign: 'center' }}>
               <div className="tb-container">
-                {c.eyebrow && <small style={{ color: '#f87171', fontWeight: 800, fontSize: 11, letterSpacing: 1 }}>{c.eyebrow}</small>}
+                {c.eyebrow && <small style={{ color: 'var(--brand-kit-primary, #f87171)', fontWeight: 800, fontSize: 11, letterSpacing: 1 }}>{c.eyebrow}</small>}
                 <h4 style={{ fontSize: 22, fontWeight: 900, color: '#fff', margin: '4px 0 18px' }}>{c.subtitle}</h4>
                 <div className="tb-grid-5">
                   {(c.specs || '').split('·').filter(Boolean).map((bx, i) => (
@@ -2003,30 +2006,30 @@ export function TemplateBlockRenderer({
           <div className="tb-container">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24, flexWrap: 'wrap', gap: 12 }}>
               <span style={{ fontWeight: 900, fontSize: 17, display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-                <i style={{ width: 18, height: 18, borderRadius: 4, background: '#ff5a00', display: 'inline-block' }} />
+                <i style={{ width: 18, height: 18, borderRadius: 4, background: 'var(--brand-kit-primary, #ff5a00)', display: 'inline-block' }} />
                 {c.brandName || 'RAPIDKEY 24/7'}
               </span>
               {c.badge && (
-                <span style={{ background: 'rgba(255,90,0,0.16)', border: '1px solid rgba(255,90,0,0.45)', color: '#ff8a4c', padding: '5px 14px', borderRadius: 99, fontSize: 12, fontWeight: 700 }}>
+                <span style={{ background: 'rgba(255,90,0,0.16)', border: '1px solid rgba(255,90,0,0.45)', color: 'var(--brand-kit-primary, #ff8a4c)', padding: '5px 14px', borderRadius: 99, fontSize: 12, fontWeight: 700 }}>
                   {c.badge}
                 </span>
               )}
             </div>
             <div className="tb-split-2" style={{ gridTemplateColumns: '1.35fr 0.85fr', gap: 16, alignItems: 'stretch' }}>
               <div style={{ background: '#121c33', border: '1px solid #1f2d4d', borderRadius: 16, padding: 30 }}>
-                {c.eyebrow && <small style={{ color: '#ff8a4c', fontWeight: 800, fontSize: 12 }}>{c.eyebrow}</small>}
+                {c.eyebrow && <small style={{ color: 'var(--brand-kit-primary, #ff8a4c)', fontWeight: 800, fontSize: 12 }}>{c.eyebrow}</small>}
                 <EditableElementPart device={device} item={item} part="title" tag="h1" style={{ fontSize: 'clamp(28px, 3.6vw, 40px)', lineHeight: 1.12, fontWeight: 800, color: '#fff', margin: '8px 0 12px' }}>
                   {c.title}
                 </EditableElementPart>
                 <p style={{ fontSize: 14.5, color: '#94a3b8', lineHeight: 1.55, margin: '0 0 20px' }}>{c.body}</p>
                 {c.button && (
-                  <button type="button" className="tb-btn" style={{ background: '#ff5a00', color: '#fff', padding: '12px 22px', borderRadius: 8, fontSize: 14 }} onClick={triggerCta}>
+                  <button type="button" className="tb-btn" style={{ background: 'var(--brand-kit-primary, #ff5a00)', color: '#fff', padding: '12px 22px', borderRadius: 8, fontSize: 14 }} onClick={triggerCta}>
                     {c.button}
                   </button>
                 )}
               </div>
               <div style={{ display: 'grid', gap: 16 }}>
-                <div style={{ background: '#ff5a00', color: '#fff', borderRadius: 16, padding: 24, display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
+                <div style={{ background: 'var(--brand-kit-primary, #ff5a00)', color: '#fff', borderRadius: 16, padding: 24, display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
                   <small style={{ fontSize: 11.5, fontWeight: 800, textTransform: 'uppercase', opacity: 0.92 }}>{c.calloutTitle || '24/7 Direct Dispatch'}</small>
                   <strong style={{ fontSize: 28, fontWeight: 900, margin: '6px 0 4px' }}>{c.phoneLabel || '(214) 555-5555'}</strong>
                   <span style={{ fontSize: 12.5 }}>{c.calloutBody || 'Tap to call · Live dispatcher answers in 5s'}</span>
@@ -2056,7 +2059,7 @@ export function TemplateBlockRenderer({
       return (
         <div className="tb-block" style={{ background: '#ffffff', padding: '42px 0' }}>
           <div className="tb-container">
-            {c.eyebrow && <small style={{ color: '#ff5a00', fontWeight: 800, fontSize: 12, letterSpacing: 0.8 }}>{c.eyebrow}</small>}
+            {c.eyebrow && <small style={{ color: 'var(--brand-kit-primary, #ff5a00)', fontWeight: 800, fontSize: 12, letterSpacing: 0.8 }}>{c.eyebrow}</small>}
             <EditableElementPart device={device} item={item} part="title" tag="h2" style={{ fontSize: 'clamp(24px, 3vw, 32px)', fontWeight: 800, color: '#0a1122', margin: '4px 0 22px', maxWidth: 520 }}>
               {c.title}
             </EditableElementPart>
@@ -2071,7 +2074,7 @@ export function TemplateBlockRenderer({
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 14 }}>
                 {cards.map((bc, idx) => (
                   <div key={idx} style={{ background: '#0f192e', color: '#fff', borderRadius: 14, padding: 20, gridColumn: idx === 0 ? '1 / -1' : undefined }}>
-                    <b style={{ fontSize: 15, display: 'block', marginBottom: 6, color: '#ff8a4c' }}>{bc.title}</b>
+                    <b style={{ fontSize: 15, display: 'block', marginBottom: 6, color: 'var(--brand-kit-primary, #ff8a4c)' }}>{bc.title}</b>
                     <p style={{ fontSize: 13, color: '#cbd5e1', lineHeight: 1.5, margin: 0 }}>{bc.body}</p>
                   </div>
                 ))}
@@ -2088,7 +2091,7 @@ export function TemplateBlockRenderer({
       return (
         <div className="tb-block">
           <div style={{ background: '#091931', color: '#cbd5e1', fontSize: 12.5, padding: '10px clamp(20px, 4vw, 48px)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
-            <b style={{ color: '#f97316', fontSize: 14 }}>{c.brandName || 'Framing Construction'}</b>
+            <b style={{ color: 'var(--brand-kit-primary, #f97316)', fontSize: 14 }}>{c.brandName || 'Framing Construction'}</b>
             <span>{c.phoneLabel || '✉ estimating@framingpro.com | ☎ (512) 555-0194'}</span>
           </div>
           <div style={{ position: 'relative', minHeight: 430, background: '#0b1d3a', overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center', textAlign: 'center', padding: '52px 24px' }}>
@@ -2096,7 +2099,7 @@ export function TemplateBlockRenderer({
             <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(180deg, rgba(9,25,49,0.58), rgba(9,25,49,0.8))' }} />
             <div style={{ position: 'relative', zIndex: 2, color: '#fff', maxWidth: 740 }}>
               {c.eyebrow && (
-                <span style={{ display: 'inline-block', background: 'rgba(234,88,12,0.22)', border: '1px solid rgba(249,115,22,0.55)', color: '#fdba74', fontSize: 12, fontWeight: 700, padding: '5px 14px', borderRadius: 99, marginBottom: 16, textTransform: 'uppercase', letterSpacing: 1 }}>
+                <span style={{ display: 'inline-block', background: 'rgba(234,88,12,0.22)', border: '1px solid rgba(249,115,22,0.55)', color: 'var(--brand-kit-primary, #fdba74)', fontSize: 12, fontWeight: 700, padding: '5px 14px', borderRadius: 99, marginBottom: 16, textTransform: 'uppercase', letterSpacing: 1 }}>
                   {c.eyebrow}
                 </span>
               )}
@@ -2106,7 +2109,7 @@ export function TemplateBlockRenderer({
               <p style={{ fontSize: 15.5, color: '#e2e8f0', lineHeight: 1.6, margin: '0 auto 24px', maxWidth: 650 }}>{c.body}</p>
               <div style={{ display: 'flex', gap: 12, justifyContent: 'center', flexWrap: 'wrap' }}>
                 {c.button && (
-                  <button type="button" className="tb-btn" style={{ background: '#ea580c', color: '#fff', padding: '13px 26px', borderRadius: 7, fontSize: 14 }} onClick={triggerCta}>
+                  <button type="button" className="tb-btn" style={{ background: 'var(--brand-kit-primary, #ea580c)', color: '#fff', padding: '13px 26px', borderRadius: 7, fontSize: 14 }} onClick={triggerCta}>
                     {c.button}
                   </button>
                 )}
@@ -2126,7 +2129,7 @@ export function TemplateBlockRenderer({
         <div className="tb-block" style={{ background: '#ffffff', padding: '48px 0' }}>
           <div className="tb-container tb-split-2">
             <div>
-              {c.eyebrow && <div style={{ color: '#ea580c', fontSize: 12, fontWeight: 800, textTransform: 'uppercase', letterSpacing: 1, marginBottom: 8 }}>{c.eyebrow}</div>}
+              {c.eyebrow && <div style={{ color: 'var(--brand-kit-primary, #ea580c)', fontSize: 12, fontWeight: 800, textTransform: 'uppercase', letterSpacing: 1, marginBottom: 8 }}>{c.eyebrow}</div>}
               <EditableElementPart device={device} item={item} part="title" tag="h2" style={{ fontSize: 'clamp(24px, 3vw, 32px)', fontWeight: 800, color: '#0f172a', margin: '0 0 18px' }}>
                 {c.title}
               </EditableElementPart>
@@ -2142,7 +2145,7 @@ export function TemplateBlockRenderer({
             <div style={{ position: 'relative', height: 340, borderRadius: 12, overflow: 'hidden', boxShadow: '0 18px 40px rgba(15,23,42,0.14)' }}>
               <SafeImg src={c.image || c.src} alt={c.title} className="tb-img-cover" />
               {c.badge && (
-                <div style={{ position: 'absolute', bottom: 16, insetInlineStart: 16, background: '#ea580c', color: '#fff', padding: '10px 16px', borderRadius: 8, fontSize: 13, fontWeight: 700 }}>
+                <div style={{ position: 'absolute', bottom: 16, insetInlineStart: 16, background: 'var(--brand-kit-primary, #ea580c)', color: '#fff', padding: '10px 16px', borderRadius: 8, fontSize: 13, fontWeight: 700 }}>
                   {c.badge}
                 </div>
               )}
@@ -2155,14 +2158,14 @@ export function TemplateBlockRenderer({
       return (
         <div className="tb-block" style={{ background: '#091931', color: '#fff', padding: '44px 0', textAlign: 'center' }}>
           <div className="tb-container">
-            {c.eyebrow && <div style={{ color: '#fb923c', fontSize: 12, fontWeight: 800, textTransform: 'uppercase', letterSpacing: 1, marginBottom: 6 }}>{c.eyebrow}</div>}
+            {c.eyebrow && <div style={{ color: 'var(--brand-kit-primary, #fb923c)', fontSize: 12, fontWeight: 800, textTransform: 'uppercase', letterSpacing: 1, marginBottom: 6 }}>{c.eyebrow}</div>}
             <EditableElementPart device={device} item={item} part="title" tag="h2" style={{ fontSize: 'clamp(24px, 3vw, 32px)', fontWeight: 800, color: '#fff', margin: '0 auto 26px' }}>
               {c.title}
             </EditableElementPart>
             <div className="tb-grid-4" style={{ textAlign: 'start' }}>
               {cards.map((sv, idx) => (
                 <div key={idx} style={{ background: '#ffffff', color: '#0f172a', borderRadius: 10, padding: '20px 18px', borderTop: '3.5px solid #ea580c' }}>
-                  <div style={{ width: 34, height: 34, borderRadius: 8, background: '#fff7ed', color: '#ea580c', display: 'grid', placeItems: 'center', fontWeight: 800, fontSize: 14, marginBottom: 10 }}>
+                  <div style={{ width: 34, height: 34, borderRadius: 8, background: '#fff7ed', color: 'var(--brand-kit-primary, #ea580c)', display: 'grid', placeItems: 'center', fontWeight: 800, fontSize: 14, marginBottom: 10 }}>
                     0{idx + 1}
                   </div>
                   <b style={{ fontSize: 14.5, display: 'block', marginBottom: 5, color: '#0f172a' }}>{sv.title}</b>
@@ -2183,7 +2186,7 @@ export function TemplateBlockRenderer({
             </EditableElementPart>
             <p style={{ fontSize: 15, color: '#cbd5e1', maxWidth: 640, margin: '0 auto 22px', lineHeight: 1.6 }}>{c.body}</p>
             {c.button && (
-              <button type="button" className="tb-btn" style={{ background: '#38bdf8', color: '#042454', padding: '12px 26px', borderRadius: 99, fontSize: 14 }} onClick={triggerCta}>
+              <button type="button" className="tb-btn" style={{ background: 'var(--brand-kit-primary, #38bdf8)', color: '#042454', padding: '12px 26px', borderRadius: 99, fontSize: 14 }} onClick={triggerCta}>
                 {c.button}
               </button>
             )}
@@ -2202,14 +2205,14 @@ export function TemplateBlockRenderer({
       return (
         <div className="tb-block" style={{ background: '#ffffff', padding: '44px 0', textAlign: 'center' }}>
           <div className="tb-container">
-            {c.eyebrow && <span style={{ fontSize: 12, fontWeight: 800, color: '#0284c7', textTransform: 'uppercase', letterSpacing: 1 }}>{c.eyebrow}</span>}
+            {c.eyebrow && <span style={{ fontSize: 12, fontWeight: 800, color: 'var(--brand-kit-primary, #0284c7)', textTransform: 'uppercase', letterSpacing: 1 }}>{c.eyebrow}</span>}
             <EditableElementPart device={device} item={item} part="title" tag="h2" style={{ fontSize: 'clamp(24px, 3vw, 32px)', fontWeight: 800, color: '#072a5e', margin: '6px auto 26px' }}>
               {c.title}
             </EditableElementPart>
             <div className="tb-grid-3" style={{ textAlign: 'start' }}>
               {cards.map((ic, idx) => (
                 <div key={idx} style={{ background: '#fdf6ec', border: '1px solid #f5e6d0', borderRadius: 14, padding: 20 }}>
-                  <div style={{ width: 34, height: 34, borderRadius: 9, background: '#e0f2fe', color: '#0369a1', display: 'grid', placeItems: 'center', fontWeight: 800, fontSize: 15, marginBottom: 10 }}>
+                  <div style={{ width: 34, height: 34, borderRadius: 9, background: '#e0f2fe', color: 'var(--brand-kit-primary, #0369a1)', display: 'grid', placeItems: 'center', fontWeight: 800, fontSize: 15, marginBottom: 10 }}>
                     {['♥', '★', '⌂', '✚', '◈', '☀'][idx % 6]}
                   </div>
                   <b style={{ fontSize: 15, color: '#0f172a', display: 'block', marginBottom: 5 }}>{ic.title}</b>
@@ -2269,7 +2272,7 @@ export function TemplateBlockRenderer({
                 <p style={{ fontSize: 15, color: '#475569', lineHeight: 1.6, margin: '0 0 22px' }}>{c.body}</p>
                 <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
                   {c.button && (
-                    <button type="button" className="tb-btn" style={{ background: '#e05a3a', color: '#fff', padding: '12px 22px', borderRadius: 8, fontSize: 13.5 }} onClick={triggerCta}>
+                    <button type="button" className="tb-btn" style={{ background: 'var(--brand-kit-primary, #e05a3a)', color: '#fff', padding: '12px 22px', borderRadius: 8, fontSize: 13.5 }} onClick={triggerCta}>
                       {c.button}
                     </button>
                   )}
@@ -2310,7 +2313,7 @@ export function TemplateBlockRenderer({
                   {c.title}
                 </EditableElementPart>
               </div>
-              {c.caption && <span style={{ fontSize: 13, color: '#e05a3a', fontWeight: 700 }}>{c.caption}</span>}
+              {c.caption && <span style={{ fontSize: 13, color: 'var(--brand-kit-primary, #e05a3a)', fontWeight: 700 }}>{c.caption}</span>}
             </div>
             <div className="tb-grid-4">
               {cards.map((cc, idx) => (
@@ -2328,7 +2331,7 @@ export function TemplateBlockRenderer({
       return (
         <div className="tb-block" style={{ background: '#ffffff', padding: '40px 0' }}>
           <div className="tb-container">
-            {c.eyebrow && <small style={{ color: '#e05a3a', fontWeight: 800, fontSize: 12 }}>{c.eyebrow}</small>}
+            {c.eyebrow && <small style={{ color: 'var(--brand-kit-primary, #e05a3a)', fontWeight: 800, fontSize: 12 }}>{c.eyebrow}</small>}
             <EditableElementPart device={device} item={item} part="title" tag="h2" style={{ fontSize: 28, fontWeight: 800, color: '#0f172a', maxWidth: 460, margin: '4px 0 20px' }}>
               {c.title}
             </EditableElementPart>

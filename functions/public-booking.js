@@ -193,6 +193,7 @@ export const publicBooking = onCall({ region: 'us-central1', serviceAccount: 'go
       if (!calendar.free) saved.payment = { amount: calendar.priceType === 'hourly' ? calendar.price * booking.duration / 60 : calendar.priceType === 'per_attendee' ? calendar.price * (1 + (booking.guests?.length ?? 0)) : calendar.price, currency: calendar.currency, status: 'Pending' };
     }
     const leadRef = root.collection('leads').doc(createHash('sha256').update(saved.email).digest('hex').slice(0, 32));
+    saved.leadId = leadRef.id;
     const lead = (await tx.get(leadRef)).data();
     const routing = await resolveCRMRoute(tx, root, effectiveCrmRoute, 'BOOKING');
     if (operation !== 'cancel') {

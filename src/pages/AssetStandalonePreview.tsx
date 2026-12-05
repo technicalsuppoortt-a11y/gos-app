@@ -1,3 +1,5 @@
+import { useActiveBrandKit } from '../branding/activeBrandKit';
+import { applyFunnelBrand } from '../branding/funnelBrand';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Monitor, Tablet, Smartphone } from 'lucide-react';
@@ -12,7 +14,9 @@ export function AssetStandalonePreview() {
   const location = useLocation(), navigate = useNavigate();
   const [workspace] = useAssetWorkspace();
   const state = location.state as { asset?: Asset; returnTo?: string } | null;
-  const asset = state?.asset && state.asset.id === assetId ? state.asset : workspace.assets.find(item => item.id === assetId);
+  const brandKit = useActiveBrandKit();
+  const sourceAsset = state?.asset && state.asset.id === assetId ? state.asset : workspace.assets.find(item => item.id === assetId);
+  const asset = sourceAsset ? applyFunnelBrand(sourceAsset, brandKit) : undefined;
   const [selected, setSelected] = useState(pageId);
   useEffect(() => setSelected(pageId), [assetId, pageId]);
   const [viewport, setViewport] = useState<'Desktop' | 'Tablet' | 'Mobile'>('Desktop');

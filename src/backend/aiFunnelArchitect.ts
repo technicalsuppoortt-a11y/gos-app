@@ -27,7 +27,7 @@ export type AIFunnelGenerationPhase = 'analyzing' | 'generating' | 'assembling';
 
 const NICHE_HERO_IMAGES: { match: RegExp; url: string }[] = [
   {
-    match: /fitness|gym|coach|health|wellness|nutrition|رياض|تدريب|لياق|تغذية|صحة/i,
+    match: /fitness|gym|personal train|fitness coach|health|wellness|nutrition|رياض|لياق|تغذية|صحة/i,
     url: 'https://images.unsplash.com/photo-1571019614242-c5c5dee9f50b?auto=format&fit=crop&w=1400&q=80',
   },
   {
@@ -52,8 +52,7 @@ const DEFAULT_HERO_IMAGE =
   'https://images.unsplash.com/photo-1551434678-e076c223a692?auto=format&fit=crop&w=1400&q=80';
 
 function pickHeroImage(niche: string, offer: string): string {
-  const combined = `${niche} ${offer}`;
-  return NICHE_HERO_IMAGES.find(item => item.match.test(combined))?.url || DEFAULT_HERO_IMAGE;
+  return (NICHE_HERO_IMAGES.find(item => item.match.test(niche)) || NICHE_HERO_IMAGES.find(item => item.match.test(offer)))?.url || DEFAULT_HERO_IMAGE;
 }
 
 function cleanPriceNumber(rawPrice?: string, goal?: AIFunnelGoal): string {

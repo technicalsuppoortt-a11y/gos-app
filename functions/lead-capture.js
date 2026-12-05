@@ -102,6 +102,7 @@ export async function captureAssetLeadRequest(request, { db, workspace, now = ()
     tx.set(rateRef, { windowStart: recent ? previous.windowStart : timestamp, count: recent ? previous.count + 1 : 1 });
     tx.set(leadRef, {
       id: leadId, sourceAssetId: assetId, sourcePageId: pageId, sourceFormId: formId,
+      sourceAssetName: String(asset.data().name || '').slice(0, 160), sourceStep: String(form.step || '').slice(0, 160),
       name: name || email || phone || 'Website visitor', email, message, phone, source, preview,
       ...routing, customFields, customFieldLabels: labels,
       owner: 'Unassigned', company: '', value: 0, interest: message, avatar: (name || email || 'V').slice(0, 2).toUpperCase(), color: 'lilac',

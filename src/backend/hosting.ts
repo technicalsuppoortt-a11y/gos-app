@@ -74,6 +74,7 @@ async function publishViaCloudSitesFallback(asset: Asset, scope: string, userId:
       })),
       funnel: updatedDoc.funnel,
       theme: updatedDoc.theme || {},
+      ...(updatedDoc.brandKit ? { brandKit: updatedDoc.brandKit } : {}),
       ...(updatedDoc.inactivePage ? { inactivePage: updatedDoc.inactivePage } : {}),
       settings: compacted.settings || {},
       updatedAt: nowIso,

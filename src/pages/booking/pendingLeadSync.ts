@@ -84,6 +84,7 @@ export function buildPendingScreeningLead({
 
   return {
     id: leadId,
+    bookingId: booking.id,
     name: fullName,
     email,
     phone,
@@ -127,6 +128,12 @@ export async function recordPendingScreeningLead(params: {
   screeningQuestions?: ScreeningQuestion[];
 }): Promise<CanonicalLead> {
   const lead = buildPendingScreeningLead(params);
+  if (lead.email) {
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(lead.email));
+    lead.id = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('').slice(0, 32);
+  }
+  const existing = store.getState().crm.leads.find(item => item.id === lead.id);
+  if (existing?.bookingStatus === 'Booked' || existing?.bookingStatus === 'Completed') return existing;
 
   // 1. Persist in browser localStorage so cross-tab or public-to-dashboard navigation picks it up immediately.
   if (typeof window !== 'undefined') {
@@ -150,8 +157,7 @@ export async function recordPendingScreeningLead(params: {
     const state = store.getState();
     const existingRedux = state.crm.leads.find(
       item =>
-        item.id === lead.id ||
-        (lead.email && String(item.email || '').trim().toLowerCase() === lead.email)
+        item.id === lead.id
     );
     const scope = state.auth.tenant?.id;
     if (existingRedux) {
@@ -166,7 +172,7 @@ export async function recordPendingScreeningLead(params: {
           id: existingRedux.id,
           changes: {
             ...lead,
-            id: existingRedux.id,
+            id: lead.id,
             tags: mergedTags,
             notes: mergedNotes,
             activities: mergedActivities,
@@ -208,8 +214,7 @@ export async function recordPendingScreeningLead(params: {
       if (Array.isArray(parsed)) {
         const filtered = parsed.filter(
           (item: any) =>
-            item?.id !== lead.id &&
-            (!lead.email || String(item?.email || '').trim().toLowerCase() !== lead.email)
+            item?.id !== lead.id
         );
         void cloudStorage
           .setItem('gos-crm-leads-v1', JSON.stringify([lead, ...filtered]), { silent: true })

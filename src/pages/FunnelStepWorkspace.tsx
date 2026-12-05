@@ -232,7 +232,7 @@ export function FunnelStepWorkspace({
   const needsTemplateSelection =
     !viewingInactive &&
     Boolean(activePage) &&
-    ((activePage?.templateSelected === false && currentStepCategory !== 'Thank You') || changingTemplate);
+    ((!activePage?.sections.length && activePage?.templateSelected === false) || changingTemplate);
 
   const stepHasLeadCapture = useMemo(
     () => Boolean(activePage && (hasLeadCaptureElement(activePage) || (!isSalesStep && currentStepCategory === 'Opt-in'))),
@@ -255,7 +255,7 @@ export function FunnelStepWorkspace({
       document: {
         ...cur.document,
         pages: cur.document.pages.map(p =>
-          p.id === activePage.id ? { ...updater(p), templateSelected: true } : p
+          p.id === activePage.id ? { ...updater(p), status: 'Draft', templateSelected: true } : p
         ),
         steps: cur.document.steps.map(s =>
           s.pageId === activePage.id ? { ...s, templateSelected: true } : s
@@ -356,7 +356,7 @@ export function FunnelStepWorkspace({
       name: cleanName,
       path: uniquePath,
       stepType: newStepType,
-      templateSelected: false,
+      templateSelected: true,
     });
     const newStep: FunnelStep = {
       id: crypto.randomUUID(),
@@ -364,7 +364,7 @@ export function FunnelStepWorkspace({
       pageId,
       type: newStepType,
       category: normalizeStepCategory(newStepType),
-      templateSelected: false,
+      templateSelected: true,
     };
     void updateAsset(asset.id, cur => ({
       ...cur,
@@ -484,6 +484,7 @@ export function FunnelStepWorkspace({
   const orderBumps = stepCfg.orderBumps ?? [];
   const automationRules = stepCfg.automationRules ?? [];
   const abTest = stepCfg.abTest ?? { enabled: false, trafficSplit: 50, goal: 'optin' as const };
+  const validVariant = pages.some(page => page.id !== activePage?.id && page.id === abTest.variantPageId);
 
   const copyStepUrl = async (slugPath: string) => {
     const fullUrl = `https://${defaultDomainHost}${slugPath.startsWith('/') ? slugPath : `/${slugPath}`}`;
@@ -1428,6 +1429,7 @@ export function FunnelStepWorkspace({
             {/* A/B Test Tab */}
             {subTab === 'A/B Test' && activePage && (
               <section className="sys-card">
+                <p role="status">{translateText('Configure and save your A/B test in draft. Publish when you are ready to receive traffic.')}</p>
                 <div className="sys-row-between" style={{ marginBottom: 16 }}>
                   <div>
                     <h3>{t('A/B Split Testing', 'اختبار A/B المقارن')}</h3>
@@ -1442,19 +1444,18 @@ export function FunnelStepWorkspace({
                     <input
                       type="checkbox"
                       role="switch"
-                      disabled={pages.length < 2}
+                      disabled={!abTest.enabled && !validVariant}
                       aria-label={t('Enable A/B test', 'تفعيل اختبار A/B')}
-                      checked={pages.length >= 2 && Boolean(abTest.enabled)}
+                      checked={Boolean(abTest.enabled)}
                       onChange={e => {
-                        if (pages.length < 2) return;
-                        const defaultVariant =
-                          abTest.variantPageId || pages.find(p => p.id !== activePage.id)?.id || '';
+                        if (e.target.checked && !validVariant) return;
+                        const defaultVariant = abTest.variantPageId || '';
                         updateStepConfig({
                           abTest: {
                             ...abTest,
                             variantPageId: defaultVariant,
                             enabled: e.target.checked,
-                            startedAt: e.target.checked ? new Date().toISOString() : abTest.startedAt,
+                            ...(asset.document.funnel.status === 'Published' && e.target.checked ? { startedAt: abTest.startedAt || new Date().toISOString() } : {}),
                           },
                         });
                       }}
@@ -1508,7 +1509,7 @@ export function FunnelStepWorkspace({
                           .filter(p => p.id !== activePage.id)
                           .map(p => ({ value: p.id, label: p.name, preserveLabel: true })),
                       ]}
-                      onChange={val => updateStepConfig({ abTest: { ...abTest, variantPageId: val } })}
+                      onChange={val => updateStepConfig({ abTest: { ...abTest, variantPageId: val, enabled: Boolean(val) && abTest.enabled } })}
                     />
                   </label>
 
@@ -1516,7 +1517,6 @@ export function FunnelStepWorkspace({
                     <span>{t('Conversion Goal Metric', 'هدف التحويل الأساسي')}</span>
                     <AssetSelect
                       label="Conversion goal"
-                      disabled={pages.length < 2}
                       value={abTest.goal || 'optin'}
                       options={[
                         { value: 'optin', label: t('Opt-in / Lead Captured', 'تسجيل العميل (Opt-in)') },
@@ -1543,7 +1543,6 @@ export function FunnelStepWorkspace({
                     min={10}
                     max={90}
                     step={5}
-                    disabled={pages.length < 2}
                     value={abTest.trafficSplit ?? 50}
                     onChange={e =>
                       updateStepConfig({

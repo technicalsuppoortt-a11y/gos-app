@@ -1049,7 +1049,7 @@ export function useCustomerPortalLibrary() {
       }
     }
 
-    // Tenant-level actual customer purchases (e.g. Fady Reda)
+    // Tenant-level actual customer purchases
     for (const item of tenantPurchases) {
       const enriched = enrichWithOrderMetadata(item);
       if (!map.has(enriched.purchaseId)) map.set(enriched.purchaseId, enriched);
@@ -1073,8 +1073,8 @@ export function useCustomerPortalLibrary() {
         const snapshot = buildCustomerProductSnapshot(prod, prodId, prodName, prodType);
         const origin = typeof window !== 'undefined' ? window.location.origin : '';
         const nowIso = req.createdAt || req.paidAt || new Date().toISOString();
-        const buyerName = req.customerName || req.customer?.name || 'Fady Reda';
-        const buyerEmail = req.customerEmail || req.customer?.email || req.email || 'fady10@gmail.com';
+        const buyerName = req.customerName || req.customer?.name || 'Customer';
+        const buyerEmail = req.customerEmail || req.customer?.email || req.email || '';
         const portalPath = `/portal/${encodeURIComponent(purchaseKey)}`;
 
         const record = enrichWithOrderMetadata({
@@ -1130,9 +1130,9 @@ export function useCustomerPortalLibrary() {
             student?.email || order?.customerEmail || order?.customer?.email || attachedBuyer?.email
           );
           const buyerName =
-            student?.name || order?.customerName || order?.customer?.name || attachedBuyer?.name || 'Fady Reda';
+            student?.name || order?.customerName || order?.customer?.name || attachedBuyer?.name || 'Customer';
           const buyerEmail =
-            student?.email || order?.customerEmail || order?.customer?.email || attachedBuyer?.email || 'fady10@gmail.com';
+            student?.email || order?.customerEmail || order?.customer?.email || attachedBuyer?.email || '';
           const snapshot = buildCustomerProductSnapshot(rawProd, rawProd.id, rawProd.name, rawProd.type);
           const nowIso =
             student?.enrolledAt || order?.createdAt || attachedBuyer?.purchasedAt || rawProd.createdAt || new Date().toISOString();

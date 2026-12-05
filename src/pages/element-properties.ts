@@ -1,5 +1,15 @@
 import type { CSSProperties } from 'react';
 import type { BuilderSection } from './BuilderWorkspace';
+import { hexLuminance, normalizeHexColor, readableOn } from './form-theme';
+
+export function contrastTextColor(color: string | undefined, background: string | undefined): string | undefined {
+  const surface = normalizeHexColor(background || '');
+  const text = normalizeHexColor(color || '');
+  if (!surface) return color;
+  if (!text) return color || readableOn(surface);
+  const a = hexLuminance(text), b = hexLuminance(surface);
+  return (Math.max(a, b) + .05) / (Math.min(a, b) + .05) < 4.5 ? readableOn(surface) : color;
+}
 
 export type ElementItem = { id: string; title: string; body: string };
 export function elementLabel(item:BuilderSection,fallback:string=item.type):string {
@@ -49,7 +59,7 @@ export function textStyle(source: BuilderSection,device='desktop'): CSSPropertie
   const item=deviceElement(source,device);
   if(item.content.enableStyle==='No') return {};
   const c=item.content;
-  return {color:c.textColor,fontWeight:c.fontWeight&&c.fontWeight!=='Default'?Number(c.fontWeight):c.bold==='true'?'bold':c.bold==='false'?'normal':undefined,fontStyle:c.italic==='true'?'italic':c.italic==='false'?'normal':undefined,
+  return {color:contrastTextColor(c.textColor, ['Heading','Paragraph','Text'].includes(item.type) ? item.styles.backgroundColor : undefined),fontWeight:c.fontWeight&&c.fontWeight!=='Default'?Number(c.fontWeight):c.bold==='true'?'bold':c.bold==='false'?'normal':undefined,fontStyle:c.italic==='true'?'italic':c.italic==='false'?'normal':undefined,
     fontFamily:c.fontFamily&&c.fontFamily!=='Default'?c.fontFamily:c.globalStyle==='Brand heading'?'var(--fb-heading-font)':c.globalStyle==='Brand body'?'var(--fb-body-font, Inter)':undefined,
     fontSize:c.fontSize?c.fontSize+'px':undefined,lineHeight:c.lineHeight||undefined,letterSpacing:c.letterSpacing?c.letterSpacing+'px':undefined,textTransform:c.textTransform&&c.textTransform!=='None'?c.textTransform as CSSProperties['textTransform']:undefined,
     textDecoration:[c.underline==='true'?'underline':'',c.strikethrough==='true'?'line-through':''].filter(Boolean).join(' ')||undefined};

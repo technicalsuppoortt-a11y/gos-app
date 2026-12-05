@@ -1,11 +1,11 @@
 import { useCurrency } from '../../context/CurrencyContext';
 import { useUILanguage, translateText } from '../../i18n/display';
 import { BookingBrandingFooter } from './BookingBrandingFooter';
+import { BookingBrandHeader, useBookingBrand } from './BookingBrandHeader';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { CalendarDays, Monitor, Smartphone } from 'lucide-react';
 import {
   availableSlots,
-  bookingColor,
   dateKey,
   displayedSlots,
   firstAvailableDate,
@@ -44,7 +44,8 @@ export function BookingLivePreview({ page: draft }: { page: BookingPage }) {
   const normalizedDraft = useMemo(() => normalizeBookingPage(draft), [draft]);
   const page = { ...normalizedDraft, language: locale.lang };
   const activeDesign = resolveBookingDesign(page, allDesigns);
-  const effectiveBrandColor = activeDesign?.color || bookingColor(page.color);
+  const bookingBrand = useBookingBrand(page);
+  const effectiveBrandColor = activeDesign?.color || bookingBrand.color;
   const [device, setDevice] = useState<'desktop' | 'mobile'>('desktop');
   const viewportRef = useRef<HTMLDivElement>(null);
   const frameRef = useRef<HTMLDivElement>(null);
@@ -403,11 +404,7 @@ export function BookingLivePreview({ page: draft }: { page: BookingPage }) {
                   style={{ '--booking-color': effectiveBrandColor } as React.CSSProperties}
                 >
                   {!activeDesign && (
-                    <header className="bk-public-brand">
-                      <CalendarDays size={21} />
-                      <b>{translateText('Upklick')}</b>
-                      <span>{translateText('Booking')}</span>
-                    </header>
+                    <BookingBrandHeader name={bookingBrand.name} logoUrl={bookingBrand.logoUrl} label={translateText('Booking')} />
                   )}
                   <div className="bk-public-scroll custom-scrollbar">
                     {activeDesign ? (

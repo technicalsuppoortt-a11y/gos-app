@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import './sidebar-settings.css';
 import { usePhoenixBrand } from '../../backend/phoenixBrand';
-import { isDefaultBrandLogo, useWorkspacePreferences } from '../../backend/workspacePreferences';
+import { DEFAULT_BRAND_NAME, isDefaultBrandLogo, useWorkspacePreferences } from '../../backend/workspacePreferences';
 import { isLaunchBrandPreview } from '../../branding/launchBrandPreview';
 import { settingsAliases } from '../../pages/settings/navigation';
 import { useDispatch, useSelector } from 'react-redux';
@@ -27,6 +27,7 @@ import { PlatformAccountSwitcher } from './PlatformAccountSwitcher';
 export interface SidebarItem {
   name: string;
   href: string;
+  absolute?: boolean;
   icon: React.ElementType;
   badge?: string;
   dividerBefore?: boolean;
@@ -50,7 +51,7 @@ function SidebarEntry({
   const location = useLocation();
   const menuId = useId();
   const pathname = location.pathname.replace(/\/$/, '');
-  const inside = location.pathname.startsWith(basePath + item.href) || !!item.activePaths?.some(path => location.pathname === path);
+  const inside = location.pathname.startsWith(item.absolute ? item.href : basePath + item.href) || !!item.activePaths?.some(path => location.pathname === path);
   const [expanded, setExpanded] = useState(inside);
   const [lastPath, setLastPath] = useState(location.pathname);
   if (lastPath !== location.pathname) {
@@ -68,7 +69,7 @@ function SidebarEntry({
     <div className={`layout-nav-group${isCollapsed ? ' is-collapsed' : ''}`}>
       <div className="layout-nav-parent">
         <NavLink
-          to={`${basePath}${item.href}`}
+          to={item.absolute ? item.href : `${basePath}${item.href}`}
           end={item.end ?? true}
           onClick={() => { if (item.children) setExpanded(true); else close(); }}
           className={({ isActive }) => `layout-nav-item${isActive || item.activePaths?.some(path => location.pathname === path || location.pathname.startsWith(path + '/')) ? ' is-active' : ''}`}
@@ -130,6 +131,9 @@ export const Sidebar: React.FC<SidebarProps> = ({ items, basePath, navigationLab
   const savedBrand = hasWorkspaceTheme ? null : phoenixConfig;
   const previewBrandName = isLaunchBrandPreview() ? phoenixConfig?.brand.name.trim() : undefined;
   const brandName = previewBrandName || (hasWorkspaceTheme ? workspaceBrand.name : (phoenixConfig?.brand.name.trim() || phoenixBrand?.name || (workspaceBrand.name !== 'Upklick' ? workspaceBrand.name : undefined))) || 'Upklick';
+  // Name shown beside a custom workspace logo; falls back to the tenant's business name.
+  const logoBrandName = (workspaceBrand.name && workspaceBrand.name !== DEFAULT_BRAND_NAME ? workspaceBrand.name : platformTenant?.name || '').trim();
+  const [wideLogoSrc, setWideLogoSrc] = useState('');
   const navigate = useNavigate();
   const isOpen = useSelector((state: RootState) => state.ui.sidebarOpen);
   const isCollapsed = useSelector((state: RootState) => state.ui.sidebarCollapsed);
@@ -187,9 +191,13 @@ export const Sidebar: React.FC<SidebarProps> = ({ items, basePath, navigationLab
           onClick={close}
           title={previewBrandName || (collapsed ? (brandName === "Upklick" ? translateText("Upklick") : brandName) : undefined)}
         >
-          {hasWorkspaceTheme && !isDefaultBrandLogo(workspaceBrand.logoUrl) ? <SidebarBrandLogo src={workspaceBrand.logoUrl} name={workspaceBrand.name} className="workspace-logo" collapsed={collapsed}/> : savedBrand?.logo ? <SidebarBrandLogo src={savedBrand.logo} name={savedBrand.brand.name} collapsed={collapsed} wordmark={savedBrand.logoHasWordmark} className={`phoenix-logo ${savedBrand.logoHasWordmark ? 'phoenix-logo-wordmark' : 'phoenix-logo-mark'}`}/> : <span className="layout-brand-icon">
+          {hasWorkspaceTheme && !isDefaultBrandLogo(workspaceBrand.logoUrl) ? <SidebarBrandLogo src={workspaceBrand.logoUrl} name={logoBrandName || workspaceBrand.name} className="workspace-logo" collapsed={collapsed} onShape={(wide, src) => setWideLogoSrc(wide ? src : '')}/> : savedBrand?.logo ? <SidebarBrandLogo src={savedBrand.logo} name={savedBrand.brand.name} collapsed={collapsed} wordmark={savedBrand.logoHasWordmark} className={`phoenix-logo ${savedBrand.logoHasWordmark ? 'phoenix-logo-wordmark' : 'phoenix-logo-mark'}`}/> : <span className="layout-brand-icon">
             {phoenixBrand?.logo ? <SidebarBrandLogo src={phoenixBrand.logo} name={brandName} className="h-8 w-8 object-contain" collapsed={collapsed}/> : <img src="/upclick-mark.svg" alt="" width="32" height="32" />}
           </span>}
+          {/* Business name beside a custom (non-wordmark) workspace logo. */}
+          {!collapsed && hasWorkspaceTheme && !isDefaultBrandLogo(workspaceBrand.logoUrl) && logoBrandName && wideLogoSrc !== workspaceBrand.logoUrl && <div className="layout-brand-copy layout-brand-copy--with-logo">
+            <span className="layout-brand-wordmark"><b dir="auto" title={logoBrandName}>{logoBrandName}</b></span>
+          </div>}
           {(!hasWorkspaceTheme || isDefaultBrandLogo(workspaceBrand.logoUrl)) && !(savedBrand?.logo && savedBrand.logoHasWordmark) && <div className="layout-brand-copy">
             <span className="layout-brand-wordmark"><b dir={previewBrandName ? 'auto' : undefined}>{brandName}</b></span>
             <small>{translateText("Ideas to impact")}</small>

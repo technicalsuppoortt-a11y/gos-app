@@ -5,7 +5,7 @@ import { readPendingScreeningLeads } from './booking/pendingLeadSync';
 import { readAppointments as readBookingAppointments } from './booking/model';
 import { store } from '../store';
 import { addLead } from '../store/slices/crmSlice';
-import { makeLead, mergeCRMLeads } from './crm/model';
+import { makeLead, mergeCRMLeads, leadSourceDetail } from './crm/model';
 import { cloudStorage } from '../backend/workspace';
 import { selectUnifiedCRMLeads } from '../store/crmSelectors';
 import { CRMActionBoundary } from './crm/CRMActions';
@@ -285,6 +285,8 @@ export function CRMLeads({ notify, isContactsPage }: { notify: (message: string)
             lead.phone ?? "",
             lead.company || "",
             lead.bookingStatus || "",
+            lead.source || "",
+            leadSourceDetail(lead),
             ...(lead.tags || []),
           ].some((v) => (v || "").toLowerCase().includes(q))) &&
         (filters.status === "archived" ? lead.archived : !lead.archived) &&
@@ -303,7 +305,9 @@ export function CRMLeads({ notify, isContactsPage }: { notify: (message: string)
         ? (a.name || "").localeCompare(b.name || "")
         : sort === "value"
           ? (b.value || 0) - (a.value || 0)
-          : activityTime(b.lastActivity || "") - activityTime(a.lastActivity || ""),
+          : sort === "source"
+            ? (a.source || "").localeCompare(b.source || "") || leadSourceDetail(a).localeCompare(leadSourceDetail(b))
+            : activityTime(b.lastActivity || "") - activityTime(a.lastActivity || ""),
     );
   const contactPages = Math.max(1, Math.ceil(visible.length / rowsPerPage));
   const currentContactPage = Math.min(contactPage, contactPages);
@@ -528,6 +532,7 @@ export function CRMLeads({ notify, isContactsPage }: { notify: (message: string)
                 { value: "recent", label: "Recent activity" },
                 { value: "name", label: "Name A–Z" },
                 { value: "value", label: "Highest value" },
+                { value: "source", label: "Source" },
               ]}
             />
             <div className="crm-toolbar-right">
@@ -800,8 +805,9 @@ export function CRMLeads({ notify, isContactsPage }: { notify: (message: string)
                           <small>{lead.phone || translateText("No phone added")}</small>
                         </td>
                         <td className="text-start">{lead.company || "—"}</td>
-                        <td className="text-center">
+                        <td className="text-center crm-source-cell">
                           <SourceBadge source={lead.source} />{localizeNode((lead.tags || []).filter(t => /^(course|digital product|service)$/i.test(t)).map(t => <TagBadge key={t} tag={t} />))}
+                          {(() => { const detail = leadSourceDetail(lead); return detail ? <small className="crm-source-detail" title={detail}><bdi>{detail}</bdi></small> : null; })()}
                         </td>
                         <td className="text-center">
                           <span

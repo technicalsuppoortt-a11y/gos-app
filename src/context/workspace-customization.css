@@ -792,6 +792,11 @@ html[data-workspace-theme] :is(
 .layout-sidebar-content.is-collapsed .workspace-logo { max-width:36px; height:36px; margin-inline:auto; }
 .adm-sidebar.is-collapsed .workspace-logo { max-width:36px; height:36px; margin-inline:auto; }
 .adm-sidebar.is-collapsed .workspace-logo { max-width:36px; height:36px; }
+/* Business name rendered beside a custom workspace logo */
+.layout-brand:has(.layout-brand-copy--with-logo) { min-width:0; gap:8px; }
+.layout-brand:has(.layout-brand-copy--with-logo) .workspace-logo { max-width:72px; flex:0 0 auto; }
+.layout-brand-copy--with-logo { min-width:0; flex:1 1 auto; }
+.layout-brand-copy--with-logo .layout-brand-wordmark b { max-width:132px; font-size:15px; font-weight:800; letter-spacing:-.2px; line-height:1.2; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; unicode-bidi:plaintext; }
 
 html[data-workspace-theme] :is(.adm-shell, .workspace-customization-panel) {
   --adm-bg: var(--gp-background);

@@ -86,6 +86,7 @@ export function PublicPublishedAssetPage() {
           description: siteData.description || '',
           document: {
             ...(siteData.theme ? { theme: siteData.theme } : {}),
+            ...(siteData.brandKit ? { brandKit: decodeFirestoreValue(siteData.brandKit) } : {}),
             ...(siteData.inactivePage ? { inactivePage: decodeFirestoreValue(siteData.inactivePage) } : {}),
             pages: decodedPages,
             funnel: {
