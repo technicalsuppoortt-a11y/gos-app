@@ -31,7 +31,7 @@ import { BrandLogoUploader } from '../settings/BrandLogoUploader';
 import { ChangePasswordCard } from '../settings/ChangePasswordCard';
 import { DomainsSettingsPanel } from '../settings/DomainsSettingsPanel';
 
-export function WorkspaceBrandSettings() {
+export function WorkspaceBrandSettings({ workspaceOnly = false }: { workspaceOnly?: boolean }) {
   const { values, effective, topbarChange, tenantId, loading, error: loadError, canPublish, preview } = useWorkspacePreferences();
   const ar = useUILanguage().startsWith('ar');
   const role = useSelector((s: RootState) => s.auth.role);
@@ -132,7 +132,7 @@ export function WorkspaceBrandSettings() {
         </div>
       </div>
 
-      <div className="adm-tabs">
+      <div className="adm-tabs" hidden={workspaceOnly}>
         <button className={tab === 'general' ? 'active' : ''} onClick={() => setTab('general')}>
           {ar ? 'عام' : translateText('General')}
         </button>
@@ -446,7 +446,7 @@ export function WorkspaceBrandSettings() {
           </form>
 
           {/* Section 4: Dedicated Change Password with Auto-Logout */}
-          <ChangePasswordCard className="w-full" />
+          {!workspaceOnly && <ChangePasswordCard className="w-full" />}
         </div>
       )}
     </div>

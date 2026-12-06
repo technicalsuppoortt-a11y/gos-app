@@ -1,4 +1,6 @@
 import { BookingSelect as DashboardSelect } from '../booking/BookingSelect';
+import { Pagination } from './Pagination';
+import { usePagination } from './usePagination';
 import { useMemo, useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { 
@@ -1205,25 +1207,29 @@ export function SubscribersPanel({ subscribers, wallets, plans, isPlatform, titl
 
 const ledgerType = (entry: LedgerEntry, c: Copy) => ({ grant: c.t('Plan credits', 'رصيد الباقة'), topup: c.t('Top-up', 'شحن'), transfer_out: c.t('Sent to client', 'مرسل لعميل'), expire: c.t('Expired', 'منتهي'), lock: c.t('Locked', 'مقفل'), unlock: c.t('Unlocked', 'مفتوح'), adjustment: c.t('Adjustment', 'تعديل'), usage: c.t('Usage', 'استهلاك'), refund: c.t('Refund', 'استرداد') }[entry.type] ?? entry.type);
 
-export function LedgerTable({ entries, compact }: { entries: LedgerEntry[]; compact?: boolean }) {
+export function LedgerTable({ entries, compact, paginated = false }: { entries: LedgerEntry[]; compact?: boolean; paginated?: boolean }) {
   const c = useCopy();
+  const pagination = usePagination(entries);
   if (!entries.length) return <Empty icon={<History size={22} />} title={c.t('No credit activity yet', 'لا توجد حركات رصيد بعد')} />;
   return (
-    <div className="bl-table-wrap">
-      <table className="bl-table" style={compact ? { minWidth: 560 } : undefined}>
+    <div className={paginated ? 'bl-ledger' : undefined}>
+    <div className="bl-table-wrap" tabIndex={paginated ? 0 : undefined} role={paginated ? 'region' : undefined} aria-label={paginated ? c.t('Credits & Usage History', 'سجل الرصيد والاستهلاك') : undefined}>
+      <table className={`bl-table${paginated ? ' bl-ledger-table' : ''}`} style={compact ? { minWidth: 560 } : undefined}>
         <thead><tr><th>{c.t('Date', 'التاريخ')}</th><th>{c.t('Type', 'النوع')}</th><th>{c.t('Description', 'الوصف')}</th><th>{c.t('Amount', 'القيمة')}</th><th>{c.t('Balance', 'الرصيد')}</th></tr></thead>
         <tbody>
-          {entries.slice(0, 200).map(entry => (
+          {(paginated ? pagination.rows : entries.slice(0, 200)).map(entry => (
             <tr key={entry.id}>
               <td style={{ whiteSpace: 'nowrap', color: 'var(--bl-muted)' }}>{c.dateTime(entry.createdAt)}</td>
-              <td><span className={`bl-pill plain ${entry.amount > 0 ? 'green' : entry.type === 'expire' || entry.type === 'lock' ? 'amber' : 'red'}`}>{entry.amount > 0 ? <ArrowDownLeft size={12} /> : <ArrowUpRight size={12} />}{ledgerType(entry, c)}</span></td>
+              <td><span className={`bl-pill plain ${entry.type === 'transfer_out' ? 'violet' : entry.amount > 0 ? 'green' : entry.type === 'expire' || entry.type === 'lock' ? 'amber' : 'red'}`}>{entry.amount > 0 ? <ArrowDownLeft size={12} /> : <ArrowUpRight size={12} />}{ledgerType(entry, c)}</span></td>
               <td style={{ color: 'var(--bl-muted)' }}>{entry.description}<br /><small>{entry.bucket === 'email' ? c.t('Email credits', 'رصيد البريد الإلكتروني') : c.t('AI credits', 'رصيد الذكاء الاصطناعي')}</small></td>
-              <td className={`num ${entry.amount > 0 ? 'pos' : 'neg'}`} dir="ltr" style={{ textAlign: c.ar ? 'right' : 'left' }}>{entry.amount > 0 ? '+' : ''}{c.num(entry.amount)}</td>
-              <td className="num">{c.num(entry.balanceAfter)}</td>
+              <td className={`num ${entry.amount > 0 ? 'pos' : entry.amount < 0 ? 'neg' : ''}`} style={{ textAlign: 'end' }}><bdi dir="ltr">{entry.amount > 0 ? '+' : ''}{c.num(entry.amount)}</bdi></td>
+              <td className="num" style={{ textAlign: 'end' }}><bdi dir="ltr">{c.num(entry.balanceAfter)}</bdi></td>
             </tr>
           ))}
         </tbody>
       </table>
+    </div>
+    {paginated && <Pagination {...pagination} />}
     </div>
   );
 }

@@ -50,6 +50,12 @@ export const preferenceDefaults: WorkspacePreferences = {
   supportEmail: DEFAULT_SUPPORT_EMAIL,
 };
 
+function stripLogoUrlHash(url: string): string {
+  const trimmed = url.trim();
+  if (/^data:/i.test(trimmed)) return trimmed;
+  return trimmed.split('#')[0].trim();
+}
+
 export function sanitizeWorkspacePreferences(
   raw: unknown,
   fallbackEmail?: string
@@ -60,9 +66,9 @@ export function sanitizeWorkspacePreferences(
     typeof obj.supportEmail === 'string' && obj.supportEmail.trim()
       ? obj.supportEmail.trim()
       : fallbackEmail?.trim() || DEFAULT_SUPPORT_EMAIL;
-  const rawLogo = typeof obj.logoUrl === 'string' ? obj.logoUrl.split('#')[0].trim() : DEFAULT_BRAND_LOGO_URL;
+  const rawLogo = typeof obj.logoUrl === 'string' ? stripLogoUrlHash(obj.logoUrl) : DEFAULT_BRAND_LOGO_URL;
   const validLogo =
-    rawLogo && (/^https:\/\//.test(rawLogo) || /^\/(?!\/)/.test(rawLogo) || /^data:image\//.test(rawLogo))
+    rawLogo && (/^https?:\/\//i.test(rawLogo) || /^\/(?!\/)/.test(rawLogo) || /^data:image\//i.test(rawLogo))
       ? rawLogo
       : DEFAULT_BRAND_LOGO_URL;
   const rawTheme = typeof obj.theme === 'string' && Object.hasOwn(workspaceThemes, obj.theme)
@@ -90,7 +96,7 @@ export function sanitizeWorkspacePreferences(
 
 export function isDefaultBrandLogo(url?: string | null): boolean {
   if (!url) return true;
-  const trimmed = url.split('#')[0].trim();
+  const trimmed = stripLogoUrlHash(url);
   return !trimmed || trimmed === '/upclick-logo.svg' || trimmed === '/upclick-mark.svg' || trimmed.endsWith('/upclick-logo.svg') || trimmed.endsWith('/upclick-mark.svg');
 }
 
@@ -227,9 +233,22 @@ export function useWorkspacePreferenceState() {
       pending.delete(source);
       // Client workspaces follow their linked provider's publication, even when
       // an older client document still contains a copy of the previous theme.
-      const workspace = inheritsProvider
-        ? parentBrand ?? tenantValues ?? ownBrand
-        : tenantValues ?? ownBrand ?? parentBrand;
+      const orderedSources = (inheritsProvider
+        ? [parentBrand, tenantValues, ownBrand]
+        : [tenantValues, ownBrand, parentBrand]
+      ).filter((item): item is WorkspacePreferences => Boolean(item));
+      const baseWorkspace = orderedSources[0] ?? null;
+      const customLogoSource = orderedSources.find(item => !isDefaultBrandLogo(item.logoUrl));
+      const customNameSource = orderedSources.find(item => item.name && item.name !== DEFAULT_BRAND_NAME);
+      const customEmailSource = orderedSources.find(item => item.supportEmail && item.supportEmail !== DEFAULT_SUPPORT_EMAIL);
+      const workspace = baseWorkspace
+        ? {
+            ...baseWorkspace,
+            name: customNameSource?.name ?? baseWorkspace.name,
+            logoUrl: customLogoSource?.logoUrl ?? baseWorkspace.logoUrl,
+            supportEmail: customEmailSource?.supportEmail ?? baseWorkspace.supportEmail,
+          }
+        : null;
       setAccount({ scope, workspace,
         personal: inheritsProvider ? personal : { ...legacy, ...personal }, loading: pending.size > 0, error });
     };
@@ -350,8 +369,21 @@ export async function uploadBrandFile(tenantId: string, file: File, logo = false
   const allowed = logo ? ['image/png', 'image/jpeg', 'image/webp', 'image/svg+xml'] : ['image/png', 'image/jpeg', 'image/webp', 'image/svg+xml', 'application/pdf', 'text/plain'];
   if (!allowed.includes(file.type) || file.size > 10 * 1024 * 1024 || !file.size) throw new Error('Choose a supported file up to 10 MB. Logos support PNG, JPEG, WebP and SVG; resources also support PDF and TXT.');
   const target = ref(storage, `tenants/${tenantId}/branding/${crypto.randomUUID()}`);
-  await uploadBytes(target, file, { contentType: file.type });
-  return { url: await getDownloadURL(target), path: target.fullPath };
+  try {
+    await uploadBytes(target, file, { contentType: file.type });
+    return { url: await getDownloadURL(target), path: target.fullPath };
+  } catch (err) {
+    if (!logo) throw err;
+    if (file.type === 'image/svg+xml' && file.size <= 250 * 1024) {
+      const svgText = await file.text();
+      return {
+        url: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgText)}`,
+        path: target.fullPath,
+      };
+    }
+    const compactUrl = await readCompactImageDataUrl(file);
+    return { url: compactUrl, path: target.fullPath };
+  }
 }
 
 export async function uploadProfilePhoto(uid: string, file: File) {

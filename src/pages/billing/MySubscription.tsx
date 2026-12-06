@@ -12,7 +12,7 @@ import { SubscriberWalletPanel } from './SubscriberWalletPanel';
 import { Empty, Modal, Spinner, StatusPill, Tabs, Toggle, billingLabel, toolName, useAction, useCopy } from './ui';
 
 type View = 'overview' | 'plans' | 'addons' | 'wallet' | 'invoices' | 'requests' | 'history';
-type BillingSection = 'overview' | 'plans' | 'history';
+type BillingSection = 'overview' | 'plans' | 'history' | 'addons';
 
 const VALID_VIEWS: View[] = ['overview', 'plans', 'addons', 'wallet', 'invoices', 'requests', 'history'];
 
@@ -381,7 +381,7 @@ export function MySubscription({ audience, section, onSectionChange }: {
                       <button
                         type="button"
                         className="bl-ref-cta-btn wallet-pay"
-                        style={{ margin: 0, padding: '10px 10px', fontSize: 12.5, background: '#059669', color: '#ffffff', border: '1px solid #047857' }}
+                        style={{ margin: 0, padding: '10px 10px', fontSize: 12.5, background: 'var(--bl-accent)', color: '#ffffff', border: '1px solid var(--bl-accent)' }}
                         disabled={noProvider}
                         onClick={() => setCheckoutTarget({ plan, quantity: 1, mode: current ? 'renewal' : 'plan', paymentSource: 'wallet' })}
                       >
@@ -551,7 +551,7 @@ export function MySubscription({ audience, section, onSectionChange }: {
 
             {/* Dynamic Credit Top-up Card (Interactive Slider) */}
             {showDynamic && (
-              <section className="bl-card" style={{ padding: '22px 26px', marginBlockEnd: 24, borderRadius: 16, border: '1px solid var(--bl-accent)', background: 'linear-gradient(135deg, rgba(124, 58, 237, 0.04) 0%, rgba(167, 139, 250, 0.08) 100%)' }}>
+              <section className="bl-card" style={{ padding: '22px 26px', marginBlockEnd: 24, borderRadius: 16, border: '1px solid var(--bl-accent)', background: 'var(--bl-accent-soft)' }}>
                 <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', flexWrap: 'wrap', gap: 14, marginBlockEnd: 18 }}>
                   <div>
                     <span className="bl-pill violet plain" style={{ marginBlockEnd: 8 }}>
@@ -677,7 +677,7 @@ export function MySubscription({ audience, section, onSectionChange }: {
                         className="bl-btn primary"
                         disabled={!live || isCreditInvalid}
                         onClick={() => setCheckoutTarget({ plan: dynamicPlan, quantity: 1, mode: 'addon', paymentSource: 'wallet' })}
-                        style={{ padding: '8px 16px', fontWeight: 700, background: '#059669' }}
+                        style={{ padding: '8px 16px', fontWeight: 700, background: 'var(--bl-accent)' }}
                       >
                         <Wallet size={14} />
                         {c.t('From Wallet', 'من المحفظة')}
@@ -856,7 +856,7 @@ export function MySubscription({ audience, section, onSectionChange }: {
                               <button
                                 type="button"
                                 className="bl-ref-cta-btn wallet-pay"
-                                style={{ margin: 0, height: 40, fontSize: 12, padding: '0 8px', background: '#059669', color: '#ffffff', border: '1px solid #047857' }}
+                                style={{ margin: 0, height: 40, fontSize: 12, padding: '0 8px', background: 'var(--bl-accent)', color: '#ffffff', border: '1px solid var(--bl-accent)' }}
                                 disabled={!live}
                                 onClick={() => setCheckoutTarget({ plan, quantity: plan.addonType === 'tool' ? 1 : quantity, mode: 'addon', paymentSource: 'wallet' })}
                               >

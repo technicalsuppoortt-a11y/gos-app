@@ -8,6 +8,7 @@ import { showToast } from '../../utils/toast';
 import { initialTools } from '../admin/tools-data';
 import { TOOL_IDS, effectiveStatus, type BillingPlan, type BillingSubscription } from '../../backend/billing';
 import './billing.css';
+import { billingTranslation } from './copy';
 
 export type Copy = ReturnType<typeof useCopy>;
 
@@ -20,7 +21,7 @@ export function useCopy() {
   return {
     ar,
     dir: (ar ? 'rtl' : 'ltr') as 'rtl' | 'ltr',
-    t: (en: string, arabic: string) => toWesternDigits(ar ? arabic : translateText(en)),
+    t: (en: string, arabic: string) => toWesternDigits(ar ? arabic : billingTranslation(en, lang) ?? translateText(en)),
     pick: (value?: { en: string; ar: string } | null) =>
       value ? toWesternDigits(ar ? value.ar || value.en : translateText(value.en || value.ar)) : '',
     num: (value: number) => new Intl.NumberFormat('en-US').format(value ?? 0),

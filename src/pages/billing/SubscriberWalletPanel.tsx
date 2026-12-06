@@ -10,7 +10,6 @@ import {
   Plus,
   RefreshCw,
   ShieldCheck,
-  Sparkles,
   Users,
   Wallet,
   Zap,
@@ -32,6 +31,8 @@ import { useCurrency } from '../../context/CurrencyContext';
 import { SUPPORTED_CURRENCIES } from '../../utils/currency';
 import { showToast } from '../../utils/toast';
 import { LedgerTable } from './ProviderPanels';
+import { Pagination } from './Pagination';
+import { usePagination } from './usePagination';
 import { WalletTopupModal } from './WalletTopupModal';
 import { Empty, Spinner, useCopy } from './ui';
 
@@ -50,14 +51,15 @@ const WALLET_USAGE_LABELS: Record<string, { en: string; ar: string }> = {
 export function SubscriberWalletPanel({ audience }: { audience: 'admin' | 'user' }) {
   const c = useCopy();
   const identity = useBillingIdentity();
-  const { data: commWallet, loading: walletLoading } = useCommunicationWallet(identity.uid);
+  const { data: commWallet, loading: walletLoading, error: walletError } = useCommunicationWallet(identity.uid);
   const { data: sub } = useSubscription(identity.uid);
   const { data: creditWallet } = useWallet(identity.uid);
-  const { data: walletEntries, loading: ledgerLoading } = useCommunicationLedger(
+  const { data: walletEntries, loading: ledgerLoading, error: ledgerError } = useCommunicationLedger(
     identity.uid,
     commWallet?.updatedAt,
   );
-  const { data: creditEntries } = useLedger(identity.uid);
+  const { data: creditEntries, loading: creditsLoading, error: creditsError } = useLedger(identity.uid);
+  const walletPagination = usePagination(walletEntries);
 
   useEffect(() => {
     if (!identity.uid) return;
@@ -210,11 +212,12 @@ export function SubscriberWalletPanel({ audience }: { audience: 'admin' | 'user'
   }
 
   return (
-    <div className="space-y-5">
+    <div className="bl-subscriber-wallet space-y-5">
+      {(walletError || ledgerError || creditsError) && <div className="bl-banner danger" role="alert">{walletError || ledgerError || creditsError}</div>}
       {/* Hierarchy Explanation Banner */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-indigo-200/80 bg-indigo-50/70 px-4 py-3.5 text-xs text-indigo-950 dark:border-indigo-400/30 dark:bg-indigo-950/60 dark:text-indigo-100">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border bl-border bl-bg-soft px-4 py-3.5 text-xs bl-color-text">
         <div className="flex items-center gap-2.5">
-          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-indigo-600 text-white">
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bl-action-bg text-white">
             {audience === 'admin' ? <Users size={16} /> : <ShieldCheck size={16} />}
           </span>
           <div>
@@ -273,58 +276,58 @@ export function SubscriberWalletPanel({ audience }: { audience: 'admin' | 'user'
       {/* Top Grid: Balance Hero Card + Auto-Renew / Auto-Recharge Card */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
         {/* Wallet Balance Card */}
-        <div className="lg:col-span-5 flex flex-col justify-between rounded-2xl border border-emerald-500/25 bg-gradient-to-br from-slate-900 via-slate-900 to-emerald-950 p-6 text-white shadow-sm">
+        <div className="bl-wallet-hero lg:col-span-5 flex flex-col justify-between rounded-2xl border p-6 shadow-sm">
           <div>
             <div className="flex items-center justify-between">
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/30 bg-emerald-500/15 px-3 py-1 text-xs font-semibold text-emerald-300">
+              <span className="inline-flex items-center gap-1.5 rounded-full border bl-border-accent bl-bg-accent px-3 py-1 text-xs font-semibold bl-color-accent">
                 <Wallet size={13} />
                 {c.t('Available Wallet Balance', 'رصيد المحفظة المتاح')}
               </span>
-              <span className="font-mono text-xs font-semibold text-slate-400">{displayCurrency}</span>
+              <span className="font-mono text-xs font-semibold bl-color-muted">{displayCurrency}</span>
             </div>
 
-            <div className="mt-4 font-mono text-3xl font-extrabold tracking-tight text-white">
+            <div className="mt-4 font-mono text-3xl font-extrabold tracking-tight bl-color-text">
               {c.money(available, currency)}
             </div>
 
-            <div className="mt-4 grid grid-cols-3 gap-2 rounded-xl border border-white/10 bg-white/5 p-3 text-xs">
+            <div className="mt-4 grid grid-cols-3 gap-2 rounded-xl border bl-border bl-bg-soft p-3 text-xs">
               <div>
-                <div className="text-[11px] text-slate-400">{c.t('Reserved', 'محجوز')}</div>
-                <div className="mt-0.5 font-mono font-bold text-white">
+                <div className="text-[11px] bl-color-muted">{c.t('Reserved', 'محجوز')}</div>
+                <div className="mt-0.5 font-mono font-bold bl-color-text">
                   {c.money(held, currency)}
                 </div>
               </div>
               <div>
-                <div className="text-[11px] text-slate-400">
+                <div className="text-[11px] bl-color-muted">
                   {c.t('Total Top-Ups', 'إجمالي الشحن')}
                 </div>
-                <div className="mt-0.5 font-mono font-bold text-emerald-300">
+                <div className="mt-0.5 font-mono font-bold bl-color-accent">
                   {c.money(commWallet?.lifetimeTopup ?? 0, currency)}
                 </div>
               </div>
               <div>
-                <div className="text-[11px] text-slate-400">
+                <div className="text-[11px] bl-color-muted">
                   {c.t('Total Spent', 'إجمالي المنصرف')}
                 </div>
-                <div className="mt-0.5 font-mono font-bold text-slate-200">
+                <div className="mt-0.5 font-mono font-bold bl-color-text">
                   {c.money(commWallet?.lifetimeSpent ?? 0, currency)}
                 </div>
               </div>
             </div>
 
-            <div className="mt-3 flex items-center justify-between rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs text-slate-300">
+            <div className="mt-3 flex items-center justify-between rounded-xl border bl-border bl-bg-soft px-3 py-2 text-xs bl-color-muted">
               <span className="inline-flex items-center gap-1.5">
-                <Coins size={13} className="text-indigo-400" />
+                <Coins size={13} className="bl-color-accent" />
                 {c.t('Current AI Credits', 'رصيد الذكاء الاصطناعي الحالي')}
               </span>
-              <strong className="font-mono text-white">
+              <strong className="font-mono bl-color-text">
                 {c.num(creditWallet?.balance ?? 0)}
               </strong>
             </div>
           </div>
 
-          <div className="mt-4 space-y-2.5 border-t border-white/10 pt-4">
-            <label className="block text-[11px] font-semibold text-white/85">
+          <div className="mt-4 space-y-2.5 border-t bl-border pt-4">
+            <label className="block text-[11px] font-semibold bl-color-text">
               {c.t(
                 `Choose or enter a specific top-up amount (${displayCurrency})`,
                 `اختر أو أدخل مبلغ شحن محدد (${displayCurrency})`,
@@ -337,11 +340,12 @@ export function SubscriberWalletPanel({ audience }: { audience: 'admin' | 'user'
                   <button
                     key={preset}
                     type="button"
+                    aria-pressed={active}
                     onClick={() => setTopupAmountInput(String(preset))}
                     className={`rounded-lg border py-1.5 text-xs font-bold transition-colors ${
                       active
-                        ? 'border-emerald-400 bg-emerald-500 text-white shadow-xs'
-                        : 'border-white/15 bg-white/5 text-white/90 hover:border-emerald-400/60 hover:bg-white/10'
+                        ? 'bl-border-accent bl-action-bg bl-color-text shadow-xs'
+                        : 'bl-border bl-bg-soft bl-color-text bl-focus bl-option-hover'
                     }`}
                   >
                     {currencySymbol === displayCurrency ? `${displayCurrency} ${preset}` : `${currencySymbol}${preset}`}
@@ -350,7 +354,7 @@ export function SubscriberWalletPanel({ audience }: { audience: 'admin' | 'user'
               })}
             </div>
             <div className="relative">
-              <span className="pointer-events-none absolute inset-y-0 start-0 flex items-center ps-3 text-xs font-bold text-white/70">
+              <span className="pointer-events-none absolute inset-y-0 start-0 flex items-center ps-3 text-xs font-bold bl-color-muted">
                 {currencySymbol}
               </span>
               <input
@@ -371,7 +375,7 @@ export function SubscriberWalletPanel({ audience }: { audience: 'admin' | 'user'
                 }}
                 placeholder={c.t('Enter specific amount…', 'أدخل مبلغًا محددًا…')}
                 aria-label={c.t('Enter specific wallet top-up amount', 'أدخل مبلغ شحن المحفظة')}
-                className={`w-full rounded-xl border border-white/15 bg-white/10 py-2 ${currencySymbol.length > 2 ? 'ps-12' : 'ps-8'} pe-3 font-mono text-xs font-bold text-white placeholder:text-white/50 focus:border-emerald-400 focus:bg-white/15 focus:outline-none`}
+                className={`w-full rounded-xl border bl-border bl-bg-soft py-2 ${currencySymbol.length > 2 ? 'ps-12' : 'ps-8'} pe-3 font-mono text-xs font-bold bl-color-text bl-placeholder bl-focus focus:outline-none`}
               />
             </div>
             {!isTopupAmountValid && (
@@ -389,7 +393,7 @@ export function SubscriberWalletPanel({ audience }: { audience: 'admin' | 'user'
                 if (!isTopupAmountValid) return;
                 setTopupOpen(true);
               }}
-              className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 px-4 py-2.5 text-sm font-bold text-white shadow-xs transition-colors hover:bg-emerald-600 disabled:cursor-not-allowed disabled:opacity-60"
+              className="inline-flex w-full items-center justify-center gap-2 rounded-xl bl-action-bg px-4 py-2.5 text-sm font-bold bl-color-text shadow-xs transition-colors bl-action-hover disabled:cursor-not-allowed disabled:opacity-60"
             >
               <Plus size={16} />
               {isTopupAmountValid
@@ -405,22 +409,22 @@ export function SubscriberWalletPanel({ audience }: { audience: 'admin' | 'user'
         {/* Auto-Renewal & Auto-Recharge Card */}
         <form
           onSubmit={handleSaveAutoRecharge}
-          className="lg:col-span-7 flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900"
+          className="lg:col-span-7 flex flex-col justify-between rounded-2xl border bl-border bl-bg-surface p-6 shadow-xs"
         >
           <div className="space-y-4">
-            <div className="flex items-start justify-between gap-4 border-b border-slate-100 pb-4 dark:border-slate-800">
+            <div className="flex items-start justify-between gap-4 border-b bl-border pb-4">
               <div className="flex items-start gap-3">
-                <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-300">
+                <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bl-bg-accent bl-color-accent">
                   <RefreshCw size={17} />
                 </span>
                 <div>
-                  <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                  <h3 className="text-sm font-bold bl-color-text">
                     {c.t(
                       'Auto-Renewal via Wallet',
                       'التجديد التلقائي للاشتراك من المحفظة',
                     )}
                   </h3>
-                  <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                  <p className="mt-0.5 text-xs bl-color-muted">
                     {c.t(
                       'Automatically renew your active plan at period end whenever sufficient wallet balance is available.',
                       'تُجدَّد باقتك تلقائيًا عند انتهاء الفترة متى ما توفّر رصيد كافٍ في المحفظة.',
@@ -432,11 +436,12 @@ export function SubscriberWalletPanel({ audience }: { audience: 'admin' | 'user'
               <button
                 type="button"
                 role="switch"
+                aria-label={c.t('Auto-Renewal via Wallet', 'التجديد التلقائي للاشتراك من المحفظة')}
                 aria-checked={autoRenewEnabled}
                 disabled={togglingRenew}
                 onClick={() => void handleToggleAutoRenew(!autoRenewEnabled)}
                 className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 focus:outline-none disabled:opacity-60 ${
-                  autoRenewEnabled ? 'bg-emerald-600' : 'bg-slate-300 dark:bg-slate-700'
+                  autoRenewEnabled ? 'bl-action-bg' : 'bl-switch-off'
                 }`}
               >
                 <span
@@ -454,17 +459,17 @@ export function SubscriberWalletPanel({ audience }: { audience: 'admin' | 'user'
             {/* Low-Balance Auto-Recharge Toggle & Inputs */}
             <div className="flex items-start justify-between gap-4">
               <div className="flex items-start gap-3">
-                <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300">
+                <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bl-bg-accent bl-color-accent">
                   <Zap size={17} />
                 </span>
                 <div>
-                  <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                  <h3 className="text-sm font-bold bl-color-text">
                     {c.t(
                       'Low-Balance Auto-Recharge from Wallet',
                       'الشحن التلقائي عند انخفاض الرصيد من المحفظة',
                     )}
                   </h3>
-                  <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                  <p className="mt-0.5 text-xs bl-color-muted">
                     {c.t(
                       'Automatically top up AI credits from your cash wallet when balance drops below your threshold.',
                       'شحن رصيد الذكاء الاصطناعي تلقائيًا من المحفظة النقدية فور انخفاض الرصيد عن الحد المحدد.',
@@ -476,10 +481,11 @@ export function SubscriberWalletPanel({ audience }: { audience: 'admin' | 'user'
               <button
                 type="button"
                 role="switch"
+                aria-label={c.t('Low-Balance Auto-Recharge from Wallet', 'الشحن التلقائي عند انخفاض الرصيد من المحفظة')}
                 aria-checked={creditRechargeEnabled}
                 onClick={() => setCreditRechargeEnabled(v => !v)}
                 className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 focus:outline-none ${
-                  creditRechargeEnabled ? 'bg-indigo-600' : 'bg-slate-300 dark:bg-slate-700'
+                  creditRechargeEnabled ? 'bl-action-bg' : 'bl-switch-off'
                 }`}
               >
                 <span
@@ -496,7 +502,7 @@ export function SubscriberWalletPanel({ audience }: { audience: 'admin' | 'user'
 
             <div className="grid grid-cols-1 gap-3 pt-1 sm:grid-cols-3">
               <div>
-                <label className="mb-1 block text-[11px] font-semibold text-slate-600 dark:text-slate-400">
+                <label className="mb-1 block text-[11px] font-semibold bl-color-muted">
                   {c.t('When AI Credits Below', 'عند انخفاض الرصيد تحت')}
                 </label>
                 <input
@@ -505,12 +511,12 @@ export function SubscriberWalletPanel({ audience }: { audience: 'admin' | 'user'
                   step={1}
                   value={belowCredits}
                   onChange={e => setBelowCredits(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-900 focus:border-indigo-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                  className="w-full rounded-xl border bl-border bl-bg-soft px-3 py-2 text-xs font-semibold bl-color-text bl-focus focus:outline-none"
                 />
               </div>
 
               <div>
-                <label className="mb-1 block text-[11px] font-semibold text-slate-600 dark:text-slate-400">
+                <label className="mb-1 block text-[11px] font-semibold bl-color-muted">
                   {c.t('Auto-Add Credits', 'إضافة رصيد تلقائي')}
                 </label>
                 <input
@@ -519,12 +525,12 @@ export function SubscriberWalletPanel({ audience }: { audience: 'admin' | 'user'
                   step={1}
                   value={addCredits}
                   onChange={e => setAddCredits(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-900 focus:border-indigo-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                  className="w-full rounded-xl border bl-border bl-bg-soft px-3 py-2 text-xs font-semibold bl-color-text bl-focus focus:outline-none"
                 />
               </div>
 
               <div>
-                <label className="mb-1 block text-[11px] font-semibold text-slate-600 dark:text-slate-400">
+                <label className="mb-1 block text-[11px] font-semibold bl-color-muted">
                   {c.t(`Low Wallet Alert (${displayCurrency})`, `تنبيه انخفاض المحفظة (${displayCurrency})`)}
                 </label>
                 <input
@@ -533,17 +539,17 @@ export function SubscriberWalletPanel({ audience }: { audience: 'admin' | 'user'
                   step="0.01"
                   value={lowCashThreshold}
                   onChange={e => setLowCashThreshold(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-900 focus:border-indigo-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                  className="w-full rounded-xl border bl-border bl-bg-soft px-3 py-2 text-xs font-semibold bl-color-text bl-focus focus:outline-none"
                 />
               </div>
             </div>
           </div>
 
-          <div className="mt-4 flex items-center justify-end border-t border-slate-100 pt-3.5 dark:border-slate-800">
+          <div className="mt-4 flex items-center justify-end border-t bl-border pt-3.5">
             <button
               type="submit"
               disabled={savingRecharge}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white shadow-xs transition-colors hover:bg-indigo-700 disabled:opacity-60"
+              className="inline-flex items-center gap-1.5 rounded-xl bl-action-bg px-4 py-2 text-xs font-bold text-white shadow-xs transition-colors bl-action-hover disabled:opacity-60"
             >
               {savingRecharge ? (
                 <Loader2 size={14} className="animate-spin" />
@@ -557,13 +563,13 @@ export function SubscriberWalletPanel({ audience }: { audience: 'admin' | 'user'
       </div>
 
       {/* Wallet Transactions Table */}
-      <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
+      <div className="rounded-2xl border bl-border bl-bg-surface p-5 shadow-xs">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h3 className="text-base font-bold text-slate-900 dark:text-white">
+            <h3 className="text-base font-bold bl-color-text">
               {c.t('Wallet Transactions & Deductions', 'حركات المحفظة والخصومات')}
             </h3>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
+            <p className="text-xs bl-color-muted">
               {audience === 'admin'
                 ? c.t(
                     'Includes wallet top-ups, platform plan/renewal payments, auto-recharges, and Agency User shared deductions.',
@@ -594,7 +600,7 @@ export function SubscriberWalletPanel({ audience }: { audience: 'admin' | 'user'
           <div className="overflow-x-auto">
             <table className="w-full border-collapse text-start text-sm">
               <thead>
-                <tr className="border-b border-slate-100 bg-slate-50/70 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:border-slate-800 dark:bg-slate-800/50 dark:text-slate-400">
+                <tr className="border-b bl-border bl-bg-soft text-[11px] font-bold uppercase tracking-wider bl-color-muted">
                   <th className="px-4 py-2.5 text-start">{c.t('Date', 'التاريخ')}</th>
                   <th className="px-4 py-2.5 text-start">{c.t('Type', 'النوع')}</th>
                   <th className="px-4 py-2.5 text-start">{c.t('Description', 'الوصف')}</th>
@@ -602,8 +608,8 @@ export function SubscriberWalletPanel({ audience }: { audience: 'admin' | 'user'
                   <th className="px-4 py-2.5 text-end">{c.t('Balance After', 'الرصيد بعد')}</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
-                {walletEntries.map(row => {
+              <tbody className="divide-y divide-slate-100 bl-divide">
+                {walletPagination.rows.map(row => {
                   const delta =
                     row.amount !== 0
                       ? row.amount
@@ -613,7 +619,7 @@ export function SubscriberWalletPanel({ audience }: { audience: 'admin' | 'user'
                   const isCredit = delta > 0;
                   return (
                     <tr key={row.id} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/40">
-                      <td className="px-4 py-3 text-xs whitespace-nowrap text-slate-500 dark:text-slate-400">
+                      <td className="px-4 py-3 text-xs whitespace-nowrap bl-color-muted">
                         {c.dateTime(row.created_at)}
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap">
@@ -632,10 +638,10 @@ export function SubscriberWalletPanel({ audience }: { audience: 'admin' | 'user'
                           {renderEntryLabel(row)}
                         </span>
                       </td>
-                      <td className="px-4 py-3 text-xs text-slate-700 dark:text-slate-300">
+                      <td className="px-4 py-3 text-xs bl-color-text">
                         {row.description || renderEntryLabel(row)}
                         {row.channel && (
-                          <span className="ms-1.5 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                          <span className="ms-1.5 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase bl-color-muted bl-bg-soft bl-color-text">
                             {row.channel}
                           </span>
                         )}
@@ -653,7 +659,7 @@ export function SubscriberWalletPanel({ audience }: { audience: 'admin' | 'user'
                       </td>
                       <td
                         dir="ltr"
-                        className="px-4 py-3 text-end font-mono text-xs font-semibold whitespace-nowrap text-slate-700 dark:text-slate-300"
+                        className="px-4 py-3 text-end font-mono text-xs font-semibold whitespace-nowrap bl-color-text"
                       >
                         {row.balance_after !== null && row.balance_after !== undefined
                           ? c.money(row.balance_after, row.currency || currency)
@@ -666,17 +672,18 @@ export function SubscriberWalletPanel({ audience }: { audience: 'admin' | 'user'
             </table>
           </div>
         )}
+        {!ledgerLoading && walletEntries.length > 0 && <Pagination {...walletPagination} />}
       </div>
 
       {/* Consolidated AI & Email Credit Usage Ledger */}
-      <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
+      <div className="rounded-2xl border bl-border bl-bg-surface p-5 shadow-xs">
         <div className="mb-3 flex items-center gap-2">
-          <History size={16} className="text-indigo-500" />
+          <History size={16} className="bl-color-accent" />
           <div>
-            <h3 className="text-base font-bold text-slate-900 dark:text-white">
+            <h3 className="text-base font-bold bl-color-text">
               {c.t('Credits & Usage History', 'سجل الرصيد والاستهلاك')}
             </h3>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
+            <p className="text-xs bl-color-muted">
               {c.t(
                 'Plan credit grants, transfers, auto-recharges, and AI/email usage.',
                 'إضافات رصيد الباقة والتحويلات والشحن التلقائي واستهلاك الذكاء الاصطناعي والبريد.',
@@ -684,7 +691,7 @@ export function SubscriberWalletPanel({ audience }: { audience: 'admin' | 'user'
             </p>
           </div>
         </div>
-        <LedgerTable entries={creditEntries} />
+        {creditsLoading ? <div className="bl-loading" role="status"><Spinner />{c.t('Loading credit history…', 'جارٍ تحميل سجل الكريديت…')}</div> : <LedgerTable entries={creditEntries} paginated />}
       </div>
 
       {topupOpen && (

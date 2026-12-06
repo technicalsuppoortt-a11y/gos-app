@@ -103,9 +103,10 @@ export function useMetaChannels() {
   return { channels, config, picking, setPicking, busy, error, manual, setManual, connect, connectManual, pick, disconnect, disconnectPage, deleteData, deleted }
 }
 
-export function Channels() {
+export function Channels({ onBusyChange }: { onBusyChange?: (busy: boolean) => void } = {}) {
   useUILanguage()
   const { channels, config, picking, busy, error, manual, setManual, connect, connectManual, disconnect, disconnectPage, deleteData, deleted } = useMetaChannels()
+  useEffect(() => { onBusyChange?.(busy !== null) }, [busy, onBusyChange])
   return (
     <main className="fb-list-page">
       <h1>{translateText("Channels")}</h1>

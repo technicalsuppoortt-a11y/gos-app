@@ -779,7 +779,7 @@ export function CheckoutModal({ plan: initialPlan, quantity = 1, mode = 'plan', 
             <button
               type="button"
               className="bl-btn primary"
-              style={{ minWidth: 160, background: paymentSource === 'wallet' ? '#059669' : undefined }}
+              style={{ minWidth: 160, background: paymentSource === 'wallet' ? 'var(--bl-accent)' : undefined }}
               disabled={
                 !!busy ||
                 (paymentSource === 'wallet' ? !hasSufficientWallet : !selectedMethod) ||
@@ -1455,8 +1455,8 @@ export function CheckoutModal({ plan: initialPlan, quantity = 1, mode = 'plan', 
                     gap: 4,
                     padding: '12px 14px',
                     borderRadius: 12,
-                    border: paymentSource === 'wallet' ? '2px solid #10b981' : '1px solid var(--bl-border)',
-                    background: paymentSource === 'wallet' ? 'rgba(16, 185, 129, 0.08)' : 'var(--bl-surface)',
+                    border: paymentSource === 'wallet' ? '2px solid var(--bl-accent)' : '1px solid var(--bl-border)',
+                    background: paymentSource === 'wallet' ? 'var(--bl-accent-soft)' : 'var(--bl-surface)',
                     color: 'var(--bl-text)',
                     cursor: 'pointer',
                     textAlign: 'start',
@@ -1464,7 +1464,7 @@ export function CheckoutModal({ plan: initialPlan, quantity = 1, mode = 'plan', 
                   }}
                 >
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', gap: 6 }}>
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 800, color: paymentSource === 'wallet' ? '#059669' : 'var(--bl-text)' }}>
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 800, color: paymentSource === 'wallet' ? 'var(--bl-accent-2)' : 'var(--bl-text)' }}>
                       <Wallet size={15} />
                       {c.t('From Wallet', 'من المحفظة')}
                     </span>
@@ -1515,7 +1515,7 @@ export function CheckoutModal({ plan: initialPlan, quantity = 1, mode = 'plan', 
               <div style={{ padding: 16, borderRadius: 14, background: 'var(--bl-surface-2)', border: '1px solid var(--bl-border)', display: 'grid', gap: 12 }}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <span style={{ width: 34, height: 34, borderRadius: 10, background: 'rgba(16, 185, 129, 0.14)', color: '#059669', display: 'grid', placeItems: 'center' }}>
+                    <span style={{ width: 34, height: 34, borderRadius: 10, background: 'var(--bl-accent-soft)', color: 'var(--bl-accent-2)', display: 'grid', placeItems: 'center' }}>
                       <Zap size={17} />
                     </span>
                     <div>
@@ -1536,7 +1536,7 @@ export function CheckoutModal({ plan: initialPlan, quantity = 1, mode = 'plan', 
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--bl-muted)' }}>
                     <span>{c.t('Order Deduction', 'قيمة الخصم للطلب')}</span>
-                    <b style={{ color: '#059669', fontFamily: 'monospace' }}>-{c.money(walletCharge, walletCurrency)}</b>
+                    <b style={{ color: 'var(--bl-accent-2)', fontFamily: 'monospace' }}>-{c.money(walletCharge, walletCurrency)}</b>
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', paddingTop: 8, borderTop: '1px dashed var(--bl-border)', fontWeight: 700 }}>
                     <span>{c.t('Remaining Wallet Balance', 'الرصيد المتبقي بعد الشراء')}</span>
@@ -1566,7 +1566,7 @@ export function CheckoutModal({ plan: initialPlan, quantity = 1, mode = 'plan', 
                       <button
                         type="button"
                         className="bl-btn primary sm"
-                        style={{ background: '#059669' }}
+                        style={{ background: 'var(--bl-accent)' }}
                         onClick={() => setShowWalletTopup(true)}
                       >
                         <Plus size={14} />
@@ -1583,7 +1583,7 @@ export function CheckoutModal({ plan: initialPlan, quantity = 1, mode = 'plan', 
                     </div>
                   </div>
                 ) : (
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 12px', borderRadius: 10, background: 'rgba(16, 185, 129, 0.08)', border: '1px solid rgba(16, 185, 129, 0.25)', fontSize: 12, color: '#047857', fontWeight: 600 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 12px', borderRadius: 10, background: 'var(--bl-accent-soft)', border: '1px solid var(--bl-border-strong)', fontSize: 12, color: 'var(--bl-accent-2)', fontWeight: 600 }}>
                     <CheckCircle2 size={15} style={{ flexShrink: 0 }} />
                     <span>
                       {c.t(

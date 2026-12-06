@@ -281,7 +281,9 @@ export function AdminTools() {
             <div className="adm-tools-search">
               <Search size={14} className="adm-tools-search-icon" />
               <input
-                type="text"
+                type="search"
+                autoComplete="off"
+                aria-label={t('Search tools', 'بحث في الأدوات')}
                 placeholder={t('Search tools (e.g., AI, Funnel, CRM)...', 'ابحث في الأدوات (ذكاء، قمع، CRM)...')}
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
@@ -652,6 +654,7 @@ function ToolConfigDrawer({ tool, revision, isSuperAdmin = false, ar, t, onClose
       <div
         ref={drawerRef}
         className="adm-tool-drawer"
+        dir={ar ? 'rtl' : 'ltr'}
         role="dialog"
         aria-modal="true"
         aria-labelledby="tool-drawer-title"
@@ -676,9 +679,11 @@ function ToolConfigDrawer({ tool, revision, isSuperAdmin = false, ar, t, onClose
           </button>
         </div>
 
+        <div className="adm-drawer-body">
         {/* Scope Isolation / Global Warning Banner */}
         <div
           role="note"
+          className="adm-drawer-scope-note"
           style={{
             margin: '12px 20px 0',
             padding: '10px 12px',
@@ -896,6 +901,7 @@ function ToolConfigDrawer({ tool, revision, isSuperAdmin = false, ar, t, onClose
           </div>
         </section>
 
+        </div>
         {/* Drawer Actions */}
         <div className="adm-drawer-foot">
           <button

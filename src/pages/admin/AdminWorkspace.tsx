@@ -1,7 +1,7 @@
 import { useCurrency } from '../../context/CurrencyContext';
 import { AdminDashboard } from './AdminDashboard';
 import { AdminAnalytics } from './AdminAnalytics';
-import { WorkspaceBrandSettings } from './WorkspaceBrandSettings';
+import { AdminSettings } from './AdminSettings';
 import { AdminOperations } from './AdminOperations';
 import { AdminConversationsHub } from './AdminConversationsHub';
 import { AdminLiveManagement } from './AdminLiveManagement';
@@ -17,7 +17,6 @@ import { modules, labels, templateHubTabs, type RecordRow, type Field } from './
 import { readRows, saveRows, downloadCSV } from './repository';
 import { AdminSelect } from './AdminSelect';
 import { LandingEditor } from './LandingEditor';
-import { PaymentMethodsPanel } from '../settings/PaymentMethodsPanel';
 import { AdminPlansPage } from '../billing/PlansPages';
 import { UserBillingSettingsPage } from '../billing/UserBillingSettingsPage';
 import { DomainsPage } from '../../app/admin/DomainsPage';
@@ -30,10 +29,10 @@ export function AdminWorkspace() {
   if (id === 'dashboard') return <AdminDashboard/>;
   if (id === 'analytics') return <AdminAnalytics/>;
   if (id === 'landing') return <LandingEditor/>;
-  if (id === 'settings') return <WorkspaceBrandSettings/>;
+  if (id === 'settings') return <AdminSettings/>;
   if (id === 'conversations') return <AdminConversationsHub/>;
   if (id === 'ai-usage' || id === 'integrations' || id === 'transactions') return <AdminOperations key={id} moduleId={id}/>;
-  if (id === 'payments-gateways') return <PaymentMethodsPanel scope="admin"/>;
+  if (id === 'payments-gateways') return <AdminPlansPage/>;
   if (id === 'domains') return <DomainsPage scope="admin"/>;
   if (id === 'plans') return <AdminPlansPage/>;
   if (id === 'user-billing-settings') return <UserBillingSettingsPage/>;

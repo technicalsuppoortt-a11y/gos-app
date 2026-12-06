@@ -60,7 +60,7 @@ export function AICreditSettings({ isPlatform }: { isPlatform: boolean }) {
     }
   }
 
-  return <form className="bl-card" role="tabpanel" aria-labelledby="bl-tab-ai-settings" onSubmit={event => { event.preventDefault(); void save(); }}>
+  return <form className="bl-card" onSubmit={event => { event.preventDefault(); void save(); }}>
     <header className="bl-card-head">
       <div><h2><Sparkles size={17} />{c.t('AI Settings', 'إعدادات الذكاء الاصطناعي')}</h2>
         <p>{isPlatform

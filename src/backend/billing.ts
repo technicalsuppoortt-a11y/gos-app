@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useSelector } from 'react-redux';
-import { collection, doc, getDoc, onSnapshot, query, where } from 'firebase/firestore';
-import { auth, backendError, callBackend, db, primaryDb } from './firebase';
+import { collection, doc, getDoc, getDocs, onSnapshot, query, where } from 'firebase/firestore';
+import { getBlob, getDownloadURL, ref as storageRef } from 'firebase/storage';
+import { auth, backendError, callBackend, db, primaryDb, storage } from './firebase';
+import { tightenBrandLogoSvg } from './phoenixBrand';
 import { isDemoAccount } from './demoContext';
 import { store, type RootState } from '../store';
 import { isPlatformTeamRole } from '../router/platformAccess';
@@ -528,7 +530,7 @@ export function synthesizeInvoiceFromRequest(r: BillingRequest): BillingInvoice 
     couponCode: r.coupon?.code || null,
     issuer: isPlatform
       ? { id: PLATFORM, role: 'SUPER_ADMIN', name: 'Upklick', brandName: 'Upklick', logoUrl: '/upclick-logo.svg', email: 'ops@upclick.app' }
-      : { id: r.providerId, role: 'ADMIN', name: 'Workspace Provider', brandName: 'Workspace Provider', logoUrl: '/upclick-logo.svg', email: '' },
+      : { id: r.providerId, role: 'ADMIN', name: 'Upklick', brandName: 'Upklick', logoUrl: '/upclick-logo.svg', email: '' },
     customer: {
       id: r.requesterId,
       role: r.requesterRole || 'USER',
@@ -574,8 +576,8 @@ export function useInvoices(field: 'subscriberId' | 'providerId', value: string 
 
   return {
     data,
-    loading: invoiceDocs.loading && reqDocs.loading,
-    error: invoiceDocs.error || reqDocs.error,
+    loading: invoiceDocs.loading || reqDocs.loading || reqByEmail.loading,
+    error: invoiceDocs.error || reqDocs.error || reqByEmail.error,
   };
 }
 
@@ -587,33 +589,385 @@ type DashboardBrandDoc = {
   };
 };
 
+type ProviderUserDoc = {
+  name?: string;
+  businessName?: string;
+  tenantName?: string;
+  tenantId?: string;
+  email?: string;
+  logoUrl?: string;
+  logo?: string;
+  brandLogo?: string;
+  avatar?: string;
+  photoURL?: string;
+};
+
+const isDefaultIssuerName = (value?: string | null) =>
+  !value ||
+  /^(upklick|upclick|workspace provider|your workspace|main workspace|admin workspace|admin|administrator|platform management)$/i.test(
+    value.trim(),
+  );
+
+const isDefaultIssuerLogo = (value?: string | null) => {
+  if (!value) return true;
+  const trimmed = value.trim();
+  if (!trimmed) return true;
+  if (/^data:image\//i.test(trimmed)) return false;
+  const clean = trimmed.split('#')[0].split('?')[0].trim().toLowerCase();
+  return (
+    !clean ||
+    clean === '/upclick-logo.svg' ||
+    clean === '/upclick-mark.svg' ||
+    clean.endsWith('/upclick-logo.svg') ||
+    clean.endsWith('/upclick-mark.svg')
+  );
+};
+
+const isDefaultIssuerEmail = (value?: string | null) =>
+  !value || /^(support|ops)@up[ck]lick\.app$/i.test(value.trim());
+
+function blobToDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => (typeof reader.result === 'string' ? resolve(reader.result) : reject(new Error('Empty data URL')));
+    reader.onerror = () => reject(reader.error || new Error('Failed to read blob'));
+    reader.readAsDataURL(blob);
+  });
+}
+
+function isFirebaseStorageTarget(raw: string): boolean {
+  if (/^gs:\/\//i.test(raw)) return true;
+  if (/^https?:\/\/[^/]*(firebasestorage\.googleapis\.com|storage\.googleapis\.com|\.firebasestorage\.app)/i.test(raw)) return true;
+  if (!/^(https?:\/\/|\/|data:|blob:)/i.test(raw) && /^(tenants|users|profilePhotos|branding|businessAssets|assets)\//i.test(raw)) {
+    return true;
+  }
+  return false;
+}
+
+const resolvedLogoCache = new Map<string, Promise<string>>();
+
 /**
- * Resolves live hierarchical issuer branding:
- * - User invoices (`subscriberRole === 'USER'` and `providerId !== 'platform'`) read Parent Admin's `dashboardBrands/{providerId}`.
- * - Admin invoices (`subscriberRole === 'ADMIN'` or `providerId === 'platform'`) use Super Admin's platform brand.
+ * Resolves any configured brand logo URL/path (including Firebase Storage paths,
+ * `gs://` URIs, authenticated Storage URLs, SVG data URLs, and CORS-gated URLs)
+ * into a clean browser/canvas-renderable URL (`data:image/...` when possible).
+ */
+export function resolveRenderableLogoUrl(
+  rawUrl?: string | null,
+  options: { preferDataUrl?: boolean } = {},
+): Promise<string> {
+  const trimmed = (rawUrl ?? '').trim();
+  if (!trimmed) return Promise.resolve('');
+  if (/^(data:image\/|blob:)/i.test(trimmed)) return Promise.resolve(trimmed);
+  if (/^\/(?!\/)/.test(trimmed)) return Promise.resolve(trimmed);
+
+  const preferDataUrl = Boolean(options.preferDataUrl);
+  const cacheKey = `${trimmed}|${preferDataUrl ? 'data' : 'dom'}`;
+  const cached = resolvedLogoCache.get(cacheKey);
+  if (cached) return cached;
+
+  const task = (async (): Promise<string> => {
+    const withoutHash = /^data:/i.test(trimmed) ? trimmed : trimmed.split('#')[0].trim();
+
+    if (isFirebaseStorageTarget(withoutHash)) {
+      try {
+        const ref = storageRef(storage, withoutHash);
+        const blob = await getBlob(ref);
+        if (blob && blob.size > 0) {
+          return await blobToDataUrl(blob);
+        }
+      } catch {
+        /* Fall through to download URL / fetch */
+      }
+
+      let downloadUrl = /^https?:\/\//i.test(withoutHash) ? withoutHash : '';
+      if (!downloadUrl) {
+        try {
+          downloadUrl = await getDownloadURL(storageRef(storage, withoutHash));
+        } catch {
+          downloadUrl = '';
+        }
+      }
+
+      if (downloadUrl && preferDataUrl) {
+        try {
+          const resp = await fetch(downloadUrl, { mode: 'cors', credentials: 'omit' });
+          if (resp.ok) {
+            const blob = await resp.blob();
+            if (blob.size > 0) return await blobToDataUrl(blob);
+          }
+        } catch {
+          /* Fall back to downloadUrl */
+        }
+      }
+
+      return downloadUrl;
+    }
+
+    if (/^https?:\/\//i.test(withoutHash) && preferDataUrl) {
+      try {
+        const resp = await fetch(withoutHash, { mode: 'cors', credentials: 'omit' });
+        if (resp.ok) {
+          const blob = await resp.blob();
+          if (blob.size > 0) return await blobToDataUrl(blob);
+        }
+      } catch {
+        /* Fall back to direct URL */
+      }
+    }
+
+    return withoutHash;
+  })();
+
+  resolvedLogoCache.set(cacheKey, task);
+  return task;
+}
+
+function isLikelyImageAsset(data: Record<string, unknown>): boolean {
+  const mime = String(data.mimeType || data.contentType || data.type || '').toLowerCase();
+  if (mime.startsWith('image/')) return true;
+  if (mime && /^(application\/pdf|video\/|audio\/|text\/csv|application\/zip)/.test(mime)) return false;
+  const candidate = String(data.url || data.path || data.name || '').trim();
+  if (!candidate) return false;
+  if (/^data:image\//i.test(candidate)) return true;
+  const clean = candidate.split('#')[0].split('?')[0].toLowerCase();
+  if (/\.(pdf|mp4|mov|webm|mp3|wav|zip|rar|doc|docx|xls|xlsx|ppt|pptx|csv|txt|json)$/i.test(clean)) {
+    return false;
+  }
+  return /\.(png|jpe?g|svg|webp|gif|avif|ico)$/i.test(clean) || /\/branding\//i.test(clean);
+}
+
+type ExtraProviderBrandState = {
+  key: string;
+  brandName: string;
+  logoUrl: string;
+  email: string;
+};
+
+/**
+ * Resolves live hierarchical issuer branding across all Admin/workspace brand stores:
+ * - `dashboardBrands/{providerId}`
+ * - `settings/adminGeneral_{providerId}`
+ * - `tenants/{tenantId}/preferences/general` & `tenants/{tenantId}`
+ * - `tenants/{tenantId}/businessAssets` (`Brand asset` logo)
+ * - `tenants/{tenantId}/workspaceState/...` (`business.logo` / `business.name`)
+ * - `users/{providerId}/brandEngine/current` + `brandEngineSnapshots` (Phoenix vector/raster logo)
+ * - `users/{providerId}` profile fallbacks
  */
 export function useProviderBranding(providerId: string | null, subscriberRole: 'ADMIN' | 'USER') {
   const shouldReadParentAdmin = subscriberRole === 'USER' && Boolean(providerId && providerId !== PLATFORM);
+  const currentAuthUid = useSelector((s: RootState) => s.auth.user?.id || '');
+  const currentAuthTenantId = useSelector((s: RootState) => s.auth.tenant?.id || '');
   const brandDoc = useDoc<DashboardBrandDoc>(shouldReadParentAdmin ? `dashboardBrands/${providerId}` : null);
+  const userDoc = useDoc<ProviderUserDoc>(shouldReadParentAdmin ? `users/${providerId}` : null);
+  const publicAppearanceDoc = useDoc<DashboardBrandDoc>(!shouldReadParentAdmin ? 'settings/publicAppearance' : null);
+
+  const probeKey = shouldReadParentAdmin
+    ? `${providerId}|${userDoc.data?.tenantId || ''}|${currentAuthUid === providerId ? currentAuthTenantId : ''}`
+    : '';
+  const [extraBrand, setExtraBrand] = useState<ExtraProviderBrandState | null>(null);
+
+  useEffect(() => {
+    if (!shouldReadParentAdmin || !providerId || isDemoAccount) return;
+    let cancelled = false;
+
+    void (async () => {
+      const candidateNames: string[] = [];
+      const candidateLogos: string[] = [];
+      const candidateEmails: string[] = [];
+
+      const pushName = (v?: unknown) => {
+        if (typeof v === 'string' && v.trim() && !isDefaultIssuerName(v)) {
+          candidateNames.push(v.trim());
+        }
+      };
+      const pushLogo = (v?: unknown) => {
+        if (typeof v === 'string' && v.trim() && !isDefaultIssuerLogo(v)) {
+          candidateLogos.push(v.trim());
+        }
+      };
+      const pushEmail = (v?: unknown) => {
+        if (typeof v === 'string' && v.trim() && !isDefaultIssuerEmail(v)) {
+          candidateEmails.push(v.trim());
+        }
+      };
+
+      // 1. AdminGeneral settings (`settings/adminGeneral_{providerId}`)
+      const [adminGenPrimary, adminGenScoped] = await Promise.all([
+        getDoc(doc(primaryDb, 'settings', `adminGeneral_${providerId}`)).catch(() => null),
+        primaryDb !== db ? getDoc(doc(db, 'settings', `adminGeneral_${providerId}`)).catch(() => null) : Promise.resolve(null),
+      ]);
+      for (const snap of [adminGenScoped, adminGenPrimary]) {
+        const vals = snap?.exists() ? (snap.data()?.values as Record<string, unknown> | undefined) : undefined;
+        if (vals) {
+          pushName(vals.name);
+          pushLogo(vals.logoUrl);
+          pushEmail(vals.supportEmail || vals.senderEmail);
+        }
+      }
+
+      // 2. Discover all candidate tenant IDs owned by or linked to this Admin
+      const tenantIds = new Set<string>();
+      if (userDoc.data?.tenantId) tenantIds.add(userDoc.data.tenantId);
+      if (currentAuthUid === providerId && currentAuthTenantId) tenantIds.add(currentAuthTenantId);
+      tenantIds.add(`workspace-${providerId}`);
+      tenantIds.add(`admin-${providerId}`);
+
+      const [ownedTenantsSnap, createdTenantsSnap] = await Promise.all([
+        getDocs(query(collection(db, 'tenants'), where('ownerId', '==', providerId))).catch(() => null),
+        getDocs(query(collection(db, 'tenants'), where('createdBy', '==', providerId))).catch(() => null),
+      ]);
+      ownedTenantsSnap?.docs.forEach(d => tenantIds.add(d.id));
+      createdTenantsSnap?.docs.forEach(d => tenantIds.add(d.id));
+
+      // 3. Probe each tenant's preferences/general, root doc, workspaceState, and businessAssets
+      await Promise.all(
+        Array.from(tenantIds).map(async tid => {
+          const settingsStateId = encodeURIComponent(['gos-settings-v1', tid, providerId].join(':'));
+          const [prefSnap, tenantSnap, wsStateSnap, bizAssetsSnap] = await Promise.all([
+            getDoc(doc(db, 'tenants', tid, 'preferences', 'general')).catch(() => null),
+            getDoc(doc(db, 'tenants', tid)).catch(() => null),
+            getDoc(doc(db, 'tenants', tid, 'workspaceState', settingsStateId)).catch(() => null),
+            getDocs(collection(db, 'tenants', tid, 'businessAssets')).catch(() => null),
+          ]);
+
+          if (prefSnap?.exists()) {
+            const pVals = (prefSnap.data()?.values ?? prefSnap.data()) as Record<string, unknown> | undefined;
+            pushName(pVals?.name);
+            pushLogo(pVals?.logoUrl);
+            pushEmail(pVals?.supportEmail);
+          }
+
+          if (tenantSnap?.exists()) {
+            const tData = tenantSnap.data() as Record<string, unknown>;
+            pushName(tData.brandName);
+            pushLogo(tData.logoUrl || tData.brandLogo || tData.logo);
+          }
+
+          if (wsStateSnap?.exists()) {
+            const wsVal = (wsStateSnap.data()?.value ?? wsStateSnap.data()) as Record<string, any> | undefined;
+            pushName(wsVal?.business?.brandName);
+            pushLogo(wsVal?.business?.logo);
+            pushEmail(wsVal?.business?.email || wsVal?.profile?.email);
+          }
+
+          if (bizAssetsSnap && !bizAssetsSnap.empty) {
+            const docs = bizAssetsSnap.docs.map(d => d.data() as Record<string, unknown>);
+            const brandImages = docs.filter(
+              d =>
+                isLikelyImageAsset(d) &&
+                (String(d.category ?? 'Brand asset') === 'Brand asset' ||
+                  /logo|شعار|brand|mark|icon|هوية/i.test(String(d.name ?? ''))),
+            );
+            brandImages.sort((a, b) => {
+              const aLogo = /logo|شعار|mark/i.test(String(a.name ?? '')) ? 0 : 1;
+              const bLogo = /logo|شعار|mark/i.test(String(b.name ?? '')) ? 0 : 1;
+              return aLogo - bLogo;
+            });
+            for (const asset of brandImages) {
+              pushLogo(asset.url || asset.path);
+            }
+          }
+        }),
+      );
+
+      // 4. Probe Phoenix Brand Engine (`users/{providerId}/brandEngine/current` + snapshot assets)
+      const phoenixCurrentSnap = await getDoc(doc(db, 'users', providerId, 'brandEngine', 'current')).catch(() => null);
+      if (phoenixCurrentSnap?.exists()) {
+        const pCurrent = phoenixCurrentSnap.data() as Record<string, any>;
+        pushName(pCurrent?.brand?.name);
+        if (typeof pCurrent?.logo === 'string') pushLogo(pCurrent.logo);
+        const snapId = typeof pCurrent?.snapshotId === 'string' ? pCurrent.snapshotId : '';
+        const logoAssetId = typeof pCurrent?.brand?.logoAssetId === 'string' ? pCurrent.brand.logoAssetId : '';
+        if (snapId && logoAssetId) {
+          const assetsSnap = await getDocs(
+            collection(db, 'users', providerId, 'brandEngineSnapshots', snapId, 'assets'),
+          ).catch(() => null);
+          if (assetsSnap && !assetsSnap.empty) {
+            const assets = Object.fromEntries(assetsSnap.docs.map(a => [a.id, a.data() as Record<string, any>]));
+            const asset = assets[logoAssetId];
+            if (asset) {
+              if (typeof asset.svg === 'string' && /^\s*<svg[\s>]/.test(asset.svg)) {
+                pushLogo(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(tightenBrandLogoSvg(asset.svg))}`);
+              } else {
+                const rawDataUrl =
+                  asset.encoding === 'chunked-data-url-v1'
+                    ? Array.from({ length: Number(asset.chunkCount) || 0 }, (_, idx) => assets[`${logoAssetId}-part-${idx}`]?.dataUrl || '').join('')
+                    : typeof asset.dataUrl === 'string'
+                    ? asset.dataUrl
+                    : '';
+                if (/^data:image\//i.test(rawDataUrl)) pushLogo(rawDataUrl);
+              }
+            }
+          }
+        }
+      }
+
+      const rawWinnerLogo = candidateLogos[0] || '';
+      const resolvedLogo = rawWinnerLogo ? await resolveRenderableLogoUrl(rawWinnerLogo) : '';
+
+      if (!cancelled) {
+        setExtraBrand({
+          key: probeKey,
+          brandName: candidateNames[0] || '',
+          logoUrl: resolvedLogo || rawWinnerLogo,
+          email: candidateEmails[0] || '',
+        });
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [shouldReadParentAdmin, providerId, probeKey, userDoc.data?.tenantId, currentAuthUid, currentAuthTenantId]);
+
   return useMemo(() => {
     if (!shouldReadParentAdmin) {
+      const pub = publicAppearanceDoc.data?.values;
+      const pubName = (!isDefaultIssuerName(pub?.name) ? pub!.name!.trim() : '') || pub?.name?.trim() || 'Upklick';
+      const pubCustomLogo = !isDefaultIssuerLogo(pub?.logoUrl) ? pub!.logoUrl!.trim() : '';
+      const pubLogo = pubCustomLogo || (pubName.toLowerCase() === 'upklick' ? pub?.logoUrl?.trim() || '/upclick-logo.svg' : '');
+      const pubEmail = (!isDefaultIssuerEmail(pub?.supportEmail) ? pub!.supportEmail!.trim() : '') || pub?.supportEmail?.trim() || 'ops@upclick.app';
       return {
         role: 'SUPER_ADMIN' as const,
-        brandName: 'Upklick',
-        logoUrl: '/upclick-logo.svg',
-        email: 'ops@upclick.app',
-        loading: false,
+        brandName: pubName,
+        logoUrl: pubLogo,
+        email: pubEmail,
+        loading: publicAppearanceDoc.loading,
       };
     }
     const vals = brandDoc.data?.values;
+    const u = userDoc.data;
+    const probed = extraBrand?.key === probeKey ? extraBrand : null;
+
+    const customBrandName =
+      (!isDefaultIssuerName(vals?.name) ? vals!.name!.trim() : '') ||
+      probed?.brandName ||
+      (!isDefaultIssuerName(u?.businessName) ? u!.businessName!.trim() : '');
+    const brandName = customBrandName || vals?.name?.trim() || 'Upklick';
+
+    const customLogo =
+      (!isDefaultIssuerLogo(vals?.logoUrl) ? vals!.logoUrl!.trim() : '') ||
+      probed?.logoUrl ||
+      (!isDefaultIssuerLogo(u?.logoUrl) ? u!.logoUrl!.trim() : '') ||
+      (!isDefaultIssuerLogo(u?.brandLogo) ? u!.brandLogo!.trim() : '') ||
+      (!isDefaultIssuerLogo(u?.logo) ? u!.logo!.trim() : '');
+    const logoUrl = customLogo || vals?.logoUrl?.trim() || '/upclick-logo.svg';
+
+    const email =
+      (!isDefaultIssuerEmail(vals?.supportEmail) ? vals!.supportEmail!.trim() : '') ||
+      probed?.email ||
+      u?.email?.trim() ||
+      vals?.supportEmail?.trim() ||
+      '';
+
     return {
       role: 'ADMIN' as const,
-      brandName: vals?.name?.trim() || '',
-      logoUrl: vals?.logoUrl?.trim() || '',
-      email: vals?.supportEmail?.trim() || '',
+      brandName,
+      logoUrl,
+      email,
       loading: brandDoc.loading,
     };
-  }, [shouldReadParentAdmin, brandDoc.data, brandDoc.loading]);
+  }, [shouldReadParentAdmin, brandDoc.data, brandDoc.loading, userDoc.data, extraBrand, probeKey, publicAppearanceDoc.data, publicAppearanceDoc.loading]);
 }
 
 

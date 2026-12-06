@@ -1,0 +1,53 @@
+// Billing-specific additions, kept separate from the shared display catalogs.
+const copy: Record<string, { nl: string; de: string }> = {
+  'Buy credits': { nl: 'Credits kopen', de: 'Guthaben kaufen' },
+  'Sale prices': { nl: 'Verkoopprijzen', de: 'Verkaufspreise' },
+  'Credit Log': { nl: 'Creditlogboek', de: 'Guthabenprotokoll' },
+  'Track plan credit grants, client allocations, top-ups, and AI credit usage.': {
+    nl: 'Volg pakketcredits, klanttoewijzingen, opwaarderingen en AI-creditverbruik.',
+    de: 'Verfolgen Sie Tarifguthaben, Kundenzuweisungen, Aufladungen und KI-Guthabenverbrauch.',
+  },
+  'Total purchased credits': { nl: 'Totaal gekochte credits', de: 'Insgesamt gekauftes Guthaben' },
+  'Paid plans and credit purchases': { nl: 'Betaalde abonnementen en gekochte credits', de: 'Bezahlte Tarife und Guthabenkäufe' },
+  'Credits allocated to sub-accounts': { nl: 'Credits toegewezen aan subaccounts', de: 'Unterkonten zugewiesenes Guthaben' },
+  'Total credits sent to clients': { nl: 'Totaal aan klanten verzonden credits', de: 'Insgesamt an Kunden übertragenes Guthaben' },
+  'Available AI credits': { nl: 'Beschikbare AI-credits', de: 'Verfügbares KI-Guthaben' },
+  'Platform issuer': { nl: 'Platformuitgever', de: 'Plattformanbieter' },
+  'Usage costs & availability': { nl: 'Verbruikskosten en beschikbaarheid', de: 'Nutzungskosten und Verfügbarkeit' },
+  'Search credit history': { nl: 'Creditgeschiedenis doorzoeken', de: 'Guthabenverlauf durchsuchen' },
+  'Search credit history…': { nl: 'Zoek in de creditgeschiedenis…', de: 'Guthabenverlauf durchsuchen…' },
+  'Loading credit history…': { nl: 'Creditgeschiedenis laden…', de: 'Guthabenverlauf wird geladen…' },
+  'Adjust your filters or purchase credits to see activity here.': { nl: 'Pas de filters aan of koop credits om hier transacties te zien.', de: 'Passen Sie die Filter an oder kaufen Sie Guthaben, um hier Transaktionen zu sehen.' },
+  'Search invoices': { nl: 'Facturen zoeken', de: 'Rechnungen suchen' },
+  'Workspace Provider': { nl: 'Werkruimteaanbieder', de: 'Arbeitsbereichsanbieter' },
+  'INVOICE': { nl: 'FACTUUR', de: 'RECHNUNG' },
+  'ISSUE DATE': { nl: 'FACTUURDATUM', de: 'RECHNUNGSDATUM' },
+  'PAID DATE': { nl: 'BETAALDATUM', de: 'ZAHLUNGSDATUM' },
+  'PAYMENT METHOD': { nl: 'BETAALMETHODE', de: 'ZAHLUNGSMETHODE' },
+  'CURRENCY': { nl: 'VALUTA', de: 'WÄHRUNG' },
+  'Billing Item': { nl: 'Factuurpost', de: 'Rechnungsposten' },
+  'Records': { nl: 'Records', de: 'Einträge' },
+  'Showing': { nl: 'Toont', de: 'Zeigt' },
+  'of': { nl: 'van', de: 'von' },
+  'Rows per page': { nl: 'Rijen per pagina', de: 'Zeilen pro Seite' },
+  'Pagination': { nl: 'Paginering', de: 'Seitennavigation' },
+  'First page': { nl: 'Eerste pagina', de: 'Erste Seite' },
+  'Previous page': { nl: 'Vorige pagina', de: 'Vorherige Seite' },
+  'Next page': { nl: 'Volgende pagina', de: 'Nächste Seite' },
+  'Last page': { nl: 'Laatste pagina', de: 'Letzte Seite' },
+  'Wallet': { nl: 'Portemonnee', de: 'Wallet' },
+  'Overview & Wallet Usage': { nl: 'Overzicht & portemonneeverbruik', de: 'Übersicht & Wallet-Nutzung' },
+  'Pending Top-Ups': { nl: 'Openstaande opwaarderingen', de: 'Ausstehende Aufladungen' },
+  'Wallet & Usage Ledger': { nl: 'Portemonnee- & verbruikslogboek', de: 'Wallet- & Nutzungsprotokoll' },
+  'Coupons & Promo Codes': { nl: 'Kortingscodes & promoties', de: 'Gutscheine & Aktionscodes' },
+  'Available Wallet Balances': { nl: 'Beschikbare portemonneesaldi', de: 'Verfügbare Wallet-Guthaben' },
+  'Total Top-Ups': { nl: 'Totaal opgewaardeerd', de: 'Gesamte Aufladungen' },
+  'Wallet Consumption': { nl: 'Portemonneeverbruik', de: 'Wallet-Verbrauch' },
+  'Usage Breakdown by Category': { nl: 'Verbruik per categorie', de: 'Nutzung nach Kategorie' },
+  'Subscriber Wallets & Usage': { nl: 'Abonneesportemonnees & verbruik', de: 'Abonnenten-Wallets & Nutzung' },
+};
+
+export function billingTranslation(text: string, language: string): string | undefined {
+  const lang = language.split('-')[0];
+  return lang === 'nl' || lang === 'de' ? copy[text]?.[lang] : undefined;
+}

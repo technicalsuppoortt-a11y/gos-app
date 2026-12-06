@@ -6,7 +6,7 @@ import { useUILanguage, translateText, localizeNode } from '../../i18n/display';
 import { friendlyError, settingsRequest } from './data';
 import { Card, Field } from './kit';
 
-export function ChangePasswordCard({ className = '' }: { className?: string }) {
+export function ChangePasswordCard({ className = '', adminLayout = false }: { className?: string; adminLayout?: boolean }) {
   const ar = useUILanguage().startsWith('ar');
   const navigate = useNavigate();
 
@@ -32,6 +32,7 @@ export function ChangePasswordCard({ className = '' }: { className?: string }) {
       setError(ar ? 'استخدم 8 أحرف على الأقل لكلمة المرور الجديدة.' : translateText('Use at least 8 characters for the new password.'));
       return;
     }
+    if (adminLayout && !/^(?=.*[a-z])(?=.*[A-Z])(?=.*[0-9])(?=.*[^A-Za-z0-9]).{8,}$/.test(newPassword)) { setError(translateText('Use uppercase and lowercase letters, a number and a special character.')); return; }
     if (newPassword !== confirmPassword) {
       setError(ar ? 'كلمتا المرور الجديدتان غير متطابقتين.' : translateText('The new passwords do not match.'));
       return;
@@ -58,7 +59,7 @@ export function ChangePasswordCard({ className = '' }: { className?: string }) {
 
   return (
     <Card
-      title={ar ? 'تغيير كلمة المرور' : translateText('Change Password')}
+      title={adminLayout ? (ar ? 'تحديث كلمة المرور' : translateText('Update Password')) : (ar ? 'تغيير كلمة المرور' : translateText('Change Password'))}
       description={
         ar
           ? 'قم بتحديث كلمة مرور حسابك. سيتم تسجيل خروجك تلقائياً بعد التحديث لإعادة تسجيل الدخول بأمان.'
@@ -68,7 +69,7 @@ export function ChangePasswordCard({ className = '' }: { className?: string }) {
     >
       <form className="st-password-change-form" onSubmit={handleSubmit}>
         <div className="st-form-grid three">
-          <Field label={ar ? 'كلمة المرور الحالية' : translateText("Current Password")}>
+          <Field label={(ar ? 'كلمة المرور الحالية' : translateText("Current Password")) + (adminLayout ? ' *' : '')}>
             <div className="st-password-input-wrap">
               <input
                 required
@@ -84,14 +85,16 @@ export function ChangePasswordCard({ className = '' }: { className?: string }) {
                 className="st-password-eye"
                 onClick={() => setShowCurrent(v => !v)}
                 aria-label={showCurrent ? translateText("Hide current password") : translateText("Show current password")}
-                tabIndex={-1}
+                aria-pressed={showCurrent}
+                disabled={busy}
+                tabIndex={0}
               >
                 {showCurrent ? <EyeOff size={15} /> : <Eye size={15} />}
               </button>
             </div>
           </Field>
 
-          <Field label={ar ? 'كلمة المرور الجديدة' : translateText("New Password")}>
+          <Field label={(ar ? 'كلمة المرور الجديدة' : translateText("New Password")) + (adminLayout ? ' *' : '')}>
             <div className="st-password-input-wrap">
               <input
                 required
@@ -108,14 +111,16 @@ export function ChangePasswordCard({ className = '' }: { className?: string }) {
                 className="st-password-eye"
                 onClick={() => setShowNew(v => !v)}
                 aria-label={showNew ? translateText("Hide new password") : translateText("Show new password")}
-                tabIndex={-1}
+                aria-pressed={showNew}
+                disabled={busy}
+                tabIndex={adminLayout ? 0 : -1}
               >
                 {showNew ? <EyeOff size={15} /> : <Eye size={15} />}
               </button>
             </div>
           </Field>
 
-          <Field label={ar ? 'تأكيد كلمة المرور الجديدة' : translateText("Confirm Password")}>
+          <Field label={(ar ? 'تأكيد كلمة المرور الجديدة' : translateText("Confirm Password")) + (adminLayout ? ' *' : '')}>
             <div className="st-password-input-wrap">
               <input
                 required
@@ -132,7 +137,9 @@ export function ChangePasswordCard({ className = '' }: { className?: string }) {
                 className="st-password-eye"
                 onClick={() => setShowConfirm(v => !v)}
                 aria-label={showConfirm ? translateText("Hide confirm password") : translateText("Show confirm password")}
-                tabIndex={-1}
+                aria-pressed={showConfirm}
+                disabled={busy}
+                tabIndex={adminLayout ? 0 : -1}
               >
                 {showConfirm ? <EyeOff size={15} /> : <Eye size={15} />}
               </button>
@@ -149,6 +156,7 @@ export function ChangePasswordCard({ className = '' }: { className?: string }) {
               ? 'استخدم 8 أحرف على الأقل. سيتم إنهاء الجلسة الحالية وتحويلك لصفحة تسجيل الدخول فور الحفظ.'
               : translateText('Use at least 8 characters. Updating your password will sign you out and redirect to login.')}
           </span>
+          <button type="button" className="st-secondary" hidden={!adminLayout} disabled={busy} onClick={() => { setCurrentPassword(''); setNewPassword(''); setConfirmPassword(''); setShowCurrent(false); setShowNew(false); setShowConfirm(false); setError(''); }}>{translateText('Cancel')}</button>
           <button type="submit" className="st-primary" disabled={busy}>
             <KeyRound size={15} />
             {ar ? (busy ? 'جاري التحديث…' : 'تحديث كلمة المرور') : localizeNode(busy ? 'Updating…' : 'Update Password')}

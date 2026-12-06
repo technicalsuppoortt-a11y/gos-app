@@ -164,11 +164,11 @@ export function AdminLayout() {
           <AdminSidebarSwitcher collapsed={collapsed} />
         </div>
         <nav aria-label={ar ? 'إدارة المنصة' : translateText('Admin navigation')}>
-          {modules
-            .filter(m => !['leads', 'onboarding', 'transactions', 'ai-usage', 'integrations', ...dashboardModules].includes(m.id))
+          {['dashboard', 'tools', 'users', 'admin-center', 'business-assets', 'plans', 'conversations', 'analytics', 'support', 'settings']
+            .map(id => id === 'admin-center' ? { id, title: ['Admin Center', 'مركز الإدارة'], icon: Grid2X2 } : id === 'support' ? { id, title: ['Support', 'الدعم'], icon: MessagesSquare } : modules.find(module => module.id === id)!)
             .map(m => {
-              const itemDisabled = isLocked && m.id !== 'plans';
-              const targetPath = itemDisabled ? '/admin/plans?area=mine' : `/admin/${m.id === 'funnels-websites' ? 'funnels' : m.id}`;
+              const itemDisabled = isLocked && m.id !== 'plans' && m.id !== 'support';
+              const targetPath = itemDisabled ? '/admin/plans?area=mine' : `/admin/${m.id === 'admin-center' ? 'funnels' : m.id}`;
               return (
                 <NavLink
                   key={m.id}
@@ -183,7 +183,7 @@ export function AdminLayout() {
                     }
                     setOpen(false);
                   }}
-                  className={({ isActive }) => `${isActive ? 'active' : ''}${itemDisabled ? ' opacity-50' : ''}`}
+                  className={({ isActive }) => `${(m.id === 'admin-center' ? dashboardModules.includes(active.id) : m.id === 'plans' ? isActive || location.pathname === '/admin/payments-gateways' : isActive) ? 'active' : ''}${itemDisabled ? ' opacity-50' : ''}`}
                 >
                   <m.icon size={17} />
                   <span>{localizePair(m.title)}</span>
@@ -191,31 +191,6 @@ export function AdminLayout() {
                 </NavLink>
               );
             })}
-          <NavLink
-            to={isLocked ? '/admin/plans?area=mine' : '/admin/funnels'}
-            onMouseEnter={() => { void preloadAdminRoute('/admin/funnels'); }}
-            onFocus={() => { void preloadAdminRoute('/admin/funnels'); }}
-            onClick={() => {
-              if (isLocked) {
-                authToast.info(ar ? 'يلزم الاشتراك في باقة للوصول إلى هذه الميزة.' : translateText('Subscription required to access this feature.'));
-              }
-              setOpen(false);
-            }}
-            className={isLocked ? 'opacity-50' : ''}
-          >
-            <Grid2X2 size={17} />
-            <span>{ar ? 'إدارة لوحة التحكم' : translateText('Dashboard Management')}</span>
-            {isLocked && <Lock size={12} className="ml-auto opacity-70" />}
-          </NavLink>
-          <NavLink
-            to="/admin/support"
-            onMouseEnter={() => { void preloadAdminRoute('/admin/support'); }}
-            onFocus={() => { void preloadAdminRoute('/admin/support'); }}
-            onClick={() => setOpen(false)}
-          >
-            <MessagesSquare size={17} />
-            <span>{ar ? 'الدعم' : translateText('Support')}</span>
-          </NavLink>
         </nav>
         <footer>
           {user?.avatar ? (

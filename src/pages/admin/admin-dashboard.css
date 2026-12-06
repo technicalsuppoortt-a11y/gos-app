@@ -1299,3 +1299,13 @@
     padding: 12px;
   }
 }
+
+.adm-health-pagination { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 14px; padding: 16px; border-top: 1px solid var(--adm-border); color: var(--adm-text); background: var(--adm-surface); font-size: 12px; }
+.adm-health-page-size, .adm-health-pagination nav { display: flex; align-items: center; gap: 10px; }
+.adm-health-page-summary { color: var(--adm-muted); }
+.adm-health-pagination nav > span { min-width: 48px; text-align: center; font-variant-numeric: tabular-nums; }
+.adm-health-pagination nav button { min-height: 36px; padding: 7px 12px; border: 1px solid var(--adm-border); border-radius: 8px; background: var(--adm-soft); color: var(--adm-text); cursor: pointer; }
+.adm-health-pagination nav button:hover:not(:disabled) { border-color: var(--adm-accent); color: var(--adm-accent); }
+.adm-health-pagination nav button:disabled { opacity: .45; cursor: not-allowed; }
+.adm-health-pagination nav button:focus-visible { outline: 2px solid var(--adm-accent); outline-offset: 2px; }
+@media (max-width: 480px) { .adm-health-pagination nav { width: 100%; justify-content: space-between; } }

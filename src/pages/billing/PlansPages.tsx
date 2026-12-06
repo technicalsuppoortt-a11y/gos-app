@@ -1,17 +1,19 @@
-import { useSearchParams } from 'react-router-dom';
-import { AlertTriangle, Coins, Crown, FileText, Gem, Gift, Inbox, Layers, Package, Sparkles, Store, Users, Wallet } from 'lucide-react';
+import { useEffect } from 'react';
+import { useLocation, useSearchParams } from 'react-router-dom';
+import { AlertTriangle, CreditCard, Coins, Crown, FileText, Gem, Gift, Inbox, Layers, Package, Sparkles, Store, Users, Wallet } from 'lucide-react';
 import { entitledTools, isLive, isPendingGatewayRequest, PLATFORM, useBillingIdentity, useBillingRefresh, useCommunicationWallet, useOwnedClientBilling, usePlans, useProviderWallets, useRequests, useSubscribers, useSubscription, useWallet, WALLET_CURRENCY } from '../../backend/billing';
 import { useAdminUsers } from '../../backend/adminUsers';
+import { PaymentMethodsPanel } from '../settings/PaymentMethodsPanel';
 import { MySubscription } from './MySubscription';
 import { InvoicesPanel } from './InvoicesPanel';
 import { PlanCatalog } from './PlanCatalog';
 import { RequestsPanel, SubscribersPanel } from './ProviderPanels';
 import { TrialSettings } from './TrialSettings';
 import { AdminBillingHub } from './AdminBillingHub';
-import { AICreditSettings } from './AICreditSettings';
+import { AICreditsPanel } from './AICreditsPanel';
 import { Stat, Tabs, useCopy } from './ui';
 
-type ProviderTab = 'plans' | 'trial' | 'addons' | 'requests' | 'invoices' | 'subscribers' | 'wallet' | 'ai-settings';
+type ProviderTab = 'plans' | 'trial' | 'addons' | 'requests' | 'invoices' | 'subscribers' | 'wallet' | 'ai-credits';
 
 export function UserPlansPage() {
   const c = useCopy();
@@ -29,8 +31,12 @@ export function UserPlansPage() {
 function ProviderConsole({ ownerId, isPlatform, allowedTools, locked }: { ownerId: string; isPlatform: boolean; allowedTools?: string[] | null; locked?: boolean }) {
   const c = useCopy();
   const [params, setParams] = useSearchParams();
-  const tab = (['plans', 'trial', 'addons', 'requests', 'invoices', 'subscribers', 'wallet', 'ai-settings'].includes(params.get('tab') ?? '') ? params.get('tab') : 'plans') as ProviderTab;
+  const requestedTab = params.get('tab') === 'ai-settings' ? 'ai-credits' : params.get('tab');
+  const tab = (['plans', 'trial', 'addons', 'requests', 'invoices', 'subscribers', 'wallet', 'ai-credits'].includes(requestedTab ?? '') ? requestedTab : 'plans') as ProviderTab;
   const setTab = (next: ProviderTab) => setParams(current => { current.set('tab', next); return current; }, { replace: true });
+  useEffect(() => {
+    if (params.get('tab') === 'ai-settings') setParams(current => { current.set('tab', 'ai-credits'); return current; }, { replace: true });
+  }, [params, setParams]);
   const { data: plans } = usePlans(ownerId, true);
   const { data: subscribers } = useSubscribers(ownerId);
   const { data: wallets } = useProviderWallets(ownerId);
@@ -97,8 +103,8 @@ function ProviderConsole({ ownerId, isPlatform, allowedTools, locked }: { ownerI
         { id: 'requests', label: c.t('Requests', 'الطلبات'), icon: <Inbox size={14} />, count: pending, hot: true },
         { id: 'invoices', label: c.t('Invoices', 'الفواتير'), icon: <FileText size={14} /> },
         { id: 'subscribers', label: isPlatform ? c.t('Admins & credits', 'الأدمن والرصيد') : c.t('Clients & credits', 'العملاء والرصيد'), icon: <Users size={14} /> },
-        { id: 'ai-settings', label: c.t('AI Settings', 'إعدادات الذكاء الاصطناعي'), icon: <Sparkles size={14} /> },
-        { id: 'wallet', label: c.t('Meta Advertising & API Wallet', 'محفظة إعلانات Meta وواجهات API'), icon: <Wallet size={14} /> },
+        { id: 'ai-credits', label: c.t('AI Credits', 'رصيد الذكاء الاصطناعي'), icon: <Sparkles size={14} /> },
+        { id: 'wallet', label: c.t('Wallet', 'المحفظة'), icon: <Wallet size={14} /> },
       ]} />
       {tab === 'plans' && <PlanCatalog kind="plan" plans={plans} subscribers={mergedSubscribers} isPlatform={isPlatform} allowedTools={allowedTools} locked={locked} ownerId={ownerId} />}
       {tab === 'addons' && <PlanCatalog kind="addon" plans={plans} subscribers={mergedSubscribers} isPlatform={isPlatform} allowedTools={allowedTools} locked={locked} ownerId={ownerId} />}
@@ -107,7 +113,7 @@ function ProviderConsole({ ownerId, isPlatform, allowedTools, locked }: { ownerI
       {tab === 'invoices' && <InvoicesPanel mode="provider" audience={isPlatform ? 'super_admin' : 'admin'} ownerId={ownerId} />}
       {tab === 'subscribers' && <SubscribersPanel subscribers={mergedSubscribers} wallets={mergedWallets} plans={plans} isPlatform={isPlatform} title={isPlatform ? c.t('Admins & credits', 'الأدمن والرصيد') : c.t('Clients & credits', 'العملاء والرصيد')} />}
       {tab === 'wallet' && <AdminBillingHub ownerId={ownerId} isPlatform={isPlatform} />}
-      {tab === 'ai-settings' && <AICreditSettings key={ownerId} isPlatform={isPlatform} />}
+      {tab === 'ai-credits' && <AICreditsPanel key={ownerId} ownerId={ownerId} isPlatform={isPlatform} />}
     </>
   );
 }
@@ -133,16 +139,18 @@ export function AdminPlansPage() {
   const identity = useBillingIdentity();
   useBillingRefresh(!!identity.uid);
   const [params, setParams] = useSearchParams();
-  const area = params.get('area') === 'mine' ? 'mine' : 'clients';
+  const location = useLocation();
+  const paymentMethods = params.get('area') === 'payment-methods' || (location.pathname.replace(/\/$/, '') === '/admin/payments-gateways' && !params.has('area'));
+  const area = paymentMethods ? 'payment-methods' : params.get('area') === 'mine' ? 'mine' : 'clients';
   const { data: sub } = useSubscription(identity.uid);
   const { data: wallet } = useWallet(identity.uid);
   const { data: commWallet } = useCommunicationWallet(identity.uid);
-  if (identity.role === 'SUPER_ADMIN') return <SuperAdminPlansPage />;
+  if (identity.role === 'SUPER_ADMIN' && !paymentMethods) return <SuperAdminPlansPage />;
   const live = isLive(sub);
   const allowed = entitledTools(sub);
   const cashAvail = commWallet ? Math.max(0, (commWallet.balance ?? 0) - (commWallet.held ?? 0)) : 0;
   const cashCurrency = commWallet?.currency || WALLET_CURRENCY;
-  const switchArea = (next: 'mine' | 'clients') => setParams(next === 'mine' ? { area: 'mine' } : {}, { replace: true });
+  const switchArea = (next: 'mine' | 'clients' | 'payment-methods') => setParams({ area: next }, { replace: true });
 
   return (
     <div className="bl" dir={c.dir}>
@@ -154,11 +162,12 @@ export function AdminPlansPage() {
         </div>
         <div className="bl-switch" role="tablist" aria-label={c.t('Area', 'القسم')}>
           <button type="button" role="tab" aria-selected={area === 'clients'} onClick={() => switchArea('clients')}><Users size={16} /><span>{c.t('Plans for my clients', 'باقات عملائي')}<small>{c.t('What you sell', 'ما تبيعه')}</small></span></button>
+          <button type="button" role="tab" aria-selected={area === 'payment-methods'} onClick={() => switchArea('payment-methods')}><CreditCard size={16} /><span>{c.t('Payment Methods', 'طرق الدفع')}</span></button>
           <button type="button" role="tab" aria-selected={area === 'mine'} onClick={() => switchArea('mine')}><Crown size={16} /><span>{c.t('My platform subscription', 'اشتراكي مع المنصة')}<small>{live ? c.t(`${new Intl.NumberFormat('en-US').format(wallet?.balance ?? 0)} credits · ${c.money(cashAvail, cashCurrency)} wallet`, `متبقي ${new Intl.NumberFormat('en-US').format(wallet?.balance ?? 0)} رصيد · ${c.money(cashAvail, cashCurrency)}`) : c.t('Renew / upgrade', 'تجديد / ترقية')}</small></span></button>
         </div>
       </header>
 
-      {area === 'mine' ? <MySubscription audience="admin" /> : <>
+      {area === 'payment-methods' ? <PaymentMethodsPanel scope="admin" /> : area === 'mine' ? <MySubscription audience="admin" /> : <>
         {live ? (
           <div className="bl-banner info"><Wallet size={17} /><div><b>{c.t(`Your wallet: ${new Intl.NumberFormat('en-US').format(wallet?.balance ?? 0)} credits`, `محفظتك: ${new Intl.NumberFormat('en-US').format(wallet?.balance ?? 0)} رصيد`)}</b><p>{c.t('Credits you give clients (plans, trials, add-ons, transfers) are deducted from this wallet. Need more? Request a credit add-on from the platform.', 'الرصيد الذي تمنحه لعملائك (باقات، تجارب، إضافات، تحويلات) يُخصم من هذه المحفظة. تحتاج المزيد؟ اطلب إضافة رصيد من المنصة.')}</p></div><button type="button" className="bl-btn sm" onClick={() => setParams({ area: 'mine' }, { replace: true })}><Coins size={13} />{c.t('Get credits', 'طلب رصيد')}</button></div>
         ) : (

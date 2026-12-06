@@ -490,6 +490,8 @@ export function AdminDashboard() {
   const [datePopoverOpen, setDatePopoverOpen] = useState(false);
   const [hoveredDonutKey, setHoveredDonutKey] = useState<string | null>(null);
   const [healthFilter, setHealthFilter] = useState<HealthFilterTab>('all');
+  const [healthPage, setHealthPage] = useState(1);
+  const [healthPageSize, setHealthPageSize] = useState(10);
 
   useEffect(() => {
     const update = () => {
@@ -727,6 +729,11 @@ export function AdminDashboard() {
       return cat === healthFilter;
     });
   }, [overview.healthItems, healthFilter]);
+  const healthPageCount = Math.max(1, Math.ceil(filteredHealthItems.length / healthPageSize));
+  const currentHealthPage = Math.min(healthPage, healthPageCount);
+  const healthStart = (currentHealthPage - 1) * healthPageSize;
+  const pagedHealthItems = filteredHealthItems.slice(healthStart, healthStart + healthPageSize);
+  if (healthPage !== currentHealthPage) setHealthPage(currentHealthPage);
 
   const healthCounts = useMemo(() => {
     let service = 0;
@@ -1488,7 +1495,7 @@ export function AdminDashboard() {
                     role="tab"
                     aria-selected={healthFilter === tab.id}
                     className={`adm-health-filter-pill${healthFilter === tab.id ? ' is-active' : ''}`}
-                    onClick={() => setHealthFilter(tab.id)}
+                    onClick={() => { setHealthFilter(tab.id); setHealthPage(1); }}
                   >
                     <span>{tab.label}</span>
                     <span className="adm-health-filter-count">{tab.count}</span>
@@ -1521,7 +1528,7 @@ export function AdminDashboard() {
               </thead>
               <tbody>
                 {filteredHealthItems.length > 0 ? (
-                  filteredHealthItems.map(item => {
+                  pagedHealthItems.map(item => {
                     const modeText = renderServiceMode(item);
                     const isHealthy = item.status === 'healthy';
                     const isFailed = item.status === 'error' || item.status === 'unreachable';
@@ -1622,6 +1629,18 @@ export function AdminDashboard() {
                 )}
               </tbody>
             </table>
+          </div>
+          <div className="adm-health-pagination">
+            <div className="adm-health-page-size">
+              <span>{translateText('Rows per page')}</span>
+              <AdminCustomSelect value={String(healthPageSize)} options={[5, 10, 20, 50].map(size => ({ value: String(size), label: String(size) }))} ariaLabel={translateText('Rows per page')} onChange={value => { setHealthPageSize(Number(value)); setHealthPage(1); }} size="xs" />
+            </div>
+            <span role="status" className="adm-health-page-summary">{translateText(`Showing ${filteredHealthItems.length ? healthStart + 1 : 0}–${Math.min(healthStart + healthPageSize, filteredHealthItems.length)} of ${filteredHealthItems.length}`)}</span>
+            <nav aria-label={translateText('Pagination')}>
+              <button type="button" disabled={currentHealthPage === 1} onClick={() => setHealthPage(currentHealthPage - 1)}>{translateText('Previous')}</button>
+              <span>{currentHealthPage} / {healthPageCount}</span>
+              <button type="button" disabled={currentHealthPage === healthPageCount} onClick={() => setHealthPage(currentHealthPage + 1)}>{translateText('Next')}</button>
+            </nav>
           </div>
         </section>
       )}
