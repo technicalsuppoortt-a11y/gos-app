@@ -6,7 +6,9 @@ export const getFirestore = () => ({});
 export const initializeFirestore = () => ({});
 export const collectionGroup = (_db: unknown, name: string): Ref => ({ path: name, collection: true, group: true });
 export const where = (field: string, op: string, value: unknown) => ({ field, op, value });
-export const orderBy = (field: string, direction = 'asc') => ({ sort: field, direction });
+export const documentId = () => '__name__';
+export const orderBy = (field: string, direction = 'asc') => ({ sort: field === '__name__' ? 'id' : field, direction });
+export const startAfter = (cursor: unknown) => ({ cursor });
 export const limit = (count: number) => ({ count });
 export const query = (ref: Ref, ...constraints: any[]) => ({ ...ref, constraints });
 function dataFor(path: string) {
@@ -19,10 +21,15 @@ function snapshot(ref: Ref) {
   for (const c of ref.constraints ?? []) {
     if (c.field) values = values.filter(row => c.op === '==' ? row[c.field] === c.value : c.op === 'in' ? c.value.includes(row[c.field]) : true);
     if (c.sort) values = [...values].sort((a, b) => String(a[c.sort] ?? '').localeCompare(String(b[c.sort] ?? '')) * (c.direction === 'desc' ? -1 : 1));
+    if (c.cursor !== undefined) {
+      const cursorId = typeof c.cursor === 'object' && c.cursor !== null && 'id' in c.cursor ? (c.cursor as { id: unknown }).id : c.cursor;
+      const index = values.findIndex(row => row.id === cursorId);
+      values = index >= 0 ? values.slice(index + 1) : [];
+    }
     if (c.count) values = values.slice(0, c.count);
   }
   const docs = values.map(row => ({ id: row.id, ref: { path: ref.path + '/' + row.id, parent: { id: ref.path.split('/').at(-1) } }, data: () => row, exists: () => true }));
-  return { id: ref.path.split('/').at(-1), exists: () => dataFor(ref.path) !== undefined, data: () => dataFor(ref.path), docs, size: docs.length, empty: !docs.length, metadata: { fromCache: false }, forEach: (fn: (doc: typeof docs[number]) => void) => docs.forEach(fn) };
+  return { id: ref.path.split('/').at(-1), exists: () => dataFor(ref.path) !== undefined, data: () => dataFor(ref.path), docs, docChanges: () => docs.map((doc, index) => ({ type: 'added' as const, doc, oldIndex: -1, newIndex: index })), size: docs.length, empty: !docs.length, metadata: { fromCache: false }, forEach: (fn: (doc: typeof docs[number]) => void) => docs.forEach(fn) };
 }
 export const getDoc = async (ref: Ref) => snapshot(ref);
 export const getDocs = getDoc;

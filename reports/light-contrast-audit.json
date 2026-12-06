@@ -1,10 +1,10 @@
 {
-  "scannedStylesheets": 134,
+  "scannedStylesheets": 135,
   "correctedDeclarations": 879,
   "correctedVariables": 13,
   "referenceSurface": "#ffffff",
   "minimumRatio": 4.5,
-  "utilityOccurrences": 289,
+  "utilityOccurrences": 224,
   "utilities": [
     {
       "file": "src/components/common/PagePlaceholder.tsx",
@@ -357,423 +357,98 @@
       "utility": "text-slate-400"
     },
     {
-      "file": "src/pages/billing/AdminBillingHub.tsx",
-      "line": 373,
+      "file": "src/pages/billing/InvoicesPanel.tsx",
+      "line": 544,
       "utility": "text-slate-500"
     },
     {
-      "file": "src/pages/billing/AdminBillingHub.tsx",
-      "line": 398,
+      "file": "src/pages/billing/InvoicesPanel.tsx",
+      "line": 551,
       "utility": "text-slate-500"
     },
     {
-      "file": "src/pages/billing/AdminBillingHub.tsx",
-      "line": 408,
+      "file": "src/pages/billing/InvoicesPanel.tsx",
+      "line": 561,
       "utility": "text-slate-500"
     },
     {
-      "file": "src/pages/billing/AdminBillingHub.tsx",
-      "line": 416,
+      "file": "src/pages/billing/InvoicesPanel.tsx",
+      "line": 572,
       "utility": "text-slate-500"
     },
     {
-      "file": "src/pages/billing/AdminBillingHub.tsx",
-      "line": 426,
+      "file": "src/pages/billing/InvoicesPanel.tsx",
+      "line": 578,
       "utility": "text-slate-500"
     },
     {
-      "file": "src/pages/billing/AdminBillingHub.tsx",
-      "line": 434,
+      "file": "src/pages/billing/InvoicesPanel.tsx",
+      "line": 585,
       "utility": "text-slate-500"
     },
     {
-      "file": "src/pages/billing/AdminBillingHub.tsx",
-      "line": 448,
+      "file": "src/pages/billing/InvoicesPanel.tsx",
+      "line": 591,
       "utility": "text-slate-500"
     },
     {
-      "file": "src/pages/billing/AdminBillingHub.tsx",
-      "line": 455,
+      "file": "src/pages/billing/InvoicesPanel.tsx",
+      "line": 598,
       "utility": "text-slate-500"
     },
     {
-      "file": "src/pages/billing/AdminBillingHub.tsx",
-      "line": 465,
-      "utility": "text-slate-500"
-    },
-    {
-      "file": "src/pages/billing/AdminBillingHub.tsx",
-      "line": 482,
-      "utility": "text-slate-500"
-    },
-    {
-      "file": "src/pages/billing/AdminBillingHub.tsx",
-      "line": 494,
-      "utility": "text-slate-500"
-    },
-    {
-      "file": "src/pages/billing/AdminBillingHub.tsx",
-      "line": 528,
-      "utility": "text-slate-500"
-    },
-    {
-      "file": "src/pages/billing/AdminBillingHub.tsx",
-      "line": 545,
-      "utility": "text-slate-500"
-    },
-    {
-      "file": "src/pages/billing/AdminBillingHub.tsx",
-      "line": 571,
-      "utility": "text-slate-500"
-    },
-    {
-      "file": "src/pages/billing/AdminBillingHub.tsx",
-      "line": 593,
-      "utility": "text-slate-500"
-    },
-    {
-      "file": "src/pages/billing/AdminBillingHub.tsx",
-      "line": 621,
+      "file": "src/pages/billing/InvoicesPanel.tsx",
+      "line": 611,
       "utility": "text-slate-400"
     },
     {
-      "file": "src/pages/billing/AdminBillingHub.tsx",
-      "line": 636,
+      "file": "src/pages/billing/InvoicesPanel.tsx",
+      "line": 699,
       "utility": "text-slate-500"
     },
     {
-      "file": "src/pages/billing/AdminBillingHub.tsx",
-      "line": 714,
+      "file": "src/pages/billing/InvoicesPanel.tsx",
+      "line": 715,
       "utility": "text-slate-500"
     },
     {
-      "file": "src/pages/billing/AdminBillingHub.tsx",
-      "line": 733,
-      "utility": "text-slate-400"
-    },
-    {
-      "file": "src/pages/billing/AdminBillingHub.tsx",
-      "line": 771,
+      "file": "src/pages/billing/InvoicesPanel.tsx",
+      "line": 731,
       "utility": "text-slate-500"
     },
     {
-      "file": "src/pages/billing/AdminBillingHub.tsx",
-      "line": 807,
+      "file": "src/pages/billing/InvoicesPanel.tsx",
+      "line": 747,
       "utility": "text-slate-500"
     },
     {
-      "file": "src/pages/billing/AdminBillingHub.tsx",
-      "line": 827,
+      "file": "src/pages/billing/InvoicesPanel.tsx",
+      "line": 763,
       "utility": "text-slate-500"
     },
     {
-      "file": "src/pages/billing/AdminBillingHub.tsx",
+      "file": "src/pages/billing/InvoicesPanel.tsx",
+      "line": 809,
+      "utility": "text-slate-500"
+    },
+    {
+      "file": "src/pages/billing/InvoicesPanel.tsx",
+      "line": 843,
+      "utility": "text-slate-500"
+    },
+    {
+      "file": "src/pages/billing/InvoicesPanel.tsx",
+      "line": 857,
+      "utility": "text-slate-500"
+    },
+    {
+      "file": "src/pages/billing/InvoicesPanel.tsx",
       "line": 869,
       "utility": "text-slate-500"
     },
     {
-      "file": "src/pages/billing/AdminBillingHub.tsx",
-      "line": 875,
-      "utility": "text-slate-500"
-    },
-    {
-      "file": "src/pages/billing/AdminBillingHub.tsx",
-      "line": 898,
-      "utility": "text-slate-500"
-    },
-    {
-      "file": "src/pages/billing/AdminBillingHub.tsx",
-      "line": 916,
-      "utility": "text-slate-500"
-    },
-    {
-      "file": "src/pages/billing/AdminBillingHub.tsx",
-      "line": 954,
-      "utility": "text-slate-400"
-    },
-    {
-      "file": "src/pages/billing/AdminBillingHub.tsx",
-      "line": 1052,
-      "utility": "text-slate-500"
-    },
-    {
-      "file": "src/pages/billing/AdminBillingHub.tsx",
-      "line": 1210,
-      "utility": "text-slate-500"
-    },
-    {
-      "file": "src/pages/billing/AdminBillingHub.tsx",
-      "line": 1280,
-      "utility": "text-slate-500"
-    },
-    {
-      "file": "src/pages/billing/AdminBillingHub.tsx",
-      "line": 1299,
-      "utility": "text-slate-500"
-    },
-    {
-      "file": "src/pages/billing/AdminBillingHub.tsx",
-      "line": 1320,
-      "utility": "text-slate-500"
-    },
-    {
-      "file": "src/pages/billing/AdminBillingHub.tsx",
-      "line": 1396,
-      "utility": "text-slate-400"
-    },
-    {
-      "file": "src/pages/billing/AdminBillingHub.tsx",
-      "line": 1399,
-      "utility": "text-slate-500"
-    },
-    {
-      "file": "src/pages/billing/AdminBillingHub.tsx",
-      "line": 1421,
-      "utility": "text-slate-500"
-    },
-    {
-      "file": "src/pages/billing/AdminBillingHub.tsx",
-      "line": 1441,
-      "utility": "text-slate-400"
-    },
-    {
-      "file": "src/pages/billing/AdminBillingHub.tsx",
-      "line": 1448,
-      "utility": "text-slate-500"
-    },
-    {
-      "file": "src/pages/billing/AdminBillingHub.tsx",
-      "line": 1574,
-      "utility": "text-slate-400"
-    },
-    {
-      "file": "src/pages/billing/AdminBillingHub.tsx",
-      "line": 1589,
-      "utility": "text-slate-400"
-    },
-    {
-      "file": "src/pages/billing/AdminBillingHub.tsx",
-      "line": 1590,
-      "utility": "text-slate-500"
-    },
-    {
-      "file": "src/pages/billing/AdminBillingHub.tsx",
-      "line": 1594,
-      "utility": "text-slate-400"
-    },
-    {
-      "file": "src/pages/billing/AdminBillingHub.tsx",
-      "line": 1603,
-      "utility": "text-slate-400"
-    },
-    {
-      "file": "src/pages/billing/AdminBillingHub.tsx",
-      "line": 1604,
-      "utility": "text-slate-500"
-    },
-    {
-      "file": "src/pages/billing/AdminBillingHub.tsx",
-      "line": 1610,
-      "utility": "text-slate-500"
-    },
-    {
-      "file": "src/pages/billing/AdminBillingHub.tsx",
-      "line": 1617,
-      "utility": "text-slate-400"
-    },
-    {
-      "file": "src/pages/billing/AdminBillingHub.tsx",
-      "line": 1618,
-      "utility": "text-slate-500"
-    },
-    {
-      "file": "src/pages/billing/AdminBillingHub.tsx",
-      "line": 1631,
-      "utility": "text-slate-400"
-    },
-    {
-      "file": "src/pages/billing/AdminBillingHub.tsx",
-      "line": 1632,
-      "utility": "text-slate-500"
-    },
-    {
-      "file": "src/pages/billing/AdminBillingHub.tsx",
-      "line": 1638,
-      "utility": "text-slate-500"
-    },
-    {
-      "file": "src/pages/billing/AdminBillingHub.tsx",
-      "line": 1677,
-      "utility": "text-slate-500"
-    },
-    {
-      "file": "src/pages/billing/AdminBillingHub.tsx",
-      "line": 1716,
-      "utility": "text-slate-500"
-    },
-    {
-      "file": "src/pages/billing/AdminBillingHub.tsx",
-      "line": 1726,
-      "utility": "text-slate-400"
-    },
-    {
-      "file": "src/pages/billing/AdminBillingHub.tsx",
-      "line": 1755,
-      "utility": "text-slate-500"
-    },
-    {
       "file": "src/pages/billing/InvoicesPanel.tsx",
-      "line": 329,
-      "utility": "text-slate-500"
-    },
-    {
-      "file": "src/pages/billing/InvoicesPanel.tsx",
-      "line": 336,
-      "utility": "text-slate-500"
-    },
-    {
-      "file": "src/pages/billing/InvoicesPanel.tsx",
-      "line": 346,
-      "utility": "text-slate-500"
-    },
-    {
-      "file": "src/pages/billing/InvoicesPanel.tsx",
-      "line": 355,
-      "utility": "text-slate-500"
-    },
-    {
-      "file": "src/pages/billing/InvoicesPanel.tsx",
-      "line": 361,
-      "utility": "text-slate-500"
-    },
-    {
-      "file": "src/pages/billing/InvoicesPanel.tsx",
-      "line": 368,
-      "utility": "text-slate-500"
-    },
-    {
-      "file": "src/pages/billing/InvoicesPanel.tsx",
-      "line": 374,
-      "utility": "text-slate-500"
-    },
-    {
-      "file": "src/pages/billing/InvoicesPanel.tsx",
-      "line": 381,
-      "utility": "text-slate-500"
-    },
-    {
-      "file": "src/pages/billing/InvoicesPanel.tsx",
-      "line": 394,
-      "utility": "text-slate-400"
-    },
-    {
-      "file": "src/pages/billing/InvoicesPanel.tsx",
-      "line": 478,
-      "utility": "text-slate-500"
-    },
-    {
-      "file": "src/pages/billing/InvoicesPanel.tsx",
-      "line": 493,
-      "utility": "text-slate-500"
-    },
-    {
-      "file": "src/pages/billing/InvoicesPanel.tsx",
-      "line": 508,
-      "utility": "text-slate-500"
-    },
-    {
-      "file": "src/pages/billing/InvoicesPanel.tsx",
-      "line": 523,
-      "utility": "text-slate-500"
-    },
-    {
-      "file": "src/pages/billing/InvoicesPanel.tsx",
-      "line": 538,
-      "utility": "text-slate-500"
-    },
-    {
-      "file": "src/pages/billing/InvoicesPanel.tsx",
-      "line": 583,
-      "utility": "text-slate-500"
-    },
-    {
-      "file": "src/pages/billing/InvoicesPanel.tsx",
-      "line": 617,
-      "utility": "text-slate-500"
-    },
-    {
-      "file": "src/pages/billing/InvoicesPanel.tsx",
-      "line": 631,
-      "utility": "text-slate-500"
-    },
-    {
-      "file": "src/pages/billing/InvoicesPanel.tsx",
-      "line": 650,
-      "utility": "text-slate-500"
-    },
-    {
-      "file": "src/pages/billing/InvoicesPanel.tsx",
-      "line": 670,
-      "utility": "text-slate-500"
-    },
-    {
-      "file": "src/pages/billing/SubscriberWalletPanel.tsx",
-      "line": 283,
-      "utility": "text-slate-400"
-    },
-    {
-      "file": "src/pages/billing/SubscriberWalletPanel.tsx",
-      "line": 292,
-      "utility": "text-slate-400"
-    },
-    {
-      "file": "src/pages/billing/SubscriberWalletPanel.tsx",
-      "line": 298,
-      "utility": "text-slate-400"
-    },
-    {
-      "file": "src/pages/billing/SubscriberWalletPanel.tsx",
-      "line": 306,
-      "utility": "text-slate-400"
-    },
-    {
-      "file": "src/pages/billing/SubscriberWalletPanel.tsx",
-      "line": 309,
-      "utility": "text-slate-200"
-    },
-    {
-      "file": "src/pages/billing/SubscriberWalletPanel.tsx",
-      "line": 315,
-      "utility": "text-slate-300"
-    },
-    {
-      "file": "src/pages/billing/SubscriberWalletPanel.tsx",
-      "line": 423,
-      "utility": "text-slate-500"
-    },
-    {
-      "file": "src/pages/billing/SubscriberWalletPanel.tsx",
-      "line": 467,
-      "utility": "text-slate-500"
-    },
-    {
-      "file": "src/pages/billing/SubscriberWalletPanel.tsx",
-      "line": 566,
-      "utility": "text-slate-500"
-    },
-    {
-      "file": "src/pages/billing/SubscriberWalletPanel.tsx",
-      "line": 597,
-      "utility": "text-slate-500"
-    },
-    {
-      "file": "src/pages/billing/SubscriberWalletPanel.tsx",
-      "line": 616,
-      "utility": "text-slate-500"
-    },
-    {
-      "file": "src/pages/billing/SubscriberWalletPanel.tsx",
-      "line": 679,
+      "line": 889,
       "utility": "text-slate-500"
     },
     {
@@ -4710,7 +4385,7 @@
     },
     {
       "file": "src/pages/billing/billing.css",
-      "line": 1005,
+      "line": 1007,
       "selector": ".bl-receipt-zoom-caption",
       "before": "#e2e8f0",
       "after": "#334155",
