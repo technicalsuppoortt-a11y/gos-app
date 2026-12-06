@@ -109,22 +109,25 @@
 - Multi Language => Dutch , Deutsch
 - Landing page
   - الكلام يبقي عربي مش مصري
-    1- header
-    - improve
-    - انشي حساب مجاني => Book a Free Consultation
-      2- Live AI Follow-Up Demo => mobile design , background chabt
-    - whats
-    - massenger
-    - instagram
-    - website chat
-      3- remove Before vs After section and The power of one platform section
-      4- replace How It Works with Compare section
-      5- Real Results
-    - must be last section
-    - must be more professional and attractive
-      6- merge The problem & the opportunity section with The Problem section in The Problem
-      section
-      7- merge in one section with professioanl horzenzintal bars - The product you will sell to your clients section - Fully ready infrastructure - Full White-Label section - Commercial control & integrated payment gateways section - with real icons and brands of paynebt gateways and methods - Launch & operation steps
-      8- keep The plan & FAQ in isolated section
-      9- merge Book a Free Consultation section in Complete Follow-Up System section
-=================
+    1- header - improve - انشي حساب مجاني => Book a Free Consultation
+    2- Live AI Follow-Up Demo => mobile design , background chabt - whats - massenger - instagram - website chat
+    3- remove Before vs After section and The power of one platform section
+    4- replace How It Works with Compare section
+    5- Real Results - must be last section - must be more professional and attractive
+    6- merge The problem & the opportunity section with The Problem section in The Problem
+    section
+    7- merge in one section with professioanl horzenzintal bars - The product you will sell to your clients section - Fully ready infrastructure - Full White-Label section - Commercial control & integrated payment gateways section - with real icons and brands of paynebt gateways and methods - Launch & operation steps
+    8- keep The plan & FAQ in isolated section
+    9- merge Book a Free Consultation section in Complete Follow-Up System section
+    =================
+    ############
+    # Rest
+    - pdf Export invoice
+    - pending Booking
+    - Funnel Templete
+    - payment methods
+    - Admin tabs
+    - products merge
+    - Integration with stores
+    - abbas => pixel , social channel (linkedin,youtube,tiktok) , ads , posts schudeled
+    - hesham => email markting, domain provider , sales team in box , paypel and kashier ,
