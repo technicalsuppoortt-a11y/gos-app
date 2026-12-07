@@ -1260,14 +1260,8 @@ html:not(.dark) .saw-modal .saw-perm-item.is-checked .saw-perm-check {
 
 .saw-meta-channels-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 18px;
-}
-
-@media (max-width: 1120px) {
-  .saw-meta-channels-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
 }
 
 @media (max-width: 780px) {
@@ -1336,6 +1330,12 @@ html:not(.dark) .saw-modal .saw-perm-item.is-checked .saw-perm-check {
   color: #34d399;
 }
 
+.saw-meta-icon.is-ads {
+  border-color: rgba(124, 58, 237, 0.38);
+  background: rgba(124, 58, 237, 0.14);
+  color: #a78bfa;
+}
+
 .saw-meta-icon.is-webhook {
   border-color: rgba(245, 158, 11, 0.38);
   background: rgba(245, 158, 11, 0.14);
@@ -1364,6 +1364,12 @@ html:not(.dark) .saw-workspace .saw-meta-icon.is-whatsapp {
   background: #ecfdf5;
   border-color: #a7f3d0;
   color: #059669;
+}
+
+html:not(.dark) .saw-workspace .saw-meta-icon.is-ads {
+  background: #f5f3ff;
+  border-color: #ddd6fe;
+  color: #7c3aed;
 }
 
 html:not(.dark) .saw-workspace .saw-meta-icon.is-webhook {

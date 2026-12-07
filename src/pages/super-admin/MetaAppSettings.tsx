@@ -9,6 +9,7 @@ import {
   EyeOff,
   KeyRound,
   Link2,
+  Megaphone,
   MessageCircle,
   PhoneCall,
   RefreshCw,
@@ -50,11 +51,19 @@ const CHANNELS = [
     icon: PhoneCall,
     tone: 'is-whatsapp',
   },
+  {
+    id: 'ads',
+    title: 'Ads',
+    subtitle: 'Separate app for ad accounts, lead forms, catalogs and insights',
+    config: 'Facebook Login for Business config ID',
+    icon: Megaphone,
+    tone: 'is-ads',
+  },
 ] as const;
 
 type ChannelId = (typeof CHANNELS)[number]['id'];
 type Settings = {
-  apps: Record<ChannelId, { app_id: string | null; config_id: string | null; has_secret: boolean }>;
+  apps: Partial<Record<ChannelId, { app_id: string | null; config_id: string | null; has_secret: boolean }>>;
   /** Second Instagram config: accounts linked to a Facebook Page. The main one is Unified Login. */
   instagram_page_config_id?: string | null;
   public_url: string | null;
@@ -63,6 +72,10 @@ type Settings = {
   verify_token: string | null;
   webhook_url: string;
   redirect_uri: string;
+  /** The ads app has its own callback addresses. Missing on an API older than the ads app. */
+  ads_verify_token?: string | null;
+  ads_webhook_url?: string;
+  ads_redirect_uri?: string;
 };
 
 const META_APP_CACHE_KEY = 'gos.platform.metaApp.cache.v1';
@@ -112,7 +125,7 @@ function buildFormState(s: Settings): Record<string, string> {
 function MetaAppLoadingShell({ step }: { step: number }) {
   const steps = [
     t('Authenticating platform gateway'),
-    t('Loading Messenger, Instagram & WhatsApp apps'),
+    t('Loading Messenger, Instagram, WhatsApp & Ads apps'),
     t('Verifying webhook & OAuth redirect endpoints'),
   ];
 
@@ -660,6 +673,42 @@ export function MetaAppSettings() {
               )}
             </div>
           </section>
+
+          {settings.ads_webhook_url && (
+            <section className="saw-panel saw-meta-panel">
+              <div className="saw-meta-panel-head">
+                <div className="saw-meta-title-group">
+                  <span className="saw-meta-icon is-ads">
+                    <Megaphone size={19} />
+                  </span>
+                  <div className="saw-meta-title-copy">
+                    <h2>{t('Add these in the Ads app only')}</h2>
+                    <p>{t('The ads app has its own addresses, so ad leads never mix with chat messages.')}</p>
+                  </div>
+                </div>
+              </div>
+              <div className="saw-meta-copy-grid">
+                {renderCopyEndpoint(
+                  'ads_webhook_url',
+                  'Ads webhook callback URL',
+                  settings.ads_webhook_url,
+                  'Paste into the Ads app → Webhooks → Page, then subscribe to leadgen.'
+                )}
+                {renderCopyEndpoint(
+                  'ads_verify_token',
+                  'Ads webhook verify token',
+                  settings.ads_verify_token ?? null,
+                  'Paste into the Ads app → Webhooks → Verify Token.'
+                )}
+                {renderCopyEndpoint(
+                  'ads_redirect_uri',
+                  'Ads OAuth Redirect URI',
+                  settings.ads_redirect_uri ?? null,
+                  'Paste into the Ads app → Facebook Login for Business → Settings.'
+                )}
+              </div>
+            </section>
+          )}
         </>
       )}
     </main>
