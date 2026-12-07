@@ -353,3 +353,113 @@
 .alm-funnel-steps-embed {
   padding: 16px 20px 24px;
 }
+
+/* Realistic Mobile Device Bezel inside Inline Supervisory Preview */
+.alm-preview-viewport.is-mobile-bezel {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  padding: 18px 12px;
+  max-height: none;
+}
+
+.alm-phone-frame {
+  width: min(398px, 100%);
+  height: min(680px, 64dvh);
+  min-height: 440px;
+  padding: 11px;
+  border-radius: 46px;
+  background: linear-gradient(145deg, #27272a 0%, #09090b 50%, #18181b 100%);
+  box-shadow:
+    0 0 0 2px #3f3f46,
+    0 22px 54px -14px rgba(15, 23, 42, 0.45),
+    inset 0 1px 2px rgba(255, 255, 255, 0.2);
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+}
+
+.alm-phone-bezel-inner {
+  flex: 1;
+  min-height: 0;
+  border-radius: 35px;
+  background: #ffffff;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.alm-phone-statusbar {
+  flex: none;
+  height: 32px;
+  padding: 0 20px;
+  background: #ffffff;
+  color: #0f172a;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid rgba(226, 232, 240, 0.65);
+  user-select: none;
+}
+
+.alm-phone-time {
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.alm-phone-island {
+  width: 86px;
+  height: 19px;
+  border-radius: 999px;
+  background: #09090b;
+}
+
+.alm-phone-bat {
+  width: 18px;
+  height: 9px;
+  border-radius: 2.5px;
+  border: 1.5px solid #0f172a;
+  background: #0f172a;
+}
+
+.alm-phone-screen {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+  background: #ffffff;
+}
+
+.alm-phone-screen-content {
+  width: 100%;
+  min-width: 0;
+}
+
+.alm-phone-screen-content .aw-live-preview {
+  width: 100% !important;
+  max-width: none !important;
+  margin: 0 !important;
+}
+
+.alm-phone-homebar-zone {
+  flex: none;
+  height: 18px;
+  background: #ffffff;
+  border-top: 1px solid rgba(226, 232, 240, 0.5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.alm-phone-homebar {
+  width: 108px;
+  height: 4px;
+  border-radius: 999px;
+  background: #0f172a;
+  opacity: 0.82;
+}

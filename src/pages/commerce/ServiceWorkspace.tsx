@@ -11,6 +11,7 @@ import { readMembers } from '../booking/model';
 import { RatingBadge } from './ProductReviews';
 import { useDigitalFieldError } from './DigitalValidation';
 import { readCompactImageDataUrl } from '../../utils/compactImage';
+import { BrandMediaPickerButton, KnowledgeResourcePickerButton } from '../../components/business-assets/BusinessAssetPickers';
 
 export function ServiceInformation({ product: p, experience: e, editing, update, customize }: FormProps) {
   useUILanguage();
@@ -20,7 +21,7 @@ export function ServiceInformation({ product: p, experience: e, editing, update,
 export function ServiceDescription({ product, editing, update }: Pick<FormProps, 'product' | 'editing' | 'update'>) {
   useUILanguage();
   const error = useDigitalFieldError('description');
-  return <Card title={translateText("Description *")} className={`sw-description${error ? ' dv-invalid' : ''}`} validationField="description">{localizeNode(editing ? <RichDescription value={product.description} maxLength={2000} onChange={description => update({ description: description.slice(0, 2000) })}/> : <Description text={product.description || 'No description added yet.'}/>)}{error && <small className="dv-error">{error}</small>}</Card>;
+  return <Card title={translateText("Description *")} action={editing && <KnowledgeResourcePickerButton onSelect={(_res, plain) => update({ description: (product.description ? `${product.description}\n\n${plain}` : plain).slice(0, 2000) })}/>} className={`sw-description${error ? ' dv-invalid' : ''}`} validationField="description">{localizeNode(editing ? <RichDescription value={product.description} maxLength={2000} onChange={description => update({ description: description.slice(0, 2000) })}/> : <Description text={product.description || 'No description added yet.'}/>)}{error && <small className="dv-error">{error}</small>}</Card>;
 }
 
 export function ProviderSelect({ experience: e, editing, customize }: Pick<FormProps, 'experience' | 'editing' | 'customize'>) {
@@ -55,7 +56,7 @@ export function ServiceGallery({ product: p, experience: e, editing, update, cus
     if (!editing || index === 0) return;
     update({ image: images[index] }); customize({ gallery: images.filter((_, i) => i !== index) });
   }
-  return <Card title={translateText("Images")} subtitle="Add a main image and optional gallery images." className="sw-images"><div className="sw-gallery">{localizeNode(images.map((src, index) => <div key={`${index}-${src.slice(-30)}`} className={index === 0 ? 'sw-main-image' : ''}><button disabled={!editing} aria-label={translateText(index === 0 ? 'Main image' : `Set image ${index + 1} as main image`)} onClick={() => cover(index)}><img src={src} alt={translateText(`${p.name || 'Service'} image ${index + 1}`)}/>{localizeNode(index === 0 && <span>{translateText("Main image")}</span>)}</button>{localizeNode(editing && <button className="sw-remove" aria-label={translateText(`Remove image ${index + 1}`)} onClick={() => remove(index)}><Trash2 size={11}/></button>)}</div>))}{localizeNode(editing && images.length < 7 && <label className="sw-add-image"><Plus size={18}/><span>{translateText("Add Image")}</span><input aria-label={translateText("Add service images")} type="file" multiple accept="image/jpeg,image/png,image/webp" onChange={event => { void upload(event.target.files); event.target.value = ''; }}/></label>)}{localizeNode(!editing && !images.length && <span className="sw-empty-media"><ImagePlus size={20}/>{translateText(" No images added")}</span>)}</div></Card>;
+  return <Card title={translateText("Images")} subtitle="Add a main image and optional gallery images." action={editing && images.length < 7 && <BrandMediaPickerButton accept="image" onSelectUrl={selectedUrl => { if (!p.image) update({ image: selectedUrl }); else customize({ gallery: [...e.gallery, selectedUrl].slice(0, 6) }); }}/>} className="sw-images"><div className="sw-gallery">{localizeNode(images.map((src, index) => <div key={`${index}-${src.slice(-30)}`} className={index === 0 ? 'sw-main-image' : ''}><button disabled={!editing} aria-label={translateText(index === 0 ? 'Main image' : `Set image ${index + 1} as main image`)} onClick={() => cover(index)}><img src={src} alt={translateText(`${p.name || 'Service'} image ${index + 1}`)}/>{localizeNode(index === 0 && <span>{translateText("Main image")}</span>)}</button>{localizeNode(editing && <button className="sw-remove" aria-label={translateText(`Remove image ${index + 1}`)} onClick={() => remove(index)}><Trash2 size={11}/></button>)}</div>))}{localizeNode(editing && images.length < 7 && <label className="sw-add-image"><Plus size={18}/><span>{translateText("Add Image")}</span><input aria-label={translateText("Add service images")} type="file" multiple accept="image/jpeg,image/png,image/webp" onChange={event => { void upload(event.target.files); event.target.value = ''; }}/></label>)}{localizeNode(!editing && !images.length && <span className="sw-empty-media"><ImagePlus size={20}/>{translateText(" No images added")}</span>)}</div></Card>;
 }
 
 export function ServiceCustomerPreview({ product: p, config: c, experience: e, onBook }: FormProps & { onBook: () => void }) {

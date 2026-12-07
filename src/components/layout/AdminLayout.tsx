@@ -69,6 +69,7 @@ export function AdminLayout() {
 
   const active = modules.find(m =>
     (m.id === 'templates' && (location.pathname.startsWith('/admin/templates/') || location.pathname.startsWith('/admin/automation-templates'))) ||
+    (m.id === 'business-assets' && location.pathname.startsWith('/admin/business-assets/')) ||
     location.pathname.replace(/\/$/, '') === `/admin/${m.id === 'funnels-websites' ? 'funnels' : m.id}` ||
     location.pathname.replace(/\/$/, '') === `/admin/${m.id}`
   ) ?? modules[0];
@@ -112,7 +113,7 @@ export function AdminLayout() {
       ? (ar ? 'الدعم' : translateText('Support'))
       : location.pathname === '/admin/marketing-tracking'
         ? (ar ? 'تتبع التسويق' : translateText('Marketing Tracking'))
-        : location.pathname === '/admin/business-assets'
+        : location.pathname.startsWith('/admin/business-assets')
           ? (ar ? 'أصول الأعمال' : translateText('Business Assets'))
           : localizePair(active.title);
 

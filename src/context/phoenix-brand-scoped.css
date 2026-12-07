@@ -18980,6 +18980,12 @@
   color: var(--gp-accent-text, var(--gp-primary, #c4b5fd)) !important;
 }
 
+:scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .saw-meta-icon.is-ads {
+  border-color: color-mix(in srgb, var(--gp-primary, rgba(124, 58, 237, 0.38)) 38%, transparent) !important;
+  background: color-mix(in srgb, var(--gp-action-bg, var(--gp-primary, rgba(124, 58, 237, 0.14))) 14%, transparent) !important;
+  color: var(--gp-accent-text, var(--gp-primary, #a78bfa)) !important;
+}
+
 :scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand]:not(.dark) .saw-workspace .saw-meta-icon {
   background: var(--gp-surface, #f5f3ff) !important;
   border-color: var(--gp-border, #ddd6fe) !important;
@@ -18999,6 +19005,12 @@
 :scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand]:not(.dark) .saw-workspace .saw-meta-icon.is-whatsapp {
   background: var(--gp-surface, #ecfdf5) !important;
   border-color: var(--gp-border, #a7f3d0) !important;
+}
+
+:scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand]:not(.dark) .saw-workspace .saw-meta-icon.is-ads {
+  background: var(--gp-surface, #f5f3ff) !important;
+  border-color: var(--gp-border, #ddd6fe) !important;
+  color: var(--gp-accent-text, var(--gp-primary, #7c3aed)) !important;
 }
 
 :scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand]:not(.dark) .saw-workspace .saw-meta-icon.is-webhook {

@@ -1,52 +1,97 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useSelector } from 'react-redux';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
-  addDoc,
   collection,
   deleteDoc,
   doc,
   onSnapshot,
   query,
-  serverTimestamp,
   where,
 } from 'firebase/firestore';
 import { deleteObject, ref } from 'firebase/storage';
+import { AnimatePresence, motion } from 'framer-motion';
 import {
   ArrowRightLeft,
+  BarChart3,
   BookOpen,
+  Briefcase,
   Building2,
   Check,
+  ChevronLeft,
+  ChevronRight,
+  ChevronsLeft,
+  ChevronsRight,
   Copy,
+  CopyPlus,
+  Download,
   ExternalLink,
   Eye,
+  FileCheck2,
   FileText,
+  Filter,
   FolderKanban,
   Globe2,
+  HelpCircle,
   Image as ImageIcon,
   Layers3,
-  LayoutGrid,
-  LayoutTemplate,
-  List,
+  LoaderCircle,
+  Lock,
+  Monitor,
   Palette,
+  PanelTop,
+  PauseCircle,
+  Pencil,
+  PlayCircle,
   Plus,
-  Search,
+  Share2,
   ShieldCheck,
   Sparkles,
   Trash2,
   UploadCloud,
   Users,
-  X,
 } from 'lucide-react';
-import { auth, backendError, callBackend, db, primaryDb, storage } from '../../backend/firebase';
+import { backendError, callBackend, db, primaryDb, storage } from '../../backend/firebase';
 import { decodeFirestoreValue } from '../../backend/firestoreCodec';
 import { switchToUser } from '../../backend/impersonation';
-import { uploadBrandFile } from '../../backend/workspacePreferences';
+import {
+  buildBusinessAssetPreviewUrl,
+  buildShareableMediaAssetLink,
+  copyTextToClipboardReliable,
+  deleteAdminBusinessAsset,
+  downloadBusinessAssetFile,
+  duplicateAdminBusinessAsset,
+  exportTableRowsToJson,
+  formatBusinessAssetTimestamp,
+  formatKnowledgeResourcePlainText,
+  renameAdminBusinessAsset,
+  updateAdminBusinessAssetStatus,
+  useSharedAdminBusinessAssets,
+  type AdminBusinessAssetRecord,
+  type BrandMediaSubtype,
+  type BrandMediaVisibilityScope,
+  type DigitalAssetStatus,
+  type KnowledgeResourceType,
+} from '../../backend/adminBusinessAssets';
+import { EmbeddedAssetFileViewer } from '../../components/business-assets/EmbeddedAssetFileViewer';
+import '../template-preview-page.css';
 import { AGENCY_LANDING_PREFIX } from '../agency-landing-asset';
 import { assetSubtype } from './live-model';
-import { AdminSitePreview, type SitePreview } from './AdminSitePreview';
-import { LiveDialog, StatusPill } from './AdminLiveUI';
-import { useUILanguage, translateText } from '../../i18n/display';
+import { LiveDialog } from './AdminLiveUI';
+import { AdminTemplateExportModal, type ExportFlowMode } from './AdminTemplateExportModal';
+import { BrandMediaUploadModal } from './BrandMediaUploadModal';
+import {
+  BAActionsMenu,
+  BAAssetExportDialog,
+  BADeleteConfirmDialog,
+  BADuplicateAssetDialog,
+  BARenameAssetDialog,
+  BATableExportButton,
+  type DeleteConfirmTarget,
+} from './BAActionDialogs';
+import { BACollapsibleFilterBar, BASelect } from './BASelect';
+import { formatPaginationRange, useBAText } from './businessAssetsI18n';
+import { matchesLocalizedSearch } from '../../utils/arabicSearch';
 import { showToast } from '../../utils/toast';
 import type { RootState } from '../../store';
 import type { Invite } from '../onboarding/onboarding-store';
@@ -99,43 +144,20 @@ interface WorkspaceMetadata {
   agencyLandingSeeded?: boolean;
 }
 
-type CategoryFilter =
-  | 'all'
-  | 'websites'
-  | 'funnels'
-  | 'Brand asset'
-  | 'Media kit'
-  | 'Knowledge resource';
+type PrimaryTab = 'admin' | 'agency';
+type AdminSubTab = 'websites_funnels' | 'forms' | 'brand_media' | 'knowledge';
 
-type ScopeFilter = 'all' | 'agency' | 'team' | 'admin';
-
-function isImageUrl(url: string, path?: string): boolean {
+function isImageUrl(url?: string, path?: string, format?: string): boolean {
+  if (!url) return false;
+  if (format && ['SVG', 'PNG', 'WEBP', 'JPG', 'GIF'].includes(format.toUpperCase())) return true;
   const target = `${url} ${path ?? ''}`.toLowerCase();
   return (
     /\.(png|jpe?g|webp|svg|gif|avif)(\?|#|$)/i.test(target) ||
     target.startsWith('data:image/') ||
     (target.includes('firebasestorage.googleapis.com') &&
-      !/\.(pdf|txt)(\?|#|$)/i.test(target))
+      !/\.(pdf|txt)(\?|#|$)/i.test(target) &&
+      format !== 'PDF')
   );
-}
-
-function formatTimestamp(value: unknown, ar: boolean): string {
-  if (!value) return '';
-  let date: Date | null = null;
-  if (typeof value === 'string') {
-    const parsed = new Date(value);
-    if (!Number.isNaN(parsed.getTime())) date = parsed;
-  } else if (typeof value === 'object' && value !== null) {
-    const seconds = (value as { seconds?: number; _seconds?: number }).seconds ??
-      (value as { _seconds?: number })._seconds;
-    if (typeof seconds === 'number') date = new Date(seconds * 1000);
-  }
-  if (!date) return '';
-  return date.toLocaleDateString(ar ? 'ar-EG-u-nu-latn' : 'en-US', {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-  });
 }
 
 function getInitials(label: string): string {
@@ -145,153 +167,362 @@ function getInitials(label: string): string {
   return clean.slice(0, 2).toUpperCase();
 }
 
+function useDebouncedValue<T>(value: T, delayMs = 180): T {
+  const [debounced, setDebounced] = useState(value);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebounced(value), delayMs);
+    return () => window.clearTimeout(timer);
+  }, [value, delayMs]);
+  return debounced;
+}
+
+/** Universal Pagination Footer with custom BASelect n-rows selector and natural RTL/LTR reading order & arrows */
+function BAPaginationBar({
+  page,
+  totalItems,
+  pageSize,
+  pageSizeOptions = [5, 10, 20, 50],
+  onPageChange,
+  onPageSizeChange,
+}: {
+  page: number;
+  totalItems: number;
+  pageSize: number;
+  pageSizeOptions?: number[];
+  onPageChange: (next: number) => void;
+  onPageSizeChange: (size: number) => void;
+}) {
+  const { ar, dir, uiLang, t, tr } = useBAText();
+  const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
+  const safePage = Math.min(Math.max(1, page), totalPages);
+  const start = totalItems === 0 ? 0 : (safePage - 1) * pageSize + 1;
+  const end = Math.min(totalItems, safePage * pageSize);
+
+  const FirstIcon = ar ? ChevronsRight : ChevronsLeft;
+  const PrevIcon = ar ? ChevronRight : ChevronLeft;
+  const NextIcon = ar ? ChevronLeft : ChevronRight;
+  const LastIcon = ar ? ChevronsLeft : ChevronsRight;
+
+  const pageNumbers = useMemo(() => {
+    const pages: number[] = [];
+    const windowStart = Math.max(1, safePage - 2);
+    const windowEnd = Math.min(totalPages, windowStart + 4);
+    for (let i = Math.max(1, windowEnd - 4); i <= windowEnd; i++) {
+      pages.push(i);
+    }
+    return pages;
+  }, [safePage, totalPages]);
+
+  const rowOptions = useMemo(
+    () => pageSizeOptions.map(opt => ({ value: String(opt), label: String(opt) })),
+    [pageSizeOptions],
+  );
+
+  return (
+    <footer className="ba-pagination-bar" dir={dir}>
+      <span className="ba-pagination-summary">
+        {formatPaginationRange(start, end, totalItems, uiLang)}
+      </span>
+
+      <div className="ba-pagination-pages" role="navigation" aria-label="Pagination">
+        <button
+          type="button"
+          className="ba-page-arrow"
+          disabled={safePage <= 1}
+          onClick={() => onPageChange(1)}
+          aria-label={tr('First page', 'الصفحة الأولى')}
+          title={tr('First page', 'الصفحة الأولى')}
+        >
+          <FirstIcon size={14} className="ba-no-rtl-flip" />
+        </button>
+
+        <button
+          type="button"
+          className="ba-page-arrow"
+          disabled={safePage <= 1}
+          onClick={() => onPageChange(safePage - 1)}
+          aria-label={tr('Previous page', 'الصفحة السابقة')}
+          title={tr('Previous page', 'الصفحة السابقة')}
+        >
+          <PrevIcon size={15} className="ba-no-rtl-flip" />
+        </button>
+
+        {pageNumbers.map(num => (
+          <button
+            key={num}
+            type="button"
+            className={`ba-page-num ${num === safePage ? 'is-active' : ''}`}
+            aria-current={num === safePage ? 'page' : undefined}
+            onClick={() => onPageChange(num)}
+          >
+            {num}
+          </button>
+        ))}
+
+        <button
+          type="button"
+          className="ba-page-arrow"
+          disabled={safePage >= totalPages}
+          onClick={() => onPageChange(safePage + 1)}
+          aria-label={tr('Next page', 'الصفحة التالية')}
+          title={tr('Next page', 'الصفحة التالية')}
+        >
+          <NextIcon size={15} className="ba-no-rtl-flip" />
+        </button>
+
+        <button
+          type="button"
+          className="ba-page-arrow"
+          disabled={safePage >= totalPages}
+          onClick={() => onPageChange(totalPages)}
+          aria-label={tr('Last page', 'الصفحة الأخيرة')}
+          title={tr('Last page', 'الصفحة الأخيرة')}
+        >
+          <LastIcon size={14} className="ba-no-rtl-flip" />
+        </button>
+      </div>
+
+      <div className="ba-rows-selector">
+        <span>{t('rowsPerPage')}</span>
+        <BASelect
+          size="sm"
+          value={String(pageSize)}
+          ariaLabel={t('rowsPerPage')}
+          options={rowOptions}
+          onChange={val => {
+            onPageSizeChange(Number(val));
+            onPageChange(1);
+          }}
+        />
+      </div>
+    </footer>
+  );
+}
+
 export function BusinessAssets({ tenantId }: { tenantId: string }) {
   const navigate = useNavigate();
-  const ar = useUILanguage().startsWith('ar');
-  const t = (en: string, arabic: string) => (ar ? arabic : translateText(en));
+  const [searchParams, setSearchParams] = useSearchParams();
+  const { ar, dir, uiLang, t, tr } = useBAText();
 
   const authState = useSelector((s: RootState) => s.auth);
   const isAdminView =
-    !authState.impersonation &&
-    (authState.role === 'ADMIN' || authState.role === 'SUPER_ADMIN');
+    !authState.impersonation && authState.role === 'ADMIN';
   const activeFirestore = isAdminView ? primaryDb : db;
+  const adminUid = authState.user?.id || tenantId;
 
-  const fileInput = useRef<HTMLInputElement>(null);
+  // Shared Admin Business Assets from Firebase (`workspaces/{adminUid}/business_assets`)
+  const adminAssetsHub = useSharedAdminBusinessAssets(tenantId);
 
-  // Directory state (for Admin multi-workspace & Agency user sync)
+  const requestedTab = searchParams.get('tab');
+  const initialPrimary: PrimaryTab = requestedTab === 'agency' ? 'agency' : 'admin';
+  const initialSubTab: AdminSubTab =
+    requestedTab === 'forms' ||
+    requestedTab === 'brand_media' ||
+    requestedTab === 'knowledge' ||
+    requestedTab === 'websites_funnels'
+      ? requestedTab
+      : 'websites_funnels';
+
+  // Primary Tab & Sub-Tab State (synced with `?tab=` query param)
+  const [primaryTab, setPrimaryTab] = useState<PrimaryTab>(initialPrimary);
+  const [adminSubTab, setAdminSubTab] = useState<AdminSubTab>(initialSubTab);
+
+  useEffect(() => {
+    const tabParam = searchParams.get('tab');
+    if (tabParam === 'agency') {
+      setPrimaryTab('agency');
+    } else if (
+      tabParam === 'websites_funnels' ||
+      tabParam === 'forms' ||
+      tabParam === 'brand_media' ||
+      tabParam === 'knowledge'
+    ) {
+      setPrimaryTab('admin');
+      setAdminSubTab(tabParam);
+    }
+  }, [searchParams]);
+
+  const selectPrimaryTab = (next: PrimaryTab) => {
+    setPrimaryTab(next);
+    setSearchParams(
+      prev => {
+        const copy = new URLSearchParams(prev);
+        copy.set('tab', next === 'agency' ? 'agency' : adminSubTab);
+        return copy;
+      },
+      { replace: true },
+    );
+  };
+
+  const selectAdminSubTab = (next: AdminSubTab) => {
+    setPrimaryTab('admin');
+    setAdminSubTab(next);
+    setSearchParams(
+      prev => {
+        const copy = new URLSearchParams(prev);
+        copy.set('tab', next);
+        return copy;
+      },
+      { replace: true },
+    );
+  };
+
+  // Modals, Action Dialogs & Lightboxes
+  const [exportModalMode, setExportModalMode] = useState<ExportFlowMode | null>(null);
+  const [mediaModalOpen, setMediaModalOpen] = useState(false);
+  const [editingMedia, setEditingMedia] = useState<AdminBusinessAssetRecord | null>(null);
+  const [mediaLightbox, setMediaLightbox] = useState<AdminBusinessAssetRecord | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<DeleteConfirmTarget | null>(null);
+  const [duplicateTarget, setDuplicateTarget] = useState<AdminBusinessAssetRecord | null>(null);
+  const [exportAssetTarget, setExportAssetTarget] = useState<AdminBusinessAssetRecord | null>(null);
+  const [renameTarget, setRenameTarget] = useState<AdminBusinessAssetRecord | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
+
+  const handleShareMediaAsset = async (item: AdminBusinessAssetRecord) => {
+    const shareUrl = buildShareableMediaAssetLink(item, adminUid, uiLang);
+    if (
+      typeof navigator !== 'undefined' &&
+      typeof navigator.share === 'function' &&
+      window.matchMedia?.('(pointer: coarse)').matches
+    ) {
+      try {
+        await navigator.share({
+          title: item.name,
+          url: shareUrl,
+        });
+        return;
+      } catch {
+        /* fall back to clipboard copy */
+      }
+    }
+    const ok = await copyTextToClipboardReliable(shareUrl);
+    if (ok) {
+      showToast.success(
+        tr(
+          'Shareable asset link copied to clipboard!',
+          'تم نسخ رابط مشاركة الملف بنجاح!',
+          'Deelbare link gekopieerd!',
+          'Freigabelink in die Zwischenablage kopiert!',
+        ),
+      );
+    } else {
+      showToast.error(
+        tr('Could not copy link automatically.', 'تعذّر نسخ الرابط تلقائياً.'),
+      );
+    }
+  };
+
+  const handleDownloadMediaAsset = async (item: AdminBusinessAssetRecord) => {
+    if (downloadingId === item.id) return;
+    setDownloadingId(item.id);
+    try {
+      const savedName = await downloadBusinessAssetFile(item);
+      showToast.success(
+        tr(
+          `Downloaded "${savedName}"`,
+          `تم تحميل "${savedName}" بنجاح!`,
+          `"${savedName}" gedownload`,
+          `"${savedName}" heruntergeladen`,
+        ),
+      );
+    } catch (err) {
+      showToast.error(backendError(err));
+    } finally {
+      setDownloadingId(null);
+    }
+  };
+
+  // =========================================================================
+  // SUB-TAB 1: Websites & Funnels Controls + Pagination
+  // =========================================================================
+  const [wfSearch, setWfSearch] = useState('');
+  const debouncedWfSearch = useDebouncedValue(wfSearch);
+  const [wfSource, setWfSource] = useState('all');
+  const [wfType, setWfType] = useState<'all' | 'website' | 'funnel' | 'landing'>('all');
+  const [wfStatus, setWfStatus] = useState<'all' | DigitalAssetStatus>('all');
+  const [wfPage, setWfPage] = useState(1);
+  const [wfRows, setWfRows] = useState(10);
+
+  // =========================================================================
+  // SUB-TAB 2: Forms Controls + Pagination + Real Leads Count
+  // =========================================================================
+  const [fmSearch, setFmSearch] = useState('');
+  const debouncedFmSearch = useDebouncedValue(fmSearch);
+  const [fmSource, setFmSource] = useState('all');
+  const [fmStatus, setFmStatus] = useState<'all' | DigitalAssetStatus>('all');
+  const [fmPage, setFmPage] = useState(1);
+  const [fmRows, setFmRows] = useState(10);
+  const [realLeadsCount, setRealLeadsCount] = useState(0);
+
+  // =========================================================================
+  // SUB-TAB 3: Brand Identity & Media Controls + Pagination
+  // =========================================================================
+  const [mdSearch, setMdSearch] = useState('');
+  const debouncedMdSearch = useDebouncedValue(mdSearch);
+  const [mdType, setMdType] = useState<'all' | BrandMediaSubtype>('all');
+  const [mdScope, setMdScope] = useState<'all' | BrandMediaVisibilityScope>('all');
+  const [mdTag, setMdTag] = useState('all');
+  const [mdPage, setMdPage] = useState(1);
+  const [mdRows, setMdRows] = useState(9);
+
+  // =========================================================================
+  // SUB-TAB 4: Knowledge Resources Controls + Pagination
+  // =========================================================================
+  const [knSearch, setKnSearch] = useState('');
+  const debouncedKnSearch = useDebouncedValue(knSearch);
+  const [knType, setKnType] = useState<'all' | KnowledgeResourceType>('all');
+  const [knStatus, setKnStatus] = useState<'all' | 'Published' | 'Draft'>('all');
+  const [knPage, setKnPage] = useState(1);
+  const [knRows, setKnRows] = useState(10);
+
+  // =========================================================================
+  // PRIMARY TAB 2: Agency User Directory & Assets State + Controls + Pagination
+  // =========================================================================
   const [tenantsMap, setTenantsMap] = useState<Record<string, WorkspaceMetadata>>({});
   const [usersMap, setUsersMap] = useState<Record<string, Invite>>({});
-  const [sharedAssetsMap, setSharedAssetsMap] = useState<Record<string, SharedBrandAsset[]>>({});
-  const [digitalAssetsMap, setDigitalAssetsMap] = useState<Record<string, WorkspaceDigitalAsset[]>>({});
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-
-  // Upload / Composer state
-  const [composerOpen, setComposerOpen] = useState(false);
-  const [targetWorkspace, setTargetWorkspace] = useState(tenantId);
-  const [name, setName] = useState('');
-  const [category, setCategory] = useState<BrandResourceCategory>('Brand asset');
-  const [url, setUrl] = useState('');
-  const [file, setFile] = useState<File | null>(null);
-  const [filePreviewUrl, setFilePreviewUrl] = useState('');
-  const [isDragging, setIsDragging] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [agencySharedMap, setAgencySharedMap] = useState<Record<string, SharedBrandAsset[]>>({});
+  const [agencyDigitalMap, setAgencyDigitalMap] = useState<Record<string, WorkspaceDigitalAsset[]>>({});
+  const [agencyLoading, setAgencyLoading] = useState(true);
   const [switchingWorkspaceId, setSwitchingWorkspaceId] = useState<string | null>(null);
+  const [agSearch, setAgSearch] = useState('');
+  const debouncedAgSearch = useDebouncedValue(agSearch);
+  const [agWorkspaceId, setAgWorkspaceId] = useState('');
+  const [agType, setAgType] = useState<'all' | 'Landing Page' | 'Websites' | 'Funnels' | 'Forms' | 'Files'>('all');
+  const [agStatus, setAgStatus] = useState<'all' | 'published' | 'draft'>('all');
+  const [agPage, setAgPage] = useState(1);
+  const [agRows, setAgRows] = useState(10);
+  const [agencyResourcePreview, setAgencyResourcePreview] = useState<SharedBrandAsset | null>(null);
 
-  // Explorer filters & modals
-  const [scopeFilter, setScopeFilter] = useState<ScopeFilter>('all');
-  const [selectedWorkspaceId, setSelectedWorkspaceId] = useState<string>('');
-  const [categoryFilter, setCategoryFilter] = useState<CategoryFilter>('all');
-  const [search, setSearch] = useState('');
-  const [viewMode, setViewMode] = useState<'grid' | 'table'>('grid');
-  const [sitePreview, setSitePreview] = useState<SitePreview | null>(null);
-  const [resourcePreview, setResourcePreview] = useState<SharedBrandAsset | null>(null);
-
+  // Real-time listeners for Admin's owned Agency User workspaces & real leads count
   useEffect(() => {
-    setTargetWorkspace(selectedWorkspaceId || tenantId);
-  }, [selectedWorkspaceId, tenantId]);
-
-  useEffect(() => {
-    if (!file) {
-      setFilePreviewUrl('');
-      return;
-    }
-    if (file.type.startsWith('image/')) {
-      const objectUrl = URL.createObjectURL(file);
-      setFilePreviewUrl(objectUrl);
-      return () => URL.revokeObjectURL(objectUrl);
-    }
-    setFilePreviewUrl('');
-  }, [file]);
-
-  // Real-time listeners for workspaces, Agency user accounts, digital assets, and brand files
-  useEffect(() => {
-    setLoading(true);
-    setError('');
+    setAgencyLoading(true);
     setTenantsMap({});
     setUsersMap({});
-    setSharedAssetsMap({});
-    setDigitalAssetsMap({});
+    setAgencySharedMap({});
+    setAgencyDigitalMap({});
 
-    if (!isAdminView) {
-      // Single-workspace mode (User / Agency user dashboard)
-      const unsubTenant = onSnapshot(
-        doc(db, 'tenants', tenantId),
-        snap => {
-          const data = snap.data() ?? {};
-          setTenantsMap({ [tenantId]: data });
-        },
-        () => {}
-      );
-
-      const unsubBusiness = onSnapshot(
-        collection(db, 'tenants', tenantId, 'businessAssets'),
-        snap => {
-          setSharedAssetsMap({
-            [tenantId]: snap.docs.map(d => ({
-              id: d.id,
-              workspaceId: tenantId,
-              name: String(d.data().name ?? d.id),
-              category: String(d.data().category ?? 'Brand asset'),
-              url: String(d.data().url ?? ''),
-              path: d.data().path,
-              createdAt: formatTimestamp(d.data().createdAt, ar),
-              createdBy: d.data().createdBy,
-            })),
-          });
-          setLoading(false);
-        },
-        e => {
-          setError(backendError(e));
-          setLoading(false);
-        }
-      );
-
-      const unsubDigital = onSnapshot(
-        collection(db, 'tenants', tenantId, 'assets'),
-        snap => {
-          setDigitalAssetsMap({
-            [tenantId]: snap.docs.map(d => {
-              const data = decodeFirestoreValue(d.data()) as Record<string, any>;
-              const isRootLanding = d.id.startsWith(AGENCY_LANDING_PREFIX);
-              const baseSubtype = assetSubtype(data);
-              return {
-                id: d.id,
-                workspaceId: tenantId,
-                name: String(data.name || d.id),
-                subtype: isRootLanding ? 'Landing Page' : baseSubtype,
-                isRootLanding,
-                status: String(data.document?.funnel?.status ?? data.status ?? 'Draft'),
-                image: String(data.image || '/dashboard/hero-landscape.png'),
-                description: String(data.description || ''),
-                domain: String(data.publishedUrl || data.domain || ''),
-                pagesCount: Array.isArray(data.document?.pages) ? data.document.pages.length : 1,
-                updated: formatTimestamp(data.updated || data.createdAt, ar),
-                raw: data,
-              };
-            }),
-          });
-        },
-        () => {}
-      );
-
-      return () => {
-        unsubTenant();
-        unsubBusiness();
-        unsubDigital();
-      };
+    if (!adminUid) {
+      setAgencyLoading(false);
+      return;
     }
 
-    // Admin multi-workspace mode: watch all tenants + users + each tenant's businessAssets & digital assets
+    // Listen to real leads count in Admin workspace for Forms KPI card
+    const unsubAdminLeads = onSnapshot(
+      collection(activeFirestore, 'tenants', tenantId, 'leads'),
+      snap => setRealLeadsCount(snap.size),
+      () => {},
+    );
+
     const perTenantUnsubs = new Map<string, () => void>();
     const preparing = new Set<string>();
 
     const attachWorkspaceListeners = (wid: string) => {
       if (!wid || perTenantUnsubs.has(wid)) return;
       const unsubBiz = onSnapshot(
-        collection(primaryDb, 'tenants', wid, 'businessAssets'),
+        collection(activeFirestore, 'tenants', wid, 'businessAssets'),
         snap => {
-          setSharedAssetsMap(prev => ({
+          setAgencySharedMap(prev => ({
             ...prev,
             [wid]: snap.docs.map(d => ({
               id: d.id,
@@ -300,18 +531,18 @@ export function BusinessAssets({ tenantId }: { tenantId: string }) {
               category: String(d.data().category ?? 'Brand asset'),
               url: String(d.data().url ?? ''),
               path: d.data().path,
-              createdAt: formatTimestamp(d.data().createdAt, ar),
+              createdAt: formatBusinessAssetTimestamp(d.data().createdAt, uiLang),
               createdBy: d.data().createdBy,
             })),
           }));
         },
-        () => {}
+        () => {},
       );
 
       const unsubDig = onSnapshot(
-        collection(primaryDb, 'tenants', wid, 'assets'),
+        collection(activeFirestore, 'tenants', wid, 'assets'),
         snap => {
-          setDigitalAssetsMap(prev => ({
+          setAgencyDigitalMap(prev => ({
             ...prev,
             [wid]: snap.docs.map(d => {
               const data = decodeFirestoreValue(d.data()) as Record<string, any>;
@@ -328,13 +559,13 @@ export function BusinessAssets({ tenantId }: { tenantId: string }) {
                 description: String(data.description || ''),
                 domain: String(data.publishedUrl || data.domain || ''),
                 pagesCount: Array.isArray(data.document?.pages) ? data.document.pages.length : 1,
-                updated: formatTimestamp(data.updated || data.createdAt, ar),
+                updated: formatBusinessAssetTimestamp(data.updated || data.createdAt, uiLang),
                 raw: data,
               };
             }),
           }));
         },
-        () => {}
+        () => {},
       );
 
       perTenantUnsubs.set(wid, () => {
@@ -343,76 +574,15 @@ export function BusinessAssets({ tenantId }: { tenantId: string }) {
       });
     };
 
-    attachWorkspaceListeners(tenantId);
-
-    const adminUid = authState.user?.id || '';
-    const isSuperAdminView = authState.role === 'SUPER_ADMIN';
-
-    if (isSuperAdminView) {
-      const unsubUsers = onSnapshot(
-        query(collection(primaryDb, 'users'), where('role', '==', 'USER')),
-        snap => {
-          const nextUsers: Record<string, Invite> = {};
-          snap.docs.forEach(item => {
-            const data = item.data();
-            if (data.activatedUid || data.deletedAt) return;
-            const invite = { ...data, id: item.id } as Invite;
-            nextUsers[item.id] = invite;
-            if (invite.tenantId) {
-              attachWorkspaceListeners(invite.tenantId);
-            }
-          });
-          setUsersMap(nextUsers);
-        },
-        () => {}
-      );
-
-      const unsubTenants = onSnapshot(
-        collection(primaryDb, 'tenants'),
-        { includeMetadataChanges: true },
-        snap => {
-          const nextTenants: Record<string, WorkspaceMetadata> = {};
-          snap.docs.forEach(item => {
-            const data: WorkspaceMetadata = item.data();
-            nextTenants[item.id] = data;
-            attachWorkspaceListeners(item.id);
-            if (!snap.metadata.fromCache && data.accountType === 'agency' && !data.agencyLandingSeeded && data.ownerId && !preparing.has(item.id)) {
-              preparing.add(item.id);
-              void callBackend('prepareAgencyWorkspace', { id: data.ownerId, language: ar ? 'ar' : 'en' }).catch(error => {
-                console.warn('Could not prepare the Agency user workspace.', error);
-              });
-            }
-          });
-          setTenantsMap(nextTenants);
-          setLoading(false);
-        },
-        e => {
-          setError(backendError(e));
-          setLoading(false);
-        }
-      );
-
-      return () => {
-        unsubUsers();
-        unsubTenants();
-        perTenantUnsubs.forEach(fn => fn());
-        perTenantUnsubs.clear();
-      };
-    }
-
-    // STRICT PER-ADMIN ISOLATION (authState.role === 'ADMIN'):
-    // Only watch this Admin's own workspace + sub-accounts/tenants owned by this Admin.
-    if (!adminUid) {
-      setLoading(false);
-      return () => {
-        perTenantUnsubs.forEach(fn => fn());
-        perTenantUnsubs.clear();
-      };
-    }
-
     const isOwnedRecord = (data: Record<string, any> | undefined) => {
       if (!data) return false;
-      const owner = data.supportParentId || data.billingOwnerId || data.createdBy || data.ownerId || data.ownerUid || '';
+      const owner =
+        data.supportParentId ||
+        data.billingOwnerId ||
+        data.createdBy ||
+        data.ownerId ||
+        data.ownerUid ||
+        '';
       return owner === adminUid;
     };
 
@@ -426,7 +596,7 @@ export function BusinessAssets({ tenantId }: { tenantId: string }) {
 
     const syncScopedDirectory = () => {
       const mergedUsers: Record<string, Invite> = {};
-      const ownedWorkspaceIds = new Set<string>([tenantId]);
+      const ownedWorkspaceIds = new Set<string>();
 
       for (const bucket of userBuckets.values()) {
         for (const [uidKey, data] of bucket.entries()) {
@@ -446,28 +616,28 @@ export function BusinessAssets({ tenantId }: { tenantId: string }) {
         directTenantUnsubs.set(
           wid,
           onSnapshot(
-            doc(primaryDb, 'tenants', wid),
+            doc(activeFirestore, 'tenants', wid),
             snap => {
               if (snap.exists()) {
                 directTenantDocs.set(wid, snap.data() as WorkspaceMetadata);
                 syncScopedDirectory();
               }
             },
-            () => {}
-          )
+            () => {},
+          ),
         );
       }
 
       const mergedTenants: Record<string, WorkspaceMetadata> = {};
       for (const [wid, tData] of directTenantDocs.entries()) {
-        if (wid === tenantId || ownedWorkspaceIds.has(wid) || isOwnedRecord(tData as Record<string, any>)) {
+        if (ownedWorkspaceIds.has(wid) || isOwnedRecord(tData as Record<string, any>)) {
           mergedTenants[wid] = tData;
         }
       }
       for (const bucket of tenantBuckets.values()) {
         for (const [wid, tData] of bucket.entries()) {
-          if (wid === 'platform') continue;
-          if (wid === tenantId || ownedWorkspaceIds.has(wid) || isOwnedRecord(tData as Record<string, any>)) {
+          if (wid === 'platform' || wid === tenantId) continue;
+          if (ownedWorkspaceIds.has(wid) || isOwnedRecord(tData as Record<string, any>)) {
             mergedTenants[wid] = tData;
             ownedWorkspaceIds.add(wid);
           }
@@ -477,9 +647,17 @@ export function BusinessAssets({ tenantId }: { tenantId: string }) {
       for (const wid of ownedWorkspaceIds) {
         attachWorkspaceListeners(wid);
         const data = mergedTenants[wid];
-        if (data?.accountType === 'agency' && !data.agencyLandingSeeded && data.ownerId && !preparing.has(wid)) {
+        if (
+          data?.accountType === 'agency' &&
+          !data.agencyLandingSeeded &&
+          data.ownerId &&
+          !preparing.has(wid)
+        ) {
           preparing.add(wid);
-          void callBackend('prepareAgencyWorkspace', { id: data.ownerId, language: ar ? 'ar' : 'en' }).catch(() => {});
+          void callBackend('prepareAgencyWorkspace', {
+            id: data.ownerId,
+            language: ar ? 'ar' : 'en',
+          }).catch(() => {});
         }
       }
 
@@ -491,14 +669,14 @@ export function BusinessAssets({ tenantId }: { tenantId: string }) {
       }
 
       setTenantsMap(mergedTenants);
-      if (pendingCount <= 0) setLoading(false);
+      if (pendingCount <= 0) setAgencyLoading(false);
     };
 
     const unsubs: Array<() => void> = [];
     for (const field of userFields) {
       unsubs.push(
         onSnapshot(
-          query(collection(primaryDb, 'users'), where(field, '==', adminUid)),
+          query(collection(activeFirestore, 'users'), where(field, '==', adminUid)),
           snap => {
             const map = new Map<string, Record<string, any>>();
             snap.docs.forEach(d => map.set(d.id, d.data()));
@@ -509,15 +687,15 @@ export function BusinessAssets({ tenantId }: { tenantId: string }) {
           () => {
             pendingCount = Math.max(0, pendingCount - 1);
             syncScopedDirectory();
-          }
-        )
+          },
+        ),
       );
     }
 
     for (const field of tenantFields) {
       unsubs.push(
         onSnapshot(
-          query(collection(primaryDb, 'tenants'), where(field, '==', adminUid)),
+          query(collection(activeFirestore, 'tenants'), where(field, '==', adminUid)),
           snap => {
             const map = new Map<string, WorkspaceMetadata>();
             snap.docs.forEach(d => map.set(d.id, d.data() as WorkspaceMetadata));
@@ -525,1478 +703,3018 @@ export function BusinessAssets({ tenantId }: { tenantId: string }) {
             pendingCount = Math.max(0, pendingCount - 1);
             syncScopedDirectory();
           },
-          e => {
+          () => {
             pendingCount = Math.max(0, pendingCount - 1);
-            if (pendingCount <= 0) {
-              setError(backendError(e));
-              setLoading(false);
-            }
-          }
-        )
+            syncScopedDirectory();
+          },
+        ),
       );
     }
 
     syncScopedDirectory();
 
     return () => {
+      unsubAdminLeads();
       unsubs.forEach(fn => fn());
       directTenantUnsubs.forEach(fn => fn());
       directTenantUnsubs.clear();
       perTenantUnsubs.forEach(fn => fn());
       perTenantUnsubs.clear();
     };
-  }, [tenantId, isAdminView, authState.role, authState.user?.id, ar]);
+  }, [adminUid, tenantId, activeFirestore, ar, uiLang]);
 
-  // Build normalized directory of workspaces (Admin, Agency users, Team Members)
-  const workspaces = useMemo<WorkspaceDirectoryEntry[]>(() => {
+  const agencyWorkspaces = useMemo<WorkspaceDirectoryEntry[]>(() => {
     const entries = new Map<string, WorkspaceDirectoryEntry>();
-
-    // Ensure current tenant is always represented
-    entries.set(tenantId, {
-      workspaceId: tenantId,
-      name: isAdminView
-        ? t('Admin Main Workspace', 'مساحة عمل المسؤول الرئيسية')
-        : authState.tenant?.name || t('My Workspace', 'مساحة عملي'),
-      ownerId: authState.user?.id || '',
-      ownerName: authState.user?.name || (isAdminView ? 'Admin' : 'Workspace Owner'),
-      ownerEmail: authState.user?.email || '',
-      accountType:
-        tenantsMap[tenantId]?.accountType === 'agency'
-          ? 'agency'
-          : isAdminView
-          ? 'admin'
-          : 'team',
-    });
 
     Object.entries(tenantsMap).forEach(([wid, tData]) => {
       const ownerId = String(tData.ownerId || tData.ownerUid || '');
       const ownerUser = usersMap[ownerId];
-      const isAgency =
-        tData.accountType === 'agency' || ownerUser?.accountType === 'agency';
-      const isMainAdmin = wid === tenantId && isAdminView && !ownerUser;
+      const isAgency = tData.accountType === 'agency' || ownerUser?.accountType === 'agency';
+      if (!isAgency) return;
       entries.set(wid, {
         workspaceId: wid,
         name: String(
-          tData.name ||
-            (ownerUser?.name ? `${ownerUser.name}'s workspace` : wid)
+          tData.name || (ownerUser?.name ? `${ownerUser.name}'s workspace` : wid),
         ),
         ownerId,
-        ownerName: String(
-          ownerUser?.name ||
-            tData.ownerName ||
-            (isMainAdmin ? authState.user?.name || 'Admin' : wid)
-        ),
+        ownerName: String(ownerUser?.name || tData.ownerName || wid),
         ownerEmail: String(ownerUser?.email || ''),
-        accountType: isAgency ? 'agency' : isMainAdmin ? 'admin' : 'team',
+        accountType: 'agency',
         userRecord: ownerUser,
       });
     });
 
     Object.values(usersMap).forEach(u => {
+      if (u.accountType !== 'agency') return;
       const wid = u.tenantId || `workspace-${u.id}`;
       const existing = entries.get(wid);
-      const isAgency =
-        u.accountType === 'agency' || existing?.accountType === 'agency';
       entries.set(wid, {
         workspaceId: wid,
         name: existing?.name || `${u.name || u.email.split('@')[0]}'s workspace`,
         ownerId: u.id,
         ownerName: u.name || u.email.split('@')[0],
         ownerEmail: u.email,
-        accountType: isAgency ? 'agency' : 'team',
+        accountType: 'agency',
         userRecord: u,
       });
     });
 
-    return [...entries.values()].sort((a, b) => {
-      const rank = { agency: 0, admin: 1, team: 2 };
-      if (rank[a.accountType] !== rank[b.accountType]) {
-        return rank[a.accountType] - rank[b.accountType];
-      }
-      return a.ownerName.localeCompare(b.ownerName);
-    });
-  }, [tenantsMap, usersMap, tenantId, isAdminView, authState.tenant?.name, authState.user]);
+    return [...entries.values()].sort((a, b) => a.ownerName.localeCompare(b.ownerName));
+  }, [tenantsMap, usersMap]);
 
-  const workspaceById = useMemo(() => {
-    const map: Record<string, WorkspaceDirectoryEntry> = {};
-    workspaces.forEach(w => {
-      map[w.workspaceId] = w;
-    });
-    return map;
-  }, [workspaces]);
+  // =========================================================================
+  // MEMOIZED FILTERED + PAGINATED DATA FOR ALL 4 SUB-TABS & AGENCY TAB
+  // =========================================================================
 
-  const agencyWorkspaces = useMemo(
-    () => workspaces.filter(w => w.accountType === 'agency'),
-    [workspaces]
+  // 1) Websites & Funnels
+  const wfWorkspaces = useMemo(
+    () =>
+      Array.from(
+        new Set(
+          adminAssetsHub.websitesAndFunnels
+            .map(i => i.workspaceLabel)
+            .filter((v): v is string => Boolean(v)),
+        ),
+      ),
+    [adminAssetsHub.websitesAndFunnels],
   );
 
-  // Scoped workspace IDs based on scopeFilter & selectedWorkspaceId
-  const activeWorkspaceIds = useMemo(() => {
-    if (!isAdminView) return new Set([tenantId]);
-    return new Set(
-      workspaces
-        .filter(w => {
-          if (selectedWorkspaceId && w.workspaceId !== selectedWorkspaceId) return false;
-          if (scopeFilter === 'agency') return w.accountType === 'agency';
-          if (scopeFilter === 'team') return w.accountType === 'team';
-          if (scopeFilter === 'admin') return w.accountType === 'admin';
-          return true;
-        })
-        .map(w => w.workspaceId)
+  const filteredWf = useMemo(() => {
+    return adminAssetsHub.websitesAndFunnels.filter(item => {
+      if (wfSource !== 'all' && item.workspaceLabel !== wfSource) return false;
+      if (wfType !== 'all' && item.kind !== wfType) return false;
+      if (wfStatus !== 'all' && item.status !== wfStatus) return false;
+      if (debouncedWfSearch) {
+        return matchesLocalizedSearch(debouncedWfSearch, [
+          item.name,
+          item.title_ar || '',
+          item.domain || '',
+          item.workspaceLabel || '',
+          item.industry || '',
+        ]);
+      }
+      return true;
+    });
+  }, [adminAssetsHub.websitesAndFunnels, wfSource, wfType, wfStatus, debouncedWfSearch]);
+
+  const pagedWf = useMemo(() => {
+    const safePage = Math.min(Math.max(1, wfPage), Math.max(1, Math.ceil(filteredWf.length / wfRows)));
+    return filteredWf.slice((safePage - 1) * wfRows, safePage * wfRows);
+  }, [filteredWf, wfPage, wfRows]);
+
+  const wfHasFilters =
+    Boolean(wfSearch.trim()) || wfSource !== 'all' || wfType !== 'all' || wfStatus !== 'all';
+
+  // 2) Forms
+  const fmWorkspaces = useMemo(
+    () =>
+      Array.from(
+        new Set(
+          adminAssetsHub.forms
+            .map(i => i.workspaceLabel)
+            .filter((v): v is string => Boolean(v)),
+        ),
+      ),
+    [adminAssetsHub.forms],
+  );
+
+  const filteredFm = useMemo(() => {
+    return adminAssetsHub.forms.filter(item => {
+      if (fmSource !== 'all' && item.workspaceLabel !== fmSource) return false;
+      if (fmStatus !== 'all' && item.status !== fmStatus) return false;
+      if (debouncedFmSearch) {
+        return matchesLocalizedSearch(debouncedFmSearch, [
+          item.name,
+          item.title_ar || '',
+          item.workspaceLabel || '',
+          item.description || '',
+        ]);
+      }
+      return true;
+    });
+  }, [adminAssetsHub.forms, fmSource, fmStatus, debouncedFmSearch]);
+
+  const pagedFm = useMemo(() => {
+    const safePage = Math.min(Math.max(1, fmPage), Math.max(1, Math.ceil(filteredFm.length / fmRows)));
+    return filteredFm.slice((safePage - 1) * fmRows, safePage * fmRows);
+  }, [filteredFm, fmPage, fmRows]);
+
+  const fmHasFilters =
+    Boolean(fmSearch.trim()) || fmSource !== 'all' || fmStatus !== 'all';
+
+  const activeFormsCount = useMemo(
+    () => adminAssetsHub.forms.filter(f => f.status === 'Active').length,
+    [adminAssetsHub.forms],
+  );
+  const formsReadinessPct = useMemo(() => {
+    if (!adminAssetsHub.forms.length) return '0%';
+    return `${Math.round((activeFormsCount / adminAssetsHub.forms.length) * 1000) / 10}%`;
+  }, [adminAssetsHub.forms.length, activeFormsCount]);
+
+  // 3) Brand Identity & Media Storage
+  const mdTags = useMemo(
+    () =>
+      Array.from(
+        new Set(adminAssetsHub.brandMedia.flatMap(i => i.tags || []).filter(Boolean)),
+      ),
+    [adminAssetsHub.brandMedia],
+  );
+
+  const filteredMd = useMemo(() => {
+    return adminAssetsHub.brandMedia.filter(item => {
+      if (mdType !== 'all' && (item.mediaSubtype || 'logo') !== mdType) return false;
+      if (
+        mdScope !== 'all' &&
+        (item.visibilityScope || 'templates_and_agencies') !== mdScope
+      ) {
+        return false;
+      }
+      if (mdTag !== 'all' && !(item.tags || []).includes(mdTag)) return false;
+      if (debouncedMdSearch) {
+        return matchesLocalizedSearch(debouncedMdSearch, [
+          item.name,
+          item.altText || '',
+          item.categoryLabel || '',
+          item.description || '',
+          item.fileFormat || '',
+          ...(item.tags || []),
+          ...(item.paletteColors || []),
+        ]);
+      }
+      return true;
+    });
+  }, [adminAssetsHub.brandMedia, mdType, mdScope, mdTag, debouncedMdSearch]);
+
+  const pagedMd = useMemo(() => {
+    const safePage = Math.min(Math.max(1, mdPage), Math.max(1, Math.ceil(filteredMd.length / mdRows)));
+    return filteredMd.slice((safePage - 1) * mdRows, safePage * mdRows);
+  }, [filteredMd, mdPage, mdRows]);
+
+  const mdHasFilters =
+    Boolean(mdSearch.trim()) || mdType !== 'all' || mdScope !== 'all' || mdTag !== 'all';
+
+  // 4) Knowledge Resources
+  const filteredKn = useMemo(() => {
+    return adminAssetsHub.knowledgeResources.filter(item => {
+      if (knType !== 'all' && (item.resourceType || 'guide') !== knType) return false;
+      if (knStatus !== 'all' && item.status !== knStatus) return false;
+      if (debouncedKnSearch) {
+        return matchesLocalizedSearch(debouncedKnSearch, [
+          item.name,
+          item.description || '',
+          item.workspaceLabel || '',
+          ...(item.sections || []).map(s => `${s.heading} ${s.body}`),
+        ]);
+      }
+      return true;
+    });
+  }, [adminAssetsHub.knowledgeResources, knType, knStatus, debouncedKnSearch]);
+
+  const pagedKn = useMemo(() => {
+    const safePage = Math.min(Math.max(1, knPage), Math.max(1, Math.ceil(filteredKn.length / knRows)));
+    return filteredKn.slice((safePage - 1) * knRows, safePage * knRows);
+  }, [filteredKn, knPage, knRows]);
+
+  const knHasFilters =
+    Boolean(knSearch.trim()) || knType !== 'all' || knStatus !== 'all';
+
+  // 5) Agency User Unified Explorer Rows
+  type UnifiedAgencyAssetItem =
+    | { kind: 'digital'; digital: WorkspaceDigitalAsset; ws: WorkspaceDirectoryEntry }
+    | { kind: 'shared'; shared: SharedBrandAsset; ws: WorkspaceDirectoryEntry };
+
+  const allAgencyItems = useMemo<UnifiedAgencyAssetItem[]>(() => {
+    const rows: UnifiedAgencyAssetItem[] = [];
+    for (const ws of agencyWorkspaces) {
+      if (agWorkspaceId && ws.workspaceId !== agWorkspaceId) continue;
+      const digs = agencyDigitalMap[ws.workspaceId] || [];
+      for (const dig of digs) {
+        rows.push({ kind: 'digital', digital: dig, ws });
+      }
+      const shrs = agencySharedMap[ws.workspaceId] || [];
+      for (const shr of shrs) {
+        rows.push({ kind: 'shared', shared: shr, ws });
+      }
+    }
+    return rows;
+  }, [agencyWorkspaces, agWorkspaceId, agencyDigitalMap, agencySharedMap]);
+
+  const filteredAgencyItems = useMemo(() => {
+    return allAgencyItems.filter(entry => {
+      if (agType !== 'all') {
+        if (agType === 'Files' && entry.kind !== 'shared') return false;
+        if (agType !== 'Files' && (entry.kind !== 'digital' || entry.digital.subtype !== agType)) {
+          return false;
+        }
+      }
+      if (agStatus !== 'all') {
+        const isPub =
+          entry.kind === 'shared'
+            ? true
+            : /^(published|active|live)$/i.test(entry.digital.status);
+        if (agStatus === 'published' && !isPub) return false;
+        if (agStatus === 'draft' && isPub) return false;
+      }
+      if (debouncedAgSearch) {
+        const name = entry.kind === 'digital' ? entry.digital.name : entry.shared.name;
+        const desc =
+          entry.kind === 'digital' ? entry.digital.description : entry.shared.category;
+        return matchesLocalizedSearch(debouncedAgSearch, [
+          name,
+          desc,
+          entry.ws.ownerName,
+          entry.ws.ownerEmail,
+          entry.ws.name,
+        ]);
+      }
+      return true;
+    });
+  }, [allAgencyItems, agType, agStatus, debouncedAgSearch]);
+
+  const pagedAgencyItems = useMemo(() => {
+    const safePage = Math.min(
+      Math.max(1, agPage),
+      Math.max(1, Math.ceil(filteredAgencyItems.length / agRows)),
     );
-  }, [isAdminView, tenantId, workspaces, selectedWorkspaceId, scopeFilter]);
+    return filteredAgencyItems.slice((safePage - 1) * agRows, safePage * agRows);
+  }, [filteredAgencyItems, agPage, agRows]);
 
-  const scopedSharedAssets = useMemo(() => {
-    const list: SharedBrandAsset[] = [];
-    Object.entries(sharedAssetsMap).forEach(([wid, items]) => {
-      if (activeWorkspaceIds.has(wid)) list.push(...items);
-    });
-    return list;
-  }, [sharedAssetsMap, activeWorkspaceIds]);
+  const agHasFilters =
+    Boolean(agSearch.trim()) ||
+    Boolean(agWorkspaceId) ||
+    agType !== 'all' ||
+    agStatus !== 'all';
 
-  const scopedDigitalAssets = useMemo(() => {
-    const list: WorkspaceDigitalAsset[] = [];
-    Object.entries(digitalAssetsMap).forEach(([wid, items]) => {
-      if (activeWorkspaceIds.has(wid)) list.push(...items);
-    });
-    return list.sort((a, b) => (a.isRootLanding === b.isRootLanding ? 0 : a.isRootLanding ? -1 : 1));
-  }, [digitalAssetsMap, activeWorkspaceIds]);
-
-  // Combined items for explorer
-  const filteredDigital = useMemo(() => {
-    if (
-      categoryFilter === 'Brand asset' ||
-      categoryFilter === 'Media kit' ||
-      categoryFilter === 'Knowledge resource'
-    ) {
-      return [];
-    }
-    const q = search.trim().toLowerCase();
-    return scopedDigitalAssets.filter(item => {
-      if (
-        categoryFilter === 'websites' &&
-        item.subtype !== 'Landing Page' &&
-        item.subtype !== 'Websites'
-      ) {
-        return false;
-      }
-      if (
-        categoryFilter === 'funnels' &&
-        item.subtype !== 'Funnels' &&
-        item.subtype !== 'Forms'
-      ) {
-        return false;
-      }
-      if (!q) return true;
-      const ws = workspaceById[item.workspaceId];
-      const hay = `${item.name} ${item.subtype} ${item.description} ${ws?.ownerName ?? ''} ${ws?.ownerEmail ?? ''} ${ws?.name ?? ''}`.toLowerCase();
-      return hay.includes(q);
-    });
-  }, [scopedDigitalAssets, categoryFilter, search, workspaceById]);
-
-  const filteredShared = useMemo(() => {
-    if (categoryFilter === 'websites' || categoryFilter === 'funnels') {
-      return [];
-    }
-    const q = search.trim().toLowerCase();
-    return scopedSharedAssets.filter(item => {
-      if (
-        (categoryFilter === 'Brand asset' ||
-          categoryFilter === 'Media kit' ||
-          categoryFilter === 'Knowledge resource') &&
-        item.category !== categoryFilter
-      ) {
-        return false;
-      }
-      if (!q) return true;
-      const ws = workspaceById[item.workspaceId];
-      const hay = `${item.name} ${item.category} ${item.url} ${ws?.ownerName ?? ''} ${ws?.ownerEmail ?? ''} ${ws?.name ?? ''}`.toLowerCase();
-      return hay.includes(q);
-    });
-  }, [scopedSharedAssets, categoryFilter, search, workspaceById]);
-
-  const totalAssetsCount = scopedDigitalAssets.length + scopedSharedAssets.length;
-  const websitesCount = scopedDigitalAssets.filter(
-    a => a.subtype === 'Landing Page' || a.subtype === 'Websites'
-  ).length;
-  const funnelsCount = scopedDigitalAssets.filter(
-    a => a.subtype === 'Funnels' || a.subtype === 'Forms'
-  ).length;
-  const brandCount = scopedSharedAssets.filter(a => a.category === 'Brand asset').length;
-  const mediaCount = scopedSharedAssets.filter(a => a.category === 'Media kit').length;
-  const knowledgeCount = scopedSharedAssets.filter(a => a.category === 'Knowledge resource').length;
-
-  const currentWorkspaceMeta = workspaceById[selectedWorkspaceId || tenantId];
-  const isCurrentUserAgency = currentWorkspaceMeta?.accountType === 'agency';
-
-  const handleFileChange = (selected: File | null) => {
-    setFile(selected);
-    if (selected && !name.trim()) {
-      const baseName = selected.name.replace(/\.[^/.]+$/, '').replace(/[-_]+/g, ' ');
-      setName(baseName.slice(0, 120));
+  // =========================================================================
+  // ACTIONS & HANDLERS
+  // =========================================================================
+  const handleStatusChange = async (
+    record: AdminBusinessAssetRecord,
+    nextStatus: DigitalAssetStatus | 'Published' | 'Draft',
+  ) => {
+    setBusyId(record.id);
+    try {
+      await updateAdminBusinessAssetStatus(record.adminUid, record.id, nextStatus);
+      showToast.success(
+        tr('Status updated.', 'تم تحديث الحالة بنجاح.', 'Status bijgewerkt.', 'Status aktualisiert.'),
+      );
+    } catch (err) {
+      showToast.error(backendError(err));
+    } finally {
+      setBusyId(null);
     }
   };
 
-  const handleSwitchToWorkspace = async (ws: WorkspaceDirectoryEntry, targetPath = '/dashboard/websites') => {
-    if (!ws.userRecord) {
-      showToast.info(t('Select an Agency user or Sub-Account to switch into.', 'اختر مستخدم وكالة أو حساباً فرعياً للتبديل إليه.'));
-      return;
+  const assetKindLabel = (kind: AdminBusinessAssetRecord['kind']) => {
+    switch (kind) {
+      case 'website':
+        return t('typeWebsite');
+      case 'funnel':
+        return t('typeFunnel');
+      case 'landing':
+        return t('typeLanding');
+      case 'form':
+        return t('typeForm');
+      case 'media':
+        return t('subTabBrandMedia');
+      case 'knowledge':
+        return t('subTabKnowledge');
+      default:
+        return t('colAsset');
     }
+  };
+
+  const requestDeleteAdminAsset = (record: AdminBusinessAssetRecord) => {
+    const displayTitle = ar && record.title_ar ? record.title_ar : record.name;
+    setDeleteTarget({
+      id: record.id,
+      title: displayTitle,
+      typeLabel: assetKindLabel(record.kind),
+      subtitle:
+        record.domain ||
+        record.fileFormat ||
+        record.workspaceLabel ||
+        undefined,
+      onConfirm: async () => {
+        setBusyId(record.id);
+        try {
+          await deleteAdminBusinessAsset(record, adminUid);
+          showToast.success(
+            tr(
+              `"${displayTitle}" deleted permanently.`,
+              `تم حذف "${displayTitle}" نهائياً بنجاح.`,
+              `"${displayTitle}" verwijderd.`,
+              `"${displayTitle}" dauerhaft gelöscht.`,
+            ),
+          );
+        } finally {
+          setBusyId(null);
+        }
+      },
+    });
+  };
+
+  const handleConfirmDuplicate = async (
+    record: AdminBusinessAssetRecord,
+    customTitle: string,
+  ) => {
+    setBusyId(record.id);
+    try {
+      await duplicateAdminBusinessAsset({
+        adminUid,
+        record,
+        customName: customTitle,
+        arabic: ar,
+      });
+      showToast.success(
+        tr(
+          `Created duplicate "${customTitle}"!`,
+          `تم إنشاء نسخة "${customTitle}" في أصول الأعمال بنجاح!`,
+        ),
+      );
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleConfirmRename = async (
+    record: AdminBusinessAssetRecord,
+    newTitle: string,
+    wsLabel: string,
+  ) => {
+    setBusyId(record.id);
+    try {
+      await renameAdminBusinessAsset(
+        record.adminUid || adminUid,
+        record.id,
+        newTitle,
+        wsLabel,
+      );
+      showToast.success(
+        tr('Asset updated.', 'تم تحديث بيانات الأصل بنجاح.'),
+      );
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleSwitchToAgencyWorkspace = async (
+    ws: WorkspaceDirectoryEntry,
+    targetPath = '/dashboard/websites',
+  ) => {
+    if (!ws.userRecord) return;
     setSwitchingWorkspaceId(ws.workspaceId);
     try {
-      await switchToUser(ws.userRecord.id, ws.userRecord.tenantId, ws.accountType === 'agency' ? ws.userRecord : undefined);
+      await switchToUser(ws.userRecord.id, ws.userRecord.tenantId, ws.userRecord);
       showToast.success(
-        t(
-          `Switched to ${ws.ownerName} (${ws.accountType === 'agency' ? 'Agency user' : 'Sub-Account'})`,
-          `تم التبديل إلى ${ws.ownerName}`
-        )
+        tr(`Switched to ${ws.ownerName}`, `تم التبديل إلى ${ws.ownerName}`),
       );
       navigate(targetPath);
-    } catch (e) {
-      showToast.error(backendError(e));
+    } catch (err) {
+      showToast.error(backendError(err));
     } finally {
       setSwitchingWorkspaceId(null);
     }
   };
 
-  const handleUploadSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setBusy(true);
-    setError('');
-    let uploaded: { url: string; path: string } | undefined;
-    const destTenantId = isAdminView ? targetWorkspace || tenantId : tenantId;
-    try {
-      if (!name.trim()) throw new Error(t('Enter an asset name.', 'أدخل اسم الأصل.'));
-      if (!file && !/^https:\/\//.test(url.trim())) {
-        throw new Error(t('Upload a resource or enter an HTTPS URL.', 'ارفع ملفاً أو أدخل رابط HTTPS.'));
-      }
-      uploaded = file ? await uploadBrandFile(destTenantId, file) : undefined;
-      await addDoc(collection(activeFirestore, 'tenants', destTenantId, 'businessAssets'), {
-        name: name.trim(),
-        category,
-        url: uploaded?.url ?? url.trim(),
-        ...(uploaded ? { path: uploaded.path } : {}),
-        createdAt: serverTimestamp(),
-        createdBy: auth.currentUser?.uid,
-      });
-      setName('');
-      setUrl('');
-      setFile(null);
-      if (fileInput.current) fileInput.current.value = '';
-      setComposerOpen(false);
-      showToast.success(t('Business asset added successfully.', 'تمت إضافة أصل الأعمال بنجاح.'));
-    } catch (e) {
-      if (uploaded) await deleteObject(ref(storage, uploaded.path)).catch(() => {});
-      setError(backendError(e));
-    } finally {
-      setBusy(false);
-    }
+  const requestRemoveAgencyDigital = (
+    item: WorkspaceDigitalAsset,
+    ownerName: string,
+  ) => {
+    setDeleteTarget({
+      id: item.id,
+      title: item.name,
+      typeLabel: item.subtype,
+      subtitle: ownerName,
+      onConfirm: async () => {
+        setBusyId(item.id);
+        try {
+          await deleteDoc(
+            doc(activeFirestore, 'tenants', item.workspaceId, 'assets', item.id),
+          );
+          showToast.success(
+            tr('Removed from Agency workspace.', 'تم حذف الأصل من مساحة الوكالة.'),
+          );
+        } finally {
+          setBusyId(null);
+        }
+      },
+    });
   };
 
-  const handleRemoveSharedAsset = async (asset: SharedBrandAsset) => {
-    setBusy(true);
-    setError('');
-    try {
-      if (asset.path) {
-        await deleteObject(ref(storage, asset.path)).catch(err => {
-          if (err.code !== 'storage/object-not-found') throw err;
-        });
-      }
-      await deleteDoc(doc(activeFirestore, 'tenants', asset.workspaceId, 'businessAssets', asset.id));
-      showToast.success(t('Asset removed.', 'تم حذف الأصل.'));
-    } catch (e) {
-      setError(backendError(e));
-    } finally {
-      setBusy(false);
-    }
+  const requestRemoveAgencyShared = (
+    item: SharedBrandAsset,
+    ownerName: string,
+  ) => {
+    setDeleteTarget({
+      id: item.id,
+      title: item.name,
+      typeLabel: item.category,
+      subtitle: ownerName,
+      onConfirm: async () => {
+        setBusyId(item.id);
+        try {
+          if (item.path) {
+            await deleteObject(ref(storage, item.path)).catch(() => {});
+          }
+          await deleteDoc(
+            doc(
+              activeFirestore,
+              'tenants',
+              item.workspaceId,
+              'businessAssets',
+              item.id,
+            ),
+          );
+          showToast.success(tr('File removed.', 'تم حذف الملف بنجاح.'));
+        } finally {
+          setBusyId(null);
+        }
+      },
+    });
   };
 
-  const handleRemoveDigitalAsset = async (asset: WorkspaceDigitalAsset) => {
-    setBusy(true);
-    setError('');
-    try {
-      await deleteDoc(doc(activeFirestore, 'tenants', asset.workspaceId, 'assets', asset.id));
-      showToast.success(t('Website / Funnel removed from workspace.', 'تم حذف الموقع / القمع من مساحة العمل.'));
-    } catch (e) {
-      setError(backendError(e));
-    } finally {
-      setBusy(false);
+  const getAdminAssetPreviewHref = (record: AdminBusinessAssetRecord) =>
+    `/admin-preview?businessAsset=${encodeURIComponent(record.id)}&admin=${encodeURIComponent(record.adminUid || adminUid)}&lang=${ar ? 'ar' : 'en'}`;
+
+  const getAgencyAssetPreviewHref = (item: WorkspaceDigitalAsset) =>
+    `/admin-preview?tenant=${encodeURIComponent(item.workspaceId)}&asset=${encodeURIComponent(item.id)}&lang=${ar ? 'ar' : 'en'}`;
+
+  // Dynamic Header Copy & Badge Count matching assets1-4.jpeg
+  const activeHeaderCount =
+    primaryTab === 'agency'
+      ? agencyWorkspaces.length
+      : adminSubTab === 'websites_funnels'
+        ? adminAssetsHub.websitesAndFunnels.length
+        : adminSubTab === 'forms'
+          ? adminAssetsHub.forms.length
+          : adminSubTab === 'brand_media'
+            ? adminAssetsHub.brandMedia.length
+            : adminAssetsHub.knowledgeResources.length;
+
+  const activeSubtitle =
+    primaryTab === 'agency'
+      ? t('pageSubtitleAgency')
+      : adminSubTab === 'websites_funnels'
+        ? t('pageSubtitleWebsites')
+        : adminSubTab === 'forms'
+          ? t('pageSubtitleForms')
+          : adminSubTab === 'brand_media'
+            ? t('pageSubtitleMedia')
+            : t('pageSubtitleKnowledge');
+
+  const renderDigitalStatusPill = (status: string) => {
+    const norm = status.toLowerCase();
+    if (norm === 'active' || norm === 'published' || norm === 'live') {
+      return (
+        <span className="ba-status-pill active">
+          <i />
+          {status === 'Published' ? t('statusPublished') : t('statusActive')}
+        </span>
+      );
+    }
+    if (norm === 'paused' || norm === 'stopped') {
+      return (
+        <span className="ba-status-pill paused">
+          <i />
+          {t('statusPaused')}
+        </span>
+      );
+    }
+    return (
+      <span className="ba-status-pill draft">
+        <i />
+        {t('statusDraft')}
+      </span>
+    );
+  };
+
+  const renderDigitalTypePill = (kind: string) => {
+    if (kind === 'funnel' || kind === 'Funnels') {
+      return (
+        <span className="ba-type-pill funnel">
+          <Filter size={13} />
+          {t('typeFunnel')}
+        </span>
+      );
+    }
+    if (kind === 'landing' || kind === 'Landing Page') {
+      return (
+        <span className="ba-type-pill landing">
+          <PanelTop size={13} />
+          {t('typeLanding')}
+        </span>
+      );
+    }
+    if (kind === 'form' || kind === 'Forms') {
+      return (
+        <span className="ba-type-pill form">
+          <FileText size={13} />
+          {t('typeForm')}
+        </span>
+      );
+    }
+    return (
+      <span className="ba-type-pill website">
+        <Monitor size={13} />
+        {t('typeWebsite')}
+      </span>
+    );
+  };
+
+  const renderKnowledgeTypePill = (type?: KnowledgeResourceType) => {
+    switch (type) {
+      case 'faq':
+        return (
+          <span className="ba-type-pill knowledge">
+            <HelpCircle size={13} />
+            {tr('FAQ', 'الأسئلة الشائعة', 'FAQ', 'FAQ')}
+          </span>
+        );
+      case 'getting_started':
+        return (
+          <span className="ba-type-pill knowledge">
+            <BookOpen size={13} />
+            {tr('Guide', 'دليل', 'Gids', 'Leitfaden')}
+          </span>
+        );
+      case 'privacy_policy':
+        return (
+          <span className="ba-type-pill knowledge">
+            <ShieldCheck size={13} />
+            {tr('Privacy Policy', 'سياسة الخصوصية', 'Privacybeleid', 'Datenschutz')}
+          </span>
+        );
+      case 'terms_of_use':
+        return (
+          <span className="ba-type-pill knowledge">
+            <FileCheck2 size={13} />
+            {tr('Terms', 'شروط الاستخدام', 'Voorwaarden', 'AGB')}
+          </span>
+        );
+      case 'best_practices':
+        return (
+          <span className="ba-type-pill knowledge">
+            <Sparkles size={13} />
+            {tr('Best Practices', 'أفضل الممارسات', 'Best practices', 'Best Practices')}
+          </span>
+        );
+      default:
+        return (
+          <span className="ba-type-pill knowledge">
+            <FileText size={13} />
+            {tr('Article', 'مقالة', 'Artikel', 'Artikel')}
+          </span>
+        );
     }
   };
 
   return (
-    <div className="ba-hub">
-      {/* Hero Banner */}
-      <div className="ba-hero">
-        <div className="ba-hero-copy">
-          <span className="ba-eyebrow">
-            <Sparkles size={13} />
-            {isAdminView
-              ? t('PLATFORM & AGENCY USER ASSET HUB', 'مركز أصول المنصة ومستخدمي الوكالات')
-              : isCurrentUserAgency
-              ? t('AGENCY USER ISOLATED WORKSPACE', 'مساحة عمل مستخدم الوكالة المستقلة')
-              : t('WORKSPACE BRAND & DIGITAL ASSETS', 'أصول الهوية والمواقع لمساحة العمل')}
-          </span>
-          <h1>{t('Business Assets', 'أصول الأعمال')}</h1>
-          <p>
-            {isAdminView
-              ? t(
-                  'Control shared brand files, media kits, knowledge resources, and isolated Agency user websites & landing pages (/) from one command center.',
-                  'تحكم في ملفات الهوية والمواد الإعلامية والموارد المشتركة، بالإضافة إلى مواقع وصفحات هبوط حسابات Agency user المستقلة من مكان واحد.'
-                )
-              : isCurrentUserAgency
-              ? t(
-                  'Your Agency user workspace includes your independent copy of the main Landing Page (/) plus all websites, funnels, and brand kits you create — isolated from other accounts.',
-                  'تتضمن مساحة Agency user الخاصة بك نسخة مستقلة وقابلة للتعديل من صفحة الهبوط الرئيسية (/) وكل المواقع والملفات التي تنشئها بمعزل تام عن أي حساب آخر.'
-                )
-              : t(
-                  'Manage brand files, media kits, shared knowledge resources, and workspace websites in one place.',
-                  'أدر ملفات الهوية والمواد الإعلامية والموارد المشتركة ومواقع مساحة العمل في مكان واحد.'
-                )}
-          </p>
-        </div>
-
-        <div className="ba-hero-actions">
-          {!isAdminView && (
-            <Link to="/dashboard/websites" className="ba-btn">
-              <Globe2 size={15} />
-              {t('My Websites & Landing Page', 'مواقعي وصفحة الهبوط')}
-            </Link>
-          )}
-          {isAdminView && (
-            <Link to="/admin/users" className="ba-btn">
-              <Users size={15} />
-              {t('Manage Agency users', 'إدارة حسابات Agency user')}
-            </Link>
-          )}
-          <button
-            type="button"
-            className="ba-btn primary"
-            onClick={() => setComposerOpen(prev => !prev)}
-          >
-            {composerOpen ? <X size={16} /> : <Plus size={16} />}
-            {composerOpen
-              ? t('Close Uploader', 'إغلاق نافذة الرفع')
-              : t('Add Brand / Media Asset', 'إضافة أصل أو ملف هوية')}
-          </button>
-        </div>
-      </div>
-
-      {/* 4 KPI Summary Cards */}
-      <div className="ba-kpi-grid">
-        <div className="ba-kpi-card">
-          <span className="ba-kpi-icon">
-            <FolderKanban size={22} />
-          </span>
-          <div className="ba-kpi-meta">
-            <span>{t('Total Business Assets', 'إجمالي أصول الأعمال')}</span>
-            <strong>{loading ? '—' : totalAssetsCount}</strong>
-            <small>
-              {t(
-                `${scopedDigitalAssets.length} sites/funnels · ${scopedSharedAssets.length} brand files`,
-                `${scopedDigitalAssets.length} مواقع وأقماع · ${scopedSharedAssets.length} ملفات هوية`
-              )}
-            </small>
-          </div>
-        </div>
-
-        <div className="ba-kpi-card">
-          <span className="ba-kpi-icon emerald">
-            <Building2 size={22} />
-          </span>
-          <div className="ba-kpi-meta">
-            <span>
-              {isAdminView
-                ? t('Agency user workspaces', 'مساحات Agency user')
-                : t('Workspace Isolation', 'استقلالية المساحة')}
+    <div className="ba-hub" dir={dir}>
+      {/* Clean Executive Top Header + 2 Well-Proportioned Primary Tabs */}
+      <header className="ba-top-header">
+        <div className="ba-top-title-block">
+          <div className="ba-top-title-row">
+            <span className="ba-title-glyph">
+              <Layers3 size={22} />
             </span>
-            <strong>
-              {isAdminView
-                ? agencyWorkspaces.length
-                : isCurrentUserAgency
-                ? t('Agency user', 'مستخدم وكالة')
-                : t('Isolated', 'مستقلة')}
-            </strong>
-            <small>
-              {isAdminView
-                ? t(
-                    'Independent accounts with Root Landing (/)',
-                    'حسابات مستقلة مع صفحة الهبوط (/)'
-                  )
-                : t(
-                    '100% isolated from other team members',
-                    'معزولة بالكامل عن باقي الأعضاء'
-                  )}
-            </small>
+            <h1>{t('pageTitle')}</h1>
+            <span className="ba-title-count">{activeHeaderCount}</span>
           </div>
+          <p>{activeSubtitle}</p>
         </div>
 
-        <div className="ba-kpi-card">
-          <span className="ba-kpi-icon blue">
-            <Globe2 size={22} />
-          </span>
-          <div className="ba-kpi-meta">
-            <span>{t('Websites & Landing Pages', 'المواقع وصفحات الهبوط')}</span>
-            <strong>{loading ? '—' : websitesCount + funnelsCount}</strong>
-            <small>
-              {t(
-                `${websitesCount} websites/landing · ${funnelsCount} funnels/forms`,
-                `${websitesCount} مواقع وهبوط · ${funnelsCount} أقماع ونماذج`
-              )}
-            </small>
-          </div>
+        {/* 2 Primary Views Switcher: مساحة الأدمين | مستخدم وكالة (Agency user) */}
+        <div
+          className="ba-primary-tabs"
+          role="tablist"
+          aria-label={tr('Business Assets Views', 'أقسام أصول الأعمال')}
+        >
+          {(
+            [
+              {
+                id: 'admin' as const,
+                label: t('tabAdminSpace'),
+                count: adminAssetsHub.assets.length,
+                Icon: FolderKanban,
+              },
+              {
+                id: 'agency' as const,
+                label: t('tabAgencyUsers'),
+                count: agencyWorkspaces.length,
+                Icon: Building2,
+              },
+            ]
+          ).map(({ id, label, count, Icon }) => {
+            const active = primaryTab === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                className={`ba-primary-tab ${active ? 'is-active' : ''}`}
+                onClick={() => selectPrimaryTab(id)}
+              >
+                {active && (
+                  <motion.span
+                    layoutId="baPrimaryTabPill"
+                    className="ba-primary-tab-bg"
+                    transition={{ type: 'spring', stiffness: 440, damping: 34 }}
+                  />
+                )}
+                <span className="ba-primary-tab-content">
+                  <Icon size={16} />
+                  <span>{label}</span>
+                  <b className="ba-primary-tab-badge">{count}</b>
+                </span>
+              </button>
+            );
+          })}
         </div>
+      </header>
 
-        <div className="ba-kpi-card">
-          <span className="ba-kpi-icon amber">
-            <Palette size={22} />
-          </span>
-          <div className="ba-kpi-meta">
-            <span>{t('Brand, Media & Knowledge', 'الهوية والوسائط والمعرفة')}</span>
-            <strong>{loading ? '—' : scopedSharedAssets.length}</strong>
-            <small>
-              {t(
-                `${brandCount} brand · ${mediaCount} media · ${knowledgeCount} docs`,
-                `${brandCount} هوية · ${mediaCount} وسائط · ${knowledgeCount} معرفة`
-              )}
-            </small>
-          </div>
+      {adminAssetsHub.error && (
+        <div className="ba-inline-error" role="alert">
+          {adminAssetsHub.error}
         </div>
-      </div>
+      )}
 
-      {/* Admin Scope & Agency user Switcher Strip */}
-      {isAdminView && (
-        <div className="ba-agency-bar">
-          <div className="ba-agency-bar-top">
-            <div className="ba-scope-pills" role="tablist" aria-label={t('Workspace scope', 'نطاق مساحات العمل')}>
+      {/* =====================================================================
+          PRIMARY VIEW 1: مساحة الأدمين (Admin Space) — 4 Sub-Tabs
+         ===================================================================== */}
+      {primaryTab === 'admin' && (
+        <div className="ba-admin-space">
+          {/* Sub-Tabs Navigation + Primary CTA Row matching assets1-4.jpeg */}
+          <div className="ba-subtabs-header">
+            <nav
+              className="ba-subtabs-nav"
+              role="tablist"
+              aria-label={t('tabAdminSpace')}
+            >
               {(
                 [
-                  { id: 'all', label: t('All Workspaces', 'كل المساحات'), count: workspaces.length },
-                  { id: 'agency', label: t('Agency user', 'مستخدم وكالة (Agency user)'), count: agencyWorkspaces.length },
                   {
-                    id: 'team',
-                    label: t('Team Members', 'أعضاء الفريق'),
-                    count: workspaces.filter(w => w.accountType === 'team').length,
+                    id: 'websites_funnels' as const,
+                    label: t('subTabWebsitesFunnels'),
+                    count: adminAssetsHub.websitesAndFunnels.length,
                   },
                   {
-                    id: 'admin',
-                    label: t('Admin Workspace', 'مساحة الأدمن'),
-                    count: workspaces.filter(w => w.accountType === 'admin').length,
+                    id: 'forms' as const,
+                    label: t('subTabForms'),
+                    count: adminAssetsHub.forms.length,
                   },
-                ] as const
-              ).map(pill => (
+                  {
+                    id: 'brand_media' as const,
+                    label: t('subTabBrandMedia'),
+                    count: adminAssetsHub.brandMedia.length,
+                  },
+                  {
+                    id: 'knowledge' as const,
+                    label: t('subTabKnowledge'),
+                    count: adminAssetsHub.knowledgeResources.length,
+                  },
+                ]
+              ).map((tab, idx) => {
+                const active = adminSubTab === tab.id;
+                return (
+                  <React.Fragment key={tab.id}>
+                    {idx > 0 && <span className="ba-subtab-sep" aria-hidden="true" />}
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      className={`ba-subtab-btn ${active ? 'is-active' : ''}`}
+                      onClick={() => selectAdminSubTab(tab.id)}
+                    >
+                      <span>{tab.label}</span>
+                      <small>{tab.count}</small>
+                      {active && (
+                        <motion.span
+                          layoutId="baAdminSubTabUnderline"
+                          className="ba-subtab-underline"
+                          transition={{ type: 'spring', stiffness: 460, damping: 36 }}
+                        />
+                      )}
+                    </button>
+                  </React.Fragment>
+                );
+              })}
+            </nav>
+
+            <div className="ba-subtab-cta">
+              {adminSubTab === 'websites_funnels' && (
                 <button
-                  key={pill.id}
                   type="button"
-                  role="tab"
-                  aria-selected={scopeFilter === pill.id}
-                  className={`ba-scope-pill${scopeFilter === pill.id ? ' is-active' : ''}`}
+                  className="ba-btn primary"
+                  onClick={() => setExportModalMode('website_funnel')}
+                >
+                  <Plus size={16} />
+                  <span>{t('addAsset')}</span>
+                </button>
+              )}
+              {adminSubTab === 'forms' && (
+                <button
+                  type="button"
+                  className="ba-btn primary"
+                  onClick={() => setExportModalMode('form')}
+                >
+                  <Plus size={16} />
+                  <span>{t('addForm')}</span>
+                </button>
+              )}
+              {adminSubTab === 'brand_media' && (
+                <button
+                  type="button"
+                  className="ba-btn primary"
                   onClick={() => {
-                    setScopeFilter(pill.id);
-                    setSelectedWorkspaceId('');
+                    setEditingMedia(null);
+                    setMediaModalOpen(true);
                   }}
                 >
-                  <span>{pill.label}</span>
-                  <span className="ba-scope-count">{pill.count}</span>
+                  <UploadCloud size={16} />
+                  <span>{t('uploadFile')}</span>
                 </button>
-              ))}
-            </div>
-
-            <div className="ba-workspace-picker">
-              <select
-                className="ba-select"
-                aria-label={t('Filter by workspace', 'تصفية حسب مساحة العمل')}
-                value={selectedWorkspaceId}
-                onChange={e => setSelectedWorkspaceId(e.target.value)}
-              >
-                <option value="">
-                  {t('All Workspaces in Scope', 'جميع مساحات العمل في النطاق')}
-                </option>
-                {workspaces.map(ws => (
-                  <option key={ws.workspaceId} value={ws.workspaceId}>
-                    {ws.ownerName} ({ws.accountType === 'agency' ? 'Agency user' : ws.accountType === 'admin' ? 'Admin' : 'Team Member'})
-                  </option>
-                ))}
-              </select>
-              {selectedWorkspaceId && (
+              )}
+              {adminSubTab === 'knowledge' && (
                 <button
                   type="button"
-                  className="ba-btn sm subtle"
-                  onClick={() => setSelectedWorkspaceId('')}
+                  className="ba-btn primary"
+                  onClick={() => navigate('/admin/business-assets/knowledge/new')}
                 >
-                  <X size={13} />
-                  {t('Reset Workspace', 'إلغاء التحديد')}
+                  <Plus size={16} />
+                  <span>{t('addResource')}</span>
                 </button>
               )}
             </div>
           </div>
 
-          {/* Agency user Quick Directory Cards */}
-          {agencyWorkspaces.length > 0 ? (
-            <div className="ba-agency-strip">
-              {agencyWorkspaces.map(ws => {
-                const wsDigital = digitalAssetsMap[ws.workspaceId] ?? [];
-                const wsShared = sharedAssetsMap[ws.workspaceId] ?? [];
-                const hasRootLanding = wsDigital.some(a => a.isRootLanding);
-                const sites = wsDigital.filter(a => a.subtype !== 'Forms').length;
-                const forms = wsDigital.length - sites;
-                const isSelected = selectedWorkspaceId === ws.workspaceId;
-                return (
-                  <div key={ws.workspaceId} className={`ba-agency-card${isSelected ? ' is-selected' : ''}`}>
-                    <button
-                      type="button"
-                      className="ba-agency-card-head"
-                      aria-pressed={isSelected}
-                      aria-label={t(`Filter assets for ${ws.ownerName}`, `تصفية أصول ${ws.ownerName}`)}
-                      onClick={() => {
-                        setScopeFilter('agency');
-                        setSelectedWorkspaceId(isSelected ? '' : ws.workspaceId);
-                      }}
-                    >
-                      <span className="ba-avatar">{getInitials(ws.ownerName)}</span>
-                      <span className="ba-agency-card-info">
-                        <span className="ba-agency-card-title">
-                          <strong>{ws.ownerName}</strong>
-                          <span className="ba-role-badge agency">
-                            <Sparkles size={10} />
-                            {t('Agency user', 'مستخدم وكالة')}
-                          </span>
-                        </span>
-                        <small dir="ltr">{ws.ownerEmail || ws.workspaceId}</small>
-                      </span>
-                    </button>
+          <AnimatePresence mode="wait">
+            {/* ---------------------------------------------------------------
+                SUB-TAB 1: المواقع والفانل (Websites & Funnels — Ref: assets1.jpeg)
+               --------------------------------------------------------------- */}
+            {adminSubTab === 'websites_funnels' && (
+              <motion.section
+                key="sub-websites-funnels"
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -6 }}
+                transition={{ duration: 0.16 }}
+                className="ba-panel-stack"
+              >
+                {/* Collapsible Filter Card with Custom BASelect Dropdowns */}
+                <BACollapsibleFilterBar
+                  variant="card"
+                  defaultExpanded
+                  searchValue={wfSearch}
+                  onSearchChange={val => {
+                    setWfSearch(val);
+                    setWfPage(1);
+                  }}
+                  searchPlaceholder={t('searchAssets')}
+                  activeFilterCount={
+                    (wfSource !== 'all' ? 1 : 0) +
+                    (wfType !== 'all' ? 1 : 0) +
+                    (wfStatus !== 'all' ? 1 : 0)
+                  }
+                  hasAnyFilter={wfHasFilters}
+                  onClearAll={() => {
+                    setWfSearch('');
+                    setWfSource('all');
+                    setWfType('all');
+                    setWfStatus('all');
+                    setWfPage(1);
+                  }}
+                  trailingActions={
+                    <BATableExportButton
+                      defaultTitle={tr('websites-and-funnels', 'المواقع-والفانل')}
+                      rowCount={filteredWf.length}
+                      headers={[
+                        t('colAsset'),
+                        'Domain',
+                        t('colWorkspace'),
+                        t('colType'),
+                        t('colStatus'),
+                        t('colUpdated'),
+                      ]}
+                      getCsvRows={() =>
+                        filteredWf.map(i => [
+                          ar && i.title_ar ? i.title_ar : i.name,
+                          i.domain || `${i.slug || 'site'}.upklick.app`,
+                          i.workspaceLabel || t('sourceSuperAdmin'),
+                          assetKindLabel(i.kind),
+                          i.status,
+                          formatBusinessAssetTimestamp(i.updatedAt || i.createdAt, uiLang),
+                        ])
+                      }
+                      getJsonData={customTitle => ({
+                        title: customTitle,
+                        exportedAt: new Date().toISOString(),
+                        count: filteredWf.length,
+                        records: filteredWf,
+                      })}
+                    />
+                  }
+                >
+                  <BASelect
+                    label={t('colWorkspace')}
+                    value={wfSource}
+                    isFiltered={wfSource !== 'all'}
+                    onChange={val => {
+                      setWfSource(val);
+                      setWfPage(1);
+                    }}
+                    options={[
+                      { value: 'all', label: t('filterAllWorkspaces') },
+                      ...wfWorkspaces.map(ws => ({ value: ws, label: ws })),
+                    ]}
+                  />
 
-                    <div className="ba-agency-card-foot">
-                      <div className="ba-agency-stats">
-                        <span>
-                          <Globe2 size={12} />
-                          {sites} {t('Sites/Funnels', 'مواقع ومسارات')}
-                        </span>
-                        {forms > 0 && <span><FileText size={12}/>{forms} {t('Forms', 'نماذج')}</span>}
-                        <span>
-                          <Palette size={12} />
-                          {wsShared.length} {t('Files', 'ملفات')}
-                        </span>
-                        {hasRootLanding && (
-                          <span style={{ color: '#6d28d9' }}>
-                            <Check size={12} />
-                            {t('Landing (/)', 'صفحة (/)')}
-                          </span>
-                        )}
-                      </div>
+                  <BASelect
+                    label={t('filterType')}
+                    value={wfType}
+                    isFiltered={wfType !== 'all'}
+                    onChange={val => {
+                      setWfType(val as 'all' | 'website' | 'funnel' | 'landing');
+                      setWfPage(1);
+                    }}
+                    options={[
+                      { value: 'all', label: t('filterAllTypes') },
+                      { value: 'website', label: t('typeWebsite') },
+                      { value: 'funnel', label: t('typeFunnel') },
+                      { value: 'landing', label: t('typeLanding') },
+                    ]}
+                  />
 
-                      {ws.userRecord && (
+                  <BASelect
+                    label={t('filterStatus')}
+                    value={wfStatus}
+                    isFiltered={wfStatus !== 'all'}
+                    onChange={val => {
+                      setWfStatus(val as 'all' | DigitalAssetStatus);
+                      setWfPage(1);
+                    }}
+                    options={[
+                      { value: 'all', label: t('filterAllStatuses') },
+                      { value: 'Active', label: t('statusActive') },
+                      { value: 'Draft', label: t('statusDraft') },
+                      { value: 'Paused', label: t('statusPaused') },
+                    ]}
+                  />
+                </BACollapsibleFilterBar>
+
+                {/* Websites & Funnels Table Card matching assets1.jpeg */}
+                <div className="ba-surface-card">
+                  {adminAssetsHub.loading ? (
+                    <div className="ba-empty-state" role="status">
+                      <Layers3 size={26} />
+                      <h3>{tr('Loading Websites & Funnels...', 'جارٍ تحميل المواقع والفانل...')}</h3>
+                    </div>
+                  ) : filteredWf.length === 0 ? (
+                    <div className="ba-empty-state">
+                      <Globe2 size={28} />
+                      <h3>
+                        {wfHasFilters
+                          ? tr('No matching websites or funnels', 'لا توجد مواقع أو مسارات مطابقة')
+                          : tr(
+                              'No exported Websites or Funnels yet',
+                              'لم يتم تصدير مواقع أو مسارات فانل بعد',
+                            )}
+                      </h3>
+                      <p>
+                        {wfHasFilters
+                          ? tr(
+                              'Reset your search or dropdown filters to view all exported assets.',
+                              'امسح البحث أو الفلاتر لعرض جميع الأصول المُصدَّرة.',
+                            )
+                          : tr(
+                              'Click "+ Add Asset" to browse Upklick Official & Admin templates, preview them in a full external page, and export clean copies here.',
+                              'اضغط على "+ إضافة أصل" لاستعراض قوالب Upklick الرسمية وقوالب الأدمين ومعاينتها وتصدير نسخة نظيفة لمشاركتها مع مستخدمي الوكالات.',
+                            )}
+                      </p>
+                      {wfHasFilters ? (
                         <button
                           type="button"
                           className="ba-btn sm"
-                          disabled={switchingWorkspaceId === ws.workspaceId}
-                          onClick={e => {
-                            e.stopPropagation();
-                            void handleSwitchToWorkspace(ws, '/dashboard/websites');
+                          onClick={() => {
+                            setWfSearch('');
+                            setWfSource('all');
+                            setWfType('all');
+                            setWfStatus('all');
+                            setWfPage(1);
                           }}
-                          title={t('Open this Agency user dashboard', 'فتح لوحة تحكم مستخدم الوكالة')}
                         >
-                          <ArrowRightLeft size={12} />
-                          {switchingWorkspaceId === ws.workspaceId
-                            ? t('Switching…', 'جارٍ التبديل…')
-                            : t('Open workspace', 'فتح مساحة العمل')}
+                          {t('clearFilters')}
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          className="ba-btn primary"
+                          onClick={() => setExportModalMode('website_funnel')}
+                        >
+                          <Plus size={15} />
+                          <span>{t('addAsset')}</span>
+                        </button>
+                      )}
+                    </div>
+                  ) : (
+                    <>
+                      <div className="ba-table-scroll">
+                        <table className="ba-clean-table">
+                          <thead>
+                            <tr>
+                              <th>{t('colAsset')}</th>
+                              <th>{t('colWorkspace')}</th>
+                              <th>{t('colType')}</th>
+                              <th>{t('colStatus')}</th>
+                              <th className="is-actions">{t('colActions')}</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {pagedWf.map(item => {
+                              const displayTitle =
+                                ar && item.title_ar ? item.title_ar : item.name;
+                              const previewHref = getAdminAssetPreviewHref(item);
+                              return (
+                                <tr key={item.id}>
+                                  <td>
+                                    <div className="ba-row-asset-cell">
+                                      <a
+                                        href={previewHref}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="ba-row-thumb"
+                                        title={t('externalPreview')}
+                                      >
+                                        {item.thumbnail ? (
+                                          <img
+                                            src={item.thumbnail}
+                                            alt={displayTitle}
+                                            loading="lazy"
+                                          />
+                                        ) : (
+                                          <span
+                                            className="ba-row-thumb-fallback"
+                                            style={{
+                                              background: `linear-gradient(135deg, ${item.color || '#7c3aed'}26, ${item.color || '#7c3aed'}0d)`,
+                                              color: item.color || '#7c3aed',
+                                            }}
+                                          >
+                                            {item.kind === 'funnel' ? (
+                                              <Filter size={18} />
+                                            ) : (
+                                              <Globe2 size={18} />
+                                            )}
+                                          </span>
+                                        )}
+                                      </a>
+                                      <div className="ba-row-asset-copy">
+                                        <strong>{displayTitle}</strong>
+                                        <a
+                                          href={previewHref}
+                                          target="_blank"
+                                          rel="noopener noreferrer"
+                                          className="ba-domain-link"
+                                          dir="ltr"
+                                        >
+                                          <span>{item.domain || `${item.slug || 'site'}.upklick.app`}</span>
+                                          <ExternalLink size={12} />
+                                        </a>
+                                      </div>
+                                    </div>
+                                  </td>
+                                  <td>
+                                    <span className="ba-ws-cell">
+                                      <Briefcase size={14} />
+                                      <span>{item.workspaceLabel || t('sourceSuperAdmin')}</span>
+                                    </span>
+                                  </td>
+                                  <td>{renderDigitalTypePill(item.kind)}</td>
+                                  <td>{renderDigitalStatusPill(item.status)}</td>
+                                  <td className="is-actions">
+                                    <BAActionsMenu label={displayTitle}>
+                                      {close => (
+                                        <>
+                                          <a
+                                            role="menuitem"
+                                            href={previewHref}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            onClick={close}
+                                          >
+                                            <ExternalLink size={14} />
+                                            <span>{t('externalPreview')}</span>
+                                          </a>
+                                          {item.status !== 'Active' && (
+                                            <button
+                                              type="button"
+                                              role="menuitem"
+                                              disabled={busyId === item.id}
+                                              onClick={() => {
+                                                close();
+                                                void handleStatusChange(item, 'Active');
+                                              }}
+                                            >
+                                              <PlayCircle size={14} />
+                                              <span>
+                                                {tr('Set Active (Share with Agencies)', 'تفعيل ومشاركة مع الوكالات')}
+                                              </span>
+                                            </button>
+                                          )}
+                                          {item.status !== 'Draft' && (
+                                            <button
+                                              type="button"
+                                              role="menuitem"
+                                              disabled={busyId === item.id}
+                                              onClick={() => {
+                                                close();
+                                                void handleStatusChange(item, 'Draft');
+                                              }}
+                                            >
+                                              <FileText size={14} />
+                                              <span>{tr('Move to Draft', 'تحويل إلى مسودة')}</span>
+                                            </button>
+                                          )}
+                                          {item.status !== 'Paused' && (
+                                            <button
+                                              type="button"
+                                              role="menuitem"
+                                              disabled={busyId === item.id}
+                                              onClick={() => {
+                                                close();
+                                                void handleStatusChange(item, 'Paused');
+                                              }}
+                                            >
+                                              <PauseCircle size={14} />
+                                              <span>{tr('Pause Asset', 'إيقاف مؤقت')}</span>
+                                            </button>
+                                          )}
+                                          <button
+                                            type="button"
+                                            role="menuitem"
+                                            onClick={() => {
+                                              close();
+                                              setRenameTarget(item);
+                                            }}
+                                          >
+                                            <Pencil size={14} />
+                                            <span>{t('edit')}</span>
+                                          </button>
+                                          <button
+                                            type="button"
+                                            role="menuitem"
+                                            onClick={() => {
+                                              close();
+                                              setDuplicateTarget(item);
+                                            }}
+                                          >
+                                            <CopyPlus size={14} />
+                                            <span>
+                                              {tr('Duplicate', 'نسخ / تكرار', 'Dupliceren', 'Duplizieren')}
+                                            </span>
+                                          </button>
+                                          <button
+                                            type="button"
+                                            role="menuitem"
+                                            onClick={() => {
+                                              close();
+                                              setExportAssetTarget(item);
+                                            }}
+                                          >
+                                            <Download size={14} />
+                                            <span>
+                                              {tr('Export', 'تصدير', 'Exporteren', 'Exportieren')}
+                                            </span>
+                                          </button>
+                                          <button
+                                            type="button"
+                                            role="menuitem"
+                                            onClick={() => {
+                                              close();
+                                              const fullUrl = `${window.location.origin}${previewHref}`;
+                                              void navigator.clipboard?.writeText(fullUrl);
+                                              showToast.success(
+                                                tr('Preview URL copied!', 'تم نسخ رابط المعاينة!'),
+                                              );
+                                            }}
+                                          >
+                                            <Copy size={14} />
+                                            <span>{t('copyLink')}</span>
+                                          </button>
+                                          <button
+                                            type="button"
+                                            role="menuitem"
+                                            className="is-danger"
+                                            disabled={busyId === item.id}
+                                            onClick={() => {
+                                              close();
+                                              requestDeleteAdminAsset(item);
+                                            }}
+                                          >
+                                            <Trash2 size={14} />
+                                            <span>{t('remove')}</span>
+                                          </button>
+                                        </>
+                                      )}
+                                    </BAActionsMenu>
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+
+                      <BAPaginationBar
+                        page={wfPage}
+                        totalItems={filteredWf.length}
+                        pageSize={wfRows}
+                        onPageChange={setWfPage}
+                        onPageSizeChange={setWfRows}
+                      />
+                    </>
+                  )}
+                </div>
+              </motion.section>
+            )}
+
+            {/* ---------------------------------------------------------------
+                SUB-TAB 2: النماذج (Forms — Ref: assets4.jpeg)
+               --------------------------------------------------------------- */}
+            {adminSubTab === 'forms' && (
+              <motion.section
+                key="sub-forms"
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -6 }}
+                transition={{ duration: 0.16 }}
+                className="ba-panel-stack"
+              >
+                {/* 4 KPI Summary Cards matching assets4.jpeg */}
+                <div className="ba-forms-kpi-grid">
+                  <div className="ba-stat-card">
+                    <div className="ba-stat-card-copy">
+                      <span>{t('kpiTotalForms')}</span>
+                      <strong>{adminAssetsHub.forms.length}</strong>
+                    </div>
+                    <span className="ba-stat-icon">
+                      <Layers3 size={20} />
+                    </span>
+                  </div>
+
+                  <div className="ba-stat-card">
+                    <div className="ba-stat-card-copy">
+                      <span>{t('kpiActiveForms')}</span>
+                      <strong>{activeFormsCount}</strong>
+                    </div>
+                    <span className="ba-stat-icon">
+                      <FileText size={20} />
+                    </span>
+                  </div>
+
+                  <div className="ba-stat-card">
+                    <div className="ba-stat-card-copy">
+                      <span>{t('kpiTotalLeads')}</span>
+                      <strong>{realLeadsCount.toLocaleString('en-US')}</strong>
+                    </div>
+                    <span className="ba-stat-icon">
+                      <Users size={20} />
+                    </span>
+                  </div>
+
+                  <div className="ba-stat-card">
+                    <div className="ba-stat-card-copy">
+                      <span>{t('kpiReadyRatio')}</span>
+                      <strong>{formsReadinessPct}</strong>
+                    </div>
+                    <span className="ba-stat-icon">
+                      <BarChart3 size={20} />
+                    </span>
+                  </div>
+                </div>
+
+                {/* Surface Card with Collapsible Filter Bar + Table + Pagination */}
+                <div className="ba-surface-card">
+                  <BACollapsibleFilterBar
+                    variant="toolbar"
+                    defaultExpanded={false}
+                    searchValue={fmSearch}
+                    onSearchChange={val => {
+                      setFmSearch(val);
+                      setFmPage(1);
+                    }}
+                    searchPlaceholder={t('searchForms')}
+                    activeFilterCount={
+                      (fmSource !== 'all' ? 1 : 0) + (fmStatus !== 'all' ? 1 : 0)
+                    }
+                    hasAnyFilter={fmHasFilters}
+                    onClearAll={() => {
+                      setFmSearch('');
+                      setFmSource('all');
+                      setFmStatus('all');
+                      setFmPage(1);
+                    }}
+                    trailingActions={
+                      <BATableExportButton
+                        defaultTitle={tr('forms-assets', 'النماذج')}
+                        rowCount={filteredFm.length}
+                        headers={[
+                          t('colFormName'),
+                          'Fields',
+                          t('colWorkspace'),
+                          t('colStatus'),
+                          t('colUpdated'),
+                        ]}
+                        getCsvRows={() =>
+                          filteredFm.map(f => [
+                            ar && f.title_ar ? f.title_ar : f.name,
+                            f.fieldsCount ?? 0,
+                            f.workspaceLabel || t('sourceSuperAdmin'),
+                            f.status,
+                            formatBusinessAssetTimestamp(f.updatedAt || f.createdAt, uiLang),
+                          ])
+                        }
+                        getJsonData={customTitle => ({
+                          title: customTitle,
+                          exportedAt: new Date().toISOString(),
+                          count: filteredFm.length,
+                          records: filteredFm,
+                        })}
+                      />
+                    }
+                  >
+                    <BASelect
+                      label={t('colWorkspace')}
+                      value={fmSource}
+                      isFiltered={fmSource !== 'all'}
+                      onChange={val => {
+                        setFmSource(val);
+                        setFmPage(1);
+                      }}
+                      options={[
+                        { value: 'all', label: t('filterAllWorkspaces') },
+                        ...fmWorkspaces.map(ws => ({ value: ws, label: ws })),
+                      ]}
+                    />
+
+                    <BASelect
+                      label={t('filterStatus')}
+                      value={fmStatus}
+                      isFiltered={fmStatus !== 'all'}
+                      onChange={val => {
+                        setFmStatus(val as 'all' | DigitalAssetStatus);
+                        setFmPage(1);
+                      }}
+                      options={[
+                        { value: 'all', label: t('filterAllStatuses') },
+                        { value: 'Active', label: t('statusActive') },
+                        { value: 'Draft', label: t('statusDraft') },
+                        { value: 'Paused', label: t('statusPaused') },
+                      ]}
+                    />
+                  </BACollapsibleFilterBar>
+
+                  {adminAssetsHub.loading ? (
+                    <div className="ba-empty-state" role="status">
+                      <FileText size={26} />
+                      <h3>{tr('Loading forms...', 'جارٍ تحميل النماذج...')}</h3>
+                    </div>
+                  ) : filteredFm.length === 0 ? (
+                    <div className="ba-empty-state">
+                      <FileText size={28} />
+                      <h3>
+                        {fmHasFilters
+                          ? tr('No matching forms found', 'لا توجد نماذج مطابقة')
+                          : tr('No exported forms yet', 'لم يتم تصدير أي نماذج بعد')}
+                      </h3>
+                      <p>
+                        {fmHasFilters
+                          ? tr('Clear your search or filters to view all forms.', 'امسح البحث أو الفلاتر لعرض كل النماذج.')
+                          : tr(
+                              'Click "+ Add Form" to browse Upklick Form Templates, preview them in a new page, and export copies into Business Assets.',
+                              'اضغط على "+ إضافة نموذج" لاستعراض قوالب النماذج الجاهزة ومعاينتها في صفحة خارجية وتصديرها لأصول الأعمال.',
+                            )}
+                      </p>
+                      {fmHasFilters ? (
+                        <button
+                          type="button"
+                          className="ba-btn sm"
+                          onClick={() => {
+                            setFmSearch('');
+                            setFmSource('all');
+                            setFmStatus('all');
+                            setFmPage(1);
+                          }}
+                        >
+                          {t('clearFilters')}
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          className="ba-btn primary"
+                          onClick={() => setExportModalMode('form')}
+                        >
+                          <Plus size={15} />
+                          <span>{t('addForm')}</span>
+                        </button>
+                      )}
+                    </div>
+                  ) : (
+                    <>
+                      <div className="ba-table-scroll">
+                        <table className="ba-clean-table">
+                          <thead>
+                            <tr>
+                              <th>{t('colFormName')}</th>
+                              <th>{t('colWorkspace')}</th>
+                              <th>{t('colStatus')}</th>
+                              <th>{t('colUpdated')}</th>
+                              <th className="is-actions">{t('colActions')}</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {pagedFm.map(form => {
+                              const displayTitle =
+                                ar && form.title_ar ? form.title_ar : form.name;
+                              const previewHref = getAdminAssetPreviewHref(form);
+                              return (
+                                <tr key={form.id}>
+                                  <td>
+                                    <div className="ba-form-name-cell">
+                                      <strong>{displayTitle}</strong>
+                                      {form.fieldsCount ? (
+                                        <small>
+                                          {form.fieldsCount}{' '}
+                                          {tr('fields', 'حقول', 'velden', 'Felder')}
+                                        </small>
+                                      ) : null}
+                                    </div>
+                                  </td>
+                                  <td>
+                                    <span className="ba-ws-cell">
+                                      <Briefcase size={14} />
+                                      <span>{form.workspaceLabel || t('sourceSuperAdmin')}</span>
+                                    </span>
+                                  </td>
+                                  <td>{renderDigitalStatusPill(form.status)}</td>
+                                  <td>
+                                    <span className="ba-date-cell" dir="ltr">
+                                      {formatBusinessAssetTimestamp(
+                                        form.updatedAt || form.createdAt,
+                                        uiLang,
+                                      )}
+                                    </span>
+                                  </td>
+                                  <td className="is-actions">
+                                    <BAActionsMenu label={displayTitle}>
+                                      {close => (
+                                        <>
+                                          <a
+                                            role="menuitem"
+                                            href={previewHref}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            onClick={close}
+                                          >
+                                            <ExternalLink size={14} />
+                                            <span>{t('externalPreview')}</span>
+                                          </a>
+                                          {form.status !== 'Active' && (
+                                            <button
+                                              type="button"
+                                              role="menuitem"
+                                              disabled={busyId === form.id}
+                                              onClick={() => {
+                                                close();
+                                                void handleStatusChange(form, 'Active');
+                                              }}
+                                            >
+                                              <PlayCircle size={14} />
+                                              <span>{tr('Set Active', 'تفعيل (نشط)')}</span>
+                                            </button>
+                                          )}
+                                          {form.status !== 'Paused' && (
+                                            <button
+                                              type="button"
+                                              role="menuitem"
+                                              disabled={busyId === form.id}
+                                              onClick={() => {
+                                                close();
+                                                void handleStatusChange(form, 'Paused');
+                                              }}
+                                            >
+                                              <PauseCircle size={14} />
+                                              <span>{tr('Pause Form', 'إيقاف مؤقت')}</span>
+                                            </button>
+                                          )}
+                                          {form.status !== 'Draft' && (
+                                            <button
+                                              type="button"
+                                              role="menuitem"
+                                              disabled={busyId === form.id}
+                                              onClick={() => {
+                                                close();
+                                                void handleStatusChange(form, 'Draft');
+                                              }}
+                                            >
+                                              <FileText size={14} />
+                                              <span>{tr('Move to Draft', 'تحويل إلى مسودة')}</span>
+                                            </button>
+                                          )}
+                                          <button
+                                            type="button"
+                                            role="menuitem"
+                                            onClick={() => {
+                                              close();
+                                              setRenameTarget(form);
+                                            }}
+                                          >
+                                            <Pencil size={14} />
+                                            <span>{t('edit')}</span>
+                                          </button>
+                                          <button
+                                            type="button"
+                                            role="menuitem"
+                                            onClick={() => {
+                                              close();
+                                              setDuplicateTarget(form);
+                                            }}
+                                          >
+                                            <CopyPlus size={14} />
+                                            <span>
+                                              {tr('Duplicate', 'نسخ / تكرار', 'Dupliceren', 'Duplizieren')}
+                                            </span>
+                                          </button>
+                                          <button
+                                            type="button"
+                                            role="menuitem"
+                                            onClick={() => {
+                                              close();
+                                              setExportAssetTarget(form);
+                                            }}
+                                          >
+                                            <Download size={14} />
+                                            <span>
+                                              {tr('Export', 'تصدير', 'Exporteren', 'Exportieren')}
+                                            </span>
+                                          </button>
+                                          <button
+                                            type="button"
+                                            role="menuitem"
+                                            className="is-danger"
+                                            disabled={busyId === form.id}
+                                            onClick={() => {
+                                              close();
+                                              requestDeleteAdminAsset(form);
+                                            }}
+                                          >
+                                            <Trash2 size={14} />
+                                            <span>{t('remove')}</span>
+                                          </button>
+                                        </>
+                                      )}
+                                    </BAActionsMenu>
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+
+                      <BAPaginationBar
+                        page={fmPage}
+                        totalItems={filteredFm.length}
+                        pageSize={fmRows}
+                        onPageChange={setFmPage}
+                        onPageSizeChange={setFmRows}
+                      />
+                    </>
+                  )}
+                </div>
+              </motion.section>
+            )}
+
+            {/* ---------------------------------------------------------------
+                SUB-TAB 3: الهوية والملفات (Brand Identity & Media — Ref: assets3.jpeg)
+               --------------------------------------------------------------- */}
+            {adminSubTab === 'brand_media' && (
+              <motion.section
+                key="sub-brand-media"
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -6 }}
+                transition={{ duration: 0.16 }}
+                className="ba-panel-stack"
+              >
+                <BACollapsibleFilterBar
+                  variant="card"
+                  defaultExpanded
+                  searchValue={mdSearch}
+                  onSearchChange={val => {
+                    setMdSearch(val);
+                    setMdPage(1);
+                  }}
+                  searchPlaceholder={t('searchMedia')}
+                  activeFilterCount={
+                    (mdType !== 'all' ? 1 : 0) +
+                    (mdScope !== 'all' ? 1 : 0) +
+                    (mdTag !== 'all' ? 1 : 0)
+                  }
+                  hasAnyFilter={mdHasFilters}
+                  onClearAll={() => {
+                    setMdSearch('');
+                    setMdType('all');
+                    setMdScope('all');
+                    setMdTag('all');
+                    setMdPage(1);
+                  }}
+                  trailingActions={
+                    <BATableExportButton
+                      defaultTitle={tr('brand-identity-media', 'الهوية-والملفات')}
+                      rowCount={filteredMd.length}
+                      headers={[
+                        t('colName'),
+                        t('colType'),
+                        'Format',
+                        'Size',
+                        'Scope',
+                        'Tags',
+                        'URL / Tokens',
+                        t('colUpdated'),
+                      ]}
+                      getCsvRows={() =>
+                        filteredMd.map(m => [
+                          m.name,
+                          m.mediaSubtype || 'logo',
+                          m.fileFormat || 'FILE',
+                          m.fileSizeLabel || '',
+                          m.visibilityScope || 'templates_and_agencies',
+                          (m.tags || []).join(', '),
+                          m.mediaSubtype === 'palette'
+                            ? (m.paletteColors || []).join(' ')
+                            : m.url || '',
+                          formatBusinessAssetTimestamp(m.updatedAt || m.createdAt, uiLang),
+                        ])
+                      }
+                      getJsonData={customTitle => ({
+                        title: customTitle,
+                        exportedAt: new Date().toISOString(),
+                        count: filteredMd.length,
+                        records: filteredMd,
+                      })}
+                    />
+                  }
+                >
+                  <BASelect
+                    label={t('filterType')}
+                    value={mdType}
+                    isFiltered={mdType !== 'all'}
+                    onChange={val => {
+                      setMdType(val as 'all' | BrandMediaSubtype);
+                      setMdPage(1);
+                    }}
+                    options={[
+                      { value: 'all', label: tr('All Roles & Types', 'كل الأدوار والأنواع', 'Alle typen', 'Alle Typen') },
+                      { value: 'logo', label: tr('Brand Logos', 'شعارات الهوية', 'Merklogo’s', 'Markenlogos') },
+                      { value: 'cover', label: tr('Cover / Hero Images', 'أغلفة وصور رئيسية', 'Covers / Hero', 'Cover / Hero') },
+                      { value: 'banner', label: tr('Promo Banners', 'بانرات تسويقية', 'Promobanners', 'Promo-Banner') },
+                      { value: 'icon', label: tr('App Icons / Favicon', 'أيقونات / Favicon', 'Iconen / Favicon', 'Icons / Favicon') },
+                      { value: 'guidelines', label: tr('Brand Guidelines (PDF)', 'أدلة الهوية (PDF)', 'Richtlijnen (PDF)', 'Richtlinien (PDF)') },
+                      { value: 'palette', label: tr('Color & Font Tokens', 'لوحات الألوان والخطوط', 'Kleuren & Fonts', 'Farben & Schriften') },
+                      { value: 'marketing', label: tr('General Marketing Media', 'وسائط تسويقية عامة', 'Marketingmedia', 'Marketing-Medien') },
+                    ]}
+                  />
+
+                  <BASelect
+                    label={tr('Sharing Scope', 'نطاق المشاركة', 'Zichtbaarheid', 'Freigabe')}
+                    value={mdScope}
+                    isFiltered={mdScope !== 'all'}
+                    onChange={val => {
+                      setMdScope(val as 'all' | BrandMediaVisibilityScope);
+                      setMdPage(1);
+                    }}
+                    options={[
+                      { value: 'all', label: tr('All Scopes', 'كل النطاقات', 'Alle bereiken', 'Alle Bereiche') },
+                      {
+                        value: 'templates_and_agencies',
+                        label: tr('Shared w/ Agencies', 'مشترك مع الوكالات', 'Gedeeld met Agencies', 'Mit Agencies geteilt'),
+                      },
+                      {
+                        value: 'admin_only',
+                        label: tr('Admin Templates Only', 'قوالب الأدمين فقط', 'Alleen Admin', 'Nur Admin'),
+                      },
+                    ]}
+                  />
+
+                  {mdTags.length > 0 && (
+                    <BASelect
+                      label={tr('Tag', 'الوسم', 'Tag', 'Tag')}
+                      value={mdTag}
+                      isFiltered={mdTag !== 'all'}
+                      onChange={val => {
+                        setMdTag(val);
+                        setMdPage(1);
+                      }}
+                      options={[
+                        { value: 'all', label: tr('All Tags', 'كل الوسوم', 'Alle tags', 'Alle Tags') },
+                        ...mdTags.map(tag => ({ value: tag, label: tag })),
+                      ]}
+                    />
+                  )}
+                </BACollapsibleFilterBar>
+
+                {adminAssetsHub.loading ? (
+                  <div className="ba-surface-card">
+                    <div className="ba-empty-state" role="status">
+                      <Palette size={26} />
+                      <h3>{tr('Loading Brand & Media...', 'جارٍ تحميل الهوية والملفات...')}</h3>
+                    </div>
+                  </div>
+                ) : filteredMd.length === 0 ? (
+                  <div className="ba-surface-card">
+                    <div className="ba-empty-state">
+                      <Palette size={28} />
+                      <h3>
+                        {mdHasFilters
+                          ? tr('No matching brand or media files', 'لا توجد ملفات هوية أو وسائط مطابقة')
+                          : tr('Your Brand Identity & Media Hub is empty', 'لا توجد ملفات هوية أو وسائط مرفوعة بعد')}
+                      </h3>
+                      <p>
+                        {mdHasFilters
+                          ? tr('Clear your search or type filter to see all files.', 'امسح الفلاتر الحالية لعرض جميع الملفات.')
+                          : tr(
+                              'Upload SVG/PNG logos, PDF brand guidelines, marketing banners, or color palettes — instantly available inside Template Builder and Agency user builders.',
+                              'ارفع شعارات SVG/PNG أو دليل الهوية البصرية PDF أو لوحات الألوان والخطوط لتكون متاحة مباشرة في القوالب ولدى مستخدمي الوكالات.',
+                            )}
+                      </p>
+                      {mdHasFilters ? (
+                        <button
+                          type="button"
+                          className="ba-btn sm"
+                          onClick={() => {
+                            setMdSearch('');
+                            setMdType('all');
+                            setMdScope('all');
+                            setMdTag('all');
+                            setMdPage(1);
+                          }}
+                        >
+                          {t('clearFilters')}
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          className="ba-btn primary"
+                          onClick={() => {
+                            setEditingMedia(null);
+                            setMediaModalOpen(true);
+                          }}
+                        >
+                          <UploadCloud size={15} />
+                          <span>{t('uploadFile')}</span>
                         </button>
                       )}
                     </div>
                   </div>
-                );
-              })}
-            </div>
-          ) : (
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: 12,
-                flexWrap: 'wrap',
-                padding: '12px 14px',
-                borderRadius: 12,
-                background: 'rgba(124, 58, 237, 0.05)',
-                border: '1px dashed rgba(124, 58, 237, 0.3)',
-                fontSize: 12.5,
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <Sparkles size={16} style={{ color: '#6d28d9', flexShrink: 0 }} />
-                <span>
-                  {t(
-                    'Need an isolated Agency user account with its own editable copy of the main Landing Page (/)? Create one in Sub Accounts.',
-                    'هل تريد إنشاء حساب Agency user مستقل مع نسخة قابلة للتعديل من صفحة الهبوط الرئيسية (/)؟ يمكنك إنشاؤه من قسم الحسابات الفرعية.'
+                ) : (
+                  <div className="ba-media-section-wrap">
+                    <div className="ba-media-cards-grid">
+                      {pagedMd.map(item => {
+                        const isPalette = item.mediaSubtype === 'palette';
+                        const isPdf =
+                          item.fileFormat === 'PDF' ||
+                          /\.pdf(\?|#|$)/i.test(item.url || '');
+                        const showImg =
+                          !isPalette &&
+                          !isPdf &&
+                          isImageUrl(item.url, item.storagePath, item.fileFormat);
+
+                        return (
+                          <article key={item.id} className="ba-media-card">
+                            <div
+                              className={`ba-media-stage ${item.mediaSubtype === 'logo' || item.mediaSubtype === 'icon' ? 'is-logo' : ''}`}
+                              onClick={() => setMediaLightbox(item)}
+                            >
+                              {item.visibilityScope === 'admin_only' && (
+                                <span
+                                  className="ba-card-corner-scope"
+                                  title={tr(
+                                    'Admin Templates Only',
+                                    'خاص بمساحة الأدمين والقوالب فقط',
+                                  )}
+                                >
+                                  <Lock size={11} />
+                                  <span>{tr('Admin Only', 'للأدمين فقط')}</span>
+                                </span>
+                              )}
+                              {isPalette ? (
+                                <div className="ba-palette-preview-box">
+                                  <div className="ba-palette-bars">
+                                    {(item.paletteColors || ['#7C3AED', '#4F46E5']).map(
+                                      (hex, i) => (
+                                        <span
+                                          key={i}
+                                          style={{ background: hex }}
+                                          title={hex}
+                                        />
+                                      ),
+                                    )}
+                                  </div>
+                                  <div className="ba-palette-fonts">
+                                    <strong>{item.headingFont || 'Cairo'}</strong>
+                                    <small>{item.bodyFont || 'Inter'}</small>
+                                  </div>
+                                </div>
+                              ) : showImg && item.url ? (
+                                <img
+                                  src={item.url}
+                                  alt={item.altText || item.name}
+                                  loading="lazy"
+                                />
+                              ) : (
+                                <div className="ba-pdf-cover">
+                                  <span className="ba-pdf-cover-badge">
+                                    {item.fileFormat || 'PDF'}
+                                  </span>
+                                  <strong>{item.name}</strong>
+                                  <small>
+                                    {tr(
+                                      'Logo · Colors · Typography · Usage',
+                                      'الشعار · الألوان · الخطوط · الاستخدامات',
+                                    )}
+                                  </small>
+                                </div>
+                              )}
+                            </div>
+
+                            <div className="ba-media-info">
+                              <div className="ba-media-title-row">
+                                <span
+                                  className={`ba-format-icon ${isPdf ? 'is-pdf' : isPalette ? 'is-kit' : ''}`}
+                                >
+                                  {isPalette ? (
+                                    <Palette size={16} />
+                                  ) : isPdf ? (
+                                    <FileText size={16} />
+                                  ) : (
+                                    <ImageIcon size={16} />
+                                  )}
+                                </span>
+                                <div className="ba-media-title-copy">
+                                  <h3>{item.name}</h3>
+                                  <small dir="ltr">
+                                    {[item.fileFormat || 'FILE', item.fileSizeLabel]
+                                      .filter(Boolean)
+                                      .join(' · ')}
+                                  </small>
+                                </div>
+                              </div>
+
+                              {(item.tags || []).length > 0 && (
+                                <div className="ba-media-tags">
+                                  {(item.tags || []).slice(0, 4).map(tag => (
+                                    <span key={tag} className="ba-media-tag">
+                                      {tag}
+                                    </span>
+                                  ))}
+                                </div>
+                              )}
+
+                              <span className="ba-media-uploaded">
+                                {tr('Uploaded:', 'تم الرفع:', 'Geüpload:', 'Hochgeladen:')}{' '}
+                                {formatBusinessAssetTimestamp(
+                                  item.updatedAt || item.createdAt,
+                                  uiLang,
+                                )}
+                              </span>
+                            </div>
+
+                            <div className="ba-media-footer">
+                              <button
+                                type="button"
+                                className="ba-btn sm ba-media-preview-btn"
+                                onClick={() => setMediaLightbox(item)}
+                              >
+                                <Eye size={14} />
+                                <span>{t('previewShort')}</span>
+                              </button>
+
+                              <div className="ba-media-icon-actions">
+                                <button
+                                  type="button"
+                                  className="ba-square-icon-btn"
+                                  aria-label={tr('Share', 'مشاركة', 'Delen', 'Teilen')}
+                                  title={tr('Share asset link', 'مشاركة رابط الملف', 'Link delen', 'Link teilen')}
+                                  onClick={() => void handleShareMediaAsset(item)}
+                                >
+                                  <Share2 size={14} />
+                                </button>
+
+                                {(item.url || item.storagePath || isPalette) && (
+                                  <button
+                                    type="button"
+                                    className="ba-square-icon-btn"
+                                    disabled={downloadingId === item.id}
+                                    aria-label={t('download')}
+                                    title={t('download')}
+                                    onClick={() => void handleDownloadMediaAsset(item)}
+                                  >
+                                    {downloadingId === item.id ? (
+                                      <LoaderCircle size={14} className="animate-spin" />
+                                    ) : (
+                                      <Download size={14} />
+                                    )}
+                                  </button>
+                                )}
+
+                                <BAActionsMenu label={item.name}>
+                                  {close => (
+                                    <>
+                                      <a
+                                        role="menuitem"
+                                        href={buildBusinessAssetPreviewUrl(item, adminUid, uiLang)}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        onClick={close}
+                                      >
+                                        <ExternalLink size={14} />
+                                        <span>{t('externalPreview')}</span>
+                                      </a>
+                                      <button
+                                        type="button"
+                                        role="menuitem"
+                                        onClick={() => {
+                                          close();
+                                          setEditingMedia(item);
+                                          setMediaModalOpen(true);
+                                        }}
+                                      >
+                                        <Pencil size={14} />
+                                        <span>{t('edit')}</span>
+                                      </button>
+                                      <button
+                                        type="button"
+                                        role="menuitem"
+                                        onClick={() => {
+                                          close();
+                                          setDuplicateTarget(item);
+                                        }}
+                                      >
+                                        <CopyPlus size={14} />
+                                        <span>
+                                          {tr('Duplicate', 'نسخ / تكرار', 'Dupliceren', 'Duplizieren')}
+                                        </span>
+                                      </button>
+                                      <button
+                                        type="button"
+                                        role="menuitem"
+                                        onClick={() => {
+                                          close();
+                                          setExportAssetTarget(item);
+                                        }}
+                                      >
+                                        <Download size={14} />
+                                        <span>
+                                          {tr('Export', 'تصدير', 'Exporteren', 'Exportieren')}
+                                        </span>
+                                      </button>
+                                      <button
+                                        type="button"
+                                        role="menuitem"
+                                        onClick={() => {
+                                          close();
+                                          void handleShareMediaAsset(item);
+                                        }}
+                                      >
+                                        <Share2 size={14} />
+                                        <span>
+                                          {tr('Share Link', 'مشاركة الرابط', 'Link delen', 'Link teilen')}
+                                        </span>
+                                      </button>
+                                      <button
+                                        type="button"
+                                        role="menuitem"
+                                        className="is-danger"
+                                        disabled={busyId === item.id}
+                                        onClick={() => {
+                                          close();
+                                          requestDeleteAdminAsset(item);
+                                        }}
+                                      >
+                                        <Trash2 size={14} />
+                                        <span>{t('remove')}</span>
+                                      </button>
+                                    </>
+                                  )}
+                                </BAActionsMenu>
+                              </div>
+                            </div>
+                          </article>
+                        );
+                      })}
+                    </div>
+
+                    <div className="ba-surface-card ba-media-pagination-card">
+                      <BAPaginationBar
+                        page={mdPage}
+                        totalItems={filteredMd.length}
+                        pageSize={mdRows}
+                        pageSizeOptions={[6, 9, 12, 24]}
+                        onPageChange={setMdPage}
+                        onPageSizeChange={setMdRows}
+                      />
+                    </div>
+                  </div>
+                )}
+              </motion.section>
+            )}
+
+            {/* ---------------------------------------------------------------
+                SUB-TAB 4: الموارد المعرفية (Knowledge Resources — Ref: assets2.jpeg)
+               --------------------------------------------------------------- */}
+            {adminSubTab === 'knowledge' && (
+              <motion.section
+                key="sub-knowledge"
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -6 }}
+                transition={{ duration: 0.16 }}
+                className="ba-panel-stack"
+              >
+                <div className="ba-surface-card">
+                  <BACollapsibleFilterBar
+                    variant="toolbar"
+                    defaultExpanded={false}
+                    searchValue={knSearch}
+                    onSearchChange={val => {
+                      setKnSearch(val);
+                      setKnPage(1);
+                    }}
+                    searchPlaceholder={t('searchKnowledge')}
+                    activeFilterCount={
+                      (knType !== 'all' ? 1 : 0) + (knStatus !== 'all' ? 1 : 0)
+                    }
+                    hasAnyFilter={knHasFilters}
+                    onClearAll={() => {
+                      setKnSearch('');
+                      setKnType('all');
+                      setKnStatus('all');
+                      setKnPage(1);
+                    }}
+                    trailingActions={
+                      <BATableExportButton
+                        defaultTitle={tr('knowledge-resources', 'الموارد-المعرفية')}
+                        rowCount={filteredKn.length}
+                        headers={[
+                          t('colName'),
+                          t('colType'),
+                          t('colWorkspace'),
+                          t('colStatus'),
+                          'Sections',
+                          'FAQs',
+                          t('colUpdated'),
+                        ]}
+                        getCsvRows={() =>
+                          filteredKn.map(k => [
+                            k.name,
+                            k.resourceType || 'guide',
+                            k.workspaceLabel || 'Main Workspace',
+                            k.status,
+                            (k.sections || []).length,
+                            (k.faqItems || []).length,
+                            formatBusinessAssetTimestamp(k.updatedAt || k.createdAt, uiLang),
+                          ])
+                        }
+                        getJsonData={customTitle => ({
+                          title: customTitle,
+                          exportedAt: new Date().toISOString(),
+                          count: filteredKn.length,
+                          records: filteredKn,
+                        })}
+                      />
+                    }
+                  >
+                    <BASelect
+                      label={t('filterType')}
+                      value={knType}
+                      isFiltered={knType !== 'all'}
+                      onChange={val => {
+                        setKnType(val as 'all' | KnowledgeResourceType);
+                        setKnPage(1);
+                      }}
+                      options={[
+                        { value: 'all', label: t('filterAllTypes') },
+                        { value: 'getting_started', label: tr('Getting Started', 'دليل البدء') },
+                        { value: 'faq', label: tr('FAQ', 'الأسئلة الشائعة') },
+                        { value: 'privacy_policy', label: tr('Privacy Policy', 'سياسة الخصوصية') },
+                        { value: 'terms_of_use', label: tr('Terms of Use', 'شروط الاستخدام') },
+                        { value: 'best_practices', label: tr('Best Practices', 'أفضل الممارسات') },
+                        { value: 'guide', label: tr('Article / Doc', 'مقالة / وثيقة') },
+                      ]}
+                    />
+
+                    <BASelect
+                      label={t('filterStatus')}
+                      value={knStatus}
+                      isFiltered={knStatus !== 'all'}
+                      onChange={val => {
+                        setKnStatus(val as 'all' | 'Published' | 'Draft');
+                        setKnPage(1);
+                      }}
+                      options={[
+                        { value: 'all', label: t('filterAllStatuses') },
+                        { value: 'Published', label: t('statusPublished') },
+                        { value: 'Draft', label: t('statusDraft') },
+                      ]}
+                    />
+                  </BACollapsibleFilterBar>
+
+                  {adminAssetsHub.loading ? (
+                    <div className="ba-empty-state" role="status">
+                      <BookOpen size={26} />
+                      <h3>{tr('Loading knowledge resources...', 'جارٍ تحميل الموارد المعرفية...')}</h3>
+                    </div>
+                  ) : filteredKn.length === 0 ? (
+                    <div className="ba-empty-state">
+                      <BookOpen size={28} />
+                      <h3>
+                        {knHasFilters
+                          ? tr('No matching knowledge resources', 'لا توجد موارد معرفية مطابقة')
+                          : tr('No knowledge resources created yet', 'لا توجد موارد معرفية مضافة بعد')}
+                      </h3>
+                      <p>
+                        {knHasFilters
+                          ? tr('Clear your search or filters to view all resources.', 'امسح البحث أو الفلاتر لعرض كل الموارد.')
+                          : tr(
+                              'Create reusable Onboarding Guides, FAQs, Privacy Policies, Terms of Use, and Best Practices — directly insertable across Templates, Products, Websites, Funnels, Forms & Bookings.',
+                              'أنشئ أدلة البدء والأسئلة الشائعة وسياسة الخصوصية وشروط الاستخدام ليتمكن الأدمين ومستخدمو الوكالات من إدراجها مباشرة داخل القوالب والمنتجات والمواقع والحجوزات.',
+                            )}
+                      </p>
+                      {knHasFilters ? (
+                        <button
+                          type="button"
+                          className="ba-btn sm"
+                          onClick={() => {
+                            setKnSearch('');
+                            setKnType('all');
+                            setKnStatus('all');
+                            setKnPage(1);
+                          }}
+                        >
+                          {t('clearFilters')}
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          className="ba-btn primary"
+                          onClick={() => navigate('/admin/business-assets/knowledge/new')}
+                        >
+                          <Plus size={15} />
+                          <span>{t('addResource')}</span>
+                        </button>
+                      )}
+                    </div>
+                  ) : (
+                    <>
+                      <div className="ba-table-scroll">
+                        <table className="ba-clean-table">
+                          <thead>
+                            <tr>
+                              <th>{t('colName')}</th>
+                              <th>{t('colType')}</th>
+                              <th>{t('colWorkspace')}</th>
+                              <th>{t('colStatus')}</th>
+                              <th className="is-actions">{t('colActions')}</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {pagedKn.map(res => {
+                              const previewHref = getAdminAssetPreviewHref(res);
+                              return (
+                                <tr key={res.id}>
+                                  <td>
+                                    <div className="ba-knowledge-name-cell">
+                                      <span className="ba-knowledge-doc-icon">
+                                        {res.resourceType === 'faq' ? (
+                                          <HelpCircle size={18} />
+                                        ) : (
+                                          <FileText size={18} />
+                                        )}
+                                      </span>
+                                      <div>
+                                        <strong>{res.name}</strong>
+                                        {res.description && <p>{res.description}</p>}
+                                      </div>
+                                    </div>
+                                  </td>
+                                  <td>{renderKnowledgeTypePill(res.resourceType)}</td>
+                                  <td>
+                                    <span className="ba-ws-cell">
+                                      <span>
+                                        {res.workspaceLabel ||
+                                          tr('Main Workspace', 'مساحة العمل الرئيسية')}
+                                      </span>
+                                    </span>
+                                  </td>
+                                  <td>{renderDigitalStatusPill(res.status)}</td>
+                                  <td className="is-actions">
+                                    <BAActionsMenu label={res.name}>
+                                      {close => (
+                                        <>
+                                          <a
+                                            role="menuitem"
+                                            href={previewHref}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            onClick={close}
+                                          >
+                                            <ExternalLink size={14} />
+                                            <span>{t('externalPreview')}</span>
+                                          </a>
+                                          <button
+                                            type="button"
+                                            role="menuitem"
+                                            onClick={() => {
+                                              close();
+                                              navigate(
+                                                `/admin/business-assets/knowledge/${encodeURIComponent(res.id)}/edit`,
+                                              );
+                                            }}
+                                          >
+                                            <Pencil size={14} />
+                                            <span>{t('edit')}</span>
+                                          </button>
+                                          <button
+                                            type="button"
+                                            role="menuitem"
+                                            onClick={() => {
+                                              close();
+                                              setDuplicateTarget(res);
+                                            }}
+                                          >
+                                            <CopyPlus size={14} />
+                                            <span>
+                                              {tr('Duplicate', 'نسخ / تكرار', 'Dupliceren', 'Duplizieren')}
+                                            </span>
+                                          </button>
+                                          <button
+                                            type="button"
+                                            role="menuitem"
+                                            onClick={() => {
+                                              close();
+                                              setExportAssetTarget(res);
+                                            }}
+                                          >
+                                            <Download size={14} />
+                                            <span>
+                                              {tr('Export', 'تصدير', 'Exporteren', 'Exportieren')}
+                                            </span>
+                                          </button>
+                                          <button
+                                            type="button"
+                                            role="menuitem"
+                                            disabled={busyId === res.id}
+                                            onClick={() => {
+                                              close();
+                                              void handleStatusChange(
+                                                res,
+                                                res.status === 'Published' ? 'Draft' : 'Published',
+                                              );
+                                            }}
+                                          >
+                                            <FileCheck2 size={14} />
+                                            <span>
+                                              {res.status === 'Published'
+                                                ? tr('Unpublish (Draft)', 'تحويل إلى مسودة')
+                                                : tr('Publish Resource', 'نشر المورد (منشور)')}
+                                            </span>
+                                          </button>
+                                          <button
+                                            type="button"
+                                            role="menuitem"
+                                            onClick={() => {
+                                              close();
+                                              void navigator.clipboard?.writeText(
+                                                formatKnowledgeResourcePlainText(res),
+                                              );
+                                              showToast.success(
+                                                tr('Resource text copied!', 'تم نسخ محتوى المورد!'),
+                                              );
+                                            }}
+                                          >
+                                            <Copy size={14} />
+                                            <span>{tr('Copy Content', 'نسخ المحتوى')}</span>
+                                          </button>
+                                          <button
+                                            type="button"
+                                            role="menuitem"
+                                            className="is-danger"
+                                            disabled={busyId === res.id}
+                                            onClick={() => {
+                                              close();
+                                              requestDeleteAdminAsset(res);
+                                            }}
+                                          >
+                                            <Trash2 size={14} />
+                                            <span>{t('remove')}</span>
+                                          </button>
+                                        </>
+                                      )}
+                                    </BAActionsMenu>
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+
+                      <BAPaginationBar
+                        page={knPage}
+                        totalItems={filteredKn.length}
+                        pageSize={knRows}
+                        onPageChange={setKnPage}
+                        onPageSizeChange={setKnRows}
+                      />
+                    </>
                   )}
-                </span>
-              </div>
-              <Link to="/admin/users" className="ba-btn sm primary">
-                <Plus size={13} />
-                {t('Create Agency user', 'إنشاء Agency user')}
-              </Link>
-            </div>
-          )}
+                </div>
+              </motion.section>
+            )}
+          </AnimatePresence>
         </div>
       )}
 
-      {/* Upload & Resource Studio (Collapsible or Always Accessible) */}
-      {(composerOpen || (!loading && scopedSharedAssets.length === 0 && scopedDigitalAssets.length === 0)) && (
-        <section className="ba-composer" aria-label={t('Add Business Asset', 'إضافة أصل أعمال')}>
-          <div className="ba-composer-head">
-            <div>
-              <h2>{t('Add Shared Brand, Media or Knowledge Asset', 'إضافة ملف هوية أو وسائط أو مورد معرفي')}</h2>
-              <p>
-                {t(
-                  'Upload PNG, JPEG, WebP, PDF, or TXT files (up to 10 MB) or link an external HTTPS resource.',
-                  'ارفع ملفات PNG أو JPEG أو WebP أو PDF أو TXT (حتى 10 ميجابايت) أو أضف رابط HTTPS مباشر.'
-                )}
-              </p>
+      {/* =====================================================================
+          PRIMARY VIEW 2: مستخدم وكالة (Agency user)
+         ===================================================================== */}
+      {primaryTab === 'agency' && (
+        <motion.section
+          key="primary-agency-view"
+          initial={{ opacity: 0, y: 6 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.16 }}
+          className="ba-panel-stack"
+        >
+          {/* Agency User Directory Cards */}
+          <div className="ba-agency-bar">
+            <div className="ba-agency-bar-top">
+              <div>
+                <h2 className="ba-section-heading">
+                  {tr(
+                    'Isolated Agency user Workspaces',
+                    'مساحات حسابات مستخدمي الوكالات (Agency user)',
+                    'Geïsoleerde Agency user-werkruimten',
+                    'Isolierte Agency-User-Arbeitsbereiche',
+                  )}
+                </h2>
+                <p className="ba-section-sub">
+                  {tr(
+                    'Click any Agency user card to filter their isolated websites, funnels, forms, and root landing page (/).',
+                    'انقر على بطاقة أي مستخدم وكالة لتصفية مواقعه ومساراته وصفحة الهبوط المستقلة (/) أو افتح مساحة عمله مباشرة.',
+                  )}
+                </p>
+              </div>
+              <Link to="/admin/users" className="ba-btn">
+                <Users size={15} />
+                <span>{t('manageAgencyAccounts')}</span>
+              </Link>
             </div>
-            {composerOpen && (
-              <button
-                type="button"
-                className="ba-btn sm subtle"
-                onClick={() => setComposerOpen(false)}
-              >
-                <X size={14} />
-                {t('Close', 'إغلاق')}
-              </button>
+
+            {agencyWorkspaces.length > 0 ? (
+              <div className="ba-agency-strip">
+                {agencyWorkspaces.map(ws => {
+                  const wsDigital = agencyDigitalMap[ws.workspaceId] ?? [];
+                  const wsShared = agencySharedMap[ws.workspaceId] ?? [];
+                  const hasRootLanding = wsDigital.some(a => a.isRootLanding);
+                  const sites = wsDigital.filter(a => a.subtype !== 'Forms').length;
+                  const formsCount = wsDigital.length - sites;
+                  const isSelected = agWorkspaceId === ws.workspaceId;
+                  return (
+                    <div
+                      key={ws.workspaceId}
+                      className={`ba-agency-card ${isSelected ? 'is-selected' : ''}`}
+                    >
+                      <button
+                        type="button"
+                        className="ba-agency-card-head"
+                        aria-pressed={isSelected}
+                        onClick={() => {
+                          setAgWorkspaceId(isSelected ? '' : ws.workspaceId);
+                          setAgPage(1);
+                        }}
+                      >
+                        <span className="ba-avatar">{getInitials(ws.ownerName)}</span>
+                        <span className="ba-agency-card-info">
+                          <span className="ba-agency-card-title">
+                            <strong>{ws.ownerName}</strong>
+                            <span className="ba-role-badge agency">
+                              <Sparkles size={10} />
+                              {tr('Agency user', 'مستخدم وكالة')}
+                            </span>
+                          </span>
+                          <small dir="ltr">{ws.ownerEmail || ws.workspaceId}</small>
+                        </span>
+                      </button>
+
+                      <div className="ba-agency-card-foot">
+                        <div className="ba-agency-stats">
+                          <span>
+                            <Globe2 size={12} />
+                            {sites} {tr('Sites/Funnels', 'مواقع ومسارات')}
+                          </span>
+                          {formsCount > 0 && (
+                            <span>
+                              <FileText size={12} />
+                              {formsCount} {tr('Forms', 'نماذج')}
+                            </span>
+                          )}
+                          <span>
+                            <Palette size={12} />
+                            {wsShared.length} {tr('Files', 'ملفات')}
+                          </span>
+                          {hasRootLanding && (
+                            <span style={{ color: '#6d28d9' }}>
+                              <Check size={12} />
+                              {tr('Landing (/)', 'صفحة (/)')}
+                            </span>
+                          )}
+                        </div>
+
+                        {ws.userRecord && (
+                          <button
+                            type="button"
+                            className="ba-btn sm"
+                            disabled={switchingWorkspaceId === ws.workspaceId}
+                            onClick={e => {
+                              e.stopPropagation();
+                              void handleSwitchToAgencyWorkspace(ws, '/dashboard/websites');
+                            }}
+                          >
+                            <ArrowRightLeft size={12} />
+                            {switchingWorkspaceId === ws.workspaceId
+                              ? tr('Switching…', 'جارٍ التبديل…')
+                              : tr('Open workspace', 'فتح مساحة العمل')}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="ba-agency-empty-banner">
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <Sparkles size={16} style={{ color: '#6d28d9', flexShrink: 0 }} />
+                  <span>
+                    {tr(
+                      'No Agency user accounts yet. Create an isolated Agency user in Sub Accounts to provision an independent Root Landing Page (/) and share your Business Assets.',
+                      'لا توجد حسابات Agency user حالياً. أنشئ حساب مستخدم وكالة مستقل من قسم الحسابات الفرعية لتجهيز صفحة الهبوط (/) ومشاركة أصول الأعمال معه.',
+                    )}
+                  </span>
+                </div>
+                <Link to="/admin/users" className="ba-btn sm primary">
+                  <Plus size={13} />
+                  {tr('Create Agency user', 'إنشاء Agency user')}
+                </Link>
+              </div>
             )}
           </div>
 
-          <form onSubmit={handleUploadSubmit} className="ba-composer-grid">
-            <div className="ba-composer-fields">
-              {isAdminView && (
-                <label className="ba-field">
-                  <span>{t('Target Workspace / Agency user', 'مساحة العمل المستهدفة / Agency user')}</span>
-                  <select
-                    value={targetWorkspace}
-                    onChange={e => setTargetWorkspace(e.target.value)}
-                  >
-                    {workspaces.map(ws => (
-                      <option key={ws.workspaceId} value={ws.workspaceId}>
-                        {ws.ownerName} — {ws.accountType === 'agency' ? 'Agency user' : ws.accountType === 'admin' ? 'Admin Workspace' : 'Team Member'} ({ws.name})
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              )}
-
-              <label className="ba-field">
-                <span>{t('Name', 'اسم الأصل')}</span>
-                <input
-                  required
-                  value={name}
-                  onChange={e => setName(e.target.value)}
-                  maxLength={180}
-                  placeholder={t('e.g. Official Brand Guidelines 2026', 'مثال: دليل الهوية البصرية الرسمي')}
-                />
-              </label>
-
-              {/* Visual Category Picker + Accessible Select for Compatibility */}
-              <div className="ba-field">
-                <span>{t('Category', 'التصنيف')}</span>
-                <div className="ba-cat-grid" role="radiogroup" aria-label={t('Category', 'التصنيف')}>
-                  {(
-                    [
-                      {
-                        value: 'Brand asset' as const,
-                        title: t('Brand asset', 'أصل هوية (Brand asset)'),
-                        desc: t('Logos, palettes & brand marks', 'الشعارات والألوان والهوية'),
-                        Icon: Palette,
-                      },
-                      {
-                        value: 'Media kit' as const,
-                        title: t('Media kit', 'حقيبة إعلامية (Media kit)'),
-                        desc: t('Banners, social & press visuals', 'البنرات والصور الترويجية'),
-                        Icon: ImageIcon,
-                      },
-                      {
-                        value: 'Knowledge resource' as const,
-                        title: t('Knowledge resource', 'مورد معرفي (Knowledge)'),
-                        desc: t('Playbooks, PDFs & reference docs', 'الأدلة وملفات PDF والمراجع'),
-                        Icon: BookOpen,
-                      },
-                    ]
-                  ).map(({ value, title, desc, Icon }) => {
-                    const active = category === value;
-                    return (
-                      <button
-                        key={value}
-                        type="button"
-                        role="radio"
-                        aria-checked={active}
-                        className={`ba-cat-card${active ? ' is-selected' : ''}`}
-                        onClick={() => setCategory(value)}
-                      >
-                        <Icon size={17} style={{ color: active ? '#6d28d9' : '#64748b' }} />
-                        <b>{title}</b>
-                        <small>{desc}</small>
-                      </button>
-                    );
+          {/* Agency User Assets Table + Sleek Collapsible Filter Bar, Custom BASelects & RTL Pagination */}
+          <div className="ba-surface-card">
+            <BACollapsibleFilterBar
+              variant="toolbar"
+              defaultExpanded={false}
+              searchValue={agSearch}
+              onSearchChange={val => {
+                setAgSearch(val);
+                setAgPage(1);
+              }}
+              searchPlaceholder={t('searchAgency')}
+              activeFilterCount={
+                (agWorkspaceId ? 1 : 0) +
+                (agType !== 'all' ? 1 : 0) +
+                (agStatus !== 'all' ? 1 : 0)
+              }
+              hasAnyFilter={agHasFilters}
+              onClearAll={() => {
+                setAgSearch('');
+                setAgWorkspaceId('');
+                setAgType('all');
+                setAgStatus('all');
+                setAgPage(1);
+              }}
+              trailingActions={
+                <BATableExportButton
+                  defaultTitle={tr('agency-user-assets', 'أصول-مستخدمي-الوكالات')}
+                  rowCount={filteredAgencyItems.length}
+                  headers={[
+                    t('colAsset'),
+                    tr('Agency User', 'مستخدم الوكالة'),
+                    'Email',
+                    t('colType'),
+                    t('colStatus'),
+                    'Domain / URL',
+                  ]}
+                  getCsvRows={() =>
+                    filteredAgencyItems.map(entry =>
+                      entry.kind === 'digital'
+                        ? [
+                            entry.digital.name,
+                            entry.ws.ownerName,
+                            entry.ws.ownerEmail,
+                            entry.digital.isRootLanding
+                              ? 'Landing Page (/)'
+                              : entry.digital.subtype,
+                            entry.digital.status,
+                            entry.digital.domain || `${entry.digital.pagesCount} pages`,
+                          ]
+                        : [
+                            entry.shared.name,
+                            entry.ws.ownerName,
+                            entry.ws.ownerEmail,
+                            entry.shared.category,
+                            'Active',
+                            entry.shared.url,
+                          ],
+                    )
+                  }
+                  getJsonData={customTitle => ({
+                    title: customTitle,
+                    exportedAt: new Date().toISOString(),
+                    count: filteredAgencyItems.length,
+                    records: filteredAgencyItems.map(entry =>
+                      entry.kind === 'digital'
+                        ? {
+                            kind: 'digital',
+                            workspaceId: entry.ws.workspaceId,
+                            agencyOwner: entry.ws.ownerName,
+                            agencyEmail: entry.ws.ownerEmail,
+                            asset: entry.digital,
+                          }
+                        : {
+                            kind: 'shared',
+                            workspaceId: entry.ws.workspaceId,
+                            agencyOwner: entry.ws.ownerName,
+                            agencyEmail: entry.ws.ownerEmail,
+                            file: entry.shared,
+                          },
+                    ),
                   })}
-                </div>
-              </div>
-
-              <label className="ba-field">
-                <span>{t('Resource URL (HTTPS)', 'رابط المورد (HTTPS)')}</span>
-                <input
-                  type="url"
-                  dir="ltr"
-                  value={url}
-                  onChange={e => setUrl(e.target.value)}
-                  placeholder="https://assets.yourbrand.com/media-kit.pdf"
                 />
-              </label>
+              }
+            >
+              <BASelect
+                label={t('colWorkspace')}
+                value={agWorkspaceId}
+                isFiltered={Boolean(agWorkspaceId)}
+                onChange={val => {
+                  setAgWorkspaceId(val);
+                  setAgPage(1);
+                }}
+                options={[
+                  {
+                    value: '',
+                    label: tr('All Agency Workspaces', 'كل مساحات مستخدمي الوكالات'),
+                  },
+                  ...agencyWorkspaces.map(ws => ({
+                    value: ws.workspaceId,
+                    label: `${ws.ownerName} (${ws.ownerEmail || ws.workspaceId})`,
+                  })),
+                ]}
+              />
 
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10, paddingTop: 4 }}>
-                <button type="submit" className="ba-btn primary" disabled={busy || loading}>
-                  <UploadCloud size={16} />
-                  {busy ? t('Uploading & Saving…', 'جارٍ الرفع والحفظ…') : t('Add asset', 'إضافة الأصل')}
-                </button>
-                {(name || url || file) && (
+              <BASelect
+                label={t('filterType')}
+                value={agType}
+                isFiltered={agType !== 'all'}
+                onChange={val => {
+                  setAgType(val as typeof agType);
+                  setAgPage(1);
+                }}
+                options={[
+                  { value: 'all', label: t('filterAllTypes') },
+                  {
+                    value: 'Landing Page',
+                    label: tr('Root Landing (/)', 'صفحة الهبوط (/)'),
+                  },
+                  { value: 'Websites', label: t('typeWebsite') },
+                  { value: 'Funnels', label: t('typeFunnel') },
+                  { value: 'Forms', label: t('typeForm') },
+                  {
+                    value: 'Files',
+                    label: tr('Workspace Files', 'ملفات المساحة'),
+                  },
+                ]}
+              />
+
+              <BASelect
+                label={t('filterStatus')}
+                value={agStatus}
+                isFiltered={agStatus !== 'all'}
+                onChange={val => {
+                  setAgStatus(val as typeof agStatus);
+                  setAgPage(1);
+                }}
+                options={[
+                  { value: 'all', label: t('filterAllStatuses') },
+                  { value: 'published', label: t('statusActive') },
+                  { value: 'draft', label: t('statusDraft') },
+                ]}
+              />
+            </BACollapsibleFilterBar>
+
+            {agencyLoading ? (
+              <div className="ba-empty-state" role="status">
+                <Building2 size={26} />
+                <h3>{tr('Syncing Agency user workspaces...', 'جارٍ مزامنة مساحات مستخدمي الوكالات...')}</h3>
+              </div>
+            ) : filteredAgencyItems.length === 0 ? (
+              <div className="ba-empty-state">
+                <Building2 size={28} />
+                <h3>
+                  {agHasFilters
+                    ? tr('No matching Agency user assets', 'لا توجد أصول مطابقة في مساحات الوكالات')
+                    : tr('No Agency user assets yet', 'لا توجد أصول مسجلة لمستخدمي الوكالات حالياً')}
+                </h3>
+                {agHasFilters && (
                   <button
                     type="button"
-                    className="ba-btn subtle"
+                    className="ba-btn sm"
                     onClick={() => {
-                      setName('');
-                      setUrl('');
-                      setFile(null);
-                      if (fileInput.current) fileInput.current.value = '';
+                      setAgSearch('');
+                      setAgWorkspaceId('');
+                      setAgType('all');
+                      setAgStatus('all');
+                      setAgPage(1);
                     }}
                   >
-                    {t('Reset', 'إعادة ضبط')}
+                    {t('clearFilters')}
                   </button>
                 )}
               </div>
-            </div>
+            ) : (
+              <>
+                <div className="ba-table-scroll">
+                  <table className="ba-clean-table">
+                    <thead>
+                      <tr>
+                        <th>{t('colAsset')}</th>
+                        <th>{tr('Agency User', 'مستخدم الوكالة')}</th>
+                        <th>{t('colType')}</th>
+                        <th>{t('colStatus')}</th>
+                        <th className="is-actions">{t('colActions')}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {pagedAgencyItems.map(entry => {
+                        if (entry.kind === 'digital') {
+                          const asset = entry.digital;
+                          const ws = entry.ws;
+                          const previewHref = getAgencyAssetPreviewHref(asset);
+                          return (
+                            <tr key={`ag-dig-${ws.workspaceId}-${asset.id}`}>
+                              <td>
+                                <div className="ba-row-asset-cell">
+                                  <a
+                                    href={previewHref}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="ba-row-thumb"
+                                    title={t('externalPreview')}
+                                  >
+                                    {asset.image ? (
+                                      <img src={asset.image} alt={asset.name} loading="lazy" />
+                                    ) : (
+                                      <span className="ba-row-thumb-fallback">
+                                        <Globe2 size={18} />
+                                      </span>
+                                    )}
+                                  </a>
+                                  <div className="ba-row-asset-copy">
+                                    <strong>{asset.name}</strong>
+                                    <a
+                                      href={previewHref}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="ba-domain-link"
+                                    >
+                                      <span>
+                                        {asset.isRootLanding
+                                          ? tr('Root Landing Page (/)', 'صفحة الهبوط الرئيسية (/)')
+                                          : asset.domain ||
+                                            `${asset.pagesCount} ${tr('pages', 'صفحات')}`}
+                                      </span>
+                                      <ExternalLink size={12} />
+                                    </a>
+                                  </div>
+                                </div>
+                              </td>
+                              <td>
+                                <div className="ba-agency-owner-cell">
+                                  <span className="ba-avatar sm">{getInitials(ws.ownerName)}</span>
+                                  <div>
+                                    <strong>{ws.ownerName}</strong>
+                                    <small dir="ltr">{ws.ownerEmail || ws.name}</small>
+                                  </div>
+                                </div>
+                              </td>
+                              <td>
+                                {renderDigitalTypePill(
+                                  asset.isRootLanding ? 'Landing Page' : asset.subtype,
+                                )}
+                              </td>
+                              <td>{renderDigitalStatusPill(asset.status)}</td>
+                              <td className="is-actions">
+                                <div className="ba-inline-row-actions">
+                                  <a
+                                    href={previewHref}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="ba-btn sm"
+                                    title={t('externalPreview')}
+                                  >
+                                    <ExternalLink size={13} />
+                                    <span>{t('previewShort')}</span>
+                                  </a>
+                                  <BAActionsMenu label={asset.name}>
+                                    {close => (
+                                      <>
+                                        <a
+                                          role="menuitem"
+                                          href={previewHref}
+                                          target="_blank"
+                                          rel="noopener noreferrer"
+                                          onClick={close}
+                                        >
+                                          <ExternalLink size={14} />
+                                          <span>{t('externalPreview')}</span>
+                                        </a>
+                                        {ws.userRecord && (
+                                          <button
+                                            type="button"
+                                            role="menuitem"
+                                            disabled={switchingWorkspaceId === ws.workspaceId}
+                                            onClick={() => {
+                                              close();
+                                              void handleSwitchToAgencyWorkspace(
+                                                ws,
+                                                asset.subtype === 'Funnels'
+                                                  ? '/dashboard/funnels'
+                                                  : asset.subtype === 'Forms'
+                                                    ? '/dashboard/forms'
+                                                    : '/dashboard/websites',
+                                              );
+                                            }}
+                                          >
+                                            <ArrowRightLeft size={14} />
+                                            <span>
+                                              {tr('Open in Agency Builder', 'تعديل داخل مساحة الوكالة')}
+                                            </span>
+                                          </button>
+                                        )}
+                                        <button
+                                          type="button"
+                                          role="menuitem"
+                                          onClick={() => {
+                                            close();
+                                            exportTableRowsToJson(asset.name, {
+                                              exportedAt: new Date().toISOString(),
+                                              agencyOwner: ws.ownerName,
+                                              workspaceId: ws.workspaceId,
+                                              asset,
+                                            });
+                                            showToast.success(
+                                              tr(
+                                                `Exported "${asset.name}".`,
+                                                `تم تصدير "${asset.name}" بنجاح.`,
+                                              ),
+                                            );
+                                          }}
+                                        >
+                                          <Download size={14} />
+                                          <span>
+                                            {tr('Export', 'تصدير', 'Exporteren', 'Exportieren')}
+                                          </span>
+                                        </button>
+                                        <button
+                                          type="button"
+                                          role="menuitem"
+                                          className="is-danger"
+                                          disabled={busyId === asset.id}
+                                          onClick={() => {
+                                            close();
+                                            requestRemoveAgencyDigital(asset, ws.ownerName);
+                                          }}
+                                        >
+                                          <Trash2 size={14} />
+                                          <span>{t('remove')}</span>
+                                        </button>
+                                      </>
+                                    )}
+                                  </BAActionsMenu>
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        }
 
-            {/* Drag & Drop File Box with Live Preview */}
-            <div className="ba-field">
-              <span>{t('Or upload file (up to 10 MB)', 'أو ارفع ملفاً (حتى 10 ميجابايت)')}</span>
-              <div
-                className={`ba-dropzone${isDragging ? ' is-dragging' : ''}`}
-                onDragOver={e => {
-                  e.preventDefault();
-                  setIsDragging(true);
-                }}
-                onDragLeave={() => setIsDragging(false)}
-                onDrop={e => {
-                  e.preventDefault();
-                  setIsDragging(false);
-                  const dropped = e.dataTransfer.files?.[0] ?? null;
-                  if (dropped) handleFileChange(dropped);
-                }}
-                onClick={() => fileInput.current?.click()}
-              >
-                <input
-                  ref={fileInput}
-                  type="file"
-                  accept="image/png,image/jpeg,image/webp,application/pdf,text/plain"
-                  style={{ display: 'none' }}
-                  onChange={e => handleFileChange(e.target.files?.[0] ?? null)}
+                        const shared = entry.shared;
+                        const ws = entry.ws;
+                        return (
+                          <tr key={`ag-shr-${ws.workspaceId}-${shared.id}`}>
+                            <td>
+                              <div className="ba-knowledge-name-cell">
+                                <span className="ba-knowledge-doc-icon">
+                                  <Palette size={17} />
+                                </span>
+                                <div>
+                                  <strong>{shared.name}</strong>
+                                  <p dir="ltr">{shared.url}</p>
+                                </div>
+                              </div>
+                            </td>
+                            <td>
+                              <div className="ba-agency-owner-cell">
+                                <span className="ba-avatar sm">{getInitials(ws.ownerName)}</span>
+                                <div>
+                                  <strong>{ws.ownerName}</strong>
+                                  <small dir="ltr">{ws.ownerEmail || ws.name}</small>
+                                </div>
+                              </div>
+                            </td>
+                            <td>
+                              <span className="ba-type-pill knowledge">{shared.category}</span>
+                            </td>
+                            <td>{renderDigitalStatusPill('Active')}</td>
+                            <td className="is-actions">
+                              <div className="ba-inline-row-actions">
+                                {/^https?:\/\//i.test(shared.url) ? (
+                                  <a
+                                    href={shared.url}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="ba-btn sm"
+                                    title={t('externalPreview')}
+                                  >
+                                    <ExternalLink size={13} />
+                                    <span>{t('previewShort')}</span>
+                                  </a>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    className="ba-btn sm"
+                                    onClick={() => setAgencyResourcePreview(shared)}
+                                  >
+                                    <Eye size={13} />
+                                    <span>{t('previewShort')}</span>
+                                  </button>
+                                )}
+                                <BAActionsMenu label={shared.name}>
+                                  {close => (
+                                    <>
+                                      {/^https?:\/\//i.test(shared.url) && (
+                                        <a
+                                          role="menuitem"
+                                          href={shared.url}
+                                          target="_blank"
+                                          rel="noopener noreferrer"
+                                          onClick={close}
+                                        >
+                                          <ExternalLink size={14} />
+                                          <span>{t('externalPreview')}</span>
+                                        </a>
+                                      )}
+                                      <button
+                                        type="button"
+                                        role="menuitem"
+                                        onClick={() => {
+                                          close();
+                                          exportTableRowsToJson(shared.name, {
+                                            exportedAt: new Date().toISOString(),
+                                            agencyOwner: ws.ownerName,
+                                            workspaceId: ws.workspaceId,
+                                            file: shared,
+                                          });
+                                          showToast.success(
+                                            tr(
+                                              `Exported "${shared.name}".`,
+                                              `تم تصدير "${shared.name}" بنجاح.`,
+                                            ),
+                                          );
+                                        }}
+                                      >
+                                        <Download size={14} />
+                                        <span>
+                                          {tr('Export', 'تصدير', 'Exporteren', 'Exportieren')}
+                                        </span>
+                                      </button>
+                                      <button
+                                        type="button"
+                                        role="menuitem"
+                                        className="is-danger"
+                                        disabled={busyId === shared.id}
+                                        onClick={() => {
+                                          close();
+                                          requestRemoveAgencyShared(shared, ws.ownerName);
+                                        }}
+                                      >
+                                        <Trash2 size={14} />
+                                        <span>{t('remove')}</span>
+                                      </button>
+                                    </>
+                                  )}
+                                </BAActionsMenu>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+
+                <BAPaginationBar
+                  page={agPage}
+                  totalItems={filteredAgencyItems.length}
+                  pageSize={agRows}
+                  onPageChange={setAgPage}
+                  onPageSizeChange={setAgRows}
                 />
-                {file ? (
-                  <div className="ba-dropzone-preview" onClick={e => e.stopPropagation()}>
-                    {filePreviewUrl ? (
-                      <img src={filePreviewUrl} alt={file.name} />
-                    ) : (
-                      <span className="ba-dropzone-orb">
-                        <FileText size={24} />
-                      </span>
-                    )}
-                    <div>
-                      <strong style={{ display: 'block', fontSize: 13 }}>{file.name}</strong>
-                      <small style={{ color: '#64748b', fontSize: 11.5 }}>
-                        {(file.size / 1024).toFixed(1)} KB · {file.type || 'Document'}
-                      </small>
-                    </div>
-                    <div style={{ display: 'flex', gap: 8 }}>
-                      <button
-                        type="button"
-                        className="ba-btn sm"
-                        onClick={() => fileInput.current?.click()}
-                      >
-                        {t('Replace file', 'استبدال الملف')}
-                      </button>
-                      <button
-                        type="button"
-                        className="ba-btn sm danger"
-                        onClick={() => {
-                          setFile(null);
-                          if (fileInput.current) fileInput.current.value = '';
-                        }}
-                      >
-                        {t('Remove', 'إزالة')}
-                      </button>
-                    </div>
-                  </div>
-                ) : url && isImageUrl(url) ? (
-                  <div className="ba-dropzone-preview">
-                    <img src={url} alt={name || 'Preview'} />
-                    <small style={{ color: '#64748b', fontSize: 11.5 }}>
-                      {t('Live URL Image Preview · Click to upload a local file instead', 'معاينة مباشرة للرابط · انقر لرفع ملف محلي بدلاً منه')}
-                    </small>
-                  </div>
-                ) : (
-                  <>
-                    <span className="ba-dropzone-orb">
-                      <UploadCloud size={24} />
-                    </span>
-                    <div>
-                      <strong style={{ display: 'block', fontSize: 13.5, color: 'var(--adm-ink, #0f172a)' }}>
-                        {t('Drag & drop your file here, or click to browse', 'اسحب الملف وأفلته هنا، أو انقر للاختيار')}
-                      </strong>
-                      <small style={{ color: '#64748b', fontSize: 12 }}>
-                        {t('Supports PNG, JPG, WebP, PDF, and TXT up to 10 MB', 'يدعم PNG و JPG و WebP و PDF و TXT حتى 10 ميجابايت')}
-                      </small>
-                    </div>
-                    <span className="ba-btn sm subtle" style={{ pointerEvents: 'none' }}>
-                      {t('Choose File', 'اختر ملفاً')}
-                    </span>
-                  </>
-                )}
-              </div>
-            </div>
-          </form>
-        </section>
-      )}
-
-      {error && (
-        <div
-          role="alert"
-          style={{
-            padding: '12px 16px',
-            borderRadius: 12,
-            background: '#fef2f2',
-            border: '1px solid #fecaca',
-            color: '#b91c1c',
-            fontSize: 13,
-            fontWeight: 600,
-          }}
-        >
-          {error}
-        </div>
-      )}
-
-      {/* Unified Asset Explorer */}
-      <section className="ba-explorer" aria-label={t('Business Assets Library', 'مكتبة أصول الأعمال')}>
-        <div className="ba-toolbar">
-          <div className="ba-cat-tabs" role="tablist" aria-label={t('Asset categories', 'فئات الأصول')}>
-            {(
-              [
-                { id: 'all', label: t('All Assets', 'كل الأصول'), count: totalAssetsCount },
-                { id: 'websites', label: t('Websites & Landing (/)', 'المواقع وصفحة الهبوط (/)'), count: websitesCount },
-                { id: 'funnels', label: t('Funnels & Forms', 'الأقماع والنماذج'), count: funnelsCount },
-                { id: 'Brand asset', label: t('Brand Assets', 'أصول الهوية'), count: brandCount },
-                { id: 'Media kit', label: t('Media Kits', 'الحقائب الإعلامية'), count: mediaCount },
-                { id: 'Knowledge resource', label: t('Knowledge', 'الموارد المعرفية'), count: knowledgeCount },
-              ] as const
-            ).map(tab => (
-              <button
-                key={tab.id}
-                type="button"
-                role="tab"
-                aria-selected={categoryFilter === tab.id}
-                className={`ba-cat-tab${categoryFilter === tab.id ? ' is-active' : ''}`}
-                onClick={() => setCategoryFilter(tab.id)}
-              >
-                {tab.label}
-                <span>{tab.count}</span>
-              </button>
-            ))}
-          </div>
-
-          <div className="ba-toolbar-right">
-            <label className="ba-search" aria-label={t('Search assets', 'بحث في الأصول')}>
-              <Search size={15} style={{ color: '#64748b', flexShrink: 0 }} />
-              <input
-                value={search}
-                onChange={e => setSearch(e.target.value)}
-                placeholder={t('Search assets, workspace, or owner…', 'ابحث بالاسم أو المساحة أو المالك…')}
-              />
-              {search && (
-                <button
-                  type="button"
-                  onClick={() => setSearch('')}
-                  style={{ border: 'none', background: 'transparent', cursor: 'pointer', color: '#64748b', padding: 2 }}
-                  aria-label={t('Clear search', 'مسح البحث')}
-                >
-                  <X size={14} />
-                </button>
-              )}
-            </label>
-
-            <div className="ba-view-toggle" role="group" aria-label={t('View mode', 'طريقة العرض')}>
-              <button
-                type="button"
-                className={viewMode === 'grid' ? 'is-active' : ''}
-                onClick={() => setViewMode('grid')}
-                title={t('Grid view', 'عرض شبكي')}
-                aria-label={t('Grid view', 'عرض شبكي')}
-              >
-                <LayoutGrid size={15} />
-              </button>
-              <button
-                type="button"
-                className={viewMode === 'table' ? 'is-active' : ''}
-                onClick={() => setViewMode('table')}
-                title={t('Table view', 'عرض جدولي')}
-                aria-label={t('Table view', 'عرض جدولي')}
-              >
-                <List size={15} />
-              </button>
-            </div>
-          </div>
-        </div>
-
-        {loading ? (
-          <div className="ba-empty" role="status">
-            <span className="ba-empty-icon">
-              <Layers3 size={24} />
-            </span>
-            <h3>{t('Loading business assets…', 'جارٍ تحميل أصول الأعمال…')}</h3>
-            <p>{t('Syncing workspace brand files and Agency user digital experiences.', 'جارٍ مزامنة ملفات الهوية ومواقع مستخدمي الوكالات.')}</p>
-          </div>
-        ) : filteredDigital.length === 0 && filteredShared.length === 0 ? (
-          <div className="ba-empty">
-            <span className="ba-empty-icon">
-              <FolderKanban size={26} />
-            </span>
-            <h3>{t('No matching business assets found', 'لا توجد أصول أعمال مطابقة')}</h3>
-            <p>
-              {search || categoryFilter !== 'all' || selectedWorkspaceId || scopeFilter !== 'all'
-                ? t(
-                    'Try clearing your search or switching the workspace/category filter.',
-                    'جرّب مسح البحث أو تغيير فلتر مساحة العمل أو الفئة.'
-                  )
-                : t(
-                    'Upload a brand asset, media kit, or knowledge resource, or create an Agency user to seed an editable landing page.',
-                    'ارفع أول ملف هوية أو حقيبة إعلامية من الأعلى، أو أنشئ حساب Agency user لتجهيز صفحة الهبوط (/) تلقائياً.'
-                  )}
-            </p>
-            {(search || categoryFilter !== 'all' || selectedWorkspaceId || scopeFilter !== 'all') && (
-              <button
-                type="button"
-                className="ba-btn sm"
-                onClick={() => {
-                  setSearch('');
-                  setCategoryFilter('all');
-                  setSelectedWorkspaceId('');
-                  setScopeFilter('all');
-                }}
-              >
-                {t('Reset all filters', 'إعادة ضبط جميع الفلاتر')}
-              </button>
+              </>
             )}
           </div>
-        ) : viewMode === 'grid' ? (
-          <div className="ba-asset-grid">
-            {/* Digital Assets (Agency user Landing Pages, Websites, Funnels, Forms) */}
-            {filteredDigital.map(asset => {
-              const ws = workspaceById[asset.workspaceId];
-              const isAgencyOwner = ws?.accountType === 'agency';
-              const isPublished = /^(published|active|live)$/i.test(asset.status);
-              return (
-                <article key={`dig-${asset.workspaceId}-${asset.id}`} className="ba-asset-card">
-                  <div className="ba-asset-thumb">
-                    {asset.image ? (
-                      <img src={asset.image} alt={asset.name} />
-                    ) : (
-                      <div className="ba-asset-thumb-placeholder">
-                        <Globe2 size={32} />
-                      </div>
-                    )}
-                    <div className="ba-asset-thumb-badges">
-                      <span className={`ba-pill${asset.isRootLanding ? ' landing' : ''}`}>
-                        {asset.isRootLanding ? (
-                          <>
-                            <Sparkles size={11} />
-                            {t('Root Landing (/)', 'صفحة الهبوط (/)')}
-                          </>
-                        ) : (
-                          asset.subtype
-                        )}
-                      </span>
-                      <span className={`ba-pill ${isPublished ? 'published' : 'draft'}`}>
-                        {asset.status}
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="ba-asset-body">
-                    <div className="ba-asset-title-row">
-                      <h3>{asset.name}</h3>
-                      <span
-                        style={{
-                          fontSize: 11,
-                          fontWeight: 600,
-                          color: '#64748b',
-                          whiteSpace: 'nowrap',
-                        }}
-                      >
-                        {asset.pagesCount} {asset.pagesCount === 1 ? t('Page', 'صفحة') : t('Pages', 'صفحات')}
-                      </span>
-                    </div>
-
-                    <p className="ba-asset-desc">
-                      {asset.description ||
-                        (asset.isRootLanding
-                          ? t(
-                              'Editable copy of the main platform landing page (/) isolated to this Agency user workspace.',
-                              'نسخة قابلة للتعديل من صفحة الهبوط الرئيسية (/) مخصصة ومستقلة لهذه الوكالة.'
-                            )
-                          : t('Workspace digital experience managed in Website & Funnel Builder.', 'تجربة رقمية مُدارة عبر منشئ المواقع والأقماع.'))}
-                    </p>
-
-                    {ws && (
-                      <div className="ba-asset-owner">
-                        <div className="ba-asset-owner-left">
-                          <span
-                            className={`ba-avatar${
-                              ws.accountType === 'team' ? ' team' : ws.accountType === 'admin' ? ' admin' : ''
-                            }`}
-                            style={{ width: 28, height: 28, borderRadius: 8, fontSize: 11 }}
-                          >
-                            {getInitials(ws.ownerName)}
-                          </span>
-                          <div style={{ minWidth: 0 }}>
-                            <strong>{ws.ownerName}</strong>
-                            <small>{ws.name}</small>
-                          </div>
-                        </div>
-                        <span
-                          className={`ba-role-badge ${
-                            isAgencyOwner ? 'agency' : ws.accountType === 'admin' ? 'admin' : 'team'
-                          }`}
-                        >
-                          {isAgencyOwner
-                            ? 'Agency user'
-                            : ws.accountType === 'admin'
-                            ? 'Admin'
-                            : 'Team Member'}
-                        </span>
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="ba-asset-actions">
-                    <div className="ba-asset-actions-group">
-                      {asset.raw.document?.pages?.length > 0 && (
-                        <button
-                          type="button"
-                          className="ba-btn sm"
-                          onClick={() =>
-                            setSitePreview({
-                              document: asset.raw.document,
-                              name: asset.name,
-                              kind: asset.raw.kind,
-                              domain: asset.domain,
-                              image: asset.image,
-                              settings: asset.raw.settings,
-                            })
-                          }
-                        >
-                          <Eye size={13} />
-                          {t('Preview', 'معاينة')}
-                        </button>
-                      )}
-
-                      {!isAdminView ? (
-                        <Link
-                          to={
-                            asset.subtype === 'Funnels'
-                              ? '/dashboard/funnels'
-                              : asset.subtype === 'Forms'
-                              ? '/dashboard/forms'
-                              : '/dashboard/websites'
-                          }
-                          className="ba-btn sm primary"
-                        >
-                          <LayoutTemplate size={13} />
-                          {t('Edit in Builder', 'تعديل في المنشئ')}
-                        </Link>
-                      ) : ws?.userRecord ? (
-                        <button
-                          type="button"
-                          className="ba-btn sm"
-                          disabled={switchingWorkspaceId === ws.workspaceId}
-                          onClick={() =>
-                            void handleSwitchToWorkspace(
-                              ws,
-                              asset.subtype === 'Funnels'
-                                ? '/dashboard/funnels'
-                                : asset.subtype === 'Forms'
-                                ? '/dashboard/forms'
-                                : '/dashboard/websites'
-                            )
-                          }
-                        >
-                          <ArrowRightLeft size={13} />
-                          {t('Edit in Agency', 'تعديل في الحساب')}
-                        </button>
-                      ) : null}
-                    </div>
-
-                    <button
-                      type="button"
-                      className="ba-btn sm danger"
-                      disabled={busy}
-                      onClick={() => void handleRemoveDigitalAsset(asset)}
-                      title={t('Remove', 'حذف')}
-                    >
-                      <Trash2 size={13} />
-                    </button>
-                  </div>
-                </article>
-              );
-            })}
-
-            {/* Shared Brand, Media & Knowledge Assets */}
-            {filteredShared.map(asset => {
-              const ws = workspaceById[asset.workspaceId];
-              const isAgencyOwner = ws?.accountType === 'agency';
-              const showImg = isImageUrl(asset.url, asset.path);
-              return (
-                <article key={`shr-${asset.workspaceId}-${asset.id}`} className="ba-asset-card">
-                  <div className={`ba-asset-thumb${showImg ? ' is-contain' : ''}`}>
-                    {showImg ? (
-                      <img src={asset.url} alt={asset.name} />
-                    ) : (
-                      <div className="ba-asset-thumb-placeholder">
-                        {asset.category === 'Brand asset' ? (
-                          <Palette size={34} />
-                        ) : asset.category === 'Media kit' ? (
-                          <ImageIcon size={34} />
-                        ) : (
-                          <BookOpen size={34} />
-                        )}
-                        <span style={{ fontSize: 11, fontWeight: 700 }}>{asset.category}</span>
-                      </div>
-                    )}
-                    <div className="ba-asset-thumb-badges">
-                      <span className="ba-pill">{asset.category}</span>
-                      {asset.createdAt && <span className="ba-pill draft">{asset.createdAt}</span>}
-                    </div>
-                  </div>
-
-                  <div className="ba-asset-body">
-                    <div className="ba-asset-title-row">
-                      <h3>{asset.name}</h3>
-                    </div>
-                    <p className="ba-asset-desc" dir="ltr">
-                      {asset.url}
-                    </p>
-
-                    {ws && (
-                      <div className="ba-asset-owner">
-                        <div className="ba-asset-owner-left">
-                          <span
-                            className={`ba-avatar${
-                              ws.accountType === 'team' ? ' team' : ws.accountType === 'admin' ? ' admin' : ''
-                            }`}
-                            style={{ width: 28, height: 28, borderRadius: 8, fontSize: 11 }}
-                          >
-                            {getInitials(ws.ownerName)}
-                          </span>
-                          <div style={{ minWidth: 0 }}>
-                            <strong>{ws.ownerName}</strong>
-                            <small>{ws.name}</small>
-                          </div>
-                        </div>
-                        <span
-                          className={`ba-role-badge ${
-                            isAgencyOwner ? 'agency' : ws.accountType === 'admin' ? 'admin' : 'team'
-                          }`}
-                        >
-                          {isAgencyOwner
-                            ? 'Agency user'
-                            : ws.accountType === 'admin'
-                            ? 'Admin'
-                            : 'Team Member'}
-                        </span>
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="ba-asset-actions">
-                    <div className="ba-asset-actions-group">
-                      <button
-                        type="button"
-                        className="ba-btn sm"
-                        onClick={() => setResourcePreview(asset)}
-                      >
-                        <Eye size={13} />
-                        {t('Preview', 'معاينة')}
-                      </button>
-
-                      {/^https:\/\//.test(asset.url) && (
-                        <a
-                          href={asset.url}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="ba-btn sm"
-                        >
-                          <ExternalLink size={13} />
-                          {t('Open', 'فتح')}
-                        </a>
-                      )}
-
-                      <button
-                        type="button"
-                        className="ba-btn sm subtle"
-                        onClick={() => {
-                          void navigator.clipboard?.writeText(asset.url);
-                          showToast.success(t('Asset link copied!', 'تم نسخ رابط الأصل!'));
-                        }}
-                        title={t('Copy URL', 'نسخ الرابط')}
-                      >
-                        <Copy size={13} />
-                      </button>
-                    </div>
-
-                    <button
-                      type="button"
-                      className="ba-btn sm danger"
-                      disabled={busy}
-                      onClick={() => void handleRemoveSharedAsset(asset)}
-                    >
-                      <Trash2 size={13} />
-                      {t('Remove', 'حذف')}
-                    </button>
-                  </div>
-                </article>
-              );
-            })}
-          </div>
-        ) : (
-          /* Enterprise Table View */
-          <div className="adm-table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>{t('Name', 'الاسم')}</th>
-                  <th>{t('Category / Type', 'الفئة / النوع')}</th>
-                  <th>{t('Workspace & Account Type', 'مساحة العمل ونوع الحساب')}</th>
-                  <th>{t('Status', 'الحالة')}</th>
-                  <th>{t('Actions', 'الإجراءات')}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filteredDigital.map(asset => {
-                  const ws = workspaceById[asset.workspaceId];
-                  const isAgencyOwner = ws?.accountType === 'agency';
-                  return (
-                    <tr key={`tbl-dig-${asset.workspaceId}-${asset.id}`}>
-                      <td>
-                        <strong>{asset.name}</strong>
-                        <div style={{ fontSize: 11.5, color: '#64748b' }}>
-                          {asset.isRootLanding
-                            ? t('Root Landing Page (/) · Isolated Copy', 'صفحة الهبوط الرئيسية (/) · نسخة مستقلة')
-                            : `${asset.pagesCount} ${t('pages', 'صفحات')}`}
-                        </div>
-                      </td>
-                      <td>
-                        <span className="ba-role-badge agency">
-                          {asset.isRootLanding ? 'Landing Page (/)' : asset.subtype}
-                        </span>
-                      </td>
-                      <td>
-                        {ws ? (
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                            <strong>{ws.ownerName}</strong>
-                            <span
-                              className={`ba-role-badge ${
-                                isAgencyOwner ? 'agency' : ws.accountType === 'admin' ? 'admin' : 'team'
-                              }`}
-                            >
-                              {isAgencyOwner
-                                ? 'Agency user'
-                                : ws.accountType === 'admin'
-                                ? 'Admin'
-                                : 'Team Member'}
-                            </span>
-                          </div>
-                        ) : (
-                          asset.workspaceId
-                        )}
-                      </td>
-                      <td>
-                        <StatusPill value={asset.status} />
-                      </td>
-                      <td>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                          {asset.raw.document?.pages?.length > 0 && (
-                            <button
-                              type="button"
-                              className="ba-btn sm"
-                              onClick={() =>
-                                setSitePreview({
-                                  document: asset.raw.document,
-                                  name: asset.name,
-                                  kind: asset.raw.kind,
-                                  domain: asset.domain,
-                                  image: asset.image,
-                                  settings: asset.raw.settings,
-                                })
-                              }
-                            >
-                              <Eye size={13} />
-                              {t('Preview', 'معاينة')}
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            className="ba-btn sm danger"
-                            disabled={busy}
-                            onClick={() => void handleRemoveDigitalAsset(asset)}
-                          >
-                            {t('Remove', 'حذف')}
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-
-                {filteredShared.map(asset => {
-                  const ws = workspaceById[asset.workspaceId];
-                  const isAgencyOwner = ws?.accountType === 'agency';
-                  return (
-                    <tr key={`tbl-shr-${asset.workspaceId}-${asset.id}`}>
-                      <td>
-                        <strong>{asset.name}</strong>
-                      </td>
-                      <td>{asset.category}</td>
-                      <td>
-                        {ws ? (
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                            <strong>{ws.ownerName}</strong>
-                            <span
-                              className={`ba-role-badge ${
-                                isAgencyOwner ? 'agency' : ws.accountType === 'admin' ? 'admin' : 'team'
-                              }`}
-                            >
-                              {isAgencyOwner
-                                ? 'Agency user'
-                                : ws.accountType === 'admin'
-                                ? 'Admin'
-                                : 'Team Member'}
-                            </span>
-                          </div>
-                        ) : (
-                          asset.workspaceId
-                        )}
-                      </td>
-                      <td>
-                        <StatusPill value="Active" />
-                      </td>
-                      <td>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                          {/^https:\/\//.test(asset.url) && (
-                            <a
-                              href={asset.url}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="ba-btn sm"
-                            >
-                              {t('Open', 'فتح')}
-                            </a>
-                          )}
-                          <button
-                            type="button"
-                            className="ba-btn sm danger"
-                            disabled={busy}
-                            onClick={() => void handleRemoveSharedAsset(asset)}
-                          >
-                            {t('Remove', 'حذف')}
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
-
-      {/* Interactive Website / Landing Page Preview Modal */}
-      {sitePreview && (
-        <AdminSitePreview value={sitePreview} close={() => setSitePreview(null)} />
+        </motion.section>
       )}
 
-      {/* Brand / Media Resource Lightbox Modal */}
-      {resourcePreview && (
+      {/* =====================================================================
+          MODALS, DRAWERS & LIGHTBOXES
+         ===================================================================== */}
+      <AdminTemplateExportModal
+        open={exportModalMode !== null}
+        mode={exportModalMode || 'website_funnel'}
+        adminUid={adminUid}
+        onClose={() => setExportModalMode(null)}
+      />
+
+      <BrandMediaUploadModal
+        open={mediaModalOpen}
+        adminUid={adminUid}
+        tenantId={tenantId}
+        initialRecord={editingMedia}
+        onClose={() => {
+          setMediaModalOpen(false);
+          setEditingMedia(null);
+        }}
+      />
+
+      <BADeleteConfirmDialog
+        target={deleteTarget}
+        onClose={() => setDeleteTarget(null)}
+      />
+
+      <BADuplicateAssetDialog
+        record={duplicateTarget}
+        onConfirmDuplicate={handleConfirmDuplicate}
+        onClose={() => setDuplicateTarget(null)}
+      />
+
+      <BAAssetExportDialog
+        record={exportAssetTarget}
+        onClose={() => setExportAssetTarget(null)}
+      />
+
+      <BARenameAssetDialog
+        record={renameTarget}
+        onSave={handleConfirmRename}
+        onClose={() => setRenameTarget(null)}
+      />
+
+      {/* Brand Identity & Media Lightbox Preview Modal */}
+      {mediaLightbox && (
         <LiveDialog
-          title={resourcePreview.name}
-          subtitle={resourcePreview.category}
-          close={() => setResourcePreview(null)}
+          title={mediaLightbox.name}
+          subtitle={
+            [mediaLightbox.fileFormat, mediaLightbox.fileSizeLabel]
+              .filter(Boolean)
+              .join(' · ') || t('subTabBrandMedia')
+          }
+          close={() => setMediaLightbox(null)}
           footer={
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
               <button
                 type="button"
                 className="ba-btn sm"
-                onClick={() => {
-                  void navigator.clipboard?.writeText(resourcePreview.url);
-                  showToast.success(t('Link copied to clipboard', 'تم نسخ الرابط'));
-                }}
+                onClick={() => void handleShareMediaAsset(mediaLightbox)}
               >
-                <Copy size={13} />
-                {t('Copy URL', 'نسخ الرابط')}
+                <Share2 size={13} />
+                <span>{tr('Share Link', 'مشاركة الرابط', 'Link delen', 'Link teilen')}</span>
               </button>
-              {/^https:\/\//.test(resourcePreview.url) && (
-                <a
-                  href={resourcePreview.url}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="ba-btn sm primary"
-                >
-                  <ExternalLink size={13} />
-                  {t('Open Resource', 'فتح المورد')}
-                </a>
-              )}
+              <button
+                type="button"
+                className="ba-btn sm"
+                disabled={downloadingId === mediaLightbox.id}
+                onClick={() => void handleDownloadMediaAsset(mediaLightbox)}
+              >
+                {downloadingId === mediaLightbox.id ? (
+                  <LoaderCircle size={13} className="animate-spin" />
+                ) : (
+                  <Download size={13} />
+                )}
+                <span>{t('download')}</span>
+              </button>
+              <a
+                href={buildBusinessAssetPreviewUrl(mediaLightbox, adminUid, uiLang)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="ba-btn sm primary"
+              >
+                <ExternalLink size={13} />
+                <span>{t('externalPreview')}</span>
+              </a>
             </div>
           }
         >
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 14, alignItems: 'center', padding: '12px 0' }}>
-            {isImageUrl(resourcePreview.url, resourcePreview.path) ? (
-              <img
-                src={resourcePreview.url}
-                alt={resourcePreview.name}
-                style={{
-                  maxWidth: '100%',
-                  maxHeight: 420,
-                  borderRadius: 12,
-                  objectFit: 'contain',
-                  border: '1px solid #e2e8f0',
-                  background: '#f8fafc',
-                  padding: 12,
-                }}
-              />
-            ) : (
-              <div
-                style={{
-                  display: 'flex',
-                  flexDirection: 'column',
-                  alignItems: 'center',
-                  gap: 8,
-                  padding: 32,
-                  borderRadius: 14,
-                  background: '#f8fafc',
-                  border: '1px solid #e2e8f0',
-                  width: '100%',
-                }}
-              >
-                <FileText size={40} style={{ color: '#6d28d9' }} />
-                <strong>{resourcePreview.name}</strong>
-                <small dir="ltr" style={{ color: '#64748b', wordBreak: 'break-all' }}>
-                  {resourcePreview.url}
-                </small>
-              </div>
-            )}
+          <div className="ba-lightbox-content" style={{ width: '100%' }}>
+            <EmbeddedAssetFileViewer
+              title={mediaLightbox.name}
+              url={mediaLightbox.url}
+              storagePath={mediaLightbox.storagePath}
+              fileFormat={mediaLightbox.fileFormat}
+              fileSizeLabel={mediaLightbox.fileSizeLabel}
+              mediaSubtype={mediaLightbox.mediaSubtype}
+              paletteColors={mediaLightbox.paletteColors}
+              headingFont={mediaLightbox.headingFont}
+              bodyFont={mediaLightbox.bodyFont}
+              altText={mediaLightbox.altText}
+              description={mediaLightbox.description}
+              language={uiLang}
+              mode="dialog"
+              downloading={downloadingId === mediaLightbox.id}
+              onDownload={() => void handleDownloadMediaAsset(mediaLightbox)}
+              onShare={() => void handleShareMediaAsset(mediaLightbox)}
+            />
+          </div>
+        </LiveDialog>
+      )}
+
+      {/* Agency Shared File Lightbox */}
+      {agencyResourcePreview && (
+        <LiveDialog
+          title={agencyResourcePreview.name}
+          subtitle={agencyResourcePreview.category}
+          close={() => setAgencyResourcePreview(null)}
+        >
+          <div className="ba-lightbox-content" style={{ width: '100%' }}>
+            <EmbeddedAssetFileViewer
+              title={agencyResourcePreview.name}
+              url={agencyResourcePreview.url}
+              storagePath={agencyResourcePreview.path}
+              language={uiLang}
+              mode="dialog"
+            />
           </div>
         </LiveDialog>
       )}

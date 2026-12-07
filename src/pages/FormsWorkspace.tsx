@@ -29,6 +29,7 @@ import { TemplateSelectionModal } from './TemplateSelectionModal';
 import { showToast } from '../utils/toast';
 import { pageTemplates, type FormField, type FormFieldType, FORM_BACKGROUND_PRESETS, type FormBackgroundPreset } from './page-template-data';
 import { usePageTemplateCatalog } from '../backend/pageTemplateCatalog';
+import { BrandMediaPickerButton, KnowledgeResourcePickerButton } from '../components/business-assets/BusinessAssetPickers';
 import {
   Plus,
   Search,
@@ -1306,10 +1307,33 @@ export function FormsWorkspace({ workspace, save, go, initialSelected, onComplet
               )}
               {/* Form Title & Subtitle Card */}
               <div className="form-canvas-header-card">
-                <div>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
                   <label style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', color: '#7C3AED', letterSpacing: '0.05em' }}>
                     {translateText("Form Display Headline")}
                   </label>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                    <BrandMediaPickerButton
+                      accept="image"
+                      onSelectUrl={selectedUrl => void updateFormContent('image', selectedUrl)}
+                    />
+                    <KnowledgeResourcePickerButton
+                      onSelect={(res, plain) => {
+                        const consentId = `checkbox_${Date.now().toString(36)}`;
+                        const consentField: FormField = {
+                          id: consentId,
+                          label: ar ? `أوافق على ${res.name}` : `I agree to ${res.name}`,
+                          type: 'checkbox',
+                          required: true,
+                          options: [],
+                          helperText: (res.description || plain).slice(0, 220),
+                        };
+                        void changeFields([...fields, consentField]);
+                        setSelectedFieldId(consentId);
+                      }}
+                    />
+                  </div>
+                </div>
+                <div>
                   <input
                     style={{
                       width: '100%',

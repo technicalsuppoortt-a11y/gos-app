@@ -6,6 +6,7 @@ export const LazyAdminWorkspace = lazy(() => import('../pages/admin/AdminWorkspa
 export const LazyAdminTools = lazy(() => import('../pages/admin/AdminTools').then(m => ({ default: m.AdminTools })));
 export const LazyAdminUsers = lazy(() => import('../pages/onboarding/AdminUsers').then(m => ({ default: m.AdminUsers })));
 export const LazyBusinessAssetsPage = lazy(() => import('../pages/admin/BusinessAssetsPage').then(m => ({ default: m.BusinessAssetsPage })));
+export const LazyKnowledgeResourceEditorPage = lazy(() => import('../pages/admin/KnowledgeResourceEditorPage').then(m => ({ default: m.KnowledgeResourceEditorPage })));
 export const LazyAdminSupportChat = lazy(() => import('../pages/support/SupportChat').then(m => ({ default: m.SupportChat })));
 export const LazyAdminTemplateEditorPage = lazy(() => import('../pages/admin/AdminTemplateEditorPage'));
 export const LazyAdminAutomationTemplateList = lazy(() => import('../pages/flow-builder/admin/AutomationTemplates').then(m => ({ default: m.AutomationTemplateList })));
@@ -17,6 +18,7 @@ export function preloadAdminRoute(pathname: string) {
   if (clean === '/admin/tools') return LazyAdminTools.preload();
   if (clean === '/admin/users') return LazyAdminUsers.preload();
   if (clean === '/admin/business-assets') return LazyBusinessAssetsPage.preload();
+  if (clean.startsWith('/admin/business-assets/knowledge')) return LazyKnowledgeResourceEditorPage.preload();
   if (clean === '/admin/support') return LazyAdminSupportChat.preload();
   if (clean.startsWith('/admin/automation-templates')) return LazyAdminAutomationTemplateList.preload();
   if (clean.startsWith('/admin/templates/')) return LazyAdminTemplateEditorPage.preload();

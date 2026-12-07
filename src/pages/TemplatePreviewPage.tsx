@@ -12,6 +12,7 @@ import { AssetSelect } from './AssetControls';
 import type { Asset } from './asset-model';
 import { TemplateDesign, templateDesignAsset, templateDesktopWidth } from './TemplateDesign';
 import { PublishedPage } from './PublishedPage';
+import { PreviewLoadingCard } from '../components/business-assets/EmbeddedAssetFileViewer';
 import './template-preview-page.css';
 
 const devices = [
@@ -79,9 +80,13 @@ function StepTemplatePreview({ templateId, language }: { templateId: string; lan
       template={false}
       showLanguageToggle
     >
-      <p role={error ? 'alert' : 'status'}>
-        {error || translateTextForLanguage(loading ? 'Loading preview…' : 'This template is unavailable.', language)}
-      </p>
+      <PreviewLoadingCard
+        language={language}
+        error={
+          error ||
+          (!loading ? translateTextForLanguage('This template is unavailable.', language) : undefined)
+        }
+      />
     </StandaloneTemplatePreview>
   );
 }
@@ -93,9 +98,17 @@ function WorkspaceTemplatePreview({ templateId, source, language }: { templateId
     const template = selected && pageCatalogTemplates([selected])[0];
     return template && templateDesignAsset(template);
   }, [selected]);
-  return <StandaloneTemplatePreview title={asset?.name || translateTextForLanguage('Template preview', language)} asset={asset} language={language}>
-    <p role={error ? 'alert' : 'status'}>{error || translateTextForLanguage(loading ? 'Loading preview…' : 'This template is unavailable.', language)}</p>
-  </StandaloneTemplatePreview>;
+  return (
+    <StandaloneTemplatePreview title={asset?.name || translateTextForLanguage('Template preview', language)} asset={asset} language={language}>
+      <PreviewLoadingCard
+        language={language}
+        error={
+          error ||
+          (!loading ? translateTextForLanguage('This template is unavailable.', language) : undefined)
+        }
+      />
+    </StandaloneTemplatePreview>
+  );
 }
 
 export function useTemplatePreviewLanguage(requested: string | null) {
@@ -124,17 +137,20 @@ export function StandaloneTemplatePreview({ title, asset, children, language, te
   const [pageId, setPageId] = useState('');
   const [width, setWidth] = useState(0);
   const canvas = useRef<HTMLDivElement>(null);
+  const phoneScreenRef = useRef<HTMLDivElement>(null);
   const device = devices.find(item => item.key === deviceKey) ?? devices[0];
   const page = asset?.document.pages.find(item => item.id === pageId) ?? asset?.document.pages[0];
   const hasCanvas = Boolean(asset && page);
-  const renderWidth = Math.min(width || window.innerWidth, device.width ?? (template ? templateDesktopWidth : Infinity));
+  const isMobileFrame = deviceKey === 'mobile';
+  const measuredBase = isMobileFrame ? (width || 375) : (width || window.innerWidth);
+  const renderWidth = Math.min(measuredBase, device.width ?? (template ? templateDesktopWidth : Infinity));
   useEffect(() => {
-    const node = canvas.current;
+    const node = isMobileFrame ? phoneScreenRef.current : canvas.current;
     if (!node) return;
     const observer = new ResizeObserver(([entry]) => setWidth(Math.round(entry.contentRect.width)));
     observer.observe(node);
     return () => observer.disconnect();
-  }, [hasCanvas]);
+  }, [hasCanvas, isMobileFrame]);
   useEffect(() => {
     const previous = document.title;
     document.title = title + ' | Upklick';
@@ -142,36 +158,177 @@ export function StandaloneTemplatePreview({ title, asset, children, language, te
   }, [title]);
   const navigate = (id: string) => {
     setPageId(id);
-    canvas.current?.scrollIntoView({ block: 'start' });
+    if (phoneScreenRef.current) {
+      phoneScreenRef.current.scrollTo({ top: 0, behavior: 'smooth' });
+    } else {
+      canvas.current?.scrollIntoView({ block: 'start' });
+    }
   };
-  return <main className="template-preview-page" lang={locale} dir={locale.startsWith('ar') ? 'rtl' : 'ltr'}>
-    <header className="template-preview-header">
-      <div className="template-preview-heading"><h1>{title}</h1>
-        {showLanguageToggle && <div className="template-preview-devices" role="group" aria-label={locale === 'ar' ? 'لغة القالب' : translateText('Template language')}>
-          {(['en', 'ar'] as const).map(option => <button type="button" key={option} lang={option} aria-pressed={locale.startsWith(option)} onClick={() => setParams(current => {
-            const next = new URLSearchParams(current);
-            next.set('lang', option);
-            return next;
-          }, { replace: true })}>{option === 'ar' ? 'Arabic' : 'English'}</button>)}
-        </div>}
-      </div>
-      {asset && page && <div className="template-preview-controls">
-        <AssetSelect label={t('Preview page')} language={locale} value={page.id} onChange={navigate} options={asset.document.pages.map(item => ({ value: item.id, label: item.name }))}/>
-        <div className="template-preview-devices" role="group" aria-label={t('Preview viewport')}>
-          {devices.map(({ key, label, Icon }) => <button type="button" key={key} aria-pressed={deviceKey === key}
-            aria-label={t(label + ' preview')} onClick={() => setDevice(key)}><Icon size={16}/>{t(label)}</button>)}
-        </div>
-        <output className="template-preview-width" aria-label={t('Preview width')}>{width > 0 ? renderWidth + 'px' : ''}</output>
-      </div>}
-      {hasCanvas && <p className="template-preview-note"><ShieldCheck size={14}/>{locale.startsWith('ar') ? 'للمعاينة فقط. إرسال النماذج والدفع والحجز معطّلة.' : t('Preview only. Forms, payments and bookings are disabled.')}</p>}
-    </header>
-    {asset && page ? <div className="template-preview-canvas" ref={canvas} data-device={deviceKey}
-      style={{ '--preview-device-width': device.width ? device.width + 'px' : 'none' } as CSSProperties}>
-      {template ? <div className="template-preview-stage" style={deviceKey === 'desktop' ? { maxWidth: templateDesktopWidth } : undefined}>
+  const renderedStage = asset && page ? (
+    template ? (
+      <div className="template-preview-stage" style={deviceKey === 'desktop' ? { maxWidth: templateDesktopWidth } : undefined}>
         <TemplateDesign asset={asset} pageId={page.id} width={renderWidth}
           device={device.key === 'desktop' ? undefined : device.key} onNavigate={navigate} language={locale}/>
-      </div> : <PublishedPage key={page.id} asset={asset} pageId={page.id} viewportWidth={renderWidth}
-        viewportDevice={device.key === 'desktop' ? undefined : device.key} onNavigate={navigate} language={locale} readOnly/>}
-    </div> : <div className="template-preview-content">{children}</div>}
+      </div>
+    ) : (
+      <PublishedPage key={page.id} asset={asset} pageId={page.id} viewportWidth={renderWidth}
+        viewportDevice={device.key === 'desktop' ? undefined : device.key} onNavigate={navigate} language={locale} readOnly/>
+    )
+  ) : null;
+  const previewNote = locale.startsWith('ar')
+    ? 'للمعاينة فقط · إرسال النماذج والدفع والحجز معطّلة'
+    : t('Preview only · Forms, payments and bookings are disabled');
+  const previewUrlLabel =
+    (asset?.domain ? asset.domain.replace(/^https?:\/\//, '') : 'preview.upklick.app') +
+    (page?.path ? (page.path.startsWith('/') ? page.path : `/${page.path}`) : '');
+
+  return <main className="template-preview-page" data-active-device={deviceKey} lang={locale} dir={locale.startsWith('ar') ? 'rtl' : 'ltr'}>
+    <header className="template-preview-header">
+      <div className="tp-dock-inner">
+        <div className="tp-dock-brand">
+          <span className="tp-dock-badge">
+            <i />
+            {locale.startsWith('ar') ? 'معاينة حية' : t('Live Preview')}
+          </span>
+          <h1 title={title}>{title}</h1>
+          {hasCanvas && (
+            <span className="tp-dock-readonly" title={previewNote}>
+              <ShieldCheck size={13} />
+              <span>{locale.startsWith('ar') ? 'وضع المعاينة الآمن' : t('Safe preview')}</span>
+            </span>
+          )}
+        </div>
+
+        {asset && page && (
+          <div className="tp-dock-center">
+            <div className="template-preview-devices" role="group" aria-label={t('Preview viewport')}>
+              {devices.map(({ key, label, Icon }) => (
+                <button
+                  type="button"
+                  key={key}
+                  aria-pressed={deviceKey === key}
+                  aria-label={t(label + ' preview')}
+                  onClick={() => setDevice(key)}
+                >
+                  <Icon size={15} />
+                  <span>{t(label)}</span>
+                </button>
+              ))}
+            </div>
+
+            {asset.document.pages.length > 1 && (
+              <div className="tp-dock-page-select">
+                <AssetSelect
+                  label={t('Preview page')}
+                  language={locale}
+                  value={page.id}
+                  onChange={navigate}
+                  options={asset.document.pages.map(item => ({ value: item.id, label: item.name }))}
+                />
+              </div>
+            )}
+          </div>
+        )}
+
+        <div className="tp-dock-end">
+          {asset && page && width > 0 && (
+            <output className="template-preview-width" aria-label={t('Preview width')} dir="ltr">
+              {renderWidth}px
+            </output>
+          )}
+          {showLanguageToggle && (
+            <div className="template-preview-devices is-lang" role="group" aria-label={locale === 'ar' ? 'لغة القالب' : translateText('Template language')}>
+              {(['en', 'ar'] as const).map(option => (
+                <button
+                  type="button"
+                  key={option}
+                  lang={option}
+                  aria-pressed={locale.startsWith(option)}
+                  onClick={() =>
+                    setParams(
+                      current => {
+                        const next = new URLSearchParams(current);
+                        next.set('lang', option);
+                        return next;
+                      },
+                      { replace: true },
+                    )
+                  }
+                >
+                  {option === 'ar' ? 'العربية' : 'EN'}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    </header>
+    {asset && page ? (
+      isMobileFrame ? (
+        <div className="tp-mobile-stage-backdrop">
+          <div className="tp-phone-frame" role="region" aria-label={t('Mobile preview')}>
+            <span className="tp-phone-btn-vol-up" aria-hidden="true" />
+            <span className="tp-phone-btn-vol-down" aria-hidden="true" />
+            <span className="tp-phone-btn-power" aria-hidden="true" />
+            <div className="tp-phone-bezel-inner">
+              <div className="tp-phone-statusbar" dir="ltr" aria-hidden="true">
+                <span className="tp-phone-time">9:41</span>
+                <span className="tp-phone-island">
+                  <i className="tp-phone-camera" />
+                </span>
+                <span className="tp-phone-indicators">
+                  <i className="tp-phone-sig" />
+                  <i className="tp-phone-bat" />
+                </span>
+              </div>
+              <div
+                ref={phoneScreenRef}
+                className="tp-phone-screen template-preview-canvas"
+                data-device="mobile"
+                style={{ '--preview-device-width': '390px' } as CSSProperties}
+              >
+                {renderedStage}
+              </div>
+              <div className="tp-phone-homebar-zone" aria-hidden="true">
+                <span className="tp-phone-homebar" />
+              </div>
+            </div>
+          </div>
+        </div>
+      ) : (
+        <div className="tp-stage-outer" data-device={deviceKey}>
+          <div
+            className="tp-browser-window"
+            style={{
+              maxWidth: device.width
+                ? `${device.width}px`
+                : template
+                  ? `${templateDesktopWidth}px`
+                  : '1360px',
+            }}
+          >
+            <div className="tp-browser-bar" dir="ltr" aria-hidden="true">
+              <div className="tp-browser-dots">
+                <span className="is-red" />
+                <span className="is-amber" />
+                <span className="is-green" />
+              </div>
+              <div className="tp-browser-address">
+                <span>https://{previewUrlLabel}</span>
+              </div>
+              <div className="tp-browser-spacer" />
+            </div>
+            <div
+              className="template-preview-canvas"
+              ref={canvas}
+              data-device={deviceKey}
+              style={{ '--preview-device-width': device.width ? device.width + 'px' : 'none' } as CSSProperties}
+            >
+              {renderedStage}
+            </div>
+          </div>
+        </div>
+      )
+    ) : <div className="template-preview-content">{children}</div>}
   </main>;
 }

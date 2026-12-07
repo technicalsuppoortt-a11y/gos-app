@@ -602,9 +602,23 @@ service cloud.firestore {
       match /privateIntegrations/{integrationId} {
         allow read, write: if featureAdmin() || superAdmin() || (signedIn() && !customerAccount() && (request.auth.uid == workspaceId || tenant(workspaceId)));
       }
+      match /business_assets/{assetId} {
+        function isOwnerAdmin() {
+          return featureAdmin()
+            && !(exists(/databases/$(database)/documents/users/$(request.auth.uid)) && profile().get('role', '') in ['SUPER_ADMIN', 'super_admin', 'platform_admin'])
+            && !(request.auth.token.get('role', '') in ['SUPER_ADMIN', 'super_admin', 'platform_admin'])
+            && request.auth.uid == workspaceId;
+        }
+        allow read: if signedIn() && (isOwnerAdmin() || agencyBillingOwner(workspaceId));
+        allow create, update: if signedIn() && isOwnerAdmin()
+          && request.resource.data.adminUid == request.auth.uid
+          && request.resource.data.kind in ['website', 'funnel', 'landing', 'form', 'media', 'knowledge']
+          && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 240;
+        allow delete: if signedIn() && isOwnerAdmin();
+      }
       match /{childCollection}/{allChildren=**} {
-        allow read: if childCollection != 'privateIntegrations' && (signedIn() || platformTeamCan(['templates']));
-        allow write: if featureAdmin() || superAdmin() || (signedIn() && !customerAccount() && (request.auth.uid == workspaceId || tenant(workspaceId)));
+        allow read: if !(childCollection in ['privateIntegrations', 'business_assets']) && (signedIn() || platformTeamCan(['templates']));
+        allow write: if !(childCollection in ['privateIntegrations', 'business_assets']) && (featureAdmin() || superAdmin() || (signedIn() && !customerAccount() && (request.auth.uid == workspaceId || tenant(workspaceId))));
       }
     }
     function customerPasswordReady() {

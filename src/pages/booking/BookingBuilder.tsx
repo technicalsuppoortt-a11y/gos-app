@@ -46,6 +46,7 @@ import { LOCATION_TYPES, safeHttpUrl } from './booking-section-schema';
 import type { LocationOption, LocationType } from './booking-section-schema';
 import { BookingLivePreview } from './BookingLivePreview';
 import { bookingBrandSnapshot, useBookingBrand } from './BookingBrandHeader';
+import { BrandMediaPickerButton, KnowledgeResourcePickerButton } from '../../components/business-assets/BusinessAssetPickers';
 import {
   applyDesignToTemplateSettings,
   resolveBookingDesign,
@@ -555,7 +556,17 @@ export function BookingBuilder({
                   />
                 </label>
                 <label>
-                  {translateText('Description')}
+                  <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                    <span>{translateText('Description')}</span>
+                    <KnowledgeResourcePickerButton
+                      onSelect={(_res, plain) =>
+                        field(
+                          'description',
+                          draft.description ? `${draft.description}\n\n${plain}` : plain,
+                        )
+                      }
+                    />
+                  </span>
                   <textarea
                     rows={4}
                     value={draft.description}
@@ -574,7 +585,15 @@ export function BookingBuilder({
                       <option value="ar">{translateText('Arabic')}</option>
                     </BookingSelect>
                   </label>
-                  <ColorPicker value={draft.color} change={v => field('color', v)} brandColor={bookingBrand.brandColor || undefined} />
+                  <div>
+                    <ColorPicker value={draft.color} change={v => field('color', v)} brandColor={bookingBrand.brandColor || undefined} />
+                    <div style={{ marginTop: 6 }}>
+                      <BrandMediaPickerButton
+                        accept="palette"
+                        onSelectColor={hex => field('color', hex)}
+                      />
+                    </div>
+                  </div>
                 </div>
                 <Toggle
                   label="Display Upklick branding"
@@ -588,7 +607,16 @@ export function BookingBuilder({
                 />
               </section>
               <section className="bk-card bk-form">
-                <h3>{translateText('Media & access')}</h3>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                  <h3 style={{ margin: 0 }}>{translateText('Media & access')}</h3>
+                  <BrandMediaPickerButton
+                    accept="image"
+                    onSelectUrl={selectedUrl => {
+                      field('image', selectedUrl);
+                      field('mediaType', 'image');
+                    }}
+                  />
+                </div>
                 <label>
                   {translateText('Image or video URL')}
                   <input
@@ -1254,7 +1282,18 @@ export function BookingBuilder({
                   )
                 )}
                 <label>
-                  {translateText('Confirmation message')}
+                  <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                    <span>{translateText('Confirmation message')}</span>
+                    <KnowledgeResourcePickerButton
+                      onSelect={(_res, plain) =>
+                        after({
+                          confirmationBody: draft.afterBooking.confirmationBody
+                            ? `${draft.afterBooking.confirmationBody}\n\n${plain}`
+                            : plain,
+                        })
+                      }
+                    />
+                  </span>
                   <textarea
                     rows={4}
                     value={draft.afterBooking.confirmationBody}

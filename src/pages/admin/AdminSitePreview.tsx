@@ -69,6 +69,7 @@ export function AdminSitePreviewCanvas({ value }: { value: SitePreview }) {
   const width = device === 'Desktop' ? (value.template ? templateDesktopWidth : 1200) : device === 'Tablet' ? 768 : 390;
 
   useLayoutEffect(() => {
+    if (device === 'Mobile') return;
     if (!viewport.current || !canvas.current) return;
     const measure = () => {
       const scale = Math.min(1, Math.max(240, viewport.current!.clientWidth - 32) / width);
@@ -84,7 +85,7 @@ export function AdminSitePreviewCanvas({ value }: { value: SitePreview }) {
     observer.observe(canvas.current);
     measure();
     return () => observer.disconnect();
-  }, [width, pageId, previewLang]);
+  }, [width, pageId, previewLang, device]);
 
   const asset = {
     ...value,
@@ -164,36 +165,75 @@ export function AdminSitePreviewCanvas({ value }: { value: SitePreview }) {
             </div>
             <span className="alm-preview-width">{width}px</span>
           </div>
-          <div className="alm-preview-viewport" ref={viewport}>
-            <div
-              className="alm-preview-measure"
-              style={{ width: width * size.scale, height: size.height }}
-            >
-              <div
-                ref={canvas}
-                className="alm-preview-canvas"
-                style={{ width, transform: `scale(${size.scale})` }}
-                inert
-              >
-                {value.template ? (
-                  <TemplateDesign
-                    asset={asset}
-                    pageId={page.id}
-                    width={width}
-                    device={device === 'Desktop' ? undefined : (device.toLowerCase() as 'tablet' | 'mobile')}
-                    language={previewLang}
-                  />
-                ) : (
-                  <PagePreview
-                    asset={asset}
-                    page={page}
-                    device={device}
-                    onNavigate={() => {}}
-                    isDark={false}
-                  />
-                )}
+          <div
+            className={`alm-preview-viewport ${device === 'Mobile' ? 'is-mobile-bezel' : ''}`}
+            ref={viewport}
+          >
+            {device === 'Mobile' ? (
+              <div className="alm-phone-frame" role="region" aria-label="Mobile preview">
+                <div className="alm-phone-bezel-inner">
+                  <div className="alm-phone-statusbar" dir="ltr" aria-hidden="true">
+                    <span className="alm-phone-time">9:41</span>
+                    <span className="alm-phone-island" />
+                    <span className="alm-phone-bat" />
+                  </div>
+                  <div className="alm-phone-screen">
+                    <div className="alm-phone-screen-content" inert>
+                      {value.template ? (
+                        <TemplateDesign
+                          asset={asset}
+                          pageId={page.id}
+                          width={375}
+                          device="mobile"
+                          language={previewLang}
+                        />
+                      ) : (
+                        <PagePreview
+                          asset={asset}
+                          page={page}
+                          device="Mobile"
+                          onNavigate={() => {}}
+                          isDark={false}
+                        />
+                      )}
+                    </div>
+                  </div>
+                  <div className="alm-phone-homebar-zone" aria-hidden="true">
+                    <span className="alm-phone-homebar" />
+                  </div>
+                </div>
               </div>
-            </div>
+            ) : (
+              <div
+                className="alm-preview-measure"
+                style={{ width: width * size.scale, height: size.height }}
+              >
+                <div
+                  ref={canvas}
+                  className="alm-preview-canvas"
+                  style={{ width, transform: `scale(${size.scale})` }}
+                  inert
+                >
+                  {value.template ? (
+                    <TemplateDesign
+                      asset={asset}
+                      pageId={page.id}
+                      width={width}
+                      device={device === 'Desktop' ? undefined : (device.toLowerCase() as 'tablet' | 'mobile')}
+                      language={previewLang}
+                    />
+                  ) : (
+                    <PagePreview
+                      asset={asset}
+                      page={page}
+                      device={device}
+                      onNavigate={() => {}}
+                      isDark={false}
+                    />
+                  )}
+                </div>
+              </div>
+            )}
           </div>
         </>
       ) : (

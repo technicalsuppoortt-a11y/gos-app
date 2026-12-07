@@ -21,6 +21,7 @@ import {
   LazyAdminUsers as AdminUsers,
   LazyAdminWorkspace as AdminWorkspace,
   LazyBusinessAssetsPage as BusinessAssetsPage,
+  LazyKnowledgeResourceEditorPage as KnowledgeResourceEditorPage,
   preloadAdminRoute,
   warmAdminRoutes,
 } from './adminPreload';
@@ -212,6 +213,8 @@ export const router = createBrowserRouter([
       { path: 'users', element: <Suspended><AdminUsers /></Suspended> },
       { path: 'dashboard', element: <Suspended><AdminDashboard /></Suspended> },
       { path: 'business-assets', element: <Suspended><BusinessAssetsPage /></Suspended> },
+      { path: 'business-assets/knowledge/new', element: <Suspended><KnowledgeResourceEditorPage /></Suspended> },
+      { path: 'business-assets/knowledge/:resourceId/edit', element: <Suspended><KnowledgeResourceEditorPage /></Suspended> },
       { path: 'email', element: <Suspended><EmailProviderPage /></Suspended> },
       ...['conversations', 'plans', 'payments-gateways', 'user-billing-settings', 'transactions', 'funnels', 'funnels-websites', 'crm', 'booking', 'products', 'templates', 'analytics', 'landing', 'ai-usage', 'domains', 'integrations', 'settings'].map(path => ({ path, element: <Suspended><AdminWorkspace /></Suspended> })),
       { path: 'templates/new', element: <Suspended><AdminTemplateEditorPage scope="mine" /></Suspended> },
