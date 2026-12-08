@@ -1,7 +1,7 @@
 {
-  "scannedStylesheets": 136,
+  "scannedStylesheets": 137,
   "correctedDeclarations": 882,
-  "correctedVariables": 15,
+  "correctedVariables": 13,
   "referenceSurface": "#ffffff",
   "minimumRatio": 4.5,
   "utilityOccurrences": 237,
@@ -23,72 +23,72 @@
     },
     {
       "file": "src/components/layout/Header.tsx",
-      "line": 481,
+      "line": 483,
       "utility": "text-slate-400"
     },
     {
       "file": "src/components/layout/Header.tsx",
-      "line": 505,
+      "line": 507,
       "utility": "text-slate-400"
     },
     {
       "file": "src/components/layout/Header.tsx",
-      "line": 510,
+      "line": 512,
       "utility": "text-slate-400"
     },
     {
       "file": "src/components/layout/Header.tsx",
-      "line": 515,
+      "line": 517,
       "utility": "text-slate-500"
     },
     {
       "file": "src/components/layout/Header.tsx",
-      "line": 636,
+      "line": 638,
       "utility": "text-gray-500"
     },
     {
       "file": "src/components/layout/Header.tsx",
-      "line": 721,
+      "line": 723,
       "utility": "text-slate-500"
     },
     {
       "file": "src/components/layout/Header.tsx",
-      "line": 735,
+      "line": 737,
       "utility": "text-slate-500"
     },
     {
       "file": "src/components/layout/Header.tsx",
-      "line": 755,
+      "line": 757,
       "utility": "text-gray-400"
     },
     {
       "file": "src/components/layout/Header.tsx",
-      "line": 763,
+      "line": 765,
       "utility": "text-gray-400"
     },
     {
       "file": "src/components/layout/Header.tsx",
-      "line": 812,
+      "line": 814,
       "utility": "text-gray-400"
     },
     {
       "file": "src/components/layout/Header.tsx",
-      "line": 824,
+      "line": 826,
       "utility": "text-gray-400"
     },
     {
       "file": "src/components/layout/Header.tsx",
-      "line": 889,
-      "utility": "text-gray-400"
-    },
-    {
-      "file": "src/components/layout/Header.tsx",
-      "line": 896,
+      "line": 891,
       "utility": "text-gray-400"
     },
     {
       "file": "src/components/layout/Header.tsx",
       "line": 898,
+      "utility": "text-gray-400"
+    },
+    {
+      "file": "src/components/layout/Header.tsx",
+      "line": 900,
       "utility": "text-gray-400"
     },
     {
@@ -1264,24 +1264,6 @@
       "before": "#858ba1",
       "after": "#475569",
       "contrastOnWhite": 3.38
-    },
-    {
-      "file": "src/pages/media-storage/media-storage.css",
-      "line": 10,
-      "selector": ".ms-page",
-      "property": "--ms-surface-muted",
-      "before": "#f8fafc",
-      "after": "#475569",
-      "contrastOnWhite": 1.05
-    },
-    {
-      "file": "src/pages/media-storage/media-storage.css",
-      "line": 1120,
-      "selector": ".ms-modal-card",
-      "property": "--ms-surface-muted",
-      "before": "#f8fafc",
-      "after": "#475569",
-      "contrastOnWhite": 1.05
     },
     {
       "file": "src/pages/onboarding/onboarding.css",

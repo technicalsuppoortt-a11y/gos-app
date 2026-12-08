@@ -1,0 +1,20 @@
+const fs=require('fs');const assert=require('assert/strict');
+const {chromium}=require('C:/Users/Dell/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright');
+(async()=>{const browser=await chromium.launch({executablePath:'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',headless:true});try{
+const page=await browser.newPage({viewport:{width:1500,height:1000}});
+const css=['src/index.css','src/layout-shell.css','src/pages/media-storage/media-storage.css','src/global-controls.css','src/theme-surfaces.css','src/theme-controls.css'].map(p=>fs.readFileSync(p,'utf8')).join('\n');
+await page.setContent(`<html dir="rtl"><head><style>${css}</style><style id="contrast"></style></head><body style="margin:0;background:#f8f7fc;font-family:Tahoma"><div class="layout-dashboard-shell"><main class="ms-page"><div class="ms-header-card"><h2>تخزين الوسائط</h2></div><div class="ms-toolbar"><div class="ms-search-box" id="search"><input placeholder="ابحث بالاسم أو الوسم أو التصنيف..."></div><button id="select" class="ms-select-trigger">جميع الأنواع</button><div id="view" class="ms-view-toggle"><button class="ms-view-btn is-active">▦</button><button class="ms-view-btn">☰</button></div></div></main></div><div class="ms-modal-backdrop"><div class="ms-modal-card is-upload-modal" role="dialog"><header class="ms-modal-header"><b>رفع الوسائط والملفات</b><button class="ms-icon-btn">×</button></header><div class="ms-modal-body"><div id="tabs" class="ms-mode-tabs"><button class="ms-mode-tab is-active">رفع من الجهاز</button><button class="ms-mode-tab">رابط خارجي HTTPS</button></div><div id="drop" class="ms-dropzone"><strong>اسحب وأفلت الملفات هنا أو انقر للاختيار من جهازك</strong><p>PNG, JPG, WEBP · MP4 · MP3 · PDF</p></div><label class="ms-form-field"><span>عنوان العرض (اختياري)</span><input id="title" class="ms-input" placeholder="مثال: فيديو العرض الرئيسي للمنتج"></label><label class="ms-form-field"><span>الوسوم</span><input class="ms-input" placeholder="اكتب وسماً واضغط Enter..."></label><label id="active" class="ms-active-check-card"><input type="checkbox" checked> نشط ومتاح في جميع الأدوات</label></div><footer id="footer" class="ms-modal-footer"><button class="ms-btn">إلغاء</button><button class="ms-btn is-primary">رفع الآن</button></footer></div></div></body></html>`);
+await page.addStyleTag({content:'*,*::before,*::after{transition:none!important;animation:none!important}'});
+const ids=['search','select','view','tabs','drop','title','active','footer'];
+const inspect=()=>page.evaluate(ids=>Object.fromEntries(ids.map(id=>{const e=document.getElementById(id),c=getComputedStyle(e),r=e.getBoundingClientRect();return[id,{bg:c.backgroundColor,color:c.color,rect:[r.x,r.y,r.width,r.height]}]})),ids);
+const before=fs.readFileSync('tmp/media-colors/before-light-contrast.css','utf8'),after=fs.readFileSync('src/light-contrast.css','utf8');
+await page.locator('#contrast').textContent();
+await page.evaluate(css=>document.querySelector('#contrast').textContent=css,before);const old=await inspect();
+await page.evaluate(css=>document.querySelector('#contrast').textContent=css,after);const fixed=await inspect();
+let corrected=0;for(const id of ids){if(old[id].bg==='rgb(71, 85, 105)'){assert.equal(fixed[id].bg,'rgb(248, 250, 252)',id+' fixed');corrected++;}else assert.equal(fixed[id].bg,old[id].bg,id+' existing surface preserved');assert.deepEqual(fixed[id].rect,old[id].rect,id+' layout unchanged');}assert.ok(corrected>=6);console.log(JSON.stringify({corrected,old,fixed}));
+await page.screenshot({path:'tmp/media-colors/light-fixed.png'});
+await page.evaluate(()=>document.documentElement.classList.add('dark'));
+const darkFixed=await inspect();await page.evaluate(css=>document.querySelector('#contrast').textContent=css,before);assert.deepEqual(await inspect(),darkFixed,'Dark mode unchanged');
+await page.screenshot({path:'tmp/media-colors/dark-unchanged.png'});
+console.log('PASS: eight affected surfaces fixed; geometry and dark mode unchanged.');
+}finally{await browser.close()}})().catch(e=>{console.error(e);process.exit(1)});

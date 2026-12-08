@@ -36,6 +36,8 @@ for (const file of files.sort()) {
   css.walkRules(rule => {
     if (!/dark|preview|\.bk-public|\.fb-site|\.pf-|\.lp-/.test(rule.selector)) {
       rule.walkDecls(/^--.*(?:text|ink|muted)/i, decl => {
+        // Media's muted token is a background, not a low-contrast text color.
+        if (decl.prop === '--ms-surface-muted') return;
         const color = rgb(decl.value);
         if (!color || Math.max(...color) - Math.min(...color) > 52 || Math.min(...color) > 250 || contrastWhite(color) >= 4.5) return;
         const selector = rule.selector === ':root' ? `html:not(.dark) :where(${chrome})` : `html:not(.dark) :is(${rule.selector})${scope}${guard}`;
