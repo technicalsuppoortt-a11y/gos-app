@@ -131,6 +131,7 @@ export interface SavedAccountFilterView {
   name: string;
   statusFilter: string;
   roleFilter: string;
+  sortBy?: string;
   query: string;
   createdAt: string;
 }
@@ -164,6 +165,7 @@ export const BUILT_IN_AGENCY_TEMPLATES: AgencyAccountTemplate[] = [
       'inbox',
       'contacts',
       'products',
+      'media-storage',
       'analytics',
       'settings:profile',
       'settings:business',
@@ -203,6 +205,7 @@ export const BUILT_IN_AGENCY_TEMPLATES: AgencyAccountTemplate[] = [
       'contacts',
       'follow-up',
       'booking',
+      'media-storage',
       'analytics',
       'settings:profile',
       'settings:business',

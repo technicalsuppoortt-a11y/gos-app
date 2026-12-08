@@ -10,7 +10,36 @@ export async function checkGosToolPolicy(path: string, method = 'GET') {
   await auth.authStateReady();
   if (!auth.currentUser) throw new Error('Sign in to continue.');
   let config;
-  try { config = (await getDoc(doc(db, 'settings', 'platformTools'))).data()?.tools?.[toolId]; }
+  try {
+    const globalSnap = await getDoc(doc(db, 'settings', 'platformTools'));
+    const globalConfig = globalSnap.data()?.tools?.[toolId];
+    config = globalConfig;
+    const profileSnap = await getDoc(doc(db, 'users', auth.currentUser.uid)).catch(() => null);
+    const profileData = profileSnap?.data();
+    const adminOwnerId = String(
+      profileData?.billingOwnerId ||
+        profileData?.supportParentId ||
+        (!profileData?.isTeamMember ? profileData?.ownerId : '') ||
+        '',
+    ).trim();
+    if (
+      adminOwnerId &&
+      !adminOwnerId.includes('/') &&
+      !(
+        globalConfig &&
+        (globalConfig.enabled === false ||
+          /^(disabled|maintenance)$/i.test(String(globalConfig.status || '').trim()))
+      )
+    ) {
+      const adminSnap = await getDoc(
+        doc(db, 'settings', `platformTools_admin_${adminOwnerId}`),
+      ).catch(() => null);
+      const adminConfig = adminSnap?.data()?.tools?.[toolId];
+      if (adminConfig) {
+        config = { ...(globalConfig ?? {}), ...adminConfig };
+      }
+    }
+  }
   catch (error) {
     // The external API still authenticates the caller and enforces its own
     // tenant permissions. An optional policy rollout must not disable it.

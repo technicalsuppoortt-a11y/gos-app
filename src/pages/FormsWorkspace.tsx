@@ -30,6 +30,7 @@ import { showToast } from '../utils/toast';
 import { pageTemplates, type FormField, type FormFieldType, FORM_BACKGROUND_PRESETS, type FormBackgroundPreset } from './page-template-data';
 import { usePageTemplateCatalog } from '../backend/pageTemplateCatalog';
 import { BrandMediaPickerButton, KnowledgeResourcePickerButton } from '../components/business-assets/BusinessAssetPickers';
+import { WorkspaceMediaPickerButton } from '../components/media-storage/WorkspaceMediaPicker';
 import {
   Plus,
   Search,
@@ -1312,6 +1313,10 @@ export function FormsWorkspace({ workspace, save, go, initialSelected, onComplet
                     {translateText("Form Display Headline")}
                   </label>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                    <WorkspaceMediaPickerButton
+                      accept="image"
+                      onSelectUrl={selectedUrl => void updateFormContent('image', selectedUrl)}
+                    />
                     <BrandMediaPickerButton
                       accept="image"
                       onSelectUrl={selectedUrl => void updateFormContent('image', selectedUrl)}
@@ -1530,6 +1535,40 @@ export function FormsWorkspace({ workspace, save, go, initialSelected, onComplet
                         onChange={e => void updateFormContent('successMessage', e.target.value)}
                         placeholder={translateText("Thank you. We will be in touch.")}
                       />
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', paddingTop: 10, borderTop: '1px solid var(--form-border)' }}>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                      <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--form-text-muted)' }}>
+                        {translateText("Post-Submission Downloadable File (optional)")}
+                      </span>
+                      {block?.content.downloadFileUrl && (
+                        <small style={{ fontSize: 11.5, color: '#7C3AED', fontWeight: 600 }}>
+                          {block.content.downloadFileName || block.content.downloadFileUrl}
+                        </small>
+                      )}
+                    </div>
+                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                      <WorkspaceMediaPickerButton
+                        accept="any"
+                        onSelectItem={rec => {
+                          void updateFormContent('downloadFileUrl', rec.url);
+                          void updateFormContent('downloadFileName', rec.sourceFileName || rec.name);
+                        }}
+                      />
+                      {block?.content.downloadFileUrl && (
+                        <button
+                          type="button"
+                          className="aw-secondary"
+                          style={{ padding: '4px 10px', fontSize: 11.5 }}
+                          onClick={() => {
+                            void updateFormContent('downloadFileUrl', '');
+                            void updateFormContent('downloadFileName', '');
+                          }}
+                        >
+                          {translateText("Remove")}
+                        </button>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -1828,6 +1867,20 @@ export function FormsWorkspace({ workspace, save, go, initialSelected, onComplet
                       <CheckCircle2 size={46} color="#10b981" style={{ margin: '0 auto 12px' }} />
                       <h3 style={{ fontSize: 20, fontWeight: 800, color: '#0f172a', margin: '0 0 6px' }}>{translateText("Submission Received!")}</h3>
                       <p style={{ fontSize: 14, color: '#475569', margin: 0 }}>{successMsg}</p>
+                      {block.content.downloadFileUrl && (
+                        <div style={{ marginTop: 12 }}>
+                          <a
+                            href={block.content.downloadFileUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            download={block.content.downloadFileName || ''}
+                            className="aw-primary"
+                            style={{ display: 'inline-flex', alignItems: 'center', gap: 6, textDecoration: 'none' }}
+                          >
+                            {block.content.downloadFileName || translateText("Download File")}
+                          </a>
+                        </div>
+                      )}
                       <button
                         type="button"
                         className="aw-secondary"
@@ -1972,6 +2025,20 @@ export function FormsWorkspace({ workspace, save, go, initialSelected, onComplet
                 <p style={{ color: 'var(--form-text-muted)', fontSize: 15, margin: '0 0 24px 0' }}>
                   {successMsg}
                 </p>
+                {block?.content.downloadFileUrl && (
+                  <div style={{ marginBottom: 16 }}>
+                    <a
+                      href={block.content.downloadFileUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      download={block.content.downloadFileName || ''}
+                      className="aw-primary"
+                      style={{ display: 'inline-flex', alignItems: 'center', gap: 6, textDecoration: 'none' }}
+                    >
+                      {block.content.downloadFileName || translateText("Download File")}
+                    </a>
+                  </div>
+                )}
                 <button
                   className="aw-secondary"
                   onClick={() => {

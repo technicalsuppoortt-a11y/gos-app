@@ -36,11 +36,28 @@
 .wt-empty-icon { width: 48px; height: 48px; border-radius: 14px; background: var(--tint); color: var(--primary); display: flex; align-items: center; justify-content: center; }
 
 /* ---------- Dialogs ---------- */
-.wt-backdrop { position: fixed; inset: 0; background: #15132c66; display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 1000; }
-.wt-dialog { width: 100%; max-width: 420px; max-height: calc(100vh - 32px); overflow-y: auto; display: flex; flex-direction: column; gap: 12px; box-shadow: 0 8px 28px #15132c38; }
+.wt-backdrop {
+  position: fixed !important;
+  inset: 0 !important;
+  z-index: 99999 !important;
+  background: rgba(15, 23, 42, 0.62) !important;
+  backdrop-filter: blur(7px);
+  -webkit-backdrop-filter: blur(7px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: clamp(12px, 2.4vw, 24px);
+}
+html[data-gp-brand="true"][data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .wt-backdrop.wt-backdrop {
+  background: rgba(15, 23, 42, 0.62) !important;
+}
+.wt-dialog { position: relative; z-index: 100000; width: 100%; max-width: 440px; max-height: min(88dvh, 780px); overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 12px; border-radius: 18px; box-shadow: 0 28px 80px rgba(15, 23, 42, 0.36), 0 4px 16px rgba(15, 23, 42, 0.12); }
 .wt-dialog p { margin: 0; }
 .wt-dialog-actions { justify-content: flex-end; }
-.wt-btn-danger { background: var(--danger); border-color: var(--danger); color: #FFFFFF; font-weight: 700; }
+.wt-btn-danger,
+.cp-root .wt-btn-danger { background: var(--danger); border-color: var(--danger); color: #FFFFFF !important; font-weight: 700; }
+.wt-btn-danger :is(span, b, strong, svg),
+.cp-root .wt-btn-danger :is(span, b, strong, svg) { color: #FFFFFF !important; }
 .wt-final { max-width: 600px; gap: 20px; }
 .wt-final-head { align-items: flex-start; }
 .wt-step { color: var(--primary); font-size: 12px; font-weight: 700; }

@@ -47,6 +47,7 @@ import type { LocationOption, LocationType } from './booking-section-schema';
 import { BookingLivePreview } from './BookingLivePreview';
 import { bookingBrandSnapshot, useBookingBrand } from './BookingBrandHeader';
 import { BrandMediaPickerButton, KnowledgeResourcePickerButton } from '../../components/business-assets/BusinessAssetPickers';
+import { WorkspaceMediaPickerButton } from '../../components/media-storage/WorkspaceMediaPicker';
 import {
   applyDesignToTemplateSettings,
   resolveBookingDesign,
@@ -609,13 +610,22 @@ export function BookingBuilder({
               <section className="bk-card bk-form">
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
                   <h3 style={{ margin: 0 }}>{translateText('Media & access')}</h3>
-                  <BrandMediaPickerButton
-                    accept="image"
-                    onSelectUrl={selectedUrl => {
-                      field('image', selectedUrl);
-                      field('mediaType', 'image');
-                    }}
-                  />
+                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                    <WorkspaceMediaPickerButton
+                      accept={['image', 'video']}
+                      onSelectItem={rec => {
+                        field('image', rec.url);
+                        field('mediaType', rec.mediaType === 'video' ? 'video' : 'image');
+                      }}
+                    />
+                    <BrandMediaPickerButton
+                      accept="image"
+                      onSelectUrl={selectedUrl => {
+                        field('image', selectedUrl);
+                        field('mediaType', 'image');
+                      }}
+                    />
+                  </div>
                 </div>
                 <label>
                   {translateText('Image or video URL')}
@@ -774,6 +784,102 @@ export function BookingBuilder({
                   )}
                 </BookingSelect>
               </label>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 4 }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                  <span style={{ fontSize: 12.5, fontWeight: 700 }}>
+                    {translateText('Host / Staff photo')}
+                  </span>
+                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                    <WorkspaceMediaPickerButton
+                      accept="image"
+                      onSelectUrl={selectedUrl => field('hostAvatar', selectedUrl)}
+                    />
+                    {draft.hostAvatar && (
+                      <button
+                        type="button"
+                        className="bk-button"
+                        onClick={() => field('hostAvatar', '')}
+                      >
+                        {translateText('Remove')}
+                      </button>
+                    )}
+                  </div>
+                </div>
+                {draft.hostAvatar && (
+                  <img
+                    src={draft.hostAvatar}
+                    alt={draft.hostName || 'Host'}
+                    style={{ width: 52, height: 52, borderRadius: '50%', objectFit: 'cover', border: '2px solid rgba(124, 58, 237, 0.25)' }}
+                  />
+                )}
+              </div>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 6, paddingTop: 10, borderTop: '1px solid rgba(148, 163, 184, 0.2)' }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                  <span style={{ fontSize: 12.5, fontWeight: 700 }}>
+                    {translateText('Service attachments & resources')}
+                  </span>
+                  <WorkspaceMediaPickerButton
+                    accept="any"
+                    onSelectItem={rec => {
+                      const existingList = draft.attachments || [];
+                      if (existingList.some(a => a.id === rec.id || a.url === rec.url)) return;
+                      field('attachments', [
+                        ...existingList,
+                        {
+                          id: rec.id,
+                          name: rec.name,
+                          url: rec.url,
+                          fileFormat: rec.fileFormat,
+                          fileSizeLabel: rec.fileSizeLabel,
+                        },
+                      ]);
+                    }}
+                  />
+                </div>
+                {(draft.attachments || []).length > 0 && (
+                  <div style={{ display: 'grid', gap: 6 }}>
+                    {(draft.attachments || []).map(att => (
+                      <div
+                        key={att.id}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: 8,
+                          padding: '6px 10px',
+                          borderRadius: 9,
+                          border: '1px solid rgba(148, 163, 184, 0.25)',
+                          fontSize: 12,
+                        }}
+                      >
+                        <a
+                          href={att.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          style={{ fontWeight: 600, color: '#7c3aed', textDecoration: 'none', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+                        >
+                          {att.name} {att.fileFormat ? `(${att.fileFormat})` : ''}
+                        </a>
+                        <button
+                          type="button"
+                          className="bk-button danger"
+                          style={{ padding: '3px 8px', fontSize: 11 }}
+                          onClick={() =>
+                            field(
+                              'attachments',
+                              (draft.attachments || []).filter(x => x.id !== att.id),
+                            )
+                          }
+                        >
+                          <Trash2 size={12} />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
             </section>
           </ConfiguratorSection>
 

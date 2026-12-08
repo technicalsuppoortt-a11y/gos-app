@@ -17,8 +17,16 @@ export type AfterBooking = {
   confirmationBody: string; allowCancelReschedule: boolean; scheduleAnother: boolean;
   prefill: boolean; redirectEnabled: boolean; redirectUrl: string; webhookEnabled: boolean; webhookUrl: string;
 };
+export type BookingAttachmentItem = {
+  id: string;
+  name: string;
+  url: string;
+  fileFormat?: string;
+  fileSizeLabel?: string;
+};
 export type SectionSettings = {
   language: 'en' | 'ar'; displayBranding: boolean; image: string; imageRound: boolean; mediaType: 'image' | 'video'; titleOverride: string;
+  hostAvatar?: string; attachments?: BookingAttachmentItem[];
   passwordProtect: boolean; password: string; locations: LocationOption[];
   customDuration: number; free: boolean; price: number; currency: string; priceType: 'fixed' | 'hourly' | 'per_attendee';
   allowMultipleBookings: boolean; allowRecurring: boolean; displaySpotsLeft: boolean;

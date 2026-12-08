@@ -1,7 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { motion, useReducedMotion } from 'framer-motion'
 import { ArrowRight, CalendarDays, FilePlus2, Headphones, LayoutGrid, RefreshCw, Search, Sparkles, Tag, UserPlus, X } from 'lucide-react'
 import { FacebookIcon, InstagramIcon, MessengerIcon, WhatsAppIcon } from '../../inbox/ChannelIcons'
-import { formatDisplayMessage, translateText, useUILanguage } from '../../../i18n/display'
+import { formatDisplayMessage, translateText, uiDirection, useUILanguage } from '../../../i18n/display'
 import type { Graph } from '../types'
 import { stepLook, triggerTitle } from '../canvas/icons'
 import { Outline } from './Outline'
@@ -30,6 +32,8 @@ const CATS: Cat[] = [
 
 export function TemplateLibrary({ onUse, onClose, onScratch, onAI }: { onUse: (name: string, graph: Graph) => Promise<void>; onClose: () => void; onScratch?: () => void; onAI?: () => void }) {
   const lang: Lang = useUILanguage().startsWith('ar') ? 'ar' : 'en'
+  const dir = uiDirection()
+  const reduced = !!useReducedMotion()
   const { templates } = useFlowTemplates()
   const [q, setQ] = useState('')
   const [category, setCategory] = useState('All Templates')
@@ -38,9 +42,14 @@ export function TemplateLibrary({ onUse, onClose, onScratch, onAI }: { onUse: (n
   const [error, setError] = useState('')
 
   useEffect(() => {
+    const prevOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !busy) onClose() }
     window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    return () => {
+      document.body.style.overflow = prevOverflow
+      window.removeEventListener('keydown', onKey)
+    }
   }, [busy, onClose])
 
   // Categories on templates that the design list doesn't name stay reachable under their own name.
@@ -60,12 +69,29 @@ export function TemplateLibrary({ onUse, onClose, onScratch, onAI }: { onUse: (n
     try { await onUse(t.name[lang], t.graph[lang]) } catch (e) { setError((e as Error).message); setBusy(false) }
   }
 
-  return (
-    <div className="fbt-overlay" onMouseDown={e => { if (e.target === e.currentTarget && !busy) onClose() }}>
-      <div className="fbt-dialog fbt-library" role="dialog" aria-modal="true" aria-labelledby="fbt-library-title">
+  if (typeof document === 'undefined') return null
+
+  return createPortal(
+    <motion.div
+      className="fb-root fbt-overlay"
+      dir={dir}
+      initial={reduced ? false : { opacity: 0 }}
+      animate={{ opacity: 1 }}
+      transition={{ duration: reduced ? 0 : 0.18 }}
+      onMouseDown={e => { if (e.target === e.currentTarget && !busy) onClose() }}
+    >
+      <motion.div
+        className="fbt-dialog fbt-library"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="fbt-library-title"
+        initial={reduced ? false : { opacity: 0, scale: 0.96, y: 12 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        transition={{ duration: reduced ? 0 : 0.22, ease: [0.16, 1, 0.3, 1] }}
+      >
         <header className="fbt-head">
           <div><h2 id="fbt-library-title">{translateText(onScratch ? 'Create Automation' : 'Choose a template')}</h2><p>{translateText(onScratch ? 'Choose how you want to start building your automation.' : 'Start from a ready flow, then change anything in the builder.')}</p></div>
-          <button type="button" className="fbc-icon-btn" aria-label={translateText('Close')} onClick={onClose} disabled={busy}><X size={18} /></button>
+          <button type="button" className="fbc-icon-btn fbt-close-btn" aria-label={translateText('Close')} onClick={onClose} disabled={busy}><X size={18} /></button>
         </header>
         {(onScratch || onAI) && (
           <div className="fbt-starts-row">
@@ -113,10 +139,16 @@ export function TemplateLibrary({ onUse, onClose, onScratch, onAI }: { onUse: (n
                 <button type="button" className="fb-btn fb-btn-primary" disabled={busy} onClick={() => use(current)}>{busy ? translateText('Creating…') : translateText('Use template')}</button>
                 <p className="fb-muted fbt-note">{translateText('You get your own draft copy. Nothing runs until you publish it.')}</p>
               </>
-            ) : <p className="fb-muted fbt-empty">{translateText('Pick a template to see its steps.')}</p>}
+            ) : (
+              <div className="fbt-preview-empty">
+                <span className="fbt-preview-empty-ic" aria-hidden="true"><LayoutGrid size={22} /></span>
+                <p className="fb-muted">{translateText('Pick a template to see its steps.')}</p>
+              </div>
+            )}
           </aside>
         </div>
-      </div>
-    </div>
+      </motion.div>
+    </motion.div>,
+    document.body
   )
 }

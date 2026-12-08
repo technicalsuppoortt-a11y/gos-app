@@ -23,6 +23,7 @@ export const platformModulePermissions: PermissionItem[] = [
   { id: 'follow-up', label: 'AI Follow-up', path: '/dashboard/follow-up', category: 'module', description: 'Automated follow-up workflows' },
   { id: 'booking', label: 'Booking & Calendar', path: '/dashboard/booking', category: 'module', description: 'Appointments & schedules' },
   { id: 'products', label: 'Products & Payments', path: '/dashboard/products-payments', category: 'module', description: 'Catalog, orders, requests & discounts' },
+  { id: 'media-storage', label: 'Media Storage', path: '/dashboard/media-storage', category: 'module', description: 'Images, videos, audio & workspace files' },
   { id: 'analytics', label: 'Analytics', path: '/dashboard/analytics', category: 'module', description: 'Traffic & revenue reports' },
 ];
 
@@ -72,6 +73,7 @@ export const ROLE_PRESETS: Record<
       'contacts',
       'booking',
       'products',
+      'media-storage',
       'analytics',
       'settings:profile',
       'settings:domains',

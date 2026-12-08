@@ -22,7 +22,7 @@ import { CreditBadge } from './CreditBadge';
 import { WalletBadge } from './WalletBadge';
 import { DemoAccountControl } from './DemoAccountControl';
 import { AdminTrialCountdownBadge } from './AdminTrialCountdownBadge';
-import { isLive, useSubscription } from '../../backend/billing';
+import { isLive, useSubscription, billing } from '../../backend/billing';
 import { canReturnToLaunchBrandWorkspace, returnToLaunchBrandWorkspace } from '../../branding/launchBrandPreview';
 import { useModuleAccess, moduleForPath } from '../../pages/settings/useModuleAccess';
 import { parentWorkspaceLocation } from './headerNavigation';
@@ -51,6 +51,7 @@ const pageCopy: Record<string, { title: string; description: string }> = {
   '/dashboard/follow-up': { title: 'AI Follow-up', description: 'Thoughtful follow-ups that help every lead move forward.' },
   '/dashboard/products': { title: 'Products & Payments', description: 'Manage your offers, products and connected payments.' },
   '/dashboard/products-payments': { title: 'Products & Payments', description: 'Manage your offers, products and connected payments.' },
+  '/dashboard/media-storage': { title: 'Media Storage', description: 'Upload, organize, and reuse images, videos, audio, and files across your workspace.' },
   '/dashboard/analytics': { title: 'Analytics', description: 'Understand performance across your business.' },
   '/dashboard/knowledge': { title: 'Business Knowledge', description: 'Manage the sources that your assistant uses.' },
   '/dashboard/activity': { title: 'Activity Log', description: 'View changes and events in your workspace.' },
@@ -91,6 +92,7 @@ const USER_SEARCH_ITEMS = [
   { title: 'AI Follow-Up', path: '/dashboard/follow-up', category: 'Navigation' },
   { title: 'Booking & Calendar', path: '/dashboard/booking', category: 'Navigation' },
   { title: 'Products & Payments', path: '/dashboard/products-payments', category: 'Navigation' },
+  { title: 'Media Storage', path: '/dashboard/media-storage', category: 'Navigation' },
   { title: 'My Purchases', path: '/dashboard/products?tab=products&sub=purchases', category: 'Products' },
   { title: 'Customer Portal', path: '/portal', category: 'Products' },
   { title: 'Marketplace', path: '/dashboard/settings/integrations', category: 'Settings' },
@@ -141,7 +143,34 @@ export const Header: React.FC<HeaderProps> = ({ title, onMenu, onToggleAskUpklic
 
   const agency = currentUser?.accountType === 'agency';
   const subOwnerId = currentUser?.ownerId || currentUser?.id || null;
-  const { data: subscription } = useSubscription(agency ? null : subOwnerId);
+  const { data: subscription, loading: subscriptionLoading } = useSubscription(agency ? null : subOwnerId);
+  const autoPlanInitRef = useRef<string>('');
+  useEffect(() => {
+    if (
+      role !== 'USER' ||
+      agency ||
+      currentUser?.isTeamMember ||
+      !currentUser?.id ||
+      subscriptionLoading ||
+      subscription !== null
+    ) {
+      return;
+    }
+    if (currentUser.applyFreePlan === false) return;
+    if (autoPlanInitRef.current === currentUser.id) return;
+    autoPlanInitRef.current = currentUser.id;
+    void billing('initializeAccountPlan').catch(() => {
+      /* provider may have no free trial or insufficient quota; user stays on standard plan flow */
+    });
+  }, [
+    role,
+    agency,
+    currentUser?.isTeamMember,
+    currentUser?.id,
+    currentUser?.applyFreePlan,
+    subscriptionLoading,
+    subscription,
+  ]);
   const planLabel = agency
     ? ar
       ? 'الفوترة المشتركة'

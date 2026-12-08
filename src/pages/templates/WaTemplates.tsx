@@ -1,10 +1,12 @@
 import { AutomationLoading } from '../AutomationLoading'
 import React from 'react'
+import { createPortal } from 'react-dom'
+import { motion, useReducedMotion } from 'framer-motion'
 import {
   AlertCircle, ArrowLeft, ArrowRight, CheckCircle2, Circle, CloudCheck, Copy, ExternalLink, FileText, Heading, Image as ImageIcon,
   LayoutGrid, Link2, MousePointerClick, PanelBottom, Phone, Plus, RefreshCw, Reply, Search, Send, Trash2, Video, X,
 } from 'lucide-react'
-import { useUILanguage, translateText as t } from '../../i18n/display'
+import { uiDirection, useUILanguage, translateText as t } from '../../i18n/display'
 import { showToast } from '../../utils/toast'
 import { api as channelApi, type Channel } from '../flow-builder/api'
 import { templatesApi, type TemplateButtonDraft, type TemplateCategory, type TemplateDraft, type WaTemplate } from './api'
@@ -211,8 +213,8 @@ function TemplateList({ channel, scope, onOpen }: { channel: Channel; scope: str
           )}
       </section>
 
-      {deleting && (
-        <div className="wt-backdrop" onClick={() => !busy && setDeleting(null)}>
+      {deleting && typeof document !== 'undefined' && createPortal(
+        <div className="cp-root wt-backdrop" dir={uiDirection()} onClick={() => !busy && setDeleting(null)}>
           <div role="dialog" aria-modal="true" aria-labelledby="wt-del-title" className="cp-card wt-dialog" onClick={e => e.stopPropagation()}>
             <h3 id="wt-del-title">{t('Delete')} “<span dir="ltr">{deleting.name}</span>”?</h3>
             <p className="cp-muted">{t('It will be deleted from Meta in every language. You can’t reuse this name for 30 days, and scheduled campaigns using it will stop.')}</p>
@@ -221,7 +223,8 @@ function TemplateList({ channel, scope, onOpen }: { channel: Channel; scope: str
               <button type="button" className="cp-btn wt-btn-danger" disabled={busy} onClick={() => void remove()}>{busy ? t('Deleting…') : t('Delete template')}</button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   )
@@ -520,10 +523,22 @@ function TemplateEditor({ scope, initial, onClose }: { scope: string; initial: T
 }
 
 function FinalStep({ draft, onChange, onBack, onSent }: { draft: TemplateWorkDraft; onChange: (p: Partial<TemplateWorkDraft>) => void; onBack: () => void; onSent: () => void }) {
+  const reduced = !!useReducedMotion()
   const [busy, setBusy] = React.useState(false)
   const [error, setError] = React.useState('')
   const nameOk = /^[a-z0-9_]+$/.test(draft.name)
   const vars = varNumbers(draft.body)
+
+  React.useEffect(() => {
+    const prevOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !busy) onBack() }
+    window.addEventListener('keydown', onKey)
+    return () => {
+      document.body.style.overflow = prevOverflow
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [busy, onBack])
 
   const submit = async () => {
     setBusy(true); setError('')
@@ -542,9 +557,27 @@ function FinalStep({ draft, onChange, onBack, onSent }: { draft: TemplateWorkDra
     } catch (e) { setError(errorText(e)) } finally { setBusy(false) }
   }
 
-  return (
-    <div className="wt-backdrop" onClick={() => !busy && onBack()}>
-      <div role="dialog" aria-modal="true" aria-labelledby="wt-final-title" className="cp-card wt-dialog wt-final" onClick={e => e.stopPropagation()}>
+  if (typeof document === 'undefined') return null
+
+  return createPortal(
+    <motion.div
+      className="cp-root wt-backdrop"
+      dir={uiDirection()}
+      initial={reduced ? false : { opacity: 0 }}
+      animate={{ opacity: 1 }}
+      transition={{ duration: reduced ? 0 : 0.18 }}
+      onClick={() => !busy && onBack()}
+    >
+      <motion.div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="wt-final-title"
+        className="cp-card wt-dialog wt-final"
+        initial={reduced ? false : { opacity: 0, scale: 0.96, y: 12 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        transition={{ duration: reduced ? 0 : 0.22, ease: [0.16, 1, 0.3, 1] }}
+        onClick={e => e.stopPropagation()}
+      >
         <div className="cp-row-between wt-final-head">
           <div>
             <span className="wt-step">{t('Last step')}</span>
@@ -592,7 +625,8 @@ function FinalStep({ draft, onChange, onBack, onSent }: { draft: TemplateWorkDra
           <button type="button" className="cp-btn" disabled={busy} onClick={onBack}>{t('Back to editing')}</button>
           <button type="button" className="cp-btn cp-btn-primary" disabled={!nameOk || busy} onClick={() => void submit()}><Send size={16} aria-hidden="true" />{busy ? t('Sending…') : t('Submit for review')}</button>
         </div>
-      </div>
-    </div>
+      </motion.div>
+    </motion.div>,
+    document.body
   )
 }

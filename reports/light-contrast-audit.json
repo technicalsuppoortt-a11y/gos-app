@@ -4,7 +4,7 @@
   "correctedVariables": 13,
   "referenceSurface": "#ffffff",
   "minimumRatio": 4.5,
-  "utilityOccurrences": 224,
+  "utilityOccurrences": 237,
   "utilities": [
     {
       "file": "src/components/common/PagePlaceholder.tsx",
@@ -314,6 +314,71 @@
     {
       "file": "src/pages/auth/LoginPage.tsx",
       "line": 362,
+      "utility": "text-slate-100"
+    },
+    {
+      "file": "src/pages/auth/PublicRegistrationLinkPage.tsx",
+      "line": 445,
+      "utility": "text-slate-500"
+    },
+    {
+      "file": "src/pages/auth/PublicRegistrationLinkPage.tsx",
+      "line": 475,
+      "utility": "text-slate-400"
+    },
+    {
+      "file": "src/pages/auth/PublicRegistrationLinkPage.tsx",
+      "line": 507,
+      "utility": "text-slate-400"
+    },
+    {
+      "file": "src/pages/auth/PublicRegistrationLinkPage.tsx",
+      "line": 534,
+      "utility": "text-slate-400"
+    },
+    {
+      "file": "src/pages/auth/PublicRegistrationLinkPage.tsx",
+      "line": 570,
+      "utility": "text-slate-400"
+    },
+    {
+      "file": "src/pages/auth/PublicRegistrationLinkPage.tsx",
+      "line": 586,
+      "utility": "text-slate-400"
+    },
+    {
+      "file": "src/pages/auth/PublicRegistrationLinkPage.tsx",
+      "line": 624,
+      "utility": "text-slate-400"
+    },
+    {
+      "file": "src/pages/auth/PublicRegistrationLinkPage.tsx",
+      "line": 641,
+      "utility": "text-slate-400"
+    },
+    {
+      "file": "src/pages/auth/PublicRegistrationLinkPage.tsx",
+      "line": 658,
+      "utility": "text-slate-400"
+    },
+    {
+      "file": "src/pages/auth/PublicRegistrationLinkPage.tsx",
+      "line": 704,
+      "utility": "text-slate-500"
+    },
+    {
+      "file": "src/pages/auth/PublicRegistrationLinkPage.tsx",
+      "line": 724,
+      "utility": "text-slate-500"
+    },
+    {
+      "file": "src/pages/auth/PublicRegistrationLinkPage.tsx",
+      "line": 740,
+      "utility": "text-slate-400"
+    },
+    {
+      "file": "src/pages/auth/PublicRegistrationLinkPage.tsx",
+      "line": 766,
       "utility": "text-slate-100"
     },
     {

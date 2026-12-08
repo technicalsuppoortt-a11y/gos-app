@@ -753,6 +753,76 @@ html.dark .au-portal-backdrop {
   color: var(--au-muted);
 }
 
+.au-reg-limit-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+}
+
+.au-reg-unlimited-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--au-accent-soft);
+  color: var(--au-accent);
+  border: 1px solid color-mix(in srgb, var(--au-accent) 24%, transparent);
+  font-size: 10.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.au-reg-usage-bar.is-unlimited > span {
+  background: linear-gradient(90deg, var(--au-accent), #10b981);
+  opacity: 0.55;
+}
+
+.au-toolbar-controls .ob-filter-combo.au-sort-combo {
+  min-width: 178px;
+}
+
+.au-plan-expiry-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--au-border);
+  background: var(--au-surface);
+  color: var(--au-muted);
+  font-size: 10.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.au-plan-expiry-tag.is-soon {
+  border-color: rgba(245, 158, 11, 0.35);
+  background: rgba(245, 158, 11, 0.1);
+  color: #b45309;
+}
+
+.dark .au-plan-expiry-tag.is-soon {
+  border-color: rgba(251, 191, 36, 0.34);
+  background: rgba(245, 158, 11, 0.16);
+  color: #fcd34d;
+}
+
+.au-plan-expiry-tag.is-expired {
+  border-color: rgba(239, 68, 68, 0.3);
+  background: rgba(239, 68, 68, 0.08);
+  color: #dc2626;
+}
+
+.dark .au-plan-expiry-tag.is-expired {
+  border-color: rgba(248, 113, 113, 0.32);
+  background: rgba(239, 68, 68, 0.16);
+  color: #fca5a5;
+}
+
 .au-page-ellipsis {
   padding: 0 4px;
   color: var(--au-muted);

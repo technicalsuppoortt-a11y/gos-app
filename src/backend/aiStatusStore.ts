@@ -1,9 +1,12 @@
-import { useEffect, useSyncExternalStore } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useSelector } from 'react-redux';
 import { collection, doc, onSnapshot, query, setDoc, where } from 'firebase/firestore';
 import { auth, db, primaryDb } from './firebase';
 import { gosApi, type GosAssistant, type GosSource } from './gosApi';
+import { entitledTools, isLive, type BillingSubscription } from './billing';
+import { isDemoAccount } from './demoContext';
+import { isDemoSessionActive } from '../demo/mode';
 import type { RootState } from '../store';
 
 export type UnifiedAIStatus =
@@ -308,10 +311,12 @@ let activeAgencyInheritanceContext: {
   enabled: boolean;
   parentAdminId: string;
   parentAdminTenantId: string;
+  hasEntitledAiAccess: boolean;
 } = {
   enabled: false,
   parentAdminId: '',
   parentAdminTenantId: '',
+  hasEntitledAiAccess: true,
 };
 
 function resolveParentAdminInheritedStatus(params: {
@@ -319,9 +324,16 @@ function resolveParentAdminInheritedStatus(params: {
   parentAdminTenantId: string;
   platformTools: Record<string, PlatformToolEntry>;
   backendHealthy: boolean;
+  hasEntitledAiAccess?: boolean;
 }): UnifiedAIStatus {
-  const { parentAdminId, parentAdminTenantId, platformTools, backendHealthy } = params;
-  if (!isPlatformAiToolsEnabled(platformTools)) {
+  const {
+    parentAdminId,
+    parentAdminTenantId,
+    platformTools,
+    backendHealthy,
+    hasEntitledAiAccess = true,
+  } = params;
+  if (!isPlatformAiToolsEnabled(platformTools) || !hasEntitledAiAccess) {
     return 'Disabled';
   }
 
@@ -344,7 +356,7 @@ function resolveParentAdminInheritedStatus(params: {
     }
   }
 
-  return backendHealthy ? 'Active' : 'Error';
+  return backendHealthy ? 'Active' : 'Disabled';
 }
 
 export function publishAssistantToUnifiedAIStore(
@@ -363,6 +375,7 @@ export function publishAssistantToUnifiedAIStore(
           parentAdminTenantId: activeAgencyInheritanceContext.parentAdminTenantId,
           platformTools: currentSnapshot.platformTools,
           backendHealthy: true,
+          hasEntitledAiAccess: activeAgencyInheritanceContext.hasEntitledAiAccess,
         })
       : normalizeBackendAiStatus({
           assistant,
@@ -505,7 +518,7 @@ function resolveAdminUnifiedStatus(params: {
 
   // 5. Fallback before any workspace mirror is recorded: Admin accounts govern platform/workspace AI
   // rather than owning a personal /dashboard/follow-up bot, so reflect backend & platform tool readiness.
-  return backendHealthy ? 'Active' : 'Error';
+  return backendHealthy ? 'Active' : 'Disabled';
 }
 
 let globalPlatformToolsMap: Record<string, PlatformToolEntry> = {};
@@ -573,6 +586,8 @@ export function useUnifiedAIStatus(): UnifiedAIStatus {
   const role = useSelector((s: RootState) => s.auth.role || '');
   const isImpersonating = useSelector((s: RootState) => Boolean(s.auth.impersonation));
   const accountType = useSelector((s: RootState) => s.auth.user?.accountType || '');
+  const isTeamMember = useSelector((s: RootState) => Boolean(s.auth.user?.isTeamMember));
+  const teamOwnerId = useSelector((s: RootState) => s.auth.user?.ownerId || '');
   const impersonatorRole = useSelector((s: RootState) =>
     String(s.auth.impersonation?.role || '').toUpperCase(),
   );
@@ -581,6 +596,8 @@ export function useUnifiedAIStatus(): UnifiedAIStatus {
       s.auth.impersonation?.user?.id ||
       s.auth.user?.billingOwnerId ||
       s.auth.user?.supportParentId ||
+      s.auth.user?.parentAdminId ||
+      (!s.auth.user?.isTeamMember ? s.auth.user?.ownerId : '') ||
       '',
   );
   const parentAdminTenantId = useSelector(
@@ -592,16 +609,186 @@ export function useUnifiedAIStatus(): UnifiedAIStatus {
   const normalizedRole = String(role || '').toUpperCase();
   const isAdminSurfaceRole =
     (normalizedRole === 'ADMIN' || normalizedRole === 'SUPER_ADMIN') && !isImpersonating;
-  const isAgencyInheritedRole =
-    !isAdminSurfaceRole &&
-    Boolean(
-      (accountType === 'agency' && (isImpersonating || parentAdminId)) ||
-        (isImpersonating &&
-          (impersonatorRole === 'ADMIN' || impersonatorRole === 'SUPER_ADMIN') &&
-          parentAdminId),
+
+  // Live subscription / shared-billing entitlement state for USER workspaces
+  const bypassEntitlementWatcher =
+    isAdminSurfaceRole || isDemoAccount || isDemoSessionActive() || !userId;
+  const entitlementScope = bypassEntitlementWatcher
+    ? ''
+    : `${userId}:${tenantId}:${accountType}:${parentAdminId}:${isImpersonating}:${isTeamMember}:${teamOwnerId}`;
+
+  const [entitlementState, setEntitlementState] = useState<{
+    scope: string;
+    entitled: boolean;
+  }>({ scope: '', entitled: true });
+
+  useEffect(() => {
+    if (!entitlementScope) return;
+
+    const isAgencyAccount = accountType === 'agency';
+    const targetDb = isImpersonating ? primaryDb : db;
+    const unsubs: Array<() => void> = [];
+
+    if (isAgencyAccount) {
+      if (!parentAdminId) return;
+      let parentSub: BillingSubscription | null | undefined = undefined;
+      let parentCredits: number | null = null;
+      let parentRole = '';
+
+      const evaluateAgency = () => {
+        if (parentSub === undefined && parentCredits === null && !parentRole) return;
+        const isParentSuper = parentRole.toUpperCase() === 'SUPER_ADMIN';
+        let nextEntitled = true;
+        if (isParentSuper && !parentSub) {
+          nextEntitled = true;
+        } else if (parentSub) {
+          const subActive = isLive(parentSub);
+          const tools = entitledTools(parentSub);
+          const hasAiTool =
+            !parentSub.plan?.tools?.length ||
+            tools.includes('ai-copilot') ||
+            tools.includes('ai-followup');
+          const hasAiChannel =
+            !parentSub.plan?.channels?.length || parentSub.plan.channels.includes('ai');
+          nextEntitled = subActive && hasAiTool && hasAiChannel;
+        } else {
+          nextEntitled = Boolean((parentCredits ?? 0) > 0 || isImpersonating);
+        }
+        setEntitlementState({ scope: entitlementScope, entitled: nextEntitled });
+        notifyUnifiedAIStatusChanged();
+      };
+
+      unsubs.push(
+        onSnapshot(
+          doc(targetDb, 'users', parentAdminId),
+          uSnap => {
+            parentRole = String(uSnap.data()?.role || '');
+            evaluateAgency();
+          },
+          () => {
+            parentRole = 'ADMIN';
+            evaluateAgency();
+          },
+        ),
+        onSnapshot(
+          doc(targetDb, 'billingSubscriptions', parentAdminId),
+          sSnap => {
+            parentSub = sSnap.exists() ? (sSnap.data() as BillingSubscription) : null;
+            evaluateAgency();
+          },
+          () => {
+            parentSub = null;
+            evaluateAgency();
+          },
+        ),
+        onSnapshot(
+          doc(targetDb, 'billingWallets', parentAdminId),
+          wSnap => {
+            parentCredits = wSnap.exists() ? Number(wSnap.data()?.balance ?? 0) : 0;
+            evaluateAgency();
+          },
+          () => {
+            parentCredits = 0;
+            evaluateAgency();
+          },
+        ),
+      );
+      return () => {
+        unsubs.forEach(fn => fn());
+      };
+    }
+
+    // Standard USER or Workspace Team Member: evaluate subscription & wallet on the workspace subscriber UID
+    const subscriberId =
+      (isTeamMember && teamOwnerId) ||
+      (tenantId ? tenantId.replace(/^workspace-/, '') : '') ||
+      userId;
+
+    if (!subscriberId) return;
+
+    let userSub: BillingSubscription | null | undefined = undefined;
+    let userCredits: number | null = null;
+
+    const evaluateUser = () => {
+      if (userSub === undefined) return;
+      let nextEntitled = false;
+      if (userSub && isLive(userSub)) {
+        const tools = entitledTools(userSub);
+        const hasAiTool =
+          !userSub.plan?.tools?.length ||
+          tools.includes('ai-copilot') ||
+          tools.includes('ai-followup');
+        const hasAiChannel =
+          !userSub.plan?.channels?.length || userSub.plan.channels.includes('ai');
+        nextEntitled = hasAiTool && hasAiChannel;
+      } else if ((userCredits ?? 0) > 0) {
+        nextEntitled = true;
+      }
+      setEntitlementState({ scope: entitlementScope, entitled: nextEntitled });
+      notifyUnifiedAIStatusChanged();
+    };
+
+    unsubs.push(
+      onSnapshot(
+        doc(targetDb, 'billingSubscriptions', subscriberId),
+        sSnap => {
+          userSub = sSnap.exists() ? (sSnap.data() as BillingSubscription) : null;
+          evaluateUser();
+        },
+        () => {
+          userSub = null;
+          evaluateUser();
+        },
+      ),
+      onSnapshot(
+        doc(targetDb, 'billingWallets', subscriberId),
+        wSnap => {
+          userCredits = wSnap.exists() ? Number(wSnap.data()?.balance ?? 0) : 0;
+          evaluateUser();
+        },
+        () => {
+          userCredits = 0;
+          evaluateUser();
+        },
+      ),
     );
 
-  const scopeKey = `${normalizedRole}:${userId}:${tenantId}:${isImpersonating}:${isAgencyInheritedRole ? `agency:${parentAdminId}` : ''}:${isAdminSurfaceRole ? focusedWs : ''}`;
+    return () => {
+      unsubs.forEach(fn => fn());
+    };
+  }, [
+    entitlementScope,
+    userId,
+    tenantId,
+    accountType,
+    parentAdminId,
+    isImpersonating,
+    isTeamMember,
+    teamOwnerId,
+  ]);
+
+  const entitlementReady =
+    bypassEntitlementWatcher ||
+    (accountType === 'agency' && !parentAdminId) ||
+    entitlementState.scope === entitlementScope;
+  const aiEntitled = bypassEntitlementWatcher
+    ? true
+    : accountType === 'agency' && !parentAdminId
+      ? true
+      : entitlementState.scope === entitlementScope
+        ? entitlementState.entitled
+        : true;
+
+  const isAdminLinkedUserRole =
+    !isAdminSurfaceRole &&
+    Boolean(
+      parentAdminId ||
+        accountType === 'agency' ||
+        (isImpersonating &&
+          (impersonatorRole === 'ADMIN' || impersonatorRole === 'SUPER_ADMIN')),
+    );
+
+  const scopeKey = `${normalizedRole}:${userId}:${tenantId}:${isImpersonating}:${isAdminLinkedUserRole ? `linked:${parentAdminId}:${aiEntitled}` : `user:${aiEntitled}`}:${isAdminSurfaceRole ? focusedWs : ''}`;
 
   const adminToolsOwnerId =
     normalizedRole === 'SUPER_ADMIN'
@@ -645,6 +832,52 @@ export function useUnifiedAIStatus(): UnifiedAIStatus {
       return undefined;
     }
   }, [adminToolsOwnerId]);
+
+  // Real-time Firestore listener for parent Admin AI status mirror when signed in as an Admin-linked user
+  useEffect(() => {
+    if (!userId || isAdminSurfaceRole || !parentAdminId || !auth.currentUser) return;
+    let active = true;
+    const targetDb = isImpersonating ? primaryDb : db;
+    const keys = [
+      ...new Set(
+        [parentAdminId, `workspace-${parentAdminId}`, parentAdminTenantId]
+          .map(k => k.trim())
+          .filter(k => k && !k.includes('/')),
+      ),
+    ];
+    const unsubs: Array<() => void> = [];
+    for (const key of keys) {
+      try {
+        unsubs.push(
+          onSnapshot(
+            doc(targetDb, 'settings', `aiStatusMirror_${key}`),
+            docSnap => {
+              if (!active || !docSnap.exists()) return;
+              const raw = docSnap.data() as Partial<WorkspaceMirroredAIState>;
+              if (!raw || typeof raw.status !== 'string') return;
+              const record: WorkspaceMirroredAIState = {
+                tenantId: String(raw.tenantId || key),
+                ...(raw.userId ? { userId: String(raw.userId) } : {}),
+                status: raw.status as UnifiedAIStatus,
+                isEnabled: Boolean(raw.isEnabled),
+                updatedAt: String(raw.updatedAt || new Date().toISOString()),
+              };
+              workspaceMirrors.set(key, record);
+              savePersistedWorkspaceMirrors(workspaceMirrors);
+              window.dispatchEvent(new Event('gos:ai-status-changed'));
+            },
+            () => {},
+          ),
+        );
+      } catch {
+        /* optional mirror doc */
+      }
+    }
+    return () => {
+      active = false;
+      unsubs.forEach(fn => fn());
+    };
+  }, [userId, isAdminSurfaceRole, parentAdminId, parentAdminTenantId, isImpersonating]);
 
   // Real-time Firestore listener for workspace AI status mirrors when in Admin view
   useEffect(() => {
@@ -831,6 +1064,7 @@ export function useUnifiedAIStatus(): UnifiedAIStatus {
             enabled: false,
             parentAdminId: '',
             parentAdminTenantId: '',
+            hasEntitledAiAccess: true,
           };
           const [healthRes, assistantRes, sourcesRes] = await Promise.allSettled([
             gosApi.health(controller.signal),
@@ -872,7 +1106,7 @@ export function useUnifiedAIStatus(): UnifiedAIStatus {
                 updatedAt: new Date().toISOString(),
               },
               [userId, `workspace-${userId}`].filter(Boolean),
-              false,
+              true,
             );
           }
           currentSnapshot = {
@@ -885,11 +1119,36 @@ export function useUnifiedAIStatus(): UnifiedAIStatus {
           return;
         }
 
-        if (isAgencyInheritedRole) {
+        if (!entitlementReady) {
+          return;
+        }
+
+        if (!aiEntitled) {
+          activeAgencyInheritanceContext = {
+            enabled: false,
+            parentAdminId: '',
+            parentAdminTenantId: '',
+            hasEntitledAiAccess: false,
+          };
+          statusByScopeCache.set(scopeKey, 'Disabled');
+          if (!controller.signal.aborted) {
+            currentSnapshot = {
+              ...currentSnapshot,
+              scopeKey,
+              status: 'Disabled',
+              updatedAt: Date.now(),
+            };
+            emitChange();
+          }
+          return;
+        }
+
+        if (isAdminLinkedUserRole) {
           activeAgencyInheritanceContext = {
             enabled: true,
             parentAdminId,
             parentAdminTenantId,
+            hasEntitledAiAccess: aiEntitled,
           };
           const [healthRes, assistantRes, sourcesRes] = await Promise.allSettled([
             gosApi.health(controller.signal),
@@ -926,6 +1185,7 @@ export function useUnifiedAIStatus(): UnifiedAIStatus {
             parentAdminTenantId,
             platformTools: currentSnapshot.platformTools,
             backendHealthy,
+            hasEntitledAiAccess: aiEntitled,
           });
           statusByScopeCache.set(scopeKey, inheritedStatus);
 
@@ -956,32 +1216,56 @@ export function useUnifiedAIStatus(): UnifiedAIStatus {
           enabled: false,
           parentAdminId: '',
           parentAdminTenantId: '',
+          hasEntitledAiAccess: aiEntitled,
         };
 
-        // Standard User Workspace or Impersonated Sub-Account Workspace
-        const [{ assistant }, { sources }] = await Promise.all([
+        // Standalone User Workspace
+        const [healthRes, assistantRes, sourcesRes] = await Promise.allSettled([
+          gosApi.health(controller.signal),
           gosApi.assistant(controller.signal),
           gosApi.sources(controller.signal),
         ]);
         if (controller.signal.aborted) return;
 
-        if (!assistant || typeof assistant !== 'object' || !Array.isArray(sources)) {
-          throw new Error('Invalid AI status payload.');
+        const standaloneAssistant =
+          assistantRes.status === 'fulfilled' && assistantRes.value?.assistant
+            ? (assistantRes.value.assistant as Partial<GosAssistant> & Record<string, unknown>)
+            : null;
+        const standaloneSources =
+          sourcesRes.status === 'fulfilled' && Array.isArray(sourcesRes.value?.sources)
+            ? sourcesRes.value.sources
+            : null;
+        const backendHealthy =
+          healthRes.status === 'fulfilled' || assistantRes.status === 'fulfilled';
+
+        if (standaloneAssistant && isAiEnabled(standaloneAssistant)) {
+          publishAssistantToUnifiedAIStore(
+            scopeKey,
+            standaloneAssistant,
+            standaloneSources ?? [],
+            normalizedRole,
+            tenantId || userId,
+            userId,
+          );
+          return;
         }
 
-        publishAssistantToUnifiedAIStore(
+        const fallbackStatus: UnifiedAIStatus =
+          aiEntitled && backendHealthy ? 'Active' : 'Disabled';
+        statusByScopeCache.set(scopeKey, fallbackStatus);
+        currentSnapshot = {
+          ...currentSnapshot,
           scopeKey,
-          assistant as Partial<GosAssistant> & Record<string, unknown>,
-          sources,
-          normalizedRole,
-          tenantId || userId,
-          userId,
-        );
+          status: fallbackStatus,
+          updatedAt: Date.now(),
+        };
+        emitChange();
       } catch {
         if (!controller.signal.aborted) {
-          const fallback: UnifiedAIStatus = !isPlatformAiToolsEnabled(currentSnapshot.platformTools)
-            ? 'Disabled'
-            : 'Error';
+          const fallback: UnifiedAIStatus =
+            !isPlatformAiToolsEnabled(currentSnapshot.platformTools) || !aiEntitled
+              ? 'Disabled'
+              : 'Active';
           statusByScopeCache.set(scopeKey, fallback);
           currentSnapshot = {
             ...currentSnapshot,
@@ -1031,7 +1315,9 @@ export function useUnifiedAIStatus(): UnifiedAIStatus {
   }, [
     scopeKey,
     isAdminSurfaceRole,
-    isAgencyInheritedRole,
+    isAdminLinkedUserRole,
+    aiEntitled,
+    entitlementReady,
     parentAdminId,
     parentAdminTenantId,
     userId,

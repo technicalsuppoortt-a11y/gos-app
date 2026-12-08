@@ -8,6 +8,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Copy,
+  Infinity as InfinityIcon,
   LayoutGrid,
   Link2,
   Pencil,
@@ -695,7 +696,8 @@ export function RegistrationLinkModal({
 
   if (!open) return null;
 
-  const minAllowedLimit = Math.max(1, editingLink?.usedCount || 1);
+  const existingUsed = editingLink?.usedCount || 0;
+  const isUnlimitedLimit = Number(maxAccounts) === 0;
 
   const accountTypeCards: Array<{
     type: RegistrationAccountType;
@@ -812,13 +814,24 @@ export function RegistrationLinkModal({
         e.preventDefault();
         if (saving) return;
         const parsedLimit = Math.trunc(Number(maxAccounts));
-        if (!Number.isFinite(parsedLimit) || parsedLimit < minAllowedLimit) {
+        if (!Number.isFinite(parsedLimit) || parsedLimit < 0) {
           setFormError(
             t4(lang, {
-              en: `Max accounts limit must be at least ${minAllowedLimit}.`,
-              ar: `يجب أن يكون الحد الأقصى لعدد الحسابات ${minAllowedLimit} على الأقل.`,
-              nl: `Het maximum aantal accounts moet minimaal ${minAllowedLimit} zijn.`,
-              de: `Das Kontolimit muss mindestens ${minAllowedLimit} betragen.`,
+              en: 'Max accounts limit must be 0 (Unlimited) or a positive number.',
+              ar: 'يجب أن يكون الحد الأقصى لعدد الحسابات 0 (غير محدود) أو رقماً موجباً.',
+              nl: 'Het maximum aantal accounts moet 0 (onbeperkt) of een positief getal zijn.',
+              de: 'Das Kontolimit muss 0 (unbegrenzt) oder eine positive Zahl sein.',
+            }),
+          );
+          return;
+        }
+        if (parsedLimit > 0 && existingUsed > 0 && parsedLimit < existingUsed) {
+          setFormError(
+            t4(lang, {
+              en: `Max accounts limit must be 0 (Unlimited) or at least ${existingUsed}.`,
+              ar: `يجب أن يكون الحد الأقصى 0 (غير محدود) أو ${existingUsed} على الأقل.`,
+              nl: `Het maximum aantal accounts moet 0 (onbeperkt) of minimaal ${existingUsed} zijn.`,
+              de: `Das Kontolimit muss 0 (unbegrenzt) oder mindestens ${existingUsed} betragen.`,
             }),
           );
           return;
@@ -987,36 +1000,74 @@ export function RegistrationLinkModal({
         </label>
 
         <label className="au-modal-field">
-          <span>
-            {t4(lang, {
-              en: 'Max Accounts Limit',
-              ar: 'الحد الأقصى لعدد الحسابات',
-              nl: 'Maximaal aantal accounts',
-              de: 'Maximale Kontenanzahl',
-            })}
+          <span className="au-reg-limit-label-row">
+            <span>
+              {t4(lang, {
+                en: 'Max Accounts Limit',
+                ar: 'الحد الأقصى لعدد الحسابات',
+                nl: 'Maximaal aantal accounts',
+                de: 'Maximale Kontenanzahl',
+              })}
+            </span>
+            {isUnlimitedLimit && (
+              <span className="au-reg-unlimited-pill">
+                <InfinityIcon size={12} />
+                <span>
+                  {t4(lang, {
+                    en: 'Unlimited',
+                    ar: 'غير محدود',
+                    nl: 'Onbeperkt',
+                    de: 'Unbegrenzt',
+                  })}
+                </span>
+              </span>
+            )}
           </span>
           <input
             type="number"
             className="au-modal-input"
-            min={minAllowedLimit}
+            min={0}
             max={100000}
             required
             dir="ltr"
             value={maxAccounts}
-            onChange={(e) =>
-              setMaxAccounts(Math.max(1, Number(e.target.value) || 1))
-            }
+            onChange={(e) => {
+              const raw = e.target.value;
+              if (raw === '') {
+                setMaxAccounts(0);
+                return;
+              }
+              const parsed = Math.trunc(Number(raw));
+              setMaxAccounts(
+                Number.isFinite(parsed) && parsed >= 0
+                  ? Math.min(100000, parsed)
+                  : 0,
+              );
+            }}
           />
-          {editingLink && editingLink.usedCount > 0 && (
-            <small className="au-reg-limit-hint">
-              {t4(lang, {
-                en: `Currently registered: ${editingLink.usedCount} account(s).`,
-                ar: `الحسابات المسجلة حالياً عبر هذا الرابط: ${editingLink.usedCount}.`,
-                nl: `Momenteel geregistreerd: ${editingLink.usedCount} account(s).`,
-                de: `Aktuell registriert: ${editingLink.usedCount} Konto/Konten.`,
-              })}
-            </small>
-          )}
+          <small className="au-reg-limit-hint">
+            {isUnlimitedLimit
+              ? t4(lang, {
+                  en: '0 = Unlimited accounts (no registration cap).',
+                  ar: 'القيمة 0 = عدد حسابات غير محدود عبر هذا الرابط.',
+                  nl: '0 = Onbeperkt aantal accounts.',
+                  de: '0 = Unbegrenzte Anzahl an Konten.',
+                })
+              : t4(lang, {
+                  en: 'Enter 0 for unlimited accounts.',
+                  ar: 'أدخل 0 لجعل عدد الحسابات غير محدود.',
+                  nl: 'Voer 0 in voor onbeperkte accounts.',
+                  de: '0 eingeben für unbegrenzte Konten.',
+                })}
+            {editingLink && editingLink.usedCount > 0
+              ? ` · ${t4(lang, {
+                  en: `Registered so far: ${editingLink.usedCount}`,
+                  ar: `المسجلون حالياً: ${editingLink.usedCount}`,
+                  nl: `Geregistreerd: ${editingLink.usedCount}`,
+                  de: `Bereits registriert: ${editingLink.usedCount}`,
+                })}`
+              : ''}
+          </small>
         </label>
       </div>
 
@@ -1137,7 +1188,7 @@ export function RegistrationLinksView({
 
   const getEffectiveStatus = (link: AdminRegistrationLink) => {
     if (!link.active) return 'INACTIVE';
-    if (link.usedCount >= link.maxAccounts) return 'FULL';
+    if (link.maxAccounts > 0 && link.usedCount >= link.maxAccounts) return 'FULL';
     return 'ACTIVE';
   };
 
@@ -1503,10 +1554,15 @@ export function RegistrationLinksView({
                     const fullUrl = buildRegistrationPageUrl(link.id);
                     const effStatus = getEffectiveStatus(link);
                     const isFull = effStatus === 'FULL';
-                    const pct = Math.min(
-                      100,
-                      Math.round((link.usedCount / Math.max(1, link.maxAccounts)) * 100),
-                    );
+                    const isUnlimited = link.maxAccounts === 0;
+                    const pct = isUnlimited
+                      ? 0
+                      : Math.min(
+                          100,
+                          Math.round(
+                            (link.usedCount / Math.max(1, link.maxAccounts)) * 100,
+                          ),
+                        );
                     const created = safeDate(link.createdAt);
                     const isCopied = copiedId === link.id;
 
@@ -1620,22 +1676,49 @@ export function RegistrationLinksView({
                         </td>
 
                         <td>
-                          <div className="au-reg-usage-cell">
-                            <div className="au-reg-usage-top">
-                              <bdi dir="ltr" className="au-reg-usage-nums">
-                                <b>{link.usedCount}</b> / {link.maxAccounts}
-                              </bdi>
-                              <span className="au-reg-usage-pct" dir="ltr">
-                                {pct}%
-                              </span>
+                          {isUnlimited ? (
+                            <div className="au-reg-usage-cell is-unlimited">
+                              <div className="au-reg-usage-top">
+                                <bdi dir="ltr" className="au-reg-usage-nums">
+                                  <b>{link.usedCount}</b>
+                                </bdi>
+                                <span className="au-reg-unlimited-pill">
+                                  <InfinityIcon size={12} />
+                                  <span>
+                                    {t4(lang, {
+                                      en: 'Unlimited',
+                                      ar: 'غير محدود',
+                                      nl: 'Onbeperkt',
+                                      de: 'Unbegrenzt',
+                                    })}
+                                  </span>
+                                </span>
+                              </div>
+                              <div
+                                className="au-reg-usage-bar is-unlimited"
+                                aria-hidden="true"
+                              >
+                                <span style={{ width: '100%' }} />
+                              </div>
                             </div>
-                            <div className="au-reg-usage-bar" aria-hidden="true">
-                              <span
-                                className={isFull ? 'is-full' : ''}
-                                style={{ width: `${pct}%` }}
-                              />
+                          ) : (
+                            <div className="au-reg-usage-cell">
+                              <div className="au-reg-usage-top">
+                                <bdi dir="ltr" className="au-reg-usage-nums">
+                                  <b>{link.usedCount}</b> / {link.maxAccounts}
+                                </bdi>
+                                <span className="au-reg-usage-pct" dir="ltr">
+                                  {pct}%
+                                </span>
+                              </div>
+                              <div className="au-reg-usage-bar" aria-hidden="true">
+                                <span
+                                  className={isFull ? 'is-full' : ''}
+                                  style={{ width: `${pct}%` }}
+                                />
+                              </div>
                             </div>
-                          </div>
+                          )}
                         </td>
 
                         <td>

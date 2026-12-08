@@ -8,7 +8,7 @@
   font-size: 14px; line-height: 1.5; color: var(--ink);
 }
 html.dark .ah-root {
-  --primary: #A78BFA; --primary-deep: #C4B5FD; --secondary: #C4B5FD; --tint: #35264F; --tint-soft: #241B38; --on-primary: var(--gp-on-action, #11152D);
+  --primary: #A78BFA; --primary-deep: #8B5CF6; --secondary: #C4B5FD; --tint: #35264F; --tint-soft: #241B38; --on-primary: #FFFFFF;
   --panel: #192033; --ink: #F1F5F9; --heading: #FFFFFF; --muted: #A3A9BE;
   --line: #2C2F45; --control-border: #514367; --danger: #FCA5A5;
   --ok: #6EE7B7; --ok-tint: #12332A; --warn: #FCD34D; --warn-tint: #3A2E12; --gray-tint: #262B3F;
@@ -127,9 +127,15 @@ html.dark .ak-section { --primary: #A78BFA; --secondary: #C4B5FD; --tint: #35264
 .ak-title h2 { margin: 0; font-size: 26px; line-height: 1.25; font-weight: 800; color: var(--heading); }
 .ak-title p { margin: 4px 0 0; font-size: 14px; color: var(--muted); }
 .ak-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
-.ak-btn { display: inline-flex; align-items: center; gap: 8px; min-height: 42px; padding: 0 18px; border-radius: 10px; border: 0; cursor: pointer; font: inherit; font-weight: 700; font-size: 13px;
-  background: linear-gradient(90deg, #7C3AED, #8B5CF6); color: #FFFFFF; box-shadow: 0 6px 16px #7c3aed40; }
-.ak-btn-outline { background: var(--panel); color: var(--primary); border: 1px solid var(--secondary); box-shadow: none; }
+.ak-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 42px; padding: 0 18px; border-radius: 10px; border: 0; cursor: pointer; font: inherit; font-weight: 700; font-size: 13px; white-space: nowrap;
+  background: linear-gradient(90deg, #7C3AED, #8B5CF6); color: #FFFFFF !important; box-shadow: 0 6px 16px #7c3aed40; transition: filter .16s ease, transform .16s ease, box-shadow .16s ease; }
+.ak-btn:hover:not(:disabled) { filter: brightness(1.05); transform: translateY(-1px); }
+.ak-btn:not(.ak-btn-outline),
+.ak-btn:not(.ak-btn-outline) :is(span, b, strong, svg) { color: #FFFFFF !important; }
+.ak-btn:not(.ak-btn-outline) svg { stroke: currentColor; flex-shrink: 0; }
+.ak-btn-outline { background: var(--panel) !important; color: var(--primary) !important; border: 1px solid var(--secondary); box-shadow: none; }
+.ak-btn-outline :is(span, b, strong, svg) { color: inherit !important; }
+.ak-btn-outline:hover:not(:disabled) { background: var(--tint) !important; filter: none; }
 .ak-card { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 4px 18px #2a1a6a0d; }
 html.dark .ak-card { box-shadow: none; }
 .ak-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 14px; }
@@ -202,9 +208,23 @@ html[data-gp-brand="true"][data-gp-brand][data-gp-brand][data-gp-brand][data-gp-
   --muted: var(--gp-muted-text, #475569) !important;
   --line: var(--gp-border, #e2e8f0) !important;
 }
-html[data-gp-brand="true"][data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .ah-root :is(.ah-btn,.ah-go) {
+.ah-btn:not(.ah-btn-ghost):not(.ah-btn-soft),
+.ah-btn:not(.ah-btn-ghost):not(.ah-btn-soft) :is(span, b, strong, svg),
+.ah-go,
+.ah-go svg {
+  color: #FFFFFF !important;
+}
+html[data-gp-brand="true"][data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .ah-root :is(.ah-btn:not(.ah-btn-ghost):not(.ah-btn-soft),.ah-go) {
   background: var(--gp-action-bg, #7c3aed) !important;
-  color: var(--gp-on-action, #ffffff) !important;
+  color: #FFFFFF !important;
+}
+html[data-gp-brand="true"][data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .ak-section .ak-btn:not(.ak-btn-outline) {
+  background: var(--gp-action-bg, linear-gradient(90deg, #7C3AED, #8B5CF6)) !important;
+  color: #FFFFFF !important;
+}
+html[data-gp-brand="true"][data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .ak-section .ak-btn:not(.ak-btn-outline) :is(span, b, strong, svg) {
+  background: transparent !important;
+  color: #FFFFFF !important;
 }
 html[data-gp-brand="true"][data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .ah-root .ah-btn:hover {
   background: var(--gp-action-hover, var(--gp-action-bg, #6d28d9)) !important;

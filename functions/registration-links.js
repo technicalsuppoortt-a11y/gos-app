@@ -55,6 +55,7 @@ export const ALL_USER_PERMISSION_IDS = [
   'follow-up',
   'booking',
   'products',
+  'media-storage',
   'analytics',
   'settings:profile',
   'settings:business',
@@ -274,15 +275,18 @@ export async function registerFromAdminLinkRequest(request, { db, auth }) {
         }
       }
 
-      const maxAccounts = Math.max(
-        1,
-        Math.trunc(Number(linkData.maxAccounts) || 1),
-      );
+      const rawMax = Number(linkData.maxAccounts);
+      const maxAccounts =
+        linkData.maxAccounts === 0 || linkData.maxAccounts === '0'
+          ? 0
+          : Number.isFinite(rawMax) && rawMax >= 0
+            ? Math.trunc(rawMax)
+            : 1;
       const usedCount = Math.max(
         0,
         Math.trunc(Number(linkData.usedCount) || 0),
       );
-      if (usedCount >= maxAccounts) {
+      if (maxAccounts > 0 && usedCount >= maxAccounts) {
         throw new HttpsError(
           'resource-exhausted',
           'This registration link has reached its maximum account limit.',
@@ -293,7 +297,9 @@ export async function registerFromAdminLinkRequest(request, { db, auth }) {
       tx.update(linkRef, {
         usedCount: nextUsed,
         lastRegisteredAt: now,
-        ...(nextUsed >= maxAccounts ? { limitReachedAt: now } : {}),
+        ...(maxAccounts > 0 && nextUsed >= maxAccounts
+          ? { limitReachedAt: now }
+          : {}),
       });
 
       return {
@@ -502,6 +508,7 @@ export async function registerFromAdminLinkRequest(request, { db, auth }) {
         batch.create(root, {
           name: workspaceName,
           ownerId: uid,
+          supportParentId: ownerId,
         });
 
         batch.create(db.doc(`tenants/${tenantId}/members/${uid}`), {
@@ -554,6 +561,7 @@ export async function registerFromAdminLinkRequest(request, { db, auth }) {
         batch.create(root, {
           name: workspaceName,
           ownerId: uid,
+          supportParentId: ownerId,
         });
 
         batch.create(db.doc(`tenants/${tenantId}/members/${uid}`), {

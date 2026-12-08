@@ -20,7 +20,17 @@ export async function checkPlatformTool(db, tenantId, permission) {
   if (globalTool && !toolAvailable(globalTool, String(plan))) {
     throw new HttpsError('failed-precondition', globalTool.maintenanceNotice || 'This tool is unavailable for this workspace. Contact your administrator.');
   }
-  const adminOwnerId = tenant.supportParentId || tenant.billingOwnerId || tenant.ownerId || tenant.ownerUid || '';
+  let adminOwnerId = tenant.supportParentId || tenant.billingOwnerId || '';
+  if (!adminOwnerId && tenant.ownerId && typeof tenant.ownerId === 'string' && !tenant.ownerId.includes('/')) {
+    const ownerProfile = (await db.doc(`users/${tenant.ownerId}`).get().catch(() => null))?.data();
+    if (ownerProfile) {
+      if (['ADMIN', 'SUPER_ADMIN', 'admin', 'super_admin'].includes(String(ownerProfile.role || ''))) {
+        adminOwnerId = tenant.ownerId;
+      } else {
+        adminOwnerId = ownerProfile.supportParentId || ownerProfile.billingOwnerId || ownerProfile.ownerId || '';
+      }
+    }
+  }
   if (adminOwnerId && typeof adminOwnerId === 'string' && !adminOwnerId.includes('/')) {
     const adminToolDoc = await db.doc(`settings/platformTools_admin_${adminOwnerId}`).get().catch(() => null);
     const adminTool = adminToolDoc?.data()?.tools?.[id];

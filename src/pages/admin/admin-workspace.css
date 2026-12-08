@@ -746,3 +746,85 @@ html:not(.dark) .adm-shell .ob-secondary,html:not(.dark) .adm-shell .ob-field,ht
     border-radius: 0;
   }
 }
+
+/* ==========================================================================
+   Clean, Background-Free Lock Indicator on Subscription-Locked Sidebar Tabs
+   ========================================================================== */
+html .adm-shell .adm-sidebar nav :is(a, button).adm-nav-locked,
+html.dark .adm-shell .adm-sidebar nav :is(a, button).adm-nav-locked,
+html[data-workspace-theme] .adm-shell .adm-sidebar nav :is(a, button).adm-nav-locked,
+html[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .adm-shell .adm-sidebar nav :is(a, button).adm-nav-locked {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 8px;
+  margin-bottom: 3px;
+  min-height: 39px;
+  font-size: 12px;
+  text-align: start;
+  border: 0 !important;
+  background: transparent !important;
+  background-image: none !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  color: var(--adm-muted) !important;
+  font-weight: 500 !important;
+  opacity: 0.66;
+  transition: opacity 0.16s ease, color 0.16s ease;
+}
+
+@media (min-width: 1024px) {
+  html .adm-shell .adm-sidebar nav :is(a, button).adm-nav-locked {
+    padding: 8px 11px;
+    min-height: 35px;
+    margin-bottom: 2px;
+  }
+}
+
+html .adm-shell .adm-sidebar nav :is(a, button).adm-nav-locked > svg:first-child,
+html.dark .adm-shell .adm-sidebar nav :is(a, button).adm-nav-locked > svg:first-child,
+html[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .adm-shell .adm-sidebar nav :is(a, button).adm-nav-locked > svg:first-child {
+  color: var(--adm-muted) !important;
+  opacity: 0.85;
+}
+
+html .adm-shell .adm-sidebar nav :is(a, button).adm-nav-locked:hover,
+html.dark .adm-shell .adm-sidebar nav :is(a, button).adm-nav-locked:hover,
+html[data-workspace-theme] .adm-shell .adm-sidebar nav :is(a, button).adm-nav-locked:hover,
+html[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .adm-shell .adm-sidebar nav :is(a, button).adm-nav-locked:hover {
+  background: transparent !important;
+  background-image: none !important;
+  box-shadow: none !important;
+  color: var(--adm-text) !important;
+  opacity: 0.92;
+}
+
+html .adm-shell .adm-sidebar nav :is(a, button).adm-nav-locked:hover > svg,
+html.dark .adm-shell .adm-sidebar nav :is(a, button).adm-nav-locked:hover > svg,
+html[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .adm-shell .adm-sidebar nav :is(a, button).adm-nav-locked:hover > svg {
+  color: var(--adm-text) !important;
+}
+
+html .adm-shell .adm-sidebar nav :is(a, button).adm-nav-locked .adm-nav-lock-icon,
+html[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .adm-shell .adm-sidebar nav :is(a, button).adm-nav-locked .adm-nav-lock-icon {
+  margin-inline-start: auto;
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+  color: currentColor !important;
+  opacity: 0.68;
+  flex-shrink: 0;
+}
+
+.adm-sidebar.is-collapsed nav :is(a, button).adm-nav-locked > span,
+.adm-sidebar.is-collapsed nav :is(a, button).adm-nav-locked .adm-nav-lock-icon {
+  display: none !important;
+}
+
+.adm-sidebar.is-collapsed nav :is(a, button).adm-nav-locked {
+  justify-content: center;
+}

@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { motion, useReducedMotion } from 'framer-motion'
 import { Sparkles, X } from 'lucide-react'
 import { api } from '../api'
-import { translateText, useUILanguage } from '../../../i18n/display'
+import { translateText, uiDirection, useUILanguage } from '../../../i18n/display'
 import type { Graph } from '../types'
 import { cleanGraph, withCoordinates } from '../canvas/tree'
 import { Outline } from './Outline'
@@ -18,6 +20,8 @@ const CHANNELS = ['Any channel', 'Messenger', 'Instagram', 'WhatsApp']
 /** "Build with AI": describe the automation, get a draft flow, review its steps, open it in the builder. */
 export function AIBuild({ onUse, onClose }: { onUse: (name: string, graph: Graph) => Promise<void>; onClose: () => void }) {
   const language = useUILanguage().startsWith('ar') ? 'ar' : 'en'
+  const dir = uiDirection()
+  const reduced = !!useReducedMotion()
   const [prompt, setPrompt] = useState('')
   const [channel, setChannel] = useState(CHANNELS[0])
   const [state, setState] = useState<'idle' | 'thinking' | 'opening'>('idle')
@@ -26,9 +30,14 @@ export function AIBuild({ onUse, onClose }: { onUse: (name: string, graph: Graph
   const busy = state !== 'idle'
 
   useEffect(() => {
+    const prevOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !busy) onClose() }
     window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    return () => {
+      document.body.style.overflow = prevOverflow
+      window.removeEventListener('keydown', onKey)
+    }
   }, [busy, onClose])
 
   const generate = async (e?: React.FormEvent) => {
@@ -53,13 +62,30 @@ export function AIBuild({ onUse, onClose }: { onUse: (name: string, graph: Graph
     try { await onUse(draft.name, draft.graph) } catch (err) { setError((err as Error).message); setState('idle') }
   }
 
-  return (
-    <div className="fbt-overlay" onMouseDown={e => { if (e.target === e.currentTarget && !busy) onClose() }}>
-      <div className="fbt-dialog fbt-ai" role="dialog" aria-modal="true" aria-labelledby="fbt-ai-title">
+  if (typeof document === 'undefined') return null
+
+  return createPortal(
+    <motion.div
+      className="fb-root fbt-overlay"
+      dir={dir}
+      initial={reduced ? false : { opacity: 0 }}
+      animate={{ opacity: 1 }}
+      transition={{ duration: reduced ? 0 : 0.18 }}
+      onMouseDown={e => { if (e.target === e.currentTarget && !busy) onClose() }}
+    >
+      <motion.div
+        className="fbt-dialog fbt-ai"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="fbt-ai-title"
+        initial={reduced ? false : { opacity: 0, scale: 0.96, y: 12 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        transition={{ duration: reduced ? 0 : 0.22, ease: [0.16, 1, 0.3, 1] }}
+      >
         <header className="fbt-head">
           <span className="fbc-tile"><Sparkles size={16} /></span>
           <div><h2 id="fbt-ai-title">{translateText('Build with AI')}</h2><p>{translateText('Describe what should happen. You review the draft before anything runs.')}</p></div>
-          <button type="button" className="fbc-icon-btn" aria-label={translateText('Close')} onClick={onClose} disabled={busy}><X size={18} /></button>
+          <button type="button" className="fbc-icon-btn fbt-close-btn" aria-label={translateText('Close')} onClick={onClose} disabled={busy}><X size={18} /></button>
         </header>
         <div className="fbt-ai-body">
           {!draft ? (
@@ -96,7 +122,8 @@ export function AIBuild({ onUse, onClose }: { onUse: (name: string, graph: Graph
             </div>
           )}
         </div>
-      </div>
-    </div>
+      </motion.div>
+    </motion.div>,
+    document.body
   )
 }

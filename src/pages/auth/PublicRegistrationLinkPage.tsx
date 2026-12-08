@@ -4,11 +4,11 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowRight,
   BadgeCheck,
-  Building2,
   Check,
   CheckCircle2,
   Eye,
   EyeOff,
+  LayoutDashboard,
   LoaderCircle,
   LockKeyhole,
   Mail,
@@ -17,7 +17,6 @@ import {
   Sparkles,
   Sun,
   User as UserIcon,
-  Users,
   XCircle,
 } from 'lucide-react';
 import { LanguageSwitcher } from '../../components/ui/LanguageSwitcher';
@@ -40,7 +39,6 @@ import {
   registerAccountViaLink,
   t4,
   usePublicRegistrationLink,
-  type RegistrationAccountType,
 } from '../onboarding/adminPermissionsAndLinks';
 import './login-page.css';
 
@@ -92,36 +90,10 @@ export const PublicRegistrationLinkPage: React.FC = () => {
     link?.brandLogoUrl && !isDefaultBrandLogo(link.brandLogoUrl),
   );
 
-  const remainingSlots = link
-    ? Math.max(0, link.maxAccounts - link.usedCount)
-    : 0;
-  const isLimitReached = Boolean(link && link.usedCount >= link.maxAccounts);
+  const isLimitReached = Boolean(
+    link && link.maxAccounts > 0 && link.usedCount >= link.maxAccounts,
+  );
   const isInactive = Boolean(link && !link.active);
-
-  const roleLabel = (type?: RegistrationAccountType) => {
-    if (type === 'AGENCY') {
-      return t4(lang, {
-        en: 'Agency User Account',
-        ar: 'حساب مستخدم وكالة',
-        nl: 'Bureaugebruikersaccount',
-        de: 'Agentur-Benutzerkonto',
-      });
-    }
-    if (type === 'ADMIN') {
-      return t4(lang, {
-        en: 'Administrator Account',
-        ar: 'حساب مسؤول',
-        nl: 'Beheerdersaccount',
-        de: 'Administratorkonto',
-      });
-    }
-    return t4(lang, {
-      en: 'Workspace User Account',
-      ar: 'حساب مستخدم',
-      nl: 'Gebruikersaccount',
-      de: 'Benutzerkonto',
-    });
-  };
 
   const passwordValid = password.length >= 8 && password.length <= 128;
   const passwordsMatch =
@@ -163,16 +135,16 @@ export const PublicRegistrationLinkPage: React.FC = () => {
     if (isLimitReached) {
       return {
         title: t4(lang, {
-          en: 'Registration Capacity Reached',
-          ar: 'اكتمل الحد الأقصى للتسجيل',
-          nl: 'Registratielimiet bereikt',
-          de: 'Registrierungslimit erreicht',
+          en: 'Registration Currently Closed',
+          ar: 'التسجيل مكتمل حالياً',
+          nl: 'Registratie momenteel gesloten',
+          de: 'Registrierung derzeit geschlossen',
         }),
         description: t4(lang, {
-          en: 'All available account slots for this registration link have been claimed. Contact your administrator for assistance.',
-          ar: 'تم الوصول إلى الحد الأقصى لعدد الحسابات المسموح بتسجيلها عبر هذا الرابط. يرجى التواصل مع المسؤول.',
-          nl: 'Alle beschikbare plaatsen voor deze link zijn gebruikt.',
-          de: 'Alle verfügbaren Kontenplätze für diesen Link wurden bereits vergeben.',
+          en: 'New account registrations through this link are currently closed. Please contact the workspace team for assistance.',
+          ar: 'اكتمل التسجيل عبر هذا الرابط حالياً. يرجى التواصل مع فريق مساحة العمل للمساعدة.',
+          nl: 'Nieuwe registraties via deze link zijn momenteel gesloten. Neem contact op met het team.',
+          de: 'Neue Registrierungen über diesen Link sind derzeit geschlossen. Bitte wenden Sie sich an das Team.',
         }),
       };
     }
@@ -407,47 +379,43 @@ export const PublicRegistrationLinkPage: React.FC = () => {
                     de: 'Zur Anmeldung',
                   })}
                 </span>
-                <ArrowRight size={16} />
+                <ArrowRight
+                  size={16}
+                  className={ar ? 'rotate-180' : undefined}
+                />
               </Link>
             </div>
           ) : link ? (
             <>
-              <div className="login-heading mb-5">
-                <div className="flex flex-wrap items-center gap-2 mb-3">
-                  <span className="login-tenant-pill inline-flex items-center gap-2 rounded-full px-3 py-1 text-[11px] font-semibold">
-                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                    <span>{roleLabel(link.accountType)}</span>
-                  </span>
-
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-600 dark:border-slate-700 dark:bg-[#191a27] dark:text-slate-300">
-                    <Users size={12} />
-                    <span>
+              <div className="login-heading mb-6">
+                <div className="mb-3">
+                  <div className="inline-flex max-w-full items-center gap-2 rounded-full border border-purple-200/80 bg-purple-50/90 px-3 py-1.5 text-[11px] font-semibold tracking-wide text-purple-700 dark:border-purple-500/25 dark:bg-purple-500/15 dark:text-purple-300">
+                    <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500" />
+                    <span className="truncate">
                       {t4(lang, {
-                        en: 'Available slots:',
-                        ar: 'المقاعد المتاحة:',
-                        nl: 'Beschikbare plaatsen:',
-                        de: 'Verfügbare Plätze:',
-                      })}{' '}
-                      <bdi dir="ltr">{remainingSlots}</bdi>
+                        en: `${brandName} Workspace`,
+                        ar: `مساحة عمل ${brandName}`,
+                        nl: `${brandName} Werkruimte`,
+                        de: `${brandName} Arbeitsbereich`,
+                      })}
                     </span>
-                  </span>
+                  </div>
                 </div>
 
-                <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-white">
-                  {link.title ||
-                    t4(lang, {
-                      en: 'Create your account',
-                      ar: 'إنشاء حساب جديد',
-                      nl: 'Maak uw account aan',
-                      de: 'Erstellen Sie Ihr Konto',
-                    })}
+                <h1 className="text-2xl sm:text-3xl font-bold leading-tight tracking-tight text-slate-900 dark:text-white">
+                  {t4(lang, {
+                    en: 'Create Your Account',
+                    ar: 'إنشاء حساب جديد',
+                    nl: 'Maak uw account aan',
+                    de: 'Erstellen Sie Ihr Konto',
+                  })}
                 </h1>
-                <p className="mt-1.5 text-sm leading-6 text-slate-500 dark:text-slate-300">
+                <p className="mt-2 text-sm leading-6 text-slate-500 dark:text-slate-300">
                   {t4(lang, {
                     en: `Complete the form below to join ${brandName} and access your workspace immediately.`,
                     ar: `أكمل البيانات التالية لإنشاء حسابك في ${brandName} والدخول مباشرةً إلى مساحة العمل.`,
-                    nl: `Vul het onderstaande formulier in om deel te nemen aan ${brandName}.`,
-                    de: `Füllen Sie das Formular aus, um Ihr Konto bei ${brandName} zu erstellen.`,
+                    nl: `Vul het onderstaande formulier in om deel te nemen aan ${brandName} en direct toegang te krijgen tot uw werkruimte.`,
+                    de: `Füllen Sie das Formular aus, um Ihr Konto bei ${brandName} zu erstellen und sofort auf Ihren Arbeitsbereich zuzugreifen.`,
                   })}
                 </p>
               </div>
@@ -695,7 +663,10 @@ export const PublicRegistrationLinkPage: React.FC = () => {
                           de: 'Konto erstellen',
                         })}
                       </span>
-                      <ArrowRight size={16} />
+                      <ArrowRight
+                        size={16}
+                        className={ar ? 'rotate-180' : undefined}
+                      />
                     </>
                   )}
                 </button>
@@ -812,78 +783,61 @@ export const PublicRegistrationLinkPage: React.FC = () => {
 
           {link && !unavailableReason && (
             <div className="mt-8 rounded-2xl border border-white/15 bg-white/[.08] p-5 shadow-[0_24px_80px_rgba(5,4,20,.32)] backdrop-blur-md space-y-3.5">
-              <div className="flex items-center justify-between border-b border-white/10 pb-3.5">
-                <div className="flex items-center gap-3">
-                  <span className="grid h-10 w-10 place-items-center rounded-xl bg-white/15 text-white">
-                    {link.accountType === 'ADMIN' ? (
-                      <ShieldCheck size={20} />
-                    ) : link.accountType === 'AGENCY' ? (
-                      <Building2 size={20} />
-                    ) : (
-                      <Users size={20} />
-                    )}
+              <div className="flex items-center justify-between gap-3 border-b border-white/10 pb-3.5">
+                <div className="flex items-center gap-3 min-w-0">
+                  <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white/15 text-white">
+                    <LayoutDashboard size={20} />
                   </span>
-                  <div>
-                    <b className="block text-sm font-semibold text-white">
-                      {roleLabel(link.accountType)}
+                  <div className="min-w-0">
+                    <b className="block truncate text-sm font-semibold text-white">
+                      {t4(lang, {
+                        en: `${brandName} Workspace`,
+                        ar: `مساحة عمل ${brandName}`,
+                        nl: `${brandName} Werkruimte`,
+                        de: `${brandName} Arbeitsbereich`,
+                      })}
                     </b>
-                    <small className="block text-xs text-indigo-100/70">
-                      {brandName}
+                    <small className="block truncate text-xs text-indigo-100/70">
+                      {t4(lang, {
+                        en: 'Dedicated Business Environment',
+                        ar: 'بيئة عمل متكاملة وجاهزة للانطلاق',
+                        nl: 'Geïntegreerde bedrijfsomgeving',
+                        de: 'Integrierte Geschäftsumgebung',
+                      })}
                     </small>
                   </div>
                 </div>
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-400/15 px-3 py-1 text-xs font-semibold text-emerald-300 border border-emerald-400/25">
+                <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-emerald-400/15 px-3 py-1 text-xs font-semibold text-emerald-300 border border-emerald-400/25">
                   <CheckCircle2 size={13} />
                   {t4(lang, {
-                    en: 'Active Link',
-                    ar: 'رابط نشط',
-                    nl: 'Actief',
-                    de: 'Aktiv',
+                    en: 'Ready',
+                    ar: 'جاهز',
+                    nl: 'Gereed',
+                    de: 'Bereit',
                   })}
                 </span>
               </div>
 
-              <div className="space-y-2 text-xs text-indigo-100/85">
-                <div className="flex items-center gap-2">
-                  <Check size={14} className="text-emerald-300 shrink-0" />
-                  <span>
-                    {link.accountType === 'USER' && link.applyFreeTrial
-                      ? t4(lang, {
-                          en: 'Includes automatic Free Trial activation upon signup',
-                          ar: 'يشمل تفعيل التجربة المجانية تلقائياً فور التسجيل',
-                          nl: 'Inclusief automatische gratis proefperiode',
-                          de: 'Inklusive automatischer kostenloser Testversion',
-                        })
-                      : link.accountType === 'AGENCY'
-                        ? t4(lang, {
-                            en: `Pre-configured with ${link.userPermissions.length} User Dashboard tabs`,
-                            ar: `مجهز مسبقاً بعدد ${link.userPermissions.length} صلاحية في لوحة تحكم المستخدم`,
-                            nl: `Vooraf ingesteld met ${link.userPermissions.length} dashboardtabbladen`,
-                            de: `Vorkonfiguriert mit ${link.userPermissions.length} Benutzer-Dashboard-Tabs`,
-                          })
-                        : link.accountType === 'ADMIN'
-                          ? t4(lang, {
-                              en: `Pre-configured with ${link.adminPermissions.length} Admin Dashboard permissions`,
-                              ar: `مجهز مسبقاً بعدد ${link.adminPermissions.length} صلاحية في لوحة تحكم الأدمن`,
-                              nl: `Vooraf ingesteld met ${link.adminPermissions.length} beheerdersrechten`,
-                              de: `Vorkonfiguriert mit ${link.adminPermissions.length} Admin-Dashboard-Berechtigungen`,
-                            })
-                          : t4(lang, {
-                              en: 'Direct access to choose your preferred workspace plan',
-                              ar: 'إمكانية اختيار باقة الاشتراك المناسبة فور الدخول',
-                              nl: 'Directe toegang om uw pakket te kiezen',
-                              de: 'Direkter Zugang zur Auswahl Ihres Tarifs',
-                            })}
-                  </span>
-                </div>
-                <div className="flex items-center gap-2">
+              <div className="space-y-2.5 text-xs text-indigo-100/85">
+                <div className="flex items-center gap-2.5">
                   <Check size={14} className="text-emerald-300 shrink-0" />
                   <span>
                     {t4(lang, {
-                      en: 'Immediate sign-in right after registration — no waiting',
+                      en: 'Tailored workspace tools and dashboard ready from your first sign-in',
+                      ar: 'أدوات ولوحة تحكم مهيأة للعمل مباشرةً منذ تسجيل الدخول الأول',
+                      nl: 'Werkruimtetools en dashboard direct klaar vanaf uw eerste aanmelding',
+                      de: 'Arbeitsbereich-Tools und Dashboard sofort ab der ersten Anmeldung bereit',
+                    })}
+                  </span>
+                </div>
+                <div className="flex items-center gap-2.5">
+                  <Check size={14} className="text-emerald-300 shrink-0" />
+                  <span>
+                    {t4(lang, {
+                      en: 'Immediate access right after registration — no waiting',
                       ar: 'تفعيل ودخول فوري للوحة التحكم بمجرد إتمام التسجيل',
-                      nl: 'Direct inloggen na registratie',
-                      de: 'Sofortige Anmeldung direkt nach der Registrierung',
+                      nl: 'Direct inloggen na registratie — zonder wachttijd',
+                      de: 'Sofortiger Zugang direkt nach der Registrierung',
                     })}
                   </span>
                 </div>

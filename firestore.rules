@@ -60,7 +60,8 @@ service cloud.firestore {
         collectionName in ['assets', 'domains'] && permit(tenantId, 'funnels') ||
         collectionName == 'copilotConversations' && permit(tenantId, 'copilot') ||
         collectionName in ['events', 'userTemplates'] && permit(tenantId, 'home') ||
-        collectionName == 'files' && permit(tenantId, 'products');
+        collectionName == 'files' && permit(tenantId, 'products') ||
+        collectionName == 'mediaStorage' && (permit(tenantId, 'media-storage') || permit(tenantId, 'funnels') || permit(tenantId, 'products') || permit(tenantId, 'booking'));
     }
     match /settings/platformTools {
       allow read: if signedIn() || platformTeamCan(['templates']);
@@ -462,7 +463,7 @@ service cloud.firestore {
       // Admin reads do not depend on membership documents in each client workspace.
       allow get, list: if featureAdmin() || superAdmin() || tenant(tenantId) || signedIn() && !customerAccount() && resource.data.get('accountType', '') != 'agency';
       match /{adminResource}/{adminRecord} {
-        allow read: if adminResource in ['products', 'calendars', 'bookings', 'contacts', 'leads', 'pipelines', 'conversations', 'messages', 'workflows', 'workflowRuns', 'scheduledActions', 'knowledge', 'templates', 'discounts', 'transactions', 'orders', 'checkoutRequests', 'events', 'integrations', 'auditLogs', 'assets', 'domains', 'userTemplates', 'files', 'handoffLogs', 'aiUsage', 'modelAllocations'] && (featureAdmin() || superAdmin() || tenant(tenantId) || permit(tenantId, 'settings'));
+        allow read: if adminResource in ['products', 'calendars', 'bookings', 'contacts', 'leads', 'pipelines', 'conversations', 'messages', 'workflows', 'workflowRuns', 'scheduledActions', 'knowledge', 'templates', 'discounts', 'transactions', 'orders', 'checkoutRequests', 'events', 'integrations', 'auditLogs', 'assets', 'domains', 'userTemplates', 'files', 'mediaStorage', 'handoffLogs', 'aiUsage', 'modelAllocations'] && (featureAdmin() || superAdmin() || tenant(tenantId) || permit(tenantId, 'settings'));
       }
       match /preferences/general {
         allow get: if tenant(tenantId) || superAdmin();
@@ -570,7 +571,7 @@ service cloud.firestore {
         allow write: if false;
       }
       match /{collectionName}/{id} {
-        allow read: if (featureAdmin() || superAdmin() || (tenant(tenantId) && canRead(tenantId, collectionName))) && (collectionName != 'copilotConversations' || resource.data.actorId == request.auth.uid) && collectionName in ['products', 'calendars', 'bookings', 'contacts', 'leads', 'pipelines', 'conversations', 'messages', 'workflows', 'workflowRuns', 'scheduledActions', 'knowledge', 'templates', 'discounts', 'transactions', 'orders', 'checkoutRequests', 'events', 'integrations', 'auditLogs', 'assets', 'domains', 'copilotConversations', 'userTemplates', 'files', 'handoffLogs', 'aiUsage', 'modelAllocations'];
+        allow read: if (featureAdmin() || superAdmin() || (tenant(tenantId) && canRead(tenantId, collectionName))) && (collectionName != 'copilotConversations' || resource.data.actorId == request.auth.uid) && collectionName in ['products', 'calendars', 'bookings', 'contacts', 'leads', 'pipelines', 'conversations', 'messages', 'workflows', 'workflowRuns', 'scheduledActions', 'knowledge', 'templates', 'discounts', 'transactions', 'orders', 'checkoutRequests', 'events', 'integrations', 'auditLogs', 'assets', 'domains', 'copilotConversations', 'userTemplates', 'files', 'mediaStorage', 'handoffLogs', 'aiUsage', 'modelAllocations'];
         allow create, update, delete: if (
           collectionName in ['knowledge', 'integrations', 'auditLogs'] && id != 'emailProvider' && (featureAdmin() || superAdmin() || permit(tenantId, 'settings') || permit(tenantId, 'products') || tenant(tenantId)) ||
           collectionName == 'calendars' && permit(tenantId, 'booking') ||
@@ -578,7 +579,8 @@ service cloud.firestore {
           collectionName == 'conversations' && permit(tenantId, 'inbox') ||
           collectionName in ['workflows', 'templates'] && permit(tenantId, 'follow-up') ||
           collectionName == 'userTemplates' && permit(tenantId, 'home') ||
-          collectionName == 'files' && permit(tenantId, 'products')
+          collectionName == 'files' && permit(tenantId, 'products') ||
+          collectionName == 'mediaStorage' && (permit(tenantId, 'media-storage') || permit(tenantId, 'funnels') || permit(tenantId, 'products') || permit(tenantId, 'booking'))
         );
         allow create: if collectionName == 'events' && (tenant(tenantId) || featureAdmin() || superAdmin()) && request.resource.data.actorId == request.auth.uid && request.resource.data.type == 'workspace.updated';
       }
@@ -659,11 +661,13 @@ service cloud.firestore {
         && request.resource.data.ownerId == request.auth.uid
         && request.resource.data.accountType in ['USER', 'AGENCY', 'ADMIN']
         && request.resource.data.maxAccounts is int
-        && request.resource.data.maxAccounts >= 1
+        && request.resource.data.maxAccounts >= 0
         && request.resource.data.get('usedCount', 0) == 0;
       allow update: if (featureAdmin() || superAdmin())
         && resource.data.ownerId == request.auth.uid
         && request.resource.data.ownerId == request.auth.uid
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['maxAccounts'])
+          || (request.resource.data.maxAccounts is int && request.resource.data.maxAccounts >= 0))
         && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['usedCount']);
       allow delete: if (featureAdmin() || superAdmin()) && resource.data.ownerId == request.auth.uid;
     }

@@ -8,6 +8,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Crown,
+  Lock,
   LogOut,
   X,
 } from 'lucide-react';
@@ -34,6 +35,8 @@ export interface SidebarItem {
   end?: boolean;
   activePaths?: string[];
   children?: SidebarItem[];
+  locked?: boolean;
+  onSelectOverride?: () => void;
 }
 
 function SidebarEntry({
@@ -68,22 +71,50 @@ function SidebarEntry({
   return (
     <div className={`layout-nav-group${isCollapsed ? ' is-collapsed' : ''}`}>
       <div className="layout-nav-parent">
-        <NavLink
-          to={item.absolute ? item.href : `${basePath}${item.href}`}
-          end={item.end ?? true}
-          onClick={() => { if (item.children) setExpanded(true); else close(); }}
-          className={({ isActive }) => `layout-nav-item${isActive || item.activePaths?.some(path => location.pathname === path || location.pathname.startsWith(path + '/')) ? ' is-active' : ''}`}
-          title={isCollapsed ? translateText(item.name) : undefined}
-        >
-          <item.icon size={17} strokeWidth={1.8} className="layout-nav-icon flex-none" />
-          <span className="layout-nav-text">{localizeNode(item.name)}</span>
-          {localizeNode(item.badge && (
-            <span className="layout-nav-badge" title={isCollapsed ? `${localizeNode(item.badge)} ${translateText("notifications")}` : undefined}>
-              {localizeNode(item.badge)}
-            </span>
-          ))}
-        </NavLink>
-        {localizeNode(!isCollapsed && item.children && (
+        {item.locked ? (
+          <button
+            type="button"
+            onClick={e => {
+              e.preventDefault();
+              e.stopPropagation();
+              close();
+              item.onSelectOverride?.();
+            }}
+            className="layout-nav-item is-locked-tab"
+            title={`${translateText(item.name)} — ${translateText('Subscription required')}`}
+            aria-label={`${translateText(item.name)} (${translateText('Subscription required')})`}
+          >
+            <item.icon size={17} strokeWidth={1.8} className="layout-nav-icon flex-none" />
+            <span className="layout-nav-text">{localizeNode(item.name)}</span>
+            <Lock size={13} strokeWidth={1.85} className="layout-nav-lock-icon" aria-hidden="true" />
+          </button>
+        ) : (
+          <NavLink
+            to={item.absolute ? item.href : `${basePath}${item.href}`}
+            end={item.end ?? true}
+            onClick={e => {
+              if (item.onSelectOverride) {
+                e.preventDefault();
+                close();
+                item.onSelectOverride();
+                return;
+              }
+              if (item.children) setExpanded(true);
+              else close();
+            }}
+            className={({ isActive }) => `layout-nav-item${isActive || item.activePaths?.some(path => location.pathname === path || location.pathname.startsWith(path + '/')) ? ' is-active' : ''}`}
+            title={isCollapsed ? translateText(item.name) : undefined}
+          >
+            <item.icon size={17} strokeWidth={1.8} className="layout-nav-icon flex-none" />
+            <span className="layout-nav-text">{localizeNode(item.name)}</span>
+            {localizeNode(item.badge && (
+              <span className="layout-nav-badge" title={isCollapsed ? `${localizeNode(item.badge)} ${translateText("notifications")}` : undefined}>
+                {localizeNode(item.badge)}
+              </span>
+            ))}
+          </NavLink>
+        )}
+        {localizeNode(!isCollapsed && item.children && !item.locked && (
           <button
             className="layout-submenu-toggle"
             aria-label={translateText(`${expanded ? 'Collapse' : 'Expand'} ${item.name}`)}
@@ -95,19 +126,38 @@ function SidebarEntry({
           </button>
         ))}
       </div>
-      {localizeNode(!isCollapsed && item.children && expanded && (
+      {localizeNode(!isCollapsed && item.children && expanded && !item.locked && (
         <nav id={menuId} className="layout-settings-submenu" aria-label={translateText("Settings navigation")}>
           {localizeNode(item.children.map(child => (
-            <Link
-              key={child.href}
-              to={basePath + child.href}
-              onClick={close}
-              aria-current={canonicalPath === basePath + child.href || (child.href.endsWith('/profile') && pathname === basePath + item.href) ? 'page' : undefined}
-              className={`layout-settings-link${canonicalPath === basePath + child.href || (child.href.endsWith('/profile') && pathname === basePath + item.href) ? ' is-active' : ''}`}
-            >
-              <child.icon size={14}/>
-              <span>{localizeNode(child.name)}</span>
-            </Link>
+            child.locked ? (
+              <button
+                key={child.href}
+                type="button"
+                onClick={e => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  close();
+                  child.onSelectOverride?.();
+                }}
+                className="layout-settings-link is-locked-tab"
+                title={`${translateText(child.name)} — ${translateText('Subscription required')}`}
+              >
+                <child.icon size={14} />
+                <span>{localizeNode(child.name)}</span>
+                <Lock size={12.5} strokeWidth={1.85} className="layout-nav-lock-icon" aria-hidden="true" />
+              </button>
+            ) : (
+              <Link
+                key={child.href}
+                to={basePath + child.href}
+                onClick={close}
+                aria-current={canonicalPath === basePath + child.href || (child.href.endsWith('/profile') && pathname === basePath + item.href) ? 'page' : undefined}
+                className={`layout-settings-link${canonicalPath === basePath + child.href || (child.href.endsWith('/profile') && pathname === basePath + item.href) ? ' is-active' : ''}`}
+              >
+                <child.icon size={14}/>
+                <span>{localizeNode(child.name)}</span>
+              </Link>
+            )
           )))}
         </nav>
       ))}

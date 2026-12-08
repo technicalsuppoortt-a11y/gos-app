@@ -42,8 +42,10 @@
 .kd-playback-dock button:hover{border-color:var(--kd-accent);box-shadow:0 0 18px #8b5cf636;transform:translateY(-2px)}
 .kd-dock-main{width:56px;height:56px;border-color:#8b5cf670!important;box-shadow:0 0 25px #8b5cf626,inset 0 0 16px #8b5cf60d}
 .kd-dock-secondary{width:33px;height:33px;box-shadow:0 4px 12px #0001}
-.kd-stepper{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;direction:ltr}
+.kd-stepper{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;direction:inherit}
+:is(html[dir="rtl"],[dir="rtl"]) .kd-stepper{direction:rtl}
 .kd-scene .kd-stepper button{min-width:0;display:flex;align-items:center;justify-content:center;gap:7px;min-height:35px;padding:7px 5px;border:1px solid var(--kd-line);border-radius:10px;background:#8b5cf606;color:var(--kd-muted);font:600 11px ui-monospace,SFMono-Regular,Consolas,monospace;letter-spacing:.09em;transition:border-color .25s,background-color .25s,box-shadow .25s}
+:is(html[dir="rtl"],[dir="rtl"]) .kd-scene .kd-stepper button{font-family:inherit;font-size:11.5px;font-weight:700;letter-spacing:0;direction:rtl}
 .kd-scene .kd-stepper button>span{display:grid;place-items:center;flex:none;width:17px;height:17px;border-radius:50%;background:#8b5cf614;font-size:11px;letter-spacing:0}
 .kd-scene .kd-stepper button b{font:inherit;overflow:hidden;text-overflow:ellipsis}
 .kd-scene .kd-stepper button.active{border-color:#8b5cf68c;background:#8b5cf614;color:var(--kd-accent);box-shadow:inset 0 0 18px #8b5cf60d,0 0 18px #8b5cf60a}

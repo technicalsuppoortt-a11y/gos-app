@@ -1436,6 +1436,9 @@
 :scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .bg-red-50{
   background-color: color-mix(in srgb, var(--gp-surface, rgb(254 242 242 / var(--tw-bg-opacity, 1))) calc(var(--tw-bg-opacity, 1) * 100%), transparent) !important;
 }
+:scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .bg-rose-100{
+  background-color: color-mix(in srgb, var(--gp-surface, rgb(255 228 230 / var(--tw-bg-opacity, 1))) calc(var(--tw-bg-opacity, 1) * 100%), transparent) !important;
+}
 :scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .bg-rose-100\/80{
   background-color: color-mix(in srgb, var(--gp-surface, rgb(255 228 230 / 0.8)) 80%, transparent) !important;
 }
@@ -16167,6 +16170,10 @@
 :scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .au-plan-cell-pill.is-agency {
   background: color-mix(in srgb, var(--gp-action-bg, var(--gp-primary, rgba(124, 58, 237, 0.1))) 10%, transparent) !important;
   border-color: color-mix(in srgb, var(--gp-primary, rgba(124, 58, 237, 0.24)) 24%, transparent) !important;
+}
+
+:scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .au-view-pill-btn.is-copied-pill {
+  background: var(--gp-surface, #dcfce7) !important;
 }
 
 :scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .au-hero-avatar {

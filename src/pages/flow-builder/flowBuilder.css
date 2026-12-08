@@ -9,7 +9,7 @@
   color-scheme: light;
 }
 html.dark .fb-root {
-    --primary: #A78BFA; --secondary: #C4B5FD; --tint: #35264F; --on-primary: #11152D;
+    --primary: #8B5CF6; --secondary: #C4B5FD; --tint: #35264F; --on-primary: #FFFFFF;
     --canvas: #0B1020; --panel: #192033; --ink: #F1F5F9; --heading: #FFFFFF; --muted: #A3A9BE;
     --line: #2C2F45; --control-border: #514367; --success: #4CC79B; --danger: #FB923C;
     color-scheme: dark;
@@ -39,9 +39,12 @@ html.dark .fb-root {
 .fb-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 
 /* Buttons */
-.fb-btn { height: 40px; padding: 0 16px; border-radius: var(--radius-md); border: 1px solid transparent; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.fb-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 40px; padding: 0 16px; border-radius: var(--radius-md); border: 1px solid transparent; font-weight: 600; cursor: pointer; white-space: nowrap; }
 .fb-btn:disabled { opacity: .6; cursor: default; }
-.fb-btn-primary { background: linear-gradient(115deg, #7C3AED, #A78BFA); color: #fff; box-shadow: 0 4px 10px #7C3AED20; }
+.fb-btn-primary,
+.fb-root .fb-btn-primary { background: linear-gradient(115deg, #7C3AED, #8B5CF6); color: #FFFFFF !important; box-shadow: 0 4px 12px #7C3AED28; }
+.fb-btn-primary :is(span, b, strong, svg),
+.fb-root .fb-btn-primary :is(span, b, strong, svg) { color: #FFFFFF !important; stroke: currentColor; }
 .fb-btn.fb-self-start { justify-self: start; color: var(--primary); }
 .fb-manual { display: grid; gap: 12px; max-width: 520px; }
 .fb-btn-secondary { background: var(--panel); color: var(--primary); border-color: var(--control-border); }

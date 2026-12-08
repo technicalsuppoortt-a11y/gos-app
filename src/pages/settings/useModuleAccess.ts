@@ -172,6 +172,18 @@ export function useModuleAccess() {
         return false;
       }
 
+      // Media Storage module (with legacy builder fallback if 'media-storage' wasn't explicitly configured)
+      if (key === 'media-storage') {
+        if (tabMap['media-storage'] === true || allowed.includes('media-storage')) return true;
+        if (
+          !('media-storage' in tabMap) &&
+          (allowed.includes('funnels') || allowed.includes('products') || allowed.includes('booking'))
+        ) {
+          return true;
+        }
+        return false;
+      }
+
       if (tabMap[key] === true || allowed.includes(key)) return true;
       return false;
     },

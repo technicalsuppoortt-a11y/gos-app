@@ -186,11 +186,30 @@ export function BookingPageView({
                   )
                 )}
               </div>
+            ) : page.hostAvatar ? (
+              <div className="bk-public-media is-round">
+                <img
+                  src={page.hostAvatar}
+                  alt={page.hostName || translateText(page.titleOverride || page.name)}
+                  style={{ borderRadius: '50%' }}
+                />
+              </div>
             ) : (
               <Avatar name={page.hostName} />
             )
           )}
-          {page.hostName && <span className="bk-brand-host">{localizeNode(page.hostName)}</span>}
+          {page.hostName && (
+            <span className="bk-brand-host" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+              {page.image && page.hostAvatar && (
+                <img
+                  src={page.hostAvatar}
+                  alt={page.hostName}
+                  style={{ width: 22, height: 22, borderRadius: '50%', objectFit: 'cover' }}
+                />
+              )}
+              {localizeNode(page.hostName)}
+            </span>
+          )}
           <h1>{localizeNode(page.titleOverride || page.name)}</h1>
           <div className="bk-brand-badges">
             <span>
@@ -203,6 +222,32 @@ export function BookingPageView({
               {localizeNode(location)}
             </span>
           </div>
+          {(page.attachments || []).length > 0 && (
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
+              {(page.attachments || []).map(att => (
+                <a
+                  key={att.id}
+                  href={att.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 5,
+                    padding: '4px 10px',
+                    borderRadius: 999,
+                    fontSize: 11.5,
+                    fontWeight: 600,
+                    background: 'rgba(124, 58, 237, 0.1)',
+                    color: '#7c3aed',
+                    textDecoration: 'none',
+                  }}
+                >
+                  <span>{att.name}</span>
+                </a>
+              ))}
+            </div>
+          )}
         </div>
 
         {step === 'select-slot' && (

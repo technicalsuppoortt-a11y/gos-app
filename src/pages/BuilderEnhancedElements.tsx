@@ -25,6 +25,7 @@ import { AssetSelect } from './AssetControls';
 import { ButtonActionFields } from './button-actions';
 import { readCompactImageDataUrl } from '../utils/compactImage';
 import { localizeNode, translateText, useDisplayLanguage, useUILanguage } from '../i18n/display';
+import { WorkspaceMediaPickerButton } from '../components/media-storage/WorkspaceMediaPicker';
 import type { BuilderPage, BuilderSection } from './BuilderWorkspace';
 
 export const BuilderPublicTenantContext = React.createContext<string | undefined>(undefined);
@@ -531,20 +532,28 @@ export function BuilderEnhancedPreview({
     );
   }
 
-  // 4. SOUNDCLOUD
+  // 4. SOUNDCLOUD / WORKSPACE AUDIO PLAYER
   if (item.type === 'SoundCloud') {
     const rawUrl = (item.content.trackUrl ?? DEFAULT_SOUNDCLOUD_URL).trim();
     const isVisual = item.content.visualPlayer === 'true';
     const autoPlay = item.content.autoPlay === 'true';
     const accent = (item.content.accentColor || '#ff5500').replace('#', '');
+    const isDirectAudio =
+      /\.(mp3|wav|ogg|m4a|aac|flac|opus)(\?|#|$)/i.test(rawUrl) ||
+      rawUrl.startsWith('data:audio/') ||
+      rawUrl.startsWith('blob:') ||
+      (rawUrl.includes('firebasestorage.googleapis.com') && !rawUrl.includes('soundcloud.com'));
+
     let validScUrl = '';
-    try {
-      const parsed = new URL(rawUrl);
-      if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
-        validScUrl = parsed.href;
+    if (!isDirectAudio) {
+      try {
+        const parsed = new URL(rawUrl);
+        if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+          validScUrl = parsed.href;
+        }
+      } catch {
+        validScUrl = '';
       }
-    } catch {
-      validScUrl = '';
     }
 
     const embedSrc = validScUrl
@@ -558,7 +567,41 @@ export function BuilderEnhancedPreview({
             {loc(item.content.title)}
           </h3>
         )}
-        {embedSrc ? (
+        {isDirectAudio && rawUrl ? (
+          <div
+            style={{
+              padding: '16px 18px',
+              borderRadius: 14,
+              border: `1px solid ${surfaceBorder}`,
+              background: surfaceBg,
+              display: 'flex',
+              alignItems: 'center',
+              gap: 14,
+              flexWrap: 'wrap',
+            }}
+          >
+            <span
+              style={{
+                width: 44,
+                height: 44,
+                borderRadius: 12,
+                background: `#${accent}1f`,
+                color: `#${accent}`,
+                display: 'grid',
+                placeItems: 'center',
+                flexShrink: 0,
+              }}
+            >
+              <Music2 size={21} />
+            </span>
+            <audio
+              src={rawUrl}
+              controls
+              autoPlay={autoPlay && !editorMode}
+              style={{ flex: 1, minWidth: 220, height: 38 }}
+            />
+          </div>
+        ) : embedSrc ? (
           <div
             style={{
               borderRadius: 14,
@@ -1217,16 +1260,22 @@ export function BuilderEnhancedInspector({
                   placeholder="https://…"
                 />
               </label>
-              <button
-                type="button"
-                className="fb-upload-image-button"
-                onClick={() => {
-                  setUploadSlideIdx(idx);
-                  slideFileRef.current?.click();
-                }}
-              >
-                <Upload size={13} /> {translateText('Upload Slide Image')}
-              </button>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className="fb-upload-image-button"
+                  onClick={() => {
+                    setUploadSlideIdx(idx);
+                    slideFileRef.current?.click();
+                  }}
+                >
+                  <Upload size={13} /> {translateText('Upload Slide Image')}
+                </button>
+                <WorkspaceMediaPickerButton
+                  accept="image"
+                  onSelectUrl={selectedUrl => updateSlide(idx, { image: selectedUrl })}
+                />
+              </div>
               <label>
                 {translateText('CTA button label')}
                 <input
@@ -1368,6 +1417,15 @@ export function BuilderEnhancedInspector({
     case 'SoundCloud':
       return (
         <div className="fb-element-settings">
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            <WorkspaceMediaPickerButton
+              accept="audio"
+              onSelectItem={rec => {
+                onChange('trackUrl', rec.url);
+                if (!value('title')) onChange('title', rec.name);
+              }}
+            />
+          </div>
           <label>
             {translateText('Title (optional)')}
             <input
@@ -1377,11 +1435,11 @@ export function BuilderEnhancedInspector({
             />
           </label>
           <label>
-            {translateText('SoundCloud Track or Playlist URL')}
+            {translateText('Audio File or SoundCloud URL')}
             <input
               value={value('trackUrl', DEFAULT_SOUNDCLOUD_URL)}
               onChange={e => onChange('trackUrl', e.target.value)}
-              placeholder="https://soundcloud.com/artist/track"
+              placeholder="https://… (.mp3, .wav, .m4a or SoundCloud URL)"
               dir="ltr"
             />
           </label>
@@ -1447,13 +1505,19 @@ export function BuilderEnhancedInspector({
           </label>
           <article className="fb-manager-card">
             <b>{translateText('Before Image')}</b>
-            <button
-              type="button"
-              className="fb-upload-image-button"
-              onClick={() => beforeRef.current?.click()}
-            >
-              <Upload size={13} /> {translateText('Upload Before Image')}
-            </button>
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className="fb-upload-image-button"
+                onClick={() => beforeRef.current?.click()}
+              >
+                <Upload size={13} /> {translateText('Upload Before Image')}
+              </button>
+              <WorkspaceMediaPickerButton
+                accept="image"
+                onSelectUrl={selectedUrl => onChange('beforeImage', selectedUrl)}
+              />
+            </div>
             <label>
               {translateText('Before image URL')}
               <input
@@ -1472,13 +1536,19 @@ export function BuilderEnhancedInspector({
           </article>
           <article className="fb-manager-card">
             <b>{translateText('After Image')}</b>
-            <button
-              type="button"
-              className="fb-upload-image-button"
-              onClick={() => afterRef.current?.click()}
-            >
-              <Upload size={13} /> {translateText('Upload After Image')}
-            </button>
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className="fb-upload-image-button"
+                onClick={() => afterRef.current?.click()}
+              >
+                <Upload size={13} /> {translateText('Upload After Image')}
+              </button>
+              <WorkspaceMediaPickerButton
+                accept="image"
+                onSelectUrl={selectedUrl => onChange('afterImage', selectedUrl)}
+              />
+            </div>
             <label>
               {translateText('After image URL')}
               <input

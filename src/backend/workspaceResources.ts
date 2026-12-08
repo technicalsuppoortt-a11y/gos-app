@@ -2,7 +2,7 @@
  * Detail panels retain all cross-module dependencies. Membership is authoritative.
  */
 export function workspaceResources(pathname: string, allowed: readonly string[]): string[] {
-  if (isAnalyticsRoute(pathname)) {
+  if (isAnalyticsRoute(pathname) || /^\/(?:dashboard\/)?media-storage(?:\/.*)?$/.test(pathname)) {
     return allowed.filter(resource => resource === 'workspaceState' || resource === 'members');
   }
   // 1. Dashboard home & general overview routes

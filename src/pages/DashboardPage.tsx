@@ -28,8 +28,9 @@ const ProductTemplateLibrary = preloadableLazy(() => import('./commerce/ProductT
 const BookingTemplates = preloadableLazy(() => import('./booking/BookingTemplates').then(module => ({ default: module.BookingTemplates })));
 const TemplatesWorkspace = preloadableLazy(() => import('./TemplatesWorkspace').then(module => ({ default: module.TemplatesWorkspace })));
 const Analytics = preloadableLazy(() => import('./Analytics').then(module => ({ default: module.Analytics })));
+const MediaStoragePage = preloadableLazy(() => import('./media-storage/MediaStoragePage').then(module => ({ default: module.MediaStoragePage })));
 
-type PageKey = 'home' | 'copilot' | 'funnels' | 'crm' | 'contacts' | 'inbox' | 'follow-up' | 'automation' | 'booking' | 'products' | 'analytics' | 'knowledge';
+type PageKey = 'home' | 'copilot' | 'funnels' | 'crm' | 'contacts' | 'inbox' | 'follow-up' | 'automation' | 'booking' | 'products' | 'media-storage' | 'analytics' | 'knowledge';
 
 export function preloadDashboardSubpage(page: PageKey) {
   switch (page) {
@@ -43,6 +44,7 @@ export function preloadDashboardSubpage(page: PageKey) {
     case 'automation': return AIFollowUp.preload();
     case 'booking': return BookingCalendar.preload();
     case 'products': return ProductsPayments.preload();
+    case 'media-storage': return MediaStoragePage.preload();
     case 'analytics': return Analytics.preload();
     case 'knowledge': return KnowledgePanel.preload();
   }
@@ -83,6 +85,7 @@ const DashboardContent: React.FC<{ page: PageKey }> = ({ page }) => {
       case 'booking': return <BookingCalendar createRequested={showModal} clearCreateRequest={() => setShowModal(false)} notify={notify} />;
       case 'funnels': return <FunnelBuilder />;
       case 'products': return <ProductsPayments showModal={showModal} setShowModal={setShowModal} notify={notify} />;
+      case 'media-storage': return <MediaStoragePage />;
       case 'analytics': return <Analytics notify={notify} />;
       case 'knowledge': return <KnowledgePanel />;
 

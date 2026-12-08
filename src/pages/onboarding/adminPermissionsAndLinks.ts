@@ -557,6 +557,16 @@ export function buildRegistrationPageUrl(linkId: string): string {
   return `${origin}/register/${encodeURIComponent(linkId)}`;
 }
 
+function normalizeRegistrationMaxAccounts(raw: unknown, fallback = 10): number {
+  if (raw === 0 || raw === '0') return 0;
+  if (raw === undefined || raw === null || raw === '') return fallback;
+  const num = Number(raw);
+  if (!Number.isFinite(num)) return fallback;
+  const truncated = Math.trunc(num);
+  if (truncated <= 0) return 0;
+  return Math.min(100000, truncated);
+}
+
 function parseRegistrationLinkDoc(
   id: string,
   data: Record<string, unknown>,
@@ -564,7 +574,7 @@ function parseRegistrationLinkDoc(
   const rawType = String(data.accountType || 'USER').toUpperCase();
   const accountType: RegistrationAccountType =
     rawType === 'AGENCY' ? 'AGENCY' : rawType === 'ADMIN' ? 'ADMIN' : 'USER';
-  const maxAccounts = Math.max(1, Math.min(100000, Math.trunc(Number(data.maxAccounts) || 10)));
+  const maxAccounts = normalizeRegistrationMaxAccounts(data.maxAccounts, 10);
   const usedCount = Math.max(0, Math.trunc(Number(data.usedCount) || 0));
 
   return {
@@ -665,7 +675,7 @@ export async function saveAdminRegistrationLink(params: {
   const isUpdate = Boolean(params.id);
   const linkId = (params.id || generateRegistrationLinkSlug()).trim();
   const now = new Date().toISOString();
-  const maxAccounts = Math.max(1, Math.min(100000, Math.trunc(Number(params.maxAccounts) || 1)));
+  const maxAccounts = normalizeRegistrationMaxAccounts(params.maxAccounts, 0);
   const cleanUserPerms =
     params.accountType === 'AGENCY'
       ? normalizeAgencyPermissions(params.userPermissions)
@@ -885,6 +895,7 @@ export interface ExportSubAccountRow {
   email: string;
   roleLabel: string;
   planLabel: string;
+  expiryLabel: string;
   statusLabel: string;
   creditsLabel: string;
   permissionsLabel: string;
@@ -927,6 +938,12 @@ export function exportSubAccountsToCsv(
       de: 'Tarif',
     }),
     t4(lang, {
+      en: 'Package Expiration',
+      ar: 'انتهاء الباقة',
+      nl: 'Pakketvervaldatum',
+      de: 'Paketablauf',
+    }),
+    t4(lang, {
       en: 'Status',
       ar: 'حالة الحساب',
       nl: 'Status',
@@ -960,6 +977,7 @@ export function exportSubAccountsToCsv(
         r.email,
         r.roleLabel,
         r.planLabel,
+        r.expiryLabel,
         r.statusLabel,
         r.creditsLabel,
         r.permissionsLabel,

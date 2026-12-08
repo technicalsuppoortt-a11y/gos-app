@@ -1,20 +1,25 @@
 import { WorkspaceData } from '../../backend/workspace';
 
 import { useUILanguage, translateText, localizeNode, uiDirection } from '../../i18n/display';
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import { Outlet, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 
-import { BarChart3, CalendarDays, Contact, CreditCard, Filter, LayoutGrid, ListChecks, MessageCircle, Send, Settings, Sparkles, Zap, Users, MessageSquare, ArrowLeft, Lock } from 'lucide-react';
+import { BarChart3, CalendarDays, Contact, CreditCard, Filter, FolderOpen, LayoutGrid, ListChecks, MessageCircle, Send, Settings, Sparkles, Zap, Users, MessageSquare, ArrowLeft, Lock } from 'lucide-react';
 import { Sidebar, type SidebarItem } from './Sidebar';
 import { Header } from './Header';
 import { useModuleAccess, moduleForPath, isTabAllowed, firstAuthorizedPath } from '../../pages/settings/useModuleAccess';
-import { settingsTabs } from '../../pages/settings/navigation';
+import {
+  isUserPathAllowedWithoutSubscription,
+  settingsTabs,
+  SUBSCRIPTION_EXEMPT_SETTINGS_SLUGS,
+} from '../../pages/settings/navigation';
 import { useSelector } from 'react-redux';
 import type { RootState } from '../../store';
 import { useSubscription, isLive } from '../../backend/billing';
 import { isDemoAccount } from '../../backend/demoContext';
 import { isDemoSessionActive } from '../../demo/mode';
+import { showToast } from '../../utils/toast';
 import { SupportQuickChat } from '../../pages/support/SupportQuickChat';
 import { AgencyLandingSeed } from '../../backend/agencyLanding';
 import { SupportRoutingWatcher } from './SupportRoutingWatcher';
@@ -31,6 +36,7 @@ const userItems: SidebarItem[] = [
   { name: 'AI Follow-Up', href: '/follow-up', icon: Send },
   { name: 'Booking & Calendar', href: '/booking', icon: CalendarDays },
   { name: 'Products & Payments', href: '/products', icon: CreditCard, activePaths: ['/dashboard/products-payments'] },
+  { name: 'Media Storage', href: '/media-storage', icon: FolderOpen },
   { name: 'Analytics', href: '/analytics', icon: BarChart3 },
   { name: 'Settings', href: '/settings', icon: Settings, end: false, dividerBefore: true, activePaths: ['/dashboard/integrations', '/dashboard/domains', '/domains'] },
   { name: 'Support', href: '/support', icon: MessageCircle },
@@ -79,20 +85,17 @@ export const UserLayout: React.FC = () => {
   const live = isLive(sub);
   const impersonation = useSelector((s: RootState) => s.auth.impersonation);
   const isLocked = !agency && !impersonation && !user?.isTeamMember && !(isDemoAccount || isDemoSessionActive()) && role === 'USER' && !subLoading && !live;
+  const [lockedMainNavPath, setLockedMainNavPath] = useState<string | null>(null);
 
   useEffect(() => {
-    if (isLocked) {
-      const allowed = location.pathname.startsWith('/dashboard/settings') || location.pathname === '/dashboard/support';
-      if (!allowed) {
-        navigate('/dashboard/settings/billing?tab=plans', { replace: true });
-      }
+    if (isLocked && !isUserPathAllowedWithoutSubscription(location.pathname)) {
+      navigate('/dashboard/settings/billing?tab=plans', { replace: true });
     }
   }, [isLocked, location.pathname, navigate]);
 
   const canAccess = useModuleAccess();
-  const module = moduleForPath(location.pathname);
   const permitted = isLocked
-    ? (module === 'settings' || module === 'support')
+    ? isUserPathAllowedWithoutSubscription(location.pathname)
     : isTabAllowed(canAccess, location.pathname);
 
   useEffect(() => {
@@ -104,19 +107,63 @@ export const UserLayout: React.FC = () => {
     }
   }, [isLocked, permitted, canAccess, location.pathname, navigate]);
 
-  const visibleItems = isLocked
-    ? userItems.filter(item => item.href === '/settings' || item.href === '/support')
-    : userItems.filter(item => {
-        if (item.href === '/support') return true;
-        if (item.href === '/settings') return canAccess('settings');
-        return canAccess(moduleForPath('/dashboard' + item.href));
-      });
-
-  const visibleSettingsTabs = settingsTabs.filter(tab => canAccess(`settings:${tab.slug}`));
-  const backMainHref = canAccess('home') ? '' : firstAuthorizedPath(canAccess).replace(/^\/dashboard/, '');
+  const handleLockedUserTabClick = () => {
+    setLockedMainNavPath(null);
+    showToast.info(translateText('Subscription required to access this feature.'));
+    if (!location.pathname.startsWith('/dashboard/settings/billing')) {
+      navigate('/dashboard/settings/billing?tab=plans');
+    }
+  };
 
   const isBooking = location.pathname.startsWith('/dashboard/booking');
   const isSettings = location.pathname.startsWith('/dashboard/settings') || location.pathname === '/dashboard/integrations';
+  const showLockedMainNav = isLocked && isSettings && lockedMainNavPath === location.pathname;
+
+  const visibleItems: SidebarItem[] = userItems
+    .filter(item => {
+      if (item.href === '/support') return true;
+      if (item.href === '/settings') return isLocked || canAccess('settings');
+      return canAccess(moduleForPath('/dashboard' + item.href));
+    })
+    .map(item => {
+      const itemLocked = isLocked && item.href !== '/settings' && item.href !== '/support';
+      return {
+        ...item,
+        locked: itemLocked,
+        onSelectOverride: itemLocked
+          ? handleLockedUserTabClick
+          : isLocked && item.href === '/settings' && showLockedMainNav
+            ? () => setLockedMainNavPath(null)
+            : undefined,
+      };
+    });
+
+  const visibleSettingsTabs = settingsTabs.filter(tab =>
+    isLocked
+      ? SUBSCRIPTION_EXEMPT_SETTINGS_SLUGS.has(tab.slug) || canAccess(`settings:${tab.slug}`)
+      : canAccess(`settings:${tab.slug}`),
+  );
+  const backMainHref = canAccess('home') ? '' : firstAuthorizedPath(canAccess).replace(/^\/dashboard/, '');
+
+  const settingsSidebarItems: SidebarItem[] = [
+    {
+      name: 'Back to Main Sidebar',
+      href: backMainHref,
+      icon: ArrowLeft,
+      end: true,
+      onSelectOverride: isLocked ? () => setLockedMainNavPath(location.pathname) : undefined,
+    },
+    ...visibleSettingsTabs.map(tab => {
+      const tabLocked = isLocked && !SUBSCRIPTION_EXEMPT_SETTINGS_SLUGS.has(tab.slug);
+      return {
+        name: tab.name,
+        href: '/settings/' + tab.slug,
+        icon: tab.icon,
+        locked: tabLocked,
+        onSelectOverride: tabLocked ? handleLockedUserTabClick : undefined,
+      };
+    }),
+  ];
   const isInbox = location.pathname === '/dashboard/inbox';
   const isContacts = /^\/(dashboard\/)?contacts(?:\/|$)/.test(location.pathname);
   const isCRM = /^\/(dashboard\/)?crm(?:\/|$)/.test(location.pathname);
@@ -134,11 +181,16 @@ export const UserLayout: React.FC = () => {
 
   const isNativeTemplates = new URLSearchParams(location.search).get('tab') === 'templates';
   const isDashboard = location.pathname === '/dashboard';
-  const isFullPage = isInbox || isCRM || isContacts || isBooking || isNativeTemplates || isBuilder;
+  const isMediaStorage = location.pathname.startsWith('/dashboard/media-storage');
+  const isFullPage = isInbox || isCRM || isContacts || isBooking || isNativeTemplates || isBuilder || isMediaStorage;
   return <div className={`layout-dashboard-shell user-dashboard-shell h-screen max-h-screen overflow-hidden${isDashboard ? ' is-dashboard-route' : ''}${isNativeTemplates ? ' is-module-templates-route' : ''}${isBooking ? ' is-booking-route' : ''}${isSettings ? ' is-settings-route' : ''}${isProductWorkspace ? ' is-product-workspace' : ''}${isFullPage ? ' is-inbox-route' : ''}${isCRM || isContacts ? ' is-crm-route' : ''}${isBuilder ? ' is-builder-route' : ''}`} dir={uiDirection()}>
-    <Sidebar navigationLabel={isSettings ? "Settings navigation" : "Main navigation"} items={isSettings ? [{ name: 'Back to Main Sidebar', href: backMainHref, icon: ArrowLeft, end: true }, ...visibleSettingsTabs.map(tab => ({ name: tab.name, href: '/settings/' + tab.slug, icon: tab.icon }))] : visibleItems} basePath="/dashboard"/>
+    <Sidebar
+      navigationLabel={isSettings && !showLockedMainNav ? "Settings navigation" : "Main navigation"}
+      items={isSettings && !showLockedMainNav ? settingsSidebarItems : visibleItems}
+      basePath="/dashboard"
+    />
     <div className={`layout-workspace flex-1 flex flex-col min-w-0${isFullPage ? ' layout-workspace-inbox' : ''}`}>
-      <Header title={translateText(location.pathname === '/dashboard/support' ? 'Support' : isBooking ? 'Booking & Calendar' : isContacts ? 'Contacts' : isCRM ? 'CRM & Leads' : isProductWorkspace ? 'Products & Payments' : isSettings ? 'Settings' : undefined)}/>
+      <Header title={translateText(location.pathname === '/dashboard/support' ? 'Support' : isMediaStorage ? 'Media Storage' : isBooking ? 'Booking & Calendar' : isContacts ? 'Contacts' : isCRM ? 'CRM & Leads' : isProductWorkspace ? 'Products & Payments' : isSettings ? 'Settings' : undefined)}/>
       {localizeNode(
         user?.isTeamMember && user?.ownerName && (
           <div

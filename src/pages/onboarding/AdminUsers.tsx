@@ -10,6 +10,7 @@ import {
   ArrowUpRight,
   Bookmark,
   BookmarkPlus,
+  CalendarClock,
   Check,
   ChevronDown,
   ChevronLeft,
@@ -51,6 +52,7 @@ import { safeDate } from '../../utils/safeDate';
 import { switchToUser } from '../../backend/impersonation';
 import {
   PLATFORM,
+  effectiveStatus,
   useBillingIdentity,
   useOwnedClientBilling,
   usePlans,
@@ -558,6 +560,13 @@ export function AdminUsers() {
   const [showConfirmPassword, setShowConfirmPassword] = React.useState(false);
   const [filter, setFilter] = React.useState('All');
   const [roleFilter, setRoleFilter] = React.useState('All');
+  const [sortBy, setSortBy] = React.useState<
+    | 'newest'
+    | 'oldest'
+    | 'expiry-nearest'
+    | 'expiry-farthest'
+    | 'recent-activity'
+  >('newest');
 
   // Agency creation permissions state
   const [agencyCreatePermissions, setAgencyCreatePermissions] =
@@ -581,6 +590,7 @@ export function AdminUsers() {
   // Pagination states
   const [page, setPage] = React.useState(1);
   const [pageSize, setPageSize] = React.useState(5);
+  const [renderNowMs] = React.useState(() => Date.now());
 
   const dialog = React.useRef<HTMLDialogElement>(null);
   const deleteDialog = React.useRef<HTMLDialogElement>(null);
@@ -822,7 +832,7 @@ export function AdminUsers() {
     }
   };
 
-  // Filtered users
+  // Filtered & sorted users
   const getAccountRoleType = (invite: Invite) => {
     if (invite.accountType === 'agency') return 'AGENCY';
     if (invite.role === 'SUPER_ADMIN' || invite.role === 'ADMIN')
@@ -830,18 +840,116 @@ export function AdminUsers() {
     return 'USER';
   };
 
-  const filtered = invites.filter((i) => {
+  const resolveSubscriptionExpiry = React.useCallback(
+    (invite: Invite) => {
+      if (invite.accountType === 'agency') {
+        return { date: null as Date | null, status: 'shared' as const };
+      }
+      const sub = subscribersByUserId.get(invite.id);
+      if (!sub) {
+        return { date: null as Date | null, status: 'none' as const };
+      }
+      const subRec = sub as unknown as Record<string, unknown>;
+      const rawEnd =
+        (typeof subRec.currentPeriodEnd === 'string' && subRec.currentPeriodEnd) ||
+        (typeof subRec.expiresAt === 'string' && subRec.expiresAt) ||
+        (typeof subRec.renewsAt === 'string' && subRec.renewsAt) ||
+        '';
+      const parsed = rawEnd ? safeDate(rawEnd) : null;
+      const effStatus = effectiveStatus(sub);
+      if (!parsed) {
+        return {
+          date: null as Date | null,
+          status:
+            sub.plan?.billingType === 'lifetime'
+              ? ('lifetime' as const)
+              : ('none' as const),
+        };
+      }
+      return {
+        date: parsed,
+        status:
+          effStatus === 'expired' || effStatus === 'cancelled'
+            ? ('expired' as const)
+            : ('live' as const),
+      };
+    },
+    [subscribersByUserId],
+  );
+
+  const filtered = React.useMemo(() => {
     const q = query.trim().toLowerCase();
-    const matchesQuery =
-      !q ||
-      i.email.toLowerCase().includes(q) ||
-      (i.name && i.name.toLowerCase().includes(q));
-    const currentStatus = getStatus(i);
-    const matchesFilter = filter === 'All' || currentStatus === filter;
-    const matchesRole =
-      roleFilter === 'All' || getAccountRoleType(i) === roleFilter;
-    return matchesQuery && matchesFilter && matchesRole;
-  });
+    const matched = invites.filter((i) => {
+      const matchesQuery =
+        !q ||
+        i.email.toLowerCase().includes(q) ||
+        (i.name && i.name.toLowerCase().includes(q));
+      const currentStatus = getStatus(i);
+      const matchesFilter = filter === 'All' || currentStatus === filter;
+      const matchesRole =
+        roleFilter === 'All' || getAccountRoleType(i) === roleFilter;
+      return matchesQuery && matchesFilter && matchesRole;
+    });
+
+    const createdMs = (inv: Invite) => safeDate(inv.created)?.getTime() ?? 0;
+    const activityMs = (inv: Invite) =>
+      Math.max(
+        safeDate(inv.updatedAt)?.getTime() ?? 0,
+        safeDate(inv.activatedAt)?.getTime() ?? 0,
+        createdMs(inv),
+      );
+
+    return [...matched].sort((a, b) => {
+      if (sortBy === 'oldest') {
+        const diff = createdMs(a) - createdMs(b);
+        return diff !== 0 ? diff : (a.name || a.email).localeCompare(b.name || b.email);
+      }
+      if (sortBy === 'recent-activity') {
+        const diff = activityMs(b) - activityMs(a);
+        return diff !== 0 ? diff : (a.name || a.email).localeCompare(b.name || b.email);
+      }
+      if (sortBy === 'expiry-nearest' || sortBy === 'expiry-farthest') {
+        const expA = resolveSubscriptionExpiry(a);
+        const expB = resolveSubscriptionExpiry(b);
+        if (sortBy === 'expiry-nearest') {
+          // Tier 0: active/trialing expiring soonest -> Tier 1: recently expired -> Tier 2: lifetime/shared/no expiry
+          const tierA =
+            expA.date && expA.status === 'live'
+              ? 0
+              : expA.date && expA.status === 'expired'
+                ? 1
+                : 2;
+          const tierB =
+            expB.date && expB.status === 'live'
+              ? 0
+              : expB.date && expB.status === 'expired'
+                ? 1
+                : 2;
+          if (tierA !== tierB) return tierA - tierB;
+          if (expA.date && expB.date) {
+            const diff =
+              tierA === 0
+                ? expA.date.getTime() - expB.date.getTime()
+                : expB.date.getTime() - expA.date.getTime();
+            if (diff !== 0) return diff;
+          }
+          return createdMs(b) - createdMs(a);
+        }
+        // expiry-farthest: accounts with farthest expiration date first, then expiring sooner, then no expiry
+        const hasA = expA.date ? 0 : 1;
+        const hasB = expB.date ? 0 : 1;
+        if (hasA !== hasB) return hasA - hasB;
+        if (expA.date && expB.date) {
+          const diff = expB.date.getTime() - expA.date.getTime();
+          if (diff !== 0) return diff;
+        }
+        return createdMs(b) - createdMs(a);
+      }
+      // Default: 'newest' (most recently created first)
+      const diff = createdMs(b) - createdMs(a);
+      return diff !== 0 ? diff : (a.name || a.email).localeCompare(b.name || b.email);
+    });
+  }, [invites, query, filter, roleFilter, sortBy, resolveSubscriptionExpiry]);
 
   // Pagination calculation
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
@@ -867,7 +975,10 @@ export function AdminUsers() {
     (i) => getAccountRoleType(i) === 'ADMIN',
   ).length;
   const hasActiveFilters =
-    query.trim() !== '' || filter !== 'All' || roleFilter !== 'All';
+    query.trim() !== '' ||
+    filter !== 'All' ||
+    roleFilter !== 'All' ||
+    sortBy !== 'newest';
 
   const dateLocale = uiLang.startsWith('ar')
     ? 'ar-EG-u-nu-latn'
@@ -960,11 +1071,31 @@ export function AdminUsers() {
           }).format(created)
         : '—';
 
+      const expInfo = resolveSubscriptionExpiry(i);
+      const expiryLabel = expInfo.date
+        ? new Intl.DateTimeFormat(dateLocale, {
+            timeZone: 'Africa/Cairo',
+            day: 'numeric',
+            month: 'short',
+            year: 'numeric',
+          }).format(expInfo.date)
+        : expInfo.status === 'lifetime'
+          ? t4(uiLang, {
+              en: 'Unlimited / Lifetime',
+              ar: 'غير محدود / مدى الحياة',
+              nl: 'Onbeperkt',
+              de: 'Unbegrenzt',
+            })
+          : expInfo.status === 'shared'
+            ? t('Shared', 'مشترك')
+            : '—';
+
       return {
         name: i.name || i.email.split('@')[0],
         email: i.email,
         roleLabel,
         planLabel,
+        expiryLabel,
         statusLabel: statusName(
           i.status === 'Deactivated' ? 'Deactivated' : currentStatus,
         ),
@@ -1346,6 +1477,80 @@ export function AdminUsers() {
                 />
               </div>
 
+              <div className="ob-filter-combo au-sort-combo">
+                <Combobox
+                  label={t4(uiLang, {
+                    en: 'Sort sub-accounts',
+                    ar: 'ترتيب الحسابات الفرعية',
+                    nl: 'Subaccounts sorteren',
+                    de: 'Unterkonten sortieren',
+                  })}
+                  value={sortBy}
+                  dir={dir}
+                  minPanelWidth={228}
+                  options={[
+                    {
+                      value: 'newest',
+                      label: t4(uiLang, {
+                        en: 'Sort: Newest Created',
+                        ar: 'الترتيب: الأحدث إنشاءً',
+                        nl: 'Sorteren: Nieuwste eerst',
+                        de: 'Sortieren: Neueste zuerst',
+                      }),
+                    },
+                    {
+                      value: 'expiry-nearest',
+                      label: t4(uiLang, {
+                        en: 'Nearest Package Expiration',
+                        ar: 'الأقرب لانتهاء الباقة',
+                        nl: 'Dichtst bij pakketvervaldatum',
+                        de: 'Nächster Paketablauf',
+                      }),
+                    },
+                    {
+                      value: 'expiry-farthest',
+                      label: t4(uiLang, {
+                        en: 'Farthest Package Expiration',
+                        ar: 'الأبعد لانتهاء الباقة',
+                        nl: 'Verst van pakketvervaldatum',
+                        de: 'Spätester Paketablauf',
+                      }),
+                    },
+                    {
+                      value: 'recent-activity',
+                      label: t4(uiLang, {
+                        en: 'Recently Activated / Updated',
+                        ar: 'الأحدث نشاطاً وتفعيلاً',
+                        nl: 'Recent geactiveerd',
+                        de: 'Zuletzt aktiviert',
+                      }),
+                    },
+                    {
+                      value: 'oldest',
+                      label: t4(uiLang, {
+                        en: 'Oldest Created',
+                        ar: 'الأقدم إنشاءً',
+                        nl: 'Oudste eerst',
+                        de: 'Älteste zuerst',
+                      }),
+                    },
+                  ]}
+                  portal={true}
+                  onChange={(val) => {
+                    setSortBy(
+                      val as
+                        | 'newest'
+                        | 'oldest'
+                        | 'expiry-nearest'
+                        | 'expiry-farthest'
+                        | 'recent-activity',
+                    );
+                    setActiveSavedViewKey('custom');
+                    setPage(1);
+                  }}
+                />
+              </div>
+
               {/* Saved Views Dropdown (matching accounts3.jpeg العروض المحفوظة) */}
               <div className="au-saved-views-wrap" ref={viewsMenuRef}>
                 <button
@@ -1369,7 +1574,22 @@ export function AdminUsers() {
                         apply: () => {
                           setFilter('All');
                           setRoleFilter('All');
+                          setSortBy('newest');
                           setQuery('');
+                        },
+                      },
+                      {
+                        key: 'expiring',
+                        label: t4(uiLang, {
+                          en: 'Nearest package expiration',
+                          ar: 'الأقرب لانتهاء الباقة',
+                          nl: 'Dichtst bij pakketvervaldatum',
+                          de: 'Nächster Paketablauf',
+                        }),
+                        apply: () => {
+                          setFilter('All');
+                          setRoleFilter('All');
+                          setSortBy('expiry-nearest');
                         },
                       },
                       {
@@ -1440,6 +1660,16 @@ export function AdminUsers() {
                               onClick={() => {
                                 setFilter(sv.statusFilter);
                                 setRoleFilter(sv.roleFilter);
+                                if (sv.sortBy) {
+                                  setSortBy(
+                                    sv.sortBy as
+                                      | 'newest'
+                                      | 'oldest'
+                                      | 'expiry-nearest'
+                                      | 'expiry-farthest'
+                                      | 'recent-activity',
+                                  );
+                                }
                                 setQuery(sv.query);
                                 setActiveSavedViewKey(sv.id);
                                 setPage(1);
@@ -1473,6 +1703,16 @@ export function AdminUsers() {
                         const labelParts: string[] = [];
                         if (filter !== 'All') labelParts.push(statusName(filter));
                         if (roleFilter !== 'All') labelParts.push(roleFilter);
+                        if (sortBy === 'expiry-nearest') {
+                          labelParts.push(
+                            t4(uiLang, {
+                              en: 'Expiring soonest',
+                              ar: 'الأقرب للانتهاء',
+                              nl: 'Verloopt snelst',
+                              de: 'Läuft bald ab',
+                            }),
+                          );
+                        }
                         if (query.trim()) labelParts.push(`"${query.trim()}"`);
                         const viewName =
                           labelParts.join(' · ') ||
@@ -1481,6 +1721,7 @@ export function AdminUsers() {
                           name: viewName,
                           statusFilter: filter,
                           roleFilter,
+                          sortBy,
                           query: query.trim(),
                         });
                         setActiveSavedViewKey(created.id);
@@ -1534,6 +1775,7 @@ export function AdminUsers() {
                     setQuery('');
                     setFilter('All');
                     setRoleFilter('All');
+                    setSortBy('newest');
                     setActiveSavedViewKey('all');
                     setPage(1);
                   }}
@@ -1612,6 +1854,18 @@ export function AdminUsers() {
                         : null;
                       const rowCredits = walletsByUserId.get(i.id) ?? i.credits ?? 0;
                       const rowSub = subscribersByUserId.get(i.id);
+                      const rowExpiry = resolveSubscriptionExpiry(i);
+                      const expiryDaysLeft =
+                        rowExpiry.date && rowExpiry.status === 'live'
+                          ? Math.max(
+                              0,
+                              Math.ceil(
+                                (rowExpiry.date.getTime() - renderNowMs) / 86400000,
+                              ),
+                            )
+                          : null;
+                      const isExpiringSoon =
+                        expiryDaysLeft !== null && expiryDaysLeft <= 7;
                       const rawPlanName = rowSub?.plan?.name
                         ? typeof rowSub.plan.name === 'object'
                           ? ar
@@ -1686,6 +1940,53 @@ export function AdminUsers() {
                                 )}
                                 <span>{planCellLabel}</span>
                               </span>
+                              {rowExpiry.date && (
+                                <span
+                                  className={`au-plan-expiry-tag ${
+                                    rowExpiry.status === 'expired'
+                                      ? 'is-expired'
+                                      : isExpiringSoon
+                                        ? 'is-soon'
+                                        : ''
+                                  }`}
+                                  title={new Intl.DateTimeFormat(dateLocale, {
+                                    timeZone: 'Africa/Cairo',
+                                    day: 'numeric',
+                                    month: 'long',
+                                    year: 'numeric',
+                                  }).format(rowExpiry.date)}
+                                >
+                                  <CalendarClock size={11} />
+                                  <span>
+                                    {rowExpiry.status === 'expired'
+                                      ? t4(uiLang, {
+                                          en: 'Expired',
+                                          ar: 'منتهية',
+                                          nl: 'Verlopen',
+                                          de: 'Abgelaufen',
+                                        })
+                                      : isExpiringSoon && expiryDaysLeft !== null
+                                        ? expiryDaysLeft === 0
+                                          ? t4(uiLang, {
+                                              en: 'Expires today',
+                                              ar: 'تنتهي اليوم',
+                                              nl: 'Verloopt vandaag',
+                                              de: 'Läuft heute ab',
+                                            })
+                                          : t4(uiLang, {
+                                              en: `${expiryDaysLeft}d left`,
+                                              ar: `متبقي ${expiryDaysLeft} يوم`,
+                                              nl: `${expiryDaysLeft}d over`,
+                                              de: `Noch ${expiryDaysLeft}T`,
+                                            })
+                                        : new Intl.DateTimeFormat(dateLocale, {
+                                            timeZone: 'Africa/Cairo',
+                                            day: 'numeric',
+                                            month: 'short',
+                                          }).format(rowExpiry.date)}
+                                  </span>
+                                </span>
+                              )}
                               {isRowAgency && rowAgencyPerms && (
                                 <button
                                   type="button"
@@ -1931,6 +2232,7 @@ export function AdminUsers() {
                       setQuery('');
                       setFilter('All');
                       setRoleFilter('All');
+                      setSortBy('newest');
                       setActiveSavedViewKey('all');
                       setPage(1);
                     }}

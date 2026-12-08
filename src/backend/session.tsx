@@ -372,6 +372,7 @@ export async function resolveSession(user: User, forceRefreshToken = false): Pro
       ...(agency ? { accountType: 'agency' } : {}),
       ...(resolvedBillingOwnerId ? { billingOwnerId: resolvedBillingOwnerId } : {}),
       ...(resolvedSupportParentId ? { supportParentId: resolvedSupportParentId } : {}),
+      ...(typeof data?.applyFreePlan === 'boolean' ? { applyFreePlan: data.applyFreePlan } : {}),
       ...(cashWalletRestricted ? { cashWalletRestricted: true } : {}),
       ...(Array.isArray(data?.allowedTabs)
         ? { allowedTabs: data.allowedTabs.filter((item: unknown): item is string => typeof item === 'string') }

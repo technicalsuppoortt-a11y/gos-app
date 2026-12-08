@@ -1332,3 +1332,14 @@ Connect with your own Meta app	الربط عبر تطبيق Meta الخاص بك
 First add this webhook to your app in Meta, and subscribe to the messages field.	أضف أولًا رابط Webhook هذا إلى تطبيقك في Meta واشترك في حقل الرسائل (messages).
 Phone number ID	معرّف رقم الهاتف (Phone number ID)
 Permanent access token	رمز الوصول الدائم (Access Token)
+Media Storage	تخزين الوسائط
+Images, videos, audio & workspace files	الصور والفيديو والصوت وملفات مساحة العمل
+Upload, organize, and reuse images, videos, audio, and files across your workspace.	ارفع ونظّم وأعد استخدام الصور والفيديو والصوت والملفات في جميع أدوات مساحة عملك.
+Host / Staff photo	صورة المضيف / الموظف
+Service attachments & resources	مرفقات وموارد الخدمة
+Post-Submission Downloadable File (optional)	ملف قابل للتحميل بعد إرسال النموذج (اختياري)
+Audio File or SoundCloud URL	رابط ملف صوتي أو SoundCloud
+TRAIN	التدريب
+Train	التدريب
+Subscription required	يلزم الاشتراك
+Subscription required to access this feature.	يلزم الاشتراك في باقة نشطة للوصول إلى هذه الميزة.

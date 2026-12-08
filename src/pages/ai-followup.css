@@ -1885,10 +1885,20 @@ html.dark .af-empty-bot-icon {
 .af-page:has(.fb-root-builder)>.af-page-title,.af-page:has(.fb-root-builder) .af-tabs-row{display:none!important}
 .af-page:has(.fb-root-builder) .fb-root-builder{height:calc(100vh - 110px);min-height:560px}
 
-/* Automation filled controls: keep labels and icons white. */
-.af-automation-page :is(.af-button-primary,.fb-btn-primary,.cp-btn-primary),
-.af-automation-page :is(.af-button-primary,.fb-btn-primary,.cp-btn-primary) :is(span,svg),
-.af-automation-page .af-tabs.af-tabs-grid button.active .af-tab-icon svg{color:#fff!important}
+/* Automation filled controls: keep labels and icons white (including custom [data-gp-brand] palettes). */
+.af-automation-page :is(.af-button-primary,.fb-btn-primary,.cp-btn-primary,.ak-btn:not(.ak-btn-outline),.ah-btn:not(.ah-btn-ghost):not(.ah-btn-soft),.wt-btn-danger,.ad-cta,.fb-seg button.on),
+.af-automation-page :is(.af-button-primary,.fb-btn-primary,.cp-btn-primary,.ak-btn:not(.ak-btn-outline),.ah-btn:not(.ah-btn-ghost):not(.ah-btn-soft),.wt-btn-danger,.ad-cta,.fb-seg button.on) :is(span,b,strong,svg),
+.af-automation-page .af-tabs.af-tabs-grid button.active .af-tab-icon,
+.af-automation-page .af-tabs.af-tabs-grid button.active .af-tab-icon svg,
+html[data-gp-brand="true"][data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .af-automation-page :is(.af-button-primary,.fb-btn-primary,.cp-btn-primary,.ak-btn:not(.ak-btn-outline),.ah-btn:not(.ah-btn-ghost):not(.ah-btn-soft),.wt-btn-danger,.ad-cta,.fb-seg button.on),
+html[data-gp-brand="true"][data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .af-automation-page :is(.af-button-primary,.fb-btn-primary,.cp-btn-primary,.ak-btn:not(.ak-btn-outline),.ah-btn:not(.ah-btn-ghost):not(.ah-btn-soft),.wt-btn-danger,.ad-cta,.fb-seg button.on) :is(span,b,strong,svg),
+html[data-gp-brand="true"][data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .af-automation-page .af-tabs.af-tabs-grid button.active .af-tab-icon,
+html[data-gp-brand="true"][data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .af-automation-page .af-tabs.af-tabs-grid button.active .af-tab-icon svg,
+html[data-gp-brand="true"][data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] :is(.fbt-overlay,.wt-backdrop) :is(.fb-btn-primary,.cp-btn-primary,.wt-btn-danger),
+html[data-gp-brand="true"][data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] :is(.fbt-overlay,.wt-backdrop) :is(.fb-btn-primary,.cp-btn-primary,.wt-btn-danger) :is(span,b,strong,svg){color:#fff!important}
+html[data-gp-brand="true"][data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .ak-section .ak-btn.ak-btn-outline{background:var(--panel,var(--gp-surface,#ffffff))!important;color:var(--primary,var(--gp-accent-text,#7C3AED))!important;border:1px solid var(--secondary,var(--gp-border,#A78BFA))!important;box-shadow:none!important}
+html[data-gp-brand="true"][data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .ak-section .ak-btn.ak-btn-outline :is(span,b,strong,svg){color:inherit!important}
+html[data-gp-brand="true"][data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .ak-section .ak-btn.ak-btn-outline:hover:not(:disabled){background:var(--tint,var(--gp-soft,#F3EEFF))!important}
 
 /* Automation page: each section starts with its "Automation › Section" breadcrumb */
 .af-automation-page .af-auto-crumb { margin: 4px 0 14px; }

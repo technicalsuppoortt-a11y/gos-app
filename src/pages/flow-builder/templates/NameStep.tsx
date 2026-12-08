@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { motion, useReducedMotion } from 'framer-motion'
 import { Check, X } from 'lucide-react'
-import { translateText } from '../../../i18n/display'
+import { translateText, uiDirection, useUILanguage } from '../../../i18n/display'
 import type { Graph } from '../types'
 import { Outline } from './Outline'
 import './templates.css'
@@ -18,15 +20,23 @@ export function NameStep({ intent, suggested, graph, onDone, onClose }: {
   onDone: (name: string) => Promise<void>
   onClose: () => void
 }) {
+  useUILanguage()
+  const dir = uiDirection()
+  const reduced = !!useReducedMotion()
   const [name, setName] = useState(suggested)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const hasSteps = Object.keys(graph.nodes).length > 0 || graph.triggers.length > 0
 
   useEffect(() => {
+    const prevOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !busy) onClose() }
     window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    return () => {
+      document.body.style.overflow = prevOverflow
+      window.removeEventListener('keydown', onKey)
+    }
   }, [busy, onClose])
 
   const submit = async (e: React.FormEvent) => {
@@ -37,9 +47,26 @@ export function NameStep({ intent, suggested, graph, onDone, onClose }: {
     try { await onDone(clean) } catch (err) { setError((err as Error).message || translateText('Save failed')); setBusy(false) }
   }
 
-  return (
-    <div className="fbt-overlay" onMouseDown={e => { if (e.target === e.currentTarget && !busy) onClose() }}>
-      <div className="fbt-dialog fbt-ai fbt-name" role="dialog" aria-modal="true" aria-labelledby="fbt-name-title">
+  if (typeof document === 'undefined') return null
+
+  return createPortal(
+    <motion.div
+      className="fb-root fbt-overlay"
+      dir={dir}
+      initial={reduced ? false : { opacity: 0 }}
+      animate={{ opacity: 1 }}
+      transition={{ duration: reduced ? 0 : 0.18 }}
+      onMouseDown={e => { if (e.target === e.currentTarget && !busy) onClose() }}
+    >
+      <motion.div
+        className="fbt-dialog fbt-ai fbt-name"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="fbt-name-title"
+        initial={reduced ? false : { opacity: 0, scale: 0.96, y: 12 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        transition={{ duration: reduced ? 0 : 0.22, ease: [0.16, 1, 0.3, 1] }}
+      >
         <header className="fbt-head">
           <span className="fbc-tile"><Check size={16} /></span>
           <div>
@@ -47,7 +74,7 @@ export function NameStep({ intent, suggested, graph, onDone, onClose }: {
             <h2 id="fbt-name-title">{translateText('Name your automation')}</h2>
             <p>{translateText('It is saved to your workspace now. Until then it stays a draft in this browser.')}</p>
           </div>
-          <button type="button" className="fbc-icon-btn" aria-label={translateText('Close')} onClick={onClose} disabled={busy}><X size={18} /></button>
+          <button type="button" className="fbc-icon-btn fbt-close-btn" aria-label={translateText('Close')} onClick={onClose} disabled={busy}><X size={18} /></button>
         </header>
         <form className="fbt-ai-body fbt-ai-form" onSubmit={submit}>
           <label htmlFor="fbt-name-input">{translateText('Automation name')}</label>
@@ -66,7 +93,8 @@ export function NameStep({ intent, suggested, graph, onDone, onClose }: {
             <button type="submit" className="fb-btn fb-btn-primary" disabled={busy}>{busy ? translateText('Saving…') : translateText(ACTION[intent])}</button>
           </div>
         </form>
-      </div>
-    </div>
+      </motion.div>
+    </motion.div>,
+    document.body
   )
 }

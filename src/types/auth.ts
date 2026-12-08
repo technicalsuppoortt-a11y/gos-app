@@ -11,6 +11,7 @@ export interface User {
   accountType?: 'agency';
   billingOwnerId?: string;
   supportParentId?: string;
+  applyFreePlan?: boolean;
   cashWalletRestricted?: boolean;
   allowedTabs?: string[];
   adminPermissions?: string[];

@@ -3,6 +3,7 @@ import { X, ArrowRight, Download, CheckCircle2, ShieldCheck } from 'lucide-react
 import { AssetSelect } from './AssetControls';
 import { useUILanguage, translateText, localizeNode } from '../i18n/display';
 import { showToast } from '../utils/toast';
+import { WorkspaceMediaPickerButton } from '../components/media-storage/WorkspaceMediaPicker';
 import type { BuilderPage, BuilderSection } from './BuilderWorkspace';
 
 export type ButtonDestinationType =
@@ -230,16 +231,23 @@ export function ButtonActionFields({
 
       {actionType === 'Download File' && (
         <>
-          <label>
-            {translateText('File URL')}
-            <input
-              type="url"
-              value={value('destination')}
-              onChange={e => onChange('destination', e.target.value)}
-              placeholder="https://example.com/guide.pdf"
-              dir="ltr"
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, flexWrap: 'wrap' }}>
+            <span style={{ fontSize: 11.5, fontWeight: 600 }}>{translateText('File URL')}</span>
+            <WorkspaceMediaPickerButton
+              accept="any"
+              onSelectItem={rec => {
+                onChange('destination', rec.url);
+                onChange('downloadFilename', rec.sourceFileName || rec.name);
+              }}
             />
-          </label>
+          </div>
+          <input
+            type="url"
+            value={value('destination')}
+            onChange={e => onChange('destination', e.target.value)}
+            placeholder="https://example.com/guide.pdf"
+            dir="ltr"
+          />
           <label>
             {translateText('File name (optional)')}
             <input

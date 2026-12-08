@@ -181,25 +181,47 @@ export function AdminLayout() {
             .map(m => {
               const itemDisabled = isLocked && m.id !== 'plans' && m.id !== 'support';
               const targetPath = itemDisabled ? '/admin/plans?area=mine' : `/admin/${m.id === 'admin-center' ? 'funnels' : m.id}`;
+              if (itemDisabled) {
+                return (
+                  <button
+                    key={m.id}
+                    type="button"
+                    aria-label={`${localizePair(m.title)} (${ar ? 'يلزم الاشتراك' : translateText('Subscription required')})`}
+                    title={ar ? 'يلزم الاشتراك' : translateText('Subscription required')}
+                    className="adm-nav-locked"
+                    onMouseEnter={() => { void preloadAdminRoute(targetPath); }}
+                    onFocus={() => { void preloadAdminRoute(targetPath); }}
+                    onClick={e => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      authToast.info(ar ? 'يلزم الاشتراك في باقة للوصول إلى هذه الميزة.' : translateText('Subscription required to access this feature.'));
+                      setOpen(false);
+                      if (location.pathname !== '/admin/plans') {
+                        navigate('/admin/plans?area=mine');
+                      }
+                    }}
+                  >
+                    <m.icon size={17} />
+                    <span>{localizePair(m.title)}</span>
+                    <Lock size={13} strokeWidth={1.85} className="adm-nav-lock-icon" aria-hidden="true" />
+                  </button>
+                );
+              }
               return (
                 <NavLink
                   key={m.id}
                   aria-label={localizePair(m.title)}
-                  title={itemDisabled ? (ar ? 'يلزم الاشتراك' : translateText('Subscription required')) : localizePair(m.title)}
+                  title={localizePair(m.title)}
                   to={targetPath}
                   onMouseEnter={() => { void preloadAdminRoute(targetPath); }}
                   onFocus={() => { void preloadAdminRoute(targetPath); }}
                   onClick={() => {
-                    if (itemDisabled) {
-                      authToast.info(ar ? 'يلزم الاشتراك في باقة للوصول إلى هذه الميزة.' : translateText('Subscription required to access this feature.'));
-                    }
                     setOpen(false);
                   }}
-                  className={({ isActive }) => `${(m.id === 'admin-center' ? dashboardModules.includes(active.id) : m.id === 'plans' ? isActive || location.pathname === '/admin/payments-gateways' : isActive) ? 'active' : ''}${itemDisabled ? ' opacity-50' : ''}`}
+                  className={({ isActive }) => `${(m.id === 'admin-center' ? dashboardModules.includes(active.id) : m.id === 'plans' ? isActive || location.pathname === '/admin/payments-gateways' : isActive) ? 'active' : ''}`}
                 >
                   <m.icon size={17} />
                   <span>{localizePair(m.title)}</span>
-                  {itemDisabled && <Lock size={12} className="ml-auto opacity-70" />}
                 </NavLink>
               );
             })}
@@ -238,7 +260,7 @@ export function AdminLayout() {
           />
         </div>
         <main className="adm-main">
-          {isLocked && location.pathname !== '/admin/plans' && location.pathname !== '/admin/support' ? (
+          {isLocked && location.pathname !== '/admin/plans' && !location.pathname.startsWith('/admin/plans/') && location.pathname !== '/admin/support' ? (
             <div style={{ padding: '40px 24px', maxWidth: 600, margin: '40px auto', textAlign: 'center', background: 'var(--bl-card-bg, #fff)', border: '1px solid var(--bl-card-border, #e2e8f0)', borderRadius: 16 }}>
               <div style={{ width: 56, height: 56, borderRadius: 16, background: 'var(--gp-soft, rgba(124, 58, 237, 0.1))', color: 'var(--gp-accent-text, #7C3AED)', display: 'grid', placeItems: 'center', margin: '0 auto 16px' }}>
                 <Lock size={28} />

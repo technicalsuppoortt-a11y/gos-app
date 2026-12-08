@@ -8,9 +8,9 @@
   font-size: 14px; line-height: 1.5; color: var(--ink);
 }
 html.dark .cp-root {
-  --primary: #A78BFA; --primary-deep: #C4B5FD; --secondary: #C4B5FD; --tint: #35264F; --tint-soft: #241B38; --on-primary: #11152D;
+  --primary: #8B5CF6; --primary-deep: #7C3AED; --secondary: #C4B5FD; --tint: #35264F; --tint-soft: #241B38; --on-primary: #FFFFFF;
   --panel: #192033; --ink: #F1F5F9; --heading: #FFFFFF; --muted: #A3A9BE;
-  --line: #2C2F45; --control-border: #514367; --danger: #FCA5A5; --danger-tint: #3B1D24;
+  --line: #2C2F45; --control-border: #514367; --danger: #EF4444; --danger-tint: #3B1D24;
   --ok: #6EE7B7; --ok-tint: #12332A; --warn: #FCD34D; --warn-tint: #3A2E12; --gray-tint: #262B3F;
   --wa-ground: #1F2A2E; --wa-link: #53BDEB;
 }
@@ -47,8 +47,12 @@ html.dark .cp-root {
 .cp-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 42px; padding: 0 16px; border-radius: 9px; border: 1px solid var(--control-border); background: var(--panel); cursor: pointer; white-space: nowrap; }
 .cp-btn:hover:not(:disabled) { border-color: var(--secondary); }
 .cp-btn:disabled { opacity: .5; cursor: not-allowed; }
-.cp-btn-primary { background: var(--primary); border-color: var(--primary); color: var(--on-primary); font-weight: 700; }
-.cp-btn-primary:hover:not(:disabled) { background: var(--primary-deep); border-color: var(--primary-deep); }
+.cp-btn-primary,
+.cp-root .cp-btn-primary { background: linear-gradient(115deg, #7C3AED, #8B5CF6); border-color: #7C3AED; color: #FFFFFF !important; font-weight: 700; }
+.cp-btn-primary :is(span, b, strong, svg),
+.cp-root .cp-btn-primary :is(span, b, strong, svg) { color: #FFFFFF !important; stroke: currentColor; }
+.cp-btn-primary:hover:not(:disabled),
+.cp-root .cp-btn-primary:hover:not(:disabled) { background: linear-gradient(115deg, #6D28D9, #7C3AED); border-color: #6D28D9; }
 .cp-btn-ghost { border-color: transparent; color: var(--primary); }
 .cp-link { background: none; border: 0; padding: 0; color: var(--primary); cursor: pointer; text-decoration: none; }
 .cp-link:hover { text-decoration: underline; }

@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>دراسة تطوير GOS إلى AI Business OS</title>
+<style>body{font:17px/1.95 Tahoma,Arial,sans-serif;color:#192c40;background:#f2f5f9;margin:0}main{max-width:1100px;margin:auto;background:white;padding:48px}h1{font-size:34px;color:#123b68}h2{margin-top:45px;color:#145b82;border-bottom:2px solid #dbe8ef;padding-bottom:10px}h3{color:#21627b}table{border-collapse:collapse;width:100%;font-size:14px;margin:18px 0}td,th{border:1px solid #d4dfe9;padding:10px;vertical-align:top;text-align:right}th{background:#eaf2fa}code,pre{direction:ltr;unicode-bidi:embed;font-family:Consolas,monospace}pre{display:block;text-align:left;background:#10283f;color:#edf6ff;padding:20px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;line-height:1.7}code{font-size:14px;overflow-wrap:anywhere}a{color:#17618e}.lead{background:#eaf4ff;padding:22px;border-right:5px solid #2477ae}.muted{color:#556b7c}nav a{display:inline-block;margin:5px 10px}li{margin:7px 0}@media print{body{background:white}main{padding:10px;max-width:none}h2,h3{break-after:avoid}tr,pre{break-inside:avoid}nav{display:none}table{font-size:11px}body{font-size:12px}a{color:inherit}}</style>
+<main><p class="muted">GOS-app / UpKlick • دراسة هندسية وتنفيذية • ٨ ديسمبر ٢٠٢٦</p>
+<h1>تحويل GOS-app إلى منصة تشغيل وإدارة الأعمال بالذكاء الاصطناعي</h1>
+<p class="lead"><b>التوصية:</b> الحفاظ على وحدات المنصة الحالية، وإضافة طبقة موحدة لتنفيذ الأدوات والمهام والسياسات والتكلفة فوقها. البداية المناسبة هي Workflow واحدة متكاملة قابلة للقياس، ثم توسيع الأقسام. الأولوية لمحرك التنفيذ والموافقات قبل المكتب الافتراضي المتحرك وقبل إتاحة الإدارة المستقلة الشاملة.</p>
+<nav><a href="#audit">تدقيق الموجود</a><a href="#architecture">المعمارية</a><a href="#coverage">تطبيق النقاط</a><a href="#runtime">المحرك والبيانات</a><a href="#roadmap">خطة التنفيذ</a><a href="#summary">ملخص التطويرات</a></nav>
+<h2>١. نطاق الدراسة وحدود الأدلة</h2>
+<p>بُنيت الدراسة على الرسالة المرفقة كاملة، ومراجعة انتقائية لملفات GOS-app: إعدادات المشروع، وحدات Backend، عملاء REST، قواعد Firestore، ووثائق CRM والتكاملات. أسماء UpKlick وGOS في هذا التقرير تشير إلى المنتج والمستودع محل الدراسة. لم تُراجع خدمة API الخارجية من داخل مستودعها، ولم تُختبر حسابات الإنتاج أو مفاتيح المزودين أو إعدادات النشر. لم تتضمن هذه المهمة تنفيذ مزايا أو تغيير كود التطبيق.</p>
+<p>«موجود بالكود» يعني وجود أساس تنفيذي يمكن البناء عليه، وليس اعتماد جاهزية الإنتاج. «غير مثبت» يعني أن العينة المفحوصة لم تُظهر القدرة المطلوبة؛ يُحسم ذلك بمراجعة الخدمة الخارجية واختبار تكامل. لا تُستخدم ملاحظات README وحدها كدليل اكتمال، ولا توجد نسبة جاهزية رقمية موثوقة قبل هذا التحقق.</p>
+<h2 id="audit">٢. Audit: ما الذي نملكه بالفعل؟</h2>
+<table><tr><th>المجال</th><th>الدليل المحلي</th><th>النتيجة والتطوير المطلوب</th></tr>
+<tr><td>الواجهة والهوية</td><td><code>package.json</code>، React / TypeScript / Vite، Firebase Auth</td><td>الإبقاء على الواجهة وتسجيل الدخول. إضافة مساحة Business وAgents دون إعادة بناء التطبيق.</td></tr>
+<tr><td>CRM</td><td><code>src/backend/gosApi.ts</code>، <code>docs/crm-api-audit.md</code>، <code>functions/lead-capture.js</code></td><td>عميل API وبيانات Firestore محلية يكوّنان نموذجًا هجينًا. يلزم تحديد جهة ملكية كل سجل ومسار تعديل موحد ومنع تكرار العملاء.</td></tr>
+<tr><td>المواقع وFunnels والنماذج</td><td><code>src/pages/FunnelBuilder.tsx</code>، <code>WebsiteBuilderView.tsx</code>، <code>functions/ai-builders.js</code>، <code>hosting-service.js</code></td><td>أساس للبناء اليدوي وتوليد مسودات AI. تحويل عمليات الحفظ والمعاينة والنشر لأدوات خادمية ذات نسخ وموافقات.</td></tr>
+<tr><td>الحجوزات والبيع والدفع</td><td><code>functions/public-booking.js</code>، <code>product-checkout.js</code>، <code>stripe-gateway.js</code>، <code>paymob-gateway.js</code></td><td>إعادة استخدام الخدمات، وفصل إنشاء المسودة عن الالتزام المالي؛ اختبار التكرار والتعارض وWebhooks فعليًا.</td></tr>
+<tr><td>Copilot وقاعدة المعرفة</td><td><code>functions/index.js</code>، <code>ai-knowledge.js</code>، <code>src/backend/useAgentConfiguration.ts</code></td><td>Responses API واسترجاع معرفة عبر الخدمة الخارجية؛ الإعداد الحالي الظاهر ملف مساعد واحد. لا يكفي لإثبات محرك متعدد الموظفين.</td></tr>
+<tr><td>الرسائل والمتابعة</td><td><code>workers.js</code>، <code>outbox.js</code>، <code>delivery.js</code>، <code>policy.js</code></td><td>جدولة ورسائل مؤهلة وسياسات موافقة وتوقف بشري. العامل الحالي ليس Orchestrator عامًا، وإرسال Outbox مرتبط بمتغير ENABLE_OUTBOX وأسرار المزود.</td></tr>
+<tr><td>قنوات التواصل</td><td><code>delivery.js</code> و<code>docs/gos-api-integration.md</code></td><td>المحول المفحوص يدعم Email عبر Resend وWhatsApp عبر Meta؛ القنوات الأخرى تحتاج محولات أو تحققًا خارجيًا. الوثائق تصف حدودًا لعمليات رد الموظف في REST Inbox؛ تُراجع أمام العقد الحالي.</td></tr>
+<tr><td>الرصيد والتكلفة</td><td><code>billing-engine.js</code>، <code>communication-ledger.js</code>، <code>email-metering.js</code>، <code>ai-usage.js</code></td><td>رصيد وتسعير وحجز تكلفة ورسوم رسائل وتسجيل Tokens. نضيف ربطًا بالمهمة والموظف والقسم والتكلفة الفعلية وهامش الربح.</td></tr>
+<tr><td>اللغة والأمان</td><td><code>src/i18n/</code>، <code>rtl.css</code>، <code>firestore.rules</code>، <code>functions/policy.js</code></td><td>أساس ترجمة وRTL وقواعد عضوية وسياسات تواصل. يلزم نموذج أسواق منفصل واختبارات عزل بين Businesses في كل أداة.</td></tr>
+<tr><td>الصوت</td><td><code>functions/copilot-voice.js</code></td><td>دليل على استقبال ومعالجة تسجيل صوتي؛ لا يثبت وجود اتصال PSTN أو جلسة مكالمة AI مباشرة.</td></tr></table>
+<p><b>نتيجة التدقيق:</b> الاستثمار الحالي مفيد، لكن الفجوة الأساسية طبقة تشغيل مشتركة وإثبات صحة التكاملات. لا يصح تسويق كل شاشة موجودة باعتبارها قدرة تنفيذ مستقلة مكتملة.</p>
+<h2 id="architecture">٣. Target Architecture وقرار التوسع</h2>
+<pre>User / Manual UI / Copilot / Virtual Office
+                    |
+       Auth + Business Membership + Command API
+                    |
+    Tool Registry + Policy + Approval + Budget Guard
+                    |
+           Domain Services / Adapters
+       CRM | Builder | Booking | Billing | Messaging
+                    ^
+                    |
+Business Manager -> Durable Workflow -> Task Queue -> Agent Runtime
+                                            |          |
+                                      Run / Events   AI Provider Layer
+                                            |
+                           Usage Ledger + Audit + Artifacts
+                                            |
+                             Read Models -> Realtime Office</pre>
+<p>الاقتراح الأولي هو Backend منظم إلى وحدات داخل النظام القائم، مع Workers منفصلة للأعمال الطويلة، وليس تفكيكًا مبكرًا إلى عشرات Microservices. Firebase يبقى للهوية والبيانات التي يمتلكها حاليًا. خدمة GOS الخارجية تبقى مالكة لبياناتها الحالية عبر Adapters. لا نضيف مصدر حقيقة ثالثًا للـCRM.</p>
+<p>يمكن استخدام Cloud Tasks لتوزيع الأعمال وCloud Run للـWorkers الطويلة، مع آلة حالات محفوظة في قاعدة البيانات. يُحسم الاختيار بعد مراجعة طابور خدمة GOS الخارجية؛ لو يحقق نفس شروط الديمومة والمراقبة نعيد استخدامه. Cloud Tasks قد يعيد تسليم المهمة، لذلك كل تأثير خارجي يحتاج Idempotency وتسوية نتائج، دون ادعاء ضمان التنفيذ مرة واحدة. <a href="https://docs.cloud.google.com/tasks/docs/dual-overview">مرجع Google</a>.</p>
+<p>قبل إضافة الموظفين نحتاج ADR يحدد هل Business هو Tenant الحالي أم مساحة داخله. نوصي بعلاقة مؤسسة ← Businesses ← أعضاء وصلاحيات، مع الإبقاء مؤقتًا على Tenant الحالي وتوفير Mapping صريح؛ لا تُغيَّر هوية العملاء أو جهة الفوترة تلقائيًا. العملة والسوق لا يحددان ملكية البيانات.</p>
+<h2 id="coverage">٤. تطبيق نقاط الرؤية بالكامل</h2>
+<table><tr><th>نقطة الرسالة</th><th>التطبيق داخل GOS-app</th><th>دليل القبول</th></tr>
+<tr><td>١. نظام تشغيل أعمال</td><td>Business Workspace يجمع الأهداف والأصول والعملاء والمهام والنتائج. أدوات المنصة هي واجهة التشغيل المشتركة.</td><td>طلب واحد ينتج أصلًا محفوظًا ونتيجة قابلة للتتبع، لا مجرد رد محادثة.</td></tr>
+<tr><td>٢. إنشاء Business</td><td>رحلة مراحل محفوظة: السوق ← البحث ← الفرصة ← الجمهور ← النموذج ← العرض والتسعير ← الهوية ← الموقع ← الدفع وCRM ← التسويق ← الإطلاق ← التشغيل.</td><td>يمكن التوقف والاستكمال؛ كل مرحلة لها مخرجات وقرار واعتماد، وتُعاد المراحل المتأثرة بتغير المدخلات.</td></tr>
+<tr><td>٣. بحث السوق</td><td>Market Profile مستقل عن بلد المالك؛ مصادر موثقة بتاريخ وجغرافيا وعملة؛ فرص مصنفة وخطة Validation صغيرة.</td><td>كل ادعاء كمي له مصدر أو تصنيف «تقدير/غير متاح»؛ العميل يختار الفرصة قبل الإنفاق.</td></tr>
+<tr><td>٤. الأقسام والموظفون</td><td>Agent Definitions + Skills + Tool scopes بإصدارات. شخصيات وعروض مستقلة يمكن أن تعمل فوق Runtime واحدة.</td><td>تغيير مهارة لا يتطلب نسخ المحرك؛ الاختبارات تقيس جودة كل وظيفة.</td></tr>
+<tr><td>٥. العمل المشترك</td><td>Workflow DAG، مهام محددة المخرجات، اعتمادات، تسليم Artifact، Retry محدود وEscalation.</td><td>استكمال بعد توقف Worker؛ لا إرسال أو خصم مكرر بسبب إعادة المحاولة.</td></tr>
+<tr><td>٦. المكتب الافتراضي</td><td>لوحة موظفين وأقسام مرتبطة بأحداث التشغيل وحالة الاتصال، ثم Avatars وحركة لاحقًا.</td><td>حالة «ينتظر موافقة» مرتبطة بطلب حقيقي؛ انقطاع الاتصال يظهر بوضوح.</td></tr>
+<tr><td>٧. الأوضاع الثلاثة</td><td>نفس Command API لليدوي والمساعد والمستقل؛ اختلاف من يقترح ومن يعتمد ضمن السياسة.</td><td>نفس الصلاحيات والسجلات والبيانات لكل الأوضاع؛ لا مسار AI يتجاوز السياسة.</td></tr>
+<tr><td>٨. شراء موظفين وأقسام</td><td>كتالوج منتجات واستحقاقات وإصدارات Packages، مع فحص Dependencies وتسعير الاستخدام.</td><td>نقص مهارة أو اشتراك يوقف الخطة قبل التنفيذ مع خيارات واضحة.</td></tr>
+<tr><td>٩. التنفيذ والتكاملات</td><td>محولات لخدمات GOS الحالية ثم مزودين للتواصل والإعلانات والصوت والإنتاج.</td><td>نجاح متحقق من المزود مع سجل CRM؛ «قبول الطلب» مختلف عن التسليم النهائي.</td></tr>
+<tr><td>١٠. اللغات والأسواق</td><td>إعدادات بلد النشاط والسوق واللغة والعملة والمنطقة الزمنية مستقلة، وتورثها المهام مع Overrides.</td><td>مالك بهولندا يطلق محتوى عربيًا للسعودية بجدولة الرياض وواجهة إنجليزية.</td></tr>
+<tr><td>١١. بنية AI</td><td>Provider adapters للنص والرؤية والصور والصوت والفيديو؛ Model routing حسب المهمة.</td><td>تبديل مزود قدرة محددة دون تعديل CRM أو Workflow.</td></tr>
+<tr><td>١٢. الاستهلاك</td><td>حجز ميزانية قبل التنفيذ وتسوية بعده، Usage Ledger تفصيلي وتنبيهات وحدود.</td><td>طلبات متزامنة لا تتجاوز الحد المحجوز؛ التكلفة مرتبطة بمهمة وعميل.</td></tr>
+<tr><td>١٣. الأمان</td><td>صلاحيات دقيقة، Approval Center، Audit، عزل Tenant، أسرار خادمية.</td><td>رفض Cross-tenant، واعتماد منتهي أو معدل، وأداة غير مسموحة.</td></tr>
+<tr><td>١٤. تجهيز الفريق</td><td>إغلاق أسئلة المصدر والـRuntime والعقود والقياسات بالتفاصيل التالية، مع سجل قرارات وأصحاب مسؤولية.</td><td>كل قرار معماري له مسؤول وموعد ومعيار تحقق.</td></tr>
+<tr><td>١٥. مخرجات الاجتماع</td><td>اعتماد المعمارية ونموذج البيانات وMVP والخطة والمسؤوليات والتجارب المطلوبة.</td><td>Backlog قابل للتنفيذ وتقدير مرحلي وأول Sprint محدد.</td></tr></table>
+<h2>٥. رحلة إنشاء النشاط وربط نشاط قائم</h2>
+<p>نضيف مسارين في Onboarding: «ابدأ نشاطًا» و«اربط نشاطك». الأول يحفظ Business Brief ثم تقارير بحث وخيارات وقرارات وأصول الإطلاق؛ الثاني يجمع الأصول والقنوات الحالية ويستورد عينة أولًا مع مطابقة العملاء ومنع التكرار ومراجعة الصلاحيات. يبقى خيار استخدام الأدوات يدويًا متاحًا دون شراء موظف.</p>
+<p>كل مرحلة تحتوي status وowner وinputs وartifacts وdecision وdependencies. مثلًا مرحلة التسعير تخرج بثلاثة سيناريوهات وافتراضات تكلفة وثقة وتوصية، ويعتمد العميل أحدها. لا تنشر أسعارًا تلقائيًا ولا تدّعي وجود دراسة سوق عندما لا تتوافر مصادر. تغيير السوق يبطل صلاحية البحث المتأثر ويعرض ما يحتاج تحديثًا.</p>
+<p>مخرجات البحث المقترحة: Market Brief، جدول منافسين وعروض وأسعار مؤرخة، شرائح جمهور واحتياجات، قائمة فرص بأسباب وترتيب، وتجرِبة Validation بحد إنفاق ومؤشر نجاح وقرار استمرار. يتم فصل بيانات مرصودة عن استنتاجات وتقديرات؛ حجم السوق غير المؤكد لا يُخترع. البحث يتجدد حسب مدة الصلاحية والسوق والمنتج.</p>
+<h2>٦. تحويل قائمة الوظائف إلى Agents وSkills</h2>
+<p>نوصي بتسعة Profiles تنفيذية ومدير واحد في الكتالوج الأولي، لا بعشرات المحركات. يمكن تسويق موظف متخصص لاحقًا كتركيب Skills بصلاحيات وإعدادات مختلفة. نفصل Agent جديدة عندما تختلف صلاحياتها أو زمن تشغيلها أو معايير تقييمها أو تحتاج مراجعة مستقلة؛ اختلاف الاسم وحده لا يبرر Agent جديدة.</p>
+<table><tr><th>القسم / Profile</th><th>المهارات التي تغطي وظائف الرسالة</th><th>أدوات وحدود أساسية</th></tr>
+<tr><td>Research</td><td>السوق، المنافسون، الجمهور، الترندات، الفرص، كتابة التقرير</td><td>بحث وقراءة مصادر؛ لا إرسال أو إنفاق.</td></tr>
+<tr><td>Strategy & Creation</td><td>استراتيجية، نموذج أعمال، عروض وأسعار، براند، إعداد النشاط</td><td>Business Profile ومسودات Builder؛ اعتماد الأسعار والنشر.</td></tr>
+<tr><td>Marketing & Advertising</td><td>استراتيجية وتسلسل حملة، بحث إعلان، Copy، إعداد الإعلان، التحسين، مراقبة الميزانية</td><td>حملات ومسودات؛ إطلاق وزيادة إنفاق بحدود واعتمادات منفصلة.</td></tr>
+<tr><td>Content & Production</td><td>استراتيجية محتوى، Hooks، Scripts، Captions، صور، فيديو وتحريره، Voice Over، Subtitles، إعادة توظيف، Thumbnails</td><td>أعمال Media غير متزامنة وتخزين ونسخ؛ صلاحية النشر ليست تلقائية.</td></tr>
+<tr><td>Social & Community</td><td>إدارة اجتماعي، نشر، قراءة ورد تعليقات، رسائل خاصة، Community، اكتشاف Leads، Spam</td><td>حسابات متصلة عبر محولات؛ تصعيد الردود الحساسة ومنع تكرار الرسائل.</td></tr>
+<tr><td>Sales</td><td>تأهيل، محادثة، متابعة، حجز، إعادة تفعيل، مكالمات AI، ملاحظات، نية شراء</td><td>CRM وحجوزات واتصال لاحقًا؛ احترام Opt-out وHuman takeover.</td></tr>
+<tr><td>Customer Support</td><td>FAQ، دعم، تذاكر، شكاوى، تسليم لبشري</td><td>معرفة وتذاكر وCRM؛ التعويض أو الاسترداد يحتاج صلاحية منفصلة.</td></tr>
+<tr><td>Operations</td><td>مهام، Workflows، تنسيق مشاريع، تسليم، تذكير</td><td>جدولة واعتمادات ومواعيد؛ لا يغير الصلاحيات أو الميزانيات.</td></tr>
+<tr><td>Finance & Analytics</td><td>تحليل مالي، Billing، إيراد، تكلفة، أداء، نمو</td><td>قراءة Ledger وAnalytics وتقارير؛ القيود والفواتير تنفذها خدمات حتمية.</td></tr>
+<tr><td>AI Business Manager</td><td>فهم الأهداف، تخطيط، توزيع، متابعة، إعادة ترتيب، مراجعة نتائج</td><td>ينشئ الخطط ويطلب الأدوات؛ لا يتجاوز حارس الصلاحيات أو يوافق لنفسه.</td></tr></table>
+<h2 id="runtime">٧. تصميم Agent Runtime وBusiness Manager</h2>
+<p>حلقة التشغيل: التحقق من العضوية والاستحقاق ← تحميل Context مصرح به ← تخطيط محدود ← التحقق من المدخلات والتبعيات ← تقدير وحجز تكلفة ← تنفيذ خطوة ← حفظ مخرجات وأحداث ← تسليم/انتظار موافقة ← استكمال ← تسوية التكلفة والتقييم. الحد الأقصى للخطوات والزمن والاستدعاءات والميزانية ثابت لكل نوع مهمة.</p>
+<pre>created -> validating -> queued -> running
+                            |        |
+                            |        +-> waiting_approval -> queued
+                            |        +-> waiting_dependency -> queued
+                            |        +-> retry_scheduled -> queued
+                            |        +-> succeeded / failed / cancelled
+                            +-> blocked_entitlement / blocked_budget</pre>
+<p>التنفيذ يحفظ Checkpoint بعد كل خطوة، وLease بزمن انتهاء وHeartbeat للعامل. التسليم كيان رسمي: fromTask وtoTask وartifactId وschemaVersion وcontextVersion. المستلم يتحقق من Schema وجودة النتيجة قبل البدء، ولا يعتمد على ملخص محادثة غير مضبوط. لكل استدعاء Tool Execution سجل مستقل ونتيجة وتصنيف خطأ وCorrelation ID.</p>
+<p>Retry بتأخير متزايد وحد أقصى للأخطاء المؤقتة؛ أخطاء الصلاحيات ونقص الرصيد لا تعاد بلا تغيير. الطلب ذو النتيجة الغامضة لدى مزود إرسال أو دفع ينتظر المصالحة بالـprovider reference؛ لا يُعاد الإرسال تلقائيًا. الإلغاء يمنع الخطوات الجديدة، لكنه لا يضمن استرجاع رسالة أُرسلت أو إنفاق تم بالفعل.</p>
+<p>المدير يعمل بالأحداث أو جدول مراجعة محدود، وليس حلقة AI دائمة. يبني خطة تعتمد على أهداف ومؤشرات وقيود وSkills متاحة، ويعرض أسباب التوصية ومصادرها وافتراضاتها. محرك Workflow الحتمي ينفذ التبعيات والسياسات؛ المدير يقترح تعديل الخطة عند تغير النتائج، ويسجل نسخة جديدة ويعيد الموافقات المتأثرة.</p>
+<h3>مثال حملة منتج من أول الطلب إلى النتيجة</h3>
+<ol><li>العميل يحدد المنتج والسوق والهدف والميزانية والموعد.</li><li>Preflight يفحص القنوات والاشتراكات والمهارات والتكلفة؛ يعرض النواقص دون شراء آلي.</li><li>Research ينتج تقريرًا بمصادر؛ Strategy تختار عرضًا؛ Content ينتج أصولًا بإصدارات.</li><li>Marketing ينشئ Draft للحملة وشريحة جمهور محسوبة، مع حد إنفاق.</li><li>العميل يعتمد نسخة المحتوى والجمهور والميزانية؛ التعديل بعدها يبطل الاعتماد.</li><li>Executor يعيد فحص السياسة ويحجز التكلفة ويستدعي قناة واحدة؛ يسجل معرّف المزود.</li><li>Sales تتعامل مع Leads داخل CRM، مع منع تكرار Contact وحفظ المصدر والحملة.</li><li>Analytics تفرق بين إرسال وتسليم وتحويل مدفوع فعلي، وتعرض Attribution وحدود البيانات.</li><li>المدير يقارن النتائج بالهدف ويقترح الخطوة التالية؛ لا يرفع الإنفاق خارج الحد المعتمد.</li></ol>
+<h2>٨. Database & API Structure المقترحة</h2>
+<p>هذه كيانات مقترحة وليست Collections منفذة. يحدد Sprint الأول أسماء المسارات النهائية وفق قرار Business/Tenant وملكية API الخارجية. نخزن الملفات الكبيرة في Object Storage مع مراجع وصلاحيات، وليس داخل وثائق المهام.</p>
+<table><tr><th>الكيان</th><th>الحقول والمسؤولية</th></tr>
+<tr><td>BusinessProfile / Membership</td><td>businessId، tenantId، location، targetMarkets، languages، timezone، currency، role، scopes. إعدادات النشاط وعضويته.</td></tr>
+<tr><td>AgentDefinition / Skill / ToolDefinition</td><td>id، version، inputSchema، outputSchema، capabilities، permissionScopes، riskClass، timeout، pricingPolicy. كتالوج خادمي مضبوط الإصدارات.</td></tr>
+<tr><td>AgentInstallation / Entitlement</td><td>businessId، profileVersion، enabledSkills، packageId، status، limits، validUntil. شراء الموظف لا يمنحه صلاحيات تلقائيًا.</td></tr>
+<tr><td>WorkflowDefinition / WorkflowRun</td><td>version، graph، businessId، goal، mode، policyVersion، contextVersion، status، budgetReservationId.</td></tr>
+<tr><td>Task / AgentRun / ToolExecution</td><td>workflowRunId، dependencies، assignee، attempts، leaseUntil، idempotencyKey، inputRef، outputRef، providerRef، errorCode.</td></tr>
+<tr><td>Artifact / ResearchSource / Memory</td><td>type، version، provenance، sourceUrl، retrievedAt، market، confidence، visibility، expiresAt. سياق منتقى حسب الصلاحية.</td></tr>
+<tr><td>ApprovalRequest / Grant</td><td>actionHash، approver، scopes، audienceSnapshot، amountLimit، expiresAt، status. اعتماد محدد لا تصريح عام.</td></tr>
+<tr><td>BudgetReservation / UsageEntry</td><td>businessId، taskId، agentId، departmentId، provider، model، units، unitRateVersion، estimated، actual، currency، status.</td></tr>
+<tr><td>ExecutionEvent / AuditEvent / Connection</td><td>sequence، traceId، actor، timestamp، sanitized payload؛ الحساب الخارجي وsecretRef وscopes وحالة الاتصال.</td></tr></table>
+<pre>POST /businesses/{businessId}/workflow-runs    # create, with Idempotency-Key
+GET  /workflow-runs/{runId}                   # state, tasks, artifacts
+POST /workflow-runs/{runId}/cancel
+POST /workflow-runs/{runId}/resume            # explicit allowed transition
+GET  /businesses/{businessId}/agents
+POST /businesses/{businessId}/agent-installations
+POST /businesses/{businessId}/tools/{tool}/preview
+POST /businesses/{businessId}/tools/{tool}/execute
+GET  /businesses/{businessId}/approvals
+POST /approvals/{approvalId}/decision
+GET  /businesses/{businessId}/usage
+GET  /businesses/{businessId}/events?after={cursor}</pre>
+<p>وجود businessId في URL ليس إذنًا: الخادم يطابقه مع الهوية والعضوية. استجابات الإنشاء الطويلة 202 مع runId، والأخطاء تشمل code وretryable وtraceId دون أسرار. قراءة القوائم تستخدم Pagination؛ الأحداث تستخدم cursor واسترجاع Snapshot عند فقد تسلسل. Webhooks موثقة التوقيع ومنع Replay وربط حساب المزود بالنشاط خادميًا. Idempotency Key يعاد معه نفس الناتج لنفس Body، ويُرفض اختلاف Body بالمفتاح نفسه.</p>
+<p>تطوير الملفات المقترح: وحدات <code>functions/agents/</code> و<code>functions/tools/</code> و<code>functions/approvals/</code>، وواجهة <code>src/pages/agents/</code> مع عميل Backend مخصص. لا تُحشر كل الإضافات داخل <code>functions/index.js</code>؛ تبقى نقطة تصدير وتهيئة.</p>
+<h2>٩. Manual / Assisted / Autonomous والاستحقاقات</h2>
+<table><tr><th>الوضع</th><th>التفاعل والتنفيذ</th><th>الضبط</th></tr><tr><td>Manual</td><td>الإنسان يملأ النموذج ويستدعي نفس خدمة الإنشاء/التعديل/الإرسال.</td><td>عضوية وصلاحيات واشتراك وحدود الخدمة وموافقاتها المطلوبة.</td></tr><tr><td>Assisted</td><td>AI تقترح مسودة أو خطة، والعميل يراجع الفرق والنتيجة قبل الالتزام.</td><td>Draft محفوظ بإصدار، واعتماد Effects الحساسة.</td></tr><tr><td>Autonomous</td><td>تنفيذ ضمن تفويض سابق محدود بالنوع والقناة والحد والجمهور والزمن.</td><td>Budget caps وKill switch؛ توقف عند تغيير المخاطر أو غياب Grant صالح.</td></tr></table>
+<p>اشتراك المنصة، شراء Agent، صلاحية تنفيذ الأداة، واتصال مزودها أربعة شروط منفصلة. Dependency Resolver يفحص المهارات المطلوبة، الأدوات، القنوات، الرصيد، والموافقات قبل البدء. لو الحملة تتطلب تصميمًا غير مشترك فيه، تعرض: إضافة الخدمة بتكلفتها، رفع تصميم يدوي، أو تغيير الخطة. لا شراء صامت ولا تشغيل Agent مدفوعة لمجرد أن المدير طلبها.</p>
+<h2>١٠. خطة التكاملات والإنتاج الحقيقي</h2>
+<table><tr><th>التكامل</th><th>المطلوب</th><th>ترتيب وتحقق</th></tr>
+<tr><td>CRM / Builder / Booking</td><td>أغلفة Tools خادمية حول الخدمات الحالية، مع IDs ثابتة وتحقق من المصدر والتعارض.</td><td>أول MVP؛ Lead حقيقية، أصل Draft محفوظ، وحجز يمنع تعارض الوقت.</td></tr>
+<tr><td>Email</td><td>إعادة استخدام البنية الحالية بعد حسم مسار Resend/SES؛ Sender verification، قوالب، اشتراك/إلغاء، Bounce وDelivery webhooks.</td><td>أول قناة لحملة اختبار؛ الإرسال المحدود إلى قائمة اختبار موافقة، ثم إثبات التسليم.</td></tr>
+<tr><td>SMS / WhatsApp</td><td>WhatsApp يعتمد على Meta الحالي بعد تحقق الإعداد. SMS يحتاج محولًا مثبتًا ومحاسبة حسب الوجهة والوحدة.</td><td>Opt-out وقوالب وحدود تردد وجمهور؛ لا نفترض دعم SMS من مجرد وجود شاشة حملات.</td></tr>
+<tr><td>Social / Ads</td><td>OAuth وأذونات وحسابات وربط Webhooks، جدولة ونشر، Insights، إنشاء وإيقاف إعلان ومراقبة ميزانية.</td><td>منصة واحدة أولًا؛ تحديد القدرات التي تتيحها API فعلًا قبل الالتزام بكل منصة.</td></tr>
+<tr><td>AI Calling</td><td>مزود أرقام وPSTN/SIP، جلسة صوت Realtime، Bridge للأدوات، مقاطعة كلام وتوقيت واستعادة اتصال وتحويل لبشري.</td><td>تجربة مستقلة: Call state وproviderCallId ومدة وتكلفة ونتيجة وربط Lead وحجز؛ اختبار اللهجات والضوضاء والتأخير.</td></tr>
+<tr><td>صور وصوت وفيديو</td><td>Adapters مستقلة، Jobs غير متزامنة، Progress وCallbacks، Object Storage، Rendering للتحرير والترجمة والعلامة.</td><td>صور وVoice Over أولًا، ثم Subtitles/Repurposing، ثم فيديو وتحرير؛ حدود حجم ومدة وعدد محاولات.</td></tr>
+<tr><td>دعم وتسليم</td><td>تذاكر، SLA، تصعيد، قراءة الطلبات والحجوزات والتسليم بصلاحيات.</td><td>الحالات الحساسة تُحول لبشري وتوقف رد AI؛ لا تعديل مالي ضمن قراءة شكوى.</td></tr></table>
+<p>كل Connector له Capability matrix، بيئة اختبار، مالك، حدود Rate limit، طريقة تجديد الأسرار وتسوية نتائج، وخطة توقف. نراجع شروط القنوات والاتصالات والاحتفاظ والخصوصية لكل سوق وقت الإطلاق بواسطة المسؤول المختص؛ الدراسة لا تفترض أن تكاملًا تقنيًا واحدًا يتيح التشغيل القانوني بكل الدول.</p>
+<h2>١١. AI Provider Layer والذاكرة</h2>
+<p>نعرّف عقودًا منفصلة مثل generateStructured وretrieve وtranscribe وsynthesizeSpeech وstartRealtimeSession وgenerateImage وstartVideoJob. OpenAI هو المزود الأول وفق الرؤية، لكن اختلاف قدرات المزودين يعالج داخل Adapter وCapability registry، وليس بواجهة وهمية تفترض تطابق جميع الخدمات. الأدوات الرسمية في Responses تسمح بربط الكود والبحث؛ طبقة التطبيق تظل مسؤولة عن سياسات التنفيذ. <a href="https://developers.openai.com/api/docs/guides/tools">توثيق الأدوات</a>.</p>
+<p>النصوص القصيرة والتصنيف تستخدم نموذجًا اقتصاديًا بعد تقييم؛ التخطيط والتحليل المعقد يصعدان لنموذج أعلى؛ الحسابات والفلاتر والفواتير والجدولة كود حتمي. Vision للصور والوثائق، والصوت والفيديو لهما مسارات وحدود مستقلة. لا نثبت أسماء موديلات أو أسعارًا في الشفرة؛ الكتالوج خادمي بإصدارات وتاريخ سريان.</p>
+<p>Business Context يحتوي حقائق معتمدة وأهدافًا وقرارات ومراجع أصول، مع Version. الذاكرة ثلاثة مستويات: حقائق النشاط، معرفة مسترجعة محدودة، وحالة المهمة المؤقتة. نتائج البحث قابلة لإعادة الاستخدام داخل حدود السوق والصلاحية، والكاش يضم businessId ونسخة السياق واللغة والصلاحيات. لا كاش بيانات عملاء مشترك بين الأنشطة.</p>
+<p>نقلل التكلفة باسترجاع المقاطع اللازمة، ملخصات تسليم منظمة، Cache مع Invalidation، حد Tool calls، معالجة Batch للمهام غير العاجلة، وإعادة استخدام نتائج المصادر. Background mode قد يساعد في استدعاءات النموذج الطويلة، لكنه لا يحل محل حالة Workflow الداخلية أو سجل الموافقات. <a href="https://developers.openai.com/api/docs/guides/background">توثيق Background</a>.</p>
+<h2>١٢. التكلفة والتسعير والربحية</h2>
+<p>التكلفة الفعلية للمهمة = تكلفة Tokens المدخلة وغير المخزنة + المدخلات المخزنة + المخرجات + أدوات البحث + الصور/الصوت/الفيديو + الإرسال/الاتصال + البنية والتخزين. لكل وحدة Rate وCurrency وVersion؛ نفرق بين تكلفة المزود وقيمة الرصيد المخصومة وسعر البيع. أسعار النماذج والخدمات تُحدَّث من كتالوج موثق، لا من أرقام ثابتة في هذه الدراسة. <a href="https://developers.openai.com/api/docs/pricing">أسعار OpenAI المرجعية</a>.</p>
+<p>قبل التنفيذ نحجز أقصى تكلفة مسموحة للخطوة داخل Transaction؛ المهام المتوازية ترى نفس الرصيد المحجوز. عند اكتمال القياس نسجل Actual ونحرر الفرق، وعند النتيجة الغامضة نُبقي الحالة Pending reconciliation حتى يتأكد المصروف. لا نعيد قيمة خدمة استهلكها المزود تلقائيًا بسبب فشل مرحلة لاحقة.</p>
+<p>الواجهة تعرض: اشتراك المنصة، موظفون/أقسام، رصيد AI، وخدمات خارجية كل على حدة، مع تقدير تكلفة قبل التشغيل وحد يومي وشهري وحد لكل Workflow وتنبيهات مقترحة عند 70% و90% وإيقاف عند الحد. عند قرب تجاوز التقدير يطلب توسيع Budget قبل الخطوة التالية.</p>
+<p>هامش المساهمة للعميل = إيراده الصافي − تكلفة AI والاتصالات والتخزين والتنفيذ المتغيرة والرسوم المرتبطة به. المصروفات العامة والتطوير تحسب منفصلة للوصول إلى الربح الكامل. لا نضع سعر باقة نهائيًا قبل Pilot تقيس متوسط وتوزيع تكلفة Workflow وزمنها ومحاولات إعادة التنفيذ، خاصة الفيديو والمكالمات.</p>
+<h2>١٣. الأمان والموافقات والتشغيل</h2>
+<p>RBAC لأدوار المالك والمدير والمشغل والمراجع والموظف الآلي، مع سياسات إضافية على الأداة والقناة والميزانية. الصلاحية الفعلية تقاطع عضوية العميل وتفويضه وScopes الموظف والاستحقاق واتصال القناة وسياسة الخادم. Admin SDK لا يستفيد تلقائيًا من Firestore Rules؛ أدوات الخادم يجب أن تطبق العزل صراحة.</p>
+<p>Approval Center يعرض العملية وتأثيرها والجمهور والأصل والتكلفة، ويخزن Hash للمحتوى والمعلمات ووقت انتهاء وهوية المعتمد. تعديل السعر أو المحتوى أو الجمهور أو الحد المالي يبطل الموافقة. سياسة المخاطر تحدد من يعتمد وهل تفصل بين المنشئ والمعتمد. النشر العام والحملات والمكالمات الجماعية والشراء والمدفوعات والتغييرات السعرية لا تنفذ بلا موافقة صالحة أو تفويض سابق محدد.</p>
+<p>Prompt injection من موقع أو رسالة يعامل كبيانات غير موثوقة، ولا يغير الأدوات أو الصلاحيات. أدوات Allowlist مع Schema validation وحدود إرجاع؛ تنزيل URLs يتحقق من SSRF والعناوين الخاصة والتحويلات والحجم؛ الملفات تُفحص وتُقيد. الأسرار في Secret Manager، ولا تُرسل للموديل أو Logs. التدقيق يسجل الحدث والفاعل والنتيجة مع تنقيح البيانات الشخصية.</p>
+<p>تشغيل الإنتاج يحتاج Monitoring للـQueue age والأخطاء وتكلفة المهمة وزمن الاستجابة وحالات الانتظار، وتنبيهات وربط trace من UI إلى المزود. نحتاج Runbooks لتعطل مزود وانتهاء اتصال وفشل دفع وتجاوز تكلفة، ونسخ احتياطي واختبار استرجاع وحذف/تصدير بيانات النشاط بحسب سياسة الاحتفاظ المعتمدة.</p>
+<h2>١٤. Virtual Office واللغات العالمية</h2>
+<p>النسخة الأولى لوحة بطاقات موظفين وأقسام مع مهام حالية ونتائج وروابط ومركز موافقات. الحالة المرئية مشتقة من Run وTask وأحداث Backend؛ حالة «متوقف» أو «غير متصل» تختلف عن «لا يعمل». Event stream أو Firestore read model مصرح به يحدث الواجهة، مع sequence وcursor وsnapshot للاستعادة. الحركة تعبير عن الحالة وليست دليلًا على بدء العمل.</p>
+<p>النسخة التالية تضيف Avatar ومكتب وانتقال تسليم مرتبط بحدث artifact.handed_off حقيقي. كل نشاط ينفذ بصورة منفصلة؛ الشاشة لا تحمل سياقًا كاملًا لكل العملاء. نضيف دعم قارئ الشاشة وتقليل الحركة وإمكانية عرض List بدل المكتب.</p>
+<p>نوسع إعدادات النشاط إلى businessLocation وtargetMarkets وplatformLanguage وbusinessLanguage وcustomerLanguage وcurrency وtimezone وregionalSettings، مع السماح بأكثر من سوق. نحفظ الوقت UTC والمنطقة IANA، ونُجري الجدولة وفق منطقة النشاط بما يشمل DST. نحفظ المال بوحدات العملة الصغرى ودقة كل عملة، ولا نجمع عملات مختلفة دون FX rate موثق. نختبر العربية RTL والإنجليزية والهولندية والنص المختلط، ونفصل لغة العميل عن لغة المالك.</p>
+<h2 id="roadmap">١٥. Roadmap والأولويات</h2>
+<p>التقدير التالي هندسي أولي لفريق متفرغ: قائد تقني، مطورا Backend، مطور Frontend، مهندس AI، وQA، مع Product/Design وDevOps جزئيين. المدد نطاقات وليست التزامًا تعاقديًا؛ تعتمد على إتاحة كود GOS الخارجي وحسابات الاختبار وموافقات القنوات. يضاف احتياطي تخطيطي 20–30% بعد التدقيق التفصيلي، ولا تجمع الأعمال المتوازية حسابيًا.</p>
+<table><tr><th>المرحلة</th><th>المدة المتوقعة</th><th>التسليم وبوابة الخروج</th></tr>
+<tr><td>٠. تدقيق وعقود</td><td>١–٢ أسبوع</td><td>Source of truth، خريطة البيانات والقنوات، مراجعة API الخارجي، اختبارات Staging وحسم ADR وMVP.</td></tr>
+<tr><td>١. Core آمن</td><td>٣–٤ أسابيع</td><td>Tool registry، Workflow state، Queue، Permissions، Approvals، Budget reservations وAudit. قبول إعادة التشغيل ومنع التكرار والعزل.</td></tr>
+<tr><td>٢. MVP متكامل</td><td>٣–٤ أسابيع</td><td>Workflow منتج ← محتوى ← حملة Email محدودة ← Leads وقياس، مع Assisted وManual ولوحة Office بسيطة. Pilot مضبوط.</td></tr>
+<tr><td>٣. إنشاء Business والمدير</td><td>٣–٤ أسابيع</td><td>بحث بمصادر ورحلة قرارات وبراند وDraft Funnel، Manager ينسق Profiles، استحقاقات وباقات أولية.</td></tr>
+<tr><td>٤. قنوات وإنتاج</td><td>٤–٦ أسابيع</td><td>WhatsApp ثم منصة اجتماعية/إعلانية واحدة، صور وصوت، POC مستقل للمكالمات. كل قناة لها بوابة جودة وتكلفة.</td></tr>
+<tr><td>٥. استقلالية وتوسع</td><td>٣–٥ أسابيع</td><td>Autonomous محدود مثبت، فيديو، مكتب متقدم، تحسين ربحية وأداء وتعافٍ. لا إطلاق استقلالية عامة قبل نجاح Pilot.</td></tr></table>
+<p><b>نطاق زمني إرشادي:</b> MVP بعد نحو ٧–١٠ أسابيع قبل الاحتياطي، والنطاق الموسع نحو ١٧–٢٥ أسبوعًا إذا نُفذت المراحل بالتتابع. التكاملات واعتمادات المزودين قد تمدد المدة. إنتاج الفيديو الكامل والمكالمات عبر أسواق كثيرة لا يدخلان وعد MVP.</p>
+<h3>أول Sprint قابل للتنفيذ: عشرة أيام عمل</h3>
+<ol><li>اليومان ١–٢: مراجعة خدمة GOS الفعلية، مصفوفة جاهزية لكل قناة، قرار Business/Tenant وملكية CRM.</li><li>اليومان ٣–٤: عقود Task وTool وApproval وUsage، ونموذج تهديد ومجموعة حالات قبول.</li><li>الأيام ٥–٧: Slice صغيرة لأداة إنشاء Draft أصل داخل Business مع عضوية وIdempotency وسجل أحداث.</li><li>الأيام ٨–١٠: تشغيل المهمة عبر Queue، إيقاف/استكمال وانتظار اعتماد، وعرض الحالة في واجهة بسيطة؛ Demo لفشل وإعادة محاولة دون تكرار.</li></ol>
+<h2>١٦. توزيع المسؤوليات ومخرجات الاجتماع</h2>
+<table><tr><th>المسؤول</th><th>ملكية واضحة</th><th>مخرج قابل للمراجعة</th></tr>
+<tr><td>Product Owner</td><td>اختيار العميل المستهدف وMVP ونطاق التفويض والباقات</td><td>PRD ومعايير قبول وأولويات؛ أسماء الأشخاص تُثبت في الاجتماع.</td></tr>
+<tr><td>Tech Lead</td><td>المعمارية وحدود البيانات والعقود والتكامل بين المستودعات</td><td>ADRs، مخطط ملكية، قرارات Queue والهوية وخطة Migration.</td></tr>
+<tr><td>Backend 1</td><td>Runtime وWorkflow والـQueue وTool execution</td><td>Checkpoint/Retry/Idempotency وواجهات التشغيل.</td></tr>
+<tr><td>Backend 2</td><td>السياسات والموافقات والرصيد والموصلات</td><td>Approval Center خادمي وLedger ومصالحة المزود.</td></tr>
+<tr><td>AI Engineer</td><td>Profiles وSkills والسياق وModel routing والتقييم</td><td>مجموعة تقييم لكل وظيفة وتقارير جودة وتكلفة مع إصدارات.</td></tr>
+<tr><td>Frontend + Designer</td><td>رحلة النشاط والأوضاع الثلاثة ولوحة Office والاستهلاك</td><td>شاشات تربط المستخدم بأحداث حقيقية وتوضح الخطأ والانتظار.</td></tr>
+<tr><td>QA</td><td>العزل والتعافي وE2E واللغات واختبارات المزودين</td><td>تقارير Staging وبوابات إطلاق موثقة.</td></tr>
+<tr><td>DevOps / Security</td><td>الأسرار والـWorkers والمراقبة وRecovery</td><td>بيئة Staging وAlerts وRunbooks وRestore drill.</td></tr></table>
+<p>يُعتمد في الاجتماع: Business/Tenant، جهة ملكية CRM، Runtime في أي خدمة، القناة الأولى، ما يدخل MVP، سياسة الموافقات والتكلفة، فريق ومسؤول نهائي لكل مسار، وما يحتاج تجربة قبل التقدير النهائي. لا يمكن إسناد المسؤوليات لأسماء غير مؤكدة من مجرد ورود أسماء في README.</p>
+<h2>١٧. المخاطر وخطة التحقق قبل الإطلاق</h2>
+<table><tr><th>المخاطرة</th><th>المعالجة والاختبار المطلوب</th></tr>
+<tr><td>ازدواج بيانات API / Firebase</td><td>جدول ملكية وIDs ومصدر السجل؛ اختبار قراءة وتعديل Lead من المصدرين وتزامن Capture وحملة.</td></tr>
+<tr><td>تكرار إرسال أو خصم</td><td>Idempotency وTransactional outbox وحجز وتسوية؛ اختبار Crash قبل/بعد استدعاء المزود وWebhooks مكررة أو بترتيب مختلف.</td></tr>
+<tr><td>تسرب بين أنشطة</td><td>اختبارات API وRules وStorage وCache وSearch وWorkers بهويات نشاطين؛ النتيجة رفض وصول كامل.</td></tr>
+<tr><td>تجاوز موافقة أو ميزانية</td><td>اختبارات تعديل الجمهور بعد الاعتماد، انتهاء الصلاحية، وخمس مهام متوازية عند قرب حد الرصيد.</td></tr>
+<tr><td>هلوسة أو تنفيذ أداة غير مسموحة</td><td>بحث بلا مصدر وPrompt injection وأسماء Tools مزيفة؛ الأداة تُرفض والسلوك يُسجل دون تأثير خارجي.</td></tr>
+<tr><td>توقف مقدم الخدمة أو انتهاء OAuth</td><td>Timeout وRate limit وCredential expiry، عرض حالة قابلة للإصلاح دون Loop أو إعادة إرسال غامض.</td></tr>
+<tr><td>جودة لغة أو اتصال ضعيفة</td><td>سيناريوهات عربية ولهجات وهولندية، DST وRTL، وضوضاء ومقاطعة وتحويل بشري للمكالمات.</td></tr></table>
+<p>بوابة MVP المقترحة: صفر وصول عابر للأنشطة وصفر أثر مالي/إرسال مكرر في سيناريوهات القبول، واستكمال كل Workflow مختبرة بعد إعادة تشغيل، ووجود سجل تكلفة واعتماد لكل عملية حساسة. نحدد بعد Benchmark أولي أهداف P95 للزمن ونسبة نجاح التشغيل؛ البحث والإرسال والفيديو والمكالمة تحتاج أهدافًا مختلفة. التقارير التحليلية تعرض تعريف كل مؤشر ومصدره وحدود Attribution.</p>
+<p><b>ما تم التحقق منه لهذه الدراسة:</b> قراءة الرسالة، وفحص ملفات المصدر والوثائق المشار إليها، ومراجعة مراجع رسمية للأدوات والطوابير والتسعير. لم تُشغل اختبارات التطبيق أو Build أو إرسال حقيقي أو شراء أو مكالمات، لأنها دراسة وليست تنفيذًا أو اعتماد إنتاج. لا توجد نتائج نجاح تشغيلية منسوبة لهذه المراجعة.</p>
+<h2 id="summary">١٨. ملخص التطويرات المقترحة للعرض على الفريق</h2>
+<ol><li><b>نحافظ على الموجود:</b> CRM وBuilder والحجوزات والمدفوعات والمعرفة والرصيد، بعد إثبات جاهزية كل مسار.</li><li><b>نبني القلب المشترك:</b> Tools وRuntime وWorkflow وتسليم مهام وLogs وربط تكلفة.</li><li><b>نحكم التنفيذ:</b> صلاحيات وعزل أنشطة وموافقات محددة وحجز ميزانية وتوقف بشري.</li><li><b>نوحد التجربة:</b> يدوي ومساعد ومستقل فوق نفس الخدمات، مع رحلة إنشاء نشاط أو ربط نشاط قائم.</li><li><b>نطرح موظفين تدريجيًا:</b> Profiles بمهارات قابلة لإعادة الاستخدام واشتراكات واعتماد تبعيات قبل التشغيل.</li><li><b>نجعل النتائج مرئية:</b> Office مرتبط بالأحداث ومهام ومخرجات وموافقات واستهلاك، ثم حركة وشخصيات.</li><li><b>نوسع القدرات بعد القياس:</b> قنوات وتواصل وإعلانات وصوت وفيديو حسب جودة وتكلفة كل تكامل.</li><li><b>أول إنجاز مطلوب:</b> Workflow واحدة تنفذ أثرًا حقيقيًا معتمدًا وقابلًا للاستكمال، وتُظهر النتيجة والتكلفة داخل المنصة.</li></ol>
+<p class="muted">هذه خطة تطوير مقترحة ومبنية على تدقيق مصدر محدود؛ ليست وصفًا لتطويرات تم تنفيذها. الملف مستقل ويمكن فتحه في المتصفح وطباعته أو حفظه PDF من نافذة الطباعة.</p>
+</main></html>

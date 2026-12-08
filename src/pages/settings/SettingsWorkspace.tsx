@@ -17,7 +17,14 @@ import { PaymentMethodsPanel } from './PaymentMethodsPanel';
 import { IntegrationsPanel } from './IntegrationsPanel';
 import { TeamPanel, SecurityPanel } from './SystemPanels';
 import { SupportTeamPanel } from './SupportTeamPanel';
-import { settingsTabs as tabs, settingsAliases as aliases } from './navigation';
+import {
+  settingsTabs as tabs,
+  settingsAliases as aliases,
+  SUBSCRIPTION_EXEMPT_SETTINGS_SLUGS,
+} from './navigation';
+import { useSubscription, isLive } from '../../backend/billing';
+import { isDemoAccount } from '../../backend/demoContext';
+import { isDemoSessionActive } from '../../demo/mode';
 import { KnowledgePanel } from './KnowledgePanel';
 import { PrivacyPolicyPanel } from './PrivacyPolicyPanel';
 import { DomainsSettingsPanel } from './DomainsSettingsPanel';
@@ -53,9 +60,26 @@ function SettingsWorkspaceView() {
   const dispatch = useDispatch();
   const location = useLocation();
   const user = useSelector((state: RootState) => state.auth.user);
+  const tenant = useSelector((state: RootState) => state.auth.tenant);
+  const role = useSelector((state: RootState) => state.auth.role);
+  const impersonation = useSelector((state: RootState) => state.auth.impersonation);
+  const isAgency = user?.accountType === 'agency';
+  const subOwnerId = user?.ownerId || (tenant?.id ? tenant.id.replace(/^workspace-/, '') : null) || user?.id || null;
+  const { data: sub, loading: subLoading } = useSubscription(isAgency ? null : subOwnerId);
+  const isSubscriptionLocked =
+    !isAgency &&
+    !impersonation &&
+    !user?.isTeamMember &&
+    !(isDemoAccount || isDemoSessionActive()) &&
+    role === 'USER' &&
+    !subLoading &&
+    !isLive(sub);
+
   const [data, setData] = useState<SettingsData>(defaultSettings), [loading, setLoading] = useState(true), [error, setError] = useState('');
   const segment = location.pathname.split('/').filter(Boolean).at(-1);
   const active = tabs.find(t => t.slug === (aliases[segment ?? ''] ?? segment)) ?? tabs[0];
+  const isSlugLockedBySubscription =
+    isSubscriptionLocked && !SUBSCRIPTION_EXEMPT_SETTINGS_SLUGS.has(active.slug);
   const agencyUid = user?.accountType === 'agency' && active.slug === 'billing' ? user.id : null;
   const refresh = useCallback(async () => {
     setError('');
@@ -67,7 +91,10 @@ function SettingsWorkspaceView() {
       }
     } catch (e) { setError(friendlyError(e)); } finally { setLoading(false); }
   }, []);
-  useEffect(() => { if (active.slug !== 'domains' && active.slug !== 'email') void refresh(); }, [refresh, active.slug]);
+  useEffect(() => {
+    if (isSlugLockedBySubscription) return;
+    if (active.slug !== 'domains' && active.slug !== 'email') void refresh();
+  }, [refresh, active.slug, isSlugLockedBySubscription]);
   async function save(next: SettingsData, personalPreferences?: PersonalPreferences, emailChangeRequested = false) {
     const result = await settingsRequest<{ profile: SettingsData['profile']; business?: SettingsData['business'] }>('/settings', {
       profile: next.profile,
@@ -94,6 +121,9 @@ function SettingsWorkspaceView() {
       dispatch(updateTenantProfile({ name: savedBusiness.name }));
     }
     showToast.success(translateText('Changes saved'));
+  }
+  if (isSlugLockedBySubscription) {
+    return <Navigate to="/dashboard/settings/billing?tab=plans" replace />;
   }
   if (segment === 'general' || segment === 'business-assets' || segment === 'tools') return <Navigate to="/dashboard/settings/profile" replace />;
   const retiredBillingPath = /^\/dashboard\/settings\/billing\/(?:payment-methods|payments)\/?$/.test(location.pathname);

@@ -147,6 +147,7 @@ export const router = createBrowserRouter([
   { path: '/auth/*', element: <DefaultRedirect /> },
   ...['funnels/*', 'websites/*', 'forms/*'].map(path => ({ path: `/${path}`, element: <GuardedLayout roles={['USER']}><UserLayout /></GuardedLayout>, children: [{ path: '*', element: <PlatformToolBoundary><Suspended><FunnelBuilder /></Suspended></PlatformToolBoundary> }] })),
   { path: '/domains/*', element: <Navigate to="/dashboard/settings/domains" replace /> },
+  { path: '/media-storage', element: <Navigate to="/dashboard/media-storage" replace /> },
   { path: '/crm', element: <GuardedLayout roles={['USER']}><UserLayout /></GuardedLayout>, children: crmChildren.map(controlToolRoute) },
   {
     path: '/contacts',
@@ -194,6 +195,7 @@ export const router = createBrowserRouter([
       { path: 'products-payments/course/:id/students', element: <Suspended><ProductWorkspace mode="edit" defaultTab="access" /></Suspended> },
       { path: 'products-payments/discounts/new', element: <Suspended><DiscountEditorPage /></Suspended> },
       { path: 'products-payments/discounts/:id/edit', element: <Suspended><DiscountEditorPage /></Suspended> },
+      { path: 'media-storage', element: <Suspended><DashboardPage page="media-storage" /></Suspended> },
       { path: 'analytics', element: <Suspended><DashboardPage page="analytics" /></Suspended> },
       { path: 'marketing-tracking', element: <Navigate to="/dashboard/settings/pixel" replace /> },
       { path: 'knowledge', element: <Suspended><DashboardPage page="knowledge" /></Suspended> },
