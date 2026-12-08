@@ -569,6 +569,190 @@ html.dark .au-portal-backdrop {
   border-radius: 0 0 16px 16px;
 }
 
+/* Explicit RTL / LTR Pagination Flow & Single Chevron Mirroring */
+.au-root[dir='rtl'] .ob-pagination-bar,
+.au-root[dir='rtl'] .ob-pagination-buttons,
+.au-root[dir='rtl'] .ob-page-numbers {
+  direction: rtl;
+  flex-direction: row;
+}
+
+.au-root[dir='ltr'] .ob-pagination-bar,
+.au-root[dir='ltr'] .ob-pagination-buttons,
+.au-root[dir='ltr'] .ob-page-numbers {
+  direction: ltr;
+  flex-direction: row;
+}
+
+.au-root[dir='rtl'] :is(.lucide-chevron-left, .lucide-chevron-right, .lucide-arrow-left, .lucide-arrow-right) {
+  scale: -1 1;
+  transform: none;
+}
+
+.au-root[dir='ltr'] :is(.lucide-chevron-left, .lucide-chevron-right, .lucide-arrow-left, .lucide-arrow-right) {
+  scale: 1 1;
+  transform: none;
+}
+
+/* Professional Export Button & Registration Links Tab Styles */
+.au-export-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 38px;
+  padding: 0 13px;
+  border-radius: 9px;
+  border: 1px solid var(--au-border);
+  background: var(--au-surface);
+  color: var(--au-text);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+
+.au-export-btn svg {
+  color: var(--au-accent);
+  flex-shrink: 0;
+}
+
+.au-export-btn:hover:not(:disabled) {
+  border-color: var(--au-accent);
+  background: var(--au-soft);
+  color: var(--au-accent);
+}
+
+.au-export-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.au-tab-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 19px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--au-soft);
+  color: var(--au-muted);
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.au-tab-btn.is-active .au-tab-count {
+  background: var(--au-accent-soft);
+  color: var(--au-accent);
+}
+
+.au-reg-link-orb {
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  background: var(--au-accent-soft);
+  color: var(--au-accent);
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  border: 1px solid color-mix(in srgb, var(--au-accent) 22%, transparent);
+}
+
+.au-reg-url-preview {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 11px !important;
+}
+
+.au-perm-mini-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--au-border);
+  background: var(--au-soft);
+  color: var(--au-secondary);
+  font-size: 10.5px;
+  font-weight: 650;
+}
+
+.au-reg-usage-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 118px;
+  max-width: 155px;
+}
+
+.au-reg-usage-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.au-reg-usage-nums b {
+  color: var(--au-text);
+  font-weight: 750;
+}
+
+.au-reg-usage-pct {
+  font-size: 10.5px;
+  font-weight: 650;
+  color: var(--au-muted);
+}
+
+.au-reg-usage-bar {
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--au-soft);
+  border: 1px solid color-mix(in srgb, var(--au-border) 60%, transparent);
+  overflow: hidden;
+}
+
+.au-reg-usage-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--au-accent);
+  transition: width 0.25s ease;
+}
+
+.au-reg-usage-bar > span.is-full {
+  background: #f59e0b;
+}
+
+.au-view-pill-btn {
+  gap: 5px;
+}
+
+.au-view-pill-btn.is-copied-pill {
+  background: #dcfce7 !important;
+  border-color: #86efac !important;
+  color: #15803d !important;
+}
+
+.dark .au-view-pill-btn.is-copied-pill {
+  background: rgba(22, 163, 74, 0.22) !important;
+  border-color: rgba(74, 222, 128, 0.36) !important;
+  color: #86efac !important;
+}
+
+.au-icon-danger:hover {
+  color: #ef4444 !important;
+  background: rgba(239, 68, 68, 0.1) !important;
+}
+
+.au-reg-limit-hint {
+  font-size: 11px;
+  color: var(--au-muted);
+}
+
 .au-page-ellipsis {
   padding: 0 4px;
   color: var(--au-muted);

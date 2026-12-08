@@ -40,6 +40,10 @@ export type Invite = {
   accountType?: 'agency';
   /** Whether to auto-assign the workspace Free Plan upon activation (defaults to true when workspace Free Plan is active). */
   applyFreePlan?: boolean;
+  /** Admin dashboard permissions assigned to sub-Admin accounts. */
+  adminPermissions?: string[];
+  /** Owning Admin UID for sub-Admin accounts created by an Admin or Admin registration link. */
+  parentAdminId?: string;
 };
 
 export const INITIAL_MOCK_USERS: Invite[] = [];

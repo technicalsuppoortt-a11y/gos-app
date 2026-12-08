@@ -215,9 +215,12 @@ export function useAdminUsers(ownedOnly = false) {
       for (const bucket of buckets.values()) {
         for (const [docId, data] of bucket.entries()) {
           if (docId === uid || data.activatedUid || data.deletedAt) continue;
-          if (data.role && data.role !== 'USER') continue;
+          const isOwnedSubAdmin =
+            data.role === 'ADMIN' &&
+            Boolean(data.parentAdminId && data.parentAdminId === uid);
+          if (data.role && data.role !== 'USER' && !isOwnedSubAdmin) continue;
           if (data.defaultAgencyFor && data.defaultAgencyFor !== uid) continue;
-          if (!isOwnedSwitchAccount(uid, data)) continue;
+          if (!isOwnedSubAdmin && !isOwnedSwitchAccount(uid, data)) continue;
           merged.set(docId, {
             ...data,
             email: data.email || data.contactEmail || '',

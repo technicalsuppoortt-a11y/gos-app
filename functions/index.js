@@ -7,6 +7,7 @@ import { adminDashboardStatusRequest } from './admin-dashboard.js';
 import { createSupportCallable } from './support.js';
 import { isSuspended, superAdminRequest } from './super-admin.js';
 import { registerTrialAdminRequest } from './admin-trial-signup.js';
+import { ALL_ADMIN_PERMISSION_IDS, registerFromAdminLinkRequest, sanitizeAdminPermissions } from './registration-links.js';
 import { captureAssetLeadRequest } from './lead-capture.js';
 import { recordPublicAnalytics } from './public-analytics.js';
 import { configurePaymentMethodsRequest } from './payment-methods.js';
@@ -63,6 +64,7 @@ const db = getFirestore(), auth = getAuth();
 export const supportChat = createSupportCallable({ actor, db });
 export const superAdminOperations = onCall({ cors: true, invoker: 'public', timeoutSeconds: 60 }, request => superAdminRequest(request, { actor, db, auth }));
 export const registerTrialAdmin = onCall({ cors: true, invoker: 'public', timeoutSeconds: 60 }, request => registerTrialAdminRequest(request, { db, auth }));
+export const registerFromAdminLink = onCall({ cors: true, invoker: 'public', timeoutSeconds: 60 }, request => registerFromAdminLinkRequest(request, { db, auth }));
 export const auditPlatformIntegrations = onDocumentWritten('settings/{id}', async event => {
   const { id } = event.params;
   if (!['paymentMethods', 'marketingTracking'].includes(id)) return;
@@ -326,7 +328,7 @@ export const manageUser = onCall({ cors: true, invoker: 'public' }, async reques
     if (agency && !isAgencyBillingOwner(user)) throw new HttpsError('permission-denied', 'An active Platform Admin account is required.');
     if (agency && role !== 'USER') throw new HttpsError('invalid-argument', 'An Agency user account must use the user role.');
     if (agency && (typeof password !== 'string' || password.length < 8 || password.length > 128)) throw new HttpsError('invalid-argument', 'Enter a password between 8 and 128 characters.');
-    if (role !== 'USER' && !(user.role === 'SUPER_ADMIN' && role === 'ADMIN')) throw new HttpsError('permission-denied', 'You cannot assign this role.');
+    if (!['USER', 'ADMIN'].includes(role)) throw new HttpsError('permission-denied', 'You cannot assign this role.');
     if (typeof email !== 'string' || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new HttpsError('invalid-argument', 'Enter a valid email.');
     let account;
     try {
@@ -338,15 +340,58 @@ export const manageUser = onCall({ cors: true, invoker: 'public' }, async reques
     const tenantId = `workspace-${account.uid}`;
     const createdAt = new Date().toISOString();
     const status = agency ? 'Active' : 'Pending';
-    const supportParentId = role === 'ADMIN' || user.role === 'ADMIN' ? user.uid : '';
+    const isSubAdmin = role === 'ADMIN' && user.role === 'ADMIN';
+    const supportParentId = isSubAdmin || user.role === 'ADMIN' ? user.uid : role === 'ADMIN' ? 'platform' : '';
+    const adminPerms = role === 'ADMIN' ? sanitizeAdminPermissions(request.data?.adminPermissions) : null;
     const workspaceName = `${account.displayName}'s workspace`;
     try {
-      await auth.setCustomUserClaims(account.uid, { role, tenantId, ...(agency ? { accountType: 'agency' } : {}) });
+      await auth.setCustomUserClaims(account.uid, {
+        role,
+        tenantId,
+        ...(agency ? { accountType: 'agency' } : {}),
+        ...(isSubAdmin ? { parentAdminId: user.uid } : {}),
+        ...(adminPerms ? { allowedAdminTabs: adminPerms } : {}),
+      });
       const batch = db.batch();
-      batch.create(db.doc(`users/${account.uid}`), { id: account.uid, email: account.email, name: account.displayName, role, tenantId, supportParentId, status, created: createdAt, mfa: false, ...(agency ? { accountType: 'agency', activatedAt: createdAt, createdBy: user.uid, billingOwnerId: user.uid, tenantName: workspaceName } : { applyFreePlan: request.data?.applyFreePlan !== false }) });
+      batch.create(db.doc(`users/${account.uid}`), {
+        id: account.uid,
+        email: account.email,
+        name: account.displayName,
+        role,
+        tenantId,
+        supportParentId,
+        createdBy: user.uid,
+        ...(user.role === 'ADMIN' ? { ownerId: user.uid } : {}),
+        ...(isSubAdmin ? { parentAdminId: user.uid } : {}),
+        ...(adminPerms ? { adminPermissions: adminPerms } : {}),
+        status,
+        created: createdAt,
+        mfa: false,
+        ...(agency
+          ? { accountType: 'agency', activatedAt: createdAt, billingOwnerId: user.uid, tenantName: workspaceName }
+          : { applyFreePlan: role === 'ADMIN' ? false : request.data?.applyFreePlan !== false }),
+      });
       const root = db.doc(`tenants/${tenantId}`);
       batch.create(root, { name: workspaceName, ownerId: account.uid, ...(agency ? { accountType: 'agency', billingOwnerId: user.uid, agencyLandingSeeded: true } : {}) });
       batch.create(db.doc(`tenants/${tenantId}/members/${account.uid}`), { name: account.displayName, email: account.email, role: 'Owner', status, active: agency, permissions: ['*'], ...(agency ? { activatedAt: createdAt } : {}) });
+      if (adminPerms) {
+        batch.set(
+          db.doc(`settings/adminUserPermissions/users/${account.uid}`),
+          {
+            userId: account.uid,
+            tenantId,
+            name: account.displayName,
+            email: account.email,
+            permissions: adminPerms,
+            isFullAccess: ALL_ADMIN_PERMISSION_IDS.every(pid => adminPerms.includes(pid)),
+            ownerId: user.uid,
+            updatedAt: createdAt,
+            updatedBy: user.uid,
+            deleted: false,
+          },
+          { merge: true },
+        );
+      }
       if (agency) {
         for (const [ref, value] of agencyLandingWrites(root, user.uid, createdAt, request.data?.language)) batch.create(ref, value);
       }

@@ -639,6 +639,9 @@ service cloud.firestore {
     function isLandingSetting(id) {
       return id in ['publicAppearance', 'landingContent', 'landingContentDraft'];
     }
+    function isRegistrationLinksSetting(id) {
+      return id == 'adminRegistrationLinks';
+    }
     function isAdminScopedSetting(id) {
       return id.matches('^(platformTools_admin|adminGeneral)_.*');
     }
@@ -649,12 +652,27 @@ service cloud.firestore {
         platformSuperadmin()
       );
     }
+    match /settings/adminRegistrationLinks/links/{linkId} {
+      allow get: if true;
+      allow list: if (featureAdmin() || superAdmin()) && (resource.data.ownerId == request.auth.uid || platformSuperadmin());
+      allow create: if (featureAdmin() || superAdmin())
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.accountType in ['USER', 'AGENCY', 'ADMIN']
+        && request.resource.data.maxAccounts is int
+        && request.resource.data.maxAccounts >= 1
+        && request.resource.data.get('usedCount', 0) == 0;
+      allow update: if (featureAdmin() || superAdmin())
+        && resource.data.ownerId == request.auth.uid
+        && request.resource.data.ownerId == request.auth.uid
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['usedCount']);
+      allow delete: if (featureAdmin() || superAdmin()) && resource.data.ownerId == request.auth.uid;
+    }
     match /settings/{settingId} {
-      allow read: if !isLandingSetting(settingId) && !isLegacyCustomerPortalSetting(settingId);
-      allow write: if !isLandingSetting(settingId) && !isLegacyCustomerPortalSetting(settingId) && (!isAdminScopedSetting(settingId) || ownsAdminScopedSetting(settingId)) && (featureAdmin() || superAdmin() || signedIn() && !customerAccount() || platformRole(['SUPER_ADMIN', 'PLATFORM_SUPPORT', 'PLATFORM_FINANCE']));
+      allow read: if !isLandingSetting(settingId) && !isLegacyCustomerPortalSetting(settingId) && !isRegistrationLinksSetting(settingId);
+      allow write: if !isLandingSetting(settingId) && !isLegacyCustomerPortalSetting(settingId) && !isRegistrationLinksSetting(settingId) && (!isAdminScopedSetting(settingId) || ownsAdminScopedSetting(settingId)) && (featureAdmin() || superAdmin() || signedIn() && !customerAccount() || platformRole(['SUPER_ADMIN', 'PLATFORM_SUPPORT', 'PLATFORM_FINANCE']));
       match /{allChildren=**} {
-        allow read: if !isLandingSetting(settingId) && !isLegacyCustomerPortalSetting(settingId);
-        allow write: if !isLandingSetting(settingId) && !isLegacyCustomerPortalSetting(settingId) && (featureAdmin() || superAdmin() || signedIn() && !customerAccount() || platformRole(['SUPER_ADMIN', 'PLATFORM_SUPPORT', 'PLATFORM_FINANCE']));
+        allow read: if !isLandingSetting(settingId) && !isLegacyCustomerPortalSetting(settingId) && !isRegistrationLinksSetting(settingId);
+        allow write: if !isLandingSetting(settingId) && !isLegacyCustomerPortalSetting(settingId) && !isRegistrationLinksSetting(settingId) && (featureAdmin() || superAdmin() || signedIn() && !customerAccount() || platformRole(['SUPER_ADMIN', 'PLATFORM_SUPPORT', 'PLATFORM_FINANCE']));
       }
     }
     match /{document=**} { allow read, write: if false; }

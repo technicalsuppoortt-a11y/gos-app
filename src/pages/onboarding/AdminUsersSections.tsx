@@ -437,7 +437,7 @@ export function AgencyPermissionsSelector({
       <div className="au-perm-box-head">
         <div className="au-perm-box-title">
           <ShieldCheck size={15} />
-          <span>{t('User Dashboard Tabs Permissions', 'صلاحيات تبويبات لوحة تحكم المستخدم')}</span>
+          <span>{t('User Dashboard Permissions', 'صلاحيات لوحة تحكم المستخدم')}</span>
         </div>
         <span className="au-perm-count-pill">
           {permissions.length} / {ALL_AGENCY_TAB_IDS.length} {t('tabs', 'تبويب')}
@@ -1191,7 +1191,7 @@ export function AccountDetailsView({
             onClick={onBack}
             aria-label={t('Back to accounts', 'العودة إلى الحسابات')}
           >
-            {ar ? <ArrowRight size={16} /> : <ArrowLeft size={16} />}
+            <ArrowLeft size={16} />
           </button>
           <h1>{t('Account Details', 'تفاصيل حساب العميل')}</h1>
         </div>
@@ -1861,7 +1861,7 @@ export function AccountDetailsView({
                   }
                   aria-label={t('Previous page', 'الصفحة السابقة')}
                 >
-                  {ar ? <ChevronRight size={15} /> : <ChevronLeft size={15} />}
+                  <ChevronLeft size={15} />
                   <span>{t('Previous', 'السابق')}</span>
                 </button>
 
@@ -1915,7 +1915,7 @@ export function AccountDetailsView({
                   aria-label={t('Next page', 'الصفحة التالية')}
                 >
                   <span>{t('Next', 'التالي')}</span>
-                  {ar ? <ChevronLeft size={15} /> : <ChevronRight size={15} />}
+                  <ChevronRight size={15} />
                 </button>
               </div>
             </div>
@@ -2349,7 +2349,7 @@ export function AccountTemplatesView({
                     onClick={() => onUseTemplateForNewAgency(tpl)}
                   >
                     <span>{t('Use Template', 'استخدام القالب')}</span>
-                    {ar ? <ArrowLeft size={14} /> : <ArrowRight size={14} />}
+                    <ArrowRight size={14} />
                   </button>
                   <button
                     type="button"

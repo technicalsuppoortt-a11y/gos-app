@@ -35,6 +35,7 @@ const ActivateAccountPage = lazy(() => import('../pages/onboarding/ActivateAccou
 // OnboardingWizard is temporarily disabled.
 
 const LoginPage = lazy(() => import('../pages/auth/LoginPage').then(module => ({ default: module.LoginPage })));
+const PublicRegistrationLinkPage = lazy(() => import('../pages/auth/PublicRegistrationLinkPage').then(module => ({ default: module.PublicRegistrationLinkPage })));
 const ForgotPasswordPage = lazy(() => import('../pages/auth/ForgotPasswordPage').then(module => ({ default: module.ForgotPasswordPage })));
 const LandingPage = lazy(() => import('../pages/landing/LandingPage').then(module => ({ default: module.LandingPage })));
 const UserLayout = lazy(() => import('../components/layout/UserLayout').then(module => ({ default: module.UserLayout })));
@@ -135,6 +136,8 @@ export const router = createBrowserRouter([
   { path: '/', element: new URLSearchParams(window.location.search).has('oobCode') ? <Suspended><EmailActionPage /></Suspended> : <Suspended><LandingPage /></Suspended> },
   { path: '/login', element: <Suspended><LoginPage /></Suspended> },
   { path: '/auth/login', element: <Suspended><LoginPage /></Suspended> },
+  { path: '/register/:linkId', element: <Suspended><PublicRegistrationLinkPage /></Suspended> },
+  { path: '/signup/:linkId', element: <Suspended><PublicRegistrationLinkPage /></Suspended> },
   { path: '/forgot-password', element: <Suspended><ForgotPasswordPage /></Suspended> },
   { path: '/auth/forgot-password', element: <Suspended><ForgotPasswordPage /></Suspended> },
   { path: '/reset-password', element: <Suspended><EmailActionPage /></Suspended> },

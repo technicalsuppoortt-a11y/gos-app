@@ -15,11 +15,22 @@ import { AdminGeneral } from './AdminGeneral';
 import { AdminOperations } from './AdminOperations';
 import { AdminEventLogs } from './AdminEventLogs';
 import { Channels, useMetaChannels } from '../flow-builder/Channels';
+import { useCurrentAdminAccess } from '../onboarding/adminPermissionsAndLinks';
 import './admin-settings.css';
 
 export function AdminSettings() {
-  const [params] = useSearchParams();
-  const view = params.get('view') || 'workspace';
+  const [params, setParams] = useSearchParams();
+  const rawView = params.get('view') || 'workspace';
+  const { canAccessAdmin } = useCurrentAdminAccess();
+  const orderedViews = ['workspace', 'security', 'integrations', 'domains', 'transactions', 'events'] as const;
+  const view = canAccessAdmin(`admin-settings:${rawView}`)
+    ? rawView
+    : (orderedViews.find(v => canAccessAdmin(`admin-settings:${v}`)) ?? 'workspace');
+  useEffect(() => {
+    if (view !== rawView && canAccessAdmin(`admin-settings:${view}`)) {
+      setParams({ view }, { replace: true });
+    }
+  }, [view, rawView, canAccessAdmin, setParams]);
   const { user, role, tenant } = useSelector((s: RootState) => s.auth);
   const sessionKey = `${user?.id || ''}:${role}:${tenant?.id || ''}`;
   return <div className="adm-settings-unified">

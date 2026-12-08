@@ -5,6 +5,9 @@ export function mayManageUser(actor, target) {
   if (target.accountType === 'agency' && actor.role === 'ADMIN') {
     return target.role === 'USER' && agencyBillingOwnerId(target) === actor.uid;
   }
+  if (target.role === 'ADMIN' && actor.role === 'ADMIN') {
+    return Boolean(actor.uid && target.parentAdminId === actor.uid);
+  }
   return actor.role === 'SUPER_ADMIN' || actor.role === 'ADMIN' && target.role === 'USER';
 }
 export function maySend({ lead, conversation, integration, ai = false }) {

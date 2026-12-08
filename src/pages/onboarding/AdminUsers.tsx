@@ -1,6 +1,7 @@
 import { translateText, useUILanguage } from '../../i18n/display';
 import React from 'react';
 import { createPortal } from 'react-dom';
+import { useSelector } from 'react-redux';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   AlertCircle,
@@ -15,6 +16,7 @@ import {
   ChevronRight,
   Coins,
   Copy,
+  Download,
   Eye,
   EyeOff,
   Layers,
@@ -32,6 +34,9 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import type { RootState } from '../../store';
+import { useWorkspacePreferences } from '../../backend/workspacePreferences';
+import { usePhoenixBrand } from '../../backend/phoenixBrand';
 import { Combobox } from '../../components/ui/Combobox';
 import type { Invite } from './onboarding-store';
 import {
@@ -77,6 +82,26 @@ import {
   CreateAgencyTemplateModal,
   EditAgencyPermissionsModal,
 } from './AdminUsersSections';
+import {
+  ALL_ADMIN_TAB_IDS,
+  deleteAdminRegistrationLink,
+  exportSubAccountsToCsv,
+  normalizeAdminPermissions,
+  resolveAdminPermissionsForUser,
+  saveAdminRegistrationLink,
+  saveAdminUserPermissions,
+  t4,
+  toggleAdminRegistrationLinkStatus,
+  useAdminPermissionsMap,
+  useAdminRegistrationLinks,
+  type AdminRegistrationLink,
+} from './adminPermissionsAndLinks';
+import {
+  AdminPermissionsSelector,
+  EditAdminPermissionsModal,
+  RegistrationLinkModal,
+  RegistrationLinksView,
+} from './RegistrationLinksSection';
 import './onboarding.css';
 import './admin-users-redesign.css';
 
@@ -108,6 +133,7 @@ function UserActions({
   const id = React.useId();
   const t = (en: string, arabic: string) => (ar ? arabic : translateText(en));
   const isAgencyUser = invite.accountType === 'agency';
+  const isSubAdmin = invite.role === 'ADMIN';
 
   React.useEffect(() => {
     if (!open) return;
@@ -213,7 +239,7 @@ function UserActions({
               {t('View Details', 'عرض التفاصيل')}
             </button>
 
-            {isAgencyUser && (
+            {(isAgencyUser || isSubAdmin) && (
               <>
                 <button
                   role="menuitem"
@@ -225,16 +251,18 @@ function UserActions({
                   <Pencil size={14} />
                   {t('Edit permissions', 'تعديل الصلاحيات')}
                 </button>
-                <button
-                  role="menuitem"
-                  onClick={() => {
-                    onCopySettings();
-                    setOpen(false);
-                  }}
-                >
-                  <Copy size={14} />
-                  {t('Copy settings', 'نسخ الإعدادات')}
-                </button>
+                {isAgencyUser && (
+                  <button
+                    role="menuitem"
+                    onClick={() => {
+                      onCopySettings();
+                      setOpen(false);
+                    }}
+                  >
+                    <Copy size={14} />
+                    {t('Copy settings', 'نسخ الإعدادات')}
+                  </button>
+                )}
               </>
             )}
 
@@ -353,14 +381,24 @@ function buildPageRange(activePage: number, totalPages: number): Array<number | 
 export function AdminUsers() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
-  const activeTab: 'accounts' | 'templates' =
-    searchParams.get('tab') === 'templates' ? 'templates' : 'accounts';
+  const rawTab = searchParams.get('tab');
+  const activeTab: 'accounts' | 'templates' | 'registration-links' =
+    rawTab === 'templates'
+      ? 'templates'
+      : rawTab === 'registration-links'
+        ? 'registration-links'
+        : 'accounts';
 
-  const setActiveTab = (next: 'accounts' | 'templates') => {
+  const setActiveTab = (
+    next: 'accounts' | 'templates' | 'registration-links',
+  ) => {
     setSelectedUserId(null);
     const nextParams = new URLSearchParams(searchParams);
-    if (next === 'templates') nextParams.set('tab', 'templates');
-    else nextParams.delete('tab');
+    if (next === 'templates' || next === 'registration-links') {
+      nextParams.set('tab', next);
+    } else {
+      nextParams.delete('tab');
+    }
     setSearchParams(nextParams, { replace: true });
   };
 
@@ -417,7 +455,25 @@ export function AdminUsers() {
     loading: templatesLoading,
   } = useAgencyTemplates(templatesOwnerKey);
   const { records: agencyPermissionsMap } = useAgencyPermissionsMap();
+  const { records: adminPermissionsMap } = useAdminPermissionsMap();
   const { views: savedViews, saveView, removeView } = useSavedAccountViews(templatesOwnerKey);
+
+  // Admin workspace branding & Registration Page Links
+  const currentUser = useSelector((s: RootState) => s.auth.user);
+  const phoenixBrand = usePhoenixBrand();
+  const { effective: workspaceBrand, hasWorkspaceTheme } = useWorkspacePreferences();
+  const adminBrandName =
+    (hasWorkspaceTheme
+      ? workspaceBrand?.name
+      : phoenixBrand?.brand.name.trim() || workspaceBrand?.name) || 'Upklick';
+  const adminBrandLogoUrl =
+    workspaceBrand?.logoUrl || phoenixBrand?.logo || '/upclick-logo.svg';
+  const registrationOwnerId = identity.uid || currentUser?.id || null;
+  const {
+    links: registrationLinks,
+    loading: registrationLinksLoading,
+    error: registrationLinksError,
+  } = useAdminRegistrationLinks(registrationOwnerId);
 
   const customFreePlan = React.useMemo(() => {
     return (
@@ -473,8 +529,10 @@ export function AdminUsers() {
   const [copiedLink, setCopiedLink] = React.useState(false);
   const [deletingUser, setDeletingUser] = React.useState<Invite | null>(null);
 
-  // Agency permission modals
+  // Agency & Admin permission modals + Registration link modal
   const [editingPermissionsUser, setEditingPermissionsUser] =
+    React.useState<Invite | null>(null);
+  const [editingAdminPermissionsUser, setEditingAdminPermissionsUser] =
     React.useState<Invite | null>(null);
   const [copySettingsOpen, setCopySettingsOpen] = React.useState(false);
   const [copySettingsSourceUser, setCopySettingsSourceUser] =
@@ -482,6 +540,9 @@ export function AdminUsers() {
   const [templateModalOpen, setTemplateModalOpen] = React.useState(false);
   const [editingTemplate, setEditingTemplate] =
     React.useState<AgencyAccountTemplate | null>(null);
+  const [regLinkModalOpen, setRegLinkModalOpen] = React.useState(false);
+  const [editingRegLink, setEditingRegLink] =
+    React.useState<AdminRegistrationLink | null>(null);
 
   // Saved Views dropdown state
   const [viewsMenuOpen, setViewsMenuOpen] = React.useState(false);
@@ -514,6 +575,8 @@ export function AdminUsers() {
     React.useState(false);
   const [newTemplateNameOnCreate, setNewTemplateNameOnCreate] =
     React.useState('');
+  const [adminCreatePermissions, setAdminCreatePermissions] =
+    React.useState<string[]>(ALL_ADMIN_TAB_IDS);
 
   // Pagination states
   const [page, setPage] = React.useState(1);
@@ -622,6 +685,7 @@ export function AdminUsers() {
     { value: 'AGENCY', label: t('Agency user', 'مستخدم وكالة') },
   ];
   const isAgency = role === 'AGENCY';
+  const isAdminRole = role === 'ADMIN';
 
   const handleToggleStatus = async (invite: Invite) => {
     if (busyUserId) return;
@@ -676,6 +740,7 @@ export function AdminUsers() {
   const openCreateModal = (opts?: {
     initialRole?: string;
     permissions?: string[];
+    adminPermissions?: string[];
     templateId?: string | null;
     copiedFromId?: string | null;
     copiedFromName?: string | null;
@@ -688,6 +753,11 @@ export function AdminUsers() {
       opts?.permissions
         ? normalizeAgencyPermissions(opts.permissions)
         : [...ALL_AGENCY_TAB_IDS],
+    );
+    setAdminCreatePermissions(
+      opts?.adminPermissions
+        ? normalizeAdminPermissions(opts.adminPermissions)
+        : [...ALL_ADMIN_TAB_IDS],
     );
     setAgencyCreateTemplateId(opts?.templateId ?? null);
     setAgencyCopiedFromId(opts?.copiedFromId ?? null);
@@ -807,6 +877,116 @@ export function AdminUsers() {
         ? 'de-DE'
         : 'en-GB';
 
+  const handleExportSubAccounts = () => {
+    if (!filtered.length) {
+      showToast.info(
+        t4(uiLang, {
+          en: 'No sub-accounts match your current filters to export.',
+          ar: 'لا توجد حسابات فرعية مطابقة للفلاتر الحالية لتصديرها.',
+          nl: 'Geen subaccounts om te exporteren met de huidige filters.',
+          de: 'Keine Unterkonten für den Export mit aktuellen Filtern vorhanden.',
+        }),
+      );
+      return;
+    }
+
+    const rows = filtered.map((i) => {
+      const currentStatus = getStatus(i);
+      const isUserPending = currentStatus === 'Pending';
+      const isRowAgency = i.accountType === 'agency';
+      const isRowAdmin = i.role === 'ADMIN' || i.role === 'SUPER_ADMIN';
+      const rowCredits = walletsByUserId.get(i.id) ?? i.credits ?? 0;
+      const rowSub = subscribersByUserId.get(i.id);
+      const rawPlanName = rowSub?.plan?.name
+        ? typeof rowSub.plan.name === 'object'
+          ? ar
+            ? rowSub.plan.name.ar || rowSub.plan.name.en
+            : translateText(rowSub.plan.name.en || rowSub.plan.name.ar)
+          : translateText(String(rowSub.plan.name))
+        : '';
+      const isMemberFreeAuto = isFreePlanEnabled && i.applyFreePlan !== false;
+
+      const planLabel = isRowAgency
+        ? t('Shared Agency Plan', 'باقة الوكالة المشتركة')
+        : rawPlanName
+          ? rawPlanName
+          : isRowAdmin
+            ? t('Admin Plan', 'باقة المسؤول')
+            : isUserPending
+              ? isMemberFreeAuto
+                ? freePlanName || t('Free Plan', 'الخطة المجانية')
+                : t('Pending Plan', 'تُحدد عند التفعيل')
+              : t('No Active Plan', 'بدون باقة');
+
+      const roleLabel = isRowAgency
+        ? t4(uiLang, {
+            en: 'Agency User',
+            ar: 'مستخدم وكالة',
+            nl: 'Bureaugebruiker',
+            de: 'Agentur-Benutzer',
+          })
+        : isRowAdmin
+          ? t4(uiLang, {
+              en: 'Admin',
+              ar: 'مسؤول',
+              nl: 'Beheerder',
+              de: 'Administrator',
+            })
+          : t4(uiLang, {
+              en: 'User',
+              ar: 'عضو الفريق',
+              nl: 'Gebruiker',
+              de: 'Benutzer',
+            });
+
+      const permissionsLabel = isRowAgency
+        ? `${resolveAgencyPermissionsForUser(i.id, agencyPermissionsMap).length}/${ALL_AGENCY_TAB_IDS.length}`
+        : i.role === 'ADMIN'
+          ? `${resolveAdminPermissionsForUser(i.id, adminPermissionsMap, i.adminPermissions).length}/${ALL_ADMIN_TAB_IDS.length}`
+          : t4(uiLang, {
+              en: 'Full User Access',
+              ar: 'صلاحيات كاملة',
+              nl: 'Volledige toegang',
+              de: 'Vollzugriff',
+            });
+
+      const created = safeDate(i.created);
+      const createdLabel = created
+        ? new Intl.DateTimeFormat(dateLocale, {
+            timeZone: 'Africa/Cairo',
+            day: 'numeric',
+            month: 'short',
+            year: 'numeric',
+          }).format(created)
+        : '—';
+
+      return {
+        name: i.name || i.email.split('@')[0],
+        email: i.email,
+        roleLabel,
+        planLabel,
+        statusLabel: statusName(
+          i.status === 'Deactivated' ? 'Deactivated' : currentStatus,
+        ),
+        creditsLabel: isRowAgency
+          ? t('Shared', 'مشترك')
+          : rowCredits.toLocaleString('en-US'),
+        permissionsLabel,
+        createdLabel,
+      };
+    });
+
+    exportSubAccountsToCsv(rows, uiLang);
+    showToast.success(
+      t4(uiLang, {
+        en: `Exported ${rows.length} sub-account(s) to CSV.`,
+        ar: `تم تصدير ${rows.length} حساب فرعي بنجاح.`,
+        nl: `${rows.length} subaccount(s) geëxporteerd naar CSV.`,
+        de: `${rows.length} Unterkonto/Unterkonten als CSV exportiert.`,
+      }),
+    );
+  };
+
   return (
     <section className="ob-admin au-root" dir={dir}>
       <div className="sr-only" role="status" aria-live="polite">
@@ -862,6 +1042,25 @@ export function AdminUsers() {
             >
               {t('Account Templates', 'قوالب الحسابات')}
             </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'registration-links'}
+              className={`au-tab-btn ${activeTab === 'registration-links' ? 'is-active' : ''}`}
+              onClick={() => setActiveTab('registration-links')}
+            >
+              <span>
+                {t4(uiLang, {
+                  en: 'Registration Page Links',
+                  ar: 'روابط صفحات التسجيل',
+                  nl: 'Registratiepaginalinks',
+                  de: 'Registrierungsseiten-Links',
+                })}
+              </span>
+              {registrationLinks.length > 0 && (
+                <span className="au-tab-count">{registrationLinks.length}</span>
+              )}
+            </button>
           </div>
 
           {activeTab === 'accounts' && !selectedUserDetails && (
@@ -874,11 +1073,81 @@ export function AdminUsers() {
               <span>{t('Invite Sub-Account', 'إنشاء حساب عميل')}</span>
             </button>
           )}
+
+          {activeTab === 'registration-links' && (
+            <button
+              type="button"
+              className="ob-primary au-create-cta"
+              onClick={() => {
+                setEditingRegLink(null);
+                setRegLinkModalOpen(true);
+              }}
+            >
+              <Plus size={16} />
+              <span>
+                {t4(uiLang, {
+                  en: 'Create Registration Link',
+                  ar: 'إنشاء رابط تسجيل',
+                  nl: 'Registratielink maken',
+                  de: 'Registrierungslink erstellen',
+                })}
+              </span>
+            </button>
+          )}
         </div>
       </header>
 
-      {/* Main Content Area: Account Templates OR Account Details OR Accounts Table */}
-      {activeTab === 'templates' ? (
+      {/* Main Content Area: Registration Links OR Account Templates OR Account Details OR Accounts Table */}
+      {activeTab === 'registration-links' ? (
+        <RegistrationLinksView
+          links={registrationLinks}
+          loading={registrationLinksLoading}
+          error={registrationLinksError}
+          onOpenCreate={() => {
+            setEditingRegLink(null);
+            setRegLinkModalOpen(true);
+          }}
+          onOpenEdit={(link) => {
+            setEditingRegLink(link);
+            setRegLinkModalOpen(true);
+          }}
+          onToggleActive={async (link, nextActive) => {
+            if (!registrationOwnerId) return;
+            await toggleAdminRegistrationLinkStatus({
+              linkId: link.id,
+              ownerId: registrationOwnerId,
+              active: nextActive,
+            });
+            showToast.success(
+              nextActive
+                ? t4(uiLang, {
+                    en: 'Registration link activated',
+                    ar: 'تم تفعيل رابط التسجيل',
+                    nl: 'Registratielink geactiveerd',
+                    de: 'Registrierungslink aktiviert',
+                  })
+                : t4(uiLang, {
+                    en: 'Registration link deactivated',
+                    ar: 'تم تعطيل رابط التسجيل',
+                    nl: 'Registratielink gedeactiveerd',
+                    de: 'Registrierungslink deaktiviert',
+                  }),
+            );
+          }}
+          onDeleteLink={async (link) => {
+            if (!registrationOwnerId) return;
+            await deleteAdminRegistrationLink(link.id, registrationOwnerId);
+            showToast.success(
+              t4(uiLang, {
+                en: 'Registration link deleted',
+                ar: 'تم حذف رابط التسجيل',
+                nl: 'Registratielink verwijderd',
+                de: 'Registrierungslink gelöscht',
+              }),
+            );
+          }}
+        />
+      ) : activeTab === 'templates' ? (
         <AccountTemplatesView
           templates={agencyTemplates}
           loading={templatesLoading}
@@ -1228,6 +1497,35 @@ export function AdminUsers() {
                 )}
               </div>
 
+              <button
+                type="button"
+                className="au-export-btn"
+                disabled={!filtered.length}
+                onClick={handleExportSubAccounts}
+                aria-label={t4(uiLang, {
+                  en: 'Export sub-accounts to CSV',
+                  ar: 'تصدير الحسابات الفرعية',
+                  nl: 'Subaccounts exporteren',
+                  de: 'Unterkonten exportieren',
+                })}
+                title={t4(uiLang, {
+                  en: 'Export visible sub-accounts (CSV)',
+                  ar: 'تصدير الحسابات الفرعية المعروضة (CSV)',
+                  nl: 'Zichtbare subaccounts exporteren (CSV)',
+                  de: 'Sichtbare Unterkonten exportieren (CSV)',
+                })}
+              >
+                <Download size={14} />
+                <span>
+                  {t4(uiLang, {
+                    en: 'Export',
+                    ar: 'تصدير',
+                    nl: 'Exporteren',
+                    de: 'Exportieren',
+                  })}
+                </span>
+              </button>
+
               {hasActiveFilters && (
                 <button
                   type="button"
@@ -1298,10 +1596,18 @@ export function AdminUsers() {
                       const isUserActive = currentStatus === 'Active';
                       const isUserPending = currentStatus === 'Pending';
                       const isRowAgency = i.accountType === 'agency';
+                      const isRowSubAdmin = i.role === 'ADMIN';
                       const rowAgencyPerms = isRowAgency
                         ? resolveAgencyPermissionsForUser(
                             i.id,
                             agencyPermissionsMap,
+                          )
+                        : null;
+                      const rowAdminPerms = isRowSubAdmin
+                        ? resolveAdminPermissionsForUser(
+                            i.id,
+                            adminPermissionsMap,
+                            i.adminPermissions,
                           )
                         : null;
                       const rowCredits = walletsByUserId.get(i.id) ?? i.credits ?? 0;
@@ -1393,6 +1699,22 @@ export function AdminUsers() {
                                   <ShieldCheck size={11} />
                                   <span>
                                     {rowAgencyPerms.length}/{ALL_AGENCY_TAB_IDS.length}
+                                  </span>
+                                </button>
+                              )}
+                              {isRowSubAdmin && rowAdminPerms && (
+                                <button
+                                  type="button"
+                                  className="au-perm-mini-btn"
+                                  onClick={() => setEditingAdminPermissionsUser(i)}
+                                  title={t(
+                                    'Edit Admin dashboard permissions',
+                                    'تعديل صلاحيات لوحة تحكم الأدمن',
+                                  )}
+                                >
+                                  <ShieldCheck size={11} />
+                                  <span>
+                                    {rowAdminPerms.length}/{ALL_ADMIN_TAB_IDS.length}
                                   </span>
                                 </button>
                               )}
@@ -1548,7 +1870,9 @@ export function AdminUsers() {
                               onToggleStatus={() => void handleToggleStatus(i)}
                               onViewDetails={() => setSelectedUserId(i.id)}
                               onEditPermissions={() =>
-                                setEditingPermissionsUser(i)
+                                i.role === 'ADMIN'
+                                  ? setEditingAdminPermissionsUser(i)
+                                  : setEditingPermissionsUser(i)
                               }
                               onCopySettings={() => {
                                 setCopySettingsSourceUser(i);
@@ -1646,10 +1970,13 @@ export function AdminUsers() {
                   </div>
                 </div>
                 <span className="ob-pagination-counter">
-                  {t(
-                    `Showing ${startIndex + 1}–${endIndex} of ${filtered.length} sub-accounts`,
-                    `عرض ${startIndex + 1}–${endIndex} من ${filtered.length} حساب فرعي`,
-                  )}
+                  {t('Showing', 'عرض')}{' '}
+                  <bdi dir="ltr">
+                    {startIndex + 1}–{endIndex}
+                  </bdi>{' '}
+                  {t('of', 'من')}{' '}
+                  <bdi dir="ltr">{filtered.length}</bdi>{' '}
+                  {t('sub-accounts', 'حساب فرعي')}
                 </span>
               </div>
 
@@ -1661,7 +1988,7 @@ export function AdminUsers() {
                   onClick={() => setPage((p) => Math.max(1, p - 1))}
                   aria-label={t('Previous page', 'الصفحة السابقة')}
                 >
-                  {ar ? <ChevronRight size={15} /> : <ChevronLeft size={15} />}
+                  <ChevronLeft size={15} />
                   <span>{t('Previous', 'السابق')}</span>
                 </button>
 
@@ -1693,7 +2020,7 @@ export function AdminUsers() {
                   aria-label={t('Next page', 'الصفحة التالية')}
                 >
                   <span>{t('Next', 'التالي')}</span>
-                  {ar ? <ChevronLeft size={15} /> : <ChevronRight size={15} />}
+                  <ChevronRight size={15} />
                 </button>
               </div>
             </div>
@@ -1824,10 +2151,74 @@ export function AdminUsers() {
         }}
       />
 
+      {/* Edit Sub-Admin Dashboard Permissions Modal */}
+      <EditAdminPermissionsModal
+        user={editingAdminPermissionsUser}
+        permissionsMap={adminPermissionsMap}
+        onClose={() => setEditingAdminPermissionsUser(null)}
+        onSave={async ({ user, permissions }) => {
+          await saveAdminUserPermissions({
+            userId: user.id,
+            tenantId: user.tenantId,
+            name: user.name || user.email.split('@')[0],
+            email: user.email,
+            permissions,
+            ownerId: identity.uid,
+            actorId: identity.uid,
+          });
+          showToast.success(
+            t(
+              `Admin permissions updated for ${user.name || user.email}`,
+              `تم تحديث صلاحيات الأدمن للحساب ${user.name || user.email}`,
+            ),
+          );
+        }}
+      />
+
+      {/* Create / Edit Registration Page Link Modal */}
+      <RegistrationLinkModal
+        open={regLinkModalOpen}
+        editingLink={editingRegLink}
+        templates={agencyTemplates}
+        agencyUsers={invites}
+        agencyPermissionsMap={agencyPermissionsMap}
+        isFreePlanEnabled={isFreePlanEnabled}
+        freePlanName={freePlanName}
+        onClose={() => {
+          setRegLinkModalOpen(false);
+          setEditingRegLink(null);
+        }}
+        onSave={async (values) => {
+          if (!registrationOwnerId) return;
+          await saveAdminRegistrationLink({
+            ...values,
+            ownerId: registrationOwnerId,
+            ownerName: currentUser?.name || 'Admin',
+            brandName: adminBrandName,
+            brandLogoUrl: adminBrandLogoUrl,
+          });
+          showToast.success(
+            values.id
+              ? t4(uiLang, {
+                  en: 'Registration link updated successfully',
+                  ar: 'تم تحديث رابط صفحة التسجيل بنجاح',
+                  nl: 'Registratielink bijgewerkt',
+                  de: 'Registrierungslink erfolgreich aktualisiert',
+                })
+              : t4(uiLang, {
+                  en: 'Registration link created successfully',
+                  ar: 'تم إنشاء رابط صفحة التسجيل بنجاح',
+                  nl: 'Registratielink aangemaakt',
+                  de: 'Registrierungslink erfolgreich erstellt',
+                }),
+          );
+        }}
+      />
+
       {/* Add / Invite Sub-Account Modal */}
       <dialog
         ref={dialog}
-        className={`ob-dialog ${isAgency && !sent ? 'au-dialog-agency' : ''}`}
+        className={`ob-dialog ${(isAgency || isAdminRole) && !sent ? 'au-dialog-agency' : ''}`}
         dir={dir}
         onCancel={() => {
           setOpen(false);
@@ -2120,14 +2511,31 @@ export function AdminUsers() {
                   email,
                   name: invite.name,
                   role,
-                  applyFreePlan: shouldApplyFreePlan,
+                  applyFreePlan: isAdminRole ? false : shouldApplyFreePlan,
+                  ...(isAdminRole
+                    ? { adminPermissions: adminCreatePermissions }
+                    : {}),
                 });
                 const createdId = result?.id || invite.id;
+                if (isAdminRole && createdId) {
+                  await saveAdminUserPermissions({
+                    userId: createdId,
+                    tenantId: result?.tenantId || `workspace-${createdId}`,
+                    name: invite.name || email.split('@')[0],
+                    email,
+                    permissions: adminCreatePermissions,
+                    ownerId: identity.uid,
+                    actorId: identity.uid,
+                  });
+                }
                 setSent({
                   ...invite,
                   id: createdId,
                   status: result?.status || 'Pending',
                   tenantId: result?.tenantId,
+                  ...(isAdminRole
+                    ? { adminPermissions: adminCreatePermissions }
+                    : {}),
                 });
                 form.reset();
                 if (result?.alreadyExists) {
@@ -2160,7 +2568,9 @@ export function AdminUsers() {
             <h2>
               {isAgency
                 ? t('Create Agency user', 'إنشاء مستخدم وكالة')
-                : t('Invite Sub-Account', 'دعوة حساب فرعي')}
+                : isAdminRole
+                  ? t('Invite Admin Account', 'إنشاء حساب مسؤول')
+                  : t('Invite Sub-Account', 'دعوة حساب فرعي')}
             </h2>
             <p>
               {isAgency
@@ -2168,13 +2578,19 @@ export function AdminUsers() {
                     'Create a ready-to-use workspace with tailored dashboard tab permissions. Paid usage draws from your plan credits and communication wallet.',
                     'أنشئ مساحة عمل جاهزة مع تحديد صلاحيات تبويبات لوحة التحكم. يُخصم الاستخدام المدفوع من رصيد باقتك ومحفظة الاتصالات.',
                   )
-                : t(
-                    'They’ll get a personal activation link and a guided workspace setup.',
-                    'سيحصل المستخدم على رابط تفعيل شخصي وخطوات لإعداد المساحة.',
-                  )}
+                : isAdminRole
+                  ? t(
+                      'Configure the exact Admin Dashboard sections and settings granted to this administrator. They will receive a personal activation link.',
+                      'حدد صلاحيات وأقسام لوحة تحكم الأدمن المسموح بها لهذا المسؤول، وسيحصل على رابط تفعيل شخصي لإعداد كلمة المرور.',
+                    )
+                  : t(
+                      'They’ll get a personal activation link and a guided workspace setup.',
+                      'سيحصل المستخدم على رابط تفعيل شخصي وخطوات لإعداد المساحة.',
+                    )}
             </p>
 
             {!isAgency &&
+              !isAdminRole &&
               (isFreePlanEnabled && applyFreePlan ? (
                 <div className="au-scenario-banner is-free">
                   <Sparkles size={16} />
@@ -2228,7 +2644,7 @@ export function AdminUsers() {
                 </div>
               ))}
 
-            <div className={isAgency ? 'au-form-two-col' : undefined}>
+            <div className={isAgency || isAdminRole ? 'au-form-two-col' : undefined}>
               <label className="ob-field">
                 {t('Full name', 'الاسم الكامل')}
                 <input
@@ -2237,7 +2653,7 @@ export function AdminUsers() {
                   autoComplete="off"
                   placeholder={t('Enter full name', 'أدخل الاسم الكامل')}
                   maxLength={80}
-                  required={isAgency}
+                  required={isAgency || isAdminRole}
                 />
               </label>
               <label className="ob-field">
@@ -2271,7 +2687,7 @@ export function AdminUsers() {
               />
             </label>
 
-            {!isAgency && (
+            {!isAgency && !isAdminRole && (
               <div className="au-freeplan-switch-card">
                 <div style={{ minWidth: 0 }}>
                   <b>
@@ -2307,6 +2723,13 @@ export function AdminUsers() {
                   <span />
                 </button>
               </div>
+            )}
+
+            {isAdminRole && (
+              <AdminPermissionsSelector
+                permissions={adminCreatePermissions}
+                onChange={setAdminCreatePermissions}
+              />
             )}
 
             {isAgency && (

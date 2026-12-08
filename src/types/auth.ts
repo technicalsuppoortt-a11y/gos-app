@@ -13,6 +13,8 @@ export interface User {
   supportParentId?: string;
   cashWalletRestricted?: boolean;
   allowedTabs?: string[];
+  adminPermissions?: string[];
+  parentAdminId?: string;
   isTeamMember?: boolean;
   teamRole?: string;
   ownerId?: string;

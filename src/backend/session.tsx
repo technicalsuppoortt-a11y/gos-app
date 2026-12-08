@@ -129,7 +129,7 @@ export async function endActivation() {
 }
 
 const resolvedProfileSignatures = new WeakMap<User, string>();
-const profileSignature = (value: Record<string, unknown> | undefined) => JSON.stringify([value?.role, value?.tenantId, value?.name, value?.avatar, value?.accountType, value?.billingOwnerId, value?.supportParentId, value?.createdBy, value?.allowedTabs, value?.mustChangePassword, value?.portalPasswordChangeRequired]);
+const profileSignature = (value: Record<string, unknown> | undefined) => JSON.stringify([value?.role, value?.tenantId, value?.name, value?.avatar, value?.accountType, value?.billingOwnerId, value?.supportParentId, value?.createdBy, value?.allowedTabs, value?.adminPermissions, value?.parentAdminId, value?.mustChangePassword, value?.portalPasswordChangeRequired]);
 const customerPwClearedKey = (uid: string) => `gos.portal.pw_changed:${uid}`;
 const suspendedStatus = (value: unknown) => ['deactivated', 'inactive', 'suspended', 'deleted'].includes(String(value).toLowerCase());
 
@@ -378,6 +378,12 @@ export async function resolveSession(user: User, forceRefreshToken = false): Pro
         : Array.isArray(tokenResult.claims.allowedTabs)
         ? { allowedTabs: (tokenResult.claims.allowedTabs as unknown[]).filter((item): item is string => typeof item === 'string') }
         : {}),
+      ...(Array.isArray(data?.adminPermissions)
+        ? { adminPermissions: data.adminPermissions.filter((item: unknown): item is string => typeof item === 'string') }
+        : Array.isArray(tokenResult.claims.allowedAdminTabs)
+        ? { adminPermissions: (tokenResult.claims.allowedAdminTabs as unknown[]).filter((item): item is string => typeof item === 'string') }
+        : {}),
+      ...(typeof data?.parentAdminId === 'string' && data.parentAdminId ? { parentAdminId: data.parentAdminId } : {}),
       ...(data?.isTeamMember
         ? {
             isTeamMember: true,
