@@ -1,0 +1,148 @@
+Meta Ads Manager	مدير إعلانات ميتا
+Meta Ads	إعلانات ميتا
+Your Facebook and Instagram ads, their numbers, and an AI manager that advises before it changes anything.	إعلاناتك على فيسبوك وإنستجرام وأرقامها، ومدير ذكي ينصحك قبل أن يغيّر أي شيء.
+Ads sections	أقسام الإعلانات
+Key numbers	الأرقام الأساسية
+Ad account	الحساب الإعلاني
+Period	الفترة
+Overview	نظرة عامة
+Campaigns	الحملات
+Recommendations	التوصيات
+AI Manager	المدير الذكي
+Rules	القواعد
+Activity	السجل
+Last 7 days	آخر 7 أيام
+Last 14 days	آخر 14 يومًا
+Last 30 days	آخر 30 يومًا
+Ad sets	المجموعات الإعلانية
+Ads	الإعلانات
+Loading…	جارٍ التحميل…
+Connect your Meta ad accounts	اربط حساباتك الإعلانية على ميتا
+Sign in with Meta Business, pick the business and the ad accounts you want Upklick to manage.	سجّل الدخول عبر Meta Business، ثم اختر النشاط والحسابات الإعلانية التي تريد أن يديرها أبكليك.
+Connect Meta	اربط ميتا
+Connect another business	اربط نشاطًا آخر
+Meta is connected.	تم ربط ميتا.
+Ad accounts linked.	تم ربط الحسابات الإعلانية.
+The Meta ads app is not configured yet. Ask your administrator to finish it in the super admin Meta Apps settings.	تطبيق إعلانات ميتا لم يُضبط بعد. اطلب من المسؤول إكماله من إعدادات تطبيقات ميتا في لوحة المدير العام.
+Sign in with Meta	سجّل الدخول عبر ميتا
+A Meta window opens and closes itself when it is done.	تفتح نافذة من ميتا وتُغلق وحدها عند الانتهاء.
+Pick the business	اختر النشاط
+Only the businesses you already manage are listed.	تظهر الأنشطة التي تديرها بالفعل فقط.
+Choose ad accounts	اختر الحسابات الإعلانية
+We sync them at once, then every 3 hours.	نزامنها فورًا، ثم كل 3 ساعات.
+Connection	الاتصال
+Business	النشاط
+All ad accounts	كل الحسابات الإعلانية
+Load ad accounts	حمّل الحسابات الإعلانية
+No ad accounts came back for this choice.	لم تظهر حسابات إعلانية لهذا الاختيار.
+Link and sync	اربط وزامن
+Synced from Meta.	تمت المزامنة من ميتا.
+synced	آخر مزامنة
+throttled until	موقوف مؤقتًا حتى
+Sync now	زامن الآن
+Add account	أضف حسابًا
+Spend	الإنفاق
+Results	النتائج
+Cost per result	تكلفة النتيجة
+CTR	نسبة النقر
+clicks	نقرة
+Impressions	مرات الظهور
+CPM	تكلفة الألف ظهور
+ROAS	العائد على الإنفاق
+Purchases	عمليات الشراء
+vs previous	مقارنة بالفترة السابقة
+no earlier period to compare	لا توجد فترة سابقة للمقارنة
+Daily spend and results	الإنفاق والنتائج يوميًا
+No insights in this period yet. Sync the account, or wait for the next scheduled sync.	لا توجد بيانات في هذه الفترة بعد. زامن الحساب أو انتظر المزامنة التالية.
+results	نتيجة
+Clear filter	امسح التصفية
+Refresh	تحديث
+Nothing here yet for this account and period.	لا يوجد شيء هنا لهذا الحساب وهذه الفترة.
+Name	الاسم
+Status	الحالة
+Daily budget	الميزانية اليومية
+Actions	إجراءات
+Pause	إيقاف
+Activate	تشغيل
+Change daily budget	غيّر الميزانية اليومية
+Paused on Meta.	تم الإيقاف على ميتا.
+Active on Meta.	تم التشغيل على ميتا.
+Pause, activate and budget changes go straight to Meta, with the account rules as the ceiling. Every one is written to Activity.	الإيقاف والتشغيل وتغيير الميزانية تذهب مباشرة إلى ميتا، وقواعد الحساب هي الحد الأقصى. وكل تغيير يُسجَّل في السجل.
+Budget updated on Meta.	تم تحديث الميزانية على ميتا.
+Enter a daily budget above zero.	أدخل ميزانية يومية أكبر من صفر.
+Close	إغلاق
+The account rules still cap how far a budget may move in one change.	قواعد الحساب تظل تحدّ من مقدار تغيير الميزانية في المرة الواحدة.
+Save on Meta	احفظ على ميتا
+Cancel	إلغاء
+Approved and sent to Meta.	تمت الموافقة والإرسال إلى ميتا.
+Advice dismissed.	تم تجاهل التوصية.
+No advice waiting. The daily optimization run adds new advice here.	لا توجد توصيات منتظرة. التشغيل اليومي للتحسين يضيف توصيات جديدة هنا.
+The numbers behind this	الأرقام وراء هذه التوصية
+Approve	موافقة
+Dismiss	تجاهل
+Ask the ads manager	اسأل مدير الإعلانات
+It reads this account’s numbers and answers. Any change it proposes lands in Recommendations for your approval.	يقرأ أرقام هذا الحساب ويجيبك. وأي تغيير يقترحه ينزل في التوصيات بانتظار موافقتك.
+Which campaigns waste money this week?	أي الحملات تهدر المال هذا الأسبوع؟
+Where should I move budget to get more results?	إلى أين أنقل الميزانية لأحصل على نتائج أكثر؟
+Summarize this account for the last 7 days.	لخّص هذا الحساب خلال آخر 7 أيام.
+Thinking…	جارٍ التفكير…
+Ask about spend, results or budgets…	اسأل عن الإنفاق أو النتائج أو الميزانيات…
+Ask	اسأل
+New advice from this conversation	توصيات جديدة من هذه المحادثة
+Open the Recommendations tab to approve or dismiss them.	افتح تبويب التوصيات للموافقة عليها أو تجاهلها.
+How the AI manager may act	كيف يتصرف المدير الذكي
+Advise only — I approve	ينصح فقط — وأنا أوافق
+Nothing reaches Meta until you press Approve.	لا يصل شيء إلى ميتا حتى تضغط موافقة.
+Act on its own, within these limits	يتصرف وحده، في حدود هذه القواعد
+The daily run applies the changes you tick below.	التشغيل اليومي ينفّذ التغييرات التي تحددها بالأسفل.
+Limits	الحدود
+Largest budget increase (%)	أقصى زيادة في الميزانية (%)
+Largest budget decrease (%)	أقصى خفض في الميزانية (%)
+Daily budget ceiling	سقف الميزانية اليومية
+Empty means no ceiling.	اتركه فارغًا لإلغاء السقف.
+Minimum spend before pausing	أقل إنفاق قبل الإيقاف
+Empty means no minimum.	اتركه فارغًا لإلغاء الحد الأدنى.
+Target cost per result	تكلفة النتيجة المستهدفة
+Empty means no target.	اتركه فارغًا لإلغاء الهدف.
+Minimum results before a decision	أقل عدد نتائج قبل اتخاذ قرار
+Minimum impressions before a decision	أقل عدد ظهور قبل اتخاذ قرار
+Hours between changes on the same object	ساعات بين تغييرين على العنصر نفسه
+Days to leave new objects alone	أيام ترك العناصر الجديدة دون تدخل
+Allow it to create new campaigns	اسمح له بإنشاء حملات جديدة
+Save rules	احفظ القواعد
+Rules saved.	تم حفظ القواعد.
+These limits hold for your own changes in Campaigns too.	هذه الحدود تسري أيضًا على تغييراتك أنت في الحملات.
+Every change Upklick sent to Meta	كل تغيير أرسله أبكليك إلى ميتا
+Nothing has been changed yet.	لم يتغير شيء بعد.
+When	متى
+Change	التغيير
+Target	العنصر
+Source	المصدر
+Result	النتيجة
+Status change	تغيير الحالة
+Budget change	تغيير الميزانية
+Rename	إعادة تسمية
+New campaign	حملة جديدة
+New ad set	مجموعة إعلانية جديدة
+New ad	إعلان جديد
+New creative	تصميم جديد
+New message campaign	حملة رسائل جديدة
+Paid message	رسالة مدفوعة
+pending	بانتظار القرار
+approved	تمت الموافقة
+executed	تم التنفيذ
+rejected	مرفوضة
+blocked	محظورة
+expired	منتهية
+all	الكل
+active	متصل
+inactive	غير متصل
+unknown	غير معروف
+campaign	حملة
+adset	مجموعة إعلانية
+ad	إعلان
+user	أنت
+approval	موافقة
+auto	تلقائي
+succeeded	نجح
+failed	فشل

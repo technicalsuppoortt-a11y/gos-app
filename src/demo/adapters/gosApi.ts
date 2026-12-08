@@ -17,6 +17,7 @@ export async function gosRequest<T>(input: string, options: { method?: string; b
         messenger: { app_id: null, config_id: null, has_secret: false },
         instagram: { app_id: null, config_id: null, has_secret: false },
         whatsapp: { app_id: null, config_id: null, has_secret: false },
+        ads: { app_id: null, config_id: null, has_secret: false },
       },
       public_url: 'https://api.upklick.net',
       allowed_origins: ['https://app.client-domain.com'],
@@ -24,6 +25,9 @@ export async function gosRequest<T>(input: string, options: { method?: string; b
       verify_token: 'upclick_meta_verify_demo_token',
       webhook_url: 'https://api.upklick.net/api/v1/webhooks/meta',
       redirect_uri: 'https://api.upklick.net/api/v1/oauth/meta/callback',
+      ads_verify_token: 'upclick_meta_verify_demo_token',
+      ads_webhook_url: 'https://api.upklick.net/api/v1/ads/webhook',
+      ads_redirect_uri: 'https://api.upklick.net/api/v1/ads/connect/callback',
     };
     const current = read('platform.metaApp', defaultMeta);
     if (method === 'PUT') {
@@ -46,6 +50,11 @@ export async function gosRequest<T>(input: string, options: { method?: string; b
             app_id: body.whatsapp_app_id || null,
             config_id: body.whatsapp_config_id || null,
             has_secret: Boolean(body.whatsapp_app_secret || current.apps?.whatsapp?.has_secret),
+          },
+          ads: {
+            app_id: body.ads_app_id || null,
+            config_id: body.ads_config_id || null,
+            has_secret: Boolean(body.ads_app_secret || current.apps?.ads?.has_secret),
           },
         },
       };
@@ -627,6 +636,7 @@ export async function gosRequest<T>(input: string, options: { method?: string; b
     return { templates } as T;
   }
   // WhatsApp campaigns: sample templates and campaigns kept in the demo store, in the API's shapes; nothing is sent.
+  if (parts[0] === 'ads') return adsDemo(parts, method, body, url) as T;
   if (parts[0] === 'campaigns') {
     const campaigns = read<ApiRecord[]>('campaigns.v2', demoCampaigns());
     const save = (next: ApiRecord[]) => write('campaigns.v2', next);
@@ -758,3 +768,151 @@ export const gosApi = {
 
 /** Demo accounts have no stored WhatsApp media. */
 export const inboxMediaUrl = async (_apiPath: string): Promise<string> => { throw new Error("Media is not available in the demo."); };
+
+/* --------------------------------------------- AI Meta Ads Manager (demo) */
+
+const adsAccount = () => ({
+  id: 1, meta_id: 'act_1002928462425947', name: 'Mohamed Joe Academy', currency: 'EGP', timezone: 'Africa/Cairo',
+  account_status: 1, enabled: true, spend_cap: 50000, synced_at: new Date().toISOString(), insights_synced_at: new Date().toISOString(),
+  throttled_until: null, connection_status: 'active',
+});
+
+const adsMetrics = (over: ApiRecord = {}) => ({
+  impressions: 0, reach: null, frequency: null, clicks: 0, link_clicks: 0, spend: 0, leads: 0, purchases: 0,
+  purchase_value: 0, results: 0, ctr: null, cpc: null, cpm: null, cost_per_result: null, conversion_rate: null, roas: null, days: 7, ...over,
+});
+
+const adsSeedRows = () => [
+  { id: '120210487556', name: 'Messages — Academy courses', status: 'ACTIVE', daily_budget: 450, spend: 3120, results: 74, ctr: 3.02, roas: 4.1, impressions: 92400, clicks: 2790 },
+  { id: '120210487601', name: 'Leads — December intake', status: 'ACTIVE', daily_budget: 600, spend: 4480, results: 96, ctr: 2.74, roas: 3.4, impressions: 118200, clicks: 3238 },
+  { id: '120210487712', name: 'Catalog — Winter bundle', status: 'ACTIVE', daily_budget: 380, spend: 2610, results: 58, ctr: 2.11, roas: 2.8, impressions: 74100, clicks: 1564 },
+  { id: '120210487804', name: 'Traffic — Blog retargeting', status: 'ACTIVE', daily_budget: 220, spend: 1540, results: 21, ctr: 1.42, roas: 1.2, impressions: 41800, clicks: 594 },
+  { id: '120210487889', name: 'Awareness — Brand video', status: 'PAUSED', daily_budget: 150, spend: 980, results: 9, ctr: 0.94, roas: null, impressions: 28600, clicks: 269 },
+  { id: '120210487930', name: 'Messages — Instagram DM offer', status: 'ACTIVE', daily_budget: 300, spend: 2240, results: 41, ctr: 2.58, roas: 2.1, impressions: 61300, clicks: 1582 },
+  { id: '120210488012', name: 'Leads — Partnership creators', status: 'PAUSED', daily_budget: 180, spend: 1450, results: 13, ctr: 1.08, roas: null, impressions: 33900, clicks: 366 },
+];
+
+const adsDefaultRules = () => ({
+  mode: 'manual', max_budget_increase_percent: 20, max_budget_decrease_percent: 50, max_daily_budget: 1000,
+  min_spend_before_pause: 1000, target_cost_per_result: 55, min_results_for_decision: 10, min_impressions_for_decision: 5000,
+  cooldown_hours: 24, learning_phase_days: 5, allow_create_campaigns: false, auto_actions: ['pause_ad', 'update_budget'],
+});
+
+const adsSeedRecommendations = () => [
+  {
+    id: 1, ad_account_id: 1, action: 'update_budget', target_level: 'adset', target_meta_id: '120210487804',
+    params: { daily_budget: 110 },
+    reason: 'Cost per result is EGP 73.33 against your EGP 55.00 target, over 7 days and EGP 1,540 spent, while Messages — Academy courses brings results at EGP 42.16. Moving EGP 110 a day keeps the total spend and should add about 18 results a week.',
+    evidence: { cost_per_result: 73.33, target: 55, results_7d: 21, spend_7d: 1540 },
+    guardrail_violations: null, status: 'pending', decided_by: null, decided_at: null, created_at: new Date().toISOString(),
+  },
+  {
+    id: 2, ad_account_id: 1, action: 'set_status', target_level: 'ad', target_meta_id: '120210489144',
+    params: { status: 'PAUSED' },
+    reason: 'EGP 980 spent for 9 results and a 0.94% CTR — under half the account average, and past the 5-day learning window.',
+    evidence: { spend: 980, results: 9, ctr: 0.94, account_ctr: 2.34 },
+    guardrail_violations: ['Pausing needs EGP 1,000 minimum spend in your rules'],
+    status: 'pending', decided_by: null, decided_at: null, created_at: new Date().toISOString(),
+  },
+];
+
+function adsDemo(parts: string[], method: string, body: ApiRecord, url: URL): ApiRecord | string {
+  const now = new Date().toISOString();
+  const statuses = read<Record<string, string>>('ads.statuses', {});
+  const budgets = read<Record<string, number>>('ads.budgets', {});
+  const rowsOf = () => adsSeedRows().map(r => ({ ...r, status: statuses[r.id] ?? r.status, daily_budget: budgets[r.id] ?? r.daily_budget }));
+  const logs = () => read<ApiRecord[]>('ads.logs', []);
+  const addLog = (entry: ApiRecord) => { write('ads.logs', [{ id: logs().length + 1, ad_account_id: 1, created_at: now, ...entry }, ...logs()]); };
+
+  if (parts[1] === 'connect') {
+    if (parts[2] === 'status') return { configured: true, redirect_uri: 'https://api.upklick.net/api/v1/ads/connect/callback', uses_business_login: true };
+    if (parts[2] === 'login-url') return { url: 'https://www.facebook.com/dialog/oauth?demo=1' };
+  }
+  if (parts[1] === 'connections') {
+    if (!parts[2]) return { connections: [{ id: 1, business_id: '1002928462425947', business_name: 'Mohamed Joe Academy', token_type: 'system_user', token_expires_at: null, status: 'active', last_error: null, created_at: now }] };
+    if (parts[3] === 'businesses') return { businesses: [{ id: '1002928462425947', name: 'Mohamed Joe Academy' }] };
+    if (parts[3] === 'ad-accounts') {
+      if (method === 'POST') return { accounts: [{ id: 1, meta_id: 'act_1002928462425947', name: 'Mohamed Joe Academy', currency: 'EGP', timezone: 'Africa/Cairo' }] };
+      return { ad_accounts: [
+        { id: 'act_1002928462425947', name: 'Mohamed Joe Academy', currency: 'EGP', account_status: 1 },
+        { id: 'act_1509566541058178', name: 'upklick Growth', currency: 'USD', account_status: 1 },
+      ] };
+    }
+    if (parts[3] === 'features') return { features: { messaging_ads: true, lead_ads: true, catalog_ads: true, threads_ads: false, paid_messages: false } };
+    if (parts[3] === 'pages') return { synced: 2 };
+    if (method === 'DELETE') return { disconnected: true };
+  }
+  if (parts[1] === 'accounts') {
+    if (!parts[2]) return { accounts: [adsAccount()] };
+    if (parts[3] === 'sync') return { synced_at: now, insights_synced_at: now };
+    if (parts[3] === 'structure') {
+      const level = url.searchParams.get('level') ?? 'campaign';
+      const all = rowsOf();
+      const list = level === 'campaign' ? all : level === 'adset' ? all.slice(0, 4) : all.slice(0, 3);
+      return {
+        level, currency: 'EGP', period: { since: '2026-12-01', until: '2026-12-07' },
+        rows: list.map(r => ({
+          id: r.id, name: level === 'campaign' ? r.name : `${r.name} — ${level === 'adset' ? 'ad set' : 'ad'}`,
+          status: r.status, effective_status: r.status, campaign_id: level === 'campaign' ? null : '120210487556',
+          ad_set_id: level === 'ad' ? '120210487601' : null,
+          daily_budget: level === 'ad' ? null : r.daily_budget, lifetime_budget: null, creative: null,
+          metrics: adsMetrics({ spend: r.spend, results: r.results, ctr: r.ctr, roas: r.roas, impressions: r.impressions, clicks: r.clicks, link_clicks: Math.round(r.clicks * 0.8), cost_per_result: Math.round((r.spend / Math.max(r.results, 1)) * 100) / 100, cpm: Math.round((r.spend / r.impressions) * 100000) / 100 }),
+        })),
+      };
+    }
+    if (parts[3] === 'insights') {
+      const daily = [58, 71, 64, 88, 97, 79, 91].map((spend, index) => ({
+        date: `2026-12-0${index + 1}`,
+        ...adsMetrics({ spend: spend * 26, results: [42, 55, 61, 74, 92, 100, 86][index] / 2, impressions: spend * 540, clicks: spend * 13, days: 1 }),
+      }));
+      const current = adsMetrics({ spend: 18420, results: 312, impressions: 378540, clicks: 9118, ctr: 2.41, cpm: 48.66, cost_per_result: 59.04, roas: 3.1, purchases: 96, purchase_value: 57102 });
+      const previous = adsMetrics({ spend: 16380, results: 244, impressions: 341200, clicks: 7640, ctr: 2.24, cpm: 48, cost_per_result: 67.13, roas: 2.7, purchases: 74, purchase_value: 44226 });
+      return { currency: 'EGP', period: { since: '2026-12-01', until: '2026-12-07' }, comparison: { current, previous, change: { spend: 12.4, impressions: 10.9, ctr: 7.6, cpc: -3.1, cpm: 1.4, results: 27.9, cost_per_result: -12, roas: 14.8, conversion_rate: 9.2 } }, daily };
+    }
+    if (parts[3] === 'pixels') return { pixels: [{ meta_id: '1771004922554112', name: 'Academy site pixel', last_fired_at: now }] };
+    if (parts[3] === 'rules') {
+      const saved = read<ApiRecord>('ads.rules', adsDefaultRules());
+      if (method === 'PUT') { const next = { ...saved, ...body }; write('ads.rules', next); return { rules: next }; }
+      return { rules: saved };
+    }
+    if (parts[3] === 'actions') {
+      const target = String(body.target_id ?? '');
+      if (body.action === 'set_status') write('ads.statuses', { ...statuses, [target]: String(body.params?.status ?? 'PAUSED') });
+      if (body.action === 'update_budget') write('ads.budgets', { ...budgets, [target]: Number(body.params?.daily_budget ?? 0) });
+      const execution = { source: 'user', actor: 'demo-account-user', action: String(body.action), target_level: String(body.level), target_meta_id: target, params: body.params ?? {}, before: null, after: body.params ?? {}, status: 'succeeded', error: null, recommendation_id: null };
+      addLog(execution);
+      return { execution: { id: logs().length, ad_account_id: 1, created_at: now, ...execution } };
+    }
+    if (parts[3] === 'ai') {
+      spendCredits(1);
+      return {
+        run_id: 1,
+        answer: 'Two of the seven campaigns are costing more than they return over the last 7 days. Traffic — Blog retargeting spent EGP 1,540 for 21 results (EGP 73.33 each, 33% above your target) with the worst CTR of the active set. Awareness — Brand video spent EGP 980 for 9 results. The strongest ad set is Messages — Academy courses at EGP 42.16 per result, with room under its cap, so the money is better spent there. I have written two recommendations: move EGP 110 a day off blog retargeting, and pause the weak video cut.',
+        recommendations: read<ApiRecord[]>('ads.recommendations', adsSeedRecommendations()).filter(r => r.status === 'pending'),
+      };
+    }
+    if (method === 'PATCH') return { account: { ...adsAccount(), enabled: Boolean(body.enabled) } };
+  }
+  if (parts[1] === 'recommendations') {
+    const list = read<ApiRecord[]>('ads.recommendations', adsSeedRecommendations());
+    if (!parts[2]) {
+      const status = url.searchParams.get('status');
+      return { recommendations: status ? list.filter(r => r.status === status) : list };
+    }
+    if (parts[3] === 'decision') {
+      const decision = body.decision === 'approve' ? 'executed' : 'rejected';
+      const updated = list.map(r => (String(r.id) === parts[2] ? { ...r, status: decision, decided_by: 'demo-account-user', decided_at: now } : r));
+      write('ads.recommendations', updated);
+      const picked = updated.find(r => String(r.id) === parts[2]);
+      if (decision === 'executed' && picked) {
+        addLog({ source: 'approval', actor: 'demo-account-user', action: picked.action, target_level: picked.target_level, target_meta_id: picked.target_meta_id, params: picked.params ?? {}, before: null, after: picked.params ?? {}, status: 'succeeded', error: null, recommendation_id: picked.id });
+      }
+      return { recommendation: picked };
+    }
+  }
+  if (parts[1] === 'logs') return { logs: logs() };
+  if (parts[1] === 'pages') return { pages: [{ id: 1, meta_id: '102938475610', name: 'Mohamed Joe Academy', leads_subscribed: true }] };
+  if (parts[1] === 'catalogs') return { catalogs: [{ id: 1, meta_id: '884412003', name: 'Academy bundles' }] };
+  if (parts[1] === 'leads') return { leads: [] };
+  throw new Error('Unknown demo API action: /ads/' + parts.slice(1).join('/'));
+}

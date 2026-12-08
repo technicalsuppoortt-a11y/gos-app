@@ -1,0 +1,148 @@
+Meta Ads Manager	Meta Advertentiebeheer
+Meta Ads	Meta-advertenties
+Your Facebook and Instagram ads, their numbers, and an AI manager that advises before it changes anything.	Je Facebook- en Instagram-advertenties, hun cijfers, en een AI-beheerder die advies geeft voordat hij iets wijzigt.
+Ads sections	Advertentieonderdelen
+Key numbers	Kerncijfers
+Ad account	Advertentieaccount
+Period	Periode
+Overview	Overzicht
+Campaigns	Campagnes
+Recommendations	Aanbevelingen
+AI Manager	AI-beheerder
+Rules	Regels
+Activity	Activiteit
+Last 7 days	Laatste 7 dagen
+Last 14 days	Laatste 14 dagen
+Last 30 days	Laatste 30 dagen
+Ad sets	Advertentiesets
+Ads	Advertenties
+Loading…	Laden…
+Connect your Meta ad accounts	Koppel je Meta-advertentieaccounts
+Sign in with Meta Business, pick the business and the ad accounts you want Upklick to manage.	Meld je aan met Meta Business, kies het bedrijf en de advertentieaccounts die Upklick mag beheren.
+Connect Meta	Meta koppelen
+Connect another business	Nog een bedrijf koppelen
+Meta is connected.	Meta is gekoppeld.
+Ad accounts linked.	Advertentieaccounts gekoppeld.
+The Meta ads app is not configured yet. Ask your administrator to finish it in the super admin Meta Apps settings.	De Meta-advertentie-app is nog niet ingesteld. Vraag je beheerder dit af te ronden bij Meta Apps in het superbeheer.
+Sign in with Meta	Aanmelden met Meta
+A Meta window opens and closes itself when it is done.	Er opent een Meta-venster dat zichzelf sluit zodra het klaar is.
+Pick the business	Kies het bedrijf
+Only the businesses you already manage are listed.	Alleen bedrijven die je al beheert staan in de lijst.
+Choose ad accounts	Kies advertentieaccounts
+We sync them at once, then every 3 hours.	We synchroniseren ze meteen en daarna elke 3 uur.
+Connection	Koppeling
+Business	Bedrijf
+All ad accounts	Alle advertentieaccounts
+Load ad accounts	Advertentieaccounts laden
+No ad accounts came back for this choice.	Geen advertentieaccounts gevonden voor deze keuze.
+Link and sync	Koppelen en synchroniseren
+Synced from Meta.	Gesynchroniseerd vanaf Meta.
+synced	gesynchroniseerd
+throttled until	beperkt tot
+Sync now	Nu synchroniseren
+Add account	Account toevoegen
+Spend	Uitgaven
+Results	Resultaten
+Cost per result	Kosten per resultaat
+CTR	CTR
+clicks	klikken
+Impressions	Vertoningen
+CPM	CPM
+ROAS	ROAS
+Purchases	Aankopen
+vs previous	t.o.v. vorige periode
+no earlier period to compare	geen eerdere periode om mee te vergelijken
+Daily spend and results	Dagelijkse uitgaven en resultaten
+No insights in this period yet. Sync the account, or wait for the next scheduled sync.	Nog geen cijfers in deze periode. Synchroniseer het account of wacht op de volgende synchronisatie.
+results	resultaten
+Clear filter	Filter wissen
+Refresh	Vernieuwen
+Nothing here yet for this account and period.	Nog niets voor dit account en deze periode.
+Name	Naam
+Status	Status
+Daily budget	Dagbudget
+Actions	Acties
+Pause	Pauzeren
+Activate	Activeren
+Change daily budget	Dagbudget wijzigen
+Paused on Meta.	Gepauzeerd op Meta.
+Active on Meta.	Actief op Meta.
+Pause, activate and budget changes go straight to Meta, with the account rules as the ceiling. Every one is written to Activity.	Pauzeren, activeren en budgetwijzigingen gaan rechtstreeks naar Meta, met de accountregels als bovengrens. Alles wordt vastgelegd in Activiteit.
+Budget updated on Meta.	Budget bijgewerkt op Meta.
+Enter a daily budget above zero.	Voer een dagbudget boven nul in.
+Close	Sluiten
+The account rules still cap how far a budget may move in one change.	De accountregels begrenzen hoeveel een budget in één wijziging mag veranderen.
+Save on Meta	Opslaan op Meta
+Cancel	Annuleren
+Approved and sent to Meta.	Goedgekeurd en naar Meta gestuurd.
+Advice dismissed.	Advies afgewezen.
+No advice waiting. The daily optimization run adds new advice here.	Geen advies in behandeling. De dagelijkse optimalisatie zet hier nieuw advies neer.
+The numbers behind this	De cijfers hierachter
+Approve	Goedkeuren
+Dismiss	Afwijzen
+Ask the ads manager	Vraag het de advertentiebeheerder
+It reads this account’s numbers and answers. Any change it proposes lands in Recommendations for your approval.	Hij leest de cijfers van dit account en antwoordt. Elke voorgestelde wijziging komt bij Aanbevelingen te staan voor jouw goedkeuring.
+Which campaigns waste money this week?	Welke campagnes verspillen deze week geld?
+Where should I move budget to get more results?	Waarheen verplaats ik budget voor meer resultaten?
+Summarize this account for the last 7 days.	Vat dit account samen over de laatste 7 dagen.
+Thinking…	Denkt na…
+Ask about spend, results or budgets…	Vraag naar uitgaven, resultaten of budgetten…
+Ask	Vragen
+New advice from this conversation	Nieuw advies uit dit gesprek
+Open the Recommendations tab to approve or dismiss them.	Open het tabblad Aanbevelingen om ze goed te keuren of af te wijzen.
+How the AI manager may act	Hoe de AI-beheerder mag handelen
+Advise only — I approve	Alleen advies — ik keur goed
+Nothing reaches Meta until you press Approve.	Er gaat niets naar Meta tot je op Goedkeuren drukt.
+Act on its own, within these limits	Zelfstandig handelen, binnen deze grenzen
+The daily run applies the changes you tick below.	De dagelijkse run voert de hieronder aangevinkte wijzigingen uit.
+Limits	Grenzen
+Largest budget increase (%)	Grootste budgetverhoging (%)
+Largest budget decrease (%)	Grootste budgetverlaging (%)
+Daily budget ceiling	Maximum dagbudget
+Empty means no ceiling.	Leeg betekent geen maximum.
+Minimum spend before pausing	Minimale uitgave voor pauzeren
+Empty means no minimum.	Leeg betekent geen minimum.
+Target cost per result	Doelkosten per resultaat
+Empty means no target.	Leeg betekent geen doel.
+Minimum results before a decision	Minimaal aantal resultaten voor een besluit
+Minimum impressions before a decision	Minimaal aantal vertoningen voor een besluit
+Hours between changes on the same object	Uren tussen wijzigingen op hetzelfde object
+Days to leave new objects alone	Dagen om nieuwe objecten met rust te laten
+Allow it to create new campaigns	Nieuwe campagnes laten aanmaken
+Save rules	Regels opslaan
+Rules saved.	Regels opgeslagen.
+These limits hold for your own changes in Campaigns too.	Deze grenzen gelden ook voor je eigen wijzigingen bij Campagnes.
+Every change Upklick sent to Meta	Elke wijziging die Upklick naar Meta stuurde
+Nothing has been changed yet.	Er is nog niets gewijzigd.
+When	Wanneer
+Change	Wijziging
+Target	Object
+Source	Bron
+Result	Resultaat
+Status change	Statuswijziging
+Budget change	Budgetwijziging
+Rename	Hernoemen
+New campaign	Nieuwe campagne
+New ad set	Nieuwe advertentieset
+New ad	Nieuwe advertentie
+New creative	Nieuwe creative
+New message campaign	Nieuwe berichtencampagne
+Paid message	Betaald bericht
+pending	in behandeling
+approved	goedgekeurd
+executed	uitgevoerd
+rejected	afgewezen
+blocked	geblokkeerd
+expired	verlopen
+all	alle
+active	actief
+inactive	inactief
+unknown	onbekend
+campaign	campagne
+adset	advertentieset
+ad	advertentie
+user	jij
+approval	goedkeuring
+auto	automatisch
+succeeded	geslaagd
+failed	mislukt

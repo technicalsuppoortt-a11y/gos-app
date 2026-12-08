@@ -59,6 +59,7 @@ const PagePlaceholder = lazy(() => import('../components/common/PagePlaceholder'
 const ActivityPage = lazy(() => import('../pages/ActivityPage').then(module => ({ default: module.ActivityPage })));
 const SettingsWorkspace = lazy(() => import('../pages/settings/SettingsWorkspace').then(module => ({ default: module.SettingsWorkspace })));
 const MetaAppSettings = lazy(() => import('../pages/super-admin/MetaAppSettings').then(m => ({ default: m.MetaAppSettings })));
+const AdsManager = lazy(() => import('../pages/ads/AdsManager').then(module => ({ default: module.AdsManager })));
 const MarketingTracking = lazy(() => import('../pages/MarketingTracking').then(module => ({ default: module.MarketingTracking })));
 const PaymentMethodsPanel = lazy(() => import('../pages/settings/PaymentMethodsPanel').then(module => ({ default: module.PaymentMethodsPanel })));
 const SuperAdminWorkspace = lazy(() => import('../pages/super-admin/SuperAdminWorkspace').then(module => ({ default: module.SuperAdminWorkspace })));
@@ -197,6 +198,7 @@ export const router = createBrowserRouter([
       { path: 'products-payments/discounts/:id/edit', element: <Suspended><DiscountEditorPage /></Suspended> },
       { path: 'media-storage', element: <Suspended><DashboardPage page="media-storage" /></Suspended> },
       { path: 'analytics', element: <Suspended><DashboardPage page="analytics" /></Suspended> },
+      { path: 'ads', element: <Suspended><AdsManager /></Suspended> },
       { path: 'marketing-tracking', element: <Navigate to="/dashboard/settings/pixel" replace /> },
       { path: 'knowledge', element: <Suspended><DashboardPage page="knowledge" /></Suspended> },
       { path: 'content', element: <Suspended><PagePlaceholder title="Content Generator" /></Suspended> },

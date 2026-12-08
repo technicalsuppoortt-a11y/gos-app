@@ -24,6 +24,7 @@ export const platformModulePermissions: PermissionItem[] = [
   { id: 'booking', label: 'Booking & Calendar', path: '/dashboard/booking', category: 'module', description: 'Appointments & schedules' },
   { id: 'products', label: 'Products & Payments', path: '/dashboard/products-payments', category: 'module', description: 'Catalog, orders, requests & discounts' },
   { id: 'media-storage', label: 'Media Storage', path: '/dashboard/media-storage', category: 'module', description: 'Images, videos, audio & workspace files' },
+  { id: 'ads', label: 'Meta Ads', path: '/dashboard/ads', category: 'module', description: 'Facebook & Instagram ads, insights and the AI ads manager' },
   { id: 'analytics', label: 'Analytics', path: '/dashboard/analytics', category: 'module', description: 'Traffic & revenue reports' },
 ];
 

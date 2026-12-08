@@ -1,0 +1,148 @@
+Meta Ads Manager	Meta-Werbeanzeigenmanager
+Meta Ads	Meta-Anzeigen
+Your Facebook and Instagram ads, their numbers, and an AI manager that advises before it changes anything.	Deine Facebook- und Instagram-Anzeigen, ihre Zahlen und ein KI-Manager, der dich berät, bevor er etwas ändert.
+Ads sections	Anzeigenbereiche
+Key numbers	Kennzahlen
+Ad account	Werbekonto
+Period	Zeitraum
+Overview	Überblick
+Campaigns	Kampagnen
+Recommendations	Empfehlungen
+AI Manager	KI-Manager
+Rules	Regeln
+Activity	Verlauf
+Last 7 days	Letzte 7 Tage
+Last 14 days	Letzte 14 Tage
+Last 30 days	Letzte 30 Tage
+Ad sets	Anzeigengruppen
+Ads	Anzeigen
+Loading…	Wird geladen…
+Connect your Meta ad accounts	Verbinde deine Meta-Werbekonten
+Sign in with Meta Business, pick the business and the ad accounts you want Upklick to manage.	Melde dich bei Meta Business an und wähle das Unternehmen sowie die Werbekonten, die Upklick verwalten soll.
+Connect Meta	Meta verbinden
+Connect another business	Weiteres Unternehmen verbinden
+Meta is connected.	Meta ist verbunden.
+Ad accounts linked.	Werbekonten verknüpft.
+The Meta ads app is not configured yet. Ask your administrator to finish it in the super admin Meta Apps settings.	Die Meta-Anzeigen-App ist noch nicht eingerichtet. Bitte deine Administration, das unter Meta Apps im Super-Admin abzuschließen.
+Sign in with Meta	Mit Meta anmelden
+A Meta window opens and closes itself when it is done.	Ein Meta-Fenster öffnet sich und schließt sich von selbst, sobald es fertig ist.
+Pick the business	Unternehmen wählen
+Only the businesses you already manage are listed.	Aufgeführt sind nur Unternehmen, die du bereits verwaltest.
+Choose ad accounts	Werbekonten wählen
+We sync them at once, then every 3 hours.	Wir synchronisieren sofort und danach alle 3 Stunden.
+Connection	Verbindung
+Business	Unternehmen
+All ad accounts	Alle Werbekonten
+Load ad accounts	Werbekonten laden
+No ad accounts came back for this choice.	Für diese Auswahl kamen keine Werbekonten zurück.
+Link and sync	Verknüpfen und synchronisieren
+Synced from Meta.	Von Meta synchronisiert.
+synced	synchronisiert
+throttled until	gedrosselt bis
+Sync now	Jetzt synchronisieren
+Add account	Konto hinzufügen
+Spend	Ausgaben
+Results	Ergebnisse
+Cost per result	Kosten pro Ergebnis
+CTR	CTR
+clicks	Klicks
+Impressions	Impressionen
+CPM	CPM
+ROAS	ROAS
+Purchases	Käufe
+vs previous	ggü. Vorzeitraum
+no earlier period to compare	kein früherer Zeitraum zum Vergleich
+Daily spend and results	Tägliche Ausgaben und Ergebnisse
+No insights in this period yet. Sync the account, or wait for the next scheduled sync.	Noch keine Zahlen in diesem Zeitraum. Synchronisiere das Konto oder warte auf die nächste Synchronisierung.
+results	Ergebnisse
+Clear filter	Filter zurücksetzen
+Refresh	Aktualisieren
+Nothing here yet for this account and period.	Für dieses Konto und diesen Zeitraum gibt es noch nichts.
+Name	Name
+Status	Status
+Daily budget	Tagesbudget
+Actions	Aktionen
+Pause	Pausieren
+Activate	Aktivieren
+Change daily budget	Tagesbudget ändern
+Paused on Meta.	Auf Meta pausiert.
+Active on Meta.	Auf Meta aktiv.
+Pause, activate and budget changes go straight to Meta, with the account rules as the ceiling. Every one is written to Activity.	Pausieren, Aktivieren und Budgetänderungen gehen direkt an Meta, begrenzt durch die Kontoregeln. Jede Änderung wird im Verlauf festgehalten.
+Budget updated on Meta.	Budget auf Meta aktualisiert.
+Enter a daily budget above zero.	Gib ein Tagesbudget über null ein.
+Close	Schließen
+The account rules still cap how far a budget may move in one change.	Die Kontoregeln begrenzen weiterhin, wie stark ein Budget auf einmal geändert werden darf.
+Save on Meta	Auf Meta speichern
+Cancel	Abbrechen
+Approved and sent to Meta.	Freigegeben und an Meta gesendet.
+Advice dismissed.	Empfehlung verworfen.
+No advice waiting. The daily optimization run adds new advice here.	Keine offenen Empfehlungen. Der tägliche Optimierungslauf legt hier neue ab.
+The numbers behind this	Die Zahlen dahinter
+Approve	Freigeben
+Dismiss	Verwerfen
+Ask the ads manager	Frag den Anzeigenmanager
+It reads this account’s numbers and answers. Any change it proposes lands in Recommendations for your approval.	Er liest die Zahlen dieses Kontos und antwortet. Jede vorgeschlagene Änderung landet zur Freigabe bei den Empfehlungen.
+Which campaigns waste money this week?	Welche Kampagnen verschwenden diese Woche Geld?
+Where should I move budget to get more results?	Wohin sollte ich Budget verschieben, um mehr Ergebnisse zu bekommen?
+Summarize this account for the last 7 days.	Fasse dieses Konto für die letzten 7 Tage zusammen.
+Thinking…	Denkt nach…
+Ask about spend, results or budgets…	Frag nach Ausgaben, Ergebnissen oder Budgets…
+Ask	Fragen
+New advice from this conversation	Neue Empfehlungen aus diesem Gespräch
+Open the Recommendations tab to approve or dismiss them.	Öffne den Tab Empfehlungen, um sie freizugeben oder zu verwerfen.
+How the AI manager may act	Wie der KI-Manager handeln darf
+Advise only — I approve	Nur beraten — ich gebe frei
+Nothing reaches Meta until you press Approve.	Nichts geht an Meta, bis du auf Freigeben drückst.
+Act on its own, within these limits	Selbst handeln, innerhalb dieser Grenzen
+The daily run applies the changes you tick below.	Der tägliche Lauf führt die unten angehakten Änderungen aus.
+Limits	Grenzen
+Largest budget increase (%)	Größte Budgeterhöhung (%)
+Largest budget decrease (%)	Größte Budgetsenkung (%)
+Daily budget ceiling	Obergrenze Tagesbudget
+Empty means no ceiling.	Leer bedeutet keine Obergrenze.
+Minimum spend before pausing	Mindestausgabe vor dem Pausieren
+Empty means no minimum.	Leer bedeutet kein Minimum.
+Target cost per result	Zielkosten pro Ergebnis
+Empty means no target.	Leer bedeutet kein Ziel.
+Minimum results before a decision	Mindestzahl an Ergebnissen vor einer Entscheidung
+Minimum impressions before a decision	Mindestzahl an Impressionen vor einer Entscheidung
+Hours between changes on the same object	Stunden zwischen Änderungen am selben Objekt
+Days to leave new objects alone	Tage, in denen neue Objekte unangetastet bleiben
+Allow it to create new campaigns	Neue Kampagnen anlegen lassen
+Save rules	Regeln speichern
+Rules saved.	Regeln gespeichert.
+These limits hold for your own changes in Campaigns too.	Diese Grenzen gelten auch für deine eigenen Änderungen unter Kampagnen.
+Every change Upklick sent to Meta	Jede Änderung, die Upklick an Meta gesendet hat
+Nothing has been changed yet.	Es wurde noch nichts geändert.
+When	Wann
+Change	Änderung
+Target	Objekt
+Source	Quelle
+Result	Ergebnis
+Status change	Statusänderung
+Budget change	Budgetänderung
+Rename	Umbenennen
+New campaign	Neue Kampagne
+New ad set	Neue Anzeigengruppe
+New ad	Neue Anzeige
+New creative	Neues Creative
+New message campaign	Neue Nachrichtenkampagne
+Paid message	Bezahlte Nachricht
+pending	offen
+approved	freigegeben
+executed	ausgeführt
+rejected	verworfen
+blocked	blockiert
+expired	abgelaufen
+all	alle
+active	aktiv
+inactive	inaktiv
+unknown	unbekannt
+campaign	Kampagne
+adset	Anzeigengruppe
+ad	Anzeige
+user	du
+approval	Freigabe
+auto	automatisch
+succeeded	erfolgreich
+failed	fehlgeschlagen
