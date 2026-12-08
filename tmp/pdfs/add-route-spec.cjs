@@ -1,0 +1,1 @@
+const fs=require('fs');const p='scripts/create-frontend-scope-pdf.cjs';let s=fs.readFileSync(p,'utf8');if(!s.includes("require('./frontend-route-spec.cjs')"))s=s.replace('const css=',"require('./frontend-route-spec.cjs')(pages,table,note,list);\nconst css=");fs.writeFileSync(p,s);

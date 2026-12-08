@@ -1,7 +1,7 @@
 {
-  "scannedStylesheets": 135,
-  "correctedDeclarations": 879,
-  "correctedVariables": 13,
+  "scannedStylesheets": 136,
+  "correctedDeclarations": 882,
+  "correctedVariables": 15,
   "referenceSurface": "#ffffff",
   "minimumRatio": 4.5,
   "utilityOccurrences": 237,
@@ -23,72 +23,72 @@
     },
     {
       "file": "src/components/layout/Header.tsx",
-      "line": 452,
-      "utility": "text-slate-400"
-    },
-    {
-      "file": "src/components/layout/Header.tsx",
-      "line": 476,
-      "utility": "text-slate-400"
-    },
-    {
-      "file": "src/components/layout/Header.tsx",
       "line": 481,
       "utility": "text-slate-400"
     },
     {
       "file": "src/components/layout/Header.tsx",
-      "line": 486,
+      "line": 505,
+      "utility": "text-slate-400"
+    },
+    {
+      "file": "src/components/layout/Header.tsx",
+      "line": 510,
+      "utility": "text-slate-400"
+    },
+    {
+      "file": "src/components/layout/Header.tsx",
+      "line": 515,
       "utility": "text-slate-500"
     },
     {
       "file": "src/components/layout/Header.tsx",
-      "line": 607,
+      "line": 636,
       "utility": "text-gray-500"
     },
     {
       "file": "src/components/layout/Header.tsx",
-      "line": 692,
+      "line": 721,
       "utility": "text-slate-500"
     },
     {
       "file": "src/components/layout/Header.tsx",
-      "line": 706,
+      "line": 735,
       "utility": "text-slate-500"
     },
     {
       "file": "src/components/layout/Header.tsx",
-      "line": 726,
+      "line": 755,
       "utility": "text-gray-400"
     },
     {
       "file": "src/components/layout/Header.tsx",
-      "line": 734,
+      "line": 763,
       "utility": "text-gray-400"
     },
     {
       "file": "src/components/layout/Header.tsx",
-      "line": 783,
+      "line": 812,
       "utility": "text-gray-400"
     },
     {
       "file": "src/components/layout/Header.tsx",
-      "line": 795,
+      "line": 824,
       "utility": "text-gray-400"
     },
     {
       "file": "src/components/layout/Header.tsx",
-      "line": 860,
+      "line": 889,
       "utility": "text-gray-400"
     },
     {
       "file": "src/components/layout/Header.tsx",
-      "line": 867,
+      "line": 896,
       "utility": "text-gray-400"
     },
     {
       "file": "src/components/layout/Header.tsx",
-      "line": 869,
+      "line": 898,
       "utility": "text-gray-400"
     },
     {
@@ -318,8 +318,13 @@
     },
     {
       "file": "src/pages/auth/PublicRegistrationLinkPage.tsx",
-      "line": 445,
+      "line": 413,
       "utility": "text-slate-500"
+    },
+    {
+      "file": "src/pages/auth/PublicRegistrationLinkPage.tsx",
+      "line": 443,
+      "utility": "text-slate-400"
     },
     {
       "file": "src/pages/auth/PublicRegistrationLinkPage.tsx",
@@ -328,57 +333,52 @@
     },
     {
       "file": "src/pages/auth/PublicRegistrationLinkPage.tsx",
-      "line": 507,
+      "line": 502,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/auth/PublicRegistrationLinkPage.tsx",
-      "line": 534,
+      "line": 538,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/auth/PublicRegistrationLinkPage.tsx",
-      "line": 570,
+      "line": 554,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/auth/PublicRegistrationLinkPage.tsx",
-      "line": 586,
+      "line": 592,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/auth/PublicRegistrationLinkPage.tsx",
-      "line": 624,
+      "line": 609,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/auth/PublicRegistrationLinkPage.tsx",
-      "line": 641,
+      "line": 626,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/auth/PublicRegistrationLinkPage.tsx",
-      "line": 658,
-      "utility": "text-slate-400"
-    },
-    {
-      "file": "src/pages/auth/PublicRegistrationLinkPage.tsx",
-      "line": 704,
+      "line": 675,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/auth/PublicRegistrationLinkPage.tsx",
-      "line": 724,
+      "line": 695,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/auth/PublicRegistrationLinkPage.tsx",
-      "line": 740,
+      "line": 711,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/auth/PublicRegistrationLinkPage.tsx",
-      "line": 766,
+      "line": 737,
       "utility": "text-slate-100"
     },
     {
@@ -588,32 +588,32 @@
     },
     {
       "file": "src/pages/BuilderWorkspace.tsx",
-      "line": 719,
+      "line": 720,
       "utility": "text-gray-500"
     },
     {
       "file": "src/pages/BuilderWorkspace.tsx",
-      "line": 722,
+      "line": 723,
       "utility": "text-gray-500"
     },
     {
       "file": "src/pages/BuilderWorkspace.tsx",
-      "line": 746,
+      "line": 747,
       "utility": "text-gray-500"
     },
     {
       "file": "src/pages/BuilderWorkspace.tsx",
-      "line": 824,
+      "line": 825,
       "utility": "text-slate-100"
     },
     {
       "file": "src/pages/BuilderWorkspace.tsx",
-      "line": 824,
+      "line": 825,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/BuilderWorkspace.tsx",
-      "line": 824,
+      "line": 825,
       "utility": "text-slate-500"
     },
     {
@@ -1264,6 +1264,24 @@
       "before": "#858ba1",
       "after": "#475569",
       "contrastOnWhite": 3.38
+    },
+    {
+      "file": "src/pages/media-storage/media-storage.css",
+      "line": 10,
+      "selector": ".ms-page",
+      "property": "--ms-surface-muted",
+      "before": "#f8fafc",
+      "after": "#475569",
+      "contrastOnWhite": 1.05
+    },
+    {
+      "file": "src/pages/media-storage/media-storage.css",
+      "line": 1120,
+      "selector": ".ms-modal-card",
+      "property": "--ms-surface-muted",
+      "before": "#f8fafc",
+      "after": "#475569",
+      "contrastOnWhite": 1.05
     },
     {
       "file": "src/pages/onboarding/onboarding.css",
@@ -6954,7 +6972,7 @@
     },
     {
       "file": "src/pages/knowledge-demo.css",
-      "line": 90,
+      "line": 92,
       "selector": ".kd-orb-core>small",
       "before": "#e4d7ff",
       "after": "#475569",
@@ -6962,7 +6980,7 @@
     },
     {
       "file": "src/pages/knowledge-demo.css",
-      "line": 90,
+      "line": 92,
       "selector": ".kd-orb-core>b",
       "before": "#e4d7ff",
       "after": "#334155",
@@ -6970,7 +6988,7 @@
     },
     {
       "file": "src/pages/knowledge-production.css",
-      "line": 30,
+      "line": 32,
       "selector": ".kw-production .kp-orb-core small",
       "before": "#e4d7ff",
       "after": "#475569",
@@ -6983,6 +7001,30 @@
       "before": "#94a3b8",
       "after": "#334155",
       "contrastOnWhite": 2.56
+    },
+    {
+      "file": "src/pages/media-storage/media-storage.css",
+      "line": 1287,
+      "selector": ".ms-preview-loader",
+      "before": "#e2e8f0",
+      "after": "#334155",
+      "contrastOnWhite": 1.23
+    },
+    {
+      "file": "src/pages/media-storage/media-storage.css",
+      "line": 1304,
+      "selector": ".ms-preview-audio-card",
+      "before": "#f8fafc",
+      "after": "#334155",
+      "contrastOnWhite": 1.05
+    },
+    {
+      "file": "src/pages/media-storage/media-storage.css",
+      "line": 1801,
+      "selector": ".ms-live-stage-spinner",
+      "before": "#e2e8f0",
+      "after": "#334155",
+      "contrastOnWhite": 1.23
     },
     {
       "file": "src/pages/onboarding/onboarding.css",
@@ -8074,7 +8116,7 @@
     },
     {
       "file": "src/pages/templates/templates.css",
-      "line": 100,
+      "line": 117,
       "selector": ".wt-chat-title small",
       "before": "#D1F4EC",
       "after": "#475569",
@@ -8082,7 +8124,7 @@
     },
     {
       "file": "src/pages/templates/templates.css",
-      "line": 110,
+      "line": 127,
       "selector": ".wt-placeholder",
       "before": "#8696A0",
       "after": "#475569",
