@@ -523,32 +523,32 @@
     },
     {
       "file": "src/pages/BuilderWorkspace.tsx",
-      "line": 717,
+      "line": 719,
       "utility": "text-gray-500"
     },
     {
       "file": "src/pages/BuilderWorkspace.tsx",
-      "line": 720,
+      "line": 722,
       "utility": "text-gray-500"
     },
     {
       "file": "src/pages/BuilderWorkspace.tsx",
-      "line": 744,
+      "line": 746,
       "utility": "text-gray-500"
     },
     {
       "file": "src/pages/BuilderWorkspace.tsx",
-      "line": 822,
+      "line": 824,
       "utility": "text-slate-100"
     },
     {
       "file": "src/pages/BuilderWorkspace.tsx",
-      "line": 822,
+      "line": 824,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/BuilderWorkspace.tsx",
-      "line": 822,
+      "line": 824,
       "utility": "text-slate-500"
     },
     {
@@ -7777,7 +7777,7 @@
     },
     {
       "file": "src/pages/super-admin/admin-workspace.css",
-      "line": 1407,
+      "line": 1413,
       "selector": ".saw-meta-field-label",
       "before": "#d5dcef",
       "after": "#475569",
@@ -7785,7 +7785,7 @@
     },
     {
       "file": "src/pages/super-admin/admin-workspace.css",
-      "line": 1465,
+      "line": 1471,
       "selector": ".saw-meta-eye-btn",
       "before": "#94a3b8",
       "after": "#475569",
@@ -7793,7 +7793,7 @@
     },
     {
       "file": "src/pages/super-admin/admin-workspace.css",
-      "line": 1603,
+      "line": 1609,
       "selector": ".saw-meta-loader-main strong",
       "before": "#eef0fa",
       "after": "#475569",
@@ -7801,7 +7801,7 @@
     },
     {
       "file": "src/pages/super-admin/admin-workspace.css",
-      "line": 1639,
+      "line": 1645,
       "selector": ".saw-meta-loader-step",
       "before": "#94a3b8",
       "after": "#475569",
@@ -7809,7 +7809,7 @@
     },
     {
       "file": "src/pages/super-admin/admin-workspace.css",
-      "line": 1646,
+      "line": 1652,
       "selector": ".saw-meta-loader-step.is-active",
       "before": "#e9d5ff",
       "after": "#475569",
