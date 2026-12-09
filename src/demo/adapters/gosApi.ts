@@ -1,3 +1,5 @@
+/** Demo builds never receive Meta callbacks; kept so shared code compiles. */
+export const gosApiOrigin = 'https://api.upklick.net';
 import { read, write, rows, entityMutation, spendCredits } from '../store';
 import { makeLead, mainPipeline, parseCSV } from '../../pages/crm/model';
 import { buildAIFunnelAsset, synthesizeTailoredDraft, type AIFunnelBrief, type AIFunnelGoal, type AIFunnelTone } from '../../backend/aiFunnelArchitect';
