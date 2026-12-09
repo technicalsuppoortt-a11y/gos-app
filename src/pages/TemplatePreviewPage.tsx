@@ -137,8 +137,17 @@ export function StandaloneTemplatePreview({ title, asset, children, language, te
   const [pageId, setPageId] = useState('');
   const [width, setWidth] = useState(0);
   const canvas = useRef<HTMLDivElement>(null);
+  const dock = useRef<HTMLElement>(null);
+  const [dockHeight, setDockHeight] = useState(80);
   const phoneScreenRef = useRef<HTMLDivElement>(null);
   const device = devices.find(item => item.key === deviceKey) ?? devices[0];
+  useEffect(() => {
+    const node = dock.current;
+    if (!node) return;
+    const observer = new ResizeObserver(([entry]) => setDockHeight(Math.ceil(entry.target.getBoundingClientRect().height)));
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
   const page = asset?.document.pages.find(item => item.id === pageId) ?? asset?.document.pages[0];
   const hasCanvas = Boolean(asset && page);
   const isMobileFrame = deviceKey === 'mobile';
@@ -182,8 +191,8 @@ export function StandaloneTemplatePreview({ title, asset, children, language, te
     (asset?.domain ? asset.domain.replace(/^https?:\/\//, '') : 'preview.upklick.app') +
     (page?.path ? (page.path.startsWith('/') ? page.path : `/${page.path}`) : '');
 
-  return <main className="template-preview-page" data-active-device={deviceKey} lang={locale} dir={locale.startsWith('ar') ? 'rtl' : 'ltr'}>
-    <header className="template-preview-header">
+  return <main className="template-preview-page" style={{ '--tp-header-height': `${dockHeight}px` } as CSSProperties} data-active-device={deviceKey} lang={locale} dir={locale.startsWith('ar') ? 'rtl' : 'ltr'}>
+    <header ref={dock} className="template-preview-header">
       <div className="tp-dock-inner">
         <div className="tp-dock-brand">
           <span className="tp-dock-badge">
@@ -238,7 +247,7 @@ export function StandaloneTemplatePreview({ title, asset, children, language, te
           )}
           {showLanguageToggle && (
             <div className="template-preview-devices is-lang" role="group" aria-label={locale === 'ar' ? 'لغة القالب' : translateText('Template language')}>
-              {(['en', 'ar'] as const).map(option => (
+              {(['en', 'ar', 'nl', 'de'] as const).map(option => (
                 <button
                   type="button"
                   key={option}
@@ -255,7 +264,7 @@ export function StandaloneTemplatePreview({ title, asset, children, language, te
                     )
                   }
                 >
-                  {option === 'ar' ? 'العربية' : 'EN'}
+                  {option === 'ar' ? 'العربية' : option.toUpperCase()}
                 </button>
               ))}
             </div>

@@ -311,6 +311,11 @@ service cloud.firestore {
         && request.resource.data.content.steps is list
         && request.resource.data.content.settings is map
         && validTemplateTranslations(request.resource.data)
+        && request.resource.data.get('pricingType', 'free') in ['free', 'paid']
+        && request.resource.data.get('currency', 'USD') in ['USD', 'EUR', 'GBP', 'EGP', 'SAR', 'AED']
+        && request.resource.data.get('price', 0) is number
+        && request.resource.data.get('price', 0) >= 0 && request.resource.data.get('price', 0) <= 1000000
+        && (request.resource.data.get('pricingType', 'free') != 'paid' || request.resource.data.get('price', 0) >= 0.01)
         && request.resource.data.updatedBy == request.auth.uid;
     }
     function myAdmin(adminUid) {
@@ -345,10 +350,43 @@ service cloud.firestore {
       allow delete: if featureAdmin() && resource.data.ownerUid == request.auth.uid;
     }
     // General templates an admin hid from their own users.
+    function validAdminPricing(previous) {
+      let d = request.resource.data;
+      let id = d.get('pricingTemplateId', '');
+      let prices = d.get('pricing', {});
+      let p = prices.get(id, {});
+      return id is string && id.matches('^[a-zA-Z0-9_-]{1,180}$')
+        && exists(/databases/$(database)/documents/templateCatalog/$(id))
+        && prices is map && prices.diff(previous).affectedKeys().hasOnly([id])
+        && p is map && p.keys().hasOnly(['pricingType', 'price', 'currency'])
+        && p.pricingType in ['free', 'paid'] && p.price is number
+        && p.price <= 1000000 && (p.pricingType == 'free' && p.price == 0 || p.pricingType == 'paid' && p.price >= 0.01)
+        && p.currency in ['USD', 'EUR', 'GBP', 'EGP', 'SAR', 'AED'];
+    }
     match /adminTemplateSettings/{adminUid} {
       allow read: if templateSuperAdmin() || myAdmin(adminUid);
-      allow write: if featureAdmin() && request.auth.uid == adminUid
-        && request.resource.data.keys().hasOnly(['hiddenGeneral', 'updatedAt']) && request.resource.data.hiddenGeneral is list;
+      allow create: if featureAdmin() && request.auth.uid == adminUid
+        && (request.resource.data.keys().hasOnly(['hiddenGeneral', 'updatedAt']) && request.resource.data.hiddenGeneral is list
+          || request.resource.data.keys().hasOnly(['pricing', 'pricingTemplateId', 'updatedAt']) && validAdminPricing({}));
+      allow update: if featureAdmin() && request.auth.uid == adminUid
+        && (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['hiddenGeneral', 'updatedAt']) && request.resource.data.hiddenGeneral is list
+          || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pricing', 'pricingTemplateId', 'updatedAt']) && validAdminPricing(resource.data.get('pricing', {})));
+    }
+
+    match /templateOrders/{orderId} {
+      allow read: if accountAvailable() && (resource.data.buyerId == request.auth.uid || resource.data.providerId == request.auth.uid && featureAdmin() || resource.data.providerId == 'platform' && templateSuperAdmin());
+      allow write: if false;
+    }
+    match /templateEntitlements/{entitlementId} {
+      allow read, write: if false;
+    }
+    match /templateOrderAudit/{eventId} {
+      allow read: if accountAvailable() && (featureAdmin() && resource.data.providerId == request.auth.uid || resource.data.providerId == 'platform' && templateSuperAdmin());
+      allow write: if false;
+    }
+    match /templateUsageEvents/{eventId} {
+      allow read: if accountAvailable() && (resource.data.buyerId == request.auth.uid || featureAdmin() && resource.data.providerId == request.auth.uid || resource.data.providerId == 'platform' && templateSuperAdmin());
+      allow write: if false;
     }
 
     // Published funnel websites (public live pages + custom domains)

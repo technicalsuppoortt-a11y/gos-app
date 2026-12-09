@@ -6,6 +6,8 @@ import { ArrowRight, Check, Copy, Eye, LayoutGrid, Library, List, Pencil, Search
 import { showToast } from '../utils/toast';
 import { Select } from '../components/ui/Select';
 import './templates-workspace.css';
+import { useTemplatePurchase } from './admin/TemplateCheckout';
+import { TemplatePriceBadge } from './admin/TemplatePriceControls';
 
 import { categories, industries, goals, destinations, colors, MASTER_TEMPLATES, type Template, type Category } from './system-template-data';
 
@@ -43,6 +45,7 @@ type DialogState = { kind: 'preview' | 'install' | 'edit'; template: Template };
 export type TemplateScope = 'funnels' | 'booking' | 'follow-up' | 'products' | 'copilot' | 'knowledge';
 const scopeCategories: Record<TemplateScope, Category[]> = { funnels: ['Funnels', 'Websites', 'Forms'], booking: ['Booking Pages'], 'follow-up': ['Automations', 'Email/SMS/WhatsApp'], products: ['Products'], copilot: ['AI Assistants'], knowledge: ['AI Knowledge Packs'] };
 export function TemplatesWorkspace({ scope = 'funnels', onInstall }: { scope?: TemplateScope; onInstall?: (template: Template) => void }) {
+  const purchase = useTemplatePurchase();
   useUILanguage();
  const nativeCategories = scopeCategories[scope];
  const tabs = ['All', ...nativeCategories];
@@ -88,11 +91,17 @@ export function TemplatesWorkspace({ scope = 'funnels', onInstall }: { scope?: T
   catch { setError('Your browser could not save this asset. Free storage or allow local storage, then try again.'); return false; }
  }
  function install() {
-  if (!dialog || !destination || !name.trim() || actionLock.current) return;
+  if (!dialog) return;
+  const original = catalog.find(template => template.id === dialog.template.id);
+  if (original) void purchase.choose(original, installConfirmed);
+  else installConfirmed();
+ }
+ function installConfirmed() {
+  if (!dialog || !destination || !name.trim() || actionLock.current) return false;
   actionLock.current = true;
   const copy: Template = { ...structuredClone(dialog.template), id: crypto.randomUUID(), name: name.trim(), source: 'mine', masterId: dialog.template.masterId ?? dialog.template.id, destination, updated: new Date().toISOString().slice(0, 10), popularity: 0 };
-  if (persist([...assets, copy])) { try { onInstall?.(copy); } catch (failure) { persist(assets); setError(failure instanceof Error ? failure.message : 'The template could not be installed.'); actionLock.current = false; return; } setStep(3); showToast.success('Independent copy created', 'Saved in ' + destination); }
-  else actionLock.current = false;
+  if (persist([...assets, copy])) { try { onInstall?.(copy); } catch (failure) { persist(assets); setError(failure instanceof Error ? failure.message : 'The template could not be installed.'); actionLock.current = false; return false; } setStep(3); showToast.success('Independent copy created', 'Saved in ' + destination); }
+  else { actionLock.current = false; return false; }
  }
  function saveEdit() {
   if (!dialog || dialog.template.source !== 'mine' || !name.trim()) return;
@@ -105,6 +114,7 @@ export function TemplatesWorkspace({ scope = 'funnels', onInstall }: { scope?: T
  function reset() { setQuery(''); setCategory('All'); setIndustry('All industries'); setGoal('All goals'); setSource('All'); }
  const hasFilters = query || category !== 'All' || industry !== 'All industries' || goal !== 'All goals' || source !== 'All';
  return <section className="tl-workspace h-[calc(100vh-4rem)] overflow-hidden flex flex-col" aria-label={translateText("Template library")}>
+  {purchase.checkout}
   <header className="tl-heading"><div><div className="tl-eyebrow"><Library size={13} />{translateText(" YOUR GROWTH TOOLKIT")}</div><h1>{scope === 'copilot' ? <>{translateText("Ready-made templates")} </> : <>{localizeNode(scope === 'funnels' ? 'Funnel & website' : scope === 'follow-up' ? 'Automation' : scope.charAt(0).toUpperCase() + scope.slice(1))}{translateText(" templates ")}</>}<span>{localizeNode(all.length)}</span></h1><p>{translateText("Browse and customize templates for this module.")}</p></div><div className="tl-heading-note"><ShieldCheck size={17} /><span>{translateText("Start with a template.")}<br /><b>{translateText("Make it your own.")}</b></span></div></header>
   <div className="tl-toolbar"><label className="tl-search"><Search size={17} /><input ref={searchRef} value={query} onChange={e => setQuery(e.target.value)} placeholder={translateText("Search templates, tags, categories…")} aria-label={translateText("Search templates")} /><kbd>{translateText("⌘K /")}</kbd>{localizeNode(query && <button onClick={() => setQuery('')} aria-label={translateText("Clear search")}><X size={14} /></button>)}</label><div className="tl-filters">
    <Filter label="Category" value={category} options={['All', ...nativeCategories]} onChange={setCategory} />
@@ -116,7 +126,7 @@ export function TemplatesWorkspace({ scope = 'funnels', onInstall }: { scope?: T
   <nav className="tl-tabs" aria-label={translateText("Template categories")}>{localizeNode(tabs.map(tab => <button key={tab} aria-pressed={category === tab} onClick={() => setCategory(tab)} className={category === tab ? 'bg-indigo-600 text-white rounded-lg shadow-sm' : ''}>{localizeNode(tab)}<span>{localizeNode(tab === 'All' ? all.length : all.filter(t => t.category === tab).length)}</span></button>))}</nav>
   <div className="tl-results"><span><b>{localizeNode(filtered.length)}</b> {localizeNode(category === 'All' ? 'templates' : category.toLowerCase())} <span className="tl-results-muted">{translateText("· Ready to customize")}</span></span>{localizeNode(hasFilters ? <button onClick={reset}>{translateText("Clear filters ")}<X size={12} /></button> : <span className="tl-results-muted"><Sparkles size={12} />{translateText(" Curated for your next growth move")}</span>)}</div>
   <div className="tl-library flex-1 overflow-y-auto custom-scrollbar" tabIndex={0} aria-label={translateText("Template results")}><div className={view === 'grid' ? 'tl-grid grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 p-4' : 'tl-list p-4'}>
-   {localizeNode(filtered.map(t => <article className={'tl-card ' + (view === 'list' ? 'tl-card-row' : '')} key={t.id}><div className="tl-art"><TemplateImage template={t} /><span className="tl-art-label">{localizeNode(t.source === 'official' ? <><ShieldCheck size={11} />{translateText(" Upklick Official")}</> : t.source === 'mine' ? 'Custom · Yours' : 'Custom · Team')}</span><div className="tl-hover"><button onClick={() => open('preview', t)}><Eye size={15} />{translateText(" Preview")}</button><button onClick={() => open('install', t)}>{translateText("Install ")}<ArrowRight size={14} /></button></div></div><div className="tl-card-copy"><span className="tl-category">{localizeNode("categoryLabel" in t ? String(t.categoryLabel) : t.category)}</span><h2 title={t.name}>{t.name}</h2><p title={t.description}>{t.description}</p><div className="tl-tags">{localizeNode(t.tags.slice(0, 2).map(tag => <span key={tag}>{localizeNode(tag)}</span>))}</div><div className="tl-meta"><span>{translateText("Updated ")}{localizeNode(new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric', timeZone: 'UTC' }).format(new Date(t.updated)))}</span><span>{localizeNode(t.source === 'mine' ? 'Your asset' : (t.popularity / 1000).toFixed(1) + 'k uses')}</span></div></div><div className="tl-actions"><button className="tl-use" onClick={() => open('install', t)}>{translateText("Use Template ")}<ArrowRight size={13} /></button><button className="tl-preview-action" title={translateText("Preview")} aria-label={translateText('Preview ' + t.name)} onClick={() => open('preview', t)}><Eye size={15} />{translateText("Preview")}</button><button title={translateText("Duplicate")} aria-label={translateText('Duplicate ' + t.name)} onClick={() => open('install', t)}><Copy size={14} /></button>{localizeNode(t.source === 'mine' && <button title={translateText("Edit")} aria-label={translateText('Edit ' + t.name)} onClick={() => open('edit', t)}><Pencil size={14} /></button>)}</div></article>))}
+   {localizeNode(filtered.map(t => <article className={'tl-card ' + (view === 'list' ? 'tl-card-row' : '')} key={t.id}><div className="tl-art"><TemplateImage template={t} /><span className="tl-art-label">{localizeNode(t.source === 'official' ? <><ShieldCheck size={11} />{translateText(" Upklick Official")}</> : t.source === 'mine' ? 'Custom · Yours' : 'Custom · Team')}</span><div className="tl-hover"><button onClick={() => open('preview', t)}><Eye size={15} />{translateText(" Preview")}</button><button onClick={() => open('install', t)}>{translateText("Install ")}<ArrowRight size={14} /></button></div></div><div className="tl-card-copy"><span className="tl-category">{localizeNode("categoryLabel" in t ? String(t.categoryLabel) : t.category)}</span><h2 title={t.name}>{t.name}</h2><TemplatePriceBadge value={catalog.find(item => item.id === t.id)}/><p title={t.description}>{t.description}</p><div className="tl-tags">{localizeNode(t.tags.slice(0, 2).map(tag => <span key={tag}>{localizeNode(tag)}</span>))}</div><div className="tl-meta"><span>{translateText("Updated ")}{localizeNode(new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric', timeZone: 'UTC' }).format(new Date(t.updated)))}</span><span>{localizeNode(t.source === 'mine' ? 'Your asset' : (t.popularity / 1000).toFixed(1) + 'k uses')}</span></div></div><div className="tl-actions"><button className="tl-use" onClick={() => open('install', t)}>{translateText("Use Template ")}<ArrowRight size={13} /></button><button className="tl-preview-action" title={translateText("Preview")} aria-label={translateText('Preview ' + t.name)} onClick={() => open('preview', t)}><Eye size={15} />{translateText("Preview")}</button><button title={translateText("Duplicate")} aria-label={translateText('Duplicate ' + t.name)} onClick={() => open('install', t)}><Copy size={14} /></button>{localizeNode(t.source === 'mine' && <button title={translateText("Edit")} aria-label={translateText('Edit ' + t.name)} onClick={() => open('edit', t)}><Pencil size={14} /></button>)}</div></article>))}
    {localizeNode(!filtered.length && <div className="tl-empty"><Search size={30} /><h2>{translateText("No matching templates")}</h2><p>{translateText("Try another keyword or broaden your filters.")}</p><button className="tl-primary" onClick={reset}>{translateText("Reset filters")}</button></div>)}
   </div></div>
   <footer className="tl-footer"><span><ShieldCheck size={12} />{translateText(" Every installation creates an independent copy.")}</span><span>{translateText("Local demo library · ")}{localizeNode(assets.filter(asset => nativeCategories.includes(asset.category)).length)}{translateText(" owned assets")}</span></footer>

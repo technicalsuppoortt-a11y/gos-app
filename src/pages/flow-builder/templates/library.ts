@@ -12,6 +12,7 @@ export function fromManaged(t: ManagedTemplate, source: 'catalog' | 'admin'): Fl
   const nameEn = t.title_en || t.name
   const descEn = t.description_en || t.description || ''
   return {
+    templatePurchase: { ...t, previewSource: source },
     id: `${source}:${t.id}`, source, category: t.flowTemplate?.category || 'Other',
     name: { en: nameEn, ar: t.title_ar || nameEn },
     description: { en: descEn, ar: t.description_ar || descEn },

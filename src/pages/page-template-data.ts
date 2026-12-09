@@ -114,8 +114,9 @@ export const FORM_BACKGROUND_PRESETS: FormBackgroundPreset[] = [
 ];
 
 export type PageTemplate = {
+  pricingType?: 'free' | 'paid'; price?: number; currency?: string; pricingProviderId?: string;
   design?: TemplateDesignDocument;
-  previewSource?: 'catalog' | 'admin';
+  previewSource?: 'catalog' | 'admin' | 'business_asset';
   builderDocument?: BuilderDocument;
   mode: 'funnel' | 'website' | 'form';
   id: string;

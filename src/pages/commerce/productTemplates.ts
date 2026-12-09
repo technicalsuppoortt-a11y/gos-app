@@ -1,6 +1,7 @@
 import { defaultConfig, formatPrice, lessonData, newProduct, type Product, type ProductType, type Lesson, type ProductExperience } from './model';
 
 export interface ProductTemplate {
+  templatePurchase?: import('../../backend/templatePricing').PurchasableTemplate;
   id: string; category: 'Services' | 'Digital Products' | 'Courses'; industry: string; tags: string[];
   features: string[]; product: Product; thumbnail?: string;
 }

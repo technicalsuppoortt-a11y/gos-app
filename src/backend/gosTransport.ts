@@ -177,7 +177,7 @@ export function createGosTransport(baseUrl: string, token: TokenProvider, fetche
             detail || payload?.error?.message || payload?.message || `Upklick API request failed (${response.status}).`,
             response.status,
             payload?.error?.code ?? (typeof payload?.error === 'string' ? payload.error : payload?.code),
-            errors && typeof errors === 'object' && !Array.isArray(errors) ? (errors as Record<string, unknown>) : undefined,
+            { ...(errors && typeof errors === 'object' && !Array.isArray(errors) ? errors : {}), ...(response.status === 429 ? { retryAfterMs: Math.max(0, Number(response.headers.get('Retry-After')) * 1000 || Date.parse(response.headers.get('Retry-After') || '') - Date.now() || 30000) } : {}) },
           );
         }
         if (payload?.data === undefined) throw new Error('The Upklick API returned an unexpected response.');

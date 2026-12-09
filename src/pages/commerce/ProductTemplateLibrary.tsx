@@ -9,8 +9,13 @@ import { saveProduct } from './repository';
 import { filterProductTemplates, instantiateProductTemplate, type ProductTemplate, type TemplateCalendar } from './productTemplates';
 import { useProductTemplateCatalogState } from '../../backend/nativeTemplateCatalog';
 import './product-template-library.css';
+import { useTemplatePurchase } from '../admin/TemplateCheckout';
+import { TemplatePriceBadge } from '../admin/TemplatePriceControls';
+import { useHubCopy } from '../admin/hub-copy';
 
 export function ProductTemplateLibrary() {
+  const c = useHubCopy();
+  const purchase = useTemplatePurchase();
   useUILanguage();
   const { templates: productTemplates, loading, error: catalogError } = useProductTemplateCatalogState();
   const navigate = useNavigate(), calendars = useEntities<TemplateCalendar>('calendars');
@@ -24,16 +29,21 @@ export function ProductTemplateLibrary() {
   function show(template: ProductTemplate) { setError(''); setPreview(template); }
   function close() { if (lock.current) return; dialog.current?.close(); setPreview(null); }
   async function install(template: ProductTemplate) {
+    if (template.templatePurchase) await purchase.choose(template.templatePurchase, () => installConfirmed(template));
+    else await installConfirmed(template);
+  }
+  async function installConfirmed(template: ProductTemplate) {
     if (lock.current) return;
     lock.current = true; setBusy(true); setError('');
     try {
       const product = await saveProduct(instantiateProductTemplate(template, window.location.origin, calendars));
       navigate(`/dashboard/products-payments/products/${encodeURIComponent(product.id)}/edit`);
-    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not create your product. Please try again.'); }
+    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not create your product. Please try again.'); return false; }
     finally { lock.current = false; setBusy(false); }
   }
   const p = preview?.product, config = p?.config;
   return <main className="pt-library">
+    {purchase.checkout}
     <Link className="pt-back" to="/dashboard/products"><ArrowLeft size={15}/>{translateText('Back to Products')}</Link>
     <header className="pt-heading"><div><span className="pt-eyebrow"><Library size={14}/>{translateText('THE PRODUCT STUDIO')}</span><h1>{translateText('Start with something great.')}</h1><p>{translateText('Expertly structured services, downloads and courses. Ready for your brand.')}</p></div><span className="pt-curated"><ShieldCheck size={17}/>{translateText('Curated by Upklick')}</span></header>
     <div className="pt-toolbar"><label className="pt-search"><Search size={16}/><input aria-label={translateText('Search product templates')} placeholder={translateText('Search templates, niches or tags…')} value={query} onChange={e => setQuery(e.target.value)}/>{query && <button aria-label={translateText('Clear search')} onClick={() => setQuery('')}><X size={14}/></button>}</label><div className="pt-filter-control"><span>{translateText('Industry/Niche')}</span><CommerceSelect label="Industry/Niche" value={industry} onChange={setIndustry} options={['All industries', ...new Set(productTemplates.map(t => t.industry))]}/></div><div className="pt-filter-control pt-sort-control"><span>{translateText('Sort by')}</span><CommerceSelect label="Sort templates" value={sort} onChange={setSort} options={['Recommended', 'Name: A to Z', 'Price: Low to High', 'Price: High to Low']}/></div></div>
@@ -44,7 +54,7 @@ export function ProductTemplateLibrary() {
     {catalogError && <p className="pt-error" role="alert">{catalogError}</p>}
     <div className="pt-grid">{filtered.map(template => <article className="pt-card" key={template.id} aria-busy={busy} onClick={() => void install(template)}>
       <button className="pt-cover" disabled={busy} onClick={event => { event.stopPropagation(); void install(template); }} aria-label={translateText(`Use ${template.product.name} template`)}><img decoding="async" {...thumbnailImageProps(template.thumbnail || template.product.image)} src={template.thumbnail || template.product.image} alt={translateText(template.product.name)} loading="lazy"/></button>
-      <div className="pt-card-body"><div className="pt-card-meta"><span className={'pt-badge ' + template.product.type.toLowerCase().replaceAll(' ', '-')}>{translateText(template.category)}</span><b>{template.product.price}</b></div><h2>{localizeNode(template.product.name)}</h2><p>{localizeNode(template.product.description)}</p><div className="pt-tags">{template.tags.map(tag => <span key={tag}>{localizeNode(tag)}</span>)}</div><footer><button disabled={busy} className="pt-primary" onClick={event => { event.stopPropagation(); void install(template); }}>{translateText(busy ? 'Creating…' : 'Use Template')}<ArrowRight size={14}/></button><button className="pt-preview-button" onClick={event => { event.stopPropagation(); show(template); }}><Eye size={15}/>{translateText('Preview')}</button></footer></div>
+      <div className="pt-card-body"><div className="pt-card-meta"><span className={'pt-badge ' + template.product.type.toLowerCase().replaceAll(' ', '-')}>{translateText(template.category)}</span><b>{template.product.price}</b></div><h2>{localizeNode(template.product.name)}</h2><TemplatePriceBadge value={template.templatePurchase}/><p>{localizeNode(template.product.description)}</p><div className="pt-tags">{template.tags.map(tag => <span key={tag}>{localizeNode(tag)}</span>)}</div><footer><button disabled={busy} className="pt-primary" onClick={event => { event.stopPropagation(); void install(template); }}>{translateText(busy ? 'Creating…' : 'Use Template')}<ArrowRight size={14}/></button><button className="pt-preview-button" onClick={event => { event.stopPropagation(); show(template); }}><Eye size={15}/>{translateText('Preview')}</button></footer></div>
     </article>)}</div>
     {!loading && !catalogError && !filtered.length && <div className="pt-empty"><Search size={28}/><h2>{translateText('No templates match your filters')}</h2><p>{translateText('Try another niche or clear your search.')}</p></div>}
     {preview && p && config && <dialog className="pt-dialog" ref={dialog} aria-labelledby="pt-preview-title" onCancel={e => { e.preventDefault(); close(); }} onClick={e => { if (e.target === e.currentTarget) close(); }}>
@@ -56,7 +66,7 @@ export function ProductTemplateLibrary() {
         {p.type === 'Service' && <div className="pt-slots"><h3>{translateText('Sample availability')}</h3>{config.bookingSlots?.map(value => <button key={value} aria-pressed={slot === value} onClick={() => setSlot(value)}>{value}</button>)}<small>{translateText(slot ? 'Sample slot selected. Live availability comes from your connected calendar.' : 'Preview only. Choose a sample time to explore scheduling.')}</small></div>}
         {p.type === 'Service' && <p className="pt-note">{translateText('Connects to an available 60-minute workspace calendar. If none exists, connect one in the editor.')}</p>}
         {p.type === 'Course' && <p className="pt-note">{translateText('Instructor: Samir Morgan. Includes sample videos and PDFs to replace with your own lessons.')}</p>}
-        <button disabled={busy} className="pt-primary" onClick={() => void install(preview)}>{translateText(busy ? 'Creating your product…' : 'Customize this template')}<ArrowRight size={15}/></button><small className="pt-note">{translateText('Creates your own editable draft. No payment required.')}</small>{error && <p role="alert" className="pt-error">{localizeNode(error)}</p>}
+        <button disabled={busy} className="pt-primary" onClick={() => void install(preview)}>{translateText(busy ? 'Creating your product…' : 'Customize this template')}<ArrowRight size={15}/></button><small className="pt-note">{c('draftNote')}</small>{error && <p role="alert" className="pt-error">{localizeNode(error)}</p>}
       </aside></div></div>
     </dialog>}
   </main>;

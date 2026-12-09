@@ -1,4 +1,6 @@
 import { useCurrency } from '../context/CurrencyContext';
+import { useTemplatePurchase } from './admin/TemplateCheckout';
+import { TemplatePriceBadge } from './admin/TemplatePriceControls';
 import { usePipelineTemplateCatalog } from '../backend/nativeTemplateCatalog';
 import { LeadQuickView } from './crm/LeadQuickView';
 import { readPendingScreeningLeads } from './booking/pendingLeadSync';
@@ -97,6 +99,7 @@ const tabs = [
 const sourceGroup = (source: string) => ({ Website: 'Websites', Form: 'Forms', Service: 'Services', Services: 'Services', Checkout: 'Services', Manual: 'General' } as Record<string, string>)[source] || source || 'General';
 
 export function CRMLeads({ notify, isContactsPage }: { notify: (message: string) => void; isContactsPage?: boolean }) {
+  const templatePurchase = useTemplatePurchase();
   useUILanguage();
   const api = useGosCRM(); const { formatPrice, convertAmount, currency: activeCurrency } = useCurrency(); const stageMoney = (list: { value?: number; currency?: string }[]) => formatPrice(list.reduce((sum, item) => sum + convertAmount(item.value || 0, item.currency || 'EUR', activeCurrency), 0), activeCurrency);
   const actions = useCRMActions();
@@ -224,7 +227,7 @@ export function CRMLeads({ notify, isContactsPage }: { notify: (message: string)
   const [customTemplates, setCustomTemplates] = useState(loadCustomTemplates);
   const [presetPage, setPresetPage] = useState(1);
   const systemPresets = usePipelineTemplateCatalog();
-  const presetList = [...systemPresets, ...customTemplates];
+  const presetList: (typeof customTemplates[number] & { templatePurchase?: import('../backend/templatePricing').PurchasableTemplate })[] = [...systemPresets, ...customTemplates];
   const [compactPresets, setCompactPresets] = useState(
     () => window.innerWidth < 1100 || window.innerHeight < 700,
   );
@@ -432,6 +435,7 @@ export function CRMLeads({ notify, isContactsPage }: { notify: (message: string)
   );
   return (
     <CRMActionBoundary busy={actions.busy || api.loading}><div className="flex flex-col overflow-hidden crm2-page crm-workspace crm-pipeline-workspace">
+      {templatePurchase.checkout}
       {api.error && <p className="crm-error" role="alert">{api.error} <button onClick={api.retry}>{translateText("Retry")}</button></p>}
       {api.loading && <span className="sr-only" role="status" aria-live="polite">{translateText("Loading CRM…")}</span>}
       <header className="crm2-header">
@@ -928,6 +932,7 @@ export function CRMLeads({ notify, isContactsPage }: { notify: (message: string)
                   </span>
                   <h3>{template.name}</h3>
                   <p>{localizeNode(template.description)}</p>
+                  <TemplatePriceBadge value={template.templatePurchase}/>
                   <div className="crm-preset-stages">
                     {localizeNode(template.stages.map((s, i) => (
                       <span key={i}>{localizeNode(s)}</span>
@@ -936,6 +941,7 @@ export function CRMLeads({ notify, isContactsPage }: { notify: (message: string)
                   <button
                     className="crm2-btn-primary"
                     onClick={async () => {
+                      const installPreset = async () => {
                       const id = crypto.randomUUID();
                       const presetIndex = -1; // Catalog configurations always use their current saved stages.
                       const saved = presetIndex >= 0 ? await actions.run(() => installGosPreset(['new-lead', 'service-business', 'consultation-booking', 'sales-high-ticket', 'follow-up'][presetIndex])) : await dispatch(
@@ -945,12 +951,15 @@ export function CRMLeads({ notify, isContactsPage }: { notify: (message: string)
                           stages: templateStages(template.stages),
                         }),
                       );
-                      if (!saved) return;
+                      if (!saved) return false;
                       navigate(base + "/pipeline?pipeline=" + saved.id);
                       notify(
                         template.name +
                           " installed. Add contacts or customize its stages.",
                       );
+                      };
+                      if (template.templatePurchase) await templatePurchase.choose(template.templatePurchase, installPreset);
+                      else await installPreset();
                     }}
                   >
                     <Plus size={13} />{translateText("Use this pipeline")}</button>

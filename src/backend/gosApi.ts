@@ -1,4 +1,5 @@
 import { auth, callBackend } from './firebase';
+import { store } from '../store';
 import { checkGosToolPolicy } from './gosToolPolicy';
 import { createGosStreamTransport, createGosTransport, GosApiError, type GosStreamHandlers } from './gosTransport';
 
@@ -10,6 +11,40 @@ const gosTokenProvider = async (refresh?: boolean) => {
 };
 
 export const gosRequest = createGosTransport(gosBaseUrl, gosTokenProvider, fetch, checkGosToolPolicy);
+
+const statusReads = new Map<string, { pending?: Promise<unknown>; value?: unknown; expires: number }>();
+const statusCircuits = new Map<string, { failures: number; until: number; error: unknown }>();
+function statusScope() { const state = store.getState().auth; return JSON.stringify([auth.currentUser?.uid, state.user?.id, state.tenant?.id, state.role, state.impersonation?.user?.id]); }
+function invalidateStatusReads() { const scope = statusScope(); for (const key of statusReads.keys()) if (key.startsWith(scope + ':')) statusReads.delete(key); }
+async function statusRead<T>(path: string, ttl: number, signal?: AbortSignal, publicRead = false): Promise<T> {
+  signal?.throwIfAborted();
+  const scope = statusScope(), key = `${scope}:${path}`, now = Date.now(), circuit = statusCircuits.get(scope);
+  if (circuit && now < circuit.until) throw circuit.error;
+  let entry = statusReads.get(key);
+  if (!entry || !entry.pending && entry.expires <= now) {
+    entry = { expires: 0 }; statusReads.set(key, entry);
+    const current = entry;
+    current.pending = gosRequest<T>(path, { public: publicRead }).then(value => {
+      current.value = value; current.expires = Date.now() + ttl;
+      if (Date.now() >= (statusCircuits.get(scope)?.until || 0)) statusCircuits.delete(scope);
+      return value;
+    }).catch(error => {
+      const previous = statusCircuits.get(scope), failures = Math.min(6, (previous?.failures || 0) + 1);
+      if (!(error instanceof DOMException && error.name === 'AbortError')) statusCircuits.set(scope, { failures, until: Date.now() + Math.max(Number(error?.details?.retryAfterMs) || 0, error?.status === 429 ? Math.min(300000, 30000 * 2 ** (failures - 1)) : Math.min(60000, 5000 * 2 ** (failures - 1))), error });
+      if (statusReads.get(key) === current) statusReads.delete(key);
+      throw error;
+    }).finally(() => { current.pending = undefined; });
+    if (statusReads.size > 256) for (const [oldKey, old] of statusReads) if (!old.pending && old.expires <= now) statusReads.delete(oldKey);
+  }
+  const promise = entry.pending || Promise.resolve(entry.value);
+  if (!signal) return promise as Promise<T>;
+  return new Promise<T>((resolve, reject) => {
+    const cancel = () => reject(signal.reason || new DOMException('Aborted', 'AbortError'));
+    signal.addEventListener('abort', cancel, { once: true });
+    promise.then(value => { if (!signal.aborted) resolve(value as T); }, reject).finally(() => signal.removeEventListener('abort', cancel));
+    if (signal.aborted) cancel();
+  });
+}
 export const gosStreamRequest = typeof createGosStreamTransport === 'function'
   ? createGosStreamTransport(gosBaseUrl, gosTokenProvider, fetch, checkGosToolPolicy)
   : (async () => { throw new Error('Stream transport unavailable.'); });
@@ -218,19 +253,21 @@ async function createSource(input: GosSourceInput | FormData): Promise<{ source:
 }
 
 export const gosApi = {
-  health: (signal?: AbortSignal) => gosRequest('/health', { public: true, signal }),
+  health: (signal?: AbortSignal) => statusRead('/health', 60000, signal, true),
   me: (signal?: AbortSignal) => gosRequest('/auth/me', { signal }),
   verify: () => gosRequest('/auth/verify', { method: 'POST', body: {} }),
   firestoreStatus: () => gosRequest('/firestore/status'),
-  sources: (signal?: AbortSignal) => gosRequest<{ sources: GosSource[] }>('/ai/sources', { signal }),
+  sources: (signal?: AbortSignal) => statusRead<{ sources: GosSource[] }>('/ai/sources', 3000, signal),
   source: (sourceId: string, signal?: AbortSignal) => gosRequest<{ source: GosSource }>(`/ai/sources/${id(sourceId)}`, { signal }),
   createSource: async (input: GosSourceInput | FormData) => {
     const res = await createSource(input);
+    invalidateStatusReads();
     if (typeof window !== 'undefined') window.dispatchEvent(new Event('gos:ai-status-changed'));
     return res;
   },
   uploadSource: async (input: GosSourceInput | FormData) => {
     const res = await gosRequest<{ source: GosSource }>('/ai/sources', { method: 'POST', body: input });
+    invalidateStatusReads();
     if (typeof window !== 'undefined') window.dispatchEvent(new Event('gos:ai-status-changed'));
     return res;
   },
@@ -238,24 +275,28 @@ export const gosApi = {
   channels: (signal?: AbortSignal) => gosRequest<{ channels: Record<string, boolean | { enabled: boolean; status?: string; external_id?: string | null }> | { channel: string; enabled: boolean; status?: string; external_id?: string | null }[] }>('/ai/channels', { signal }),
   updateChannel: async (channel: string, enabled: boolean, credentials?: { external_id?: string; access_token?: string }) => {
     const res = await gosRequest<unknown>(`/ai/channels/${id(channel)}`, { method: 'PUT', body: { enabled, ...credentials } });
+    invalidateStatusReads();
     if (typeof window !== 'undefined') window.dispatchEvent(new Event('gos:ai-status-changed'));
     return res;
   },
   deleteSource: async (sourceId: string) => {
     const res = await gosRequest(`/ai/sources/${id(sourceId)}`, { method: 'DELETE' });
+    invalidateStatusReads();
     if (typeof window !== 'undefined') window.dispatchEvent(new Event('gos:ai-status-changed'));
     return res;
   },
   clearSources: async () => {
     const res = await gosRequest<{ deleted: number }>('/ai/sources', { method: 'DELETE', body: { confirm: true } });
+    invalidateStatusReads();
     if (typeof window !== 'undefined') window.dispatchEvent(new Event('gos:ai-status-changed'));
     return res;
   },
-  assistant: (signal?: AbortSignal) => gosRequest<{ assistant: GosAssistant }>('/ai/assistant', { signal }),
+  assistant: (signal?: AbortSignal) => statusRead<{ assistant: GosAssistant }>('/ai/assistant', 10000, signal),
   updateAssistant: async (body: Partial<GosAssistant>) => {
     const result = await (body.live_enabled === true
       ? meteredRequest<{ assistant: GosAssistant }>({ action: 'liveEnable', payload: { ...body, live_enabled: true } })
       : gosRequest<{ assistant: GosAssistant }>('/ai/assistant', { method: 'PUT', body }));
+    invalidateStatusReads();
     if (typeof window !== 'undefined') window.dispatchEvent(new Event('gos:ai-status-changed'));
     return result;
   },

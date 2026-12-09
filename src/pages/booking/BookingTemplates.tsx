@@ -17,8 +17,11 @@ import { useBookingTemplateCatalogState } from '../../backend/nativeTemplateCata
 import { BookingLivePreview } from './BookingLivePreview';
 import { Modal } from './ui';
 import './booking-workspace.css';
+import { useTemplatePurchase } from '../admin/TemplateCheckout';
+import { TemplatePriceBadge } from '../admin/TemplatePriceControls';
 
 export function BookingTemplates() {
+  const purchase = useTemplatePurchase();
   useUILanguage();
   const navigate = useNavigate();
   const { templates, loading, error: catalogError } = useBookingTemplateCatalogState();
@@ -27,6 +30,10 @@ export function BookingTemplates() {
 
   const installing = useRef(false);
   const install = async (template: BookingTemplatePreset) => {
+    if (template.templatePurchase) await purchase.choose(template.templatePurchase, () => installConfirmed(template));
+    else await installConfirmed(template);
+  };
+  const installConfirmed = async (template: BookingTemplatePreset) => {
     if (installing.current) return;
     installing.current = true;
     setError('');
@@ -36,6 +43,7 @@ export function BookingTemplates() {
       navigate(`/dashboard/booking/${encodeURIComponent(page.id)}/edit`);
     } catch {
       setError('Could not save this booking preset. Try again.');
+      return false;
     } finally {
       installing.current = false;
     }
@@ -43,6 +51,7 @@ export function BookingTemplates() {
 
   return (
     <main className="bk-workspace bk-template-workspace">
+      {purchase.checkout}
       <Link className="bk-button bk-template-back" to="/dashboard/booking">
         <ArrowLeft size={15} />
         {translateText('Back to booking pages')}
@@ -80,6 +89,7 @@ export function BookingTemplates() {
         {localizeNode(
           templates.map(template => (
             <article className="bk-card bk-template-card" key={template.key}>
+              <TemplatePriceBadge value={template.templatePurchase}/>
               <img
                 decoding="async"
                 {...thumbnailImageProps(template.image)}

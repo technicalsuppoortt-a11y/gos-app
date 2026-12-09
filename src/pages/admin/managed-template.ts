@@ -6,6 +6,7 @@ import { translateText } from '../../i18n/display';
 import type { Template } from '../system-template-data';
 import type { BuilderDocument } from '../BuilderWorkspace';
 export type ManagedTemplate = Template & {
+  pricingType?: 'free' | 'paid'; price?: number; currency?: string; pricingProviderId?: string;
   design_en?: import('../page-template-data').TemplateDesignDocument;
   design_ar?: import('../page-template-data').TemplateDesignDocument | null;
   design?: import('../page-template-data').TemplateDesignDocument;

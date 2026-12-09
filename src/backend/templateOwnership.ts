@@ -1,10 +1,12 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useSelector } from 'react-redux';
 import { onAuthStateChanged } from 'firebase/auth';
 import { collection, deleteDoc, doc, getDoc, onSnapshot, query, serverTimestamp, setDoc, where } from 'firebase/firestore';
-import { primaryAuth, primaryDb, backendError } from './firebase';
+import type { QuerySnapshot, DocumentSnapshot } from 'firebase/firestore';
+import { primaryAuth, primaryDb, primaryFunctions, callBackend, backendError } from './firebase';
 import { decodeFirestoreValue, encodeFirestoreValue } from './firestoreCodec';
-import type { RootState } from '../store';
+import { store, type RootState } from '../store';
+import type { TemplatePricing } from './templatePricing';
 import { isPlatformTeamRole } from '../router/platformAccess';
 import { MASTER_TEMPLATES } from '../pages/system-template-data';
 import { templateArabicDesign, templateArabicMetadata, type ManagedTemplate } from '../pages/admin/managed-template';
@@ -22,6 +24,25 @@ export type OwnedTemplate = ManagedTemplate & { ownerUid?: string; ownerName?: s
 export type TemplateLibraryScope = 'system' | 'general' | 'mine' | 'client';
 
 const decode = (item: { id: string; data: () => Record<string, unknown> }) => ({ ...decodeFirestoreValue(item.data()), id: item.id }) as OwnedTemplate;
+
+// Share identical library listeners during overlapping mounts and short route transitions.
+const libraryListeners = new Map<string, { listeners: Set<{ next: (value: unknown) => void; error: (cause: unknown) => void }>; stop: () => void; value?: unknown; cause?: unknown; timer?: ReturnType<typeof setTimeout> }>();
+function shareLibraryListener<T>(key: string, start: (next: (value: T) => void, error: (cause: unknown) => void) => () => void, next: (value: T) => void, error: (cause: unknown) => void) {
+  let entry = libraryListeners.get(key);
+  if (!entry) {
+    entry = { listeners: new Set(), stop: () => {} };
+    libraryListeners.set(key, entry);
+    const current = entry;
+    current.stop = start(value => { current.value = value; current.cause = undefined; current.listeners.forEach(listener => listener.next(value)); }, cause => { current.cause = cause; current.listeners.forEach(listener => listener.error(cause)); });
+  }
+  clearTimeout(entry.timer);
+  const listener = { next: (value: unknown) => next(value as T), error };
+  entry.listeners.add(listener);
+  if (entry.value !== undefined) next(entry.value as T);
+  if (entry.cause !== undefined) error(entry.cause);
+  const current = entry;
+  return () => { current.listeners.delete(listener); if (!current.listeners.size) current.timer = setTimeout(() => { current.stop(); if (libraryListeners.get(key) === current) libraryListeners.delete(key); }, 750); };
+}
 
 export function useManagedTemplatePreview(templateId: string, source: string | null) {
   const { user, impersonation } = useSelector((state: RootState) => state.auth);
@@ -50,13 +71,14 @@ export function useManagedTemplatePreview(templateId: string, source: string | n
 
 /** Live templates and the admin's hidden list for one admin/super-admin library tab. */
 export function useTemplateLibrary(scope: TemplateLibraryScope | null) {
+  const [pricingState, setPricingState] = useState<{ key: string; values: Record<string, import('./templatePricing').TemplatePricing> }>({ key: '', values: {} });
   const uid = useSelector((s: RootState) => s.auth.user?.id) || '';
   const role = useSelector((s: RootState) => s.auth.role);
   const [state, setState] = useState<{ key: string; templates: OwnedTemplate[]; hidden: string[]; loading: boolean; error: string }>({ key: '', templates: [], hidden: [], loading: true, error: '' });
   const key = `${scope}:${uid}`;
   useEffect(() => {
     setState({ key, templates: [], hidden: [], loading: true, error: '' });
-    if (!uid || !scope) return;
+    if (!uid || !scope) { setState({ key, templates: [], hidden: [], loading: false, error: '' }); return; }
     const fail = (cause: unknown) => {
       if (isPlatformTeamRole(role) && role !== 'SUPER_ADMIN') {
         const fallbackTemplates = scope === 'system' || scope === 'general'
@@ -69,11 +91,12 @@ export function useTemplateLibrary(scope: TemplateLibraryScope | null) {
     };
     const source = scope === 'mine' ? query(collection(primaryDb, 'adminTemplates'), where('ownerUid', '==', uid))
       : scope === 'client' ? collection(primaryDb, 'adminTemplates') : collection(primaryDb, 'templateCatalog');
-    const stops = [onSnapshot(source, snapshot => setState(s => ({ ...s, key, templates: snapshot.docs.map(decode), loading: false, error: '' })), fail)];
-    if (scope === 'general') stops.push(onSnapshot(doc(primaryDb, 'adminTemplateSettings', uid), snapshot => setState(s => ({ ...s, hidden: (snapshot.data()?.hiddenGeneral as string[] | undefined) ?? [] })), fail));
+    const stops = [shareLibraryListener<QuerySnapshot>(`${uid}:${role}:${scope}:catalog`, (next, error) => onSnapshot(source, next, error), snapshot => setState(s => ({ ...s, key, templates: snapshot.docs.map(decode), loading: false, error: '' })), fail)];
+    if (scope === 'general') stops.push(shareLibraryListener<DocumentSnapshot>(`${uid}:${role}:settings`, (next, error) => onSnapshot(doc(primaryDb, 'adminTemplateSettings', uid), next, error), snapshot => { setState(s => ({ ...s, hidden: (snapshot.data()?.hiddenGeneral as string[] | undefined) ?? [] })); setPricingState({ key, values: snapshot.data()?.pricing || {} }); }, fail));
     return () => stops.forEach(stop => stop());
-  }, [key, role]);
-  return state.key === key ? state : { templates: [] as OwnedTemplate[], hidden: [] as string[], loading: true, error: '' };
+  }, [key, role, uid, scope]);
+  const pricedTemplates = useMemo(() => state.templates.map(template => ({ ...template, ...(scope === 'general' && pricingState.key === key ? pricingState.values[template.id] : {}) })), [state.templates, scope, pricingState, key]);
+  return state.key === key ? { ...state, templates: pricedTemplates } : { templates: [] as OwnedTemplate[], hidden: [] as string[], loading: true, error: '' };
 }
 
 function prepare(template: ManagedTemplate) {
@@ -93,6 +116,23 @@ export async function saveAdminTemplate(template: ManagedTemplate) {
   await setDoc(doc(primaryDb, 'adminTemplates', template.id), { ...prepare(rest), ownerUid: account.uid, ownerName: account.displayName || '', ownerEmail: account.email || '' });
 }
 export async function deleteAdminTemplate(id: string) { await deleteDoc(doc(primaryDb, 'adminTemplates', id)); }
+
+/** Shared catalog prices are overrides for this admin; never save the catalog document. */
+export async function saveGeneralTemplatePricing(templateId: string, value: TemplatePricing) {
+  const session = store.getState().auth;
+  if (session.role !== 'ADMIN' || session.impersonation || !primaryAuth.currentUser || primaryAuth.currentUser.uid !== session.user?.id) throw new Error('Administrator access is required.');
+  if (!/^[\w-]{1,180}$/.test(templateId) || !['free', 'paid'].includes(value.pricingType || '') || !['USD', 'EUR', 'GBP', 'EGP', 'SAR', 'AED'].includes(value.currency || '') || !Number.isFinite(value.price) || value.price! < (value.pricingType === 'paid' ? 0.01 : 0) || value.price! > 1000000) throw new Error('Invalid template price or currency.');
+  const pricing = { pricingType: value.pricingType, price: value.pricingType === 'paid' ? Math.round(value.price! * 100) / 100 : 0, currency: value.currency };
+  try {
+    await setDoc(doc(primaryDb, 'adminTemplateSettings', session.user.id), { pricing: { [templateId]: pricing }, pricingTemplateId: templateId, updatedAt: serverTimestamp() }, { merge: true });
+  } catch (cause) {
+    if ((cause as { code?: string })?.code !== 'permission-denied') throw cause;
+    // Older deployed rules may disallow pricing while allowing the existing server handler.
+    // The handler derives the admin UID from authenticated identity, never from this payload.
+    await callBackend('templateOrders', { operation: 'pricing', templateId, source: 'catalog', ...pricing }, undefined, primaryFunctions);
+  }
+  return pricing;
+}
 
 /** Shows or hides one general template for the signed-in admin's users only. */
 export async function setGeneralTemplateHidden(templateId: string, hidden: boolean) {

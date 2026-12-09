@@ -27,6 +27,9 @@ import type { PageTemplate } from './page-templates';
 import { localizeNode, translateText, useUILanguage } from '../i18n/display';
 import { matchesLocalizedSearch } from '../utils/arabicSearch';
 import './funnel-creator-pages.css';
+import { TemplatePriceControls, TemplatePriceBadge } from './admin/TemplatePriceControls';
+import { DEFAULT_TEMPLATE_FILTER, matchesTemplatePrice, compareTemplatePrice } from '../backend/templatePricing';
+import { useTemplatePurchase } from './admin/TemplateCheckout';
 
 export type TemplateModalCategory = 'Funnels' | 'Websites' | 'Forms';
 
@@ -50,6 +53,8 @@ export function TemplateSelectionModal({
   onInstall,
 }: TemplateSelectionModalProps) {
   const uiLang = useUILanguage();
+  const [priceFilter, setPriceFilter] = useState(DEFAULT_TEMPLATE_FILTER);
+  const purchase = useTemplatePurchase();
   const ar = uiLang.startsWith('ar');
   const theme = useSelector((s: RootState) => s.ui.theme);
   const isDark =
@@ -75,6 +80,7 @@ export function TemplateSelectionModal({
     document.body.style.overflow = 'hidden';
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        if (document.querySelector('dialog[open]')) return;
         if (document.querySelector('[data-radix-popper-content-wrapper]')) return;
         e.preventDefault();
         e.stopPropagation();
@@ -129,9 +135,9 @@ export function TemplateSelectionModal({
           ...(tpl.tags || []),
           tpl.categoryLabel || '',
         ]);
-        return matchInd && matchGoal && matchQuery;
-      }),
-    [categoryTemplates, industry, goal, search],
+        return matchInd && matchGoal && matchQuery && matchesTemplatePrice(tpl, priceFilter);
+      }).sort((a, b) => compareTemplatePrice(a, b, priceFilter)),
+    [categoryTemplates, industry, goal, search, priceFilter],
   );
 
   if (!open || typeof document === 'undefined') return null;
@@ -163,6 +169,9 @@ export function TemplateSelectionModal({
           : translateText('Select a ready-made lead capture or survey form template to launch in seconds.');
 
   const handleChoose = async (tpl: PageTemplate) => {
+    await purchase.choose(tpl, () => installChosen(tpl));
+  };
+  const installChosen = async (tpl: PageTemplate) => {
     if (installingId) return;
     if (onSelect) {
       onSelect(tpl);
@@ -182,11 +191,11 @@ export function TemplateSelectionModal({
   const getPreviewHref = (tpl: PageTemplate) =>
     `/template-preview/${encodeURIComponent(tpl.id)}?${new URLSearchParams({
       source: tpl.previewSource || 'catalog',
-      lang: ar ? 'ar' : 'en',
+      lang: uiLang,
     }).toString()}`;
 
   return createPortal(
-    <div
+    <>{purchase.checkout}<div
       className={`tsm-backdrop${isDark ? ' is-dark' : ''}`}
       dir={ar ? 'rtl' : 'ltr'}
       onMouseDown={e => {
@@ -324,6 +333,7 @@ export function TemplateSelectionModal({
         ) : (
           <>
             {/* Filter Toolbar */}
+            <TemplatePriceControls value={priceFilter} onChange={setPriceFilter}/>
             <div className="tsm-toolbar">
               <div className="tsm-search">
                 <Search size={15} aria-hidden="true" />
@@ -496,6 +506,7 @@ export function TemplateSelectionModal({
                         <div className="tsm-card-body">
                           <div className="tsm-card-meta">
                             <b>{tpl.name}</b>
+                            <TemplatePriceBadge value={tpl}/>
                             <small>
                               {tpl.categoryLabel && <>{tpl.categoryLabel} · </>}
                               {translateText(tpl.industry)} · {translateText(tpl.goal)}
@@ -563,7 +574,7 @@ export function TemplateSelectionModal({
           </>
         )}
       </section>
-    </div>,
+    </div></>,
     document.body,
   );
 }

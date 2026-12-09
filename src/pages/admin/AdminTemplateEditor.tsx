@@ -30,6 +30,8 @@ import { TemplateContent } from './AdminRecordDetails';
 import { localizeManagedTemplate, templateArabicDesign, templateArabicMetadata, templateCategoryLabel, templateIsActive, type ManagedTemplate } from './managed-template';
 import type { SitePreview } from './AdminSitePreview';
 import { BrandMediaPickerButton, KnowledgeResourcePickerButton } from '../../components/business-assets/BusinessAssetPickers';
+import { TEMPLATE_CURRENCIES } from '../../backend/templatePricing';
+import { useHubCopy } from './hub-copy';
 
 const INDUSTRY_PRESETS = [
   'Business',
@@ -63,6 +65,7 @@ export function AdminTemplateEditor({ template, save, close, busy, preview, pres
   template: ManagedTemplate; save: (template: ManagedTemplate) => Promise<string | null>; close: () => void;
   busy: boolean; preview: (value: SitePreview) => void; presets?: ManagedTemplate[]; ownerUid?: string;
 }) {
+  const c = useHubCopy();
   const ar = useUILanguage().startsWith('ar'), t = (en: string, arabic: string) => ar ? arabic : translateText(en);
   const [draft, setDraft] = useState(() => initializeTemplateAsset({
     ...template, ...templateArabicMetadata(template),
@@ -105,6 +108,7 @@ export function AdminTemplateEditor({ template, save, close, busy, preview, pres
 
   async function submit() {
     if (busy || uploading) return;
+    if (draft.pricingType === 'paid' && (!Number.isFinite(draft.price) || !draft.price || draft.price < 0.01 || draft.price > 1000000)) { setError(c('invalidPrice')); return; }
     if (!draft.name.trim()) { setError(t('Add a name and a headline before saving.', 'أضف اسماً وعنواناً قبل الحفظ.')); return; }
     if (draft.content.steps.some(step => !step.trim())) { setError(t('Complete each step or remove the empty step.', 'أكمل كل خطوة أو احذف الخطوة الفارغة.')); return; }
     setError('');
@@ -293,6 +297,8 @@ export function AdminTemplateEditor({ template, save, close, busy, preview, pres
     <div className="alm-editor" inert={busy}>
       {!template.updated && <section className="alm-preset-banner"><span className="alm-record-icon"><Sparkles size={20}/></span><div><h3>{t('Start with a system preset', 'ابدأ بإعداد نظام جاهز')}</h3><p>{t('Choose a starting point, then make it your own.', 'اختر نقطة بداية ثم خصصها كما تريد.')}</p></div><AdminSelect label={t('System preset', 'إعداد النظام')} value={presetId} onChange={loadPreset} options={[{ value: '', label: t('Blank template', 'قالب فارغ') }, ...presets.map(item => ({ value: item.id, label: `${item.category} · ${item.name}` }))]}/></section>}
       <div className="alm-form-grid">
+        <label>{c('pricing')}<AdminSelect label={c('pricing')} value={draft.pricingType || 'free'} options={(['free', 'paid'] as const).map(value => ({ value, label: c(value) }))} onChange={value => setDraft(current => ({ ...current, pricingType: value as 'free' | 'paid', price: value === 'free' ? 0 : current.price || 1, currency: current.currency || 'USD' }))}/></label>
+        {draft.pricingType === 'paid' && <><label>{c('price')}<input type="number" min="0.01" max="1000000" step="0.01" value={draft.price || ''} onChange={e => setDraft(current => ({ ...current, price: Number(e.target.value) }))}/></label><label>{c('currency')}<AdminSelect label={c('currency')} value={draft.currency || 'USD'} onChange={currency => setDraft(current => ({ ...current, currency }))} options={TEMPLATE_CURRENCIES.map(value => ({ value, label: value }))}/></label></>}
         <label>{t('English title', 'العنوان بالإنجليزية')}<input dir="ltr" aria-label={t("Name", "الاسم")} required maxLength={180} value={draft.name} placeholder={t('e.g. Coaching discovery funnel', 'مثال: قمع استشارات التدريب')} onChange={e => setDraft({ ...draft, name: e.target.value })}/></label>
         <label><span>{t('Category', 'الفئة')}</span><AdminSelect label={t('Category', 'الفئة')} value={draft.category} options={categories.map(value => ({ value, label: templateCategoryLabel(value, ar) }))} onChange={value => { const next = initializeTemplateAsset({ ...draft, category: value as ManagedTemplate['category'], assetType: undefined, pageTemplate: undefined, bookingPage: undefined, productTemplate: undefined, pipelineTemplate: undefined, builderDocument: undefined, builder_document_ar: undefined, design_en: undefined, design_ar: undefined, booking_page_ar: undefined, product_template_ar: undefined, pipeline_template_ar: undefined, automationTemplate: undefined, automation_template_ar: undefined, category_en: undefined, category_ar: undefined }); setDraft(next); setProductConfigured(false); documentRef.current = next.builderDocument; arabicDocumentRef.current = undefined; }}/></label>
         <label className="full">{t('English description', 'الوصف بالإنجليزية')}<div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 4 }}><KnowledgeResourcePickerButton onSelect={(res, plain) => setDraft(d => ({ ...d, description: d.description ? `${d.description}\n\n${plain}`.slice(0, 2000) : plain.slice(0, 2000), ...(ar ? { description_ar: plain.slice(0, 2000) } : {}) }))}/></div><textarea dir="ltr" rows={3} maxLength={2000} value={draft.description} onChange={e => setDraft({ ...draft, description: e.target.value })}/></label>

@@ -2,21 +2,23 @@ import { NavLink, useLocation, useSearchParams } from 'react-router-dom';
 import { translateText, useUILanguage } from '../../i18n/display';
 import { preloadAdminRoute } from '../../router/adminPreload';
 import { useCurrentAdminAccess } from '../onboarding/adminPermissionsAndLinks';
+import { hubCopy } from './hub-copy';
 import './admin-settings.css';
 
 export const dashboardModules = ['funnels-websites', 'crm', 'booking', 'products', 'templates'];
-const management = [['funnels', 'Funnels & Websites', 'الأقماع والمواقع'], ['crm', 'CRM & Leads Management', 'إدارة العملاء'], ['booking', 'Booking & Calendar', 'الحجوزات والتقويم'], ['products', 'Products & Payments', 'المنتجات والمدفوعات'], ['templates', 'Templates', 'القوالب'], ['automation-templates', 'Automation templates', 'قوالب الأتمتة']];
+const management = [['funnels', 'Websites & Funnels', 'المواقع والفانل'], ['crm', 'CRM & Leads Management', 'إدارة العملاء'], ['booking', 'Booking & Calendar', 'الحجوزات والتقويم'], ['products', 'Products & Payments', 'المنتجات والمدفوعات']];
 const legacySettings = [['settings', 'General', 'عام'], ['integrations', 'Integrations & Webhooks', 'التكاملات وWebhooks'], ['ai-usage', 'AI Models & Usage', 'الذكاء الاصطناعي والاستخدام'], ['transactions', 'Transactions', 'المعاملات']];
 
 export function AdminGroupNav({ group }: { group: 'management' | 'settings' }) {
   const location = useLocation();
   const [params] = useSearchParams();
-  const ar = useUILanguage().startsWith('ar');
+  const language = useUILanguage(), ar = language.startsWith('ar');
+  const templateSection = /\/admin\/(templates|automation-templates)/.test(location.pathname);
   const { canAccessAdmin } = useCurrentAdminAccess();
 
   const rawItems =
     group === 'management'
-      ? management
+      ? templateSection ? [] : management
       : location.pathname === '/admin/settings'
         ? [
             ['settings?view=workspace', 'Workspace', 'مساحة العمل'],
@@ -39,7 +41,11 @@ export function AdminGroupNav({ group }: { group: 'management' | 'settings' }) {
   return (
     <section className={`adm-group${group === 'settings' && location.pathname === '/admin/settings' ? ' adm-settings-group' : ''}`}>
       <h2>{group === 'management' ? (ar ? 'مركز الإدارة' : translateText('Admin Center')) : (ar ? 'الإعدادات' : translateText('Settings'))}</h2>
-      <nav className="adm-group-nav" aria-label={translateText(group === 'management' ? 'Admin Center' : 'Settings')}>
+      {group === 'management' && <nav className="adm-group-nav hub-primary-nav" aria-label={hubCopy(language, 'activities')}>
+        <NavLink to="/admin/funnels" aria-current={!templateSection ? 'page' : false} className={!templateSection ? 'active' : ''}>{hubCopy(language, 'activities')}</NavLink>
+        <NavLink to="/admin/templates" aria-current={templateSection ? 'page' : false} className={templateSection ? 'active' : ''}>{hubCopy(language, 'templates')}</NavLink>
+      </nav>}
+      {visibleItems.length > 0 && <nav className="adm-group-nav" aria-label={translateText(group === 'management' ? 'Admin Center' : 'Settings')}>
         {visibleItems.map(([id, en, arabic]) => {
           const target = `/admin/${id}`;
           return (
@@ -51,11 +57,11 @@ export function AdminGroupNav({ group }: { group: 'management' | 'settings' }) {
               onFocus={() => { void preloadAdminRoute(target); }}
               className={({ isActive }) => (id.includes('?view=') ? (params.get('view') || 'workspace') === id.split('=')[1] : isActive) ? 'active' : ''}
             >
-              {ar ? arabic : translateText(en)}
+              {id === 'funnels' ? hubCopy(language, 'websites') : ar ? arabic : translateText(en)}
             </NavLink>
           );
         })}
-      </nav>
+      </nav>}
     </section>
   );
 }

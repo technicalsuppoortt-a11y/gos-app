@@ -13,6 +13,7 @@
  *  - Fulfillment is idempotent (stripeCheckoutSessions/{sessionId}.fulfilled).
  */
 import { HttpsError } from 'firebase-functions/v2/https';
+import { validateTemplateGateway, templateGatewayWrites } from './template-orders.js';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { executeBilling } from './billing-engine.js';
 import { createBillingStore, stripUndefined, toHttpsError } from './billing-service.js';
@@ -161,7 +162,9 @@ export async function fulfillCheckoutSession(db, session, extra = {}) {
     const deferredBillingWrites = [];
     let fulfilledBillingRequestId = requestId;
 
-    if (record.billingOrder && typeof record.billingOrder === 'object' && userId && kind !== 'product' && kind !== 'domain') {
+    if (kind === 'template') {
+      deferredBillingWrites.push(...await templateGatewayWrites(db, tx, record, payment));
+    } else if (record.billingOrder && typeof record.billingOrder === 'object' && userId && kind !== 'product' && kind !== 'domain') {
       const userSnap = await tx.get(db.doc(`users/${userId}`));
       const userDoc = userSnap.exists ? (userSnap.data() || {}) : {};
       const snapshotActor = record.userSnapshot && typeof record.userSnapshot === 'object' ? record.userSnapshot : {};
@@ -361,13 +364,14 @@ export async function stripeGatewayRequest(request, { actor, db, fetcher = fetch
     const planId = String(data.planId || '').slice(0, 150);
     const credits = Math.max(0, Math.round(Number(data.credits) || 0));
     const requestId = typeof data.requestId === 'string' && /^[\w-]{1,150}$/.test(data.requestId) ? data.requestId : '';
-    const allowedKinds = new Set(['product', 'plan', 'addon', 'wallet_topup', 'domain']);
+    const allowedKinds = new Set(['product', 'plan', 'addon', 'wallet_topup', 'domain', 'template']);
     const kind = allowedKinds.has(data.kind) ? data.kind : '';
+    const templateOrder = kind === 'template' ? await validateTemplateGateway(db, user, data, owner, 'stripe') : null;
     const productOrderId = kind === 'product' && typeof data.productOrderId === 'string' && /^[\w-]{1,150}$/.test(data.productOrderId) ? data.productOrderId : '';
     const productTenantId = kind === 'product' && typeof data.tenantId === 'string' && /^[\w-]{1,150}$/.test(data.tenantId) ? data.tenantId : '';
     const customerEmail = String(data.customerEmail || user.email || '').trim();
     const billingOrder =
-      kind !== 'product' && kind !== 'domain' && data.billingOrder && typeof data.billingOrder === 'object'
+      kind !== 'product' && kind !== 'domain' && kind !== 'template' && data.billingOrder && typeof data.billingOrder === 'object'
         ? sanitizeStripeBillingOrder(data.billingOrder, kind, 'Stripe')
         : null;
     if (billingOrder) {
@@ -384,7 +388,7 @@ export async function stripeGatewayRequest(request, { actor, db, fetcher = fetch
     }
     const fallbackLink = data.interval === 'year' ? credentials?.paymentLinkAnnual || credentials?.paymentLink : credentials?.paymentLink;
     const fallback = () => {
-      if (!fallbackLink) return null;
+      if (!fallbackLink || kind === 'template') return null;
       const url = new URL(fallbackLink);
       url.searchParams.set('client_reference_id', user.uid);
       return { url: url.href, sessionId: null, fallback: true };
@@ -433,6 +437,7 @@ export async function stripeGatewayRequest(request, { actor, db, fetcher = fetch
     if (!session?.url || !session?.id) throw new HttpsError('internal', 'No checkout URL returned from Stripe.');
     await db.doc(`${SESSIONS}/${session.id}`).set({
       sessionId: session.id, userId: user.uid, ownerScope: owner.scope, ownerId: owner.ownerId,
+      ...(templateOrder || {}),
       planId, planName, credits, amount: Number(data.amount), currency: currency.toUpperCase(), requestId,
       ...(kind ? { kind } : {}),
       ...(billingOrder

@@ -14,6 +14,7 @@ import { configurePaymentMethodsRequest } from './payment-methods.js';
 import { stripeGatewayRequest, createStripeWebhookHandler } from './stripe-gateway.js';
 import { createPaymobCallable, createPaymobWebhookHandler } from './paymob-gateway.js';
 import { billingServiceRequest, executeUsage, toHttpsError } from './billing-service.js';
+import { templateOrdersRequest } from './template-orders.js';
 import { chargeAction, meteredGosRequest } from './gos-metering.js';
 import { copilotAction } from './credit-actions.js';
 import { chargeEmail } from './email-metering.js';
@@ -92,6 +93,7 @@ export const stripeWebhook = onRequest({ timeoutSeconds: 30 }, (req, res) => cre
 // Register in Paymob Dashboard → Payment Integrations → Transaction Processed / Response Callback.
 export const paymobWebhook = onRequest({ cors: true, invoker: 'public', timeoutSeconds: 30 }, (req, res) => createPaymobWebhookHandler({ db })(req, res));
 export const billingService = onCall({ cors: true, invoker: 'public' }, request => billingServiceRequest(request, { actor, db }));
+export const templateOrders = onCall({ cors: true, invoker: 'public' }, request => templateOrdersRequest(request, { actor, db }));
 export const marketingTrackingConfiguration = onCall({ cors: true, invoker: 'public' }, request => marketingTrackingConfigurationRequest(request, { actor, db }));
 export const productReviews = onCall({ cors: true, invoker: 'public' }, request => productReviewsRequest(request, { db, workspace }));
 export const commerceService = onCall({ cors: true, invoker: 'public' }, request => commerceServiceRequest(request, { workspace, db, auth, origin: appOrigin.value() }));

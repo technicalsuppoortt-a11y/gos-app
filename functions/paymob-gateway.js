@@ -14,6 +14,7 @@
  *  - Fulfillment is idempotent (paymobCheckoutSessions/{sessionId}.fulfilled).
  */
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import { validateTemplateGateway, templateGatewayWrites } from './template-orders.js';
 import { createHash, createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import { EXCHANGE_RATES, executeBilling } from './billing-engine.js';
 import { createBillingStore, stripUndefined, toHttpsError } from './billing-service.js';
@@ -536,7 +537,9 @@ export async function fulfillPaymobSession(db, sessionId, tx, extra = {}) {
       verifiedAt: now,
     };
 
-    if (record.billingOrder && typeof record.billingOrder === 'object' && userId && kind !== 'product' && kind !== 'domain') {
+    if (kind === 'template') {
+      deferredBillingWrites.push(...await templateGatewayWrites(db, transaction, record, payment));
+    } else if (record.billingOrder && typeof record.billingOrder === 'object' && userId && kind !== 'product' && kind !== 'domain') {
       const userSnap = await transaction.get(db.doc(`users/${userId}`));
       const userDoc = userSnap.exists ? (userSnap.data() || {}) : {};
       const snapshotActor = record.userSnapshot && typeof record.userSnapshot === 'object' ? record.userSnapshot : {};
@@ -956,8 +959,9 @@ export async function paymobGatewayRequest(request, { actor, db, fetcher = fetch
     const planId = String(data.planId || '').slice(0, 150);
     const credits = Math.max(0, Math.round(Number(data.credits) || 0));
     const requestId = typeof data.requestId === 'string' && /^[\w-]{1,150}$/.test(data.requestId) ? data.requestId : '';
-    const allowedKinds = new Set(['product', 'plan', 'addon', 'wallet_topup', 'domain']);
+    const allowedKinds = new Set(['product', 'plan', 'addon', 'wallet_topup', 'domain', 'template']);
     const kind = allowedKinds.has(data.kind) ? data.kind : '';
+    const templateOrder = kind === 'template' ? await validateTemplateGateway(db, user, data, owner, 'paymob') : null;
     const productOrderId = kind === 'product' && typeof data.productOrderId === 'string' && /^[\w-]{1,150}$/.test(data.productOrderId) ? data.productOrderId : '';
     const productTenantId = kind === 'product' && typeof data.tenantId === 'string' && /^[\w-]{1,150}$/.test(data.tenantId) ? data.tenantId : '';
     const domainOrderId = kind === 'domain' && typeof data.domainOrderId === 'string' && /^[\w-]{1,150}$/.test(data.domainOrderId) ? data.domainOrderId : '';
@@ -967,7 +971,7 @@ export async function paymobGatewayRequest(request, { actor, db, fetcher = fetch
 
     const defaultMethodLabel = paymentOption === 'wallet' ? 'Paymob · Mobile Wallets' : paymentOption === 'card' ? 'Paymob · Cards' : 'Paymob';
     const billingOrder =
-      kind !== 'product' && kind !== 'domain' && data.billingOrder && typeof data.billingOrder === 'object'
+      kind !== 'product' && kind !== 'domain' && kind !== 'template' && data.billingOrder && typeof data.billingOrder === 'object'
         ? sanitizeBillingOrder(data.billingOrder, kind, defaultMethodLabel)
         : null;
 
@@ -1154,6 +1158,7 @@ export async function paymobGatewayRequest(request, { actor, db, fetcher = fetch
     await db.doc(`${SESSIONS}/${sessionId}`).set({
       sessionId,
       provider: 'paymob',
+      ...(templateOrder || {}),
       paymentOption,
       paymobIntentionId,
       paymobOrderId,

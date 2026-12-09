@@ -3,7 +3,10 @@ import { FormTemplatePreview } from './FormTemplatePreview';
 import { LazyBackground } from '../components/common/LazyBackground';
 import { AssetAsyncButton } from './AssetAsyncButton';
 import { useUILanguage, localizeNode, translateText } from '../i18n/display';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
+import { TemplatePriceControls, TemplatePriceBadge } from './admin/TemplatePriceControls';
+import { DEFAULT_TEMPLATE_FILTER, matchesTemplatePrice, compareTemplatePrice } from '../backend/templatePricing';
+import { useTemplatePurchase } from './admin/TemplateCheckout';
 import { Eye, ArrowRight, Search, LoaderCircle, X, RotateCcw, Layers3, LayoutTemplate, CloudDownload } from 'lucide-react';
 import { usePageTemplateCatalogState } from '../backend/pageTemplateCatalog';
 import type { PageTemplate } from './page-templates';
@@ -14,18 +17,19 @@ import { matchesLocalizedSearch } from '../utils/arabicSearch';
 
 export function PageTemplateCards({templates=[],install}:{templates?:PageTemplate[];install:(template:PageTemplate)=>void | Promise<unknown>}) {
   const language = useUILanguage();
-  return <>{localizeNode(templates.map(template => {
+  const purchase = useTemplatePurchase();
+  return <>{purchase.checkout}{localizeNode(templates.map(template => {
     const isBlank = template.id === 'blank-form-template';
     const hasDesign = !!template.design || (!!template.previewSource && !isBlank);
     const cover = !isBlank && (!hasDesign || template.useThumbnail) && template.thumbnail;
-    const previewHref = `/template-preview/${encodeURIComponent(template.id)}?${new URLSearchParams({ source: template.previewSource || 'catalog', lang: language.startsWith('ar') ? 'ar' : 'en' })}`;
+    const previewHref = `/template-preview/${encodeURIComponent(template.id)}?${new URLSearchParams({ source: template.previewSource || 'catalog', lang: language })}`;
     return (
       <article key={`${template.previewSource || 'catalog'}:${template.id}`} className={`pf-template-entry ${hasDesign || cover ? 'has-template-design' : ''}`}>
       {(hasDesign || cover) && <div className="pf-template-design-cover">
         {cover ? <img className="pf-template-cover-image" src={cover} alt="" loading="lazy" decoding="async"/> :
           <TemplateDesignThumbnail asset={templateDesignAsset(template)} language={language}/>}
       </div>}
-      <AssetAsyncButton busyText="Creating..." className={`pf-template-card ${isBlank ? 'pf-template-blank-card' : ''}`} data-template-id={template.id} onClick={()=>install(template)} aria-label={translateText('Use '+template.name+' template')}>
+      <AssetAsyncButton busyText="Creating..." className={`pf-template-card ${isBlank ? 'pf-template-blank-card' : ''}`} data-template-id={template.id} onClick={()=>purchase.choose(template, () => install(template))} aria-label={translateText('Use '+template.name+' template')}>
         {busy => <>
           {!hasDesign && !cover && (template.mode === 'form' ? <FormTemplatePreview template={template}/> : <LazyBackground className="pf-template-preview" image={template.image || template.thumbnail || ''}>
             <small>{localizeNode(template.mode==='funnel'?`Funnel · ${template.builderDocument?.steps?.length || 3} steps`:`Website · ${template.builderDocument?.pages?.length || 1} ${(template.builderDocument?.pages?.length || 1) === 1 ? 'page' : 'pages'}`)}</small>
@@ -34,6 +38,7 @@ export function PageTemplateCards({templates=[],install}:{templates?:PageTemplat
           </LazyBackground>)}
           <div className="pf-template-description">
             <b>{template.name}</b>
+            <TemplatePriceBadge value={template}/>
             <small>{template.categoryLabel && <>{template.categoryLabel} · </>}{localizeNode(template.industry)} · {localizeNode(template.goal)}{(template.popularity ?? 0) > 0 && <> · <em style={{ fontStyle: 'normal', display: 'inline-flex', alignItems: 'center', gap: 3, verticalAlign: 'middle' }}><CloudDownload size={12}/>{(template.popularity ?? 0).toLocaleString('en-US')}</em></>}</small>
             <span>{busy ? <><LoaderCircle size={12} className="animate-spin"/>{translateText("Creating...")}</> : <>{translateText(isBlank ? "Start Blank Form " : "Use Template ")}<ArrowRight size={12}/></>}</span>
           </div>
@@ -46,6 +51,7 @@ export function PageTemplateCards({templates=[],install}:{templates?:PageTemplat
 }
 
 export function PageTemplateLibrary({install,initialCategory='All',showStepTemplates=false,onCategoryChange}:{install:(template:PageTemplate)=>void | Promise<unknown>;initialCategory?:'All'|'Funnels'|'Websites'|'Forms';showStepTemplates?:boolean;onCategoryChange?:(category:'All'|'Funnels'|'Websites'|'Forms')=>void}) {
+  const [priceFilter, setPriceFilter] = useState(DEFAULT_TEMPLATE_FILTER);
   const uiLang = useUILanguage();
   const ar = uiLang.startsWith('ar');
   const [category,setCategory]=useState(initialCategory);
@@ -67,12 +73,12 @@ export function PageTemplateLibrary({install,initialCategory='All',showStepTempl
     return category==='All' ? true : category==='Funnels' ? template.mode==='funnel' : category==='Websites' ? template.mode==='website' : template.mode==='form';
   });
 
-  const filtered=categoryTemplates.filter(template=>{
+  const filtered=useMemo(() => categoryTemplates.filter(template=>{
     const matchInd = industry==='All industries' || template.industry===industry;
     const matchGoal = goal==='All goals' || template.goal===goal;
     const matchQuery = matchesLocalizedSearch(search.trim(), [template.name, template.title, template.industry, template.goal, translateText(template.goal), template.description || '', ...(template.tags || []), template.categoryLabel || '']);
-    return matchInd && matchGoal && matchQuery;
-  });
+    return matchInd && matchGoal && matchQuery && matchesTemplatePrice(template, priceFilter);
+  }).sort((a, b) => compareTemplatePrice(a, b, priceFilter)), [categoryTemplates, industry, goal, search, priceFilter]);
 
   const availableIndustries = ['All industries', ...new Set(categoryTemplates.map(template => template.industry))];
   const availableGoals = ['All goals', ...new Set(categoryTemplates.map(template => template.goal))];
@@ -133,6 +139,7 @@ export function PageTemplateLibrary({install,initialCategory='All',showStepTempl
     {showStepTemplates && category === 'Funnels' && funnelSubMode === 'steps' ? (
       <UserStepTemplatesCatalog install={install} />
     ) : <>
+    <TemplatePriceControls value={priceFilter} onChange={setPriceFilter}/>
     <div className="pf-template-filters">
       <label>
         <Search size={15}/>

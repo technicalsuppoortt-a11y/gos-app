@@ -3,6 +3,7 @@ import { withCoordinates } from '../canvas/tree'
 
 export type Lang = 'en' | 'ar'
 export type FlowTemplate = {
+  templatePurchase?: import('../../../backend/templatePricing').PurchasableTemplate;
   id: string
   category: string
   name: Record<Lang, string>

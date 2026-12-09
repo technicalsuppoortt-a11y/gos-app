@@ -1,5 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { useLocation } from 'react-router-dom';
+
 import { useSelector } from 'react-redux';
 import { collection, doc, onSnapshot, query, setDoc, where } from 'firebase/firestore';
 import { auth, db, primaryDb } from './firebase';
@@ -580,7 +580,7 @@ function retainPlatformToolsWatcher() {
 }
 
 export function useUnifiedAIStatus(): UnifiedAIStatus {
-  const location = useLocation();
+
   const userId = useSelector((s: RootState) => s.auth.user?.id || '');
   const tenantId = useSelector((s: RootState) => s.auth.tenant?.id || '');
   const role = useSelector((s: RootState) => s.auth.role || '');
@@ -1038,11 +1038,13 @@ export function useUnifiedAIStatus(): UnifiedAIStatus {
       }
     };
 
+    let lastRefresh = 0;
     const refresh = async () => {
-      if (inFlight || document.hidden || controller.signal.aborted) {
+      if (inFlight || document.hidden || controller.signal.aborted || Date.now() - lastRefresh < 30000) {
         if (isAdminSurfaceRole) recomputeAdminFromMirrors();
         return;
       }
+      lastRefresh = Date.now();
       inFlight = true;
       try {
         if (!isPlatformAiToolsEnabled(currentSnapshot.platformTools)) {
@@ -1323,7 +1325,6 @@ export function useUnifiedAIStatus(): UnifiedAIStatus {
     userId,
     tenantId,
     normalizedRole,
-    location.pathname,
   ]);
 
   if (snap.scopeKey === scopeKey) return snap.status;

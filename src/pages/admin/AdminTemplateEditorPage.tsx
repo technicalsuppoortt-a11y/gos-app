@@ -13,6 +13,7 @@ import { AdminSitePreview, type SitePreview } from './AdminSitePreview';
 import type { ManagedTemplate } from './managed-template';
 import './admin-workspace.css';
 import './admin-live.css';
+import { TemplateCreationChoice } from './TemplateCreationChoice';
 
 export default function AdminTemplateEditorPage({ scope }: { scope: 'system' | 'mine' }) {
   const ar = useUILanguage().startsWith('ar');
@@ -27,7 +28,8 @@ export default function AdminTemplateEditorPage({ scope }: { scope: 'system' | '
   const source = useManagedTemplatePreview(permitted ? templateId || '' : '', scope === 'mine' ? 'admin' : 'catalog');
   const presets = useTemplateLibrary(permitted ? scope === 'mine' ? 'general' : 'system' : null);
   const category = adminTemplateCategories.find(value => value === params.get('category'));
-  const [blank] = useState(() => newManagedTemplate(category));
+  const [blank, setBlank] = useState(() => newManagedTemplate(category));
+  const [started, setStarted] = useState(!!templateId);
   const [preview, setPreview] = useState<SitePreview | null>(null);
   const [busy, setBusy] = useState(false);
   const saving = useRef(false);
@@ -35,6 +37,7 @@ export default function AdminTemplateEditorPage({ scope }: { scope: 'system' | '
   if (!permitted) return <Navigate to={back} replace/>;
   const template = templateId ? source.template as OwnedTemplate | undefined : blank;
   const accessible = template && (!templateId || scope === 'system' || (template as OwnedTemplate).ownerUid === uid);
+  if (!started) return <TemplateCreationChoice blank={blank} presets={presets.templates} close={() => navigate(back)} choose={value => { setBlank(value); setStarted(true); }}/>;
 
   async function save(value: ManagedTemplate) {
     if (saving.current) return t('A template is already saving.', 'جارٍ حفظ القالب.');

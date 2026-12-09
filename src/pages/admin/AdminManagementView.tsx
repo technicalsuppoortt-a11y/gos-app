@@ -84,6 +84,16 @@ import {
   templateDesignAsset,
 } from "../TemplateDesign";
 import "./admin-live.css";
+import { HubOverview } from './HubOverview';
+import { useHubCopy } from './hub-copy';
+import { TemplatePriceControls } from './TemplatePriceControls';
+import { TemplateRowActions } from './TemplateRowActions';
+import { TemplatePriceBadge } from './TemplatePriceControls';
+import { TemplateCommerceTools } from './TemplateCommerceTools';
+import { TemplateOrdersView } from './TemplateOrdersView';
+import { AutomationTemplateList } from '../flow-builder/admin/AutomationTemplates';
+import { DEFAULT_TEMPLATE_FILTER, matchesTemplatePrice, compareTemplatePrice } from '../../backend/templatePricing';
+import { useTemplateUsageEvents } from '../../backend/templateOrders';
 
 const views: Record<
   string,
@@ -94,12 +104,12 @@ const views: Record<
   }
 > = {
   "funnels-websites": {
-    title: ["Funnels & Websites", "الأقماع والمواقع"],
+    title: ["Websites & Funnels", "المواقع والفانل"],
     description: [
       "A clear view of every workspace’s published experiences and drafts.",
       "رؤية شاملة للتجارب المنشورة والمسودات في كل مساحة عمل.",
     ],
-    tabs: [["All sites", "كل المواقع", "assets"]],
+    tabs: [["All Workspaces", "كل مساحات العمل", "assets"]],
   },
   crm: {
     title: ["CRM & Leads", "العملاء المحتملون"],
@@ -149,15 +159,19 @@ type Column = keyof Row;
 const GHL_VISUAL_CATEGORIES = new Set(["Websites", "Funnels", "Forms"]);
 
 export function AdminManagementView({ moduleId }: { moduleId: string }) {
+  const c = useHubCopy();
+  const [priceFilter, setPriceFilter] = useState(DEFAULT_TEMPLATE_FILTER);
   const { formatPrice } = useCurrency();
   const uiLang = useUILanguage(),
     ar = uiLang.startsWith("ar"),
     t = (en: string, arabic: string) => (ar ? arabic : translateText(en));
   const [params, setParams] = useSearchParams();
+  const overview = params.get('view') === 'overview' || !params.has('view') && !params.has('tab');
   const location = useLocation(),
     navigate = useNavigate();
   const view = views[moduleId],
     isTemplates = moduleId === "templates";
+  const usageEvents = useTemplateUsageEvents(isTemplates && overview && !['orders', 'automation', 'landing', 'funnel_global'].includes(params.get('library') || ''));
   const requested = Number(params.get("tab") || 0);
   const tab =
     Number.isInteger(requested) &&
@@ -174,12 +188,13 @@ export function AdminManagementView({ moduleId }: { moduleId: string }) {
               resource,
               ...(resource === "bookings" ? ["calendars" as const] : []),
               ...(resource === "leads" ? ["pipelines" as const] : []),
+              ...(resource === 'assets' && overview ? ['events' as const] : []),
             ]),
           ]
         : [],
-    [resource],
+    [resource, overview],
   );
-  const management = useAdminManagement(resources, isTemplates);
+  const management = useAdminManagement(resources, false, false, 0, !isTemplates, true);
   // Template libraries: super admin = My templates (system) | Client templates; admin = General templates | My templates.
   const accountRole = useSelector((s: RootState) => s.auth.role);
   const superAdmin = isPlatformTeamRole(accountRole);
@@ -193,14 +208,14 @@ export function AdminManagementView({ moduleId }: { moduleId: string }) {
         ["client", t("Client templates", "قوالب العملاء")],
       ]
     : [
-        ["general", t("General templates", "القوالب العامة")],
+        ["general", c('upklick')],
         ["mine", t("My templates", "قوالبي")],
       ];
   const library = isTemplates
     ? (libraries.find(([id]) => id === params.get("library"))?.[0] ??
       libraries[0][0])
     : null;
-  const libraryData = useTemplateLibrary(library);
+  const libraryData = useTemplateLibrary(isTemplates && ['orders', 'automation', 'landing', 'funnel_global'].includes(params.get('library') || '') ? null : library);
   const editable = library === "system" || library === "mine";
   const live = isTemplates
     ? {
@@ -262,22 +277,24 @@ export function AdminManagementView({ moduleId }: { moduleId: string }) {
     (viewOverride
       ? viewOverride === "grid"
       : GHL_VISUAL_CATEGORIES.has(category));
-  const records = live.records.filter(
+  const records = useMemo(() => live.records.filter(
     (r) => r.path.split("/").at(-2) === resource,
-  );
-  const calendars = live.records.filter(
+  ), [live.records, resource]);
+  const calendars = useMemo(() => live.records.filter(
     (r) => r.path.split("/").at(-2) === "calendars",
-  );
-  const pipelines = live.records.filter(
+  ), [live.records]);
+  const pipelines = useMemo(() => live.records.filter(
     (r) => r.path.split("/").at(-2) === "pipelines",
-  );
-  const localizedTemplates = new Map(
-    live.templates.map((template) => [
+  ), [live.records]);
+  const templateList = live.templates;
+  const localizedTemplates = useMemo(() => new Map(
+    templateList.map((template) => [
       template.id,
       localizeManagedTemplate(template, ar),
     ]),
-  );
-  const rows: Row[] = isTemplates
+  ), [templateList, ar]);
+  const hiddenTemplates = libraryData.hidden;
+  const rows: Row[] = useMemo(() => isTemplates
     ? [...localizedTemplates.values()]
         .filter((template) => categories.includes(template.category))
         .map((template) => ({
@@ -297,7 +314,7 @@ export function AdminManagementView({ moduleId }: { moduleId: string }) {
           email: "",
           status: !templateIsActive(template)
             ? "Draft"
-            : library === "general" && hiddenFor(template.id)
+            : library === "general" && hiddenTemplates.includes(template.id)
               ? "Hidden"
               : "Published",
           type: template.category,
@@ -315,12 +332,22 @@ export function AdminManagementView({ moduleId }: { moduleId: string }) {
         }))
     : records.map((record) =>
         managementRow(record, live.tenants, live.users, calendars, pipelines),
-      );
-  const workspaceRows = rows.filter(
+      ), [isTemplates, localizedTemplates, library, hiddenTemplates, records, live.tenants, live.users, calendars, pipelines]);
+  const recordsByPath = useMemo(() => new Map(records.map(record => [record.path, record.data])), [records]);
+  const overviewRows = useMemo(() => rows.map(row => {
+    const data = recordsByPath.get(row.id);
+    const dateValue = data?.updated || data?.updatedAt || data?.createdAt;
+    const seconds = dateValue?.seconds ?? dateValue?._seconds;
+    const date = isTemplates ? localizedTemplates.get(row.id)?.updated : typeof dateValue === 'string' ? dateValue : typeof seconds === 'number' ? new Date(seconds * 1000).toISOString() : row.date;
+    return { id: row.id, assetId: row.recordId, workspaceId: row.workspaceId, name: row.name, category: row.type, status: row.status, workspace: row.tenant, date, usage: localizedTemplates.get(row.id)?.popularity };
+  }), [rows, recordsByPath, isTemplates, localizedTemplates]);
+  const activityEvents = useMemo(() => resource === 'assets' ? live.records.filter(record => record.path.split('/').at(-2) === 'events').map(record => ({ assetId: String(record.data.resourceId || ''), workspaceId: record.workspaceId, type: String(record.data.type || ''), date: String(record.data.createdAt || '') })) : undefined, [resource, live.records]);
+  const workspaceRows = useMemo(() => rows.filter(
     (row) => !workspace || row.workspaceId === workspace,
-  );
-  const filtered = workspaceRows.filter(
+  ), [rows, workspace]);
+  const filtered = useMemo(() => workspaceRows.filter(
     (row) =>
+      (!isTemplates || matchesTemplatePrice(localizedTemplates.get(row.id), priceFilter)) &&
       (!status || row.status === status) &&
       (!source || row.source === source) &&
       (!category || row.type === category) &&
@@ -338,8 +365,9 @@ export function AdminManagementView({ moduleId }: { moduleId: string }) {
         .join(" ")
         .toLowerCase()
         .includes(search.trim().toLowerCase()),
-  );
-  const sorted = [...filtered].sort((a, b) => {
+  ), [workspaceRows, isTemplates, localizedTemplates, priceFilter, status, source, category, industryFilter, pipeline, calendar, search]);
+  const sorted = useMemo(() => [...filtered].sort((a, b) => {
+    if (isTemplates && priceFilter.sort) return compareTemplatePrice(localizedTemplates.get(a.id) || {}, localizedTemplates.get(b.id) || {}, priceFilter);
     if (
       showTemplateGrid &&
       category === "Funnels" &&
@@ -363,7 +391,7 @@ export function AdminManagementView({ moduleId }: { moduleId: string }) {
         { numeric: true, sensitivity: "base" },
       ) * sort.direction
     );
-  });
+  }), [filtered, isTemplates, priceFilter, localizedTemplates, showTemplateGrid, category, sort, ar, uiLang]);
   const pages = Math.max(1, Math.ceil(sorted.length / pageSize)),
     current = Math.min(page, pages),
     start = (current - 1) * pageSize;
@@ -392,6 +420,7 @@ export function AdminManagementView({ moduleId }: { moduleId: string }) {
             : []),
         ] as Column[])
       : []),
+    ...(isTemplates ? ["amount" as const] : []),
     "status",
   ];
   const labels: Partial<Record<Column, string>> = {
@@ -405,7 +434,7 @@ export function AdminManagementView({ moduleId }: { moduleId: string }) {
     date: t("Date / time", "التاريخ والوقت"),
     type: t("Type", "النوع"),
     amount:
-      resource === "products" ? t("Price", "السعر") : t("Amount", "المبلغ"),
+      (resource === "products" || isTemplates) ? t("Price", "السعر") : t("Amount", "المبلغ"),
     status: t("Status", "الحالة"),
   };
   const filterCount = [
@@ -417,6 +446,9 @@ export function AdminManagementView({ moduleId }: { moduleId: string }) {
     industryFilter,
     pipeline,
     calendar,
+    priceFilter.price,
+    priceFilter.min,
+    priceFilter.max,
   ].filter(Boolean).length;
 
   async function action(
@@ -445,6 +477,7 @@ export function AdminManagementView({ moduleId }: { moduleId: string }) {
     }
   }
   function resetFilters() {
+    setPriceFilter(DEFAULT_TEMPLATE_FILTER);
     setSearch("");
     setWorkspace("");
     setStatus("");
@@ -457,7 +490,7 @@ export function AdminManagementView({ moduleId }: { moduleId: string }) {
     setPage(1);
   }
   function changeTab(index: number) {
-    setParams({ tab: String(index) });
+    setParams(current => { const next = new URLSearchParams(current); next.set('tab', String(index)); next.set('view', 'list'); return next; });
     setSelectedId("");
     setStatus("");
     setSource("");
@@ -541,6 +574,7 @@ export function AdminManagementView({ moduleId }: { moduleId: string }) {
     />
   );
   function cell(row: Row, key: Column) {
+    if (isTemplates && key === 'amount') return <TemplatePriceBadge value={live.templates.find(template => template.id === row.id)}/>;
     if (key === "name") {
       const tpl = isTemplates ? localizedTemplates.get(row.id) : undefined;
       return (
@@ -704,7 +738,7 @@ export function AdminManagementView({ moduleId }: { moduleId: string }) {
           <h1>
             {isTemplates && superAdmin
               ? t("Templates", "القوالب")
-              : localizePair(view.title)}
+              : moduleId === 'funnels-websites' ? c('websites') : localizePair(view.title)}
           </h1>
           <p>{localizePair(view.description)}</p>
         </div>
@@ -729,8 +763,8 @@ export function AdminManagementView({ moduleId }: { moduleId: string }) {
                     );
                   },
                   t(
-                    "Synced 9 official funnel templates to Firebase.",
-                    "تمت مزامنة قوالب المسارات الـ 9 الرسمية مع Firebase.",
+                    "Synced 9 official funnel templates to the cloud.",
+                    "تمت مزامنة قوالب المسارات الـ 9 الرسمية مع السحابة.",
                   ),
                 )
               }
@@ -901,18 +935,18 @@ export function AdminManagementView({ moduleId }: { moduleId: string }) {
               role="tab"
               aria-selected={
                 !landingControl &&
-                params.get("library") !== "funnel_global" &&
+                !['funnel_global', 'orders', 'automation'].includes(params.get('library') || '') &&
                 library === id
               }
               tabIndex={
                 !landingControl &&
-                params.get("library") !== "funnel_global" &&
+                !['funnel_global', 'orders', 'automation'].includes(params.get('library') || '') &&
                 library === id
                   ? 0
                   : -1
               }
               onClick={() => {
-                setParams({ library: id });
+                setParams(current => { const next = new URLSearchParams(current); next.set('library', id); next.delete('view'); return next; });
                 setSelectedId("");
                 setCategory("");
                 setStatus("");
@@ -922,6 +956,8 @@ export function AdminManagementView({ moduleId }: { moduleId: string }) {
               {label}
             </button>
           ))}
+          <button role="tab" aria-selected={params.get('library') === 'orders'} onClick={() => setParams(current => { const next = new URLSearchParams(current); next.set('library', 'orders'); return next; })}>{c('orders')}</button>
+          <button role="tab" aria-selected={params.get('library') === 'automation'} onClick={() => setParams(current => { const next = new URLSearchParams(current); next.set('library', 'automation'); return next; })}>{t('Automation templates', 'قوالب الأتمتة')}</button>
           {superAdmin && (
             <button
               key="funnel_global"
@@ -952,7 +988,11 @@ export function AdminManagementView({ moduleId }: { moduleId: string }) {
           )}
         </div>
       )}
-      {landingControl ? (
+      {(!isTemplates || !['orders', 'automation', 'landing', 'funnel_global'].includes(params.get('library') || '')) && <div className="alm-resource-tabs hub-section-tabs" role="tablist" onKeyDown={navigateAdminTabs} aria-label={c('overview')}>
+        <button role="tab" aria-selected={overview} onClick={() => setParams(current => { const next = new URLSearchParams(current); next.set('view', 'overview'); return next; })}>{c('overview')}</button>
+        <button role="tab" aria-selected={!overview} onClick={() => setParams(current => { const next = new URLSearchParams(current); next.set('view', 'list'); return next; })}>{c(isTemplates ? 'library' : 'workspaces')}</button>
+      </div>}
+      {isTemplates && params.get('library') === 'orders' ? <TemplateOrdersView/> : isTemplates && params.get('library') === 'automation' ? <AutomationTemplateList scope={superAdmin ? 'system' : 'mine'}/> : overview && !landingControl && params.get('library') !== 'funnel_global' ? <>{usageEvents.error && <p role="alert">{usageEvents.error}</p>}<HubOverview templates={isTemplates} rows={overviewRows} loading={live.loading} events={isTemplates ? usageEvents.events : undefined} activityEvents={activityEvents}/></> : landingControl ? (
         <LandingEditor />
       ) : isTemplates &&
         superAdmin &&
@@ -995,7 +1035,7 @@ export function AdminManagementView({ moduleId }: { moduleId: string }) {
               role="tablist"
               onKeyDown={navigateAdminTabs}
             >
-              {view.tabs.map((item, index) => (
+              {view.tabs.filter(() => view.tabs.length > 1).map((item, index) => (
                 <button
                   key={item[2]}
                   role="tab"
@@ -1105,6 +1145,7 @@ export function AdminManagementView({ moduleId }: { moduleId: string }) {
             ) : (
               <>
                 <div className="alm-filters">
+                  {isTemplates && <TemplatePriceControls admin value={priceFilter} onChange={value => { setPriceFilter(value); setPage(1); }}/>} 
                   <label className="alm-search">
                     <Search size={17} />
                     <input
@@ -1382,6 +1423,7 @@ export function AdminManagementView({ moduleId }: { moduleId: string }) {
                               className="alm-ghl-card"
                               data-status={row.status}
                             >
+                              {tpl && <TemplateCommerceTools template={tpl} editable={editable} general={library === 'general'} save={saveTemplate}/>}
                               <div className="alm-ghl-frame">
                                 {pageTemplate && !tpl?.useThumbnail ? (
                                   <>
@@ -1733,7 +1775,7 @@ export function AdminManagementView({ moduleId }: { moduleId: string }) {
                                 key={key}
                                 scope="col"
                                 aria-sort={
-                                  sort.key === key
+                                  !priceFilter.sort && sort.key === key
                                     ? sort.direction === 1
                                       ? "ascending"
                                       : "descending"
@@ -1742,6 +1784,7 @@ export function AdminManagementView({ moduleId }: { moduleId: string }) {
                               >
                                 <button
                                   onClick={() => {
+                                    setPriceFilter(current => ({ ...current, sort: '' }));
                                     setSort({
                                       key,
                                       direction:
@@ -1785,7 +1828,8 @@ export function AdminManagementView({ moduleId }: { moduleId: string }) {
                                     </td>
                                   ))}
                                   <td className="alm-actions-cell">
-                                    <div className="alm-row-actions">
+                                    <TemplateRowActions compact={isTemplates}>
+                                      {isTemplates && live.templates.find(template => template.id === row.id) && <TemplateCommerceTools template={live.templates.find(template => template.id === row.id)!} editable={editable} general={library === 'general'} save={saveTemplate}/>}
                                       <button
                                         className="alm-icon-button"
                                         aria-label={t(
@@ -1976,7 +2020,7 @@ export function AdminManagementView({ moduleId }: { moduleId: string }) {
                                           </button>
                                         </>
                                       )}
-                                    </div>
+                                    </TemplateRowActions>
                                   </td>
                                 </tr>
                               ))}

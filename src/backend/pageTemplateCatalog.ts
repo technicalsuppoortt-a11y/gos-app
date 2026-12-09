@@ -39,6 +39,7 @@ export function pageCatalogTemplates(catalog: (ManagedTemplate & { categoryLabel
         categoryLabel: t.categoryLabel,
         tags: t.tags,
         popularity: t.popularity ?? t.pageTemplate?.popularity,
+        pricingType: t.pricingType, price: t.price, currency: t.currency, pricingProviderId: t.pricingProviderId,
         mode: t.category === 'Forms' ? 'form' : t.category === 'Funnels' ? 'funnel' : 'website',
         industry: t.industry || t.pageTemplate?.industry || 'Professional Services',
         goal: t.goal || t.pageTemplate?.goal || 'Lead Generation',

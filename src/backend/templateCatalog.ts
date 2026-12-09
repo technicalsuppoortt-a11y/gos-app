@@ -24,6 +24,7 @@ export function useTemplateCatalogState(language?: string, selection?: { id: str
   const arabic = (language || uiLanguage).startsWith('ar');
   const uid = user?.id || '';
   const [general, setGeneral] = useState<ManagedTemplate[]>([]);
+  const [pricing, setPricing] = useState<Record<string, import('./templatePricing').TemplatePricing>>({});
   const [loading, setLoading] = useState(true), [error, setError] = useState('');
   const [parent, setParent] = useState<string>();
   const [isAgencyAccount, setIsAgencyAccount] = useState(false);
@@ -71,12 +72,13 @@ export function useTemplateCatalogState(language?: string, selection?: { id: str
     }, () => setParent(''));
   }, [uid, role, id, user?.accountType]);
   useEffect(() => {
-    setHidden([]); setOwn([]); setExportedBiz([]); setHiddenFor(undefined); setOwnedFor(undefined); setBizFor(undefined);
+    setHidden([]); setPricing({}); setOwn([]); setExportedBiz([]); setHiddenFor(undefined); setOwnedFor(undefined); setBizFor(undefined);
     if (!parent) return;
     const stops: (() => void)[] = [];
     if (source !== 'admin' && source !== 'business_asset') stops.push(onSnapshot(doc(db, 'adminTemplateSettings', parent), { includeMetadataChanges: !!id }, snapshot => {
       if (id && snapshot.metadata.fromCache) return;
       setHidden((snapshot.data()?.hiddenGeneral as string[] | undefined) ?? []);
+      setPricing(snapshot.data()?.pricing || {});
       setHiddenFor(parent);
     }, () => { setHidden([]); setHiddenFor(parent); }));
     if (validSelection && source !== 'catalog' && source !== 'business_asset') {
@@ -152,8 +154,8 @@ export function useTemplateCatalogState(language?: string, selection?: { id: str
   const templates = useMemo(() => [
     ...(id && (!parent || bizFor !== parent) ? [] : exportedBiz).map(template => ({ ...localizeManagedTemplate(template, arabic), previewSource: 'business_asset' as const })),
     ...(id && (!parent || ownedFor !== parent) ? [] : own).map(template => ({ ...localizeManagedTemplate(template, arabic), previewSource: 'admin' as const })),
-    ...general.filter(template => (id && !parent) || !hidden.includes(template.id)).map(template => ({ ...localizeManagedTemplate(template, arabic), previewSource: 'catalog' as const })),
-  ], [exportedBiz, own, general, hidden, arabic, id, parent, ownedFor, bizFor]);
+    ...general.filter(template => (id && !parent) || !hidden.includes(template.id)).map(template => ({ ...localizeManagedTemplate(template, arabic), ...pricing[template.id], pricingProviderId: pricing[template.id] ? parent : 'platform', previewSource: 'catalog' as const })),
+  ], [exportedBiz, own, general, hidden, pricing, arabic, id, parent, ownedFor, bizFor]);
   const waiting = !!id && validSelection && (parent === undefined || (!!parent &&
     ((source !== 'admin' && source !== 'business_asset' && hiddenFor !== parent) ||
       (source !== 'catalog' && source !== 'business_asset' && ownedFor !== parent) ||

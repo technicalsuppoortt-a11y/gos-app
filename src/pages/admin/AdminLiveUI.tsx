@@ -2,8 +2,8 @@ import { isValidElement, useEffect, useId, useRef, type KeyboardEvent, type Reac
 import { Check, Clock3, X } from 'lucide-react';
 import { translateText, useUILanguage } from '../../i18n/display';
 
-export function LiveDialog({ title, subtitle, close, children, wide = false, footer, alert }: {
-  title: string; subtitle?: string; close: () => void; children: ReactNode; wide?: boolean; footer?: ReactNode; alert?: string;
+export function LiveDialog({ title, subtitle, close, children, wide = false, footer, alert, eyebrow }: {
+  title: string; subtitle?: string; close: () => void; children: ReactNode; wide?: boolean; footer?: ReactNode; alert?: string; eyebrow?: string;
 }) {
   const ref = useRef<HTMLDialogElement>(null), titleId = useId(), descriptionId = useId();
   const ar = useUILanguage().startsWith('ar');
@@ -16,7 +16,7 @@ export function LiveDialog({ title, subtitle, close, children, wide = false, foo
     aria-labelledby={titleId} aria-describedby={subtitle ? descriptionId : undefined}
     onCancel={event => { event.preventDefault(); close(); }}
     onClick={event => { if (event.target !== event.currentTarget) return; const rect = event.currentTarget.getBoundingClientRect(); if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) close(); }}>
-    <header className="alm-dialog-head"><div><span className="alm-kicker">{ar ? 'إدارة المنصة' : translateText('PLATFORM MANAGEMENT')}</span><h2 id={titleId}>{title}</h2>{subtitle && <p id={descriptionId}>{subtitle}</p>}</div><button type="button" className="alm-icon-button" onClick={close} aria-label={ar ? 'إغلاق' : translateText('Close')}><X size={18}/></button></header>
+    <header className="alm-dialog-head"><div><span className="alm-kicker">{eyebrow ?? (ar ? 'إدارة المنصة' : translateText('PLATFORM MANAGEMENT'))}</span><h2 id={titleId}>{title}</h2>{subtitle && <p id={descriptionId}>{subtitle}</p>}</div><button type="button" className="alm-icon-button" onClick={close} aria-label={ar ? 'إغلاق' : translateText('Close')}><X size={18}/></button></header>
     <div className="alm-dialog-body">{alert && <div className="alm-error-inline" role="alert">{alert}</div>}{children}</div>
     {footer && <footer className="alm-dialog-foot">{footer}</footer>}
   </dialog>;

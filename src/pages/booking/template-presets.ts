@@ -1,7 +1,7 @@
 import { blankPage, slugify } from './model';
 import type { BookingPage, Question } from './model';
 import { locationFromLabel } from './booking-section-schema';
-export type BookingTemplatePreset = { key: string; category: string; name: string; description: string; image: string; duration: number; location: string; color: string; questions: Question[]; bookingPage?: BookingPage };
+export type BookingTemplatePreset = { templatePurchase?: import('../../backend/templatePricing').PurchasableTemplate; key: string; category: string; name: string; description: string; image: string; duration: number; location: string; color: string; questions: Question[]; bookingPage?: BookingPage };
 export const bookingTemplatePresets: BookingTemplatePreset[] = [
   { key: 'strategy', category: 'Consulting', name: 'Strategy Session', description: 'Turn your next big idea into a clear plan. We’ll review your business goals, identify your biggest opportunities, and map out practical next steps in a focused one-to-one session.', image: '/dashboard/product-consultation.png', duration: 45, location: 'Google Meet', color: 'violet', questions: [
     { id: 'company', label: 'Company or website', type: 'text', required: false, options: [] },

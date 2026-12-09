@@ -10,6 +10,8 @@ import { Outline } from './Outline'
 import { useFlowTemplates } from './library'
 import type { FlowTemplate, Lang } from './builtIn'
 import './templates.css'
+import { useTemplatePurchase } from '../../admin/TemplateCheckout'
+import { TemplatePriceBadge } from '../../admin/TemplatePriceControls'
 
 const SOURCE_LABEL: Record<FlowTemplate['source'], string> = { 'built-in': 'upklick', catalog: 'Platform', admin: 'Your team' }
 
@@ -31,6 +33,7 @@ const CATS: Cat[] = [
 ]
 
 export function TemplateLibrary({ onUse, onClose, onScratch, onAI }: { onUse: (name: string, graph: Graph) => Promise<void>; onClose: () => void; onScratch?: () => void; onAI?: () => void }) {
+  const purchase = useTemplatePurchase()
   const lang: Lang = useUILanguage().startsWith('ar') ? 'ar' : 'en'
   const dir = uiDirection()
   const reduced = !!useReducedMotion()
@@ -44,7 +47,7 @@ export function TemplateLibrary({ onUse, onClose, onScratch, onAI }: { onUse: (n
   useEffect(() => {
     const prevOverflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !busy) onClose() }
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !busy && !document.querySelector('dialog[open]')) onClose() }
     window.addEventListener('keydown', onKey)
     return () => {
       document.body.style.overflow = prevOverflow
@@ -65,14 +68,18 @@ export function TemplateLibrary({ onUse, onClose, onScratch, onAI }: { onUse: (n
   const current = picked && templates.find(t => t.id === picked.id) || null
 
   const use = async (t: FlowTemplate) => {
+    if (t.templatePurchase) await purchase.choose(t.templatePurchase, () => installConfirmed(t))
+    else await installConfirmed(t)
+  }
+  const installConfirmed = async (t: FlowTemplate) => {
     setBusy(true); setError('')
-    try { await onUse(t.name[lang], t.graph[lang]) } catch (e) { setError((e as Error).message); setBusy(false) }
+    try { await onUse(t.name[lang], t.graph[lang]) } catch (e) { setError((e as Error).message); setBusy(false); return false }
   }
 
   if (typeof document === 'undefined') return null
 
   return createPortal(
-    <motion.div
+    <>{purchase.checkout}<motion.div
       className="fb-root fbt-overlay"
       dir={dir}
       initial={reduced ? false : { opacity: 0 }}
@@ -116,6 +123,7 @@ export function TemplateLibrary({ onUse, onClose, onScratch, onAI }: { onUse: (n
                 <button type="button" className="fbt-card-main" onClick={() => setPicked(t)} aria-pressed={current?.id === t.id}>
                   <span className="fbt-icons" aria-hidden="true">{Object.values(t.graph[lang].nodes).slice(0, 5).map((n, i) => { const { Icon } = stepLook(n); return <span key={i} className="fbt-tile"><Icon size={14} /></span> })}</span>
                   <b dir="auto">{t.name[lang]}</b>
+                  <TemplatePriceBadge value={t.templatePurchase}/>
                   <span className="fbt-go" aria-hidden="true"><ArrowRight size={14} /></span>
                   <span className="fbt-desc" dir="auto">{t.description[lang]}</span>
                   <span className="fbt-meta">
@@ -132,6 +140,7 @@ export function TemplateLibrary({ onUse, onClose, onScratch, onAI }: { onUse: (n
             {current ? (
               <>
                 <h3 dir="auto">{current.name[lang]}</h3>
+                <TemplatePriceBadge value={current.templatePurchase}/>
                 <p className="fb-muted" dir="auto">{current.description[lang]}</p>
                 <p className="fbt-starts">{translateText('Starts when')}: <b>{current.graph[lang].triggers.map(t => translateText(triggerTitle(t))).join(' · ')}</b></p>
                 <div className="fbt-outline-box"><Outline graph={current.graph[lang]} /></div>
@@ -148,7 +157,7 @@ export function TemplateLibrary({ onUse, onClose, onScratch, onAI }: { onUse: (n
           </aside>
         </div>
       </motion.div>
-    </motion.div>,
+    </motion.div></>,
     document.body
   )
 }
