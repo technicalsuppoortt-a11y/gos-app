@@ -3,7 +3,8 @@ import { useSelector } from 'react-redux';
 import { onAuthStateChanged } from 'firebase/auth';
 import { collection, deleteDoc, doc, getDoc, onSnapshot, query, serverTimestamp, setDoc, where } from 'firebase/firestore';
 import type { QuerySnapshot, DocumentSnapshot } from 'firebase/firestore';
-import { primaryAuth, primaryDb, primaryFunctions, callBackend, backendError } from './firebase';
+import { primaryAuth, primaryDb, primaryFunctions, backendError } from './firebase';
+import { templateOrders, TemplateServiceConnectionError } from './templateOrders';
 import { decodeFirestoreValue, encodeFirestoreValue } from './firestoreCodec';
 import { store, type RootState } from '../store';
 import type { TemplatePricing } from './templatePricing';
@@ -129,7 +130,8 @@ export async function saveGeneralTemplatePricing(templateId: string, value: Temp
     if ((cause as { code?: string })?.code !== 'permission-denied') throw cause;
     // Older deployed rules may disallow pricing while allowing the existing server handler.
     // The handler derives the admin UID from authenticated identity, never from this payload.
-    await callBackend('templateOrders', { operation: 'pricing', templateId, source: 'catalog', ...pricing }, undefined, primaryFunctions);
+    const confirmed = await templateOrders<TemplatePricing & { adminId?: string }>('pricing', { templateId, source: 'catalog', ...pricing }, primaryFunctions);
+    if (!confirmed || confirmed.pricingType !== pricing.pricingType || confirmed.price !== pricing.price || confirmed.currency !== pricing.currency || confirmed.adminId && confirmed.adminId !== session.user.id) throw new TemplateServiceConnectionError();
   }
   return pricing;
 }

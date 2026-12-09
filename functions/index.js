@@ -93,7 +93,9 @@ export const stripeWebhook = onRequest({ timeoutSeconds: 30 }, (req, res) => cre
 // Register in Paymob Dashboard → Payment Integrations → Transaction Processed / Response Callback.
 export const paymobWebhook = onRequest({ cors: true, invoker: 'public', timeoutSeconds: 30 }, (req, res) => createPaymobWebhookHandler({ db })(req, res));
 export const billingService = onCall({ cors: true, invoker: 'public' }, request => billingServiceRequest(request, { actor, db }));
-export const templateOrders = onCall({ cors: true, invoker: 'public' }, request => templateOrdersRequest(request, { actor, db }));
+// Public invocation lets browser OPTIONS reach the callable CORS middleware.
+// Authentication and provider/admin authorization remain inside the handler.
+export const templateOrders = onCall({ region: 'us-central1', cors: true, invoker: 'public', timeoutSeconds: 30 }, request => templateOrdersRequest(request, { actor, db }));
 export const marketingTrackingConfiguration = onCall({ cors: true, invoker: 'public' }, request => marketingTrackingConfigurationRequest(request, { actor, db }));
 export const productReviews = onCall({ cors: true, invoker: 'public' }, request => productReviewsRequest(request, { db, workspace }));
 export const commerceService = onCall({ cors: true, invoker: 'public' }, request => commerceServiceRequest(request, { workspace, db, auth, origin: appOrigin.value() }));

@@ -377,6 +377,19 @@ service cloud.firestore {
       allow read: if accountAvailable() && (resource.data.buyerId == request.auth.uid || resource.data.providerId == request.auth.uid && featureAdmin() || resource.data.providerId == 'platform' && templateSuperAdmin());
       allow write: if false;
     }
+    match /templateOrderNotifications/{notificationId} {
+      function canReadTemplateNotice() {
+        return accountAvailable() && (resource.data.providerId == request.auth.uid && featureAdmin()
+          || resource.data.providerId == 'platform' && templateSuperAdmin());
+      }
+      allow read: if canReadTemplateNotice();
+      allow update: if canReadTemplateNotice()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['readBy'])
+        && request.resource.data.readBy is list
+        && request.resource.data.readBy.hasAll(resource.data.readBy)
+        && request.resource.data.readBy.toSet().difference(resource.data.readBy.toSet()).hasOnly([request.auth.uid]);
+      allow create, delete: if false;
+    }
     match /templateEntitlements/{entitlementId} {
       allow read, write: if false;
     }

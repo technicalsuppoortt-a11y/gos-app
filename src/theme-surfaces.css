@@ -2819,6 +2819,7 @@ html.dark :is(
   .layout-logout:hover,
   .aiu-wallet-card-icon.purple,
   .ba-subtype-card.is-selected,
+  .hub-price.paid,
   .ai-thinking-trigger .ai-thinking-icon,
   .af-channel-filters>.af-channel-filter-all,
   .af-template-card-open>.af-link,
@@ -3538,6 +3539,7 @@ html.dark :is(
 }
 html.dark :is(
   .adm-select-popup,
+  .hub-action-popover,
   .ai-history-all,
   .ai-history-modal,
   .ai-formatted-bubble,

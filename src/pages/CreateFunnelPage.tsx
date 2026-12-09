@@ -32,6 +32,8 @@ import type { Asset, Domain } from './asset-model';
 import { readWorkspace } from './asset-model';
 import type { RootState } from '../store';
 import './funnel-creator-pages.css';
+import { useTemplatePurchase } from './admin/TemplateCheckout';
+import { TemplatePriceBadge } from './admin/TemplatePriceControls';
 
 export type FunnelCreationOption = 'audience' | 'sell' | 'template' | 'custom' | 'ai';
 
@@ -66,6 +68,7 @@ export function CreateFunnelPage({
   onCreate: (asset: Asset, openWorkspace?: boolean) => void | Promise<unknown>;
 }) {
   const lang = useUILanguage();
+  const purchase = useTemplatePurchase();
   const ar = lang.startsWith('ar');
   const tenant = useSelector((s: RootState) => s.auth.tenant);
   const { currency: contextCurrency } = useCurrency();
@@ -305,32 +308,35 @@ export function CreateFunnelPage({
         );
         return;
       }
-      setError('');
-      setSaving(true);
-      try {
-        const finalName = name.trim() || selectedTemplate.name;
-        const baseAsset = createPageAsset('funnel', finalName, selectedTemplate);
-        const enriched: Asset = {
-          ...baseAsset,
-          name: finalName,
-          domain: domainVal,
-          currency,
-          document: {
-            ...baseAsset.document,
-            funnel: {
-              ...baseAsset.document.funnel,
-              name: finalName,
-              currency,
-              funnelActive: true,
+      await purchase.choose(selectedTemplate, async () => {
+        setError('');
+        setSaving(true);
+        try {
+          const finalName = name.trim() || selectedTemplate.name;
+          const baseAsset = createPageAsset('funnel', finalName, selectedTemplate);
+          const enriched: Asset = {
+            ...baseAsset,
+            name: finalName,
+            domain: domainVal,
+            currency,
+            document: {
+              ...baseAsset.document,
+              funnel: {
+                ...baseAsset.document.funnel,
+                name: finalName,
+                currency,
+                funnelActive: true,
+              },
             },
-          },
-        };
-        await onCreate(enriched, false);
-      } catch (err) {
-        setError(backendError(err));
-      } finally {
-        setSaving(false);
-      }
+          };
+          await onCreate(enriched, false);
+        } catch (err) {
+          setError(backendError(err));
+          return false;
+        } finally {
+          setSaving(false);
+        }
+      });
       return;
     }
 
@@ -364,6 +370,7 @@ export function CreateFunnelPage({
 
   return (
     <div className="cfp-page" dir={ar ? 'rtl' : 'ltr'}>
+      {purchase.checkout}
       <div className="cfp-top-nav">
         <nav className="cfp-breadcrumb" aria-label={translateText('Breadcrumb')}>
           <button type="button" className="cfp-back-btn" onClick={onBack}>
@@ -558,6 +565,7 @@ export function CreateFunnelPage({
                           ? 'لم يتم اختيار قالب بعد'
                           : translateText('No template selected yet')}
                     </b>
+                    {selectedTemplate && <TemplatePriceBadge value={selectedTemplate} order={purchase.orderFor(selectedTemplate)}/>}
                   </div>
                 </div>
                 <div className="cfp-selected-tpl-actions">

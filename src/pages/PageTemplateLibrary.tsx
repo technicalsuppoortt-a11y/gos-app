@@ -38,7 +38,7 @@ export function PageTemplateCards({templates=[],install}:{templates?:PageTemplat
           </LazyBackground>)}
           <div className="pf-template-description">
             <b>{template.name}</b>
-            <TemplatePriceBadge value={template}/>
+            <TemplatePriceBadge value={template} order={purchase.orderFor(template)}/>
             <small>{template.categoryLabel && <>{template.categoryLabel} · </>}{localizeNode(template.industry)} · {localizeNode(template.goal)}{(template.popularity ?? 0) > 0 && <> · <em style={{ fontStyle: 'normal', display: 'inline-flex', alignItems: 'center', gap: 3, verticalAlign: 'middle' }}><CloudDownload size={12}/>{(template.popularity ?? 0).toLocaleString('en-US')}</em></>}</small>
             <span>{busy ? <><LoaderCircle size={12} className="animate-spin"/>{translateText("Creating...")}</> : <>{translateText(isBlank ? "Start Blank Form " : "Use Template ")}<ArrowRight size={12}/></>}</span>
           </div>

@@ -14,6 +14,9 @@ import { TemplateDesign, templateDesignAsset, templateDesktopWidth } from './Tem
 import { PublishedPage } from './PublishedPage';
 import { PreviewLoadingCard } from '../components/business-assets/EmbeddedAssetFileViewer';
 import './template-preview-page.css';
+import { TemplatePriceBadge } from './admin/TemplatePriceControls';
+import type { TemplatePricing } from '../backend/templatePricing';
+import { templateOrderFor, useTemplateOrders, type TemplateOrder } from '../backend/templateOrders';
 
 const devices = [
   { key: 'desktop', label: 'Desktop', Icon: Monitor, width: undefined },
@@ -93,13 +96,14 @@ function StepTemplatePreview({ templateId, language }: { templateId: string; lan
 
 function WorkspaceTemplatePreview({ templateId, source, language }: { templateId: string; source: string | null; language: string }) {
   const { templates, loading, error } = useTemplateCatalogState(language, { id: templateId, source });
+  const { orders } = useTemplateOrders();
   const selected = templates.find(item => item.id === templateId && (!source || item.previewSource === source));
   const asset = useMemo(() => {
     const template = selected && pageCatalogTemplates([selected])[0];
     return template && templateDesignAsset(template);
   }, [selected]);
   return (
-    <StandaloneTemplatePreview title={asset?.name || translateTextForLanguage('Template preview', language)} asset={asset} language={language}>
+    <StandaloneTemplatePreview title={asset?.name || translateTextForLanguage('Template preview', language)} asset={asset} language={language} pricing={selected} order={selected && templateOrderFor(orders, selected)}>
       <PreviewLoadingCard
         language={language}
         error={
@@ -128,7 +132,7 @@ export function useTemplatePreviewLanguage(requested: string | null) {
   return isSupportedLocale(requested) ? requested : uiLanguage;
 }
 
-export function StandaloneTemplatePreview({ title, asset, children, language, template = true, showLanguageToggle = template }: { title: string; asset?: Asset; children?: ReactNode; language?: string; template?: boolean; showLanguageToggle?: boolean }) {
+export function StandaloneTemplatePreview({ title, asset, children, language, pricing, order, template = true, showLanguageToggle = template }: { title: string; asset?: Asset; children?: ReactNode; language?: string; pricing?: TemplatePricing; order?: TemplateOrder; template?: boolean; showLanguageToggle?: boolean }) {
   const uiLanguage = useUILanguage();
   const locale = language || uiLanguage;
   const t = (value: string) => translateTextForLanguage(value, locale);
@@ -200,6 +204,7 @@ export function StandaloneTemplatePreview({ title, asset, children, language, te
             {locale.startsWith('ar') ? 'معاينة حية' : t('Live Preview')}
           </span>
           <h1 title={title}>{title}</h1>
+          {pricing && <TemplatePriceBadge value={pricing} order={order} language={locale}/>}
           {hasCanvas && (
             <span className="tp-dock-readonly" title={previewNote}>
               <ShieldCheck size={13} />

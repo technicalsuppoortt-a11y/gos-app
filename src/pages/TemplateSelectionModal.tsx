@@ -80,7 +80,7 @@ export function TemplateSelectionModal({
     document.body.style.overflow = 'hidden';
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        if (document.querySelector('dialog[open]')) return;
+        if (document.querySelector('dialog[open], .bl-scrim')) return;
         if (document.querySelector('[data-radix-popper-content-wrapper]')) return;
         e.preventDefault();
         e.stopPropagation();
@@ -234,6 +234,7 @@ export function TemplateSelectionModal({
                 <h2 id="tsm-dialog-title">
                   {previewTemplate ? previewTemplate.name : modalTitle}
                 </h2>
+                {previewTemplate && <TemplatePriceBadge value={previewTemplate} order={purchase.orderFor(previewTemplate)}/>}
                 {!previewTemplate && (
                   <span className="tsm-count-pill">
                     {ar
@@ -506,7 +507,7 @@ export function TemplateSelectionModal({
                         <div className="tsm-card-body">
                           <div className="tsm-card-meta">
                             <b>{tpl.name}</b>
-                            <TemplatePriceBadge value={tpl}/>
+                            <TemplatePriceBadge value={tpl} order={purchase.orderFor(tpl)}/>
                             <small>
                               {tpl.categoryLabel && <>{tpl.categoryLabel} · </>}
                               {translateText(tpl.industry)} · {translateText(tpl.goal)}

@@ -1,0 +1,23 @@
+.bl-scrim:has(.template-checkout){z-index:1400}
+.template-checkout-panel{padding:18px;border:1px solid var(--bl-border);border-radius:14px;background:var(--bl-surface-2);display:grid;gap:12px;min-width:0}
+.template-checkout-panel h3,.template-checkout-panel p{margin:0;overflow-wrap:anywhere}
+.template-checkout-panel small,.template-checkout-note{color:var(--bl-muted);font-size:12px}
+.template-checkout-note{display:flex;align-items:flex-start;gap:8px;line-height:1.7}
+.template-checkout-note svg{flex-shrink:0;margin-top:3px}
+.template-checkout-total{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border-top:1px solid var(--bl-border);padding-top:14px}
+.template-checkout-footer{display:flex;gap:10px;flex-wrap:wrap;width:100%}
+.template-checkout-footer .bl-btn{flex:1;min-height:44px}
+.template-checkout-receipt-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;min-width:0}
+.template-checkout-receipt-image{max-width:100%;width:100%;height:180px;object-fit:contain;border-radius:10px}
+.template-checkout-file{overflow-wrap:anywhere;min-width:0}
+.template-checkout-sources{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.template-checkout .bl-checkout-method-card{color:var(--bl-text);text-align:start;font:inherit;gap:10px;width:100%;min-width:0}
+.template-checkout .bl-checkout-method-card:focus-visible{outline:2px solid var(--bl-accent);outline-offset:3px}
+.template-checkout .bl-checkout-method-card:disabled{opacity:.6;cursor:default}
+.template-checkout .bl-checkout-method-card small{display:block;font-size:11px;color:var(--bl-muted);margin-top:4px;overflow-wrap:anywhere}
+.template-checkout-method-info{display:flex;gap:10px;align-items:center;min-width:0}
+.template-checkout-method-info>span:last-child{min-width:0;overflow-wrap:anywhere}
+.template-checkout-account{overflow-wrap:anywhere}
+.template-checkout-instructions{white-space:pre-wrap;font-size:12px;line-height:1.7;color:var(--bl-muted)}
+.template-checkout-error{padding:12px;border-radius:10px;background:var(--bl-danger-soft);color:var(--bl-danger);font-size:13px}
+@media(max-width:480px){.template-checkout-sources{grid-template-columns:1fr}.template-checkout-panel{padding:14px}}

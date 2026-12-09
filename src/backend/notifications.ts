@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { collection, doc, onSnapshot, setDoc, type Firestore } from 'firebase/firestore';
+import { collection, doc, onSnapshot, query, where, setDoc, type Firestore } from 'firebase/firestore';
 import { db } from './firebase';
 import { browserStorage } from '../utils/browserStorage';
 
@@ -14,6 +14,8 @@ export interface WorkspaceNotificationRecord {
   recipientEmails: string[];
   titleEn: string;
   titleAr: string;
+  titleNl?: string;
+  titleDe?: string;
   detailEn: string;
   detailAr: string;
   deepLink: string;
@@ -101,6 +103,7 @@ export async function markWorkspaceNotificationRead(
   notif: Pick<WorkspaceNotificationRecord, 'id' | 'readBy'>,
   readerId: string,
   readerEmail?: string,
+  templateOrders = false,
 ): Promise<void> {
   if (!scope || !notif.id || !readerId) return;
   const cleanEmail = String(readerEmail || '').trim().toLowerCase();
@@ -108,9 +111,9 @@ export async function markWorkspaceNotificationRead(
   localSet.add(notif.id);
   saveLocalReadSet(scope, readerId, localSet);
 
-  const nextReadBy = [...new Set([...(notif.readBy || []), readerId, ...(cleanEmail ? [cleanEmail] : [])])];
+  const nextReadBy = [...new Set([...(notif.readBy || []), readerId, ...(!templateOrders && cleanEmail ? [cleanEmail] : [])])];
   await setDoc(
-    doc(db, 'settings', `notifications_${scope}`, 'items', notif.id),
+    templateOrders ? doc(db, 'templateOrderNotifications', notif.id) : doc(db, 'settings', `notifications_${scope}`, 'items', notif.id),
     { readBy: nextReadBy },
     { merge: true },
   ).catch(() => null);
@@ -121,6 +124,7 @@ export async function markAllWorkspaceNotificationsRead(
   items: Pick<WorkspaceNotificationRecord, 'id' | 'readBy'>[],
   readerId: string,
   readerEmail?: string,
+  templateOrders = false,
 ): Promise<void> {
   if (!scope || !readerId || !items.length) return;
   const cleanEmail = String(readerEmail || '').trim().toLowerCase();
@@ -133,9 +137,9 @@ export async function markAllWorkspaceNotificationsRead(
       const already =
         item.readBy?.includes(readerId) || (cleanEmail ? item.readBy?.includes(cleanEmail) : false);
       if (already) return Promise.resolve();
-      const nextReadBy = [...new Set([...(item.readBy || []), readerId, ...(cleanEmail ? [cleanEmail] : [])])];
+      const nextReadBy = [...new Set([...(item.readBy || []), readerId, ...(!templateOrders && cleanEmail ? [cleanEmail] : [])])];
       return setDoc(
-        doc(db, 'settings', `notifications_${scope}`, 'items', item.id),
+        templateOrders ? doc(db, 'templateOrderNotifications', item.id) : doc(db, 'settings', `notifications_${scope}`, 'items', item.id),
         { readBy: nextReadBy },
         { merge: true },
       ).catch(() => null);
@@ -148,8 +152,9 @@ export function useWorkspaceNotifications(options: {
   userId?: string;
   userEmail?: string;
   isOwner?: boolean;
+  templateOrders?: boolean;
 }) {
-  const { scope = '', userId = '', userEmail = '', isOwner = false } = options;
+  const { scope = '', userId = '', userEmail = '', isOwner = false, templateOrders = false } = options;
   const cleanEmail = userEmail.trim().toLowerCase();
   const [rows, setRows] = useState<WorkspaceNotificationRecord[]>([]);
   const [localTick, setLocalTick] = useState(0);
@@ -160,7 +165,7 @@ export function useWorkspaceNotifications(options: {
       return;
     }
     const unsub = onSnapshot(
-      collection(db, 'settings', `notifications_${scope}`, 'items'),
+      templateOrders ? query(collection(db, 'templateOrderNotifications'), where('providerId', '==', scope)) : collection(db, 'settings', `notifications_${scope}`, 'items'),
       snap => {
         const list: WorkspaceNotificationRecord[] = [];
         for (const docSnap of snap.docs) {
@@ -175,6 +180,8 @@ export function useWorkspaceNotifications(options: {
             recipientEmails: Array.isArray(d.recipientEmails) ? d.recipientEmails : [],
             titleEn: String(d.titleEn || d.titleAr || ''),
             titleAr: String(d.titleAr || d.titleEn || ''),
+            titleNl: d.titleNl,
+            titleDe: d.titleDe,
             detailEn: String(d.detailEn || d.detailAr || ''),
             detailAr: String(d.detailAr || d.detailEn || ''),
             deepLink: String(d.deepLink || '/dashboard'),
@@ -192,13 +199,14 @@ export function useWorkspaceNotifications(options: {
       () => setRows([]),
     );
     return unsub;
-  }, [scope]);
+  }, [scope, templateOrders]);
 
   const visible = useMemo(() => {
     void localTick;
     const localSet = getLocalReadSet(scope, userId);
     return rows
       .filter(item => {
+        if (templateOrders && item.tenantId !== scope) return false;
         if (!item.recipientIds.length && !item.recipientEmails.length) return true;
         if (item.recipientIds.includes('*')) return true;
         if (userId && item.recipientIds.includes(userId)) return true;
@@ -213,15 +221,15 @@ export function useWorkspaceNotifications(options: {
           (Boolean(userId) && item.readBy.includes(userId)) ||
           (Boolean(cleanEmail) && item.readBy.includes(cleanEmail)),
       }));
-  }, [rows, scope, userId, cleanEmail, isOwner, localTick]);
+  }, [rows, scope, userId, cleanEmail, isOwner, localTick, templateOrders]);
 
   const markRead = async (notif: WorkspaceNotificationRecord) => {
-    await markWorkspaceNotificationRead(scope, notif, userId, cleanEmail);
+    await markWorkspaceNotificationRead(scope, notif, userId, cleanEmail, templateOrders);
     setLocalTick(v => v + 1);
   };
 
   const markAllRead = async () => {
-    await markAllWorkspaceNotificationsRead(scope, visible, userId, cleanEmail);
+    await markAllWorkspaceNotificationsRead(scope, visible, userId, cleanEmail, templateOrders);
     setLocalTick(v => v + 1);
   };
 

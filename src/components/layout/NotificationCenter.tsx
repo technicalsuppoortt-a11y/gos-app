@@ -97,24 +97,21 @@ function NotificationCenterContent() {
     markRead: markWsRead,
     markAllRead: markAllWsRead,
   } = useWorkspaceNotifications({
-    scope: isUserWorkspace ? scope : '',
+    scope: isUserWorkspace ? scope : role === 'ADMIN' ? user?.id : ['SUPER_ADMIN', 'PLATFORM_ADMIN'].includes(role || '') ? 'platform' : '',
+    templateOrders: !isUserWorkspace,
     userId: user?.id || '',
     userEmail: user?.email || '',
-    isOwner,
+    isOwner: isOwner || !isUserWorkspace && ['SUPER_ADMIN', 'PLATFORM_ADMIN'].includes(role || ''),
   });
 
   const events = useEntities<BusinessEvent>('events');
   const [readIds, setReadIds] = useCloudState<string[]>(key, []);
 
   const notices: Notice[] = React.useMemo(() => {
-    if (!isUserWorkspace) {
-      return withUniqueListIds(legacyNotices);
-    }
-
     const supportAndRealtimeNotices: Notice[] = wsNotifications.map(item => ({
       id: `ws_${item.id}`,
       category: item.category || 'Support',
-      en: item.titleEn,
+      en: uiLang.startsWith('nl') ? item.titleNl || item.titleEn : uiLang.startsWith('de') ? item.titleDe || item.titleEn : item.titleEn,
       ar: item.titleAr || item.titleEn,
       detail: item.detailEn,
       detailAr: item.detailAr || item.detailEn,
@@ -123,6 +120,7 @@ function NotificationCenterContent() {
       deepLink: item.deepLink,
       rawWorkspaceNotif: item,
     }));
+    if (!isUserWorkspace) return withUniqueListIds([...supportAndRealtimeNotices, ...legacyNotices].sort((a, b) => parseTimestampMs(b.at) - parseTimestampMs(a.at)));
 
     // Filter out internal background 'workspace.updated' noise so real notifications shine
     const actionableEvents = events.filter(
@@ -164,7 +162,7 @@ function NotificationCenterContent() {
       .slice(0, 100);
 
     return withUniqueListIds(combined);
-  }, [isUserWorkspace, legacyNotices, wsNotifications, events, readIds]);
+  }, [isUserWorkspace, legacyNotices, wsNotifications, events, readIds, uiLang]);
 
   const [position, setPosition] = React.useState({ top: 65, left: 0, width: 410, maxHeight: 560 });
   const trigger = React.useRef<HTMLButtonElement>(null);
@@ -174,30 +172,29 @@ function NotificationCenterContent() {
   React.useEffect(() => {
     if (isUserWorkspace) return;
     try {
-      localStorage.setItem(key, JSON.stringify(notices));
+      localStorage.setItem(key, JSON.stringify(legacyNotices));
     } catch {
       /* ignore */
     }
-  }, [key, legacyNotices, isUserWorkspace, notices]);
+  }, [key, legacyNotices, isUserWorkspace]);
 
   const handleMarkItemRead = (item: Notice) => {
+    if (item.rawWorkspaceNotif) { void markWsRead(item.rawWorkspaceNotif); return; }
     if (!isUserWorkspace) {
       setNotices(prev => prev.map(v => (v.id === item.id ? { ...v, read: true } : v)));
       return;
     }
-    if (item.rawWorkspaceNotif) {
-      void markWsRead(item.rawWorkspaceNotif);
-    } else if (!readIds.includes(item.id)) {
+    if (!readIds.includes(item.id)) {
       setReadIds([...readIds, item.id]);
     }
   };
 
   const handleMarkAllRead = () => {
+    void markAllWsRead();
     if (!isUserWorkspace) {
       setNotices(prev => prev.map(n => ({ ...n, read: true })));
       return;
     }
-    void markAllWsRead();
     const unreadEventIds = notices
       .filter(n => !n.rawWorkspaceNotif && !n.read)
       .map(n => n.id);

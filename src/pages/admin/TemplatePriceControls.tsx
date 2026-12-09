@@ -1,13 +1,14 @@
 import { AdminSelect } from './AdminSelect';
 import { AssetSelect } from '../AssetControls';
 import { TEMPLATE_CURRENCIES, templatePrice, type TemplateFilter, type TemplatePricing } from '../../backend/templatePricing';
-import { useHubCopy } from './hub-copy';
+import { hubCopy, useHubCopy } from './hub-copy';
 import { useUILanguage } from '../../i18n/display';
 import './template-hub.css';
+import type { TemplateOrder } from '../../backend/templateOrders';
 
-export function TemplatePriceBadge({ value }: { value?: TemplatePricing }) {
-  const c = useHubCopy(), language = useUILanguage(), price = templatePrice(value);
-  return <span className={`hub-price ${price ? 'paid' : ''}`}>{price ? new Intl.NumberFormat(language, { style: 'currency', currency: TEMPLATE_CURRENCIES.includes(value?.currency as typeof TEMPLATE_CURRENCIES[number]) ? value!.currency : 'USD' }).format(price) : c('free')}</span>;
+export function TemplatePriceBadge({ value, language: requestedLanguage, order }: { value?: TemplatePricing; language?: string; order?: TemplateOrder }) {
+  const uiLanguage = useUILanguage(), language = requestedLanguage || uiLanguage, price = templatePrice(value);
+  return <><span className={`hub-price ${price ? 'paid' : ''}`}>{price ? <>{hubCopy(language, 'paid')} · <bdi>{new Intl.NumberFormat(language, { style: 'currency', currency: TEMPLATE_CURRENCIES.includes(value?.currency as typeof TEMPLATE_CURRENCIES[number]) ? value!.currency : 'USD' }).format(price)}</bdi></> : hubCopy(language, 'free')}</span>{order?.status === 'pending' && <span className="hub-price pending" role="status">{hubCopy(language, order.paymentType === 'gateway' ? 'awaitingPayment' : 'underReview')}</span>}</>;
 }
 export function TemplatePriceControls({ value, onChange, admin = false }: { value: TemplateFilter; onChange: (value: TemplateFilter) => void; admin?: boolean }) {
   const c = useHubCopy();

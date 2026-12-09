@@ -80,7 +80,7 @@ export function useTemplateCatalogState(language?: string, selection?: { id: str
       setHidden((snapshot.data()?.hiddenGeneral as string[] | undefined) ?? []);
       setPricing(snapshot.data()?.pricing || {});
       setHiddenFor(parent);
-    }, () => { setHidden([]); setHiddenFor(parent); }));
+    }, cause => { setError(backendError(cause)); }));
     if (validSelection && source !== 'catalog' && source !== 'business_asset') {
       stops.push(id ? onSnapshot(doc(db, 'adminTemplates', id), { includeMetadataChanges: true }, snapshot => {
         if (snapshot.metadata.fromCache) return;
@@ -160,6 +160,9 @@ export function useTemplateCatalogState(language?: string, selection?: { id: str
     ((source !== 'admin' && source !== 'business_asset' && hiddenFor !== parent) ||
       (source !== 'catalog' && source !== 'business_asset' && ownedFor !== parent) ||
       (isAgencyAccount && source === 'business_asset' && bizFor !== parent))));
-  return { templates: waiting ? [] : templates, loading: waiting || loading, error };
+  // Do not briefly advertise the base catalog as free while the admin's prices are loading.
+  const pricingPending = source !== 'admin' && source !== 'business_asset' &&
+    (parent === undefined || !!parent && hiddenFor !== parent);
+  return { templates: waiting || pricingPending ? [] : templates, loading: !error && (waiting || pricingPending || loading), error };
 }
 export function useTemplateCatalog() { return useTemplateCatalogState().templates; }
