@@ -1,3 +1,5 @@
+/** Demo builds never receive Meta callbacks; kept so shared code compiles. */
+export const gosApiOrigin = 'https://api.upklick.net';
 import { readEntity } from './workspace';
 export type ApiRecord = Record<string, any>;
 export const gosRequest = async () => ({});

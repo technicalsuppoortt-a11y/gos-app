@@ -10,6 +10,8 @@ const gosTokenProvider = async (refresh?: boolean) => {
   return auth.currentUser.getIdToken(refresh);
 };
 
+/** Origin of the Laravel API; pages it serves (OAuth callbacks) post messages from here. */
+export const gosApiOrigin = new URL(gosBaseUrl).origin;
 export const gosRequest = createGosTransport(gosBaseUrl, gosTokenProvider, fetch, checkGosToolPolicy);
 
 const statusReads = new Map<string, { pending?: Promise<unknown>; value?: unknown; expires: number }>();
