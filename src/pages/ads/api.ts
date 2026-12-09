@@ -1,4 +1,4 @@
-import { gosRequest } from '../../backend/gosApi'
+import { gosApiOrigin, gosRequest } from '../../backend/gosApi'
 
 /**
  * AI Meta Ads Manager on the Laravel API (ai-follow-up, app/Ads).
@@ -216,7 +216,8 @@ export const adsApi = {
 export function connectWithMeta(connectionId?: number): Promise<number> {
   return new Promise<number>((resolve, reject) => {
     const origin = window.location.origin
-    adsApi.loginUrl(origin, connectionId).then(url => {
+    Promise.all([adsApi.loginUrl(origin, connectionId), adsApi.connections().catch(() => [] as Connection[])]).then(([url, before]) => {
+      const known = new Set(before.map(c => c.id))
       const popup = window.open(url, 'meta-ads-connect', 'width=620,height=760,menubar=no,toolbar=no')
       if (!popup) {
         reject(new Error('Allow pop-ups for this site to connect Meta.'))
@@ -230,15 +231,25 @@ export function connectWithMeta(connectionId?: number): Promise<number> {
         clearInterval(watch)
         fn()
       }
+      // The callback page is served by the API, so its messages come from the API's origin.
       const onMessage = (event: MessageEvent) => {
-        if (event.origin !== origin || event.data?.type !== 'meta-ads-connect') return
+        if (event.origin !== gosApiOrigin || event.data?.type !== 'meta-ads-connect') return
         finish(() => (event.data.ok && event.data.connection_id
           ? resolve(Number(event.data.connection_id))
           : reject(new Error(String(event.data.error || 'Meta did not complete the connection.')))))
       }
       window.addEventListener('message', onMessage)
+      // Meta's pages can cut the popup off from this window, so the message may never arrive:
+      // when the popup closes, ask the API whether a new connection was saved.
       const watch = setInterval(() => {
-        if (popup.closed) finish(() => reject(new Error('The Meta window was closed before it finished.')))
+        if (!popup.closed || settled) return
+        clearInterval(watch)
+        adsApi.connections().then(after => {
+          const added = after.filter(c => !known.has(c.id)).sort((a, b) => b.id - a.id)[0]
+          finish(() => (added
+            ? resolve(added.id)
+            : reject(new Error('The Meta window was closed before it finished.'))))
+        }).catch(() => finish(() => reject(new Error('The Meta window was closed before it finished.'))))
       }, 700)
     }).catch(reject)
   })
