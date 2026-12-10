@@ -1,5 +1,7 @@
 /** Demo builds never receive Meta callbacks; kept so shared code compiles. */
 export const gosApiOrigin = 'https://api.upklick.net';
+/** Local demo data never enters an API rate-limit cooldown. */
+export const inboxRetryAfterMs = (): number => 0;
 import { readEntity } from './workspace';
 export type ApiRecord = Record<string, any>;
 export const gosRequest = async () => ({});
