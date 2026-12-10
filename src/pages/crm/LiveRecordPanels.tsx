@@ -3,7 +3,8 @@ export { LiveOrders } from './LiveOrders';
 import { useEffect, useState } from 'react';
 import { CalendarDays, MessageCircle } from 'lucide-react';
 import { useEntities } from '../../backend/workspace';
-import { gosApi, type ApiRecord } from '../../backend/gosApi';
+import { gosApi, inboxRetryAfterMs, type ApiRecord } from '../../backend/gosApi';
+import { GosApiError } from '../../backend/gosTransport';
 import type { CanonicalLead } from '../../store/slices/crmSlice';
 import { translateText } from '../../i18n/display';
 import { linkedToLead } from './recordLinks';
@@ -23,13 +24,26 @@ export function LiveConversations({ lead }: { lead: CanonicalLead }) {
     setRemote([]); setLoading(true); setError('');
     async function load() {
       setLoading(true);
+      let retryAfterMs = 0;
       try {
         const list = await gosApi.conversations(controller.signal);
+        if (controller.signal.aborted) return;
         const linked = list.conversations.filter(row => linkedToLead(row, { id: leadId, email: leadEmail, phone: leadPhone }));
+        if (inboxRetryAfterMs()) {
+          setRemote(previous => previous.length ? previous : linked);
+          setError('');
+          return;
+        }
         const details = await Promise.all(linked.map(row => gosApi.conversation(row.id, controller.signal)));
         if (!controller.signal.aborted) { setRemote(details.map(item => ({ ...item.conversation, messages: item.messages }))); setError(''); }
-      } catch (err) { if (!controller.signal.aborted) setError((err as Error).message); }
-      finally { if (!controller.signal.aborted) { setLoading(false); timer = setTimeout(load, 10000); } }
+      } catch (err) {
+        if (!controller.signal.aborted) {
+          const rateLimited = err instanceof GosApiError && err.status === 429;
+          retryAfterMs = rateLimited ? Math.max(30000, Number(err.details?.retryAfterMs) || 0) : 0;
+          setError(rateLimited ? '' : (err as Error).message);
+        }
+      }
+      finally { if (!controller.signal.aborted) { setLoading(false); timer = setTimeout(load, Math.max(10000, retryAfterMs, inboxRetryAfterMs())); } }
     }
     void load();
     return () => { controller.abort(); clearTimeout(timer); };

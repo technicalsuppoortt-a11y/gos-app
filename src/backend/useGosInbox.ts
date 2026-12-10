@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useSelector } from 'react-redux';
 import { doc, setDoc } from 'firebase/firestore';
 import { auth, db } from './firebase';
-import { gosApi, type ApiRecord } from './gosApi';
-import { store } from '../store';
+import { gosApi, inboxRetryAfterMs, type ApiRecord } from './gosApi';
+import { GosApiError } from './gosTransport';
+import { store, type RootState } from '../store';
 import type { Attachment, Conversation, InboxLiveAction, InboxMessageButton } from '../pages/inbox/inboxData';
 
 const mirroredThreadFingerprints = new Map<string, string>();
@@ -186,7 +188,8 @@ export function normalizeConversation(row: ApiRecord, messages: ApiRecord[] = ro
   };
 }
 export function useGosInbox(enabled: boolean, selectedId: string) {
-  const [conversations, setConversations] = useState<Conversation[]>([]);
+  const scope = useSelector((state: RootState) => JSON.stringify([state.auth.user?.id, state.auth.tenant?.id, state.auth.role, state.auth.impersonation?.user?.id]));
+  const [snapshot, setSnapshot] = useState<{ scope: string; conversations: Conversation[] }>({ scope, conversations: [] });
   const [loading, setLoading] = useState(enabled);
   const [settledOnce, setSettledOnce] = useState(!enabled);
   const [error, setError] = useState('');
@@ -211,42 +214,46 @@ export function useGosInbox(enabled: boolean, selectedId: string) {
       if (running || controller.signal.aborted) return;
       running = true;
       try {
-        // The open conversation is fetched alongside the list instead of after it.
-        const [result, early] = await Promise.all([
-          gosApi.conversations(controller.signal),
-          selectedId ? gosApi.conversation(selectedId, controller.signal).catch(() => null) : Promise.resolve(null),
-        ]);
+        // Check the shared list/cooldown before issuing any detail requests.
+        const result = await gosApi.conversations(controller.signal);
+        if (controller.signal.aborted) return;
         if (!Array.isArray(result.conversations)) throw new Error('The Upklick API returned an invalid conversation list.');
+        const cooldown = inboxRetryAfterMs();
         const target = result.conversations.find(row => row.id === selectedId)?.id || result.conversations[0]?.id;
-        const detail = early && early.conversation.id === target
-          ? early
-          : target ? await gosApi.conversation(target, controller.signal) : null;
+        const detail = target && !cooldown ? await gosApi.conversation(target, controller.signal) : null;
         if (controller.signal.aborted) return;
         const normalizedList = result.conversations.map(row => detail && detail.conversation.id === row.id ? normalizeConversation(detail.conversation, detail.messages) : normalizeConversation(row));
-        setConversations(normalizedList);
-        mirrorInboxThreadsToFirestore(normalizedList);
+        setSnapshot(previous => ({
+          scope,
+          conversations: cooldown && previous.scope === scope && previous.conversations.length ? previous.conversations : normalizedList,
+        }));
+        if (!cooldown) mirrorInboxThreadsToFirestore(normalizedList);
         setSettledOnce(true);
         setLoading(false);
         setError('');
-        schedule(document.hidden ? 15000 : 3000);
+        schedule(Math.max(cooldown, document.hidden ? 15000 : 3000));
       } catch (e) {
         if (!controller.signal.aborted) {
+          setSnapshot(previous => previous.scope === scope ? previous : { scope, conversations: [] });
           setSettledOnce(true);
           setLoading(false);
-          setError((e as Error).message);
-          // A failed refresh no longer stops the inbox: try again shortly.
-          schedule(document.hidden ? 15000 : 5000);
+          setError(e instanceof GosApiError && e.status === 429 ? '' : (e as Error).message);
+          const retryAfterMs = e instanceof GosApiError && e.status === 429
+            ? Math.max(30000, Number(e.details?.retryAfterMs) || 0)
+            : 0;
+          schedule(Math.max(inboxRetryAfterMs(), retryAfterMs, document.hidden ? 15000 : 5000));
         }
       } finally {
         running = false;
       }
     };
     // Coming back to the tab refreshes at once instead of waiting out the 15s background interval.
-    const onVisible = () => { if (!document.hidden) { schedule(0); } };
+    const onVisible = () => { if (!document.hidden) { schedule(inboxRetryAfterMs()); } };
     document.addEventListener('visibilitychange', onVisible);
     void load();
     return () => { controller.abort(); clearTimeout(timer); document.removeEventListener('visibilitychange', onVisible); };
-  }, [enabled, selectedId, revision]);
-  const initialLoading = enabled && (!settledOnce || (loading && conversations.length === 0));
-  return { conversations, loading, initialLoading, error, retry };
+  }, [enabled, selectedId, revision, scope]);
+  const visibleConversations = enabled && snapshot.scope === scope ? snapshot.conversations : [];
+  const initialLoading = enabled && (snapshot.scope !== scope || !settledOnce || (loading && visibleConversations.length === 0));
+  return { conversations: visibleConversations, loading, initialLoading, error: snapshot.scope === scope ? error : '', retry };
 }

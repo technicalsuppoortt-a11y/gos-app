@@ -4,7 +4,7 @@ import { useDispatch, useSelector } from 'react-redux';
 import type { RootState } from '../../store';
 import { updateLead } from '../../store/slices/crmSlice';
 import { useEntities } from '../../backend/workspace';
-import { gosApi } from '../../backend/gosApi';
+import { gosApi, inboxRetryAfterMs } from '../../backend/gosApi';
 import { normalizeConversation } from '../../backend/useGosInbox';
 import type { Conversation } from '../../pages/inbox/inboxData';
 import { evaluateAgentShift, useSupportRouting } from '../../backend/supportRouting';
@@ -38,6 +38,10 @@ export function SupportRoutingWatcher() {
   const seenConvIdsRef = useRef<Set<string>>(new Set());
   const inFlightKeysRef = useRef<Set<string>>(new Set());
   const prevShiftMapRef = useRef<Map<string, boolean>>(new Map());
+  const liveRoutingRef = useRef({ findAssignment, routeRecord });
+  useEffect(() => {
+    liveRoutingRef.current = { findAssignment, routeRecord };
+  }, [findAssignment, routeRecord]);
 
   // Reset tracking when workspace scope changes
   useEffect(() => {
@@ -153,11 +157,13 @@ export function SupportRoutingWatcher() {
 
     const controller = new AbortController();
     let initialized = false;
+    let timer: ReturnType<typeof setTimeout>;
 
     const pollLiveConversations = async () => {
       try {
         const res = await gosApi.conversations(controller.signal);
         if (controller.signal.aborted || !Array.isArray(res.conversations)) return;
+        if (inboxRetryAfterMs()) return;
         const normalized = res.conversations.map(r => normalizeConversation(r));
 
         if (!initialized) {
@@ -169,12 +175,13 @@ export function SupportRoutingWatcher() {
         }
 
         for (const conv of normalized) {
+          if (controller.signal.aborted) return;
           if (!conv.id) continue;
           const isNew = !seenConvIdsRef.current.has(conv.id);
           seenConvIdsRef.current.add(conv.id);
           if (!isNew && !conv.takenOver) continue;
 
-          const existing = findAssignment({
+          const existing = liveRoutingRef.current.findAssignment({
             conversationId: conv.id,
             email: conv.email,
             phone: conv.phone,
@@ -188,7 +195,7 @@ export function SupportRoutingWatcher() {
           if (inFlightKeysRef.current.has(guardKey)) continue;
           inFlightKeysRef.current.add(guardKey);
 
-          await routeRecord({
+          await liveRoutingRef.current.routeRecord({
             trigger: conv.takenOver ? 'handoff' : 'new_conversation',
             conversationId: conv.id,
             customerName: conv.name || conv.email || 'Visitor',
@@ -199,16 +206,17 @@ export function SupportRoutingWatcher() {
         }
       } catch {
         /* ignore transient poll errors */
+      } finally {
+        if (!controller.signal.aborted) timer = setTimeout(pollLiveConversations, Math.max(30_000, inboxRetryAfterMs()));
       }
     };
 
     void pollLiveConversations();
-    const interval = window.setInterval(() => void pollLiveConversations(), 30_000);
     return () => {
       controller.abort();
-      window.clearInterval(interval);
+      clearTimeout(timer);
     };
-  }, [scope, location.pathname, findAssignment, routeRecord]);
+  }, [scope, location.pathname]);
 
   // 4. Live Support Shift Status Transition Notifications (On Shift <-> Off Shift)
   useEffect(() => {

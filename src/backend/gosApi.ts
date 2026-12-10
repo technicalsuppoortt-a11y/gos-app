@@ -17,26 +17,37 @@ export const gosRequest = createGosTransport(gosBaseUrl, gosTokenProvider, fetch
 const statusReads = new Map<string, { pending?: Promise<unknown>; value?: unknown; expires: number }>();
 const statusCircuits = new Map<string, { failures: number; until: number; error: unknown }>();
 function statusScope() { const state = store.getState().auth; return JSON.stringify([auth.currentUser?.uid, state.user?.id, state.tenant?.id, state.role, state.impersonation?.user?.id]); }
+export function inboxRetryAfterMs(): number {
+  return Math.max(0, (statusCircuits.get(`${statusScope()}:/inbox/conversations`)?.until || 0) - Date.now());
+}
 function invalidateStatusReads() { const scope = statusScope(); for (const key of statusReads.keys()) if (key.startsWith(scope + ':')) statusReads.delete(key); }
 async function statusRead<T>(path: string, ttl: number, signal?: AbortSignal, publicRead = false): Promise<T> {
   signal?.throwIfAborted();
-  const scope = statusScope(), key = `${scope}:${path}`, now = Date.now(), circuit = statusCircuits.get(scope);
-  if (circuit && now < circuit.until) throw circuit.error;
+  const scope = statusScope(), key = `${scope}:${path}`, now = Date.now();
+  // Inbox polling shares requests, but its cooldown must not affect AI/status reads.
+  const circuitKey = path === '/inbox/conversations' ? key : scope;
+  const circuit = statusCircuits.get(circuitKey);
   let entry = statusReads.get(key);
+  const inboxRead = path === '/inbox/conversations';
+  if (circuit && now < circuit.until) {
+    if (inboxRead && circuit.error instanceof GosApiError && circuit.error.status === 429 && entry?.value !== undefined) return entry.value as T;
+    throw circuit.error;
+  }
   if (!entry || !entry.pending && entry.expires <= now) {
-    entry = { expires: 0 }; statusReads.set(key, entry);
+    entry = { expires: 0, ...(inboxRead ? { value: entry?.value } : {}) }; statusReads.set(key, entry);
     const current = entry;
     current.pending = gosRequest<T>(path, { public: publicRead }).then(value => {
       current.value = value; current.expires = Date.now() + ttl;
-      if (Date.now() >= (statusCircuits.get(scope)?.until || 0)) statusCircuits.delete(scope);
+      if (Date.now() >= (statusCircuits.get(circuitKey)?.until || 0)) statusCircuits.delete(circuitKey);
       return value;
     }).catch(error => {
-      const previous = statusCircuits.get(scope), failures = Math.min(6, (previous?.failures || 0) + 1);
-      if (!(error instanceof DOMException && error.name === 'AbortError')) statusCircuits.set(scope, { failures, until: Date.now() + Math.max(Number(error?.details?.retryAfterMs) || 0, error?.status === 429 ? Math.min(300000, 30000 * 2 ** (failures - 1)) : Math.min(60000, 5000 * 2 ** (failures - 1))), error });
+      const previous = statusCircuits.get(circuitKey), failures = Math.min(6, (previous?.failures || 0) + 1);
+      if (!(error instanceof DOMException && error.name === 'AbortError')) statusCircuits.set(circuitKey, { failures, until: Date.now() + Math.max(Number(error?.details?.retryAfterMs) || 0, error?.status === 429 ? Math.min(300000, 30000 * 2 ** (failures - 1)) : Math.min(60000, 5000 * 2 ** (failures - 1))), error });
+      if (inboxRead && error instanceof GosApiError && error.status === 429 && current.value !== undefined) return current.value as T;
       if (statusReads.get(key) === current) statusReads.delete(key);
       throw error;
     }).finally(() => { current.pending = undefined; });
-    if (statusReads.size > 256) for (const [oldKey, old] of statusReads) if (!old.pending && old.expires <= now) statusReads.delete(oldKey);
+    if (statusReads.size > 256) for (const [oldKey, old] of statusReads) if (!old.pending && old.expires <= now && !(oldKey.endsWith(':/inbox/conversations') && (statusCircuits.get(oldKey)?.until || 0) > now)) statusReads.delete(oldKey);
   }
   const promise = entry.pending || Promise.resolve(entry.value);
   if (!signal) return promise as Promise<T>;
@@ -349,7 +360,7 @@ export const gosApi = {
     }
   },
   createCopilotDraft: (body: { draft: ApiRecord; record: ApiRecord; requestId: string }) => gosRequest<{ id?: string; name?: string; kind?: string; href?: string; hrefLabel?: string }>('/ai/copilot/draft', { method: 'POST', body }),
-  conversations: (signal?: AbortSignal) => gosRequest<{ conversations: ApiRecord[] }>('/inbox/conversations', { signal }),
+  conversations: (signal?: AbortSignal) => statusRead<{ conversations: ApiRecord[] }>('/inbox/conversations', 3000, signal),
   conversation: (conversationId: string, signal?: AbortSignal) => gosRequest<{ conversation: ApiRecord; messages: ApiRecord[] }>(`/inbox/conversations/${id(conversationId)}`, { signal }),
   // A team member's reply, sent to the customer through the connected Messenger, Instagram or WhatsApp channel.
   replyToConversation: (conversationId: string, body: string, buttons?: Array<{ id?: string; title: string; kind?: 'reply' | 'url'; url?: string | null }>) =>
