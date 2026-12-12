@@ -1,0 +1,45 @@
+@import './automationFocus.css';
+/* Scoped controls shared by the automation directories. Select menus use the existing portal. */
+.au-select { min-width: 0; }
+.au-select .gos-select-control { min-height: 44px; border-color: var(--control-border, #D8D7E3); border-radius: 11px; background: var(--panel, #fff); color: var(--ink, #27263C); box-shadow: 0 2px 4px #0f172a04; font: inherit; }
+.au-select .gos-select-control:hover { border-color: var(--secondary, #A78BFA); }
+.au-select .gos-select-control[data-state="open"] { border-color: var(--primary, #7C3AED); box-shadow: 0 0 0 3px var(--tint, #EDE9FE); }
+.au-select .gos-select-control > span { text-align: start; }
+.au-pagination { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 18px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); color: var(--muted); font-size: 12px; }
+.au-page-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; }
+.au-page-range { font-variant-numeric: tabular-nums; }
+.au-page-range b { color: var(--ink); }
+.au-page-size { display: flex; align-items: center; gap: 8px; }
+.au-size-select { width: 76px; }
+.au-page-nav { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 5px; }
+.au-page-nav[dir="rtl"] { direction: rtl; }
+.au-page-nav[dir="ltr"] { direction: ltr; }
+.au-page-item, .au-page-step { flex-direction: row; }
+.au-page-number { unicode-bidi: isolate; }
+.au-page-item { display: inline-flex; align-items: center; gap: 5px; }
+.au-page-gap { padding: 0 2px; }
+.au-page-nav button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 40px; min-height: 42px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--ink); font: inherit; font-weight: 650; cursor: pointer; transition: background .16s, border-color .16s, box-shadow .16s; }
+.au-page-step { padding: 0 10px; }
+.au-page-chevron { display: inline-block; flex: none; width: 8px; height: 8px; margin-inline: 3px; border: solid currentColor; border-width: 2px 2px 0 0; }
+.au-page-chevron[data-point="right"] { transform: rotate(45deg); }
+.au-page-chevron[data-point="left"] { transform: rotate(-135deg); }
+.au-page-nav button:hover:not(:disabled) { border-color: var(--secondary); background: var(--tint); }
+.au-page-nav button[aria-current="page"] { border-color: var(--primary); background: var(--tint); color: var(--primary); box-shadow: inset 0 0 0 1px var(--primary); }
+.au-page-nav button:disabled { opacity: .4; cursor: not-allowed; }
+.au-pagination :focus-visible { outline: 3px solid var(--secondary); outline-offset: 3px; }
+.au-result-enter { animation: au-result-enter .18s ease-out both; }
+@keyframes au-result-enter { from { opacity: .45; transform: translateY(3px); } to { opacity: 1; transform: translateY(0); } }
+@media (max-width: 640px) {
+  .au-pagination { padding: 14px 12px; gap: 14px; }
+  .au-page-summary { width: 100%; justify-content: space-between; gap: 10px; }
+  .au-page-size { gap: 6px; }
+  .au-page-nav { width: 100%; gap: 4px; }
+  .au-page-item { gap: 3px; }
+  .au-page-step > .au-page-step-label { display: none; }
+  .au-page-nav button { min-width: 36px; min-height: 44px; }
+  .au-page-step { padding: 0 8px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .au-result-enter { animation: none; }
+  .au-page-nav button { transition: none; }
+}

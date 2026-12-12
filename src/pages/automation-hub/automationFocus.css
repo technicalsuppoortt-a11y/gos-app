@@ -1,0 +1,36 @@
+/* Layered important declarations outrank the generated brand sheet's unlayered
+   important focus rules. Keep this scoped so other modules are unaffected. */
+@layer automation-focus {
+/* One focus surface per field; scoped to automation and its template dialogs. */
+:is(.af-automation-page, .cp-root.wt-backdrop) {
+  --au-focus: var(--gp-accent-text, #7C3AED);
+
+}
+html.dark :is(.af-automation-page, .cp-root.wt-backdrop) { --au-focus: var(--gp-accent-text, #B6A0FA); }
+:is(.af-automation-page, .cp-root.wt-backdrop) :is(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), textarea, select, .gos-select-control):is(:focus, :focus-visible) {
+  outline: none !important; border-color: var(--au-focus) !important; box-shadow: none !important;
+}
+:is(.af-automation-page, .cp-root.wt-backdrop) :is(.wt-search, .fbc-search, .cp-search, .cp-chip-pick, .wt-textarea, .cp-drop):focus-within {
+  outline: none !important; border-color: var(--au-focus) !important; box-shadow: none !important;
+}
+:is(.af-automation-page, .cp-root.wt-backdrop) :is(.wt-search, .fbc-search, .cp-search, .cp-chip-pick, .wt-textarea) :is(input, textarea):is(:focus, :focus-visible) {
+  outline: none !important; border: 0 !important; box-shadow: none !important;
+}
+:is(.af-automation-page, .cp-root.wt-backdrop) :is(input, textarea, select, .gos-select-control, .wt-search, .fbc-search, .cp-search, .cp-chip-pick, .wt-textarea) {
+  transition: border-color .15s ease, box-shadow .15s ease;
+}
+:is(.af-automation-page, .cp-root.wt-backdrop) input:is([type="checkbox"], [type="radio"]):focus-visible {
+  outline: 2px solid var(--au-focus) !important; outline-offset: 2px;
+}
+:is(.af-automation-page, .cp-root.wt-backdrop) .gos-select-control[data-state="open"] {
+  outline: none !important; border-color: var(--au-focus) !important; box-shadow: none !important;
+}
+@media (forced-colors: active) {
+  :is(.af-automation-page, .cp-root.wt-backdrop) :is(.wt-search, .fbc-search, .cp-search, .cp-chip-pick, .wt-textarea, .cp-drop):focus-within,
+  :is(.af-automation-page, .cp-root.wt-backdrop) :is(input, textarea, select, .gos-select-control):focus-visible { outline: 2px solid Highlight !important; outline-offset: 2px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(.af-automation-page, .cp-root.wt-backdrop) :is(input, textarea, select, .gos-select-control, .wt-search, .fbc-search, .cp-search, .cp-chip-pick, .wt-textarea) { transition: none; }
+}
+
+}

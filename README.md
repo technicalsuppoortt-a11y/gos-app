@@ -7,7 +7,6 @@
 - Dasbhoard Live Screen Order
 - Agent Worksapce pages
 - Ads Media development => be ads Campahing => Scheduled , Meta Ads
-- Automation Develop
 - Pending Booking Options
 - products merge and Develop
 - User Dashboard redesign
@@ -31,3 +30,9 @@
     - Ai Agents Workspace
     - Domain provider
     - Email provider
+
+=======================
+
+## done
+
+- Automation Develop

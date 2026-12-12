@@ -1,12 +1,14 @@
 import React from 'react'
-import { ArrowRight, CheckCircle2, PlayCircle, Clock, Mail, MessageCircle, MessageSquareText, Plus, RefreshCw, Send, Target, X, Zap } from 'lucide-react'
+import { Settings2, CheckCircle2, PlayCircle, Clock, Mail, MessageCircle, MessageSquareText, Plus, RefreshCw, Send, Target, Zap } from 'lucide-react'
+import { useSearchParams } from 'react-router-dom'
 import { useUILanguage, translateText as t } from '../../i18n/display'
 import { api as flowApi } from '../flow-builder/api'
 import { campaignsApi, type Campaign } from '../campaigns/api'
 import type { Flow } from '../flow-builder/types'
 import './automationHub.css'
 import { WhatsAppLogo } from './SectionKit'
-import { AutomationCycleDemo, type DemoKind } from './AutomationCycleDemo'
+import { AutomationShowcase } from './AutomationShowcase'
+import { AutomationLoading } from '../AutomationLoading'
 
 /** Tabs of the Automation page the hub links to (AIFollowUp's Tab names). */
 export type HubTarget = 'Flow Builder' | 'Automations' | 'Campaign' | 'Email' | 'SMS'
@@ -21,7 +23,9 @@ export function AutomationHub({ onOpen }: { onOpen: (target: HubTarget, action?:
   const [flows, setFlows] = React.useState<FlowRow[] | null>(null)
   const [campaigns, setCampaigns] = React.useState<Campaign[] | null>(null)
   const [error, setError] = React.useState('')
-  const [demo, setDemo] = React.useState<DemoKind | null>(null)
+  const [params, setParams] = useSearchParams()
+  const demo = params.get('showcase')
+  const closeDemo = () => setParams(previous => { const next = new URLSearchParams(previous); next.delete('showcase'); return next }, { replace: true })
 
   const load = React.useCallback(() => {
     setError('')
@@ -58,6 +62,8 @@ export function AutomationHub({ onOpen }: { onOpen: (target: HubTarget, action?:
     { label: 'Conversions', value: '—', hint: t('Coming soon'), icon: Target },
   ]
 
+  if (demo === 'flows' || demo === 'follow' || demo === 'wa') return <AutomationShowcase initial={demo} onBack={closeDemo} onOpen={(target, action) => { closeDemo(); onOpen(target, action) }} />
+
   return (
     <div className="ah-root">
       <header className="ah-head">
@@ -66,12 +72,10 @@ export function AutomationHub({ onOpen }: { onOpen: (target: HubTarget, action?:
           <div><h2>{t('Automation')}</h2><p>{t('Automate your marketing, follow-up, and communication in one place.')}</p></div>
         </div>
         <div className="ah-head-actions">
-          <button type="button" className="ah-btn ah-btn-ghost" aria-pressed={!!demo} onClick={() => setDemo(d => (d ? null : 'flows'))}>{demo ? <X size={16} aria-hidden="true" /> : <PlayCircle size={16} aria-hidden="true" />}<span>{t(demo ? 'Exit demo' : 'Watch demo')}</span></button>
+          <button type="button" className="ah-btn ah-btn-ghost" onClick={() => setParams(previous => { const next = new URLSearchParams(previous); next.set('showcase', 'flows'); next.delete('tab'); return next })}><PlayCircle size={16} aria-hidden="true" /><span>{t('Watch demo')}</span></button>
           <button type="button" className="ah-btn" onClick={() => onOpen('Flow Builder', 'new')}><Plus size={16} aria-hidden="true" /><span>{t('Create Automation')}</span></button>
         </div>
       </header>
-
-      {demo && <AutomationCycleDemo initial={demo} onExit={() => setDemo(null)} onOpen={(target, action) => { setDemo(null); onOpen(target, action) }} />}
 
       <section className="ah-areas" aria-label={t('Automation areas')}>
         {areas.map(a => a.target ? (
@@ -79,7 +83,7 @@ export function AutomationHub({ onOpen }: { onOpen: (target: HubTarget, action?:
             <span className="ah-ic" style={{ color: a.color }}>{a.key === 'wa' ? <WhatsAppLogo size={34} /> : <a.icon size={30} strokeWidth={1.8} aria-hidden="true" />}</span>
             <b>{t(a.title)}</b>
             <small>{t(a.text)}</small>
-            <span className="ah-go" aria-hidden="true"><ArrowRight size={14} /></span>
+            <span className="ah-go" aria-hidden="true"><Settings2 size={16} /></span>
           </button>
         ) : (
           <div key={a.key} className="ah-card ah-area is-soon" aria-disabled="true">
@@ -93,7 +97,7 @@ export function AutomationHub({ onOpen }: { onOpen: (target: HubTarget, action?:
 
       {error && <p className="ah-error" role="alert">{error} <button type="button" className="ah-link" onClick={load}>{t('Retry')}</button></p>}
 
-      <section className="ah-kpis" aria-label={t('Key numbers')}>
+      {loading ? <AutomationLoading variant="overview" label={t('Loading…')} /> : <section className="ah-kpis" aria-label={t('Key numbers')}>
         {kpis.map(k => (
           <div key={k.label} className="ah-card ah-kpi">
             <span className="ah-ic"><k.icon size={20} aria-hidden="true" /></span>
@@ -113,7 +117,7 @@ export function AutomationHub({ onOpen }: { onOpen: (target: HubTarget, action?:
             </svg>
           ) : <small className="ah-muted">{t('Send campaigns to see the trend.')}</small>}
         </div>
-      </section>
+      </section>}
 
       <p className="ah-foot ah-muted"><Clock size={13} aria-hidden="true" />{t('Conversions, Email and SMS are coming soon.')}</p>
     </div>

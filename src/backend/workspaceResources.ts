@@ -43,10 +43,10 @@ export function isDashboardHomeRoute(pathname: string) {
 
 /** Resources that must be loaded before the route renders at all. The dashboard home
  * renders its shell immediately and streams the remaining (still subscribed) collections
- * into per-card skeletons, so it only blocks on workspace settings and membership. */
+ * into per-card skeletons; membership still controls subscriptions and writes. */
 export function workspaceBlockingResources(pathname: string, allowed: readonly string[]): string[] {
   if (isDashboardHomeRoute(pathname)) {
-    return allowed.filter(resource => resource === 'workspaceState' || resource === 'members');
+    return [];
   }
   return workspaceResources(pathname, allowed);
 }

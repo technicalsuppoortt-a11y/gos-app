@@ -1,9 +1,12 @@
 import { AutomationLoading } from '../AutomationLoading'
-import { formatDisplayMessage, translateText, useUILanguage } from '../../i18n/display'
+import { translateText, useUILanguage } from '../../i18n/display'
 import { useEffect, useRef, useState } from 'react'
-import { ArrowLeft, FilePlus2, Layers, LayoutTemplate, Play, Plus, Search, Send, Sparkles, Target, Trash2, Workflow, Zap } from 'lucide-react'
+import { ArrowLeft, PencilLine, CalendarDays, FilePlus2, Layers, LayoutTemplate, Play, Plus, Search, Send, Sparkles, Target, Trash2, Workflow, Zap } from 'lucide-react'
 import { BarsCard, KpiRow, SectionHead, SubTabs, TopList } from '../automation-hub/SectionKit'
 import { api, ApiError } from './api'
+import { automationCopy } from '../automation-hub/copy'
+import { Select } from '../../components/ui/Select'
+import { AutomationPagination } from '../automation-hub/AutomationPagination'
 import { LimitsFields } from './Inspector'
 import { Simulator } from './Simulator'
 import { FlowCanvas } from './canvas/FlowCanvas'
@@ -55,6 +58,10 @@ function FlowList({ onOpen }: { onOpen: (t: Target) => void }) {
   const [error, setError] = useState<string | null>(null)
   const [filter, setFilter] = useState<Filter>('all')
   const [q, setQ] = useState('')
+  const [sort, setSort] = useState('newest')
+  const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(10)
+  const label = (key: Parameters<typeof automationCopy>[0]) => automationCopy(key, lang)
   // The Automation overview's "Create Automation" button lands here with the create dialog open.
   const [dialog, setDialog] = useState<'templates' | 'ai' | null>(() => {
     if (sessionStorage.getItem('fb-open-create') !== '1') return null
@@ -93,6 +100,19 @@ function FlowList({ onOpen }: { onOpen: (t: Target) => void }) {
   const s = q.trim().toLowerCase()
   const shown = flows?.filter(f => (filter === 'all' || f.status === filter) && (!s || f.name.toLowerCase().includes(s))) ?? []
   const shownDrafts = filter === 'all' || filter === 'draft' ? unsaved.filter(d => !s || (d.name || translateText('Untitled automation')).toLowerCase().includes(s)) : []
+  // Include browser drafts in the same sort and page as saved flows.
+  const rows = [
+    ...shownDrafts.map(d => ({ key: `draft-${d.id}`, name: d.name || translateText('Untitled automation'), status: 'draft' as const, updated: d.updatedAt, draft: d, flow: null })),
+    ...shown.map(f => ({ key: `flow-${f.id}`, name: f.name, status: f.status, updated: Date.parse(f.updated_at) || 0, draft: null, flow: f })),
+  ].sort((a, b) => {
+    const order = sort === 'name' ? a.name.localeCompare(b.name, lang, { sensitivity: 'base', numeric: true })
+      : sort === 'status' ? translateText(STATUS_LABEL[a.status]).localeCompare(translateText(STATUS_LABEL[b.status]), lang)
+      : sort === 'oldest' ? a.updated - b.updated : b.updated - a.updated
+    return order || a.key.localeCompare(b.key)
+  })
+  const pages = Math.max(1, Math.ceil(rows.length / pageSize))
+  const currentPage = Math.min(page, pages)
+  const pageRows = rows.slice((currentPage - 1) * pageSize, currentPage * pageSize)
   const date = (iso: string) => { const d = new Date(iso); return isNaN(d.getTime()) ? '' : d.toLocaleDateString(lang, { day: 'numeric', month: 'short', year: 'numeric' }) }
 
   const Options = ({ big }: { big?: boolean }) => (
@@ -111,7 +131,7 @@ function FlowList({ onOpen }: { onOpen: (t: Target) => void }) {
           <button type="button" className="ak-btn" onClick={() => setDialog('templates')}><Plus size={16} />{translateText('Create Flow')}</button>
         </SectionHead>
         <SubTabs tabs={['Overview', 'Flows', 'Templates'] as const} value={section} onChange={v => v === 'Templates' ? setDialog('templates') : setSection(v)} />
-        {section === 'Overview' && <>
+        {section === 'Overview' && flows !== null && <>
           <KpiRow items={[
             { label: 'Active Flows', value: flows ? String(flows.filter(f => f.status === 'live').length) : '…', icon: Layers },
             { label: 'Messages Sent', value: flows ? sumSent.toLocaleString('en-US') : '…', icon: Send },
@@ -128,7 +148,7 @@ function FlowList({ onOpen }: { onOpen: (t: Target) => void }) {
       </div>
 
       {error && <p className="fb-error" role="alert">{translateText('Could not load automations: ')}{error}</p>}
-      {flows === null && !error && <AutomationLoading label={translateText('Loading…')} />}
+      {flows === null && !error && <AutomationLoading variant={section === 'Overview' ? 'overview' : 'table'} label={translateText('Loading…')} />}
 
       {section === 'Flows' && flows && flows.length === 0 && !unsaved.length && (
         <section className="fbp-empty">
@@ -144,40 +164,45 @@ function FlowList({ onOpen }: { onOpen: (t: Target) => void }) {
           <div className="fbp-toolbar">
             <div className="fbp-filters" role="tablist" aria-label={translateText('Filter by status')}>
               {(['all', 'live', 'draft', 'stopped'] as Filter[]).map(f => (
-                <button key={f} type="button" role="tab" aria-selected={filter === f} onClick={() => setFilter(f)}>
+                <button key={f} type="button" role="tab" aria-selected={filter === f} onClick={() => { setFilter(f); setPage(1) }}>
                   {translateText(f === 'all' ? 'All' : STATUS_LABEL[f])}<span>{count(f)}</span>
                 </button>
               ))}
             </div>
-            <label className="fbc-search fbp-search"><Search size={16} aria-hidden="true" /><input value={q} onChange={e => setQ(e.target.value)} placeholder={translateText('Search automations')} aria-label={translateText('Search automations')} dir="auto" /></label>
           </div>
-          <ul className="fbp-rows">
-            {shownDrafts.map(d => (
-              <li key={d.id} className="fbp-draft-li">
-                <button type="button" className="fbp-row" onClick={() => onOpen({ draft: d.id })}>
-                  <span className="fbc-tile"><Workflow size={16} /></span>
-                  <span className="fbp-row-name" dir="auto">{d.name || translateText('Untitled automation')}</span>
-                  <span className="fbp-unpub">{translateText('Continue where you left off')}</span>
-                  <span className="fbp-status is-unsaved"><i />{translateText('Not saved')}</span>
-                  <span className="fbp-date">{date(new Date(d.updatedAt).toISOString()) && formatDisplayMessage('Updated {{0}}', date(new Date(d.updatedAt).toISOString()))}</span>
-                </button>
-                <button type="button" className="fbc-icon-btn fbp-draft-del" aria-label={translateText('Delete draft')} title={translateText('Delete draft')} onClick={() => removeDraft(d)}><Trash2 size={16} /></button>
-              </li>
-            ))}
-            {shown.map(f => (
-              <li key={f.id}>
-                <button type="button" className="fbp-row" onClick={() => onOpen({ flow: f.id })}>
-                  <span className="fbc-tile"><Workflow size={16} /></span>
-                  <span className="fbp-row-name" dir="auto">{f.name}</span>
-                  {edited.has(f.id) && <span className="fbp-unpub is-local">{translateText('Unsaved changes')}</span>}
-                  {f.has_unpublished_changes && f.status === 'live' && <span className="fbp-unpub">{translateText('Unpublished changes')}</span>}
-                  <span className={`fbp-status is-${f.status}`}><i />{translateText(STATUS_LABEL[f.status])}</span>
-                  <span className="fbp-date">{date(f.updated_at) && formatDisplayMessage('Updated {{0}}', date(f.updated_at))}</span>
-                </button>
-              </li>
-            ))}
-            {!shown.length && !shownDrafts.length && <li className="fb-muted fbp-none">{translateText('No automations match.')}</li>}
-          </ul>
+          <div className="fbp-query-row">
+            <label className="fbc-search fbp-search"><Search size={16} aria-hidden="true" /><input type="search" value={q} onChange={e => { setQ(e.target.value); setPage(1) }} placeholder={translateText('Search automations')} aria-label={translateText('Search automations')} dir="auto" /></label>
+            <Select className="au-select fbp-sort-select" aria-label={label('sort')} value={sort} onChange={value => { setSort(value); setPage(1) }}
+              options={(['newest', 'oldest', 'name', 'status'] as const).map(value => ({ value, label: label(value) }))} />
+          </div>
+          <div className="fbp-table-wrap">
+            <table className="fbp-table">
+              <caption className="sr-only">{translateText('Automation Flows')}</caption>
+              <thead><tr>{(['name', 'status', 'updated', 'actions'] as const).map(key => <th key={key} scope="col">{label(key)}</th>)}</tr></thead>
+              <tbody className="au-result-enter" key={[currentPage, pageSize, sort, filter, q].join('|')}>
+                {pageRows.map(row => <tr key={row.key}>
+                  <td data-label={label('name')}>
+                    <div className="fbp-flow-identity"><span className="au-row-symbol" aria-hidden="true"><Workflow size={18} /></span><div>
+                    <button type="button" className="fbp-name-link" dir="auto" onClick={() => onOpen(row.draft ? { draft: row.draft.id } : { flow: row.flow!.id })}>{row.name}</button>
+                    <div className="fbp-row-notes">
+                      {row.draft && <span className="fbp-unpub">{translateText('Continue where you left off')}</span>}
+                      {row.flow && edited.has(row.flow.id) && <span className="fbp-unpub is-local">{translateText('Unsaved changes')}</span>}
+                      {row.flow?.has_unpublished_changes && row.status === 'live' && <span className="fbp-unpub">{translateText('Unpublished changes')}</span>}
+                    </div>
+                    </div></div>
+                  </td>
+                  <td data-label={label('status')}><span className={'fbp-status is-' + (row.draft ? 'unsaved' : row.status)}><i aria-hidden="true" />{translateText(row.draft ? 'Not saved' : STATUS_LABEL[row.status])}</span></td>
+                  <td data-label={label('updated')}><time dateTime={row.updated ? new Date(row.updated).toISOString() : undefined}><CalendarDays size={14} aria-hidden="true" />{row.updated ? date(new Date(row.updated).toISOString()) : '—'}</time></td>
+                  <td data-label={label('actions')}><div className="fbp-table-actions">
+                    <button type="button" className="fb-btn fb-btn-secondary" onClick={() => onOpen(row.draft ? { draft: row.draft.id } : { flow: row.flow!.id })}><PencilLine size={14} aria-hidden="true" />{translateText(row.draft ? 'Continue' : 'Edit')}</button>
+                    {row.draft && <button type="button" className="fbc-icon-btn" aria-label={translateText('Delete draft')} title={translateText('Delete draft')} onClick={() => removeDraft(row.draft!)}><Trash2 size={16} /></button>}
+                  </div></td>
+                </tr>)}
+                {!rows.length && <tr><td colSpan={4} className="fb-muted fbp-none">{translateText('No automations match.')}</td></tr>}
+              </tbody>
+            </table>
+          </div>
+          <AutomationPagination total={rows.length} page={currentPage} pageSize={pageSize} onPageChange={setPage} onPageSizeChange={size => { setPageSize(size); setPage(1) }} />
         </>
       )}
 

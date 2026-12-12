@@ -1,0 +1,35 @@
+/* A shared table treatment, limited to the automation page. */
+.af-automation-page :is(.fbp-table-wrap, .cp-card.cp-flush) { border-color: var(--line); border-radius: 16px; box-shadow: 0 4px 18px #1c234006; }
+.af-automation-page :is(.fbp-table, .cp-table) { font-size: 14px; line-height: 1.65; }
+.af-automation-page :is(.fbp-table, .cp-table) th { padding: 16px 20px; color: var(--ink); background: color-mix(in srgb, var(--tint) 42%, var(--panel)); font-size: 12px; font-weight: 750; letter-spacing: 0; border-bottom: 1px solid var(--line); }
+.af-automation-page :is(.fbp-table, .cp-table) td { padding: 20px; vertical-align: middle; border-color: var(--line); font-size: 13px; }
+.af-automation-page :is(.fbp-table, .cp-table) tbody tr:nth-child(even) { background: color-mix(in srgb, var(--tint) 10%, var(--panel)); }
+.af-automation-page :is(.fbp-table, .cp-table) tbody tr:is(:hover, :focus-within) { background: color-mix(in srgb, var(--tint) 45%, var(--panel)); }
+.af-automation-page :is(.fbp-table, .cp-table) tbody tr:active { background: color-mix(in srgb, var(--tint) 65%, var(--panel)); }
+.af-automation-page .fbp-flow-identity { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.af-automation-page .au-row-symbol { display: grid; place-items: center; flex: none; width: 38px; height: 38px; border-radius: 11px; border: 1px solid color-mix(in srgb, var(--secondary) 25%, var(--line)); background: var(--tint); color: var(--primary); }
+.af-automation-page .fbp-flow-identity > div { min-width: 0; }
+.af-automation-page .fbp-table .fbp-name-link { font-size: 14px; font-weight: 750; line-height: 1.6; color: var(--heading); }
+.af-automation-page .fbp-table time { display: inline-flex; align-items: center; gap: 6px; font-variant-numeric: tabular-nums; color: var(--muted); font-size: 12px; }
+.af-automation-page .fbp-table .fbp-status { border: 1px solid color-mix(in srgb, currentColor 14%, transparent); font-size: 11px; }
+.af-automation-page .fbp-table .fbp-status.is-live { color: #187658; background: #E6F6EE; }
+html.dark .af-automation-page .fbp-table .fbp-status.is-live { color: #7CE0BB; background: #163B31; }
+.af-automation-page .fbp-table-actions .fb-btn-secondary { gap: 7px; min-height: 38px; padding-inline: 13px; border-color: var(--line); font-weight: 650; color: var(--primary); background: var(--tint); }
+.af-automation-page .wt-template-identity { display: flex; align-items: center; gap: 10px; max-width: 100%; }
+.af-automation-page .wt-template-identity code { color: var(--heading); background: transparent; padding: 0; font-size: 13px; }
+.af-automation-page .wt-name .wt-body { font-size: 13px; line-height: 1.8; opacity: 1; color: var(--muted); }
+.af-automation-page .wt-pill { align-items: center; gap: 6px; border: 1px solid color-mix(in srgb, currentColor 12%, transparent); font-size: 11px; }
+.af-automation-page .wt-pill::before { content: ''; width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
+.af-automation-page .wt-actions .cp-btn { border-color: var(--line); background: var(--panel); color: var(--primary); transition: background .15s, border-color .15s; }
+.af-automation-page .wt-actions .cp-danger { color: var(--danger); }
+.af-automation-page .wt-actions .cp-btn:hover { border-color: currentColor; background: var(--tint-soft); }
+.af-automation-page .cp-badge { border: 1px solid color-mix(in srgb, currentColor 12%, transparent); }
+@media(max-width:640px) {
+  .af-automation-page :is(.fbp-table, .cp-table) td { padding: 10px 16px; }
+  .af-automation-page :is(.fbp-table, .cp-table) tbody tr { padding-block: 12px; }
+  .af-automation-page .fbp-table td:first-child { border-inline-start: 0; }
+  .af-automation-page :is(.fbp-table, .cp-table) td[data-label]::before { font-size: 10px; letter-spacing: 0; margin-bottom: 6px; }
+  .af-automation-page .fbp-table-actions .fb-btn-secondary { min-height: 44px; }
+  .af-automation-page .au-row-symbol { width: 34px; height: 34px; }
+}
+@media(prefers-reduced-motion:reduce) { .af-automation-page .wt-actions .cp-btn { transition: none; } }

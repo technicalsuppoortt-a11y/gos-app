@@ -1,8 +1,9 @@
 import type React from 'react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
-import { ArrowRight, Bot, Camera, Check, CheckCheck, Clock,  MessageCircle, Pause, Play, RefreshCw, RotateCcw, Send, Sparkles, UserPlus, Users, X, Zap } from 'lucide-react'
-import { translateText as t } from '../../i18n/display'
+import { ArrowRight, ArrowLeft, Phone, Video, MoreHorizontal, Smile, Bot, Camera, Check, CheckCheck, Clock,  MessageCircle, Pause, Play, RefreshCw, RotateCcw, Send, Sparkles, UserPlus, Users, X, Zap } from 'lucide-react'
+import { translateText as t, useUILanguage, uiDirection } from '../../i18n/display'
+import { automationCopy } from './copy'
 import { WhatsAppLogo } from './SectionKit'
 import type { HubTarget } from './AutomationHub'
 import '../knowledge-demo.css'
@@ -151,7 +152,8 @@ export function AutomationCycleDemo({ initial = 'flows', onExit, onOpen }: { ini
 
   function restart() { setElapsed(0); setPicked(0); setChannels({}); setRunning(true) }
   function switchKind(next: DemoKind) { setKind(next); restart() }
-  const go = (i: number) => { setElapsed(starts[i]); setRunning(false) }
+  const go = (i: number) => { setElapsed(starts[i]); setRunning(true) }
+  const seekChat = (at: number) => { setElapsed(starts[2] + at); setRunning(true) }
 
   return <div className="kd-scene ad-scene" data-playing={running}>
     <div className="kd-ambient" aria-hidden="true" />
@@ -168,10 +170,10 @@ export function AutomationCycleDemo({ initial = 'flows', onExit, onOpen }: { ini
       <p className="ad-hint"><Sparkles size={14} />{t(s.hint[step])}</p>
       <div className="kd-stage-body">
         <AnimatePresence mode="wait" initial={false}>
-          <motion.div key={`${kind}-${step}`} className="kd-view ad-view" initial={reduced ? false : { opacity: 0, y: 12, filter: 'blur(4px)' }} animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }} exit={reduced ? { opacity: 0 } : { opacity: 0, y: -8, filter: 'blur(3px)' }} transition={{ duration: reduced ? 0 : 0.32 }}>
+          <motion.div key={`${kind}-${step}`} className="kd-view ad-view" initial={reduced ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={reduced ? { opacity: 0 } : { opacity: 0, y: -6 }} transition={{ duration: reduced ? 0 : 0.32 }}>
             {step === 0 && <PickScene s={s} time={time} picked={picked} setPicked={setPicked} />}
             {step === 1 && <BuildScene s={s} time={time} />}
-            {step === 2 && (kind === 'flows' ? <ChatWithFlow s={s} time={time} /> : <Chat s={s} time={time} wa={kind === 'wa'} />)}
+            {step === 2 && (kind === 'flows' ? <ChatWithFlow s={s} time={time} onSeek={seekChat} /> : <Chat s={s} time={time} wa={kind === 'wa'} />)}
             {step === 3 && (kind === 'follow' ? <Timeline time={time} /> : <ConnectScene s={s} channels={channels} toggle={k => setChannels(c => ({ ...c, [k]: !c[k] }))} />)}
             {step === 4 && <LiveScene s={s} time={time} onCta={() => onOpen(s.target, kind === 'flows' || kind === 'wa' ? 'new' : undefined)} />}
           </motion.div>
@@ -195,28 +197,61 @@ function PickScene({ s, time, picked, setPicked }: { s: Scenario; time: number; 
 
 function BuildScene({ s, time }: { s: Scenario; time: number }) {
   return <section className="ad-build"><h3>{t(s.build.title)}</h3>
-    <div className="ad-flow">{s.build.blocks.map((b, i) => time > i * 900 && <motion.div key={b.label} className="ad-block-wrap" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}>
+    <div className="ad-flow">{s.build.blocks.map((b, i) => <motion.div key={b.label} className="ad-block-wrap" initial={false} animate={{ opacity: time >= i * 900 ? 1 : 0, y: time >= i * 900 ? 0 : 6 }} aria-hidden={time < i * 900}>
       {i > 0 && <span className="ad-arrow" aria-hidden="true" />}
       <div className="ad-block"><span className="ad-ic"><b.icon size={18} /></span><span><b>{t(b.label)}</b><small>{t(b.sub)}</small></span></div>
     </motion.div>)}</div>
   </section>
 }
 
-function Chat({ s, time, wa }: { s: Scenario; time: number; wa?: boolean }) {
+function Chat({ s, time, wa, onSeek, onReply, selectedReply }: { s: Scenario; time: number; wa?: boolean; onSeek?: (at: number) => void; onReply?: (reply: string) => void; selectedReply?: string }) {
+  const language = useUILanguage()
+  const reduced = useReducedMotion()
+  const thread = useRef<HTMLDivElement>(null)
+  const [localReply, setReply] = useState('')
+  const reply = selectedReply ?? localReply
   const shown = s.chat.filter(m => time >= m.at)
   const typing = s.chat.find(m => time < m.at && time >= m.at - 700)
-  return <section className={`ad-phone ${wa ? 'wa' : ''}`}>
-    <header><span className="ad-avatar">S</span><b>Sara Ahmed</b>{wa && <WhatsAppLogo size={16} />}</header>
-    <div className="ad-msgs">{shown.map((m, i) => <motion.p key={i} className={`ad-msg ${m.from}`} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }}>{t(m.text)}{m.from === 'bot' && wa && <CheckCheck size={13} className="ad-ticks" />}</motion.p>)}
-      {typing && <p className={`ad-msg ${typing.from} ad-typing`}><i /><i /><i /></p>}
+  const isTyping = Boolean(typing)
+  const choices = ['Booking', 'Prices', 'Other']
+  const text = (key: Parameters<typeof automationCopy>[0]) => automationCopy(key, language)
+  useEffect(() => {
+    const element = thread.current
+    element?.scrollTo({ top: element.scrollHeight, behavior: reduced ? 'instant' : 'smooth' })
+  }, [shown.length, isTyping, reduced])
+  return <section className={'ad-phone ad-chat-app ' + (wa ? 'wa' : 'instagram')} dir={uiDirection()} aria-label={t(wa ? 'WhatsApp' : 'Instagram')}>
+    <header className="ad-chat-header">
+      <ArrowLeft className="ad-chat-back" size={19} aria-hidden="true" />
+      <span className="ad-avatar" aria-hidden="true"><span>S</span><i /></span>
+      <div className="ad-chat-identity"><b>Sara Ahmed</b><small><i />{text('online')}</small></div>
+      <span className="ad-chat-channel" aria-hidden="true">{wa ? <WhatsAppLogo size={20} /> : <Camera size={20} />}</span>
+      <div className="ad-chat-tools" aria-hidden="true"><Phone size={17} /><Video size={19} /><MoreHorizontal size={18} /></div>
+    </header>
+    <div className="ad-msgs ad-chat-thread" ref={thread}>
+      <span className="ad-chat-day">{text('today')}</span>
+      {shown.map((m, i) => <motion.div key={i} className={'ad-msg ' + m.from}
+        initial={reduced ? false : { opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: reduced ? 0 : .2 }}>
+        {onSeek && i === 2 ? <div className="ad-quick-replies">{choices.map(choice => <button type="button" key={choice} aria-pressed={reply === choice} onClick={() => { setReply(choice); onReply?.(choice); onSeek(3800) }}>{t(choice)}</button>)}</div>
+          : <p dir="auto">{onSeek && i === 3 && reply ? t(reply) : onSeek && i === 4 && reply === 'Prices' ? text('pricesReply') : onSeek && i === 4 && reply === 'Other' ? text('otherReply') : t(m.text)}</p>}
+        <span className="ad-message-meta" dir="ltr"><time>{'10:' + String(24 + i).padStart(2, '0')}</time>{m.from === 'bot' && <CheckCheck size={14} aria-hidden="true" />}</span>
+      </motion.div>)}
+      <div className="ad-typing-slot">{typing && <div className={'ad-msg ad-typing ' + typing.from} role="status" aria-label={text('typing')}><i /><i /><i /></div>}</div>
     </div>
+    <div className="ad-chat-composer" aria-hidden="true"><Smile size={20} /><span>{text('demoMessage')}</span><span className="ad-composer-send"><Send size={17} /></span></div>
   </section>
 }
 
-function ChatWithFlow({ s, time }: { s: Scenario; time: number }) {
-  const active = [...s.chat].reverse().find(m => time >= m.at && m.step !== undefined)?.step ?? 0
-  return <div className="ad-split"><Chat s={s} time={time} />
-    <div className="ad-mini-flow">{s.build.blocks.map((b, i) => <div key={b.label} className={`ad-block small ${i === active ? 'lit' : ''} ${i < active ? 'done' : ''}`}><span className="ad-ic"><b.icon size={14} /></span><b>{t(b.label)}</b></div>)}</div>
+function ChatWithFlow({ s, time, onSeek }: { s: Scenario; time: number; onSeek: (at: number) => void }) {
+  const language = useUILanguage()
+  const [route, setRoute] = useState('')
+  const reached = [...s.chat].reverse().find(m => time >= m.at && m.step !== undefined)?.step ?? 0
+  const active = reached === 3 && route && route !== 'Booking' ? 2 : reached
+  return <div className="ad-split"><Chat s={s} time={time} onSeek={onSeek} onReply={setRoute} selectedReply={route} />
+    <div className="ad-mini-flow" role="group" aria-label={t('Your flow')}>{s.build.blocks.map((b, i) => <button type="button" key={b.label}
+      aria-pressed={i === active} title={automationCopy('replayStep', language)} onClick={() => { setRoute(i === 3 ? 'Booking' : ''); onSeek(Math.max(0, (s.chat.find(m => m.step === i)?.at ?? 400) - 700)) }}
+      className={'ad-block small ' + (i === active ? 'lit' : '') + (i < active ? ' done' : '')}>
+      <span className="ad-ic"><b.icon size={16} aria-hidden="true" /></span><span><b>{t(b.label)}</b><small>{t(b.sub)}</small></span><span className="ad-flow-marker" aria-hidden="true">{i < active ? <Check size={14} /> : i + 1}</span>
+    </button>)}</div>
   </div>
 }
 

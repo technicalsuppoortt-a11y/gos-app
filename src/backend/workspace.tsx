@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 import { useSelector } from 'react-redux';
 import { useLocation } from 'react-router-dom';
-import { isAnalyticsRoute, workspaceBlockingResources, workspaceResources } from './workspaceResources';
+import { isAnalyticsRoute, isDashboardHomeRoute, workspaceBlockingResources, workspaceResources } from './workspaceResources';
 import { collection, doc, onSnapshot, query, runTransaction, setDoc, where, writeBatch } from 'firebase/firestore';
 import { db, backendError, callBackend } from './firebase';
 import { forceSignOut, SessionError } from './session';
@@ -44,6 +44,7 @@ const cache = new Map<string, string>();
 const parsedEntityCache = new Map<string, { raw: string; value: unknown[] }>();
 const subscribers = new Set<() => void>();
 let tenantId = '';
+let workspaceUserId = '';
 let loaded = false;
 const initializedResources = new Set<string>();
 const revisions = new Map<string, number>();
@@ -100,6 +101,11 @@ const rawEntitySnapshots = new Map<string, Record<string, any>[]>();
 const rawCheckoutRequests = new Map<'tenant' | 'mirror', Record<string, any>[]>();
 const commerceResources = new Set(['products', 'orders', 'transactions', 'contacts', 'discounts', 'leads', 'bookings', 'calendars']);
 const syncedCommerceLeadSignatures = new Map<string, string>();
+let reconcilingCommerce = false;
+function recordSignature(value: unknown): string | undefined {
+  return JSON.stringify(value, (_key, item) => item && typeof item === 'object' && !Array.isArray(item)
+    ? Object.fromEntries(Object.entries(item).sort(([left], [right]) => left < right ? -1 : left > right ? 1 : 0)) : item);
+}
 
 function resetRawCommerceCache() {
   rawEntitySnapshots.clear();
@@ -108,6 +114,12 @@ function resetRawCommerceCache() {
 }
 
 function reconcileCommerceFromRequests() {
+  if (reconcilingCommerce) return;
+  reconcilingCommerce = true;
+  try { reconcileCommerceSnapshot(); }
+  finally { reconcilingCommerce = false; }
+}
+function reconcileCommerceSnapshot() {
   const byId = new Map<string, Record<string, any>>();
   for (const sourceKey of ['tenant', 'mirror'] as const) {
     for (const item of rawCheckoutRequests.get(sourceKey) ?? []) {
@@ -857,7 +869,7 @@ function reconcileCommerceFromRequests() {
       for (const lead of leadsToPersistInFirestore) {
         store.dispatch({ type: 'crm/setLeadBackend', payload: { scope: activeScope, id: lead.id, backend: 'firestore' } });
         const sigKey = `${activeScope}:${lead.id}`;
-        const sig = JSON.stringify(lead);
+        const sig = recordSignature(lead)!;
         if (syncedCommerceLeadSignatures.get(sigKey) !== sig) {
           syncedCommerceLeadSignatures.set(sigKey, sig);
           void setDoc(doc(db, 'tenants', activeScope, 'leads', lead.id), encodeFirestoreValue(lead), { merge: true }).catch(() => {});
@@ -875,7 +887,7 @@ function reconcileCommerceFromRequests() {
           workspaceScope: activeScope || currentCrm.apiLeadScope,
         }));
       }
-      notify('gos-crm-leads-v1');
+      scheduleNotify();
     } catch {
       /* ignore sync error */
     }
@@ -1073,7 +1085,7 @@ function reconcileCommerceFromRequests() {
       for (const lead of bookingLeadsToPersist) {
         store.dispatch({ type: 'crm/setLeadBackend', payload: { scope: activeScopeBooking, id: lead.id, backend: 'firestore' } });
         const sigKey = `${activeScopeBooking}:${lead.id}`;
-        const sig = JSON.stringify(lead);
+        const sig = recordSignature(lead)!;
         if (syncedCommerceLeadSignatures.get(sigKey) !== sig) {
           syncedCommerceLeadSignatures.set(sigKey, sig);
           void setDoc(doc(db, 'tenants', activeScopeBooking, 'leads', lead.id), encodeFirestoreValue(lead), { merge: true }).catch(() => {});
@@ -1087,7 +1099,7 @@ function reconcileCommerceFromRequests() {
           pipelines: currentCrm.pipelines,
           workspaceScope: activeScopeBooking || currentCrm.apiLeadScope,
         }));
-        notify('gos-crm-leads-v1');
+        scheduleNotify();
       } catch {
         /* ignore sync error */
       }
@@ -1175,7 +1187,7 @@ export function reflectAssetUnpublication(assetId: string) {
   notify('gos.assets.workspace.v1');
 }
 /** True once the current tenant workspace has loaded every listed resource. */
-export function workspaceResourcesReady(resources: readonly string[]) { return !!tenantId && loaded && resources.every(resource => initializedResources.has(resource)); }
+export function workspaceResourcesReady(resources: readonly string[]) { return !!tenantId && tenantId === store.getState().auth.tenant?.id && workspaceUserId === store.getState().auth.user?.id && loaded && resources.every(resource => initializedResources.has(resource)); }
 /** Reactive variant used by streaming dashboard cards; re-evaluates on every workspace notify. */
 export function useWorkspaceResourcesReady(resources: readonly string[]): boolean {
   const signature = resources.join('|');
@@ -1183,12 +1195,13 @@ export function useWorkspaceResourcesReady(resources: readonly string[]): boolea
 }
 export const cloudStorage = {
   getItem(key: string): string | null {
+    if (tenantId !== store.getState().auth.tenant?.id || workspaceUserId !== store.getState().auth.user?.id) return null;
     if (key === 'gos.assets.workspace.v1') return JSON.stringify({ assets: JSON.parse(cache.get('entity:assets') ?? '[]'), domains: JSON.parse(cache.get('entity:domains') ?? '[]') });
     return cache.get(cacheKey(key)) ?? null;
   },
   setItem(key: string, value: string, options?: { silent?: boolean }): Promise<unknown> {
     const required = key === 'gos.assets.workspace.v1' ? ['assets', 'domains'] : [entityFor(key) || 'workspaceState'];
-    if (!tenantId || !loaded || required.some(resource => !initializedResources.has(resource))) {
+    if (!tenantId || tenantId !== store.getState().auth.tenant?.id || workspaceUserId !== store.getState().auth.user?.id || !loaded || required.some(resource => !initializedResources.has(resource))) {
       if (key === 'gos.assets.workspace.v1') return Promise.resolve();
       throw new Error('Your workspace is still loading. Please try again.');
     }
@@ -1216,6 +1229,7 @@ export const cloudStorage = {
       return pending;
     }
     const batch = writeBatch(db);
+    let mutations = 0;
     const at = new Date().toISOString();
     if (resource) {
       if (!Array.isArray(parsed) || parsed.some(item => !item || typeof item.id !== 'string' || !item.id || item.id.includes('/'))) throw new Error('Each record must have a valid ID.');
@@ -1223,7 +1237,8 @@ export const cloudStorage = {
       const oldRows = JSON.parse(previous ?? '[]') as { id: string }[];
       const before = new Map(oldRows.map(item => [item.id, item]));
       const after = new Map(parsed.map(item => [item.id, item]));
-      for (const row of parsed) if (JSON.stringify(before.get(row.id)) !== JSON.stringify(row)) {
+      for (const row of parsed) if (recordSignature(before.get(row.id)) !== recordSignature(row)) {
+        mutations++;
         const value = JSON.parse(JSON.stringify(row));
         // Reviews are updated transactionally by productReviews. Editor saves must
         // preserve submissions arriving after this tab's last product snapshot.
@@ -1235,7 +1250,8 @@ export const cloudStorage = {
           batch.update(doc(db, 'tenants', scope, resource, row.id), encodeFirestoreValue(value));
         } else batch.set(doc(db, 'tenants', scope, resource, row.id), encodeFirestoreValue(value));
       }
-      for (const row of oldRows) if (!after.has(row.id)) batch.delete(doc(db, 'tenants', scope, resource, row.id));
+      for (const row of oldRows) if (!after.has(row.id)) { mutations++; batch.delete(doc(db, 'tenants', scope, resource, row.id)); }
+      if (!mutations) { cache.set(key, value); return Promise.resolve(); }
       if (commerceResources.has(resource)) {
         rawEntitySnapshots.set(resource, parsed as Record<string, any>[]);
       }
@@ -1316,6 +1332,7 @@ export function WorkspaceData({ children }: { children: ReactNode }) {
     notify();
     if (!scope || !userId || !hasToken) return;
     tenantId = scope;
+    workspaceUserId = userId;
     let swrTimer: ReturnType<typeof setTimeout> | null = null;
     let swrIdle: number | null = null;
     let activePermissions: string[] = ['*'];
@@ -1341,7 +1358,7 @@ export function WorkspaceData({ children }: { children: ReactNode }) {
     const unsubscribeCrm = store.subscribe(() => {
       const next = store.getState().crm;
       const previous = crmState; crmState = next;
-      if (hydrating || !loaded || !initializedResources.has('leads') || !initializedResources.has('pipelines')) return;
+      if (hydrating || reconcilingCommerce || !loaded || !initializedResources.has('leads') || !initializedResources.has('pipelines')) return;
       if (next.leads !== previous.leads) void cloudStorage.setItem('gos-crm-leads-v1', JSON.stringify(next.leads));
       if (next.pipelines !== previous.pipelines) void cloudStorage.setItem('gos-crm-pipelines-v1', JSON.stringify(next.pipelines));
     });
@@ -1588,6 +1605,7 @@ export function WorkspaceData({ children }: { children: ReactNode }) {
       initializedResources.clear();
       loaded = false;
       tenantId = '';
+      workspaceUserId = '';
       hydrate();
     };
   }, [scope, userId, hasToken, sessionKey, retry]);
@@ -1601,7 +1619,8 @@ export function WorkspaceData({ children }: { children: ReactNode }) {
     const timer = setTimeout(() => setTimedOut(true), workspaceLoadTimeoutMs);
     return () => clearTimeout(timer);
   }, [sessionKey, pathname, retry, ready, error]);
-  if (ready) return children;
+  // Session/role checks stay in ProtectedRoute; home reads stream through per-card readiness.
+  if (ready || (isDashboardHomeRoute(pathname) && scope && userId && hasToken)) return children;
   if (error || timedOut) {
     return <WorkspaceAccessError message={error || 'Workspace data is taking longer than expected.'} onRetry={() => {
       setTimedOut(false);

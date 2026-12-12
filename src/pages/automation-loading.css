@@ -1,5 +1,47 @@
-.automation-loading{width:100%;padding:20px;border:1px solid #e8eaf3;border-radius:14px;background:var(--panel,#fff)}
-.automation-loading-caption{display:flex;align-items:center;gap:10px;color:#77809b;font-size:13px}
-.automation-loading-spinner{width:18px;height:18px;flex:none;border:2px solid #ede9fe;border-top-color:#7c3aed;border-radius:50%;animation:automation-spin .8s linear infinite}
-.automation-loading-rows{display:grid;gap:12px;margin-top:20px}.automation-loading-row{display:flex;gap:18px;padding:18px 0;border-top:1px solid #e8eaf3}.automation-loading-row span{height:12px;width:18%;border-radius:6px;background:#ede9fe;animation:automation-pulse 1.6s ease-in-out infinite}.automation-loading-row span:first-child{width:46%;margin-inline-end:auto}.automation-loading-row span:last-child{width:12%}
-@keyframes automation-spin{to{transform:rotate(360deg)}}@keyframes automation-pulse{50%{opacity:.4}}@media(prefers-reduced-motion:reduce){.automation-loading-spinner,.automation-loading-row span{animation:none}}
+.automation-loading {
+  --asl-panel: var(--panel, #fff); --asl-line: var(--line, #E5E7F0); --asl-base: #EBEDF4; --asl-shine: #F6F7FB;
+  width: 100%; min-width: 0; padding: 20px; border: 1px solid var(--asl-line); border-radius: 16px; background: var(--asl-panel); overflow: hidden;
+}
+html.dark .automation-loading { --asl-panel: var(--panel, #192033); --asl-line: var(--line, #30374A); --asl-base: #2B3449; --asl-shine: #37425A; }
+.automation-loading-caption { display: block; margin-bottom: 16px; color: var(--muted, #64748B); font-size: 13px; }
+html.dark .automation-loading-caption { color: var(--muted, #A3A9BE); }
+.asl-block { display: block; height: 12px; border-radius: 6px; background: linear-gradient(100deg, var(--asl-base) 30%, var(--asl-shine) 50%, var(--asl-base) 70%); background-size: 220% 100%; animation: asl-shimmer 2s ease-in-out infinite; }
+.asl-toolbar { display: flex; gap: 12px; margin-bottom: 20px; }
+.asl-search { flex: 1; height: 44px; border-radius: 10px; }
+.asl-filter { width: 24%; height: 44px; border-radius: 10px; }
+.asl-table { border: 1px solid var(--asl-line); border-radius: 12px; overflow: hidden; }
+.asl-table-head, .asl-table-row { display: grid; grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr)); align-items: center; gap: 24px; padding: 18px; }
+.asl-table-head { background: color-mix(in srgb, var(--asl-base) 20%, transparent); }
+.asl-table-head .asl-block { max-width: 80px; height: 9px; }
+.asl-table-row { min-height: 88px; border-top: 1px solid var(--asl-line); }
+.asl-title { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.asl-title > .asl-block { width: 80%; }
+.asl-title > .asl-secondary { width: 58%; height: 9px; }
+.asl-badge { width: min(80px, 100%); height: 26px; border-radius: 999px; }
+.asl-date { width: 80%; height: 10px; }
+.asl-action { width: min(70px, 100%); height: 36px; border-radius: 9px; }
+.asl-footer { display: flex; align-items: center; justify-content: space-between; margin-top: 18px; gap: 16px; }
+.asl-footer > .asl-block { width: 25%; }
+.asl-footer > div { display: flex; gap: 8px; }
+.asl-footer > div .asl-block { width: 36px; height: 36px; border-radius: 9px; }
+.asl-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+.asl-card { display: flex; align-items: center; gap: 14px; padding: 18px; border: 1px solid var(--asl-line); border-radius: 12px; min-width: 0; }
+.asl-icon { flex: none; width: 40px; height: 40px; border-radius: 12px; }
+.asl-card .asl-title { flex: 1; }
+.asl-chart { display: flex; gap: 16px; align-items: flex-end; height: 160px; margin-top: 20px; padding: 20px; border: 1px solid var(--asl-line); border-radius: 12px; }
+.asl-chart .asl-block { flex: 1; border-radius: 5px 5px 0 0; }
+@keyframes asl-shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+@media (max-width: 700px) {
+  .automation-loading { padding: 14px; }
+  .asl-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .asl-card { flex-wrap: wrap; padding: 12px; }
+  .asl-card .asl-title { flex-basis: 100%; }
+  .asl-toolbar { flex-direction: column; }
+  .asl-search { flex: auto; }
+  .asl-filter { width: 100%; }
+  .asl-table-head { display: none; }
+  .asl-table-row { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; padding: 16px; }
+  .asl-table-row .asl-title, .asl-table-row .asl-action { grid-column: 1 / -1; }
+  .asl-table-row .asl-action { width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) { .asl-block { animation: none; background: var(--asl-base); } }

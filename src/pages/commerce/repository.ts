@@ -36,7 +36,11 @@ function getProductsSnapshot(): Product[] {
   return products;
 }
 store.subscribe(() => { const nextKey = storageKey(); if (nextKey !== key) { key = nextKey; rawProducts = cloudStorage.getItem(key); products = read(key); listeners.forEach(fn => fn()); } });
-if (typeof window !== 'undefined') window.addEventListener('storage', event => { if (event.key === key || event.key === null) { rawProducts = cloudStorage.getItem(key); products = read(key); listeners.forEach(fn => fn()); } });
+if (typeof window !== 'undefined') window.addEventListener('storage', event => {
+  if (event.key !== key && event.key !== null) return;
+  const previous = products;
+  if (getProductsSnapshot() !== previous) listeners.forEach(fn => fn());
+});
 export function useProducts() {
   return useSyncExternalStore(fn => { listeners.add(fn); return () => { listeners.delete(fn); }; }, getProductsSnapshot, getProductsSnapshot);
 }
