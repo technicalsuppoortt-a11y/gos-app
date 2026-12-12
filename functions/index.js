@@ -42,6 +42,7 @@ import { completeUserActivation } from './onboarding.js';
 import { createImpersonationSession } from './impersonation.js';
 import { userManagementRequest } from './user-management-request.js';
 import { buildActivationLink } from './activation-links.js';
+import { sendActivationInvitationEmail } from './invitation-email.js';
 import { queryIndexedKnowledge, readAgent, validateAgent } from './ai-knowledge.js';
 import { createHostingClient } from './hosting-client.js';
 import { unpublishAssetRequest, publishAssetRequest, hostingDomainRequest, deleteAssetRequest } from './hosting-service.js';
@@ -404,7 +405,9 @@ export const manageUser = onCall({ cors: true, invoker: 'public' }, async reques
     } catch (error) { await auth.deleteUser(account.uid); throw error; }
     if (agency) return { id: account.uid, status, tenantId, accountType: 'agency' };
     const link = buildActivationLink(await auth.generatePasswordResetLink(account.email), appOrigin.value());
-    return { id: account.uid, link, status: 'Pending', tenantId };
+    // Dispatch the real activation email; the account stays provisioned (and the link copyable) if delivery fails.
+    const delivery = await sendActivationInvitationEmail({ db, userId: account.uid, to: account.email, name: account.displayName, link, inviterName: user.name || user.email || '', workspaceName });
+    return { id: account.uid, link, status: 'Pending', tenantId, emailSent: delivery.sent, ...(delivery.sent ? {} : { emailError: delivery.error }) };
   }
   if (typeof id !== 'string' || !id.trim() || id !== id.trim() || id.includes('/')) throw new HttpsError('invalid-argument', 'Invalid account.');
   const ref = db.doc(`users/${id}`), target = (await ref.get()).data();
@@ -434,6 +437,19 @@ export const manageUser = onCall({ cors: true, invoker: 'public' }, async reques
       }
       return { link: `${fallbackOrigin}/auth/reset-password?email=${encodeURIComponent(targetEmail)}&mode=activation&id=${encodeURIComponent(id)}` };
     }
+  }
+  if (operation === 'sendActivationEmail') {
+    const targetEmail = String(target.email || target.contactEmail || '').trim().toLowerCase();
+    if (!targetEmail) throw new HttpsError('failed-precondition', 'This account does not have an email address.');
+    if (target.activatedUid || target.status === 'Active' || target.status === 'Activated') throw new HttpsError('failed-precondition', 'This account is already active.');
+    let link;
+    try {
+      link = buildActivationLink(await auth.generatePasswordResetLink(targetEmail), appOrigin.value());
+    } catch (err) {
+      throw new HttpsError('failed-precondition', err?.code === 'auth/user-not-found' ? 'This invitation has no sign-in account yet. Copy the activation link first, then resend.' : 'A secure activation link could not be generated.');
+    }
+    const delivery = await sendActivationInvitationEmail({ db, userId: id, to: targetEmail, name: target.name || targetEmail.split('@')[0], link, inviterName: user.name || user.email || '', workspaceName: target.tenantName || `${target.name || targetEmail.split('@')[0]}'s workspace` });
+    return { id, link, emailSent: delivery.sent, ...(delivery.sent ? {} : { emailError: delivery.error }) };
   }
   if (operation === 'role') {
     if (target.accountType === 'agency') throw new HttpsError('failed-precondition', 'Agency user accounts use the user role.');

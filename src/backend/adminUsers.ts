@@ -160,9 +160,38 @@ export async function activateInvitedUser(params: {
 }
 
 export async function manageAccount(operation: string, data: Record<string, unknown>) {
-  const result = await callBackend<{ id?: string; link?: string; alreadyExists?: boolean; status?: Invite['status']; tenantId?: string }>('manageUser', { ...data, operation });
+  const result = await callBackend<{ id?: string; link?: string; alreadyExists?: boolean; status?: Invite['status']; tenantId?: string; emailSent?: boolean; emailError?: string }>('manageUser', { ...data, operation });
   if (result.id && result.link) links.set(result.id, result.link);
   return result;
+}
+
+export type ActivationEmailDelivery = { sent: boolean; channel: 'platform' | 'firebase' | 'none'; error: string };
+
+/**
+ * Real activation email delivery. The platform SES result reported by the backend is
+ * authoritative; when it could not send, fall back to Firebase Auth's official
+ * password-setup email (which returns to the activation finish step). Only reports
+ * `sent: true` when a provider actually accepted the message.
+ */
+export async function deliverActivationEmail(params: { id: string; email: string; platformSent?: boolean; platformError?: string; resend?: boolean }): Promise<ActivationEmailDelivery> {
+  let platformSent = Boolean(params.platformSent);
+  let platformError = params.platformError || '';
+  if (params.resend) {
+    try {
+      const result = await manageAccount('sendActivationEmail', { id: params.id });
+      platformSent = Boolean(result.emailSent);
+      platformError = result.emailError || '';
+    } catch (error) {
+      platformSent = false;
+      platformError = backendError(error);
+    }
+  }
+  if (platformSent) return { sent: true, channel: 'platform', error: '' };
+  const email = params.email.trim().toLowerCase();
+  if (email && await sendOfficialPasswordResetEmail(email, generateActivationLink(params.id, email) + '&stage=finish')) {
+    return { sent: true, channel: 'firebase', error: '' };
+  }
+  return { sent: false, channel: 'none', error: platformError || 'The activation email could not be sent.' };
 }
 
 export function useAdminUsers(ownedOnly = false) {

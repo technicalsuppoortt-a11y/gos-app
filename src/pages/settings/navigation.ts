@@ -1,4 +1,4 @@
-import { Globe, Headset, Landmark, Mail, Radio, Building2, Link2, ShieldAlert, ShieldCheck, UserRound, Users, Wallet } from 'lucide-react';
+import { Globe, Headset, Landmark, Mail, Radio, Building2, Link2, ShieldCheck, UserRound, Users, Wallet } from 'lucide-react';
 
 export const settingsTabs = [
   { slug: 'profile', name: 'Profile', icon: UserRound },
@@ -12,8 +12,10 @@ export const settingsTabs = [
   { slug: 'support-team', name: 'Sales Team', icon: Headset },
   { slug: 'pixel', name: 'Pixel', icon: Radio },
   { slug: 'security', name: 'Security', icon: ShieldCheck },
-  { slug: 'privacy', name: 'Privacy Policy', icon: ShieldAlert },
 ];
+
+/** Retired settings slugs; SettingsWorkspace redirects them to Profile (public policy stays at /privacy). */
+export const RETIRED_SETTINGS_SLUGS = new Set<string>(['privacy', 'privacy-policy']);
 
 export const settingsAliases: Record<string, string> = { 
   payments: 'payment-methods', 

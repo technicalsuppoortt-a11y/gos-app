@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 import { useSelector } from 'react-redux';
 import { useLocation } from 'react-router-dom';
-import { isAnalyticsRoute, workspaceResources } from './workspaceResources';
+import { isAnalyticsRoute, workspaceBlockingResources, workspaceResources } from './workspaceResources';
 import { collection, doc, onSnapshot, query, runTransaction, setDoc, where, writeBatch } from 'firebase/firestore';
 import { db, backendError, callBackend } from './firebase';
 import { forceSignOut, SessionError } from './session';
@@ -1108,6 +1108,17 @@ function notify(key: string | null = null) {
   window.dispatchEvent(new Event('gos-settings-changed'));
 }
 function subscribe(fn: () => void) { subscribers.add(fn); return () => { subscribers.delete(fn); }; }
+// Firestore delivers each collection snapshot in its own task. Notifying synchronously on every
+// one re-rendered every workspace consumer (and every `storage`/settings listener) N times in a
+// row. Snapshot-driven changes are coalesced into a single notify per short window instead.
+let scheduledNotify: ReturnType<typeof setTimeout> | null = null;
+function scheduleNotify() {
+  if (scheduledNotify !== null) return;
+  scheduledNotify = setTimeout(() => { scheduledNotify = null; notify(); }, 32);
+}
+function cancelScheduledNotify() {
+  if (scheduledNotify !== null) { clearTimeout(scheduledNotify); scheduledNotify = null; }
+}
 const assetPersistence = createAssetPersistence({
   scope: () => loaded ? tenantId : '',
   read: () => ({ assets: JSON.parse(cache.get('entity:assets') ?? '[]'), domains: JSON.parse(cache.get('entity:domains') ?? '[]') }),
@@ -1165,6 +1176,11 @@ export function reflectAssetUnpublication(assetId: string) {
 }
 /** True once the current tenant workspace has loaded every listed resource. */
 export function workspaceResourcesReady(resources: readonly string[]) { return !!tenantId && loaded && resources.every(resource => initializedResources.has(resource)); }
+/** Reactive variant used by streaming dashboard cards; re-evaluates on every workspace notify. */
+export function useWorkspaceResourcesReady(resources: readonly string[]): boolean {
+  const signature = resources.join('|');
+  return useSyncExternalStore(subscribe, () => workspaceResourcesReady(signature ? signature.split('|') : []));
+}
 export const cloudStorage = {
   getItem(key: string): string | null {
     if (key === 'gos.assets.workspace.v1') return JSON.stringify({ assets: JSON.parse(cache.get('entity:assets') ?? '[]'), domains: JSON.parse(cache.get('entity:domains') ?? '[]') });
@@ -1301,13 +1317,24 @@ export function WorkspaceData({ children }: { children: ReactNode }) {
     if (!scope || !userId || !hasToken) return;
     tenantId = scope;
     let swrTimer: ReturnType<typeof setTimeout> | null = null;
+    let swrIdle: number | null = null;
     let activePermissions: string[] = ['*'];
+    // Serialising the whole cache into sessionStorage is expensive (large JSON + synchronous
+    // storage write). Debounce snapshot bursts generously and run the write when the main
+    // thread is idle, so it never shows up as a long `setTimeout` handler.
     const scheduleSwrSave = () => {
       if (swrTimer) clearTimeout(swrTimer);
       swrTimer = setTimeout(() => {
         swrTimer = null;
-        if (tenantId === scope) writeWorkspaceSwr(scope, userId, activePermissions);
-      }, 350);
+        const write = () => {
+          swrIdle = null;
+          if (tenantId === scope) writeWorkspaceSwr(scope, userId, activePermissions);
+        };
+        if (typeof window.requestIdleCallback === 'function') {
+          if (swrIdle !== null) window.cancelIdleCallback(swrIdle);
+          swrIdle = window.requestIdleCallback(write, { timeout: 5000 });
+        } else write();
+      }, 1500);
     };
     let crmState = store.getState().crm;
     let hydrating = false;
@@ -1386,7 +1413,7 @@ export function WorkspaceData({ children }: { children: ReactNode }) {
       }
       hydrate(); notify();
       allowedResources.current = allowed;
-      const initialNeeded = workspaceResources(pathRef.current, allowed);
+      const initialNeeded = workspaceBlockingResources(pathRef.current, allowed);
       const swrReady = Boolean(swrSeed && initialNeeded.every(resource => initializedResources.has(resource)));
       if (swrReady) loaded = true;
       setStatus({ sessionKey, ready: swrReady, error: '' });
@@ -1394,9 +1421,10 @@ export function WorkspaceData({ children }: { children: ReactNode }) {
       const failures = new Map<string, string>();
       const isCurrent = () => isActiveSession() && current === generation;
       const required = () => workspaceResources(pathRef.current, allowed);
+      const blocking = () => workspaceBlockingResources(pathRef.current, allowed);
       const updateStatus = () => {
         if (!isCurrent()) return;
-        const needed = required();
+        const needed = blocking();
         const error = needed.map(resource => failures.get(resource)).find(Boolean) || '';
         const ready = !error && needed.every(resource => initializedResources.has(resource));
         if (ready) loaded = true;
@@ -1430,7 +1458,7 @@ export function WorkspaceData({ children }: { children: ReactNode }) {
                 if (changed && previous.get('entity:leads') !== cache.get('entity:leads') && initializedResources.has('leads') && initializedResources.has('pipelines')) {
                   hydrate();
                 }
-                if (changed) notify();
+                if (changed) scheduleNotify();
               },
               () => {}
             )
@@ -1451,7 +1479,7 @@ export function WorkspaceData({ children }: { children: ReactNode }) {
                 if (changed && previous.get('entity:leads') !== cache.get('entity:leads') && initializedResources.has('leads') && initializedResources.has('pipelines')) {
                   hydrate();
                 }
-                if (changed) notify();
+                if (changed) scheduleNotify();
               },
               () => {}
             )
@@ -1463,6 +1491,7 @@ export function WorkspaceData({ children }: { children: ReactNode }) {
           unsubscribers.push(onSnapshot(resource === 'copilotConversations' ? query(collection(db, 'tenants', scope, resource), where('actorId', '==', userId)) : collection(db, 'tenants', scope, resource), snapshot => {
             if (!isCurrent()) return;
             try {
+              const wasInitialized = initializedResources.has(resource);
               const previous = new Map(cache);
               if (resource === 'workspaceState') {
                 for (const key of cache.keys()) if (!key.startsWith('entity:')) cache.delete(key);
@@ -1486,8 +1515,10 @@ export function WorkspaceData({ children }: { children: ReactNode }) {
               const crmEntitiesChanged = previous.get('entity:leads') !== cache.get('entity:leads') || previous.get('entity:pipelines') !== cache.get('entity:pipelines');
               if ((changed && (resource === 'leads' || resource === 'pipelines') || crmEntitiesChanged) && initializedResources.has('leads') && initializedResources.has('pipelines')) hydrate();
               updateStatus();
-              scheduleSwrSave();
-              if (changed) notify();
+              // Persist the warm-start cache only when this snapshot actually changed something.
+              if (changed || !wasInitialized) scheduleSwrSave();
+              // First arrival must wake streaming skeletons even when the SWR seed already matched.
+              if (changed || !wasInitialized) scheduleNotify();
             } catch (error) {
               failResource(resource, error);
             }
@@ -1496,6 +1527,7 @@ export function WorkspaceData({ children }: { children: ReactNode }) {
             // Some optional collections are intentionally unreadable for restricted accounts.
             if (error.code !== 'permission-denied') { failResource(resource, error); return; }
             try {
+              const wasInitialized = initializedResources.has(resource);
               if (resource !== 'workspaceState' && !cache.has('entity:' + resource)) {
                 cache.set('entity:' + resource, '[]');
                 if (commerceResources.has(resource)) {
@@ -1506,7 +1538,7 @@ export function WorkspaceData({ children }: { children: ReactNode }) {
               failures.delete(resource);
               if ((resource === 'leads' || resource === 'pipelines') && initializedResources.has('leads') && initializedResources.has('pipelines')) hydrate();
               updateStatus();
-              scheduleSwrSave();
+              if (!wasInitialized) { scheduleSwrSave(); scheduleNotify(); }
             } catch (error) {
               failResource(resource, error);
             }
@@ -1541,6 +1573,8 @@ export function WorkspaceData({ children }: { children: ReactNode }) {
       active = false;
       generation++;
       if (swrTimer) clearTimeout(swrTimer);
+      if (swrIdle !== null && typeof window.cancelIdleCallback === 'function') window.cancelIdleCallback(swrIdle);
+      cancelScheduledNotify();
       requestResources.current = () => {};
       window.removeEventListener('storage', onPendingBookingLeadEvent);
       assetPersistence.reset();
@@ -1558,7 +1592,7 @@ export function WorkspaceData({ children }: { children: ReactNode }) {
     };
   }, [scope, userId, hasToken, sessionKey, retry]);
   useEffect(() => { requestResources.current(); }, [pathname]);
-  const routeReady = isCustomerSession || workspaceResources(pathname, allowedResources.current).every(resource => initializedResources.has(resource));
+  const routeReady = isCustomerSession || workspaceBlockingResources(pathname, allowedResources.current).every(resource => initializedResources.has(resource));
   const ready = isCustomerSession || (status.sessionKey === sessionKey && status.ready && routeReady);
   const error = isCustomerSession ? '' : (status.sessionKey === sessionKey ? status.error : '');
   useEffect(() => {

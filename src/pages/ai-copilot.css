@@ -1951,3 +1951,70 @@ html.dark .ai-iform-autofill-btn:hover:not(:disabled) {
   background: linear-gradient(135deg, #7c3aed 0%, #8b5cf6 100%);
   color: #ffffff;
 }
+
+
+/* ------------------------------------------------------------------ */
+/* Compact Copilot: single-row composer controls + tighter proportions */
+/* ------------------------------------------------------------------ */
+/* Controls never wrap into extra rows. Overflow scrolls horizontally (touch, trackpad,
+   Shift+wheel, keyboard focus); RTL scrolls natively because the row is a flex line. */
+.ai-composer { position: relative; }
+.ai-composer-tools { flex-wrap: nowrap; align-items: center; gap: 8px; min-inline-size: 0; }
+.ai-composer-tools > .ai-tool-group {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  flex-wrap: nowrap;
+  gap: 6px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  padding-block: 2px;
+  padding-inline: 1px;
+}
+.ai-composer-tools > .ai-tool-group::-webkit-scrollbar { display: none; }
+.ai-composer-tools > .ai-tool-group > * { flex: none; }
+.ai-composer-tools .ai-tool-pill,
+.ai-composer-tools .ai-thinking-trigger { height: 28px; white-space: nowrap; }
+.ai-composer-tools .ai-tool-icon { height: 30px; width: 30px; }
+/* Popovers anchor to the composer (outside the scroll row) so they are never clipped. */
+.ai-composer-tools .ai-thinking-selector { position: static; }
+.ai-composer .ai-thinking-popover {
+  bottom: calc(100% + 8px);
+  inset-inline-start: 10px;
+  inset-inline-end: auto;
+  max-inline-size: calc(100% - 20px);
+}
+
+/* Tighter welcome proportions so the hero and suggestions never crowd the chat area. */
+.ai-copilot-welcome { width: min(100%, 760px); margin: clamp(4px, 1.2vh, 12px) auto 6px; }
+.ai-copilot-badge { height: 26px; padding: 0 11px; gap: 6px; font-size: 11px; }
+.ai-copilot-badge svg { width: 14px; height: 14px; }
+.ai-copilot-welcome h1 { font-size: clamp(21px, 2.1vw, 28px); line-height: 1.18; letter-spacing: -.8px; margin: 10px 0 6px; }
+.ai-copilot-welcome > p { font-size: 11.5px; line-height: 1.5; }
+.ai-suggestion-grid { gap: 8px; margin-top: 14px; }
+.ai-suggestion-card { min-height: 88px; border-radius: 13px; padding: 10px 12px; }
+.ai-suggestion-icon { width: 28px; height: 28px; border-radius: 9px; margin-bottom: 6px; }
+.ai-suggestion-icon svg { width: 16px; height: 16px; }
+.ai-suggestion-arrow { top: 15px; width: 14px; height: 14px; }
+.ai-composer textarea { min-height: 30px; }
+
+@media (max-height: 760px) and (min-width: 851px) {
+  .ai-copilot-welcome h1 { font-size: 22px; margin: 7px 0 4px; }
+  .ai-suggestion-grid { margin-top: 10px; }
+  .ai-suggestion-card { min-height: 78px; padding: 8px 10px; }
+}
+
+@media (max-width: 850px) {
+  .ai-composer-tools { align-items: center; }
+  .ai-tool-actions > button { inline-size: 40px; block-size: 40px; }
+}
+
+@media (max-width: 560px) {
+  .ai-copilot-welcome h1 { font-size: 21px; }
+  .ai-suggestion-card { min-height: 80px; padding: 8px; }
+  /* Narrow widths: keep the value, drop the "Thinking:" / "Style:" prefix to stay on one row. */
+  .ai-composer-tools .ai-control-prefix { display: none; }
+  .ai-composer-tools .ai-tool-pill,
+  .ai-composer-tools .ai-thinking-trigger { min-block-size: 32px; height: 32px; font-size: 10.5px; }
+}

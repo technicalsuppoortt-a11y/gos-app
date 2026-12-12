@@ -130,7 +130,7 @@ export const router = createBrowserRouter([
   { path: '/data-deletion', element: <Suspended><DataDeletionPage /></Suspended> },
   { path: '/Data-Deletion', element: <Navigate to="/data-deletion" replace /> },
   { path: '/data-deletion-instructions', element: <Navigate to="/data-deletion" replace /> },
-  { path: '/settings/privacy', element: <Navigate to="/dashboard/settings/privacy" replace /> },
+  { path: '/settings/privacy', element: <Navigate to="/dashboard/settings/profile" replace /> },
   { path: '/settings', element: <Navigate to="/dashboard/settings/profile" replace /> },
   { path: '/settings/*', element: <Navigate to="/dashboard/settings" replace /> },
   // Public marketing landing page — intentionally NOT wrapped in ProtectedRoute/GuardedLayout.

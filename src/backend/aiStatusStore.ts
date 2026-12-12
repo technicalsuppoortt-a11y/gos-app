@@ -204,6 +204,9 @@ function savePersistedWorkspaceMirrors(map: Map<string, WorkspaceMirroredAIState
 }
 
 const workspaceMirrors = loadPersistedWorkspaceMirrors();
+function sameMirrorState(previous: WorkspaceMirroredAIState | undefined, record: WorkspaceMirroredAIState): boolean {
+  return previous?.tenantId === record.tenantId && previous.userId === record.userId && previous.status === record.status && previous.isEnabled === record.isEnabled;
+}
 const statusByScopeCache = new Map<string, UnifiedAIStatus>();
 const listeners = new Set<() => void>();
 
@@ -216,11 +219,12 @@ if (typeof window !== 'undefined' && typeof BroadcastChannel !== 'undefined') {
         | { type?: string; record?: WorkspaceMirroredAIState; aliases?: string[] }
         | undefined;
       if (msg?.type === 'ai-status-mirror' && msg.record?.tenantId) {
+        if ([msg.record.tenantId, ...(msg.aliases ?? [])].every(key => sameMirrorState(workspaceMirrors.get(key), msg.record!))) return;
         workspaceMirrors.set(msg.record.tenantId, msg.record);
         for (const alias of msg.aliases ?? []) {
           if (alias) workspaceMirrors.set(alias, msg.record);
         }
-        window.dispatchEvent(new Event('gos:ai-status-changed'));
+        window.dispatchEvent(new Event('gos:ai-mirror-changed'));
         emitChange();
       } else if (msg?.type === 'ai-status-refresh') {
         window.dispatchEvent(new Event('gos:ai-status-changed'));
@@ -282,6 +286,7 @@ function recordWorkspaceMirror(
   const cleanKeys = [
     ...new Set([record.tenantId, record.userId ?? '', ...aliases].map(s => s.trim()).filter(Boolean)),
   ];
+  if (cleanKeys.every(key => sameMirrorState(workspaceMirrors.get(key), record))) return;
   for (const key of cleanKeys) {
     workspaceMirrors.set(key, record);
   }
@@ -862,9 +867,10 @@ export function useUnifiedAIStatus(): UnifiedAIStatus {
                 isEnabled: Boolean(raw.isEnabled),
                 updatedAt: String(raw.updatedAt || new Date().toISOString()),
               };
+              if (sameMirrorState(workspaceMirrors.get(key), record)) return;
               workspaceMirrors.set(key, record);
               savePersistedWorkspaceMirrors(workspaceMirrors);
-              window.dispatchEvent(new Event('gos:ai-status-changed'));
+              window.dispatchEvent(new Event('gos:ai-mirror-changed'));
             },
             () => {},
           ),
@@ -905,9 +911,10 @@ export function useUnifiedAIStatus(): UnifiedAIStatus {
               isEnabled: Boolean(raw.isEnabled),
               updatedAt: String(raw.updatedAt || new Date().toISOString()),
             };
+            if (sameMirrorState(workspaceMirrors.get(clean), record)) return;
             workspaceMirrors.set(clean, record);
             savePersistedWorkspaceMirrors(workspaceMirrors);
-            window.dispatchEvent(new Event('gos:ai-status-changed'));
+            window.dispatchEvent(new Event('gos:ai-mirror-changed'));
           },
           () => {
             /* optional doc */
@@ -1282,35 +1289,61 @@ export function useUnifiedAIStatus(): UnifiedAIStatus {
       }
     };
 
+    // Coalesce bursts of triggers (focus + visibility + storage) into one refresh; each refresh
+    // performs network requests and a store emit, so it must never run once per event.
+    let refreshTimer: ReturnType<typeof setTimeout> | null = null;
+    const scheduleRefresh = () => {
+      if (refreshTimer !== null) return;
+      refreshTimer = setTimeout(() => {
+        refreshTimer = null;
+        void refresh();
+      }, Math.max(400, 30000 - (Date.now() - lastRefresh)));
+    };
+
     void refresh();
-    const interval = window.setInterval(() => {
-      void refresh();
-    }, 30_000);
+    // Idle dashboards do not poll. Mount, focus and actual status changes refresh the cache.
 
     const onStatusChanged = () => {
+      if (document.visibilityState === 'hidden') return;
       if (isAdminSurfaceRole) recomputeAdminFromMirrors();
-      void refresh();
+      scheduleRefresh();
+    };
+    let mirrorTimer: ReturnType<typeof setTimeout> | null = null;
+    const onMirrorChanged = () => {
+      if (mirrorTimer !== null) return;
+      mirrorTimer = setTimeout(() => {
+        mirrorTimer = null;
+        if (isAdminSurfaceRole) recomputeAdminFromMirrors();
+        else scheduleRefresh();
+      }, 400);
     };
 
     const onStorage = (e: StorageEvent) => {
-      if (!e.key || e.key === LOCAL_MIRROR_STORAGE_KEY || e.key === 'activeSubAccountId') {
+      // The workspace store dispatches synthetic, key-less `storage` events on every Firestore
+      // snapshot (storageArea === null). Those never touch the AI mirrors, so only react to a real
+      // cross-tab clear (key null with a storage area) or to the mirror / sub-account keys.
+      const isRealClear = !e.key && e.storageArea !== null;
+      if (isRealClear || e.key === LOCAL_MIRROR_STORAGE_KEY || e.key === 'activeSubAccountId') {
         const latest = loadPersistedWorkspaceMirrors();
         for (const [k, v] of latest.entries()) workspaceMirrors.set(k, v);
         if (isAdminSurfaceRole) recomputeAdminFromMirrors();
-        void refresh();
+        scheduleRefresh();
       }
     };
 
     window.addEventListener('focus', onStatusChanged);
     window.addEventListener('gos:ai-status-changed', onStatusChanged);
+    window.addEventListener('gos:ai-mirror-changed', onMirrorChanged);
     window.addEventListener('storage', onStorage);
     document.addEventListener('visibilitychange', onStatusChanged);
 
     return () => {
       controller.abort();
-      window.clearInterval(interval);
+      if (refreshTimer !== null) clearTimeout(refreshTimer);
+      if (mirrorTimer !== null) clearTimeout(mirrorTimer);
       window.removeEventListener('focus', onStatusChanged);
       window.removeEventListener('gos:ai-status-changed', onStatusChanged);
+      window.removeEventListener('gos:ai-mirror-changed', onMirrorChanged);
       window.removeEventListener('storage', onStorage);
       document.removeEventListener('visibilitychange', onStatusChanged);
     };

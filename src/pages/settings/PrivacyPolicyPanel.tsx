@@ -24,6 +24,7 @@ import {
   X 
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { flushSync } from 'react-dom';
 import { useUILanguage, uiDirection, translateText, localizeNode } from '../../i18n/display';
 import { showToast } from '../../utils/toast';
 import './privacy-policy.css';
@@ -33,8 +34,9 @@ interface PrivacyPolicyPanelProps {
 }
 
 export function PrivacyPolicyPanel({ mode = 'panel' }: PrivacyPolicyPanelProps) {
-  useUILanguage();
+  const uiLanguage = useUILanguage();
   const isRtl = uiDirection() === 'rtl';
+  const lang = String(uiLanguage || 'en').toLowerCase().slice(0, 2);
 
   // Environment variables with solid fallbacks
   const appName = import.meta.env.VITE_APP_NAME || 'Upklick Platform';
@@ -161,6 +163,190 @@ export function PrivacyPolicyPanel({ mode = 'panel' }: PrivacyPolicyPanelProps) 
       };
     }
 
+    if (lang === 'nl') {
+      return {
+        title: `Privacybeleid van ${appName}`,
+        effectiveDateLabel: 'Ingangsdatum:',
+        effectiveDateValue: '15 oktober 2026',
+        badgeCompliance: 'Conform Meta-platformbeleid',
+        badgeSecurity: 'Versleutelde cloudopslag',
+        searchPlaceholder: 'Zoek in het privacybeleid...',
+        actions: {
+          copyLink: 'Link kopiëren',
+          copied: 'Gekopieerd!',
+          print: 'Afdrukken / PDF',
+          requestDeletion: 'Verwijdering aanvragen',
+          backToTop: 'Terug naar boven',
+          openMetaSettings: 'Facebook-bedrijfsintegraties openen',
+          sendEmail: 'Verwijderingsverzoek e-mailen',
+          copyEmail: 'Support-e-mail kopiëren',
+        },
+        toc: [
+          { id: 'section-1', label: '1. Gegevens die we verzamelen' },
+          { id: 'section-2', label: '2. Hoe we gegevens gebruiken' },
+          { id: 'section-3', label: '3. Opslag en beveiliging' },
+          { id: 'section-4', label: '4. Delen van gegevens' },
+          { id: 'section-5', label: '5. Instructies voor verwijdering', highlight: true },
+          { id: 'section-6', label: '6. Wijzigingen in dit beleid' },
+          { id: 'section-7', label: '7. Contact' },
+        ],
+        welcome: {
+          heading: `Welkom bij ${appName}`,
+          text: `We zetten ons in om je privacy te beschermen en je persoonsgegevens veilig te verwerken. Dit privacybeleid legt uit hoe we je gegevens verzamelen, gebruiken en beschermen wanneer je ons platform gebruikt om je Meta-accounts (Facebook, Instagram en WhatsApp) te koppelen.`,
+          tags: ['Gegevensbescherming', 'Geverifieerde Meta-integratie', 'Strikte gegevensisolatie'],
+        },
+        section1: {
+          title: '1. Gegevens die we verzamelen',
+          lead: 'Wanneer je onze dienst gebruikt om je Meta-assets te koppelen, vragen we via de officiële Meta API de volgende gegevens op:',
+          cards: [
+            { title: 'Accountgegevens', desc: 'Naam, e-mailadres en profielgegevens.', icon: UserRound },
+            { title: 'Meta-appgegevens', desc: 'Toegangstokens voor pagina’s, beheergegevens van WhatsApp Business en basisgegevens van Instagram.', icon: Share2 },
+            { title: 'Berichtgegevens', desc: 'Gegevens die nodig zijn om namens jou berichten of campagnesjablonen te verzenden en ontvangen via de WhatsApp Business API.', icon: MessageSquare },
+            { title: 'Apparaat- en gebruiksgegevens', desc: 'IP-adressen, browsertypen en interactielogs binnen ons platform.', icon: Laptop },
+          ],
+        },
+        section2: {
+          title: '2. Hoe we je gegevens gebruiken',
+          lead: 'We gebruiken de verzamelde gegevens uitsluitend om onze diensten aan jou te leveren, namelijk:',
+          items: [
+            'Om je Facebook-pagina’s, Instagram-accounts en WhatsApp Business-profielen te koppelen en te beheren.',
+            'Om marketingcampagnes uit te voeren en berichten te beheren volgens jouw instructies in het dashboard.',
+            'Om realtime webhooks van Meta over de bezorgstatus van berichten te ontvangen.',
+            'Om klantenondersteuning te bieden en de werking van het platform te verbeteren.',
+          ],
+        },
+        section3: {
+          title: '3. Gegevensopslag en beveiliging',
+          lead: 'Je gegevens, inclusief Meta-toegangstokens, worden veilig opgeslagen op versleutelde cloudinfrastructuur.',
+          boxTitle: 'Isolatie en versleuteling op bedrijfsniveau',
+          boxDesc: 'We passen strikte beveiligingsregels en versleuteling toe, zodat je tokens en bedrijfsgegevens geïsoleerd zijn en niet toegankelijk zijn voor onbevoegde gebruikers of andere klanten op ons platform.',
+        },
+        section4: {
+          title: '4. Delen van je gegevens',
+          lead: 'Garantie: geen verkoop van gegevens:',
+          guaranteeTitle: 'We verkopen, verhuren of delen je persoonsgegevens NIET met derden.',
+          guaranteeText: 'Je gegevens worden alleen gedeeld met de officiële API’s van Meta om de kernfunctionaliteit van de dienst te leveren (bijv. het verzenden van een WhatsApp-bericht).',
+        },
+        section5: {
+          badge: 'Meta App Review-naleving',
+          title: '5. Instructies voor gegevensverwijdering (Meta-naleving)',
+          lead: 'Je hebt het recht om volledige verwijdering van je gegevens van onze servers aan te vragen. Daarnaast kun je de toegang van ons platform tot je Meta-accounts op elk moment intrekken.',
+          stepMetaTitle: 'Toegang van onze app tot je Meta-account intrekken:',
+          stepMeta: [
+            'Ga naar de instellingen van je Facebook-profiel.',
+            'Navigeer naar Instellingen en privacy > Instellingen > Bedrijfsintegraties.',
+            `Zoek ${appName} in de lijst en klik op Verwijderen.`,
+          ],
+          stepSaaSTitle: 'Je gegevens volledig van ons platform verwijderen:',
+          stepSaaSLead: `Stuur een e-mail naar ${supportEmail} met als onderwerp:`,
+          subjectExample: 'Data Deletion Request',
+          slaText: 'Gegarandeerd: we verwijderen je account, tokens en bijbehorende gegevens binnen 48 uur na je verzoek definitief van onze servers.',
+        },
+        section6: {
+          title: '6. Wijzigingen in dit privacybeleid',
+          text: 'We kunnen dit privacybeleid van tijd tot tijd bijwerken. Belangrijke wijzigingen maken we bekend door het nieuwe beleid op deze pagina te publiceren.',
+        },
+        section7: {
+          title: '7. Contact',
+          lead: 'Heb je vragen of zorgen over dit privacybeleid? Neem dan contact met ons op via:',
+          emailLabel: 'E-mail voor privacy en support',
+          websiteLabel: 'Officiële website en webapplicatie',
+        },
+      };
+    }
+
+    if (lang === 'de') {
+      return {
+        title: `Datenschutzerklärung für ${appName}`,
+        effectiveDateLabel: 'Gültig ab:',
+        effectiveDateValue: '15. Oktober 2026',
+        badgeCompliance: 'Meta-Plattform-konform',
+        badgeSecurity: 'Verschlüsselte Cloud-Speicherung',
+        searchPlaceholder: 'Datenschutzerklärung durchsuchen...',
+        actions: {
+          copyLink: 'Link kopieren',
+          copied: 'Kopiert!',
+          print: 'Drucken / PDF',
+          requestDeletion: 'Datenlöschung anfordern',
+          backToTop: 'Nach oben',
+          openMetaSettings: 'Facebook-Unternehmensintegrationen öffnen',
+          sendEmail: 'Löschanfrage per E-Mail senden',
+          copyEmail: 'Support-E-Mail kopieren',
+        },
+        toc: [
+          { id: 'section-1', label: '1. Erhobene Daten' },
+          { id: 'section-2', label: '2. Verwendung der Daten' },
+          { id: 'section-3', label: '3. Speicherung & Sicherheit' },
+          { id: 'section-4', label: '4. Weitergabe von Daten' },
+          { id: 'section-5', label: '5. Anleitung zur Datenlöschung', highlight: true },
+          { id: 'section-6', label: '6. Änderungen dieser Erklärung' },
+          { id: 'section-7', label: '7. Kontakt' },
+        ],
+        welcome: {
+          heading: `Willkommen bei ${appName}`,
+          text: `Wir schützen Ihre Privatsphäre und verarbeiten Ihre personenbezogenen Daten sicher. Diese Datenschutzerklärung erläutert, wie wir Ihre Daten erheben, verwenden und schützen, wenn Sie unsere Plattform nutzen, um Ihre Meta-Konten (Facebook, Instagram und WhatsApp) zu verbinden.`,
+          tags: ['Datenschutz', 'Verifizierte Meta-Integration', 'Strikte Datenisolierung'],
+        },
+        section1: {
+          title: '1. Erhobene Daten',
+          lead: 'Wenn Sie unseren Dienst nutzen, um Ihre Meta-Assets zu verbinden, fragen wir über die offizielle Meta-API folgende Daten an:',
+          cards: [
+            { title: 'Kontoinformationen', desc: 'Name, E-Mail-Adresse und Profildetails.', icon: UserRound },
+            { title: 'Meta-App-Daten', desc: 'Seiten-Zugriffstokens, Verwaltungsdaten für WhatsApp Business und grundlegende Instagram-Informationen.', icon: Share2 },
+            { title: 'Nachrichtendaten', desc: 'Daten, die erforderlich sind, um in Ihrem Namen Nachrichten oder Kampagnenvorlagen über die WhatsApp Business API zu senden und zu empfangen.', icon: MessageSquare },
+            { title: 'Geräte- & Nutzungsdaten', desc: 'IP-Adressen, Browsertypen und Interaktionsprotokolle innerhalb unserer Plattform.', icon: Laptop },
+          ],
+        },
+        section2: {
+          title: '2. Verwendung Ihrer Daten',
+          lead: 'Wir verwenden die erhobenen Daten ausschließlich zur Bereitstellung unserer Dienste, insbesondere:',
+          items: [
+            'Um Ihre Facebook-Seiten, Instagram-Konten und WhatsApp-Business-Profile zu verbinden und zu verwalten.',
+            'Um Marketingkampagnen durchzuführen und Nachrichten gemäß Ihren Anweisungen im Dashboard zu verwalten.',
+            'Um Echtzeit-Webhooks von Meta zum Zustellstatus von Nachrichten zu empfangen.',
+            'Um Kundensupport zu leisten und die Funktionen unserer Plattform zu verbessern.',
+          ],
+        },
+        section3: {
+          title: '3. Datenspeicherung und Sicherheit',
+          lead: 'Ihre Daten, einschließlich Meta-Zugriffstokens, werden sicher auf verschlüsselter Cloud-Infrastruktur gespeichert.',
+          boxTitle: 'Isolierung und Verschlüsselung auf Unternehmensniveau',
+          boxDesc: 'Wir setzen strenge Sicherheitsregeln und Verschlüsselung ein, damit Ihre Tokens und Geschäftsdaten isoliert sind und weder unbefugten Nutzern noch anderen Kunden unserer Plattform zugänglich sind.',
+        },
+        section4: {
+          title: '4. Weitergabe Ihrer Daten',
+          lead: 'Garantie: keine Monetarisierung von Daten:',
+          guaranteeTitle: 'Wir verkaufen, vermieten oder teilen Ihre personenbezogenen Daten NICHT mit Dritten.',
+          guaranteeText: 'Ihre Daten werden ausschließlich mit den offiziellen Meta-APIs geteilt, um die Kernfunktionen des Dienstes bereitzustellen (z. B. das Senden einer WhatsApp-Nachricht).',
+        },
+        section5: {
+          badge: 'Meta-App-Review-Konformität',
+          title: '5. Anleitung zur Datenlöschung (Meta-Konformität)',
+          lead: 'Sie haben das Recht, die vollständige Löschung Ihrer Daten von unseren Servern zu verlangen. Zusätzlich können Sie den Zugriff unserer Plattform auf Ihre Meta-Konten jederzeit widerrufen.',
+          stepMetaTitle: 'So entfernen Sie den Zugriff unserer App auf Ihr Meta-Konto:',
+          stepMeta: [
+            'Öffnen Sie die Einstellungen Ihres Facebook-Profils.',
+            'Navigieren Sie zu Einstellungen und Privatsphäre > Einstellungen > Unternehmensintegrationen.',
+            `Suchen Sie ${appName} in der Liste und klicken Sie auf Entfernen.`,
+          ],
+          stepSaaSTitle: 'So löschen Sie Ihre Daten vollständig von unserer Plattform:',
+          stepSaaSLead: `Senden Sie bitte eine E-Mail an ${supportEmail} mit dem Betreff:`,
+          subjectExample: 'Data Deletion Request',
+          slaText: 'Garantiert: Wir löschen Ihr Konto, Ihre Tokens und alle zugehörigen Daten innerhalb von 48 Stunden nach Ihrer Anfrage dauerhaft von unseren Servern.',
+        },
+        section6: {
+          title: '6. Änderungen dieser Datenschutzerklärung',
+          text: 'Wir können diese Datenschutzerklärung von Zeit zu Zeit aktualisieren. Über wesentliche Änderungen informieren wir, indem wir die neue Fassung auf dieser Seite veröffentlichen.',
+        },
+        section7: {
+          title: '7. Kontakt',
+          lead: 'Bei Fragen oder Anliegen zu dieser Datenschutzerklärung kontaktieren Sie uns bitte unter:',
+          emailLabel: 'E-Mail für Datenschutz & Support',
+          websiteLabel: 'Offizielle Website & Webanwendung',
+        },
+      };
+    }
+
     return {
       title: `Privacy Policy for ${appName}`,
       effectiveDateLabel: 'Effective Date:',
@@ -266,80 +452,134 @@ export function PrivacyPolicyPanel({ mode = 'panel' }: PrivacyPolicyPanelProps) 
         websiteLabel: 'Official Website & Web Application',
       },
     };
-  }, [appName, supportEmail, isRtl]);
+  }, [appName, supportEmail, isRtl, lang]);
 
   // Handle scroll events: reading progress, active TOC spy, back-to-top visibility
+  const updateScrollState = React.useCallback(() => {
+    const pane = scrollPaneRef.current;
+    if (!pane) return;
+    const { scrollTop, scrollHeight, clientHeight } = pane;
+    const maxScroll = scrollHeight - clientHeight;
+    const progress = maxScroll > 0 ? (scrollTop / maxScroll) * 100 : 0;
+    setScrollProgress(progress);
+    setShowBackToTop(scrollTop > 260);
+
+    // Section spy (scoped to this pane so a second policy instance never interferes)
+    const paneTop = pane.getBoundingClientRect().top;
+    let current = 'section-1';
+    pane.querySelectorAll<HTMLElement>('section[id^="section-"]').forEach(el => {
+      if (el.getBoundingClientRect().top <= paneTop + 140) current = el.id;
+    });
+    // At the very bottom the last visible section is the active one.
+    if (maxScroll > 0 && scrollTop >= maxScroll - 2) {
+      const all = pane.querySelectorAll<HTMLElement>('section[id^="section-"]');
+      if (all.length) current = all[all.length - 1].id;
+    }
+    setActiveSection(current);
+  }, []);
+
   useEffect(() => {
     const pane = scrollPaneRef.current;
     if (!pane) return;
-
+    let frame = 0;
     const handleScroll = () => {
-      const { scrollTop, scrollHeight, clientHeight } = pane;
-      const maxScroll = scrollHeight - clientHeight;
-      const progress = maxScroll > 0 ? (scrollTop / maxScroll) * 100 : 0;
-      setScrollProgress(progress);
-      setShowBackToTop(scrollTop > 260);
-
-      // Section spy
-      const sections = ['section-1', 'section-2', 'section-3', 'section-4', 'section-5', 'section-6', 'section-7'];
-      let current = 'section-1';
-      for (const id of sections) {
-        const el = document.getElementById(id);
-        if (el) {
-          const rect = el.getBoundingClientRect();
-          const paneRect = pane.getBoundingClientRect();
-          if (rect.top <= paneRect.top + 140) {
-            current = id;
-          }
-        }
-      }
-      setActiveSection(current);
+      if (frame) return;
+      frame = window.requestAnimationFrame(() => { frame = 0; updateScrollState(); });
     };
-
     pane.addEventListener('scroll', handleScroll, { passive: true });
-    return () => pane.removeEventListener('scroll', handleScroll);
-  }, []);
+    return () => {
+      pane.removeEventListener('scroll', handleScroll);
+      if (frame) window.cancelAnimationFrame(frame);
+    };
+  }, [updateScrollState]);
 
   const scrollToSection = (id: string) => {
-    const el = document.getElementById(id);
+    let el = scrollPaneRef.current?.querySelector<HTMLElement>(`#${id}`);
+    if (!el && searchQuery) {
+      // Hidden by the search filter: clear it synchronously so the section exists, then scroll.
+      flushSync(() => setSearchQuery(''));
+      el = scrollPaneRef.current?.querySelector<HTMLElement>(`#${id}`);
+    }
     if (el) {
       el.scrollIntoView({ behavior: 'smooth', block: 'start' });
       setActiveSection(id);
     }
   };
 
+  // Recompute progress / active chip when filtering changes the content height.
+  useEffect(() => { updateScrollState(); }, [searchQuery, lang, updateScrollState]);
+
   const scrollToTop = () => {
     scrollPaneRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const handleCopyLink = () => {
+  // Clipboard API is unavailable on insecure origins / some embedded browsers: fall back safely.
+  const copyText = async (text: string) => {
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+        return true;
+      }
+    } catch {
+      /* fall through to legacy copy */
+    }
+    try {
+      const area = document.createElement('textarea');
+      area.value = text;
+      area.setAttribute('readonly', '');
+      area.style.position = 'fixed';
+      area.style.opacity = '0';
+      document.body.appendChild(area);
+      area.select();
+      const ok = document.execCommand('copy');
+      document.body.removeChild(area);
+      return ok;
+    } catch {
+      return false;
+    }
+  };
+
+  const handleCopyLink = async () => {
     const url = window.location.origin + '/privacy';
-    navigator.clipboard.writeText(url).then(() => {
+    if (await copyText(url)) {
       setCopiedLink(true);
       showToast.success(isRtl ? 'تم نسخ رابط سياسة الخصوصية إلى الحافظة' : translateText('Privacy policy link copied to clipboard'));
       setTimeout(() => setCopiedLink(false), 2000);
-    }).catch(() => {
-      showToast.error('Could not copy link');
-    });
+    } else {
+      showToast.error(isRtl ? 'تعذر نسخ الرابط' : translateText('Could not copy link'));
+    }
   };
 
-  const handleCopyEmail = () => {
-    navigator.clipboard.writeText(supportEmail).then(() => {
+  const handleCopyEmail = async () => {
+    if (await copyText(supportEmail)) {
       setCopiedEmail(true);
-      showToast.success(isRtl ? `تم نسخ ${supportEmail}` : `Copied ${supportEmail}`);
+      showToast.success(isRtl ? `تم نسخ ${supportEmail}` : `${translateText('Copied')} ${supportEmail}`);
       setTimeout(() => setCopiedEmail(false), 2000);
-    }).catch(() => {
-      showToast.error('Could not copy email');
-    });
+    } else {
+      showToast.error(isRtl ? 'تعذر نسخ البريد الإلكتروني' : translateText('Could not copy email'));
+    }
   };
 
   const handlePrint = () => {
+    // Print styles (privacy-policy.css) isolate the full, un-clipped policy from the app shell.
     window.print();
   };
 
   // Filter content if search query is provided
   const query = searchQuery.trim().toLowerCase();
   const matches = (text: string) => !query || text.toLowerCase().includes(query);
+  const section5Matches = matches(content.section5.title) || matches(content.section5.lead) || matches(content.section5.stepMetaTitle)
+    || content.section5.stepMeta.some(matches) || matches(content.section5.stepSaaSTitle) || matches(content.section5.stepSaaSLead)
+    || matches(content.section5.subjectExample) || matches(content.section5.slaText);
+  const anyMatch = !query
+    || matches(content.welcome.heading) || matches(content.welcome.text)
+    || matches(content.section1.title) || matches(content.section1.lead) || content.section1.cards.some(c => matches(c.title) || matches(c.desc))
+    || matches(content.section2.title) || matches(content.section2.lead) || content.section2.items.some(matches)
+    || matches(content.section3.title) || matches(content.section3.lead) || matches(content.section3.boxDesc)
+    || matches(content.section4.title) || matches(content.section4.guaranteeTitle) || matches(content.section4.guaranteeText)
+    || section5Matches
+    || matches(content.section6.title) || matches(content.section6.text)
+    || matches(content.section7.title) || matches(content.section7.lead) || matches(supportEmail);
 
   const mailtoUrl = `mailto:${supportEmail}?subject=${encodeURIComponent('Data Deletion Request')}&body=${encodeURIComponent(
     `Hello ${appName} Privacy Team,\n\nI am requesting the permanent deletion of my account, authentication tokens, and all associated personal data from ${appName} systems in accordance with your Privacy Policy.\n\nAccount Email: \nReason (Optional): \n\nThank you.`
@@ -475,6 +715,24 @@ export function PrivacyPolicyPanel({ mode = 'panel' }: PrivacyPolicyPanelProps) 
       {/* Internal Scrollable Body (Zero-Scroll Architecture) */}
       <div ref={scrollPaneRef} className="st-privacy-scroll-pane">
         <main className="st-privacy-content">
+          {!anyMatch && (
+            <div className="st-privacy-empty" role="status">
+              <Search size={18} aria-hidden="true" />
+              <p>
+                {lang === 'ar'
+                  ? `لا توجد بنود مطابقة لـ "${searchQuery.trim()}".`
+                  : lang === 'nl'
+                    ? `Geen passende passages voor "${searchQuery.trim()}".`
+                    : lang === 'de'
+                      ? `Keine passenden Abschnitte für "${searchQuery.trim()}".`
+                      : `No policy clauses match "${searchQuery.trim()}".`}
+              </p>
+              <button type="button" className="st-privacy-btn secondary" onClick={() => setSearchQuery('')}>
+                <X size={12} />
+                <span>{lang === 'ar' ? 'مسح البحث' : lang === 'nl' ? 'Zoekopdracht wissen' : lang === 'de' ? 'Suche löschen' : 'Clear search'}</span>
+              </button>
+            </div>
+          )}
           {/* Welcome / Overview Card */}
           {(matches(content.welcome.heading) || matches(content.welcome.text)) && (
             <section className="st-privacy-welcome-card" id="intro">
@@ -575,7 +833,7 @@ export function PrivacyPolicyPanel({ mode = 'panel' }: PrivacyPolicyPanelProps) 
           )}
 
           {/* Section 5: Data Deletion Instructions (Meta Compliance - Highlighted Card) */}
-          {(matches(content.section5.title) || matches(content.section5.lead) || matches('Meta') || matches('Delete')) && (
+          {section5Matches && (
             <section className="st-privacy-section compliance-highlight" id="section-5">
               <span className="st-compliance-badge-top">
                 <ShieldCheck size={12} />

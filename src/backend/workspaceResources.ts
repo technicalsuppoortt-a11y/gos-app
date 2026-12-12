@@ -37,6 +37,20 @@ export function workspaceResources(pathname: string, allowed: readonly string[])
   return [...allowed];
 }
 
+export function isDashboardHomeRoute(pathname: string) {
+  return /^\/(?:dashboard\/?|\?.*)?$/.test(pathname) || pathname === '/';
+}
+
+/** Resources that must be loaded before the route renders at all. The dashboard home
+ * renders its shell immediately and streams the remaining (still subscribed) collections
+ * into per-card skeletons, so it only blocks on workspace settings and membership. */
+export function workspaceBlockingResources(pathname: string, allowed: readonly string[]): string[] {
+  if (isDashboardHomeRoute(pathname)) {
+    return allowed.filter(resource => resource === 'workspaceState' || resource === 'members');
+  }
+  return workspaceResources(pathname, allowed);
+}
+
 export function isAnalyticsRoute(pathname: string) {
   return /^\/(?:dashboard\/)?analytics\/?$/.test(pathname);
 }

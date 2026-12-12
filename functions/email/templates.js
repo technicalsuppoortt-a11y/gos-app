@@ -402,3 +402,45 @@ export function getTrialEndedEmailTemplate({ name, pricingUrl }) {
 
 
 
+
+const escapeEmailHtml = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
+
+/**
+ * Sub-account invitation — real activation / password-setup link.
+ * Bilingual (Arabic + English) like the trial lifecycle emails.
+ */
+export function getAccountActivationEmailTemplate({ name, activationLink, inviterName, workspaceName }) {
+  const safeName = escapeEmailHtml(name || '');
+  const safeInviter = escapeEmailHtml(inviterName || '');
+  const safeWorkspace = escapeEmailHtml(workspaceName || 'UpKlick');
+  const safeLink = escapeEmailHtml(activationLink);
+  const content = `
+    <!-- Arabic Section -->
+    <div style="direction: rtl; text-align: right; margin-bottom: 32px; padding-bottom: 28px; border-bottom: 1px dashed rgba(255, 255, 255, 0.12);">
+      <h2 class="title">مرحباً ${safeName || 'بك'} 👋</h2>
+      <p class="text">
+        ${safeInviter ? `قام ${safeInviter} بدعوتك` : 'تمت دعوتك'} للانضمام إلى مساحة العمل <b style="color:#ffffff;">${safeWorkspace}</b> على UpKlick.
+        اضغط على الزر أدناه لتفعيل حسابك وتعيين كلمة المرور.
+      </p>
+      <div style="text-align: right; margin: 24px 0 10px 0;">
+        <a href="${safeLink}" target="_blank" class="btn">تفعيل الحساب وتعيين كلمة المرور ←</a>
+      </div>
+      <p class="text" style="font-size: 13px; color: #718096;">رابط التفعيل شخصي ويُستخدم مرة واحدة. إذا لم تكن تتوقع هذه الدعوة يمكنك تجاهل هذه الرسالة.</p>
+    </div>
+
+    <!-- English Section -->
+    <div style="direction: ltr; text-align: left;">
+      <h2 class="title" style="text-align: left;">Hi ${safeName || 'there'} 👋</h2>
+      <p class="text" style="text-align: left;">
+        ${safeInviter ? `${safeInviter} invited you` : 'You have been invited'} to join the <b style="color:#ffffff;">${safeWorkspace}</b> workspace on UpKlick.
+        Use the button below to activate your account and set your password.
+      </p>
+      <div style="text-align: left; margin: 24px 0 10px 0;">
+        <a href="${safeLink}" target="_blank" class="btn">Activate account &amp; set password →</a>
+      </div>
+      <p class="text" style="font-size: 13px; color: #718096; text-align: left;">This personal link can be used once. If the button does not work, copy this address into your browser:</p>
+      <p style="font-size: 12px; line-height: 1.5; word-break: break-all; direction: ltr; text-align: left;"><a href="${safeLink}" target="_blank" style="color: #a78bfa;">${safeLink}</a></p>
+    </div>
+  `;
+  return wrapEmailBody(content, 'تفعيل حسابك على UpKlick | Activate your UpKlick account');
+}

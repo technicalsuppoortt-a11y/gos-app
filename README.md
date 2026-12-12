@@ -1,8 +1,33 @@
-## hesham and Abbas
+## Required
 
 - Website Chat
-
-- products merge
 - Integration with stores
-- abbas => pixel , social channel (linkedin,youtube,tiktok) , ads , posts schudeled
-- hesham => email markting, domain provider , sales team in box , paypel and kashier ,
+- Funnel Templete
+- Payment Methods by email and (Paddle , paypal, fawry , easypat)
+- Dasbhoard Live Screen Order
+- Agent Worksapce pages
+- Ads Media development => be ads Campahing => Scheduled , Meta Ads
+- Automation Develop
+- Pending Booking Options
+- products merge and Develop
+- User Dashboard redesign
+- User Dasbhaord as real design => https://www.facebook.com/share/r/1KgWxQqWrd/?mibextid=wwXIfr
+- Solve problems Sheets
+- Test Responsive Mobile
+- Test NL language
+- Make User DAsbhaord high Perfermoance
+- Superadmin Development
+- Community in products
+- Fluancers in superadmin dashboard like in affliate project
+- SubDomain for test
+- abbas =>
+  - pixel
+  - social channel (linkedin,youtube,tiktok)
+  - ads with meta
+  - make Ads
+  - posts schudeled
+  - hesham
+    - sales team in box
+    - Ai Agents Workspace
+    - Domain provider
+    - Email provider

@@ -1,6 +1,6 @@
 import { eventLabel, parseTimestampMs, resourceLabel, useBusinessMetrics } from '../../backend/metrics';
 import { withUniqueListIds } from '../../utils/listKeys';
-import { useEntities } from '../../backend/workspace';
+import { useEntities, useWorkspaceResourcesReady } from '../../backend/workspace';
 import type { Asset } from '../asset-model';
 import { formatDisplayMessage, useUILanguage, localizeNode, translateText } from '../../i18n/display';
 import React from "react";
@@ -765,6 +765,7 @@ function HeroBanner() {
   const m = React.useContext(DashboardMetricsContext)!;
   const language = useUILanguage();
   const userName = useSelector((state: RootState) => state.auth.user?.name || 'Mohamed');
+  const statsReady = useStreamReady(HERO_RESOURCES);
   const pills = [
     {
       key: "goal",
@@ -857,7 +858,7 @@ function HeroBanner() {
               {localizeNode(p.node)}
               <div className="leading-tight text-start">
                 <span className="block whitespace-nowrap text-[11.5px] font-bold text-slate-900 dark:text-white">
-                  {localizeNode(p.title)}
+                  {statsReady || p.key === 'goal' ? localizeNode(p.title) : <span aria-hidden="true" className={`${SKELETON_BAR} my-0.5 h-3 w-10`} />}
                 </span>
                 <span className="block whitespace-nowrap text-[10px] text-slate-500 dark:text-slate-400">
                   {localizeNode(p.sub)}
@@ -1209,14 +1210,21 @@ function RevenueOverview() {
 function RecentActivity() {
   const m = React.useContext(DashboardMetricsContext)!;
   const ACTIVITY = React.useMemo(
-    () =>
-      withUniqueListIds([...m.events].sort((a, b) => parseTimestampMs(b.createdAt) - parseTimestampMs(a.createdAt))).map(event => ({
+    () => {
+      // Parse each timestamp once and only format the rows that are actually shown;
+      // sorting/formatting the full event history blocked the main thread on large workspaces.
+      const ranked = m.events
+        .map(event => ({ event, ms: parseTimestampMs(event.createdAt) }))
+        .sort((a, b) => b.ms - a.ms)
+        .slice(0, 4);
+      return withUniqueListIds(ranked.map(({ event }) => event)).map((event, index) => ({
         id: event.id,
         text: eventLabel(event.type) + ' · ' + resourceLabel(event.resource),
-        time: new Date(parseTimestampMs(event.createdAt) || Date.now()).toLocaleString('en-US'),
+        time: new Date(ranked[index].ms || Date.now()).toLocaleString('en-US'),
         icon: IcZap,
         tone: 'purple' as Tone,
-      })),
+      }));
+    },
     [m.events]
   );
   useUILanguage();
@@ -1335,16 +1343,23 @@ function TopFunnels() {
 function TopProducts() {
   const m = React.useContext(DashboardMetricsContext)!;
   const PRODUCTS = React.useMemo(
-    () =>
-      m.products
+    () => {
+      // Single pass over paid orders instead of products × orders scans.
+      const totals = new Map<string, { sales: number; rev: number }>();
+      for (const order of m.paid) {
+        if (!order.productId) continue;
+        const entry = totals.get(order.productId) ?? { sales: 0, rev: 0 };
+        entry.sales += 1;
+        if (order.currency === m.currency && typeof order.amount === 'number') entry.rev += order.amount;
+        totals.set(order.productId, entry);
+      }
+      return m.products
         .map(product => {
-          const orders = m.paid.filter(order => order.productId === product.id);
-          const rev = orders
-            .filter(order => order.currency === m.currency)
-            .reduce((sum, order) => sum + (typeof order.amount === 'number' ? order.amount : 0), 0);
-          return { name: product.name, sales: orders.length, revenue: m.money(rev), img: product.image ?? '' };
+          const entry = totals.get(product.id) ?? { sales: 0, rev: 0 };
+          return { name: product.name, sales: entry.sales, revenue: m.money(entry.rev), img: product.image ?? '' };
         })
-        .sort((a, b) => b.sales - a.sales),
+        .sort((a, b) => b.sales - a.sales);
+    },
     [m.products, m.paid, m.currency, m.money]
   );
   useUILanguage();
@@ -1386,27 +1401,104 @@ function TopProducts() {
   );
 }
 
+/* ------------------------------------------------------------------ */
+/* Streaming: the shell renders immediately; each card swaps its       */
+/* skeleton for real content once its own collections have arrived.   */
+/* ------------------------------------------------------------------ */
+const STREAM_FALLBACK_MS = 8000;
+function useStreamReady(resources: readonly string[]) {
+  const ready = useWorkspaceResourcesReady(resources);
+  const [expired, setExpired] = React.useState(false);
+  React.useEffect(() => {
+    if (ready) return;
+    // Never trap a card behind a skeleton: an unreadable/slow collection falls back to its empty state.
+    const timer = window.setTimeout(() => setExpired(true), STREAM_FALLBACK_MS);
+    return () => window.clearTimeout(timer);
+  }, [ready]);
+  return ready || expired;
+}
+
+const SKELETON_BAR = "block rounded-md bg-slate-200/80 dark:bg-white/[0.08] animate-pulse motion-reduce:animate-none";
+
+function CardSkeleton({ section, rows = 4, chart = false }: { section: string; rows?: number; chart?: boolean }) {
+  return (
+    <section
+      data-dashboard-section={section}
+      aria-hidden="true"
+      className={`${CARD} gos-card-skeleton flex flex-col gap-2 p-3 h-full min-h-0 overflow-hidden`}
+    >
+      <span className={`${SKELETON_BAR} h-3 w-1/3`} />
+      {chart ? (
+        <div className="flex flex-1 min-h-[96px] items-end gap-1.5 pt-2">
+          {[38, 62, 48, 74, 56, 88, 66, 80, 52, 70].map((height, i) => (
+            <span key={i} className={`${SKELETON_BAR} flex-1`} style={{ height: `${height}%` }} />
+          ))}
+        </div>
+      ) : (
+        Array.from({ length: rows }, (_, i) => (
+          <div key={i} className="flex items-center gap-2">
+            <span className={`${SKELETON_BAR} h-6 w-6 shrink-0`} />
+            <span className={`${SKELETON_BAR} h-2.5 flex-1`} />
+            <span className={`${SKELETON_BAR} h-2.5 w-10 shrink-0`} />
+          </div>
+        ))
+      )}
+    </section>
+  );
+}
+
+function KpiSkeleton() {
+  return (
+    <section aria-hidden="true" data-dashboard-section="metrics" className="grid shrink-0 grid-cols-2 gap-2 xl:grid-cols-4">
+      {[0, 1, 2, 3].map(i => (
+        <article key={i} className={`${CARD} gos-card-skeleton flex items-center gap-2.5 px-3.5 py-2.5 min-h-[68px]`}>
+          <span className={`${SKELETON_BAR} h-8 w-8 shrink-0 rounded-lg`} />
+          <span className="flex flex-1 flex-col gap-1.5">
+            <span className={`${SKELETON_BAR} h-2.5 w-1/2`} />
+            <span className={`${SKELETON_BAR} h-4 w-2/3`} />
+          </span>
+        </article>
+      ))}
+    </section>
+  );
+}
+
+function Streamed({ resources, fallback, children }: { resources: readonly string[]; fallback: React.ReactNode; children: React.ReactNode }) {
+  return <>{useStreamReady(resources) ? children : fallback}</>;
+}
+
+const KPI_RESOURCES = ['leads', 'transactions', 'bookings', 'events'] as const;
+const REVENUE_RESOURCES = ['transactions'] as const;
+const ACTIVITY_RESOURCES = ['events'] as const;
+const FUNNEL_RESOURCES = ['assets', 'events'] as const;
+const PRODUCT_RESOURCES = ['products', 'transactions'] as const;
+const HERO_RESOURCES = ['leads', 'transactions', 'conversations'] as const;
+
 export function HomeDashboard() {
   useUILanguage();
   const metrics = useBusinessMetrics();
+  // The layout tree is static; only context consumers re-render when workspace data streams in.
+  const layout = React.useMemo(() => (
+    <div
+      className="gos-home-dashboard flex origin-top-left rtl:origin-top-right flex-col gap-2 bg-slate-50/50 font-sans dark:bg-transparent w-full flex-1 min-h-0"
+    >
+      <div className="home-command-section"><HeroBanner /><QuickActions /></div>
+      <Streamed resources={KPI_RESOURCES} fallback={<KpiSkeleton />}><KpiRow /></Streamed>
+      <div className="gos-row gos-row--middle grid grid-cols-1 lg:grid-cols-2 items-stretch gap-2 flex-1 min-h-0">
+        <ToolsGrid />
+        <Streamed resources={REVENUE_RESOURCES} fallback={<CardSkeleton section="revenue" chart />}><RevenueOverview /></Streamed>
+      </div>
+      <div className="gos-row gos-row--bottom grid grid-cols-1 md:grid-cols-3 items-stretch gap-2 flex-1 min-h-0">
+        <Streamed resources={ACTIVITY_RESOURCES} fallback={<CardSkeleton section="activity" />}><RecentActivity /></Streamed>
+        <Streamed resources={FUNNEL_RESOURCES} fallback={<CardSkeleton section="funnels" rows={3} />}><TopFunnels /></Streamed>
+        <Streamed resources={PRODUCT_RESOURCES} fallback={<CardSkeleton section="products" rows={3} />}><TopProducts /></Streamed>
+      </div>
+    </div>
+  ), []);
 
   return (
     <DashboardMetricsContext.Provider value={metrics}>
-      <div
-        className="gos-home-dashboard flex origin-top-left rtl:origin-top-right flex-col gap-2 bg-slate-50/50 font-sans dark:bg-transparent w-full flex-1 min-h-0"
-      >
-        <div className="home-command-section"><HeroBanner /><QuickActions /></div>
-        <KpiRow />
-        <div className="gos-row gos-row--middle grid grid-cols-1 lg:grid-cols-2 items-stretch gap-2 flex-1 min-h-0">
-          <ToolsGrid />
-          <RevenueOverview />
-        </div>
-        <div className="gos-row gos-row--bottom grid grid-cols-1 md:grid-cols-3 items-stretch gap-2 flex-1 min-h-0">
-          <RecentActivity />
-          <TopFunnels />
-          <TopProducts />
-        </div>
-      </div>
+      {layout}
     </DashboardMetricsContext.Provider>
   );
 }

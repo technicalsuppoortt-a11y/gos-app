@@ -116,9 +116,9 @@ export function useBusinessMetrics(filter: number | MetricsFilter = 30) {
     return { filteredConversations, recentEvents, paid, currencies, currency, revenue, daily, totalDays, customers };
   }, [leads, conversations, events, transactions, filterKey]);
 
-  const money = (amount: number) => formatPrice(amount, computed.currency);
-  const compactMoney = (amount: number) => formatCompactPrice(amount, computed.currency);
-  return {
+  // Stable identity: dashboard cards consume this through context, so a fresh object on
+  // every parent render would re-render (and re-compute) every card on each snapshot.
+  return useMemo(() => ({
     leads,
     bookings,
     calendars,
@@ -130,11 +130,11 @@ export function useBusinessMetrics(filter: number | MetricsFilter = 30) {
     revenue: computed.revenue,
     currency: computed.currency,
     currencies: computed.currencies,
-    money,
-    compactMoney,
+    money: (amount: number) => formatPrice(amount, computed.currency),
+    compactMoney: (amount: number) => formatCompactPrice(amount, computed.currency),
     daily: computed.daily,
     totalDays: computed.totalDays,
     customers: computed.customers,
-  };
+  }), [leads, bookings, calendars, products, conversations, computed, formatPrice, formatCompactPrice]);
 }
 

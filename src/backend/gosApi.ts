@@ -20,8 +20,8 @@ function statusScope() { const state = store.getState().auth; return JSON.string
 export function inboxRetryAfterMs(): number {
   return Math.max(0, (statusCircuits.get(`${statusScope()}:/inbox/conversations`)?.until || 0) - Date.now());
 }
-function invalidateStatusReads() { const scope = statusScope(); for (const key of statusReads.keys()) if (key.startsWith(scope + ':')) statusReads.delete(key); }
-async function statusRead<T>(path: string, ttl: number, signal?: AbortSignal, publicRead = false): Promise<T> {
+function invalidateStatusReads() { const scope = statusScope(); for (const key of statusReads.keys()) if (key.startsWith(scope + ':/ai/')) statusReads.delete(key); }
+async function statusRead<T>(path: string, ttl: number | ((value: T) => number), signal?: AbortSignal, publicRead = false): Promise<T> {
   signal?.throwIfAborted();
   const scope = statusScope(), key = `${scope}:${path}`, now = Date.now();
   // Inbox polling shares requests, but its cooldown must not affect AI/status reads.
@@ -37,7 +37,7 @@ async function statusRead<T>(path: string, ttl: number, signal?: AbortSignal, pu
     entry = { expires: 0, ...(inboxRead ? { value: entry?.value } : {}) }; statusReads.set(key, entry);
     const current = entry;
     current.pending = gosRequest<T>(path, { public: publicRead }).then(value => {
-      current.value = value; current.expires = Date.now() + ttl;
+      current.value = value; current.expires = Date.now() + (typeof ttl === 'function' ? ttl(value) : ttl);
       if (Date.now() >= (statusCircuits.get(circuitKey)?.until || 0)) statusCircuits.delete(circuitKey);
       return value;
     }).catch(error => {
@@ -270,7 +270,7 @@ export const gosApi = {
   me: (signal?: AbortSignal) => gosRequest('/auth/me', { signal }),
   verify: () => gosRequest('/auth/verify', { method: 'POST', body: {} }),
   firestoreStatus: () => gosRequest('/firestore/status'),
-  sources: (signal?: AbortSignal) => statusRead<{ sources: GosSource[] }>('/ai/sources', 3000, signal),
+  sources: (signal?: AbortSignal) => statusRead<{ sources: GosSource[] }>('/ai/sources', value => value.sources?.some(source => ['queued', 'processing', 'indexing'].includes(source.status)) ? 3000 : 30000, signal),
   source: (sourceId: string, signal?: AbortSignal) => gosRequest<{ source: GosSource }>(`/ai/sources/${id(sourceId)}`, { signal }),
   createSource: async (input: GosSourceInput | FormData) => {
     const res = await createSource(input);
@@ -304,7 +304,7 @@ export const gosApi = {
     if (typeof window !== 'undefined') window.dispatchEvent(new Event('gos:ai-status-changed'));
     return res;
   },
-  assistant: (signal?: AbortSignal) => statusRead<{ assistant: GosAssistant }>('/ai/assistant', 10000, signal),
+  assistant: (signal?: AbortSignal) => statusRead<{ assistant: GosAssistant }>('/ai/assistant', 30000, signal),
   updateAssistant: async (body: Partial<GosAssistant>) => {
     const result = await (body.live_enabled === true
       ? meteredRequest<{ assistant: GosAssistant }>({ action: 'liveEnable', payload: { ...body, live_enabled: true } })

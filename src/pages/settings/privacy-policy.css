@@ -1342,10 +1342,51 @@ html.dark .st-privacy-back-to-top {
 
 /* Print Optimization */
 @media print {
+  /* Isolate the full policy from the app shell: every ancestor stops clipping/fixing height,
+     and every non-policy sibling (sidebar, header, toasts) is removed from the printout. */
+  body :has(.st-privacy-container) {
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow: visible !important;
+    position: static !important;
+    display: block !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    background: transparent !important;
+    transform: none !important;
+  }
+  body :has(.st-privacy-container) > :not(:has(.st-privacy-container)):not(.st-privacy-container),
+  body:has(.st-privacy-container) > :not(:has(.st-privacy-container)) {
+    display: none !important;
+  }
+  .st-privacy-progress-line {
+    display: none !important;
+  }
+  .st-privacy-container,
+  .st-privacy-container * {
+    color: #111827 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .st-privacy-container,
+  .st-privacy-scroll-pane,
+  .st-privacy-header,
+  .st-privacy-section,
+  .st-privacy-welcome-card,
+  .st-deletion-card,
+  .st-privacy-subcard,
+  .st-contact-card {
+    background: #ffffff !important;
+  }
+
   .st-privacy-container,
   .st-privacy-scroll-pane {
     height: auto !important;
     max-height: none !important;
+    min-height: 0 !important;
     overflow: visible !important;
     border: none !important;
     box-shadow: none !important;
@@ -1354,7 +1395,8 @@ html.dark .st-privacy-back-to-top {
   .st-privacy-actions,
   .st-privacy-toolbar-row,
   .st-privacy-back-to-top,
-  .st-privacy-standalone-header {
+  .st-privacy-standalone-header,
+  .st-privacy-empty {
     display: none !important;
   }
 
@@ -1362,4 +1404,28 @@ html.dark .st-privacy-back-to-top {
     page-break-inside: avoid;
     border: 1px solid #ccc !important;
   }
+}
+
+/* Search: no matching clauses */
+.st-privacy-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 36px 16px;
+  border: 1px dashed var(--st-border, #ececf5);
+  border-radius: 12px;
+  color: var(--st-muted, #8a8da6);
+  text-align: center;
+}
+.st-privacy-empty p {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.dark .st-privacy-empty,
+html.dark .st-privacy-empty {
+  border-color: #36374d;
+  color: #b8bad0;
 }

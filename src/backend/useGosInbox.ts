@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useSelector } from 'react-redux';
+import { useLocation } from 'react-router-dom';
 import { doc, setDoc } from 'firebase/firestore';
 import { auth, db } from './firebase';
 import { gosApi, inboxRetryAfterMs, type ApiRecord } from './gosApi';
@@ -188,6 +189,7 @@ export function normalizeConversation(row: ApiRecord, messages: ApiRecord[] = ro
   };
 }
 export function useGosInbox(enabled: boolean, selectedId: string) {
+  const liveInbox = useLocation().pathname.startsWith('/dashboard/inbox');
   const scope = useSelector((state: RootState) => JSON.stringify([state.auth.user?.id, state.auth.tenant?.id, state.auth.role, state.auth.impersonation?.user?.id]));
   const [snapshot, setSnapshot] = useState<{ scope: string; conversations: Conversation[] }>({ scope, conversations: [] });
   const [loading, setLoading] = useState(enabled);
@@ -212,6 +214,7 @@ export function useGosInbox(enabled: boolean, selectedId: string) {
     const schedule = (ms: number) => { clearTimeout(timer); timer = setTimeout(load, ms); };
     const load = async () => {
       if (running || controller.signal.aborted) return;
+      if (document.hidden) return;
       running = true;
       try {
         // Check the shared list/cooldown before issuing any detail requests.
@@ -223,15 +226,15 @@ export function useGosInbox(enabled: boolean, selectedId: string) {
         const detail = target && !cooldown ? await gosApi.conversation(target, controller.signal) : null;
         if (controller.signal.aborted) return;
         const normalizedList = result.conversations.map(row => detail && detail.conversation.id === row.id ? normalizeConversation(detail.conversation, detail.messages) : normalizeConversation(row));
-        setSnapshot(previous => ({
-          scope,
-          conversations: cooldown && previous.scope === scope && previous.conversations.length ? previous.conversations : normalizedList,
-        }));
+        setSnapshot(previous => {
+          if (previous.scope === scope && cooldown && previous.conversations.length) return previous;
+          return { scope, conversations: normalizedList };
+        });
         if (!cooldown) mirrorInboxThreadsToFirestore(normalizedList);
         setSettledOnce(true);
         setLoading(false);
         setError('');
-        schedule(Math.max(cooldown, document.hidden ? 15000 : 3000));
+        if (liveInbox) schedule(Math.max(cooldown, 3000));
       } catch (e) {
         if (!controller.signal.aborted) {
           setSnapshot(previous => previous.scope === scope ? previous : { scope, conversations: [] });
@@ -241,7 +244,7 @@ export function useGosInbox(enabled: boolean, selectedId: string) {
           const retryAfterMs = e instanceof GosApiError && e.status === 429
             ? Math.max(30000, Number(e.details?.retryAfterMs) || 0)
             : 0;
-          schedule(Math.max(inboxRetryAfterMs(), retryAfterMs, document.hidden ? 15000 : 5000));
+          if (liveInbox) schedule(Math.max(inboxRetryAfterMs(), retryAfterMs, 5000));
         }
       } finally {
         running = false;
@@ -250,9 +253,10 @@ export function useGosInbox(enabled: boolean, selectedId: string) {
     // Coming back to the tab refreshes at once instead of waiting out the 15s background interval.
     const onVisible = () => { if (!document.hidden) { schedule(inboxRetryAfterMs()); } };
     document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', onVisible);
     void load();
-    return () => { controller.abort(); clearTimeout(timer); document.removeEventListener('visibilitychange', onVisible); };
-  }, [enabled, selectedId, revision, scope]);
+    return () => { controller.abort(); clearTimeout(timer); document.removeEventListener('visibilitychange', onVisible); window.removeEventListener('focus', onVisible); };
+  }, [enabled, selectedId, revision, scope, liveInbox]);
   const visibleConversations = enabled && snapshot.scope === scope ? snapshot.conversations : [];
   const initialLoading = enabled && (snapshot.scope !== scope || !settledOnce || (loading && visibleConversations.length === 0));
   return { conversations: visibleConversations, loading, initialLoading, error: snapshot.scope === scope ? error : '', retry };

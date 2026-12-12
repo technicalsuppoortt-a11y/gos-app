@@ -1701,7 +1701,7 @@ export const AICopilot: React.FC = () => {
               ),
             )}
             <div className="ai-composer-tools">
-              <div className="ai-tool-group">
+              <div className="ai-tool-group" role="group" aria-label={translateText('Copilot options')}>
                 <input
                   ref={fileRef}
                   type="file"
@@ -1735,7 +1735,7 @@ export const AICopilot: React.FC = () => {
                   >
                     <BrainCircuit size={14} className="ai-thinking-icon" />
                     <span className="ai-thinking-label">
-                      {translateText('Thinking')}: <b>{translateText(activeThinking.label)}</b>
+                      <span className="ai-control-prefix">{translateText('Thinking')}: </span><b>{translateText(activeThinking.label)}</b>
                     </span>
                     <span className="ai-thinking-bars" aria-hidden="true">
                       {[1, 2, 3].map(step => (
@@ -1826,7 +1826,7 @@ export const AICopilot: React.FC = () => {
                       <Smile size={14} className="ai-thinking-icon" />
                     )}
                     <span className="ai-thinking-label">
-                      {translateText('Style')}: <b>{translateText(activeReplyStyle.label)}</b>
+                      <span className="ai-control-prefix">{translateText('Style')}: </span><b>{translateText(activeReplyStyle.label)}</b>
                     </span>
                     <ChevronDown size={12} className="ai-thinking-chevron" />
                   </button>

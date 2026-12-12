@@ -158,8 +158,13 @@ export function SupportRoutingWatcher() {
     const controller = new AbortController();
     let initialized = false;
     let timer: ReturnType<typeof setTimeout>;
+    let running = false;
+    let lastPoll = 0;
 
     const pollLiveConversations = async () => {
+      if (running || controller.signal.aborted || document.hidden || Date.now() - lastPoll < 30_000 || inboxRetryAfterMs()) return;
+      running = true;
+      lastPoll = Date.now();
       try {
         const res = await gosApi.conversations(controller.signal);
         if (controller.signal.aborted || !Array.isArray(res.conversations)) return;
@@ -207,14 +212,22 @@ export function SupportRoutingWatcher() {
       } catch {
         /* ignore transient poll errors */
       } finally {
-        if (!controller.signal.aborted) timer = setTimeout(pollLiveConversations, Math.max(30_000, inboxRetryAfterMs()));
+        running = false;
       }
     };
 
+    const schedulePoll = () => {
+      clearTimeout(timer);
+      if (!document.hidden) timer = setTimeout(() => void pollLiveConversations(), 400);
+    };
     void pollLiveConversations();
+    window.addEventListener('focus', schedulePoll);
+    document.addEventListener('visibilitychange', schedulePoll);
     return () => {
       controller.abort();
       clearTimeout(timer);
+      window.removeEventListener('focus', schedulePoll);
+      document.removeEventListener('visibilitychange', schedulePoll);
     };
   }, [scope, location.pathname]);
 
