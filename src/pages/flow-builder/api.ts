@@ -2,6 +2,8 @@ import { gosRequest } from '../../backend/gosApi'
 import { GosApiError } from '../../backend/gosTransport'
 import type { Flow, Graph, LibraryFile } from './types'
 import type { MetaConfig } from './metaSdk'
+import { graphValidationError } from './graphValidation'
+import { translateText } from '../../i18n/display'
 
 /** Flow Builder calls go to the same Laravel API (ai-follow-up) as the rest of AI Follow-Up, signed in with Firebase. */
 export class ApiError extends Error {
@@ -61,7 +63,11 @@ export const api = {
   /** "Build with AI": a draft graph from a description, made by the same AI as the Copilot. Nothing is saved. */
   aiDraft: (body: { prompt: string; channel: string; language: 'en' | 'ar' }) => call<{ name?: string; graph?: unknown }>('POST', '/flows/ai-draft', body),
   get: (id: string) => call<Flow>('GET', `/flows/${encodeURIComponent(id)}`),
-  saveDraft: (id: string, graph: Graph, name?: string) => call<Flow>('PUT', `/flows/${encodeURIComponent(id)}/draft`, { graph, name }),
+  saveDraft: (id: string, graph: Graph, name?: string) => {
+    const error = graphValidationError(graph)
+    if (error) return Promise.reject(new ApiError(translateText(error)))
+    return call<Flow>('PUT', `/flows/${encodeURIComponent(id)}/draft`, { graph, name })
+  },
   publish: (id: string) => call<Flow>('POST', `/flows/${encodeURIComponent(id)}/publish`, {}),
   stop: (id: string) => call<Flow>('POST', `/flows/${encodeURIComponent(id)}/stop`, {}),
   stats: (id: string) => call<Record<string, { sent: number; clicked: number; completed: number }>>('GET', `/flows/${encodeURIComponent(id)}/stats`),

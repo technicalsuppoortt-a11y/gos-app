@@ -1,0 +1,1 @@
+export function normalizeBankTransferDetails(method: { provider?: unknown; bankName?: unknown; accountHolder?: unknown; iban?: unknown }, allowLegacy?: boolean): { bankName?: string; accountHolder?: string; iban?: string; account?: string };

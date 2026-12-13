@@ -4,6 +4,7 @@ import { doc, setDoc } from 'firebase/firestore';
 import { auth, db } from './firebase';
 import { gosApi, inboxRetryAfterMs, type ApiRecord } from './gosApi';
 import { GosApiError } from './gosTransport';
+import { lastCustomerMessageAt } from '../../functions/meta-messaging-window.js';
 import { store, type RootState } from '../store';
 import type { Attachment, Conversation, InboxLiveAction, InboxMessageButton } from '../pages/inbox/inboxData';
 
@@ -32,6 +33,7 @@ function mirrorInboxThreadsToFirestore(threads: Conversation[]): void {
         scope,
         thread.name,
         thread.channel,
+        thread.lastInboundAt,
         thread.preview,
         thread.time,
         thread.unread,
@@ -53,6 +55,7 @@ function mirrorInboxThreadsToFirestore(threads: Conversation[]): void {
           name: thread.name,
           ...(thread.avatar ? { avatar: thread.avatar } : {}),
           channel: thread.source || thread.channel,
+          lastInboundAt: thread.lastInboundAt ?? null,
           preview: (thread.preview || '').slice(0, 600),
           time: thread.time || '',
           unread: Number(thread.unread || 0),
@@ -155,6 +158,7 @@ export function normalizeConversation(row: ApiRecord, messages: ApiRecord[] = ro
   const rawPreview = row.last_message?.body || row.last_message_body || (typeof row.last_message === 'string' ? row.last_message : '') || messages.at(-1)?.body || '';
   return {
     id: row.id, name, initials: name.split(/\s+/).slice(0, 2).map((v: string) => v[0]).join(''),
+    lastInboundAt: lastCustomerMessageAt(row, messages),
     ...(typeof row.avatar_url === 'string' && row.avatar_url.startsWith('https://') ? { avatar: row.avatar_url } : {}),
     channel: ['instagram', /* 'facebook', */ 'whatsapp', 'messenger', 'webchat', 'email'].includes(row.channel) ? row.channel : 'webchat',
     preview: stripLeakedActionJson(String(rawPreview)),

@@ -12,6 +12,7 @@ import {
   CreditCard,
   Download,
   Layers,
+  Loader2,
   MessagesSquare,
   Plug,
   Receipt,
@@ -27,7 +28,7 @@ import { isPendingGatewayRequest } from '../../backend/billing';
 import { primaryAuth, primaryDb } from '../../backend/firebase';
 import { translateText, useUILanguage } from '../../i18n/display';
 import type { RootState } from '../../store';
-import { downloadCSV } from './repository';
+import { useCsvExport } from './useCsvExport';
 import type { RecordRow } from './catalog';
 import { aggregateOperations, dateValue, numberValue, resourceOf, tokenCount } from './operations-model';
 import type { LiveRecord, ManagementResource } from './live-model';
@@ -158,6 +159,7 @@ export function AdminOperations({ moduleId, eventLogOnly = false }: { moduleId: 
   const uiLang = useUILanguage();
   const ar = uiLang.startsWith('ar');
   const t = (en: string, arabic: string) => ar ? arabic : translateText(en);
+  const { exporting, exportMessage, exportCsv } = useCsvExport(t);
 
   useEffect(() => {
     if (moduleId !== 'transactions') {
@@ -595,12 +597,13 @@ export function AdminOperations({ moduleId, eventLogOnly = false }: { moduleId: 
       columns.forEach((col, idx) => { obj[col] = r.values[idx] ?? ''; });
       return obj;
     });
-    downloadCSV(csvRows, `${moduleId}-${tab}.csv`);
+    void exportCsv(csvRows, `${moduleId}-${tab}.csv`);
   };
 
   const syncTooltip = t('Using cached offline data — cloud sync in progress', 'يتم استخدام البيانات المخزنة مؤقتاً — جاري المزامنة السحابية');
 
-  return <div className="adm-workspace" data-module={moduleId} data-event-log={eventLogOnly || undefined}><div className={eventLogOnly ? "adm-event-tools" : "adm-page-head"}><div><div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>{!eventLogOnly && <span className="adm-eyebrow">{t('LIVE PLATFORM OPERATIONS', 'عمليات المنصة الحية')}</span>}{loading && <span className="saw-live-sync-chip" role="status" aria-live="polite" title={syncTooltip}><span className="saw-live-sync-dot" aria-hidden="true"/><span className="saw-live-sync-text">{t('Syncing with cloud…', 'جاري المزامنة…')}</span><span className="saw-live-sync-tooltip" role="tooltip">{syncTooltip}</span></span>}</div>{!eventLogOnly && <><h1>{title}</h1><p>{t('Live workspace records · All recorded time', 'بيانات حية · جميع الفترات')}</p></>}</div><div className="adm-actions"><button type="button" onClick={() => setReload(n => n + 1)} disabled={loading}><RefreshCw size={14} className={loading ? 'adm-spin' : ''}/>{t('Refresh', 'تحديث')}</button><button type="button" onClick={exportCurrentRows} disabled={!visible.length}><Download size={14}/>{t('Export CSV', 'تصدير CSV')}</button></div></div>
+  return <div className="adm-workspace" data-module={moduleId} data-event-log={eventLogOnly || undefined}><div className={eventLogOnly ? "adm-event-tools" : "adm-page-head"}><div><div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>{!eventLogOnly && <span className="adm-eyebrow">{t('LIVE PLATFORM OPERATIONS', 'عمليات المنصة الحية')}</span>}{loading && <span className="saw-live-sync-chip" role="status" aria-live="polite" title={syncTooltip}><span className="saw-live-sync-dot" aria-hidden="true"/><span className="saw-live-sync-text">{t('Syncing with cloud…', 'جاري المزامنة…')}</span><span className="saw-live-sync-tooltip" role="tooltip">{syncTooltip}</span></span>}</div>{!eventLogOnly && <><h1>{title}</h1><p>{t('Live workspace records · All recorded time', 'بيانات حية · جميع الفترات')}</p></>}</div><div className="adm-actions"><button type="button" onClick={() => setReload(n => n + 1)} disabled={loading}><RefreshCw size={14} className={loading ? 'adm-spin' : ''}/>{t('Refresh', 'تحديث')}</button><button type="button" onClick={exportCurrentRows} disabled={!visible.length || exporting || loading} aria-busy={exporting}>{exporting ? <Loader2 size={14} className="adm-spin"/> : <Download size={14}/>} {exporting ? t('Preparing CSV…', 'جارٍ تجهيز ملف CSV…') : t('Export CSV', 'تصدير CSV')}</button></div></div>
+    <p role="status" aria-live="polite" style={{ margin: 0, fontSize: 12, color: 'var(--adm-muted)' }}>{exportMessage}</p>
     {error && <p role="alert">{error}</p>}
     {incomplete && <section className="adm-notice" role="status"><div><p>{eventLogOnly ? t('Showing accessible records; some workspace sources are unavailable.', 'تظهر السجلات المتاحة؛ بعض مصادر مساحات العمل غير متاحة.') : t('Some sources are unavailable. Other metrics remain live. Partial values include only accessible records.', 'بعض المصادر غير متاحة. تبقى المقاييس الأخرى حية، وتشمل القيم الجزئية السجلات المتاحة فقط.')}</p>{Object.keys(sourceErrors).length > 0 && <details><summary>{t('Unavailable sources', 'المصادر غير المتاحة')}</summary><ul>{Object.entries(sourceErrors).map(([source, message]) => <li key={source}>{source}: {message}</li>)}</ul></details>}<button onClick={() => setReload(n => n + 1)}>{t('Try again', 'إعادة المحاولة')}</button></div></section>}
     {!eventLogOnly && <div className="adm-metrics">{metrics.map(([label, value, Icon], index) => { const state = availability(...metricSources[index]); return <div className="adm-metric" key={label} data-source-state={state}><div><span>{label}</span><i><Icon size={17}/></i></div><strong>{state === 'loading' ? <span className="inline-block h-6 w-16 rounded bg-slate-200 dark:bg-slate-700 animate-pulse" /> : state === 'unavailable' ? t('Unavailable', 'غير متاح') : value}</strong>{state === 'partial' && <small>{t('Partial · accessible records only', 'جزئي · السجلات المتاحة فقط')}</small>}</div>; })}</div>}

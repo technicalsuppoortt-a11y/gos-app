@@ -1,5 +1,5 @@
 import { currencyOptions } from '../../utils/currency';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Globe, Info, Loader2, Palette, RotateCcw, Sparkles } from 'lucide-react';
 import { backendError } from '../../backend/firebase';
 import { browserStorage } from '../../utils/browserStorage';
@@ -43,11 +43,20 @@ export function WorkspaceBrandSettings({ workspaceOnly = false }: { workspaceOnl
   const [error, setError] = useState('');
   const [saved, setSaved] = useState(false);
   const [tab, setTab] = useState<'general' | 'domains' | 'email'>('general');
-  const draft = resetting ? preferenceDefaults : { ...(values ?? preferenceDefaults), ...edits };
-  const dirty = Object.keys(edits).length > 0;
+  const changedEdits = useMemo(() => {
+    const baseline = values ?? preferenceDefaults;
+    const changes = Object.fromEntries(Object.entries(edits).filter(([key, value]) =>
+      key !== 'themeSource' && value !== baseline[key as keyof WorkspacePreferences],
+    )) as Partial<WorkspacePreferences>;
+    // Selecting the original theme also cancels the theme-source change.
+    if (changes.theme && edits.themeSource) changes.themeSource = edits.themeSource;
+    return changes;
+  }, [edits, values]);
+  const draft = resetting ? preferenceDefaults : { ...(values ?? preferenceDefaults), ...changedEdits };
+  const dirty = Object.keys(changedEdits).length > 0;
 
   useEffect(() => {
-    const { theme, mode, language, currency } = edits;
+    const { theme, mode, language, currency } = changedEdits;
     preview(resetting ? { ...preferenceDefaults, themeSource: 'workspace' } : dirty && tab === 'general' ? {
       ...(theme && { theme }),
       ...(mode && { mode }),
@@ -55,7 +64,7 @@ export function WorkspaceBrandSettings({ workspaceOnly = false }: { workspaceOnl
       ...(currency && { currency }),
     } : null);
     return () => preview(null);
-  }, [dirty, edits, preview, resetting, tab]);
+  }, [dirty, changedEdits, preview, resetting, tab]);
 
   const previousTopbarChange = useRef(topbarChange);
   useEffect(() => {
@@ -78,7 +87,7 @@ export function WorkspaceBrandSettings({ workspaceOnly = false }: { workspaceOnl
   }
 
   async function save(reset = false) {
-    if (loading || busy || resetting) return;
+    if (loading || busy || resetting || (!reset && !dirty)) return;
     if (reset) {
       setResetting(true);
       for (const key of ['workspace_theme', 'workspace_preferences_local', 'gos-theme-mode']) {
@@ -98,10 +107,10 @@ export function WorkspaceBrandSettings({ workspaceOnly = false }: { workspaceOnl
       }
       const personalPatch: PersonalPreferences = reset ? inheritWorkspacePreferences : {};
       if (!reset) {
-        if (edits.language) personalPatch.language = null;
-        if (edits.currency) personalPatch.currency = null;
-        if (edits.mode) personalPatch.mode = null;
-        if (edits.timezone) personalPatch.timezone = null;
+        if (changedEdits.language) personalPatch.language = null;
+        if (changedEdits.currency) personalPatch.currency = null;
+        if (changedEdits.mode) personalPatch.mode = null;
+        if (changedEdits.timezone) personalPatch.timezone = null;
       }
       await saveWorkspacePreferences(tenantId, sanitizeWorkspacePreferences(next), canPublish, personalPatch);
       setEdits({});
@@ -429,7 +438,7 @@ export function WorkspaceBrandSettings({ workspaceOnly = false }: { workspaceOnl
                     type="button"
                     onClick={() => void save()}
                     className="adm-primary ws-save-btn"
-                    disabled={!dirty || busy || resetting}
+                    disabled={!dirty || loading || busy || resetting || !!loadError}
                   >
                     {busy ? (
                       <>

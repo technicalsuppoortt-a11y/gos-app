@@ -7,6 +7,7 @@ import { backendError, callBackend, db, primaryAuth } from '../../backend/fireba
 import { encodeFirestoreValue } from '../../backend/firestoreCodec';
 import { sha256Hex } from '../../backend/customerPortal';
 import { manualBrandLogos, resolvePaymentProviderKey, usePaymentMethods } from '../../backend/paymentMethods';
+import { BankTransferDetails } from '../../components/payments/BankTransferDetails';
 import { createCheckoutSession, verifyCheckoutSession } from '../../backend/stripeService';
 import {
   createPaymobCheckoutSession,
@@ -31,7 +32,7 @@ import './product-checkout.css';
 import { GatewayBrandIcon, hasGatewayBrand } from '../../components/payments/GatewayBrandIcon';
 
 type Totals = ReturnType<typeof checkoutTotals> & { currency: string };
-type Method = { id: string; provider?: string; paymentOption?: PaymobPaymentOption; type?: 'manual' | 'gateway'; name: string; account?: string; instructions?: string };
+type Method = { id: string; provider?: string; paymentOption?: PaymobPaymentOption; type?: 'manual' | 'gateway'; name: string; account?: string; instructions?: string; bankName?: string; accountHolder?: string; iban?: string };
 
 function CheckoutMethodIcon({ provider, id, name, isManual }: { provider?: string; id?: string; name: string; isManual: boolean }) {
   const key = resolvePaymentProviderKey(provider, id, name);
@@ -168,6 +169,7 @@ function PreviewCheckout({
           type: 'manual',
           name: item.name,
           account: item.account,
+          bankName: item.bankName, accountHolder: item.accountHolder, iban: item.iban,
           instructions: item.instructions,
         }];
       }
@@ -463,6 +465,7 @@ function CheckoutForm({
                   type: 'manual',
                   name: String(item.name),
                   account: String(item.account),
+                  bankName: item.bankName, accountHolder: item.accountHolder, iban: item.iban,
                   instructions: item.instructions ? String(item.instructions) : undefined,
                 }];
               }
@@ -1014,6 +1017,7 @@ function CheckoutForm({
             </section>}
             {!isGateway && method?.account && (paymentDue || preview) && <section className={`pco-card pco-transfer brand-${resolvePaymentProviderKey(method.provider, method.id, method.name)}`}><h2><CheckoutMethodIcon provider={method.provider} id={method.id} name={method.name} isManual={true}/><span>{t('Transfer Instructions & Account Details')}</span></h2>
               <div className="pco-inline"><div><small>{t('Transfer account')}</small><b>{method.account}</b></div><button className="pco-secondary" type="button" onClick={() => void navigator.clipboard.writeText(method.account!).then(() => showToast.success('Copied'), () => showToast.error('Could not copy.'))}><Copy size={13}/>{t('Copy')}</button></div>
+              <BankTransferDetails method={method} />
               <p>{method.instructions || t('Transfer the amount shown and upload your receipt for review.')}</p>
             </section>}
             {quote?.requiresTerms && <div className="cx-terms"><label><input type="checkbox" required checked={acceptedTerms} onChange={event => setAcceptedTerms(event.target.checked)}/>{t('I agree to the terms and privacy policy')}</label> <PolicyPreviewLink kind="terms" custom={quote.terms.termsMode === 'custom' || !quote.terms.termsMode && !!quote.terms.termsUrl} url={quote.terms.termsUrl} checkout/> <PolicyPreviewLink kind="privacy" custom={quote.terms.privacyMode === 'custom' || !quote.terms.privacyMode && !!quote.terms.privacyUrl} url={quote.terms.privacyUrl} checkout/></div>}

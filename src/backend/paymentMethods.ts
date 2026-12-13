@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { doc, onSnapshot, setDoc } from 'firebase/firestore';
 import { db, callBackend, backendError } from './firebase';
 import { isDemoAccount } from './demoContext';
+import { normalizeBankTransferDetails } from '../../functions/bank-transfer-details.js';
 import {
   gatewayFields,
   gatewaySummary,
@@ -82,6 +83,9 @@ export interface PaymentMethod {
   name: string;
   type: 'manual' | 'gateway';
   account: string;
+  bankName?: string;
+  accountHolder?: string;
+  iban?: string;
   instructions: string;
   enabled: boolean;
   status: 'Configured' | 'Connected';
@@ -197,7 +201,8 @@ function validatePaymentMethods(input: unknown, previous: PaymentMethod[] = []):
     const provider = String(item.provider ?? '').trim();
     const spec = paymentProviders.find(([key]) => key === provider);
     const id = String(item.id ?? provider).trim();
-    const account = String(item.account ?? '').replace(/[\u0000-\u001F\u007F]/g, '').trim();
+    const bankDetails = normalizeBankTransferDetails({ ...item, provider }, previous.some(method => method.provider === 'bank' && method.bankName === undefined && method.accountHolder === undefined && method.iban === undefined));
+    const account = bankDetails.account ?? String(item.account ?? '').replace(/[\u0000-\u001F\u007F]/g, '').trim();
     const instructions = String(item.instructions ?? '').replace(/[\u0000-\u001F\u007F]/g, '').trim();
     const enabled = Boolean(item.enabled);
     if (!spec || !id || seen.has(provider) || seen.has(id)) {
@@ -224,6 +229,7 @@ function validatePaymentMethods(input: unknown, previous: PaymentMethod[] = []):
       instructions,
       enabled,
       status,
+      ...bankDetails,
     };
   });
 }

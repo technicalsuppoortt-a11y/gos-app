@@ -1,8 +1,9 @@
 import React from 'react'
-import { ArrowRight, CheckCircle2, PlayCircle, Clock, Mail, MessageCircle, MessageSquareText, Plus, RefreshCw, Send, Target, X, Zap } from 'lucide-react'
+import { ArrowRight, CheckCircle2, PlayCircle, Clock, Mail, Layers, MessageSquareText, Plus, RefreshCw, Send, Target, X, Zap } from 'lucide-react'
 import { useUILanguage, translateText as t } from '../../i18n/display'
 import { api as flowApi } from '../flow-builder/api'
-import { campaignsApi, type Campaign } from '../campaigns/api'
+import { listFlowDrafts } from '../flow-builder/drafts'
+import { useFlowStatistics } from '../flow-builder/useFlowStatistics'
 import type { Flow } from '../flow-builder/types'
 import './automationHub.css'
 import { WhatsAppLogo } from './SectionKit'
@@ -13,33 +14,28 @@ export type HubTarget = 'Flow Builder' | 'Automations' | 'Campaign' | 'Email' | 
 
 type FlowRow = Pick<Flow, 'id' | 'name' | 'status' | 'has_unpublished_changes' | 'updated_at'>
 
-const pct = (part: number, whole: number) => (whole ? Math.round((part / whole) * 100) : 0)
 const num = (value: number) => value.toLocaleString('en-US')
 
 export function AutomationHub({ onOpen }: { onOpen: (target: HubTarget, action?: 'new') => void }) {
   useUILanguage()
   const [flows, setFlows] = React.useState<FlowRow[] | null>(null)
-  const [campaigns, setCampaigns] = React.useState<Campaign[] | null>(null)
+  const [draftCount, setDraftCount] = React.useState(() => listFlowDrafts().filter(draft => !draft.flowId).length)
   const [error, setError] = React.useState('')
   const [demo, setDemo] = React.useState<DemoKind | null>(null)
 
   const load = React.useCallback(() => {
     setError('')
     setFlows(null)
-    setCampaigns(null)
+    setDraftCount(listFlowDrafts().filter(draft => !draft.flowId).length)
     flowApi.list().then(setFlows).catch(() => { setFlows([]); setError(t('Some numbers could not be loaded.')) })
-    campaignsApi.list().then(setCampaigns).catch(() => { setCampaigns([]); setError(t('Some numbers could not be loaded.')) })
   }, [])
   React.useEffect(load, [load])
 
   const live = flows?.filter(f => f.status === 'live').length ?? 0
-  const totals = (campaigns ?? []).reduce((s, c) => ({
-    sent: s.sent + c.stats.sent, delivered: s.delivered + c.stats.delivered, read: s.read + c.stats.read, replied: s.replied + c.stats.replied,
-  }), { sent: 0, delivered: 0, read: 0, replied: 0 })
-  const loading = flows === null || campaigns === null
-  const show = (value: string) => (loading ? '…' : value)
+  const statistics = useFlowStatistics(flows)
+  const show = (value: string) => (error || statistics.error ? '—' : statistics.loading ? '…' : value)
 
-  const series = [...(campaigns ?? [])].sort((a, b) => String(a.created_at ?? '').localeCompare(String(b.created_at ?? ''))).map(c => c.stats.sent).slice(-12)
+  const series = [...(flows ?? [])].sort((a, b) => String(a.updated_at ?? '').localeCompare(String(b.updated_at ?? ''))).map(flow => statistics.totals[flow.id]?.sent ?? 0).slice(-12)
   const peak = Math.max(1, ...series)
   const spark = series.length > 1 ? series.map((v, i) => `${(i / (series.length - 1)) * 300},${96 - (v / peak) * 86}`).join(' ') : ''
 
@@ -52,9 +48,9 @@ export function AutomationHub({ onOpen }: { onOpen: (target: HubTarget, action?:
   ]
 
   const kpis: { label: string; value: string; hint: string; icon: React.ElementType }[] = [
-    { label: 'Total Messages', value: show(num(totals.sent)), hint: `${num(live)} ${t('active flows')}`, icon: Send },
-    { label: 'Delivered', value: show(`${pct(totals.delivered, totals.sent)}%`), hint: `${t('Read rate')} ${pct(totals.read, totals.delivered)}%`, icon: CheckCircle2 },
-    { label: 'Replies', value: show(num(totals.replied)), hint: `${pct(totals.replied, totals.delivered)}% ${t('reply rate')}`, icon: MessageCircle },
+    { label: 'Messages Sent', value: show(num(statistics.sent)), hint: `${num(live)} ${t('active flows')}`, icon: Send },
+    { label: 'Completion Rate', value: show(`${statistics.rate}%`), hint: '', icon: CheckCircle2 },
+    { label: 'Total Flows', value: show(num((flows?.length ?? 0) + draftCount)), hint: '', icon: Layers },
     { label: 'Conversions', value: '—', hint: t('Coming soon'), icon: Target },
   ]
 
@@ -91,7 +87,7 @@ export function AutomationHub({ onOpen }: { onOpen: (target: HubTarget, action?:
         ))}
       </section>
 
-      {error && <p className="ah-error" role="alert">{error} <button type="button" className="ah-link" onClick={load}>{t('Retry')}</button></p>}
+      {(error || statistics.error) && <p className="ah-error" role="alert">{error || t('Some numbers could not be loaded.')} <button type="button" className="ah-link" onClick={load}>{t('Retry')}</button></p>}
 
       <section className="ah-kpis" aria-label={t('Key numbers')}>
         {kpis.map(k => (
@@ -105,13 +101,13 @@ export function AutomationHub({ onOpen }: { onOpen: (target: HubTarget, action?:
           </div>
         ))}
         <div className="ah-card ah-spark">
-          {spark ? (
-            <svg viewBox="0 0 300 100" preserveAspectRatio="none" role="img" aria-label={t('Messages sent per campaign')}>
+          {!statistics.loading && !statistics.error && !error && spark ? (
+            <svg viewBox="0 0 300 100" preserveAspectRatio="none" role="img" aria-label={t('Messages Sent')}>
               <defs><linearGradient id="ah-sg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#A78BFA" stopOpacity=".5" /><stop offset="1" stopColor="#A78BFA" stopOpacity="0" /></linearGradient></defs>
               <polygon points={`0,100 ${spark} 300,100`} fill="url(#ah-sg)" />
               <polyline points={spark} />
             </svg>
-          ) : <small className="ah-muted">{t('Send campaigns to see the trend.')}</small>}
+          ) : <small className="ah-muted">{t(statistics.loading ? 'Loading…' : error || statistics.error ? 'Some numbers could not be loaded.' : 'Publish a flow to see its results here.')}</small>}
         </div>
       </section>
 

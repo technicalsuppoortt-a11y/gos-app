@@ -185,6 +185,7 @@
 .crm-custom-select-popup button.active { background: #f3f0ff; color: #7C3AED; font-weight: 600; }
 .crm-custom-select-popup button svg { color: #7C3AED; flex: none; margin-inline-start: 10px; }
 
+.crm-bulk-bar button { display: inline-flex; align-items: center; gap: 5px; }
 .crm-dialog-footer{display:flex;justify-content:flex-end;gap:8px;padding:14px 20px;border-top:1px solid #eceef6;background:#fcfbff}.crm-error{color:#e45a6d;font-size:11px}.crm-muted{color:#95a0b2;font-size:11px;line-height:1.6}.crm-stage-settings>div{display:flex;align-items:center;gap:6px;margin:10px 0}.crm-stage-settings input[type=color]{width:36px;flex:none;padding:3px}.crm-stage-settings button{border:1px solid #edeaf5;background:#fff;padding:7px;border-radius:6px;color:#A78BFA;cursor:pointer}.crm-stage-settings button:disabled{opacity:.35}
 .crm-upload{display:flex;flex-direction:column;gap:10px;align-items:center;border:1px dashed #A78BFA;background:#faf8ff;padding:24px;border-radius:10px;color:#A78BFA}.crm-upload span{font-size:10px;color:#EDE9FE}.crm-upload input{width:100%;font-size:11px}
 .crm-danger{color:#dd6878!important;border:0;background:transparent;cursor:pointer;font-size:10px}.crm-delete-button{border:0;border-radius:6px;background:#e36578;padding:8px 13px;color:white;cursor:pointer}button:disabled{cursor:default;opacity:.45}

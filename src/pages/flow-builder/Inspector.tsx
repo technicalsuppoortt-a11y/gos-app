@@ -1,10 +1,12 @@
 import { MessageSquare, Tag } from 'lucide-react'
 import { translateText } from '../../i18n/display';
-import { useRef, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import type { ActionItem, FlowNode, Limits, Rule, Trigger } from './types'
 import { formatSize, uploadToLibrary, useLibraryFiles } from './files'
 import { NODE_META } from './types'
 import { uid } from './graph'
+import { waitNodeError } from './waitValidation'
+import { ruleError } from './graphValidation'
 
 type Props =
   | { kind: 'start'; triggers: Trigger[]; onTriggers: (t: Trigger[]) => void; limits: Limits | null; onLimits: (l: Limits | null) => void }
@@ -14,6 +16,7 @@ export function Inspector(props: Props) {
   if (props.kind === 'start') return <TriggerEditor triggers={props.triggers} onChange={props.onTriggers} limits={props.limits} onLimits={props.onLimits} />
   const { node, onChange, onDelete, id } = props
   const set = (patch: Partial<FlowNode>) => onChange({ ...node, ...patch })
+  const waitError = waitNodeError(node)
 
   return (
     <div className="fb-inspector-body">
@@ -26,6 +29,14 @@ export function Inspector(props: Props) {
           {node.type !== 'comment' && <small className="fb-muted">{translateText("Use ")}{'{{first_name}}'}, {'{{fields.phone}}'}{translateText(" or a date field as time: ")}{'{{fields.booking_at|time}}'}</small>}
         </Field>
       )}
+
+      {(node.type === 'send_message' || node.type === 'question' || node.type === 'send_file' || node.type === 'ai_agent') && <fieldset className="fb-group">
+        <legend>{translateText('Channel and messaging window')}</legend>
+        <div className="fb-field"><span>{translateText('Channel')}</span><p className="fb-muted">{translateText('Same channel as the incoming conversation: Messenger, Instagram, WhatsApp or Webchat.')}</p></div>
+        <div className="fb-field"><span>{translateText('Message Tag')}</span><p className="fb-muted">{translateText('None — standard automated reply')}</p></div>
+        <p className="fb-muted">{translateText('Meta free-text messages require an open messaging window at the time of sending. A Wait step does not extend the window.')}</p>
+        <p className="fb-muted">{translateText('Human Agent is for manual support only and cannot be used for automated messages. WhatsApp requires an approved template outside the service window.')}</p>
+      </fieldset>}
 
       {node.type === 'send_message' && (
         <fieldset className="fb-group">
@@ -74,6 +85,7 @@ export function Inspector(props: Props) {
       {node.type === 'condition' && (
         <fieldset className="fb-group">
           <legend>{translateText("Rules")}</legend>
+          {!node.rules?.length && <small className="fb-error" role="alert">{translateText('Add at least one rule to the If / Else step.')}</small>}
           <Field label={translateText("Match")} id={`${id}-match`}>
             <select id={`${id}-match`} value={node.match ?? 'all'} onChange={e => set({ match: e.target.value as 'all' | 'any' })}>
               <option value="all">{translateText("All rules")}</option><option value="any">{translateText("Any rule")}</option>
@@ -86,7 +98,7 @@ export function Inspector(props: Props) {
 
       {node.type === 'smart_delay' && (
         <div className="fb-inline">
-          <Field label={translateText("Wait")} id={`${id}-v`}><input id={`${id}-v`} type="number" min={1} value={node.value ?? 1} onChange={e => set({ value: Number(e.target.value) })} /></Field>
+          <Field label={translateText("Wait")} id={`${id}-v`}><input id={`${id}-v`} type="number" required min={1} step={1} max={Number.MAX_SAFE_INTEGER} aria-invalid={!!waitError} aria-describedby={waitError ? `${id}-wait-error` : undefined} value={node.value ?? ''} onChange={e => set({ value: Number(e.target.value) })} />{waitError && <small className="fb-error" id={`${id}-wait-error`} role="alert">{translateText(waitError)}</small>}</Field>
           <Field label={translateText("Unit")} id={`${id}-u`}>
             <select id={`${id}-u`} value={node.unit} onChange={e => set({ unit: e.target.value as FlowNode['unit'] })}>
               <option value="minutes">{translateText("Minutes")}</option><option value="hours">{translateText("Hours")}</option><option value="days">{translateText("Days")}</option>
@@ -284,6 +296,10 @@ function ActionRow({ item, onChange, onRemove }: { item: ActionItem; onChange: (
 
 function RuleRow({ rule, onChange, onRemove }: { rule: Rule; onChange: (r: Rule) => void; onRemove: () => void }) {
   const needsValue = ['equals', 'not_equals', 'contains'].includes(rule.op)
+  const errorId = useId()
+  const error = ruleError(rule)
+  const missingKey = !rule.key?.trim()
+  const missingValue = needsValue && !rule.value?.trim()
   return (
     <div className="fb-row-card">
       <select aria-label={translateText("Operator")} value={rule.op} onChange={e => onChange({ ...rule, op: e.target.value as Rule['op'] })}>
@@ -291,8 +307,9 @@ function RuleRow({ rule, onChange, onRemove }: { rule: Rule; onChange: (r: Rule)
         <option value="is_set">{translateText("Field is set")}</option><option value="not_set">{translateText("Field is empty")}</option>
         <option value="equals">{translateText("Field equals")}</option><option value="not_equals">{translateText("Field is not")}</option><option value="contains">{translateText("Field contains")}</option>
       </select>
-      <input aria-label={translateText("Tag or field")} dir="auto" placeholder={rule.op.includes('tag') ? translateText("tag") : translateText("field")} value={rule.key} onChange={e => onChange({ ...rule, key: e.target.value })} />
-      {needsValue && <input aria-label={translateText("Value")} dir="auto" value={rule.value ?? ''} onChange={e => onChange({ ...rule, value: e.target.value })} />}
+      <input aria-label={translateText("Tag or field")} required aria-invalid={missingKey} aria-describedby={missingKey ? errorId : undefined} dir="auto" placeholder={rule.op.includes('tag') ? translateText("tag") : translateText("field")} value={rule.key} onChange={e => onChange({ ...rule, key: e.target.value })} />
+      {needsValue && <input aria-label={translateText("Value")} required aria-invalid={missingValue} aria-describedby={missingValue ? errorId : undefined} dir="auto" value={rule.value ?? ''} onChange={e => onChange({ ...rule, value: e.target.value })} />}
+      {error && <small className="fb-error" id={errorId} role="alert">{translateText(error)}</small>}
       <button type="button" className="fb-link-danger" onClick={onRemove}>{translateText("Remove")}</button>
     </div>
   )

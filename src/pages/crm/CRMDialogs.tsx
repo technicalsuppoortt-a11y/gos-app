@@ -13,7 +13,7 @@ import { gosApi } from '../../backend/gosApi';
 import { CustomSelect } from './CRMPrimitives';
 import { useSupportRouting } from '../../backend/supportRouting';
 
-export function Dialog({ title, children, close }: { title: string; children: ReactNode; close: () => void }) {
+export function Dialog({ title, children, close, wide = false }: { title: string; children: ReactNode; close: () => void; wide?: boolean }) {
   useUILanguage();
   const ref = useRef<HTMLDivElement>(null);
   const onEscape = useEffectEvent(close);
@@ -28,7 +28,7 @@ export function Dialog({ title, children, close }: { title: string; children: Re
     document.addEventListener('keydown', handler);
     return () => { document.removeEventListener('keydown', handler); previous?.focus(); };
   }, []);
-  return <div className="crm2-modal-backdrop" onClick={e => { if (e.target === e.currentTarget) close(); }}><div className="crm-dialog" ref={ref} role="dialog" aria-modal="true" aria-label={translateText(title)}><div className="crm-dialog-head"><h2>{localizeNode(title)}</h2><button onClick={close} aria-label={translateText("Close dialog")}><X size={18}/></button></div>{localizeNode(children)}</div></div>;
+  return <div className="crm2-modal-backdrop" onClick={e => { if (e.target === e.currentTarget) close(); }}><div className="crm-dialog" style={wide ? { width: 'min(1100px, 95vw)' } : undefined} ref={ref} role="dialog" aria-modal="true" aria-label={translateText(title)}><div className="crm-dialog-head"><h2>{localizeNode(title)}</h2><button onClick={close} aria-label={translateText("Close dialog")}><X size={18}/></button></div>{localizeNode(children)}</div></div>;
 }
 
 export function AddLeadDialog({ pipeline, initialStage, close, created }: { pipeline: Pipeline; initialStage: string; close: () => void; created: (id: string) => void }) {

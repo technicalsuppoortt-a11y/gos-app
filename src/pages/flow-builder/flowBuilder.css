@@ -26,6 +26,7 @@ html.dark .fb-root {
 .fb-root .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .fb-muted { color: var(--muted); }
 .fb-error { color: var(--danger); }
+.fb-root .fb-inspector-body input[aria-invalid="true"] { border-color: var(--danger, #dc2626); }
 .fb-root code { font-size: 12px; background: var(--tint); padding: 1px 4px; border-radius: 4px; }
 
 /* Shell */

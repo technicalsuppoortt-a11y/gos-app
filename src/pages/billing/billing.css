@@ -172,6 +172,10 @@ textarea.bl-input { height: auto; min-height: 72px; padding: 10px 12px; resize: 
 .bl-table { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 720px; }
 .bl-table th { text-align: start; padding: 11px 14px; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--bl-muted); background: var(--bl-surface-2); border-block-end: 1px solid var(--bl-border); white-space: nowrap; }
 .bl-table td { padding: 12px 14px; border-block-end: 1px solid var(--bl-border); vertical-align: middle; }
+/* Leave room below the table for the floating support launcher. */
+.bl-plan-catalog { margin-block-end: calc(96px + env(safe-area-inset-bottom, 0px)); }
+.bl-plan-catalog .bl-actions { flex-wrap: nowrap; width: max-content; margin-inline-start: auto; }
+.bl-plan-catalog .bl-actions > button { flex-shrink: 0; }
 .bl-table tbody tr { transition: background .15s; }
 .bl-table tbody tr:hover { background: var(--bl-surface-2); }
 .bl-table tbody tr:last-child td { border-block-end: 0; }
@@ -219,6 +223,8 @@ html.dark .bl-pill.violet { color: #c4b5fd; }
 .bl-banner svg { flex: none; margin-block-start: 1px; }
 .bl-banner .bl-btn { margin-inline-start: auto; }
 .bl-banner.info { background: var(--bl-accent-soft); border-color: rgba(124, 58, 237, .3); color: var(--bl-accent); }
+.bl-field .bl-field-error { color: var(--bl-danger); }
+.bl-input[aria-invalid=true] { border-color: var(--bl-danger); }
 .bl-banner.warn { background: var(--bl-warning-soft); border-color: rgba(245, 158, 11, .35); color: var(--bl-warning); }
 .bl-banner.danger { background: var(--bl-danger-soft); border-color: rgba(239, 68, 68, .3); color: var(--bl-danger); }
 .bl-banner.success { background: var(--bl-success-soft); border-color: rgba(16, 185, 129, .3); color: var(--bl-success); }

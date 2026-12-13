@@ -14,7 +14,8 @@ import { CRMActionBoundary } from './crm/CRMActions';
 import { useCRMActions } from './crm/useCRMActions';
 import { APIQADialog } from './crm/APIQADialog';
 import { formatDisplayMessage, useUILanguage, localizeNode, translateText } from '../i18n/display';
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import type { BulkMessageContact } from './campaigns/Campaigns';
 import {
   Link,
   useLocation,
@@ -38,6 +39,7 @@ import {
   ListChecks,
   Plus,
   Search,
+  Send,
   Settings2,
   ListFilter,
   Upload,
@@ -97,6 +99,7 @@ const tabs = [
 ];
 
 const sourceGroup = (source: string) => ({ Website: 'Websites', Form: 'Forms', Service: 'Services', Services: 'Services', Checkout: 'Services', Manual: 'General' } as Record<string, string>)[source] || source || 'General';
+const BulkCampaignWizard = lazy(() => import('./campaigns/Campaigns').then(module => ({ default: module.CampaignWizard })));
 
 export function CRMLeads({ notify, isContactsPage }: { notify: (message: string) => void; isContactsPage?: boolean }) {
   const templatePurchase = useTemplatePurchase();
@@ -212,10 +215,12 @@ export function CRMLeads({ notify, isContactsPage }: { notify: (message: string)
   const [dragged, setDragged] = useState<string | null>(null);
   const [over, setOver] = useState<string | null>(null);
   const [dialog, setDialog] = useState<
-    "add" | "settings" | "import" | "bulk" | "delete" | "template" | "qa" | null
+    "add" | "settings" | "import" | "bulk" | "delete" | "template" | "qa" | "message" | null
   >(null);
   const [addStage, setAddStage] = useState(pipeline.stages[0].id);
   const [selected, setSelected] = useState<string[]>([]);
+  const [messageContacts, setMessageContacts] = useState<BulkMessageContact[]>([]);
+  const [messageBusy, setMessageBusy] = useState(false);
   const [bulkAction, setBulkAction] = useState("tag");
   const [bulkValue, setBulkValue] = useState("");
   const [contactPagination, setContactPagination] = useState({
@@ -318,7 +323,7 @@ export function CRMLeads({ notify, isContactsPage }: { notify: (message: string)
   const pageContacts = visible.slice(contactStart, contactStart + rowsPerPage);
   const filterCount = Object.values(filters).filter(Boolean).length;
   const chosen = selected.filter((id) => visible.some((l) => l.id === id));
-  const close = () => { if (!actions.busy) setDialog(null); };
+  const close = () => { if (!actions.busy && !messageBusy) setDialog(null); };
   const openLead = (id: string) =>
     setQuickId(id);
   const newLead = (stage = pipeline.stages[0].id) => {
@@ -712,6 +717,15 @@ export function CRMLeads({ notify, isContactsPage }: { notify: (message: string)
                 </label>
                 {localizeNode(chosen.length > 0 && (
                   <>
+                    <button type="button" title={translateText('Prepare a WhatsApp campaign for the selected contacts')} onClick={() => {
+                      const contacts = visible.filter(lead => chosen.includes(lead.id)).map(lead => ({ id: lead.id, name: lead.name || '', phone: lead.phone || '' }));
+                      if (!contacts.some(contact => contact.phone.trim())) {
+                        notify(translateText('Select at least one contact with a phone number to send a bulk message.'));
+                        return;
+                      }
+                      setMessageContacts(contacts);
+                      setDialog('message');
+                    }}><Send size={13} />{translateText('Bulk message')}</button>
                     <button
                       onClick={() => {
                         setBulkAction("tag");
@@ -1272,6 +1286,13 @@ export function CRMLeads({ notify, isContactsPage }: { notify: (message: string)
         <SettingsDialog pipeline={pipeline} close={close} notify={notify} onQA={() => setDialog("qa")} />
       ))}
       {dialog === "qa" && <APIQADialog pipelineId={pipeline.id} leadId={chosen[0] || visible[0]?.id} close={close}/>}
+      {dialog === 'message' && <Dialog title={translateText('Bulk WhatsApp message')} wide close={close}>
+        <div className="cp-root" style={{ padding: 20 }}>
+          <Suspense fallback={<p role="status">{translateText('Loading…')}</p>}>
+            <BulkCampaignWizard contacts={messageContacts} onBusyChange={setMessageBusy} onDone={() => { setMessageBusy(false); setDialog(null); }} />
+          </Suspense>
+        </div>
+      </Dialog>}
       {localizeNode(dialog === "import" && (
         <ImportDialog pipeline={pipeline} close={close} notify={notify} />
       ))}

@@ -20,7 +20,7 @@ async function fixture() {
     commit: writes => { for (const [path, row] of writes) rows.set(path, structuredClone(row)); },
   };
   const call = (operation, data, actor = user) => executeBilling(operation, data, actor, store, now);
-  const plan = (id, extra = {}) => ({ id, kind: 'plan', name: { en: id }, price: 20, currency: 'USD', billingType: 'monthly', credits: 100, ...extra });
+  const plan = (id, extra = {}) => ({ id, kind: 'plan', name: { en: id, ar: 'باقة اختبار' }, features: { en: ['Tool access'], ar: ['صلاحيات الأدوات'] }, price: 20, currency: 'USD', billingType: 'monthly', credits: 100, ...extra });
   await call('savePlan', { plan: plan('platform-plan', { credits: 10000, channels: ['ai', 'whatsapp', 'ai', 'invalid'], tools: [] }) }, platform);
   await call('assignPlan', { subscriberId: 'agency', planId: 'platform-plan' }, platform);
   await call('savePlan', { plan: plan('client-plan', { tools: ['crm-pipeline'] }) }, admin);
@@ -35,6 +35,37 @@ test('platform quotas and channels preserve admin ability to offer client tools'
   assert.deepEqual(rows.get('billingSubscriptions/agency').plan.channels, ['ai', 'whatsapp']);
   assert.deepEqual(rows.get('billingPlans/platform-plan').tools, TOOL_IDS);
   assert.deepEqual(rows.get('billingPlans/client-plan').tools, ['crm-pipeline']);
+});
+
+test('subscription plans require bilingual names and features, a positive price and tool access even when hidden', async () => {
+  const { rows, call } = await fixture();
+  const valid = {
+    id: 'validated-plan', kind: 'plan', visible: false,
+    name: { en: 'Validated plan', ar: 'باقة مكتملة' },
+    features: { en: ['Tool access'], ar: ['صلاحيات الأدوات'] },
+    price: 10, billingType: 'monthly', tools: ['crm-pipeline'],
+  };
+  const invalid = [
+    { name: { en: 'Only English' } },
+    { name: { en: '  ', ar: 'باقة' } },
+    { name: { en: 'Plan', ar: '  ' } },
+    ...[undefined, null, '', '  ', 0, -1, NaN, Infinity, 0.001].map(price => ({ price })),
+    { features: { en: [], ar: ['ميزة'] } },
+    { features: { en: ['Feature'], ar: ['  '] } },
+    { tools: [] }, { tools: ['unknown-tool'] },
+  ];
+  for (const changes of invalid) {
+    const before = structuredClone(rows);
+    await assert.rejects(call('savePlan', { plan: { ...valid, ...changes } }, admin), { code: 'invalid-argument' });
+    assert.deepEqual(rows, before, 'Invalid plans must not persist any changes');
+  }
+  const { plan } = await call('savePlan', { plan: valid }, admin);
+  assert.equal(plan.visible, false);
+  assert.deepEqual(plan.name, valid.name);
+  assert.deepEqual(plan.features, valid.features);
+  assert.deepEqual(plan.tools, valid.tools);
+  await assert.rejects(call('savePlan', { plan: { ...plan, features: { en: ['Feature'], ar: [] } } }, admin), { code: 'invalid-argument' });
+  assert.deepEqual(rows.get('billingPlans/validated-plan'), plan);
 });
 
 test('add-on queue and dedicated collection share one transaction and approval lifecycle', async () => {
@@ -281,12 +312,12 @@ test('Admin subscription credits lock on expiry (unspendable) and cumulatively r
   rows.set('users/regular-user', regularUser);
 
   await executeBilling('savePlan', {
-    plan: { id: 'admin-monthly-1000', kind: 'plan', name: { en: 'Admin Monthly 1000' }, price: 49, currency: 'USD', billingType: 'monthly', credits: 1000, channels: ['ai', 'whatsapp'] },
+    plan: { id: 'admin-monthly-1000', kind: 'plan', name: { en: 'Admin Monthly 1000', ar: 'باقة المسؤول' }, features: { en: ['AI credits'], ar: ['رصيد ذكاء اصطناعي'] }, price: 49, currency: 'USD', billingType: 'monthly', credits: 1000, channels: ['ai', 'whatsapp'] },
   }, platform, storeAdapter, now);
   await executeBilling('assignPlan', { subscriberId: 'regular-admin', planId: 'admin-monthly-1000' }, platform, storeAdapter, now);
 
   await executeBilling('savePlan', {
-    plan: { id: 'user-monthly-250', kind: 'plan', name: { en: 'User Monthly 250' }, price: 19, currency: 'USD', billingType: 'monthly', credits: 250, tools: ['ai-copilot'] },
+    plan: { id: 'user-monthly-250', kind: 'plan', name: { en: 'User Monthly 250', ar: 'باقة المستخدم' }, features: { en: ['AI credits'], ar: ['رصيد ذكاء اصطناعي'] }, price: 19, currency: 'USD', billingType: 'monthly', credits: 250, tools: ['ai-copilot'] },
   }, regularAdmin, storeAdapter, now);
   await executeBilling('assignPlan', { subscriberId: 'regular-user', planId: 'user-monthly-250' }, regularAdmin, storeAdapter, now);
 

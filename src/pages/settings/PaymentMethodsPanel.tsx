@@ -16,6 +16,7 @@ import { showToast } from '../../utils/toast';
 import './settings.css';
 import './payment-methods.css';
 import { GatewayBrandIcon } from '../../components/payments/GatewayBrandIcon';
+import { BankTransferDetails } from '../../components/payments/BankTransferDetails';
 
 interface GatewayGuideInfo {
   title: string;
@@ -205,6 +206,34 @@ function GatewaySetupGuide({ provider }: { provider: string }) {
 }
 
 const manualProviders = paymentProviders.filter(([, , type]) => type === 'manual');
+
+// Display actionable messages without exposing provider responses, keys or HTTP codes.
+function stripeConnectionMessage(error: unknown): string {
+  const message = error instanceof Error ? error.message : '';
+  const code = String((error as { code?: string } | null)?.code ?? '');
+  if (/save your stripe secret|secret key.*required|enter.*secret key/i.test(message)) {
+    return 'Enter your Stripe Secret Key in the Secret Key field, then select Test Connection.';
+  }
+  if (/keys belong to stripe|key.*mode|mode.*key/i.test(message)) {
+    return 'The Stripe key does not match the selected mode. Use a Test key for Sandbox or a Live key for Live mode.';
+  }
+  if (/invalid api key|api key.*(invalid|expired|revoked)|invalid.*secret|credentials|authentication/i.test(message)) {
+    return 'Stripe rejected the Secret Key. Copy a valid Secret Key from your Stripe dashboard and try again.';
+  }
+  if (/network|failed to fetch|timeout|timed out|unavailable|deadline-exceeded/i.test(`${code} ${message}`)) {
+    return 'Could not reach Stripe. Check your internet connection and try again.';
+  }
+  if (/unauthenticated|sign in|signed in/i.test(`${code} ${message}`)) {
+    return 'Your session has expired. Sign in again, then retry the Stripe connection.';
+  }
+  if (/permission-denied|permission to test|not authorized/i.test(`${code} ${message}`)) {
+    return 'You do not have permission to test this Stripe account. Contact your workspace administrator.';
+  }
+  if (/rate.limit|too many|resource-exhausted|\[429\]/i.test(`${code} ${message}`)) {
+    return 'Too many connection attempts. Wait a moment, then try again.';
+  }
+  return 'Could not verify the Stripe connection. Check the Secret Key and selected mode, then try again.';
+}
 const gateways = [
   { ids: ['stripe'], name: 'Stripe', description: 'International payments via Visa & Mastercard', comingSoon: false },
   { ids: ['paddle'], name: 'Paddle', description: 'Subscriptions and global payments', comingSoon: true },
@@ -313,7 +342,8 @@ export function PaymentMethodsPanel({ scope }: { scope?: PaymentScope } = {}) {
       setCredentials({});
       setGatewayLoading(false);
     }
-    setDraft(methods.find(method => method.provider === id) ?? { id, provider: id, name: provider[1], type: provider[2], account: '', instructions: '', enabled: true, status: 'Configured' });
+    const method: PaymentMethod = methods.find(method => method.provider === id) ?? { id, provider: id, name: provider[1], type: provider[2], account: '', instructions: '', enabled: true, status: 'Configured' };
+    setDraft(id === 'bank' ? { ...method, bankName: method.bankName ?? '', accountHolder: method.accountHolder ?? '', iban: method.iban ?? (/^[A-Z]{2}\d{2}[A-Z0-9\s]+$/i.test(method.account) ? method.account : '') } : method);
   }
   async function persist(next: PaymentMethod[]) {
     if (busy) return;
@@ -328,13 +358,26 @@ export function PaymentMethodsPanel({ scope }: { scope?: PaymentScope } = {}) {
     return result.ok;
   }
   async function testStripe() {
-    if (!draft || gatewayProvider !== 'stripe' || testing) return;
+    if (!draft || gatewayProvider !== 'stripe' || testing || gatewayLoading) return;
+    const secretKey = credentials.secretKey?.trim() ?? '';
+    if (!secretKey && (!gateway?.configuredSecrets.secretKey || identityChanged)) {
+      setTestResult({ ok: false, message: 'Enter your Stripe Secret Key in the Secret Key field, then select Test Connection.' });
+      return;
+    }
+    if (secretKey && !/^(sk|rk)_(test|live)_[A-Za-z0-9]+$/.test(secretKey)) {
+      setTestResult({ ok: false, message: 'The Secret Key format is invalid. Copy the complete Secret Key from your Stripe dashboard and try again.' });
+      return;
+    }
+    if (secretKey && !secretKey.startsWith(`${secretKey.startsWith('rk_') ? 'rk' : 'sk'}_${credentials.mode === 'live' ? 'live' : 'test'}_`)) {
+      setTestResult({ ok: false, message: 'The Stripe key does not match the selected mode. Use a Test key for Sandbox or a Live key for Live mode.' });
+      return;
+    }
     setTesting(true); setTestResult(null);
     try {
       await runStripeTest({ mode: credentials.mode, secretKey: credentials.secretKey ?? '' });
       setTestResult({ ok: true, message: 'Stripe credentials verified successfully.' });
     } catch (error) {
-      setTestResult({ ok: false, message: error instanceof Error ? error.message : 'Stripe did not confirm these credentials.' });
+      setTestResult({ ok: false, message: stripeConnectionMessage(error) });
     } finally { setTesting(false); }
   }
   async function runPaymobTest(configuration: Record<string, string>) {
@@ -422,7 +465,7 @@ export function PaymentMethodsPanel({ scope }: { scope?: PaymentScope } = {}) {
             const soon = comingSoonProviders.has(method.provider);
             return <div className="pm-added-row" key={method.id}>
               <span className="st-service-icon purple">{method.type === 'gateway' ? <GatewayBrandIcon provider={method.provider}/> : <ManualIcon provider={method.provider}/>}</span>
-              <div className="pm-account"><b>{t(method.name)}</b><span>{method.account}</span>{method.instructions && <small>{method.instructions}</small>}{method.type === 'gateway' && <small>{t(soon ? 'Coming Soon' : method.status === 'Connected' ? 'Connected · verified with provider' : 'Configured · verification pending')}</small>}</div>
+              <div className="pm-account"><b>{t(method.name)}</b><span>{method.account}</span><BankTransferDetails method={method} />{method.instructions && <small>{method.instructions}</small>}{method.type === 'gateway' && <small>{t(soon ? 'Coming Soon' : method.status === 'Connected' ? 'Connected · verified with provider' : 'Configured · verification pending')}</small>}</div>
               <Badge tone={method.enabled ? 'green' : 'neutral'}>{t(method.enabled ? 'Enabled' : 'Disabled')}</Badge>
               {admin && <div className="pm-row-actions"><button type="button" className="st-icon-button" title={t(method.enabled ? `Disable ${method.name}` : `Enable ${method.name}`)} aria-label={t(method.enabled ? `Disable ${method.name}` : `Enable ${method.name}`)} disabled={disabled} onClick={() => void persist(methods.map(item => item.id === method.id ? { ...item, enabled: !item.enabled } : item))}><Power size={14}/></button>{!soon && <button type="button" className="st-icon-button" aria-label={t(`Edit ${method.name}`)} disabled={disabled} onClick={() => configure(method.provider)}><Pencil size={14}/></button>}<button type="button" className="st-icon-button" aria-label={t(`Remove ${method.name}`)} disabled={disabled} onClick={() => void persist(methods.filter(item => item.id !== method.id))}><Trash2 size={14}/></button></div>}
             </div>;
@@ -465,8 +508,12 @@ export function PaymentMethodsPanel({ scope }: { scope?: PaymentScope } = {}) {
         <fieldset disabled={busy}>
           {['fawry', 'kashier'].includes(draft.provider) && <Field label={t("Provider")}><DashboardSelect aria-label={t('Provider')} value={draft.provider} onChange={event => configure(event.target.value)}><option value="fawry">{t("Fawry")}</option><option value="kashier">{t("Kashier")}</option></DashboardSelect></Field>}
           {draft.type === 'manual' ? <>
-            <Field label={t("Transfer account / wallet number")}><input required maxLength={150} value={draft.account} onChange={event => setDraft({ ...draft, account: event.target.value })}/></Field>
-            <Field label={t("Customer instructions")}><textarea maxLength={1000} value={draft.instructions} onChange={event => setDraft({ ...draft, instructions: event.target.value })}/></Field>
+            {draft.provider === 'bank' ? <>
+              <Field label={t('Bank name')}><input required maxLength={120} pattern={'.*\\S.*'} value={draft.bankName ?? ''} onChange={event => setDraft({ ...draft, bankName: event.target.value })}/></Field>
+              <Field label={t('Account holder name')}><input required maxLength={120} pattern={'.*\\S.*'} value={draft.accountHolder ?? ''} onChange={event => setDraft({ ...draft, accountHolder: event.target.value })}/></Field>
+              <Field label={t('IBAN')}><input required dir="ltr" autoCapitalize="characters" spellCheck={false} maxLength={50} value={draft.iban ?? ''} onChange={event => setDraft({ ...draft, iban: event.target.value, account: event.target.value.replace(/\s/g, '').toUpperCase() })}/></Field>
+            </> : <Field label={t("Transfer account / wallet number")}><input required maxLength={150} value={draft.account} onChange={event => setDraft({ ...draft, account: event.target.value })}/></Field>}
+            <Field label={t("Customer instructions")}><textarea maxLength={500} value={draft.instructions} onChange={event => setDraft({ ...draft, instructions: event.target.value })}/></Field>
           </> : <>
             <Field label={t("Account label")}><input required maxLength={150} value={draft.account} onChange={event => setDraft({ ...draft, account: event.target.value })}/></Field>
             {gatewayProvider && <GatewaySetupGuide provider={gatewayProvider} />}
@@ -526,7 +573,7 @@ export function PaymentMethodsPanel({ scope }: { scope?: PaymentScope } = {}) {
               </Field>)}
               {(gatewayProvider === 'stripe' || gatewayProvider === 'paymob') && <div className="st-preference">
                 <span>{t(gatewayProvider === 'paymob' ? 'Verify these Paymob credentials before enabling checkout.' : 'Verify these Stripe keys before enabling checkout.')}</span>
-                <button type="button" className="st-secondary small" disabled={testing || busy} onClick={() => void (gatewayProvider === 'paymob' ? testPaymob() : testStripe())}>
+                <button type="button" className="st-secondary small" disabled={testing || busy || gatewayLoading} onClick={() => void (gatewayProvider === 'paymob' ? testPaymob() : testStripe())}>
                   {testing ? <Loader2 size={13} className="animate-spin" /> : <Plug size={13} />}{t(testing ? 'Testing…' : 'Test Connection')}
                 </button>
               </div>}
