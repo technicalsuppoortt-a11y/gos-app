@@ -1,6 +1,6 @@
 {
-  "scannedStylesheets": 140,
-  "correctedDeclarations": 882,
+  "scannedStylesheets": 143,
+  "correctedDeclarations": 881,
   "correctedVariables": 13,
   "referenceSurface": "#ffffff",
   "minimumRatio": 4.5,
@@ -23,72 +23,72 @@
     },
     {
       "file": "src/components/layout/Header.tsx",
-      "line": 483,
+      "line": 484,
       "utility": "text-slate-400"
     },
     {
       "file": "src/components/layout/Header.tsx",
-      "line": 507,
+      "line": 508,
       "utility": "text-slate-400"
     },
     {
       "file": "src/components/layout/Header.tsx",
-      "line": 512,
+      "line": 513,
       "utility": "text-slate-400"
     },
     {
       "file": "src/components/layout/Header.tsx",
-      "line": 517,
+      "line": 518,
       "utility": "text-slate-500"
     },
     {
       "file": "src/components/layout/Header.tsx",
-      "line": 638,
+      "line": 639,
       "utility": "text-gray-500"
     },
     {
       "file": "src/components/layout/Header.tsx",
-      "line": 723,
+      "line": 724,
       "utility": "text-slate-500"
     },
     {
       "file": "src/components/layout/Header.tsx",
-      "line": 737,
+      "line": 738,
       "utility": "text-slate-500"
     },
     {
       "file": "src/components/layout/Header.tsx",
-      "line": 757,
+      "line": 758,
       "utility": "text-gray-400"
     },
     {
       "file": "src/components/layout/Header.tsx",
-      "line": 765,
+      "line": 766,
       "utility": "text-gray-400"
     },
     {
       "file": "src/components/layout/Header.tsx",
-      "line": 814,
+      "line": 815,
       "utility": "text-gray-400"
     },
     {
       "file": "src/components/layout/Header.tsx",
-      "line": 826,
+      "line": 827,
       "utility": "text-gray-400"
     },
     {
       "file": "src/components/layout/Header.tsx",
-      "line": 891,
+      "line": 892,
       "utility": "text-gray-400"
     },
     {
       "file": "src/components/layout/Header.tsx",
-      "line": 898,
+      "line": 899,
       "utility": "text-gray-400"
     },
     {
       "file": "src/components/layout/Header.tsx",
-      "line": 900,
+      "line": 901,
       "utility": "text-gray-400"
     },
     {
@@ -4439,14 +4439,6 @@
       "before": "#cbd5e1",
       "after": "#334155",
       "contrastOnWhite": 1.48
-    },
-    {
-      "file": "src/pages/automation-loading.css",
-      "line": 2,
-      "selector": ".automation-loading-caption",
-      "before": "#77809b",
-      "after": "#334155",
-      "contrastOnWhite": 3.93
     },
     {
       "file": "src/pages/billing/billing.css",
