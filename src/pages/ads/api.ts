@@ -70,6 +70,10 @@ export type StructureRow = {
   daily_budget: number | null
   lifetime_budget: number | null
   creative: Record<string, unknown> | null
+  objective?: string | null
+  optimization_goal?: string | null
+  targeting?: Record<string, unknown> | null
+  learning_stage?: string | null
   metrics: Metrics
 }
 
@@ -77,6 +81,7 @@ export type Structure = {
   level: Level
   currency: string
   period: { since: string; until: string }
+  pagination?: { page: number; per_page: number; total: number; pages: number }
   rows: StructureRow[]
 }
 
@@ -97,7 +102,13 @@ export type Recommendation = {
   reason: string
   evidence: Record<string, any> | null
   guardrail_violations: string[] | Record<string, any> | null
-  status: 'pending' | 'approved' | 'rejected' | 'executed' | 'failed' | 'blocked' | 'expired'
+  status: 'pending' | 'approved' | 'executing' | 'rejected' | 'executed' | 'failed' | 'blocked' | 'expired'
+  proposal?: string | null
+  observation?: string | null
+  expected_impact?: string | null
+  confidence?: 'low' | 'medium' | 'high' | null
+  needs_approval?: boolean
+  outcome?: Record<string, any> | null
   decided_by: string | null
   decided_at: string | null
   created_at: string | null
@@ -120,8 +131,34 @@ export type ExecutionLog = {
   created_at: string | null
 }
 
+export type Mode = 'analysis_only' | 'approval_required' | 'autonomous'
+export type ActionKind = 'pause_ad' | 'pause_adset' | 'pause_campaign' | 'activate' | 'update_budget' | 'update_settings' | 'audience_edit' | 'duplicate' | 'create' | 'add_rule'
+export type AutomationRule = {
+  id?: string
+  name: string
+  kind: 'scale' | 'increase' | 'decrease' | 'stop_loss' | 'crm_quality'
+  level: Level
+  metric: string
+  operator: '>' | '>=' | '<' | '<='
+  threshold: number
+  window_days?: number
+  min_spend?: number
+  min_results?: number
+  change_percent?: number | null
+  enabled?: boolean
+  source?: 'user' | 'ai'
+}
 export type Rules = {
-  mode: 'manual' | 'auto'
+  mode: Mode
+  kill_switch?: boolean
+  risk_level?: 'low' | 'medium' | 'high'
+  monthly_budget_cap?: number | null
+  max_cost_per_result?: number | null
+  allow_audience_edits?: boolean
+  allow_pause_campaigns?: boolean
+  always_require_approval?: ActionKind[]
+  automation_rules?: AutomationRule[]
+  crm_quality?: { min_qualified_rate?: number; min_leads?: number; budget_cut_percent?: number; window_days?: number } | null
   max_budget_increase_percent: number
   max_budget_decrease_percent: number
   max_daily_budget: number | null
@@ -132,7 +169,7 @@ export type Rules = {
   cooldown_hours: number
   learning_phase_days: number
   allow_create_campaigns: boolean
-  auto_actions: ('pause_ad' | 'update_budget' | 'activate')[]
+  auto_actions: ActionKind[]
   [key: string]: unknown
 }
 
@@ -140,8 +177,40 @@ export type AskAnswer = { run_id: number; answer: string; recommendations: Recom
 export type Pixel = { meta_id: string; name: string | null; last_fired_at: string | null }
 export type Page = { id: number; meta_id: string; name: string | null; leads_subscribed?: boolean; [key: string]: unknown }
 
+export type MetricValue = { value: number | null; source: 'meta' | 'crm' | 'derived' }
+export type AnalyticsSummary = {
+  level: string
+  object_id: string | null
+  currency: string
+  period: { since: string; until: string }
+  previous_period: { since: string; until: string }
+  metrics: Record<string, MetricValue>
+  previous: Record<string, MetricValue>
+  change_percent: Record<string, number | null>
+  funnel: ({ step: string } & MetricValue)[]
+  series: { sources: Record<string, string>; days: ({ date: string } & Record<string, number>)[] }
+  attribution: { model: string; crm_cohort: string }
+  data: { insights_synced_at: string | null; crm_synced_at: string | null }
+}
+export type Breakdown = { level: string; currency: string; period: { since: string; until: string }; rows: { id: string; name: string | null; metrics: Record<string, MetricValue> }[] }
+export type PeriodQuery = { period: Period | 'custom'; since?: string; until?: string }
+
+export type Conversation = { id: number; ad_account_id: number; title: string | null; created_by: string | null; last_message_at: string | null; created_at: string | null }
+export type ChatMessage = {
+  id: number; conversation_id: number; role: 'user' | 'assistant' | 'event'; content: string; author: string | null
+  media_ids: number[] | null; recommendation_ids: number[] | null; draft_ids: number[] | null; created_at: string | null
+}
+export type Media = { id: number; kind: 'image' | 'video'; original_name: string; mime: string; size: number; analysis: { summary?: string } | null; created_at: string | null }
+export type Draft = { id: number; ad_account_id: number; kind: 'copy' | 'blueprint'; title: string | null; status: 'draft' | 'publishing' | 'published' | 'failed'; payload: Record<string, any>; result: Record<string, any> | null; created_at: string | null; updated_at: string | null }
+export type Blueprint = { campaign: Record<string, any>; ad_set: Record<string, any>; ad: Record<string, any> & { creative: Record<string, any> } }
+export type BlueprintCheck = { ready: boolean; missing: { field: string; message: string }[]; permissions: { required: string[]; missing: string[] }; warnings: string[] }
+export type BulkResult = { results: { target_id: string; ok: boolean; status?: string; error?: string; message?: string }[]; succeeded: number; failed: number }
+export type Alert = { id: number; ad_account_id: number | null; severity: 'info' | 'warning' | 'critical'; title: string; body?: string | null; data: Record<string, any> | null; read_at: string | null; created_at: string | null }
+export type DailyReport = { id: number; ad_account_id: number; date: string; status: 'ok' | 'warning' | 'failed'; report: Record<string, any> | null }
+export type Features = Record<string, { available: boolean; missing_permissions: string[] }>
+
 export type ActionBody = {
-  action: 'set_status' | 'update_budget' | 'rename'
+  action: 'set_status' | 'update_budget' | 'rename' | 'update_settings' | 'duplicate'
   level: Level
   target_id: string
   params: Record<string, unknown>
@@ -204,6 +273,53 @@ export const adsApi = {
 
   logs: (accountId?: number) =>
     gosRequest<{ logs: ExecutionLog[] }>(`/ads/logs${query({ account_id: accountId })}`).then(r => r.logs),
+
+  killSwitch: (accountId: number, enabled: boolean) =>
+    gosRequest<{ rules: Rules }>(`/ads/accounts/${accountId}/kill-switch`, { method: 'POST', body: { enabled } }).then(r => r.rules),
+  decideWithParams: (recommendationId: number, decision: 'approve' | 'reject', params?: Record<string, unknown>) =>
+    gosRequest<{ recommendation: Recommendation }>(`/ads/recommendations/${recommendationId}/decision`, { method: 'POST', body: { decision, ...(params ? { params } : {}) } }).then(r => r.recommendation),
+
+  bulk: (accountId: number, body: { action: 'set_status' | 'update_budget' | 'update_settings' | 'duplicate'; level: Level; target_ids: string[]; params?: Record<string, unknown> }) =>
+    gosRequest<BulkResult>(`/ads/accounts/${accountId}/actions/bulk`, { method: 'POST', body: { ...body, idempotency_key: idempotencyKey() } }),
+  structurePage: (accountId: number, level: Level, q: PeriodQuery, f: { q?: string; status?: string; objective?: string; sort?: string; direction?: 'asc' | 'desc'; page?: number; per_page?: number; campaign_id?: string; ad_set_id?: string } = {}) =>
+    gosRequest<Structure>(`/ads/accounts/${accountId}/structure${query({ level, ...q, ...f })}`),
+  validateBlueprint: (accountId: number, bp: Blueprint) =>
+    gosRequest<{ check: BlueprintCheck }>(`/ads/accounts/${accountId}/blueprints/validate`, { method: 'POST', body: bp }).then(r => r.check),
+  publishBlueprint: (accountId: number, bp: Blueprint) =>
+    gosRequest<{ draft: Draft }>(`/ads/accounts/${accountId}/blueprints/publish`, { method: 'POST', body: { ...bp, idempotency_key: idempotencyKey() } }).then(r => r.draft),
+  drafts: (accountId: number, kind?: 'copy' | 'blueprint') =>
+    gosRequest<{ drafts: Draft[] }>(`/ads/accounts/${accountId}/drafts${query({ kind })}`).then(r => r.drafts),
+  saveDraft: (draftId: number, payload: Record<string, unknown>, title?: string) =>
+    gosRequest<{ draft: Draft }>(`/ads/drafts/${draftId}`, { method: 'PUT', body: { payload, ...(title ? { title } : {}) } }).then(r => r.draft),
+  deleteDraft: (draftId: number) => gosRequest(`/ads/drafts/${draftId}`, { method: 'DELETE' }),
+  publishDraft: (draftId: number) => gosRequest<{ draft: Draft }>(`/ads/drafts/${draftId}/publish`, { method: 'POST', body: {} }).then(r => r.draft),
+
+  analytics: (accountId: number, q: PeriodQuery, target: { level?: 'account' | Level | 'creative'; object_id?: string } = {}) =>
+    gosRequest<AnalyticsSummary>(`/ads/accounts/${accountId}/analytics${query({ ...q, level: target.level ?? 'account', object_id: target.object_id })}`),
+  breakdown: (accountId: number, q: PeriodQuery, level: Level) =>
+    gosRequest<Breakdown>(`/ads/accounts/${accountId}/analytics/breakdown${query({ ...q, level })}`),
+
+  conversations: (accountId: number) => gosRequest<{ conversations: Conversation[] }>(`/ads/accounts/${accountId}/conversations`).then(r => r.conversations),
+  createConversation: (accountId: number, title?: string) =>
+    gosRequest<{ conversation: Conversation }>(`/ads/accounts/${accountId}/conversations`, { method: 'POST', body: { title: title ?? null } }).then(r => r.conversation),
+  conversation: (id: number) => gosRequest<{ conversation: Conversation; messages: ChatMessage[]; recommendations: Recommendation[] }>(`/ads/conversations/${id}`),
+  deleteConversation: (id: number) => gosRequest(`/ads/conversations/${id}`, { method: 'DELETE' }),
+  sendMessage: (id: number, message: string, mediaIds: number[] = []) =>
+    gosRequest<{ messages: ChatMessage[]; recommendations: Recommendation[]; drafts: Draft[] }>(`/ads/conversations/${id}/messages`, { method: 'POST', body: { message, media_ids: mediaIds } }),
+  decideInChat: (id: number, recommendationId: number, decision: 'approve' | 'reject', params?: Record<string, unknown>) =>
+    gosRequest<{ recommendation: Recommendation; message: ChatMessage }>(`/ads/conversations/${id}/recommendations/${recommendationId}/decision`, { method: 'POST', body: { decision, ...(params ? { params } : {}) } }),
+  media: (accountId: number) => gosRequest<{ media: Media[] }>(`/ads/accounts/${accountId}/media`).then(r => r.media),
+  uploadMedia: (accountId: number, file: File) => {
+    const form = new FormData()
+    form.append('file', file)
+    return gosRequest<{ media: Media }>(`/ads/accounts/${accountId}/media`, { method: 'POST', body: form }).then(r => r.media)
+  },
+  deleteMedia: (id: number) => gosRequest(`/ads/media/${id}`, { method: 'DELETE' }),
+
+  reports: (accountId: number) => gosRequest<{ reports: DailyReport[] }>(`/ads/accounts/${accountId}/reports`).then(r => r.reports),
+  alerts: () => gosRequest<{ alerts: Alert[]; unread: number }>('/ads/alerts'),
+  readAlert: (id: number) => gosRequest(`/ads/alerts/${id}/read`, { method: 'POST', body: {} }),
+  features: (connectionId: number) => gosRequest<{ features: Features }>(`/ads/connections/${connectionId}/features`).then(r => r.features),
 
   pages: () => gosRequest<{ pages: Page[] }>('/ads/pages').then(r => r.pages),
   syncPages: (connectionId: number) => gosRequest(`/ads/connections/${connectionId}/pages/sync`, { method: 'POST', body: {} }),

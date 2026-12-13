@@ -146,3 +146,286 @@ approval	Freigabe
 auto	automatisch
 succeeded	erfolgreich
 failed	fehlgeschlagen
+7 days	7 Tage
+14 days	14 Tage
+30 days	30 Tage
+last 7 days	letzte 7 Tage
+Not active	Nicht aktiv
+Ad accounts	Werbekonten
+Ad details	Anzeigendetails
+Ad name	Anzeigenname
+Ad set budget	Anzeigengruppen-Budget
+Ad set name	Name der Anzeigengruppe
+Ad set	Anzeigengruppe
+Ad spend	Werbeausgaben
+Add a connection	Verbindung hinzufügen
+Add rules	Regeln hinzufügen
+Ads management	Anzeigenverwaltung
+Advanced rules	Erweiterte Regeln
+After at least (leads)	Nach mindestens (Leads)
+Agent log	Agent-Protokoll
+Agent mode	Agent-Modus
+Agent permissions	Agent-Berechtigungen
+Alerts	Warnungen
+Alerts and daily reports	Warnungen und Tagesberichte
+All campaigns	Alle Kampagnen
+All changes saved.	Alle Änderungen gespeichert.
+Allow the agent to create campaigns (always paused)	Agent darf Kampagnen erstellen (immer pausiert)
+Analyse your campaigns and ads and tie them to real results in the CRM	Analysieren Sie Kampagnen und Anzeigen und verknüpfen Sie sie mit echten CRM-Ergebnissen
+Analysis and recommendations · executes nothing	Analyse und Empfehlungen · führt nichts aus
+App promotion	App-Werbung
+Approve with changes	Mit Änderungen freigeben
+Approved.	Freigegeben.
+Approved by you	Von Ihnen freigegeben
+Archive the selected items on Meta?	Ausgewählte Elemente auf Meta archivieren?
+Ask, upload creatives, and approve proposals here.	Fragen, Creatives hochladen und Vorschläge hier freigeben.
+Assistant only	Nur Assistent
+Attach a video or design	Video oder Design anhängen
+Automatic changes	Automatische Änderungen
+Automatic optimization is running within your rules.	Die automatische Optimierung läuft innerhalb Ihrer Regeln.
+Automatic optimization is stopped (kill switch on). The agent only recommends.	Die automatische Optimierung ist gestoppt (Not-Aus aktiv). Der Agent empfiehlt nur.
+Available later	Später verfügbar
+Balanced · recommended	Ausgewogen · empfohlen
+Biggest drop	Größter Abfall
+Blocked by your rules	Durch Ihre Regeln blockiert
+Brand awareness	Markenbekanntheit
+Budget	Budget
+Budget and spend limits	Budget- und Ausgabelimits
+Budget changes go through your rules: caps and the maximum change per step still apply.	Budgetänderungen durchlaufen Ihre Regeln: Limits und maximale Änderung pro Schritt gelten weiter.
+Budget cut %	Budgetkürzung %
+By a person	Von einer Person
+CRM lead quality	CRM-Lead-Qualität
+CRM leads	CRM-Leads
+CRM sales and revenue are credited to an ad through the lead id / ad id in the lead source.	CRM-Verkäufe und -Umsatz werden einer Anzeige über Lead-ID / Ad-ID in der Lead-Quelle zugeordnet.
+CRM sync	CRM-Sync
+Call to action	Call-to-Action
+Campaign budget (Advantage+ / CBO)	Kampagnenbudget (Advantage+ / CBO)
+Campaign copied. It starts paused.	Kampagne kopiert. Sie startet pausiert.
+Campaign created on Meta. It starts paused until you turn it on.	Kampagne auf Meta erstellt. Sie bleibt pausiert, bis Sie sie aktivieren.
+Campaign details	Kampagnendetails
+Campaign objective	Kampagnenziel
+Campaigns made in Meta Ads Manager show up here after the next sync.	In Meta Ads Manager erstellte Kampagnen erscheinen hier nach dem nächsten Sync.
+Cancel edit	Bearbeiten abbrechen
+Careful and conservative	Vorsichtig und konservativ
+Change %	Änderung %
+Change budgets	Budgets ändern
+Change settings	Einstellungen ändern
+Changes executed	Ausgeführte Änderungen
+Chat with the marketing agent	Mit dem Marketing-Agenten chatten
+Check again	Erneut prüfen
+Choose an upload	Upload wählen
+Choose how independent the agent is in managing your ads.	Wählen Sie, wie selbstständig der Agent Ihre Anzeigen verwaltet.
+Choose what the agent may do automatically · everything else needs your approval.	Wählen Sie, was der Agent automatisch tun darf · alles andere braucht Ihre Freigabe.
+Collect leads with an instant form or WhatsApp	Leads per Sofortformular oder WhatsApp sammeln
+Computed from both	Aus beiden berechnet
+confidence	Konfidenz
+Connect Meta Ads to see your marketing numbers here.	Verbinden Sie Meta Ads, um hier Ihre Marketingzahlen zu sehen.
+Connection and permissions	Verbindung und Berechtigungen
+Connection, accounts, permissions and tying results to the CRM	Verbindung, Konten, Berechtigungen und Verknüpfung mit dem CRM
+Content management and scheduling	Content-Verwaltung und Planung
+Conversation destination	Konversationsziel
+Conversations on WhatsApp, Messenger and Instagram, likes and video views	Unterhaltungen auf WhatsApp, Messenger und Instagram, Likes und Videoaufrufe
+Conversion funnel	Conversion-Funnel
+Copy an existing campaign	Bestehende Kampagne kopieren
+Copy campaign	Kampagne kopieren
+Copy its ad sets and ads too	Auch Anzeigengruppen und Anzeigen kopieren
+Copying…	Wird kopiert…
+Cost per booking	Kosten pro Buchung
+Cost per customer	Kosten pro Kunde
+Cost per qualified lead	Kosten pro qualifiziertem Lead
+Countries (ISO codes)	Länder (ISO-Codes)
+Cover image ready	Titelbild bereit
+Create a new campaign · manual	Neue Kampagne erstellen · manuell
+Create campaign	Kampagne erstellen
+Create campaigns and ads	Kampagnen und Anzeigen erstellen
+Create manually	Manuell erstellen
+Currently: Meta only	Derzeit: nur Meta
+Cut spend when leads do not turn into qualified leads	Ausgaben senken, wenn Leads nicht qualifiziert werden
+Daily cap	Tageslimit
+Daily reports	Tagesberichte
+Daily values	Tageswerte
+Data used	Verwendete Daten
+Decide how the agent makes decisions, its limits and when it steps in	Legen Sie fest, wie der Agent entscheidet, seine Grenzen und wann er eingreift
+Decrease budget	Budget senken
+Delete this conversation?	Diese Unterhaltung löschen?
+Disabled accounts do not show in campaigns and the agent does not touch them.	Deaktivierte Konten erscheinen nicht in Kampagnen und der Agent fasst sie nicht an.
+Disconnect this Meta business? Its ad accounts stop syncing.	Dieses Meta-Business trennen? Seine Werbekonten werden nicht mehr synchronisiert.
+Draft prepared	Entwurf vorbereitet
+Duplicate (A/B tests)	Duplizieren (A/B-Tests)
+Edit audiences	Zielgruppen bearbeiten
+Edit details	Details bearbeiten
+End (optional)	Ende (optional)
+Everything is ready. The campaign will be created paused.	Alles bereit. Die Kampagne wird pausiert erstellt.
+Example: Create a leads campaign for the new course, 600 a day for a week.	Beispiel: Erstelle eine Lead-Kampagne für den neuen Kurs, 600 pro Tag für eine Woche.
+Executes on its own within the rules and permissions below	Führt innerhalb der Regeln und Berechtigungen unten selbst aus
+Expected impact	Erwartete Wirkung
+Facebook page	Facebook-Seite
+Failed changes	Fehlgeschlagene Änderungen
+Faster growth, more risk	Schnelleres Wachstum, mehr Risiko
+Figures come straight from Meta. ROAS here is Meta purchase value; CRM revenue ROAS is in Analytics.	Zahlen direkt von Meta. ROAS hier ist der Meta-Kaufwert; CRM-Umsatz-ROAS steht unter Analysen.
+For (days)	Für (Tage)
+From Meta Ads	Aus Meta Ads
+From the CRM	Aus dem CRM
+From the CRM (leads, bookings, real sales)	Aus dem CRM (Leads, Buchungen, echte Verkäufe)
+Full explanation	Vollständige Erklärung
+Full log	Vollständiges Protokoll
+Full management within the budget limits	Volle Verwaltung innerhalb der Budgetgrenzen
+Fully autonomous	Vollständig autonom
+Google Ads	Google Ads
+Granted	Erteilt
+high	hoch
+How Upklick is connected to your Meta Business and which permissions Meta granted.	Wie Upklick mit Ihrem Meta Business verbunden ist und welche Berechtigungen Meta erteilt hat.
+I want to create a new campaign. Ask me what you need, then prepare a full proposal for my review.	Ich möchte eine neue Kampagne erstellen. Frag mich, was du brauchst, und bereite einen vollständigen Vorschlag zur Prüfung vor.
+If	Wenn
+Image or video	Bild oder Video
+Impact	Wirkung
+In review	In Prüfung
+Disapproved	Abgelehnt
+Deleted	Gelöscht
+Increase budget	Budget erhöhen
+Installs and actions in your app	Installationen und Aktionen in Ihrer App
+Instant form (lead ad)	Sofortformular (Lead-Anzeige)
+Instant form ID	Sofortformular-ID
+Last sync with Meta	Letzter Sync mit Meta
+Latest actions	Letzte Aktionen
+Lead quality and sales	Lead-Qualität und Verkäufe
+Leads flow to the CRM	Leads fließen ins CRM
+Leads not subscribed	Leads nicht abonniert
+Learning phase (days)	Lernphase (Tage)
+Link clicks	Link-Klicks
+low	niedrig
+Managed in Upklick	In Upklick verwaltet
+Marketing agent	Marketing-Agent
+Marketing performance (all channels)	Marketing-Leistung (alle Kanäle)
+Max budget decrease per step %	Max. Budgetsenkung pro Schritt %
+Max budget increase per step %	Max. Budgeterhöhung pro Schritt %
+Max cost per result	Max. Kosten pro Ergebnis
+Maximum age	Höchstalter
+medium	mittel
+Messages & engagement	Nachrichten & Interaktion
+Meta has not granted this permission to the app yet (App Review pending). The rest keeps working.	Meta hat der App diese Berechtigung noch nicht erteilt (App Review ausstehend). Der Rest funktioniert weiter.
+Meta rate limit until	Meta-Ratenlimit bis
+Meta sync	Meta-Sync
+Minimum age	Mindestalter
+Minimum impressions before deciding	Mindest-Impressionen vor einer Entscheidung
+Minimum qualified rate %	Mindest-Qualifizierungsrate %
+Minimum results before deciding	Mindestergebnisse vor einer Entscheidung
+Minimum spend	Mindestausgaben
+Missing	Fehlt
+Missing Meta permissions	Fehlende Meta-Berechtigungen
+Monthly cap	Monatslimit
+More purchases and conversions from your catalog or site	Mehr Käufe und Conversions aus Katalog oder Website
+More visits to your website or landing page	Mehr Besuche auf Ihrer Website oder Landingpage
+Most used	Am häufigsten genutzt
+Name suffix	Namenszusatz
+Needs your approval	Braucht Ihre Freigabe
+New rule	Neue Regel
+No (within your rules)	Nein (innerhalb Ihrer Regeln)
+No alerts.	Keine Warnungen.
+No data for this period	Keine Daten für diesen Zeitraum
+No events yet	Noch keine Ereignisse
+No items match this view. Try another filter, or create a campaign.	Keine Elemente in dieser Ansicht. Anderen Filter versuchen oder eine Kampagne erstellen.
+No open recommendations. The agent checks your account every day.	Keine offenen Empfehlungen. Der Agent prüft Ihr Konto täglich.
+No pages yet. Sync pages after connecting Meta.	Noch keine Seiten. Seiten nach dem Verbinden mit Meta synchronisieren.
+No pixel	Kein Pixel
+No rules yet. Add one to scale winners or stop losers automatically.	Noch keine Regeln. Fügen Sie eine hinzu, um Gewinner zu skalieren oder Verlierer zu stoppen.
+None (form or website)	Keins (Formular oder Website)
+Nothing here yet	Noch nichts hier
+Noticed	Bemerkt
+Number source	Zahlenquelle
+Objective	Ziel
+On/Off	Ein/Aus
+Open in Meta Ads Manager	In Meta Ads Manager öffnen
+Opportunities found	Gefundene Chancen
+Optimization goal	Optimierungsziel
+Outcome	Ergebnis
+Pages and pixel	Seiten und Pixel
+Pages synced.	Seiten synchronisiert.
+Pages, Instagram and pixel	Seiten, Instagram und Pixel
+Pause ad sets	Anzeigengruppen pausieren
+Pause ads	Anzeigen pausieren
+Pause campaigns	Kampagnen pausieren
+Performance and campaign rules	Leistungs- und Kampagnenregeln
+Primary text	Primärtext
+Publishing failed on Meta.	Veröffentlichung auf Meta fehlgeschlagen.
+Qualified rate	Qualifizierungsrate
+Reach the largest audience and build awareness	Größte Zielgruppe erreichen und Bekanntheit aufbauen
+Readiness check	Bereitschaftsprüfung
+Real ROAS	Echter ROAS
+Reconnect / grant permissions	Neu verbinden / Berechtigungen erteilen
+Rejected.	Abgelehnt.
+Resume automatic optimization	Automatische Optimierung fortsetzen
+Risk level	Risikostufe
+Rules and automation	Regeln und Automatisierung
+Run Search and YouTube campaigns and follow their performance.	Such- und YouTube-Kampagnen schalten und ihre Leistung verfolgen.
+Run all your marketing from one place: content, ads and performance.	Ihr gesamtes Marketing an einem Ort: Content, Anzeigen und Leistung.
+Run and improve Facebook and Instagram ads with AI and tie them to CRM results.	Facebook- und Instagram-Anzeigen mit KI verwalten und mit CRM-Ergebnissen verknüpfen.
+Run and improve TikTok ads.	TikTok-Anzeigen verwalten und verbessern.
+Run with set permissions	Mit festgelegten Berechtigungen ausführen
+Run your Meta campaigns and improve their results with AI	Verwalten Sie Ihre Meta-Kampagnen und verbessern Sie die Ergebnisse mit KI
+Saved on Meta.	Auf Meta gespeichert.
+Scale	Skalieren
+Schedule and publish content on all social channels from one calendar.	Content auf allen Social-Kanälen aus einem Kalender planen und veröffentlichen.
+Search by name or ID…	Nach Name oder ID suchen…
+Search your campaigns…	Kampagnen durchsuchen…
+Select one or more rows to enable actions	Wählen Sie eine oder mehrere Zeilen für Aktionen
+Settings sections	Einstellungsbereiche
+Start a conversation	Unterhaltung starten
+Start from a campaign that works and edit it.	Starten Sie mit einer funktionierenden Kampagne und bearbeiten Sie sie.
+Step by step: objective → campaign → ad set → ad → publish.	Schritt für Schritt: Ziel → Kampagne → Anzeigengruppe → Anzeige → Veröffentlichen.
+Stop all automatic optimization for this account now?	Alle automatische Optimierung für dieses Konto jetzt stoppen?
+Stop automatic optimization now	Automatische Optimierung jetzt stoppen
+Stop loss (pause)	Stop-Loss (pausieren)
+Structure (campaigns, ad sets, ads)	Struktur (Kampagnen, Anzeigengruppen, Anzeigen)
+Sync pages	Seiten synchronisieren
+Sync with Meta and the CRM, or pick a longer period.	Mit Meta und CRM synchronisieren oder längeren Zeitraum wählen.
+Synced with Meta.	Mit Meta synchronisiert.
+The agent is in assistant mode: it analyses and recommends only.	Der Agent ist im Assistentenmodus: Er analysiert und empfiehlt nur.
+The agent is thinking…	Der Agent denkt nach…
+The change	Die Änderung
+The copy starts paused. You can then edit it, or ask the agent to suggest changes to the audience and copy.	Die Kopie startet pausiert. Danach können Sie sie bearbeiten oder den Agenten nach Änderungen an Zielgruppe und Texten fragen.
+The daily check has not run yet for this account.	Die tägliche Prüfung lief für dieses Konto noch nicht.
+The identities used to publish ads and track conversions.	Die Identitäten zum Veröffentlichen von Anzeigen und Tracken von Conversions.
+This proposal has nothing to edit.	Dieser Vorschlag hat nichts zu bearbeiten.
+Tie ad performance to what your sales team sees in the CRM.	Verknüpfen Sie die Anzeigenleistung mit dem, was Ihr Vertrieb im CRM sieht.
+Top recommendations	Top-Empfehlungen
+Upload a cover image	Titelbild hochladen
+Upload a file	Datei hochladen
+Upload the video or design and the agent prepares the whole campaign for your review.	Laden Sie das Video oder Design hoch und der Agent bereitet die ganze Kampagne zur Prüfung vor.
+Wait between changes (hours)	Wartezeit zwischen Änderungen (Stunden)
+Website link	Website-Link
+Website traffic	Website-Traffic
+What it noticed	Was er bemerkt hat
+Where the budget lives	Wo das Budget liegt
+Why the agent suggests this	Warum der Agent das vorschlägt
+Window (days)	Zeitfenster (Tage)
+Write your request… e.g. make the audience 25–40 only	Schreiben Sie Ihre Anfrage… z. B. Zielgruppe nur 25–40
+You have unsaved changes.	Sie haben ungespeicherte Änderungen.
+Your AI media buyer to create and improve your ad campaigns	Ihr KI-Media-Buyer zum Erstellen und Verbessern Ihrer Kampagnen
+compared with	verglichen mit
+day	Tag
+days	Tage
+in the period	im Zeitraum
+last event	letztes Ereignis
+need a decision	brauchen eine Entscheidung
+new	neu
+suggested by AI	von KI vorgeschlagen
+token valid until	Token gültig bis
+vs	vs.
+within your rules	innerhalb Ihrer Regeln
+executing	wird ausgeführt
+reauth_required	Neuverbindung nötig
+revoked	widerrufen
+info	Info
+warning	Warnung
+critical	kritisch
+ok	ok
+Settings change	Einstellungsänderung
+Frequency	Frequenz
+Ad	Anzeige
+Hide details	Details ausblenden
+Model	Modell
+Reason	Grund
+Recommended	Empfohlen
+Review and publish	Prüfen und veröffentlichen
+Sales and purchases	Verkäufe und Käufe

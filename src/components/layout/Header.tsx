@@ -53,6 +53,7 @@ const pageCopy: Record<string, { title: string; description: string }> = {
   '/dashboard/products': { title: 'Products & Payments', description: 'Manage your offers, products and connected payments.' },
   '/dashboard/products-payments': { title: 'Products & Payments', description: 'Manage your offers, products and connected payments.' },
   '/dashboard/media-storage': { title: 'Media Storage', description: 'Upload, organize, and reuse images, videos, audio, and files across your workspace.' },
+  '/dashboard/marketing': { title: 'Marketing', description: 'Run all your marketing from one place: content, ads and performance.' },
   '/dashboard/ads': { title: 'Meta Ads Manager', description: 'Your Facebook and Instagram ads, their numbers, and an AI manager that advises before it changes anything.' },
   '/dashboard/analytics': { title: 'Analytics', description: 'Understand performance across your business.' },
   '/dashboard/knowledge': { title: 'Business Knowledge', description: 'Manage the sources that your assistant uses.' },
