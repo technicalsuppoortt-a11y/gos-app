@@ -437,8 +437,8 @@ export function TemplateBlockRenderer({
           <div className="tb-bd-logo">
             <span className="tb-bd-logo-mark">⟫</span>
             <div className="tb-bd-logo-txt">
-              <b>{c.brandName || 'LOGO NAME'}</b>
-              <small>{c.brandSlogan || 'SLOGAN HERE'}</small>
+              {c.brandName && c.brandName.trim().toUpperCase() !== 'LOGO NAME' ? <b>{c.brandName}</b> : null}
+              {c.brandSlogan && c.brandSlogan.trim().toUpperCase() !== 'SLOGAN HERE' ? <small>{c.brandSlogan}</small> : null}
             </div>
           </div>
           <EditableElementPart device={device} item={item} part="title" tag="h1" className="tb-bd-h1">
@@ -2031,7 +2031,7 @@ export function TemplateBlockRenderer({
               <div style={{ display: 'grid', gap: 16 }}>
                 <div style={{ background: 'var(--brand-kit-primary, #ff5a00)', color: '#fff', borderRadius: 16, padding: 24, display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
                   <small style={{ fontSize: 11.5, fontWeight: 800, textTransform: 'uppercase', opacity: 0.92 }}>{c.calloutTitle || '24/7 Direct Dispatch'}</small>
-                  <strong style={{ fontSize: 28, fontWeight: 900, margin: '6px 0 4px' }}>{c.phoneLabel || '(214) 555-5555'}</strong>
+                  <strong style={{ fontSize: 28, fontWeight: 900, margin: '6px 0 4px' }}>{c.phoneLabel || ''}</strong>
                   <span style={{ fontSize: 12.5 }}>{c.calloutBody || 'Tap to call · Live dispatcher answers in 5s'}</span>
                 </div>
                 <div style={{ background: '#121c33', border: '1px solid #1f2d4d', borderRadius: 16, padding: '18px 22px', fontSize: 13.5, color: '#cbd5e1' }}>
@@ -2091,8 +2091,8 @@ export function TemplateBlockRenderer({
       return (
         <div className="tb-block">
           <div style={{ background: '#091931', color: '#cbd5e1', fontSize: 12.5, padding: '10px clamp(20px, 4vw, 48px)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
-            <b style={{ color: 'var(--brand-kit-primary, #f97316)', fontSize: 14 }}>{c.brandName || 'Framing Construction'}</b>
-            <span>{c.phoneLabel || '✉ estimating@framingpro.com | ☎ (512) 555-0194'}</span>
+            {c.brandName && <b style={{ color: 'var(--brand-kit-primary, #f97316)', fontSize: 14 }}>{c.brandName}</b>}
+            {c.phoneLabel && <span>{c.phoneLabel}</span>}
           </div>
           <div style={{ position: 'relative', minHeight: 430, background: '#0b1d3a', overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center', textAlign: 'center', padding: '52px 24px' }}>
             <SafeImg src={c.src || c.image} alt={c.title} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', opacity: 0.42 }} />

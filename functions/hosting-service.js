@@ -6,6 +6,11 @@ import { buildPublicationFiles, domainVerification, domainIssueGuidance, hosting
 
 const validId = value => typeof value === 'string' && /^[\w-]{1,150}$/.test(value);
 const digest = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
+// Readable public link (QA P9): "my-funnel-1a2b3c4d" instead of a bare UUID. Keep in sync with src/backend/publicSlug.ts.
+const publicSlug = (name, assetId) => {
+  const base = String(name || '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60);
+  return `${base || 'page'}-${String(assetId).replace(/[^a-zA-Z0-9]/g, '').slice(0, 8).toLowerCase()}`;
+};
 export async function unpublishAssetRequest(request, { workspace, db, hosting }) {
   const { root } = await workspace(request, 'funnels');
   const { assetId } = request.data ?? {};
@@ -96,7 +101,7 @@ export async function publishAssetRequest(request, { workspace, db, hosting, app
       release = {
         version: 'cloud-live',
         release: `published_sites/${assetId}`,
-        url: asset.domain ? `https://${asset.domain}` : `${cleanOrigin}/s/${assetId}`,
+        url: asset.domain ? `https://${asset.domain}` : `${cleanOrigin}/site/${publicSlug(asset.name, assetId)}`,
       };
     }
     const publishedAtIso = new Date().toISOString();
@@ -126,6 +131,7 @@ export async function publishAssetRequest(request, { workspace, db, hosting, app
         kind: asset.kind || 'funnel',
         formAsset: asset.formAsset === true,
         funnelId: assetId,
+        slug: publicSlug(asset.name, assetId),
         name: asset.name || '',
         description: asset.description || '',
         currency: asset.currency || '',

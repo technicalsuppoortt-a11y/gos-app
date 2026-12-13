@@ -28,7 +28,7 @@ export function DigitalWorkspace(props: FormProps & { onStatus: (active: boolean
       <Card title={translateText("Product Information")} className="dw-information">
         <Field label="Product Name *"><input disabled={!editing} maxLength={140} value={p.name} onChange={event => update({ name: event.target.value })} placeholder={translateText("Enter your product name")}/></Field>
         <Field label="Short Description"><input disabled={!editing} maxLength={300} value={e.shortDescription} onChange={event => customize({ shortDescription: event.target.value })} placeholder={translateText("A short introduction to your product")}/></Field>
-        <div data-validation-field="description" className={descriptionError ? 'dv-invalid' : ''}><div className="tw-field-heading">{translateText("Full Description")} <span className="dv-required text-red-500">*</span></div>
+        <div data-validation-field="description" className={descriptionError ? 'dv-invalid' : ''}><div className="tw-field-heading">{translateText("Full Description")}</div>
         <DigitalDescription value={p.description} editing={editing} onChange={description => update({ description })}/>{descriptionError && <small className="dv-error">{descriptionError}</small>}</div>
       </Card>
       <DigitalFiles {...props} compact paginate={false}/>

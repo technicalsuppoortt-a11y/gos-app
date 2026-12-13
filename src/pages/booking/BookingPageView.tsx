@@ -7,7 +7,7 @@ import { BookingSelect } from './BookingSelect';
 import { screeningText } from './BookingScreeningView';
 import { Avatar, Empty } from './ui';
 import { InviteeFields } from './InviteeFields';
-import { availableSlots, dateKey, formatDay, formatTime, TIMEZONES } from './model';
+import { availableSlots, dateKey, formatDay, formatTime, LEGACY_DEFAULT_DESCRIPTION, TIMEZONES } from './model';
 import type { Appointment, BookingPage, TroubleshootSlot } from './model';
 
 // Shared Koalendar-style presentation. Each caller owns availability, form state and submission.
@@ -217,10 +217,12 @@ export function BookingPageView({
               {localizeNode(duration)}
               {translateText(' min')}
             </span>
-            <span>
-              {location.toLowerCase().includes('person') ? <MapPin size={13} /> : <Video size={13} />}
-              {localizeNode(location)}
-            </span>
+            {location && location.trim().toLowerCase() !== 'none' && (
+              <span>
+                {location.toLowerCase().includes('person') ? <MapPin size={13} /> : <Video size={13} />}
+                {localizeNode(location)}
+              </span>
+            )}
           </div>
           {(page.attachments || []).length > 0 && (
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
@@ -359,7 +361,7 @@ export function BookingPageView({
                 </div>
               )}
 
-              {page.description && (
+              {page.description && page.description.trim() !== LEGACY_DEFAULT_DESCRIPTION && (
                 <p className="bk-wizard-description">{page.description}</p>
               )}
 

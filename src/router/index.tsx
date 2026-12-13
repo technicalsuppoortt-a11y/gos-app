@@ -118,6 +118,7 @@ export const router = createBrowserRouter([
   { path: '/book/:slug', element: <Suspended><PublicBookingPage /></Suspended> },
   { path: '/s/:assetId/*', element: <Suspended><PublicPublishedAssetPage /></Suspended> },
   { path: '/p/:assetId/*', element: <Suspended><PublicPublishedAssetPage /></Suspended> },
+  { path: '/site/:slug/*', element: <Suspended><PublicPublishedAssetPage /></Suspended> },
   { path: '/commerce/policies/:kind', element: <Suspended><CommercePolicyPage /></Suspended> },
   { path: '/privacy', element: <Suspended><LegalPage section="privacy" /></Suspended> },
   { path: '/privacy-policy', element: <Suspended><LegalPage section="privacy" /></Suspended> },

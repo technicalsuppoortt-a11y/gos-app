@@ -7,10 +7,12 @@ import { resolveBookingColor, type BookingBrandSnapshot, type BookingPage } from
 export function useBookingBrand(page?: Pick<BookingPage, 'color' | 'brandSnapshot'> | null) {
   const kit = useActiveBrandKit();
   const snapshot = page?.brandSnapshot;
-  // Signed-in owners see their live Brand Kit; anonymous visitors use the saved snapshot.
-  const name = (kit.isCustom ? kit.name : '') || snapshot?.name || kit.name || DEFAULT_BRAND_NAME;
-  const logoUrl = (kit.isCustom ? kit.logoUrl : '') || snapshot?.logoUrl || '';
-  const brandColor = kit.isCustom ? kit.primary : snapshot?.color || '';
+  // The page's saved brand snapshot (the page owner's business) always wins, so a signed-in viewer
+  // such as an agency admin never sees their own brand on a client's booking page.
+  // The live Brand Kit is only a fallback for pages saved before snapshots existed.
+  const name = snapshot?.name || (kit.isCustom ? kit.name : '') || kit.name || DEFAULT_BRAND_NAME;
+  const logoUrl = snapshot?.logoUrl || (kit.isCustom ? kit.logoUrl : '') || '';
+  const brandColor = snapshot?.color || (kit.isCustom ? kit.primary : '');
   return { name, logoUrl, color: resolveBookingColor(page?.color, brandColor), brandColor, kit };
 }
 

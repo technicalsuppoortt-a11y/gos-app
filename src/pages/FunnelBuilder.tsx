@@ -10,12 +10,13 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { ArrowRight, Eye, Filter, LayoutGrid, Plus } from 'lucide-react';
 import { PageTemplateLibrary } from './PageTemplateLibrary';
 import { createPageAsset } from './page-templates';
+import { personalizeTemplateAsset } from './templatePersonalization';
 import type { PageTemplate } from './page-templates';
 import { BuilderWorkspace } from './BuilderWorkspace';
 import type { BuilderDocument, BuilderPage } from './BuilderWorkspace';
 import { AssetOptionsMenu as OptionsMenu } from './AssetOptionsMenu';
 import { showToast } from '../utils/toast';
-import { publishWorkspaceAsset } from '../backend/hosting';
+import { publishWorkspaceAsset, unpublishWorkspaceAsset } from '../backend/hosting';
 import { backendError } from '../backend/firebase';
 import { duplicateBuilderPage } from './builder-integrity';
 import { useAssetWorkspace } from './asset-store';
@@ -173,11 +174,11 @@ export function FunnelBuilder() {
 
   const installTemplate = (template: PageTemplate) =>
     installAsset(
-      createPageAsset(
+      personalizeTemplateAsset(createPageAsset(
         template.mode === 'form' ? 'form' : template.mode === 'website' ? 'website' : 'funnel',
         template.name,
         template,
-      ),
+      )),
     );
 
   const open = (value: Dialog) => {
@@ -317,7 +318,7 @@ export function FunnelBuilder() {
         copy.updated = new Date().toISOString();
         await setWorkspace(current => ({ ...current, assets: [copy, ...current.assets] }));
         showToast.success(
-          translateText(item.kind === 'website' ? 'Website duplicated' : 'Funnel duplicated'),
+          translateText(item.kind === 'website' ? 'Website duplicated as a Draft. Publish the copy to make it live.' : 'Funnel duplicated as a Draft. Publish the copy to make it live.'),
         );
         if (assetId === item.id) {
           go(`${section}/${copy.id}`);
@@ -326,7 +327,22 @@ export function FunnelBuilder() {
     },
     {
       label: item.archived ? 'Restore' : 'Archive',
-      onSelect: () => updateAsset(item.id, value => ({ ...value, archived: !value.archived })),
+      onSelect: async () => {
+        const archiving = !item.archived;
+        // Archiving takes the public link offline too, so an archived funnel/website never keeps receiving visitors.
+        if (archiving && item.publishedUrl) {
+          try {
+            await unpublishWorkspaceAsset(item.id);
+          } catch (error) {
+            showToast.error(backendError(error));
+            return;
+          }
+        }
+        updateAsset(item.id, value => ({ ...value, archived: archiving }));
+        showToast.info(translateText(archiving
+          ? (item.publishedUrl ? 'Archived and unpublished. The public link is now offline.' : 'Archived.')
+          : (item.publishedUrl ? 'Restored.' : 'Restored. Publish it again when you want the public link back.')));
+      },
     },
     { label: 'Delete', onSelect: () => open({ type: 'delete', assetId: item.id }) },
   ];

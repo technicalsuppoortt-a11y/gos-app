@@ -16,7 +16,7 @@ import { AIBuild } from './templates/AIBuild'
 import { NameStep, type NameIntent } from './templates/NameStep'
 import { deleteFlowDraft, emptyGraph, getFlowDraft, listFlowDrafts, saveFlowDraft, startFlowDraft, type FlowWorkDraft } from './drafts'
 import type { Flow, Graph } from './types'
-import { completionRate, useFlowStatistics } from './useFlowStatistics'
+import { completionRate, retryOnRateLimit, useFlowStatistics } from './useFlowStatistics'
 import { graphValidationError } from './graphValidation'
 
 import './flowBuilder.css'
@@ -71,7 +71,7 @@ function FlowList({ onOpen }: { onOpen: (t: Target) => void }) {
     return 'templates'
   })
 
-  useEffect(() => { api.list().then(setFlows).catch(e => setError(e.message)) }, [])
+  useEffect(() => { retryOnRateLimit(() => api.list()).then(setFlows).catch(e => setError(e.message)) }, [])
   const [section, setSection] = useState<'Overview' | 'Flows' | 'Templates'>('Overview')
   const statistics = useFlowStatistics(flows)
   const { totals } = statistics
@@ -267,6 +267,14 @@ function Builder({ target, onBack, onSaved }: { target: Target; onBack: () => vo
     window.addEventListener('beforeunload', flush)
     return () => { window.removeEventListener('beforeunload', flush); flush() }
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  // A flow that was never named and saved only exists in this browser: ask before closing the tab (QA P28).
+  const unsavedNew = useRef(isNew)
+  unsavedNew.current = isNew
+  useEffect(() => {
+    const warn = (event: BeforeUnloadEvent) => { if (unsavedNew.current) { event.preventDefault(); event.returnValue = '' } }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [])
 
   const edit = (next: Graph) => { pending.current = true; setGraph(next); setDirty(true); setNotice(null) }
   const rename = (name: string) => { if (flow) { pending.current = true; setFlow({ ...flow, name }); setDirty(true); setNotice(null) } }
@@ -364,6 +372,7 @@ function Builder({ target, onBack, onSaved }: { target: Target; onBack: () => vo
         </span>
         <span className="fb-spacer" />
         {notice && <span className={`fb-notice tone-${notice.tone}`} role="status" title={translateText(notice.text)}>{translateText(notice.text)}</span>}
+        {!notice && isNew && <span className="fb-notice tone-error" role="status" title={translateText('Not saved yet. This draft only lives in this browser until you click Name and save.')}>{translateText('Not saved yet. Click Name and save to keep it.')}</span>}
         <button type="button" className={`fb-btn ${isNew ? 'fb-btn-primary' : 'fb-btn-secondary'}`} onClick={save} disabled={busy !== null || (!isNew && !dirty)}>
           {busy === 'save' ? translateText('Saving…') : translateText(isNew ? 'Name and save' : 'Save')}
         </button>

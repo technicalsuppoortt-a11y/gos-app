@@ -1478,7 +1478,7 @@ const bizDevFunnelDoc: BuilderDocument = {
         sec('bd-hero', 'Hero', 'You have Laid the Foundation – Now Let It Grow Without You.', 'Refine Your Margins. Implement Strong Systems. Build A Solid Team. Scale With Purpose.', {
           templateLayout: 'vsl-light-hero',
           brandName: 'LOGO NAME',
-          brandSlogan: 'SLOGAN HERE',
+          brandSlogan: '',
           caption: '🔊 WATCH TO LEARN MORE ABOUT OUR MISSION, HOW WE TRANSFORM LIVES',
           badge: '🔇 Enable sound',
           src: TEMPLATE_PHOTOS.bizDevOffice,

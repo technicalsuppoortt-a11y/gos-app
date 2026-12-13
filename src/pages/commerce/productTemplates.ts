@@ -46,7 +46,8 @@ export const productTemplates: ProductTemplate[] = definitions.map(([id, type, n
 });
 
 export interface TemplateCalendar { id: string; slug?: string; archived?: boolean; hostName?: string; duration?: number; availability?: Array<{ day: number; enabled: boolean; start: string; end: string }> }
-export function instantiateProductTemplate(template: ProductTemplate, origin: string, calendars: TemplateCalendar[] = []): Product {
+const SAMPLE_PERSON = 'Samir Morgan';
+export function instantiateProductTemplate(template: ProductTemplate, origin: string, calendars: TemplateCalendar[] = [], ownerName = ''): Product {
   const product = structuredClone(template.product), id = `product-${crypto.randomUUID()}`;
   product.id = id;
   product.slug = `${product.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}-${id.slice(8)}`;
@@ -73,6 +74,16 @@ export function instantiateProductTemplate(template: ProductTemplate, origin: st
       config.bookingSlots = (calendar.availability ?? []).filter(slot => slot.enabled).map(slot => `${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][slot.day]} ${slot.start}–${slot.end}`);
     }
   }
+  // Never ship the template's sample person as the client's provider/instructor (QA P22):
+  // use the connected calendar's host, then the account owner, otherwise leave it empty.
+  const chosenCalendar = config.calendarId ? calendars.find(calendar => calendar.id === config.calendarId) : undefined;
+  const realName = (chosenCalendar?.hostName || ownerName || '').trim();
+  const exp = config.experience!;
+  if (exp.instructor?.name === SAMPLE_PERSON) exp.instructor = { ...exp.instructor, name: realName, bio: '' };
+  if (exp.provider === SAMPLE_PERSON) exp.provider = realName;
+  exp.included = exp.included.map(item => item.title.startsWith(`${SAMPLE_PERSON} · `)
+    ? { ...item, title: realName ? item.title.replace(SAMPLE_PERSON, realName) : item.title.slice(SAMPLE_PERSON.length + 3) }
+    : item);
   return product;
 }
 

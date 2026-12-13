@@ -147,7 +147,12 @@ export function newProduct(): Product {
   return { id: '', name: '', type: 'Digital Product', price: '', stats: [['sales', '0 sales']], status: 'Draft', sales: '0', revenue: '€0', art: 'templates', tag: 'Digital Product', description: '', config: defaultConfig('Digital Product') };
 }
 export function formatPrice(config: CommerceConfig, format?: (amount: number, currency: string) => string) {
-  const amount = format ? format(config.amount, config.currency) : new Intl.NumberFormat('en-IE', { style: 'currency', currency: config.currency, minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(config.amount);
+  // QA P12: some pricing screens only update experience.*Amount, which left the catalog showing 0.00.
+  // Fall back to the price the selected billing option actually charges.
+  const e = config.experience;
+  const billed = config.billing === 'Subscription' ? e?.recurringAmount : config.billing === 'Payment plan' ? e?.installmentAmount : e?.oneTimeAmount;
+  const value = config.amount > 0 ? config.amount : Number(billed) > 0 ? Number(billed) : config.amount;
+  const amount = format ? format(value, config.currency) : new Intl.NumberFormat('en-IE', { style: 'currency', currency: config.currency, minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(value);
   return `${amount}${config.billing === 'Subscription' ? ` / ${config.frequency.toLowerCase().replace('monthly', 'month').replace('quarterly', 'quarter').replace('yearly', 'year')}` : config.billing === 'Payment plan' ? ` × ${config.installments}` : ''}`;
 }
 export function validateProduct(product: Product, publish = false): string[] {
@@ -205,7 +210,7 @@ export function validateProduct(product: Product, publish = false): string[] {
   if (publish) {
     if (kind === 'digital' && c.assets.some(asset => asset.uploadError)) errors.push('Resolve failed digital file uploads before publishing.');
     if (c.assets.some(asset => asset.storageId?.startsWith('local-')) || c.modules.some(module => module.lessons.some(lesson => lessonData(lesson).storageId?.startsWith('local-')))) errors.push('Upload local attachments to cloud storage or replace them with delivery URLs before publishing.');
-    if (!product.description.trim()) errors.push('Add a description before publishing.');
+    // Full description is optional (QA P15/P23): the short description and title are enough to publish.
     if (kind === 'service' && !c.bookingUrl.trim() && !c.fulfillment.trim()) errors.push('Add a booking link or service fulfillment instructions.');
     if (kind === 'service' && (!Number.isFinite(c.duration) || c.duration <= 0)) errors.push('Service duration must be greater than zero.');
     if (kind === 'digital' && (!c.assets.length || c.assets.some(a => !a.name.trim() || (!a.url.trim() && !a.storageId)))) errors.push('Add at least one named digital asset with a delivery URL or uploaded file.');

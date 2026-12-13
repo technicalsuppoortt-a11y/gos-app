@@ -334,7 +334,7 @@ export function FunnelIntegrations({
                 }
               }}
             >
-              <p>{translateText('Credentials and status are synced directly with your live Firebase workspace.')}</p>
+              <p>{translateText('Connection details and status are saved securely to your workspace.')}</p>
               <label>
                 {localizeNode(activeTool.field)}
                 <input

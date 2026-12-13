@@ -622,7 +622,12 @@ export function conversationMetrics(
     }
   }
 
-  const msgTime = (m: AnalyticsRow) => rowTime(m, 'sentAt', 'createdAt', 'created_at', 'time');
+  const msgTime = (m: AnalyticsRow) => rowTime(m, 'sentAt', 'createdAt', 'created_at', 'receivedAt', 'time');
+  // QA P37: real Messenger/Inbox messages are stored with `actor`/`role` ("user", "lead", "assistant"...)
+  // rather than `sender`. Read them the same way the Inbox does, otherwise every number stays 0.
+  const actorOf = (m: AnalyticsRow) => string(m.actor ?? m.sender ?? m.role).toLowerCase();
+  const isInbound = (m: AnalyticsRow) => string(m.direction).toLowerCase() === 'inbound' || ['customer', 'user', 'lead', 'contact'].includes(actorOf(m));
+  const isReply = (m: AnalyticsRow) => !isInbound(m) && (string(m.direction).toLowerCase() === 'outbound' || ['ai', 'agent', 'assistant', 'bot', 'owner', 'staff', 'automation', 'flow'].includes(actorOf(m)));
 
   const byThread = group(
     dated(allMessages, range, msgTime).filter(message => {
@@ -641,22 +646,19 @@ export function conversationMetrics(
 
   for (const [id, threadMsgs] of byThread) {
     threadMsgs.sort((a, b) => msgTime(a) - msgTime(b));
-    const firstInbound = threadMsgs.find(
-      message => message.direction === 'inbound' || message.sender === 'customer'
-    );
+    const firstInbound = threadMsgs.find(isInbound);
     if (!firstInbound) continue;
     incoming.push(firstInbound);
     const firstReply = threadMsgs.find(
       message =>
         msgTime(message) >= msgTime(firstInbound) &&
-        (message.direction === 'outbound' || ['ai', 'agent', 'assistant'].includes(string(message.sender))) &&
+        isReply(message) &&
         !/^(failed|queued|blocked|cancelled|sending|pending|rejected)/i.test(string(message.status))
     );
     if (!firstReply) continue;
     const isAi =
       firstReply.ai === true ||
-      firstReply.sender === 'ai' ||
-      firstReply.sender === 'assistant' ||
+      ['ai', 'assistant', 'bot', 'automation', 'flow'].includes(actorOf(firstReply)) ||
       firstReply.role === 'assistant';
     const handledBy = isAi ? ai : team;
     handledBy.push(firstInbound);

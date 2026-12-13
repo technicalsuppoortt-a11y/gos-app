@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
-import { doc, getDoc } from 'firebase/firestore';
+import { collection, doc, getDoc, getDocs, limit, query, where } from 'firebase/firestore';
 import { Globe } from 'lucide-react';
 import { db } from '../backend/firebase';
 import { decodeFirestoreValue } from '../backend/firestoreCodec';
@@ -32,7 +32,20 @@ function resolvePublishedPage(asset: Asset, subPath: string) {
 
 export function PublicPublishedAssetPage() {
   useUILanguage();
-  const { assetId = '', '*': subPath = '' } = useParams();
+  const { assetId: idParam = '', slug = '', '*': subPath = '' } = useParams();
+  // /site/<readable-slug> links (QA P9) resolve to the asset id; /s/<id> and /p/<id> keep working.
+  const [slugAssetId, setSlugAssetId] = useState('');
+  const [slugMissing, setSlugMissing] = useState(false);
+  useEffect(() => {
+    if (!slug) return;
+    let cancelled = false;
+    setSlugAssetId(''); setSlugMissing(false);
+    void getDocs(query(collection(db, PUBLISHED_SITES), where('slug', '==', slug), limit(1)))
+      .then(snap => { if (!cancelled) { if (snap.empty) setSlugMissing(true); else setSlugAssetId(snap.docs[0].id); } })
+      .catch(() => { if (!cancelled) setSlugMissing(true); });
+    return () => { cancelled = true; };
+  }, [slug]);
+  const assetId = slug ? slugAssetId : idParam;
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -43,8 +56,9 @@ export function PublicPublishedAssetPage() {
   const [error, setError] = useState<string>('');
 
   useEffect(() => {
+    if (slug && !assetId && !slugMissing) return; // still resolving the readable link
     if (!assetId) {
-      setError(translateText('This published page link is invalid.'));
+      setError(translateText(slug ? 'This page has not been published yet or is no longer available.' : 'This published page link is invalid.'));
       setLoading(false);
       return;
     }
@@ -147,10 +161,36 @@ export function PublicPublishedAssetPage() {
     return () => {
       cancelled = true;
     };
-  }, [assetId]);
+  }, [assetId, slug, slugMissing]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Derive the selected page from the current URL on both direct loads and navigation.
   const pageId = asset ? resolvePublishedPage(asset, subPath)?.id : undefined;
+
+  // SEO: the public page owns the browser title and meta tags (page SEO → funnel default SEO → name).
+  useEffect(() => {
+    if (!asset) return;
+    const page = (asset.document.pages as Array<{ id: string; name?: string; seoTitle?: string; seoDescription?: string; noIndex?: boolean }>).find(item => item.id === pageId);
+    const settings = (asset.settings || {}) as { seo?: string; seoDescription?: string; description?: string };
+    const title = page?.seoTitle?.trim() || settings.seo?.trim() || asset.name;
+    const description = page?.seoDescription?.trim() || settings.seoDescription?.trim() || asset.description?.trim() || '';
+    const previousTitle = document.title;
+    document.title = title;
+    const touched: Array<{ el: HTMLMetaElement; previous: string | null; created: boolean }> = [];
+    const setMeta = (attr: 'name' | 'property', key: string, value: string) => {
+      let el = document.head.querySelector<HTMLMetaElement>(`meta[${attr}="${key}"]`);
+      const created = !el;
+      if (!el) { el = document.createElement('meta'); el.setAttribute(attr, key); document.head.appendChild(el); }
+      touched.push({ el, previous: created ? null : el.getAttribute('content'), created });
+      el.setAttribute('content', value);
+    };
+    setMeta('property', 'og:title', title);
+    if (description) { setMeta('name', 'description', description); setMeta('property', 'og:description', description); }
+    if (page?.noIndex) setMeta('name', 'robots', 'noindex');
+    return () => {
+      document.title = previousTitle;
+      touched.forEach(({ el, previous, created }) => { if (created) el.remove(); else if (previous !== null) el.setAttribute('content', previous); });
+    };
+  }, [asset, pageId]);
 
   if (loading) {
     return (
@@ -190,7 +230,7 @@ export function PublicPublishedAssetPage() {
     );
   }
 
-  const prefix = location.pathname.startsWith('/p/') ? `/p/${assetId}` : `/s/${assetId}`;
+  const prefix = slug ? `/site/${slug}` : location.pathname.startsWith('/p/') ? `/p/${assetId}` : `/s/${assetId}`;
 
   return (
     <PublishedPage

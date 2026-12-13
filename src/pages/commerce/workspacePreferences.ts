@@ -1,4 +1,5 @@
 import { cloudStorage } from '../../backend/workspace';
+import { preferredCurrency } from '../../backend/defaultCurrency';
 import { browserStorage } from '../../utils/browserStorage';
 export interface WorkspacePreferences {
   name: string; email: string; currency: string; timezone: string;
@@ -15,8 +16,12 @@ export const defaultWorkspacePreferences: WorkspacePreferences = {
   paymentMethods: [],
 };
 export function readWorkspacePreferences(key: string): WorkspacePreferences {
-  try { return { ...defaultWorkspacePreferences, ...JSON.parse(cloudStorage.getItem(`${key}:settings`) ?? browserStorage.getItem(`${key}:settings:fallback`) ?? '{}') }; }
-  catch { return { ...defaultWorkspacePreferences }; }
+  const defaults = { ...defaultWorkspacePreferences, currency: preferredCurrency() };
+  try {
+    const stored = JSON.parse(cloudStorage.getItem(`${key}:settings`) ?? browserStorage.getItem(`${key}:settings:fallback`) ?? '{}');
+    return { ...defaults, ...stored, currency: stored?.currency || defaults.currency };
+  }
+  catch { return defaults; }
 }
 export async function saveWorkspacePreferences(key: string, preferences: WorkspacePreferences) {
   if (!preferences.name.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(preferences.email)) throw new Error('Enter a store name and valid billing email.');

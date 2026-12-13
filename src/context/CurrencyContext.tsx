@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { isDemoAccount } from '../backend/demoContext';
+import { setPreferredCurrency } from '../backend/defaultCurrency';
 import { storageGet, storageSet } from '../utils/browserStorage';
 import { convertCurrency, fallbackRates, formatCurrencyAmount, type CurrencyCode, type ExchangeRates } from '../utils/currency';
 
@@ -108,6 +109,7 @@ export function CurrencyProvider({ currency, language: _language, enabled, child
 }) {
   const rates = useExchangeRates(enabled);
   const locale = 'en-US';
+  if (enabled) setPreferredCurrency(currency);
   const value = useMemo(() => currencyHelpers(currency, locale, rates, enabled), [currency, locale, rates, enabled]);
   return <CurrencyContext.Provider value={value}>{children}</CurrencyContext.Provider>;
 }
