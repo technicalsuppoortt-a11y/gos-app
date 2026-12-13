@@ -5122,6 +5122,16 @@
 }
 
 :scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .ad-modal-back { background: color-mix(in srgb, var(--gp-surface, rgba(15, 23, 42, .45)) 45%, transparent) !important; }
+:scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .ad-src-meta { background: var(--gp-surface, #E7EEFD) !important; }
+:scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand].dark .ad-src-meta { background: var(--gp-surface, #1E2A4A) !important; }
+:scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .ad-switch::after { background: var(--gp-surface, #fff) !important; }
+:scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .ad-mcard.is-selected { border-color: var(--accent, var(--gp-primary, #7C3AED)) !important; box-shadow: 0 0 0 1px var(--accent, var(--gp-primary, #7C3AED)) !important; }
+:scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .ad-fab { box-shadow: 0 8px 24px color-mix(in srgb, var(--gp-primary, rgba(124, 58, 237, .35)) 35%, transparent) !important; }
+:scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .ad-sheet-menu button > svg { color: var(--accent, var(--gp-accent-text, var(--gp-primary, #7C3AED))) !important; }
+:scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .ad-progress span { background: var(--accent, var(--gp-action-bg, var(--gp-primary, #7C3AED))) !important; }
+:scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .ad-impact-mark { stroke: var(--gp-accent-text, var(--gp-primary, #7C3AED)) !important; }
+:scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .ad-impact-dot { fill: var(--gp-accent-text, var(--gp-primary, #7C3AED)) !important; }
+:scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .ad-impact-key { background: var(--gp-action-bg, var(--gp-primary, #7C3AED)) !important; }
 }
 @scope (html[data-gp-brand="true"]) to (.aw-live-preview, .aw-thumbnail, .fb-live-preview-frame, .fn-focused-canvas, .pf-page, .pf-thumb, .pf-renderer, .pf-canvas, .bk-public, .bk-preview-frame, .bk-live-preview, .lp-page, .product-live-preview, .pp-live-preview, .cw-live-preview, .checkout-screen, .landing-page, .lp, [data-form-theme], [data-public-asset]) {
 :scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .ai-copilot-page{--ai-ink:var(--gp-text, #111432) !important;--ai-muted:var(--gp-muted-text, #747b98) !important;--ai-line:var(--gp-border, #e9ebf4) !important;--ai-purple:var(--gp-primary, #7C3AED) !important}

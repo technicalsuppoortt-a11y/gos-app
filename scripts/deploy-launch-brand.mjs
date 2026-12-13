@@ -9,6 +9,8 @@ const root = path.resolve(import.meta.dirname, '..');
 const source = '.firebase/phoenix-bridge-deploy';
 const temporaryConfig = path.join(root, '.firebase.launch-brand-deploy.json');
 const functionsOnly = process.argv.includes('--functions-only');
+const projectIndex = process.argv.indexOf('--project');
+const project = projectIndex !== -1 && process.argv[projectIndex + 1] ? process.argv[projectIndex + 1] : 'gos-app-3c7fb';
 if (!functionsOnly) {
   await readFile(path.join(root, 'dist/index.html'));
   await readFile(path.join(root, 'dist/launch-brand/index.html'));
@@ -35,7 +37,7 @@ catch {
 try {
   await writeFile(temporaryConfig, JSON.stringify(config, null, 2));
   const code = await new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [cli, 'deploy', '--config', path.basename(temporaryConfig), '--project', 'gos-app-3c7fb', '--only', functionsOnly ? 'functions:user-dashboard:phoenixPlatform' : 'functions:user-dashboard:phoenixPlatform,firestore:launch-brand,hosting', '--non-interactive', ...(process.argv.includes('--debug') ? ['--debug'] : [])], {
+    const child = spawn(process.execPath, [cli, 'deploy', '--config', path.basename(temporaryConfig), '--project', project, '--only', functionsOnly ? 'functions:user-dashboard:phoenixPlatform' : 'functions:user-dashboard:phoenixPlatform,firestore:launch-brand,hosting', '--non-interactive', ...(process.argv.includes('--debug') ? ['--debug'] : [])], {
       cwd: root, stdio: 'inherit', env: { ...process.env, FUNCTIONS_DISCOVERY_TIMEOUT: '120' },
     });
     child.once('error', reject); child.once('exit', resolve);

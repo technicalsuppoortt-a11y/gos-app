@@ -25,6 +25,7 @@ export const firebaseConfig = {
   storageBucket: env.VITE_FIREBASE_STORAGE_BUCKET || publicConfig.storageBucket,
   messagingSenderId: env.VITE_FIREBASE_MESSAGING_SENDER_ID || env.VITE_FIREBASE_MESSAGE_SENDER_ID || publicConfig.messagingSenderId,
   appId: env.VITE_FIREBASE_APP_ID || publicConfig.appId,
+  ...(env.VITE_FIREBASE_MEASUREMENT_ID ? { measurementId: env.VITE_FIREBASE_MEASUREMENT_ID } : {}),
 };
 
 function initDb(app = firebaseApp) {
