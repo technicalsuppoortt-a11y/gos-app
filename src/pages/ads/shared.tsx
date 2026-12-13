@@ -71,7 +71,7 @@ export function StatusPill({ status }: { status: string | null | undefined }) {
   return <span className={`ad-pill ${cls}`}>{t(label)}</span>
 }
 
-export function Modal({ title, onClose, children, wide }: { title: string; onClose: () => void; children: React.ReactNode; wide?: boolean }) {
+export function Modal({ title, onClose, children, wide, className = '' }: { title: string; onClose: () => void; children: React.ReactNode; wide?: boolean; className?: string }) {
   React.useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
     window.addEventListener('keydown', onKey)
@@ -79,7 +79,7 @@ export function Modal({ title, onClose, children, wide }: { title: string; onClo
   }, [onClose])
   return (
     <div className="ad-modal-back" role="presentation" onMouseDown={e => { if (e.target === e.currentTarget) onClose() }}>
-      <div className={`ad-modal ${wide ? 'ad-modal-wide' : ''}`} role="dialog" aria-modal="true" aria-label={t(title)}>
+      <div className={`ad-modal ${wide ? 'ad-modal-wide' : ''} ${className}`} role="dialog" aria-modal="true" aria-label={t(title)}>
         <div className="ad-row ad-row-between">
           <h3>{t(title)}</h3>
           <button type="button" className="ad-icon-btn" onClick={onClose} aria-label={t('Close')}><X size={16} /></button>
@@ -121,3 +121,35 @@ export const OBJECTIVES: { value: string; label: string; text: string }[] = [
   { value: 'OUTCOME_APP_PROMOTION', label: 'App promotion', text: 'Installs and actions in your app' },
 ]
 export const objectiveLabel = (v?: string | null) => (v ? t(OBJECTIVES.find(o => o.value === v)?.label ?? v) : '—')
+
+const MOBILE_QUERY = '(max-width: 640px)'
+export function useIsMobile() {
+  const [mobile, setMobile] = React.useState(() => typeof window !== 'undefined' && window.matchMedia(MOBILE_QUERY).matches)
+  React.useEffect(() => {
+    const mq = window.matchMedia(MOBILE_QUERY)
+    const on = () => setMobile(mq.matches)
+    mq.addEventListener('change', on)
+    return () => mq.removeEventListener('change', on)
+  }, [])
+  return mobile
+}
+
+export function BottomSheet({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
+  React.useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
+  return (
+    <div className="ad-modal-back ad-sheet-back" role="presentation" onMouseDown={e => { if (e.target === e.currentTarget) onClose() }}>
+      <div className="ad-sheet" role="dialog" aria-modal="true" aria-label={t(title)}>
+        <span className="ad-sheet-grip" aria-hidden="true" />
+        <div className="ad-row ad-row-between">
+          <h3>{t(title)}</h3>
+          <button type="button" className="ad-icon-btn" onClick={onClose} aria-label={t('Close')}><X size={16} /></button>
+        </div>
+        {children}
+      </div>
+    </div>
+  )
+}

@@ -18,6 +18,7 @@ export function AgentTab({ account, seed, onSeedUsed }: { account: Account; seed
   const [error, setError] = React.useState('')
   const [explain, setExplain] = React.useState<Recommendation | null>(null)
   const [showLog, setShowLog] = React.useState(false)
+  const [pane, setPane] = React.useState<'chat' | 'recs' | 'log'>('chat')
 
   const loadRecs = React.useCallback(() => {
     adsApi.recommendations({ account_id: account.id }).then(setRecs).catch(e => { setRecs([]); setError(errorText(e)) })
@@ -46,16 +47,23 @@ export function AgentTab({ account, seed, onSeedUsed }: { account: Account; seed
         { label: 'Failed changes', value: formatNumber(recent.filter(l => l.status === 'failed').length), hint: t('last 7 days') },
       ]} />
       <ErrorNote error={error} />
-      <div className="ad-agent-grid">
+      <div className="ad-tabs ad-tabs-sm ad-mobile-only" role="tablist" aria-label={t('Agent sections')}>
+        {([['chat', 'Chat'], ['recs', 'Recommendations'], ['log', 'Activity']] as const).map(([k, l]) => (
+          <button key={k} type="button" role="tab" className="ad-tab" aria-selected={pane === k} onClick={() => setPane(k)}>
+            {t(l)}{k === 'recs' && pending.length ? ` (${pending.length})` : ''}
+          </button>
+        ))}
+      </div>
+      <div className={`ad-agent-grid ad-pane-${pane}`}>
         <Chat account={account} seed={seed} onSeedUsed={onSeedUsed} onExplain={setExplain} onChanged={loadRecs} />
         <div className="ad-stack">
-          <section className="ad-card ad-stack-sm">
+          <section className="ad-card ad-stack-sm ad-p-recs">
             <div className="ad-row ad-row-between"><h3>{t('Top recommendations')}</h3><span className="ad-pill ad-pill-warn">{pending.length} {t('new')}</span></div>
             {recs === null && <p className="ad-muted">{t('Loading…')}</p>}
             {recs && pending.length === 0 && <p className="ad-muted ad-small">{t('No open recommendations. The agent checks your account every day.')}</p>}
             {pending.slice(0, 6).map(r => <RecCard key={r.id} rec={r} onDecide={decide} onExplain={() => setExplain(r)} />)}
           </section>
-          <section className="ad-card ad-stack-sm">
+          <section className="ad-card ad-stack-sm ad-p-log">
             <div className="ad-row ad-row-between"><h3>{t('Latest actions')}</h3><button className="ad-link" onClick={() => setShowLog(true)}><History size={14} /> {t('Full log')}</button></div>
             {logs.length === 0 && <p className="ad-muted ad-small">{t('Nothing has been changed yet.')}</p>}
             <ul className="ad-timeline">
@@ -253,7 +261,7 @@ function Chat({ account, seed, onSeedUsed, onExplain, onChanged }: { account: Ac
 
   const byId = Object.fromEntries(media.map(m => [m.id, m]))
   return (
-    <section className="ad-card ad-chat-card" aria-label={t('Chat with the marketing agent')}>
+    <section className="ad-card ad-chat-card ad-p-chat" aria-label={t('Chat with the marketing agent')}>
       <div className="ad-chat-side">
         <button className="ad-btn ad-btn-primary" onClick={() => { setActive(null); setMessages([]) }}><Plus size={15} /> {t('New chat')}</button>
         {list === null && <p className="ad-muted ad-small">{t('Loading…')}</p>}

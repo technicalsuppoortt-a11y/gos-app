@@ -141,7 +141,7 @@ export function ManualWizard({ account, onClose, onPublished }: { account: Accou
 
   const selectedMedia = media.find(m => m.id === form.mediaId)
   return (
-    <Modal title="Create a new campaign · manual" onClose={onClose} wide>
+    <Modal title="Create a new campaign · manual" onClose={onClose} wide className="ad-wizard">
       <ol className="ad-stepper" aria-label={t('Steps')}>
         {STEPS.map((s, i) => (
           <li key={s} className={i === step ? 'is-current' : i < step ? 'is-done' : ''} aria-current={i === step ? 'step' : undefined}>
@@ -149,7 +149,8 @@ export function ManualWizard({ account, onClose, onPublished }: { account: Accou
           </li>
         ))}
       </ol>
-      <p className="ad-muted ad-small">{t('Step')} {step + 1} {t('of')} 5</p>
+      <p className="ad-muted ad-small">{t('Step')} {step + 1} {t('of')} 5 · {t(STEPS[step])}</p>
+      <div className="ad-progress" role="progressbar" aria-valuemin={1} aria-valuemax={5} aria-valuenow={step + 1}><span style={{ width: `${(step + 1) * 20}%` }} /></div>
 
       {step === 0 && (
         <div className="ad-choice-grid" role="radiogroup" aria-label={t('Campaign objective')}>
@@ -284,7 +285,7 @@ export function ManualWizard({ account, onClose, onPublished }: { account: Accou
       )}
 
       <ErrorNote error={error} />
-      <div className="ad-row ad-row-between ad-wrap">
+      <div className="ad-row ad-row-between ad-wrap ad-wiz-foot">
         <button className="ad-btn" onClick={onClose}>{t('Cancel')}</button>
         <div className="ad-row">
           {step > 0 && <button className="ad-btn" onClick={() => setStep(s => s - 1)} disabled={busy}><ChevronRight size={15} className="ad-flip-rtl" /> {t('Back')}</button>}

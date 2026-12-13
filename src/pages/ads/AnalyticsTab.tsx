@@ -2,7 +2,7 @@ import React from 'react'
 import { ExternalLink, Search, X } from 'lucide-react'
 import { translateText as t } from '../../i18n/display'
 import { adsApi, type Account, type AnalyticsSummary, type Breakdown, type Level, type MetricValue } from './api'
-import { EmptyState, ErrorNote, KpiGrid, SourceTag, errorText, formatDate, formatMoney, formatNumber, formatPercent, formatRoas, type PeriodState } from './shared'
+import { EmptyState, ErrorNote, KpiGrid, SourceTag, errorText, formatDate, formatMoney, formatNumber, formatPercent, formatRoas, useIsMobile, type PeriodState } from './shared'
 
 const FUNNEL_LABEL: Record<string, string> = {
   impressions: 'Impressions', link_clicks: 'Link clicks', results: 'Results', crm_leads: 'CRM leads', qualified_leads: 'Qualified',
@@ -17,6 +17,7 @@ const MONEY = new Set(['spend', 'revenue', 'cost_per_result', 'cost_per_crm_lead
 const v = (m: Record<string, MetricValue> | undefined, k: string) => m?.[k]?.value ?? null
 
 export function AnalyticsTab({ account, period }: { account: Account; period: PeriodState }) {
+  const mobile = useIsMobile()
   const [summary, setSummary] = React.useState<AnalyticsSummary | null>(null)
   const [level, setLevel] = React.useState<Level>('ad')
   const [breakdown, setBreakdown] = React.useState<Breakdown | null>(null)
@@ -96,7 +97,24 @@ export function AnalyticsTab({ account, period }: { account: Account; period: Pe
         </div>
         {breakdown === null && <p className="ad-muted">{t('Loading…')}</p>}
         {breakdown && breakdown.rows.length === 0 && <EmptyState title="No data for this period" text="Sync with Meta and the CRM, or pick a longer period." />}
-        {breakdown && breakdown.rows.length > 0 && (
+        {breakdown && breakdown.rows.length > 0 && mobile && (
+          <ul className="ad-mcards">
+            {breakdown.rows.filter(r => !q || (r.name ?? '').toLowerCase().includes(q.toLowerCase()) || r.id.includes(q)).map(r => (
+              <li key={r.id} className="ad-card ad-mcard">
+                <div className="ad-mcard-head">
+                  <div className="ad-mcard-title"><button type="button" className="ad-link" onClick={() => setDetail({ id: r.id, name: r.name })}>{r.name ?? r.id}</button></div>
+                  <b>{formatRoas(v(r.metrics, 'actual_roas'))}</b>
+                </div>
+                <dl className="ad-mcard-metrics ad-mcard-metrics-5">
+                  {([['Spend', 'spend', 'meta', true], ['Leads', 'results', 'meta', false], ['Qualified', 'qualified_leads', 'crm', false], ['Bookings', 'bookings', 'crm', false], ['Customers', 'customers', 'crm', false]] as const).map(([l, k, s, m]) => (
+                    <div key={k}><dt>{t(l)}</dt><dd>{m ? formatMoney(v(r.metrics, k), cur) : formatNumber(v(r.metrics, k))}</dd><SourceTag source={s} /></div>
+                  ))}
+                </dl>
+              </li>
+            ))}
+          </ul>
+        )}
+        {breakdown && breakdown.rows.length > 0 && !mobile && (
           <div className="ad-table-wrap">
             <table className="ad-table">
               <thead>

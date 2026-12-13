@@ -1,10 +1,10 @@
 import React from 'react'
-import { Archive, Bot, ChevronDown, ChevronRight, Columns3, Copy, Filter, Pause, Pencil, Play, Plus, RefreshCw, Search, Wand2 } from 'lucide-react'
+import { Archive, Bot, ChevronDown, ChevronRight, Columns3, Copy, Filter, Pause, Pencil, Play, Plus, RefreshCw, Search, Wand2, X } from 'lucide-react'
 import { translateText as t } from '../../i18n/display'
 import { showToast } from '../../utils/toast'
 import { adsApi, type Account, type Insights, type Level, type StructureRow, type Structure } from './api'
 import {
-  EmptyState, ErrorNote, KpiGrid, Modal, StatusPill, errorText, formatDate, formatMoney, formatNumber, formatPercent, formatRoas, objectiveLabel,
+  BottomSheet, EmptyState, ErrorNote, KpiGrid, Modal, StatusPill, errorText, formatDate, formatMoney, formatNumber, formatPercent, formatRoas, objectiveLabel, useIsMobile,
   type PeriodState,
 } from './shared'
 import { ManualWizard } from './Wizard'
@@ -55,6 +55,7 @@ export function CampaignsTab({ account, period, onAskAgent }: { account: Account
   const [menu, setMenu] = React.useState(false)
   const [wizard, setWizard] = React.useState(false)
   const [copying, setCopying] = React.useState(false)
+  const mobile = useIsMobile()
 
   React.useEffect(() => { const id = setTimeout(() => setSearch(q.trim()), 300); return () => clearTimeout(id) }, [q])
 
@@ -94,6 +95,31 @@ export function CampaignsTab({ account, period, onAskAgent }: { account: Account
     else if (level === 'adset') { setParent({ ad_set_id: row.id, label: row.name }); setLevel('ad') }
     setPage(1)
   }
+
+  const toggle = (id: string) => setSelected(list => list.includes(id) ? list.filter(x => x !== id) : [...list, id])
+  const budgetText = (row: StructureRow) => {
+    const b = row.daily_budget ?? row.lifetime_budget
+    return b === null || b === undefined ? '' : `${formatMoney(b, currency)}${row.daily_budget !== null ? ` / ${t('day')}` : ''}`
+  }
+  const pick = (kind: 'ai' | 'manual' | 'copy') => {
+    setMenu(false)
+    if (kind === 'ai') onAskAgent(t('I want to create a new campaign. Ask me what you need, then prepare a full proposal for my review.'))
+    else if (kind === 'manual') setWizard(true)
+    else setCopying(true)
+  }
+  const createOptions = (
+    <>
+      <button type="button" role="menuitem" onClick={() => pick('ai')}>
+        <Bot size={18} /><span><b>{t('Create with AI')}</b><small>{t('Upload the video or design and the agent prepares the whole campaign for your review.')}</small></span>
+      </button>
+      <button type="button" role="menuitem" onClick={() => pick('manual')}>
+        <Wand2 size={18} /><span><b>{t('Create manually')}</b><small>{t('Step by step: objective → campaign → ad set → ad → publish.')}</small></span>
+      </button>
+      <button type="button" role="menuitem" onClick={() => pick('copy')}>
+        <Copy size={18} /><span><b>{t('Copy an existing campaign')}</b><small>{t('Start from a campaign that works and edit it.')}</small></span>
+      </button>
+    </>
+  )
 
   const c = insights?.comparison
   return (
@@ -140,24 +166,16 @@ export function CampaignsTab({ account, period, onAskAgent }: { account: Account
                 </div>
               )}
             </div>
-            <div className="ad-split">
+            {!mobile && <div className="ad-split">
               <button type="button" className="ad-btn ad-btn-primary" onClick={() => setMenu(v => !v)} aria-expanded={menu} aria-haspopup="menu">
                 <Plus size={16} /> {t('Create campaign')} <ChevronDown size={15} />
               </button>
               {menu && (
                 <div className="ad-pop ad-pop-menu" role="menu">
-                  <button type="button" role="menuitem" onClick={() => { setMenu(false); onAskAgent(t('I want to create a new campaign. Ask me what you need, then prepare a full proposal for my review.')) }}>
-                    <Bot size={18} /><span><b>{t('Create with AI')}</b><small>{t('Upload the video or design and the agent prepares the whole campaign for your review.')}</small></span>
-                  </button>
-                  <button type="button" role="menuitem" onClick={() => { setMenu(false); setWizard(true) }}>
-                    <Wand2 size={18} /><span><b>{t('Create manually')}</b><small>{t('Step by step: objective → campaign → ad set → ad → publish.')}</small></span>
-                  </button>
-                  <button type="button" role="menuitem" onClick={() => { setMenu(false); setCopying(true) }}>
-                    <Copy size={18} /><span><b>{t('Copy an existing campaign')}</b><small>{t('Start from a campaign that works and edit it.')}</small></span>
-                  </button>
+                  {createOptions}
                 </div>
               )}
-            </div>
+            </div>}
           </div>
         </div>
 
@@ -168,7 +186,7 @@ export function CampaignsTab({ account, period, onAskAgent }: { account: Account
           </p>
         )}
 
-        <div className="ad-bulk" aria-live="polite">
+        {!mobile && <div className="ad-bulk" aria-live="polite">
           <button className="ad-btn" disabled={busy || selected.length !== 1} onClick={() => setEditing(rows.find(r => r.id === selected[0]) ?? null)}><Pencil size={15} /> {t('Edit')}</button>
           <button className="ad-btn" disabled={busy || !selected.length} onClick={() => run('duplicate', { deep_copy: true })}><Copy size={15} /> {t('Duplicate')}</button>
           <button className="ad-btn" disabled={busy || !selected.length} onClick={() => run('set_status', { status: 'ACTIVE' })}><Play size={15} /> {t('Turn on')}</button>
@@ -179,13 +197,43 @@ export function CampaignsTab({ account, period, onAskAgent }: { account: Account
             {' · '}{t('Last sync with Meta')}: {formatDate(account.synced_at)}
           </span>
           <button className="ad-icon-btn" onClick={() => void load()} aria-label={t('Refresh')} disabled={busy}><RefreshCw size={15} className={busy ? 'ad-spin' : ''} /></button>
-        </div>
+        </div>}
 
         <ErrorNote error={error} />
 
         {data === null && !error && <p className="ad-muted">{t('Loading…')}</p>}
         {data && rows.length === 0 && <EmptyState title="Nothing here yet" text="No items match this view. Try another filter, or create a campaign." />}
-        {rows.length > 0 && (
+        {rows.length > 0 && mobile && (
+          <ul className="ad-mcards">
+            {rows.map(row => {
+              const active = (row.status ?? '').toUpperCase() === 'ACTIVE'
+              const isSel = selected.includes(row.id)
+              return (
+                <li key={row.id} className={`ad-card ad-mcard ${isSel ? 'is-selected' : ''}`}>
+                  <div className="ad-mcard-head">
+                    <input type="checkbox" aria-label={`${t('Select')} ${row.name}`} checked={isSel} onChange={() => toggle(row.id)} />
+                    <div className="ad-mcard-title">
+                      <button type="button" className="ad-link" disabled={level === 'ad'} onClick={() => drill(row)}>{row.name}</button>
+                      <span className="ad-row ad-small">{level === 'campaign' && (row.objective ?? row.optimization_goal) && <span className="ad-muted">{objectiveLabel(row.objective ?? row.optimization_goal)}</span>}<StatusPill status={row.effective_status ?? row.status} /></span>
+                    </div>
+                    <button type="button" role="switch" aria-checked={active} className="ad-switch" disabled={busy}
+                      aria-label={`${active ? t('Pause') : t('Turn on')} ${row.name}`}
+                      onClick={() => run('set_status', { status: active ? 'PAUSED' : 'ACTIVE' }, [row.id])} />
+                  </div>
+                  <dl className="ad-mcard-metrics">
+                    <div><dt>{t('Spend')}</dt><dd>{formatMoney(row.metrics.spend, currency)}</dd></div>
+                    <div><dt>{t('Results')}</dt><dd>{formatNumber(row.metrics.results)}</dd></div>
+                    <div><dt>{t('Cost per result')}</dt><dd>{formatMoney(row.metrics.cost_per_result, currency)}</dd></div>
+                    <div><dt>ROAS</dt><dd>{formatRoas(row.metrics.roas)}</dd></div>
+                  </dl>
+                  <p className="ad-muted ad-small">{budgetText(row)}{budgetText(row) ? ' · ' : ''}CTR {formatPercent(row.metrics.ctr)}</p>
+                </li>
+              )
+            })}
+          </ul>
+        )}
+        {mobile && <p className="ad-muted ad-small">{t('Last sync with Meta')}: {formatDate(account.synced_at)}</p>}
+        {rows.length > 0 && !mobile && (
           <div className="ad-table-wrap">
             <table className="ad-table">
               <thead>
@@ -247,6 +295,29 @@ export function CampaignsTab({ account, period, onAskAgent }: { account: Account
         <p className="ad-muted ad-small">{t('Figures come straight from Meta. ROAS here is Meta purchase value; CRM revenue ROAS is in Analytics.')}</p>
       </div>
 
+      {mobile && selected.length === 0 && (
+        <button type="button" className="ad-btn ad-btn-primary ad-fab" onClick={() => setMenu(true)}><Plus size={18} /> {t('Create campaign')}</button>
+      )}
+      {mobile && menu && (
+        <BottomSheet title="Create a new campaign" onClose={() => setMenu(false)}>
+          <div className="ad-sheet-menu" role="menu">{createOptions}</div>
+        </BottomSheet>
+      )}
+      {mobile && selected.length > 0 && (
+        <div className="ad-mbulk" role="toolbar" aria-label={t('Bulk actions')}>
+          <div className="ad-row ad-row-between">
+            <b>{selected.length} {t('selected')}</b>
+            <button type="button" className="ad-link" onClick={() => setSelected([])}><X size={14} /> {t('Cancel')}</button>
+          </div>
+          <div className="ad-mbulk-actions">
+            <button disabled={busy || selected.length !== 1} onClick={() => setEditing(rows.find(r => r.id === selected[0]) ?? null)}><Pencil size={18} />{t('Edit')}</button>
+            <button disabled={busy} onClick={() => run('duplicate', { deep_copy: true })}><Copy size={18} />{t('Duplicate')}</button>
+            <button disabled={busy} onClick={() => run('set_status', { status: 'ACTIVE' })}><Play size={18} />{t('Turn on')}</button>
+            <button disabled={busy} onClick={() => run('set_status', { status: 'PAUSED' })}><Pause size={18} />{t('Pause')}</button>
+            <button disabled={busy} onClick={() => { if (window.confirm(t('Archive the selected items on Meta?'))) void run('set_status', { status: 'ARCHIVED' }) }}><Archive size={18} />{t('Archive')}</button>
+          </div>
+        </div>
+      )}
       {editing && <EditDialog account={account} level={level} row={editing} currency={currency} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); void load() }} />}
       {wizard && <ManualWizard account={account} onClose={() => setWizard(false)} onPublished={() => { setWizard(false); void load() }} />}
       {copying && <CopyDialog account={account} period={period} onClose={() => setCopying(false)} onDone={() => { setCopying(false); void load() }} />}

@@ -25,6 +25,8 @@ export function AdsManager() {
   useUILanguage()
   const [params, setParams] = useSearchParams()
   const tab = (TABS.some(x => x.id === params.get('tab')) ? params.get('tab') : 'campaigns') as TabId
+  const tabsRef = React.useRef<HTMLDivElement>(null)
+  React.useEffect(() => { tabsRef.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'center' }) }, [tab])
   const setTab = (id: TabId) => setParams(p => { p.set('tab', id); return p }, { replace: true })
   const [accounts, setAccounts] = React.useState<Account[] | null>(null)
   const [accountId, setAccountId] = React.useState<number | null>(() => Number(localStorage.getItem('ads.account')) || null)
@@ -68,7 +70,7 @@ export function AdsManager() {
         </header>
 
         {accounts !== null && accounts.length > 0 && (
-          <div className="ad-tabs ad-tabs-main" role="tablist" aria-label={t('Ads sections')}>
+          <div ref={tabsRef} className="ad-tabs ad-tabs-main" role="tablist" aria-label={t('Ads sections')}>
             {TABS.map(x => (
               <button key={x.id} type="button" role="tab" className="ad-tab" aria-selected={tab === x.id} onClick={() => setTab(x.id)}>{t(x.label)}</button>
             ))}
