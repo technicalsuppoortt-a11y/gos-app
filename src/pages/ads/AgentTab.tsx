@@ -1,9 +1,11 @@
 import React from 'react'
-import { Bot, Check, History, Paperclip, Pencil, Plus, Send, Trash2, X } from 'lucide-react'
+import { Bot, Check, History, Undo2, Paperclip, Pencil, Plus, Send, Trash2, X } from 'lucide-react'
 import { translateText as t } from '../../i18n/display'
 import { showToast } from '../../utils/toast'
-import { adsApi, type Account, type ChatMessage, type Conversation, type ExecutionLog, type Media, type Recommendation } from './api'
-import { EmptyState, ErrorNote, KpiGrid, Modal, errorText, formatDate, formatNumber } from './shared'
+import { adsApi, type Account, type ChatMessage, type Conversation, type ExecutionLog, type Media, type Recommendation, type RevertPreview } from './api'
+import { GosApiError } from '../../backend/gosTransport'
+import { EmptyState, ErrorNote, KpiGrid, Modal, errorText, formatDate, formatMoney, formatNumber, type PeriodState } from './shared'
+import { AgentImpactSection, useAgentImpact } from './AgentImpact'
 
 const ACTION_LABEL: Record<string, string> = {
   set_status: 'Status change', update_budget: 'Budget change', rename: 'Rename', update_settings: 'Settings change', duplicate: 'Duplicate',
@@ -12,7 +14,8 @@ const ACTION_LABEL: Record<string, string> = {
 }
 const STATUS_PILL: Record<string, string> = { pending: 'ad-pill-warn', executed: 'ad-pill-ok', failed: 'ad-pill-bad', rejected: 'ad-pill-muted', blocked: 'ad-pill-bad', expired: 'ad-pill-muted', approved: 'ad-pill-ok', executing: 'ad-pill-warn' }
 
-export function AgentTab({ account, seed, onSeedUsed }: { account: Account; seed: string; onSeedUsed: () => void }) {
+export function AgentTab({ account, period, seed, onSeedUsed }: { account: Account; period: PeriodState; seed: string; onSeedUsed: () => void }) {
+  const { impact, error: impactError, reload: reloadImpact } = useAgentImpact(account, period)
   const [recs, setRecs] = React.useState<Recommendation[] | null>(null)
   const [logs, setLogs] = React.useState<ExecutionLog[]>([])
   const [error, setError] = React.useState('')
@@ -20,6 +23,7 @@ export function AgentTab({ account, seed, onSeedUsed }: { account: Account; seed
   const [showLog, setShowLog] = React.useState(false)
   const [pane, setPane] = React.useState<'chat' | 'recs' | 'log'>('chat')
 
+  const refresh = () => { loadRecs(); reloadImpact() }
   const loadRecs = React.useCallback(() => {
     adsApi.recommendations({ account_id: account.id }).then(setRecs).catch(e => { setRecs([]); setError(errorText(e)) })
     adsApi.logs(account.id).then(setLogs).catch(() => undefined)
@@ -35,15 +39,16 @@ export function AgentTab({ account, seed, onSeedUsed }: { account: Account; seed
     } catch (e) { setError(errorText(e)) }
   }
 
+  const previews = useRevertPreviews(logs)
   const weekAgo = Date.now() - 7 * 864e5
   const recent = logs.filter(l => l.created_at && new Date(l.created_at).getTime() > weekAgo)
   const pending = (recs ?? []).filter(r => r.status === 'pending')
   return (
     <div className="ad-stack">
       <KpiGrid items={[
-        { label: 'Changes executed', value: formatNumber(recent.filter(l => l.status === 'succeeded').length), hint: t('last 7 days') },
+        { label: 'Agent actions', value: formatNumber(impact?.totals.agent_actions ?? null), hint: impact ? `${formatNumber(impact.totals.auto_executed)} ${t('automatic')} · ${formatNumber(impact.totals.approved)} ${t('approved')}` : undefined },
+        { label: 'Estimated spend saved', value: formatMoney(impact?.totals.estimated_spend_saved ?? null, account.currency), hint: impact?.totals.estimated_extra_spend ? `+${formatMoney(impact.totals.estimated_extra_spend, account.currency)} ${t('extra spend on winners')}` : t('estimate') },
         { label: 'Opportunities found', value: formatNumber(pending.length), hint: t('need a decision') },
-        { label: 'Automatic changes', value: formatNumber(recent.filter(l => l.source === 'auto' && l.status === 'succeeded').length), hint: t('within your rules') },
         { label: 'Failed changes', value: formatNumber(recent.filter(l => l.status === 'failed').length), hint: t('last 7 days') },
       ]} />
       <ErrorNote error={error} />
@@ -70,15 +75,17 @@ export function AgentTab({ account, seed, onSeedUsed }: { account: Account; seed
               {logs.slice(0, 6).map(l => (
                 <li key={l.id}>
                   <span className={`ad-pill ${l.status === 'succeeded' ? 'ad-pill-ok' : l.status === 'failed' ? 'ad-pill-bad' : 'ad-pill-warn'}`}>{t(l.status)}</span>
-                  <span className="ad-grow">{t(ACTION_LABEL[l.action] ?? l.action)} · {l.target_meta_id ?? ''}<span className="ad-block ad-muted ad-small">{t(l.source === 'auto' ? 'Automatic' : l.source === 'approval' ? 'Approved by you' : 'By a person')} · {formatDate(l.created_at)}</span></span>
+                  <span className="ad-grow">{t(ACTION_LABEL[l.action] ?? l.action)} · {l.target_meta_id ?? ''}<span className="ad-block ad-muted ad-small">{t(l.source === 'auto' ? 'Automatic' : l.source === 'approval' ? 'Approved by you' : 'By a person')} · {formatDate(l.created_at)}{logNote(l)}</span></span>
+                  <UndoButton log={l} preview={previews[l.id]} onDone={refresh} />
                 </li>
               ))}
             </ul>
           </section>
+          <AgentImpactSection impact={impact} error={impactError} currency={account.currency} className="ad-p-recs" />
         </div>
       </div>
       {explain && <ExplainDialog rec={explain} onClose={() => setExplain(null)} />}
-      {showLog && <LogDialog logs={logs} onClose={() => setShowLog(false)} />}
+      {showLog && <LogDialog logs={logs} previews={previews} onClose={() => setShowLog(false)} onChanged={refresh} />}
     </div>
   )
 }
@@ -160,18 +167,19 @@ function ExplainDialog({ rec, onClose }: { rec: Recommendation; onClose: () => v
   )
 }
 
-function LogDialog({ logs, onClose }: { logs: ExecutionLog[]; onClose: () => void }) {
+function LogDialog({ logs, previews, onClose, onChanged }: { logs: ExecutionLog[]; previews: Record<number, RevertPreview>; onClose: () => void; onChanged: () => void }) {
   return (
     <Modal title="Agent log" onClose={onClose} wide>
       <div className="ad-table-wrap">
         <table className="ad-table">
-          <thead><tr><th>{t('When')}</th><th>{t('Action')}</th><th>{t('Target')}</th><th>{t('Source')}</th><th>{t('Status')}</th></tr></thead>
+          <thead><tr><th>{t('When')}</th><th>{t('Action')}</th><th>{t('Target')}</th><th>{t('Source')}</th><th>{t('Status')}</th><th><span className="ad-sr-only">{t('Undo')}</span></th></tr></thead>
           <tbody>
             {logs.map(l => (
               <tr key={l.id}>
                 <td>{formatDate(l.created_at)}</td><td>{t(ACTION_LABEL[l.action] ?? l.action)}</td><td>{l.target_level} {l.target_meta_id}</td>
                 <td>{t(l.source === 'auto' ? 'Automatic' : l.source === 'approval' ? 'Approved by you' : 'By a person')}{l.actor ? ` · ${l.actor}` : ''}</td>
-                <td>{t(l.status)}{l.error ? <span className="ad-block ad-danger ad-small">{l.error}</span> : null}</td>
+                <td>{t(l.status)}{logNote(l)}{l.error ? <span className="ad-block ad-danger ad-small">{l.error}</span> : null}</td>
+                <td><UndoButton log={l} preview={previews[l.id]} onDone={onChanged} /></td>
               </tr>
             ))}
           </tbody>
@@ -306,4 +314,43 @@ function Chat({ account, seed, onSeedUsed, onExplain, onChanged }: { account: Ac
       </div>
     </section>
   )
+}
+
+const UNDOABLE = new Set(['set_status', 'update_budget', 'rename', 'update_settings', 'duplicate', 'create_campaign', 'create_ad_set', 'create_ad', 'pause_ad', 'activate'])
+const undoCandidate = (l: ExecutionLog) => l.status === 'succeeded' && !l.reverted_at && !l.revert_of_id && UNDOABLE.has(l.action)
+const logNote = (l: ExecutionLog) => (l.reverted_at ? ` · ${t('Undone')} ${formatDate(l.reverted_at)}` : l.revert_of_id ? ` · ${t('Undo of an earlier change')}` : '')
+
+/** Asks the backend which of the recent changes can be undone; the Undo button only shows where it says yes. */
+function useRevertPreviews(logs: ExecutionLog[]) {
+  const [map, setMap] = React.useState<Record<number, RevertPreview>>({})
+  const ids = logs.filter(undoCandidate).slice(0, 30).map(l => l.id).join(',')
+  React.useEffect(() => {
+    if (!ids) { setMap({}); return }
+    let live = true
+    Promise.all(ids.split(',').map(Number).map(id => adsApi.revertPreview(id).then(p => [id, p] as const).catch(() => null)))
+      .then(list => { if (live) setMap(Object.fromEntries(list.filter((x): x is readonly [number, RevertPreview] => !!x))) })
+    return () => { live = false }
+  }, [ids])
+  return map
+}
+
+function UndoButton({ log, preview, onDone }: { log: ExecutionLog; preview?: RevertPreview; onDone: () => void }) {
+  const [busy, setBusy] = React.useState(false)
+  if (!undoCandidate(log) || !preview?.revertible) return null
+  const go = async () => {
+    const skipped = preview.skipped.length ? `\n${t('These settings will stay as they are')}: ${preview.skipped.join(', ')}` : ''
+    if (!window.confirm(`${t('Undo this change on Meta?')}${skipped}`)) return
+    setBusy(true)
+    try {
+      try { await adsApi.revert(log.id) } catch (e) {
+        if (e instanceof GosApiError && e.code === 'ads_revert_conflict') {
+          if (!window.confirm(t('This item changed on Meta after this action. Undo anyway and overwrite the newer change?'))) return
+          await adsApi.revert(log.id, true)
+        } else throw e
+      }
+      showToast.success(t('Change undone.'))
+      onDone()
+    } catch (e) { showToast.error(errorText(e)) } finally { setBusy(false) }
+  }
+  return <button type="button" className="ad-btn ad-btn-sm" onClick={() => void go()} disabled={busy}><Undo2 size={14} /> {t('Undo')}</button>
 }

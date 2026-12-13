@@ -1,8 +1,8 @@
 import React from 'react'
-import { CheckCircle2, ChevronLeft, ChevronRight, Rocket, ShieldCheck, Upload } from 'lucide-react'
+import { CheckCircle2, ChevronLeft, ChevronRight, Rocket, Save, ShieldCheck, Upload } from 'lucide-react'
 import { translateText as t } from '../../i18n/display'
 import { showToast } from '../../utils/toast'
-import { adsApi, type Account, type Blueprint, type BlueprintCheck, type Media, type Page, type Pixel } from './api'
+import { adsApi, type Account, type Blueprint, type BlueprintCheck, type Draft, type LeadForm, type Media, type Page, type Pixel } from './api'
 import { ErrorNote, Modal, OBJECTIVES, errorText, objectiveLabel } from './shared'
 
 const STEPS = ['Objective', 'Campaign details', 'Ad set', 'Ad', 'Review and publish'] as const
@@ -85,9 +85,39 @@ function toBlueprint(f: Form): Blueprint {
   }
 }
 
-export function ManualWizard({ account, onClose, onPublished }: { account: Account; onClose: () => void; onPublished: () => void }) {
+/** Back from a saved blueprint into the form, so a draft opens where it was left. */
+function fromBlueprint(bp: Partial<Blueprint> | null | undefined): Form {
+  const f = initial()
+  if (!bp) return f
+  const c = bp.campaign ?? {}, s = bp.ad_set ?? {}, a = bp.ad ?? { creative: {} }, cr = a.creative ?? {}
+  const dest = (s.destinations?.[0] ?? cr.destinations?.[0] ?? '') as Form['destination']
+  const local = (iso?: string) => (iso ? new Date(iso).toISOString().slice(0, 16) : '')
+  return {
+    ...f,
+    objective: c.objective ?? f.objective,
+    campaignName: c.name ?? '',
+    budgetOn: s.daily_budget && !c.daily_budget ? 'adset' : 'campaign',
+    dailyBudget: String(c.daily_budget ?? s.daily_budget ?? ''),
+    adSetName: s.name ?? '',
+    countries: Array.isArray(s.countries) ? s.countries.join(', ') : f.countries,
+    ageMin: String(s.age_min ?? f.ageMin), ageMax: String(s.age_max ?? f.ageMax),
+    goal: s.optimization_goal ?? f.goal,
+    destination: dest,
+    leadAd: s.lead_ad ?? (c.objective === 'OUTCOME_LEADS' && !dest),
+    pixelId: s.promoted_object?.pixel_id ?? '',
+    startTime: local(s.start_time), endTime: local(s.end_time),
+    adName: a.name ?? '',
+    pageId: cr.page_id ?? s.page_id ?? '',
+    mediaId: cr.media_id ?? null, coverId: cr.cover_media_id ?? null,
+    message: cr.message ?? '', headline: cr.headline ?? '', link: cr.link ?? '', cta: cr.call_to_action ?? f.cta, leadFormId: cr.lead_form_id ?? '',
+  }
+}
+
+export function ManualWizard({ account, draft, onClose, onPublished, onDraftSaved }: { account: Account; draft?: Draft | null; onClose: () => void; onPublished: () => void; onDraftSaved?: () => void }) {
   const [step, setStep] = React.useState(0)
-  const [form, setForm] = React.useState<Form>(initial)
+  const [form, setForm] = React.useState<Form>(() => (draft ? fromBlueprint(draft.payload as Blueprint) : initial()))
+  const [draftId, setDraftId] = React.useState<number | null>(draft?.id ?? null)
+  const [forms, setForms] = React.useState<LeadForm[] | null>(null)
   const [pages, setPages] = React.useState<Page[]>([])
   const [pixels, setPixels] = React.useState<Pixel[]>([])
   const [media, setMedia] = React.useState<Media[]>([])
@@ -113,6 +143,31 @@ export function ManualWizard({ account, onClose, onPublished }: { account: Accou
     } catch (e) { setError(errorText(e)) } finally { setBusy(false) }
   }
 
+  const pageDbId = pages.find(p => p.meta_id === form.pageId)?.id
+  const wantsForm = form.leadAd && form.objective === 'OUTCOME_LEADS' && !form.destination
+  React.useEffect(() => {
+    if (!wantsForm || !pageDbId) { setForms(null); return }
+    let live = true
+    setForms(null)
+    adsApi.leadForms(pageDbId).then(list => { if (live) setForms(list.filter(f => (f.status ?? '').toUpperCase() === 'ACTIVE')) }).catch(() => { if (live) setForms([]) })
+    return () => { live = false }
+  }, [pageDbId, wantsForm])
+
+  const saveDraft = async (quiet = false) => {
+    const payload = toBlueprint(form) as unknown as Record<string, unknown>
+    const title = form.campaignName.trim() || undefined
+    const saved = draftId ? await adsApi.saveDraft(draftId, payload, title) : await adsApi.createDraft(account.id, payload, title)
+    setDraftId(saved.id)
+    if (!quiet) showToast.success(t('Saved as a draft.'))
+    onDraftSaved?.()
+    return saved
+  }
+  const onSaveDraft = async () => {
+    setBusy(true)
+    setError('')
+    try { await saveDraft() } catch (e) { setError(errorText(e)) } finally { setBusy(false) }
+  }
+
   const canNext = [
     !!form.objective,
     !!form.campaignName.trim() && !!form.dailyBudget,
@@ -132,7 +187,7 @@ export function ManualWizard({ account, onClose, onPublished }: { account: Accou
     setBusy(true)
     setError('')
     try {
-      const draft = await adsApi.publishBlueprint(account.id, toBlueprint(form))
+      const draft = draftId ? await adsApi.publishDraft((await saveDraft(true)).id) : await adsApi.publishBlueprint(account.id, toBlueprint(form))
       if (draft.status === 'failed') throw new Error(String(draft.result?.error ?? t('Publishing failed on Meta.')))
       showToast.success(t('Campaign created on Meta. It starts paused until you turn it on.'))
       onPublished()
@@ -149,7 +204,7 @@ export function ManualWizard({ account, onClose, onPublished }: { account: Accou
           </li>
         ))}
       </ol>
-      <p className="ad-muted ad-small">{t('Step')} {step + 1} {t('of')} 5 · {t(STEPS[step])}</p>
+      <p className="ad-muted ad-small">{t('Step')} {step + 1} {t('of')} 5 · {t(STEPS[step])}{draftId ? ` · ${t('Draft')}` : ''}</p>
       <div className="ad-progress" role="progressbar" aria-valuemin={1} aria-valuemax={5} aria-valuenow={step + 1}><span style={{ width: `${(step + 1) * 20}%` }} /></div>
 
       {step === 0 && (
@@ -253,8 +308,15 @@ export function ManualWizard({ account, onClose, onPublished }: { account: Accou
               <span>{t('Call to action')}</span>
               <select value={form.cta} onChange={e => set('cta', e.target.value)}>{CTAS.map(c => <option key={c} value={c}>{c}</option>)}</select>
             </label>
-            {form.leadAd && form.objective === 'OUTCOME_LEADS' && !form.destination && (
-              <label className="ad-field"><span>{t('Instant form ID')}</span><input value={form.leadFormId} onChange={e => set('leadFormId', e.target.value.replace(/\D/g, ''))} inputMode="numeric" /></label>
+            {wantsForm && (
+              <label className="ad-field">
+                <span>{t('Instant form')}</span>
+                <select value={form.leadFormId} onChange={e => set('leadFormId', e.target.value)} disabled={!pageDbId || forms === null}>
+                  <option value="">{!pageDbId ? t('Choose a page first') : forms === null ? t('Loading…') : forms.length ? t('Choose a form') : t('No active forms on this page')}</option>
+                  {form.leadFormId && forms && !forms.some(f => f.id === form.leadFormId) && <option value={form.leadFormId}>{form.leadFormId}</option>}
+                  {(forms ?? []).map(f => <option key={f.id} value={f.id}>{f.name}{f.leads_count !== null && f.leads_count !== undefined ? ` · ${f.leads_count} ${t('leads')}` : ''}</option>)}
+                </select>
+              </label>
             )}
           </div>
         </div>
@@ -286,7 +348,10 @@ export function ManualWizard({ account, onClose, onPublished }: { account: Accou
 
       <ErrorNote error={error} />
       <div className="ad-row ad-row-between ad-wrap ad-wiz-foot">
-        <button className="ad-btn" onClick={onClose}>{t('Cancel')}</button>
+        <div className="ad-row">
+          <button className="ad-btn" onClick={onClose}>{t('Cancel')}</button>
+          <button className="ad-btn ad-btn-ghost" onClick={onSaveDraft} disabled={busy || !form.campaignName.trim()} title={t('Save as draft')}><Save size={15} /> <span className="ad-hide-sm">{t('Save as draft')}</span></button>
+        </div>
         <div className="ad-row">
           {step > 0 && <button className="ad-btn" onClick={() => setStep(s => s - 1)} disabled={busy}><ChevronRight size={15} className="ad-flip-rtl" /> {t('Back')}</button>}
           {step < 4 && <button className="ad-btn ad-btn-primary" onClick={() => setStep(s => s + 1)} disabled={!canNext || busy}>{t('Next')} <ChevronLeft size={15} className="ad-flip-rtl" /></button>}

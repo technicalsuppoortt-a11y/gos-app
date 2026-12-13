@@ -115,7 +115,7 @@ export function AdsManager() {
             )}
             {tab === 'campaigns' && <CampaignsTab account={account} period={period} onAskAgent={askAgent} />}
             {tab === 'analytics' && <AnalyticsTab account={account} period={period} />}
-            {tab === 'agent' && <AgentTab account={account} seed={seed} onSeedUsed={clearSeed} />}
+            {tab === 'agent' && <AgentTab account={account} period={period} seed={seed} onSeedUsed={clearSeed} />}
             {tab === 'rules' && <RulesTab account={account} />}
             {tab === 'settings' && <SettingsTab account={account} accounts={accounts} onAccountsChanged={() => void loadAccounts()} />}
           </>

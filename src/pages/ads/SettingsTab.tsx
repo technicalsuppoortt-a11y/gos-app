@@ -2,11 +2,11 @@ import React from 'react'
 import { Bell, Link2, RefreshCw, Unlink } from 'lucide-react'
 import { translateText as t } from '../../i18n/display'
 import { showToast } from '../../utils/toast'
-import { adsApi, connectWithMeta, type Account, type Alert, type Connection, type DailyReport, type Features, type Page, type Pixel } from './api'
+import { adsApi, connectWithMeta, type Account, type AdsRole, type Alert, type NotificationPrefs, type RolesInfo, type Connection, type DailyReport, type Features, type Page, type Pixel } from './api'
 import { ConnectPanel } from './Connect'
 import { ErrorNote, errorText, formatDate } from './shared'
 
-const SECTIONS = ['Connection and permissions', 'Ad accounts', 'Pages and pixel', 'Sync', 'Alerts and daily reports', 'Add a connection'] as const
+const SECTIONS = ['Connection and permissions', 'Ad accounts', 'Pages and pixel', 'Sync', 'Alerts and daily reports', 'Notifications', 'Team and roles', 'Add a connection'] as const
 type Section = typeof SECTIONS[number]
 
 export function SettingsTab({ account, accounts, onAccountsChanged }: { account: Account; accounts: Account[]; onAccountsChanged: () => void }) {
@@ -22,6 +22,8 @@ export function SettingsTab({ account, accounts, onAccountsChanged }: { account:
         {section === 'Pages and pixel' && <PagesPixels account={account} />}
         {section === 'Sync' && <SyncPanel account={account} onChanged={onAccountsChanged} />}
         {section === 'Alerts and daily reports' && <AlertsPanel account={account} />}
+        {section === 'Notifications' && <NotificationsPanel />}
+        {section === 'Team and roles' && <RolesPanel />}
         {section === 'Add a connection' && <ConnectPanel onLinked={onAccountsChanged} />}
       </div>
     </div>
@@ -226,5 +228,115 @@ function AlertsPanel({ account }: { account: Account }) {
         </ul>
       </section>
     </div>
+  )
+}
+
+const NOTIFY_LABEL: Record<string, [string, string]> = {
+  daily_report: ['Daily report', 'A summary of yesterday for each ad account.'],
+  approval_needed: ['Approval needed', 'The agent prepared a change that waits for your decision.'],
+  token_invalid: ['Connection expired', 'Meta access stopped working and needs reconnecting.'],
+  data_unreliable: ['Data problem', 'Meta or CRM data is late or incomplete, so numbers may be off.'],
+  kill_switch: ['Emergency stop', 'Automatic changes were stopped or started again.'],
+}
+
+function NotificationsPanel() {
+  const [prefs, setPrefs] = React.useState<NotificationPrefs | null>(null)
+  const [error, setError] = React.useState('')
+  const [busy, setBusy] = React.useState(false)
+  React.useEffect(() => { adsApi.notifications().then(setPrefs).catch(e => setError(errorText(e))) }, [])
+  const toggle = async (type: string, channel: 'in_app' | 'email', value: boolean) => {
+    if (!prefs) return
+    const before = prefs
+    setPrefs({ ...prefs, types: { ...prefs.types, [type]: { ...prefs.types[type], [channel]: value } } })
+    setBusy(true)
+    setError('')
+    try { const saved = await adsApi.saveNotifications({ [type]: { ...prefs.types[type], [channel]: value } }); setPrefs(p => ({ ...(p ?? before), types: saved.types })) }
+    catch (e) { setPrefs(before); setError(errorText(e)) } finally { setBusy(false) }
+  }
+  const channels = (prefs?.available?.channels ?? ['in_app', 'email']) as ('in_app' | 'email')[]
+  return (
+    <section className="ad-card ad-stack-sm">
+      <h3>{t('Notifications')}</h3>
+      <p className="ad-muted ad-small">{t('Choose what you hear about and where. This applies to you only, not the whole team.')}</p>
+      <ErrorNote error={error} />
+      {!prefs && !error && <p className="ad-muted">{t('Loading…')}</p>}
+      {prefs && (
+        <div className="ad-table-wrap">
+          <table className="ad-table ad-notify">
+            <thead><tr><th>{t('Notification')}</th>{channels.map(c => <th key={c} className="ad-center">{t(c === 'in_app' ? 'In the app' : 'Email')}</th>)}</tr></thead>
+            <tbody>
+              {Object.keys(prefs.types).map(type => (
+                <tr key={type}>
+                  <td><b>{t(NOTIFY_LABEL[type]?.[0] ?? type)}</b>{NOTIFY_LABEL[type] && <span className="ad-block ad-muted ad-small ad-wrap-text">{t(NOTIFY_LABEL[type][1])}</span>}</td>
+                  {channels.map(c => (
+                    <td key={c} className="ad-center">
+                      <button type="button" role="switch" className="ad-switch" aria-checked={!!prefs.types[type]?.[c]} disabled={busy}
+                        aria-label={`${t(NOTIFY_LABEL[type]?.[0] ?? type)} · ${t(c === 'in_app' ? 'In the app' : 'Email')}`}
+                        onClick={() => void toggle(type, c, !prefs.types[type]?.[c])} />
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <p className="ad-muted ad-small">{t('Turning off the daily report only stops showing and emailing it to you. It is still saved.')}</p>
+    </section>
+  )
+}
+
+const ROLES: AdsRole[] = ['admin', 'manager', 'analyst', 'viewer']
+const ROLE_LABEL: Record<AdsRole, [string, string]> = {
+  admin: ['Ads admin', 'Everything, including rules, the emergency stop, connections and roles.'],
+  manager: ['Campaign manager', 'Runs campaigns: chat, make changes and approve proposals.'],
+  analyst: ['Analyst', 'Sees the numbers and chats with the agent. Cannot change anything.'],
+  viewer: ['Viewer', 'Sees the numbers only.'],
+}
+
+function RolesPanel() {
+  const [info, setInfo] = React.useState<RolesInfo | null>(null)
+  const [error, setError] = React.useState('')
+  const [busy, setBusy] = React.useState<string | null>(null)
+  const load = React.useCallback(() => adsApi.roles().then(setInfo).catch(e => setError(errorText(e))), [])
+  React.useEffect(() => { void load() }, [load])
+  const canEdit = info?.my_role === 'admin'
+  const change = async (uid: string, role: AdsRole | null) => {
+    setBusy(uid)
+    setError('')
+    try { await adsApi.setRole(uid, role); showToast.success(t('Role saved.')); await load() } catch (e) { setError(errorText(e)) } finally { setBusy(null) }
+  }
+  return (
+    <section className="ad-card ad-stack-sm">
+      <h3>{t('Team and roles')}</h3>
+      <p className="ad-muted ad-small">{t('Who on your team can see and change Meta Ads.')}</p>
+      <ErrorNote error={error} />
+      {!info && !error && <p className="ad-muted">{t('Loading…')}</p>}
+      {info && (
+        <>
+          {!info.roles_enabled && <p className="ad-note">{t('No roles are set yet, so everyone in the workspace has full access. The first person to set roles stays an admin.')}</p>}
+          <p className="ad-small">{t('Your role')}: <b>{t(ROLE_LABEL[info.my_role]?.[0] ?? info.my_role)}</b></p>
+          <ul className="ad-role-list">
+            {info.members.map(m => (
+              <li key={m.firebase_uid}>
+                <div><b>{m.name || m.email || m.firebase_uid}</b>{m.email && m.name && <span className="ad-block ad-muted ad-small">{m.email}</span>}</div>
+                <label className="ad-field ad-field-inline">
+                  <span className="ad-sr-only">{t('Role')}</span>
+                  <select value={m.assigned && m.ads_role ? m.ads_role : ''} disabled={!canEdit || busy === m.firebase_uid}
+                    onChange={e => void change(m.firebase_uid, (e.target.value || null) as AdsRole | null)}>
+                    <option value="">{info.roles_enabled ? t('No access') : t('Full access (no roles yet)')}</option>
+                    {ROLES.map(r => <option key={r} value={r}>{t(ROLE_LABEL[r][0])}</option>)}
+                  </select>
+                </label>
+              </li>
+            ))}
+          </ul>
+          {!canEdit && <p className="ad-muted ad-small">{t('Only an admin can change roles.')}</p>}
+          <ul className="ad-kv">
+            {ROLES.map(r => <li key={r}><span>{t(ROLE_LABEL[r][0])}</span><b className="ad-wrap-text">{t(ROLE_LABEL[r][1])}</b></li>)}
+          </ul>
+        </>
+      )}
+    </section>
   )
 }

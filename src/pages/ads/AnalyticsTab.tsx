@@ -170,7 +170,7 @@ function LineChart({ days, k, source, money, currency }: { days: ({ date: string
         <path d={path} className="ad-line-stroke" />
         {vals.map((val, i) => <circle key={i} cx={x(i)} cy={y(val)} r={3} className="ad-line-dot"><title>{`${days[i].date}: ${money ? formatMoney(val, currency) : formatNumber(val)}`}</title></circle>)}
       </svg>
-      <div className="ad-row ad-row-between ad-muted ad-small"><span>{days[0].date}</span><span>{days[days.length - 1].date}</span></div>
+      <div dir="ltr" className="ad-row ad-row-between ad-muted ad-small"><span>{days[0].date}</span><span>{days[days.length - 1].date}</span></div>
     </div>
   )
 }

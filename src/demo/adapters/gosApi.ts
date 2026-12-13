@@ -850,6 +850,109 @@ function adsAnalyticsMetrics(r: { results: number; spend: number; impressions: n
 }
 
 /** Analytics, bulk actions, blueprints, the agent chat and monitoring, for the demo workspace. */
+function adsDemoGaps2(parts: string[], method: string, body: ApiRecord, url: URL, now: string, rowsOf: () => ReturnType<typeof adsSeedRows>, logs: () => ApiRecord[], addLog: (e: ApiRecord) => void): ApiRecord | null {
+  const drafts = () => read<ApiRecord[]>('ads.drafts', []);
+  // Campaign drafts.
+  if (parts[1] === 'accounts' && parts[3] === 'drafts') {
+    if (method === 'POST') {
+      const draft = { id: Date.now() % 1e9, ad_account_id: 1, kind: body.kind ?? 'blueprint', title: body.title ?? body.payload?.campaign?.name ?? null, status: 'draft', payload: body.payload ?? {}, result: null, created_by: 'demo-account-user', created_at: now, updated_at: now };
+      write('ads.drafts', [draft, ...drafts()]);
+      return { draft };
+    }
+    const kind = url.searchParams.get('kind');
+    return { drafts: drafts().filter(d => !kind || d.kind === kind) };
+  }
+  if (parts[1] === 'drafts' && parts[2]) {
+    const id = Number(parts[2]);
+    const found = drafts().find(d => d.id === id);
+    if (!found) throw new Error('Draft not found.');
+    if (parts[3] === 'publish') {
+      const done = { ...found, status: 'published', result: { campaign_id: '23850000' + id }, updated_at: now };
+      write('ads.drafts', drafts().map(d => (d.id === id ? done : d)));
+      return { draft: done };
+    }
+    if (method === 'DELETE') { write('ads.drafts', drafts().filter(d => d.id !== id)); return { deleted: true }; }
+    if (method === 'PUT') {
+      const saved = { ...found, payload: body.payload ?? found.payload, title: body.title ?? found.title, updated_at: now };
+      write('ads.drafts', drafts().map(d => (d.id === id ? saved : d)));
+      return { draft: saved };
+    }
+    return { draft: found };
+  }
+  // Undo.
+  if (parts[1] === 'logs' && parts[2] && parts[3] === 'revert') {
+    const log = logs().find(l => String(l.id) === parts[2]);
+    const undoable = !!log && log.status === 'succeeded' && !log.reverted_at && !log.revert_of_id && ['set_status', 'update_budget', 'rename', 'duplicate'].includes(String(log.action));
+    if (method === 'GET') return { revert: { revertible: undoable, reason: undoable ? null : 'This change cannot be undone.', action: undoable ? { action: log!.action, level: log!.target_level, target_id: log!.target_meta_id, params: {} } : null, skipped: [] } };
+    if (!undoable) throw new Error('This change cannot be undone.');
+    write('ads.logs', logs().map(l => (l.id === log!.id ? { ...l, reverted_at: now, reverted_by_id: logs().length + 1 } : l)));
+    addLog({ source: 'user', actor: 'demo-account-user', action: log!.action, target_level: log!.target_level, target_meta_id: log!.target_meta_id, params: { undo: true }, before: null, after: null, status: 'succeeded', error: null, recommendation_id: null, revert_of_id: log!.id });
+    return { undo: logs()[0], original: logs().find(l => l.id === log!.id) };
+  }
+  // Agent impact.
+  if (parts[1] === 'accounts' && parts[3] === 'agent-impact') {
+    const acted = logs().filter(l => (l.source === 'approval' || l.source === 'auto') && l.status === 'succeeded' && !l.revert_of_id);
+    const spend = [2680, 2710, 2590, 2640, 2420, 2310, 2290];
+    const series = spend.map((v, i) => ({ date: `2026-12-0${i + 1}`, spend: v, results: [38, 41, 40, 44, 47, 49, 53][i], cost_per_result: Math.round(v / [38, 41, 40, 44, 47, 49, 53][i] * 100) / 100, agent_actions: i === 3 ? Math.max(1, acted.length) : i === 5 ? 1 : 0 }));
+    const actions = [
+      { execution_id: 9001, date: '2026-12-04', source: 'approval', action: 'update_budget', level: 'adset', target_id: '120210000000003', params: { daily_budget: 110 }, recommendation_id: 1, reverted: false, days_in_effect: 4, before_7d: { spend: 1540 }, after: { daily_budget: 110 }, spend_saved: 440, extra_spend: null },
+      { execution_id: 9002, date: '2026-12-06', source: 'auto', action: 'set_status', level: 'ad', target_id: '120210000000015', params: { status: 'PAUSED' }, recommendation_id: 2, reverted: false, days_in_effect: 2, before_7d: { spend: 980 }, after: { status: 'PAUSED' }, spend_saved: 280, extra_spend: null },
+      { execution_id: 9003, date: '2026-12-06', source: 'approval', action: 'update_budget', level: 'adset', target_id: '120210000000001', params: { daily_budget: 540 }, recommendation_id: 3, reverted: false, days_in_effect: 2, before_7d: { spend: 3120 }, after: { daily_budget: 540 }, spend_saved: null, extra_spend: 180 },
+    ];
+    return { impact: {
+      currency: 'EGP',
+      totals: { agent_actions: 3, auto_executed: 1, approved: 2, estimated_spend_saved: 720, estimated_extra_spend: 180 },
+      series,
+      before_after: { first_action_date: '2026-12-04', before: { since: '2026-12-01', until: '2026-12-03', spend: 7980, results: 119, cost_per_result: 67.06 }, after: { since: '2026-12-04', until: '2026-12-06', spend: 7370, results: 140, cost_per_result: 52.64 } },
+      actions,
+      definitions: { spend_saved: 'Pause: average daily spend in the 7 days before × days paused. Budget cut: (old − new daily budget) × days in effect.', extra_spend: 'Budget raises are counted as extra spend.', note: 'Estimates, not measured spend.' },
+    } };
+  }
+  // Lead forms.
+  if (parts[1] === 'pages' && parts[3] === 'lead-forms') {
+    return { forms: [
+      { id: '771000000001', name: 'December intake — consultation', status: 'ACTIVE', locale: 'ar_AR', leads_count: 214, created_time: '2026-11-20T10:00:00Z' },
+      { id: '771000000002', name: 'Course waitlist', status: 'ACTIVE', locale: 'ar_AR', leads_count: 96, created_time: '2026-10-02T10:00:00Z' },
+      { id: '771000000003', name: 'Old summer form', status: 'ARCHIVED', locale: 'ar_AR', leads_count: 40, created_time: '2026-06-02T10:00:00Z' },
+    ] };
+  }
+  // All-channels summary.
+  if (parts[1] === 'summary') {
+    const rows = rowsOf();
+    const spend = rows.reduce((a, r) => a + r.spend, 0), results = rows.reduce((a, r) => a + r.results, 0);
+    const c = adsCrm({ spend, results });
+    const m = { spend, results, leads: results, ctr: 2.41, crm_leads: c.crm_leads, qualified_leads: c.qualified_leads, customers: c.customers, revenue: c.revenue, actual_roas: spend ? Math.round(c.revenue / spend * 100) / 100 : null };
+    return { summary: { period: { since: '2026-12-01', until: '2026-12-07' }, channels: [{ channel: 'meta', accounts: [{ account_id: 1, name: 'Mohamed Joe Academy', currency: 'EGP', metrics: m }], totals_by_currency: { EGP: m } }], totals_by_currency: { EGP: m } } };
+  }
+  // Ads settings: roles and notifications.
+  if (parts[1] === 'settings' && parts[2] === 'roles') {
+    const members = read<ApiRecord[]>('ads.members', [
+      { firebase_uid: 'demo-owner', name: 'Alex Morgan', email: 'owner@demo.test', ads_role: 'admin', assigned: false },
+      { firebase_uid: 'demo-marketer', name: 'Sara Adel', email: 'sara@demo.test', ads_role: null, assigned: false },
+      { firebase_uid: 'demo-analyst', name: 'Omar Fathy', email: 'omar@demo.test', ads_role: null, assigned: false },
+    ]);
+    if (method === 'PUT' && parts[3]) {
+      const role = (body.role ?? null) as string | null;
+      const next = members.map(m => (m.firebase_uid === parts[3] ? { ...m, ads_role: role, assigned: role !== null } : m.firebase_uid === 'demo-owner' ? { ...m, assigned: true } : m));
+      write('ads.members', next);
+      return { firebase_uid: parts[3], ads_role: role };
+    }
+    const enabled = members.some(m => m.assigned);
+    return { my_role: 'admin', roles_enabled: enabled, abilities: { admin: ['view', 'chat', 'act', 'approve', 'settings'], manager: ['view', 'chat', 'act', 'approve'], analyst: ['view', 'chat'], viewer: ['view'] }, members };
+  }
+  if (parts[1] === 'settings' && parts[2] === 'notifications') {
+    const defaults = { daily_report: { in_app: true, email: false }, approval_needed: { in_app: true, email: true }, token_invalid: { in_app: true, email: true }, data_unreliable: { in_app: true, email: false }, kill_switch: { in_app: true, email: false } };
+    let types = read<Record<string, ApiRecord>>('ads.notify', defaults);
+    if (method === 'PUT') {
+      types = { ...types };
+      for (const [k, v] of Object.entries((body.types ?? {}) as Record<string, ApiRecord>)) types[k] = { ...types[k], ...v };
+      write('ads.notify', types);
+    }
+    return { types, available: { types: Object.keys(defaults), channels: ['in_app', 'email'] } };
+  }
+  return null;
+}
+
 function adsDemoMore(parts: string[], method: string, body: ApiRecord, url: URL, now: string, rowsOf: () => ReturnType<typeof adsSeedRows>, addLog: (e: ApiRecord) => void): ApiRecord | null {
   const sum = (rows: ReturnType<typeof adsSeedRows>, f = 1) => rows.reduce((a, r) => ({ results: a.results + r.results * f, spend: a.spend + r.spend * f, impressions: a.impressions + r.impressions * f, clicks: a.clicks + r.clicks * f, ctr: 2.41 }), { results: 0, spend: 0, impressions: 0, clicks: 0, ctr: 2.41 as number | null });
   if (parts[1] === 'accounts' && parts[3] === 'analytics') {
@@ -1052,6 +1155,8 @@ function adsDemo(parts: string[], method: string, body: ApiRecord, url: URL): Ap
       return { recommendation: picked };
     }
   }
+  const gaps = adsDemoGaps2(parts, method, body, url, now, rowsOf, logs, addLog);
+  if (gaps) return gaps;
   if (parts[1] === 'logs') return { logs: logs() };
   const more = adsDemoMore(parts, method, body, url, now, rowsOf, addLog);
   if (more) return more;

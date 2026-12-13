@@ -1,8 +1,8 @@
 import React from 'react'
-import { Archive, Bot, ChevronDown, ChevronRight, Columns3, Copy, Filter, Pause, Pencil, Play, Plus, RefreshCw, Search, Wand2, X } from 'lucide-react'
+import { Archive, Bot, ChevronDown, ChevronRight, Columns3, Copy, Filter, Pause, Pencil, Play, Plus, RefreshCw, Search, Trash2, Wand2, X, FileText } from 'lucide-react'
 import { translateText as t } from '../../i18n/display'
 import { showToast } from '../../utils/toast'
-import { adsApi, type Account, type Insights, type Level, type StructureRow, type Structure } from './api'
+import { adsApi, type Account, type Insights, type Draft, type Level, type StructureRow, type Structure } from './api'
 import {
   BottomSheet, EmptyState, ErrorNote, KpiGrid, Modal, StatusPill, errorText, formatDate, formatMoney, formatNumber, formatPercent, formatRoas, objectiveLabel, useIsMobile,
   type PeriodState,
@@ -54,6 +54,11 @@ export function CampaignsTab({ account, period, onAskAgent }: { account: Account
   const [editing, setEditing] = React.useState<StructureRow | null>(null)
   const [menu, setMenu] = React.useState(false)
   const [wizard, setWizard] = React.useState(false)
+  const [wizardDraft, setWizardDraft] = React.useState<Draft | null>(null)
+  const [showDrafts, setShowDrafts] = React.useState(false)
+  const [drafts, setDrafts] = React.useState<Draft[] | null>(null)
+  const loadDrafts = React.useCallback(() => { adsApi.drafts(account.id, 'blueprint').then(list => setDrafts(list.filter(d => d.status !== 'published'))).catch(() => setDrafts([])) }, [account.id])
+  React.useEffect(() => { loadDrafts() }, [loadDrafts])
   const [copying, setCopying] = React.useState(false)
   const mobile = useIsMobile()
 
@@ -101,10 +106,11 @@ export function CampaignsTab({ account, period, onAskAgent }: { account: Account
     const b = row.daily_budget ?? row.lifetime_budget
     return b === null || b === undefined ? '' : `${formatMoney(b, currency)}${row.daily_budget !== null ? ` / ${t('day')}` : ''}`
   }
-  const pick = (kind: 'ai' | 'manual' | 'copy') => {
+  const pick = (kind: 'ai' | 'manual' | 'copy' | 'drafts') => {
     setMenu(false)
-    if (kind === 'ai') onAskAgent(t('I want to create a new campaign. Ask me what you need, then prepare a full proposal for my review.'))
-    else if (kind === 'manual') setWizard(true)
+    if (kind === 'drafts') setShowDrafts(true)
+    else if (kind === 'ai') onAskAgent(t('I want to create a new campaign. Ask me what you need, then prepare a full proposal for my review.'))
+    else if (kind === 'manual') { setWizardDraft(null); setWizard(true) }
     else setCopying(true)
   }
   const createOptions = (
@@ -118,6 +124,11 @@ export function CampaignsTab({ account, period, onAskAgent }: { account: Account
       <button type="button" role="menuitem" onClick={() => pick('copy')}>
         <Copy size={18} /><span><b>{t('Copy an existing campaign')}</b><small>{t('Start from a campaign that works and edit it.')}</small></span>
       </button>
+      {!!drafts?.length && (
+        <button type="button" role="menuitem" onClick={() => pick('drafts')}>
+          <FileText size={18} /><span><b>{t('Continue a draft')} ({drafts.length})</b><small>{t('Open a campaign you saved before publishing.')}</small></span>
+        </button>
+      )}
     </>
   )
 
@@ -319,7 +330,11 @@ export function CampaignsTab({ account, period, onAskAgent }: { account: Account
         </div>
       )}
       {editing && <EditDialog account={account} level={level} row={editing} currency={currency} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); void load() }} />}
-      {wizard && <ManualWizard account={account} onClose={() => setWizard(false)} onPublished={() => { setWizard(false); void load() }} />}
+      {wizard && <ManualWizard key={wizardDraft?.id ?? 'new'} account={account} draft={wizardDraft} onClose={() => setWizard(false)} onDraftSaved={loadDrafts} onPublished={() => { setWizard(false); loadDrafts(); void load() }} />}
+      {showDrafts && (
+        <DraftsDialog drafts={drafts ?? []} onClose={() => setShowDrafts(false)} onChanged={loadDrafts}
+          onOpen={d => { setShowDrafts(false); setWizardDraft(d); setWizard(true) }} />
+      )}
       {copying && <CopyDialog account={account} period={period} onClose={() => setCopying(false)} onDone={() => { setCopying(false); void load() }} />}
     </div>
   )
@@ -414,6 +429,35 @@ function CopyDialog({ account, period, onClose, onDone }: { account: Account; pe
         <button className="ad-btn" onClick={onClose}>{t('Cancel')}</button>
         <button className="ad-btn ad-btn-primary" onClick={copy} disabled={busy || !picked}><Copy size={15} /> {busy ? t('Copying…') : t('Copy campaign')}</button>
       </div>
+    </Modal>
+  )
+}
+
+function DraftsDialog({ drafts, onClose, onOpen, onChanged }: { drafts: Draft[]; onClose: () => void; onOpen: (d: Draft) => void; onChanged: () => void }) {
+  const [busy, setBusy] = React.useState<number | null>(null)
+  const [error, setError] = React.useState('')
+  const remove = async (d: Draft) => {
+    if (!window.confirm(t('Delete this draft?'))) return
+    setBusy(d.id)
+    setError('')
+    try { await adsApi.deleteDraft(d.id); showToast.success(t('Draft deleted.')); onChanged() } catch (e) { setError(errorText(e)) } finally { setBusy(null) }
+  }
+  return (
+    <Modal title="Campaign drafts" onClose={onClose}>
+      <ErrorNote error={error} />
+      {drafts.length === 0 && <p className="ad-muted">{t('No drafts yet.')}</p>}
+      <ul className="ad-draft-list">
+        {drafts.map(d => (
+          <li key={d.id}>
+            <div>
+              <b>{d.title || t('Untitled campaign')}</b>
+              <span className="ad-muted ad-small">{t('Last saved')}: {formatDate(d.updated_at)}{d.status === 'failed' ? ` · ${t('Publishing failed')}` : ''}</span>
+            </div>
+            <button className="ad-btn" onClick={() => onOpen(d)} disabled={busy === d.id || d.status === 'publishing'}><Pencil size={15} /> {t('Open')}</button>
+            <button className="ad-icon-btn" onClick={() => void remove(d)} disabled={busy === d.id} aria-label={`${t('Delete')} ${d.title ?? ''}`}><Trash2 size={15} /></button>
+          </li>
+        ))}
+      </ul>
     </Modal>
   )
 }

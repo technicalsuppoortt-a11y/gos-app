@@ -129,6 +129,9 @@ export type ExecutionLog = {
   status: 'pending' | 'succeeded' | 'failed'
   error: string | null
   created_at: string | null
+  revert_of_id?: number | null
+  reverted_by_id?: number | null
+  reverted_at?: string | null
 }
 
 export type Mode = 'analysis_only' | 'approval_required' | 'autonomous'
@@ -227,6 +230,34 @@ const query = (params: Record<string, string | number | undefined>) => {
 export const idempotencyKey = () =>
   `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
 
+export type RevertPreview = { revertible: boolean; reason: string | null; action: { action: string; level: string; target_id: string; params: Record<string, any> } | null; skipped: string[] }
+export type LeadForm = { id: string; name: string; status: string; locale: string | null; leads_count: number | null; created_time: string | null }
+export type ImpactWindow = { since: string; until: string } & Record<string, any>
+export type ImpactAction = {
+  execution_id: number; date: string; source: 'approval' | 'auto'; action: string; level: string; target_id: string | null; params: Record<string, any> | null
+  recommendation_id: number | null; reverted: boolean; days_in_effect: number; before_7d: Record<string, any> | null; after: Record<string, any> | null; spend_saved: number | null; extra_spend: number | null
+}
+export type AgentImpact = {
+  totals: { agent_actions: number; auto_executed: number; approved: number; estimated_spend_saved: number; estimated_extra_spend: number }
+  series: { date: string; spend: number | null; results: number | null; cost_per_result: number | null; agent_actions: number }[]
+  before_after: { first_action_date: string; before: ImpactWindow; after: ImpactWindow } | null
+  actions: ImpactAction[]
+  definitions?: Record<string, string> | string[] | string
+  currency?: string
+}
+export type ChannelTotals = Record<string, number | null>
+export type MarketingSummary = {
+  period: { since: string; until: string } | string
+  channels: { channel: string; accounts: { account_id: number; name: string; currency: string; metrics: ChannelTotals }[]; totals_by_currency: Record<string, ChannelTotals> }[]
+  totals_by_currency: Record<string, ChannelTotals>
+}
+export type AdsRole = 'admin' | 'manager' | 'analyst' | 'viewer'
+export type RolesInfo = {
+  my_role: AdsRole; abilities: Record<AdsRole, string[]>; roles_enabled: boolean
+  members: { firebase_uid: string; name: string | null; email: string | null; ads_role: AdsRole | null; assigned: boolean }[]
+}
+export type NotificationPrefs = { types: Record<string, { in_app: boolean; email: boolean }>; available?: { types: string[]; channels: string[] } }
+
 export const adsApi = {
   connectStatus: () => gosRequest<ConnectStatus>('/ads/connect/status'),
   connections: () => gosRequest<{ connections: Connection[] }>('/ads/connections').then(r => r.connections),
@@ -292,7 +323,18 @@ export const adsApi = {
   saveDraft: (draftId: number, payload: Record<string, unknown>, title?: string) =>
     gosRequest<{ draft: Draft }>(`/ads/drafts/${draftId}`, { method: 'PUT', body: { payload, ...(title ? { title } : {}) } }).then(r => r.draft),
   deleteDraft: (draftId: number) => gosRequest(`/ads/drafts/${draftId}`, { method: 'DELETE' }),
-  publishDraft: (draftId: number) => gosRequest<{ draft: Draft }>(`/ads/drafts/${draftId}/publish`, { method: 'POST', body: {} }).then(r => r.draft),
+  publishDraft: (draftId: number) => gosRequest<{ draft: Draft }>(`/ads/drafts/${draftId}/publish`, { method: 'POST', body: { idempotency_key: idempotencyKey() } }).then(r => r.draft),
+  createDraft: (accountId: number, payload: Record<string, unknown>, title?: string, kind: 'blueprint' | 'copy' = 'blueprint') =>
+    gosRequest<{ draft: Draft }>(`/ads/accounts/${accountId}/drafts`, { method: 'POST', body: { payload, kind, ...(title ? { title } : {}) } }).then(r => r.draft),
+  revertPreview: (logId: number) => gosRequest<{ revert: RevertPreview }>(`/ads/logs/${logId}/revert`).then(r => r.revert),
+  revert: (logId: number, force = false) => gosRequest<{ undo: ExecutionLog; original: ExecutionLog }>(`/ads/logs/${logId}/revert`, { method: 'POST', body: { force } }),
+  agentImpact: (accountId: number, q: PeriodQuery) => gosRequest<{ impact: AgentImpact }>(`/ads/accounts/${accountId}/agent-impact${query(q)}`).then(r => r.impact),
+  leadForms: (pageId: number) => gosRequest<{ forms: LeadForm[] }>(`/ads/pages/${pageId}/lead-forms`).then(r => r.forms),
+  summary: (q: PeriodQuery) => gosRequest<{ summary: MarketingSummary }>(`/ads/summary${query(q)}`).then(r => r.summary),
+  roles: () => gosRequest<RolesInfo>('/ads/settings/roles'),
+  setRole: (uid: string, role: AdsRole | null) => gosRequest<{ firebase_uid: string; ads_role: AdsRole | null }>(`/ads/settings/roles/${encodeURIComponent(uid)}`, { method: 'PUT', body: { role } }),
+  notifications: () => gosRequest<NotificationPrefs>('/ads/settings/notifications'),
+  saveNotifications: (types: NotificationPrefs['types']) => gosRequest<NotificationPrefs>('/ads/settings/notifications', { method: 'PUT', body: { types } }),
 
   analytics: (accountId: number, q: PeriodQuery, target: { level?: 'account' | Level | 'creative'; object_id?: string } = {}) =>
     gosRequest<AnalyticsSummary>(`/ads/accounts/${accountId}/analytics${query({ ...q, level: target.level ?? 'account', object_id: target.object_id })}`),
