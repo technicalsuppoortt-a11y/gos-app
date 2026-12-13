@@ -2504,6 +2504,10 @@
   background-color: color-mix(in srgb, var(--gp-surface, rgb(255 255 255 / 0.04)) 4%, transparent) !important;
 }
 
+:scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .dark\:bg-white\/\[0\.08\]:is(.dark *){
+  background-color: color-mix(in srgb, var(--gp-surface, rgb(255 255 255 / 0.08)) 8%, transparent) !important;
+}
+
 :scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .dark\:from-\[\#121829\]:is(.dark *){
   --tw-gradient-from: var(--gp-surface, #121829) var(--tw-gradient-from-position) !important;
   --tw-gradient-to: color-mix(in srgb, var(--gp-surface, rgb(18 24 41 / 0)) 0%, transparent) var(--tw-gradient-to-position) !important;
@@ -18153,10 +18157,33 @@
   color: var(--gp-muted-text, #cfcee2) !important;
 }
 @media print {
+  :scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .st-privacy-container,
+  :scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .st-privacy-container * {
+    color: var(--gp-text, #111827) !important;
+  }
+  :scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .st-privacy-container,
+  :scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .st-privacy-scroll-pane,
+  :scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .st-privacy-header,
+  :scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .st-privacy-section,
+  :scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .st-privacy-welcome-card,
+  :scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .st-deletion-card,
+  :scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .st-privacy-subcard,
+  :scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .st-contact-card {
+    background: var(--gp-surface, #ffffff) !important;
+  }
 
   :scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .st-privacy-section {
     border: 1px solid var(--gp-border, #ccc) !important;
   }
+}
+:scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .st-privacy-empty {
+  border: 1px dashed var(--st-border, var(--gp-border, #ececf5)) !important;
+  color: var(--st-muted, var(--gp-muted-text, #8a8da6)) !important;
+}
+:scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand].dark .st-privacy-empty,
+:scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand].dark .st-privacy-empty {
+  border-color: var(--gp-border, #36374d) !important;
+  color: var(--gp-muted-text, #b8bad0) !important;
 }
 }
 @scope (html[data-gp-brand="true"]) to (.aw-live-preview, .aw-thumbnail, .fb-live-preview-frame, .fn-focused-canvas, .pf-page, .pf-thumb, .pf-renderer, .pf-canvas, .bk-public, .bk-preview-frame, .bk-live-preview, .lp-page, .product-live-preview, .pp-live-preview, .cw-live-preview, .checkout-screen, .landing-page, .lp, [data-form-theme], [data-public-asset]) {

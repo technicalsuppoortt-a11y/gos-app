@@ -1,6 +1,8 @@
 import { AutomationLoading } from '../AutomationLoading'
 import React from 'react'
-import { ArrowLeft, Check, CheckCircle2, Copy, Download, Eye, FileUp, Info, Megaphone, MessageCircle, Plus, RefreshCw, Search, Send, Target, X } from 'lucide-react'
+import { Select } from '../../components/ui/Select'
+import '../automation-hub/automationControls.css'
+import { ArrowLeft, Check, CheckCheck, CheckCircle2, Copy, Download, Eye, FileUp, Info, Megaphone, MessageCircle, Plus, RefreshCw, Search, Send, Target, X } from 'lucide-react'
 import { gosApi } from '../../backend/gosApi'
 import { useUILanguage, translateText as t } from '../../i18n/display'
 import i18n from '../../i18n/i18n'
@@ -94,7 +96,8 @@ function CampaignList({ onNew, onOpen, templates }: { onNew: () => void; onOpen:
           <button type="button" className="ak-btn" onClick={onNew}><Send size={16} />{t('Send Message')}</button>
         </SectionHead>
         <SubTabs tabs={['Overview', 'Templates', 'Campaigns'] as const} value={section} onChange={setSection} />
-        {section === 'Overview' && <>
+        {section === 'Overview' && campaigns === null && !error && <AutomationLoading variant="overview" label={t('Loading…')} />}
+        {section === 'Overview' && campaigns !== null && <>
         <KpiRow items={[
           { label: 'Messages Sent', value: totals.sent.toLocaleString('en-US'), icon: Send },
           { label: 'Delivery Rate', value: `${pct(totals.delivered, totals.sent)}%`, icon: CheckCircle2 },
@@ -143,12 +146,12 @@ function CampaignList({ onNew, onOpen, templates }: { onNew: () => void; onOpen:
               <tbody>
                 {shown.map(c => (
                   <tr key={c.id}>
-                    <td><button type="button" className="cp-row-link" dir="auto" onClick={() => onOpen(c)}>{c.name}</button></td>
-                    <td className="cp-muted" dir="ltr">{c.template ? `${c.template.name} · ${c.template.language}` : '—'}</td>
-                    <td><StatusBadge status={c.status} progress={c.progress} /></td>
-                    <td>{c.stats.recipients ? c.stats.recipients.toLocaleString('en-US') : '—'}</td>
-                    <td>{c.stats.sent ? `${pct(c.stats.delivered, c.stats.sent)}% / ${pct(c.stats.read, c.stats.sent)}%` : '—'}</td>
-                    <td className="cp-muted">{c.status === 'sending' ? t('Now') : c.schedule.mode === 'later' ? formatDate(c.schedule.send_at) : formatDate(c.started_at)}</td>
+                    <td data-label={t('Campaign')}><button type="button" className="cp-row-link" dir="auto" onClick={() => onOpen(c)}>{c.name}</button></td>
+                    <td data-label={t('Template')} className="cp-muted" dir="ltr">{c.template ? `${c.template.name} · ${c.template.language}` : '—'}</td>
+                    <td data-label={t('Status')}><StatusBadge status={c.status} progress={c.progress} /></td>
+                    <td data-label={t('Recipients')}>{c.stats.recipients ? c.stats.recipients.toLocaleString('en-US') : '—'}</td>
+                    <td data-label={t('Delivered / read')}>{c.stats.sent ? `${pct(c.stats.delivered, c.stats.sent)}% / ${pct(c.stats.read, c.stats.sent)}%` : '—'}</td>
+                    <td data-label={t('Schedule')} className="cp-muted">{c.status === 'sending' ? t('Now') : c.schedule.mode === 'later' ? formatDate(c.schedule.send_at) : formatDate(c.started_at)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -423,7 +426,7 @@ export function CampaignWizard({ initial, onDone, contacts, onBusyChange }: { in
                     <RefreshCw size={15} className={refreshing ? 'cp-spin' : ''} aria-hidden="true" />{t('Refresh from Meta')}
                   </button>
                 </div>
-                {templates === null && <AutomationLoading label={t('Loading templates…')} />}
+                {templates === null && <AutomationLoading variant="cards" label={t('Loading templates…')} />}
                 {templatesError && <p className="cp-error" role="alert">{templatesError}</p>}
                 {templates?.length === 0 && !templatesError && <p className="cp-muted">{t('No approved templates yet. Create one and wait for Meta to approve it.')}</p>}
                 <div className="cp-template-grid">
@@ -454,11 +457,9 @@ export function CampaignWizard({ initial, onDone, contacts, onBusyChange }: { in
                       return (
                         <React.Fragment key={v.key}>
                           <code dir="ltr">{label}</code>
-                          <select aria-label={t(`Value for variable ${label}`)} value={cur.source === 'text' ? '__text' : cur.field}
-                            onChange={e => setVar(e.target.value === '__text' ? { source: 'text', value: '' } : { source: 'field', field: e.target.value, fallback: cur.source === 'field' ? cur.fallback : '' })}>
-                            {fields.map(f => <option key={f.value} value={f.value}>{t(f.label)}</option>)}
-                            <option value="__text">{t('Fixed text')}</option>
-                          </select>
+                          <Select className="au-select" aria-label={t(`Value for variable ${label}`)} value={cur.source === 'text' ? '__text' : cur.field}
+                            onChange={value => setVar(value === '__text' ? { source: 'text', value: '' } : { source: 'field', field: value, fallback: cur.source === 'field' ? cur.fallback : '' })}
+                            options={[...fields.map(f => ({ value: f.value, label: t(f.label) })), { value: '__text', label: t('Fixed text') }]} />
                           <input dir="auto" aria-label={t(`Fallback for variable ${label}`)} value={cur.source === 'text' ? cur.value : cur.fallback ?? ''}
                             placeholder={t(cur.source === 'text' ? 'Text' : 'e.g. Dear customer')}
                             onChange={e => setVar(cur.source === 'text' ? { source: 'text', value: e.target.value } : { ...cur, fallback: e.target.value })} />
@@ -648,15 +649,13 @@ function AudienceStep({ draft, patch, leads, stages, preview }: { draft: Draft; 
             {draft.csv.headers.length > 0 && (
               <div className="cp-grid-3">
                 <label className="cp-field">{t('Phone column')}
-                  <select value={draft.csv.phone_column} onChange={e => patch({ csv: { ...draft.csv, phone_column: e.target.value } })}>{draft.csv.headers.map(h => <option key={h} value={h}>{h}</option>)}</select>
+                  <Select className="au-select" aria-label={t('Phone column')} value={draft.csv.phone_column} onChange={value => patch({ csv: { ...draft.csv, phone_column: value } })} options={draft.csv.headers} />
                 </label>
                 <label className="cp-field">{t('Name column')}
-                  <select value={draft.csv.name_column} onChange={e => patch({ csv: { ...draft.csv, name_column: e.target.value } })}>
-                    <option value="">{t('None')}</option>{draft.csv.headers.map(h => <option key={h} value={h}>{h}</option>)}
-                  </select>
+                  <Select className="au-select" aria-label={t('Name column')} value={draft.csv.name_column} onChange={value => patch({ csv: { ...draft.csv, name_column: value } })} options={[{ value: '', label: t('None') }, ...draft.csv.headers.map(value => ({ value, label: value }))]} />
                 </label>
                 <label className="cp-field">{t('Default country code')}
-                  <select value={draft.default_country} onChange={e => patch({ default_country: e.target.value })}>{COUNTRIES.map(c => <option key={c.value} value={c.value}>{t(c.label)}</option>)}</select>
+                  <Select className="au-select" aria-label={t('Default country code')} value={draft.default_country} onChange={value => patch({ default_country: value })} options={COUNTRIES.map(c => ({ value: c.value, label: t(c.label) }))} />
                 </label>
               </div>
             )}
@@ -696,7 +695,7 @@ function MessagePreview({ template, values, time }: { template: WaTemplate | nul
       <div className="cp-wa-bubble" dir="auto">
         {header && <b>{header}</b>}
         <p>{body}</p>
-        <small>{time ?? new Date().toTimeString().slice(0, 5)}</small>
+        <small className="cp-wa-meta" dir="ltr"><time>{time ?? new Date().toTimeString().slice(0, 5)}</time><CheckCheck size={15} aria-hidden="true" /></small>
         {buttonsOf(template).map(b => <span key={b.text} className="cp-wa-button">{b.text}</span>)}
       </div>
     </div>
@@ -804,11 +803,11 @@ function CampaignReport({ id, onBack, onDuplicate }: { id: string; onBack: () =>
               <tbody>
                 {recipients.map(r => (
                   <tr key={r.id}>
-                    <td dir="auto">{r.name || '—'}</td>
-                    <td className="cp-muted" dir="ltr">{r.phone}</td>
-                    <td><StatusBadge status={r.status} />{r.error && <small className="cp-muted cp-error-reason" dir="auto">{r.error}</small>}</td>
-                    <td className="cp-muted">{formatDate(r.updated_at)}</td>
-                    <td>{r.lead_id && r.status === 'replied' && <a className="cp-link" href={`/dashboard/inbox?channel=whatsapp&leadId=${encodeURIComponent(r.lead_id)}`}>{t('Open conversation')}</a>}</td>
+                    <td data-label={t('Customer')} dir="auto">{r.name || '—'}</td>
+                    <td data-label={t('Number')} className="cp-muted" dir="ltr">{r.phone}</td>
+                    <td data-label={t('Status')}><StatusBadge status={r.status} />{r.error && <small className="cp-muted cp-error-reason" dir="auto">{r.error}</small>}</td>
+                    <td data-label={t('Last update')} className="cp-muted">{formatDate(r.updated_at)}</td>
+                    <td data-label={t('Actions')}>{r.lead_id && r.status === 'replied' && <a className="cp-link" href={`/dashboard/inbox?channel=whatsapp&leadId=${encodeURIComponent(r.lead_id)}`}>{t('Open conversation')}</a>}</td>
                   </tr>
                 ))}
               </tbody>

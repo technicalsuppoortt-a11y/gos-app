@@ -16,6 +16,7 @@ import { showToast } from '../../utils/toast';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useProducts } from '../../pages/commerce/repository';
 import { NotificationCenter } from './NotificationCenter';
+import { AfterFirstPaint } from '../common/AfterFirstPaint';
 import './product-header.css';
 import { InstallAppModal, useInstallAppController } from './GetAppButton';
 import { CreditBadge } from './CreditBadge';
@@ -383,7 +384,7 @@ export const Header: React.FC<HeaderProps> = ({ title, onMenu, onToggleAskUpklic
       ) : isDiscountEditor || isDiscountDashboard ? <nav className="layout-header-breadcrumb discount-header-breadcrumb" aria-label={translateText("Breadcrumb")}><button type="button" onClick={() => navigate('/dashboard/products-payments')}>{translateText("Products & Payments")}</button><i aria-hidden="true">/</i>{localizeNode(isDiscountEditor ? <><button type="button" onClick={backToDiscounts}>{translateText("Discounts")}</button><i aria-hidden="true">/</i><h1 aria-current="page">{localizeNode(discountTitle)}</h1></> : <h1 aria-current="page">{translateText("Discounts")}</h1>)}</nav> : isAutomationPage && automationSection ? <nav className="layout-header-breadcrumb discount-header-breadcrumb min-w-0 flex-1" aria-label={translateText("Breadcrumb")}><span>{translateText("Workspace")}</span><i aria-hidden="true">/</i><button type="button" onClick={() => window.dispatchEvent(new Event('automation-home'))}>{translateText("Automation")}</button><i aria-hidden="true">/</i><h1 className="min-w-0 truncate" aria-current="page">{translateText(automationSection)}</h1></nav> : <div className="layout-header-breadcrumb min-w-0 flex-1"><span>{translateText("Workspace")}</span><i>/</i><h1 className="min-w-0 truncate" title={translateText(pageTitle)}>{localizeNode(pageTitle)}</h1></div>)}
     </div>
     <div className="layout-header-actions">
-      {(role === 'USER' || role === 'ADMIN') && canAccess('follow-up') && <AIStatusBadge/>}
+      {(role === 'USER' || role === 'ADMIN') && canAccess('follow-up') && <AfterFirstPaint defer={location.pathname.startsWith('/dashboard')}><AIStatusBadge/></AfterFirstPaint>}
       {canReturnToLaunchBrandWorkspace() && (
         <button
           type="button"
@@ -564,7 +565,7 @@ export const Header: React.FC<HeaderProps> = ({ title, onMenu, onToggleAskUpklic
           </div>
         ),
       )}
-      <NotificationCenter/>
+      <AfterFirstPaint defer={location.pathname.startsWith('/dashboard')}><NotificationCenter/></AfterFirstPaint>
       {isAdminSurface && onToggleAskUpklick && (
         <button
           type="button"

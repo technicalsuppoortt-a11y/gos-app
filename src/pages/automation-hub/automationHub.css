@@ -1,3 +1,5 @@
+@import './automationFocus.css';
+@import './automationTables.css';
 /* Automation hub. Tokens from the upklick Design System (same set as campaigns.css). */
 .ah-root {
   --primary: #7C3AED; --primary-deep: #6D28D9; --secondary: #A78BFA; --tint: #EDE9FE; --tint-soft: #F7F5FF; --on-primary: var(--gp-on-action, #FFFFFF);
@@ -191,6 +193,58 @@ html.dark .ak-note { background: #35264F; color: #E9D5FF; }
 .ah-head-actions .ah-btn { justify-content: center; text-align: center; }
 .ah-root :is(.ah-btn,.ah-go,.ah-ic) > svg { flex-shrink: 0; }
 .ah-head-actions .ah-btn > span { color: inherit; }
+
+/* Channel roadmap panels and small-screen section layout. */
+.ak-soon-panel { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; padding: clamp(20px, 4vw, 40px); }
+.ak-soon-intro { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; min-width: 0; }
+.ak-soon-intro h3 { margin: 0; font-size: 22px; color: var(--heading); }
+.ak-soon-intro p { margin: 0; color: var(--muted); line-height: 1.7; }
+.ak-soon-badge { border: 1px solid var(--secondary); border-radius: 999px; padding: 4px 12px; background: var(--tint); color: var(--primary); font-size: 12px; font-weight: 700; }
+.ak-soon-features { display: flex; flex-direction: column; gap: 12px; padding: 20px; border-radius: 12px; background: var(--tint); min-width: 0; }
+.ak-soon-features h4 { margin: 0 0 4px; color: var(--heading); }
+.ak-soon-features > div { display: flex; align-items: flex-start; gap: 10px; line-height: 1.6; }
+.ak-soon-features svg { flex: none; margin-top: 2px; color: var(--primary); }
+.ah-root, .ak-section, .ak-title > div { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+.ah-go { transition: transform .16s ease; }
+.ah-area:hover .ah-go { transform: scale(1.1); }
+.ak-section :focus-visible { outline: 3px solid var(--secondary); outline-offset: 2px; }
+@media (max-width: 640px) {
+  .ah-areas { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .ah-area { padding: 18px 10px; }
+  .ah-area small { flex: 1; }
+  .ah-root .ak-title h2, .ak-title h2 { font-size: 23px; }
+  .ah-head-actions, .ak-actions { width: 100%; }
+  .ah-head-actions .ah-btn, .ak-actions .ak-btn { flex: 1 1 140px; min-width: 0; white-space: normal; padding: 10px 12px; }
+  .ak-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .ak-kpi { padding: 12px; gap: 8px; flex-wrap: wrap; }
+  .ak-kpi-ic { width: 36px; height: 36px; }
+  .ak-kpi b { font-size: 22px; }
+  .ak-panel { padding: 16px; }
+  .ak-legend { flex-wrap: wrap; gap: 8px; }
+  .ak-subtabs button { flex: 1 1 auto; padding: 0 10px; }
+  .ak-soon-panel { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+  .ah-foot { align-items: flex-start; }
+  .ah-foot svg { flex: none; margin-top: 2px; }
+}
+@media (prefers-reduced-motion: reduce) { .ah-go { transition: none; } }
+
+/* Automation-only mobile navigation keeps full labels and generous touch targets. */
+@media (max-width: 640px) {
+  .af-automation-page .ak-crumb { flex-wrap: wrap; line-height: 1.7; gap: 6px 10px; }
+  .af-automation-page .ak-crumb button { min-height: 40px; padding-inline: 4px; }
+  .af-automation-page .ak-subtabs { flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin; scroll-snap-type: x proximity; padding-bottom: 4px; gap: 6px; }
+  .af-automation-page .ak-subtabs button { flex: 0 0 auto; min-height: 46px; padding-inline: 16px; white-space: nowrap; scroll-snap-align: start; }
+  .af-automation-page :is(.ak-head,.ah-head) { gap: 18px; }
+  .af-automation-page :is(.ak-section,.ah-root) { gap: 20px; }
+  .af-automation-page .ak-title { gap: 10px; }
+  .af-automation-page .ak-title p { line-height: 1.75; font-size: 13px; }
+  .af-automation-page .ah-kpis { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .af-automation-page .ah-kpi { padding: 14px 12px; flex-wrap: wrap; gap: 8px; }
+  .af-automation-page .ah-spark { grid-column: 1 / -1; }
+  .af-automation-page .af-automation-card { gap: 12px; padding: 16px; }
+  .af-automation-page .af-automation-card .af-button-secondary { min-height: 44px; font-size: 12px; padding: 10px 14px; }
+  .af-automation-page .af-automation-main { min-width: 0; overflow-wrap: anywhere; }
+}
 
 /* Explicit role pairs override the older generated @scope rules (four brand
    attributes). The generator preserves these data-gp rules on future builds.

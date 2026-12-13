@@ -21,12 +21,12 @@ import {
   settingsTabs as tabs,
   settingsAliases as aliases,
   SUBSCRIPTION_EXEMPT_SETTINGS_SLUGS,
+  RETIRED_SETTINGS_SLUGS,
 } from './navigation';
 import { useSubscription, isLive } from '../../backend/billing';
 import { isDemoAccount } from '../../backend/demoContext';
 import { isDemoSessionActive } from '../../demo/mode';
 import { KnowledgePanel } from './KnowledgePanel';
-import { PrivacyPolicyPanel } from './PrivacyPolicyPanel';
 import { DomainsSettingsPanel } from './DomainsSettingsPanel';
 import { EmailProviderPage } from './EmailProviderPage';
 import { type PersonalPreferences } from '../../backend/workspacePreferences';
@@ -125,7 +125,7 @@ function SettingsWorkspaceView() {
   if (isSlugLockedBySubscription) {
     return <Navigate to="/dashboard/settings/billing?tab=plans" replace />;
   }
-  if (segment === 'general' || segment === 'business-assets' || segment === 'tools') return <Navigate to="/dashboard/settings/profile" replace />;
+  if (segment === 'general' || segment === 'business-assets' || segment === 'tools' || RETIRED_SETTINGS_SLUGS.has(segment ?? '')) return <Navigate to="/dashboard/settings/profile" replace />;
   const retiredBillingPath = /^\/dashboard\/settings\/billing\/(?:payment-methods|payments)\/?$/.test(location.pathname);
   const billingQuery = new URLSearchParams(location.search);
   if (retiredBillingPath || (active.slug === 'billing' && billingQuery.get('tab') === 'payment-methods')) {
@@ -155,7 +155,6 @@ function SettingsWorkspaceView() {
           {localizeNode(active.slug === 'team' && <TeamPanel/>)}
           {localizeNode(active.slug === 'security' && <SecurityPanel/>)}
           {localizeNode(active.slug === 'knowledge' && <KnowledgePanel/>)}
-          {localizeNode(active.slug === 'privacy' && <PrivacyPolicyPanel/>)}
         </>)}
       </div>
     </div>

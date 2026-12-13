@@ -2,10 +2,11 @@ import React from 'react'
 import { CheckCircle2, Eye, Mail, MessageSquareText, MousePointerClick, Plus, Send, Target, MessageCircle } from 'lucide-react'
 import { useUILanguage, translateText as t } from '../../i18n/display'
 import { BarsCard, KpiRow, SectionHead, SubTabs, TopList } from './SectionKit'
+import { automationCopy } from './copy'
 
 /** Email Marketing and SMS: the screens are laid out, but sending is not connected yet, so every number is empty. */
 export function ChannelSoon({ kind }: { kind: 'email' | 'sms' }) {
-  useUILanguage()
+  const language = useUILanguage()
   const email = kind === 'email'
   const tabs = (email ? ['Overview', 'Campaigns', 'Templates', 'Automations'] : ['Overview', 'Campaigns', 'Templates']) as string[]
   const [tab, setTab] = React.useState('Overview')
@@ -23,6 +24,7 @@ export function ChannelSoon({ kind }: { kind: 'email' | 'sms' }) {
         { label: 'Conversions', value: '—', icon: Target },
       ]
   const note = email ? 'Email sending is coming soon. Numbers will appear here once it is connected.' : 'SMS sending is coming soon. Numbers will appear here once it is connected.'
+  const highlights = email ? ['emailCampaigns', 'emailTemplates', 'emailFlows'] as const : ['smsCampaigns', 'smsTemplates', 'smsFlows'] as const
 
   return (
     <div className="ak-section">
@@ -43,7 +45,18 @@ export function ChannelSoon({ kind }: { kind: 'email' | 'sms' }) {
           </div>
         </>
       ) : (
-        <div className="ak-card ak-panel"><p className="ak-empty">{t('Coming soon')}</p></div>
+        <section className="ak-card ak-soon-panel" aria-label={t(tab)}>
+          <div className="ak-soon-intro">
+            <span className="ak-kpi-ic" aria-hidden="true">{email ? <Mail size={28} /> : <MessageSquareText size={28} />}</span>
+            <span className="ak-soon-badge">{t('Coming soon')}</span>
+            <h3>{t(tab)} · {t(email ? 'Email Marketing' : 'SMS')}</h3>
+            <p>{t(note)}</p>
+          </div>
+          <div className="ak-soon-features">
+            <h4>{automationCopy('planned', language)}</h4>
+            {highlights.map(key => <div key={key}><CheckCircle2 size={18} aria-hidden="true" /><span>{automationCopy(key, language)}</span></div>)}
+          </div>
+        </section>
       )}
     </div>
   )

@@ -3,7 +3,7 @@ import { useLocation } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
 import type { RootState } from '../../store';
 import { updateLead } from '../../store/slices/crmSlice';
-import { useEntities } from '../../backend/workspace';
+import { useEntities, useWorkspaceResourcesReady } from '../../backend/workspace';
 import { gosApi, inboxRetryAfterMs } from '../../backend/gosApi';
 import { normalizeConversation } from '../../backend/useGosInbox';
 import type { Conversation } from '../../pages/inbox/inboxData';
@@ -22,6 +22,9 @@ export function SupportRoutingWatcher() {
   const location = useLocation();
   const crmLeads = useSelector((state: RootState) => state.crm.leads);
   const cloudConversations = useEntities<Conversation>('conversations');
+  const cloudLeadIds = useEntities<{ id: string }>('leads');
+  const leadsReady = useWorkspaceResourcesReady(['leads']);
+  const conversationsReady = useWorkspaceResourcesReady(['conversations']);
 
   const {
     scope,
@@ -33,7 +36,8 @@ export function SupportRoutingWatcher() {
     routeRecord,
   } = useSupportRouting();
 
-  const baselineReadyRef = useRef(false);
+  const leadBaselineRef = useRef(false);
+  const conversationBaselineRef = useRef(false);
   const seenLeadIdsRef = useRef<Set<string>>(new Set());
   const seenConvIdsRef = useRef<Set<string>>(new Set());
   const inFlightKeysRef = useRef<Set<string>>(new Set());
@@ -45,21 +49,22 @@ export function SupportRoutingWatcher() {
 
   // Reset tracking when workspace scope changes
   useEffect(() => {
-    baselineReadyRef.current = false;
+    leadBaselineRef.current = false;
+    conversationBaselineRef.current = false;
     seenLeadIdsRef.current = new Set();
     seenConvIdsRef.current = new Set();
     inFlightKeysRef.current = new Set();
     prevShiftMapRef.current = new Map();
 
-    const timer = window.setTimeout(() => {
-      baselineReadyRef.current = true;
-    }, 2500);
-    return () => window.clearTimeout(timer);
   }, [scope]);
 
   // 1. Watch CRM Leads for newly entering unassigned leads
   useEffect(() => {
-    if (!scope || !crmLeads.length) return;
+    if (!scope || !leadsReady) return;
+    if (!leadBaselineRef.current) {
+      for (const lead of cloudLeadIds) if (lead.id) seenLeadIdsRef.current.add(lead.id);
+      leadBaselineRef.current = true;
+    }
 
     const nowMs = Date.now();
     for (const lead of crmLeads) {
@@ -71,7 +76,6 @@ export function SupportRoutingWatcher() {
       const isVeryRecent = Number.isFinite(createdMs) && nowMs - createdMs < 90_000;
 
       // Skip historical baseline rows so page reloads never mass-reassign legacy leads
-      if (!baselineReadyRef.current && !isVeryRecent) continue;
       if (alreadySeen && !isVeryRecent) continue;
 
       const ownerClean = (lead.assignedAgentName || lead.owner || '').trim();
@@ -102,18 +106,22 @@ export function SupportRoutingWatcher() {
         window.setTimeout(() => inFlightKeysRef.current.delete(guardKey), 10_000);
       });
     }
-  }, [scope, crmLeads, assignments.length, findAssignment, routeRecord]);
+  }, [scope, crmLeads, cloudLeadIds, leadsReady, assignments.length, findAssignment, routeRecord]);
 
   // 2. Watch Firestore Conversations for newly entering unassigned conversations or handoffs
   useEffect(() => {
-    if (!scope || !cloudConversations.length) return;
+    if (!scope || !conversationsReady) return;
+    if (!conversationBaselineRef.current) {
+      for (const conv of cloudConversations) if (conv.id) seenConvIdsRef.current.add(conv.id);
+      conversationBaselineRef.current = true;
+      return;
+    }
 
     for (const conv of cloudConversations) {
       if (!conv?.id) continue;
       const alreadySeen = seenConvIdsRef.current.has(conv.id);
       seenConvIdsRef.current.add(conv.id);
 
-      if (!baselineReadyRef.current) continue;
 
       const existing = findAssignment({
         conversationId: conv.id,
@@ -143,7 +151,7 @@ export function SupportRoutingWatcher() {
         window.setTimeout(() => inFlightKeysRef.current.delete(guardKey), 10_000);
       });
     }
-  }, [scope, cloudConversations, assignments.length, findAssignment, routeRecord]);
+  }, [scope, cloudConversations, conversationsReady, assignments.length, findAssignment, routeRecord]);
 
   // 3. Lightweight background check for live API conversations when not on Inbox/Follow-Up
   useEffect(() => {
@@ -158,8 +166,13 @@ export function SupportRoutingWatcher() {
     const controller = new AbortController();
     let initialized = false;
     let timer: ReturnType<typeof setTimeout>;
+    let running = false;
+    let lastPoll = 0;
 
     const pollLiveConversations = async () => {
+      if (running || controller.signal.aborted || document.hidden || Date.now() - lastPoll < 30_000 || inboxRetryAfterMs()) return;
+      running = true;
+      lastPoll = Date.now();
       try {
         const res = await gosApi.conversations(controller.signal);
         if (controller.signal.aborted || !Array.isArray(res.conversations)) return;
@@ -207,14 +220,22 @@ export function SupportRoutingWatcher() {
       } catch {
         /* ignore transient poll errors */
       } finally {
-        if (!controller.signal.aborted) timer = setTimeout(pollLiveConversations, Math.max(30_000, inboxRetryAfterMs()));
+        running = false;
       }
     };
 
+    const schedulePoll = () => {
+      clearTimeout(timer);
+      if (!document.hidden) timer = setTimeout(() => void pollLiveConversations(), 400);
+    };
     void pollLiveConversations();
+    window.addEventListener('focus', schedulePoll);
+    document.addEventListener('visibilitychange', schedulePoll);
     return () => {
       controller.abort();
       clearTimeout(timer);
+      window.removeEventListener('focus', schedulePoll);
+      document.removeEventListener('visibilitychange', schedulePoll);
     };
   }, [scope, location.pathname]);
 

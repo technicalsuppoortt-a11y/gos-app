@@ -201,6 +201,7 @@ export function useAgencyBilling(uid: string | null): Live<AgencyBillingSummary 
     }
 
     // 2. Authoritative callable sync (works even before firestore.rules redeployment & triggers lazy billing cycle refresh)
+    let lastCallableSignature = '';
     const refreshFromCallable = async () => {
       try {
         if (!isDemoAccount) {
@@ -213,6 +214,11 @@ export function useAgencyBilling(uid: string | null): Live<AgencyBillingSummary 
         }
         const data = await billing<AgencyBillingSummary>('sharedBilling');
         if (mounted && data) {
+          // The 20s poll usually returns identical data; skip the state update (and the
+          // app-wide re-render it caused) unless something actually changed.
+          const signature = JSON.stringify(data);
+          if (signature === lastCallableSignature) return;
+          lastCallableSignature = signature;
           setState({ uid, data, loading: false, error: '' });
         }
       } catch (error) {
@@ -227,7 +233,10 @@ export function useAgencyBilling(uid: string | null): Live<AgencyBillingSummary 
     };
 
     void refreshFromCallable();
-    const timer = window.setInterval(refreshFromCallable, 20000);
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'hidden') return;
+      void refreshFromCallable();
+    }, 20000);
     const onFocusOrChange = () => {
       void refreshFromCallable();
     };

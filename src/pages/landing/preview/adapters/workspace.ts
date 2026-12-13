@@ -37,3 +37,5 @@ export function useCloudState<T>(key: string, fallback: T): [T, Dispatch<SetStat
   return [raw === null ? fallback : JSON.parse(raw), () => {}];
 }
 export function WorkspaceData({ children }: { children: ReactNode }) { return children; }
+/** Seeded synchronously, so preview cards never stream. */
+export function useWorkspaceResourcesReady(_resources?: readonly string[]) { return true; }

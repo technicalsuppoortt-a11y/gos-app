@@ -45,6 +45,8 @@ import {
   manageAccount,
   activationUrl,
   getActivationLink,
+  deliverActivationEmail,
+  type ActivationEmailDelivery,
 } from '../../backend/adminUsers';
 import { backendError } from '../../backend/firebase';
 import { showToast } from '../../utils/toast';
@@ -529,6 +531,29 @@ export function AdminUsers() {
     link: string;
   }>({ id: '', link: '' });
   const [copiedLink, setCopiedLink] = React.useState(false);
+  // Truthful per-invite activation email delivery state (never assumed sent).
+  const [emailDelivery, setEmailDelivery] = React.useState<{
+    id: string;
+    status: 'idle' | 'sending' | 'sent' | 'failed';
+    channel?: ActivationEmailDelivery['channel'];
+    error?: string;
+  }>({ id: '', status: 'idle' });
+  const reportActivationEmail = (to: string, delivery: ActivationEmailDelivery) => {
+    if (delivery.sent) {
+      showToast.success(`${t('Activation email sent to', 'تم إرسال رسالة التفعيل إلى')} ${to}`);
+    } else {
+      showToast.error(
+        `${t('Activation email was not sent:', 'لم يتم إرسال رسالة التفعيل:')} ${delivery.error} ${t('You can copy the activation link and share it manually.', 'يمكنك نسخ رابط التفعيل ومشاركته يدويًا.')}`,
+      );
+    }
+  };
+  const resendActivationEmail = async (invite: Invite) => {
+    if (emailDelivery.id === invite.id && emailDelivery.status === 'sending') return;
+    setEmailDelivery({ id: invite.id, status: 'sending' });
+    const delivery = await deliverActivationEmail({ id: invite.id, email: invite.email, resend: true });
+    setEmailDelivery({ id: invite.id, status: delivery.sent ? 'sent' : 'failed', channel: delivery.channel, error: delivery.error });
+    reportActivationEmail(invite.email, delivery);
+  };
   const [deletingUser, setDeletingUser] = React.useState<Invite | null>(null);
 
   // Agency & Admin permission modals + Registration link modal
@@ -2671,6 +2696,69 @@ export function AdminUsers() {
               </div>
             </div>
 
+            {(sentStatus === 'Pending' || (emailDelivery.id === sent.id && emailDelivery.status !== 'idle')) && (() => {
+              const delivery = emailDelivery.id === sent.id ? emailDelivery : { id: sent.id, status: 'idle' as const };
+              return (
+                <div
+                  className={`au-email-delivery is-${delivery.status}`}
+                  role={delivery.status === 'failed' ? 'alert' : 'status'}
+                  aria-live="polite"
+                >
+                  <span className="au-email-delivery-icon" aria-hidden="true">
+                    {delivery.status === 'sending' ? (
+                      <Loader2 size={15} className="animate-spin" />
+                    ) : delivery.status === 'sent' ? (
+                      <Check size={15} strokeWidth={2.5} />
+                    ) : delivery.status === 'failed' ? (
+                      <AlertTriangle size={15} />
+                    ) : (
+                      <Mail size={15} />
+                    )}
+                  </span>
+                  <span className="au-email-delivery-copy">
+                    <b>
+                      {delivery.status === 'sending'
+                        ? t('Sending activation email…', 'جارٍ إرسال رسالة التفعيل…')
+                        : delivery.status === 'sent'
+                          ? t('Activation email sent', 'تم إرسال رسالة التفعيل')
+                          : delivery.status === 'failed'
+                            ? t('Activation email was not sent', 'لم يتم إرسال رسالة التفعيل')
+                            : t('Activation email', 'رسالة التفعيل')}
+                    </b>
+                    <small>
+                      {delivery.status === 'sent' ? (
+                        <>
+                          <span dir="ltr">{sent.email}</span>
+                          {delivery.channel === 'firebase' &&
+                            ` · ${t('delivered as a secure password-setup email', 'أُرسلت كرسالة آمنة لتعيين كلمة المرور')}`}
+                        </>
+                      ) : delivery.status === 'failed' ? (
+                        `${delivery.error || ''} ${t('Copy the link above to share it manually, or try again.', 'انسخ الرابط أعلاه لمشاركته يدويًا، أو أعد المحاولة.')}`
+                      ) : delivery.status === 'sending' ? (
+                        <span dir="ltr">{sent.email}</span>
+                      ) : (
+                        t('Send the activation link to the user by email.', 'أرسل رابط التفعيل إلى المستخدم عبر البريد الإلكتروني.')
+                      )}
+                    </small>
+                  </span>
+                  {delivery.status !== 'sending' && sentStatus === 'Pending' && (
+                    <button
+                      type="button"
+                      className="au-email-delivery-action"
+                      onClick={() => void resendActivationEmail(sent)}
+                    >
+                      <Mail size={13} />
+                      {delivery.status === 'idle'
+                        ? t('Send email', 'إرسال البريد')
+                        : delivery.status === 'failed'
+                          ? t('Try again', 'إعادة المحاولة')
+                          : t('Resend', 'إعادة الإرسال')}
+                    </button>
+                  )}
+                </div>
+              );
+            })()}
+
             <div className="au-sent-actions-grid">
               <InvitationLink
                 className="ob-secondary au-sent-btn"
@@ -2848,12 +2936,21 @@ export function AdminUsers() {
                     ),
                   );
                 } else {
-                  showToast.success(
-                    t(
-                      'User invited successfully! Activation link generated.',
-                      'تمت دعوة المستخدم بنجاح! تم إنشاء رابط التفعيل.',
-                    ),
-                  );
+                  // Report the real delivery outcome; never claim the email went out when it did not.
+                  setEmailDelivery({ id: createdId, status: 'sending' });
+                  const delivery = await deliverActivationEmail({
+                    id: createdId,
+                    email,
+                    platformSent: result?.emailSent,
+                    platformError: result?.emailError,
+                  });
+                  setEmailDelivery({
+                    id: createdId,
+                    status: delivery.sent ? 'sent' : 'failed',
+                    channel: delivery.channel,
+                    error: delivery.error,
+                  });
+                  reportActivationEmail(email, delivery);
                 }
               } catch (err) {
                 setError(backendError(err));

@@ -55,3 +55,104 @@
 .ad-scene .ad-cta{display:inline-flex;align-items:center;gap:8px;padding:11px 18px;border:0;border-radius:10px;color:#fff;background:linear-gradient(110deg,#7c3aed,#4f46e5);font-size:13px;font-weight:650;box-shadow:0 4px 14px #7c3aed33}
 .ah-demo-btn{display:inline-flex;align-items:center;gap:7px}
 @media(max-width:700px){.ad-split{grid-template-columns:1fr}.ad-mini-flow{display:none}.ad-stats{grid-template-columns:1fr}.ad-tabs{margin-bottom:40px}}
+
+/* Dedicated showcase view; shared knowledge-preview styles remain unchanged. */
+.as-page { max-width: 1200px; width: 100%; margin-inline: auto; }
+.as-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 18px; padding-block: 8px; }
+.as-heading { flex-basis: 100%; max-width: 760px; }
+.as-heading h2 { font-size: clamp(24px, 3vw, 34px); line-height: 1.3; }
+.as-heading h2:focus { outline: none; }
+.as-heading p { margin: 10px 0 0; color: var(--muted); line-height: 1.8; }
+.as-preview-badge { display: inline-flex; align-items: center; gap: 7px; padding: 7px 12px; border: 1px solid var(--line); border-radius: 999px; color: var(--primary); font-size: 11px; font-weight: 700; background: var(--tint-soft); }
+.as-page[dir="rtl"] .as-back svg { transform: scaleX(-1); }
+.as-page .ad-scene { padding: 24px; margin: 0; border-radius: 20px; background: var(--panel); }
+.as-page .ad-tabs { margin: 0 0 20px; justify-content: flex-start; gap: 10px; }
+.as-page .ad-tabs button { min-height: 44px; padding: 10px 18px; border-radius: 12px; }
+.as-page .kd-stage { max-width: none; padding: 20px; border-radius: 16px; box-shadow: 0 8px 30px #1c154208; background: var(--kd-card); }
+.as-page .kd-playback-dock { position: static; transform: none; justify-content: flex-end; margin-bottom: 18px; }
+.as-page .kd-playback-dock .kd-dock-secondary { width: 42px; height: 42px; }
+.as-page .kd-playback-dock .kd-dock-main { width: 48px; height: 48px; }
+.as-page .kd-stepper { gap: 10px; }
+.as-page .kd-stepper button { min-height: 58px; padding: 10px; border-radius: 12px; letter-spacing: 0; font-family: inherit; }
+.as-page .kd-stepper button b { white-space: normal; overflow: visible; line-height: 1.5; }
+.as-page .kd-stepper button > span { width: 24px; height: 24px; }
+.as-page .kd-stage-body { margin-top: 18px; padding: 24px 16px; border: 1px solid var(--kd-line); background: var(--kd-inset); }
+.as-page .ad-view { min-height: 390px; }
+.as-page .ad-option, .as-page .ad-block { padding: 16px; background: var(--kd-card); }
+.as-page .ad-option b, .as-page .ad-block b { font-size: 14px; }
+.as-page .ad-option small, .as-page .ad-block small { font-size: 12px; line-height: 1.6; }
+.as-page .ad-arrow { position: relative; height: 24px; background: var(--kd-accent); opacity: .65; }
+.as-page .ad-arrow::after { content: ''; position: absolute; bottom: 3px; left: -3px; width: 6px; height: 6px; border: solid var(--kd-accent); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.as-page .kd-preview-footer { max-width: none; flex-wrap: wrap; font-family: inherit; font-size: 11px; letter-spacing: 0; line-height: 1.7; }
+.as-page[dir="rtl"] .ad-cta svg { transform: scaleX(-1); }
+@media(max-width:700px) {
+  .as-page .ad-scene { padding: 12px; }
+  .as-page .kd-stage { padding: 12px; }
+  .as-page .ad-tabs { gap: 8px; }
+  .as-page .ad-tabs button { flex: 1 1 100px; justify-content: center; padding: 10px; }
+  .as-page .kd-stepper { display: flex; overflow-x: auto; padding-bottom: 8px; scroll-snap-type: x proximity; }
+  .as-page .kd-stepper button { flex: 0 0 125px; scroll-snap-align: start; }
+  .as-page .kd-stage-body { padding: 18px 10px; }
+  .as-page .ad-view { min-height: 380px; }
+  .as-page .ad-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  .as-page .ad-stat { padding: 14px 6px; }
+  .as-page .ad-stat b { font-size: 21px; }
+}
+@media(prefers-reduced-motion:reduce) { .as-page *, .as-page *::before, .as-page *::after { animation: none !important; transition: none !important; } }
+
+/* Chat preview: app chrome, bounded thread, message metadata and replayable flow. */
+.as-page .ad-view { min-height: 540px; }
+.as-page .ad-chat-app { --chat-canvas: #fff; --chat-ink: #17202A; --chat-muted: #6A7382; --chat-line: #E8EBF0; --chat-incoming: #F0F2F5; --chat-outgoing: #6855DD; width: 100%; max-width: 430px; height: 510px; margin-inline: auto; border: 1px solid var(--chat-line); border-radius: 22px; background: var(--chat-canvas); color: var(--chat-ink); box-shadow: 0 14px 40px #17202a0c; display: flex; flex-direction: column; }
+html.dark .as-page .ad-chat-app { --chat-canvas: #121821; --chat-ink: #F0F3F8; --chat-muted: #A7B1C1; --chat-line: #303846; --chat-incoming: #29313E; --chat-outgoing: #7461DD; }
+.as-page .ad-chat-app.wa { --chat-canvas: #EFEAE2; --chat-incoming: #fff; --chat-outgoing: #D9FDD3; }
+html.dark .as-page .ad-chat-app.wa { --chat-canvas: #0B141A; --chat-incoming: #202C33; --chat-outgoing: #005C4B; }
+.as-page .ad-chat-header { flex: none; gap: 10px; min-height: 72px; padding: 12px 16px; background: var(--panel); border-bottom: 1px solid var(--chat-line); }
+.as-page .ad-chat-header svg { margin-inline-start: 0; flex: none; }
+.as-page .ad-chat-header .ad-avatar { position: relative; width: 38px; height: 38px; background: linear-gradient(145deg,#DDAD8C,#93615C); color: #fff; box-shadow: 0 0 0 3px var(--chat-incoming); }
+.as-page .ad-avatar > i { position: absolute; bottom: -1px; inset-inline-end: -1px; width: 10px; height: 10px; border: 2px solid var(--panel); border-radius: 50%; background: #22B983; }
+.as-page .ad-chat-identity { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 3px; }
+.as-page .ad-chat-identity b { font-size: 14px; font-weight: 750; }
+.as-page .ad-chat-identity small { display: flex; align-items: center; gap: 5px; font-size: 10px; color: var(--chat-muted); }
+.as-page .ad-chat-identity small i { width: 5px; height: 5px; border-radius: 50%; background: #22B983; }
+.as-page .ad-chat-tools { display: flex; gap: 13px; color: var(--chat-muted); }
+.as-page .ad-chat-channel { display: flex; color: #B94394; }
+.as-page[dir="rtl"] .ad-chat-back { transform: scaleX(-1); }
+.as-page .ad-chat-thread { position: relative; flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; gap: 12px; padding: 16px; background: var(--chat-canvas); }
+.as-page .wa .ad-chat-thread { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='100' height='100' fill='none' stroke='%238a918d' stroke-opacity='.13' stroke-width='1.2'%3E%3Cpath d='M12 12h18v13H19l-7 6zM63 15l4 6 7 1-5 5 1 7-7-4-6 4 1-7-5-5 7-1zM18 69c-10-11-18 4 0 14 18-10 10-25 0-14zM65 66a9 9 0 1 0 1 0m-5 6h1m6 0h1m-9 5q5 4 9 0'/%3E%3C/svg%3E"); }
+.as-page .ad-chat-day { align-self: center; padding: 4px 10px; border-radius: 7px; font-size: 10px; color: var(--chat-muted); background: var(--panel); box-shadow: 0 1px 3px #00000008; }
+.as-page .ad-chat-app .ad-msg { flex: none; max-width: 88%; padding: 9px 12px 6px; border: 0; box-shadow: 0 1px 2px #0000000b; font-size: 13px; line-height: 1.65; overflow-wrap: anywhere; }
+.as-page .ad-chat-app .ad-msg p { margin: 0; color: inherit; }
+.as-page .ad-chat-app .ad-msg.customer { background: var(--chat-incoming); color: var(--chat-ink); border-radius: 16px 16px 16px 4px; }
+.as-page .ad-chat-app .ad-msg.bot { background: var(--chat-outgoing); color: #fff; border-radius: 16px 16px 4px 16px; }
+.as-page .ad-chat-app.wa .ad-msg.bot { color: var(--chat-ink); }
+.as-page .wa .ad-msg.customer { border-start-start-radius: 3px; }
+.as-page .wa .ad-msg.bot { border-start-end-radius: 3px; }
+.as-page .ad-message-meta { display: flex; justify-content: flex-end; align-items: center; gap: 5px; margin-top: 3px; font-size: 9px; opacity: .75; line-height: 1.3; }
+.as-page .wa .ad-message-meta svg { color: #1689AE; }
+html.dark .as-page .wa .ad-message-meta svg { color: #72D2EF; }
+.as-page .ad-quick-replies { display: flex; flex-wrap: wrap; gap: 7px; padding-block: 2px; }
+.as-page .ad-quick-replies button { min-height: 36px; padding: 5px 12px; border: 1px solid #ffffff70; border-radius: 999px; background: #ffffff12; color: inherit; font: inherit; font-size: 12px; transition: background .15s; }
+.as-page .ad-quick-replies button:hover, .as-page .ad-quick-replies button[aria-pressed="true"] { background: #ffffff32; border-color: #fff; }
+.as-page .ad-typing-slot { flex: none; min-height: 28px; }
+.as-page .ad-chat-app .ad-typing { width: 52px; height: 28px; padding: 10px 12px; }
+.as-page .ad-chat-composer { display: flex; align-items: center; flex: none; gap: 10px; min-height: 56px; margin: 0; padding: 10px 14px; border-top: 1px solid var(--chat-line); background: var(--panel); color: var(--chat-muted); }
+.as-page .ad-chat-composer > span:first-of-type { flex: 1; padding: 8px 12px; border: 1px solid var(--chat-line); border-radius: 999px; font-size: 11px; }
+.as-page .ad-composer-send { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--tint); color: var(--primary); }
+.as-page .ad-split { grid-template-columns: minmax(0, 1fr) 240px; max-width: 820px; margin-inline: auto; gap: 28px; }
+.as-page .ad-mini-flow { gap: 12px; }
+.as-page .ad-mini-flow .ad-block { position: relative; min-height: 76px; text-align: start; color: var(--kd-text); cursor: pointer; }
+.as-page .ad-mini-flow .ad-block.done { opacity: .85; }
+.as-page .ad-mini-flow .ad-block.lit { border-color: var(--kd-accent); background: color-mix(in srgb,var(--kd-accent) 9%,var(--kd-card)); box-shadow: 0 0 0 3px #8b5cf615; }
+.as-page .ad-flow-marker { margin-inline-start: auto; display: grid; place-items: center; flex: none; width: 24px; height: 24px; border-radius: 50%; background: var(--kd-bubble); color: var(--kd-accent); font-size: 11px; }
+@media(max-width:700px) {
+  .as-page .ad-view { min-height: 650px; }
+  .as-page .ad-split { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .as-page .ad-mini-flow { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
+  .as-page .ad-mini-flow .ad-block { min-height: 68px; padding: 10px; gap: 7px; }
+  .as-page .ad-mini-flow .ad-block b { font-size: 11px; }
+  .as-page .ad-mini-flow .ad-block small, .as-page .ad-flow-marker { display: none; }
+  .as-page .ad-chat-app { height: 480px; }
+  .as-page .ad-chat-tools { display: none; }
+  .as-page .ad-chat-header { padding-inline: 12px; }
+  .as-page .ad-chat-thread { padding: 12px; }
+}

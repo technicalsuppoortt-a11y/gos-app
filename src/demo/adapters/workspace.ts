@@ -51,6 +51,8 @@ export function useCloudState<T>(key: string, fallback: T): [T, Dispatch<SetStat
   return [snapshot === null ? fallback : JSON.parse(snapshot), next => { void cloudStorage.setItem(key, JSON.stringify(typeof next === 'function' ? (next as (value: T) => T)(readCloud(key, fallback)) : next)); }];
 }
 export function useEntities<T>(resource: string): T[] { return useCloudState<T[]>('entity:' + resource, [])[0]; }
+/** Local demo data is synchronous, so dashboard cards never stream. */
+export function useWorkspaceResourcesReady(_resources?: readonly string[]) { return true; }
 export function WorkspaceData({ children }: { children: ReactNode }) {
   useEffect(() => {
     let hydrating = false;

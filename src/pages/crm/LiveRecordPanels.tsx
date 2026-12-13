@@ -21,8 +21,12 @@ export function LiveConversations({ lead }: { lead: CanonicalLead }) {
   useEffect(() => {
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout>;
+    let running = false;
+    let retryUntil = 0;
     setRemote([]); setLoading(true); setError('');
     async function load() {
+      if (running || document.hidden || controller.signal.aborted) return;
+      running = true;
       setLoading(true);
       let retryAfterMs = 0;
       try {
@@ -40,13 +44,20 @@ export function LiveConversations({ lead }: { lead: CanonicalLead }) {
         if (!controller.signal.aborted) {
           const rateLimited = err instanceof GosApiError && err.status === 429;
           retryAfterMs = rateLimited ? Math.max(30000, Number(err.details?.retryAfterMs) || 0) : 0;
+          retryUntil = Date.now() + retryAfterMs;
           setError(rateLimited ? '' : (err as Error).message);
         }
       }
-      finally { if (!controller.signal.aborted) { setLoading(false); timer = setTimeout(load, Math.max(10000, retryAfterMs, inboxRetryAfterMs())); } }
+      finally { running = false; if (!controller.signal.aborted) setLoading(false); }
     }
+    const onRefresh = () => {
+      clearTimeout(timer);
+      if (!document.hidden) timer = setTimeout(load, Math.max(400, retryUntil - Date.now(), inboxRetryAfterMs()));
+    };
     void load();
-    return () => { controller.abort(); clearTimeout(timer); };
+    window.addEventListener('focus', onRefresh);
+    document.addEventListener('visibilitychange', onRefresh);
+    return () => { controller.abort(); clearTimeout(timer); window.removeEventListener('focus', onRefresh); document.removeEventListener('visibilitychange', onRefresh); };
   }, [leadId, leadEmail, leadPhone, revision]);
   const ids = new Set(remote.map(row => row.id));
   const rows = [...remote, ...local.filter(row => !ids.has(row.id))];
@@ -65,9 +76,30 @@ export function LiveAutomation({ lead }: { lead: CanonicalLead }) {
   const [assistant, setAssistant] = useState<{ live_enabled: boolean; channels: Record<string, boolean> }>();
   const [error, setError] = useState('');
   useEffect(() => {
-    const controller = new AbortController(); let timer: ReturnType<typeof setTimeout>;
-    async function load() { setLoading(true); try { const data = await gosApi.assistant(controller.signal); if (!controller.signal.aborted) { setAssistant(data.assistant); setError(''); } } catch (err) { if (!controller.signal.aborted) setError((err as Error).message); } finally { if (!controller.signal.aborted) { setLoading(false); timer = setTimeout(load, 10000); } } }
-    void load(); return () => { controller.abort(); clearTimeout(timer); };
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout>;
+    let running = false;
+    async function load() {
+      if (running || document.hidden || controller.signal.aborted) return;
+      running = true;
+      setLoading(true);
+      try {
+        const data = await gosApi.assistant(controller.signal);
+        if (!controller.signal.aborted) { setAssistant(data.assistant); setError(''); }
+      } catch (err) { if (!controller.signal.aborted) setError((err as Error).message); }
+      finally { running = false; if (!controller.signal.aborted) setLoading(false); }
+    }
+    const onRefresh = () => { clearTimeout(timer); if (!document.hidden) timer = setTimeout(load, 400); };
+    void load();
+    window.addEventListener('focus', onRefresh);
+    window.addEventListener('gos:ai-status-changed', onRefresh);
+    document.addEventListener('visibilitychange', onRefresh);
+    return () => {
+      controller.abort(); clearTimeout(timer);
+      window.removeEventListener('focus', onRefresh);
+      window.removeEventListener('gos:ai-status-changed', onRefresh);
+      document.removeEventListener('visibilitychange', onRefresh);
+    };
   }, []);
   return <CRMActionBoundary busy={loading}><div>{error ? <p className="crm-error" role="alert">{error}</p> : assistant ? <><p>{translateText("Live AI replies: ")}<b>{assistant.live_enabled ? translateText("Enabled") : translateText("Paused")}</b></p><p className="crm-muted">{Object.entries(assistant.channels).map(([channel, enabled]) => channel + ': ' + (enabled ? 'enabled' : 'paused')).join(' · ')}</p></> : <p className="crm-muted">{translateText("Loading automation status…")}</p>}{workflows.map(row => <div className="crm-feed-item" key={row.id}><b>{row.name || translateText("Follow-up sequence")}</b><span>{row.status || (row.enabled ? translateText("Enabled") : translateText("Paused"))}</span></div>)}{!workflows.length && <p className="crm-muted">{translateText("No automated sequences linked to this contact.")}</p>}</div></CRMActionBoundary>;
 }

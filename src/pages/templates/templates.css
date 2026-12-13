@@ -166,3 +166,52 @@ aside.wt-col { display: flex; flex-direction: column; gap: 16px; overflow-y: aut
 }
 .cp-root .wt-count-row span, .cp-root .wt-final p, .cp-root .wt-settings p, .cp-root .wt-cats .cp-small { white-space: normal; overflow: visible; text-overflow: clip; }
 .cp-root .wt-builder-head .cp-btn-primary, .cp-root .wt-final .cp-btn-primary, .cp-root .wt-list-head .cp-btn-primary, .cp-root .wt-empty .cp-btn-primary { color: var(--on-primary); }
+
+/* Readable template summaries and deliberate action spacing. */
+.wt-list-title { flex: 1 1 320px; min-width: 0; }
+.wt-list-title p { line-height: 1.7; }
+.wt-list-head > .cp-row { min-width: 0; max-width: 100%; }
+.wt-list-head > .cp-row > span { overflow-wrap: anywhere; }
+.wt-name { gap: 8px; min-width: 0; }
+.wt-name code { max-width: 100%; white-space: normal; overflow-wrap: anywhere; text-align: start; }
+.wt-body { max-width: 420px; white-space: pre-wrap; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; line-height: 1.65; overflow-wrap: anywhere; }
+.wt-tag, .wt-pill { padding: 5px 10px; line-height: 1.4; }
+.wt-actions .cp-btn { min-width: 40px; min-height: 40px; margin: 4px; border: 1px solid var(--control-border); background: var(--panel); }
+.wt-actions .cp-btn:hover { background: var(--tint-soft); }
+.wt-tabs { flex-wrap: wrap; padding: 6px 12px 0; }
+.wt-tabs button { min-height: 44px; height: auto; padding: 10px; }
+.wt-toolbar .wt-search { min-width: 0; }
+.wt-toolbar { display: grid; grid-template-columns: minmax(0, 1fr) minmax(180px, 240px); align-items: center; gap: 12px; }
+.wt-toolbar .wt-search { min-height: 44px; height: auto; border-radius: 11px; }
+.wt-directory-table { table-layout: fixed; min-width: 0; }
+.wt-directory-table th { padding-block: 16px; font-weight: 750; font-size: 12px; background: var(--tint-soft); }
+.wt-directory-table th:first-child { width: 43%; }
+.wt-directory-table th:last-child { width: 150px; }
+.wt-directory-table td { padding-block: 20px; transition: background .15s; }
+.wt-directory-table tr:hover { background: var(--tint-soft); }
+.wt-directory-table .wt-body { color: var(--ink); opacity: .85; }
+.wt-directory-table .wt-name code { font-weight: 650; }
+.wt-directory-table .wt-name { gap: 10px; }
+@media (max-width: 640px) {
+  .wt-toolbar { grid-template-columns: minmax(0, 1fr); padding: 14px; gap: 10px; }
+  .wt-directory-table { min-width: 0; }
+  .wt-directory-table tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 0; padding-block: 12px; }
+  .wt-directory-table td:first-child, .wt-directory-table td:last-child { grid-column: 1 / -1; }
+  .wt-directory-table .wt-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+  .wt-actions .cp-btn { margin: 0; min-height: 44px; min-width: 44px; }
+  .wt-actions .wt-continue { flex: 1; }
+  .wt-list-head > .cp-row { width: 100%; }
+  .wt-list-head > .cp-row > .cp-btn { flex: 1 1 130px; white-space: normal; padding: 10px; }
+  .wt-list-head > .cp-row > span { flex-basis: 100%; }
+  .wt-wa-note { border-radius: 12px; font-size: 12px; }
+  .cp-root .wt-toolbar .wt-select { flex: 1 1 100%; width: 100%; }
+  .wt-search { flex-basis: 100%; }
+  .wt-body { max-width: 100%; }
+  .wt-actions { white-space: normal; }
+  .wt-device { width: 100%; max-width: 340px; }
+  .wt-builder-head > .cp-row, .wt-dialog-actions, .wt-textarea-bar { flex-wrap: wrap; }
+  .wt-grid-2 { grid-template-columns: minmax(0, 1fr); }
+  .wt-seg-full { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .wt-sample { flex-wrap: wrap; }
+  .wt-sample input { min-width: 0; }
+}

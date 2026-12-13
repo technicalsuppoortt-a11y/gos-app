@@ -43,7 +43,6 @@ export const settingsTabPermissions: PermissionItem[] = [
   { id: 'settings:support-team', label: 'Sales Team', path: '/dashboard/settings/support-team', category: 'settings' },
   { id: 'settings:pixel', label: 'Pixel', path: '/dashboard/settings/pixel', category: 'settings' },
   { id: 'settings:security', label: 'Security', path: '/dashboard/settings/security', category: 'settings' },
-  { id: 'settings:privacy', label: 'Privacy Policy', path: '/dashboard/settings/privacy', category: 'settings' },
 ];
 
 /**

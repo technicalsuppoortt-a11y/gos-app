@@ -17,8 +17,12 @@ export function useGosAI() {
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout>;
     let polls = 0;
+    let running = false;
     setLoading(true); setError('');
     async function load() {
+      if (running || document.hidden || controller.signal.aborted) return;
+      running = true;
+      clearTimeout(timer);
       try {
         await gosApi.me(controller.signal);
         const [knowledge, config] = await Promise.all([gosApi.sources(controller.signal), gosApi.assistant(controller.signal)]);
@@ -37,8 +41,11 @@ export function useGosAI() {
         );
         if (knowledge.sources.some(source => ['queued', 'processing'].includes(source.status))) timer = setTimeout(poll, 3000);
       } catch (e) { if (!controller.signal.aborted) { setError((e as Error).message); setLoading(false); } }
+      finally { running = false; }
     }
     async function poll() {
+      if (running || document.hidden || controller.signal.aborted) return;
+      running = true;
       try {
         const result = await gosApi.sources(controller.signal);
         if (controller.signal.aborted) return;
@@ -54,9 +61,12 @@ export function useGosAI() {
           else setError('Indexing is still pending. Refresh to check again; the server queue worker may need attention.');
         }
       } catch (e) { if (!controller.signal.aborted) setError((e as Error).message); }
+      finally { running = false; }
     }
     void load();
-    return () => { controller.abort(); clearTimeout(timer); };
+    const onVisible = () => { if (!document.hidden) void load(); };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => { controller.abort(); clearTimeout(timer); document.removeEventListener('visibilitychange', onVisible); };
   }, [revision]);
   const updateAssistant = async (changes: Partial<GosAssistant>) => {
     if (mutation.current || loading || error) return false;

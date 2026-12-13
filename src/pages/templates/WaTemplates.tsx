@@ -11,6 +11,8 @@ import { showToast } from '../../utils/toast'
 import { api as channelApi, type Channel } from '../flow-builder/api'
 import { templatesApi, type TemplateButtonDraft, type TemplateCategory, type TemplateDraft, type WaTemplate } from './api'
 import { deleteDraft, listDrafts, newDraft, saveDraft, type ButtonRow, type HeaderKind, type Section, type TemplateWorkDraft } from './drafts'
+import { Select } from '../../components/ui/Select'
+import { AutomationPagination } from '../automation-hub/AutomationPagination'
 import '../campaigns/campaigns.css'
 import './templates.css'
 
@@ -88,6 +90,8 @@ function TemplateList({ channel, scope, onOpen }: { channel: Channel; scope: str
   const [filter, setFilter] = React.useState<Filter>('all')
   const [category, setCategory] = React.useState('')
   const [query, setQuery] = React.useState('')
+  const [page, setPage] = React.useState(1)
+  const [pageSize, setPageSize] = React.useState(10)
   const [deleting, setDeleting] = React.useState<WaTemplate | null>(null)
   const [busy, setBusy] = React.useState(false)
 
@@ -102,10 +106,18 @@ function TemplateList({ channel, scope, onOpen }: { channel: Channel; scope: str
   const count = (f: Filter) => (f === 'all' ? all.length + drafts.length : f === 'drafts' ? drafts.length : all.filter(x => statusGroup(x.status) === f).length)
   const shown = filter === 'drafts' ? [] : all.filter(x => (filter === 'all' || statusGroup(x.status) === filter)
     && (!category || x.category.toUpperCase() === category)
-    && (!q || x.name.includes(q) || bodyOf(x).toLowerCase().includes(q)))
+    && (!q || x.name.toLowerCase().includes(q) || bodyOf(x).toLowerCase().includes(q)))
   const shownDrafts = filter === 'all' || filter === 'drafts'
-    ? drafts.filter(d => (!category || d.category === category) && (!q || d.name.includes(q) || d.body.toLowerCase().includes(q)))
+    ? drafts.filter(d => (!category || d.category === category) && (!q || d.name.toLowerCase().includes(q) || d.body.toLowerCase().includes(q)))
     : []
+
+  // Page the combined directory so saved templates and browser drafts share one range.
+  const total = shownDrafts.length + shown.length
+  const currentPage = Math.min(page, Math.max(1, Math.ceil(total / pageSize)))
+  const first = (currentPage - 1) * pageSize
+  const last = first + pageSize
+  const pageDrafts = shownDrafts.slice(first, last)
+  const pageTemplates = shown.slice(Math.max(0, first - shownDrafts.length), Math.max(0, last - shownDrafts.length))
 
   const remove = async () => {
     if (!deleting) return
@@ -139,7 +151,7 @@ function TemplateList({ channel, scope, onOpen }: { channel: Channel; scope: str
       <section className="cp-card cp-flush">
         <div className="wt-tabs" role="tablist" aria-label={t('Filter by status')}>
           {(['all', 'approved', 'review', 'rejected', 'drafts'] as Filter[]).map(f => (
-            <button key={f} type="button" role="tab" aria-selected={filter === f} className={filter === f ? 'is-active' : ''} onClick={() => setFilter(f)}>
+            <button key={f} type="button" role="tab" aria-selected={filter === f} className={filter === f ? 'is-active' : ''} onClick={() => { setFilter(f); setPage(1) }}>
               {t({ all: 'All', approved: 'Approved', review: 'In review', rejected: 'Rejected', drafts: 'Drafts' }[f])}
               <span className="wt-count">{count(f)}</span>
             </button>
@@ -148,12 +160,10 @@ function TemplateList({ channel, scope, onOpen }: { channel: Channel; scope: str
         <div className="wt-toolbar">
           <label className="wt-search">
             <Search size={16} aria-hidden="true" />
-            <input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder={t('Search by template name')} aria-label={t('Search templates')} />
+            <input type="search" value={query} onChange={e => { setQuery(e.target.value); setPage(1) }} placeholder={t('Search by template name')} aria-label={t('Search templates')} />
           </label>
-          <select className="wt-select" aria-label={t('Category')} value={category} onChange={e => setCategory(e.target.value)}>
-            <option value="">{t('All categories')}</option>
-            {Object.entries(CATEGORY_LABEL).map(([v, l]) => <option key={v} value={v}>{t(l)}</option>)}
-          </select>
+          <Select className="au-select wt-category-select" aria-label={t('Category')} value={category} onChange={value => { setCategory(value); setPage(1) }}
+            options={[{ value: '', label: t('All categories') }, ...Object.entries(CATEGORY_LABEL).map(([value, label]) => ({ value, label: t(label) }))]} />
         </div>
 
         {items === null ? <AutomationLoading label={t('Loading templates…')} />
@@ -166,41 +176,42 @@ function TemplateList({ channel, scope, onOpen }: { channel: Channel; scope: str
             </div>
           ) : (
             <div className="cp-table-wrap">
-              <table className="cp-table">
-                <thead><tr><th>{t('Template')}</th><th>{t('Category')}</th><th>{t('Language')}</th><th>{t('Status')}</th><th><span className="cp-sr-only">{t('Actions')}</span></th></tr></thead>
-                <tbody>
-                  {shownDrafts.map(d => (
+              <table className="cp-table wt-directory-table">
+                <thead><tr><th scope="col">{t('Template')}</th><th scope="col">{t('Category')}</th><th scope="col">{t('Language')}</th><th scope="col">{t('Status')}</th><th scope="col">{t('Actions')}</th></tr></thead>
+                <tbody className="au-result-enter" key={[currentPage, pageSize, filter, category, query].join('|')}>
+                  {pageDrafts.map(d => (
                     <tr key={d.id}>
-                      <td>
+                      <td data-label={t('Template')}>
                         <div className="wt-name">
                           <button type="button" className="cp-row-link" onClick={() => onOpen(d)}>{d.name ? <span dir="ltr">{d.name}</span> : t('Untitled template')}</button>
+                          <span className="cp-muted wt-body" dir="auto">{d.body}</span>
                           <span className="cp-muted cp-small">{t('Saved automatically')} · {timeAgo(d.updatedAt)}</span>
                         </div>
                       </td>
-                      <td>{d.name ? <span className="wt-tag">{t(CATEGORY_LABEL[d.category])}</span> : <span className="cp-muted">{t('Not set yet')}</span>}</td>
-                      <td>{d.name ? t(languageName(d.language)) : <span className="cp-muted">{t('Not set yet')}</span>}</td>
-                      <td><span className="wt-pill wt-pill-draft">{t('Draft')}</span></td>
-                      <td className="cp-end wt-actions">
+                      <td data-label={t('Category')}>{d.name ? <span className="wt-tag">{t(CATEGORY_LABEL[d.category])}</span> : <span className="cp-muted">{t('Not set yet')}</span>}</td>
+                      <td data-label={t('Language')}>{d.name ? t(languageName(d.language)) : <span className="cp-muted">{t('Not set yet')}</span>}</td>
+                      <td data-label={t('Status')}><span className="wt-pill wt-pill-draft">{t('Draft')}</span></td>
+                      <td data-label={t('Actions')} className="cp-end wt-actions">
                         <button type="button" className="cp-btn wt-continue" onClick={() => onOpen(d)}>{t('Continue')}</button>
                         <button type="button" className="cp-btn cp-btn-ghost cp-danger" aria-label={t('Delete draft')} title={t('Delete draft')} onClick={() => removeDraft(d.id)}><Trash2 size={16} aria-hidden="true" /></button>
                       </td>
                     </tr>
                   ))}
-                  {shown.map(x => (
+                  {pageTemplates.map(x => (
                     <tr key={`${x.name}-${x.language}`}>
-                      <td>
+                      <td data-label={t('Template')}>
                         <div className="wt-name">
-                          <code dir="ltr">{x.name}</code>
-                          <span className="cp-muted wt-body">{bodyOf(x)}</span>
+                          <div className="wt-template-identity"><span className="au-row-symbol" aria-hidden="true"><FileText size={17} /></span><code dir="ltr">{x.name}</code></div>
+                          <span className="cp-muted wt-body" dir="auto">{bodyOf(x)}</span>
                           {statusGroup(x.status) === 'rejected' && x.rejected_reason && (
                             <span className="wt-reason"><AlertCircle size={14} aria-hidden="true" />{t('Meta:')} {x.rejected_reason}</span>
                           )}
                         </div>
                       </td>
-                      <td><span className="wt-tag">{t(CATEGORY_LABEL[x.category.toUpperCase()] ?? x.category)}</span></td>
-                      <td>{t(languageName(x.language))} <span className="cp-muted cp-small" dir="ltr">{x.language}</span></td>
-                      <td><span className={`wt-pill wt-pill-${statusGroup(x.status)}`}>{t(STATUS_LABEL[x.status.toUpperCase()] ?? x.status)}</span></td>
-                      <td className="cp-end wt-actions">
+                      <td data-label={t('Category')}><span className="wt-tag">{t(CATEGORY_LABEL[x.category.toUpperCase()] ?? x.category)}</span></td>
+                      <td data-label={t('Language')}>{t(languageName(x.language))} <span className="cp-muted cp-small" dir="ltr">{x.language}</span></td>
+                      <td data-label={t('Status')}><span className={`wt-pill wt-pill-${statusGroup(x.status)}`}>{t(STATUS_LABEL[x.status.toUpperCase()] ?? x.status)}</span></td>
+                      <td data-label={t('Actions')} className="cp-end wt-actions">
                         <button type="button" className="cp-btn cp-btn-ghost" aria-label={t('Duplicate template')} title={t('Duplicate template')} onClick={() => onOpen(newDraft(x))}><Copy size={16} aria-hidden="true" /></button>
                         <button type="button" className="cp-btn cp-btn-ghost cp-danger" aria-label={t('Delete template')} title={t('Delete template')} onClick={() => setDeleting(x)}><Trash2 size={16} aria-hidden="true" /></button>
                       </td>
@@ -212,6 +223,8 @@ function TemplateList({ channel, scope, onOpen }: { channel: Channel; scope: str
             </div>
           )}
       </section>
+
+      {items !== null && (all.length > 0 || drafts.length > 0) && <AutomationPagination total={total} page={currentPage} pageSize={pageSize} onPageChange={setPage} onPageSizeChange={size => { setPageSize(size); setPage(1) }} />}
 
       {deleting && typeof document !== 'undefined' && createPortal(
         <div className="cp-root wt-backdrop" dir={uiDirection()} onClick={() => !busy && setDeleting(null)}>
@@ -614,10 +627,8 @@ function FinalStep({ draft, onChange, onBack, onSent }: { draft: TemplateWorkDra
               </button>
             ))}
           </div>
-          <select className="wt-select" aria-label={t('Other language')} value={LANGUAGES.slice(0, 5).some(([c]) => c === draft.language) ? '' : draft.language} onChange={e => e.target.value && onChange({ language: e.target.value })}>
-            <option value="">{t('Other language…')}</option>
-            {LANGUAGES.slice(5).map(([code, name]) => <option key={code} value={code}>{t(name)} — {code}</option>)}
-          </select>
+          <Select className="au-select" aria-label={t('Other language')} value={LANGUAGES.slice(0, 5).some(([c]) => c === draft.language) ? '' : draft.language} onChange={value => { if (value) onChange({ language: value }) }}
+            options={[{ value: '', label: t('Other language…') }, ...LANGUAGES.slice(5).map(([value, name]) => ({ value, label: t(name) + ' — ' + value }))]} />
         </fieldset>
 
         {error && <p className="cp-error" role="alert">{error}</p>}

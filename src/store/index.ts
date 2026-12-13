@@ -5,6 +5,11 @@ import uiReducer from './slices/uiSlice';
 import crmReducer from './slices/crmSlice';
 
 export const store = configureStore({
+  middleware: getDefaultMiddleware => getDefaultMiddleware({
+    // Bulk CRM snapshots are normalized JSON; avoid walking their full history on every action.
+    serializableCheck: { ignoredActions: ['crm/hydrateCRM'], ignoredPaths: ['crm.leads', 'crm.pipelines'] },
+    immutableCheck: { ignoredPaths: ['crm.leads', 'crm.pipelines'] },
+  }),
   reducer: {
     auth: authReducer,
     ui: uiReducer,
