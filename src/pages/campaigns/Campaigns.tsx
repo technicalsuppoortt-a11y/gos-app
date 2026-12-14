@@ -236,7 +236,9 @@ function inputOf(d: Draft): CampaignInput {
   }
 }
 
-function CampaignWizard({ initial, onDone }: { initial?: Campaign; onDone: () => void }) {
+export type BulkMessageContact = { id: string; name: string; phone?: string }
+
+export function CampaignWizard({ initial, onDone, contacts, onBusyChange }: { initial?: Campaign; onDone: () => void; contacts?: BulkMessageContact[]; onBusyChange?: (busy: boolean) => void }) {
   const [step, setStep] = React.useState(0)
   const [draft, setDraft] = React.useState<Draft>(() => draftFrom(initial))
   const [templates, setTemplates] = React.useState<WaTemplate[] | null>(null)
@@ -249,6 +251,31 @@ function CampaignWizard({ initial, onDone }: { initial?: Campaign; onDone: () =>
   const [previewError, setPreviewError] = React.useState('')
   const [saving, setSaving] = React.useState<'' | 'draft' | 'send' | 'test'>('')
   const [error, setError] = React.useState('')
+  const [importingContacts, setImportingContacts] = React.useState(Boolean(contacts?.length))
+  const [contactsError, setContactsError] = React.useState('')
+  const [importAttempt, setImportAttempt] = React.useState(0)
+  React.useEffect(() => { onBusyChange?.(saving !== ''); return () => onBusyChange?.(false) }, [saving, onBusyChange])
+  React.useEffect(() => {
+    if (!contacts?.length) return
+    let active = true
+    setImportingContacts(true)
+    setContactsError('')
+    // Import selected phone numbers, including contacts stored outside the campaigns API.
+    // Creating this audience never creates or sends a campaign.
+    const recipients = contacts.filter(contact => contact.phone?.trim())
+    const cell = (value: string) => `"${value.replaceAll('"', '""')}"`
+    const csv = ['name,phone', ...recipients.map(contact => `${cell(contact.name)},${cell(contact.phone!.trim())}`)].join('\r\n')
+    void campaignsApi.uploadCsv(csv, 'selected-contacts.csv').then(upload => {
+      if (!active) return
+      setDraft(current => ({ ...current,
+        leads: { ...current.leads, on: false }, manual: { on: false, lead_ids: [] },
+        csv: { on: true, file: 'selected-contacts.csv', upload_id: upload.upload_id, headers: upload.headers, row_count: upload.row_count, phone_column: 'phone', name_column: 'name' },
+      }))
+    }).catch(() => {
+      if (active) setContactsError(t('Could not prepare the selected contacts. Please try again.'))
+    }).finally(() => { if (active) setImportingContacts(false) })
+    return () => { active = false }
+  }, [contacts, importAttempt])
   const [draftId, setDraftId] = React.useState(initial?.status === 'draft' ? initial.id : undefined)
   const patch = (p: Partial<Draft>) => setDraft(d => ({ ...d, ...p }))
 
@@ -283,12 +310,14 @@ function CampaignWizard({ initial, onDone }: { initial?: Campaign; onDone: () =>
   const audienceKey = JSON.stringify(audienceOf(draft))
   React.useEffect(() => {
     const audience = audienceOf(draft)
+    let active = true
+    setPreview(null)
+    setPreviewError('')
     if (!audience.leads && !audience.csv && !audience.manual) { setPreview(null); return }
     const timer = window.setTimeout(() => {
-      setPreviewError('')
-      campaignsApi.previewAudience(audience).then(setPreview).catch(e => { setPreview(null); setPreviewError(errorText(e)) })
+      campaignsApi.previewAudience(audience).then(result => { if (active) setPreview(result) }).catch(e => { if (active) { setPreview(null); setPreviewError(errorText(e)) } })
     }, 400)
-    return () => window.clearTimeout(timer)
+    return () => { active = false; window.clearTimeout(timer) }
   }, [audienceKey]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const pickTemplate = (tpl: WaTemplate) => {
@@ -307,12 +336,14 @@ function CampaignWizard({ initial, onDone }: { initial?: Campaign; onDone: () =>
 
   const variablesReady = Object.values(draft.variables).every(v => (v.source === 'text' ? v.value.trim() : v.field))
   const canNext = [
-    !!draft.name.trim() && !!draft.templateKey && variablesReady,
+    !importingContacts && !contactsError && !!draft.name.trim() && !!draft.templateKey && variablesReady,
     !!preview && preview.total > 0,
     draft.when === 'now' || (!!draft.date && !!draft.time && new Date(`${draft.date}T${draft.time}`).getTime() > Date.now()),
   ]
 
   const save = async (send: boolean) => {
+    if (importingContacts || contactsError || saving) return
+    if (send && (!channel || !canNext.every(Boolean))) return
     setSaving(send ? 'send' : 'draft')
     setError('')
     try {
@@ -364,6 +395,13 @@ function CampaignWizard({ initial, onDone }: { initial?: Campaign; onDone: () =>
         <p className="cp-notice"><Info size={16} aria-hidden="true" />{t('Connect a WhatsApp Business number in Settings › Integrations before sending campaigns.')}</p>
       )}
       {error && <p className="cp-error" role="alert">{error}</p>}
+      {contacts && <section className="cp-card cp-stack-sm">
+        <strong>{t('Selected contacts')}: {contacts.length}</strong>
+        <p className="cp-muted cp-small">{t('Contacts without a phone number are excluded. Review invalid numbers, duplicates and opted-out contacts in the audience summary before sending.')}</p>
+        <p className="cp-muted cp-small">{t('Without a phone number')}: {contacts.filter(contact => !contact.phone?.trim()).length}</p>
+        {importingContacts && <p role="status">{t('Preparing selected contacts…')}</p>}
+        {contactsError && <p className="cp-error" role="alert">{contactsError} <button type="button" className="cp-link" onClick={() => setImportAttempt(attempt => attempt + 1)}>{t('Retry')}</button></p>}
+      </section>}
 
       <div className="cp-split">
         <div className="cp-main cp-stack">
@@ -478,7 +516,7 @@ function CampaignWizard({ initial, onDone }: { initial?: Campaign; onDone: () =>
 
           <div className="cp-row-between">
             {step === 0
-              ? <button type="button" className="cp-btn" disabled={!!saving || !draft.name.trim() || !draft.templateKey} onClick={() => void save(false)}>{t(saving === 'draft' ? 'Saving…' : 'Save as draft')}</button>
+              ? <button type="button" className="cp-btn" disabled={!!saving || importingContacts || !!contactsError || !draft.name.trim() || !draft.templateKey} onClick={() => void save(false)}>{t(saving === 'draft' ? 'Saving…' : 'Save as draft')}</button>
               : <button type="button" className="cp-btn" onClick={() => setStep(step - 1)}>{t('Back')}</button>}
             <div className="cp-row">
               {step === 2 && (
@@ -486,7 +524,7 @@ function CampaignWizard({ initial, onDone }: { initial?: Campaign; onDone: () =>
               )}
               {step < 2
                 ? <button type="button" className="cp-btn cp-btn-primary" disabled={!canNext[step]} onClick={() => setStep(step + 1)}>{t(step === 0 ? 'Next: audience' : 'Next: schedule')}</button>
-                : <button type="button" className="cp-btn cp-btn-primary" disabled={!!saving || !canNext[2] || !channel} onClick={() => void save(true)}>
+                : <button type="button" className="cp-btn cp-btn-primary" disabled={!!saving || !canNext.every(Boolean) || !channel} onClick={() => void save(true)}>
                     {t(saving === 'send' ? 'Saving…' : draft.when === 'now' ? 'Send campaign' : 'Schedule campaign')}
                   </button>}
             </div>

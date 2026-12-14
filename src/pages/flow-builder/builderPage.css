@@ -26,10 +26,15 @@
 .fbp-row:hover { border-color: var(--secondary); }
 .fbp-row-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 700 14px var(--head); color: var(--heading); }
 .fbp-unpub { font-size: 12px; font-weight: 600; color: var(--muted); }
-.fbp-status { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px; border-radius: 999px; background: var(--canvas); font-size: 12px; font-weight: 700; color: var(--muted); }
+.fbp-status { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 6px; height: 24px; padding: 0 10px; border-radius: 999px; background: var(--canvas); font-size: 12px; font-weight: 700; color: var(--muted); white-space: nowrap; }
+.fbp-status > span { color: inherit; font-size: 12px; line-height: 1.4; }
 .fbp-status i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
 .fbp-status.is-live { background: color-mix(in srgb, var(--success) 14%, transparent); color: var(--success); }
 .fbp-status.is-draft { background: var(--tint); color: var(--primary); }
+.fbp-status.is-stopped { background: #f1f5f9; color: #475569; border: 1px solid #cbd5e1; }
+.dark .fbp-status.is-stopped { background: #334155; color: #e2e8f0; border-color: #64748b; }
+.fbp-filters { flex-wrap: wrap; }
+.fbp-status-help { margin: 0 0 12px; font-size: 12px; line-height: 1.6; }
 .fbp-date { width: 150px; flex: none; text-align: end; color: var(--muted); font-size: 12px; }
 .fbp-none { padding: 12px 4px; }
 .fbp-empty { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 8px; padding: 40px 20px; border: 1px dashed var(--control-border); border-radius: 16px; background: var(--panel); }

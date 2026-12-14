@@ -269,7 +269,18 @@ function ProductWorkspaceView({ mode, defaultTab, templateEditor }: {
       setBaseline(JSON.stringify(saved)); setDraft(saved); setErrors([]);
       setPendingNavigation(`${base}/products/${saved.id}/edit?tab=${active}`);
       showToast.success(publish ? `${view.title} published.` : 'Product saved.');
-    } catch (cause) { error(cause instanceof Error ? cause.message : 'Could not save product.'); }
+    } catch (cause) {
+      // Show which field failed instead of one generic message (QA P14).
+      const details = (cause as { details?: Record<string, unknown> } | null)?.details;
+      const fieldMessages = details && typeof details === 'object'
+        ? Object.entries(details).filter(([key, value]) => key !== 'retryAfterMs' && typeof value === 'string' && value.trim()).map(([key, value]) => `${key}: ${value as string}`)
+        : [];
+      const message = cause instanceof Error ? cause.message : 'Could not save product.';
+      const sentences = message.split(/(?<=\.)\s+(?=[A-Z])/).filter(Boolean);
+      if (fieldMessages.length) invalid(fieldMessages);
+      else if (sentences.length > 1) invalid(sentences);
+      else error(message);
+    }
     finally { mutation.current = false; setSaving(false); }
   }
   async function copyLink() {

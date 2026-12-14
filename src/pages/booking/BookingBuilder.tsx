@@ -1411,6 +1411,17 @@ export function BookingBuilder({
                   checked={draft.afterBooking.allowCancelReschedule}
                   change={v => after({ allowCancelReschedule: v })}
                 />
+                {draft.afterBooking.allowCancelReschedule && (
+                  <label>
+                    <span>{translateText('Cancellation policy')}</span>
+                    <textarea
+                      rows={3}
+                      value={draft.afterBooking.cancellationPolicy || ''}
+                      placeholder={translateText('Example: Please cancel or reschedule at least 24 hours before your appointment.')}
+                      onChange={e => after({ cancellationPolicy: e.target.value })}
+                    />
+                  </label>
+                )}
                 <Toggle
                   label="Show Book another button"
                   checked={draft.afterBooking.scheduleAnother}

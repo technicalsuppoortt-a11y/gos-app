@@ -17,6 +17,7 @@ import {
   Coins,
   Cpu,
   ExternalLink,
+  Download,
   FileText,
   Layers,
   RefreshCw,
@@ -32,6 +33,8 @@ import { translateText, translateTextForLanguage, useUILanguage } from '../../i1
 import type { RootState } from '../../store';
 import { formatCurrencyAmount, SUPPORTED_CURRENCIES, toWesternDigits } from '../../utils/currency';
 import { safeDate } from '../../utils/safeDate';
+import { showToast } from '../../utils/toast';
+import { exportAnalyticsExcel } from './exportAnalyticsExcel';
 import { AdminCustomSelect, type AdminSelectOption } from './AdminDashboardControls';
 
 export const AdminDropdown = AdminCustomSelect;
@@ -818,6 +821,9 @@ export function AdminAnalytics() {
   );
 
   const [reload, setReload] = useState(0);
+  const [exporting, setExporting] = useState(false);
+  const exportingRef = useRef(false);
+  const dashboardRef = useRef<HTMLDivElement>(null);
   const [online, setOnline] = useState(() =>
     typeof navigator !== 'undefined' ? navigator.onLine : true,
   );
@@ -1055,8 +1061,38 @@ export function AdminAnalytics() {
       ? String(data.overview.subscribedCount).padStart(2, '0')
       : String(data.overview.subscribedCount);
 
+  const exportCurrentTab = async () => {
+    if (exportingRef.current || data.loading || data.syncing || data.error || !dashboardRef.current) return;
+    exportingRef.current = true;
+    setExporting(true);
+    const selectedWorkspace = activeTab === 'overview' ? overviewScope : revenueWorkspace;
+    const workspaceLabel = workspaceScopeOptions.find(option => option.value === selectedWorkspace)?.label ?? selectedWorkspace;
+    try {
+      const result = await exportAnalyticsExcel({
+        tab: activeTab, data,
+        period: activeTab === 'overview' ? overviewPeriod : activeTab === 'revenue' ? revenuePeriod : aiPeriod,
+        filters: activeTab === 'ai'
+          ? [
+              ['Client', String(aiClientOptions.find(option => option.value === aiClient)?.label ?? aiClient)],
+              ['Tool', String(aiToolOptions.find(option => option.value === aiTool)?.label ?? aiTool)],
+            ]
+          : activeTab === 'revenue'
+            ? [['Workspace', String(workspaceLabel)], ['Currency', revenueCurrency]]
+            : [['Scope', String(workspaceLabel)]],
+        currency: revenueCurrency, language: uiLang, dashboard: dashboardRef.current,
+      });
+      if (result.imageIncluded) showToast.success(translateText('Excel report exported.'));
+      else showToast.info(translateText('Excel exported, but the dashboard image could not be included.'));
+    } catch {
+      showToast.error(translateText('Could not export the Excel report. Please try again.'));
+    } finally {
+      exportingRef.current = false;
+      setExporting(false);
+    }
+  };
+
   return (
-    <div className="adm-workspace adm-an-root" data-admin-analytics>
+    <div ref={dashboardRef} className="adm-workspace adm-an-root" data-admin-analytics>
       {/* Top Page Title + Sync Status */}
       <div className="adm-an-head">
         <div className="adm-an-title-group">
@@ -1071,7 +1107,18 @@ export function AdminAnalytics() {
           )}
         </div>
 
-        <div className="adm-an-head-actions">
+        <div className="adm-an-head-actions" data-analytics-export-ignore>
+          <button
+            type="button"
+            className="adm-btn-refresh"
+            onClick={() => void exportCurrentTab()}
+            disabled={exporting || data.loading || data.syncing || !!data.error}
+            aria-busy={exporting}
+            title={`${translateText('Export Excel')} · ${tabDefinitions.find(tab => tab.id === activeTab)?.label}`}
+          >
+            {exporting ? <RefreshCw size={13.5} className="adm-spin" /> : <Download size={13.5} />}
+            <span>{translateText(exporting ? 'Exporting…' : 'Export Excel')}</span>
+          </button>
           {!online ? (
             <span className="adm-ov-sync-pill" role="status">
               {translateText('Offline · Live data unavailable')}

@@ -1,6 +1,7 @@
 import { HttpsError } from 'firebase-functions/v2/https';
 import { gatewayFields, gatewaySummary } from './payment-gateway-model.js';
 import { validateGatewayConfiguration } from './payment-gateway-validation.js';
+import { normalizeBankTransferDetails } from './bank-transfer-details.js';
 const providers = new Map([['vodafone','manual'],['instapay','manual'],['etisalat','manual'],['orange','manual'],['bank','manual'],['stc','manual'],['paddle','gateway'],['paymob','gateway'],['stripe','gateway'],['paypal','gateway'],['paytabs','gateway'],['fawry','gateway'],['kashier','gateway']]);
 export function validatePaymentMethods(methods, previous = []) {
   if (!Array.isArray(methods) || methods.length > providers.size) throw new HttpsError('invalid-argument', 'Invalid payment methods.');
@@ -9,9 +10,12 @@ export function validatePaymentMethods(methods, previous = []) {
     if (!m || !providers.has(m.provider) || seen.has(m.provider) || m.id !== m.provider || m.type !== providers.get(m.provider) || typeof m.enabled !== 'boolean') throw new HttpsError('invalid-argument', 'Invalid payment provider.');
     seen.add(m.provider);
     const text = (key, max) => { if (typeof m[key] !== 'string' || m[key].length > max) throw new HttpsError('invalid-argument', `Invalid ${key}.`); return m[key].trim(); };
-    const account = text('account', 150); if (!account) throw new HttpsError('invalid-argument', 'Enter an account reference.');
+    let bankDetails;
+    try { bankDetails = normalizeBankTransferDetails(m, previous.some(method => method.provider === 'bank' && method.bankName === undefined && method.accountHolder === undefined && method.iban === undefined)); }
+    catch (error) { throw new HttpsError('invalid-argument', error.message); }
+    const account = bankDetails.account ?? text('account', 150); if (!account) throw new HttpsError('invalid-argument', 'Enter an account reference.');
     const verified = previous.find(p => p.provider === m.provider && p.account === account && p.status === 'Connected');
-    return { id: m.provider, provider: m.provider, name: text('name', 60), type: providers.get(m.provider), account, instructions: text('instructions', 1000), enabled: m.enabled, status: m.type === 'gateway' && verified ? 'Connected' : 'Configured' };
+    return { id: m.provider, provider: m.provider, name: text('name', 60), type: providers.get(m.provider), account, instructions: text('instructions', 1000), enabled: m.enabled, status: m.type === 'gateway' && verified ? 'Connected' : 'Configured', ...bankDetails };
   });
 }
 function normalizeActorRole(user) {

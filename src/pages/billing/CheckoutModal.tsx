@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { billing, convertMoney, DEFAULT_BILLING_SETTINGS, useBillingIdentity, useBillingSettings, useCommunicationWallet, usePlans, WALLET_CURRENCY, type AddonItem, type BillingPlan, type BillingCoupon, type BillingRequest } from '../../backend/billing';
 import { usePaymentMethods, type PaymentMethod } from '../../backend/paymentMethods';
+import { BankTransferDetails } from '../../components/payments/BankTransferDetails';
 import {
   createPaymobCheckoutSession,
   expandPaymobCheckoutOptions,
@@ -1677,6 +1678,7 @@ export function CheckoutModal({ plan: initialPlan, quantity = 1, mode = 'plan', 
                       {c.t('Transfer Instructions & Account Details', 'بيانات التحويل وتعليمات الدفع')}
                     </h4>
                     
+                    <BankTransferDetails method={selectedMethod} />
                     {/* Account / Wallet Card with 1-click Copy */}
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 12px', borderRadius: 10, background: 'var(--bl-surface)', border: '1px solid var(--bl-border)', margin: '8px 0', minWidth: 0, width: '100%', boxSizing: 'border-box', gap: 10 }}>
                       <div style={{ overflow: 'hidden', minWidth: 0, flex: '1 1 0%', maxWidth: 'calc(100% - 85px)' }}>

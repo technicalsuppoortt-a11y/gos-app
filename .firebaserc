@@ -1,5 +1,7 @@
 {
   "projects": {
-    "default": "gos-app-3c7fb"
+    "default": "gos-app-3c7fb",
+    "production": "gos-app-3c7fb",
+    "staging": "upklick-staging"
   }
 }

@@ -6,6 +6,7 @@ import { store, type RootState } from '../../store';
 import { auth, backendError, storage, callBackend } from '../../backend/firebase';
 import { isDemoAccount } from '../../backend/demoContext';
 import { manualBrandLogos, usePaymentMethods } from '../../backend/paymentMethods';
+import { BankTransferDetails } from '../../components/payments/BankTransferDetails';
 import { templateOrders, templateOrderFor, useTemplateOrders, type TemplateAccess } from '../../backend/templateOrders';
 import { templatePrice, type TemplatePricing } from '../../backend/templatePricing';
 import { useHubCopy } from './hub-copy';
@@ -173,7 +174,7 @@ function TemplateCheckout({ template, access, close, onUnlocked }: { template: P
                 <span className="template-checkout-method-info">{item.type === 'gateway' ? <GatewayBrandIcon provider={item.provider}/> : <span className="bl-brand-frame">{manualBrandLogos[item.provider] ? <img className="bl-brand-logo" src={manualBrandLogos[item.provider]} alt=""/> : <Landmark size={18}/>}</span>}<span><strong>{item.name}</strong>{item.account && <small dir="ltr">{item.account}</small>}</span></span><span className={`bl-pill ${item.type === 'manual' ? '' : 'green'}`}>{c(item.type === 'manual' ? 'manual' : 'instant')}</span>
               </button>)}
             </div>}
-            {method?.type === 'manual' && <section className="template-checkout-panel"><strong>{method.name}</strong><p dir="ltr" className="template-checkout-account">{method.account}</p><p className="template-checkout-instructions">{method.instructions}</p><label className="bl-field"><span>{c('reference')}</span><input className="bl-input" required autoComplete="off" maxLength={180} disabled={busy} value={reference} onChange={event => setReference(event.target.value)}/></label></section>}
+            {method?.type === 'manual' && <section className="template-checkout-panel"><strong>{method.name}</strong><BankTransferDetails method={method} /><p dir="ltr" className="template-checkout-account">{method.account}</p><p className="template-checkout-instructions">{method.instructions}</p><label className="bl-field"><span>{c('reference')}</span><input className="bl-input" required autoComplete="off" maxLength={180} disabled={busy} value={reference} onChange={event => setReference(event.target.value)}/></label></section>}
           </>}
         </>}
       </div>

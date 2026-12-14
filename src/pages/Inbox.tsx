@@ -1,6 +1,8 @@
 import { useCloudState, useEntities } from '../backend/workspace';
 import { backendError } from '../backend/firebase';
 import { gosApi } from '../backend/gosApi';
+import { MessagingWindowStatus } from './inbox/MessagingWindowStatus';
+import { lastCustomerMessageAt, metaMessagingWindow } from '../../functions/meta-messaging-window.js';
 import { useGosAI } from '../backend/useGosAI';
 import { useGosInbox } from '../backend/useGosInbox';
 import { api as channelsApi } from './flow-builder/api';
@@ -930,6 +932,12 @@ export const Inbox: React.FC<Props> = ({ aiMode, setAiMode, setSent }) => {
 
   const send = async () => {
     if (!canSend) return;
+    if (!demoInbox && mode === 'reply' && !metaMessagingWindow(active.channel, lastCustomerMessageAt(active, active.messages)).allowed) {
+      showToast.error(translateText(active.channel === 'whatsapp'
+        ? 'Free-text messaging is unavailable outside a verified 24-hour window. Use an approved WhatsApp template or wait for a new customer message.'
+        : 'Free-text messaging is unavailable outside a verified 24-hour window. Wait for a new customer message.'));
+      return;
+    }
     const text = draft.trim();
     const requestId = crypto.randomUUID();
     const attachedButtons = replyButtons.filter((b) => b.title.trim().length > 0).slice(0, 3);
@@ -1773,6 +1781,7 @@ export const Inbox: React.FC<Props> = ({ aiMode, setAiMode, setSent }) => {
           </div>
 
           {/* composer */}
+          <MessagingWindowStatus conversation={active} demo={demoInbox} />
           <div className="shrink-0 border-t border-slate-100 px-4 pb-3 pt-2 dark:border-white/[0.06]">
             <div className="flex items-center gap-1" role="tablist" aria-label={translateText("Composer mode")}>
               {localizeNode((

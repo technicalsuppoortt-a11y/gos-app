@@ -16,6 +16,8 @@ export type Workflow = {
 export type AfterBooking = {
   confirmationBody: string; allowCancelReschedule: boolean; scheduleAnother: boolean;
   prefill: boolean; redirectEnabled: boolean; redirectUrl: string; webhookEnabled: boolean; webhookUrl: string;
+  /** Shown on the confirmation page next to Reschedule / Cancel (QA P29). Empty uses a default sentence. */
+  cancellationPolicy?: string;
 };
 export type BookingAttachmentItem = {
   id: string;

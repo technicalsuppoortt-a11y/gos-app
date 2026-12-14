@@ -58,6 +58,7 @@ async function createFixture() {
     plan: {
       id: 'platform-pro',
       kind: 'plan',
+      features: { en: ['Tool access'], ar: ['صلاحيات الأدوات'] },
       name: { en: 'Platform Pro', ar: 'منصة برو' },
       price: 50,
       currency: 'USD',
@@ -72,6 +73,7 @@ async function createFixture() {
     plan: {
       id: 'client-growth',
       kind: 'plan',
+      features: { en: ['Tool access'], ar: ['صلاحيات الأدوات'] },
       name: { en: 'Client Growth', ar: 'نمو العميل' },
       price: 20,
       currency: 'USD',

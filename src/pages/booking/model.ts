@@ -60,7 +60,7 @@ export function blankPage(): BookingPage {
   return {
     ...sectionDefaults(), locations: [locationFromLabel('None', 'default-location')],
     id: uid(), name: '', slug: '', duration: 30, durationOptions: [30], location: 'None',
-    locationOptions: ['None'], active: true, color: 'violet', note: '', description: "Let's discuss your goals and how we can work together.",
+    locationOptions: ['None'], active: true, color: 'violet', note: '', description: '',
     hostName: '', hostTimezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     availability: Array.from({ length: 7 }, (_, day) => ({ day, enabled: day > 0 && day < 6, start: '09:00', end: '17:00' })),
     minNotice: 30, maxAdvanceBooking: 60, bufferTime: 15, startIncrement: 'use-duration', groupCapacity: 1, dailyLimit: 12,
@@ -321,7 +321,11 @@ export function parseCSV(text: string): string[][] {
 }
 
 
-export const resolveBrandingName = (hostName?: string | null, userName?: string | null) => hostName?.trim() || userName?.trim() || 'Upklick';
+// Old pages were created with this placeholder text; public pages treat it as "no description".
+export const LEGACY_DEFAULT_DESCRIPTION = "Let's discuss your goals and how we can work together.";
+
+// Never fall back to whoever is viewing the page (that showed "Powered by Admin" to signed-in admins).
+export const resolveBrandingName = (hostName?: string | null, _viewerName?: string | null) => hostName?.trim() || 'Upklick';
 export const isUpcomingAppointment = (booking: Appointment, now = Date.now()) => booking.status !== 'Canceled' && Date.parse(booking.start) + booking.duration * 60000 > now;
 // Use the latest shared snapshot; rescheduling replaces a record instead of incrementing counts.
 export function persistAppointment(booking: Appointment) {

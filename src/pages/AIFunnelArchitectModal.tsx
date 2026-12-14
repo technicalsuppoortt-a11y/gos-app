@@ -164,7 +164,7 @@ export function AIFunnelArchitectModal({
             'جارٍ صياغة العناوين والمزايا والشهادات وحقول النماذج وأزرار التحويل…'
           )
         : t(
-            'Linking multi-step funnel pages & saving to Firebase Firestore…',
+            'Linking multi-step funnel pages & saving your funnel…',
             'جارٍ ربط خطوات المسار وحفظه مباشرة في قاعدة البيانات…'
           );
 

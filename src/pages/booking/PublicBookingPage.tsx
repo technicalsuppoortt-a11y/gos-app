@@ -641,6 +641,11 @@ function PublicBookingFlow({
         <BookingConfirmationView success={success} page={page} error={error}>
           {page.afterBooking.allowCancelReschedule && success.status !== 'Canceled' && (
             <>
+              <p className="bk-tip bk-cancellation-policy" role="note">
+                <b>{translateText('Cancellation policy')}: </b>
+                {page.afterBooking.cancellationPolicy?.trim() ||
+                  translateText('You can reschedule or cancel here before your appointment starts.')}
+              </p>
               <button
                 className="bk-button"
                 onClick={() => {

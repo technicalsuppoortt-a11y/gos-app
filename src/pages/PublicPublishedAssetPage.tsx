@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
-import { doc, getDoc } from 'firebase/firestore';
+import { collection, doc, getDoc, getDocs, limit, query, where } from 'firebase/firestore';
 import { Globe } from 'lucide-react';
 import { db } from '../backend/firebase';
 import { decodeFirestoreValue } from '../backend/firestoreCodec';
@@ -10,22 +10,55 @@ import type { Asset } from './asset-model';
 import type { PublicCaptureConfig } from './builder-form-capture';
 import { translateText, useUILanguage } from '../i18n/display';
 
+function resolvePublishedPage(asset: Asset, subPath: string) {
+  const cleanPath = subPath.trim().toLowerCase().replace(/^\/+|\/+$/g, '');
+  const pages = asset.document.pages;
+  const flow = asset.document.funnel.pagesFlow ?? [];
+  const orderedPages = flow.length
+    ? flow.map(id => pages.find(page => page.id === id)).filter((page): page is typeof pages[number] => Boolean(page))
+    : pages;
+  if (!cleanPath) return orderedPages[0] ?? pages[0];
+
+  // Explicit page paths and IDs take precedence over numbered step aliases.
+  const explicitPage = pages.find(page =>
+    String(page.path || '').toLowerCase().replace(/^\/+|\/+$/g, '') === cleanPath ||
+    page.id.toLowerCase() === cleanPath,
+  );
+  if (explicitPage) return explicitPage;
+  if (asset.kind !== 'funnel' || asset.formAsset) return undefined;
+  const step = /^step\/([1-9]\d*)$/.exec(cleanPath);
+  return step ? orderedPages[Number(step[1]) - 1] : undefined;
+}
+
 export function PublicPublishedAssetPage() {
   useUILanguage();
-  const { assetId = '', '*': subPath = '' } = useParams();
+  const { assetId: idParam = '', slug = '', '*': subPath = '' } = useParams();
+  // /site/<readable-slug> links (QA P9) resolve to the asset id; /s/<id> and /p/<id> keep working.
+  const [slugAssetId, setSlugAssetId] = useState('');
+  const [slugMissing, setSlugMissing] = useState(false);
+  useEffect(() => {
+    if (!slug) return;
+    let cancelled = false;
+    setSlugAssetId(''); setSlugMissing(false);
+    void getDocs(query(collection(db, PUBLISHED_SITES), where('slug', '==', slug), limit(1)))
+      .then(snap => { if (!cancelled) { if (snap.empty) setSlugMissing(true); else setSlugAssetId(snap.docs[0].id); } })
+      .catch(() => { if (!cancelled) setSlugMissing(true); });
+    return () => { cancelled = true; };
+  }, [slug]);
+  const assetId = slug ? slugAssetId : idParam;
   const location = useLocation();
   const navigate = useNavigate();
 
   const [loading, setLoading] = useState(true);
   const [asset, setAsset] = useState<Asset | null>(null);
-  const [pageId, setPageId] = useState<string>('');
   const [capture, setCapture] = useState<PublicCaptureConfig | undefined>();
   const [analytics, setAnalytics] = useState<PublicCaptureConfig | undefined>();
   const [error, setError] = useState<string>('');
 
   useEffect(() => {
+    if (slug && !assetId && !slugMissing) return; // still resolving the readable link
     if (!assetId) {
-      setError(translateText('This published page link is invalid.'));
+      setError(translateText(slug ? 'This page has not been published yet or is no longer available.' : 'This published page link is invalid.'));
       setLoading(false);
       return;
     }
@@ -68,6 +101,11 @@ export function PublicPublishedAssetPage() {
             backgroundColor: decodedPage.backgroundColor || (siteData.formAsset ? '#f8fafc' : '#ffffff'),
           };
         });
+        const publishedFlow = Array.isArray(siteData.funnel?.pagesFlow)
+          ? [...new Set<string>(siteData.funnel.pagesFlow.filter((id: unknown): id is string =>
+              typeof id === 'string' && decodedPages.some(page => page.id === id),
+            ))]
+          : [];
 
         const resolvedAsset: Asset = {
           id: assetId,
@@ -95,7 +133,7 @@ export function PublicPublishedAssetPage() {
               goal: siteData.funnel?.goal || '',
               audience: siteData.funnel?.audience || '',
               offer: siteData.funnel?.offer || '',
-              pagesFlow: decodedPages.map(p => p.id),
+              pagesFlow: publishedFlow.length ? publishedFlow : decodedPages.map(p => p.id),
               events: siteData.funnel?.events || [],
               status: 'Published',
             },
@@ -108,21 +146,9 @@ export function PublicPublishedAssetPage() {
           },
         };
 
-        const cleanSub = subPath.trim().toLowerCase().replace(/^\/+|\/+$/g, '');
-        let matched = cleanSub
-          ? decodedPages.find(
-              p =>
-                String(p.path || '')
-                  .toLowerCase()
-                  .replace(/^\/+|\/+$/g, '') === cleanSub || p.id.toLowerCase() === cleanSub
-            )
-          : decodedPages[0];
-        if (!matched) matched = decodedPages[0];
-
         setAsset(resolvedAsset);
         setCapture(siteData.capture || siteData.analytics);
         setAnalytics(siteData.analytics || siteData.capture);
-        setPageId(matched.id);
       } catch (err) {
         if (!cancelled) {
           setError(err instanceof Error ? err.message : translateText('Could not load published page.'));
@@ -135,28 +161,36 @@ export function PublicPublishedAssetPage() {
     return () => {
       cancelled = true;
     };
-  }, [assetId]);
+  }, [assetId, slug, slugMissing]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Sync pageId when subPath changes on client-side step navigation
+  // Derive the selected page from the current URL on both direct loads and navigation.
+  const pageId = asset ? resolvePublishedPage(asset, subPath)?.id : undefined;
+
+  // SEO: the public page owns the browser title and meta tags (page SEO → funnel default SEO → name).
   useEffect(() => {
     if (!asset) return;
-    const cleanSub = subPath.trim().toLowerCase().replace(/^\/+|\/+$/g, '');
-    if (!cleanSub) {
-      if (asset.document.pages[0] && pageId !== asset.document.pages[0].id) {
-        setPageId(asset.document.pages[0].id);
-      }
-      return;
-    }
-    const matched = asset.document.pages.find(
-      p =>
-        String(p.path || '')
-          .toLowerCase()
-          .replace(/^\/+|\/+$/g, '') === cleanSub || p.id.toLowerCase() === cleanSub
-    );
-    if (matched && matched.id !== pageId) {
-      setPageId(matched.id);
-    }
-  }, [subPath, asset, pageId]);
+    const page = (asset.document.pages as Array<{ id: string; name?: string; seoTitle?: string; seoDescription?: string; noIndex?: boolean }>).find(item => item.id === pageId);
+    const settings = (asset.settings || {}) as { seo?: string; seoDescription?: string; description?: string };
+    const title = page?.seoTitle?.trim() || settings.seo?.trim() || asset.name;
+    const description = page?.seoDescription?.trim() || settings.seoDescription?.trim() || asset.description?.trim() || '';
+    const previousTitle = document.title;
+    document.title = title;
+    const touched: Array<{ el: HTMLMetaElement; previous: string | null; created: boolean }> = [];
+    const setMeta = (attr: 'name' | 'property', key: string, value: string) => {
+      let el = document.head.querySelector<HTMLMetaElement>(`meta[${attr}="${key}"]`);
+      const created = !el;
+      if (!el) { el = document.createElement('meta'); el.setAttribute(attr, key); document.head.appendChild(el); }
+      touched.push({ el, previous: created ? null : el.getAttribute('content'), created });
+      el.setAttribute('content', value);
+    };
+    setMeta('property', 'og:title', title);
+    if (description) { setMeta('name', 'description', description); setMeta('property', 'og:description', description); }
+    if (page?.noIndex) setMeta('name', 'robots', 'noindex');
+    return () => {
+      document.title = previousTitle;
+      touched.forEach(({ el, previous, created }) => { if (created) el.remove(); else if (previous !== null) el.setAttribute('content', previous); });
+    };
+  }, [asset, pageId]);
 
   if (loading) {
     return (
@@ -190,13 +224,13 @@ export function PublicPublishedAssetPage() {
           <h1 style={{ fontSize: 20, fontWeight: 800, margin: '0 0 8px', color: '#f8fafc' }}>
             {translateText('Page Unavailable')}
           </h1>
-          <p style={{ color: '#94a3b8', fontSize: 14, margin: 0, lineHeight: 1.6 }}>{error}</p>
+          <p style={{ color: '#94a3b8', fontSize: 14, margin: 0, lineHeight: 1.6 }}>{error || translateText('This published page link is invalid.')}</p>
         </div>
       </div>
     );
   }
 
-  const prefix = location.pathname.startsWith('/p/') ? `/p/${assetId}` : `/s/${assetId}`;
+  const prefix = slug ? `/site/${slug}` : location.pathname.startsWith('/p/') ? `/p/${assetId}` : `/s/${assetId}`;
 
   return (
     <PublishedPage
@@ -205,7 +239,6 @@ export function PublicPublishedAssetPage() {
       capture={capture}
       analytics={analytics}
       onNavigate={nextId => {
-        setPageId(nextId);
         const target = asset.document.pages.find(p => p.id === nextId);
         if (target) {
           const slug = String(target.path || '').replace(/^\/+|\/+$/g, '');

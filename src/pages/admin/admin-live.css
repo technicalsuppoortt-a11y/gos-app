@@ -47,6 +47,24 @@
 .alm-ghl-menu-wrap{position:relative;display:flex}.adm-live .alm-ghl-more-btn{width:36px;height:36px;border-radius:8px;border:1px solid rgba(226,232,240,.95);background:rgba(255,255,255,.95);backdrop-filter:blur(8px);color:#334155;display:grid;place-items:center;padding:0;box-shadow:0 4px 12px rgba(15,23,42,.1)}.adm-live .alm-ghl-more-btn:hover{background:#fff;color:#0f172a;border-color:#cbd5e1}.dark .adm-live .alm-ghl-more-btn{background:rgba(24,24,38,.92);border-color:rgba(148,163,184,.26);color:#e2e8f0}
 .alm-ghl-menu{position:absolute;bottom:calc(100% + 8px);inset-inline-start:0;z-index:25;min-width:210px;padding:6px;border-radius:11px;border:1px solid var(--alm-border);background:var(--alm-surface);box-shadow:0 16px 38px rgba(15,23,42,.18);display:flex;flex-direction:column;gap:2px}.adm-live .alm-ghl-menu button{width:100%;border:0;border-radius:7px;padding:8px 10px;background:transparent;color:var(--alm-text);font-size:12px;font-weight:550;display:flex;align-items:center;gap:9px;text-align:start;white-space:nowrap}.adm-live .alm-ghl-menu button:hover:not(:disabled){background:var(--alm-soft);color:var(--alm-primary)}.adm-live .alm-ghl-menu button.danger{color:var(--adm-danger,#b73e52)}.adm-live .alm-ghl-menu button.danger:hover:not(:disabled){background:var(--adm-danger-bg,#fff0f2);color:var(--adm-danger,#b73e52)}
 .adm-live .alm-ghl-preview-pill{height:36px;padding:0 14px;border-radius:8px;border:1px solid rgba(226,232,240,.95);background:rgba(255,255,255,.96);backdrop-filter:blur(8px);color:#2563eb;font-size:12.5px;font-weight:650;display:inline-flex;align-items:center;gap:7px;box-shadow:0 4px 12px rgba(15,23,42,.1)}.adm-live .alm-ghl-preview-pill:hover{background:#fff;color:#1d4ed8;border-color:#bfdbfe;box-shadow:0 6px 16px rgba(37,99,235,.16)}.dark .adm-live .alm-ghl-preview-pill{background:rgba(24,24,38,.94);border-color:rgba(148,163,184,.26);color:#60a5fa}
+/* Keep every menu icon in one left column, with a full-width text column. */
+.adm-live .alm-ghl-menu { min-width: 240px; max-width: calc(100vw - 32px); }
+.adm-shell .adm-live .alm-ghl-menu > button,
+.sa-shell .adm-live .alm-ghl-menu > button,
+.adm-live .alm-ghl-menu > button {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  column-gap: 10px;
+  justify-content: stretch;
+  justify-items: start;
+  align-items: center;
+  direction: ltr;
+  text-align: left;
+  white-space: normal;
+  line-height: 1.5;
+  min-height: 38px;
+}
+.adm-live .alm-ghl-menu > button > svg { grid-column: 1; width: 16px; height: 16px; }
 .alm-ghl-meta{padding:12px 2px 0;display:flex;flex-direction:column;gap:6px;min-width:0}.alm-ghl-title-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}.adm-live .alm-ghl-title{border:0;padding:0;background:transparent;color:var(--alm-text);font-size:15px;font-weight:650;letter-spacing:-.2px;line-height:1.35;text-align:start;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.adm-live .alm-ghl-title:hover{color:var(--alm-primary)}.dark .adm-live .alm-ghl-title:hover{color:#A78BFA}
 .alm-ghl-draft-pill{display:inline-flex;align-items:center;gap:5px;padding:2px 8px;border-radius:6px;background:var(--alm-soft);border:1px solid var(--alm-border);color:var(--alm-muted);font-size:11px;font-weight:600;white-space:nowrap}.alm-ghl-stats-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-height:22px}.alm-ghl-downloads{display:inline-flex;align-items:center;gap:5px;color:var(--alm-muted);font-size:13px;font-weight:550;font-variant-numeric:tabular-nums}.alm-ghl-new-badge{display:inline-flex;align-items:center;padding:2px 8px;border-radius:6px;background:#eff6ff;color:#2563eb;font-size:11px;font-weight:650;line-height:1.4}.dark .alm-ghl-new-badge{background:rgba(59,130,246,.16);color:#60a5fa}.alm-ghl-scope-tag{display:inline-flex;align-items:center;padding:2px 8px;border-radius:6px;background:var(--alm-soft);border:1px solid var(--alm-border);color:var(--alm-muted);font-size:10.5px;font-weight:550;line-height:1.4}
 .alm-ghl-card.skeleton .alm-ghl-frame,.alm-ghl-skel-line{animation:alm-pulse 1.3s ease-in-out infinite}.alm-ghl-skel-line{display:block;border-radius:6px;background:var(--alm-soft)}.alm-ghl-skel-line.title{width:62%;height:18px}.alm-ghl-skel-line.sub{width:34%;height:14px}

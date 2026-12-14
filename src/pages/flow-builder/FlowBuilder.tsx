@@ -16,6 +16,8 @@ import { AIBuild } from './templates/AIBuild'
 import { NameStep, type NameIntent } from './templates/NameStep'
 import { deleteFlowDraft, emptyGraph, getFlowDraft, listFlowDrafts, saveFlowDraft, startFlowDraft, type FlowWorkDraft } from './drafts'
 import type { Flow, Graph } from './types'
+import { completionRate, retryOnRateLimit, useFlowStatistics } from './useFlowStatistics'
+import { graphValidationError } from './graphValidation'
 
 import './flowBuilder.css'
 import './builderPage.css'
@@ -48,7 +50,7 @@ export function FlowBuilderTab() {
 }
 
 type Row = Awaited<ReturnType<typeof api.list>>[number]
-type Filter = 'all' | Flow['status']
+type Filter = 'all' | 'unsaved' | Flow['status']
 const STATUS_LABEL: Record<Flow['status'], string> = { live: 'Published', draft: 'Draft', stopped: 'Stopped' }
 
 function FlowList({ onOpen }: { onOpen: (t: Target) => void }) {
@@ -69,17 +71,11 @@ function FlowList({ onOpen }: { onOpen: (t: Target) => void }) {
     return 'templates'
   })
 
-  useEffect(() => { api.list().then(setFlows).catch(e => setError(e.message)) }, [])
+  useEffect(() => { retryOnRateLimit(() => api.list()).then(setFlows).catch(e => setError(e.message)) }, [])
   const [section, setSection] = useState<'Overview' | 'Flows' | 'Templates'>('Overview')
-  // Per-flow totals from the node stats the backend keeps (sent / completed per step).
-  const [totals, setTotals] = useState<Record<string, { sent: number; completed: number }>>({})
-  useEffect(() => {
-    if (!flows) return
-    let alive = true
-    Promise.all(flows.slice(0, 30).map(f => api.stats(f.id).then(rows => [f.id, Object.values(rows ?? {}).reduce((t, r) => ({ sent: t.sent + (r.sent || 0), completed: t.completed + (r.completed || 0) }), { sent: 0, completed: 0 })] as const).catch(() => null)))
-      .then(list => { if (alive) setTotals(Object.fromEntries(list.filter(Boolean) as [string, { sent: number; completed: number }][])) })
-    return () => { alive = false }
-  }, [flows])
+  const statistics = useFlowStatistics(flows)
+  const { totals } = statistics
+  const showStatistic = (value: string) => error || statistics.error ? '—' : statistics.loading ? '…' : value
 
   // A new automation starts as a draft in this browser; it is named and saved as the last step.
   const blank = () => { onOpen({ draft: startFlowDraft('', emptyGraph()).id }) }
@@ -92,21 +88,19 @@ function FlowList({ onOpen }: { onOpen: (t: Target) => void }) {
   }
 
   const unsaved = drafts.filter(d => !d.flowId)
-  const rate = (a: number, b: number) => (b ? Math.round((a / b) * 100) : 0)
-  const sumSent = Object.values(totals).reduce((n, x) => n + x.sent, 0)
-  const sumDone = Object.values(totals).reduce((n, x) => n + x.completed, 0)
+  const rate = completionRate
   const edited = new Set(drafts.map(d => d.flowId).filter(Boolean))
-  const count = (f: Filter) => (flows?.filter(x => f === 'all' || x.status === f).length ?? 0) + (f === 'all' || f === 'draft' ? unsaved.length : 0)
+  const count = (f: Filter) => f === 'unsaved' ? unsaved.length : (flows?.filter(x => f === 'all' || x.status === f).length ?? 0) + (f === 'all' ? unsaved.length : 0)
   const s = q.trim().toLowerCase()
   const shown = flows?.filter(f => (filter === 'all' || f.status === filter) && (!s || f.name.toLowerCase().includes(s))) ?? []
-  const shownDrafts = filter === 'all' || filter === 'draft' ? unsaved.filter(d => !s || (d.name || translateText('Untitled automation')).toLowerCase().includes(s)) : []
+  const shownDrafts = filter === 'all' || filter === 'unsaved' ? unsaved.filter(d => !s || (d.name || translateText('Untitled automation')).toLowerCase().includes(s)) : []
   // Include browser drafts in the same sort and page as saved flows.
   const rows = [
     ...shownDrafts.map(d => ({ key: `draft-${d.id}`, name: d.name || translateText('Untitled automation'), status: 'draft' as const, updated: d.updatedAt, draft: d, flow: null })),
     ...shown.map(f => ({ key: `flow-${f.id}`, name: f.name, status: f.status, updated: Date.parse(f.updated_at) || 0, draft: null, flow: f })),
   ].sort((a, b) => {
     const order = sort === 'name' ? a.name.localeCompare(b.name, lang, { sensitivity: 'base', numeric: true })
-      : sort === 'status' ? translateText(STATUS_LABEL[a.status]).localeCompare(translateText(STATUS_LABEL[b.status]), lang)
+      : sort === 'status' ? translateText(a.draft ? 'Not saved' : STATUS_LABEL[a.status] || 'Unknown status').localeCompare(translateText(b.draft ? 'Not saved' : STATUS_LABEL[b.status] || 'Unknown status'), lang)
       : sort === 'oldest' ? a.updated - b.updated : b.updated - a.updated
     return order || a.key.localeCompare(b.key)
   })
@@ -134,8 +128,8 @@ function FlowList({ onOpen }: { onOpen: (t: Target) => void }) {
         {section === 'Overview' && flows !== null && <>
           <KpiRow items={[
             { label: 'Active Flows', value: flows ? String(flows.filter(f => f.status === 'live').length) : '…', icon: Layers },
-            { label: 'Messages Sent', value: flows ? sumSent.toLocaleString('en-US') : '…', icon: Send },
-            { label: 'Completion Rate', value: flows ? `${rate(sumDone, sumSent)}%` : '…', icon: Target },
+            { label: 'Messages Sent', value: showStatistic(statistics.sent.toLocaleString('en-US')), icon: Send },
+            { label: 'Completion Rate', value: showStatistic(`${statistics.rate}%`), icon: Target },
             { label: 'Total Flows', value: flows ? String(flows.length + unsaved.length) : '…', icon: Workflow },
           ]} />
           <div className="ak-row">
@@ -148,6 +142,7 @@ function FlowList({ onOpen }: { onOpen: (t: Target) => void }) {
       </div>
 
       {error && <p className="fb-error" role="alert">{translateText('Could not load automations: ')}{error}</p>}
+      {statistics.error && !error && <p className="fb-error" role="alert">{translateText('Some numbers could not be loaded.')} <button type="button" onClick={() => api.list().then(setFlows).catch(e => setError(e.message))}>{translateText('Retry')}</button></p>}
       {flows === null && !error && <AutomationLoading variant={section === 'Overview' ? 'overview' : 'table'} label={translateText('Loading…')} />}
 
       {section === 'Flows' && flows && flows.length === 0 && !unsaved.length && (
@@ -163,13 +158,14 @@ function FlowList({ onOpen }: { onOpen: (t: Target) => void }) {
         <>
           <div className="fbp-toolbar">
             <div className="fbp-filters" role="tablist" aria-label={translateText('Filter by status')}>
-              {(['all', 'live', 'draft', 'stopped'] as Filter[]).map(f => (
+              {(['all', 'live', 'draft', 'stopped', 'unsaved'] as Filter[]).map(f => (
                 <button key={f} type="button" role="tab" aria-selected={filter === f} onClick={() => { setFilter(f); setPage(1) }}>
-                  {translateText(f === 'all' ? 'All' : STATUS_LABEL[f])}<span>{count(f)}</span>
+                  {translateText(f === 'all' ? 'All' : f === 'unsaved' ? 'Not saved' : STATUS_LABEL[f])}<span>{count(f)}</span>
                 </button>
               ))}
             </div>
           </div>
+          {unsaved.length > 0 && (filter === 'all' || filter === 'unsaved') && <p className="fb-muted fbp-status-help">{translateText('Not saved automations are stored only in this browser. They are separate from saved drafts and cannot run until saved and published.')}</p>}
           <div className="fbp-query-row">
             <label className="fbc-search fbp-search"><Search size={16} aria-hidden="true" /><input type="search" value={q} onChange={e => { setQ(e.target.value); setPage(1) }} placeholder={translateText('Search automations')} aria-label={translateText('Search automations')} dir="auto" /></label>
             <Select className="au-select fbp-sort-select" aria-label={label('sort')} value={sort} onChange={value => { setSort(value); setPage(1) }}
@@ -191,7 +187,7 @@ function FlowList({ onOpen }: { onOpen: (t: Target) => void }) {
                     </div>
                     </div></div>
                   </td>
-                  <td data-label={label('status')}><span className={'fbp-status is-' + (row.draft ? 'unsaved' : row.status)}><i aria-hidden="true" />{translateText(row.draft ? 'Not saved' : STATUS_LABEL[row.status])}</span></td>
+                  <td data-label={label('status')}><span className={'fbp-status is-' + (row.draft ? 'unsaved' : row.status)}><i aria-hidden="true" /><span>{translateText(row.draft ? 'Not saved' : STATUS_LABEL[row.status] || 'Unknown status')}</span></span></td>
                   <td data-label={label('updated')}><time dateTime={row.updated ? new Date(row.updated).toISOString() : undefined}><CalendarDays size={14} aria-hidden="true" />{row.updated ? date(new Date(row.updated).toISOString()) : '—'}</time></td>
                   <td data-label={label('actions')}><div className="fbp-table-actions">
                     <button type="button" className="fb-btn fb-btn-secondary" onClick={() => onOpen(row.draft ? { draft: row.draft.id } : { flow: row.flow!.id })}><PencilLine size={14} aria-hidden="true" />{translateText(row.draft ? 'Continue' : 'Edit')}</button>
@@ -271,13 +267,29 @@ function Builder({ target, onBack, onSaved }: { target: Target; onBack: () => vo
     window.addEventListener('beforeunload', flush)
     return () => { window.removeEventListener('beforeunload', flush); flush() }
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  // A flow that was never named and saved only exists in this browser: ask before closing the tab (QA P28).
+  const unsavedNew = useRef(isNew)
+  unsavedNew.current = isNew
+  useEffect(() => {
+    const warn = (event: BeforeUnloadEvent) => { if (unsavedNew.current) { event.preventDefault(); event.returnValue = '' } }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [])
 
   const edit = (next: Graph) => { pending.current = true; setGraph(next); setDirty(true); setNotice(null) }
   const rename = (name: string) => { if (flow) { pending.current = true; setFlow({ ...flow, name }); setDirty(true); setNotice(null) } }
   const saved = (f: Flow) => { pending.current = false; deleteFlowDraft(draftKey); setFlow(f); setDirty(false) }
+  const validGraph = () => {
+    if (!graph) return false
+    const error = graphValidationError(graph)
+    if (!error) return true
+    setNotice({ tone: 'error', text: error })
+    return false
+  }
 
   const save = async (): Promise<boolean> => {
     if (!flow || !graph) return false
+    if (!validGraph()) return false
     if (id === null) { setNaming('save'); return false }
     setBusy('save')
     try {
@@ -300,6 +312,8 @@ function Builder({ target, onBack, onSaved }: { target: Target; onBack: () => vo
   /** The last step for a new automation: it gets its name and is saved, then publishing or testing goes on. */
   const create = async (name: string, intent: NameIntent) => {
     if (!graph) return
+    const error = graphValidationError(graph)
+    if (error) throw new ApiError(translateText(error))
     const created = await api.create(name)
     const f = await api.saveDraft(created.id, withCoordinates(graph), name)
     deleteFlowDraft(draftKey)
@@ -311,12 +325,14 @@ function Builder({ target, onBack, onSaved }: { target: Target; onBack: () => vo
   }
 
   const publishFlow = async (flowId: string) => {
+    if (!validGraph()) return
     setBusy('publish')
     try { setFlow(await api.publish(flowId)); setNotice({ tone: 'ok', text: 'The automation is live' }) }
     catch (e) { setNotice({ tone: 'error', text: e instanceof ApiError ? [e.message, ...e.errors].join(' · ') : (e as Error).message }) }
     finally { setBusy(null) }
   }
   const publish = async () => {
+    if (!validGraph()) return
     if (id === null) { setNaming('publish'); return }
     if (dirty && !(await save())) return
     await publishFlow(id)
@@ -331,6 +347,7 @@ function Builder({ target, onBack, onSaved }: { target: Target; onBack: () => vo
   // Work is kept as a draft, so going back never asks.
   const back = () => { flush(); onBack() }
   const test = async () => {
+    if (!validGraph()) return
     if (id === null) { setNaming('test'); return }
     if (!dirty || await save()) { setTab('builder'); setTesting(true) }
   }
@@ -355,6 +372,7 @@ function Builder({ target, onBack, onSaved }: { target: Target; onBack: () => vo
         </span>
         <span className="fb-spacer" />
         {notice && <span className={`fb-notice tone-${notice.tone}`} role="status" title={translateText(notice.text)}>{translateText(notice.text)}</span>}
+        {!notice && isNew && <span className="fb-notice tone-error" role="status" title={translateText('Not saved yet. This draft only lives in this browser until you click Name and save.')}>{translateText('Not saved yet. Click Name and save to keep it.')}</span>}
         <button type="button" className={`fb-btn ${isNew ? 'fb-btn-primary' : 'fb-btn-secondary'}`} onClick={save} disabled={busy !== null || (!isNew && !dirty)}>
           {busy === 'save' ? translateText('Saving…') : translateText(isNew ? 'Name and save' : 'Save')}
         </button>

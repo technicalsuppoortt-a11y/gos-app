@@ -156,6 +156,15 @@ export function normalizePlan(input, { ownerId, allowedTools = null, existing = 
   if (!input || typeof input !== 'object' || Array.isArray(input)) fail('invalid-argument', 'Provide plan details.');
   const kind = PLAN_KINDS.includes(input.kind) ? input.kind : fail('invalid-argument', 'Invalid plan type.');
   const audience = ownerId === PLATFORM ? 'admin' : 'user';
+  const name = pair(input.name, 80, 'Plan name', true);
+  const features = { en: lines(input.features?.en, 'Feature'), ar: lines(input.features?.ar, 'Feature') };
+  const price = kind === 'trial' ? 0 : amount(input.price, 'Price');
+  if (kind === 'plan') {
+    name.ar = text(input.name?.ar, 80, 'Plan name (Arabic)', true);
+    if (price <= 0) fail('invalid-argument', 'Price is required and must be greater than zero.');
+    if (!features.en.length) fail('invalid-argument', 'Add at least one English feature.');
+    if (!features.ar.length) fail('invalid-argument', 'Add at least one Arabic feature.');
+  }
   // Platform plans govern quotas and channels. Keep the legacy tool entitlement
   // field populated so admins can continue offering client tool permissions.
   const mapTool = tool => (tool === 'inbox' ? 'unified-inbox' : tool);
@@ -163,6 +172,7 @@ export function normalizePlan(input, { ownerId, allowedTools = null, existing = 
     ? (Array.isArray(input.tools) && input.tools.length ? [...new Set(input.tools.map(mapTool).filter(tool => TOOL_IDS.includes(tool)))] : [...TOOL_IDS])
     : [...new Set((Array.isArray(input.tools) ? input.tools : []).map(mapTool).filter(tool => TOOL_IDS.includes(tool)))];
   const billingType = kind === 'plan' ? (BILLING_TYPES.includes(input.billingType) ? input.billingType : fail('invalid-argument', 'Choose a billing type.')) : kind === 'trial' ? 'fixed' : 'once';
+  if (kind === 'plan' && !tools.length) fail('invalid-argument', 'Total assets: 0. Select at least one tool before saving.');
   const durationDays = kind === 'trial' ? int(input.durationDays, 'Trial duration (days)', 1, 365) : billingType === 'fixed' ? int(input.durationDays, 'Duration (days)', 1, 3650) : null;
   const addonType = kind === 'addon' ? (ADDON_TYPES.includes(input.addonType) ? input.addonType : fail('invalid-argument', 'Choose an add-on type.')) : null;
   const credits = int(input.aiCredits ?? input.credits ?? existing?.aiCredits ?? existing?.credits ?? 0, 'AI credits', 0, 10000000);
@@ -177,12 +187,12 @@ export function normalizePlan(input, { ownerId, allowedTools = null, existing = 
   }
   return {
     id, ownerId, audience, kind,
-    name: pair(input.name, 80, 'Plan name', true),
+    name,
     description: pair(input.description, 300, 'Description'),
     badge: pair(input.badge, 30, 'Badge'),
     cta: pair(input.cta, 40, 'Button text'),
-    features: { en: lines(input.features?.en, 'Feature'), ar: lines(input.features?.ar, 'Feature') },
-    price: kind === 'trial' ? 0 : amount(input.price, 'Price'),
+    features,
+    price,
     currency: CURRENCIES.includes(input.currency) ? input.currency : 'USD',
     billingType, durationDays, credits, aiCredits: credits, emailCredits,
     tools: kind === 'addon' ? [] : tools,

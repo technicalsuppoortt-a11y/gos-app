@@ -5,6 +5,7 @@ import { backendError, callBackend, db } from './firebase';
 import { encodeFirestoreValue } from './firestoreCodec';
 import { flushAssetWrites, reflectAssetPublication, reflectAssetUnpublication } from './workspace';
 import { connectSiteDomain, verifySiteDomain, normalizeHost, PUBLISHED_SITES } from './siteDomains';
+import { publicSlug } from './publicSlug';
 import { compactInlineImagesDeep } from '../utils/compactImage';
 import { doc, deleteDoc, setDoc } from 'firebase/firestore';
 import type { Asset, Domain } from '../pages/asset-model';
@@ -22,7 +23,8 @@ async function publishViaCloudSitesFallback(asset: Asset, scope: string, userId:
   const compacted = await compactInlineImagesDeep(asset);
   const nowIso = new Date().toISOString();
   const origin = typeof window !== 'undefined' ? window.location.origin : 'https://app.upklick.net';
-  const liveUrl = compacted.domain ? `https://${compacted.domain}` : `${origin}/s/${compacted.id}`;
+  const slug = publicSlug(compacted.name, compacted.id);
+  const liveUrl = compacted.domain ? `https://${compacted.domain}` : `${origin}/site/${slug}`;
 
   const publishedPages = (compacted.document?.pages || []).map(page => ({
     ...page,
@@ -56,6 +58,7 @@ async function publishViaCloudSitesFallback(asset: Asset, scope: string, userId:
       kind: compacted.kind || 'funnel',
       formAsset: compacted.formAsset === true,
       funnelId: compacted.id,
+      slug,
       name: compacted.name || '',
       description: compacted.description || '',
       currency: compacted.currency || '',

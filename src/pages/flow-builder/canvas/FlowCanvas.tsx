@@ -3,6 +3,7 @@ import { CornerDownRight, Maximize2, MessageSquare, Plus, Search, Tag, X, Zap, Z
 import { ACTION_ICONS as PICK_ICONS, ACTION_LABELS, STEP_ICONS as ICONS, stepLook, triggerTitle } from './icons'
 import { formatDisplayMessage, translateText, useUILanguage } from '../../../i18n/display'
 import { Inspector, TriggerFields } from '../Inspector'
+import { ConfirmStepDelete } from '../ConfirmStepDelete'
 import { NODE_META, type FlowNode, type Graph, type NodeType, type Trigger } from '../types'
 import { PICK_GROUPS, PICK_ITEMS, START, deleteStep, getLink, insertStep, layoutTree, nodeFromPick, setLink, stepTitle, type LayoutItem, type PickItem, type Slot } from './tree'
 import './flowCanvas.css'
@@ -27,6 +28,7 @@ export function FlowCanvas({ graph, onChange, stats, side }: Props) {
   useUILanguage()
   const [panel, setPanel] = useState<Panel | null>(null)
   const [zoom, setZoom] = useState(1)
+  const [deleteId, setDeleteId] = useState<string | null>(null)
   const viewport = useRef<HTMLDivElement>(null)
   const stage = useRef<HTMLDivElement>(null)
   const tree = useMemo(() => layoutTree(graph), [graph])
@@ -71,9 +73,7 @@ export function FlowCanvas({ graph, onChange, stats, side }: Props) {
   }
   const goTo = (slot: Slot, target: string) => { change(setLink(graph, slot, target)); setPanel(null) }
   const removeStep = (id: string) => {
-    if (!window.confirm(translateText('Delete this step? Steps on its other branches move to “Unconnected steps”.'))) return
-    change(deleteStep(graph, id))
-    setPanel(null)
+    setDeleteId(id)
   }
   const setTriggers = (triggers: Trigger[]) => change({ ...graph, triggers })
 
@@ -189,6 +189,15 @@ export function FlowCanvas({ graph, onChange, stats, side }: Props) {
         </div>
       </div>
       {drawer}
+      {deleteId && graph.nodes[deleteId] && <ConfirmStepDelete
+        name={stepTitle(graph.nodes[deleteId]) || translateText(stepLook(graph.nodes[deleteId]).label)}
+        onCancel={() => setDeleteId(null)}
+        onConfirm={() => {
+          change(deleteStep(graph, deleteId))
+          setDeleteId(null)
+          setPanel(null)
+        }}
+      />}
     </div>
   )
 }

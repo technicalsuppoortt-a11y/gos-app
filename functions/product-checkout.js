@@ -133,7 +133,7 @@ async function buildQuote(read, db, root, data, now, verifiedEmail) {
   const methods = rawMethods.flatMap(method => {
     if (!method?.enabled || !validId(method.id) || !text(method.name, 60)) return [];
     if (method.type === 'manual' && text(method.account, 150)) {
-      return [{ id: method.id, provider: method.provider || method.id, type: 'manual', name: method.name, account: method.account, instructions: method.instructions }];
+      return [{ id: method.id, provider: method.provider || method.id, type: 'manual', name: method.name, account: method.account, instructions: method.instructions, ...(method.provider === 'bank' ? { bankName: method.bankName || '', accountHolder: method.accountHolder || '', iban: method.iban || '' } : {}) }];
     }
     if (method.type === 'gateway' && (!method.status || method.status === 'Connected' || method.status === 'Configured')) {
       const provider = method.provider || method.id;

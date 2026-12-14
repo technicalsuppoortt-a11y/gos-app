@@ -1,5 +1,7 @@
 import { auth, callBackend } from './firebase';
 import { store } from '../store';
+import { lastCustomerMessageAt, metaMessagingWindow } from '../../functions/meta-messaging-window.js';
+import { translateText } from '../i18n/display';
 import { checkGosToolPolicy } from './gosToolPolicy';
 import { createGosStreamTransport, createGosTransport, GosApiError, type GosStreamHandlers } from './gosTransport';
 
@@ -363,11 +365,17 @@ export const gosApi = {
   conversations: (signal?: AbortSignal) => statusRead<{ conversations: ApiRecord[] }>('/inbox/conversations', 3000, signal),
   conversation: (conversationId: string, signal?: AbortSignal) => gosRequest<{ conversation: ApiRecord; messages: ApiRecord[] }>(`/inbox/conversations/${id(conversationId)}`, { signal }),
   // A team member's reply, sent to the customer through the connected Messenger, Instagram or WhatsApp channel.
-  replyToConversation: (conversationId: string, body: string, buttons?: Array<{ id?: string; title: string; kind?: 'reply' | 'url'; url?: string | null }>) =>
-    gosRequest<{ conversation: ApiRecord; message: ApiRecord }>(`/inbox/conversations/${id(conversationId)}/replies`, {
+  replyToConversation: async (conversationId: string, body: string, buttons?: Array<{ id?: string; title: string; kind?: 'reply' | 'url'; url?: string | null }>) => {
+    const current = await gosRequest<{ conversation: ApiRecord; messages: ApiRecord[] }>(`/inbox/conversations/${id(conversationId)}`);
+    const window = metaMessagingWindow(current.conversation.channel, lastCustomerMessageAt(current.conversation, current.messages));
+    if (!window.allowed) throw new Error(translateText(current.conversation.channel === 'whatsapp'
+      ? 'Free-text messaging is unavailable outside a verified 24-hour window. Use an approved WhatsApp template or wait for a new customer message.'
+      : 'Free-text messaging is unavailable outside a verified 24-hour window. Wait for a new customer message.'));
+    return gosRequest<{ conversation: ApiRecord; message: ApiRecord }>(`/inbox/conversations/${id(conversationId)}/replies`, {
       method: 'POST',
       body: buttons && buttons.length > 0 ? { body, buttons } : { body },
-    }),
+    });
+  },
   // The team's emoji on a customer's message (null takes it off), sent through Meta like a reply.
   reactToMessage: (conversationId: string, messageId: string, emoji: string | null) =>
     gosRequest<{ message: ApiRecord }>(`/inbox/conversations/${id(conversationId)}/messages/${id(messageId)}/reaction`, { method: 'PUT', body: { emoji } }),

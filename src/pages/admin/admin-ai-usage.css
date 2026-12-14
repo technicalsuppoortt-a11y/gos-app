@@ -101,9 +101,24 @@
   box-shadow: 0 6px 16px -6px rgba(109, 40, 217, 0.5);
 }
 
-.aiu-btn.primary:hover:not(:disabled) {
+.aiu-hub .aiu-hero-actions .aiu-btn.primary:hover:not(:disabled),
+.aiu-hub .aiu-hero-actions .aiu-btn.primary:focus-visible:not(:disabled) {
+  background: linear-gradient(135deg, #6d28d9, #5b21b6);
+  color: #ffffff !important;
+  border-color: #6d28d9;
   filter: brightness(1.05);
   transform: translateY(-1px);
+}
+
+.aiu-hub .aiu-hero-actions .aiu-btn.primary {
+  background: linear-gradient(135deg, #7c3aed, #6d28d9);
+  color: #ffffff !important;
+}
+
+.aiu-hub .aiu-hero-actions .aiu-btn.primary:disabled {
+  cursor: not-allowed;
+  opacity: 0.65;
+  box-shadow: none;
 }
 
 .aiu-btn.sm {

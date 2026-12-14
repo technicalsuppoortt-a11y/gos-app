@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useSelector } from 'react-redux';
 import { doc, onSnapshot, runTransaction, serverTimestamp } from 'firebase/firestore';
 import { auth, backendError, primaryDb } from '../../backend/firebase';
@@ -12,15 +12,24 @@ export function AdminGeneral({ embedded = false, onCancel, onSaved, onBusyChange
   const uid = user?.id || '';
   const docId = role === 'SUPER_ADMIN' ? 'adminGeneral' : uid ? `adminGeneral_${uid}` : '';
   const [draft, setDraft] = useState(defaults), [revision, setRevision] = useState(0);
-  const [loading, setLoading] = useState(true), [busy, setBusy] = useState(false), [dirty, setDirty] = useState(false), [error, setError] = useState(''), [saved, setSaved] = useState(false);
+  const [baseline, setBaseline] = useState(defaults);
+  const dirty = (Object.keys(defaults) as Array<keyof typeof defaults>).some(key => draft[key] !== baseline[key]);
+  const dirtyRef = useRef(false);
+  dirtyRef.current = dirty;
+  const [loading, setLoading] = useState(true), [busy, setBusy] = useState(false), [error, setError] = useState(''), [saved, setSaved] = useState(false);
   useEffect(() => {
     if (!docId) { setLoading(false); return; }
     setLoading(true);
+    dirtyRef.current = false;
+    setDraft(defaults); setBaseline(defaults); setSaved(false); setError('');
     return onSnapshot(doc(primaryDb, 'settings', docId), snap => {
-      if (!dirty) { setDraft({ ...defaults, ...snap.data()?.values }); setRevision(snap.data()?.revision ?? 0); }
+      if (!dirtyRef.current) {
+        const next = { ...defaults, ...snap.data()?.values };
+        setDraft(next); setBaseline(next); setRevision(snap.data()?.revision ?? 0);
+      }
       setLoading(false);
     }, e => { setLoading(false); setError(backendError(e)); });
-  }, [docId, dirty]);
+  }, [docId]);
   async function save() {
     if (!docId || loading || busy || !dirty) return;
     setBusy(true); onBusyChange?.(true); setError(''); setSaved(false);
@@ -32,7 +41,7 @@ export function AdminGeneral({ embedded = false, onCancel, onSaved, onBusyChange
         if (((await tx.get(target)).data()?.revision ?? 0) !== revision) throw new Error('Settings changed in another session. Reload before saving.');
         tx.set(target, { values: draft, revision: revision + 1, updatedAt: serverTimestamp(), updatedBy: auth.currentUser?.uid || uid });
       });
-      setRevision(r => r + 1); setDirty(false); setSaved(true); onSaved?.();
+      setRevision(revision + 1); setBaseline(draft); setSaved(true); onSaved?.();
     } catch (e) { setError(backendError(e)); } finally { setBusy(false); onBusyChange?.(false); }
   }
   const fields = [['smtpHost', 'SMTP host', 'خادم SMTP'], ['smtpPort', 'SMTP port', 'منفذ SMTP'], ['senderEmail', 'Sender email', 'بريد المرسل'], ['smtpSecretReference', 'SMTP secret reference', 'مرجع سر SMTP']] as const;
@@ -42,7 +51,7 @@ export function AdminGeneral({ embedded = false, onCancel, onSaved, onBusyChange
       <fieldset disabled={loading || busy || !docId} style={embedded ? undefined : { border: 0, padding: 24 }}>
         <div className={embedded ? 'adm-email-fields' : 'adm-form adm-cms-fields'}>
           {fields.map(([key, en, arabic]) => <label key={key}>{ar ? arabic : translateText(en)}
-            <input dir={embedded ? 'ltr' : undefined} type={key.endsWith('Email') ? 'email' : key === 'smtpPort' ? 'number' : 'text'} required={key === 'smtpHost'} min={1} max={65535} maxLength={500} value={draft[key]} onChange={e => { setDirty(true); setSaved(false); setDraft({ ...draft, [key]: key === 'smtpPort' ? Number(e.target.value) : e.target.value }); }}/>
+            <input dir={embedded ? 'ltr' : undefined} type={key.endsWith('Email') ? 'email' : key === 'smtpPort' ? 'number' : 'text'} required={key === 'smtpHost'} min={1} max={65535} maxLength={500} value={draft[key]} onChange={e => { setSaved(false); setDraft({ ...draft, [key]: key === 'smtpPort' ? Number(e.target.value) : e.target.value }); }}/>
           </label>)}
         </div>
         <p style={{ color: 'var(--adm-muted)' }}>{ar ? 'استخدم مرجع السر المحفوظ في الخادم لبيانات SMTP.' : translateText('Use a server-managed secret reference for SMTP credentials.')}</p>

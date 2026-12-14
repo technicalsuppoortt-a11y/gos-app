@@ -10,6 +10,7 @@ import {
   Coins,
   Cpu,
   Download,
+  Loader2,
   ExternalLink,
   Layers,
   Search,
@@ -21,7 +22,7 @@ import {
 } from 'lucide-react';
 import { primaryDb, backendError } from '../../backend/firebase';
 import { useUILanguage, translateText } from '../../i18n/display';
-import { downloadCSV } from './repository';
+import { useCsvExport } from './useCsvExport';
 import type { RecordRow } from './catalog';
 import { numberValue, resourceOf, tokenCount } from './operations-model';
 import type { LiveRecord } from './live-model';
@@ -359,6 +360,7 @@ export function AdminAIUsage({
   const currentWalletPage = Math.min(walletPage, walletPages);
   const pagedTenants = tenantEntries.slice((currentWalletPage - 1) * pageSize, currentWalletPage * pageSize);
 
+  const { exporting, exportMessage, exportCsv } = useCsvExport(t);
   const handleExport = () => {
     const csvData: RecordRow[] = filteredRows.map(r => ({
       id: `${r.workspaceId}-${r.model}`,
@@ -371,7 +373,7 @@ export function AdminAIUsage({
       tokensConsumed: String(r.tokens),
       budget: r.budget !== null ? String(r.budget) : 'Standard',
     }));
-    downloadCSV(csvData, `ai-models-usage-${new Date().toISOString().slice(0, 10)}.csv`);
+    void exportCsv(csvData, `ai-models-usage-${new Date().toISOString().slice(0, 10)}.csv`);
   };
 
   return (
@@ -401,11 +403,13 @@ export function AdminAIUsage({
             type="button"
             className="aiu-btn primary"
             onClick={handleExport}
-            disabled={!filteredRows.length}
+            disabled={!filteredRows.length || exporting || loading}
+            aria-busy={exporting}
           >
-            <Download size={15} />
-            {t('Export Usage CSV', 'تصدير التقرير')}
+            {exporting ? <Loader2 size={15} className="adm-spin" /> : <Download size={15} />}
+            {exporting ? t('Preparing CSV…', 'جارٍ تجهيز ملف CSV…') : t('Export Usage CSV', 'تصدير التقرير')}
           </button>
+          <span role="status" aria-live="polite" style={{ flexBasis: '100%', fontSize: 12, color: 'var(--adm-muted)' }}>{exportMessage}</span>
         </div>
       </div>
 

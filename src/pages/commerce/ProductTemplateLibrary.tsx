@@ -12,6 +12,8 @@ import './product-template-library.css';
 import { useTemplatePurchase } from '../admin/TemplateCheckout';
 import { TemplatePriceBadge } from '../admin/TemplatePriceControls';
 import { useHubCopy } from '../admin/hub-copy';
+import { useSelector } from 'react-redux';
+import type { RootState } from '../../store';
 
 export function ProductTemplateLibrary() {
   const c = useHubCopy();
@@ -32,11 +34,12 @@ export function ProductTemplateLibrary() {
     if (template.templatePurchase) await purchase.choose(template.templatePurchase, () => installConfirmed(template));
     else await installConfirmed(template);
   }
+  const ownerName = useSelector((state: RootState) => state.auth.user?.name || '');
   async function installConfirmed(template: ProductTemplate) {
     if (lock.current) return;
     lock.current = true; setBusy(true); setError('');
     try {
-      const product = await saveProduct(instantiateProductTemplate(template, window.location.origin, calendars));
+      const product = await saveProduct(instantiateProductTemplate(template, window.location.origin, calendars, ownerName));
       navigate(`/dashboard/products-payments/products/${encodeURIComponent(product.id)}/edit`);
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not create your product. Please try again.'); return false; }
     finally { lock.current = false; setBusy(false); }

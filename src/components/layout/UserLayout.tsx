@@ -40,7 +40,7 @@ const userItems: SidebarItem[] = [
   { name: 'Booking & Calendar', href: '/booking', icon: CalendarDays },
   { name: 'Products & Payments', href: '/products', icon: CreditCard, activePaths: ['/dashboard/products-payments'] },
   { name: 'Media Storage', href: '/media-storage', icon: FolderOpen },
-  { name: 'Meta Ads', href: '/ads', icon: Megaphone },
+  { name: 'Marketing', href: '/marketing', icon: Megaphone, activePaths: ['/dashboard/marketing', '/dashboard/ads'] },
   { name: 'Analytics', href: '/analytics', icon: BarChart3 },
   { name: 'Settings', href: '/settings', icon: Settings, end: false, dividerBefore: true, activePaths: ['/dashboard/integrations', '/dashboard/domains', '/domains'] },
   { name: 'Support', href: '/support', icon: MessageCircle },

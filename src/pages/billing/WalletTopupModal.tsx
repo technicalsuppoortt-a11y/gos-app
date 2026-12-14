@@ -13,6 +13,7 @@ import {
   type BillingCoupon 
 } from '../../backend/billing';
 import { usePaymentMethods, type PaymentMethod } from '../../backend/paymentMethods';
+import { BankTransferDetails } from '../../components/payments/BankTransferDetails';
 import {
   createPaymobCheckoutSession,
   expandPaymobCheckoutOptions,
@@ -750,7 +751,7 @@ export function WalletTopupModal({ initialAmount = 50, currency = WALLET_CURRENC
                     <div className="bg-slate-50 dark:bg-slate-800/60 rounded-xl p-3.5 border border-slate-200 dark:border-slate-700/80">
                       <div className="flex items-center justify-between mb-1.5">
                         <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                          {c.t('Payment Account Details:', 'بيانات حساب التحويل:')}
+                        {selectedMethod.provider === 'bank' && selectedMethod.iban ? c.t('IBAN', 'IBAN') : c.t('Payment Account Details:', 'بيانات حساب التحويل:')}
                         </span>
                         {selectedMethod.account && (
                           <button
@@ -763,6 +764,7 @@ export function WalletTopupModal({ initialAmount = 50, currency = WALLET_CURRENC
                           </button>
                         )}
                       </div>
+                      <BankTransferDetails method={selectedMethod} />
                       <pre className="text-xs font-mono text-slate-800 dark:text-slate-200 whitespace-pre-wrap select-all bg-white dark:bg-slate-900 p-2.5 rounded-lg border border-slate-200 dark:border-slate-800">
                         {selectedMethod.account || c.t('Please contact support for payment instructions.', 'يرجى التواصل مع الدعم للحصول على بيانات التحويل.')}
                       </pre>

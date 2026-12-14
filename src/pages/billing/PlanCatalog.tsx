@@ -36,7 +36,7 @@ export function PlanCatalog({ kind, plans, subscribers, isPlatform, allowedTools
           onModeChange={setAddonMode}
         />
       )}
-      <section className="bl-card">
+      <section className="bl-card bl-plan-catalog">
           <div className="bl-card-head">
             <div>
               <h2>{addon ? <Package size={17} /> : <Gem size={17} />}{addon ? c.t('Add-ons', 'الإضافات') : c.t('Subscription plans', 'باقات الاشتراك')} <span className="bl-count">{rows.length}</span></h2>

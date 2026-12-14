@@ -1,7 +1,12 @@
 import { deleteApp, initializeApp } from 'firebase/app';
 import { getAuth, inMemoryPersistence, setPersistence, signInWithCustomToken, signInWithEmailAndPassword, signOut } from 'firebase/auth';
-import { auth } from './firebase';
+import { auth, firebaseConfig } from './firebase';
 import config from './phoenix-public-config.json';
+
+const PHOENIX_PLATFORM_ENDPOINT = `${
+  import.meta.env.VITE_GOS_FUNCTIONS_ORIGIN ||
+  `https://${import.meta.env.VITE_FIREBASE_FUNCTIONS_REGION || 'us-central1'}-${firebaseConfig.projectId || 'gos-app-3c7fb'}.cloudfunctions.net`
+}/phoenixPlatform`;
 
 // Verify Phoenix passwords with Phoenix Auth. Passwords are never copied into
 // Upklick until the server independently verifies them against the source account.
@@ -11,7 +16,7 @@ export async function loginWithPhoenix(email: string, password: string) {
   try {
     await setPersistence(sourceAuth, inMemoryPersistence);
     const { user } = await signInWithEmailAndPassword(sourceAuth, email.trim(), password);
-    const response = await fetch('https://us-central1-gos-app-3c7fb.cloudfunctions.net/phoenixPlatform', {
+    const response = await fetch(PHOENIX_PLATFORM_ENDPOINT, {
       method: 'POST',
       headers: { Authorization: `Bearer ${await user.getIdToken()}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ action: 'login', password }), signal: AbortSignal.timeout(120000),

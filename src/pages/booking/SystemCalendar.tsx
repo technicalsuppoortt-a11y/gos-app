@@ -4,7 +4,7 @@ import type { Dispatch, SetStateAction } from 'react';
 import { BookingSelect } from './BookingSelect';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ChevronLeft, ChevronRight, Video, X } from 'lucide-react';
-import { bookingColor, availableSlots, dateKey, formatTime, hostInstant, parseDate, readContacts, uid } from './model';
+import { bookingColor, availableSlots, dateKey, firstAvailableDate, formatTime, hostInstant, parseDate, readContacts, uid } from './model';
 import type { Appointment, BookingPage } from './model';
 import { Empty } from './ui';
 
@@ -41,7 +41,15 @@ export function AppointmentEditor({ pages, bookings, value, save, close }: { pag
   const existing = 'id' in value ? value : undefined;
   const [pageId,setPageId] = useState(existing?.calendarId||pages.find(p=>p.active)?.id||'');
   const page = pages.find(p=>p.id===pageId);
-  const [date,setDate] = useState(value.date||dateKey(new Date()));
+  // Open on the first day that actually has bookable times instead of an empty "today".
+  const firstOpenDay = (target?: BookingPage) => (target ? firstAvailableDate(target, bookings, existing?.duration || target.duration) : '') || dateKey(new Date());
+  const [date,setDate] = useState(() => value.date || firstOpenDay(page));
+  const lastPageId = useRef(pageId);
+  useEffect(() => {
+    if (lastPageId.current === pageId) return;
+    lastPageId.current = pageId;
+    if (!value.date) setDate(firstOpenDay(page));
+  }, [pageId]); // eslint-disable-line react-hooks/exhaustive-deps
   const [time,setTime] = useState(value.time||'');
   const [responses,setResponses] = useState<Record<string,Record<string,string>>>(()=>({[pageId]:{...existing?.customAnswers,name:existing?.name||'',email:existing?.email||'',whatsapp:existing?.whatsapp||''}}));
   const answers = responses[pageId]||{};

@@ -825,6 +825,8 @@ export function useAdminAnalyticsData(opts: UseAdminAnalyticsOptions) {
       workspacesDeltaPct,
       statusSlices,
       activeAccountsSeries,
+      accounts: accountsInPeriod.map(account => ({ ...account, name: directory.resolveAccountLabel(account.id).name })),
+      workspaces: workspacesInPeriod,
     };
   }, [
     overviewPeriod,

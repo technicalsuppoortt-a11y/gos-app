@@ -1,4 +1,5 @@
 import { agencyBillingOwnerId } from './agency-billing.js';
+import { metaMessagingWindow } from './meta-messaging-window.js';
 
 export function mayManageUser(actor, target) {
   if (target.id === actor.uid || target.role === 'SUPER_ADMIN') return false;
@@ -18,7 +19,10 @@ export function maySend({ lead, conversation, integration, ai = false }) {
   const channel = conversation.channel;
   if (channel === 'whatsapp' && !lead.hasWhatsAppConsent) return { allowed: false, reason: 'WhatsApp opt-in is required.' };
   if (channel === 'email' && !lead.hasEmailConsent) return { allowed: false, reason: 'Email consent is required.' };
-  if (channel === 'whatsapp' && (!conversation.lastInboundAt || Date.now() - Date.parse(conversation.lastInboundAt) > 86400000)) return { allowed: false, reason: 'An approved WhatsApp template is required outside the service window.' };
+  const window = metaMessagingWindow(channel, conversation.lastInboundAt || conversation.last_inbound_at);
+  if (!window.allowed) return { allowed: false, reason: channel === 'whatsapp'
+    ? 'An approved WhatsApp template is required outside a verified service window.'
+    : 'Free-text replies require an open messaging window. Wait for a new customer message.' };
   return { allowed: true };
 }
 

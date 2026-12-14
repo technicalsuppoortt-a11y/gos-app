@@ -70,6 +70,7 @@ export type Conversation = {
   avatar?: string;
   initials: string;
   channel: ChannelId;
+  lastInboundAt?: string | null;
   preview: string;
   time: string;
   unread: number;
