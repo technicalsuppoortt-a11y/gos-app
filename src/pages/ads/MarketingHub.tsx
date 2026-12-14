@@ -1,10 +1,14 @@
 import React from 'react'
 import { Link } from 'react-router-dom'
+import { useSelector } from 'react-redux'
 import { CalendarDays, Megaphone, Music2, Search } from 'lucide-react'
 import { useUILanguage, translateText as t } from '../../i18n/display'
+import type { RootState } from '../../store'
 import { adsApi, type MarketingSummary } from './api'
 import { ErrorNote, KpiGrid, errorText, formatMoney, formatNumber, formatPercent, formatRoas } from './shared'
 import './ads.css'
+
+const warmMarketingSummaryCache = new Map<string, MarketingSummary>()
 
 const CARDS = [
   { key: 'content', title: 'Content management and scheduling', text: 'Schedule and publish content on all social channels from one calendar.', icon: CalendarDays, to: '/dashboard/content', tag: 'Most used' },
@@ -15,12 +19,42 @@ const CARDS = [
 
 export function MarketingHub() {
   useUILanguage()
-  const [summary, setSummary] = React.useState<MarketingSummary | null>(null)
+  const scopeKey = useSelector((s: RootState) => `${s.auth.user?.id ?? ''}:${s.auth.tenant?.id ?? ''}`)
+  const [summaryState, setSummaryState] = React.useState<{ scope: string; data: MarketingSummary | null }>(() => ({
+    scope: scopeKey,
+    data: warmMarketingSummaryCache.get(scopeKey) ?? null,
+  }))
   const [error, setError] = React.useState('')
+  const summary =
+    summaryState.scope === scopeKey
+      ? summaryState.data
+      : warmMarketingSummaryCache.get(scopeKey) ?? null
 
   React.useEffect(() => {
-    adsApi.summary({ period: 'last_7d' }).then(setSummary).catch(e => { setSummary({ period: 'last_7d', channels: [], totals_by_currency: {} }); setError(errorText(e)) })
-  }, [])
+    let active = true
+    const cached = warmMarketingSummaryCache.get(scopeKey)
+    adsApi
+      .summary({ period: 'last_7d' })
+      .then(res => {
+        if (!active) return
+        warmMarketingSummaryCache.set(scopeKey, res)
+        setSummaryState({ scope: scopeKey, data: res })
+        setError('')
+      })
+      .catch(e => {
+        if (!active) return
+        if (!cached) {
+          setSummaryState({
+            scope: scopeKey,
+            data: { period: 'last_7d', channels: [], totals_by_currency: {} },
+          })
+        }
+        setError(errorText(e))
+      })
+    return () => {
+      active = false
+    }
+  }, [scopeKey])
 
   // Money is never added across currencies: one row of numbers per currency, as the API returns it.
   const totals = Object.entries(summary?.totals_by_currency ?? {})

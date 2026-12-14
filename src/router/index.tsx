@@ -25,7 +25,24 @@ import {
   preloadAdminRoute,
   warmAdminRoutes,
 } from './adminPreload';
-export { preloadAdminRoute, warmAdminRoutes };
+import {
+  LazyActivityPage as ActivityPage,
+  LazyAdsManager as AdsManager,
+  LazyAICopilot as AICopilot,
+  LazyAppointmentEditorPage as AppointmentEditorPage,
+  LazyBookingEditorPage as BookingEditorPage,
+  LazyCRMRecord as CRMRecord,
+  LazyDashboardPage as DashboardPage,
+  LazyFunnelBuilder as FunnelBuilder,
+  LazyMarketingHub as MarketingHub,
+  LazyProductWorkspace as ProductWorkspace,
+  LazySettingsWorkspace as SettingsWorkspace,
+  LazyUserLayout as UserLayout,
+  LazyUserSupportPage as UserSupportPage,
+  preloadUserRoute,
+  warmUserDashboardRoutes,
+} from './userPreload';
+export { preloadAdminRoute, warmAdminRoutes, preloadUserRoute, warmUserDashboardRoutes };
 const CommercePolicyPage = lazy(() => import('../pages/commerce/CommercePolicyPage').then(module => ({ default: module.CommercePolicyPage })));
 const EmailActionPage = lazy(() => import('../pages/auth/EmailActionPage').then(module => ({ default: module.EmailActionPage })));
 const PhoenixSignIn = lazy(() => import('../pages/auth/PhoenixSignIn'));
@@ -38,29 +55,20 @@ const LoginPage = lazy(() => import('../pages/auth/LoginPage').then(module => ({
 const PublicRegistrationLinkPage = lazy(() => import('../pages/auth/PublicRegistrationLinkPage').then(module => ({ default: module.PublicRegistrationLinkPage })));
 const ForgotPasswordPage = lazy(() => import('../pages/auth/ForgotPasswordPage').then(module => ({ default: module.ForgotPasswordPage })));
 const LandingPage = lazy(() => import('../pages/landing/LandingPage').then(module => ({ default: module.LandingPage })));
-const UserLayout = lazy(() => import('../components/layout/UserLayout').then(module => ({ default: module.UserLayout })));
-const UserSupportPage = lazy(() => import('../pages/support/UserSupportEntry').then(module => ({ default: module.UserSupportPage })));
 function controlToolRoute(route: RouteObject): RouteObject {
   return { ...route, ...(route.element ? { element: <PlatformToolBoundary>{route.element}</PlatformToolBoundary> } : {}), ...(route.children ? { children: route.children.map(controlToolRoute) } : {}) } as RouteObject;
 }
 const AutomationTemplateEditor = lazy(() => import('../pages/flow-builder/admin/AutomationTemplates').then(module => ({ default: module.AutomationTemplateEditor })));
 const SuperAdminLayout = lazy(() => import('../components/layout/SuperAdminLayout').then(module => ({ default: module.SuperAdminLayout })));
-const DashboardPage = lazy(() => import('../pages/DashboardPage').then(module => ({ default: module.DashboardPage })));
 const TemplatePreviewPage = lazy(() => import('../pages/TemplatePreviewPage').then(module => ({ default: module.TemplatePreviewPage })));
 const SuperAdminFunnelTemplates = lazy(() => import('../pages/admin/SuperAdminFunnelTemplates'));
 const AdminPreviewPage = lazy(() => import('../pages/admin/AdminPreviewPage').then(module => ({ default: module.AdminPreviewPage })));
 const SuperAdminDashboard = lazy(() => import('../pages/super-admin/SuperAdminDashboard').then(module => ({ default: module.SuperAdminDashboard })));
-const BookingEditorPage = lazy(() => import('../pages/booking/BookingEditorPage'));
-const AppointmentEditorPage = lazy(() => import('../pages/booking/AppointmentEditorPage'));
 const PublicBookingPage = lazy(() => import('../pages/booking/PublicBookingPage'));
 const PublicPublishedAssetPage = lazy(() => import('../pages/PublicPublishedAssetPage').then(module => ({ default: module.PublicPublishedAssetPage })));
 
 const PagePlaceholder = lazy(() => import('../components/common/PagePlaceholder').then(module => ({ default: module.PagePlaceholder })));
-const ActivityPage = lazy(() => import('../pages/ActivityPage').then(module => ({ default: module.ActivityPage })));
-const SettingsWorkspace = lazy(() => import('../pages/settings/SettingsWorkspace').then(module => ({ default: module.SettingsWorkspace })));
 const MetaAppSettings = lazy(() => import('../pages/super-admin/MetaAppSettings').then(m => ({ default: m.MetaAppSettings })));
-const AdsManager = lazy(() => import('../pages/ads/AdsManager').then(module => ({ default: module.AdsManager })));
-const MarketingHub = lazy(() => import('../pages/ads/MarketingHub').then(module => ({ default: module.MarketingHub })));
 const MarketingTracking = lazy(() => import('../pages/MarketingTracking').then(module => ({ default: module.MarketingTracking })));
 const PaymentMethodsPanel = lazy(() => import('../pages/settings/PaymentMethodsPanel').then(module => ({ default: module.PaymentMethodsPanel })));
 const SuperAdminWorkspace = lazy(() => import('../pages/super-admin/SuperAdminWorkspace').then(module => ({ default: module.SuperAdminWorkspace })));
@@ -68,10 +76,7 @@ const SuperAdminPlansPage = lazy(() => import('../pages/billing/PlansPages').the
 const DomainsPage = lazy(() => import('../app/admin/DomainsPage').then(module => ({ default: module.DomainsPage })));
 const EmailProviderPage = lazy(() => import('../pages/settings/EmailProviderPage').then(module => ({ default: module.EmailProviderPage })));
 const EmailUnsubscribePage = lazy(() => import('../pages/settings/EmailUnsubscribePage').then(module => ({ default: module.EmailUnsubscribePage })));
-const AICopilot = lazy(() => import('../pages/AICopilot').then(module => ({ default: module.AICopilot })));
 const AssetStandalonePreview = lazy(() => import('../pages/AssetStandalonePreview').then(module => ({ default: module.AssetStandalonePreview })));
-const FunnelBuilder = lazy(() => import('../pages/FunnelBuilder').then(module => ({ default: module.FunnelBuilder })));
-const CRMRecord = lazy(() => import('../pages/crm/CRMRecord').then(module => ({ default: module.CRMRecord })));
 const DiscountEditorPage = lazy(() => import('../pages/DiscountEditorPage').then(module => ({ default: module.DiscountEditorPage })));
 const LegalPage = lazy(() => import('../pages/legal/LegalPage').then(module => ({ default: module.LegalPage })));
 const DataDeletionPage = lazy(() => import('../pages/DataDeletionPage').then(module => ({ default: module.DataDeletionPage })));
@@ -86,7 +91,6 @@ const ProductAccess = lazy(() => import('../pages/commerce/ProductAccess').then(
 const CustomerDeliveryPreview = lazy(() => import('../pages/commerce/CustomerPortal').then(module => ({ default: module.CustomerDeliveryPreview })));
 const CustomerChangePassword = lazy(() => import('../pages/auth/CustomerChangePassword').then(module => ({ default: module.CustomerChangePassword })));
 const CustomerPortal = lazy(() => import('../pages/commerce/CustomerPortal').then(module => ({ default: module.CustomerPortal })));
-const ProductWorkspace = lazy(() => import('../pages/commerce/ProductWorkspace').then(module => ({ default: module.ProductWorkspace })));
 
 const crmChildren = [
   { index: true, element: <Suspended><DashboardPage page="crm" /></Suspended> },
@@ -286,16 +290,10 @@ export async function preloadInitialRoute(pathname: string, search = '') {
       await Promise.all([UserLayout.preload(), FunnelBuilder.preload()]);
       return;
     }
-    if (/^\/dashboard\/?$/i.test(pathname)) {
-      await Promise.all([
-        UserLayout.preload(),
-        DashboardPage.preload(),
-        import('../pages/DashboardPage').then(async mod => { await mod.preloadDashboardSubpage('home'); }),
-      ]);
-      return;
-    }
-    if (/^\/dashboard(?:\/|$)/i.test(pathname)) {
-      await Promise.all([UserLayout.preload(), DashboardPage.preload()]);
+    if (
+      /^\/(?:dashboard|crm|contacts|media-storage)(?:\/|$)/i.test(pathname)
+    ) {
+      await Promise.all([UserLayout.preload(), preloadUserRoute(pathname)]);
     }
   } catch {
     /* Let RouteErrorBoundary / React.lazy handle retries on render if needed. */

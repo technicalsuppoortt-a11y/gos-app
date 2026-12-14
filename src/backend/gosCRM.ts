@@ -152,17 +152,25 @@ export async function installGosPreset(key: string) {
     store.dispatch(savePipeline(result.pipeline)); return result.pipeline;
   } catch (e) { showToast.error((e as Error).message); return undefined; }
 }
+const warmCrmSyncedScopes = new Set<string>();
+
 export function useGosCRM() {
+  const activeScope = `${store.getState().auth.user?.id ?? ''}:${store.getState().auth.tenant?.id ?? ''}`;
   const [error, setError] = useState('');
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => !warmCrmSyncedScopes.has(activeScope));
   const [revision, setRevision] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
-    setLoading(true); setError('');
-    gosApi.me(controller.signal).then(() => refreshGosCRM(controller.signal)).catch(e => { if (!controller.signal.aborted) setError(e.message); }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
+    if (!warmCrmSyncedScopes.has(activeScope)) setLoading(true);
+    setError('');
+    gosApi.me(controller.signal).then(() => refreshGosCRM(controller.signal)).then(() => {
+      if (!controller.signal.aborted && activeScope !== ':') warmCrmSyncedScopes.add(activeScope);
+    }).catch(e => {
+      if (!controller.signal.aborted && !warmCrmSyncedScopes.has(activeScope)) setError(e.message);
+    }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
-  }, [revision]);
-  return { loading, error, retry: () => setRevision(v => v + 1) };
+  }, [activeScope, revision]);
+  return { loading, error, retry: () => { setLoading(true); setRevision(v => v + 1); } };
 }
 export async function resolveGosLead(id: string, signal?: AbortSignal, preferWorkspace = false): Promise<{ lead: CanonicalLead; backend: 'api' | 'firestore' } | undefined> {
   const scope = store.getState().auth.tenant?.id;

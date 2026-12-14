@@ -1,24 +1,44 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useSelector } from 'react-redux';
 import { gosApi, type GosAssistant, type GosSource } from './gosApi';
 import { notifyUnifiedAIStatusChanged, publishAssistantToUnifiedAIStore } from './aiStatusStore';
-import { store } from '../store';
+import { store, type RootState } from '../store';
 import { showToast } from '../utils/toast';
 
+const warmGosAICache = new Map<string, { sources: GosSource[]; assistant: GosAssistant }>();
+
 export function useGosAI() {
-  const [sources, setSources] = useState<GosSource[]>([]);
-  const [assistant, setAssistant] = useState<GosAssistant>({ live_enabled: false, channels: {} });
-  const [loading, setLoading] = useState(true);
+  const scopeKey = useSelector(
+    (s: RootState) => `${s.auth.user?.id ?? ''}:${s.auth.tenant?.id ?? ''}`,
+  );
+  const warmInitial = warmGosAICache.get(scopeKey);
+  const [sources, setSources] = useState<GosSource[]>(() => warmInitial?.sources ?? []);
+  const [assistant, setAssistant] = useState<GosAssistant>(
+    () => warmInitial?.assistant ?? { live_enabled: false, channels: {} },
+  );
+  const [loading, setLoading] = useState<boolean>(() => !warmInitial);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [revision, setRevision] = useState(0);
   const mutation = useRef(false);
-  const retry = useCallback(() => setRevision(value => value + 1), []);
+  const retry = useCallback(() => {
+    setLoading(true);
+    setRevision(value => value + 1);
+  }, []);
   useEffect(() => {
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout>;
     let polls = 0;
     let running = false;
-    setLoading(true); setError('');
+    const warm = warmGosAICache.get(scopeKey);
+    if (warm) {
+      setSources(warm.sources);
+      setAssistant(warm.assistant);
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
+    setError('');
     async function load() {
       if (running || document.hidden || controller.signal.aborted) return;
       running = true;
@@ -28,6 +48,7 @@ export function useGosAI() {
         const [knowledge, config] = await Promise.all([gosApi.sources(controller.signal), gosApi.assistant(controller.signal)]);
         if (controller.signal.aborted) return;
         if (!Array.isArray(knowledge.sources) || !config.assistant?.channels) throw new Error('The Upklick API returned invalid knowledge or assistant data.');
+        warmGosAICache.set(scopeKey, { sources: knowledge.sources, assistant: config.assistant });
         setSources(knowledge.sources); setAssistant(config.assistant); setLoading(false);
         const st = store.getState().auth;
         const normalizedRole = String(st.role || '').toUpperCase();
@@ -67,12 +88,13 @@ export function useGosAI() {
     const onVisible = () => { if (!document.hidden) void load(); };
     document.addEventListener('visibilitychange', onVisible);
     return () => { controller.abort(); clearTimeout(timer); document.removeEventListener('visibilitychange', onVisible); };
-  }, [revision]);
+  }, [revision, scopeKey]);
   const updateAssistant = async (changes: Partial<GosAssistant>) => {
     if (mutation.current || loading || error) return false;
     mutation.current = true; setSaving(true);
     try {
       const result = await gosApi.updateAssistant(changes);
+      warmGosAICache.set(scopeKey, { sources, assistant: result.assistant });
       setAssistant(result.assistant);
       const st = store.getState().auth;
       const normalizedRole = String(st.role || '').toUpperCase();

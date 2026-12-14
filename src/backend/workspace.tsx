@@ -1321,8 +1321,9 @@ export function WorkspaceData({ children }: { children: ReactNode }) {
   const sessionKey = JSON.stringify([role, scope, userId, hasToken]);
   const { pathname } = useLocation();
   const pathRef = useRef(pathname); pathRef.current = pathname;
-  const requestResources = useRef<() => void>(() => {});
+  const requestResources = useRef<(forceAll?: boolean) => void>(() => {});
   const allowedResources = useRef<string[]>([]);
+  const [everReadySession, setEverReadySession] = useState('');
   const [status, setStatus] = useState({ sessionKey: '', ready: false, error: '' });
   const [retry, setRetry] = useState(0);
   const [timedOut, setTimedOut] = useState(false);
@@ -1454,10 +1455,10 @@ export function WorkspaceData({ children }: { children: ReactNode }) {
         console.error(`Could not load workspace resource ${resource}.`, error);
         updateStatus();
       };
-      requestResources.current = () => {
+      requestResources.current = (forceAll = false) => {
         if (!isCurrent()) return;
-        const needed = required();
-        if (!isAnalyticsRoute(pathRef.current) && !subscribed.has('__checkoutRequestsSync')) {
+        const needed = forceAll ? allowed : required();
+        if ((forceAll || !isAnalyticsRoute(pathRef.current)) && !subscribed.has('__checkoutRequestsSync')) {
           subscribed.add('__checkoutRequestsSync');
           unsubscribers.push(
             onSnapshot(
@@ -1613,14 +1614,42 @@ export function WorkspaceData({ children }: { children: ReactNode }) {
   const routeReady = isCustomerSession || workspaceBlockingResources(pathname, allowedResources.current).every(resource => initializedResources.has(resource));
   const ready = isCustomerSession || (status.sessionKey === sessionKey && status.ready && routeReady);
   const error = isCustomerSession ? '' : (status.sessionKey === sessionKey ? status.error : '');
+  const canRenderImmediately =
+    ready ||
+    (isDashboardHomeRoute(pathname) && Boolean(scope && userId && hasToken)) ||
+    (!error && everReadySession === sessionKey && initializedResources.has('workspaceState'));
+  if (canRenderImmediately && scope && userId && hasToken && everReadySession !== sessionKey) {
+    setEverReadySession(sessionKey);
+  }
+  useEffect(() => {
+    if (!canRenderImmediately || !scope || !userId || !hasToken) return;
+    let idleId: number | null = null;
+    const timer = window.setTimeout(() => {
+      const warmAll = () => {
+        idleId = null;
+        requestResources.current(true);
+      };
+      if (typeof window.requestIdleCallback === 'function') {
+        idleId = window.requestIdleCallback(warmAll, { timeout: 3000 });
+      } else {
+        warmAll();
+      }
+    }, 450);
+    return () => {
+      window.clearTimeout(timer);
+      if (idleId !== null && typeof window.cancelIdleCallback === 'function') {
+        window.cancelIdleCallback(idleId);
+      }
+    };
+  }, [canRenderImmediately, scope, userId, hasToken, sessionKey]);
   useEffect(() => {
     setTimedOut(false);
-    if (ready || error) return;
+    if (canRenderImmediately || error) return;
     const timer = setTimeout(() => setTimedOut(true), workspaceLoadTimeoutMs);
     return () => clearTimeout(timer);
-  }, [sessionKey, pathname, retry, ready, error]);
+  }, [sessionKey, pathname, retry, canRenderImmediately, error]);
   // Session/role checks stay in ProtectedRoute; home reads stream through per-card readiness.
-  if (ready || (isDashboardHomeRoute(pathname) && scope && userId && hasToken)) return children;
+  if (canRenderImmediately) return children;
   if (error || timedOut) {
     return <WorkspaceAccessError message={error || 'Workspace data is taking longer than expected.'} onRetry={() => {
       setTimedOut(false);

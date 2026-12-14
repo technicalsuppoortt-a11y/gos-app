@@ -3,11 +3,13 @@ import { WorkspaceData } from '../../backend/workspace';
 import { useUILanguage, translateText, localizeNode, uiDirection } from '../../i18n/display';
 import React, { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
-import { Outlet, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 
 import { BarChart3, CalendarDays, Contact, CreditCard, Filter, FolderOpen, LayoutGrid, ListChecks, Megaphone, MessageCircle, Send, Settings, Sparkles, Zap, Users, MessageSquare, ArrowLeft, Lock } from 'lucide-react';
 import { Sidebar, type SidebarItem } from './Sidebar';
 import { Header } from './Header';
+import { UserKeepAliveOutlet } from './UserKeepAliveOutlet';
+import { warmUserDashboardRoutes } from '../../router/userPreload';
 import { useModuleAccess, moduleForPath, isTabAllowed, firstAuthorizedPath } from '../../pages/settings/useModuleAccess';
 import {
   isUserPathAllowedWithoutSubscription,
@@ -25,7 +27,6 @@ import { AgencyLandingSeed } from '../../backend/agencyLanding';
 import { SupportRoutingWatcher } from './SupportRoutingWatcher';
 import { AfterFirstPaint } from '../common/AfterFirstPaint';
 import { HomeDashboard } from '../../pages/dashboard/HomeDashboard';
-import { isDashboardHomeRoute } from '../../backend/workspaceResources';
 // OnboardingProgress is temporarily disabled with the onboarding cycle.
 
 const userItems: SidebarItem[] = [
@@ -177,6 +178,7 @@ export const UserLayout: React.FC = () => {
   useEffect(() => {
     document.documentElement.classList.add('layout-locked');
     document.body.classList.add('layout-locked');
+    warmUserDashboardRoutes();
     return () => {
       document.documentElement.classList.remove('layout-locked');
       document.body.classList.remove('layout-locked');
@@ -246,7 +248,81 @@ export const UserLayout: React.FC = () => {
       <main className={`layout-main${isFullPage ? ' layout-main-inbox' : ''}`}>
         {/* Onboarding progress is temporarily disabled. */}
 
-        <WorkspaceData><AfterFirstPaint><AgencyLandingSeed/><SupportRoutingWatcher/></AfterFirstPaint><div key={location.pathname} className={`layout-route-content workspace-content-enter${isFullPage ? ' layout-route-content-inbox' : ''}`}>{localizeNode(permitted ? (isDashboardHomeRoute(location.pathname) ? <HomeDashboard/> : <Outlet/>) : <section className="module-access-message"><div style={{ width: 52, height: 52, borderRadius: 14, background: 'rgba(124, 58, 237, 0.1)', color: '#7C3AED', display: 'grid', placeItems: 'center', margin: '0 auto 16px' }}><Lock size={26} /></div><h1>{isLocked ? translateText("Subscription Required") : translateText("Module access restricted")}</h1><p>{isLocked ? translateText("Your account does not have an active subscription. Please select a plan to unlock all platform tools.") : translateText("Your team permissions do not include this module. Contact your workspace owner to request access.")}</p>{isLocked && <button type="button" className="bl-btn primary" onClick={() => navigate('/dashboard/settings/billing?tab=plans')} style={{ display: 'inline-flex', alignItems: 'center', gap: 8, padding: '10px 20px', borderRadius: 10, background: '#7C3AED', color: '#fff', border: 'none', fontWeight: 600, cursor: 'pointer', margin: '16px auto 0' }}>{translateText("View Plans & Pricing")}</button>}</section>)}</div></WorkspaceData>
+        <WorkspaceData>
+          <AfterFirstPaint>
+            <AgencyLandingSeed />
+            <SupportRoutingWatcher />
+          </AfterFirstPaint>
+          {permitted ? (
+            <UserKeepAliveOutlet
+              key={`${tenant?.id ?? ''}:${user?.id ?? ''}`}
+              scopeKey={`${tenant?.id ?? ''}:${user?.id ?? ''}`}
+              isFullPage={isFullPage}
+              homeElement={<HomeDashboard />}
+            />
+          ) : (
+            <div
+              className={`layout-route-content workspace-content-enter${
+                isFullPage ? ' layout-route-content-inbox' : ''
+              }`}
+            >
+              {localizeNode(
+                <section className="module-access-message">
+                  <div
+                    style={{
+                      width: 52,
+                      height: 52,
+                      borderRadius: 14,
+                      background: 'rgba(124, 58, 237, 0.1)',
+                      color: '#7C3AED',
+                      display: 'grid',
+                      placeItems: 'center',
+                      margin: '0 auto 16px',
+                    }}
+                  >
+                    <Lock size={26} />
+                  </div>
+                  <h1>
+                    {isLocked
+                      ? translateText('Subscription Required')
+                      : translateText('Module access restricted')}
+                  </h1>
+                  <p>
+                    {isLocked
+                      ? translateText(
+                          'Your account does not have an active subscription. Please select a plan to unlock all platform tools.'
+                        )
+                      : translateText(
+                          'Your team permissions do not include this module. Contact your workspace owner to request access.'
+                        )}
+                  </p>
+                  {isLocked && (
+                    <button
+                      type="button"
+                      className="bl-btn primary"
+                      onClick={() => navigate('/dashboard/settings/billing?tab=plans')}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 8,
+                        padding: '10px 20px',
+                        borderRadius: 10,
+                        background: '#7C3AED',
+                        color: '#fff',
+                        border: 'none',
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                        margin: '16px auto 0',
+                      }}
+                    >
+                      {translateText('View Plans & Pricing')}
+                    </button>
+                  )}
+                </section>
+              )}
+            </div>
+          )}
+        </WorkspaceData>
       </main>
 
     </div>

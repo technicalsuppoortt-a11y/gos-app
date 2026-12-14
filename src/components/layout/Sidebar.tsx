@@ -24,6 +24,7 @@ import { logoutFirebase } from '../../backend/session';
 import { showToast } from '../../utils/toast';
 import { SubAccountSwitcher } from './SubAccountSwitcher';
 import { PlatformAccountSwitcher } from './PlatformAccountSwitcher';
+import { preloadUserRoute } from '../../router/userPreload';
 
 export interface SidebarItem {
   name: string;
@@ -92,6 +93,16 @@ function SidebarEntry({
           <NavLink
             to={item.absolute ? item.href : `${basePath}${item.href}`}
             end={item.end ?? true}
+            onMouseEnter={() => {
+              if (basePath === '/dashboard') {
+                void preloadUserRoute(item.absolute ? item.href : `${basePath}${item.href}`);
+              }
+            }}
+            onFocus={() => {
+              if (basePath === '/dashboard') {
+                void preloadUserRoute(item.absolute ? item.href : `${basePath}${item.href}`);
+              }
+            }}
             onClick={e => {
               if (item.onSelectOverride) {
                 e.preventDefault();

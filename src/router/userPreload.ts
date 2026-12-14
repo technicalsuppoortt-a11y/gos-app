@@ -1,0 +1,163 @@
+import { preloadableLazy as lazy } from './preloadableLazy';
+
+export const LazyUserLayout = lazy(() =>
+  import('../components/layout/UserLayout').then(m => ({ default: m.UserLayout }))
+);
+export const LazyDashboardPage = lazy(() =>
+  import('../pages/DashboardPage').then(m => ({ default: m.DashboardPage }))
+);
+export const LazyUserSupportPage = lazy(() =>
+  import('../pages/support/UserSupportEntry').then(m => ({ default: m.UserSupportPage }))
+);
+export const LazyAICopilot = lazy(() =>
+  import('../pages/AICopilot').then(m => ({ default: m.AICopilot }))
+);
+export const LazyFunnelBuilder = lazy(() =>
+  import('../pages/FunnelBuilder').then(m => ({ default: m.FunnelBuilder }))
+);
+export const LazyMarketingHub = lazy(() =>
+  import('../pages/ads/MarketingHub').then(m => ({ default: m.MarketingHub }))
+);
+export const LazyAdsManager = lazy(() =>
+  import('../pages/ads/AdsManager').then(m => ({ default: m.AdsManager }))
+);
+export const LazySettingsWorkspace = lazy(() =>
+  import('../pages/settings/SettingsWorkspace').then(m => ({ default: m.SettingsWorkspace }))
+);
+export const LazyActivityPage = lazy(() =>
+  import('../pages/ActivityPage').then(m => ({ default: m.ActivityPage }))
+);
+export const LazyCRMRecord = lazy(() =>
+  import('../pages/crm/CRMRecord').then(m => ({ default: m.CRMRecord }))
+);
+export const LazyProductWorkspace = lazy(() =>
+  import('../pages/commerce/ProductWorkspace').then(m => ({ default: m.ProductWorkspace }))
+);
+export const LazyBookingEditorPage = lazy(() => import('../pages/booking/BookingEditorPage'));
+export const LazyAppointmentEditorPage = lazy(
+  () => import('../pages/booking/AppointmentEditorPage')
+);
+
+type DashboardSubpageKey =
+  | 'home'
+  | 'copilot'
+  | 'funnels'
+  | 'crm'
+  | 'contacts'
+  | 'inbox'
+  | 'follow-up'
+  | 'automation'
+  | 'booking'
+  | 'products'
+  | 'media-storage'
+  | 'analytics'
+  | 'knowledge';
+
+function preloadSubpage(page: DashboardSubpageKey) {
+  return Promise.all([
+    LazyDashboardPage.preload(),
+    import('../pages/DashboardPage').then(async mod => {
+      await mod.preloadDashboardSubpage(page);
+    }),
+  ]);
+}
+
+/**
+ * Preloads a specific `/dashboard` route chunk (and nested `DashboardPage` sub-module)
+ * on sidebar hover/focus or initial navigation so tab transitions never hit a Suspense fallback.
+ */
+export function preloadUserRoute(pathname: string): Promise<unknown> {
+  const clean = pathname.split('?')[0].replace(/\/$/, '') || '/dashboard';
+
+  if (clean === '/dashboard') return preloadSubpage('home');
+  if (clean === '/dashboard/copilot') return LazyAICopilot.preload();
+  if (
+    /^\/(?:dashboard\/)?(?:funnels|websites|forms)(?:\/|$)/.test(clean) ||
+    clean === '/dashboard/templates'
+  ) {
+    return LazyFunnelBuilder.preload();
+  }
+  if (clean === '/dashboard/inbox') return preloadSubpage('inbox');
+  if (/^\/(?:dashboard\/)?crm(?:\/|$)/.test(clean)) return preloadSubpage('crm');
+  if (/^\/(?:dashboard\/)?contacts(?:\/|$)/.test(clean)) return preloadSubpage('contacts');
+  if (clean === '/dashboard/automation') return preloadSubpage('automation');
+  if (clean === '/dashboard/follow-up' || clean === '/dashboard/ai-followup') {
+    return preloadSubpage('follow-up');
+  }
+  if (clean.startsWith('/dashboard/booking')) return preloadSubpage('booking');
+  if (
+    clean === '/dashboard/products' ||
+    clean === '/dashboard/products-payments'
+  ) {
+    return preloadSubpage('products');
+  }
+  if (clean.startsWith('/dashboard/products-payments/')) {
+    return LazyProductWorkspace.preload();
+  }
+  if (clean.startsWith('/dashboard/media-storage') || clean === '/media-storage') {
+    return preloadSubpage('media-storage');
+  }
+  if (clean === '/dashboard/marketing') return LazyMarketingHub.preload();
+  if (clean === '/dashboard/ads') return LazyAdsManager.preload();
+  if (clean === '/dashboard/analytics') return preloadSubpage('analytics');
+  if (clean === '/dashboard/knowledge') return preloadSubpage('knowledge');
+  if (
+    clean === '/dashboard/settings' ||
+    clean.startsWith('/dashboard/settings/') ||
+    clean === '/dashboard/integrations' ||
+    clean.startsWith('/dashboard/domains')
+  ) {
+    return LazySettingsWorkspace.preload();
+  }
+  if (clean === '/dashboard/support') return LazyUserSupportPage.preload();
+  if (clean === '/dashboard/activity') return LazyActivityPage.preload();
+
+  return LazyDashboardPage.preload();
+}
+
+let userWarmStarted = false;
+
+/**
+ * Warms primary User Dashboard sidebar route chunks during browser idle time
+ * in gentle waves so first clicks across all sidebar tabs resolve synchronously.
+ */
+export function warmUserDashboardRoutes() {
+  if (userWarmStarted) return;
+  userWarmStarted = true;
+
+  const scheduleIdle = (fn: () => void, delayMs: number) => {
+    if (typeof window === 'undefined') return;
+    if (typeof window.requestIdleCallback === 'function') {
+      window.setTimeout(() => {
+        window.requestIdleCallback(fn, { timeout: 3500 });
+      }, delayMs);
+    } else {
+      globalThis.setTimeout(fn, delayMs + 250);
+    }
+  };
+
+  // Wave 1: High-traffic core operational tabs
+  scheduleIdle(() => {
+    void Promise.allSettled([
+      LazyDashboardPage.preload(),
+      preloadSubpage('inbox'),
+      preloadSubpage('crm'),
+      preloadSubpage('products'),
+      preloadSubpage('analytics'),
+      LazyFunnelBuilder.preload(),
+    ]);
+  }, 180);
+
+  // Wave 2: Secondary operational & settings tabs
+  scheduleIdle(() => {
+    void Promise.allSettled([
+      preloadSubpage('automation'),
+      preloadSubpage('booking'),
+      preloadSubpage('media-storage'),
+      LazyAICopilot.preload(),
+      LazyMarketingHub.preload(),
+      LazySettingsWorkspace.preload(),
+      LazyUserSupportPage.preload(),
+    ]);
+  }, 900);
+}

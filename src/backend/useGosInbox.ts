@@ -192,12 +192,18 @@ export function normalizeConversation(row: ApiRecord, messages: ApiRecord[] = ro
     })),
   };
 }
+const warmInboxConversationsCache = new Map<string, Conversation[]>();
+
 export function useGosInbox(enabled: boolean, selectedId: string) {
   const liveInbox = useLocation().pathname.startsWith('/dashboard/inbox');
   const scope = useSelector((state: RootState) => JSON.stringify([state.auth.user?.id, state.auth.tenant?.id, state.auth.role, state.auth.impersonation?.user?.id]));
-  const [snapshot, setSnapshot] = useState<{ scope: string; conversations: Conversation[] }>({ scope, conversations: [] });
-  const [loading, setLoading] = useState(enabled);
-  const [settledOnce, setSettledOnce] = useState(!enabled);
+  const warmInitial = enabled ? warmInboxConversationsCache.get(scope) : undefined;
+  const [snapshot, setSnapshot] = useState<{ scope: string; conversations: Conversation[] }>(() => ({
+    scope,
+    conversations: warmInitial ?? [],
+  }));
+  const [loading, setLoading] = useState(() => enabled && !warmInitial);
+  const [settledOnce, setSettledOnce] = useState(() => !enabled || Boolean(warmInitial));
   const [error, setError] = useState('');
   const [revision, setRevision] = useState(0);
   const retry = useCallback(() => {
@@ -213,8 +219,18 @@ export function useGosInbox(enabled: boolean, selectedId: string) {
     }
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout>;
-    setLoading(true); setError('');
+    const warm = warmInboxConversationsCache.get(scope);
+    if (warm) {
+      setSnapshot(prev => (prev.scope === scope && prev.conversations.length > 0 ? prev : { scope, conversations: warm }));
+      setSettledOnce(true);
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
+    setError('');
     let running = false;
+    const isInboxActiveNow = () =>
+      typeof window !== 'undefined' && window.location.pathname.startsWith('/dashboard/inbox');
     const schedule = (ms: number) => { clearTimeout(timer); timer = setTimeout(load, ms); };
     const load = async () => {
       if (running || controller.signal.aborted) return;
@@ -230,6 +246,7 @@ export function useGosInbox(enabled: boolean, selectedId: string) {
         const detail = target && !cooldown ? await gosApi.conversation(target, controller.signal) : null;
         if (controller.signal.aborted) return;
         const normalizedList = result.conversations.map(row => detail && detail.conversation.id === row.id ? normalizeConversation(detail.conversation, detail.messages) : normalizeConversation(row));
+        warmInboxConversationsCache.set(scope, normalizedList);
         setSnapshot(previous => {
           if (previous.scope === scope && cooldown && previous.conversations.length) return previous;
           return { scope, conversations: normalizedList };
@@ -238,7 +255,7 @@ export function useGosInbox(enabled: boolean, selectedId: string) {
         setSettledOnce(true);
         setLoading(false);
         setError('');
-        if (liveInbox) schedule(Math.max(cooldown, 3000));
+        if (liveInbox && isInboxActiveNow()) schedule(Math.max(cooldown, 3000));
       } catch (e) {
         if (!controller.signal.aborted) {
           setSnapshot(previous => previous.scope === scope ? previous : { scope, conversations: [] });
@@ -248,7 +265,7 @@ export function useGosInbox(enabled: boolean, selectedId: string) {
           const retryAfterMs = e instanceof GosApiError && e.status === 429
             ? Math.max(30000, Number(e.details?.retryAfterMs) || 0)
             : 0;
-          if (liveInbox) schedule(Math.max(inboxRetryAfterMs(), retryAfterMs, 5000));
+          if (liveInbox && isInboxActiveNow()) schedule(Math.max(inboxRetryAfterMs(), retryAfterMs, 5000));
         }
       } finally {
         running = false;

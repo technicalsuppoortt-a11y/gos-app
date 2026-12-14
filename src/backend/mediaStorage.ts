@@ -891,16 +891,23 @@ export async function downloadWorkspaceMediaItem(item: WorkspaceMediaItem): Prom
   }
 }
 
+const warmMediaCloudCache = new Map<string, WorkspaceMediaItem[]>();
+
 export function useWorkspaceMediaStorage() {
   const authState = useSelector((s: RootState) => s.auth);
   const uid = authState.user?.id || '';
   const tenantId = authState.tenant?.id || (uid ? `workspace-${uid}` : '');
+  const cacheScope = tenantId && uid ? `${tenantId}:${uid}` : '';
 
-  const [cloudItems, setCloudItems] = useState<WorkspaceMediaItem[]>([]);
+  const [cloudItems, setCloudItems] = useState<WorkspaceMediaItem[]>(
+    () => (cacheScope ? warmMediaCloudCache.get(cacheScope) : undefined) ?? [],
+  );
   const [fallbackItems, setFallbackItems] = useState<WorkspaceMediaItem[]>(() =>
     readFallbackItems(tenantId),
   );
-  const [loading, setLoading] = useState<boolean>(Boolean(tenantId));
+  const [loading, setLoading] = useState<boolean>(
+    () => Boolean(tenantId && uid && !warmMediaCloudCache.has(cacheScope)),
+  );
   const [error, setError] = useState<string>('');
 
   useEffect(() => {
@@ -920,7 +927,13 @@ export function useWorkspaceMediaStorage() {
       return;
     }
 
-    setLoading(true);
+    const warm = warmMediaCloudCache.get(cacheScope);
+    if (warm) {
+      setCloudItems(warm);
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
     setError('');
 
     const unsub = onSnapshot(
@@ -932,6 +945,7 @@ export function useWorkspaceMediaStorage() {
             mediaTimestampToMillis(b.updatedAt || b.createdAt) -
             mediaTimestampToMillis(a.updatedAt || a.createdAt),
         );
+        warmMediaCloudCache.set(cacheScope, list);
         setCloudItems(list);
         setLoading(false);
         setError('');
@@ -939,6 +953,7 @@ export function useWorkspaceMediaStorage() {
       err => {
         const code = (err as { code?: string })?.code || '';
         if (code === 'permission-denied') {
+          warmMediaCloudCache.set(cacheScope, []);
           setCloudItems([]);
           setLoading(false);
           setError('');
@@ -950,7 +965,7 @@ export function useWorkspaceMediaStorage() {
     );
 
     return () => unsub();
-  }, [tenantId, uid]);
+  }, [cacheScope, tenantId, uid]);
 
   const items = useMemo(() => {
     if (!fallbackItems.length) return cloudItems;

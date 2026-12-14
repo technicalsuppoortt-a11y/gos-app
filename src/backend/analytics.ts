@@ -8,7 +8,12 @@ import { safeDate } from '../utils/safeDate';
 
 export type DateRange = { start: string; end: string };
 export type AnalyticsRow = Record<string, unknown> & { id: string };
-export type AnalyticsTabId = 'Overview' | 'SalesProducts' | 'FunnelsLeads' | 'ConversationsAI';
+export type AnalyticsTabId =
+  | 'Overview'
+  | 'SalesProducts'
+  | 'FunnelsLeads'
+  | 'ConversationsAI'
+  | 'LivePulse';
 type LegacyTab = 'Overview' | 'Sales' | 'Leads' | 'Traffic' | 'Conversions' | 'Conversations' | 'Products' | 'Reports';
 export type AnalyticsTab = AnalyticsTabId | LegacyTab;
 
@@ -38,6 +43,7 @@ const sources: Record<AnalyticsTab, readonly Source[]> = {
   SalesProducts: [orders, transactions, checkoutRequests, products, views, activity],
   FunnelsLeads: [assets, leads, contacts, bookings, orders, transactions, checkoutRequests, activity, views],
   ConversationsAI: [chats, messages, handoffLogs, leads, bookings, activity],
+  LivePulse: overview,
   Sales: [orders, transactions, checkoutRequests],
   Leads: [leads, contacts],
   Traffic: [views],
@@ -65,6 +71,19 @@ const LIVE_COLLECTIONS = [
 ] as const;
 
 const CORE_READY_COLLECTIONS = ['orders', 'transactions', 'leads', 'bookings', 'products', 'conversations'] as const;
+
+const warmAnalyticsCache = new Map<string, WorkspaceAnalyticsData>();
+
+function rememberWarmAnalytics(baseKey: string, snapshot: WorkspaceAnalyticsData) {
+  if (!baseKey) return;
+  if (warmAnalyticsCache.has(baseKey)) warmAnalyticsCache.delete(baseKey);
+  warmAnalyticsCache.set(baseKey, snapshot);
+  while (warmAnalyticsCache.size > 6) {
+    const oldest = warmAnalyticsCache.keys().next().value;
+    if (!oldest) break;
+    warmAnalyticsCache.delete(oldest);
+  }
+}
 
 export function emptyAnalyticsData(): WorkspaceAnalyticsData {
   return {
@@ -230,19 +249,22 @@ export function useLiveWorkspaceAnalytics() {
   const userId = useSelector((state: RootState) => state.auth.user?.id);
   const token = useSelector((state: RootState) => state.auth.token);
   const [attempt, setAttempt] = useState(0);
+  const baseScopeKey = scope && userId ? `${scope}:${userId}` : '';
+  const scopeKey = `${scope ?? ''}:${userId ?? ''}:${attempt}`;
   const [state, setState] = useState<{
     scopeKey: string;
     data: WorkspaceAnalyticsData;
     loading: boolean;
     error: boolean;
-  }>(() => ({
-    scopeKey: '',
-    data: emptyAnalyticsData(),
-    loading: true,
-    error: false,
-  }));
-
-  const scopeKey = `${scope ?? ''}:${userId ?? ''}:${attempt}`;
+  }>(() => {
+    const warm = baseScopeKey ? warmAnalyticsCache.get(baseScopeKey) : undefined;
+    return {
+      scopeKey: warm ? scopeKey : '',
+      data: warm ?? emptyAnalyticsData(),
+      loading: !warm,
+      error: false,
+    };
+  });
   const latestDataRef = useRef<WorkspaceAnalyticsData>(emptyAnalyticsData());
   const workspaceFallbackRef = useRef<Record<string, AnalyticsRow[]>>({});
 
@@ -256,7 +278,8 @@ export function useLiveWorkspaceAnalytics() {
     }
 
     let active = true;
-    const currentData: WorkspaceAnalyticsData = emptyAnalyticsData();
+    const warmSeed = warmAnalyticsCache.get(baseScopeKey);
+    const currentData: WorkspaceAnalyticsData = warmSeed ? { ...warmSeed } : emptyAnalyticsData();
     const workspaceFallback: Record<string, AnalyticsRow[]> = {};
     latestDataRef.current = currentData;
     workspaceFallbackRef.current = workspaceFallback;
@@ -272,10 +295,14 @@ export function useLiveWorkspaceAnalytics() {
         }
       }
       const coreReady = CORE_READY_COLLECTIONS.every(col => settled.has(col));
+      const isReady = forceReady || coreReady || Boolean(warmSeed);
+      if (coreReady || forceReady) {
+        rememberWarmAnalytics(baseScopeKey, merged);
+      }
       setState({
         scopeKey,
         data: merged,
-        loading: !(forceReady || coreReady),
+        loading: !isReady,
         error: false,
       });
     };
@@ -397,9 +424,10 @@ export function useLiveWorkspaceAnalytics() {
     return { data: emptyAnalyticsData(), loading: false, error: false, retry };
   }
   const isCurrent = state.scopeKey === scopeKey;
+  const warmCurrent = !isCurrent && baseScopeKey ? warmAnalyticsCache.get(baseScopeKey) : undefined;
   return {
-    data: isCurrent ? state.data : emptyAnalyticsData(),
-    loading: !isCurrent || state.loading,
+    data: isCurrent ? state.data : warmCurrent ?? emptyAnalyticsData(),
+    loading: isCurrent ? state.loading : !warmCurrent,
     error: isCurrent && state.error,
     retry,
   };

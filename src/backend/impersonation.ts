@@ -115,6 +115,14 @@ async function performSwitchToUser(id: string, tenantId?: string, fallbackAccoun
     throw new Error('You are already viewing this administrator account.');
   }
 
+  if (
+    effectiveRole === 'SUPER_ADMIN' &&
+    fallbackAccount &&
+    ((fallbackAccount.role && fallbackAccount.role !== 'ADMIN') || fallbackAccount.accountType === 'agency')
+  ) {
+    throw new Error('Super Admin workspace switching is restricted to Admin accounts only.');
+  }
+
   if (fallbackAccount?.status) {
     if (/^(pending|invited)$/i.test(fallbackAccount.status)) {
       throw new Error('This sub-account has not completed activation yet.');
@@ -170,6 +178,13 @@ async function performSwitchToUser(id: string, tenantId?: string, fallbackAccoun
               12000,
               primaryFunctions,
             );
+
+      if (
+        effectiveRole === 'SUPER_ADMIN' &&
+        ((result.role ?? 'USER') !== 'ADMIN' || result.user?.accountType === 'agency')
+      ) {
+        throw new Error('Super Admin workspace switching is restricted to Admin accounts only.');
+      }
 
       if (!cachedResult || cachedResult.expiresAt <= now) {
         impersonationTokenCache.set(cacheKey, {
@@ -239,6 +254,9 @@ async function performSwitchToUser(id: string, tenantId?: string, fallbackAccoun
 
     const isAgency = docData?.accountType === 'agency' || cached?.accountType === 'agency';
     const rawRole = String(docData?.role || cached?.role || 'USER').toUpperCase();
+    if (effectiveRole === 'SUPER_ADMIN' && (rawRole !== 'ADMIN' || isAgency)) {
+      throw new Error('Super Admin workspace switching is restricted to Admin accounts only.');
+    }
     const resolvedRole: 'ADMIN' | 'USER' = rawRole === 'ADMIN' && effectiveRole === 'SUPER_ADMIN' ? 'ADMIN' : 'USER';
     const resolvedName = docData?.name || cached?.name || docData?.email?.split('@')[0] || cached?.email?.split('@')[0] || 'Sub-Account';
     const resolvedEmail = docData?.email || cached?.email || '';

@@ -44,6 +44,8 @@ const CURRENCY_SELECT_OPTIONS = [
   { value: 'SAR', label: 'SAR (Saudi Riyal)' },
 ];
 
+const warmSettingsDataCache = new Map<string, SettingsData>();
+
 export function SettingsWorkspace() {
   const uid = useSelector((state: RootState) => state.auth.user?.id);
   const tenantId = useSelector((state: RootState) => state.auth.tenant?.id);
@@ -75,26 +77,32 @@ function SettingsWorkspaceView() {
     !subLoading &&
     !isLive(sub);
 
-  const [data, setData] = useState<SettingsData>(defaultSettings), [loading, setLoading] = useState(true), [error, setError] = useState('');
+  const settingsScopeKey = `${tenant?.id ?? 'demo'}:${user?.id ?? 'demo'}`;
+  const warmSettings = warmSettingsDataCache.get(settingsScopeKey);
+  const [data, setData] = useState<SettingsData>(() => warmSettings ?? defaultSettings());
+  const [loading, setLoading] = useState<boolean>(() => !warmSettings);
+  const [error, setError] = useState('');
   const segment = location.pathname.split('/').filter(Boolean).at(-1);
   const active = tabs.find(t => t.slug === (aliases[segment ?? ''] ?? segment)) ?? tabs[0];
   const isSlugLockedBySubscription =
     isSubscriptionLocked && !SUBSCRIPTION_EXEMPT_SETTINGS_SLUGS.has(active.slug);
   const agencyUid = user?.accountType === 'agency' && active.slug === 'billing' ? user.id : null;
+  const needsRemoteSettings = active.slug !== 'domains' && active.slug !== 'email';
   const refresh = useCallback(async () => {
     setError('');
     try {
       const loaded = await settingsRequest<SettingsData>('/settings');
+      warmSettingsDataCache.set(settingsScopeKey, loaded);
       setData(loaded);
       if (loaded.profile?.photo && !user?.avatar) {
         dispatch(updateUserProfile({ avatar: loaded.profile.photo }));
       }
     } catch (e) { setError(friendlyError(e)); } finally { setLoading(false); }
-  }, []);
+  }, [dispatch, settingsScopeKey, user?.avatar]);
   useEffect(() => {
     if (isSlugLockedBySubscription) return;
-    if (active.slug !== 'domains' && active.slug !== 'email') void refresh();
-  }, [refresh, active.slug, isSlugLockedBySubscription]);
+    if (needsRemoteSettings) void refresh();
+  }, [refresh, needsRemoteSettings, isSlugLockedBySubscription]);
   async function save(next: SettingsData, personalPreferences?: PersonalPreferences, emailChangeRequested = false) {
     const result = await settingsRequest<{ profile: SettingsData['profile']; business?: SettingsData['business'] }>('/settings', {
       profile: next.profile,
@@ -109,7 +117,9 @@ function SettingsWorkspaceView() {
       email: result.profile?.email?.trim() || next.profile.email,
     };
     const savedBusiness = result.business ? { ...next.business, ...result.business } : next.business;
-    setData({ ...next, profile: savedProfile, business: savedBusiness });
+    const nextSaved = { ...next, profile: savedProfile, business: savedBusiness };
+    warmSettingsDataCache.set(settingsScopeKey, nextSaved);
+    setData(nextSaved);
     dispatch(
       updateUserProfile({
         name: savedProfile.name,

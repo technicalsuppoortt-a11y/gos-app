@@ -1,9 +1,5 @@
 {
-<<<<<<< HEAD
-  "scannedStylesheets": 142,
-=======
   "scannedStylesheets": 143,
->>>>>>> ffb7ab0c9932b8bf1565501823a8807210d64007
   "correctedDeclarations": 881,
   "correctedVariables": 13,
   "referenceSurface": "#ffffff",
@@ -27,115 +23,62 @@
     },
     {
       "file": "src/components/layout/Header.tsx",
-<<<<<<< HEAD
-      "line": 484,
-=======
       "line": 485,
->>>>>>> ffb7ab0c9932b8bf1565501823a8807210d64007
       "utility": "text-slate-400"
     },
     {
       "file": "src/components/layout/Header.tsx",
-<<<<<<< HEAD
-      "line": 508,
-=======
       "line": 509,
->>>>>>> ffb7ab0c9932b8bf1565501823a8807210d64007
       "utility": "text-slate-400"
     },
     {
       "file": "src/components/layout/Header.tsx",
-<<<<<<< HEAD
-      "line": 513,
-=======
       "line": 514,
->>>>>>> ffb7ab0c9932b8bf1565501823a8807210d64007
       "utility": "text-slate-400"
     },
     {
       "file": "src/components/layout/Header.tsx",
-<<<<<<< HEAD
-      "line": 518,
-=======
       "line": 519,
->>>>>>> ffb7ab0c9932b8bf1565501823a8807210d64007
       "utility": "text-slate-500"
     },
     {
       "file": "src/components/layout/Header.tsx",
-<<<<<<< HEAD
-      "line": 639,
-=======
       "line": 640,
->>>>>>> ffb7ab0c9932b8bf1565501823a8807210d64007
       "utility": "text-gray-500"
     },
     {
       "file": "src/components/layout/Header.tsx",
-<<<<<<< HEAD
-      "line": 724,
-=======
       "line": 725,
->>>>>>> ffb7ab0c9932b8bf1565501823a8807210d64007
       "utility": "text-slate-500"
     },
     {
       "file": "src/components/layout/Header.tsx",
-<<<<<<< HEAD
-      "line": 738,
-=======
       "line": 739,
->>>>>>> ffb7ab0c9932b8bf1565501823a8807210d64007
       "utility": "text-slate-500"
     },
     {
       "file": "src/components/layout/Header.tsx",
-<<<<<<< HEAD
-      "line": 758,
-=======
       "line": 759,
->>>>>>> ffb7ab0c9932b8bf1565501823a8807210d64007
       "utility": "text-gray-400"
     },
     {
       "file": "src/components/layout/Header.tsx",
-<<<<<<< HEAD
-      "line": 766,
-=======
       "line": 767,
->>>>>>> ffb7ab0c9932b8bf1565501823a8807210d64007
       "utility": "text-gray-400"
     },
     {
       "file": "src/components/layout/Header.tsx",
-<<<<<<< HEAD
-      "line": 815,
-=======
       "line": 816,
->>>>>>> ffb7ab0c9932b8bf1565501823a8807210d64007
       "utility": "text-gray-400"
     },
     {
       "file": "src/components/layout/Header.tsx",
-<<<<<<< HEAD
-      "line": 827,
-=======
       "line": 828,
->>>>>>> ffb7ab0c9932b8bf1565501823a8807210d64007
       "utility": "text-gray-400"
     },
     {
       "file": "src/components/layout/Header.tsx",
-<<<<<<< HEAD
-      "line": 892,
-      "utility": "text-gray-400"
-    },
-    {
-      "file": "src/components/layout/Header.tsx",
-      "line": 899,
-=======
       "line": 893,
->>>>>>> ffb7ab0c9932b8bf1565501823a8807210d64007
       "utility": "text-gray-400"
     },
     {

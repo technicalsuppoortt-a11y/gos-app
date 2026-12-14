@@ -16,6 +16,7 @@ import { t } from './analytics/labels';
 import { downloadReportPdf } from './analytics/reportPdf';
 import './analytics.css';
 import './analytics/dashboard.css';
+import './analytics/live-pulse.css';
 import './specialized-compact.css';
 
 const TABS: { id: AnalyticsTabId; label: string }[] = [
@@ -23,6 +24,7 @@ const TABS: { id: AnalyticsTabId; label: string }[] = [
   { id: 'SalesProducts', label: 'Sales & Products' },
   { id: 'FunnelsLeads', label: 'Funnels & Leads' },
   { id: 'ConversationsAI', label: 'Conversations & AI' },
+  { id: 'LivePulse', label: 'Live Pulse' },
 ];
 
 const PRESETS: { days: 7 | 30 | 90; label: string }[] = [
@@ -150,7 +152,15 @@ export const Analytics = (props: { notify: (message: string) => void }) => {
         );
         downloadCsv(`${payload.filenameBase}.csv`, sanitized);
       }
-      props.notify?.(ar ? `تم تصدير التقرير بصيغة ${kind}` : `Exported ${kind} report.`);
+      props.notify?.(
+        ar
+          ? `تم تصدير التقرير بصيغة ${kind}`
+          : uiLang.startsWith('nl')
+            ? `${kind}-rapport geëxporteerd.`
+            : uiLang.startsWith('de')
+              ? `${kind}-Bericht exportiert.`
+              : `Exported ${kind} report.`
+      );
     } catch {
       props.notify?.(t('Could not export the report.'));
     }
@@ -345,6 +355,9 @@ export const Analytics = (props: { notify: (message: string) => void }) => {
                   document.getElementById(`analytics-tab-${nextId}`)?.focus();
                 }}
               >
+                {item.id === 'LivePulse' && (
+                  <span className="an2-tab-live-dot" aria-hidden="true" />
+                )}
                 <span>{t(item.label)}</span>
                 {isActive && (
                   <motion.span

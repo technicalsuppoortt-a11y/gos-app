@@ -57,6 +57,14 @@ import {
   type CurrencyConverter,
 } from './model';
 import { t } from './labels';
+import i18n from '../../i18n/i18n';
+import { LivePulseTab } from './LivePulseTab';
+import {
+  formatLocationBadge,
+  lpText,
+  resolveLivePulseLocale,
+} from './livePulseI18n';
+import { computeLivePulseAnalytics } from './livePulseModel';
 
 export type Format = {
   locale: string;
@@ -1062,6 +1070,30 @@ export function buildAnalyticsExportPayload({
     };
   }
 
+  if (tab === 'LivePulse') {
+    const lpLocale = resolveLivePulseLocale(i18n.resolvedLanguage || i18n.language);
+    const snap = computeLivePulseAnalytics(rows, range, prevRange, currency, convertAmount);
+    return {
+      title: `${lpText('tabTitle', lpLocale)} · ${range.start} – ${range.end} (${currency})`,
+      filenameBase: `analytics-live-pulse-${range.start}-${range.end}-${currency}`,
+      headings: [t('Metric'), t('Selected period'), t('Previous period')],
+      tableRows: [
+        [lpText('totalSales', lpLocale), format.money(snap.totalSales), format.money(snap.prevTotalSales)],
+        [lpText('orders', lpLocale), format.count(snap.ordersCount), format.count(snap.prevOrdersCount)],
+        [lpText('countries', lpLocale), format.count(snap.countriesCount), '—'],
+        [lpText('avgOrder', lpLocale), format.money(snap.avgOrderValue), '—'],
+        [lpText('activeProducts', lpLocale), format.count(snap.activeProductsCount), '—'],
+        [lpText('activeFunnels', lpLocale), format.count(snap.activeFunnelsCount), '—'],
+        [lpText('capturedLeads', lpLocale), format.count(snap.leadsCount), '—'],
+        ...snap.feedItems.slice(0, 20).map(item => [
+          item.productName || item.funnelName || item.channelOrMethod,
+          item.hasAmount ? format.money(item.amount) : lpText('liveBadge', lpLocale),
+          formatLocationBadge(item.geo?.city, item.geo?.countryCode, item.channelOrMethod, lpLocale),
+        ]),
+      ],
+    };
+  }
+
   // Default: Overview
   const paid = paidOrdersInRange(rows, range);
   const paidPrev = paidOrdersInRange(rows, prevRange);
@@ -1217,6 +1249,16 @@ export function AnalyticsContent({
             compareEnabled={compareEnabled}
             channelFilter={channelFilter}
             format={format}
+          />
+        )}
+        {tab === 'LivePulse' && (
+          <LivePulseTab
+            rows={data}
+            range={range}
+            previousRange={previousRange}
+            compareEnabled={compareEnabled}
+            currency={currency}
+            convertAmount={convertAmount}
           />
         )}
       </motion.div>

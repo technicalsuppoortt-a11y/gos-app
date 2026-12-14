@@ -1,4 +1,5 @@
 import { translateText, uiDirection } from '../../i18n/display';
+import i18n from '../../i18n/i18n';
 
 const arabic: Record<string, string> = {
   // Core Navigation & Header Controls
@@ -8,6 +9,7 @@ const arabic: Record<string, string> = {
   'Sales & Products': 'المبيعات والمنتجات',
   'Funnels & Leads': 'الفانلز والعملاء',
   'Conversations & AI': 'المحادثات والـ AI',
+  'Live Pulse': 'النبض المباشر',
   Sales: 'المبيعات',
   Leads: 'العملاء المحتملون',
   Traffic: 'الزيارات',
@@ -146,6 +148,64 @@ const arabic: Record<string, string> = {
   Change: 'التغير',
 };
 
+const dutch: Record<string, string> = {
+  Analytics: 'Analyses',
+  'Analytics sections': 'Analysesecties',
+  Overview: 'Overzicht',
+  'Sales & Products': 'Verkoop & Producten',
+  'Funnels & Leads': 'Funnels & Leads',
+  'Conversations & AI': 'Gesprekken & AI',
+  'Live Pulse': 'Live-activiteit',
+  'Date range': 'Datumbereik',
+  '7 Days': '7 dagen',
+  '30 Days': '30 dagen',
+  '90 Days': '90 dagen',
+  'Start date': 'Startdatum',
+  'End date': 'Einddatum',
+  'Apply range': 'Toepassen',
+  'Custom date range': 'Aangepast bereik',
+  'Compare to previous period': 'Vergelijk met vorige periode',
+  Currency: 'Valuta',
+  'Export CSV / PDF': 'Exporteer CSV / PDF',
+  'Export CSV': 'Exporteer CSV',
+  'Export PDF': 'Exporteer PDF',
+  'Could not export the report.': 'Kon het rapport niet exporteren.',
+  'Could not load workspace analytics.': 'Kon werkruimte-analyses niet laden.',
+  'Loading analytics…': 'Analyses laden…',
+  Retry: 'Opnieuw proberen',
+};
+
+const german: Record<string, string> = {
+  Analytics: 'Analysen',
+  'Analytics sections': 'Analysebereiche',
+  Overview: 'Übersicht',
+  'Sales & Products': 'Umsatz & Produkte',
+  'Funnels & Leads': 'Funnels & Leads',
+  'Conversations & AI': 'Gespräche & KI',
+  'Live Pulse': 'Live-Aktivität',
+  'Date range': 'Zeitraum',
+  '7 Days': '7 Tage',
+  '30 Days': '30 Tage',
+  '90 Days': '90 Tage',
+  'Start date': 'Startdatum',
+  'End date': 'Enddatum',
+  'Apply range': 'Anwenden',
+  'Custom date range': 'Benutzerdefinierter Zeitraum',
+  'Compare to previous period': 'Mit Vorzeitraum vergleichen',
+  Currency: 'Währung',
+  'Export CSV / PDF': 'CSV / PDF exportieren',
+  'Export CSV': 'CSV exportieren',
+  'Export PDF': 'PDF exportieren',
+  'Could not export the report.': 'Der Bericht konnte nicht exportiert werden.',
+  'Could not load workspace analytics.': 'Arbeitsbereich-Analysen konnten nicht geladen werden.',
+  'Loading analytics…': 'Analysen werden geladen…',
+  Retry: 'Erneut versuchen',
+};
+
 export function t(label: string) {
-  return uiDirection() === 'rtl' ? arabic[label] ?? translateText(label) : label;
+  if (uiDirection() === 'rtl') return arabic[label] ?? translateText(label);
+  const lang = (i18n.resolvedLanguage || i18n.language || 'en').toLowerCase();
+  if (lang.startsWith('nl')) return dutch[label] ?? translateText(label);
+  if (lang.startsWith('de')) return german[label] ?? translateText(label);
+  return label;
 }

@@ -182,16 +182,25 @@ export function WorkspaceSwitcher({ isCollapsed = false, className = '', liveInv
     return () => document.removeEventListener('keydown', handleKeyDown);
   }, [isOpen]);
 
+  // In Super Admin (`platform`) mode, restrict switchable workspaces strictly to Admin accounts only
+  const eligibleInvites = useMemo(
+    () =>
+      platform
+        ? liveInvites.filter(acc => acc.role === 'ADMIN' && acc.accountType !== 'agency')
+        : liveInvites,
+    [liveInvites, platform],
+  );
+
   // Filter accounts by search query and sort pinned accounts to the top
   const filteredAccounts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     const list = q
-      ? liveInvites.filter(acc =>
+      ? eligibleInvites.filter(acc =>
           (acc.name && acc.name.toLowerCase().includes(q)) ||
           (acc.email && acc.email.toLowerCase().includes(q)) ||
           (acc.tenantId && acc.tenantId.toLowerCase().includes(q))
         )
-      : liveInvites;
+      : eligibleInvites;
 
     return [...list].sort((a, b) => {
       const aPinned = pinnedIds.includes(a.id);
@@ -200,7 +209,7 @@ export function WorkspaceSwitcher({ isCollapsed = false, className = '', liveInv
       if (!aPinned && bPinned) return 1;
       return 0;
     });
-  }, [liveInvites, searchQuery, pinnedIds]);
+  }, [eligibleInvites, searchQuery, pinnedIds]);
 
   const pinnedCount = useMemo(() => filteredAccounts.filter(acc => pinnedIds.includes(acc.id)).length, [filteredAccounts, pinnedIds]);
 
@@ -227,9 +236,13 @@ export function WorkspaceSwitcher({ isCollapsed = false, className = '', liveInv
     ? (currentUser?.name || translateText('Sub-Account')) 
     : (platform ? translateText('Platform view') : adminAccount.name || translateText('Main Workspace'));
 
-  // Switch to a Sub-Account
+  // Switch to a Sub-Account (or Admin Workspace in Super Admin platform mode)
   const handleSwitchTo = async (account: SwitchableAccount) => {
     if (switchLock.current || switchingId) return;
+    if (platform && (account.role !== 'ADMIN' || account.accountType === 'agency')) {
+      showToast.error(translateText('Super Admin workspace switching is restricted to Admin accounts only.'));
+      return;
+    }
     if (isImpersonating && currentUser?.id === account.id) {
       setIsOpen(false);
       return;
