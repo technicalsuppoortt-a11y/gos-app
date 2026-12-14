@@ -29,9 +29,10 @@ const bookingFromStage = (stage: string): CanonicalLead['bookingStatus'] => stag
 const followUpFromStage = (stage: string): FollowUpLifecycleState => ({ NEW: 'NEW', CONTACTED: 'CONTACTED', QUALIFIED: 'QUALIFIED', BOOKING_OFFERED: 'BOOKING_OFFERED', BOOKED: 'BOOKED', CUSTOMER: 'CUSTOMER', CLOSED: 'STOPPED_INELIGIBLE' }[stage] as FollowUpLifecycleState | undefined) ?? 'NEW';
 const crmSlice = createSlice({
   name: 'crm',
-  initialState: { leads: [] as CanonicalLead[], pipelines: [mainPipeline], apiLeadIds: [] as string[], apiLeadScope: '', leadBackends: {} as Record<string, Record<string, 'api' | 'firestore'>> },
+  initialState: { leads: [] as CanonicalLead[], pipelines: [mainPipeline], apiLeadIds: [] as string[], apiLeadScope: '', leadBackends: {} as Record<string, Record<string, 'api' | 'firestore'>>, syncEpoch: 0 },
   reducers: {
-    hydrateCRM(state, action: PayloadAction<{ leads: CanonicalLead[]; pipelines: Pipeline[]; apiLeadIds?: string[]; apiLeadScope?: string; workspaceScope?: string }>) {
+    hydrateCRM(state, action: PayloadAction<{ leads: CanonicalLead[]; pipelines: Pipeline[]; apiLeadIds?: string[]; apiLeadScope?: string; workspaceScope?: string; firestoreLeadIds?: string[]; firestoreLeadScope?: string }>) {
+      state.syncEpoch = (state.syncEpoch || 0) + 1;
       const apiRecords = action.payload.workspaceScope && state.apiLeadScope === action.payload.workspaceScope
         ? state.leads.filter(lead => state.apiLeadIds.includes(lead.id)) : [];
       state.leads = mergeCRMLeads(apiRecords, action.payload.leads || []).map(lead => ({
@@ -55,6 +56,10 @@ const crmSlice = createSlice({
       if (action.payload.apiLeadIds && action.payload.apiLeadScope !== undefined) {
         state.apiLeadIds = action.payload.apiLeadIds;
         state.apiLeadScope = action.payload.apiLeadScope;
+      }
+      if (action.payload.firestoreLeadIds?.length && action.payload.firestoreLeadScope) {
+        const map = (state.leadBackends[action.payload.firestoreLeadScope] ??= {});
+        for (const id of action.payload.firestoreLeadIds) map[id] = 'firestore';
       }
       state.pipelines = action.payload.pipelines.length ? action.payload.pipelines : [mainPipeline];
     },

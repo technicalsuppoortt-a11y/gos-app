@@ -7,7 +7,7 @@ import { normalizeCRMLead, mergeCRMLeads, exportCSV as exportLocalCSV } from '..
 import { showToast } from '../utils/toast';
 import { GosApiError } from './gosTransport';
 import { doc, getDoc, updateDoc, setDoc, deleteDoc } from 'firebase/firestore';
-import { db } from './firebase';
+import { callBackend, db } from './firebase';
 import { moveLead } from '../store/slices/crmSlice';
 
 const missingApiLead = (error: unknown) => error instanceof GosApiError &&
@@ -315,4 +315,142 @@ export async function dispatchGosCRM(action: { type: string; payload?: any }): P
     store.dispatch(savePipeline(data.pipeline)); return data.pipeline;
   }
   return store.dispatch(action);
+}
+
+const IMPORT_CHUNK_SIZE = 150;
+const API_IMPORT_FIELDS = new Set(['name', 'email', 'phone', 'company', 'source', 'owner', 'value', 'tags']);
+const isUnreachableApiError = (error: unknown) =>
+  !(error instanceof GosApiError) || error.status >= 500 || error.status === 429 || error.status === 404;
+
+export async function importGosCRMContacts(options: {
+  rows: string[][];
+  mapping: Record<string, number>;
+  pipelineId: string;
+  duplicates: 'skip' | 'update';
+  onProgress?: (done: number, total: number) => void;
+}): Promise<{ added: number; updated: number; skipped: number; backend: 'api' | 'firestore' | 'mixed' }> {
+  const { rows, mapping, pipelineId, duplicates, onProgress } = options;
+  if (rows.length < 2) return { added: 0, updated: 0, skipped: 0, backend: 'api' };
+
+  const header = rows[0];
+  const dataRows = rows.slice(1);
+  const total = dataRows.length;
+  const apiMapping = Object.fromEntries(Object.entries(mapping).filter(([key]) => API_IMPORT_FIELDS.has(key)));
+  const quoteCell = (value: string) => '"' + value.replaceAll('"', '""') + '"';
+
+  const targetPipeline = pipelineId || 'main';
+  const existingLeads = store.getState().crm.leads;
+  const existingInTarget = new Set<string>();
+  const existingInOtherPipelines = new Set<string>();
+  for (const lead of existingLeads) {
+    if (!lead.email) continue;
+    const em = lead.email.trim().toLowerCase();
+    if ((lead.pipelineId || 'main') === targetPipeline) existingInTarget.add(em);
+    else existingInOtherPipelines.add(em);
+  }
+
+  const emailIdx = mapping.email;
+  const hasNotesColumn = typeof mapping.notes === 'number' && mapping.notes >= 0 && dataRows.some(r => String(r[mapping.notes] ?? '').trim().length > 0);
+  const hasCrossPipelineEmails =
+    typeof emailIdx === 'number' &&
+    dataRows.some(row => {
+      const em = String(row[emailIdx] ?? '').trim().toLowerCase();
+      return em.includes('@') && !existingInTarget.has(em) && existingInOtherPipelines.has(em);
+    });
+
+  let added = 0;
+  let updated = 0;
+  let skipped = 0;
+  let usedApi = false;
+  let usedFirestore = false;
+  // Route directly to the pipeline-scoped Cloud Function when `notes` is mapped (unsupported
+  // by the legacy CSV endpoint) or when emails exist in other pipelines, avoiding wasted double-calls.
+  let apiReachable = !hasNotesColumn && !hasCrossPipelineEmails;
+  const allFirestoreLeads: CanonicalLead[] = [];
+
+  for (let offset = 0; offset < total; offset += IMPORT_CHUNK_SIZE) {
+    const chunk = dataRows.slice(offset, offset + IMPORT_CHUNK_SIZE);
+    let chunkResult: { added: number; updated: number; skipped: number } | undefined;
+
+    if (apiReachable) {
+      try {
+        const csv = [header, ...chunk].map(row => row.map(quoteCell).join(',')).join('\n');
+        const response = await gosApi.importLeads({ pipeline_id: pipelineId, duplicates, mapping: apiMapping, csv }) as { import: { added: number; updated: number; skipped: number } };
+        const imp = response.import;
+        const skippedAcrossPipelines =
+          (imp.added ?? 0) === 0 &&
+          (imp.updated ?? 0) === 0 &&
+          (imp.skipped ?? 0) > 0 &&
+          typeof emailIdx === 'number' &&
+          chunk.some(row => {
+            const em = String(row[emailIdx] ?? '').trim().toLowerCase();
+            return em.includes('@') && !existingInTarget.has(em);
+          });
+        if (!skippedAcrossPipelines) {
+          chunkResult = imp;
+          usedApi = true;
+        } else {
+          apiReachable = false;
+        }
+      } catch (error) {
+        if (!isUnreachableApiError(error)) throw error;
+        apiReachable = false;
+      }
+    }
+
+    if (!chunkResult) {
+      const contacts = chunk.map(row => {
+        const get = (field: string) => {
+          const idx = mapping[field];
+          return typeof idx === 'number' && idx >= 0 ? String(row[idx] ?? '').trim() : '';
+        };
+        return {
+          name: get('name'),
+          email: get('email'),
+          phone: get('phone'),
+          company: get('company'),
+          source: get('source') || 'CSV Import',
+          owner: get('owner') || 'Unassigned',
+          value: get('value'),
+          tags: get('tags'),
+          notes: get('notes'),
+        };
+      });
+      const fallback = await callBackend<{ import: { added: number; updated: number; skipped: number }; leads: ApiRecord[] }>(
+        'importCrmContacts',
+        { pipelineId, duplicates, contacts },
+        60000,
+      );
+      chunkResult = fallback.import;
+      usedFirestore = true;
+      if (Array.isArray(fallback.leads) && fallback.leads.length) {
+        for (const raw of fallback.leads) allFirestoreLeads.push(normalizeLead(raw));
+      }
+    }
+
+    added += chunkResult.added ?? 0;
+    updated += chunkResult.updated ?? 0;
+    skipped += chunkResult.skipped ?? 0;
+    onProgress?.(Math.min(total, offset + chunk.length), total);
+  }
+
+  if (allFirestoreLeads.length) {
+    const scope = store.getState().auth.tenant?.id;
+    const current = store.getState().crm;
+    store.dispatch(
+      hydrateCRM({
+        leads: mergeCRMLeads(allFirestoreLeads, current.leads),
+        pipelines: current.pipelines,
+        firestoreLeadIds: allFirestoreLeads.map(l => l.id),
+        firestoreLeadScope: scope,
+      }),
+    );
+  }
+
+  if (usedApi) {
+    await refreshGosCRM().catch(() => undefined);
+  }
+
+  const backend = usedApi && usedFirestore ? 'mixed' : usedFirestore ? 'firestore' : 'api';
+  return { added, updated, skipped, backend };
 }

@@ -9,6 +9,7 @@ import { isSuspended, superAdminRequest } from './super-admin.js';
 import { registerTrialAdminRequest } from './admin-trial-signup.js';
 import { ALL_ADMIN_PERMISSION_IDS, registerFromAdminLinkRequest, sanitizeAdminPermissions } from './registration-links.js';
 import { captureAssetLeadRequest } from './lead-capture.js';
+import { importCrmContactsRequest } from './crm-import.js';
 import { recordPublicAnalytics } from './public-analytics.js';
 import { configurePaymentMethodsRequest } from './payment-methods.js';
 import { stripeGatewayRequest, createStripeWebhookHandler } from './stripe-gateway.js';
@@ -233,6 +234,7 @@ function hostingClient() {
 export const unpublishAsset = onCall({ timeoutSeconds: 300 }, request => unpublishAssetRequest(request, { workspace, db, hosting: hostingClient() }));
 export const publishAsset = onCall({ timeoutSeconds: 300, memory: '512MiB' }, request => publishAssetRequest(request, { workspace, db, hosting: hostingClient(), appOrigin: appOrigin.value(), projectId: hostingProject.value() }));
 export const captureAssetLead = onCall({ cors: true, invoker: 'public', timeoutSeconds: 30 }, request => captureAssetLeadRequest(request, { workspace, db }));
+export const importCrmContacts = onCall({ cors: true, invoker: 'public', timeoutSeconds: 60 }, request => importCrmContactsRequest(request, { workspace, db }));
 export const recordAnalyticsView = onCall({ cors: true, invoker: 'public', timeoutSeconds: 10 }, request => recordPublicAnalytics(request, { db }));
 // Public transport lets OPTIONS reach CORS. onCall extracts Bearer tokens and
 // uses Admin verifyIdToken; workspace() enforces the user's account/permissions.

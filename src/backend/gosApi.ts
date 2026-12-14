@@ -410,6 +410,6 @@ export const gosApi = {
   addNote: (leadId: string, note: string) => gosRequest(`/crm/leads/${id(leadId)}/notes`, { method: 'POST', body: { note } }),
   deleteLead: (leadId: string) => gosRequest(`/crm/leads/${id(leadId)}`, { method: 'DELETE' }),
   bulkLeads: (lead_ids: string[], action: 'tag' | 'owner' | 'stage' | 'delete', value?: string) => gosRequest('/crm/leads/bulk', { method: 'POST', body: { lead_ids, action, ...(value === undefined ? {} : { value }) } }),
-  importLeads: (body: ApiRecord) => gosRequest('/crm/leads/import', { method: 'POST', body }),
+  importLeads: (body: ApiRecord) => gosRequest('/crm/leads/import', { method: 'POST', body, retries: 2 }),
   exportLeads: (pipelineId: string) => gosRequest<string>(`/crm/leads/export?pipeline_id=${id(pipelineId)}`, { csv: true }),
 };
