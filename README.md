@@ -40,12 +40,14 @@
 ================
 1- لو هنرفع production الخطواط
 npm run deploy:hosting:prod
-npm run build; firebase deploy -P production
+npm run build;
+firebase deploy -P production
 
 ---
 
 2- لو هنرفع testing
 npm run deploy:hosting:staging
-npm run build:staging; firebase deploy -P staging
+npm run build:staging;
+firebase deploy -P staging
 
 ---
