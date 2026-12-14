@@ -4,7 +4,6 @@
 - Integration with stores
 - Funnel Templete
 - Payment Methods by email and (Paddle , paypal, fawry , easypat)
-- Dasbhoard Live Screen Order
 - Agent Worksapce pages
 - Ads Media development => be ads Campahing => Scheduled , Meta Ads
 - Pending Booking Options
@@ -35,6 +34,7 @@
 
 ## done
 
+- Dasbhoard Live Screen Order
 - Automation Develop
 
 ================
