@@ -141,6 +141,33 @@ test('importCrmContactsRequest updates existing contacts when duplicates=update'
   assert.deepEqual(saved.notes, ['Old note', 'New Arabic note: ملاحظة']);
 });
 
+test('importCrmContactsRequest scopes duplicate checks to the target pipeline', async () => {
+  const { db, workspace, leads } = makeFakeDb([
+    { id: 'existing-main', name: 'Existing User', email: 'existing@example.com', pipelineId: 'main', tags: [], notes: [] },
+  ]);
+
+  const result = await importCrmContactsRequest(
+    {
+      data: {
+        pipelineId: 'service-pipeline',
+        duplicates: 'skip',
+        contacts: [
+          {
+            name: 'Existing User',
+            email: 'existing@example.com',
+            phone: '+201000000000',
+            notes: 'Imported into Service Pipeline',
+          },
+        ],
+      },
+    },
+    { db, workspace, now: () => '2026-12-14T15:00:00.000Z' },
+  );
+
+  assert.deepEqual(result.import, { added: 1, updated: 0, skipped: 0 });
+  assert.equal(leads.size, 2);
+});
+
 test('importCrmContactsRequest rejects empty or oversized contact batches', async () => {
   const { db, workspace } = makeFakeDb();
   await assert.rejects(

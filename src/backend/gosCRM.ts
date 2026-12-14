@@ -353,8 +353,26 @@ export async function importGosCRMContacts(options: {
       try {
         const csv = [header, ...chunk].map(row => row.map(quoteCell).join(',')).join('\n');
         const response = await gosApi.importLeads({ pipeline_id: pipelineId, duplicates, mapping: apiMapping, csv }) as { import: { added: number; updated: number; skipped: number } };
-        chunkResult = response.import;
-        usedApi = true;
+        const imp = response.import;
+        const emailIdx = mapping.email;
+        const existingInTarget = new Set(
+          store.getState().crm.leads
+            .filter(l => (l.pipelineId || 'main') === (pipelineId || 'main') && l.email)
+            .map(l => l.email.trim().toLowerCase()),
+        );
+        const skippedAcrossPipelines =
+          (imp.added ?? 0) === 0 &&
+          (imp.updated ?? 0) === 0 &&
+          (imp.skipped ?? 0) > 0 &&
+          typeof emailIdx === 'number' &&
+          chunk.some(row => {
+            const em = String(row[emailIdx] ?? '').trim().toLowerCase();
+            return em.includes('@') && !existingInTarget.has(em);
+          });
+        if (!skippedAcrossPipelines) {
+          chunkResult = imp;
+          usedApi = true;
+        }
       } catch (error) {
         if (!isUnreachableApiError(error)) throw error;
         apiReachable = false;

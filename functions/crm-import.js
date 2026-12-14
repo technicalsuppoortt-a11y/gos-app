@@ -73,6 +73,7 @@ export async function importCrmContactsRequest(request, { db, workspace, now = (
   }
 
   const route = await resolveCRMRoute({ get: ref => ref.get() }, root, { pipelineId });
+  const targetPipelineId = pipelineId !== 'main' && route.pipelineId === 'main' ? pipelineId : route.pipelineId;
   const leadsRef = root.collection('leads');
   const uniqueEmails = [...new Set(normalized.map(c => c.email))];
   const existingByEmail = new Map();
@@ -82,6 +83,8 @@ export async function importCrmContactsRequest(request, { db, workspace, now = (
     const snap = await leadsRef.where('email', 'in', slice).get();
     for (const doc of snap.docs) {
       const data = doc.data() ?? {};
+      const docPipeline = typeof data.pipelineId === 'string' && data.pipelineId ? data.pipelineId : 'main';
+      if (docPipeline !== targetPipelineId) continue;
       const key = typeof data.email === 'string' ? data.email.trim().toLowerCase() : '';
       if (key && !existingByEmail.has(key)) {
         existingByEmail.set(key, { id: doc.id, data });
@@ -108,7 +111,7 @@ export async function importCrmContactsRequest(request, { db, workspace, now = (
       const mergedTags = [...new Set([...(Array.isArray(prev.tags) ? prev.tags : []), ...contact.tags])];
       const mergedNotes = [...new Set([...(Array.isArray(prev.notes) ? prev.notes : []), ...contact.notes])];
       const patch = {
-        pipelineId: route.pipelineId,
+        pipelineId: targetPipelineId,
         ...(contact.name ? { name: contact.name } : {}),
         ...(contact.phone ? { phone: contact.phone } : {}),
         ...(contact.company ? { company: contact.company } : {}),
@@ -141,7 +144,7 @@ export async function importCrmContactsRequest(request, { db, workspace, now = (
       source: contact.source,
       owner: contact.owner,
       value: contact.value,
-      pipelineId: route.pipelineId,
+      pipelineId: targetPipelineId,
       stage: route.stage,
       lifecycleStage: route.lifecycleStage,
       qualificationStatus: 'Pending',
