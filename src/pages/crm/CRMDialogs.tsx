@@ -60,7 +60,8 @@ export function SettingsDialog({ pipeline, close, notify, onQA }: { pipeline: Pi
 
 export function ImportDialog({ pipeline, close, notify }: { pipeline: Pipeline; close: () => void; notify: (text: string) => void }) {
   useUILanguage();
-  const actions = useCRMActions();
+  const importingRef = useRef(false);
+  const [importing, setImporting] = useState(false);
   const [rows, setRows] = useState<string[][]>([]);
   const [mapping, setMapping] = useState<Record<string, string>>({});
   const [duplicates, setDuplicates] = useState('skip');
@@ -83,45 +84,50 @@ export function ImportDialog({ pipeline, close, notify }: { pipeline: Pipeline; 
     } catch (err) { setError((err as Error).message); }
   }
   async function runImport() {
+    if (importingRef.current) return;
     if (!mapping.name || !mapping.email) return setError('Map both name and email fields.');
     const columns = Object.values(mapping).filter(value => value !== '');
     if (new Set(columns).size !== columns.length) return setError('Map each column to only one field.');
+    importingRef.current = true;
+    setImporting(true);
     setError('');
     setProgress({ done: 0, total: rows.length - 1 });
     try {
-      await actions.run(async () => {
-        const numericMapping = Object.fromEntries(
-          Object.entries(mapping)
-            .filter(([, value]) => value !== '')
-            .map(([key, value]) => [key, Number(value)]),
-        );
-        const result = await importGosCRMContacts({
-          rows,
-          mapping: numericMapping,
-          pipelineId: pipeline.id,
-          duplicates: duplicates === 'update' ? 'update' : 'skip',
-          onProgress: (done, total) => setProgress({ done, total }),
-        });
-        if (result.added === 0 && result.updated === 0 && result.skipped > 0) {
-          notify(`All ${result.skipped} contacts were skipped (already exist in your workspace or invalid email). Choose "Update mapped fields" or check other pipelines.`);
-        } else {
-          notify(`Import complete: ${result.added} added, ${result.updated} updated, ${result.skipped} skipped.`);
-        }
-        close();
+      const numericMapping = Object.fromEntries(
+        Object.entries(mapping)
+          .filter(([, value]) => value !== '')
+          .map(([key, value]) => [key, Number(value)]),
+      );
+      const result = await importGosCRMContacts({
+        rows,
+        mapping: numericMapping,
+        pipelineId: pipeline.id,
+        duplicates: duplicates === 'update' ? 'update' : 'skip',
+        onProgress: (done, total) => setProgress({ done, total }),
       });
+      if (result.added === 0 && result.updated === 0 && result.skipped > 0) {
+        notify(`All ${result.skipped} contacts were skipped (already exist in this pipeline or invalid email). Choose "Update mapped fields" to update them.`);
+      } else {
+        notify(`Import complete: ${result.added} added, ${result.updated} updated, ${result.skipped} skipped.`);
+      }
+      close();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to import contacts. Please try again.');
     } finally {
+      importingRef.current = false;
+      setImporting(false);
       setProgress(null);
     }
   }
-  return <CRMActionBoundary busy={actions.busy}><Dialog title={translateText("Import contacts from CSV")} close={() => { if (!actions.busy) close(); }}><div className="crm-dialog-content">
-    <label className="crm-upload"><Upload size={24}/><b>{fileName || translateText("Choose a CSV file")}</b><span>{translateText("Name and email are required. Maximum 5 MB.")}</span><input type="file" accept=".csv,text/csv" onChange={e => {
+  return <Dialog title={translateText("Import contacts from CSV")} close={() => { if (!importing) close(); }}><div className="crm-dialog-content">
+    <label className="crm-upload"><Upload size={24}/><b>{fileName || translateText("Choose a CSV file")}</b><span>{translateText("Name and email are required. Maximum 5 MB.")}</span><input type="file" disabled={importing} accept=".csv,text/csv" onChange={async e => {
       const file = e.target.files?.[0]; if (!file) return;
       if (file.size > 5 * 1024 * 1024) { setRows([]); setError('Choose a file smaller than 5 MB.'); return; }
-      void actions.run(async () => loadCSV(await file.text(), file.name));
+      loadCSV(await file.text(), file.name);
     }}/></label>
-    <label className="crm-field">{translateText("Paste CSV")}<textarea className="crm-note-input" aria-label={translateText("Paste CSV")} rows={4} value={csvText} onChange={e => loadCSV(e.target.value)}/></label>
+    <label className="crm-field">{translateText("Paste CSV")}<textarea className="crm-note-input" disabled={importing} aria-label={translateText("Paste CSV")} rows={4} value={csvText} onChange={e => loadCSV(e.target.value)}/></label>
     {rows.length > 0 && <><p>{rows.length - 1}{translateText(" rows · Map your columns")}</p><div className="crm-form-grid">{fields.map(field => <label key={field}>{field}{['name', 'email'].includes(field) && ' *'}<CustomSelect value={mapping[field] ?? ''} onChange={val => setMapping({ ...mapping, [field]: val })} options={[{ value: '', label: 'Ignore column' }, ...rows[0].map((header, i) => ({ value: String(i), label: header || 'Column ' + (i + 1) }))]}/></label>)}</div>
     <label className="crm-field">{translateText("Duplicate email handling")}<CustomSelect value={duplicates} onChange={setDuplicates} options={[{ value: 'skip', label: 'Skip existing contacts' }, { value: 'update', label: 'Update mapped fields of existing contacts' }]}/></label></>}
     {error && <p className="crm-error" role="alert">{error}</p>}
-    </div><div className="crm-dialog-footer"><button className="crm2-btn-secondary" disabled={actions.busy} onClick={close}>{translateText("Cancel")}</button><button className="crm2-btn-primary" disabled={rows.length < 2 || actions.busy} onClick={runImport}>{progress ? `${translateText("Importing")} ${progress.done}/${progress.total}…` : translateText("Import contacts")}</button></div></Dialog></CRMActionBoundary>;
+    </div><div className="crm-dialog-footer"><button className="crm2-btn-secondary" disabled={importing} onClick={close}>{translateText("Cancel")}</button><button className="crm2-btn-primary" disabled={rows.length < 2 || importing} onClick={runImport}>{progress ? `${translateText("Importing")} ${progress.done}/${progress.total}…` : translateText("Import contacts")}</button></div></Dialog>;
 }

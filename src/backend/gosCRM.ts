@@ -317,7 +317,7 @@ export async function dispatchGosCRM(action: { type: string; payload?: any }): P
   return store.dispatch(action);
 }
 
-const IMPORT_CHUNK_SIZE = 25;
+const IMPORT_CHUNK_SIZE = 150;
 const API_IMPORT_FIELDS = new Set(['name', 'email', 'phone', 'company', 'source', 'owner', 'value', 'tags']);
 const isUnreachableApiError = (error: unknown) =>
   !(error instanceof GosApiError) || error.status >= 500 || error.status === 429 || error.status === 404;
@@ -338,12 +338,35 @@ export async function importGosCRMContacts(options: {
   const apiMapping = Object.fromEntries(Object.entries(mapping).filter(([key]) => API_IMPORT_FIELDS.has(key)));
   const quoteCell = (value: string) => '"' + value.replaceAll('"', '""') + '"';
 
+  const targetPipeline = pipelineId || 'main';
+  const existingLeads = store.getState().crm.leads;
+  const existingInTarget = new Set<string>();
+  const existingInOtherPipelines = new Set<string>();
+  for (const lead of existingLeads) {
+    if (!lead.email) continue;
+    const em = lead.email.trim().toLowerCase();
+    if ((lead.pipelineId || 'main') === targetPipeline) existingInTarget.add(em);
+    else existingInOtherPipelines.add(em);
+  }
+
+  const emailIdx = mapping.email;
+  const hasNotesColumn = typeof mapping.notes === 'number' && mapping.notes >= 0 && dataRows.some(r => String(r[mapping.notes] ?? '').trim().length > 0);
+  const hasCrossPipelineEmails =
+    typeof emailIdx === 'number' &&
+    dataRows.some(row => {
+      const em = String(row[emailIdx] ?? '').trim().toLowerCase();
+      return em.includes('@') && !existingInTarget.has(em) && existingInOtherPipelines.has(em);
+    });
+
   let added = 0;
   let updated = 0;
   let skipped = 0;
   let usedApi = false;
   let usedFirestore = false;
-  let apiReachable = true;
+  // Route directly to the pipeline-scoped Cloud Function when `notes` is mapped (unsupported
+  // by the legacy CSV endpoint) or when emails exist in other pipelines, avoiding wasted double-calls.
+  let apiReachable = !hasNotesColumn && !hasCrossPipelineEmails;
+  const allFirestoreLeads: CanonicalLead[] = [];
 
   for (let offset = 0; offset < total; offset += IMPORT_CHUNK_SIZE) {
     const chunk = dataRows.slice(offset, offset + IMPORT_CHUNK_SIZE);
@@ -354,12 +377,6 @@ export async function importGosCRMContacts(options: {
         const csv = [header, ...chunk].map(row => row.map(quoteCell).join(',')).join('\n');
         const response = await gosApi.importLeads({ pipeline_id: pipelineId, duplicates, mapping: apiMapping, csv }) as { import: { added: number; updated: number; skipped: number } };
         const imp = response.import;
-        const emailIdx = mapping.email;
-        const existingInTarget = new Set(
-          store.getState().crm.leads
-            .filter(l => (l.pipelineId || 'main') === (pipelineId || 'main') && l.email)
-            .map(l => l.email.trim().toLowerCase()),
-        );
         const skippedAcrossPipelines =
           (imp.added ?? 0) === 0 &&
           (imp.updated ?? 0) === 0 &&
@@ -372,6 +389,8 @@ export async function importGosCRMContacts(options: {
         if (!skippedAcrossPipelines) {
           chunkResult = imp;
           usedApi = true;
+        } else {
+          apiReachable = false;
         }
       } catch (error) {
         if (!isUnreachableApiError(error)) throw error;
@@ -404,16 +423,8 @@ export async function importGosCRMContacts(options: {
       );
       chunkResult = fallback.import;
       usedFirestore = true;
-      const scope = store.getState().auth.tenant?.id;
       if (Array.isArray(fallback.leads) && fallback.leads.length) {
-        const current = store.getState().crm;
-        const imported = fallback.leads.map(normalizeLead);
-        store.dispatch(hydrateCRM({ leads: mergeCRMLeads(imported, current.leads), pipelines: current.pipelines }));
-        if (scope) {
-          for (const lead of imported) {
-            store.dispatch({ type: 'crm/setLeadBackend', payload: { scope, id: lead.id, backend: 'firestore' } });
-          }
-        }
+        for (const raw of fallback.leads) allFirestoreLeads.push(normalizeLead(raw));
       }
     }
 
@@ -421,6 +432,19 @@ export async function importGosCRMContacts(options: {
     updated += chunkResult.updated ?? 0;
     skipped += chunkResult.skipped ?? 0;
     onProgress?.(Math.min(total, offset + chunk.length), total);
+  }
+
+  if (allFirestoreLeads.length) {
+    const scope = store.getState().auth.tenant?.id;
+    const current = store.getState().crm;
+    store.dispatch(
+      hydrateCRM({
+        leads: mergeCRMLeads(allFirestoreLeads, current.leads),
+        pipelines: current.pipelines,
+        firestoreLeadIds: allFirestoreLeads.map(l => l.id),
+        firestoreLeadScope: scope,
+      }),
+    );
   }
 
   if (usedApi) {

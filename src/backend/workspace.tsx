@@ -1360,6 +1360,7 @@ export function WorkspaceData({ children }: { children: ReactNode }) {
       const next = store.getState().crm;
       const previous = crmState; crmState = next;
       if (hydrating || reconcilingCommerce || !loaded || !initializedResources.has('leads') || !initializedResources.has('pipelines')) return;
+      if (next.syncEpoch !== previous.syncEpoch) return;
       if (next.leads !== previous.leads) void cloudStorage.setItem('gos-crm-leads-v1', JSON.stringify(next.leads));
       if (next.pipelines !== previous.pipelines) void cloudStorage.setItem('gos-crm-pipelines-v1', JSON.stringify(next.pipelines));
     });
