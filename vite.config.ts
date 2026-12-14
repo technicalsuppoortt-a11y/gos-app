@@ -1,9 +1,42 @@
-import { readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { rm } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import react from '@vitejs/plugin-react'
 import { defineConfig, type Plugin } from 'vite'
 import { landingPreviewPlugin } from './scripts/landing-preview-plugin.ts'
 import { demoAccountPlugin } from './scripts/demo-account-plugin.ts'
+
+// Windows-safe dist cleanup with retries so transient Explorer/Defender/IDE locks
+// (e.g. EBUSY on image thumbnails in dist/Feedback) do not crash production builds.
+function windowsSafeOutDirPlugin(): Plugin {
+  let outDir = ''
+  let cleaned = false
+  return {
+    name: 'windows-safe-out-dir',
+    apply: 'build',
+    enforce: 'pre',
+    configResolved(config) {
+      outDir = resolve(config.root, config.build.outDir)
+    },
+    buildStart() {
+      cleaned = false
+    },
+    async renderStart() {
+      if (cleaned || !outDir || !existsSync(outDir)) return
+      cleaned = true
+      for (const entry of readdirSync(outDir)) {
+        if (entry === '.git') continue
+        const target = join(outDir, entry)
+        try {
+          await rm(target, { recursive: true, force: true, maxRetries: 15, retryDelay: 200 })
+        } catch (err) {
+          const code = (err as NodeJS.ErrnoException)?.code
+          if (code !== 'EBUSY' && code !== 'EPERM') throw err
+        }
+      }
+    },
+  }
+}
 
 // Prune unused icon modules from lucide-react and @phosphor-icons/react barrel entrypoints during build
 // so Rolldown only parses the ~200 icons actually referenced in src/ instead of 7,500+ unused icon files.
@@ -59,7 +92,7 @@ function iconBarrelPrunePlugin(): Plugin {
 
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [iconBarrelPrunePlugin(), demoAccountPlugin(), landingPreviewPlugin(), react()],
+  plugins: [windowsSafeOutDirPlugin(), iconBarrelPrunePlugin(), demoAccountPlugin(), landingPreviewPlugin(), react()],
   server: {
     // Local Meta testing: the Facebook login popup needs https, so the dev server is opened through ngrok.
     allowedHosts: ['.ngrok-free.app', '.ngrok-free.dev', '.ngrok.app'],
@@ -76,7 +109,7 @@ export default defineConfig({
       '/launch-brand': { target: 'http://localhost:5175', ws: true },
     },
     watch: {
-      ignored: ['**/.tmp/**', '**/.git/**'],
+      ignored: ['**/.tmp/**', '**/.git/**', '**/dist/**'],
     },
   },
   optimizeDeps: {
@@ -101,6 +134,7 @@ export default defineConfig({
     ],
   },
   build: {
+    emptyOutDir: false,
     manifest: 'hosting-manifest.json',
     rollupOptions: {
       input: { dashboard: 'index.html', published: 'published.html', landingPreview: 'landing-preview.html' },
