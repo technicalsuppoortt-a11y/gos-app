@@ -8,8 +8,7 @@ import type { RootState } from '../../store';
 import { addLead, savePipeline } from '../../store/slices/crmSlice';
 import { colors, makeLead, owners, parseCSV, sources, stageIds, type Pipeline } from './model';
 import { readMembers } from '../booking/model';
-import { dispatchGosCRM, refreshGosCRM, archiveGosPipeline } from '../../backend/gosCRM';
-import { gosApi } from '../../backend/gosApi';
+import { dispatchGosCRM, archiveGosPipeline, importGosCRMContacts } from '../../backend/gosCRM';
 import { CustomSelect } from './CRMPrimitives';
 import { useSupportRouting } from '../../backend/supportRouting';
 import { useCurrency } from '../../context/CurrencyContext';
@@ -68,7 +67,8 @@ export function ImportDialog({ pipeline, close, notify }: { pipeline: Pipeline; 
   const [error, setError] = useState('');
   const [csvText, setCSVText] = useState('');
   const [fileName, setFileName] = useState('');
-  const fields = ['name', 'email', 'phone', 'company', 'source', 'owner', 'value', 'tags'];
+  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
+  const fields = ['name', 'email', 'phone', 'company', 'source', 'owner', 'value', 'tags', 'notes'];
   function loadCSV(text: string, name = 'Pasted CSV') {
     setRows([]); setMapping({}); setError(''); setFileName(name); setCSVText(text);
     try {
@@ -86,12 +86,28 @@ export function ImportDialog({ pipeline, close, notify }: { pipeline: Pipeline; 
     if (!mapping.name || !mapping.email) return setError('Map both name and email fields.');
     const columns = Object.values(mapping).filter(value => value !== '');
     if (new Set(columns).size !== columns.length) return setError('Map each column to only one field.');
-    await actions.run(async () => {
-      const csv = rows.map(row => row.map(value => '"' + value.replaceAll('"', '""') + '"').join(',')).join('\n');
-      const result = await gosApi.importLeads({ pipeline_id: pipeline.id, duplicates, mapping: Object.fromEntries(Object.entries(mapping).filter(([,value]) => value !== '').map(([key,value]) => [key, Number(value)])), csv }) as { import: { added: number; updated: number; skipped: number } };
-      await refreshGosCRM();
-      notify('Import complete: ' + result.import.added + ' added, ' + result.import.updated + ' updated, ' + result.import.skipped + ' skipped.'); close();
-    });
+    setError('');
+    setProgress({ done: 0, total: rows.length - 1 });
+    try {
+      await actions.run(async () => {
+        const numericMapping = Object.fromEntries(
+          Object.entries(mapping)
+            .filter(([, value]) => value !== '')
+            .map(([key, value]) => [key, Number(value)]),
+        );
+        const result = await importGosCRMContacts({
+          rows,
+          mapping: numericMapping,
+          pipelineId: pipeline.id,
+          duplicates: duplicates === 'update' ? 'update' : 'skip',
+          onProgress: (done, total) => setProgress({ done, total }),
+        });
+        notify(`Import complete: ${result.added} added, ${result.updated} updated, ${result.skipped} skipped.`);
+        close();
+      });
+    } finally {
+      setProgress(null);
+    }
   }
   return <CRMActionBoundary busy={actions.busy}><Dialog title={translateText("Import contacts from CSV")} close={() => { if (!actions.busy) close(); }}><div className="crm-dialog-content">
     <label className="crm-upload"><Upload size={24}/><b>{fileName || translateText("Choose a CSV file")}</b><span>{translateText("Name and email are required. Maximum 5 MB.")}</span><input type="file" accept=".csv,text/csv" onChange={e => {
@@ -103,5 +119,5 @@ export function ImportDialog({ pipeline, close, notify }: { pipeline: Pipeline; 
     {rows.length > 0 && <><p>{rows.length - 1}{translateText(" rows · Map your columns")}</p><div className="crm-form-grid">{fields.map(field => <label key={field}>{field}{['name', 'email'].includes(field) && ' *'}<CustomSelect value={mapping[field] ?? ''} onChange={val => setMapping({ ...mapping, [field]: val })} options={[{ value: '', label: 'Ignore column' }, ...rows[0].map((header, i) => ({ value: String(i), label: header || 'Column ' + (i + 1) }))]}/></label>)}</div>
     <label className="crm-field">{translateText("Duplicate email handling")}<CustomSelect value={duplicates} onChange={setDuplicates} options={[{ value: 'skip', label: 'Skip existing contacts' }, { value: 'update', label: 'Update mapped fields of existing contacts' }]}/></label></>}
     {error && <p className="crm-error" role="alert">{error}</p>}
-    </div><div className="crm-dialog-footer"><button className="crm2-btn-secondary" onClick={close}>{translateText("Cancel")}</button><button className="crm2-btn-primary" disabled={rows.length < 2 || actions.busy} onClick={runImport}>{translateText("Import contacts")}</button></div></Dialog></CRMActionBoundary>;
+    </div><div className="crm-dialog-footer"><button className="crm2-btn-secondary" disabled={actions.busy} onClick={close}>{translateText("Cancel")}</button><button className="crm2-btn-primary" disabled={rows.length < 2 || actions.busy} onClick={runImport}>{progress ? `${translateText("Importing")} ${progress.done}/${progress.total}…` : translateText("Import contacts")}</button></div></Dialog></CRMActionBoundary>;
 }

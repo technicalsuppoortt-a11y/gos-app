@@ -87,3 +87,16 @@ test('empty deletion responses and QA HTTP status reporting are supported', asyn
   assert.equal(await api('/crm/pipelines/test', { method: 'DELETE', onResponse: status => statuses.push(status) }), undefined);
   assert.deepEqual(statuses, [204]);
 });
+
+test('transient network and 502/503/504 errors are retried when retries option is set', async () => {
+  let calls = 0;
+  const api = createGosTransport('https://example.com', async () => 'token', async () => {
+    calls += 1;
+    if (calls === 1) throw new TypeError('Failed to fetch');
+    if (calls === 2) return new Response('Bad Gateway', { status: 502 });
+    return Response.json({ data: { import: { added: 2, updated: 0, skipped: 0 } } });
+  });
+  const result = await api('/crm/leads/import', { method: 'POST', body: { csv: 'name,email\n' }, retries: 2 });
+  assert.equal(calls, 3);
+  assert.deepEqual(result.import, { added: 2, updated: 0, skipped: 0 });
+});

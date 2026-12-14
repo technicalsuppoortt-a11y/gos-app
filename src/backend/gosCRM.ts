@@ -7,7 +7,7 @@ import { normalizeCRMLead, mergeCRMLeads, exportCSV as exportLocalCSV } from '..
 import { showToast } from '../utils/toast';
 import { GosApiError } from './gosTransport';
 import { doc, getDoc, updateDoc, setDoc, deleteDoc } from 'firebase/firestore';
-import { db } from './firebase';
+import { callBackend, db } from './firebase';
 import { moveLead } from '../store/slices/crmSlice';
 
 const missingApiLead = (error: unknown) => error instanceof GosApiError &&
@@ -315,4 +315,100 @@ export async function dispatchGosCRM(action: { type: string; payload?: any }): P
     store.dispatch(savePipeline(data.pipeline)); return data.pipeline;
   }
   return store.dispatch(action);
+}
+
+const IMPORT_CHUNK_SIZE = 25;
+const API_IMPORT_FIELDS = new Set(['name', 'email', 'phone', 'company', 'source', 'owner', 'value', 'tags']);
+const isUnreachableApiError = (error: unknown) =>
+  !(error instanceof GosApiError) || error.status >= 500 || error.status === 429 || error.status === 404;
+
+export async function importGosCRMContacts(options: {
+  rows: string[][];
+  mapping: Record<string, number>;
+  pipelineId: string;
+  duplicates: 'skip' | 'update';
+  onProgress?: (done: number, total: number) => void;
+}): Promise<{ added: number; updated: number; skipped: number; backend: 'api' | 'firestore' | 'mixed' }> {
+  const { rows, mapping, pipelineId, duplicates, onProgress } = options;
+  if (rows.length < 2) return { added: 0, updated: 0, skipped: 0, backend: 'api' };
+
+  const header = rows[0];
+  const dataRows = rows.slice(1);
+  const total = dataRows.length;
+  const apiMapping = Object.fromEntries(Object.entries(mapping).filter(([key]) => API_IMPORT_FIELDS.has(key)));
+  const quoteCell = (value: string) => '"' + value.replaceAll('"', '""') + '"';
+
+  let added = 0;
+  let updated = 0;
+  let skipped = 0;
+  let usedApi = false;
+  let usedFirestore = false;
+  let apiReachable = true;
+
+  for (let offset = 0; offset < total; offset += IMPORT_CHUNK_SIZE) {
+    const chunk = dataRows.slice(offset, offset + IMPORT_CHUNK_SIZE);
+    let chunkResult: { added: number; updated: number; skipped: number } | undefined;
+
+    if (apiReachable) {
+      try {
+        const csv = [header, ...chunk].map(row => row.map(quoteCell).join(',')).join('\n');
+        const response = await gosApi.importLeads({ pipeline_id: pipelineId, duplicates, mapping: apiMapping, csv }) as { import: { added: number; updated: number; skipped: number } };
+        chunkResult = response.import;
+        usedApi = true;
+      } catch (error) {
+        if (!isUnreachableApiError(error)) throw error;
+        apiReachable = false;
+      }
+    }
+
+    if (!chunkResult) {
+      const contacts = chunk.map(row => {
+        const get = (field: string) => {
+          const idx = mapping[field];
+          return typeof idx === 'number' && idx >= 0 ? String(row[idx] ?? '').trim() : '';
+        };
+        return {
+          name: get('name'),
+          email: get('email'),
+          phone: get('phone'),
+          company: get('company'),
+          source: get('source') || 'CSV Import',
+          owner: get('owner') || 'Unassigned',
+          value: get('value'),
+          tags: get('tags'),
+          notes: get('notes'),
+        };
+      });
+      const fallback = await callBackend<{ import: { added: number; updated: number; skipped: number }; leads: ApiRecord[] }>(
+        'importCrmContacts',
+        { pipelineId, duplicates, contacts },
+        60000,
+      );
+      chunkResult = fallback.import;
+      usedFirestore = true;
+      const scope = store.getState().auth.tenant?.id;
+      if (Array.isArray(fallback.leads) && fallback.leads.length) {
+        const current = store.getState().crm;
+        const imported = fallback.leads.map(normalizeLead);
+        store.dispatch(hydrateCRM({ leads: mergeCRMLeads(imported, current.leads), pipelines: current.pipelines }));
+        if (scope) {
+          for (const lead of imported) {
+            store.dispatch({ type: 'crm/setLeadBackend', payload: { scope, id: lead.id, backend: 'firestore' } });
+          }
+        }
+      }
+    }
+
+    added += chunkResult.added ?? 0;
+    updated += chunkResult.updated ?? 0;
+    skipped += chunkResult.skipped ?? 0;
+    onProgress?.(Math.min(total, offset + chunk.length), total);
+  }
+
+  if (usedApi) {
+    await refreshGosCRM().catch(() => undefined);
+  }
+
+  const backend = usedApi && usedFirestore ? 'mixed' : usedFirestore ? 'firestore' : 'api';
+  return { added, updated, skipped, backend };
 }
