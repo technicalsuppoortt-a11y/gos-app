@@ -1,7 +1,12 @@
+import type { CSSProperties } from 'react';
 import { translateText } from '../../i18n/display';
 import { useSelector } from 'react-redux';
 import { useLocation } from 'react-router-dom';
 import type { RootState } from '../../store';
+import { usePhoenixBrand } from '../../backend/phoenixBrand';
+import { DEFAULT_BRAND_NAME, isDefaultBrandLogo, useWorkspacePreferences } from '../../backend/workspacePreferences';
+import { themePaletteDetails } from '../../branding/workspaceTheme';
+import { extractBrandMark, isWorkspaceLoaderPath, readPreloaderBrand } from '../../branding/preloaderBrand';
 import './workspace-loading.css';
 
 type Variant = 'inbox' | 'dashboard' | 'spinner';
@@ -11,18 +16,95 @@ const Avatar = () => <span className="ws-skeleton ws-avatar"/>;
 /** Static placeholders are hidden from assistive technology; one status announces the load. */
 export function WorkspaceSkeleton({ variant = 'dashboard', fullScreen = false }: { variant?: Variant; fullScreen?: boolean }) {
   const { theme, language } = useSelector((state: RootState) => state.ui);
+  const { role, impersonation, tenant, user } = useSelector((state: RootState) => state.auth);
+  const phoenixConfig = usePhoenixBrand();
+  const { effective: workspaceBrand, hasWorkspaceTheme, loading: prefsLoading } = useWorkspacePreferences();
   const ar = language === 'ar';
+  const pathname = typeof window !== 'undefined' ? window.location.pathname : '/';
+  const onWorkspacePath = isWorkspaceLoaderPath(pathname);
+  const isSuperAdminOwnConsole = role === 'SUPER_ADMIN' && !impersonation;
+
+  const loaderBrand = (() => {
+    if (variant !== 'spinner' || !onWorkspacePath || isSuperAdminOwnConsole) return null;
+    const tenantBrandName =
+      tenant?.name && !/^(your workspace|platform management)$/i.test(tenant.name.trim())
+        ? tenant.name.trim()
+        : '';
+    const customWorkspaceLogo = !isDefaultBrandLogo(workspaceBrand.logoUrl) ? workspaceBrand.logoUrl : '';
+    const rawLiveLogo = hasWorkspaceTheme
+      ? customWorkspaceLogo
+      : (customWorkspaceLogo || phoenixConfig?.logo || '');
+    const liveLogo = rawLiveLogo ? (extractBrandMark(rawLiveLogo) || rawLiveLogo) : '';
+    const liveName =
+      (workspaceBrand.name && workspaceBrand.name !== DEFAULT_BRAND_NAME
+        ? workspaceBrand.name.trim()
+        : (liveLogo && tenantBrandName ? tenantBrandName : phoenixConfig?.brand.name?.trim() || '')) ||
+      DEFAULT_BRAND_NAME;
+
+    const usePhoenixPalette =
+      !hasWorkspaceTheme &&
+      Boolean(phoenixConfig?.brand.theme) &&
+      phoenixConfig?.brand.theme?.paletteId !== 'dashboard-default';
+    const pal = themePaletteDetails[workspaceBrand.theme] ?? themePaletteDetails.violet;
+    const phoenixPrimary = phoenixConfig?.brand.theme?.light?.primary || '';
+    const livePrimary = usePhoenixPalette && phoenixPrimary ? phoenixPrimary : pal.primary;
+    const liveAccent = usePhoenixPalette && phoenixPrimary
+      ? `color-mix(in srgb, ${phoenixPrimary} 52%, #ffffff)`
+      : pal.accent;
+    const liveSoft = usePhoenixPalette && phoenixPrimary
+      ? `color-mix(in srgb, ${phoenixPrimary} 12%, #ffffff)`
+      : pal.soft;
+    const liveTagline = !hasWorkspaceTheme ? (phoenixConfig?.brand.tagline?.trim() || '') : '';
+    const hasLiveCustom =
+      Boolean(liveLogo) ||
+      liveName.toLowerCase() !== DEFAULT_BRAND_NAME.toLowerCase() ||
+      livePrimary.toLowerCase() !== '#7c3aed';
+
+    if (hasLiveCustom) {
+      return {
+        name: liveName,
+        logo: liveLogo,
+        customLogo: Boolean(liveLogo),
+        tagline: liveTagline,
+        primary: livePrimary,
+        accent: liveAccent,
+        soft: liveSoft,
+        isCustom: true,
+      };
+    }
+
+    if (!user?.id || prefsLoading) {
+      return readPreloaderBrand(pathname);
+    }
+
+    return null;
+  })();
+
+  const loaderStyle: CSSProperties | undefined = loaderBrand?.isCustom
+    ? ({
+        '--ws-loader-primary': loaderBrand.primary,
+        '--ws-loader-accent': loaderBrand.accent,
+        '--ws-loader-soft': loaderBrand.soft,
+      } as CSSProperties)
+    : undefined;
+  const displayName = loaderBrand?.isCustom ? loaderBrand.name : DEFAULT_BRAND_NAME;
+  const displayLogo = loaderBrand?.customLogo && loaderBrand.logo ? loaderBrand.logo : '/upclick-mark.svg';
+  const displayTagline = loaderBrand?.isCustom
+    ? loaderBrand.tagline
+    : (ar ? 'من الأفكار إلى الأثر' : translateText('Ideas to impact'));
+
   const label = variant === 'inbox'
     ? (ar ? 'جارٍ تحميل صندوق الوارد' : translateText('Loading inbox'))
     : variant === 'spinner'
     ? (ar ? 'جاري تجهيز مساحة عملك' : translateText('Preparing your workspace...'))
     : (ar ? 'جارٍ تحميل المحتوى' : translateText('Loading content'));
   return <div className={`workspace-loading workspace-loading--${variant}${theme === 'dark' ? ' is-dark' : ''}${fullScreen ? ' workspace-loading--fullscreen' : ''}`}
+    style={loaderStyle}
     role="status" aria-live="polite" aria-busy="true" aria-label={label} dir={ar ? 'rtl' : 'ltr'} lang={ar ? 'ar' : 'en'}>
     <span className="ws-sr-only">{label}</span>
     {variant === 'spinner' ? <div className="ws-splash" aria-hidden="true">
-      <div className="ws-brand-loader"><span className="ws-brand-glow"/><span className="ws-brand-ring"/><span className="ws-brand-mark"><img src="/upclick-mark.svg" width="56" height="60" alt=""/></span></div>
-      <div className="ws-splash-brand"><b>Upklick</b><span>{ar ? 'من الأفكار إلى الأثر' : translateText('Ideas to impact')}</span></div>
+      <div className="ws-brand-loader"><span className="ws-brand-glow"/><span className="ws-brand-ring"/><span className={`ws-brand-mark${loaderBrand?.customLogo ? ' is-custom-logo' : ''}`}><img src={displayLogo} width="56" height="60" alt=""/></span></div>
+      <div className="ws-splash-brand"><b dir="auto">{displayName}</b>{displayTagline ? <span dir="auto">{displayTagline}</span> : null}</div>
       <div className="ws-splash-progress"><span/></div>
       <p className="ws-splash-caption">{ar ? 'جاري تجهيز مساحة عملك' : translateText('Preparing your workspace...')}</p>
     </div> :

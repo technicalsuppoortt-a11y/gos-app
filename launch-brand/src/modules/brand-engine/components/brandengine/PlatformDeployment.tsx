@@ -306,6 +306,20 @@ export function PlatformDeployment({ number = "04" }: { number?: string }) {
     setPlatformSigningIn(true);
     setPlatformSignInError("");
     try {
+      try {
+        const candidateLogo = selectedBrand.logoUrl && selectedBrand.logoUrl.length <= 240_000 ? selectedBrand.logoUrl : "";
+        window.localStorage.setItem(
+          "gos.preloader.brand",
+          JSON.stringify({
+            name: workspaceBrandName || "Upklick",
+            logo: candidateLogo,
+            tagline: (brand.tagline || "").trim(),
+            primary: selectedBrand.theme?.paletteId !== "dashboard-default" ? (selectedBrand.theme?.light?.primary || "#7C3AED") : "#7C3AED",
+          }),
+        );
+      } catch {
+        /* ignore restricted storage */
+      }
       await openGosPlatform();
     } catch (error) {
       setPlatformSignInError(error instanceof Error ? error.message : "Could not sign in to your platform.");

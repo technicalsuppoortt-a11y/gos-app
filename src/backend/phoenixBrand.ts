@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react';
 import { collection, doc, getDoc, getDocs } from 'firebase/firestore';
 import { auth, db } from './firebase';
 import { saveSetup } from '../pages/onboarding/onboarding-store';
+import { writePreloaderBrand } from '../branding/preloaderBrand';
 
 type Colors = Record<string, string>;
 export type PhoenixBrand = {
@@ -312,6 +313,12 @@ export async function loadPhoenixBrand(uid: string, sourceUid: string, tenantId:
     pages,
   };
   saveSetup(email, { onboarding_completed: true, step: 5, name: brand.name, description: brand.description, industry: brand.business, logo: finalLogo.length < 200000 ? finalLogo : '', color: brand.theme?.light.primary || '#7546f5', language: brand.language });
+  writePreloaderBrand({
+    name: brand.name,
+    logo: finalLogo,
+    tagline: brand.tagline || '',
+    primary: brand.theme?.paletteId !== 'dashboard-default' ? (brand.theme?.light?.primary || '#7C3AED') : '#7C3AED',
+  });
   listeners.forEach(fn => fn());
   if (!cachedRaster) scheduleBrowserRasterTrim(uid, revision, logo);
   return configuration;

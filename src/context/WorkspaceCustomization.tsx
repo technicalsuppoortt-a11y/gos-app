@@ -14,7 +14,7 @@ import {
   type WorkspacePreferences,
 } from '../backend/workspacePreferences';
 import { backendError } from '../backend/firebase';
-import { usePhoenixWorkspaceIdentity } from '../backend/phoenixBrand';
+import { getPhoenixBrand, usePhoenixWorkspaceIdentity } from '../backend/phoenixBrand';
 import { setCurrency, setLanguage, setTheme } from '../store/slices/uiSlice';
 import type { RootState } from '../store';
 import { storageGet } from '../utils/browserStorage';
@@ -25,6 +25,8 @@ import { showToast } from '../utils/toast';
 import './workspace-customization.css';
 import { isLandingBrandContext, isLaunchBrandPreview } from '../branding/launchBrandPreview';
 import { applyWorkspaceFavicon } from '../branding/workspaceFavicon';
+import { clearPreloaderBrand, writePreloaderBrand } from '../branding/preloaderBrand';
+import { themePaletteDetails } from '../branding/workspaceTheme';
 import { useCurrencyPreference } from '../backend/currencyPreference';
 import { isCurrencyCode } from '../utils/currency';
 import { CurrencyProvider } from './CurrencyContext';
@@ -42,7 +44,7 @@ export function WorkspaceCustomization({ children, publicPage }: { children: Rea
   const phoenix = usePhoenixWorkspaceIdentity();
   const dispatch = useDispatch();
   const sessionReady = useSessionReady();
-  const role = useSelector((s: RootState) => s.auth.role);
+  const { role, impersonation, tenant } = useSelector((s: RootState) => s.auth);
   const currentUiLang = useSelector((s: RootState) => s.ui.language);
   const currentUiTheme = useSelector((s: RootState) => s.ui.theme);
   const [initialPersistedLang] = useState<SupportedLocale | null>(() => readPersistedLocale());
@@ -262,6 +264,69 @@ export function WorkspaceCustomization({ children, publicPage }: { children: Rea
       values &&
       (values.theme !== 'violet' || values.themeSource === 'workspace' || !phoenixFill?.brand.theme))
   );
+
+  useEffect(() => {
+    if (publicPage || launchBrandPreview || !sessionReady || state.loading) return;
+    if (!uid || role === 'CUSTOMER' || (role === 'SUPER_ADMIN' && !impersonation)) {
+      if (!uid || (role === 'SUPER_ADMIN' && !impersonation)) clearPreloaderBrand();
+      return;
+    }
+    const fullPhoenix = getPhoenixBrand();
+    const tenantBrandName =
+      tenant?.name && !/^(your workspace|platform management)$/i.test(tenant.name.trim())
+        ? tenant.name.trim()
+        : '';
+    const customWorkspaceLogo = !isDefaultBrandLogo(effective.logoUrl) ? effective.logoUrl : '';
+    const rawLogo = explicitWorkspaceTheme
+      ? customWorkspaceLogo
+      : (customWorkspaceLogo || phoenix?.logo || '');
+    const resolvedName =
+      (effective.name && effective.name !== DEFAULT_BRAND_NAME
+        ? effective.name.trim()
+        : (rawLogo && tenantBrandName ? tenantBrandName : phoenix?.brand.name?.trim() || '')) ||
+      DEFAULT_BRAND_NAME;
+    const usePhoenixPalette =
+      !explicitWorkspaceTheme &&
+      Boolean(fullPhoenix?.brand.theme) &&
+      fullPhoenix?.brand.theme?.paletteId !== 'dashboard-default';
+    const pal = themePaletteDetails[effective.theme] ?? themePaletteDetails.violet;
+    const phoenixPrimary = fullPhoenix?.brand.theme?.light?.primary || '';
+    const tagline = !explicitWorkspaceTheme ? (fullPhoenix?.brand.tagline?.trim() || '') : '';
+
+    if (usePhoenixPalette && phoenixPrimary) {
+      writePreloaderBrand({
+        name: resolvedName,
+        logo: rawLogo,
+        tagline,
+        primary: phoenixPrimary,
+      });
+    } else {
+      writePreloaderBrand({
+        name: resolvedName,
+        logo: rawLogo,
+        tagline,
+        primary: pal.primary,
+        accent: pal.accent,
+        soft: pal.soft,
+      });
+    }
+  }, [
+    publicPage,
+    launchBrandPreview,
+    sessionReady,
+    state.loading,
+    uid,
+    role,
+    impersonation,
+    tenant?.name,
+    effective.name,
+    effective.logoUrl,
+    effective.theme,
+    explicitWorkspaceTheme,
+    phoenix?.logo,
+    phoenix?.brand.name,
+    phoenix?.brand.theme?.paletteId,
+  ]);
 
   return (
     <WorkspacePreferencesContext.Provider value={{

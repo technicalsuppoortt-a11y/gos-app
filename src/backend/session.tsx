@@ -11,6 +11,7 @@ import { SessionReadyContext } from './sessionState';
 import type { StoredAuth, Role } from '../types/auth';
 import { isPlatformTeamRole } from '../router/platformAccess';
 import { clearPhoenixBrand, loadPhoenixBrand } from './phoenixBrand';
+import { clearPreloaderBrand } from '../branding/preloaderBrand';
 import { loginWithPhoenix } from './phoenixLogin';
 import { translateTextForLanguage } from '../i18n/display';
 
@@ -96,6 +97,7 @@ export async function forceSignOut(reason: unknown) {
     try { await returnToAdmin(); return; } catch { /* invalid original session: sign out below */ }
   }
   clearImpersonationContext();
+  clearPreloaderBrand();
   const code = toSessionCode(reason);
   try { sessionStorage.setItem(NOTICE_KEY, code); } catch { /* noop */ }
   try { await signOut(auth); } catch { /* noop */ }
@@ -470,7 +472,7 @@ export async function login(email: string, password: string) {
   } catch (error) { await signOut(auth); throw error; }
   finally { await endActivation(); }
 }
-export async function logoutFirebase() { clearImpersonationContext(); await signOut(auth); store.dispatch(logout()); }
+export async function logoutFirebase() { clearImpersonationContext(); clearPreloaderBrand(); await signOut(auth); store.dispatch(logout()); }
 
 /**
  * Completes the forced first-login password change for a provisioned customer account,
@@ -563,7 +565,7 @@ export function FirebaseSession({ children }: { children: ReactNode }) {
       profileUnsubscribe = () => {};
       // Firebase is the source of truth: no Firebase user means no app session.
       if (activationInProgress || isPhoenixHandoffPending()) { setReady(true); return; }
-      if (!user) { clearImpersonationContext(); clearPhoenixBrand(); store.dispatch(logout()); setReady(true); return; }
+      if (!user) { clearImpersonationContext(); clearPhoenixBrand(); clearPreloaderBrand(); store.dispatch(logout()); setReady(true); return; }
       try {
         const initialToken = await user.getIdTokenResult();
         if (initialToken.claims.launchBrand === true && typeof window !== 'undefined' && window.location.pathname === '/auth/phoenix') {
