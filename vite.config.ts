@@ -1,15 +1,45 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
-import { rm } from 'node:fs/promises'
+import { copyFile, mkdir, rm } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import react from '@vitejs/plugin-react'
 import { defineConfig, type Plugin } from 'vite'
 import { landingPreviewPlugin } from './scripts/landing-preview-plugin.ts'
 import { demoAccountPlugin } from './scripts/demo-account-plugin.ts'
 
-// Windows-safe dist cleanup with retries so transient Explorer/Defender/IDE locks
-// (e.g. EBUSY on image thumbnails in dist/Feedback) do not crash production builds.
+async function copyPublicDirSafely(srcDir: string, destDir: string) {
+  await mkdir(destDir, { recursive: true })
+  for (const entry of readdirSync(srcDir, { withFileTypes: true })) {
+    const srcPath = resolve(srcDir, entry.name)
+    if (srcPath === destDir) continue
+    const destPath = resolve(destDir, entry.name)
+    if (entry.isDirectory()) {
+      await copyPublicDirSafely(srcPath, destPath)
+      continue
+    }
+    for (let attempt = 1; ; attempt++) {
+      try {
+        await copyFile(srcPath, destPath)
+        break
+      } catch (err) {
+        const code = (err as NodeJS.ErrnoException)?.code
+        if ((code === 'EBUSY' || code === 'EPERM') && attempt < 15) {
+          await new Promise(r => setTimeout(r, 200))
+          continue
+        }
+        if ((code === 'EBUSY' || code === 'EPERM') && existsSync(destPath)) break
+        throw err
+      }
+    }
+  }
+}
+
+// Windows-safe dist cleanup + publicDir copy with retries so transient Explorer/Defender/IDE
+// locks (e.g. EBUSY on image thumbnails in dist/Feedback) do not crash production builds,
+// and cleanup never runs after Vite copies public/ assets into dist/.
 function windowsSafeOutDirPlugin(): Plugin {
   let outDir = ''
+  let publicDir = ''
+  let shouldWrite = true
   let cleaned = false
   return {
     name: 'windows-safe-out-dir',
@@ -17,23 +47,33 @@ function windowsSafeOutDirPlugin(): Plugin {
     enforce: 'pre',
     configResolved(config) {
       outDir = resolve(config.root, config.build.outDir)
+      publicDir = config.publicDir ? resolve(config.root, config.publicDir) : ''
+      shouldWrite = config.build.write
     },
     buildStart() {
       cleaned = false
     },
-    async renderStart() {
-      if (cleaned || !outDir || !existsSync(outDir)) return
-      cleaned = true
-      for (const entry of readdirSync(outDir)) {
-        if (entry === '.git') continue
-        const target = join(outDir, entry)
-        try {
-          await rm(target, { recursive: true, force: true, maxRetries: 15, retryDelay: 200 })
-        } catch (err) {
-          const code = (err as NodeJS.ErrnoException)?.code
-          if (code !== 'EBUSY' && code !== 'EPERM') throw err
+    renderStart: {
+      order: 'pre',
+      async handler() {
+        if (cleaned || !shouldWrite || !outDir) return
+        cleaned = true
+        if (existsSync(outDir)) {
+          for (const entry of readdirSync(outDir)) {
+            if (entry === '.git') continue
+            const target = join(outDir, entry)
+            try {
+              await rm(target, { recursive: true, force: true, maxRetries: 15, retryDelay: 200 })
+            } catch (err) {
+              const code = (err as NodeJS.ErrnoException)?.code
+              if (code !== 'EBUSY' && code !== 'EPERM') throw err
+            }
+          }
         }
-      }
+        if (publicDir && existsSync(publicDir)) {
+          await copyPublicDirSafely(publicDir, outDir)
+        }
+      },
     },
   }
 }
@@ -135,6 +175,7 @@ export default defineConfig({
   },
   build: {
     emptyOutDir: false,
+    copyPublicDir: false,
     manifest: 'hosting-manifest.json',
     rollupOptions: {
       input: { dashboard: 'index.html', published: 'published.html', landingPreview: 'landing-preview.html' },

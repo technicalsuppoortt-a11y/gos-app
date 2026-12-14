@@ -8,6 +8,24 @@
     <link rel="apple-touch-icon" href="/app-icon-192.png" />
     <meta name="theme-color" content="#7C3AED" />
     <script>
+      window.addEventListener('error', function(event) {
+        var el = event && event.target;
+        if (!el || el.tagName !== 'IMG' || el.dataset.cacheRetried) return;
+        try {
+          var rawSrc = el.getAttribute('src') || '';
+          if (!rawSrc || rawSrc.indexOf('data:') === 0 || rawSrc.indexOf('blob:') === 0) return;
+          var u = new URL(el.currentSrc || rawSrc, location.origin);
+          if (u.origin !== location.origin) return;
+          el.dataset.cacheRetried = '1';
+          fetch(u.href, { cache: 'reload' }).then(function(r) {
+            if (r.ok && (r.headers.get('content-type') || '').indexOf('text/html') === -1) {
+              el.removeAttribute('src');
+              el.setAttribute('src', rawSrc);
+              if (u.pathname === '/upclick-mark.svg') fetch('/favicon.svg', { cache: 'reload' }).catch(function() {});
+            }
+          }).catch(function() {});
+        } catch (e) {}
+      }, true);
       window.addEventListener('beforeinstallprompt', function(event) {
         event.preventDefault(); window.deferredPWAInstallPrompt = event;
         window.dispatchEvent(new Event('pwa-prompt-ready'));
