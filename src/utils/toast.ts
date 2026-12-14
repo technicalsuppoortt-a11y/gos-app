@@ -16,6 +16,11 @@ function normalizeMessage(message: unknown, fallback: string): string {
   return fallback;
 }
 
+function toastKey(kind: string, text: string, description?: ReactNode): string {
+  const desc = typeof description === 'string' || typeof description === 'number' ? `:${String(description)}` : '';
+  return `${kind}:${text}${desc}`;
+}
+
 export const showToast = {
   creditLimit: (message: string, href: string, bucket: 'ai' | 'email') => {
     toast.warning(translateText(message), {
@@ -25,17 +30,26 @@ export const showToast = {
     });
   },
   success: (message: unknown, description?: ReactNode) => {
-    const text = normalizeMessage(message, 'Action completed successfully');
-    if (hasPendingWrites()) { toast.info(translateText('Saving changes…'), { description: translateText(text) }); return; }
-    toast.success(translateText(text), {
+    const text = translateText(normalizeMessage(message, 'Action completed successfully'));
+    if (hasPendingWrites()) {
+      toast.info(translateText('Saving changes…'), {
+        id: 'saving-changes',
+        description: text,
+      });
+      return;
+    }
+    toast.dismiss('saving-changes');
+    toast.success(text, {
+      id: toastKey('success', text, description),
       description: description ? localizeNode(description) : undefined,
       icon: '✓',
       className: 'group-[.toaster]:border-green-100 dark:group-[.toaster]:border-green-900/30 group-[.toaster]:bg-green-50/50 dark:group-[.toaster]:bg-green-900/10',
     });
   },
   error: (message: unknown, description?: ReactNode) => {
-    const text = normalizeMessage(message, 'The action could not be completed. Please try again.');
-    toast.error(translateText(text), {
+    const text = translateText(normalizeMessage(message, 'The action could not be completed. Please try again.'));
+    toast.error(text, {
+      id: toastKey('error', text, description),
       description: description ? localizeNode(description) : undefined,
       duration: 5000,
       icon: '✕',
@@ -43,16 +57,18 @@ export const showToast = {
     });
   },
   info: (message: unknown, description?: ReactNode) => {
-    const text = normalizeMessage(message, 'Information');
-    toast.info(translateText(text), {
+    const text = translateText(normalizeMessage(message, 'Information'));
+    toast.info(text, {
+      id: toastKey('info', text, description),
       description: description ? localizeNode(description) : undefined,
       icon: 'ℹ',
       className: 'group-[.toaster]:border-blue-100 dark:group-[.toaster]:border-blue-900/30 group-[.toaster]:bg-blue-50/50 dark:group-[.toaster]:bg-blue-900/10',
     });
   },
   warning: (message: unknown, description?: ReactNode) => {
-    const text = normalizeMessage(message, 'Warning');
-    toast.warning(translateText(text), {
+    const text = translateText(normalizeMessage(message, 'Warning'));
+    toast.warning(text, {
+      id: toastKey('warning', text, description),
       description: description ? localizeNode(description) : undefined,
       icon: '⚠',
       className: 'group-[.toaster]:border-orange-100 dark:group-[.toaster]:border-orange-900/30 group-[.toaster]:bg-orange-50/50 dark:group-[.toaster]:bg-orange-900/10',

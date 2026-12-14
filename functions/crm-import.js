@@ -108,6 +108,7 @@ export async function importCrmContactsRequest(request, { db, workspace, now = (
       const mergedTags = [...new Set([...(Array.isArray(prev.tags) ? prev.tags : []), ...contact.tags])];
       const mergedNotes = [...new Set([...(Array.isArray(prev.notes) ? prev.notes : []), ...contact.notes])];
       const patch = {
+        pipelineId: route.pipelineId,
         ...(contact.name ? { name: contact.name } : {}),
         ...(contact.phone ? { phone: contact.phone } : {}),
         ...(contact.company ? { company: contact.company } : {}),

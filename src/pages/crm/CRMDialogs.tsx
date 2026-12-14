@@ -102,7 +102,11 @@ export function ImportDialog({ pipeline, close, notify }: { pipeline: Pipeline; 
           duplicates: duplicates === 'update' ? 'update' : 'skip',
           onProgress: (done, total) => setProgress({ done, total }),
         });
-        notify(`Import complete: ${result.added} added, ${result.updated} updated, ${result.skipped} skipped.`);
+        if (result.added === 0 && result.updated === 0 && result.skipped > 0) {
+          notify(`All ${result.skipped} contacts were skipped (already exist in your workspace or invalid email). Choose "Update mapped fields" or check other pipelines.`);
+        } else {
+          notify(`Import complete: ${result.added} added, ${result.updated} updated, ${result.skipped} skipped.`);
+        }
         close();
       });
     } finally {
