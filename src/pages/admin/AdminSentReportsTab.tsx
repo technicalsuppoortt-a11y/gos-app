@@ -62,7 +62,9 @@ export const AdminSentReportsTab: React.FC<{
   })) || '—';
   const empty = loading && !reports.length
     ? t('Loading reports…', 'جارٍ تحميل التقارير…', 'Rapporten laden…', 'Berichte werden geladen…')
-    : t('No reports match these filters.', 'لا توجد تقارير تطابق هذه الفلاتر.', 'Geen rapporten voor deze filters.', 'Keine Berichte für diese Filter.');
+    : hasFilters
+      ? t('No reports match these filters.', 'لا توجد تقارير تطابق هذه الفلاتر.', 'Geen rapporten voor deze filters.', 'Keine Berichte für diese Filter.')
+      : t('No sent reports yet.', 'لا توجد تقارير مرسلة بعد.', 'Nog geen verzonden rapporten.', 'Noch keine gesendeten Berichte.');
 
   return (
     <div className="adm-sent-reports" dir={lang.startsWith('ar') ? 'rtl' : 'ltr'}>

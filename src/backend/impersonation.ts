@@ -252,7 +252,9 @@ async function performSwitchToUser(id: string, tenantId?: string, fallbackAccoun
         : new Error('You do not have permission to switch into this account.');
     }
 
-    const isAgency = docData?.accountType === 'agency' || cached?.accountType === 'agency';
+    const isAgency =
+      String(docData?.accountType ?? '').toLowerCase() === 'agency' ||
+      String(cached?.accountType ?? '').toLowerCase() === 'agency';
     const rawRole = String(docData?.role || cached?.role || 'USER').toUpperCase();
     if (effectiveRole === 'SUPER_ADMIN' && (rawRole !== 'ADMIN' || isAgency)) {
       throw new Error('Super Admin workspace switching is restricted to Admin accounts only.');

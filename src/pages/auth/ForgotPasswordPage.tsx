@@ -70,10 +70,12 @@ export const ForgotPasswordPage: React.FC = () => {
             <button
               type="button"
               onClick={() => navigate('/login')}
-              className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:text-indigo-600 dark:text-slate-300 dark:hover:text-white transition-colors"
+              aria-label={translateText("Back to Sign In")}
+              title={translateText("Back to Sign In")}
+              className="inline-flex h-9 w-9 sm:h-auto sm:w-auto items-center justify-center gap-1.5 rounded-lg border border-slate-200 sm:border-0 px-0 sm:px-2.5 py-0 sm:py-1.5 text-xs font-semibold text-slate-600 hover:text-indigo-600 dark:border-slate-700 dark:text-slate-300 dark:hover:text-white transition-colors whitespace-nowrap shrink-0"
             >
-              <ArrowLeft size={14} className="rtl:rotate-180" />
-              {translateText("Back to Sign In")}
+              <ArrowLeft size={14} className="rtl:rotate-180 shrink-0" />
+              <span className="hidden sm:inline">{translateText("Back to Sign In")}</span>
             </button>
           </div>
         </header>
@@ -218,7 +220,7 @@ export const ForgotPasswordPage: React.FC = () => {
         </motion.div>
 
         <footer className="login-footer flex items-center justify-between text-[11px] text-slate-400 dark:text-slate-400">
-          <span>{translateText("© 2025 Upklick Inc.")}</span>
+          <span>© 2026 UpKlick</span>
           <div className="flex gap-4">
             <a className="transition hover:text-slate-700 dark:hover:text-white" href="/privacy">
               {translateText("Privacy")}

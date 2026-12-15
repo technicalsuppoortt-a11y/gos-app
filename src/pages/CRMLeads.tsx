@@ -104,7 +104,7 @@ const BulkCampaignWizard = lazy(() => import('./campaigns/Campaigns').then(modul
 export function CRMLeads({ notify, isContactsPage }: { notify: (message: string) => void; isContactsPage?: boolean }) {
   const templatePurchase = useTemplatePurchase();
   useUILanguage();
-  const api = useGosCRM(); const { formatPrice, convertAmount, currency: activeCurrency } = useCurrency(); const stageMoney = (list: { value?: number; currency?: string }[]) => formatPrice(list.reduce((sum, item) => sum + convertAmount(item.value || 0, item.currency || 'EUR', activeCurrency), 0), activeCurrency);
+  const api = useGosCRM(); const { formatPrice, convertAmount, currency: activeCurrency } = useCurrency(); const stageMoney = (list: { value?: number; currency?: string }[]) => formatPrice(list.reduce((sum, item) => sum + convertAmount(item.value || 0, item.currency || activeCurrency, activeCurrency), 0), activeCurrency);
   const actions = useCRMActions();
   const { members: supportWorkspaceMembers, manualAssign } = useSupportRouting();
   const dispatch = (action: Parameters<typeof dispatchGosCRM>[0]) => actions.run(() => dispatchGosCRM(action));
@@ -892,9 +892,14 @@ export function CRMLeads({ notify, isContactsPage }: { notify: (message: string)
                     }))}
                   />
                 </label>
-                <span role="status">{translateText("Showing ")}{localizeNode(visible.length ? contactStart + 1 : 0)}–
-                  {localizeNode(Math.min(contactStart + rowsPerPage, visible.length))}{translateText(" of")}{localizeNode(" ")}
-                  {localizeNode(visible.length)}{translateText(" contacts")}</span>
+                <span role="status">
+                  {formatDisplayMessage(
+                    'Showing {{0}}–{{1}} of {{2}} contacts',
+                    visible.length ? contactStart + 1 : 0,
+                    Math.min(contactStart + rowsPerPage, visible.length),
+                    visible.length,
+                  )}
+                </span>
                 <div>
                   <button
                     className="crm2-btn-secondary"

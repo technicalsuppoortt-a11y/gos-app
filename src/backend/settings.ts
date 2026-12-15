@@ -372,7 +372,7 @@ export async function firebaseSettingsRequest<T>(path: string, body?: unknown, m
           syncWrites.push(
             setDoc(personalPreferencesRef(user.uid), data.personalPreferences, { merge: true }).catch(() => {
               const legacySafe: Record<string, unknown> = { ...data.personalPreferences };
-              if (legacySafe.language && !['en', 'ar'].includes(String(legacySafe.language))) {
+              if (legacySafe.language && !['en', 'ar', 'nl', 'de'].includes(String(legacySafe.language))) {
                 delete legacySafe.language;
               }
               return Object.keys(legacySafe).length

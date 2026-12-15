@@ -1,5 +1,6 @@
 import { storageGet, storageSet } from '../../utils/browserStorage';
 import { localeDirection, resolveInitialLocale, type SupportedLocale } from '../../i18n/initialLocale';
+import i18n from '../../i18n/i18n';
 import { createSlice, type PayloadAction } from '@reduxjs/toolkit';
 
 export type Theme = 'light' | 'dark';
@@ -38,6 +39,9 @@ const uiSlice = createSlice({
     setLanguage: (state, action: PayloadAction<Language>) => {
       state.language = action.payload;
       storageSet('i18nextLng', action.payload);
+      if (i18n.language !== action.payload) {
+        void i18n.changeLanguage(action.payload);
+      }
       if (typeof document !== 'undefined') {
         const dir = localeDirection(action.payload);
         document.documentElement.lang = action.payload;

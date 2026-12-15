@@ -1,7 +1,7 @@
 import { SupportAssignments } from './SupportAssignments';
 import { useEffect, useRef, useState } from 'react';
 import { useSelector } from 'react-redux';
-import { collection, limit, onSnapshot, orderBy, query, where } from 'firebase/firestore';
+import { Timestamp, collection, limit, onSnapshot, orderBy, query, where } from 'firebase/firestore';
 import { ref, uploadBytes } from 'firebase/storage';
 import { ArrowLeft, CheckCheck, MessageCircle, Mic, Square, Paperclip, Reply, Send, X, Plus, MoreHorizontal, Copy, Forward, Pencil, Trash2, Smile, Pin, PinOff, RefreshCw } from 'lucide-react';
 import type { RootState } from '../../store';
@@ -45,10 +45,18 @@ const CONTACTS_CACHE_PREFIX = 'gos-support-contacts:';
 const emojis = ['👍', '❤️', '😂', '🎉', '🙏', '👀'];
 export function SupportChat() {
   const { user, role } = useSelector((s: RootState) => s.auth);
-  const ar = useUILanguage().startsWith('ar');
+  const uiLang = useUILanguage();
+  const ar = uiLang.startsWith('ar');
   const t = (en: string, arabic: string) => ar ? arabic : translateText(en);
+  const formatSupportTime = (dt: Date | undefined) => {
+    if (!dt) return '';
+    if (ar) return dt.toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' });
+    if (uiLang.startsWith('nl')) return dt.toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit', hour12: false });
+    if (uiLang.startsWith('de')) return dt.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit', hour12: false });
+    return dt.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+  };
   const [contacts, setContacts] = useState<Contact[]>([]), [selected, setSelected] = useState<Contact | null>(null);
-  const [roomId, setRoomId] = useState(''), [messages, setMessages] = useState<Message[]>([]), [rooms, setRooms] = useState<Room[]>([]);
+  const [roomId, setRoomId] = useState(''), [messages, setMessages] = useState<Message[]>([]), [optimisticMessages, setOptimisticMessages] = useState<Message[]>([]), [rooms, setRooms] = useState<Room[]>([]);
   const [pinnedMessages, setPinnedMessages] = useState<Message[]>([]);
   const [search, setSearch] = useState(''), [text, setText] = useState(''), [files, setFiles] = useState<File[]>([]), [reply, setReply] = useState<Message | null>(null);
   const [error, setError] = useState(''), [notice, setNotice] = useState(''), [loading, setLoading] = useState(true), [busy, setBusy] = useState(false);
@@ -132,18 +140,23 @@ export function SupportChat() {
     return onSnapshot(query(collection(db, 'supportRooms'), where('participants', 'array-contains', user.id)), snap => setRooms(snap.docs.map(d => ({ ...d.data(), id: d.id } as Room))), e => setError(backendError(e)));
   }, [user?.id]);
   useEffect(() => {
-    serial.current++; setRoomId(''); setMessages([]); setText(''); setFiles([]); setReply(null); setEditing(null); setMenu(null); setMessageLimit(100); setError(''); pending.current = null;
-    if (!selected) return;
+    serial.current++; setRoomId(''); setMessages([]); setOptimisticMessages([]); setText(''); setFiles([]); setReply(null); setEditing(null); setMenu(null); setMessageLimit(100); setError(''); pending.current = null;
+    if (!selected || !user?.id) return;
     let active = true;
-    void request<{ roomId: string }>({ operation: 'open', recipientId: selected.id }).then(r => { if (active) setRoomId(r.roomId); }).catch(e => { if (active) setError(backendError(e)); });
+    const immediateRoomId = roomKey(user.id, selected.id);
+    setRoomId(immediateRoomId);
+    void request<{ roomId: string }>({ operation: 'open', recipientId: selected.id }).then(r => { if (active && r?.roomId && r.roomId !== immediateRoomId) setRoomId(r.roomId); }).catch(() => { /* roomId already resolved deterministically; send creates/updates room */ });
     return () => { active = false; };
-  }, [selected?.id]);
+  }, [selected?.id, user?.id]);
   useEffect(() => {
     if (!roomId || !selected) return;
     return onSnapshot(query(collection(db, 'supportRooms', roomId, 'messages'), orderBy('createdAt', 'desc'), limit(messageLimit)), snap => {
-      setMessages(snap.docs.map(d => ({ ...d.data(), id: d.id } as Message)).reverse());
-      if (document.visibilityState === 'visible') void request({ operation: 'read', recipientId: selected.id }).catch(e => setError(backendError(e)));
-    }, e => setError(backendError(e)));
+      const nextMsgs = snap.docs.map(d => ({ ...d.data(), id: d.id } as Message)).reverse();
+      const confirmedIds = new Set(nextMsgs.map(m => m.id));
+      setMessages(nextMsgs);
+      setOptimisticMessages(prev => prev.filter(m => !confirmedIds.has(m.id)));
+      if (document.visibilityState === 'visible') void request({ operation: 'read', recipientId: selected.id }).catch(() => {});
+    }, () => { /* room doc may not exist until first message is sent */ });
   }, [roomId, selected?.id, messageLimit]);
   useEffect(() => {
     setPinnedMessages([]);
@@ -165,23 +178,57 @@ export function SupportChat() {
   function choose(contact: Contact) { if (busy || recording) return; if (role === 'ADMIN' && ['USER', 'SUPER_ADMIN'].includes(contact.role)) setTab(contact.role as 'USER' | 'SUPER_ADMIN'); setSelected(contact); setPicker(null); setPickerSearch(''); }
   function changeTab(value: 'USER' | 'SUPER_ADMIN') { setTab(value); setSelected(null); setSearch(''); }
   async function send() {
-    if (!selected || !roomId || busy || recording || (!text.trim() && !files.length)) return;
-    setBusy(true); setError('');
+    if (!selected || !roomId || recording || (!text.trim() && !files.length)) return;
+    if (busy && files.length > 0) return;
+    setError('');
     const generation = serial.current;
-    const signature = JSON.stringify([selected.id, text, reply?.id, files.map(f => [f.name, f.size, f.lastModified])]);
-    if (pending.current?.signature !== signature) pending.current = { signature, messageId: crypto.randomUUID(), attachments: [] };
-    const { messageId, attachments } = pending.current;
+    const outgoingText = text;
+    const outgoingFiles = files;
+    const outgoingReply = reply;
+    const messageId = crypto.randomUUID();
+    const optimisticMsg: Message = {
+      id: messageId,
+      authorId: user!.id,
+      authorName: user!.name || 'User',
+      text: outgoingText,
+      files: [],
+      createdAt: Timestamp.now(),
+      deleted: false,
+      ...(outgoingReply
+        ? { replyContext: { id: outgoingReply.id, text: outgoingReply.text, authorName: outgoingReply.authorName } }
+        : {}),
+    };
+    setOptimisticMessages(prev => [...prev, optimisticMsg]);
+    if (!outgoingFiles.length) {
+      setText('');
+      setReply(null);
+    } else {
+      setBusy(true);
+    }
     try {
-      for (const file of files.slice(attachments.length)) {
+      const attachments: Attachment[] = [];
+      for (const file of outgoingFiles) {
         const path = `supportAttachments/${roomId}/${user!.id}/${messageId}-${attachments.length}`;
         const audio = await inspectAudio(file);
         await uploadBytes(ref(storage, path), file, { contentType: file.type || 'application/octet-stream' });
         attachments.push({ path, name: file.name, size: file.size, type: file.type, ...audio });
       }
-      await request({ operation: 'send', recipientId: selected.id, messageId, text, files: attachments, replyToId: reply?.id ?? '' });
+      if (outgoingFiles.length && mounted.current && generation === serial.current) {
+        setText('');
+        setFiles([]);
+        setReply(null);
+      }
+      await request({ operation: 'send', recipientId: selected.id, messageId, text: outgoingText, files: attachments, replyToId: outgoingReply?.id ?? '' });
       pending.current = null;
-      if (mounted.current && generation === serial.current) { setText(''); setFiles([]); setReply(null); }
-    } catch (e) { if (mounted.current && generation === serial.current) setError(backendError(e)); } finally { if (mounted.current && generation === serial.current) setBusy(false); }
+    } catch (e) {
+      if (mounted.current && generation === serial.current) {
+        setOptimisticMessages(prev => prev.filter(m => m.id !== messageId));
+        setText(cur => cur || outgoingText);
+        setError(backendError(e));
+      }
+    } finally {
+      if (mounted.current && generation === serial.current) setBusy(false);
+    }
   }
   async function mutate(operation: string, message: Message, extra: Record<string, unknown> = {}) {
     if (busy || !selected) return;
@@ -203,7 +250,11 @@ export function SupportChat() {
     try { await navigator.clipboard.writeText(message.text); setNotice(t('Text copied.', 'تم نسخ النص.')); setMenu(null); }
     catch { setError(t('Clipboard access is unavailable. Select the text to copy it.', 'الحافظة غير متاحة. حدد النص لنسخه.')); }
   }
-  const visibleMessages = messages.filter(m => !m.hiddenFor?.includes(user?.id ?? ''));
+  const mergedMessages = [
+    ...messages,
+    ...optimisticMessages.filter(om => !messages.some(m => m.id === om.id)),
+  ];
+  const visibleMessages = mergedMessages.filter(m => !m.hiddenFor?.includes(user?.id ?? ''));
   const visiblePins = pinnedMessages.filter(m => !m.deleted && !m.hiddenFor?.includes(user?.id ?? ''));
   const scopedContacts = contacts.filter(c => role !== 'ADMIN' || c.role === tab);
   const getRoom = (c: Contact) => rooms.find(r => r.id === roomKey(user!.id, c.id));
@@ -218,9 +269,9 @@ export function SupportChat() {
       {loading && !contactsError && <div className="support-contacts-loading" role="status" aria-live="polite"><span className="sr-only">{t('Loading contacts…', 'جار التحميل…')}</span>{[0, 1, 2].map(i => <div key={i} className="support-contact-skeleton" aria-hidden="true"><i/><span><b/><small/></span></div>)}</div>}
       {contactsError && <div className="support-contacts-error" role="alert"><p>{contactsError}</p><button type="button" onClick={() => { setContactsError(''); setContactRevision(n => n + 1); }}><RefreshCw size={15}/>{t('Retry', 'إعادة المحاولة')}</button></div>}
       {!loading && !contactsError && !listContacts.length && <div className="support-no-chats"><p>{!scopedContacts.length ? t('No assigned contacts in this section.', 'لا توجد جهات اتصال معيّنة في هذا القسم.') : t('No conversations yet. Start a new chat.', 'لا توجد محادثات بعد. ابدأ محادثة جديدة.')}</p>{scopedContacts.length > 0 && <button type="button" onClick={() => setPicker('new')}><Plus size={16}/>{t('New Chat', 'محادثة جديدة')}</button>}</div>}
-      {listContacts.map(c => { const r = getRoom(c), unread = !!r?.lastAuthorId && r.lastAuthorId !== user?.id && r?.updatedAt && (!r.readAt?.[user!.id] || r.updatedAt.toMillis() > r.readAt[user!.id].toMillis()); return <button key={c.id} disabled={busy || recording} className={selected?.id === c.id ? 'active' : ''} onClick={() => choose(c)}><span className="support-avatar">{c.name.slice(0, 2)}</span><span><b>{c.name}</b><span className={`support-role-badge role-${c.role.toLowerCase()}`}>{roleLabel(c.role, ar)}</span><small>{r?.hiddenPreviewFor?.includes(user!.id) ? '' : r?.lastMessage}</small></span>{unread && <i className="support-unread"/>}</button>; })}
+      {listContacts.map(c => { const r = getRoom(c), unread = !!r?.lastAuthorId && r.lastAuthorId !== user?.id && r?.updatedAt && (!r.readAt?.[user!.id] || r.updatedAt.toMillis() > r.readAt[user!.id].toMillis()); return <button key={c.id} disabled={busy || recording} className={selected?.id === c.id ? 'active' : ''} onClick={() => choose(c)}><span className="support-avatar">{c.name.slice(0, 2)}</span><span><b>{c.name}</b><span className={`support-role-badge role-${c.role.toLowerCase()}`}>{roleLabel(c.role, uiLang)}</span><small>{r?.hiddenPreviewFor?.includes(user!.id) ? '' : r?.lastMessage}</small></span>{unread && <i className="support-unread"/>}</button>; })}
     </aside>
-    <div className="support-thread">{selected ? <><header><button type="button" aria-label={t('Back to contacts', 'عودة')} onClick={() => setSelected(null)} disabled={busy || recording}><ArrowLeft size={18}/></button><span className="support-avatar">{selected.name.slice(0, 2)}</span><div><b>{selected.name}</b><small>{t('Private support conversation', 'محادثة دعم خاصة')}</small></div><span className={`support-role-badge role-${selected.role.toLowerCase()}`}>{roleLabel(selected.role, ar)}</span></header>
+    <div className="support-thread">{selected ? <><header><button type="button" aria-label={t('Back to contacts', 'عودة')} onClick={() => setSelected(null)} disabled={busy || recording}><ArrowLeft size={18}/></button><span className="support-avatar">{selected.name.slice(0, 2)}</span><div><b>{selected.name}</b><small>{t('Private support conversation', 'محادثة دعم خاصة')}</small></div><span className={`support-role-badge role-${selected.role.toLowerCase()}`}>{roleLabel(selected.role, uiLang)}</span></header>
       {visiblePins.length > 0 && <details className="support-pins" key={roomId}><summary><Pin size={14}/>{t('Pinned messages', 'الرسائل المثبتة')} ({visiblePins.length})</summary><div className="support-pins-list">{visiblePins.map(m => <div className="support-pin-item" key={m.id}><b>{m.authorName}</b>{m.text && <p><SupportLinkedText text={m.text}/></p>}{m.files.map(file => <SupportMedia key={file.path} file={file}/>)}<button type="button" disabled={busy} onClick={() => void mutate('pin', m, { pinned: false })}><PinOff size={14}/>{t('Unpin message', 'إلغاء تثبيت الرسالة')}</button></div>)}</div></details>}
       <div ref={list} className="support-messages" role="log" aria-label={t('Messages', 'الرسائل')}>
         {messages.length >= messageLimit && <button type="button" className="support-load-older" onClick={() => { if (list.current) olderScroll.current = { top: list.current.scrollTop, height: list.current.scrollHeight }; setMessageLimit(n => n + 100); }}>{t('Load earlier messages', 'تحميل الرسائل السابقة')}</button>}
@@ -232,7 +283,7 @@ export function SupportChat() {
           {editing === m.id ? <form className="support-inline-edit" onSubmit={e => { e.preventDefault(); void mutate('edit', m, { text: editText }); }}><textarea autoFocus aria-label={t('Edit message', 'تعديل الرسالة')} maxLength={5000} value={editText} onChange={e => setEditText(e.target.value)} disabled={busy}/><div><button type="button" disabled={busy} onClick={() => setEditing(null)}>{t('Cancel', 'إلغاء')}</button><button type="submit" disabled={busy || (!editText.trim() && !m.files.length)}>{t('Save edit', 'حفظ التعديل')}</button></div></form> : <p>{m.deleted ? t('Message deleted', 'تم حذف الرسالة') : <SupportLinkedText text={m.text}/>}</p>}
           {!m.deleted && m.files.map(f => <SupportMedia file={f} key={f.path}/>)}
           {!m.deleted && Object.keys(m.reactions ?? {}).length > 0 && <div className="support-reactions">{Array.from(new Set(Object.values(m.reactions ?? {}))).map(emoji => <button type="button" key={emoji} aria-label={`${t('React', 'تفاعل')} ${emoji}`} aria-pressed={m.reactions?.[user!.id] === emoji} disabled={busy} onClick={() => void mutate('react', m, { emoji })}>{emoji} <span>{Object.values(m.reactions ?? {}).filter(e => e === emoji).length}</span></button>)}</div>}
-          <footer>{m.editedAt && !m.deleted && <span>{t('edited', 'معدّلة')}</span>}<time dir="ltr">{m.createdAt?.toDate().toLocaleTimeString(ar ? 'ar-EG-u-nu-latn' : 'en-US', { hour: '2-digit', minute: '2-digit' })}</time>{own && <CheckCheck size={14} className={peerRead && m.createdAt && peerRead >= m.createdAt.toMillis() ? 'read' : ''}/>}{!m.deleted && <button type="button" aria-label={t('Reply', 'رد')} disabled={busy} onClick={() => setReply(m)}><Reply size={14}/></button>}<button type="button" aria-label={t('Message actions', 'إجراءات الرسالة')} disabled={busy} onClick={e => { e.stopPropagation(); const bottom = list.current?.getBoundingClientRect().bottom ?? innerHeight; setMenu(menu?.id === m.id ? null : { id: m.id, above: e.currentTarget.getBoundingClientRect().bottom + 300 > bottom }); setReactionId(''); }}><MoreHorizontal size={16}/></button></footer>
+          <footer>{m.editedAt && !m.deleted && <span>{t('edited', 'معدّلة')}</span>}<time dir="ltr">{formatSupportTime(m.createdAt?.toDate())}</time>{own && <CheckCheck size={14} className={peerRead && m.createdAt && peerRead >= m.createdAt.toMillis() ? 'read' : ''}/>}{!m.deleted && <button type="button" aria-label={t('Reply', 'رد')} disabled={busy} onClick={() => setReply(m)}><Reply size={14}/></button>}<button type="button" aria-label={t('Message actions', 'إجراءات الرسالة')} disabled={busy} onClick={e => { e.stopPropagation(); const bottom = list.current?.getBoundingClientRect().bottom ?? innerHeight; setMenu(menu?.id === m.id ? null : { id: m.id, above: e.currentTarget.getBoundingClientRect().bottom + 300 > bottom }); setReactionId(''); }}><MoreHorizontal size={16}/></button></footer>
           {menu?.id === m.id && <div ref={menuElement} className={`support-message-actions ${menu.above ? 'above' : 'below'}`} role="group" aria-label={t('Message actions', 'إجراءات الرسالة')}>
             {!m.deleted && <><button type="button" onClick={() => { setReply(m); setMenu(null); }}><Reply size={15}/>{t('Reply to message', 'الرد على الرسالة')}</button><button type="button" disabled={busy} onClick={() => void mutate('pin', m, { pinned: !m.pinned })}>{m.pinned ? <PinOff size={15}/> : <Pin size={15}/>}{m.pinned ? t('Unpin message', 'إلغاء تثبيت الرسالة') : t('Pin message', 'تثبيت الرسالة')}</button><button type="button" onClick={() => setReactionId(reactionId ? '' : m.id)}><Smile size={15}/>{t('Add reaction', 'إضافة تفاعل')}</button>{reactionId === m.id && <div className="support-emoji-picker">{emojis.map(emoji => <button type="button" key={emoji} aria-label={`${t('React', 'تفاعل')} ${emoji}`} disabled={busy} onClick={() => void mutate('react', m, { emoji })}>{emoji}</button>)}</div>}{m.text && <button type="button" onClick={() => void copy(m)}><Copy size={15}/>{t('Copy text', 'نسخ النص')}</button>}<button type="button" onClick={() => { setPicker(m); setPickerSearch(''); setMenu(null); }}><Forward size={15}/>{t('Forward message', 'تحويل الرسالة')}</button>{own && <button type="button" onClick={() => { setEditing(m.id); setEditText(m.text); setMenu(null); }}><Pencil size={15}/>{t('Edit message', 'تعديل الرسالة')}</button>}</>}
             <button type="button" disabled={busy} onClick={() => void mutate('delete', m, { scope: 'me' })}><Trash2 size={15}/>{t('Delete for me', 'حذف لدي')}</button>{own && !m.deleted && <button type="button" className="support-danger" disabled={busy} onClick={() => void mutate('delete', m, { scope: 'everyone' })}><Trash2 size={15}/>{t('Delete for everyone', 'حذف لدى الجميع')}</button>}
@@ -246,6 +297,6 @@ export function SupportChat() {
     </> : <div className="support-empty"><MessageCircle size={48}/><h2>{t('Your support workspace', 'مساحة الدعم')}</h2><p>{t('Choose a conversation or start a new chat.', 'اختر محادثة أو ابدأ محادثة جديدة.')}</p></div>}</div>
     {error && <div className="support-error" role="alert">{error}<button type="button" onClick={() => setError('')} aria-label={t('Dismiss error', 'إغلاق الخطأ')}><X size={16}/></button></div>}
     {notice && <div className="support-notice" role="status">{notice}<button type="button" onClick={() => setNotice('')} aria-label={t('Dismiss notice', 'إغلاق التنبيه')}><X size={14}/></button></div>}
-    {picker && <SupportDialog title={picker === 'new' ? t('New Chat', 'محادثة جديدة') : t('Forward message', 'تحويل الرسالة')} onClose={() => { if (!busy) setPicker(null); }}><input className="support-picker-search" aria-label={t('Find a contact', 'بحث جهة اتصال')} placeholder={t('Search available contacts…', 'ابحث في جهات الاتصال المتاحة…')} value={pickerSearch} onChange={e => setPickerSearch(e.target.value)}/><div className="support-picker-list">{pickerContacts.map(c => <button type="button" key={c.id} disabled={busy} onClick={() => picker === 'new' ? choose(c) : void forward(c)}><span className="support-avatar">{c.name.slice(0, 2)}</span><span><b>{c.name}</b><small>{roleLabel(c.role, ar)}</small></span>{picker !== 'new' && <Forward size={16}/>}</button>)}{!pickerContacts.length && <p>{t('No eligible contacts found.', 'لا توجد جهات اتصال متاحة.')}</p>}</div>{busy && <p role="status">{t('Saving…', 'جار الحفظ…')}</p>}{error && <p className="support-dialog-error" role="alert">{error}</p>}</SupportDialog>}
+    {picker && <SupportDialog title={picker === 'new' ? t('New Chat', 'محادثة جديدة') : t('Forward message', 'تحويل الرسالة')} onClose={() => { if (!busy) setPicker(null); }}><input className="support-picker-search" aria-label={t('Find a contact', 'بحث جهة اتصال')} placeholder={t('Search available contacts…', 'ابحث في جهات الاتصال المتاحة…')} value={pickerSearch} onChange={e => setPickerSearch(e.target.value)}/><div className="support-picker-list">{pickerContacts.map(c => <button type="button" key={c.id} disabled={busy} onClick={() => picker === 'new' ? choose(c) : void forward(c)}><span className="support-avatar">{c.name.slice(0, 2)}</span><span><b>{c.name}</b><small>{roleLabel(c.role, uiLang)}</small></span>{picker !== 'new' && <Forward size={16}/>}</button>)}{!pickerContacts.length && <p>{t('No eligible contacts found.', 'لا توجد جهات اتصال متاحة.')}</p>}</div>{busy && <p role="status">{t('Saving…', 'جار الحفظ…')}</p>}{error && <p className="support-dialog-error" role="alert">{error}</p>}</SupportDialog>}
   </section>;
 }

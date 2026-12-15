@@ -291,7 +291,7 @@ export const LoginPage: React.FC = () => {
       {/* Main Form Content with clean top spacing without dead space */}
       <motion.div className="login-form-content mx-auto mt-4 sm:mt-6 mb-auto w-full max-w-md py-1" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .42, ease: 'easeOut' }}>
         <div className="login-heading mb-6">
-          <div className="login-tenant-pill mb-3 inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-[11px] font-semibold"><span className="h-1.5 w-1.5 rounded-full bg-emerald-500"/>{translateText(isPortalInvite ? " CUSTOMER ACCESS PORTAL" : " NORTHSTAR STUDIO WORKSPACE")}</div>
+          <div className="login-tenant-pill mb-3 inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-[11px] font-semibold"><span className="h-1.5 w-1.5 rounded-full bg-emerald-500"/>{translateText(isPortalInvite ? " CUSTOMER ACCESS PORTAL" : " WELCOME TO UPKLICK")}</div>
           <h1 className="text-3xl font-bold tracking-[-1.2px] text-slate-900 dark:text-white">{translateText(isPortalInvite ? "Access your purchases" : "Welcome back")}</h1>
           <p className="mt-2 text-sm leading-6 text-slate-500 dark:text-slate-300">{translateText(isPortalInvite ? "Sign in with your email and password to open your purchased courses, files, and services." : "Sign in to keep your business moving.")}</p>
         </div>

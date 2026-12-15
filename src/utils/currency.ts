@@ -52,18 +52,19 @@ export function convertCurrency(amount: number, source: string, target: string, 
 const formatters = new Map<string, Intl.NumberFormat>();
 const STANDARD_LOCALE = 'en-US';
 
-export function formatCurrencyAmount(amount: number, currency: string, _locale = STANDARD_LOCALE, extraPrecision = 0) {
+export function formatCurrencyAmount(amount: number, currency: string, locale = STANDARD_LOCALE, extraPrecision = 0) {
   if (!Number.isFinite(amount)) return '—';
+  const activeLocale = locale || STANDARD_LOCALE;
   const normalizedCurrency = String(currency || '').trim().toUpperCase();
   if (!/^[A-Z]{3}$/.test(normalizedCurrency)) {
-    return toWesternDigits(new Intl.NumberFormat(STANDARD_LOCALE).format(amount));
+    return toWesternDigits(new Intl.NumberFormat(activeLocale).format(amount));
   }
   const item = SUPPORTED_CURRENCIES.find(item => item.code === normalizedCurrency);
   const decimals = item && 'decimals' in item ? item.decimals : item ? 2 : undefined;
-  const key = `${STANDARD_LOCALE}:${normalizedCurrency}:${extraPrecision}`;
+  const key = `${activeLocale}:${normalizedCurrency}:${extraPrecision}`;
   let formatter = formatters.get(key);
   if (!formatter) {
-    formatter = new Intl.NumberFormat(STANDARD_LOCALE, {
+    formatter = new Intl.NumberFormat(activeLocale, {
       style: 'currency',
       currency: normalizedCurrency,
       minimumFractionDigits: decimals,

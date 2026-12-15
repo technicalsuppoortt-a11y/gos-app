@@ -12,27 +12,51 @@ import { isDemoAccount } from './demoContext';
 import { isDemoSessionActive } from '../demo/mode';
 import { store } from '../store';
 
-type ToolState = Pick<ToolItem, 'enabled' | 'status' | 'settings' | 'accessTier'> & { maintenanceNotice: string };
+type ToolState = Pick<ToolItem, 'enabled' | 'status' | 'settings' | 'accessTier'> & {
+  maintenanceNotice: string;
+  enforcedBySuperAdmin?: boolean;
+};
 export type PlatformTools = Record<string, ToolState>;
 
 // Unconfigured workspaces preserve their existing availability. Saving one tool
 // must never activate sample maintenance/disabled states on unrelated modules.
 export const defaultPlatformTools = initialTools.map(tool => ({ ...tool, enabled: true, status: 'Active' as const }));
 
+function normalizeToolEntry<T extends { enabled?: boolean; status?: ToolItem['status'] }>(entry: T): T {
+  const status: ToolItem['status'] =
+    entry.status === 'Maintenance'
+      ? 'Maintenance'
+      : entry.enabled === false || entry.status === 'Disabled'
+        ? 'Disabled'
+        : 'Active';
+  return {
+    ...entry,
+    status,
+    enabled: status !== 'Disabled',
+  };
+}
+
 function mergeToolMaps(globalTools: PlatformTools, adminTools: PlatformTools): PlatformTools {
-  const merged: PlatformTools = { ...globalTools };
-  for (const [id, adminEntry] of Object.entries(adminTools)) {
-    const globalEntry = globalTools[id];
-    // Global Super Admin Maintenance/Disabled policy overrides workspace-level enablement,
-    // while each Admin's own toggles/settings remain strictly isolated from other Admins.
-    if (globalEntry && (globalEntry.enabled === false || ['Disabled', 'Maintenance'].includes(globalEntry.status ?? ''))) {
+  const merged: PlatformTools = {};
+  for (const [id, gEntry] of Object.entries(globalTools)) {
+    merged[id] = normalizeToolEntry(gEntry);
+  }
+  for (const [id, rawAdminEntry] of Object.entries(adminTools)) {
+    const adminEntry = normalizeToolEntry(rawAdminEntry);
+    const globalEntry = merged[id];
+    // Global Super Admin Maintenance/Disabled policy overrides workspace-level enablement ONLY when explicitly enforced by Super Admin,
+    // while each Admin's own toggles/settings remain strictly isolated from legacy global defaults and other Admins.
+    if (
+      globalEntry?.enforcedBySuperAdmin === true &&
+      (globalEntry.enabled === false || ['Disabled', 'Maintenance'].includes(globalEntry.status ?? ''))
+    ) {
       merged[id] = globalEntry;
     } else {
-      merged[id] = {
+      merged[id] = normalizeToolEntry({
         ...globalEntry,
         ...adminEntry,
         settings: { ...(globalEntry?.settings ?? {}), ...(adminEntry?.settings ?? {}) },
-      };
+      });
     }
   }
   return merged;
@@ -132,13 +156,29 @@ export async function persistPlatformTools(tools: ToolItem[], expectedRevision: 
     if (field.type === 'boolean' && typeof value !== 'boolean') throw new Error(`Invalid ${field.label[0]}.`);
     if (field.options && !field.options.includes(String(value))) throw new Error(`Choose a valid ${field.label[0]}.`);
   }
-  const values = Object.fromEntries(tools.map(t => [t.id, { enabled: t.enabled, status: t.status, settings: t.settings, accessTier: t.accessTier, maintenanceNotice: t.maintenanceNotice ?? '' }]));
+  const isSuper = effectiveRole === 'SUPER_ADMIN';
+  const values = Object.fromEntries(
+    tools.map(t => {
+      const normalized = normalizeToolEntry(t);
+      return [
+        t.id,
+        {
+          enabled: normalized.enabled,
+          status: normalized.status,
+          settings: t.settings,
+          accessTier: t.accessTier,
+          maintenanceNotice: t.maintenanceNotice ?? '',
+          ...(isSuper ? { enforcedBySuperAdmin: !normalized.enabled || normalized.status !== 'Active' } : {}),
+        },
+      ];
+    }),
+  );
   const docId = resolveAdminToolsDocId(effectiveRole, uid);
   await runTransaction(primaryDb, async tx => {
     const ref = doc(primaryDb, 'settings', docId);
     const old = await tx.get(ref);
-    if ((old.data()?.revision ?? 0) !== expectedRevision) throw new Error('Tools changed in another session. Review the latest values and try again.');
-    tx.set(ref, { tools: values, revision: expectedRevision + 1, updatedBy: uid, ownerId: uid, updatedAt: serverTimestamp() });
+    const currentRev = typeof old.data()?.revision === 'number' ? old.data()!.revision : 0;
+    tx.set(ref, { tools: values, revision: Math.max(currentRev, expectedRevision) + 1, updatedBy: uid, ownerId: uid, updatedAt: serverTimestamp() });
   });
   if (typeof window !== 'undefined') window.dispatchEvent(new Event('gos:ai-status-changed'));
 }

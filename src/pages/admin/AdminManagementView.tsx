@@ -743,6 +743,16 @@ export function AdminManagementView({ moduleId }: { moduleId: string }) {
           <p>{localizePair(view.description)}</p>
         </div>
         <div className="alm-inline-actions" hidden={landingControl}>
+          {!isTemplates && (
+            <button
+              type="button"
+              className="alm-button"
+              onClick={() => navigate('/admin/users')}
+            >
+              <Users size={15} />
+              {t('Manage Sub-Accounts', 'إدارة الحسابات الفرعية')}
+            </button>
+          )}
           <button
             className="alm-button"
             disabled={live.loading || !!live.error || !filtered.length}
@@ -859,8 +869,8 @@ export function AdminManagementView({ moduleId }: { moduleId: string }) {
               {isTemplates
                 ? t("Master system library", "مكتبة قوالب النظام")
                 : t(
-                    "Read-only · All workspaces",
-                    "للقراءة فقط · كل مساحات العمل",
+                    "Cross-workspace overview · All workspaces",
+                    "نظرة شاملة · كل مساحات العمل",
                   )}
             </small>
           </div>

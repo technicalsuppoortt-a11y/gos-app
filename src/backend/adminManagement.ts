@@ -231,9 +231,20 @@ export function useAdminManagement(resources: readonly ManagementResource[], tem
       const failures: Record<string, string> = {};
       let fatalError = '';
       let publishTimer: ReturnType<typeof setTimeout> | undefined;
+      const settleTimer = !serverOnly
+        ? setTimeout(() => {
+            if (!valid() || pending.size === 0) return;
+            for (const item of [...pending]) {
+              cache.hydrated.add(item);
+              pending.delete(item);
+            }
+            commit();
+          }, 5000)
+        : undefined;
       cleanups.push(() => {
         clearTimeout(publishTimer);
         clearTimeout(persistTimer);
+        if (settleTimer) clearTimeout(settleTimer);
       });
       const schedulePersist = () => {
         if (serverOnly || !sessionKey) return;
@@ -434,15 +445,23 @@ export function useAdminManagement(resources: readonly ManagementResource[], tem
           const directData = directTenantDocs.get(tid);
           if (directData) {
             mergedTenants[tid] = directData;
-          } else if (!mergedTenants[tid] && (tid === (adminTenantId || `workspace-${user.id}`) || directTenantDocs.has(tid))) {
+          } else if (!mergedTenants[tid]) {
             const matchingUser = Object.entries(users).find(([, u]) => u.tenantId === tid)
-              ?? (tid.startsWith('workspace-') ? [tid.slice('workspace-'.length), users[tid.slice('workspace-'.length)]] : undefined);
-            const fallbackName = matchingUser?.[1]?.name
-              ? `${matchingUser[1].name}'s workspace`
-              : tid === adminTenantId || tid === user.id || tid === `workspace-${user.id}`
+              ?? (tid.startsWith('workspace-') ? [tid.slice('workspace-'.length), users[tid.slice('workspace-'.length)]] : undefined)
+              ?? (users[tid] ? [tid, users[tid]] : undefined);
+            const matchedUserData = matchingUser?.[1];
+            const fallbackName = matchedUserData?.tenantName
+              || (matchedUserData?.name ? `${matchedUserData.name}'s workspace` : '')
+              || (matchedUserData?.email ? `${String(matchedUserData.email).split('@')[0]}'s workspace` : '')
+              || (tid === adminTenantId || tid === user.id || tid === `workspace-${user.id}`
                 ? user.name || 'Main Workspace'
-                : tid;
-            mergedTenants[tid] = { name: fallbackName, ownerId: user.id };
+                : tid);
+            mergedTenants[tid] = {
+              name: fallbackName,
+              ownerId: matchingUser?.[0] || user.id,
+              email: matchedUserData?.email || '',
+              status: matchedUserData?.status || 'Active',
+            };
           }
         }
 
@@ -466,7 +485,12 @@ export function useAdminManagement(resources: readonly ManagementResource[], tem
         const mergedUsers: Directory = {};
         for (const bucket of userBuckets.values()) {
           for (const [uidKey, uData] of bucket.entries()) {
-            if (uidKey !== user.id && uData.role === 'USER' && isOwnedSwitchAccount(user.id, uData)) {
+            if (uidKey === user.id || uData.activatedUid || uData.deletedAt) continue;
+            const normRole = String(uData.role || '').trim().toUpperCase();
+            const isOwnedSubAdmin =
+              normRole === 'ADMIN' && Boolean(uData.parentAdminId && uData.parentAdminId === user.id);
+            const isSubAccountRole = !normRole || normRole === 'USER' || normRole === 'AGENCY';
+            if ((isSubAccountRole && isOwnedSwitchAccount(user.id, uData)) || isOwnedSubAdmin) {
               mergedUsers[uidKey] = uData;
             }
           }

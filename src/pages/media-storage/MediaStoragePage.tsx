@@ -386,7 +386,7 @@ export const MediaStoragePage: React.FC = () => {
               {tr(
                 'Central library for images, videos, audio, and documents — reusable across Products, Bookings, Funnels, Websites & Forms.',
                 'مكتبتك المركزية للصور والفيديو والصوت والملفات — جاهزة للاستخدام المباشر في المنتجات والحجوزات والفانل والمواقع والنماذج.',
-                'Centrale bibliotheek voor afbeeldingen, video, audio en documenten in uw werkruimte.',
+                'Centrale bibliotheek voor afbeeldingen, video, audio en documenten in je werkruimte.',
                 'Zentrale Bibliothek für Bilder, Videos, Audio und Dokumente in Ihrem Arbeitsbereich.',
               )}
             </p>
@@ -517,10 +517,10 @@ export const MediaStoragePage: React.FC = () => {
               placeholder={tr(
                 'Search by title, format, tag, or category…',
                 'ابحث بالاسم أو الصيغة أو الوسم أو التصنيف…',
-                'Zoek op titel, formaat of tag…',
+                'Zoek op titel, formaat of taal',
                 'Nach Titel, Format oder Tag suchen…',
               )}
-              aria-label={tr('Search media', 'البحث في الوسائط')}
+              aria-label={tr('Search media', 'البحث في الوسائط', 'Media zoeken', 'Medien durchsuchen')}
             />
             {rawSearch && (
               <button
@@ -669,7 +669,14 @@ export const MediaStoragePage: React.FC = () => {
           {loading && items.length === 0 ? (
             <div className="ms-empty-state">
               <LoaderCircle size={28} className="animate-spin" color="var(--ms-accent)" />
-              <p>{tr('Loading your Media Storage…', 'جارٍ تحميل مكتبة الوسائط…')}</p>
+              <p>
+                {tr(
+                  'Loading your Media Storage…',
+                  'جارٍ تحميل مكتبة الوسائط…',
+                  'Je mediaopslag wordt geladen…',
+                  'Ihr Medienspeicher wird geladen…',
+                )}
+              </p>
             </div>
           ) : error && items.length === 0 ? (
             <div className="ms-empty-state">
@@ -685,8 +692,8 @@ export const MediaStoragePage: React.FC = () => {
                   ? tr(
                       'Your Media Storage is ready',
                       'مكتبة تخزين الوسائط جاهزة لاستقبال ملفاتك',
-                      'Uw Mediaopslag is klaar',
-                      'Ihr Medienspeicher ist bereit',
+                      'Nog geen media',
+                      'Noch keine Medien vorhanden',
                     )
                   : tr(
                       'No media items match your current filters',
@@ -700,12 +707,14 @@ export const MediaStoragePage: React.FC = () => {
                   ? tr(
                       'Upload images, promo videos, audio tracks, PDFs, or digital files once — and insert them anywhere across Products, Bookings, Funnels, Websites, and Forms.',
                       'ارفع الصور ومقاطع الفيديو والصوت وملفات PDF والملفات الرقمية مرة واحدة، واستخدمها بضغطة زر في المنتجات والحجوزات والفانل والمواقع والنماذج.',
-                      'Upload afbeeldingen, video’s, audio en bestanden om ze overal in uw werkruimte te hergebruiken.',
+                      'Upload afbeeldingen, video’s, audio en bestanden om ze overal in je werkruimte te hergebruiken.',
                       'Laden Sie Bilder, Videos, Audio und Dateien hoch, um sie überall wiederzuverwenden.',
                     )
                   : tr(
                       'Try clearing your search or switching the media type and status filters.',
                       'جرّب مسح الفلاتر أو تغيير نوع الوسائط وحالة التفعيل.',
+                      'Probeer je zoekopdracht te wissen of pas het mediatype en de statusfilters aan.',
+                      'Versuchen Sie, Ihre Suche zu löschen oder die Filter anzupassen.',
                     )}
               </p>
               <div style={{ display: 'flex', gap: 8, marginTop: 8, flexWrap: 'wrap', justifyContent: 'center' }}>

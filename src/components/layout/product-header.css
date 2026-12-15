@@ -596,6 +596,21 @@ html.dark .layout-admin-trial-badge.is-ending-soon:hover {
 }
 
 @media (max-width: 767px) {
+  .layout-header {
+    padding: 0 12px;
+    gap: 8px;
+  }
+  .layout-header .layout-header-title {
+    max-width: 58%;
+    gap: 8px;
+  }
+  .layout-header .layout-header-breadcrumb:not(.discount-header-breadcrumb) > span,
+  .layout-header .layout-header-breadcrumb:not(.discount-header-breadcrumb) > i {
+    display: none;
+  }
+  .layout-header .layout-header-actions {
+    gap: 6px;
+  }
   .layout-admin-trial-badge {
     height: 30px;
     padding: 0 8px;

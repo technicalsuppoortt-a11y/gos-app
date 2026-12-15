@@ -197,13 +197,15 @@ export function moduleForPath(path: string): string {
   const clean = path.replace(/^\/dashboard\/?/, '').replace(/^\//, '');
   const section = clean.split('/')[0] || '';
   if (section === 'marketing-tracking') return 'settings';
-  if (section === 'knowledge') return 'copilot';
-  if (section === 'automation') return 'follow-up';
+  if (section === 'marketing' || section === 'ads') return 'ads';
+  if (section === 'knowledge' || section === 'content') return 'copilot';
+  if (section === 'automation' || section === 'ai-followup' || section === 'follow-up') return 'follow-up';
   if (section === 'contacts') return 'contacts';
   if (section === 'websites' || section === 'forms') return 'funnels';
   if (section === 'domains') return 'settings';
   if (section === 'integrations') return 'settings';
   if (section === 'products-payments' || section === 'products') return 'products';
+  if (section === 'activity') return 'home';
   if (section === '') return 'home';
   return section;
 }

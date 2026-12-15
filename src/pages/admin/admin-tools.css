@@ -1299,3 +1299,78 @@ html .adm-shell .adm-main .adm-tools-workspace .adm-tools-bar .adm-tools-filters
   outline-offset: 0 !important;
   box-shadow: none !important;
 }
+
+button.adm-drawer-status-opt {
+  appearance: none;
+  font: inherit;
+  width: 100%;
+  text-align: center;
+}
+
+@media (max-width: 768px) {
+  .adm-main:has(.adm-tools-workspace) {
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+    padding-inline: 12px !important;
+  }
+  .adm-tools-workspace {
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+    width: 100%;
+    min-width: 0;
+  }
+  .adm-tools-head {
+    padding: 12px;
+    min-width: 0;
+  }
+  .adm-tools-title-wrap,
+  .adm-tools-title-wrap h1,
+  .adm-tools-title-wrap p,
+  .adm-tool-text,
+  .adm-tool-name {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+  .adm-tools-bar,
+  .adm-tools-filters {
+    flex-direction: column;
+    align-items: stretch;
+    width: 100%;
+    min-width: 0;
+    gap: 8px;
+  }
+  .adm-tools-search {
+    max-width: none;
+    flex: 1 1 auto;
+    width: 100%;
+  }
+  .adm-tools-status-tabs {
+    display: flex;
+    width: 100%;
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    height: auto;
+    min-height: 36px;
+  }
+  .adm-tools-cat-trigger {
+    width: 100%;
+    min-width: 0;
+  }
+  .adm-tools-actions {
+    display: flex;
+    flex-wrap: wrap;
+    width: 100%;
+    gap: 6px;
+  }
+  .adm-tools-actions > button {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+  .adm-tool-telemetry {
+    flex-wrap: wrap;
+    gap: 4px 8px;
+  }
+}

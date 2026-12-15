@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { collection, onSnapshot } from 'firebase/firestore';
 import { useSelector } from 'react-redux';
 import {
@@ -83,7 +83,18 @@ export function CreateFunnelPage({
   const [templateModalOpen, setTemplateModalOpen] = useState(false);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+  const [slowSaving, setSlowSaving] = useState(false);
+  const submittingRef = useRef(false);
   const [liveDomains, setLiveDomains] = useState<Domain[]>([]);
+
+  useEffect(() => {
+    if (!saving) {
+      setSlowSaving(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setSlowSaving(true), 10_000);
+    return () => window.clearTimeout(timer);
+  }, [saving]);
 
   const { templates: catalogTemplates } = usePageTemplateCatalogState();
 
@@ -286,7 +297,7 @@ export function CreateFunnelPage({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (saving) return;
+    if (saving || submittingRef.current) return;
 
     const domainVal = selectedDomain === '__default__' ? '' : selectedDomain;
 
@@ -351,6 +362,7 @@ export function CreateFunnelPage({
     }
 
     setError('');
+    submittingRef.current = true;
     setSaving(true);
     try {
       const created = createSystemeFunnelAsset({
@@ -364,6 +376,7 @@ export function CreateFunnelPage({
     } catch (err) {
       setError(backendError(err));
     } finally {
+      submittingRef.current = false;
       setSaving(false);
     }
   };
@@ -649,6 +662,16 @@ export function CreateFunnelPage({
                 <strong>{currency}</strong>
               </div>
             </div>
+
+            {slowSaving && (
+              <div className="sys-ai-progress-status" role="status" style={{ marginBottom: 10 }}>
+                <LoaderCircle size={15} className="animate-spin" style={{ flexShrink: 0 }} />
+                <div>
+                  <strong>{ar ? 'يستغرق هذا وقتاً أطول من المعتاد...' : translateText('This is taking longer than expected...')}</strong>
+                  <span>{ar ? 'جارٍ مزامنة المسار مع مساحة العمل، يرجى الانتظار لحظة.' : translateText('Syncing your funnel with the workspace, please wait a moment.')}</span>
+                </div>
+              </div>
+            )}
 
             {error && (
               <div className="cfp-error" role="alert">

@@ -44,9 +44,9 @@ export function AdminLayout() {
   const { canAccessAdmin, isPathAllowed, firstAllowedPath } = useCurrentAdminAccess();
   const billingSubscriptionOwnerId = user?.parentAdminId || user?.id || null;
   useBillingRefresh(role === 'ADMIN' && !!billingSubscriptionOwnerId);
-  const { data: sub, loading: subLoading } = useSubscription(billingSubscriptionOwnerId);
+  const { data: sub, loading: subLoading, error: subError } = useSubscription(billingSubscriptionOwnerId);
   const live = isLive(sub);
-  const isLocked = role === 'ADMIN' && !subLoading && !live;
+  const isLocked = role === 'ADMIN' && !subLoading && !subError && !live;
 
   useEffect(() => {
     if (isLocked) {

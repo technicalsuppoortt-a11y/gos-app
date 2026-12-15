@@ -1,4 +1,5 @@
 import { useCurrency } from '../../context/CurrencyContext';
+import { formatCurrencyAmount } from '../../utils/currency';
 import { useCheckoutMethods } from '../../backend/paymentMethods';
 import { CustomFieldsEditor, PageSelector } from './DynamicCheckoutControls';
 import { ProductAdvancedAction } from './ProductAdvancedAction';
@@ -33,14 +34,19 @@ export function PricingForm(props: FormProps) {
   </div>;
 }
 export function CheckoutPreview({ product: p, config: c, experience: e, onCheckout, showOptionalOffers = false }: FormProps & { onCheckout: (billing: Billing) => void; showOptionalOffers?: boolean }) {
-  useUILanguage();
-  const { formatPrice: money } = useCurrency();
+  const language = useUILanguage();
+  const { currency: activeCurrency } = useCurrency();
+  const priceLocale = language.toLowerCase().startsWith('nl') ? 'nl-NL' : language.toLowerCase().startsWith('de') ? 'de-DE' : 'en-US';
+  const money = (amt: number, curr?: string) => formatCurrencyAmount(Number.isFinite(amt) ? amt : 0, curr || c.currency || activeCurrency || 'EUR', priceLocale);
+  const effectiveInstallment = e.installmentAmount > 0
+    ? e.installmentAmount
+    : (Number.isFinite(e.oneTimeAmount) && e.oneTimeAmount > 0 ? Math.round((e.oneTimeAmount / Math.max(2, c.installments || 3)) * 100) / 100 : 0);
   const [choice, setChoice] = React.useState<Billing | null>(null);
   const group = React.useId();
   const kind = productKind(p.type);
   const options: Array<{ billing: Billing; name: string; description: string; price: string }> = kind === 'subscription' ? [] : [{ billing: 'One-time', name: 'One-time payment', description: `${c.access} · One payment`, price: money(e.oneTimeAmount, c.currency) }];
-  if (kind !== 'subscription' && (showOptionalOffers || e.planEnabled || c.billing === 'Payment plan')) options.push({ billing: 'Payment plan', name: `${c.installments} ${e.paymentInterval.toLowerCase()} payments`, description: `${c.installments} payments · Total ${money(e.installmentAmount * c.installments, c.currency)}`, price: `${money(e.installmentAmount, c.currency)} / ${intervalUnit(e.paymentInterval)}` });
-  if (showOptionalOffers || e.recurringEnabled || c.billing === 'Subscription') options.push({ billing: 'Subscription', name: `${c.frequency} subscription`, description: c.trialDays ? `${c.trialDays}-day trial · Cancel anytime` : 'Cancel anytime', price: `${money(e.recurringAmount, c.currency)} / ${intervalUnit(c.frequency)}` });
+  if (kind !== 'subscription' && (showOptionalOffers || e.planEnabled || c.billing === 'Payment plan')) options.push({ billing: 'Payment plan', name: `${c.installments} ${e.paymentInterval.toLowerCase()} payments`, description: `${c.installments} payments · Total ${money(effectiveInstallment * c.installments, c.currency)}`, price: `${money(effectiveInstallment, c.currency)} / ${translateText(intervalUnit(e.paymentInterval))}` });
+  if (showOptionalOffers || e.recurringEnabled || c.billing === 'Subscription') options.push({ billing: 'Subscription', name: `${c.frequency} subscription`, description: c.trialDays ? `${c.trialDays}-day trial · Cancel anytime` : 'Cancel anytime', price: `${money(e.recurringAmount, c.currency)} / ${translateText(intervalUnit(c.frequency))}` });
   const selected = choice && options.some(option => option.billing === choice) && (choice === 'One-time' || choice === c.billing || (choice === 'Payment plan' ? e.planEnabled : e.recurringEnabled)) ? choice : c.billing;
   const paymentLabels = useCheckoutMethods(e.paymentMethods);
   return <Card title={translateText("Pricing Options Preview")} subtitle="This is how your pricing will appear on the checkout page." className="tw-checkout-preview"><div className="tw-checkout-product">{localizeNode(p.image ? <img src={p.image} alt={translateText(p.name)}/> : <Package size={30}/>)}<div><b>{localizeNode(p.name || 'Your product name')}</b><small>{localizeNode(e.shortDescription || p.type)}</small></div></div>{localizeNode(options.map(option => <label className={`tw-checkout-option${selected === option.billing ? ' selected' : ''}`} key={option.billing}><input type="radio" name={group} disabled={option.billing !== 'One-time' && option.billing !== c.billing && !(option.billing === 'Payment plan' ? e.planEnabled : e.recurringEnabled)} title={translateText(option.billing !== 'One-time' && option.billing !== c.billing && !(option.billing === 'Payment plan' ? e.planEnabled : e.recurringEnabled) ? 'Enable this pricing option to select it' : undefined)} checked={selected === option.billing} onChange={() => setChoice(option.billing)}/><span><b>{localizeNode(option.name)}</b>{localizeNode(option.billing === c.billing && <em className="pricing-popular">{translateText("Best Value")}</em>)}<small>{localizeNode(option.description)}</small></span><strong>{localizeNode(option.price)}{localizeNode(option.billing === 'One-time' && e.showComparePrice && <del>{localizeNode(money(e.comparePrice, c.currency))}</del>)}</strong></label>))}<button className="cw-button primary cw-wide" onClick={() => onCheckout(selected)}>{localizeNode(kind === 'course' ? 'Enroll Now' : kind === 'service' ? 'Book Now' : kind === 'subscription' ? 'Join Membership' : 'Get Access')}</button><div className="tw-secure pricing-payment-badges">{localizeNode(e.checkout.secure && <small><LockKeyhole size={12}/>{translateText(" Secure checkout")}</small>)}{localizeNode(paymentLabels.map(method => <span key={method} className={`payment-${method.toLowerCase().replace(' ', '-')}`}>{localizeNode(method === 'Mastercard' ? <><i/><i/><span className="pricing-sr">{translateText("Mastercard")}</span></> : method)}</span>))}</div></Card>;

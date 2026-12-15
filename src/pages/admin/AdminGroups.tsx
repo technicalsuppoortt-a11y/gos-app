@@ -41,11 +41,28 @@ export function AdminGroupNav({ group }: { group: 'management' | 'settings' }) {
   return (
     <section className={`adm-group${group === 'settings' && location.pathname === '/admin/settings' ? ' adm-settings-group' : ''}`}>
       <h2>{group === 'management' ? (ar ? 'مركز الإدارة' : translateText('Admin Center')) : (ar ? 'الإعدادات' : translateText('Settings'))}</h2>
-      {group === 'management' && <nav className="adm-group-nav hub-primary-nav" aria-label={hubCopy(language, 'activities')}>
-        <NavLink to="/admin/funnels" aria-current={!templateSection ? 'page' : false} className={!templateSection ? 'active' : ''}>{hubCopy(language, 'activities')}</NavLink>
-        <NavLink to="/admin/templates" aria-current={templateSection ? 'page' : false} className={templateSection ? 'active' : ''}>{hubCopy(language, 'templates')}</NavLink>
-      </nav>}
-      {visibleItems.length > 0 && <nav className="adm-group-nav" aria-label={translateText(group === 'management' ? 'Admin Center' : 'Settings')}>
+      {group === 'management' && (
+        <nav
+          className="adm-group-nav hub-primary-nav adm-hub-segmented"
+          aria-label={translateText('Admin Center')}
+        >
+          <NavLink
+            to="/admin/funnels"
+            aria-current={!templateSection ? 'page' : false}
+            className={!templateSection ? 'active' : ''}
+          >
+            {hubCopy(language, 'activities')}
+          </NavLink>
+          <NavLink
+            to="/admin/templates"
+            aria-current={templateSection ? 'page' : false}
+            className={templateSection ? 'active' : ''}
+          >
+            {hubCopy(language, 'templates')}
+          </NavLink>
+        </nav>
+      )}
+      {visibleItems.length > 0 && <nav className={`adm-group-nav${group === 'management' ? ' adm-hub-subnav' : ''}`} aria-label={translateText(group === 'management' ? 'Admin Center' : 'Settings')}>
         {visibleItems.map(([id, en, arabic]) => {
           const target = `/admin/${id}`;
           return (

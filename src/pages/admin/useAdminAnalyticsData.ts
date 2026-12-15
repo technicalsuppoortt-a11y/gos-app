@@ -378,6 +378,10 @@ export function useAdminAnalyticsData(opts: UseAdminAnalyticsOptions) {
     };
 
     const stops: (() => void)[] = [];
+    const settleTimer = window.setTimeout(() => {
+      setReadyScope(activeScope);
+    }, 4500);
+    stops.push(() => window.clearTimeout(settleTimer));
 
     // 1. Subscriptions
     const subQuery = superAdmin

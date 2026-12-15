@@ -313,7 +313,8 @@ export function Combobox({
         ref={trigger}
         className="gos-combo-trigger"
         role="combobox"
-        aria-label={label}
+        aria-label={`${label}: ${selected?.label || value}`}
+        title={label}
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={`${id}-list`}

@@ -58,4 +58,5 @@ export function createResilientStorage(resolve: () => Storage | undefined): Stor
 export const browserStorage = createResilientStorage(() => typeof window === 'undefined' ? undefined : window.localStorage);
 export const sessionStorageFallback = createResilientStorage(() => typeof window === 'undefined' ? undefined : window.sessionStorage);
 export function storageGet(key: string): string | null { return browserStorage.getItem(key); }
+export function storageRemove(key: string): void { browserStorage.removeItem(key); }
 export function storageSet(key: string, value: string): boolean { browserStorage.setItem(key, value); return true; }

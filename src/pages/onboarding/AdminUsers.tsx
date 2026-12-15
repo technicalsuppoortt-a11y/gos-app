@@ -804,7 +804,14 @@ export function AdminUsers() {
 
   const handleSwitchUser = async (target: Invite) => {
     if (switchingUser) return;
-    if (target.role && target.role !== 'USER' && identity.role !== 'SUPER_ADMIN') {
+    const normTargetRole = String(target.role || 'USER').trim().toUpperCase();
+    const isTargetAgency = String(target.accountType ?? '').toLowerCase() === 'agency';
+    if (
+      normTargetRole !== 'USER' &&
+      normTargetRole !== 'AGENCY' &&
+      !isTargetAgency &&
+      identity.role !== 'SUPER_ADMIN'
+    ) {
       showToast.error(
         t(
           'Only sub-account workspaces can be switched into from here.',
@@ -1766,7 +1773,7 @@ export function AdminUsers() {
               <button
                 type="button"
                 className="au-export-btn"
-                disabled={!filtered.length}
+                disabled={loading && !invites.length}
                 onClick={handleExportSubAccounts}
                 aria-label={t4(uiLang, {
                   en: 'Export sub-accounts to CSV',

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useSelector } from 'react-redux';
-import { collection, doc, getDoc, onSnapshot, query, where } from 'firebase/firestore';
+import { collection, doc, getDoc, getDocs, onSnapshot, query, where } from 'firebase/firestore';
 import { signInWithEmailAndPassword, signOut } from 'firebase/auth';
 import { store, type RootState } from '../store';
 import { beginActivation, endActivation } from './session';
@@ -194,13 +194,18 @@ export async function deliverActivationEmail(params: { id: string; email: string
   return { sent: false, channel: 'none', error: platformError || 'The activation email could not be sent.' };
 }
 
+const warmAdminUsersCache = new Map<string, Invite[]>();
+
 export function useAdminUsers(ownedOnly = false) {
   const role = useSelector((state: RootState) => state.auth.role);
   const impersonation = useSelector((state: RootState) => state.auth.impersonation);
   const uid = useSelector((state: RootState) => state.auth.impersonation?.user.id ?? state.auth.user?.id);
   const effectiveRole = impersonation?.role ?? role;
   const scope = JSON.stringify([uid, effectiveRole, ownedOnly]);
-  const [state, setState] = useState<{ scope: string; invites: Invite[]; loading: boolean; error: string }>({ scope, invites: [], loading: true, error: '' });
+  const [state, setState] = useState<{ scope: string; invites: Invite[]; loading: boolean; error: string }>(() => {
+    const cached = warmAdminUsersCache.get(scope);
+    return { scope, invites: cached ?? [], loading: !cached, error: '' };
+  });
 
   useEffect(() => {
     if (!uid || (effectiveRole !== 'ADMIN' && effectiveRole !== 'SUPER_ADMIN')) {
@@ -208,27 +213,55 @@ export function useAdminUsers(ownedOnly = false) {
       return;
     }
 
+    const cached = warmAdminUsersCache.get(scope);
+    if (cached) {
+      setState({ scope, invites: cached, loading: false, error: '' });
+    }
+
     const usersCol = collection(primaryDb, 'users');
 
     // SUPER_ADMIN views platform-wide accounts (or owned accounts when ownedOnly is true)
     if (effectiveRole === 'SUPER_ADMIN') {
+      let active = true;
+      const settle = window.setTimeout(() => {
+        if (active) setState(prev => (prev.loading ? { ...prev, scope, loading: false } : prev));
+      }, 4500);
+      const mapDocs = (docs: Array<{ id: string; data: () => Record<string, any> }>) =>
+        docs.flatMap(item => {
+          const data = item.data();
+          if (data.activatedUid || data.deletedAt) return [];
+          if (ownedOnly && item.id === uid) return [];
+          return [{ ...data, email: data.email || data.contactEmail || '', id: item.id } as Invite];
+        });
+      if (typeof getDocs === 'function') {
+        void getDocs(usersCol)
+          .then(snap => {
+            if (!active) return;
+            const items = mapDocs(snap.docs);
+            warmAdminUsersCache.set(scope, items);
+            setState({ scope, invites: items, loading: false, error: '' });
+          })
+          .catch(() => {});
+      }
       const unsubscribe = onSnapshot(
         usersCol,
         snapshot => {
-          const items = snapshot.docs.flatMap(item => {
-            const data = item.data();
-            if (data.activatedUid || data.deletedAt) return [];
-            if (ownedOnly && item.id === uid) return [];
-            return [{ ...data, email: data.email || data.contactEmail || '', id: item.id } as Invite];
-          });
+          if (!active) return;
+          const items = mapDocs(snapshot.docs);
+          warmAdminUsersCache.set(scope, items);
           setState({ scope, invites: items, loading: false, error: '' });
         },
         error => {
+          if (!active) return;
           const message = backendError(error);
           setState(prev => ({ scope, invites: prev.scope === scope ? prev.invites : [], loading: false, error: message }));
         },
       );
-      return () => unsubscribe();
+      return () => {
+        active = false;
+        window.clearTimeout(settle);
+        unsubscribe();
+      };
     }
 
     // STRICT PER-ADMIN ISOLATION (effectiveRole === 'ADMIN'):
@@ -238,16 +271,19 @@ export function useAdminUsers(ownedOnly = false) {
     const succeededFields = new Set<string>();
     const pendingFields = new Set<string>(ownershipFields);
     let lastError = '';
+    let active = true;
 
-    const publish = () => {
+    const publish = (forceSettle = false) => {
+      if (!active) return;
       const merged = new Map<string, Invite>();
       for (const bucket of buckets.values()) {
         for (const [docId, data] of bucket.entries()) {
           if (docId === uid || data.activatedUid || data.deletedAt) continue;
+          const normRole = String(data.role || '').trim().toUpperCase();
           const isOwnedSubAdmin =
-            data.role === 'ADMIN' &&
+            normRole === 'ADMIN' &&
             Boolean(data.parentAdminId && data.parentAdminId === uid);
-          if (data.role && data.role !== 'USER' && !isOwnedSubAdmin) continue;
+          if (normRole && normRole !== 'USER' && normRole !== 'AGENCY' && !isOwnedSubAdmin) continue;
           if (data.defaultAgencyFor && data.defaultAgencyFor !== uid) continue;
           if (!isOwnedSubAdmin && !isOwnedSwitchAccount(uid, data)) continue;
           merged.set(docId, {
@@ -257,15 +293,39 @@ export function useAdminUsers(ownedOnly = false) {
           } as Invite);
         }
       }
-      if (pendingFields.size === 0 || merged.size > 0) {
+      if (forceSettle || pendingFields.size === 0 || merged.size > 0) {
+        const list = [...merged.values()];
+        if (pendingFields.size === 0 || list.length > 0) {
+          warmAdminUsersCache.set(scope, list);
+        }
         setState({
           scope,
-          invites: [...merged.values()],
+          invites: list,
           loading: false,
-          error: merged.size > 0 || succeededFields.size > 0 ? '' : lastError,
+          error: list.length > 0 || succeededFields.size > 0 ? '' : lastError,
         });
       }
     };
+
+    const settleTimer = window.setTimeout(() => {
+      publish(true);
+    }, 4500);
+
+    if (typeof getDocs === 'function') {
+      for (const field of ownershipFields) {
+        void getDocs(query(usersCol, where(field, '==', uid)))
+          .then(snap => {
+            if (!active || buckets.has(field)) return;
+            const map = new Map<string, Record<string, any>>();
+            snap.docs.forEach(d => map.set(d.id, d.data()));
+            buckets.set(field, map);
+            succeededFields.add(field);
+            pendingFields.delete(field);
+            publish();
+          })
+          .catch(() => {});
+      }
+    }
 
     const unsubs = ownershipFields.map(field =>
       onSnapshot(
@@ -288,9 +348,13 @@ export function useAdminUsers(ownedOnly = false) {
     );
 
     return () => {
+      active = false;
+      window.clearTimeout(settleTimer);
       unsubs.forEach(fn => fn());
     };
   }, [effectiveRole, uid, ownedOnly, scope]);
 
-  return state.scope === scope ? state : { invites: [], loading: true, error: '' };
+  if (state.scope === scope) return state;
+  const cached = warmAdminUsersCache.get(scope);
+  return { invites: cached ?? [], loading: !cached, error: '' };
 }

@@ -1184,13 +1184,7 @@ export function BusinessAssets({ tenantId }: { tenantId: string }) {
   const activeHeaderCount =
     primaryTab === 'agency'
       ? agencyWorkspaces.length
-      : adminSubTab === 'websites_funnels'
-        ? adminAssetsHub.websitesAndFunnels.length
-        : adminSubTab === 'forms'
-          ? adminAssetsHub.forms.length
-          : adminSubTab === 'brand_media'
-            ? adminAssetsHub.brandMedia.length
-            : adminAssetsHub.knowledgeResources.length;
+      : adminAssetsHub.assets.length;
 
   const activeSubtitle =
     primaryTab === 'agency'
@@ -1615,10 +1609,17 @@ export function BusinessAssets({ tenantId }: { tenantId: string }) {
                       <Globe2 size={28} />
                       <h3>
                         {wfHasFilters
-                          ? tr('No matching websites or funnels', 'لا توجد مواقع أو مسارات مطابقة')
+                          ? tr(
+                              'No matching websites or funnels',
+                              'لا توجد مواقع أو مسارات مطابقة',
+                              'Geen overeenkomende websites of funnels',
+                              'Keine passenden Websites oder Funnels',
+                            )
                           : tr(
                               'No exported Websites or Funnels yet',
                               'لم يتم تصدير مواقع أو مسارات فانل بعد',
+                              'Nog geen geëxporteerde websites of funnels.',
+                              'Noch keine exportierten Websites oder Funnels.',
                             )}
                       </h3>
                       <p>
@@ -1626,10 +1627,14 @@ export function BusinessAssets({ tenantId }: { tenantId: string }) {
                           ? tr(
                               'Reset your search or dropdown filters to view all exported assets.',
                               'امسح البحث أو الفلاتر لعرض جميع الأصول المُصدَّرة.',
+                              'Wis je zoekopdracht of filters om alle geëxporteerde middelen te bekijken.',
+                              'Setzen Sie Ihre Suche oder Filter zurück, um alle exportierten Ressourcen anzuzeigen.',
                             )
                           : tr(
                               'Click "+ Add Asset" to browse Upklick Official & Admin templates, preview them in a full external page, and export clean copies here.',
                               'اضغط على "+ إضافة أصل" لاستعراض قوالب Upklick الرسمية وقوالب الأدمين ومعاينتها وتصدير نسخة نظيفة لمشاركتها مع مستخدمي الوكالات.',
+                              'Bekijk een sjabloon op een volledige externe pagina en exporteer hier een schone kopie. Klik op "+ Asset toevoegen" om de officiële Upklick-sjablonen en Admin-sjablonen te bekijken.',
+                              'Sehen Sie sich eine Vorlage auf einer vollständigen externen Seite an und exportieren Sie hier eine saubere Kopie. Klicken Sie auf "+ Asset hinzufügen", um offizielle Upklick- und Admin-Vorlagen zu durchsuchen.',
                             )}
                       </p>
                       {wfHasFilters ? (

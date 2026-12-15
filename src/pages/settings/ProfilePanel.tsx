@@ -222,8 +222,7 @@ export function ProfilePanel({ data, save }: {
       </div>
 
       {localizeNode((error || preferencesError) && <p className="st-error" role="alert">{localizeNode(error || preferencesError)}</p>)}
-      <div className="st-form-footer">
-        <button type="button" className="st-danger" onClick={() => { setError(''); setDeleteOpen(true); }}><Trash2 size={14}/>{translateText("Delete Account")}</button>
+      <div className="st-form-footer st-form-footer-end">
         <button className="st-primary" disabled={busy || loading}><Check size={15}/>{localizeNode(busy ? 'Saving…' : 'Save Changes')}</button>
       </div>
       </fieldset>
@@ -231,18 +230,43 @@ export function ProfilePanel({ data, save }: {
 
     <ChangePasswordCard className="w-full" />
 
+    <Card
+      className="w-full st-danger-zone-card"
+      title={translateText("Danger Zone")}
+      description={translateText("Permanently delete your account and personal data. This action cannot be undone.")}
+    >
+      <div className="st-danger-zone-row">
+        <div className="st-danger-zone-copy">
+          <b>{translateText("Delete Account")}</b>
+          <small>{translateText("Once deleted, your workspace access and personal profile cannot be recovered.")}</small>
+        </div>
+        <button
+          type="button"
+          className="st-danger"
+          disabled={busy || loading}
+          onClick={() => {
+            setError('');
+            setConfirmation('');
+            setDeleteOpen(true);
+          }}
+        >
+          <Trash2 size={14}/>{translateText("Delete Account")}
+        </button>
+      </div>
+    </Card>
+
     {localizeNode(deleteOpen && (
       <Modal title={translateText("Delete your account?")} close={closeDelete}>
         <p>{translateText("This permanently deletes your account and personal data. This action cannot be undone.")}</p>
-        <Field label={translateText("Type DELETE to confirm")}><input value={confirmation} onChange={e => setConfirmation(e.target.value)}/></Field>
+        <Field label={translateText("Type DELETE to confirm")}><input value={confirmation} onChange={e => setConfirmation(e.target.value)} autoComplete="off" placeholder="DELETE"/></Field>
         {localizeNode(!settingsApiEnabled && <p className="st-note">{translateText("Account deletion requires the account service to be connected. Your account will remain active.")}</p>)}
         {localizeNode(error && <p className="st-error" role="alert">{localizeNode(error)}</p>)}
         <div className="st-modal-actions">
           <button className="st-secondary" onClick={closeDelete}>{translateText("Cancel")}</button>
-          <button disabled={confirmation !== 'DELETE' || busy} className="st-danger" onClick={async () => {
+          <button disabled={confirmation.trim().toUpperCase() !== 'DELETE' || busy} className="st-danger" onClick={async () => {
             setBusy(true);
             try {
-              await settingsRequest('/account', { confirmation }, 'DELETE');
+              await settingsRequest('/account', { confirmation: 'DELETE' }, 'DELETE');
               void logoutFirebase().catch(error => authToast.error(error.message));
               navigate('/auth/login', { replace: true });
             } catch (e) {

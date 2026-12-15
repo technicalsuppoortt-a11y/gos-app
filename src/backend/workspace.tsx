@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type Dispatch, type 
 import { useSelector } from 'react-redux';
 import { useLocation } from 'react-router-dom';
 import { isAnalyticsRoute, isDashboardHomeRoute, workspaceBlockingResources, workspaceResources } from './workspaceResources';
-import { collection, doc, onSnapshot, query, runTransaction, setDoc, where, writeBatch } from 'firebase/firestore';
+import { collection, doc, getDocs, onSnapshot, query, runTransaction, setDoc, where, writeBatch } from 'firebase/firestore';
 import { db, backendError, callBackend } from './firebase';
 import { forceSignOut, SessionError } from './session';
 import { store, type RootState } from '../store';
@@ -17,7 +17,8 @@ import { applyAssetPublication } from './assetPublication';
 import { safeDate } from '../utils/safeDate';
 
 const isAuthFailure = (error: unknown) => ['permission-denied', 'unauthenticated'].includes((error as { code?: string })?.code || '');
-const workspaceLoadTimeoutMs = 4_000;
+const hasOneShotGetDocs = typeof getDocs === 'function';
+const workspaceLoadTimeoutMs = hasOneShotGetDocs ? 9_000 : 4_000;
 
 export function normalizeFirestoreData<T>(val: T): T {
   if (val === null || val === undefined) return val;
@@ -1322,6 +1323,7 @@ export function WorkspaceData({ children }: { children: ReactNode }) {
   const { pathname } = useLocation();
   const pathRef = useRef(pathname); pathRef.current = pathname;
   const requestResources = useRef<(forceAll?: boolean) => void>(() => {});
+  const recoverBlocking = useRef<(forceEmptyFallback?: boolean) => void>(() => {});
   const allowedResources = useRef<string[]>([]);
   const [everReadySession, setEverReadySession] = useState('');
   const [status, setStatus] = useState({ sessionKey: '', ready: false, error: '' });
@@ -1565,16 +1567,98 @@ export function WorkspaceData({ children }: { children: ReactNode }) {
         }
         updateStatus();
       };
+      recoverBlocking.current = (forceEmptyFallback = false) => {
+        if (!isCurrent()) return;
+        requestResources.current();
+        const pending = blocking().filter(resource => !initializedResources.has(resource));
+        if (!pending.length) {
+          updateStatus();
+          return;
+        }
+        if (!hasOneShotGetDocs) return;
+        for (const resource of pending) {
+          const ref =
+            resource === 'copilotConversations'
+              ? query(collection(db, 'tenants', scope, resource), where('actorId', '==', userId))
+              : collection(db, 'tenants', scope, resource);
+          void getDocs(ref)
+            .then(snapshot => {
+              if (!isCurrent() || initializedResources.has(resource)) return;
+              if (resource === 'workspaceState') {
+                for (const key of cache.keys()) if (!key.startsWith('entity:')) cache.delete(key);
+                snapshot.forEach(item => {
+                  const data = decodeFirestoreValue(normalizeFirestoreData(item.data()));
+                  cache.set(data.key, JSON.stringify(data.value));
+                });
+                reconcileCommerceFromRequests();
+              } else {
+                let rows = snapshot.docs.map(item =>
+                  decodeFirestoreValue(normalizeFirestoreData({ ...item.data(), id: item.id }))
+                );
+                if (resource === 'assets') rows = rows.map(row => ({ domain: '', ...row }));
+                if (resource === 'assets' || resource === 'domains') rows = assetPersistence.mergeSnapshot(resource, rows);
+                if (commerceResources.has(resource)) rawEntitySnapshots.set(resource, rows);
+                cache.set('entity:' + resource, JSON.stringify(rows));
+                if (commerceResources.has(resource)) reconcileCommerceFromRequests();
+              }
+              initializedResources.add(resource);
+              failures.delete(resource);
+              if (
+                (resource === 'leads' || resource === 'pipelines') &&
+                initializedResources.has('leads') &&
+                initializedResources.has('pipelines')
+              ) {
+                hydrate();
+              }
+              updateStatus();
+              scheduleSwrSave();
+              scheduleNotify();
+            })
+            .catch(err => {
+              if (!isCurrent() || initializedResources.has(resource)) return;
+              const code = (err as { code?: string })?.code || '';
+              if (code === 'permission-denied' || forceEmptyFallback) {
+                if (resource !== 'workspaceState' && !cache.has('entity:' + resource)) {
+                  cache.set('entity:' + resource, '[]');
+                  if (commerceResources.has(resource)) reconcileCommerceFromRequests();
+                }
+                initializedResources.add(resource);
+                failures.delete(resource);
+                if (
+                  (resource === 'leads' || resource === 'pipelines') &&
+                  initializedResources.has('leads') &&
+                  initializedResources.has('pipelines')
+                ) {
+                  hydrate();
+                }
+                updateStatus();
+                scheduleNotify();
+              }
+            });
+        }
+      };
       requestResources.current();
     };
     const swrInitial = readWorkspaceSwr(scope, userId);
     const isLikelyWorkspaceOwner = scope === userId || scope === `workspace-${userId}`;
+    let membershipApplied = false;
     if (swrInitial || isLikelyWorkspaceOwner) {
+      membershipApplied = true;
       applyMembership(swrInitial?.permissions ? { permissions: swrInitial.permissions } : undefined, swrInitial);
     }
+    const membershipFallbackTimer = hasOneShotGetDocs && !membershipApplied
+      ? setTimeout(() => {
+          if (!membershipApplied && isActiveSession()) {
+            membershipApplied = true;
+            applyMembership(undefined);
+          }
+        }, 2000)
+      : null;
     let tenantMemData: Record<string, any> | undefined;
     let settingsMemData: Record<string, any> | undefined;
     const syncMergedMembership = () => {
+      membershipApplied = true;
+      if (membershipFallbackTimer) clearTimeout(membershipFallbackTimer);
       applyMembership(settingsMemData ?? tenantMemData);
     };
     const membershipUnsubscribe = onSnapshot(doc(db, 'tenants', scope, 'members', userId), membership => {
@@ -1591,10 +1675,12 @@ export function WorkspaceData({ children }: { children: ReactNode }) {
     return () => {
       active = false;
       generation++;
+      if (membershipFallbackTimer) clearTimeout(membershipFallbackTimer);
       if (swrTimer) clearTimeout(swrTimer);
       if (swrIdle !== null && typeof window.cancelIdleCallback === 'function') window.cancelIdleCallback(swrIdle);
       cancelScheduledNotify();
       requestResources.current = () => {};
+      recoverBlocking.current = () => {};
       window.removeEventListener('storage', onPendingBookingLeadEvent);
       assetPersistence.reset();
       unsubscribeCrm();
@@ -1618,44 +1704,35 @@ export function WorkspaceData({ children }: { children: ReactNode }) {
   const canRenderImmediately =
     ready ||
     (isDashboardHomeRoute(pathname) && Boolean(scope && userId && hasToken)) ||
-    (!error && everReadySession === sessionKey && initializedResources.has('workspaceState'));
+    (!error && everReadySession === sessionKey && initializedResources.has('workspaceState') && routeReady);
   if (canRenderImmediately && scope && userId && hasToken && everReadySession !== sessionKey) {
     setEverReadySession(sessionKey);
   }
   useEffect(() => {
-    if (!canRenderImmediately || !scope || !userId || !hasToken) return;
-    let idleId: number | null = null;
-    const timer = window.setTimeout(() => {
-      const warmAll = () => {
-        idleId = null;
-        requestResources.current(true);
-      };
-      if (typeof window.requestIdleCallback === 'function') {
-        idleId = window.requestIdleCallback(warmAll, { timeout: 3000 });
-      } else {
-        warmAll();
-      }
-    }, 450);
-    return () => {
-      window.clearTimeout(timer);
-      if (idleId !== null && typeof window.cancelIdleCallback === 'function') {
-        window.cancelIdleCallback(idleId);
-      }
-    };
-  }, [canRenderImmediately, scope, userId, hasToken, sessionKey]);
-  useEffect(() => {
     setTimedOut(false);
     if (canRenderImmediately || error) return;
+    const fastFallbackTimer = hasOneShotGetDocs
+      ? setTimeout(() => {
+          recoverBlocking.current(false);
+        }, 3000)
+      : null;
     const timer = setTimeout(() => setTimedOut(true), workspaceLoadTimeoutMs);
-    return () => clearTimeout(timer);
+    return () => {
+      if (fastFallbackTimer) clearTimeout(fastFallbackTimer);
+      clearTimeout(timer);
+    };
   }, [sessionKey, pathname, retry, canRenderImmediately, error]);
   // Session/role checks stay in ProtectedRoute; home reads stream through per-card readiness.
   if (canRenderImmediately) return children;
   if (error || timedOut) {
     return <WorkspaceAccessError message={error || 'Workspace data is taking longer than expected.'} onRetry={() => {
       setTimedOut(false);
-      setStatus({ sessionKey, ready: false, error: '' });
-      setRetry(value => value + 1);
+      if (error || !hasOneShotGetDocs) {
+        setStatus({ sessionKey, ready: false, error: '' });
+        setRetry(value => value + 1);
+      } else {
+        recoverBlocking.current(true);
+      }
     }}/>;
   }
   return <WorkspaceLoading/>;

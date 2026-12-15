@@ -4,6 +4,7 @@ import {
   collection,
   deleteDoc,
   doc,
+  getDocs,
   onSnapshot,
   serverTimestamp,
   setDoc,
@@ -936,21 +937,44 @@ export function useWorkspaceMediaStorage() {
     }
     setError('');
 
+    let active = true;
+    let settled = Boolean(warm);
+    const colRef = collection(db, 'tenants', tenantId, 'mediaStorage');
+    const applySnap = (docs: Array<{ id: string; data: () => Record<string, unknown> }>) => {
+      if (!active) return;
+      settled = true;
+      const list = docs.map(d => normalizeMediaDoc(d.id, d.data(), tenantId));
+      list.sort(
+        (a, b) =>
+          mediaTimestampToMillis(b.updatedAt || b.createdAt) -
+          mediaTimestampToMillis(a.updatedAt || a.createdAt),
+      );
+      warmMediaCloudCache.set(cacheScope, list);
+      setCloudItems(list);
+      setLoading(false);
+      setError('');
+    };
+
+    const settleTimer = window.setTimeout(() => {
+      if (!active || settled) return;
+      settled = true;
+      setLoading(false);
+    }, 4500);
+
+    if (typeof getDocs === 'function') {
+      void getDocs(colRef)
+        .then(snap => {
+          if (!settled) applySnap(snap.docs);
+        })
+        .catch(() => {});
+    }
+
     const unsub = onSnapshot(
-      collection(db, 'tenants', tenantId, 'mediaStorage'),
-      snap => {
-        const list = snap.docs.map(d => normalizeMediaDoc(d.id, d.data(), tenantId));
-        list.sort(
-          (a, b) =>
-            mediaTimestampToMillis(b.updatedAt || b.createdAt) -
-            mediaTimestampToMillis(a.updatedAt || a.createdAt),
-        );
-        warmMediaCloudCache.set(cacheScope, list);
-        setCloudItems(list);
-        setLoading(false);
-        setError('');
-      },
+      colRef,
+      snap => applySnap(snap.docs),
       err => {
+        if (!active) return;
+        settled = true;
         const code = (err as { code?: string })?.code || '';
         if (code === 'permission-denied') {
           warmMediaCloudCache.set(cacheScope, []);
@@ -964,7 +988,11 @@ export function useWorkspaceMediaStorage() {
       },
     );
 
-    return () => unsub();
+    return () => {
+      active = false;
+      window.clearTimeout(settleTimer);
+      unsub();
+    };
   }, [cacheScope, tenantId, uid]);
 
   const items = useMemo(() => {

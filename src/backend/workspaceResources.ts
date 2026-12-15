@@ -2,7 +2,10 @@
  * Detail panels retain all cross-module dependencies. Membership is authoritative.
  */
 export function workspaceResources(pathname: string, allowed: readonly string[]): string[] {
-  if (isAnalyticsRoute(pathname) || /^\/(?:dashboard\/)?media-storage(?:\/.*)?$/.test(pathname)) {
+  if (
+    isAnalyticsRoute(pathname) ||
+    /^\/(?:dashboard\/)?(?:media-storage|support)(?:\/.*)?$/.test(pathname)
+  ) {
     return allowed.filter(resource => resource === 'workspaceState' || resource === 'members');
   }
   // 1. Dashboard home & general overview routes
@@ -34,6 +37,34 @@ export function workspaceResources(pathname: string, allowed: readonly string[])
     return allowed.filter(resource => needed.has(resource));
   }
 
+  // 4. Settings, Domains & Integrations routes
+  if (/^\/(?:dashboard\/)?(?:settings|integrations|domains)(?:\/.*)?$/.test(pathname)) {
+    const needed = new Set(['workspaceState', 'members', 'assets', 'domains']);
+    return allowed.filter(resource => needed.has(resource));
+  }
+
+  // 5. Funnels, Websites & Forms routes
+  if (/^\/(?:dashboard\/)?(?:funnels|websites|forms)(?:\/.*)?$/.test(pathname)) {
+    const needed = new Set(['workspaceState', 'members', 'assets', 'domains', 'pipelines', 'products', 'calendars', 'leads', 'events', 'orders']);
+    return allowed.filter(resource => needed.has(resource));
+  }
+
+  // 6. Automation, AI Follow-up, Ads & Marketing routes
+  if (/^\/(?:dashboard\/)?(?:automation|follow-up|ai-followup|ads|marketing|marketing-tracking)(?:\/.*)?$/.test(pathname)) {
+    const needed = new Set(['workspaceState', 'members', 'workflows', 'campaigns', 'emailTemplates', 'waTemplates', 'pipelines', 'leads', 'conversations', 'handoffLogs', 'events', 'assets']);
+    return allowed.filter(resource => needed.has(resource));
+  }
+
+  // 7. Inbox & Activity routes
+  if (/^\/(?:dashboard\/)?inbox(?:\/.*)?$/.test(pathname)) {
+    const needed = new Set(['workspaceState', 'members', 'conversations', 'messages', 'leads', 'pipelines', 'handoffLogs']);
+    return allowed.filter(resource => needed.has(resource));
+  }
+  if (/^\/(?:dashboard\/)?activity(?:\/.*)?$/.test(pathname)) {
+    const needed = new Set(['workspaceState', 'members', 'events']);
+    return allowed.filter(resource => needed.has(resource));
+  }
+
   return [...allowed];
 }
 
@@ -47,6 +78,16 @@ export function isDashboardHomeRoute(pathname: string) {
 export function workspaceBlockingResources(pathname: string, allowed: readonly string[]): string[] {
   if (isDashboardHomeRoute(pathname)) {
     return [];
+  }
+  if (/^\/(?:dashboard\/)?(?:settings|integrations|domains|support|media-storage|analytics)(?:\/.*)?$/.test(pathname)) {
+    return allowed.filter(resource => resource === 'workspaceState');
+  }
+  if (/^\/(?:dashboard\/)?(?:funnels|websites|forms)(?:\/.*)?$/.test(pathname)) {
+    const core = new Set(['workspaceState', 'assets', 'domains']);
+    return allowed.filter(resource => core.has(resource));
+  }
+  if (/^\/(?:dashboard\/)?(?:automation|follow-up|ai-followup|ads|marketing|marketing-tracking|inbox|activity)(?:\/.*)?$/.test(pathname)) {
+    return allowed.filter(resource => resource === 'workspaceState');
   }
   return workspaceResources(pathname, allowed);
 }

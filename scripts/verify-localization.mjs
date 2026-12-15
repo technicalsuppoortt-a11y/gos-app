@@ -8,6 +8,8 @@ const catalogNl = JSON.parse(fs.readFileSync('src/i18n/locales/display-nl.json',
 const patternsNl = JSON.parse(fs.readFileSync('src/i18n/locales/patterns-nl.json', 'utf8'));
 const catalogDe = JSON.parse(fs.readFileSync('src/i18n/locales/display-de.json', 'utf8'));
 const patternsDe = JSON.parse(fs.readFileSync('src/i18n/locales/patterns-de.json', 'utf8'));
+const landingGovernance = JSON.parse(fs.readFileSync('src/i18n/locales/landing-governance.json', 'utf8'));
+const builderFixes = JSON.parse(fs.readFileSync('src/i18n/locales/builder-fixes.json', 'utf8'));
 
 const rawTranslate = fs
   .readFileSync('src/i18n/translate.ts', 'utf8')
@@ -16,7 +18,9 @@ const rawTranslate = fs
   .replace("import catalogNl from './locales/display-nl.json';", `const catalogNl = ${JSON.stringify(catalogNl)};`)
   .replace("import patternsNl from './locales/patterns-nl.json';", `const patternsNl = ${JSON.stringify(patternsNl)};`)
   .replace("import catalogDe from './locales/display-de.json';", `const catalogDe = ${JSON.stringify(catalogDe)};`)
-  .replace("import patternsDe from './locales/patterns-de.json';", `const patternsDe = ${JSON.stringify(patternsDe)};`);
+  .replace("import patternsDe from './locales/patterns-de.json';", `const patternsDe = ${JSON.stringify(patternsDe)};`)
+  .replace("import landingGovernance from './locales/landing-governance.json';", `const landingGovernance = ${JSON.stringify(landingGovernance)};`)
+  .replace("import builderFixes from './locales/builder-fixes.json';", `const builderFixes = ${JSON.stringify(builderFixes)};`);
 
 const source = ts.transpile(rawTranslate, { target: ts.ScriptTarget.ES2023, module: ts.ModuleKind.ESNext });
 const { resolveDisplayTranslation: tr } = await import('data:text/javascript;base64,' + Buffer.from(source).toString('base64'));
@@ -95,9 +99,17 @@ assert.equal(tr('Oct 14', 'nl'), '14 okt.');
 assert.equal(tr('Oct 14', 'de'), '14. Okt.');
 assert.equal(tr('Welcome back, Salma!', 'nl'), 'Welkom terug, Salma!');
 assert.equal(tr('Welcome back, Salma!', 'de'), 'Willkommen zurück, Salma!');
+assert.equal(tr('Access and manage all your business tools in one place.', 'nl'), 'Beheer al je zakelijke tools op één plek.');
+assert.equal(tr('Beheer al je zakelijke tools op één plek.', 'nl'), undefined, 'Already-translated Dutch sentences are not double-translated');
+assert.equal(tr('Open en beheer al je zakelijke tools op één plek.', 'nl'), undefined, 'Dutch sentences starting with Open are not mangled by Open {{0}}');
+assert.equal(tr('Configure pricing models, localized currencies, file uploads or video modules in minutes.', 'nl'), 'Stel in enkele minuten prijsmodellen, lokale valuta, bestandsuploads of videomodules in.');
+assert.equal(tr('Showing 1–3 of 3 contacts', 'nl'), 'Weergegeven 1–3 van 3 contacten');
+assert.equal(tr('Admin Center', 'nl'), 'Beheercentrum');
+assert.equal(tr('WELCOME TO UPKLICK', 'nl'), 'WELKOM BIJ UPKLICK');
 
 const brandCopy = new Map([
   ['Upklick', 'Upklick'],
+  ['Google Ads', 'Google Ads'],
   ['AI Copilot', 'AI Agent'],
   ['AI Assistant ·', 'AI Agent ·'],
   ['AI Assistants', 'Ai Agent'],

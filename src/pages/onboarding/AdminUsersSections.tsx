@@ -1200,11 +1200,15 @@ export function AccountDetailsView({
           <button
             type="button"
             className="ob-primary au-btn-open-account"
-            disabled={!!switchingUser || user.role !== 'USER' || isPending}
+            disabled={!!switchingUser}
             onClick={() => void onSwitchUser(user)}
           >
             <ExternalLink size={15} />
-            <span>{t('Open Account', 'فتح الحساب')}</span>
+            <span>
+              {switchingUser === user.id
+                ? t('Opening…', 'جارٍ الفتح…')
+                : t('Open Account', 'فتح الحساب')}
+            </span>
           </button>
 
           {isAgency ? (

@@ -1,18 +1,49 @@
 import { hydrateProduct, type CommerceConfig, type CommerceOrder, type Product, type ProductExperience } from './model';
 
+function autoInstallment(oneTime: number, installments?: number) {
+  const count = Math.max(2, installments || 3);
+  return Number.isFinite(oneTime) && oneTime > 0 ? Math.round((oneTime / count) * 100) / 100 : 0;
+}
+
 export function configureProduct(product: Product, patch: Partial<CommerceConfig>): Product {
-  const config = { ...product.config!, ...patch }, experience = { ...config.experience! };
-  if (patch.billing !== undefined && patch.amount === undefined) config.amount = config.billing === 'One-time' ? experience.oneTimeAmount : config.billing === 'Payment plan' ? experience.installmentAmount : experience.recurringAmount;
+  const prevConfig = product.config!;
+  const prevExp = prevConfig.experience!;
+  const config = { ...prevConfig, ...patch }, experience = { ...prevExp };
+  if (patch.billing !== undefined && patch.amount === undefined) {
+    if (config.billing === 'Payment plan' && (!experience.installmentAmount || experience.installmentAmount <= 0) && experience.oneTimeAmount > 0) {
+      experience.installmentAmount = autoInstallment(experience.oneTimeAmount, config.installments);
+    }
+    config.amount = config.billing === 'One-time' ? experience.oneTimeAmount : config.billing === 'Payment plan' ? experience.installmentAmount : experience.recurringAmount;
+  }
   if (patch.amount !== undefined) {
-    if (config.billing === 'One-time') experience.oneTimeAmount = config.amount;
-    else if (config.billing === 'Payment plan') experience.installmentAmount = config.amount;
+    if (config.billing === 'One-time') {
+      const prevAuto = autoInstallment(prevExp.oneTimeAmount, prevConfig.installments);
+      experience.oneTimeAmount = config.amount;
+      if (!experience.planEnabled && (!experience.installmentAmount || experience.installmentAmount === prevAuto)) {
+        experience.installmentAmount = autoInstallment(config.amount, config.installments);
+      }
+    } else if (config.billing === 'Payment plan') experience.installmentAmount = config.amount;
     else experience.recurringAmount = config.amount;
+  } else if (patch.installments !== undefined && config.billing === 'One-time' && !experience.planEnabled) {
+    const prevAuto = autoInstallment(prevExp.oneTimeAmount, prevConfig.installments);
+    if (!experience.installmentAmount || experience.installmentAmount === prevAuto) {
+      experience.installmentAmount = autoInstallment(experience.oneTimeAmount, config.installments);
+    }
   }
   config.experience = experience;
   return { ...product, config };
 }
 export function customizeProduct(product: Product, patch: Partial<ProductExperience>): Product {
-  const experience = { ...product.config!.experience!, ...patch }, config = { ...product.config!, experience };
+  const prevConfig = product.config!;
+  const prevExp = prevConfig.experience!;
+  const experience = { ...prevExp, ...patch };
+  if (patch.oneTimeAmount !== undefined && patch.installmentAmount === undefined && !experience.planEnabled) {
+    const prevAuto = autoInstallment(prevExp.oneTimeAmount, prevConfig.installments);
+    if (!prevExp.installmentAmount || prevExp.installmentAmount === prevAuto) {
+      experience.installmentAmount = autoInstallment(experience.oneTimeAmount, prevConfig.installments);
+    }
+  }
+  const config = { ...prevConfig, experience };
   const field = config.billing === 'One-time' ? 'oneTimeAmount' : config.billing === 'Payment plan' ? 'installmentAmount' : 'recurringAmount';
   if (patch[field] !== undefined) config.amount = experience[field];
   return { ...product, config };

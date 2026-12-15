@@ -446,7 +446,7 @@ export function createSystemeFunnelAsset(params: {
     const optinPage = buildDefaultStepPage({
       id: optinId,
       name: optinName,
-      path: `/optin-${slugSuffix}`,
+      path: `/opt-in-${slugSuffix}`,
       stepType: 'Opt-in',
       nextPageId: thanksId,
       templateSelected: false,

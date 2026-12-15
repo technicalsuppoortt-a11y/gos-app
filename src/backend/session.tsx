@@ -317,7 +317,9 @@ export async function resolveSession(user: User, forceRefreshToken = false): Pro
   // Cryptographically verified custom claims from the ID token take precedence; fall back to Firestore profile or USER.
   const restricted = (value: Role | undefined) => value === 'PLATFORM_SUPPORT' || value === 'PLATFORM_FINANCE';
   const role: Role = restricted(normalizedDataRole) || restricted(claimRole) ? normalizedDataRole : claimRole || normalizedDataRole;
-  const agency = data?.accountType === 'agency' || tokenResult.claims.accountType === 'agency';
+  const agency =
+    String(data?.accountType ?? '').toLowerCase() === 'agency' ||
+    String(tokenResult.claims.accountType ?? '').toLowerCase() === 'agency';
   const cashWalletRestricted = !agency && (
     [claimRole, normalizedDataRole].some(value => value === 'ADMIN' || value === 'SUPER_ADMIN')
     || typeof tokenResult.claims.impersonatedBy === 'string'

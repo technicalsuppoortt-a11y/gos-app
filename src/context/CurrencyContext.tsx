@@ -104,11 +104,16 @@ function currencyHelpers(currency: CurrencyCode, locale: string, rates: Exchange
 const CurrencyContext = createContext(currencyHelpers('USD', 'en-US', fallbackRates, false));
 export const useCurrency = () => useContext(CurrencyContext);
 
-export function CurrencyProvider({ currency, language: _language, enabled, children }: {
+export function CurrencyProvider({ currency, language, enabled, children }: {
   currency: CurrencyCode; language: string; enabled: boolean; children: ReactNode;
 }) {
   const rates = useExchangeRates(enabled);
-  const locale = 'en-US';
+  const normalizedLang = (language || '').toLowerCase();
+  const locale = normalizedLang.startsWith('nl')
+    ? 'nl-NL'
+    : normalizedLang.startsWith('de')
+      ? 'de-DE'
+      : 'en-US';
   if (enabled) setPreferredCurrency(currency);
   const value = useMemo(() => currencyHelpers(currency, locale, rates, enabled), [currency, locale, rates, enabled]);
   return <CurrencyContext.Provider value={value}>{children}</CurrencyContext.Provider>;

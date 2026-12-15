@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { collection, onSnapshot } from 'firebase/firestore';
 import { useSelector } from 'react-redux';
 import { Users, ShoppingCart, Wand2, Sparkles, LayoutTemplate, LoaderCircle, AlertCircle } from 'lucide-react';
@@ -55,14 +55,25 @@ export function CreateFunnelModal({
   const [name, setName] = useState('');
   const [selectedDomain, setSelectedDomain] = useState('__default__');
   const [currency, setCurrency] = useState<CurrencyCode>(
-    isCurrencyCode(contextCurrency) ? contextCurrency : 'EUR'
+    isCurrencyCode(contextCurrency) ? contextCurrency : 'USD'
   );
   const [goalType, setGoalType] = useState<FunnelGoalType | 'template'>('audience');
   const [templateModalOpen, setTemplateModalOpen] = useState(false);
   const [showAiFlow, setShowAiFlow] = useState(false);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+  const [slowSaving, setSlowSaving] = useState(false);
+  const submittingRef = useRef(false);
   const [liveDomains, setLiveDomains] = useState<Domain[]>([]);
+
+  useEffect(() => {
+    if (!saving) {
+      setSlowSaving(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setSlowSaving(true), 10_000);
+    return () => window.clearTimeout(timer);
+  }, [saving]);
 
   useEffect(() => {
     const unsub = onSnapshot(
@@ -201,7 +212,7 @@ export function CreateFunnelModal({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (saving) return;
+    if (saving || submittingRef.current) return;
     if (goalType === 'ai') {
       setShowAiFlow(true);
       return;
@@ -216,6 +227,7 @@ export function CreateFunnelModal({
       return;
     }
     setError('');
+    submittingRef.current = true;
     setSaving(true);
     try {
       const domainVal = selectedDomain === '__default__' ? '' : selectedDomain;
@@ -230,6 +242,7 @@ export function CreateFunnelModal({
     } catch (err) {
       setError(backendError(err));
     } finally {
+      submittingRef.current = false;
       setSaving(false);
     }
   };
@@ -314,6 +327,16 @@ export function CreateFunnelModal({
             }}
           />
         </label>
+
+        {slowSaving && (
+          <div className="sys-ai-progress-status" role="status">
+            <LoaderCircle size={16} className="animate-spin" />
+            <div>
+              <strong>{ar ? 'يستغرق هذا وقتاً أطول من المعتاد...' : translateText('This is taking longer than expected...')}</strong>
+              <span>{ar ? 'جارٍ مزامنة المسار مع مساحة العمل، يرجى الانتظار لحظة.' : translateText('Syncing your funnel with the workspace, please wait a moment.')}</span>
+            </div>
+          </div>
+        )}
 
         {error && (
           <div className="gos-ai-error-alert" role="alert">

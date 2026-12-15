@@ -2100,6 +2100,25 @@ html[data-workspace-theme] .ms-btn.is-primary:hover:not(:disabled) :is(span, svg
     grid-template-columns: 1fr 1fr;
     gap: 8px;
   }
+  .ms-kpi-card {
+    padding: 9px 10px;
+    gap: 6px;
+    align-items: flex-start;
+  }
+  .ms-kpi-label {
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+    line-height: 1.25;
+  }
+  .ms-search-box {
+    width: 100%;
+    min-width: 100%;
+    flex: 1 1 100%;
+  }
+  .ms-search-box input {
+    text-overflow: ellipsis;
+  }
   .ms-grid {
     grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
   }

@@ -1,4 +1,5 @@
 import { useCurrency } from '../../context/CurrencyContext';
+import { formatCurrencyAmount } from '../../utils/currency';
 import { TagManager } from './TagManager';
 import { DigitalAccessSettings } from './DigitalAccessSettings';
 import { useDigitalFieldError } from './DigitalValidation';
@@ -13,16 +14,26 @@ import { PricingForm } from './PricingForms';
 import type { Billing, CommerceConfig } from './model';
 
 export function DigitalWorkspace(props: FormProps & { onStatus: (active: boolean) => void; onSalesPage: () => void; onCopy: () => void; onDuplicate?: () => void; onDelete?: () => void; onFunnel: () => void; onAutomation: () => void; disabled: boolean }) {
-  useUILanguage();
+  const language = useUILanguage();
   const { product: p, config: c, experience: e, editing, update, configure, customize } = props;
   const descriptionError = useDigitalFieldError('description');
+  const { currency: activeCurrency } = useCurrency();
+  const priceLocale = language.toLowerCase().startsWith('nl') ? 'nl-NL' : language.toLowerCase().startsWith('de') ? 'de-DE' : 'en-US';
+  const currencyChoices = Array.from(new Set([c.currency, activeCurrency, 'EUR', 'USD', 'GBP'].filter(Boolean)));
+  const effectiveInstallment = e.installmentAmount > 0
+    ? e.installmentAmount
+    : (Number.isFinite(e.oneTimeAmount) && e.oneTimeAmount > 0 ? Math.round((e.oneTimeAmount / Math.max(2, c.installments || 3)) * 100) / 100 : 0);
   function billing(value: Billing) {
-    configure({ billing: value, amount: value === 'One-time' ? e.oneTimeAmount : value === 'Payment plan' ? e.installmentAmount : e.recurringAmount });
-    customize({ planEnabled: value === 'Payment plan', recurringEnabled: value === 'Subscription' });
+    configure({ billing: value, amount: value === 'One-time' ? e.oneTimeAmount : value === 'Payment plan' ? effectiveInstallment : e.recurringAmount });
+    customize({
+      planEnabled: value === 'Payment plan',
+      recurringEnabled: value === 'Subscription',
+      ...(value === 'Payment plan' && e.installmentAmount <= 0 && effectiveInstallment > 0 ? { installmentAmount: effectiveInstallment } : {}),
+    });
   }
-  function amount(value: number) { configure({ amount: value }); customize(c.billing === 'One-time' ? { oneTimeAmount: value } : c.billing === 'Payment plan' ? { installmentAmount: value } : { recurringAmount: value }); }
-  const { formatPrice } = useCurrency();
-  const money = (amount: number) => formatPrice(amount, c.currency);
+  function amount(value: number) { configure({ amount: value }); }
+  const money = (amt: number) => formatCurrencyAmount(Number.isFinite(amt) ? amt : 0, c.currency || activeCurrency || 'EUR', priceLocale);
+  const frequencyUnit = translateText(c.frequency === 'Yearly' ? 'year' : c.frequency === 'Quarterly' ? 'quarter' : 'month');
   return <div className="min-w-0"><div className="dw-grid">
     <div className="dw-column dw-left">
       <Card title={translateText("Product Information")} className="dw-information">
@@ -33,8 +44,9 @@ export function DigitalWorkspace(props: FormProps & { onStatus: (active: boolean
       </Card>
       <DigitalFiles {...props} compact paginate={false}/>
       <Card title={translateText("Pricing & Payment")} className="dw-pricing">
-        <div className="dw-pricing-options">{localizeNode((['One-time', 'Payment plan', 'Subscription'] as const).map((value, index) => <button key={value} disabled={!editing} aria-pressed={c.billing === value} className={c.billing === value ? 'selected' : ''} onClick={() => billing(value)}>{localizeNode(index === 0 ? <span className="dw-radio"/> : index === 1 ? <CreditCard className="dw-billing-icon" size={13}/> : <Package className="dw-billing-icon" size={13}/>)}<span><b>{localizeNode(['One-time Payment', 'Payment Plan', 'Subscription'][index])}</b><small>{localizeNode(['Single payment', 'Multiple payments', 'Recurring payment'][index])}</small><strong>{localizeNode(index === 0 ? money(e.oneTimeAmount) : index === 1 ? `${money(e.installmentAmount)} × ${c.installments}` : `${money(e.recurringAmount)} / ${c.frequency === 'Yearly' ? 'year' : c.frequency === 'Quarterly' ? 'quarter' : 'month'}`)}</strong></span></button>))}</div>
-        <div className="cw-form-grid"><Field label="Price *"><div className="dw-money"><input type="number" min="0" step="0.01" disabled={!editing} value={Number.isFinite(c.amount) ? c.amount : ''} onChange={event => amount(event.target.value === '' ? NaN : Number(event.target.value))}/><Select disabled={!editing} value={c.currency} options={['EUR', 'USD', 'GBP']} onChange={currency => configure({ currency: currency as CommerceConfig['currency'] })}/></div></Field><Field label="Compare Price (Optional)"><div className="dw-money"><input type="number" min="0" step="0.01" disabled={!editing} value={e.comparePrice || ''} onChange={event => customize({ comparePrice: Number(event.target.value), showComparePrice: !!event.target.value })}/><Select disabled={!editing} value={c.currency} options={['EUR', 'USD', 'GBP']} onChange={currency => configure({ currency: currency as CommerceConfig['currency'] })}/></div></Field></div>
+        <div className="dw-pricing-options">{(['One-time', 'Payment plan', 'Subscription'] as const).map((value, index) => <button key={value} disabled={!editing} aria-pressed={c.billing === value} className={c.billing === value ? 'selected' : ''} onClick={() => billing(value)}>{index === 0 ? <span className="dw-radio"/> : index === 1 ? <CreditCard className="dw-billing-icon" size={13}/> : <Package className="dw-billing-icon" size={13}/>}<span><b>{translateText(['One-time Payment', 'Payment Plan', 'Subscription'][index])}</b><small>{translateText(['Single payment', 'Multiple payments', 'Recurring payment'][index])}</small><strong dir="ltr">{index === 0 ? money(e.oneTimeAmount) : index === 1 ? `${money(effectiveInstallment)} × ${c.installments}` : `${money(e.recurringAmount)} / ${frequencyUnit}`}</strong></span></button>)}</div>
+        {c.taxRate > 0 && <p className="cw-help" style={{ marginTop: 6 }}>{e.taxHandling === 'Calculate at checkout' ? `+ ${c.taxRate}% ${translateText('tax calculated at checkout')}` : `${translateText('Includes')} ${c.taxRate}% ${translateText('tax')}`}</p>}
+        <div className="cw-form-grid"><Field label="Price *"><div className="dw-money"><input type="number" min="0" step="0.01" disabled={!editing} value={Number.isFinite(c.amount) ? c.amount : ''} onChange={event => amount(event.target.value === '' ? NaN : Number(event.target.value))}/><Select disabled={!editing} value={c.currency} options={currencyChoices} onChange={currency => configure({ currency: currency as CommerceConfig['currency'] })}/></div></Field><Field label="Compare Price (Optional)"><div className="dw-money"><input type="number" min="0" step="0.01" disabled={!editing} value={e.comparePrice || ''} onChange={event => customize({ comparePrice: Number(event.target.value), showComparePrice: !!event.target.value })}/><Select disabled={!editing} value={c.currency} options={currencyChoices} onChange={currency => configure({ currency: currency as CommerceConfig['currency'] })}/></div></Field></div>
       </Card>
       {localizeNode(c.billing !== 'One-time' && <PricingForm {...props}/>)}
     </div>

@@ -17,7 +17,7 @@ import { backendError } from '../backend/firebase';
 import { getPhoenixBrand, usePhoenixWorkspaceIdentity } from '../backend/phoenixBrand';
 import { setCurrency, setLanguage, setTheme } from '../store/slices/uiSlice';
 import type { RootState } from '../store';
-import { storageGet } from '../utils/browserStorage';
+import { storageGet, storageRemove, storageSet } from '../utils/browserStorage';
 import { isSupportedLocale, normalizeLocale, readPersistedLocale, type SupportedLocale } from '../i18n/initialLocale';
 import { useSessionReady } from '../backend/sessionState';
 import i18n from '../i18n/i18n';
@@ -103,7 +103,9 @@ export function WorkspaceCustomization({ children, publicPage }: { children: Rea
     name: values.name === DEFAULT_BRAND_NAME && phoenixFill.brand.name.trim() ? phoenixFill.brand.name.trim() : values.name,
     logoUrl: isDefaultBrandLogo(values.logoUrl) && phoenixFill.logo ? phoenixFill.logo : values.logoUrl,
   } : values ?? preferenceDefaults;
-  const activePersonal = localPersonal.scope === scope ? { ...personal, ...localPersonal.patch } : personal;
+  const personalKey = uid || scope;
+  const activePersonal = localPersonal.scope === personalKey ? { ...personal, ...localPersonal.patch } : personal;
+  const explicitSelectedLang = normalizeLocale(storageGet('user_selected_lang'));
   const storedCustomerLang = role === 'CUSTOMER' ? normalizeLocale(storageGet('i18nextLng')) : null;
   const storedCustomerMode = role === 'CUSTOMER' ? storageGet('theme') : null;
   const legacyCurrency = isCurrencyCode(activePersonal.currency) ? activePersonal.currency : undefined;
@@ -114,13 +116,15 @@ export function WorkspaceCustomization({ children, publicPage }: { children: Rea
   const resolvedLanguage = landingBrandActive
     ? (previewPersonal.language ?? workspace.language)
     : isResolvingRemotePreferences
-    ? currentUiLang
+    ? (explicitSelectedLang ?? currentUiLang)
     : uid
-    ? (activePersonal.language ?? (storedCustomerLang ? storedCustomerLang : (hasExplicitRemoteSource ? workspace.language : currentUiLang)))
+    ? (localPersonal.scope === personalKey && isSupportedLocale(localPersonal.patch.language)
+        ? localPersonal.patch.language
+        : explicitSelectedLang ?? activePersonal.language ?? (storedCustomerLang ? storedCustomerLang : (hasExplicitRemoteSource ? workspace.language : currentUiLang)))
     : !hasExplicitRemoteSource
-    ? currentUiLang
+    ? (explicitSelectedLang ?? currentUiLang)
     : hasUserPersistedLang
-    ? currentUiLang
+    ? (explicitSelectedLang ?? currentUiLang)
     : workspace.language;
   const effective = {
     ...workspace,
@@ -150,8 +154,13 @@ export function WorkspaceCustomization({ children, publicPage }: { children: Rea
   }, [theme, publicSync]);
   useLayoutEffect(() => {
     if (isResolvingRemotePreferences) return;
-    dispatch(setLanguage(language));
-  }, [scope, language, publicSync, isResolvingRemotePreferences, dispatch]);
+    if (i18n.language !== language) {
+      void i18n.changeLanguage(language);
+    }
+    if (currentUiLang !== language) {
+      dispatch(setLanguage(language));
+    }
+  }, [scope, language, publicSync, isResolvingRemotePreferences, currentUiLang, dispatch]);
   useLayoutEffect(() => {
     dispatch(setCurrency(currency));
   }, [scope, currency, publicSync, dispatch]);
@@ -213,9 +222,13 @@ export function WorkspaceCustomization({ children, publicPage }: { children: Rea
 
   const setPreference = (landingBrandActive || (uid && !publicPage)) ? (patch: PersonalPreferences) => {
     setLastTopbarChange({ scope, patch });
-    setLocalPersonal(prev => ({ scope, patch: { ...(prev.scope === scope ? prev.patch : {}), ...patch } }));
+    setLocalPersonal(prev => ({ scope: personalKey, patch: { ...(prev.scope === personalKey ? prev.patch : {}), ...patch } }));
     if (patch.mode === 'light' || patch.mode === 'dark') dispatch(setTheme(patch.mode));
-    if (isSupportedLocale(patch.language)) {
+    if (patch.language === null) {
+      storageRemove('user_selected_lang');
+    } else if (isSupportedLocale(patch.language)) {
+      storageSet('user_selected_lang', patch.language);
+      storageSet('i18nextLng', patch.language);
       void i18n.changeLanguage(patch.language);
       dispatch(setLanguage(patch.language));
     }
@@ -248,6 +261,7 @@ export function WorkspaceCustomization({ children, publicPage }: { children: Rea
       void saveWorkspacePreferences(tenantId, nextWorkspace, true, inheritAppearance, !phoenix).catch(error =>
         showToast.error(backendError(error))
       );
+      void savePersonalPreferences(uid, appearance).catch(() => {});
       return;
     }
     void savePersonalPreferences(uid, appearance).catch(error => {

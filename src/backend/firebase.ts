@@ -30,7 +30,10 @@ export const firebaseConfig = {
 
 function initDb(app = firebaseApp) {
   try {
-    return initializeFirestore(app, { experimentalAutoDetectLongPolling: true });
+    return initializeFirestore(app, {
+      experimentalAutoDetectLongPolling: true,
+      experimentalLongPollingOptions: { timeoutSeconds: 10 },
+    });
   } catch {
     return getFirestore(app);
   }

@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react';
-import { translateText } from '../../i18n/display';
+import { translateText, useUILanguage } from '../../i18n/display';
 import { useSelector } from 'react-redux';
 import { useLocation } from 'react-router-dom';
 import type { RootState } from '../../store';
@@ -137,5 +137,6 @@ export function WorkspaceLoading() {
 }
 
 export function WorkspaceAccessError({ message, onRetry, retryLabel = 'Try again' }: { message: string; onRetry: () => void; retryLabel?: string }) {
-  return <div data-platform-entry-error className="grid h-full min-h-0 place-items-center p-6" role="alert"><div><p>{message}</p><button type="button" className="mt-3 rounded-lg border px-4 py-2" onClick={onRetry}>{retryLabel}</button></div></div>;
+  useUILanguage();
+  return <div data-platform-entry-error className="grid h-full min-h-0 place-items-center p-6" role="alert"><div><p>{translateText(message)}</p><button type="button" className="mt-3 rounded-lg border px-4 py-2" onClick={onRetry}>{translateText(retryLabel)}</button></div></div>;
 }

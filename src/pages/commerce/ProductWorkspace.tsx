@@ -1,5 +1,6 @@
 import { ProductStaticPages } from './ProductStaticPages';
 import { useCurrency } from '../../context/CurrencyContext';
+import { formatCurrencyAmount, isCurrencyCode } from '../../utils/currency';
 import { CRMRouting } from '../CRMRouting';
 import { TagManager } from './TagManager';
 import { PageSelector } from './DynamicCheckoutControls';
@@ -60,13 +61,14 @@ const types = [
   { kind: 'digital', icon: FileText, label: 'Digital Product', description: 'Downloadable templates, files and digital assets' },
   { kind: 'service', icon: CalendarDays, label: 'Service', description: 'Consulting, coaching and bookable sessions' },
 ] as const;
-function createDraft(kind?: ProductKind) {
+function createDraft(kind?: ProductKind, activeCurrency?: string) {
   const p = newProduct();
   if (kind) { p.type = kindLabels[kind]; p.config = defaultConfig(p.type); }
   if (kind === 'service') p.config!.duration = 30;
   const defaults = readWorkspacePreferences(storageKey());
   const config = p.config!;
-  config.currency = defaults.currency as CommerceConfig['currency']; config.taxRate = defaults.taxRate;
+  config.currency = (isCurrencyCode(activeCurrency) ? activeCurrency : defaults.currency) as CommerceConfig['currency'];
+  config.taxRate = defaults.taxRate;
   config.thankYouUrl = defaults.redirectUrl; config.automations.confirmation = defaults.receipts;
   config.experience = { ...config.experience!, taxHandling: defaults.inclusiveTax ? 'Include tax in price' : 'Calculate at checkout',
     paymentMethods: [...(defaults.stripe ? ['Visa', 'Mastercard'] as const : []), ...(defaults.paypal ? ['PayPal'] as const : []), ...(defaults.applePay ? ['Apple Pay'] as const : []), ...(defaults.googlePay ? ['Google Pay'] as const : [])],
@@ -159,8 +161,10 @@ function ProductWorkspaceView({ mode, defaultTab, templateEditor }: {
   defaultTab?: WorkspaceTab;
   templateEditor?: ProductTemplateEditor;
 }) {
-  const { formatPrice: money } = useCurrency();
-  useUILanguage();
+  const { currency: activeCurrency } = useCurrency();
+  const language = useUILanguage();
+  const priceLocale = language.toLowerCase().startsWith('nl') ? 'nl-NL' : language.toLowerCase().startsWith('de') ? 'de-DE' : 'en-US';
+  const money = React.useCallback((amt: number, curr?: string) => formatCurrencyAmount(Number.isFinite(amt) ? amt : 0, curr || activeCurrency || 'EUR', priceLocale), [activeCurrency, priceLocale]);
   const products = useProducts(), { id } = useParams(), navigate = useNavigate();
   const [activePipelineStep, setActivePipelineStep] = React.useState(0);
   const [params, setParams] = useSearchParams();
@@ -170,7 +174,7 @@ function ProductWorkspaceView({ mode, defaultTab, templateEditor }: {
   const [chosen, setChosen] = React.useState(mode !== 'create' || !!requestedType);
   const [templateOpen, setTemplateOpen] = React.useState(false);
   const [draft, setDraft] = React.useState<Product>(() => {
-    if (!existing) return createDraft(requestedType);
+    if (!existing) return createDraft(requestedType, activeCurrency);
     const initial = hydrateProduct(existing);
     return initial;
   });

@@ -8,7 +8,7 @@
 .quick-details[open]{display:flex}.quick-details::backdrop{animation:details-fade-in .28s ease}
 .quick-details.is-closing{animation:details-leave .22s ease-in forwards}.quick-details.is-closing::backdrop{animation:details-fade-out .22s ease-in forwards}
 .quick-details>header{position:relative;flex-shrink:0;gap:16px;padding:22px 24px;border-color:var(--detail-line);border-top:3px solid var(--detail-primary);border-radius:0}
-.quick-details>header h2{margin:4px 0 0;line-height:1.35;overflow-wrap:anywhere}.quick-details-eyebrow{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--detail-muted)}
+.quick-details>header h2{margin:4px 0 0;line-height:1.35;overflow-wrap:anywhere}.quick-details-eyebrow{font-size:11.5px;font-weight:700;letter-spacing:.02em;color:var(--detail-muted)}
 .quick-details>header>button{display:grid;place-items:center;flex-shrink:0;width:36px;height:36px;border:1px solid var(--detail-line);border-radius:10px;background:transparent;color:inherit}
 .quick-details-body{overflow-y:auto;min-height:0;overscroll-behavior:contain;padding:24px;gap:24px;font-size:14px;line-height:1.6}
 .quick-details-body>section{padding-bottom:22px;border-bottom:1px solid var(--detail-line)}.quick-details-body h3{font-size:13px;margin:0 0 14px;color:inherit}.quick-details-body dl{margin:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 20px}.quick-details-body dt{margin:0;color:var(--detail-muted)}.quick-details-body dd{margin:3px 0 0}.quick-details-body p{overflow-wrap:anywhere}.quick-details-body small{color:var(--detail-muted)}

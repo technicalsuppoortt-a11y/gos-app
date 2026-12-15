@@ -18,7 +18,7 @@ import {
 } from '../../pages/settings/navigation';
 import { useSelector } from 'react-redux';
 import type { RootState } from '../../store';
-import { useSubscription, isLive } from '../../backend/billing';
+import { useSubscription, isLive, billing } from '../../backend/billing';
 import { isDemoAccount } from '../../backend/demoContext';
 import { isDemoSessionActive } from '../../demo/mode';
 import { showToast } from '../../utils/toast';
@@ -84,12 +84,54 @@ export const UserLayout: React.FC = () => {
   const user = useSelector((s: RootState) => s.auth.user);
   const tenant = useSelector((s: RootState) => s.auth.tenant);
   const role = useSelector((s: RootState) => s.auth.role);
-  const agency = user?.accountType === 'agency';
-  const subOwnerId = user?.ownerId || (tenant?.id ? tenant.id.replace(/^workspace-/, '') : null) || user?.id || null;
-  const { data: sub, loading: subLoading } = useSubscription(agency ? null : subOwnerId);
+  const agency = String(user?.accountType ?? '').toLowerCase() === 'agency';
+  const subOwnerId =
+    user?.ownerId ||
+    user?.id ||
+    (tenant?.id?.startsWith('workspace-') ? tenant.id.slice('workspace-'.length) : null);
+  const { data: sub, loading: subLoading, error: subError } = useSubscription(agency ? null : subOwnerId);
   const live = isLive(sub);
   const impersonation = useSelector((s: RootState) => s.auth.impersonation);
-  const isLocked = !agency && !impersonation && !user?.isTeamMember && !(isDemoAccount || isDemoSessionActive()) && role === 'USER' && !subLoading && !live;
+  const canAutoInitFreePlan =
+    role === 'USER' &&
+    !agency &&
+    !impersonation &&
+    !user?.isTeamMember &&
+    !(isDemoAccount || isDemoSessionActive()) &&
+    Boolean(user?.id) &&
+    user?.applyFreePlan !== false;
+  const [freePlanSettledForUid, setFreePlanSettledForUid] = useState<string>('');
+  useEffect(() => {
+    if (!canAutoInitFreePlan || subLoading || subError || sub !== null || !user?.id) return;
+    if (freePlanSettledForUid === user.id) return;
+    let active = true;
+    const uid = user.id;
+    const cap = window.setTimeout(() => {
+      if (active) setFreePlanSettledForUid(uid);
+    }, 6500);
+    void billing('initializeAccountPlan')
+      .catch(() => {})
+      .finally(() => {
+        window.clearTimeout(cap);
+        if (active) setFreePlanSettledForUid(uid);
+      });
+    return () => {
+      active = false;
+      window.clearTimeout(cap);
+    };
+  }, [canAutoInitFreePlan, subLoading, subError, sub, user?.id, freePlanSettledForUid]);
+  const awaitingFreePlan =
+    canAutoInitFreePlan && !subLoading && !subError && sub === null && freePlanSettledForUid !== (user?.id || '');
+  const isLocked =
+    !agency &&
+    !impersonation &&
+    !user?.isTeamMember &&
+    !(isDemoAccount || isDemoSessionActive()) &&
+    role === 'USER' &&
+    !subLoading &&
+    !subError &&
+    !awaitingFreePlan &&
+    !live;
   const [lockedMainNavPath, setLockedMainNavPath] = useState<string | null>(null);
 
   useEffect(() => {

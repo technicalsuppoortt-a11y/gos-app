@@ -321,7 +321,6 @@ export function AdminTemplateExportModal({
       });
       setPendingItem(null);
       setExportedRecord(record);
-      setStep(mode === 'website_funnel' ? 3 : 2);
       onExported?.(record);
       showToast.success(
         tr(
@@ -331,6 +330,7 @@ export function AdminTemplateExportModal({
           `"${finalTitle}" in Geschäftsressourcen exportiert!`,
         ),
       );
+      onClose();
     } catch (err) {
       showToast.error(backendError(err));
     } finally {

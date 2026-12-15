@@ -815,6 +815,37 @@ html.dark .crm-record input:disabled,.crm-record select:disabled,html.dark .crm-
     flex: 0 0 auto;
     white-space: nowrap;
   }
+
+  /* Mobile Contacts table: enable smooth horizontal scroll & clean email wrapping (#37) */
+  .layout-dashboard-shell.is-crm-route {
+    overflow-x: hidden;
+  }
+
+  .crm-contacts-table {
+    margin: 0 12px 10px !important;
+    overflow-x: auto !important;
+    overflow-y: auto !important;
+    -webkit-overflow-scrolling: touch;
+    max-width: calc(100vw - 24px);
+  }
+
+  .crm-contacts-table table {
+    min-width: 680px;
+  }
+
+  .crm-contacts-table td:nth-child(3) {
+    white-space: normal;
+    min-width: 190px;
+    max-width: 240px;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
+
+  .crm-pagination {
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 10px 12px !important;
+  }
 }
 
 /* Contacts: specific acquisition origin under the Source badge */

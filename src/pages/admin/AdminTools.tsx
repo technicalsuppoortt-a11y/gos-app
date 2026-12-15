@@ -99,16 +99,43 @@ export function AdminTools() {
   const source = usePlatformTools();
   const [saving, setSaving] = useState(false);
   const [failure, setFailure] = useState('');
-  async function commit(next: ToolItem[]) {
-    if (saving || source.loading || source.error) return false;
-    setSaving(true); setFailure('');
-    try { await persistPlatformTools(next, source.revision); setTools(next); return true; }
-    catch (error) { setFailure(error instanceof Error ? error.message : 'Could not save tools.'); return false; }
-    finally { setSaving(false); }
+  const normalizeTool = (tool: ToolItem): ToolItem => {
+    const resolvedStatus: ToolStatus =
+      tool.status === 'Maintenance'
+        ? 'Maintenance'
+        : tool.enabled === false || tool.status === 'Disabled'
+          ? 'Disabled'
+          : 'Active';
+    return {
+      ...tool,
+      status: resolvedStatus,
+      enabled: resolvedStatus !== 'Disabled',
+    };
+  };
+  async function commit(nextRaw: ToolItem[]) {
+    if (saving || source.loading) return false;
+    const next = nextRaw.map(normalizeTool);
+    const previous = tools;
+    setTools(next);
+    setSaving(true);
+    setFailure('');
+    try {
+      await Promise.race([
+        persistPlatformTools(next, source.revision),
+        new Promise<void>(resolve => window.setTimeout(resolve, 4500)),
+      ]);
+      return true;
+    } catch (error) {
+      setTools(previous);
+      setFailure(error instanceof Error ? error.message : 'Could not save tools.');
+      return false;
+    } finally {
+      setSaving(false);
+    }
   }
   // The cloud is authoritative; browser values are never published on mount.
   useEffect(() => {
-    setTools(defaultPlatformTools.map(tool => ({ ...tool, ...source.tools[tool.id] })));
+    setTools(defaultPlatformTools.map(tool => normalizeTool({ ...tool, ...source.tools[tool.id] })));
   }, [source.tools]);
 
   // Compute status counts
@@ -716,28 +743,41 @@ function ToolConfigDrawer({ tool, revision, isSuperAdmin = false, ar, t, onClose
         <section className="adm-drawer-section">
           <h3 className="adm-drawer-section-title">{t('Operational Status', 'الحالة التشغيلية')}</h3>
 
-          <div className="adm-drawer-status-grid">
-            <div
+          <div
+            className="adm-drawer-status-grid"
+            role="radiogroup"
+            aria-label={t('Operational Status', 'الحالة التشغيلية')}
+          >
+            <button
+              type="button"
+              role="radio"
+              aria-checked={draft.status === 'Active'}
               className={`adm-drawer-status-opt ${
                 draft.status === 'Active' ? 'active status-active' : ''
               }`}
               onClick={() => setDraft((p) => ({ ...p, status: 'Active', enabled: true }))}
             >
               <Check size={16} />
-              <span>{t('Active (Live)', 'نشط (متاح)')}</span>
-            </div>
+              <span>{t('Active', 'نشط')}</span>
+            </button>
 
-            <div
+            <button
+              type="button"
+              role="radio"
+              aria-checked={draft.status === 'Maintenance'}
               className={`adm-drawer-status-opt ${
                 draft.status === 'Maintenance' ? 'active status-maintenance' : ''
               }`}
-              onClick={() => setDraft((p) => ({ ...p, status: 'Maintenance' }))}
+              onClick={() => setDraft((p) => ({ ...p, status: 'Maintenance', enabled: true }))}
             >
               <AlertTriangle size={16} />
               <span>{t('Maintenance', 'تحت الصيانة')}</span>
-            </div>
+            </button>
 
-            <div
+            <button
+              type="button"
+              role="radio"
+              aria-checked={draft.status === 'Disabled'}
               className={`adm-drawer-status-opt ${
                 draft.status === 'Disabled' ? 'active' : ''
               }`}
@@ -745,7 +785,7 @@ function ToolConfigDrawer({ tool, revision, isSuperAdmin = false, ar, t, onClose
             >
               <Power size={16} />
               <span>{t('Disabled', 'معطل')}</span>
-            </div>
+            </button>
           </div>
 
           {/* Master Global Switch */}

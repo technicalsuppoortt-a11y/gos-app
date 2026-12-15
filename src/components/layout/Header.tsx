@@ -145,7 +145,7 @@ export const Header: React.FC<HeaderProps> = ({ title, onMenu, onToggleAskUpklic
   const activeLocaleItem = LOCALE_OPTIONS.find(item => item.code === activeLocaleCode) ?? LOCALE_OPTIONS[1];
   const activeCurrencyItem = SUPPORTED_CURRENCIES.find(c => c.code === currency) || SUPPORTED_CURRENCIES[0];
 
-  const agency = currentUser?.accountType === 'agency';
+  const agency = String(currentUser?.accountType ?? '').toLowerCase() === 'agency';
   const subOwnerId = currentUser?.ownerId || currentUser?.id || null;
   const { data: subscription, loading: subscriptionLoading } = useSubscription(agency ? null : subOwnerId);
   const autoPlanInitRef = useRef<string>('');

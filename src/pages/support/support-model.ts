@@ -4,7 +4,19 @@ export type Attachment = { path: string; name: string; size: number; type: strin
 export type Message = { id: string; authorId: string; authorName: string; text: string; files: Attachment[]; createdAt: Timestamp | null; editedAt?: Timestamp; pinned?: boolean; deleted: boolean; hiddenFor?: string[]; reactions?: Record<string, string>; forwarded?: { authorName: string }; replyContext?: { id: string; text: string; authorName: string } };
 export type Room = { id: string; lastMessage: string; lastMessageId?: string; lastAuthorId?: string; hiddenPreviewFor?: string[]; updatedAt?: Timestamp; readAt?: Record<string, Timestamp> };
 export const roomKey = (a: string, b: string) => [a, b].sort().map(id => encodeURIComponent(id).replaceAll('~', '%7E')).join('~');
-export const roleLabel = (role: string, ar = false) => ar ? ({ USER: 'مستخدم', ADMIN: 'مسؤول', SUPER_ADMIN: 'المسؤول الأعلى' }[role] ?? role) : role.replaceAll('_', ' ');
+export const roleLabel = (role: string, langOrAr: string | boolean = false) => {
+  const lang = typeof langOrAr === 'string' ? langOrAr.toLowerCase() : langOrAr ? 'ar' : 'en';
+  if (lang.startsWith('ar')) {
+    return { USER: 'مستخدم', ADMIN: 'مسؤول', SUPER_ADMIN: 'المسؤول الأعلى' }[role] ?? role;
+  }
+  if (lang.startsWith('nl')) {
+    return { USER: 'GEBRUIKER', ADMIN: 'BEHEERDER', SUPER_ADMIN: 'SUPERBEHEERDER' }[role] ?? role.replaceAll('_', ' ');
+  }
+  if (lang.startsWith('de')) {
+    return { USER: 'BENUTZER', ADMIN: 'ADMINISTRATOR', SUPER_ADMIN: 'SUPER-ADMIN' }[role] ?? role.replaceAll('_', ' ');
+  }
+  return role.replaceAll('_', ' ');
+};
 export const formatDuration = (seconds: number) => `${Math.floor(Math.max(0, seconds) / 60)}:${String(Math.floor(Math.max(0, seconds) % 60)).padStart(2, '0')}`;
 
 export type SupportTextSegment =

@@ -27,7 +27,7 @@ export interface MetricsFilter {
 }
 
 export function useBusinessMetrics(filter: number | MetricsFilter = 30) {
-  const { formatPrice, formatCompactPrice } = useCurrency();
+  const { currency: activeCurrency, formatPrice, formatCompactPrice } = useCurrency();
   const leads = useEntities<CanonicalLead>('leads');
   const bookings = useEntities<Appointment>('bookings');
   const calendars = useEntities<BookingPage>('calendars');
@@ -87,7 +87,7 @@ export function useBusinessMetrics(filter: number | MetricsFilter = 30) {
     });
     // Never aggregate different currencies into a single revenue figure.
     const currencies = [...new Set(paid.map(transaction => transaction.currency).filter(Boolean))];
-    const currency = currencies[0] || 'USD';
+    const currency = currencies[0] || activeCurrency || 'USD';
     const revenueByDay = new Map<string, number>();
     let revenue = 0;
     for (const transaction of paid) {
@@ -114,7 +114,7 @@ export function useBusinessMetrics(filter: number | MetricsFilter = 30) {
 
     const customers = leads.filter(lead => ['ACTIVE_CUSTOMER', 'CUSTOMER', 'PAYMENT_COMPLETED'].includes(lead.stage)).length;
     return { filteredConversations, recentEvents, paid, currencies, currency, revenue, daily, totalDays, customers };
-  }, [leads, conversations, events, transactions, filterKey]);
+  }, [leads, conversations, events, transactions, filterKey, activeCurrency]);
 
   // Stable identity: dashboard cards consume this through context, so a fresh object on
   // every parent render would re-render (and re-compute) every card on each snapshot.

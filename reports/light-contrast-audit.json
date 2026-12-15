@@ -263,22 +263,22 @@
     },
     {
       "file": "src/pages/auth/ForgotPasswordPage.tsx",
-      "line": 106,
+      "line": 108,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/auth/ForgotPasswordPage.tsx",
-      "line": 149,
+      "line": 151,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/auth/ForgotPasswordPage.tsx",
-      "line": 211,
+      "line": 213,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/auth/ForgotPasswordPage.tsx",
-      "line": 220,
+      "line": 222,
       "utility": "text-slate-400"
     },
     {
@@ -618,7 +618,7 @@
     },
     {
       "file": "src/pages/commerce/ProductWorkspace.tsx",
-      "line": 402,
+      "line": 406,
       "utility": "text-slate-500"
     },
     {
@@ -6250,7 +6250,7 @@
     },
     {
       "file": "src/pages/crm/crm-workspace.css",
-      "line": 821,
+      "line": 852,
       "selector": ".crm-contacts-table td.crm-source-cell small.crm-source-detail",
       "before": "#8b96aa",
       "after": "#475569",

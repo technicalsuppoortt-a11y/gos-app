@@ -156,7 +156,23 @@ export function FunnelBuilder() {
     navigate(`${/^(funnels|websites|forms|domains)(?:\/|$|\?)/.test(target) ? base : '/dashboard'}/${target}`);
 
   const installAsset = async (created: Asset, openOverview = false) => {
-    await setWorkspace(current => ({ ...current, assets: [applyFunnelBrand(created, brandKit), ...current.assets] }));
+    const pendingPersist = setWorkspace(current => ({
+      ...current,
+      assets: [applyFunnelBrand(created, brandKit), ...current.assets],
+    }));
+    let settledOrTimedOut = false;
+    await Promise.race([
+      pendingPersist.then(() => {
+        settledOrTimedOut = true;
+      }),
+      new Promise<void>(resolve => {
+        window.setTimeout(() => {
+          settledOrTimedOut = true;
+          resolve();
+        }, 2200);
+      }),
+    ]);
+    void settledOrTimedOut;
     setDialog(null);
     setDialogKindOverride(null);
     if (created.formAsset) {

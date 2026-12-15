@@ -24,26 +24,69 @@ export async function billing<T = Record<string, unknown>>(operation: string, da
   }
 }
 
+const warmDocCache = new Map<string, unknown>();
+
 function useDoc<T>(path: string | null, firestoreDb = db): Live<T | null> {
-  const [state, setState] = useState<Live<T | null> & { path: string | null }>({ data: null, loading: true, error: '', path });
+  const [state, setState] = useState<Live<T | null> & { path: string | null }>(() => {
+    const cached = path ? (warmDocCache.get(path) as T | null | undefined) : undefined;
+    return {
+      data: cached ?? null,
+      loading: Boolean(path && cached === undefined),
+      error: '',
+      path,
+    };
+  });
   useEffect(() => {
     if (!path) { setState({ data: null, loading: false, error: '', path }); return; }
-    setState(s => ({ ...s, loading: true, path }));
+    const cached = warmDocCache.get(path) as T | null | undefined;
+    setState(s => ({
+      data: s.path === path && s.data !== null ? s.data : (cached ?? null),
+      loading: cached === undefined && !(s.path === path && s.data !== null),
+      error: '',
+      path,
+    }));
     const [col, id] = path.split('/');
-    return onSnapshot(doc(firestoreDb, col, id), snapshot => {
-      const value = snapshot.exists() ? snapshot.data() as T : null;
-      setState({ data: value ? { ...value, id } as T : null, loading: false, error: '', path });
+    const docRef = doc(firestoreDb, col, id);
+    let active = true;
+    return onSnapshot(docRef, snapshot => {
+      if (!active) return;
+      const raw = snapshot.exists() ? (snapshot.data() as T) : null;
+      const value = raw ? ({ ...raw, id } as T) : null;
+      warmDocCache.set(path, value);
+      setState({ data: value, loading: false, error: '', path });
     }, error => {
+      if (!active) return;
       const role = store.getState().auth.role;
       const isPermDenied = (error as { code?: string })?.code === 'permission-denied';
       if (isPermDenied && isPlatformTeamRole(role)) {
+        warmDocCache.set(path, null);
         setState({ data: null, loading: false, error: '', path });
         return;
       }
-      setState({ data: null, loading: false, error: backendError(error), path });
+      // Preserve last known live document on transient network/long-polling errors
+      // so active subscribers are never falsely locked out mid-session.
+      void getDoc(docRef)
+        .then(snap => {
+          if (!active) return;
+          const raw = snap.exists() ? (snap.data() as T) : null;
+          const value = raw ? ({ ...raw, id } as T) : null;
+          warmDocCache.set(path, value);
+          setState({ data: value, loading: false, error: '', path });
+        })
+        .catch(() => {
+          if (!active) return;
+          setState(prev => ({
+            data: prev.path === path && prev.data !== null ? prev.data : ((warmDocCache.get(path) as T | null | undefined) ?? null),
+            loading: false,
+            error: backendError(error),
+            path,
+          }));
+        });
     });
   }, [path, firestoreDb]);
-  return state.path === path ? state : { data: null, loading: true, error: '' };
+  if (state.path === path) return state;
+  const cached = path ? (warmDocCache.get(path) as T | null | undefined) : undefined;
+  return { data: cached ?? null, loading: Boolean(path && cached === undefined), error: '' };
 }
 
 function useCollection<T>(name: string, field: string, value: string | null | undefined): Live<T[]> {

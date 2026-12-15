@@ -1133,3 +1133,49 @@ html.dark .st-business .st-field input:focus,html.dark .st-business .st-field se
     overflow-wrap: anywhere;
   }
 }
+
+.st-form-footer.st-form-footer-end {
+  justify-content: flex-end;
+}
+
+.st-danger-zone-card {
+  margin-top: 20px;
+  border-color: rgba(239, 68, 68, 0.28) !important;
+  background: linear-gradient(180deg, rgba(254, 242, 242, 0.45), rgba(255, 255, 255, 0.96));
+}
+
+.dark .st-danger-zone-card {
+  border-color: rgba(248, 113, 113, 0.28) !important;
+  background: linear-gradient(180deg, rgba(127, 29, 29, 0.14), rgba(26, 28, 43, 0.96));
+}
+
+.st-danger-zone-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.st-danger-zone-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  flex: 1 1 220px;
+}
+
+.st-danger-zone-copy b {
+  font-size: 13px;
+  color: #b91c1c;
+}
+
+.dark .st-danger-zone-copy b {
+  color: #fca5a5;
+}
+
+.st-danger-zone-copy small {
+  font-size: 12px;
+  color: var(--st-muted);
+  line-height: 1.45;
+}

@@ -13,6 +13,7 @@ interface CompiledPattern {
   regex: RegExp;
   target: string;
   indexes: number[];
+  shortNounOnly: boolean;
 }
 
 interface LocaleBundle {
@@ -27,6 +28,7 @@ function compileTemplates(patterns: Readonly<Record<string, string>>): CompiledP
     .sort(([a], [b]) => b.replace(/\{\{\d+\}\}/g, '').length - a.replace(/\{\{\d+\}\}/g, '').length)
     .map(([english, target]) => {
       const indexes: number[] = [];
+      const shortNounOnly = /^[A-Za-z]+ \{\{0\}\}\??$/.test(english);
       const regex = english
         .split(/(\{\{\d+\}\})/)
         .map(part => {
@@ -38,7 +40,7 @@ function compileTemplates(patterns: Readonly<Record<string, string>>): CompiledP
           return part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
         })
         .join('');
-      return { regex: new RegExp('^' + regex + '$'), target, indexes };
+      return { regex: new RegExp('^' + regex + '$'), target, indexes, shortNounOnly };
     });
 }
 
@@ -191,6 +193,10 @@ export function resolveDisplayTranslation(text: string, language: string = 'ar')
   for (const template of templates) {
     const match = text.match(template.regex);
     if (!match) continue;
+    if (template.shortNounOnly) {
+      const captured = (match[1] ?? '').trim();
+      if (!captured || /[.,;!]/.test(captured) || captured.split(/\s+/).length > 5) continue;
+    }
     return template.target.replace(/\{\{(\d+)\}\}/g, (_, index) => {
       const value = match[template.indexes.indexOf(Number(index)) + 1];
       return (
@@ -218,7 +224,7 @@ export function resolveDisplayTranslation(text: string, language: string = 'ar')
 
   const lower = text.toLocaleLowerCase('en');
   const labelWithName = text.match(/^(Delete|Remove|Edit|Open|Preview|Duplicate|Rename|Options for|Change domain for) (.+?)(\?)?$/);
-  if (labelWithName) {
+  if (labelWithName && !/[.,;!]/.test(labelWithName[2]) && labelWithName[2].trim().split(/\s+/).length <= 5) {
     const rawNoun = labelWithName[2];
     const noun = normalized.get(rawNoun.toLocaleLowerCase('en')) ?? rawNoun;
     const q = labelWithName[3] ? (locale === 'ar' ? '؟' : '?') : '';

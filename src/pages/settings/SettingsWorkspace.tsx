@@ -61,13 +61,17 @@ function SettingsWorkspaceView() {
   useUILanguage();
   const dispatch = useDispatch();
   const location = useLocation();
+  const navigate = useNavigate();
   const user = useSelector((state: RootState) => state.auth.user);
   const tenant = useSelector((state: RootState) => state.auth.tenant);
   const role = useSelector((state: RootState) => state.auth.role);
   const impersonation = useSelector((state: RootState) => state.auth.impersonation);
-  const isAgency = user?.accountType === 'agency';
-  const subOwnerId = user?.ownerId || (tenant?.id ? tenant.id.replace(/^workspace-/, '') : null) || user?.id || null;
-  const { data: sub, loading: subLoading } = useSubscription(isAgency ? null : subOwnerId);
+  const isAgency = String(user?.accountType ?? '').toLowerCase() === 'agency';
+  const subOwnerId =
+    user?.ownerId ||
+    user?.id ||
+    (tenant?.id?.startsWith('workspace-') ? tenant.id.slice('workspace-'.length) : null);
+  const { data: sub, loading: subLoading, error: subError } = useSubscription(isAgency ? null : subOwnerId);
   const isSubscriptionLocked =
     !isAgency &&
     !impersonation &&
@@ -75,21 +79,42 @@ function SettingsWorkspaceView() {
     !(isDemoAccount || isDemoSessionActive()) &&
     role === 'USER' &&
     !subLoading &&
+    !subError &&
     !isLive(sub);
 
   const settingsScopeKey = `${tenant?.id ?? 'demo'}:${user?.id ?? 'demo'}`;
   const warmSettings = warmSettingsDataCache.get(settingsScopeKey);
-  const [data, setData] = useState<SettingsData>(() => warmSettings ?? defaultSettings());
+  const [data, setData] = useState<SettingsData>(() => {
+    if (warmSettings) return warmSettings;
+    const base = defaultSettings();
+    return {
+      ...base,
+      profile: {
+        ...base.profile,
+        name: user?.name || base.profile.name,
+        email: user?.email || base.profile.email,
+        photo: user?.avatar || base.profile.photo,
+      },
+      business: {
+        ...base.business,
+        name: tenant?.name || base.business.name,
+        email: user?.email || base.business.email,
+      },
+    };
+  });
   const [loading, setLoading] = useState<boolean>(() => !warmSettings);
   const [error, setError] = useState('');
   const segment = location.pathname.split('/').filter(Boolean).at(-1);
   const active = tabs.find(t => t.slug === (aliases[segment ?? ''] ?? segment)) ?? tabs[0];
   const isSlugLockedBySubscription =
     isSubscriptionLocked && !SUBSCRIPTION_EXEMPT_SETTINGS_SLUGS.has(active.slug);
-  const agencyUid = user?.accountType === 'agency' && active.slug === 'billing' ? user.id : null;
+  const agencyUid = isAgency && active.slug === 'billing' ? user?.id ?? null : null;
   const needsRemoteSettings = active.slug !== 'domains' && active.slug !== 'email';
   const refresh = useCallback(async () => {
     setError('');
+    const fallbackTimer = window.setTimeout(() => {
+      setLoading(false);
+    }, 5000);
     try {
       const loaded = await settingsRequest<SettingsData>('/settings');
       warmSettingsDataCache.set(settingsScopeKey, loaded);
@@ -97,11 +122,18 @@ function SettingsWorkspaceView() {
       if (loaded.profile?.photo && !user?.avatar) {
         dispatch(updateUserProfile({ avatar: loaded.profile.photo }));
       }
-    } catch (e) { setError(friendlyError(e)); } finally { setLoading(false); }
+    } catch (e) { setError(friendlyError(e)); } finally {
+      window.clearTimeout(fallbackTimer);
+      setLoading(false);
+    }
   }, [dispatch, settingsScopeKey, user?.avatar]);
   useEffect(() => {
-    if (isSlugLockedBySubscription) return;
+    if (isSlugLockedBySubscription) {
+      setLoading(false);
+      return;
+    }
     if (needsRemoteSettings) void refresh();
+    else setLoading(false);
   }, [refresh, needsRemoteSettings, isSlugLockedBySubscription]);
   async function save(next: SettingsData, personalPreferences?: PersonalPreferences, emailChangeRequested = false) {
     const result = await settingsRequest<{ profile: SettingsData['profile']; business?: SettingsData['business'] }>('/settings', {
@@ -142,9 +174,37 @@ function SettingsWorkspaceView() {
     billingQuery.set('tab', 'overview');
     return <Navigate to={{ pathname: '/dashboard/settings/billing', search: billingQuery.toString(), hash: location.hash }} replace/>;
   }
-  if (active.slug === 'domains') return <DomainsSettingsPanel/>;
-  if (active.slug === 'email') return <EmailProviderPage/>;
-  if (active.slug === 'payment-methods') return <PaymentMethodsPanel scope="user"/>;
+  const mobileSettingsNav = (
+    <nav
+      className="st-mobile-tabs md:hidden flex items-center gap-1.5 overflow-x-auto pb-2 mb-3 border-b border-slate-200/80 dark:border-white/10"
+      aria-label={translateText('Settings sections')}
+    >
+      {tabs
+        .filter(t => !isSubscriptionLocked || SUBSCRIPTION_EXEMPT_SETTINGS_SLUGS.has(t.slug))
+        .map(t => {
+          const isCurrent = t.slug === active.slug;
+          return (
+            <button
+              key={t.slug}
+              type="button"
+              onClick={() => navigate(`/dashboard/settings/${t.slug}`)}
+              aria-current={isCurrent ? 'page' : undefined}
+              className={`shrink-0 inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                isCurrent
+                  ? 'bg-[#7C3AED] text-white shadow-sm'
+                  : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50 dark:bg-white/5 dark:text-slate-300 dark:border-white/10'
+              }`}
+            >
+              <t.icon size={13} />
+              <span>{translateText(t.name)}</span>
+            </button>
+          );
+        })}
+    </nav>
+  );
+  if (active.slug === 'domains') return <div className="st-workspace w-full">{mobileSettingsNav}<DomainsSettingsPanel/></div>;
+  if (active.slug === 'email') return <div className="st-workspace w-full">{mobileSettingsNav}<EmailProviderPage/></div>;
+  if (active.slug === 'payment-methods') return <div className="st-workspace w-full">{mobileSettingsNav}<PaymentMethodsPanel scope="user"/></div>;
   if (active.slug === 'billing' && segment !== 'billing') {
     const query = new URLSearchParams(location.search);
     if (!query.has('tab')) {
@@ -154,9 +214,23 @@ function SettingsWorkspaceView() {
     return <Navigate to={{ pathname: '/dashboard/settings/billing', search: query.toString(), hash: location.hash }} replace/>;
   }
   return <div className="st-workspace w-full">
+    {mobileSettingsNav}
     <div className="st-layout w-full">
       <div className={`st-content st-${active.slug} w-full`} key={active.slug}>
-        {active.slug === 'support-team' ? <SupportTeamPanel/> : active.slug === 'billing' ? <BillingPanel data={data} integrations={loading || error ? undefined : data.integrations} refresh={refresh} saveLocal={save} agencyUid={agencyUid}/> : localizeNode(loading ? <div className="st-loading" role="status" aria-label={translateText("Loading settings")}><div/><div/><div/></div> : error ? <Card title={translateText("Settings could not be loaded")} className="w-full"><p className="st-error" role="alert">{localizeNode(error)}</p><button className="st-primary" onClick={() => void refresh()}>{translateText("Try again")}</button></Card> : <>
+        {isSlugLockedBySubscription ? (
+          <Card title={translateText('Subscription required to access this feature.')} className="w-full">
+            <p className="text-sm text-slate-600 dark:text-slate-300 mb-3">
+              {translateText('Activate or upgrade your workspace plan to configure this section.')}
+            </p>
+            <button
+              type="button"
+              className="st-primary"
+              onClick={() => navigate('/dashboard/settings/billing?tab=plans')}
+            >
+              {translateText('Plans & Billing')}
+            </button>
+          </Card>
+        ) : active.slug === 'support-team' ? <SupportTeamPanel/> : active.slug === 'billing' ? <BillingPanel data={data} integrations={loading || error ? undefined : data.integrations} refresh={refresh} saveLocal={save} agencyUid={agencyUid}/> : localizeNode(loading ? <div className="st-loading" role="status" aria-label={translateText("Loading settings")}><div/><div/><div/></div> : error ? <Card title={translateText("Settings could not be loaded")} className="w-full"><p className="st-error" role="alert">{localizeNode(error)}</p><button className="st-primary" onClick={() => void refresh()}>{translateText("Try again")}</button></Card> : <>
           {active.slug === 'pixel' && <MarketingTracking/>}
           {active.slug === 'domains' && <DomainsSettingsPanel/>}
           {localizeNode(active.slug === 'profile' && <ProfilePanel data={data} save={save}/>)}

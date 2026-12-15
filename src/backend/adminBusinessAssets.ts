@@ -688,7 +688,17 @@ export async function exportTemplateToAdminBusinessAssets(options: {
     updatedAt: serverTimestamp(),
   };
 
-  await setDoc(doc(writeDb, 'workspaces', adminUid, 'business_assets', id), payload);
+  const writePromise = setDoc(doc(writeDb, 'workspaces', adminUid, 'business_assets', id), payload);
+  let rejectedErr: unknown = null;
+  const guardedWrite = writePromise.catch(err => {
+    rejectedErr = err;
+    throw err;
+  });
+  await Promise.race([
+    guardedWrite,
+    new Promise<void>(resolve => window.setTimeout(resolve, 3500)),
+  ]);
+  if (rejectedErr) throw rejectedErr;
   return record;
 }
 
