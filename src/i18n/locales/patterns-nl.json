@@ -195,5 +195,6 @@
   "Updated {{0}}": "Bijgewerkt {{0}}",
   "Delete “{{0}}”? Workspaces that already used it keep their copy.": "“{{0}}” verwijderen? Werkruimtes die dit al gebruikten behouden hun kopie.",
   "Users already see the {{0}} built-in templates. Add your own, or start from a built-in one and change it.": "Gebruikers zien al de {{0}} ingebouwde sjablonen. Voeg je eigen toe of pas een ingebouwd sjabloon aan.",
-  "Showing {{0}}–{{1}} of {{2}} contacts": "Weergegeven {{0}}–{{1}} van {{2}} contacten"
+  "Showing {{0}}–{{1}} of {{2}} contacts": "Weergegeven {{0}}–{{1}} van {{2}} contacten",
+  "{{0}} left to reply": "Nog {{0}} om te antwoorden"
 }

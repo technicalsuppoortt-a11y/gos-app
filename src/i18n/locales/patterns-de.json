@@ -195,5 +195,6 @@
   "Updated {{0}}": "Aktualisiert {{0}}",
   "Delete “{{0}}”? Workspaces that already used it keep their copy.": "„{{0}}“ löschen? Arbeitsbereiche, die sie bereits nutzen, behalten ihre Kopie.",
   "Users already see the {{0}} built-in templates. Add your own, or start from a built-in one and change it.": "Nutzer sehen bereits die {{0}} integrierten Vorlagen. Fügen Sie eigene hinzu oder passen Sie eine integrierte Vorlage an.",
-  "Showing {{0}}–{{1}} of {{2}} contacts": "{{0}}–{{1}} von {{2}} Kontakten angezeigt"
+  "Showing {{0}}–{{1}} of {{2}} contacts": "{{0}}–{{1}} von {{2}} Kontakten angezeigt",
+  "{{0}} left to reply": "Noch {{0}} zum Antworten"
 }

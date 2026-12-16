@@ -195,5 +195,6 @@
   "Updated {{0}}": "تم التحديث {{0}}",
   "Delete “{{0}}”? Workspaces that already used it keep their copy.": "حذف «{{0}}»؟ مساحات العمل التي استخدمته تحتفظ بنسختها.",
   "Users already see the {{0}} built-in templates. Add your own, or start from a built-in one and change it.": "يرى المستخدمون بالفعل {{0}} قوالب مدمجة. أضف قوالبك، أو ابدأ من قالب مدمج وعدّله.",
-  "Showing {{0}}–{{1}} of {{2}} contacts": "عرض {{0}}–{{1}} من {{2}} جهات اتصال"
+  "Showing {{0}}–{{1}} of {{2}} contacts": "عرض {{0}}–{{1}} من {{2}} جهات اتصال",
+  "{{0}} left to reply": "متبقي {{0}} للرد"
 }
