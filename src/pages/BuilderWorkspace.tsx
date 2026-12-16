@@ -243,7 +243,7 @@ export const BuilderWorkspace: React.FC<{
   const [showPagePicker, setShowPagePicker] = useState(false);
   const [activePageId, setActivePageId] = useState(selectedPageId ?? 'home');
   const [funnelSteps, setFunnelSteps] = useState<FunnelStep[]>(() => assetDocument?.steps ?? readFunnelSteps());
-  const [activeFunnelStepId, setActiveFunnelStepId] = useState(() => { if(assetDocument) return assetDocument.steps.find(step=>step.pageId===selectedPageId)?.id ?? assetDocument.steps[0]?.id ?? 'landing'; try { return cloudStorage.getItem('gos.active-funnel-step') || 'landing'; } catch { return 'landing'; } });
+  const [activeFunnelStepId, setActiveFunnelStepId] = useState(() => { if(assetDocument) return (assetDocument.steps ?? []).find(step=>step.pageId===selectedPageId)?.id ?? assetDocument.steps?.[0]?.id ?? 'landing'; try { return cloudStorage.getItem('gos.active-funnel-step') || 'landing'; } catch { return 'landing'; } });
   const [funnel, setFunnel] = useState<FunnelModel>(savedDemo?.funnel ?? { name: 'Fitness Website', goal: 'Lead generation', audience: 'People looking to improve their fitness', offer: 'Brand strategy session', pagesFlow: defaultFunnelSteps.map(step=>step.pageId), events: ['Form Submit', 'Booking', 'Checkout'], status: 'Published' });
   const [leftTab, setLeftTab] = useState<BuilderTab>('Page content');
   const [variantKind, setVariantKind] = useState<BlockKind | null>(null);
@@ -284,12 +284,18 @@ export const BuilderWorkspace: React.FC<{
   const previousBrand = useRef(assetDocument?.brandKit);
   const brandSignature = JSON.stringify(assetDocument?.brandKit);
   useEffect(() => {
-    const kit = assetDocument?.brandKit;
+    const kit = assetDocument?.brandKit as (typeof assetDocument extends { brandKit?: infer B } ? B : any) & { aiGenerated?: boolean; primaryColor?: string };
     if (!kit || JSON.stringify(previousBrand.current) === brandSignature) return;
+    if (kit.aiGenerated || (funnel as { goalType?: string })?.goalType === 'ai') {
+      previousBrand.current = kit;
+      return;
+    }
     const previous = previousBrand.current;
     setPagesData(pages => applyFunnelDocumentBrand({ pages, funnel, steps: funnelSteps, brandKit: previous }, kit, themeColor).pages);
-    setThemeColor(kit.primary); setHeadingFont(kit.headingFont); previousBrand.current = kit;
-  }, [brandSignature, assetDocument?.brandKit, funnel, funnelSteps, themeColor]);
+    setThemeColor(kit.primary || kit.primaryColor || themeColor);
+    setHeadingFont(kit.headingFont || headingFont || 'Manrope');
+    previousBrand.current = kit;
+  }, [brandSignature, assetDocument?.brandKit, funnel, funnelSteps, themeColor, headingFont]);
   const didMountSyncRef = useRef(false);
   const suppressNextDirtySyncRef = useRef(false);
   useEffect(() => { if (Array.isArray(assetDocument?.versions)) setVersions(assetDocument.versions); }, [assetDocument?.versions]);

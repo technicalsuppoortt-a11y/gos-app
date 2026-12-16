@@ -85,14 +85,18 @@ export function useActiveBrandKit(): ActiveBrandKit {
 }
 
 /** CSS custom properties exposing the Brand Kit to a preview subtree. */
-export function brandKitCssVars(kit: ActiveBrandKit): Record<string, string> {
+export function brandKitCssVars(kit: Partial<ActiveBrandKit> & { primaryColor?: string; accentColor?: string }): Record<string, string> {
+  const primary = kit.primary || kit.primaryColor || DEFAULT_PRIMARY;
+  const accent = kit.accent || kit.accentColor || primary;
+  const headingFont = String(kit.headingFont || 'Manrope').replace(/["\\]/g, '') || 'Manrope';
+  const bodyFont = String(kit.bodyFont || headingFont || 'Manrope').replace(/["\\]/g, '') || 'Manrope';
   return {
-    '--brand-kit-primary': kit.primary,
-    '--brand-kit-primary-hover': kit.primaryHover,
-    '--brand-kit-accent': kit.accent,
-    '--brand-kit-on-primary': kit.onPrimary,
-    '--brand-kit-heading-font': `"${kit.headingFont.replace(/["\\]/g, '')}", system-ui, sans-serif`,
-    '--brand-kit-body-font': `"${kit.bodyFont.replace(/["\\]/g, '')}", system-ui, sans-serif`,
-    '--brand-kit-button-radius': kit.buttonRadius,
+    '--brand-kit-primary': primary,
+    '--brand-kit-primary-hover': kit.primaryHover || primary,
+    '--brand-kit-accent': accent,
+    '--brand-kit-on-primary': kit.onPrimary || readableSurfaceForeground(primary),
+    '--brand-kit-heading-font': `"${headingFont}", system-ui, sans-serif`,
+    '--brand-kit-body-font': `"${bodyFont}", system-ui, sans-serif`,
+    '--brand-kit-button-radius': kit.buttonRadius || '12px',
   };
 }

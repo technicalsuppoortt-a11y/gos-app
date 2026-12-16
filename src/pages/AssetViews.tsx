@@ -342,10 +342,10 @@ export function AssetOverview({ asset, kind, section, tab, setTab, activePage, s
   useUILanguage();
     const [draftName, setDraftName] = useState(asset.name);
     const [draftCurrency, setDraftCurrency] = useState(asset.currency || asset.document.funnel.currency || 'EUR');
-    const [draftSeo, setDraftSeo] = useState(asset.settings.seo);
+    const [draftSeo, setDraftSeo] = useState(asset.settings?.seo ?? asset.name);
     const [draftGoal, setDraftGoal] = useState(asset.document.funnel.goal);
-    const [draftColor, setDraftColor] = useState(asset.settings.color);
-    const [draftNavigation, setDraftNavigation] = useState(asset.settings.navigation);
+    const [draftColor, setDraftColor] = useState(asset.settings?.color ?? '#7C3AED');
+    const [draftNavigation, setDraftNavigation] = useState(asset.settings?.navigation ?? '');
     const [savingSettings, setSavingSettings] = useState(false);
     const [settingsError, setSettingsError] = useState('');
     const [lastSavedAt, setLastSavedAt] = useState('');
@@ -353,10 +353,10 @@ export function AssetOverview({ asset, kind, section, tab, setTab, activePage, s
     useEffect(() => {
       setDraftName(asset.name);
       setDraftCurrency(asset.currency || asset.document.funnel.currency || 'EUR');
-      setDraftSeo(asset.settings.seo);
+      setDraftSeo(asset.settings?.seo ?? asset.name);
       setDraftGoal(asset.document.funnel.goal);
-      setDraftColor(asset.settings.color);
-      setDraftNavigation(asset.settings.navigation);
+      setDraftColor(asset.settings?.color ?? '#7C3AED');
+      setDraftNavigation(asset.settings?.navigation ?? '');
       setSettingsError('');
       setLastSavedAt('');
     }, [asset.id]);
@@ -610,7 +610,7 @@ export function PagePreview({ asset, page, device, onNavigate, isDark: explicitD
   return <div data-funnel-brand={asset.document.brandKit ? 'true' : undefined} className={`aw-live-preview ${device.toLowerCase()} ${isDark ? 'dark' : 'light'}`} style={{ ...(asset.document.brandKit ? brandKitCssVars(asset.document.brandKit) : {}), '--preview-accent': asset.settings.color, '--fb-accent': asset.settings.color, '--fb-heading-font': asset.document.theme?.font ?? 'Manrope' } as React.CSSProperties}>
     <div className="aw-browser"><i /><i /><i /><span>{localizeNode(asset.domain || 'Unconnected domain')}{localizeNode(page.path)}</span></div>
     <div className={`aw-preview-site ${isDark ? 'dark' : 'light'}`} style={{ backgroundColor: canvasBg }}>
-      {localizeNode(page.showHeader && <nav><b>{(asset.document.brandKit?.name || asset.name).split(' ')[0].toUpperCase()}</b><div>{localizeNode(asset.settings.navigation.split(',').map((label, i) => { const match = asset.document.pages.find(p => p.name.toLowerCase() === label.trim().toLowerCase()); return <button key={i} onClick={() => { if (match)
+      {localizeNode(page.showHeader && <nav><b>{(asset.document.brandKit?.name || asset.name).split(' ')[0].toUpperCase()}</b><div>{localizeNode((asset.settings?.navigation ?? '').split(',').filter(Boolean).map((label, i) => { const match = asset.document.pages.find(p => p.name.toLowerCase() === label.trim().toLowerCase()); return <button key={i} onClick={() => { if (match)
         onNavigate(match.id); }}>{label.trim()}</button>; }))}</div></nav>)}
       {page.hideOnMobile && device === 'Mobile' ? <Empty title={translateText("Hidden on mobile")} description={translateText("This page is hidden at this breakpoint.")}/> : page.sections.map(section => {
         const hasTemplateLayout = Boolean(section.content.templateLayout);

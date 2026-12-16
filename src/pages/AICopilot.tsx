@@ -5,7 +5,7 @@ import { audioFormat, extractCopilotVoice, transcribeCopilotVoice } from '../bac
 import { MAX_VOICE_BYTES } from '../../functions/copilot-voice-model.js';
 import type { VoiceExtraction } from '../../functions/copilot-voice-model.js';
 import { refreshGosCRM } from '../backend/gosCRM';
-import { useEntities } from '../backend/workspace';
+import { cloudStorage, flushAssetWrites, useEntities } from '../backend/workspace';
 import { useAssetWorkspace } from './asset-store';
 import type { Asset } from './asset-model';
 import { newProduct, defaultConfig, formatPrice } from './commerce/model';
@@ -90,6 +90,8 @@ const STEP_SECTION_CATALOG: Array<{ id: string; ar: string; en: string; native?:
   { id: 'hero', ar: 'واجهة Hero متكاملة', en: 'Visual Hero' },
   { id: 'custom_step_hero', ar: 'عنوان ومقدمة الخطوة', en: 'Step Intro Banner' },
   { id: 'trust_metrics', ar: 'شريط الثقة والأرقام', en: 'Trust & KPIs' },
+  { id: 'catalog_showcase', ar: 'كتالوج المنتجات / المنيو (ديناميكي)', en: 'Dynamic Products / Menu Catalog' },
+  { id: 'contact_channels', ar: 'قنوات التواصل والواتساب والفروع', en: 'Live WhatsApp, Contact & Branches' },
   { id: 'vsl_video_showcase', ar: 'عرض فيديو (VSL)', en: 'Video Showcase' },
   { id: 'problem_comparison', ar: 'مقارنة قبل وبعد', en: 'Before vs After' },
   { id: 'bento_features', ar: 'شبكة مميزات Bento', en: 'Bento Features' },
@@ -339,7 +341,7 @@ export const AICopilot: React.FC = () => {
   const crmState = useSelector((state: RootState) => state.crm);
   const [assetWorkspace, setAssetWorkspace] = useAssetWorkspace();
   const workspaceCalendars = useEntities<{ id: string; name: string; duration?: number; location?: string }>('calendars');
-  const workspaceProducts = useEntities<{ id: string; name: string }>('products');
+  const workspaceProducts = useEntities<{ id: string; name: string; price?: string; type?: string; description?: string }>('products');
   const starterHistory = useEntities<{ id: string; title: string; group: string; category: string; time: string; prompt: string; messages: Message[] }>('copilotConversations');
   const [apiHistory, setApiHistory] = useState<{ id: string; title: string; group: string; category: string; time: string; prompt: string; messages: Message[] }[]>([]);
   const [messages, setMessages] = useState<Message[]>([]);
@@ -1199,10 +1201,53 @@ export const AICopilot: React.FC = () => {
       };
       if (form.kind === 'landing' && res.asset && typeof res.asset.id === 'string') {
         const createdAsset = res.asset as unknown as Asset;
-        void setAssetWorkspace(current => ({
-          ...current,
-          assets: [createdAsset, ...current.assets.filter(a => a.id !== createdAsset.id)],
-        })).catch(() => {});
+        try {
+          const savePromise = setAssetWorkspace(current => ({
+            ...current,
+            assets: [createdAsset, ...current.assets.filter(a => a.id !== createdAsset.id)],
+          })).then(() => flushAssetWrites());
+          await Promise.race([
+            savePromise,
+            new Promise<void>(resolve => window.setTimeout(resolve, 4000)),
+          ]);
+        } catch {
+          // Asset was already written server-side; local store updated optimistically
+        }
+        // Sync newly provisioned products & calendar into live workspace cache immediately
+        if (Array.isArray(res.createdProducts) && res.createdProducts.length > 0) {
+          try {
+            const rawProds = cloudStorage.getItem('entity:products');
+            const existingProds = rawProds ? (JSON.parse(rawProds) as Array<{ id?: string }>) : [];
+            const newIds = new Set(res.createdProducts.map(p => String(p.id || '')));
+            const mergedProds = [
+              ...res.createdProducts,
+              ...(Array.isArray(existingProds) ? existingProds.filter(p => !newIds.has(String(p?.id || ''))) : []),
+            ];
+            await Promise.race([
+              cloudStorage.setItem('entity:products', JSON.stringify(mergedProds)).catch(() => {}),
+              new Promise<void>(resolve => window.setTimeout(resolve, 2500)),
+            ]);
+          } catch {
+            // Non-blocking sync; Firestore snapshot listener will reconcile
+          }
+        }
+        if (res.createdCalendar && typeof res.createdCalendar.id === 'string') {
+          try {
+            const rawCals = cloudStorage.getItem('entity:calendars');
+            const existingCals = rawCals ? (JSON.parse(rawCals) as Array<{ id?: string }>) : [];
+            const calId = String(res.createdCalendar.id);
+            const mergedCals = [
+              res.createdCalendar,
+              ...(Array.isArray(existingCals) ? existingCals.filter(c => String(c?.id || '') !== calId) : []),
+            ];
+            await Promise.race([
+              cloudStorage.setItem('entity:calendars', JSON.stringify(mergedCals)).catch(() => {}),
+              new Promise<void>(resolve => window.setTimeout(resolve, 2500)),
+            ]);
+          } catch {
+            // Non-blocking sync
+          }
+        }
       }
       setForms(prev => ({ ...prev, [formId]: completedForm }));
       setMessages(current =>
@@ -1265,10 +1310,17 @@ export const AICopilot: React.FC = () => {
       });
       if (res.asset && typeof res.asset.id === 'string') {
         const evolvedAsset = res.asset as unknown as Asset;
-        void setAssetWorkspace(current => ({
-          ...current,
-          assets: [evolvedAsset, ...current.assets.filter(a => a.id !== evolvedAsset.id)],
-        })).catch(() => {});
+        try {
+          await Promise.race([
+            setAssetWorkspace(current => ({
+              ...current,
+              assets: [evolvedAsset, ...current.assets.filter(a => a.id !== evolvedAsset.id)],
+            })).then(() => flushAssetWrites()),
+            new Promise<void>(resolve => window.setTimeout(resolve, 4000)),
+          ]);
+        } catch {
+          // optimistic cache kept
+        }
       }
       setForms(prev => {
         const existing = prev[formId];
@@ -1627,6 +1679,7 @@ export const AICopilot: React.FC = () => {
                             crmPipelines={crmState.pipelines}
                             crmLeads={crmState.leads}
                             workspaceCalendars={workspaceCalendars}
+                            workspaceProducts={workspaceProducts}
                             onChange={(key, value) => updateFormField(activeForm.id, key, value)}
                             onSubmit={() => void submitActionForm(activeForm.id, isArabicMsg)}
                             onEvolveFunnel={(assetId, instruction, brief) =>
@@ -2560,6 +2613,7 @@ function CopilotActionForm({
   crmPipelines,
   crmLeads,
   workspaceCalendars,
+  workspaceProducts,
   onChange,
   onSubmit,
   onEvolveFunnel,
@@ -2571,6 +2625,7 @@ function CopilotActionForm({
   crmPipelines: Array<{ id: string; name: string; stages: Array<{ id: string; label: string }> }>;
   crmLeads: CanonicalLead[];
   workspaceCalendars: Array<{ id: string; name: string; duration?: number; location?: string }>;
+  workspaceProducts: Array<{ id: string; name: string; price?: string; type?: string; description?: string }>;
   onChange: (key: string, value: string) => void;
   onSubmit: () => void;
   onEvolveFunnel?: (assetId: string, instruction: string, brief: Record<string, string>) => Promise<void>;
@@ -2637,6 +2692,22 @@ function CopilotActionForm({
     }
     return Array.from(map.values());
   }, [form.meta?.calendars, workspaceCalendars]);
+
+  const availableProducts = useMemo(() => {
+    const map = new Map<string, { id: string; name: string; price: string; type: string; description: string }>();
+    for (const p of [...(form.meta?.products ?? []), ...workspaceProducts]) {
+      if (p?.id && p?.name) {
+        map.set(p.id, {
+          id: p.id,
+          name: p.name,
+          price: String(p.price ?? ''),
+          type: String(p.type ?? 'Product'),
+          description: String(p.description ?? ''),
+        });
+      }
+    }
+    return Array.from(map.values());
+  }, [form.meta?.products, workspaceProducts]);
 
   const headerConfig: Record<CopilotFormKind, { icon: React.ElementType; titleAr: string; titleEn: string; subAr: string; subEn: string; ctaAr: string; ctaEn: string }> = {
     create_lead: {
@@ -3171,6 +3242,141 @@ function CopilotActionForm({
     onChange('stepSpecs', JSON.stringify(next));
     onChange('stepsCount', String(Math.max(2, Math.min(4, next.length))));
   };
+
+  type CatalogDraftItem = { id?: string; name: string; price: string; category: string; description: string };
+  const parsedCatalogItems = useMemo<CatalogDraftItem[]>(() => {
+    const raw = (v.catalogItems || '').trim();
+    if (!raw) return [];
+    try {
+      const arr = JSON.parse(raw);
+      if (Array.isArray(arr)) {
+        return arr
+          .filter((it: any) => it && typeof it === 'object')
+          .map((it: any) => ({
+            id: typeof it.id === 'string' ? it.id : undefined,
+            name: String(it.name ?? ''),
+            price: String(it.price ?? ''),
+            category: String(it.category ?? ''),
+            description: String(it.description ?? ''),
+          }));
+      }
+    } catch {
+      // ignore malformed draft json
+    }
+    return [];
+  }, [v.catalogItems]);
+
+  const updateCatalogItems = (next: CatalogDraftItem[]) => {
+    onChange('catalogItems', JSON.stringify(next));
+  };
+
+  const selectedProductIdList = useMemo(
+    () => (v.selectedProductIds || '').split(',').map(s => s.trim()).filter(Boolean),
+    [v.selectedProductIds],
+  );
+
+  const toggleSelectedProduct = (prodId: string) => {
+    const next = selectedProductIdList.includes(prodId)
+      ? selectedProductIdList.filter(id => id !== prodId)
+      : [...selectedProductIdList, prodId];
+    onChange('selectedProductIds', next.join(','));
+  };
+
+  const suggestStarterCatalog = () => {
+    const hay = `${v.niche || ''} ${v.name || ''} ${v.offerSummary || ''}`.toLowerCase();
+    const isFood = /restaurant|food|burger|pizza|chicken|cafe|menu|bazooka|مطعم|أكل|اكل|وجب|منيو|كافيه|برجر/i.test(hay);
+    const isClinic = /clinic|medical|dental|doctor|عياد|طبي|أسنان|اسنان/i.test(hay);
+    const isCode = /cod|program|dev|tech|course|برمج|كورس|أكاديمية/i.test(hay);
+    const starter: CatalogDraftItem[] = isFood
+      ? isLandingAr
+        ? [
+            { name: 'ساندوتش كرانشي سيجنتشر', price: '145', category: 'ساندوتشات', description: 'دجاج مقرمش طازج + صوص شيدر + بطاطس محمرة' },
+            { name: 'بوكس ستربس سبايسي', price: '195', category: 'وجبات فردية', description: '5 قطع ستربس حار + كول سلو + خبز + مشروب' },
+            { name: 'فاميلي بوكس التوفير', price: '420', category: 'وجبات عائلية', description: '8 قطع مقرمشة + 2 بطاطس عائلي + 4 خبز + صوصات' },
+          ]
+        : [
+            { name: 'Signature Crispy Burger', price: '12', category: 'Burgers', description: 'Fresh crispy fillet + cheddar glaze + seasoned fries' },
+            { name: 'Spicy Strips Combo', price: '16', category: 'Combos', description: '5 fiery strips + coleslaw + garlic dip + drink' },
+            { name: 'Family Feast Box', price: '38', category: 'Family Boxes', description: '8 crispy pieces + 2 large fries + 4 buns + sauces' },
+          ]
+      : isClinic
+        ? isLandingAr
+          ? [
+              { name: 'كشف وتقييم شامل 3D', price: '350', category: 'استشارات', description: 'فحص كامل + خطة علاج مكتوبة + تصوير رقمي' },
+              { name: 'باقة التبييض والتجميل الفوري', price: '2900', category: 'تجميل', description: 'جلسة ليزر آمنة بدون ألم + متابعة مجانية' },
+            ]
+          : [
+              { name: '3D Diagnostic Consultation', price: '65', category: 'Consultations', description: 'Full assessment + digital scan + written treatment plan' },
+              { name: 'Laser Smile Care Package', price: '390', category: 'Aesthetics', description: 'Pain-free single session + complimentary follow-up' },
+            ]
+        : isCode
+          ? isLandingAr
+            ? [
+                { name: 'دبلومة البرمجة العملية الشاملة', price: '199', category: 'كورسات', description: '8 أسابيع تدريب عملي + 5 مشاريع حقيقية + شهادة' },
+                { name: 'باقة VIP مع مينتور شخصي', price: '399', category: 'VIP', description: 'كل محتوى الدبلومة + مراجعة كود أسبوعية + تأهيل للوظائف' },
+              ]
+            : [
+                { name: 'Full-Stack Career Bootcamp', price: '199', category: 'Courses', description: '8-week hands-on track + 5 portfolio projects + certificate' },
+                { name: 'VIP 1-on-1 Mentorship Track', price: '399', category: 'VIP', description: 'Full bootcamp + weekly code reviews + job prep' },
+              ]
+          : isLandingAr
+            ? [
+                { name: 'الباقة الأساسية للانطلاق', price: '99', category: 'الأكثر طلباً', description: 'كل الأساسيات للبدء السريع + دعم مباشر' },
+                { name: 'باقة النمو الاحترافية', price: '249', category: 'أفضل قيمة', description: 'تنفيذ متكامل + متابعة أسبوعية + ضمان كامل' },
+              ]
+            : [
+                { name: 'Starter Launch Package', price: '99', category: 'Popular', description: 'Everything needed to launch fast + direct support' },
+                { name: 'Pro Growth Bundle', price: '249', category: 'Best Value', description: 'Complete done-with-you setup + priority guarantee' },
+              ];
+    updateCatalogItems(starter);
+    onChange('autoCreateProducts', 'true');
+    if ((v.price || '0') === '0' && starter[0]?.price) {
+      onChange('price', starter[0].price);
+    }
+    if ((v.funnelType || 'audience') === 'audience') {
+      onChange('funnelType', 'sale');
+    }
+  };
+
+  const logicWarnings = useMemo(() => {
+    if (form.kind !== 'landing') return [] as Array<{ id: string; text: string; actionLabel?: string; onFix?: () => void }>;
+    const list: Array<{ id: string; text: string; actionLabel?: string; onFix?: () => void }> = [];
+    const hay = `${v.niche || ''} ${v.name || ''} ${v.offerSummary || ''}`.toLowerCase();
+    const isCommerceLike = /restaurant|food|burger|pizza|cafe|menu|store|shop|ecommerce|e-commerce|bazooka|مطعم|أكل|اكل|وجب|منيو|متجر|تجارة|برجر/i.test(hay);
+    const hasAnyProduct = parsedCatalogItems.some(i => i.name.trim()) || selectedProductIdList.length > 0;
+    const numPrice = Number(v.price || '0');
+    if (isCommerceLike && !hasAnyProduct && numPrice <= 0) {
+      list.push({
+        id: 'missing-products',
+        text: t(
+          'تنبيه ذكي: نشاطك يحتاج منتجات أو منيو بأسعار فعلية (السعر حالياً 0 وبدون أصناف) — أضف الأصناف أدناه ليتم إنشاؤها تلقائياً في Products & Payments وربطها بالصفحة.',
+          'Smart Advisor: Commerce/restaurant pages work best with real priced items (currently price is 0 with no products) — add items below to auto-create & wire them in Products & Payments.',
+        ),
+        actionLabel: t('اقتراح قائمة منتجات تلقائياً', 'Suggest Starter Catalog'),
+        onFix: suggestStarterCatalog,
+      });
+    }
+    const orderMethod = v.orderingMethod || 'hybrid';
+    if ((orderMethod === 'whatsapp' || orderMethod === 'hybrid') && !(v.whatsappNumber || '').trim()) {
+      list.push({
+        id: 'missing-wa',
+        text: t(
+          'قنوات التواصل: لم تضف رقم واتساب بعد — أدخل رقم الواتساب أدناه لتفعيل أزرار الطلب والمحادثة المباشرة على الموقع.',
+          'Contact Channel: Add your WhatsApp number below so every instant order/chat button links directly to your WhatsApp.',
+        ),
+      });
+    }
+    if ((v.funnelType === 'booking' || orderMethod === 'booking') && availableCalendars.length === 0) {
+      list.push({
+        id: 'auto-cal',
+        text: t(
+          'تقويم الحجز: لا يوجد تقويم حجز حالياً في حسابك — سيقوم الذكاء الاصطناعي بإنشاء تقويم حجز حقيقي وربطه تلقائياً بصفحة الحجز.',
+          'Booking Calendar: No calendar found yet — Ask UpKlick will auto-create a live calendar in Booking & Calendar and link it to your booking step.',
+        ),
+      });
+    }
+    return list;
+  }, [form.kind, v.niche, v.name, v.offerSummary, v.price, v.orderingMethod, v.whatsappNumber, v.funnelType, parsedCatalogItems, selectedProductIdList, availableCalendars.length, arabic]);
 
   const summary = form.resultSummary as CopilotAssetSummary | null | undefined;
 
@@ -4027,12 +4233,69 @@ function CopilotActionForm({
 
         {form.kind === 'landing' && (
           <div className="ai-funnel-brief">
+            {logicWarnings.length > 0 && form.status !== 'completed' && (
+              <div className="ai-advisor-banner" role="status">
+                <div className="ai-advisor-head">
+                  <BrainCircuit size={15} />
+                  <strong>{t('مراجعة الذكاء الاصطناعي قبل البناء (Smart Strategist Check)', 'AI Strategist Logic Check')}</strong>
+                </div>
+                <ul className="ai-advisor-list">
+                  {logicWarnings.map(w => (
+                    <li key={w.id}>
+                      <span>{w.text}</span>
+                      {w.actionLabel && w.onFix && (
+                        <button type="button" disabled={locked} className="ai-advisor-fix-btn" onClick={w.onFix}>
+                          <Sparkles size={12} />
+                          <span>{w.actionLabel}</span>
+                        </button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
             {/* Section 1: Offer, Brand Identity & Design Direction */}
             <div className="ai-funnel-section">
               <div className="ai-funnel-section-head">
                 <span className="ai-funnel-step-num">1</span>
-                <strong>{t('تفاصيل المشروع والجمهور وأسلوب التصميم', 'Project, Audience & Visual Direction')}</strong>
+                <strong>{t('نوع المشروع، تفاصيل البراند وأسلوب التصميم', 'Asset Destination, Brand & Visual Direction')}</strong>
               </div>
+
+              <FormField label={t('أين تريد حفظ المشروع؟ (نوع الأصل في مساحة العمل)', 'Save Destination (Funnel vs Website)')} arabic={arabic}>
+                <div className="ai-nav-mode-row">
+                  <button
+                    type="button"
+                    disabled={locked}
+                    className={`ai-funnel-goal-card ${(v.assetKind || 'funnel') === 'funnel' ? 'active' : ''}`}
+                    onClick={() => {
+                      onChange('assetKind', 'funnel');
+                      onChange('navigationMode', 'standalone');
+                    }}
+                  >
+                    <span className="ai-funnel-goal-icon"><Layers size={15} /></span>
+                    <div>
+                      <b>{t('فانل مبيعات وتحويل (يُحفظ في Funnels)', 'Sales / Lead Funnel (Saved in Funnels)')}</b>
+                      <small>{t('يظهر في تبويب Funnels مع خطوات تحويل متسلسلة ومستقلة', 'Saved under Funnel & Website → Funnels tab')}</small>
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={locked}
+                    className={`ai-funnel-goal-card ${v.assetKind === 'website' ? 'active' : ''}`}
+                    onClick={() => {
+                      onChange('assetKind', 'website');
+                      onChange('navigationMode', 'website-nav');
+                    }}
+                  >
+                    <span className="ai-funnel-goal-icon"><Globe2 size={15} /></span>
+                    <div>
+                      <b>{t('موقع إلكتروني متكامل (يُحفظ في Websites)', 'Full Website (Saved in Websites)')}</b>
+                      <small>{t('يظهر في تبويب Websites مع صفحات وشريط تنقّل علوي', 'Saved under Funnel & Website → Websites tab')}</small>
+                    </div>
+                  </button>
+                </div>
+              </FormField>
 
               <div className="ai-iform-grid">
                 <FormField label={t('اسم الفانل أو المشروع', 'Funnel / Project Name')} required arabic={arabic} error={errors.name}>
@@ -4306,11 +4569,263 @@ function CopilotActionForm({
               </div>
             </div>
 
-            {/* Section 2: Granular Step-by-Step Funnel Architect */}
+            {/* Section 2: Dynamic Workspace Products / Menu Catalog */}
             <div className="ai-funnel-section">
               <div className="ai-funnel-section-head">
                 <span className="ai-funnel-step-num">2</span>
-                <strong>{t('هيكلة الفانل وتفاصيل كل خطوة وأقسامها', 'Step-by-Step Funnel Architect & Sections')}</strong>
+                <strong>{t('المنتجات / المنيو والباقات (ربط ديناميكي مع Products & Payments)', 'Dynamic Products / Menu Catalog (Wired to Products & Payments)')}</strong>
+              </div>
+
+              {availableProducts.length > 0 && (
+                <FormField label={t('اختر من منتجاتك الموجودة حالياً في حسابك لربطها بالصفحة', 'Link Existing Workspace Products')} arabic={arabic}>
+                  <div className="ai-iform-pills">
+                    {availableProducts.map(prod => {
+                      const active = selectedProductIdList.includes(prod.id);
+                      return (
+                        <button
+                          key={prod.id}
+                          type="button"
+                          disabled={locked}
+                          className={`ai-iform-pill ${active ? 'active' : ''}`}
+                          onClick={() => toggleSelectedProduct(prod.id)}
+                        >
+                          {active && <Check size={11} />}
+                          <span>{prod.name}{prod.price ? ` (${prod.price})` : ''}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </FormField>
+              )}
+
+              <div className="ai-catalog-builder">
+                <div className="ai-catalog-head">
+                  <span>{t('أضف وجباتك / منتجاتك / باقاتك بأسعارها الحقيقية:', 'Add Real Menu Items, Products, or Service Packages:')}</span>
+                  <div className="ai-catalog-head-btns">
+                    <button type="button" disabled={locked} className="ai-funnel-chip" onClick={suggestStarterCatalog}>
+                      <Sparkles size={11} /> {t('اقتراح قائمة تلقائياً حسب مجالك', 'Suggest Items for Niche')}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={locked}
+                      className="ai-funnel-chip active"
+                      onClick={() => updateCatalogItems([...parsedCatalogItems, { name: '', price: '', category: '', description: '' }])}
+                    >
+                      <Plus size={11} /> {t('إضافة منتج / وجبة', 'Add Item')}
+                    </button>
+                  </div>
+                </div>
+
+                {parsedCatalogItems.length === 0 ? (
+                  <p className="ai-catalog-empty">
+                    {t(
+                      'لم تتم إضافة أصناف بعد — اضغط "إضافة منتج / وجبة" أو "اقتراح قائمة تلقائياً" ليتم إنشاؤها وربطها ديناميكياً بالموقع والمدفوعات.',
+                      'No catalog items yet — click "Add Item" or "Suggest Items" so they are created in Products & Payments and wired dynamically into your page.',
+                    )}
+                  </p>
+                ) : (
+                  <div className="ai-catalog-rows">
+                    {parsedCatalogItems.map((item, idx) => (
+                      <div key={idx} className="ai-catalog-row">
+                        <input
+                          type="text"
+                          disabled={locked}
+                          value={item.name}
+                          onChange={e => updateCatalogItems(parsedCatalogItems.map((r, i) => (i === idx ? { ...r, name: e.target.value } : r)))}
+                          placeholder={t('اسم المنتج أو الوجبة', 'Item / Product name')}
+                        />
+                        <input
+                          type="number"
+                          min="0"
+                          step="any"
+                          dir="ltr"
+                          disabled={locked}
+                          value={item.price}
+                          onChange={e => updateCatalogItems(parsedCatalogItems.map((r, i) => (i === idx ? { ...r, price: e.target.value } : r)))}
+                          placeholder={t('السعر', 'Price')}
+                        />
+                        <input
+                          type="text"
+                          disabled={locked}
+                          value={item.category}
+                          onChange={e => updateCatalogItems(parsedCatalogItems.map((r, i) => (i === idx ? { ...r, category: e.target.value } : r)))}
+                          placeholder={t('التصنيف (مثال: ساندوتشات)', 'Category')}
+                        />
+                        <input
+                          type="text"
+                          className="ai-catalog-desc"
+                          disabled={locked}
+                          value={item.description}
+                          onChange={e => updateCatalogItems(parsedCatalogItems.map((r, i) => (i === idx ? { ...r, description: e.target.value } : r)))}
+                          placeholder={t('مكونات أو تفاصيل مختصرة…', 'Short ingredients or inclusions…')}
+                        />
+                        <button
+                          type="button"
+                          disabled={locked}
+                          className="ai-catalog-del"
+                          aria-label={t('حذف', 'Remove')}
+                          onClick={() => updateCatalogItems(parsedCatalogItems.filter((_, i) => i !== idx))}
+                        >
+                          <X size={13} />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                <div className="ai-iform-toggle-banner" style={{ marginTop: 10 }}>
+                  <div>
+                    <strong>{t('إنشاء الأصناف الجديدة تلقائياً في Products & Payments', 'Auto-Create Items in Products & Payments')}</strong>
+                    <small>{t('يتم حفظ كل منتج/وجبة في قاعدة البيانات وربطها مباشرة بصفحة الطلب وبوابات الدفع', 'Creates real products in your workspace and binds them to Checkout & Pricing sections')}</small>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={locked}
+                    role="switch"
+                    aria-checked={(v.autoCreateProducts ?? 'true') !== 'false'}
+                    className={`ai-iform-switch ${(v.autoCreateProducts ?? 'true') !== 'false' ? 'on' : ''}`}
+                    onClick={() => onChange('autoCreateProducts', (v.autoCreateProducts ?? 'true') === 'false' ? 'true' : 'false')}
+                  >
+                    <span />
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* Section 3: Live Contact, Ordering Channels, Branches & CRM Routing */}
+            <div className="ai-funnel-section">
+              <div className="ai-funnel-section-head">
+                <span className="ai-funnel-step-num">3</span>
+                <strong>{t('قنوات الطلب والتواصل والفروع والربط مع الـ CRM', 'Live Ordering, Contact Channels, Branches & CRM')}</strong>
+              </div>
+
+              <FormField label={t('كيف سيطلب أو يتواصل العميل من الصفحة؟', 'Primary Ordering & Conversion Channel')} arabic={arabic}>
+                <div className="ai-iform-pills">
+                  {(
+                    [
+                      ['hybrid', t('متكامل (واتساب + فورم CRM + دفع)', 'Hybrid (WhatsApp + CRM + Checkout)')],
+                      ['whatsapp', t('طلب مباشر عبر واتساب', 'Direct WhatsApp Ordering')],
+                      ['checkout', t('دفع أونلاين داخل الموقع', 'Online Checkout Payment')],
+                      ['crm_form', t('نموذج طلب مربوط بالـ CRM', 'CRM Order / Lead Form')],
+                      ['booking', t('حجز موعد / طاولة بالتقويم', 'Calendar / Table Booking')],
+                    ] as const
+                  ).map(([modeKey, label]) => {
+                    const active = (v.orderingMethod || 'hybrid') === modeKey;
+                    return (
+                      <button
+                        key={modeKey}
+                        type="button"
+                        disabled={locked}
+                        className={`ai-iform-pill ${active ? 'active' : ''}`}
+                        onClick={() => onChange('orderingMethod', modeKey)}
+                      >
+                        {active && <Check size={11} />}
+                        <span>{label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </FormField>
+
+              <div className="ai-iform-grid three">
+                <FormField label={t('رقم الواتساب للطلب والتواصل', 'WhatsApp Number')} arabic={arabic}>
+                  <input
+                    type="tel"
+                    dir="ltr"
+                    disabled={locked}
+                    value={v.whatsappNumber ?? ''}
+                    onChange={e => onChange('whatsappNumber', e.target.value)}
+                    placeholder="+20 100 000 0000"
+                  />
+                </FormField>
+                <FormField label={t('الهاتف / الخط الساخن', 'Phone / Hotline')} arabic={arabic}>
+                  <input
+                    type="tel"
+                    dir="ltr"
+                    disabled={locked}
+                    value={v.contactPhone ?? ''}
+                    onChange={e => onChange('contactPhone', e.target.value)}
+                    placeholder={t('مثال: 19019 أو رقم الموبايل', 'e.g. +20 100... or Hotline')}
+                  />
+                </FormField>
+                <FormField label={t('البريد الإلكتروني الرسمي', 'Contact Email')} arabic={arabic}>
+                  <input
+                    type="email"
+                    dir="ltr"
+                    disabled={locked}
+                    value={v.contactEmail ?? ''}
+                    onChange={e => onChange('contactEmail', e.target.value)}
+                    placeholder="orders@brand.com"
+                  />
+                </FormField>
+              </div>
+
+              <div className="ai-iform-grid three">
+                <FormField label={t('العنوان / الفروع', 'Address / Branches')} arabic={arabic}>
+                  <input
+                    type="text"
+                    disabled={locked}
+                    value={v.businessAddress ?? ''}
+                    onChange={e => onChange('businessAddress', e.target.value)}
+                    placeholder={t('مثال: مدينة نصر، المهندسين، التجمع', 'e.g. Nasr City, Maadi, New Cairo')}
+                  />
+                </FormField>
+                <FormField label={t('مواعيد العمل', 'Working Hours')} arabic={arabic}>
+                  <input
+                    type="text"
+                    disabled={locked}
+                    value={v.workingHours ?? ''}
+                    onChange={e => onChange('workingHours', e.target.value)}
+                    placeholder={t('مثال: يومياً 12 ظهراً – 3 فجراً', 'e.g. Daily 12 PM – 3 AM')}
+                  />
+                </FormField>
+                <FormField label={t('التوصيل / الخدمة / الضمان', 'Delivery / Service Note')} arabic={arabic}>
+                  <input
+                    type="text"
+                    disabled={locked}
+                    value={v.deliveryInfo ?? ''}
+                    onChange={e => onChange('deliveryInfo', e.target.value)}
+                    placeholder={t('مثال: توصيل خلال 35 دقيقة', 'e.g. 35-min express delivery')}
+                  />
+                </FormField>
+              </div>
+
+              <div className="ai-iform-grid">
+                <FormField label={t('ربط طلبات الفورم بمسار CRM Pipeline', 'Route Form Leads / Orders to CRM Pipeline')} arabic={arabic}>
+                  <select disabled={locked} value={v.crmPipelineId || pipelines[0]?.id || 'main'} onChange={e => onChange('crmPipelineId', e.target.value)}>
+                    {pipelines.map(pipe => (
+                      <option key={pipe.id} value={pipe.id}>{pipe.name}</option>
+                    ))}
+                  </select>
+                </FormField>
+                <FormField label={t('ربط تقويم الحجز (اختياري)', 'Linked Booking Calendar (Optional)')} arabic={arabic}>
+                  <select disabled={locked} value={v.linkedCalendarId ?? ''} onChange={e => onChange('linkedCalendarId', e.target.value)}>
+                    <option value="">{t('إنشاء تقويم تلقائياً عند الحاجة', 'Auto-create calendar if booking is enabled')}</option>
+                    {availableCalendars.map(cal => (
+                      <option key={cal.id} value={cal.id}>{cal.name} ({cal.duration}m)</option>
+                    ))}
+                  </select>
+                </FormField>
+              </div>
+
+              <div className="ai-iform-grid three">
+                <FormField label="Instagram URL" arabic={arabic}>
+                  <input type="url" dir="ltr" disabled={locked} value={v.instagramUrl ?? ''} onChange={e => onChange('instagramUrl', e.target.value)} placeholder="https://instagram.com/..." />
+                </FormField>
+                <FormField label="Facebook URL" arabic={arabic}>
+                  <input type="url" dir="ltr" disabled={locked} value={v.facebookUrl ?? ''} onChange={e => onChange('facebookUrl', e.target.value)} placeholder="https://facebook.com/..." />
+                </FormField>
+                <FormField label="TikTok URL" arabic={arabic}>
+                  <input type="url" dir="ltr" disabled={locked} value={v.tiktokUrl ?? ''} onChange={e => onChange('tiktokUrl', e.target.value)} placeholder="https://tiktok.com/@..." />
+                </FormField>
+              </div>
+            </div>
+
+            {/* Section 4: Granular Step-by-Step Funnel Architect */}
+            <div className="ai-funnel-section">
+              <div className="ai-funnel-section-head">
+                <span className="ai-funnel-step-num">4</span>
+                <strong>{t('هيكلة الصفحات وتفاصيل كل خطوة وأقسامها', 'Step-by-Step Page Architect & Sections')}</strong>
               </div>
 
               <FormField label={t('عرض الخطوات وشريط التنقّل العلوي', 'Navigation & Step Isolation Mode')} arabic={arabic}>
@@ -4892,6 +5407,14 @@ function CopilotActionForm({
 
           <div className="ai-funnel-dna-strip">
             <span className="ai-funnel-dna-pill">
+              {summary.assetKind === 'website' ? <Globe2 size={12} /> : <Layers size={12} />}
+              <span>
+                {summary.assetKind === 'website'
+                  ? t('محفوظ في تبويب المواقع (Websites)', 'Saved in Websites Tab')
+                  : t('محفوظ في تبويب الفانلز (Funnels)', 'Saved in Funnels Tab')}
+              </span>
+            </span>
+            <span className="ai-funnel-dna-pill">
               <Sparkles size={12} />
               <span>
                 {summary.generationMode === 'bespoke'
@@ -4921,6 +5444,47 @@ function CopilotActionForm({
               </span>
             )}
           </div>
+
+          {summary.ecosystemLinks && (
+            <div className="ai-ecosystem-strip">
+              {(summary.ecosystemLinks.createdProductsCount ?? 0) > 0 && (
+                <span className="ai-eco-pill">
+                  <ShoppingCart size={12} />
+                  {t(
+                    `تم إنشاء ${summary.ecosystemLinks.createdProductsCount} منتجات في Products & Payments وربطها`,
+                    `Created & linked ${summary.ecosystemLinks.createdProductsCount} products in Products & Payments`,
+                  )}
+                </span>
+              )}
+              {(summary.ecosystemLinks.linkedProductsCount ?? 0) > 0 && (summary.ecosystemLinks.createdProductsCount ?? 0) === 0 && (
+                <span className="ai-eco-pill">
+                  <ShoppingCart size={12} />
+                  {t(
+                    `مربوط بـ ${summary.ecosystemLinks.linkedProductsCount} منتج من حسابك`,
+                    `Linked to ${summary.ecosystemLinks.linkedProductsCount} workspace products`,
+                  )}
+                </span>
+              )}
+              {summary.ecosystemLinks.whatsappNumber && (
+                <span className="ai-eco-pill">
+                  <MessageSquare size={12} />
+                  {t(`واتساب مباشر: ${summary.ecosystemLinks.whatsappNumber}`, `WhatsApp wired: ${summary.ecosystemLinks.whatsappNumber}`)}
+                </span>
+              )}
+              {summary.ecosystemLinks.crmPipelineName && (
+                <span className="ai-eco-pill">
+                  <Users size={12} />
+                  {t(`CRM: ${summary.ecosystemLinks.crmPipelineName}`, `CRM: ${summary.ecosystemLinks.crmPipelineName}`)}
+                </span>
+              )}
+              {summary.ecosystemLinks.linkedCalendarName && (
+                <span className="ai-eco-pill">
+                  <CalendarDays size={12} />
+                  {t(`التقويم: ${summary.ecosystemLinks.linkedCalendarName}`, `Calendar: ${summary.ecosystemLinks.linkedCalendarName}`)}
+                </span>
+              )}
+            </div>
+          )}
 
           {(summary.logoSvg || summary.logoUrl) && (
             <div className="ai-logo-preview-card">
@@ -4997,13 +5561,21 @@ function CopilotActionForm({
                 onClick={() => onOpenHref(`${form.resultHref}/edit/${summary.firstPageId}`)}
               >
                 <WandSparkles size={14} />
-                <span>{t('فتح في محرر الفانل الآن', 'Open in Funnel Editor')}</span>
+                <span>
+                  {summary.assetKind === 'website'
+                    ? t('فتح في محرر الموقع الآن', 'Open in Website Editor')
+                    : t('فتح في محرر الفانل الآن', 'Open in Funnel Editor')}
+                </span>
                 <ArrowUpRight size={14} />
               </button>
             )}
             {form.resultHref && (
               <button type="button" className="ai-iform-open-btn" onClick={() => onOpenHref(form.resultHref!)}>
-                <span>{t('عرض كل خطوات الفانل', 'View All Funnel Steps')}</span>
+                <span>
+                  {summary.assetKind === 'website'
+                    ? t('عرض صفحات الموقع في Websites', 'View Website Pages')
+                    : t('عرض كل خطوات الفانل في Funnels', 'View All Funnel Steps')}
+                </span>
                 <ArrowUpRight size={14} />
               </button>
             )}

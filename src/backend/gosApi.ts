@@ -121,6 +121,7 @@ export type CopilotFormMeta = {
   pipelines?: Array<{ id: string; name: string; stages: Array<{ id: string; label: string }> }>;
   calendars?: Array<{ id: string; name: string; duration: number; location: string }>;
   leads?: Array<{ id: string; name: string; stage: string; pipelineId: string; phone?: string; email?: string }>;
+  products?: Array<{ id: string; name: string; price?: string; type?: string; description?: string }>;
   currency?: string;
 };
 export type CopilotAssetSummary = {
@@ -137,6 +138,15 @@ export type CopilotAssetSummary = {
   navigationMode?: string;
   logoSvg?: string;
   logoUrl?: string;
+  ecosystemLinks?: {
+    createdProductsCount?: number;
+    linkedProductsCount?: number;
+    linkedCalendarName?: string;
+    createdCalendar?: boolean;
+    crmPipelineName?: string;
+    whatsappNumber?: string;
+    orderingMethod?: string;
+  };
   palette?: string[];
   qualityScore?: number;
   learnedPatternsCount?: number;
@@ -357,7 +367,7 @@ export const gosApi = {
     }
   },
   submitCopilotAction: async (body: CopilotActionInput, signal?: AbortSignal) => {
-    const res = await gosRequest<{ ok: boolean; kind: CopilotFormKind; formId?: string | null; recordId?: string; message: string; href?: string; hrefLabel?: string; leads?: ApiRecord[] | null; asset?: ApiRecord | null; summary?: CopilotAssetSummary | null; conversation?: ApiRecord | null }>('/ai/copilot/action', { method: 'POST', body, signal });
+    const res = await gosRequest<{ ok: boolean; kind: CopilotFormKind; formId?: string | null; recordId?: string; message: string; href?: string; hrefLabel?: string; leads?: ApiRecord[] | null; asset?: ApiRecord | null; summary?: CopilotAssetSummary | null; createdProducts?: ApiRecord[] | null; createdCalendar?: ApiRecord | null; conversation?: ApiRecord | null }>('/ai/copilot/action', { method: 'POST', body, signal });
     if (typeof window !== 'undefined' && (body.kind === 'update_assistant' || body.kind === 'create_knowledge')) {
       window.dispatchEvent(new Event('gos:ai-status-changed'));
     }

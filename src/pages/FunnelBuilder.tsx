@@ -98,10 +98,11 @@ export function FunnelBuilder() {
     (section === 'websites' && assetId === 'ai');
 
   const asset = !isCreatorRoute
-    ? workspace.assets.find(item => item.id === assetId && item.kind === kind)
+    ? (workspace.assets.find(item => item.id === assetId && item.kind === kind) ??
+       workspace.assets.find(item => item.id === assetId && !item.formAsset))
     : undefined;
   const activePage =
-    asset?.document.pages.find(page => page.id === selectedPage) ?? asset?.document.pages[0];
+    asset?.document?.pages?.find(page => page.id === selectedPage) ?? asset?.document?.pages?.[0];
   const editing = !isCreatorRoute && segments[sectionIndex + 2] === 'edit';
 
   useEffect(() => {
@@ -140,8 +141,8 @@ export function FunnelBuilder() {
         name: document.funnel.name,
         settings: {
           ...item.settings,
-          color: document.theme?.color ?? item.settings.color,
-          navigation: item.settings.navigation.split(',').map(label => {
+          color: document.theme?.color ?? item.settings?.color ?? '#7C3AED',
+          navigation: (item.settings?.navigation ?? '').split(',').map(label => {
             const previous = item.document.pages.find(page => page.name.toLowerCase() === label.trim().toLowerCase());
             const renamed = previous && document.pages.find(page => page.id === previous.id);
             return renamed && renamed.name !== previous?.name ? renamed.name : label;
