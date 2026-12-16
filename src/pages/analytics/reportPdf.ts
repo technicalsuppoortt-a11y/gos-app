@@ -1,3 +1,4 @@
+import { downloadBlob } from '../../utils/downloadBlob';
 // Canvas uses the browser's text shaping, including Arabic and mixed-direction values.
 export function downloadReportPdf(filename: string, title: string, headings: string[], rows: string[][], rtl: boolean) {
   const encoder = new TextEncoder();
@@ -59,10 +60,5 @@ export function downloadReportPdf(filename: string, title: string, headings: str
   append(`xref\n0 ${offsets.length}\n0000000000 65535 f \n`);
   for (const offset of offsets.slice(1)) append(`${String(offset).padStart(10, '0')} 00000 n \n`);
   append(`trailer\n<< /Size ${offsets.length} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
-  const url = URL.createObjectURL(new Blob(chunks, { type: 'application/pdf' }));
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = filename;
-  link.click();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  downloadBlob(new Blob(chunks, { type: 'application/pdf' }), filename);
 }

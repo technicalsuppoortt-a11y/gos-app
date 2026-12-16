@@ -11744,5 +11744,10 @@
   "WhatsApp Performance": "WhatsApp-Performance",
   "in total": "insgesamt",
   "replies": "Antworten",
-  "{{0}} steps": "{{0}} Schritte"
+  "{{0}} steps": "{{0}} Schritte",
+  "The task could not be saved. Please try again.": "Die Aufgabe konnte nicht gespeichert werden. Bitte versuchen Sie es erneut.",
+  "Cancel this appointment?": "Diesen Termin stornieren?",
+  "This step does not send a message, so there is no text to draft.": "Dieser Schritt sendet keine Nachricht, daher gibt es keinen Text zu entwerfen.",
+  "Auto-detect contact language": "Sprache des Kontakts automatisch erkennen",
+  "Dutch": "Niederländisch"
 }

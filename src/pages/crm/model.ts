@@ -1,3 +1,4 @@
+import { downloadBlob } from '../../utils/downloadBlob';
 import type { CanonicalLead } from '../../store/slices/crmSlice';
 import type { LeadStage } from '../../types/business';
 
@@ -123,6 +124,8 @@ export function mergeCRMLeads(apiRows: Partial<CanonicalLead>[], workspaceRows: 
     records.set(api.id, { ...secondary, ...primary, activities, notes: [...new Set([...primary.notes, ...secondary.notes])],
       // These existing CRM controls persist in Firestore rather than Laravel.
       tasks: workspace.tasks ?? api.tasks, attachedProducts: workspace.attachedProducts ?? api.attachedProducts,
+      // Archive lives only in Firestore; a newer API copy must not bring an archived lead back to the board.
+      archived: workspace.archived ?? api.archived,
       nextFollowUpAt: primary.nextFollowUpAt || secondary.nextFollowUpAt, nextFollowUp: primary.nextFollowUp || secondary.nextFollowUp,
     });
   }
@@ -146,8 +149,7 @@ export function exportCSV(leads: CanonicalLead[]) {
   const fields = ['name', 'email', 'phone', 'company', 'source', 'owner', 'lifecycleStage', 'value', 'tags', 'createdAt'] as const;
   const quote = (v: unknown) => { const text = String(v ?? ''); return `"${(/^[=+@\-\t\r]/.test(text) ? "'" : '') + text.replaceAll('"', '""')}"`; };
   const csv = [fields.join(','), ...leads.map(l => fields.map(f => quote(Array.isArray(l[f]) ? l[f].join(';') : l[f])).join(','))].join('\r\n');
-  const url = URL.createObjectURL(new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' }));
-  const a = document.createElement('a'); a.href = url; a.download = 'upklick-contacts.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+  downloadBlob(new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' }), 'upklick-contacts.csv');
 }
 // Handles quoted commas, escaped quotes, CRLF and multiline CSV cells.
 export function parseCSV(text: string): string[][] {

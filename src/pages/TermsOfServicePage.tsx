@@ -39,7 +39,7 @@ export function TermsOfServicePage() {
   const auth = useSelector((s: RootState) => s.auth);
   const isAuthenticated = !!auth.token || !!auth.user;
   const appName = import.meta.env.VITE_APP_NAME || "Upklick Platform";
-  const supportEmail = "technicalsuppoortt@gmail.com";
+  const supportEmail = "technicalsupport@gmail.com";
   const appUrl = "https://app.upklick.net/";
 
   const [searchQuery, setSearchQuery] = useState("");

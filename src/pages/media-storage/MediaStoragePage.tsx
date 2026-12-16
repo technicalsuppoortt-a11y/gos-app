@@ -160,6 +160,7 @@ export const MediaStoragePage: React.FC = () => {
   // Full-page quick drag-and-drop upload
   const [pageDragging, setPageDragging] = useState(false);
   const dragDepthRef = useRef(0);
+  const quickUploadLock = useRef(false);
   const [quickUploading, setQuickUploading] = useState<{ active: boolean; pct: number; count: number }>({
     active: false,
     pct: 0,
@@ -277,7 +278,7 @@ export const MediaStoragePage: React.FC = () => {
   };
 
   const handleQuickDropFiles = async (fileList: FileList | null) => {
-    if (!fileList?.length || quickUploading.active) return;
+    if (!fileList?.length || quickUploading.active || quickUploadLock.current) return;
     const files = Array.from(fileList).slice(0, 12);
     const oversized = files.find(f => f.size > MAX_MEDIA_UPLOAD_BYTES);
     if (oversized) {
@@ -291,6 +292,7 @@ export const MediaStoragePage: React.FC = () => {
     }
 
     setQuickUploading({ active: true, pct: 0, count: files.length });
+    quickUploadLock.current = true;
     try {
       for (let i = 0; i < files.length; i++) {
         await uploadWorkspaceMediaFile(files[i], {
@@ -313,6 +315,7 @@ export const MediaStoragePage: React.FC = () => {
       showToast.error(err instanceof Error ? err.message : 'Upload failed.');
     } finally {
       setQuickUploading({ active: false, pct: 0, count: 0 });
+      quickUploadLock.current = false;
     }
   };
 
@@ -344,7 +347,8 @@ export const MediaStoragePage: React.FC = () => {
         if (dragDepthRef.current === 0) setPageDragging(false);
       }}
       onDrop={e => {
-        if (uploadOpen) return;
+        // A drop already handled by the upload dialog's own drop zone must not upload again here.
+        if (uploadOpen || e.defaultPrevented) return;
         e.preventDefault();
         dragDepthRef.current = 0;
         setPageDragging(false);
@@ -527,7 +531,7 @@ export const MediaStoragePage: React.FC = () => {
                 type="button"
                 className="ms-search-clear"
                 onClick={() => setRawSearch('')}
-                aria-label={tr('Clear search', 'مسح البحث')}
+                aria-label={tr('Clear search', 'مسح البحث', 'Zoekopdracht wissen', 'Suche löschen')}
               >
                 <X size={13} />
               </button>
@@ -539,7 +543,8 @@ export const MediaStoragePage: React.FC = () => {
             onChange={setTypeFilter}
             icon={Filter}
             isFiltered={typeFilter !== 'all'}
-            ariaLabel={tr('Filter by media type', 'تصفية حسب النوع')}
+            ariaLabel={tr('Filter by media type', 'تصفية حسب النوع', 'Filteren op mediatype', 'Nach Medientyp filtern')}
+            label={tr('Type', 'النوع', 'Type', 'Typ')}
             options={[
               {
                 value: 'all',
@@ -573,7 +578,8 @@ export const MediaStoragePage: React.FC = () => {
             value={statusFilter}
             onChange={setStatusFilter}
             isFiltered={statusFilter !== 'all'}
-            ariaLabel={tr('Filter by status', 'تصفية حسب الحالة')}
+            ariaLabel={tr('Filter by status', 'تصفية حسب الحالة', 'Filteren op status', 'Nach Status filtern')}
+            label={tr('Status', 'الحالة', 'Status', 'Status')}
             options={[
               { value: 'all', label: tr('All Statuses', 'كل الحالات', 'Alle statussen', 'Alle Status') },
               {
@@ -594,7 +600,8 @@ export const MediaStoragePage: React.FC = () => {
             onChange={setSortBy}
             icon={ArrowUpDown}
             isFiltered={sortBy !== 'newest'}
-            ariaLabel={tr('Sort media', 'ترتيب الوسائط')}
+            ariaLabel={tr('Sort media', 'ترتيب الوسائط', 'Media sorteren', 'Medien sortieren')}
+            label={tr('Sort', 'الترتيب', 'Sorteren', 'Sortieren')}
             options={[
               { value: 'newest', label: tr('Newest First', 'الأحدث أولاً', 'Nieuwste eerst', 'Neueste zuerst') },
               { value: 'oldest', label: tr('Oldest First', 'الأقدم أولاً', 'Oudste eerst', 'Älteste zuerst') },
@@ -626,7 +633,7 @@ export const MediaStoragePage: React.FC = () => {
         <div
           className="ms-view-toggle"
           role="group"
-          aria-label={tr('View mode', 'طريقة العرض')}
+          aria-label={tr('View mode', 'طريقة العرض', 'Weergave', 'Ansicht')}
         >
           <button
             type="button"

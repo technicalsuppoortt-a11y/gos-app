@@ -16,6 +16,7 @@ export function MediaSelect<T extends string = string>({
   upward = false,
   ariaLabel,
   minWidth,
+  label,
 }: {
   value: T;
   options: MediaSelectOption<T>[];
@@ -25,6 +26,8 @@ export function MediaSelect<T extends string = string>({
   upward?: boolean;
   ariaLabel?: string;
   minWidth?: number;
+  /** Visible field name shown before the value (QA: filters had no labels). */
+  label?: string;
 }) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -61,6 +64,7 @@ export function MediaSelect<T extends string = string>({
         onClick={() => setOpen(v => !v)}
       >
         {Icon && <Icon size={13} />}
+        {label && <span style={{ opacity: 0.68, fontWeight: 500, whiteSpace: 'nowrap' }}>{label}:</span>}
         <span style={{ flex: 1, textAlign: 'start' }}>{current?.label}</span>
         <ChevronDown
           size={13}

@@ -4,6 +4,7 @@ import { NamecheapService } from './domains/namecheap.js';
 import { BillingError } from './billing-engine.js';
 import { chargeEmail } from './email-metering.js';
 import { regionFromSmtpHost, sendWithProvider, verifySmtp } from './email/ses.js';
+import { contactFirstName, ensureUnsubscribeText, normalizeEmailLocale } from './email/locale-copy.js';
 import { FALLBACK_UNSUBSCRIBE_SECRET, newUnsubscribeSecret, readUnsubscribeToken, signUnsubscribeToken } from './email/tokens.js';
 import {
   buildRequiredDnsRecords,
@@ -47,7 +48,7 @@ function campaignsCol(db, tenantId) {
   return db.collection(`tenants/${tenantId}/emailCampaigns`);
 }
 
-function suppressionRef(db, tenantId, email) {
+export function suppressionRef(db, tenantId, email) {
   return db.doc(`tenants/${tenantId}/emailSuppressions/${email.replace(/[^a-z0-9@._+-]/gi, '_')}`);
 }
 
@@ -257,6 +258,7 @@ export async function emailProviderRequest(request, deps) {
       customFromLocal: body.customFromLocal ?? loaded.settings.customFromLocal,
       brandLogoUrl: body.brandLogoUrl ?? loaded.settings.brandLogoUrl,
       footerText: body.footerText ?? loaded.settings.footerText,
+      locale: body.locale ?? loaded.settings.locale,
       emailIdentityVerified: emailChanged ? false : loaded.settings.emailIdentityVerified,
       domainVerified: domainChanged ? false : loaded.settings.domainVerified,
       sesIdentityVerified: domainChanged ? false : loaded.settings.sesIdentityVerified,
@@ -378,6 +380,7 @@ export async function emailProviderRequest(request, deps) {
     if (recipients.length > limit) throw new HttpsError('invalid-argument', `Send at most ${limit} recipients at a time.`);
     const identity = resolveTenantSenderIdentity(loaded.settings, data.senderOverrides || {});
     if (!identity.fromEmail) throw new HttpsError('failed-precondition', 'Save a sender address before sending.');
+    const emailLocale = normalizeEmailLocale(data.locale || loaded.settings.locale, 'en');
     const config = await readPlatformConfig(db);
     const campaignId = `cust_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
     const results = [];
@@ -398,9 +401,10 @@ export async function emailProviderRequest(request, deps) {
       const personalizedSubject = personalizeRecipientText(subject, recipient, identity, origin);
       const rawHtml = sanitizeCampaignHtml(htmlBody || `<p>${textBody}</p>`);
       const personalizedHtml = personalizeRecipientText(rawHtml, recipient, identity, origin).replaceAll('{{unsubscribe_url}}', unsubscribeUrl);
-      const text = textBody ? personalizeRecipientText(textBody, recipient, identity, origin) : stripHtmlTags(personalizedHtml);
+      const text = ensureUnsubscribeText(textBody ? personalizeRecipientText(textBody, recipient, identity, origin) : stripHtmlTags(personalizedHtml), unsubscribeUrl, emailLocale);
       const html = getCampaignEmailTemplate({
-        name: recipient.name,
+        name: contactFirstName(recipient),
+        locale: emailLocale,
         title: personalizedSubject,
         messageHtml: personalizedHtml,
         unsubscribeUrl,

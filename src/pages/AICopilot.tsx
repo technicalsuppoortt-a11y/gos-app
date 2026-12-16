@@ -121,12 +121,12 @@ const REPLY_STYLE_OPTIONS: ReadonlyArray<{ value: CopilotReplyStyle; label: stri
 ];
 
 const suggestions = [
-  { title: 'Build a high-converting funnel', description: 'AI asks smart questions & generates a full multi-step funnel', icon: Layers, color: 'violet', prompt: 'Help me design and build a complete high-converting funnel for my business', arPrompt: 'ساعدني أصمم وأبني فانل احترافي متكامل لمشروعي' },
-  { title: 'Show my hot leads', description: 'Find leads that need follow-up', icon: Users, color: 'green', prompt: 'Show my hot leads', arPrompt: 'اعرض العملاء المحتملين المهمين' },
-  { title: 'Create a campaign', description: 'Generate tailored messages for WhatsApp, Email, or Instagram', icon: Megaphone, color: 'orange', prompt: 'Create a tailored marketing campaign based on my business and leads', arPrompt: 'أنشئ حملة تسويقية مخصصة بناءً على نشاطي وعملائي' },
-  { title: 'Set up a booking flow', description: 'Create services and available times', icon: CalendarDays, color: 'blue', prompt: 'Set up a booking service for my workspace', arPrompt: 'جهز خدمة حجز مواعيد جديدة لنشاطي' },
-  { title: 'Create a course or product', description: 'Build and sell your content', icon: GraduationCap, color: 'pink', prompt: 'Create a new product or course for my workspace', arPrompt: 'أنشئ منتج أو كورس جديد في مساحة عملي' },
-  { title: 'Analyze my performance', description: 'Live insights from your CRM, bookings & revenue', icon: BarChart3, color: 'purple', prompt: 'Analyze my live workspace performance across leads, bookings, and funnels with concrete recommendations', arPrompt: 'حلل أداء مساحة عملي الحالية (العملاء، الحجوزات، الفانلز) وقدم توصيات عملية' },
+  { title: 'Build a high-converting funnel', description: 'AI asks smart questions & generates a full multi-step funnel', icon: Layers, color: 'violet', nlPrompt: 'Help me een complete, goed converterende funnel voor mijn bedrijf te ontwerpen en te bouwen', prompt: 'Help me design and build a complete high-converting funnel for my business', arPrompt: 'ساعدني أصمم وأبني فانل احترافي متكامل لمشروعي' },
+  { title: 'Show my hot leads', description: 'Find leads that need follow-up', icon: Users, color: 'green', nlPrompt: 'Toon mijn warme leads die opvolging nodig hebben', prompt: 'Show my hot leads', arPrompt: 'اعرض العملاء المحتملين المهمين' },
+  { title: 'Create a campaign', description: 'Generate tailored messages for WhatsApp, Email, or Instagram', icon: Megaphone, color: 'orange', nlPrompt: 'Maak een marketingcampagne op maat op basis van mijn bedrijf en leads', prompt: 'Create a tailored marketing campaign based on my business and leads', arPrompt: 'أنشئ حملة تسويقية مخصصة بناءً على نشاطي وعملائي' },
+  { title: 'Set up a booking flow', description: 'Create services and available times', icon: CalendarDays, color: 'blue', nlPrompt: 'Zet een boekingsdienst op voor mijn werkruimte', prompt: 'Set up a booking service for my workspace', arPrompt: 'جهز خدمة حجز مواعيد جديدة لنشاطي' },
+  { title: 'Create a course or product', description: 'Build and sell your content', icon: GraduationCap, color: 'pink', nlPrompt: 'Maak een nieuw product of een nieuwe cursus aan in mijn werkruimte', prompt: 'Create a new product or course for my workspace', arPrompt: 'أنشئ منتج أو كورس جديد في مساحة عملي' },
+  { title: 'Analyze my performance', description: 'Live insights from your CRM, bookings & revenue', icon: BarChart3, color: 'purple', nlPrompt: 'Analyseer de prestaties van mijn werkruimte (leads, boekingen en funnels) en geef concrete aanbevelingen', prompt: 'Analyze my live workspace performance across leads, bookings, and funnels with concrete recommendations', arPrompt: 'حلل أداء مساحة عملي الحالية (العملاء، الحجوزات، الفانلز) وقدم توصيات عملية' },
 ];
 
 const STAGE_AR_LABELS: Record<string, string> = {
@@ -1195,7 +1195,8 @@ export const AICopilot: React.FC = () => {
 
   const startSuggestion = (item: typeof suggestions[number]) => {
     if (!composerLocked) {
-      const chosenPrompt = isUiArabic ? item.arPrompt : item.prompt;
+      // Dutch interface sends a Dutch prompt, so the first answer is Dutch too (was English).
+      const chosenPrompt = isUiArabic ? item.arPrompt : uiLanguage.startsWith('nl') ? item.nlPrompt : item.prompt;
       setPrompt(chosenPrompt);
       void runPrompt(chosenPrompt);
     }
@@ -3068,7 +3069,7 @@ function CopilotActionForm({
                     <option value="">{t('— اختر العميل —', '— Choose a lead —')}</option>
                     {availableLeads.map(l => (
                       <option key={l.id} value={l.id}>
-                        {l.name} ({arabic ? STAGE_AR_LABELS[l.stage || ''] ?? l.stage : stageLabel[l.stage as keyof typeof stageLabel] || l.stage})
+                        {l.name} ({arabic ? STAGE_AR_LABELS[l.stage || ''] ?? l.stage : translateText(stageLabel[l.stage as keyof typeof stageLabel] || l.stage || '')})
                       </option>
                     ))}
                   </select>

@@ -8355,5 +8355,10 @@
   "quarter": "ربع سنة",
   "tax": "ضريبة",
   "tax calculated at checkout": "ضريبة تُحتسب عند الدفع",
-  "year": "سنة"
+  "year": "سنة",
+  "The task could not be saved. Please try again.": "تعذر حفظ المهمة. حاول مرة أخرى.",
+  "Cancel this appointment?": "هل تريد إلغاء هذا الموعد؟",
+  "This step does not send a message, so there is no text to draft.": "هذه الخطوة لا ترسل رسالة، لذلك لا يوجد نص لصياغته.",
+  "Auto-detect contact language": "اكتشاف لغة جهة الاتصال تلقائيًا",
+  "Dutch": "الهولندية"
 }

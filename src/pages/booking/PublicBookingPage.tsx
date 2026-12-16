@@ -12,6 +12,7 @@ import {
 } from '../../../functions/booking-qualification.js';
 import { Tracking } from '../../backend/marketingTracking';
 import { useUILanguage, translateText } from '../../i18n/display';
+import i18n from '../../i18n/i18n';
 import { BookingBrandingFooter } from './BookingBrandingFooter';
 import { BookingBrandHeader, useBookingBrand } from './BookingBrandHeader';
 import { callBackend } from '../../backend/firebase';
@@ -117,6 +118,17 @@ export default function PublicBookingPage() {
   const [error, setError] = useState('');
   const [retry, setRetry] = useState(0);
   const locale = bookingLocale(uiLanguage, data?.page.language);
+
+  // Render the whole public page in the page's chosen language (the editor preview follows the
+  // owner's interface, so a Dutch preview used to publish as English). Restored when leaving.
+  const pageLanguage = data?.page.language;
+  useEffect(() => {
+    if (!pageLanguage) return;
+    const previous = i18n.language;
+    if (previous.toLowerCase().startsWith(pageLanguage)) return;
+    void i18n.changeLanguage(pageLanguage);
+    return () => { void i18n.changeLanguage(previous); };
+  }, [pageLanguage]);
 
   useEffect(() => {
     let active = true;

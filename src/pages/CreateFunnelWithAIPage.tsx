@@ -122,7 +122,9 @@ export function CreateFunnelWithAIPage({
   const [currency, setCurrency] = useState<CurrencyCode>(
     initialCurrency ?? (isCurrencyCode(contextCurrency) ? contextCurrency : 'USD'),
   );
-  const [outputLanguage, setOutputLanguage] = useState<'en' | 'ar'>(ar ? 'ar' : 'en');
+  const [outputLanguage, setOutputLanguage] = useState<'en' | 'ar' | 'nl' | 'de'>(
+    ar ? 'ar' : uiLang.startsWith('nl') ? 'nl' : uiLang.startsWith('de') ? 'de' : 'en',
+  );
   const [tone, setTone] = useState<AIFunnelTone>('persuasive');
   const [accentColor, setAccentColor] = useState('#4F46E5');
   const [error, setError] = useState('');
@@ -676,6 +678,22 @@ export function CreateFunnelWithAIPage({
                   >
                     العربية (RTL)
                   </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    className={`cfp-seg-btn${outputLanguage === 'nl' ? ' is-active' : ''}`}
+                    onClick={() => setOutputLanguage('nl')}
+                  >
+                    Nederlands
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    className={`cfp-seg-btn${outputLanguage === 'de' ? ' is-active' : ''}`}
+                    onClick={() => setOutputLanguage('de')}
+                  >
+                    Deutsch
+                  </button>
                 </div>
               </div>
 
@@ -770,7 +788,7 @@ export function CreateFunnelWithAIPage({
             <div className="cfp-summary-head">
               <h3>{t('AI Funnel Architecture', 'هيكلة المسار الذكي')}</h3>
               <span className="cfp-summary-badge">
-                {outputLanguage === 'ar' ? 'AR · RTL' : 'EN · LTR'}
+                {outputLanguage === 'ar' ? 'AR · RTL' : `${outputLanguage.toUpperCase()} · LTR`}
               </span>
             </div>
 

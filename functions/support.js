@@ -5,6 +5,24 @@ import { randomUUID } from 'node:crypto';
 
 // Callable middleware answers OPTIONS before actor authorization runs. Public
 // invocation is required for browser preflights; the handler still requires Auth.
+// Who supports whom: users write to their admin, admins to the super admin / platform support.
+const supportRank = role => ({ USER: 0, ADMIN: 1, PLATFORM_SUPPORT: 2, SUPER_ADMIN: 2 })[role] ?? 0;
+
+const SUPPORT_ACK = {
+  nl: 'Bedankt voor je bericht! We hebben het ontvangen en reageren binnen 1 werkdag (ma-vr, 09:00-17:00).',
+  en: 'Thanks for your message! We have received it and will reply within 1 business day (Mon-Fri, 09:00-17:00).',
+  ar: 'شكراً لرسالتك! استلمناها وسنرد خلال يوم عمل واحد (الإثنين-الجمعة، 09:00-17:00).',
+  de: 'Danke für Ihre Nachricht! Wir haben sie erhalten und antworten innerhalb von 1 Werktag (Mo-Fr, 09:00-17:00).',
+};
+
+export function supportAckText(language, sample = '') {
+  const lang = String(language || '').toLowerCase().slice(0, 2);
+  if (SUPPORT_ACK[lang]) return SUPPORT_ACK[lang];
+  if (/[\u0600-\u06FF]/.test(sample)) return SUPPORT_ACK.ar;
+  if (/\b(ik|je|jij|het|een|niet|wij|mijn|graag|bedankt|hoe|wat)\b/i.test(sample)) return SUPPORT_ACK.nl;
+  return SUPPORT_ACK.en;
+}
+
 export function createSupportCallable(dependencies) {
   return onCall({ cors: true, invoker: 'public' }, request => supportRequest(request, dependencies));
 }
@@ -179,6 +197,7 @@ export async function supportRequest(request, { actor, db, copyAttachment = copy
   if (text.length > 5000 || !Array.isArray(files) || files.length > 3 || (!text && !files.length)) throw new HttpsError('invalid-argument', 'Enter a message of up to 5000 characters or attach a file.');
   await db.runTransaction(async tx => {
     if ((await tx.get(message)).exists) return; // Retry-safe dispatch.
+    const roomValue = (await tx.get(room)).data() ?? {}; // all reads before writes
     let replyContext = null;
     if (data.replyToId && /^[\w-]{1,100}$/.test(data.replyToId)) {
       const original = await tx.get(room.collection('messages').doc(data.replyToId));
@@ -186,6 +205,16 @@ export async function supportRequest(request, { actor, db, copyAttachment = copy
     }
     tx.create(message, { authorId: user.uid, authorName: user.name || user.email, text, files, replyContext, createdAt: FieldValue.serverTimestamp(), deleted: false });
     tx.update(room, { lastMessage: text || 'Attachment', lastMessageId: message.id, hiddenPreviewFor: [], updatedAt: FieldValue.serverTimestamp(), lastAuthorId: user.uid });
+    // QA: a customer message at night got no reply or acknowledgment for hours. When a customer
+    // writes to a support account, confirm receipt at once (at most once every 12 hours per room).
+    const lastAck = roomValue.autoAckAt?.toMillis?.() ?? 0;
+    const writingToSupport = supportRank(peer.role) > supportRank(user.role);
+    if (writingToSupport && Date.now() - lastAck > 12 * 3600000) {
+      const ack = room.collection('messages').doc(`${message.id}-ack`);
+      tx.create(ack, { authorId: peer.uid, authorName: peer.name || peer.email || 'Support', text: supportAckText(user.language || user.locale, text), files: [], replyContext: null, automated: true, createdAt: FieldValue.serverTimestamp(), deleted: false });
+      tx.update(room, { autoAckAt: FieldValue.serverTimestamp(), awaitingSupportSince: roomValue.awaitingSupportSince ?? FieldValue.serverTimestamp() });
+    }
+    if (supportRank(user.role) > supportRank(peer.role)) tx.update(room, { awaitingSupportSince: null });
   });
   return { ok: true };
 }

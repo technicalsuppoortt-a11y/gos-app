@@ -101,8 +101,8 @@ export function PrivacyPage() {
         {/* Footer */}
         <footer className="mt-8 pt-6 border-t border-slate-200/80 dark:border-slate-800 text-center text-xs text-slate-500 dark:text-slate-400">
           <div className="flex flex-wrap items-center justify-center gap-4 mb-2 text-xs">
-            <a href="mailto:technicalsuppoortt@gmail.com" className="hover:text-purple-600 dark:hover:text-purple-400 transition-colors">
-              technicalsuppoortt@gmail.com
+            <a href="mailto:technicalsupport@gmail.com" className="hover:text-purple-600 dark:hover:text-purple-400 transition-colors">
+              technicalsupport@gmail.com
             </a>
             <span>•</span>
             <a href="https://app.upklick.net/" target="_blank" rel="noopener noreferrer" className="hover:text-purple-600 dark:hover:text-purple-400 transition-colors font-medium">
