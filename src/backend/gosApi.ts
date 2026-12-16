@@ -133,6 +133,10 @@ export type CopilotAssetSummary = {
   generationMode?: 'bespoke' | 'template' | string;
   designStyle?: string;
   visualArchetype?: string;
+  heroLayout?: string;
+  navigationMode?: string;
+  logoSvg?: string;
+  logoUrl?: string;
   palette?: string[];
   qualityScore?: number;
   learnedPatternsCount?: number;

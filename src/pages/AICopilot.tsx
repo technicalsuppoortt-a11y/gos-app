@@ -2794,9 +2794,10 @@ function CopilotActionForm({
   ];
 
   const quickNiches = [
+    { en: 'Restaurant, Cafe & Food', ar: 'مطعم وكافيه ومأكولات' },
     { en: 'E-Commerce & Online Store', ar: 'متجر إلكتروني وبراند (E-Commerce)' },
     { en: 'Clinic & Healthcare', ar: 'عيادات ومراكز طبية' },
-    { en: 'Online Course & Coaching', ar: 'كورسات واستشارات تدريبية' },
+    { en: 'Coding & Tech Academy', ar: 'أكاديمية برمجة وكورسات تقنية' },
     { en: 'Real Estate & Property', ar: 'عقارات واستثمار عقاري' },
     { en: 'Marketing & Growth Agency', ar: 'وكالة تسويق ونمو رقمي' },
     { en: 'SaaS & B2B Software', ar: 'برمجيات وخدمات SaaS' },
@@ -2815,11 +2816,86 @@ function CopilotActionForm({
     };
 
     if (form.kind === 'landing') {
-      const nicheLower = `${v.niche || ''} ${v.name || ''}`.toLowerCase();
+      const nicheLower = `${v.niche || ''} ${v.name || ''} ${v.businessName || ''}`.toLowerCase();
+      const isRestaurant = /restaurant|food|burger|pizza|chicken|cafe|grill|bazooka|مطعم|أكل|اكل|برجر|دجاج|فراخ|بيتزا|كافيه|وجبات|مشويات/.test(nicheLower);
+      const isCoding = /coding|program|developer|software|bootcamp|برمج|مبرمج|كود|تطوير/.test(nicheLower);
       const isEcom = /ecom|store|shop|brand|fashion|متجر|براند/.test(nicheLower);
       const isClinic = /clinic|dental|medical|health|عياد|طب|تجميل/.test(nicheLower);
       const isRealEstate = /real\s*estate|property|عقار/.test(nicheLower);
-      if (isEcom) {
+      if (isRestaurant) {
+        const brandLabel = v.businessName || 'Bazooka Kitchen';
+        setBatch(
+          langAr
+            ? {
+                funnelType: 'sale',
+                stepsCount: v.stepsCount || '3',
+                name: v.name || `عرض منيو ${brandLabel}`,
+                businessName: brandLabel,
+                niche: v.niche || 'مطعم وكافيه ومأكولات',
+                targetAudience: 'عشاق الوجبات الساخنة والمشويات والبرجر الباحثين عن جودة وطعم لا يُنسى',
+                painPoints: 'تأخر التوصيل، وصول الطعام بارداً، وارتفاع أسعار الكومبو بدون قيمة حقيقية',
+                offerSummary: `بوكس العائلة والوجبات الأكثر مبيعاً من ${brandLabel}: دجاج مقرمش وبرجر طازج مع بطاطس ومشروبات بتوصيل ساخن خلال 30 دقيقة.`,
+                content: `بوكس العائلة والوجبات الأكثر مبيعاً من ${brandLabel}: دجاج مقرمش وبرجر طازج مع بطاطس ومشروبات بتوصيل ساخن خلال 30 دقيقة.`,
+                uniqueValue: 'تحضير طازج عند الطلب 100% · توصيل خلال 30 دقيقة · ضمان ساخن عند الاستلام',
+                price: v.price && v.price !== '0' ? v.price : '249',
+                currency: cur,
+                primaryCta: 'اطلب وجبتك الساخنة الآن',
+                designDirection: v.designDirection || 'ألوان صفراء وبرتقالية شهية توحي بالأكل الساخن والمذاق القوي',
+                logoPrompt: v.logoPrompt || 'شعلة نارية وتاج ذهبي مع حرف المطعم',
+              }
+            : {
+                funnelType: 'sale',
+                stepsCount: v.stepsCount || '3',
+                name: v.name || `${brandLabel} Signature Menu Funnel`,
+                businessName: brandLabel,
+                niche: v.niche || 'Restaurant, Cafe & Food',
+                targetAudience: 'Food lovers craving crispy burgers, loaded meals & fast hot delivery',
+                painPoints: 'Cold deliveries, soggy fries, and overpriced meal combos',
+                offerSummary: `${brandLabel} Bestseller Feast Box: freshly grilled & crispy signatures, loaded sides, and drinks delivered hot in 30 minutes.`,
+                content: `${brandLabel} Bestseller Feast Box: freshly grilled & crispy signatures, loaded sides, and drinks delivered hot in 30 minutes.`,
+                uniqueValue: '100% Fresh to Order · 30-Minute Hot Delivery Guarantee',
+                price: v.price && v.price !== '0' ? v.price : '29',
+                currency: cur,
+                primaryCta: 'Order Hot Now',
+                designDirection: v.designDirection || 'Appetizing warm amber yellow and fiery orange food showcase',
+                logoPrompt: v.logoPrompt || 'Crisp flame crest food emblem',
+              },
+        );
+      } else if (isCoding) {
+        setBatch(
+          langAr
+            ? {
+                funnelType: 'audience',
+                stepsCount: v.stepsCount || '3',
+                name: v.name || 'مسار احتراف البرمجة وبناء المشاريع',
+                businessName: v.businessName || 'CodeCraft Academy',
+                niche: v.niche || 'أكاديمية برمجة وكورسات تقنية',
+                targetAudience: 'المبتدئين والطلاب الراغبين في دخول سوق العمل التقني وبناء تطبيقات حقيقية',
+                painPoints: 'تشتت الدروس النظرية وصعوبة بناء مشاريع حقيقية تفتح أبواب التوظيف',
+                offerSummary: 'دبلومة تطبيقية متكاملة مع مشاريع حقيقية، مراجعة كود أسبوعية، وتأهيل لسوق العمل.',
+                content: 'دبلومة تطبيقية متكاملة مع مشاريع حقيقية، مراجعة كود أسبوعية، وتأهيل لسوق العمل.',
+                uniqueValue: 'تطبيق عملي 100% · 6 مشاريع كاملة · متابعة مع مهندسي برمجيات',
+                price: v.price || '0',
+                currency: cur,
+                primaryCta: 'احجز مقعدك المجاني الآن',
+              }
+            : {
+                funnelType: 'audience',
+                stepsCount: v.stepsCount || '3',
+                name: v.name || 'Full-Stack Coding Bootcamp Funnel',
+                businessName: v.businessName || 'CodeCraft Academy',
+                niche: v.niche || 'Coding & Tech Academy',
+                targetAudience: 'Aspiring developers ready to build production apps and land tech roles',
+                painPoints: 'Tutorial hell and lack of real-world portfolio projects',
+                offerSummary: 'Hands-on developer track with 6 live production apps, 1-on-1 code reviews, and career prep.',
+                content: 'Hands-on developer track with 6 live production apps, 1-on-1 code reviews, and career prep.',
+                uniqueValue: '6 Production Projects · Weekly Senior Code Review · Career Guarantee',
+                price: v.price || '0',
+                currency: cur,
+                primaryCta: 'Get Free Roadmap & Seat',
+              },
+        );
+      } else if (isEcom) {
         setBatch(
           langAr
             ? {
@@ -4100,8 +4176,8 @@ function CopilotActionForm({
                   value={v.designDirection ?? ''}
                   onChange={e => onChange('designDirection', e.target.value)}
                   placeholder={t(
-                    'مثال: تصميم فاخر بأسلوب Apple نظيف مع بطاقات زجاجية واضحة، أو داكن أوبسيديان ولمسات ذهبية…',
-                    'e.g. Ultra-clean Apple editorial white aesthetic with crisp cards, or Obsidian dark glassmorphism…',
+                    'مثال: ألوان صفراء وبرتقالية توحي بالأكل، أو أسلوب Apple نظيف فاتح، أو داكن أوبسيديان ولمسة ذهبية…',
+                    'e.g. Appetizing yellow & orange palette, Ultra-clean Apple light aesthetic, or Obsidian dark gold VIP…',
                   )}
                 />
                 <div className="ai-funnel-quick-chips">
@@ -4110,7 +4186,7 @@ function CopilotActionForm({
                       t('تصميم Apple نظيف فاتح وأنيق مع بطاقات Bento', 'Clean light Apple editorial style with Bento grid'),
                       t('تصميم تقني داكن زجاجي فخم (SaaS Obsidian Glass)', 'Obsidian dark glassmorphism SaaS showcase'),
                       t('تصميم VIP داكن ولمسة ذهبية فاخرة (Luxury Noir Gold)', 'Ultra-luxury dark noir & champagne gold VIP'),
-                      t('استوديو دافئ وعصري يركز على الثقة والشهادات', 'Warm editorial studio focused on trust & social proof'),
+                      t('ألوان صفراء وبرتقالية دافئة توحي بالأكل والحيوية', 'Warm amber yellow & vibrant orange food aesthetic'),
                     ] as const
                   ).map(preset => (
                     <button
@@ -4125,6 +4201,109 @@ function CopilotActionForm({
                   ))}
                 </div>
               </FormField>
+
+              <div className="ai-logo-studio">
+                <div className="ai-logo-studio-head">
+                  <strong>{t('شعار البراند واللوجو (Brand Logo)', 'Brand Logo Studio')}</strong>
+                  {(() => {
+                    try {
+                      const savedLogo = window.localStorage.getItem('upklick_saved_brand_logo') || '';
+                      if (!savedLogo) return null;
+                      return (
+                        <button
+                          type="button"
+                          disabled={locked}
+                          className="ai-funnel-chip"
+                          onClick={() => {
+                            onChange('logoMode', 'upload');
+                            onChange('logoUrl', savedLogo);
+                            showToast.success(t('تم تطبيق اللوجو المحفوظ على المشروع', 'Applied saved brand logo'));
+                          }}
+                        >
+                          {t('استخدام اللوجو المحفوظ', 'Use Saved Logo')}
+                        </button>
+                      );
+                    } catch {
+                      return null;
+                    }
+                  })()}
+                </div>
+                <div className="ai-iform-pills compact">
+                  {(
+                    [
+                      ['ai', t('ابتكار لوجو بالذكاء الاصطناعي (AI Logo)', 'AI Generate Vector Logo')],
+                      ['upload', t('رفع لوجو جاهز', 'Upload Your Logo')],
+                      ['none', t('بدون لوجو (نص فقط)', 'Text Wordmark Only')],
+                    ] as const
+                  ).map(([modeId, modeLabel]) => {
+                    const active = (v.logoMode || 'ai') === modeId;
+                    return (
+                      <button
+                        key={modeId}
+                        type="button"
+                        disabled={locked}
+                        className={`ai-iform-pill ${active ? 'active' : ''}`}
+                        onClick={() => onChange('logoMode', modeId)}
+                      >
+                        {active && <Check size={11} />}
+                        <span>{modeLabel}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+                {(v.logoMode || 'ai') === 'ai' && (
+                  <input
+                    type="text"
+                    disabled={locked}
+                    value={v.logoPrompt ?? ''}
+                    onChange={e => onChange('logoPrompt', e.target.value)}
+                    placeholder={t(
+                      'صف فكرة اللوجو (اختياري) مثال: شعلة نارية وتاج ذهبي للبراند، أو حرف هندسي تقني…',
+                      'Describe your desired logo mark (optional), e.g. crisp flame crest, geometric cube…',
+                    )}
+                  />
+                )}
+                {(v.logoMode || 'ai') === 'upload' && (
+                  <div className="ai-logo-upload-row">
+                    <label className="ai-logo-file-btn">
+                      <FileUp size={13} />
+                      <span>{t('اختر صورة أو SVG', 'Upload PNG / JPG / SVG')}</span>
+                      <input
+                        type="file"
+                        hidden
+                        disabled={locked}
+                        accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                        onChange={e => {
+                          const file = e.target.files?.[0];
+                          if (!file) return;
+                          if (file.size > 180 * 1024) {
+                            showToast.error(t('الحد الأقصى لحجم اللوجو 180 كيلوبايت', 'Logo file must be under 180 KB'));
+                            return;
+                          }
+                          const reader = new FileReader();
+                          reader.onload = () => {
+                            if (typeof reader.result === 'string') {
+                              onChange('logoUrl', reader.result);
+                            }
+                          };
+                          reader.readAsDataURL(file);
+                        }}
+                      />
+                    </label>
+                    <input
+                      type="url"
+                      dir="ltr"
+                      disabled={locked}
+                      value={v.logoUrl?.startsWith('data:') ? '' : (v.logoUrl ?? '')}
+                      onChange={e => onChange('logoUrl', e.target.value)}
+                      placeholder={t('أو الصق رابط اللوجو https://...', 'Or paste logo https:// URL')}
+                    />
+                    {v.logoUrl && (
+                      <img src={v.logoUrl} alt="Logo" className="ai-logo-thumb" />
+                    )}
+                  </div>
+                )}
+              </div>
             </div>
 
             {/* Section 2: Granular Step-by-Step Funnel Architect */}
@@ -4133,6 +4312,35 @@ function CopilotActionForm({
                 <span className="ai-funnel-step-num">2</span>
                 <strong>{t('هيكلة الفانل وتفاصيل كل خطوة وأقسامها', 'Step-by-Step Funnel Architect & Sections')}</strong>
               </div>
+
+              <FormField label={t('عرض الخطوات وشريط التنقّل العلوي', 'Navigation & Step Isolation Mode')} arabic={arabic}>
+                <div className="ai-nav-mode-row">
+                  <button
+                    type="button"
+                    disabled={locked}
+                    className={`ai-funnel-goal-card ${(v.navigationMode || 'standalone') === 'standalone' ? 'active' : ''}`}
+                    onClick={() => onChange('navigationMode', 'standalone')}
+                  >
+                    <span className="ai-funnel-goal-icon"><Layers size={15} /></span>
+                    <div>
+                      <b>{t('خطوات مستقلة بدون شريط تنقّل علوي', 'Standalone Funnel Steps (No Top Nav)')}</b>
+                      <small>{t('كل خطوة تظهر كصفحة مستقلة وتُفتح عبر الأزرار فقط دون عرض باقي الخطوات أعلى الصفحة', 'Each step behaves as a focused page; visitors move via buttons/forms with zero header links')}</small>
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={locked}
+                    className={`ai-funnel-goal-card ${(v.navigationMode || 'standalone') === 'website-nav' ? 'active' : ''}`}
+                    onClick={() => onChange('navigationMode', 'website-nav')}
+                  >
+                    <span className="ai-funnel-goal-icon"><Globe2 size={15} /></span>
+                    <div>
+                      <b>{t('موقع متكامل مع شريط تنقّل علوي', 'Website Mode (Header Nav Bar)')}</b>
+                      <small>{t('عرض الصفحات الرئيسية في الشريط العلوي للموقع مع إخفاء صفحات الدفع والشكر تلقائياً', 'Show main pages in top website header while hiding Checkout & Thank You steps')}</small>
+                    </div>
+                  </button>
+                </div>
+              </FormField>
 
               <div className="ai-funnel-goal-grid" role="radiogroup" aria-label={t('نوع الفانل', 'Funnel Type')}>
                 {funnelGoalOptions.map(opt => {
@@ -4713,6 +4921,61 @@ function CopilotActionForm({
               </span>
             )}
           </div>
+
+          {(summary.logoSvg || summary.logoUrl) && (
+            <div className="ai-logo-preview-card">
+              <div className="ai-logo-preview-left">
+                {summary.logoUrl ? (
+                  <img src={summary.logoUrl} alt={summary.name} className="ai-logo-thumb" />
+                ) : (
+                  <span
+                    className="ai-logo-svg-wrap"
+                    dangerouslySetInnerHTML={{ __html: String(summary.logoSvg) }}
+                  />
+                )}
+                <div>
+                  <strong>{t('شعار وهوية البراند جاهزان', 'Brand Logo Generated & Embedded')}</strong>
+                  <small>{t('تم دمجه داخل الفانل — يمكنك تحميله أو حفظه لجميع مشاريعك القادمة', 'Included inside your funnel — download or save to your brand kit')}</small>
+                </div>
+              </div>
+              <div className="ai-logo-preview-actions">
+                {summary.logoSvg && (
+                  <button
+                    type="button"
+                    className="ai-funnel-rate-btn"
+                    onClick={() => {
+                      const blob = new Blob([summary.logoSvg!], { type: 'image/svg+xml;charset=utf-8' });
+                      const url = URL.createObjectURL(blob);
+                      const a = document.createElement('a');
+                      a.href = url;
+                      a.download = `${(summary.name || 'brand').toLowerCase().replace(/[^a-z0-9]+/gi, '-')}-logo.svg`;
+                      a.click();
+                      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+                    }}
+                  >
+                    <Download size={13} />
+                    <span>{t('تحميل SVG', 'Download SVG')}</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="ai-funnel-rate-btn active up"
+                  onClick={() => {
+                    try {
+                      const valueToSave = summary.logoUrl || `data:image/svg+xml;utf8,${encodeURIComponent(summary.logoSvg || '')}`;
+                      window.localStorage.setItem('upklick_saved_brand_logo', valueToSave);
+                      showToast.success(t('تم حفظ اللوجو لهوية البراند بنجاح', 'Logo saved to Brand Kit for future funnels'));
+                    } catch {
+                      showToast.error(t('تعذّر حفظ اللوجو', 'Could not save logo'));
+                    }
+                  }}
+                >
+                  <Check size={13} />
+                  <span>{t('حفظ اللوجو للبراند', 'Save to Brand Kit')}</span>
+                </button>
+              </div>
+            </div>
+          )}
 
           {Array.isArray(summary.steps) && summary.steps.length > 0 && (
             <div className="ai-funnel-step-chain">

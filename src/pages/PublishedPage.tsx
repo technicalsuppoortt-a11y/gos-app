@@ -235,7 +235,21 @@ export function PublishedPage({ asset, pageId, onNavigate, capture, analytics = 
         ) : !asset.formAsset && page.showHeader ? (
           <header className="fb-live-page-nav">
             <button className="fb-live-wordmark" onClick={() => navigate(asset.document.pages[0].id)}>
-              <span className="fb-nav-logo-mark"><Sparkles size={14} /></span>
+              {(asset.document.brandKit as any)?.logo ? (
+                <img
+                  src={(asset.document.brandKit as any).logo}
+                  alt={asset.document.brandKit?.name || asset.name}
+                  style={{ width: 28, height: 28, borderRadius: 8, objectFit: 'contain' }}
+                />
+              ) : (asset.document.brandKit as any)?.logoSvg ? (
+                <span
+                  className="fb-nav-logo-mark"
+                  style={{ background: 'transparent', padding: 0, width: 28, height: 28, display: 'inline-flex' }}
+                  dangerouslySetInnerHTML={{ __html: String((asset.document.brandKit as any).logoSvg) }}
+                />
+              ) : (
+                <span className="fb-nav-logo-mark"><Sparkles size={14} /></span>
+              )}
               {asset.document.brandKit?.name || asset.name}
             </button>
             <nav className="fb-live-desktop-nav" aria-label={t('Site navigation', 'التنقّل في الموقع')}>

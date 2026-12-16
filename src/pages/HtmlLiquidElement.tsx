@@ -109,7 +109,7 @@ export function HtmlLiquidElement({
     <iframe
       ref={frame}
       className={`pf-code-frame ${isDark ? 'dark' : ''}`}
-      title={translateText('HTML/Liquid output')}
+      title={editorMode ? translateText('HTML/Liquid output') : ''}
       sandbox="allow-scripts"
       scrolling="no"
       srcDoc={srcDoc}

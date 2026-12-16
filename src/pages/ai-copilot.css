@@ -2347,3 +2347,105 @@ html.dark .ai-iform-autofill-btn:hover:not(:disabled) {
   font-weight: 700;
   cursor: pointer;
 }
+
+.ai-logo-studio {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(248, 250, 252, 0.85);
+  border: 1px solid rgba(148, 163, 184, 0.28);
+}
+.ai-logo-studio-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+}
+.ai-logo-studio input[type="text"],
+.ai-logo-studio input[type="url"] {
+  width: 100%;
+  padding: 7px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  background: #fff;
+  font: inherit;
+  font-size: 12px;
+}
+.ai-logo-upload-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.ai-logo-upload-row input[type="url"] {
+  flex: 1 1 180px;
+}
+.ai-logo-file-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 11px;
+  border-radius: 8px;
+  border: 1px solid rgba(124, 58, 237, 0.35);
+  background: rgba(124, 58, 237, 0.08);
+  color: #6d28d9;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.ai-logo-thumb {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  object-fit: contain;
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  background: #fff;
+}
+.ai-nav-mode-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.ai-logo-preview-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(248, 250, 252, 0.85);
+  border: 1px solid rgba(148, 163, 184, 0.25);
+}
+.ai-logo-preview-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.ai-logo-preview-left strong {
+  display: block;
+  font-size: 12.5px;
+}
+.ai-logo-preview-left small {
+  display: block;
+  font-size: 11px;
+  color: #64748b;
+}
+.ai-logo-svg-wrap {
+  display: inline-flex;
+  line-height: 0;
+}
+.ai-logo-preview-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+@media (max-width: 640px) {
+  .ai-nav-mode-row {
+    grid-template-columns: 1fr;
+  }
+}
