@@ -42,3 +42,9 @@ test('parent resolution does not handle public routes or arbitrary tab queries',
   assert.equal(parentWorkspaceLocation('/login'), null);
   assert.equal(parentWorkspaceLocation('/dashboard/booking', '?tab=availability'), null);
 });
+
+test('ads pages return to the marketing hub', () => {
+  assert.equal(parentWorkspaceLocation('/dashboard/ads'), '/dashboard/marketing');
+  assert.equal(parentWorkspaceLocation('/dashboard/ads', '?tab=rules'), '/dashboard/marketing');
+  assert.equal(parentWorkspaceLocation('/dashboard/marketing'), null);
+});
