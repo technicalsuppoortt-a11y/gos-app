@@ -58,7 +58,7 @@ const pageCopy: Record<string, { title: string; description: string }> = {
   '/dashboard/analytics': { title: 'Analytics', description: 'Understand performance across your business.' },
   '/dashboard/knowledge': { title: 'Business Knowledge', description: 'Manage the sources that your assistant uses.' },
   '/dashboard/activity': { title: 'Activity Log', description: 'View changes and events in your workspace.' },
-  '/dashboard/content': { title: 'Content Generator', description: 'Create content for your business.' },
+  '/dashboard/content': { title: 'Content management and scheduling', description: 'Create your content, schedule it and talk to your audience from one place.' },
   '/dashboard/academy': { title: 'Upklick Academy', description: 'Explore learning resources.' },
   '/dashboard/settings/privacy': { title: 'Privacy Policy', description: 'Review how we protect your personal and business data.' },
 };
@@ -221,7 +221,7 @@ export const Header: React.FC<HeaderProps> = ({ title, onMenu, onToggleAskUpklic
   const copy = pageCopy[location.pathname] ?? (dashboardSection ? pageCopy[dashboardSection] : undefined) ?? { title: 'Workspace settings', description: 'Manage your workspace and business preferences.' };
   const pageTitle = title ?? copy.title;
   const isAutomationPage = location.pathname === '/dashboard/automation';
-  const isAdsPage = location.pathname === '/dashboard/ads';
+  const isAdsPage = ['/dashboard/ads', '/dashboard/content'].includes(location.pathname);
   const [automationSection, setAutomationSection] = useState<string | null>(null);
   useEffect(() => {
     const onSection = (e: Event) => setAutomationSection((e as CustomEvent<string | null>).detail ?? null);

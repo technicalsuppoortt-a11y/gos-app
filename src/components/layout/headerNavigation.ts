@@ -14,7 +14,7 @@ export function parentWorkspaceLocation(pathname: string, search = ''): string |
     return '/dashboard/products-payments?tab=discounts';
   }
   // Pages opened from a hub go back to it, although their path is not nested under it.
-  if (base === '/dashboard/ads') return parts.length > 2 ? base : '/dashboard/marketing';
+  if (base === '/dashboard/ads' || base === '/dashboard/content') return parts.length > 2 ? base : '/dashboard/marketing';
   // Settings' first subpath is its base tab; /settings redirects to /settings/profile.
   if (parts[0] === 'dashboard' && parts[1] === 'settings') {
     return parts.length > 3 ? '/' + parts.slice(0, 3).join('/') : null;
