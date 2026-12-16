@@ -65,13 +65,13 @@ export const gosStreamRequest = typeof createGosStreamTransport === 'function'
   : (async () => { throw new Error('Stream transport unavailable.'); });
 
 /**
- * A WhatsApp file the API saved for an inbox message, loaded with the signed-in token and kept as a
+ * A file the API saved for an inbox message, or a customer's picture, loaded with the signed-in token and kept as a
  * blob URL (an <img> cannot send the Authorization header). Each file is fetched once per session.
  */
 const inboxMediaCache = new Map<string, Promise<string>>();
 export function inboxMediaUrl(apiPath: string): Promise<string> {
   const path = apiPath.replace(/^\/api\/v1/, '');
-  if (!/^\/inbox\/conversations\/[A-Za-z0-9_-]+\/messages\/[A-Za-z0-9_-]+\/media$/.test(path)) return Promise.reject(new Error('Invalid media path.'));
+  if (!/^\/inbox\/conversations\/[A-Za-z0-9_-]+\/(?:messages\/[A-Za-z0-9_-]+\/media|avatar)$/.test(path)) return Promise.reject(new Error('Invalid media path.'));
   let pending = inboxMediaCache.get(path);
   if (!pending) {
     pending = (async () => {

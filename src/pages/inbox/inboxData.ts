@@ -68,6 +68,8 @@ export type Conversation = {
   id: string;
   name: string;
   avatar?: string;
+  /** API path of the customer's picture saved on the server; `avatar` is Meta's link, which expires. */
+  avatarPath?: string;
   initials: string;
   channel: ChannelId;
   lastInboundAt?: string | null;
