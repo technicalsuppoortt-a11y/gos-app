@@ -1162,6 +1162,67 @@ export const AICopilot: React.FC = () => {
     }
   }
 
+  async function evolveFunnelDesign(
+    formId: string,
+    assetId: string,
+    instruction: string,
+    brief: Record<string, string>,
+    isArabicForm: boolean,
+  ) {
+    try {
+      const res = await gosApi.evolveFunnel(assetId, {
+        instruction,
+        brief,
+        uiLanguage: isArabicForm ? 'ar' : uiLanguage,
+      });
+      if (res.asset && typeof res.asset.id === 'string') {
+        const evolvedAsset = res.asset as unknown as Asset;
+        void setAssetWorkspace(current => ({
+          ...current,
+          assets: [evolvedAsset, ...current.assets.filter(a => a.id !== evolvedAsset.id)],
+        })).catch(() => {});
+      }
+      setForms(prev => {
+        const existing = prev[formId];
+        if (!existing) return prev;
+        return {
+          ...prev,
+          [formId]: {
+            ...existing,
+            resultNote: res.message || existing.resultNote,
+            resultSummary: res.summary ?? existing.resultSummary,
+          },
+        };
+      });
+      setMessages(current =>
+        current.map(m =>
+          m.formId === formId && m.form
+            ? {
+                ...m,
+                form: {
+                  ...m.form,
+                  resultNote: res.message || m.form.resultNote,
+                  resultSummary: res.summary ?? m.form.resultSummary,
+                },
+              }
+            : m,
+        ),
+      );
+      showToast.success(
+        res.message ||
+          (isArabicForm
+            ? 'تم تطوير التصميم وحفظ التعلم بنجاح'
+            : translateText('Design evolved & saved to learning memory')),
+      );
+    } catch (error: any) {
+      showToast.error(
+        backendError(error) ||
+          (isArabicForm ? 'تعذّر تطوير التصميم حالياً.' : 'Could not evolve funnel design right now.'),
+      );
+      throw error;
+    }
+  }
+
   async function confirmDraft(draftId: string) {
     const draft = drafts[draftId];
     if (!draft || busy) return;
@@ -1480,6 +1541,9 @@ export const AICopilot: React.FC = () => {
                             workspaceCalendars={workspaceCalendars}
                             onChange={(key, value) => updateFormField(activeForm.id, key, value)}
                             onSubmit={() => void submitActionForm(activeForm.id, isArabicMsg)}
+                            onEvolveFunnel={(assetId, instruction, brief) =>
+                              evolveFunnelDesign(activeForm.id, assetId, instruction, brief, isArabicMsg)
+                            }
                             onOpenHref={href => navigate(href)}
                           />
                         )}
@@ -2410,6 +2474,7 @@ function CopilotActionForm({
   workspaceCalendars,
   onChange,
   onSubmit,
+  onEvolveFunnel,
   onOpenHref,
 }: {
   form: CopilotForm;
@@ -2420,6 +2485,7 @@ function CopilotActionForm({
   workspaceCalendars: Array<{ id: string; name: string; duration?: number; location?: string }>;
   onChange: (key: string, value: string) => void;
   onSubmit: () => void;
+  onEvolveFunnel?: (assetId: string, instruction: string, brief: Record<string, string>) => Promise<void>;
   onOpenHref: (href: string) => void;
 }) {
   const t = (arText: string, enText: string) => (arabic ? arText : translateText(enText));
@@ -2427,6 +2493,10 @@ function CopilotActionForm({
   const locked = form.status === 'submitting' || form.status === 'completed';
   const { currency: workspaceCurrency } = useCurrency();
   const [showAdvancedFunnel, setShowAdvancedFunnel] = useState(false);
+  const [feedbackRating, setFeedbackRating] = useState<-1 | 0 | 1>(0);
+  const [feedbackBusy, setFeedbackBusy] = useState(false);
+  const [evolveInput, setEvolveInput] = useState('');
+  const [evolveBusy, setEvolveBusy] = useState(false);
 
   const pipelines = useMemo(() => {
     const map = new Map<string, { id: string; name: string; stages: Array<{ id: string; label: string }> }>();
@@ -3772,11 +3842,11 @@ function CopilotActionForm({
                 <strong>{t('التصميم والهدف واللغة', 'Template, Goal & Language')}</strong>
               </div>
 
-              <FormField label={t('اختر ستايل القالب الاحترافي', 'Visual Template Style')} arabic={arabic}>
-                <div className="ai-funnel-template-grid" role="radiogroup" aria-label={t('قالب الفانل', 'Funnel Template')}>
+              <FormField label={t('أسلوب التصميم بالذكاء الاصطناعي', 'AI Design Style Mode')} arabic={arabic}>
+                <div className="ai-funnel-template-grid" role="radiogroup" aria-label={t('أسلوب الفانل', 'Funnel Design Style')}>
                   {(
                     [
-                      ['auto', t('اختيار ذكي تلقائي', 'Smart Auto-Match'), '#7C3AED'],
+                      ['bespoke-ai', t('إبداع حر مخصص بالذكاء الاصطناعي (يتعلم ويتطور)', 'Bespoke AI Creative (Custom + Self-Learning)'), '#7C3AED'],
                       ['flagship-sales', t('عروض ومبيعات مباشرة', 'Flagship Sales'), '#4F46E5'],
                       ['flagship-lead-magnet', t('تجميع عملاء (Opt-in)', 'Lead Magnet Squeeze'), '#059669'],
                       ['executive-vsl', t('فيديو واستشارات (VSL)', 'Executive VSL'), '#C84B31'],
@@ -3789,7 +3859,7 @@ function CopilotActionForm({
                       ['webinar-masterclass', t('ورشة عمل / ويبينار', 'Webinar & Masterclass'), '#7C3AED'],
                     ] as const
                   ).map(([id, label, color]) => {
-                    const active = (v.templateStyle || 'auto') === id;
+                    const active = (v.templateStyle === 'auto' || !v.templateStyle ? 'bespoke-ai' : v.templateStyle) === id;
                     return (
                       <button
                         key={id}
@@ -4347,6 +4417,39 @@ function CopilotActionForm({
               <span>{summary.language === 'ar' ? 'RTL Arabic' : 'LTR English'}</span>
             </div>
           </div>
+
+          <div className="ai-funnel-dna-strip">
+            <span className="ai-funnel-dna-pill">
+              <Sparkles size={12} />
+              <span>
+                {summary.generationMode === 'bespoke'
+                  ? (summary.designStyle || t('تصميم AI مخصص', 'Bespoke AI Design'))
+                  : (summary.templateName || t('قالب احترافي', 'Curated Template'))}
+              </span>
+            </span>
+            {typeof summary.qualityScore === 'number' && (
+              <span className="ai-funnel-quality-pill">
+                <ShieldCheck size={12} />
+                <span>{t(`الجودة ${summary.qualityScore}/100`, `Quality ${summary.qualityScore}/100`)}</span>
+              </span>
+            )}
+            <span className="ai-funnel-dna-pill muted">
+              <BrainCircuit size={12} />
+              <span>
+                {(summary.learnedPatternsCount ?? 0) > 0
+                  ? t(`تعلّم من ${summary.learnedPatternsCount} تصاميم سابقة`, `Learned from ${summary.learnedPatternsCount} prior runs`)
+                  : t('ذاكرة التعلم والتطوير نشطة', 'Self-learning active')}
+              </span>
+            </span>
+            {Array.isArray(summary.palette) && summary.palette.length > 0 && (
+              <span className="ai-funnel-dna-palette" aria-label={t('لوحة الألوان', 'Color palette')}>
+                {summary.palette.slice(0, 4).map((hex, i) => (
+                  <i key={`${hex}-${i}`} style={{ backgroundColor: hex }} title={hex} />
+                ))}
+              </span>
+            )}
+          </div>
+
           {Array.isArray(summary.steps) && summary.steps.length > 0 && (
             <div className="ai-funnel-step-chain">
               {summary.steps.map((st, idx) => (
@@ -4358,6 +4461,7 @@ function CopilotActionForm({
               ))}
             </div>
           )}
+
           <div className="ai-funnel-blueprint-actions">
             {summary.firstPageId && form.resultHref && (
               <button
@@ -4377,6 +4481,111 @@ function CopilotActionForm({
               </button>
             )}
           </div>
+
+          <div className="ai-funnel-feedback-row">
+            <span>{t('درّب الذكاء الاصطناعي على ذوقك:', 'Teach Ask Upklick your design taste:')}</span>
+            <div className="ai-funnel-feedback-btns">
+              <button
+                type="button"
+                disabled={feedbackBusy}
+                className={`ai-funnel-rate-btn ${feedbackRating === 1 ? 'active up' : ''}`}
+                onClick={async () => {
+                  if (!summary.assetId || feedbackBusy) return;
+                  setFeedbackBusy(true);
+                  try {
+                    await gosApi.submitFunnelFeedback(summary.assetId, {
+                      rating: 1,
+                      note: summary.designStyle ? `Preferred ${summary.designStyle}` : undefined,
+                    });
+                    setFeedbackRating(1);
+                    showToast.success(t('تم حفظ إعجابك لتطوير التصاميم القادمة', 'Saved! Future funnels will build on this style.'));
+                  } catch {
+                    showToast.error(t('تعذّر حفظ التقييم', 'Could not save feedback'));
+                  } finally {
+                    setFeedbackBusy(false);
+                  }
+                }}
+              >
+                <ThumbsUp size={13} />
+                <span>{t('أعجبني — اعتمد الأسلوب', 'Love it — learn style')}</span>
+              </button>
+              <button
+                type="button"
+                disabled={feedbackBusy}
+                className={`ai-funnel-rate-btn ${feedbackRating === -1 ? 'active down' : ''}`}
+                onClick={async () => {
+                  if (!summary.assetId || feedbackBusy) return;
+                  setFeedbackBusy(true);
+                  try {
+                    await gosApi.submitFunnelFeedback(summary.assetId, { rating: -1 });
+                    setFeedbackRating(-1);
+                    showToast.info(t('حفظنا الملاحظة لتجنب هذا الأسلوب لاحقاً', 'Noted — the AI will innovate a fresher direction next time.'));
+                  } catch {
+                    showToast.error(t('تعذّر حفظ التقييم', 'Could not save feedback'));
+                  } finally {
+                    setFeedbackBusy(false);
+                  }
+                }}
+              >
+                <ThumbsDown size={13} />
+                <span>{t('يحتاج تطوير', 'Needs upgrade')}</span>
+              </button>
+            </div>
+          </div>
+
+          {onEvolveFunnel && summary.assetId && (
+            <div className="ai-funnel-evolve-box">
+              <div className="ai-funnel-quick-chips">
+                {(
+                  [
+                    t('اجعل التصميم أفخم بألوان داكنة وتأثيرات زجاجية', 'Make it ultra-luxury dark glassmorphism'),
+                    t('اجعله بأسلوب Apple النظيف والبسيط', 'Clean Apple minimalist editorial style'),
+                    t('أضف مقارنة قوية قبل وبعد وجدول مميزات أوضح', 'Stronger before/after comparison & Bento grid'),
+                    t('ابتكر تخطيطاً ولوحة ألوان مختلفة تماماً', 'Invent a completely fresh layout & palette'),
+                  ] as const
+                ).map(preset => (
+                  <button
+                    key={preset}
+                    type="button"
+                    disabled={evolveBusy}
+                    className="ai-funnel-chip"
+                    onClick={() => setEvolveInput(preset)}
+                  >
+                    {preset}
+                  </button>
+                ))}
+              </div>
+              <form
+                className="ai-funnel-evolve-form"
+                onSubmit={async event => {
+                  event.preventDefault();
+                  const instruction = evolveInput.trim();
+                  if (!instruction || evolveBusy) return;
+                  setEvolveBusy(true);
+                  try {
+                    await onEvolveFunnel(summary.assetId, instruction, form.values);
+                    setEvolveInput('');
+                  } catch {
+                    // toast handled by parent
+                  } finally {
+                    setEvolveBusy(false);
+                  }
+                }}
+              >
+                <input
+                  type="text"
+                  disabled={evolveBusy}
+                  value={evolveInput}
+                  onChange={e => setEvolveInput(e.target.value)}
+                  placeholder={t('اطلب تطويراً مخصصاً (مثال: خليه أفخم بألوان ذهبية وتركيز على الضمان)…', 'Ask the AI to evolve this design (e.g. Dark luxury Bento with bold KPI cards)…')}
+                />
+                <button type="submit" disabled={evolveBusy || !evolveInput.trim()} className="ai-funnel-evolve-btn">
+                  {evolveBusy ? <LoaderCircle size={13} className="ai-spinner" /> : <RotateCcw size={13} />}
+                  <span>{evolveBusy ? t('جارٍ التطوير…', 'Evolving…') : t('طوّر التصميم الآن', 'Evolve Design')}</span>
+                </button>
+              </form>
+            </div>
+          )}
         </div>
       )}
 

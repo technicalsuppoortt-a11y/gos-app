@@ -128,7 +128,17 @@ export type CopilotAssetSummary = {
   name: string;
   assetKind: 'funnel' | 'website';
   funnelType: string;
+  templateStyle?: string;
+  templateName?: string;
+  generationMode?: 'bespoke' | 'template' | string;
+  designStyle?: string;
+  visualArchetype?: string;
+  palette?: string[];
+  qualityScore?: number;
+  learnedPatternsCount?: number;
+  refinementCount?: number;
   language: 'ar' | 'en';
+  currency?: string;
   accentColor: string;
   headline: string;
   stepsCount: number;
@@ -362,6 +372,10 @@ export const gosApi = {
     }
   },
   createCopilotDraft: (body: { draft: ApiRecord; record: ApiRecord; requestId: string }) => gosRequest<{ id?: string; name?: string; kind?: string; href?: string; hrefLabel?: string }>('/ai/copilot/draft', { method: 'POST', body }),
+  submitFunnelFeedback: (assetId: string, body: { rating: -1 | 0 | 1; note?: string }) =>
+    gosRequest<{ ok: boolean; rating: number; lessonsCount: number }>(`/ai/copilot/funnels/${id(assetId)}/feedback`, { method: 'POST', body }),
+  evolveFunnel: (assetId: string, body: { instruction: string; brief?: Record<string, string>; uiLanguage?: string }) =>
+    gosRequest<{ ok: boolean; asset?: ApiRecord | null; summary?: CopilotAssetSummary | null; message: string }>(`/ai/copilot/funnels/${id(assetId)}/evolve`, { method: 'POST', body }),
   conversations: (signal?: AbortSignal) => statusRead<{ conversations: ApiRecord[] }>('/inbox/conversations', 3000, signal),
   conversation: (conversationId: string, signal?: AbortSignal) => gosRequest<{ conversation: ApiRecord; messages: ApiRecord[] }>(`/inbox/conversations/${id(conversationId)}`, { signal }),
   // A team member's reply, sent to the customer through the connected Messenger, Instagram or WhatsApp channel.
