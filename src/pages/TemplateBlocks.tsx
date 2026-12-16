@@ -425,7 +425,12 @@ export function TemplateBlockRenderer({
     .filter(Boolean);
 
   const triggerCta = () => onAction(item);
+  const isRtl =
+    (item.styles?.customCss || '').includes('direction:rtl') ||
+    Boolean(language && language.startsWith('ar')) ||
+    /[\u0600-\u06FF]/.test(`${c.title || ''} ${c.body || ''}`);
 
+  const renderLayout = (): React.ReactNode => {
   switch (layout) {
     /* ======================================================================
        1. BUSINESS DEVELOPMENT
@@ -1184,7 +1189,7 @@ export function TemplateBlockRenderer({
                       <path d="M14,60 A46,46 0 0,1 106,60" fill="none" stroke="rgba(255,255,255,0.12)" strokeWidth="10" strokeLinecap="round" />
                       <path d="M14,60 A46,46 0 0,1 94,28" fill="none" stroke="#ec4899" strokeWidth="10" strokeLinecap="round" />
                     </svg>
-                    <b style={{ display: 'block', fontSize: 22, fontWeight: 900, color: '#fff', marginTop: -28 }}>73%</b>
+                    <b style={{ display: 'block', fontSize: 22, fontWeight: 900, color: '#fff', marginTop: -28 }}>{c.metricValue || '73%'}</b>
                     <small style={{ display: 'block', fontSize: 11, color: '#cbd5e1', marginTop: 6 }}>{c.caption || 'Adopted Feature Velocity'}</small>
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'center', gap: 6, marginTop: 12, flexWrap: 'wrap' }}>
@@ -1548,7 +1553,11 @@ export function TemplateBlockRenderer({
                   <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: 8 }}>
                     <div>
                       <strong style={{ fontSize: 32, fontWeight: 900, color: '#fff' }}>{c.calloutTitle || '$97'}</strong>{' '}
-                      <del style={{ fontSize: 15, color: '#94a3b8' }}>$297</del>
+                      {c.comparePrice ? (
+                        <del style={{ fontSize: 15, color: '#94a3b8' }}>{c.comparePrice}</del>
+                      ) : !c.calloutTitle ? (
+                        <del style={{ fontSize: 15, color: '#94a3b8' }}>$297</del>
+                      ) : null}
                     </div>
                     <span style={{ background: 'var(--brand-kit-primary, #10b981)', color: '#052e16', fontSize: 11.5, fontWeight: 800, padding: '4px 11px', borderRadius: 99 }}>
                       {c.calloutBody || 'SAVE 67% TODAY'}
@@ -1594,7 +1603,7 @@ export function TemplateBlockRenderer({
             <div style={{ background: '#ffffff', border: '2px solid #4f46e5', borderRadius: 16, padding: 24, boxShadow: '0 18px 42px rgba(79,70,229,0.12)' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14, paddingBottom: 10, borderBottom: '1px solid #e2e8f0' }}>
                 <b style={{ fontSize: 15, color: '#0f172a' }}>{c.subtitle || 'Express Order Form · Step 2'}</b>
-                <small style={{ color: 'var(--brand-kit-primary, #059669)', fontWeight: 700 }}>🔒 256-Bit SSL</small>
+                <small style={{ color: 'var(--brand-kit-primary, #059669)', fontWeight: 700 }}>{c.badge || '🔒 256-Bit SSL'}</small>
               </div>
               {items.map((fi, i) => (
                 <div key={i} style={{ height: 42, border: '1px solid #cbd5e1', borderRadius: 8, padding: '0 14px', display: 'flex', alignItems: 'center', fontSize: 13, color: '#64748b', marginBottom: 10, background: '#f8fafc' }}>
@@ -1735,7 +1744,7 @@ export function TemplateBlockRenderer({
               </EditableElementPart>
               <div style={{ display: 'grid', gap: 12 }}>
                 {cards.map((bl, idx) => (
-                  <div key={idx} style={{ padding: '12px 16px', borderInlineStart: '3.5px solid #10b981', background: '#f8fafc', borderRadius: '0 10px 10px 0' }}>
+                  <div key={idx} style={{ padding: '12px 16px', borderInlineStart: '3.5px solid #10b981', background: '#f8fafc', borderRadius: 10 }}>
                     <b style={{ display: 'block', fontSize: 14, color: '#0f172a', marginBottom: 3 }}>{bl.title}</b>
                     <span style={{ fontSize: 13, color: '#64748b' }}>{bl.body}</span>
                   </div>
@@ -2350,4 +2359,15 @@ export function TemplateBlockRenderer({
     default:
       return null;
   }
+  };
+
+  const rendered = renderLayout();
+  if (!rendered) return null;
+  return isRtl ? (
+    <div dir="rtl" style={{ direction: 'rtl', textAlign: 'right' }}>
+      {rendered}
+    </div>
+  ) : (
+    <>{rendered}</>
+  );
 }

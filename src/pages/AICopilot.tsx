@@ -11,6 +11,8 @@ import type { Asset } from './asset-model';
 import { newProduct, defaultConfig, formatPrice } from './commerce/model';
 import { createBuilderDocument } from './BuilderWorkspace';
 import { useUILanguage, translateText, localizeNode } from '../i18n/display';
+import { SUPPORTED_CURRENCIES } from '../utils/currency';
+import { useCurrency } from '../context/CurrencyContext';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
@@ -2423,6 +2425,8 @@ function CopilotActionForm({
   const t = (arText: string, enText: string) => (arabic ? arText : translateText(enText));
   const v = form.values;
   const locked = form.status === 'submitting' || form.status === 'completed';
+  const { currency: workspaceCurrency } = useCurrency();
+  const [showAdvancedFunnel, setShowAdvancedFunnel] = useState(false);
 
   const pipelines = useMemo(() => {
     const map = new Map<string, { id: string; name: string; stages: Array<{ id: string; label: string }> }>();
@@ -2645,7 +2649,7 @@ function CopilotActionForm({
 
   const handleSmartAutoFill = () => {
     const langAr = form.kind === 'landing' ? (v.language ? v.language === 'ar' : arabic) : arabic;
-    const cur = v.currency || 'USD';
+    const cur = v.currency || workspaceCurrency || 'USD';
     const setBatch = (entries: Record<string, string>) => {
       for (const [k, val] of Object.entries(entries)) {
         onChange(k, val);
@@ -3383,10 +3387,10 @@ function CopilotActionForm({
                   <input type="number" min="0" step="any" dir="ltr" disabled={locked} value={v.price ?? '0'} onChange={e => onChange('price', e.target.value)} />
                 </FormField>
                 <FormField label={t('العملة', 'Currency')} arabic={arabic}>
-                  <select disabled={locked} value={v.currency || 'USD'} onChange={e => onChange('currency', e.target.value)}>
-                    {['USD', 'EGP', 'SAR', 'AED', 'EUR'].map(c => (
-                      <option key={c} value={c}>
-                        {c}
+                  <select disabled={locked} value={v.currency || workspaceCurrency || 'USD'} onChange={e => onChange('currency', e.target.value)}>
+                    {SUPPORTED_CURRENCIES.map(c => (
+                      <option key={c.code} value={c.code}>
+                        {c.code}{c.symbol !== c.code ? ` (${c.symbol})` : ''}
                       </option>
                     ))}
                   </select>
@@ -3699,10 +3703,10 @@ function CopilotActionForm({
                   <input type="number" min="0" step="any" dir="ltr" disabled={locked} value={v.price ?? ''} onChange={e => onChange('price', e.target.value)} placeholder="99" />
                 </FormField>
                 <FormField label={t('العملة', 'Currency')} arabic={arabic}>
-                  <select disabled={locked} value={v.currency || 'USD'} onChange={e => onChange('currency', e.target.value)}>
-                    {['USD', 'EGP', 'SAR', 'AED', 'EUR'].map(c => (
-                      <option key={c} value={c}>
-                        {c}
+                  <select disabled={locked} value={v.currency || workspaceCurrency || 'USD'} onChange={e => onChange('currency', e.target.value)}>
+                    {SUPPORTED_CURRENCIES.map(c => (
+                      <option key={c.code} value={c.code}>
+                        {c.code}{c.symbol !== c.code ? ` (${c.symbol})` : ''}
                       </option>
                     ))}
                   </select>
@@ -3761,12 +3765,49 @@ function CopilotActionForm({
 
         {form.kind === 'landing' && (
           <div className="ai-funnel-brief">
-            {/* Step 1: Architecture & Business Identity */}
+            {/* Quick-Build Core Brief */}
             <div className="ai-funnel-section">
               <div className="ai-funnel-section-head">
                 <span className="ai-funnel-step-num">1</span>
-                <strong>{t('هيكلة الفانل وهوية النشاط', 'Funnel Architecture & Business Identity')}</strong>
+                <strong>{t('التصميم والهدف واللغة', 'Template, Goal & Language')}</strong>
               </div>
+
+              <FormField label={t('اختر ستايل القالب الاحترافي', 'Visual Template Style')} arabic={arabic}>
+                <div className="ai-funnel-template-grid" role="radiogroup" aria-label={t('قالب الفانل', 'Funnel Template')}>
+                  {(
+                    [
+                      ['auto', t('اختيار ذكي تلقائي', 'Smart Auto-Match'), '#7C3AED'],
+                      ['flagship-sales', t('عروض ومبيعات مباشرة', 'Flagship Sales'), '#4F46E5'],
+                      ['flagship-lead-magnet', t('تجميع عملاء (Opt-in)', 'Lead Magnet Squeeze'), '#059669'],
+                      ['executive-vsl', t('فيديو واستشارات (VSL)', 'Executive VSL'), '#C84B31'],
+                      ['coaching-luxury', t('كوتشينج وبراند شخصي', 'Coaching & Personal'), '#7C3AED'],
+                      ['medical-clinic', t('عيادات ومراكز طبية', 'Medical & Clinic'), '#0891B2'],
+                      ['saas-growth', t('برمجيات وSaaS', 'SaaS & AI Software'), '#22B573'],
+                      ['obsidian-launch', t('إطلاق فاخر داكن', 'Obsidian Dark Launch'), '#A855F7'],
+                      ['real-estate-finance', t('عقارات واستثمار', 'Real Estate & Finance'), '#D97706'],
+                      ['local-service-pro', t('خدمات ومقاولات', 'Local & Pro Services'), '#EA580C'],
+                      ['webinar-masterclass', t('ورشة عمل / ويبينار', 'Webinar & Masterclass'), '#7C3AED'],
+                    ] as const
+                  ).map(([id, label, color]) => {
+                    const active = (v.templateStyle || 'auto') === id;
+                    return (
+                      <button
+                        key={id}
+                        type="button"
+                        role="radio"
+                        aria-checked={active}
+                        disabled={locked}
+                        className={`ai-funnel-template-pill ${active ? 'active' : ''}`}
+                        onClick={() => onChange('templateStyle', id)}
+                      >
+                        <i className="ai-funnel-template-dot" style={{ backgroundColor: color }} />
+                        <span>{label}</span>
+                        {active && <Check size={11} />}
+                      </button>
+                    );
+                  })}
+                </div>
+              </FormField>
 
               <div className="ai-funnel-goal-grid" role="radiogroup" aria-label={t('نوع الفانل', 'Funnel Type')}>
                 {funnelGoalOptions.map(opt => {
@@ -3798,61 +3839,36 @@ function CopilotActionForm({
                 })}
               </div>
 
-              <FormField label={t('كام خطوة عاوز الفانل؟ (اختر عدد الخطوات)', 'How many steps do you want in this funnel?')} arabic={arabic}>
-                <div className="ai-funnel-steps-picker" role="radiogroup" aria-label={t('عدد خطوات الفانل', 'Funnel Steps')}>
-                  {(
-                    [
-                      ['2', t('خطوتان (2 Steps)', '2 Steps'), t('صفحة رئيسية + شكر', 'Landing + Thank You')],
-                      ['3', t('3 خطوات (موصى به)', '3 Steps (Recommended)'), t('عرض + حجز/طلب + شكر', 'Offer + Action + Thank You')],
-                      ['4', t('4 خطوات (+ VIP)', '4 Steps (+ VIP Upsell)'), t('عرض + طلب + ترقية + شكر', 'Sales + Order + Upsell + Thank You')],
-                    ] as const
-                  ).map(([cnt, title, sub]) => {
-                    const active = (v.stepsCount || '3') === cnt;
-                    return (
-                      <button
-                        key={cnt}
-                        type="button"
-                        role="radio"
-                        aria-checked={active}
-                        disabled={locked}
-                        className={`ai-funnel-step-option ${active ? 'active' : ''}`}
-                        onClick={() => onChange('stepsCount', cnt)}
-                      >
-                        <span className="ai-funnel-step-badge">{cnt}</span>
-                        <div>
-                          <b>{title}</b>
-                          <small>{sub}</small>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              </FormField>
-
               <div className="ai-iform-grid">
-                <FormField label={t('نوع المشروع', 'Asset Type')} arabic={arabic}>
-                  <div className="ai-iform-pills compact">
-                    <button
-                      type="button"
-                      disabled={locked}
-                      className={`ai-iform-pill ${(v.assetKind || 'funnel') === 'funnel' ? 'active' : ''}`}
-                      onClick={() => onChange('assetKind', 'funnel')}
-                    >
-                      {(v.assetKind || 'funnel') === 'funnel' && <Check size={11} />}
-                      <span>{t('فانل متعدد الخطوات', 'Multi-Step Funnel')}</span>
-                    </button>
-                    <button
-                      type="button"
-                      disabled={locked}
-                      className={`ai-iform-pill ${(v.assetKind || 'funnel') === 'website' ? 'active' : ''}`}
-                      onClick={() => onChange('assetKind', 'website')}
-                    >
-                      {(v.assetKind || 'funnel') === 'website' && <Check size={11} />}
-                      <span>{t('موقع إلكتروني', 'Website')}</span>
-                    </button>
+                <FormField label={t('عدد الخطوات', 'Funnel Steps')} arabic={arabic}>
+                  <div className="ai-iform-pills compact" role="radiogroup" aria-label={t('عدد خطوات الفانل', 'Funnel Steps')}>
+                    {(
+                      [
+                        ['2', t('2 خطوات', '2 Steps')],
+                        ['3', t('3 خطوات', '3 Steps')],
+                        ['4', t('4 خطوات (+ VIP)', '4 Steps (+VIP)')],
+                      ] as const
+                    ).map(([cnt, label]) => {
+                      const active = (v.stepsCount || '3') === cnt;
+                      return (
+                        <button
+                          key={cnt}
+                          type="button"
+                          role="radio"
+                          aria-checked={active}
+                          disabled={locked}
+                          className={`ai-iform-pill ${active ? 'active' : ''}`}
+                          onClick={() => onChange('stepsCount', cnt)}
+                        >
+                          {active && <Check size={11} />}
+                          <span>{label}</span>
+                        </button>
+                      );
+                    })}
                   </div>
                 </FormField>
-                <FormField label={t('لغة محتوى الفانل', 'Funnel Copy Language')} arabic={arabic}>
+
+                <FormField label={t('لغة الفانل', 'Copy Language')} arabic={arabic}>
                   <div className="ai-iform-pills compact">
                     <button
                       type="button"
@@ -3875,82 +3891,23 @@ function CopilotActionForm({
                   </div>
                 </FormField>
               </div>
-
-              <div className="ai-iform-grid">
-                <FormField label={t('اسم الفانل أو المشروع', 'Funnel / Project Name')} required arabic={arabic} error={errors.name}>
-                  <input
-                    type="text"
-                    disabled={locked}
-                    value={v.name ?? ''}
-                    onChange={e => onChange('name', e.target.value)}
-                    placeholder={t('مثال: فانل حجز استشارة ابتسامة هوليوود', 'e.g. Q4 Growth Strategy Funnel')}
-                  />
-                </FormField>
-                <FormField label={t('اسم البراند أو الشركة', 'Business / Brand Name')} arabic={arabic}>
-                  <input
-                    type="text"
-                    disabled={locked}
-                    value={v.businessName ?? ''}
-                    onChange={e => onChange('businessName', e.target.value)}
-                    placeholder={t('مثال: عيادة النيل لطب الأسنان', 'e.g. ScaleFlow Academy')}
-                  />
-                </FormField>
-              </div>
-
-              <FormField label={t('المجال أو التخصص (Niche)', 'Industry / Niche')} arabic={arabic}>
-                <input
-                  type="text"
-                  disabled={locked}
-                  value={v.niche ?? ''}
-                  onChange={e => onChange('niche', e.target.value)}
-                  placeholder={t('مثال: طب الأسنان التجميلي، تسويق عقاري، كورسات أونلاين…', 'e.g. B2B SaaS, Dental Clinic, Executive Coaching…')}
-                />
-                <div className="ai-funnel-quick-chips">
-                  {quickNiches.map(item => {
-                    const label = arabic ? item.ar : item.en;
-                    return (
-                      <button
-                        key={item.en}
-                        type="button"
-                        disabled={locked}
-                        className={`ai-funnel-chip ${v.niche === label ? 'active' : ''}`}
-                        onClick={() => onChange('niche', label)}
-                      >
-                        {label}
-                      </button>
-                    );
-                  })}
-                </div>
-              </FormField>
             </div>
 
-            {/* Step 2: Audience, Pain Points & Core Offer */}
             <div className="ai-funnel-section">
               <div className="ai-funnel-section-head">
                 <span className="ai-funnel-step-num">2</span>
-                <strong>{t('الجمهور ونقاط الألم وتفاصيل العرض', 'Audience, Pain Points & Core Offer')}</strong>
+                <strong>{t('العرض والسعر والعملة', 'Offer, Pricing & Currency')}</strong>
               </div>
 
-              <div className="ai-iform-grid">
-                <FormField label={t('الجمهور المستهدف (العميل المثالي)', 'Target Audience')} arabic={arabic}>
-                  <input
-                    type="text"
-                    disabled={locked}
-                    value={v.targetAudience ?? ''}
-                    onChange={e => onChange('targetAudience', e.target.value)}
-                    placeholder={t('مثال: أصحاب المتاجر الإلكترونية في مصر والخليج', 'e.g. SaaS founders doing $10k–$50k MRR')}
-                  />
-                </FormField>
-                <FormField label={t('أهم نقاط الألم والاعتراضات', 'Customer Pain Points & Objections')} arabic={arabic}>
-                  <input
-                    type="text"
-                    disabled={locked}
-                    value={v.painPoints ?? ''}
-                    onChange={e => onChange('painPoints', e.target.value)}
-                    placeholder={t('مثال: إهدار ميزانية الإعلانات بدون مبيعات ثابتة', 'e.g. High ad spend with low booking conversion')}
-                  />
-                </FormField>
-              </div>
+              <FormField label={t('اسم الفانل أو المشروع', 'Funnel / Project Name')} required arabic={arabic} error={errors.name}>
+                <input
+                  type="text"
+                  disabled={locked}
+                  value={v.name ?? ''}
+                  onChange={e => onChange('name', e.target.value)}
+                  placeholder={t('مثال: فانل حجز استشارة ابتسامة هوليوود', 'e.g. Q4 Growth Strategy Funnel')}
+                />
+              </FormField>
 
               <FormField
                 label={t('تفاصيل العرض الرئيسي وما سيحصل عليه العميل', 'Core Offer, Promise & Deliverables')}
@@ -3967,23 +3924,13 @@ function CopilotActionForm({
                     onChange('content', e.target.value);
                   }}
                   placeholder={t(
-                    'اشرح العرض بوضوح: ماذا تقدم؟ ما النتيجة الملموسة؟ هل يوجد بونص أو جلسة مجانية؟',
-                    'Describe your core offer, key deliverables, bonuses, and the concrete outcome buyers get…',
+                    'اشرح العرض باختصار: ماذا تقدم؟ لمن؟ وما النتيجة الملموسة؟',
+                    'Describe your offer, target client, and concrete outcome…',
                   )}
                 />
               </FormField>
 
-              <FormField label={t('الميزة التنافسية والإثبات أو الضمان (USP)', 'Unique Value, Proof & Guarantee')} arabic={arabic}>
-                <input
-                  type="text"
-                  disabled={locked}
-                  value={v.uniqueValue ?? ''}
-                  onChange={e => onChange('uniqueValue', e.target.value)}
-                  placeholder={t('مثال: ضمان استرجاع خلال 30 يوم + أكثر من 400 عميل ناجح', 'e.g. 30-day money-back guarantee · 500+ verified clients')}
-                />
-              </FormField>
-
-              <div className="ai-iform-grid three">
+              <div className="ai-iform-grid">
                 <FormField label={t('السعر (0 = مجاني)', 'Price (0 = Free)')} arabic={arabic}>
                   <input
                     type="number"
@@ -3997,118 +3944,224 @@ function CopilotActionForm({
                   />
                 </FormField>
                 <FormField label={t('العملة', 'Currency')} arabic={arabic}>
-                  <select disabled={locked} value={v.currency || 'USD'} onChange={e => onChange('currency', e.target.value)}>
-                    {['USD', 'EGP', 'SAR', 'AED', 'EUR'].map(c => (
-                      <option key={c} value={c}>
-                        {c}
+                  <select disabled={locked} value={v.currency || workspaceCurrency || 'USD'} onChange={e => onChange('currency', e.target.value)}>
+                    {SUPPORTED_CURRENCIES.map(c => (
+                      <option key={c.code} value={c.code}>
+                        {c.code}{c.symbol !== c.code ? ` (${c.symbol})` : ''}
                       </option>
                     ))}
                   </select>
                 </FormField>
-                <FormField label={t('نص الزر الرئيسي (CTA)', 'Primary CTA Button')} arabic={arabic}>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              disabled={locked}
+              className="ai-funnel-advanced-toggle"
+              onClick={() => setShowAdvancedFunnel(prev => !prev)}
+            >
+              <SlidersHorizontal size={13} />
+              <span>
+                {showAdvancedFunnel
+                  ? t('إخفاء الخيارات المتقدمة (البراند، الجمهور، النبرة والألوان)', 'Hide Advanced Options (Brand, Audience, Tone & Colors)')
+                  : t('خيارات متقدمة اختيارية (البراند، الجمهور، النبرة والألوان)', 'Advanced Options (Brand, Audience, Tone & Colors)')}
+              </span>
+              {showAdvancedFunnel ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+            </button>
+
+            {showAdvancedFunnel && (
+              <div className="ai-funnel-section">
+                <div className="ai-iform-grid">
+                  <FormField label={t('نوع المشروع', 'Asset Type')} arabic={arabic}>
+                    <div className="ai-iform-pills compact">
+                      <button
+                        type="button"
+                        disabled={locked}
+                        className={`ai-iform-pill ${(v.assetKind || 'funnel') === 'funnel' ? 'active' : ''}`}
+                        onClick={() => onChange('assetKind', 'funnel')}
+                      >
+                        {(v.assetKind || 'funnel') === 'funnel' && <Check size={11} />}
+                        <span>{t('فانل متعدد الخطوات', 'Multi-Step Funnel')}</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={locked}
+                        className={`ai-iform-pill ${(v.assetKind || 'funnel') === 'website' ? 'active' : ''}`}
+                        onClick={() => onChange('assetKind', 'website')}
+                      >
+                        {(v.assetKind || 'funnel') === 'website' && <Check size={11} />}
+                        <span>{t('موقع إلكتروني', 'Website')}</span>
+                      </button>
+                    </div>
+                  </FormField>
+                  <FormField label={t('اسم البراند أو الشركة', 'Business / Brand Name')} arabic={arabic}>
+                    <input
+                      type="text"
+                      disabled={locked}
+                      value={v.businessName ?? ''}
+                      onChange={e => onChange('businessName', e.target.value)}
+                      placeholder={t('مثال: عيادة النيل لطب الأسنان', 'e.g. ScaleFlow Academy')}
+                    />
+                  </FormField>
+                </div>
+
+                <FormField label={t('المجال أو التخصص (Niche)', 'Industry / Niche')} arabic={arabic}>
                   <input
                     type="text"
                     disabled={locked}
-                    value={v.primaryCta ?? ''}
-                    onChange={e => onChange('primaryCta', e.target.value)}
-                    placeholder={t('مثال: احجز استشارتك الآن', 'e.g. Book My Free Audit')}
+                    value={v.niche ?? ''}
+                    onChange={e => onChange('niche', e.target.value)}
+                    placeholder={t('مثال: طب الأسنان التجميلي، تسويق عقاري، كورسات أونلاين…', 'e.g. B2B SaaS, Dental Clinic, Executive Coaching…')}
+                  />
+                  <div className="ai-funnel-quick-chips">
+                    {quickNiches.map(item => {
+                      const label = arabic ? item.ar : item.en;
+                      return (
+                        <button
+                          key={item.en}
+                          type="button"
+                          disabled={locked}
+                          className={`ai-funnel-chip ${v.niche === label ? 'active' : ''}`}
+                          onClick={() => onChange('niche', label)}
+                        >
+                          {label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </FormField>
+
+                <div className="ai-iform-grid">
+                  <FormField label={t('الجمهور المستهدف', 'Target Audience')} arabic={arabic}>
+                    <input
+                      type="text"
+                      disabled={locked}
+                      value={v.targetAudience ?? ''}
+                      onChange={e => onChange('targetAudience', e.target.value)}
+                      placeholder={t('مثال: أصحاب المتاجر الإلكترونية', 'e.g. SaaS founders doing $10k–$50k MRR')}
+                    />
+                  </FormField>
+                  <FormField label={t('نقاط الألم والاعتراضات', 'Pain Points & Objections')} arabic={arabic}>
+                    <input
+                      type="text"
+                      disabled={locked}
+                      value={v.painPoints ?? ''}
+                      onChange={e => onChange('painPoints', e.target.value)}
+                      placeholder={t('مثال: إهدار ميزانية الإعلانات', 'e.g. High ad spend with low conversion')}
+                    />
+                  </FormField>
+                </div>
+
+                <div className="ai-iform-grid">
+                  <FormField label={t('الميزة التنافسية أو الضمان (USP)', 'Unique Value & Guarantee')} arabic={arabic}>
+                    <input
+                      type="text"
+                      disabled={locked}
+                      value={v.uniqueValue ?? ''}
+                      onChange={e => onChange('uniqueValue', e.target.value)}
+                      placeholder={t('مثال: ضمان استرجاع خلال 30 يوم', 'e.g. 30-day money-back guarantee')}
+                    />
+                  </FormField>
+                  <FormField label={t('نص الزر الرئيسي (CTA)', 'Primary CTA Button')} arabic={arabic}>
+                    <input
+                      type="text"
+                      disabled={locked}
+                      value={v.primaryCta ?? ''}
+                      onChange={e => onChange('primaryCta', e.target.value)}
+                      placeholder={t('مثال: احجز استشارتك الآن', 'e.g. Book My Free Audit')}
+                    />
+                  </FormField>
+                </div>
+
+                <FormField label={t('عنوان Hero مخصص (اختياري)', 'Custom Hero Headline (Optional)')} arabic={arabic}>
+                  <input
+                    type="text"
+                    disabled={locked}
+                    value={v.headline ?? ''}
+                    onChange={e => onChange('headline', e.target.value)}
+                    placeholder={t('اتركه فارغاً ليبتكره الذكاء الاصطناعي', 'Leave blank for AI to craft')}
                   />
                 </FormField>
+
+                <FormField label={t('نبرة الإقناع (Tone)', 'Copywriting Tone')} arabic={arabic}>
+                  <div className="ai-iform-pills">
+                    {(
+                      [
+                        ['persuasive', t('إقناعي وعالي التحويل', 'Persuasive & ROI')],
+                        ['friendly', t('ودود (Friendly)', 'Friendly')],
+                        ['serious', t('جاد واحترافي (Serious)', 'Serious & Formal')],
+                        ['funny', t('مرح وخفيف (Funny)', 'Funny & Witty')],
+                        ['executive', t('تنفيذي B2B', 'Executive B2B')],
+                        ['urgent', t('حماسي لعرض محدود', 'Urgent & Launch')],
+                      ] as const
+                    ).map(([id, label]) => {
+                      const active = (v.tone || 'persuasive') === id;
+                      return (
+                        <button
+                          key={id}
+                          type="button"
+                          disabled={locked}
+                          className={`ai-iform-pill ${active ? 'active' : ''}`}
+                          onClick={() => onChange('tone', id)}
+                        >
+                          {active && <Check size={12} />}
+                          <span>{label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </FormField>
+
+                <div className="ai-iform-grid">
+                  <FormField label={t('الإيموجيز في النصوص', 'Emojis in Copy')} arabic={arabic}>
+                    <div className="ai-iform-pills compact">
+                      {(
+                        [
+                          ['true', t('مع إيموجيز', 'With Emojis')],
+                          ['false', t('بدون إيموجيز', 'No Emojis')],
+                        ] as const
+                      ).map(([id, label]) => {
+                        const active = (v.useEmojis || 'true') === id;
+                        return (
+                          <button
+                            key={id}
+                            type="button"
+                            disabled={locked}
+                            className={`ai-iform-pill ${active ? 'active' : ''}`}
+                            onClick={() => onChange('useEmojis', id)}
+                          >
+                            {active && <Check size={11} />}
+                            <span>{label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </FormField>
+
+                  <FormField label={t('اللون الأساسي للفانل', 'Brand Accent Color')} arabic={arabic}>
+                    <div className="ai-funnel-swatches">
+                      {accentSwatches.map(sw => {
+                        const active = (v.accentColor || '#7C3AED').toUpperCase() === sw.hex.toUpperCase();
+                        return (
+                          <button
+                            key={sw.hex}
+                            type="button"
+                            disabled={locked}
+                            className={`ai-funnel-swatch ${active ? 'active' : ''}`}
+                            onClick={() => onChange('accentColor', sw.hex)}
+                            title={sw.label}
+                          >
+                            <i style={{ backgroundColor: sw.hex }} />
+                            <span>{sw.label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </FormField>
+                </div>
               </div>
-
-              <FormField label={t('عنوان Hero مقترح (اختياري — اتركه فارغاً ليبتكره الذكاء الاصطناعي)', 'Custom Hero Headline (Optional — leave blank for AI to craft)')} arabic={arabic}>
-                <input
-                  type="text"
-                  disabled={locked}
-                  value={v.headline ?? ''}
-                  onChange={e => onChange('headline', e.target.value)}
-                  placeholder={t('مثال: ضاعف مبيعاتك خلال 90 يوماً بخطة مجربة', 'e.g. Turn Cold Clicks Into Booked Strategy Calls')}
-                />
-              </FormField>
-            </div>
-
-            {/* Step 3: Tone & Brand Style */}
-            <div className="ai-funnel-section">
-              <div className="ai-funnel-section-head">
-                <span className="ai-funnel-step-num">3</span>
-                <strong>{t('نبرة المحتوى والهوية اللونية', 'Tone of Voice & Brand Accent')}</strong>
-              </div>
-
-              <FormField label={t('نبرة الإقناع (Tone)', 'Copywriting Tone')} arabic={arabic}>
-                <div className="ai-iform-pills">
-                  {(
-                    [
-                      ['persuasive', t('إقناعي وعالي التحويل', 'Persuasive & ROI')],
-                      ['friendly', t('ودود (Friendly)', 'Friendly')],
-                      ['serious', t('جاد واحترافي (Serious)', 'Serious & Formal')],
-                      ['funny', t('مرح وخفيف (Funny)', 'Funny & Witty')],
-                      ['executive', t('تنفيذي B2B', 'Executive B2B')],
-                      ['urgent', t('حماسي لعرض محدود', 'Urgent & Launch')],
-                    ] as const
-                  ).map(([id, label]) => {
-                    const active = (v.tone || 'persuasive') === id;
-                    return (
-                      <button
-                        key={id}
-                        type="button"
-                        disabled={locked}
-                        className={`ai-iform-pill ${active ? 'active' : ''}`}
-                        onClick={() => onChange('tone', id)}
-                      >
-                        {active && <Check size={12} />}
-                        <span>{label}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </FormField>
-
-              <FormField label={t('الإيموجيز في نصوص الفانل', 'Emojis in Funnel Copy')} arabic={arabic}>
-                <div className="ai-iform-pills compact">
-                  {(
-                    [
-                      ['true', t('مع إيموجيز', 'With Emojis')],
-                      ['false', t('بدون إيموجيز', 'No Emojis')],
-                    ] as const
-                  ).map(([id, label]) => {
-                    const active = (v.useEmojis || 'true') === id;
-                    return (
-                      <button
-                        key={id}
-                        type="button"
-                        disabled={locked}
-                        className={`ai-iform-pill ${active ? 'active' : ''}`}
-                        onClick={() => onChange('useEmojis', id)}
-                      >
-                        {active && <Check size={11} />}
-                        <span>{label}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </FormField>
-
-              <FormField label={t('اللون الأساسي للفانل', 'Brand Accent Color')} arabic={arabic}>
-                <div className="ai-funnel-swatches">
-                  {accentSwatches.map(sw => {
-                    const active = (v.accentColor || '#7C3AED').toUpperCase() === sw.hex.toUpperCase();
-                    return (
-                      <button
-                        key={sw.hex}
-                        type="button"
-                        disabled={locked}
-                        className={`ai-funnel-swatch ${active ? 'active' : ''}`}
-                        onClick={() => onChange('accentColor', sw.hex)}
-                        title={sw.label}
-                      >
-                        <i style={{ backgroundColor: sw.hex }} />
-                        <span>{sw.label}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </FormField>
-            </div>
+            )}
 
             {form.status === 'submitting' && (
               <div className="ai-funnel-progress" role="status">
