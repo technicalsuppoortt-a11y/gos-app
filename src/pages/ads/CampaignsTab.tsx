@@ -1,18 +1,19 @@
 import React from 'react'
-import { Archive, Bot, ChevronDown, ChevronRight, Columns3, Copy, Filter, Pause, Pencil, Play, Plus, RefreshCw, Search, Trash2, Wand2, X, FileText } from 'lucide-react'
+import { Archive, BarChart3, Bot, ChevronDown, ChevronRight, Copy, Filter, Image as ImageIcon, Layers, LayoutGrid, Megaphone, MoreHorizontal, MousePointer2, Pause, Pencil, Play, Plus, Search, Target, Trash2, Users, Wand2, X, FileText, type LucideIcon } from 'lucide-react'
 import { translateText as t } from '../../i18n/display'
 import { showToast } from '../../utils/toast'
 import { adsApi, type Account, type Insights, type Draft, type Level, type StructureRow, type Structure } from './api'
 import {
-  BottomSheet, EmptyState, ErrorNote, KpiGrid, Modal, StatusPill, errorText, formatDate, formatMoney, formatNumber, formatPercent, formatRoas, objectiveLabel, useIsMobile,
+  BottomSheet, EmptyState, ErrorNote, KpiGrid, Modal, StatusPill, errorText, formatDate, formatDay, formatMoney, formatNumber, formatPercent, formatRoas, objectiveIcon, objectiveLabel, Thumb, useIsMobile, useThumbs,
   type PeriodState,
 } from './shared'
+import { ColumnsButton, useColumns, type ColumnInfo, type ColumnPreset } from './columns'
 import { ManualWizard } from './Wizard'
 
-const LEVELS: { value: Level; label: string }[] = [
-  { value: 'campaign', label: 'Campaigns' },
-  { value: 'adset', label: 'Ad sets' },
-  { value: 'ad', label: 'Ads' },
+const LEVELS: { value: Level; label: string; icon: LucideIcon }[] = [
+  { value: 'campaign', label: 'Campaigns', icon: Layers },
+  { value: 'adset', label: 'Ad sets', icon: LayoutGrid },
+  { value: 'ad', label: 'Ads', icon: ImageIcon },
 ]
 const STATUS_FILTERS = [
   { value: '', label: 'All statuses' },
@@ -21,20 +22,61 @@ const STATUS_FILTERS = [
   { value: 'ARCHIVED', label: 'Archived' },
   { value: 'IN_PROCESS,PENDING_REVIEW,WITH_ISSUES,DISAPPROVED', label: 'Needs attention' },
 ]
-type ColumnKey = 'status' | 'objective' | 'budget' | 'spend' | 'results' | 'cpr' | 'ctr' | 'cpm' | 'roas' | 'impressions'
-const COLUMNS: { key: ColumnKey; label: string; sort?: string }[] = [
-  { key: 'status', label: 'Status' },
-  { key: 'objective', label: 'Objective' },
-  { key: 'budget', label: 'Budget' },
-  { key: 'spend', label: 'Spend', sort: 'spend' },
-  { key: 'results', label: 'Results', sort: 'results' },
-  { key: 'cpr', label: 'Cost per result', sort: 'cost_per_result' },
-  { key: 'ctr', label: 'CTR', sort: 'ctr' },
-  { key: 'cpm', label: 'CPM', sort: 'cpm' },
-  { key: 'roas', label: 'ROAS', sort: 'roas' },
-  { key: 'impressions', label: 'Impressions', sort: 'impressions' },
+type CellContext = { account: Account; currency: string }
+type TableColumn = ColumnInfo & {
+  sort?: string
+  /** Sorting by this key needs the API version that also sends the extra metrics. */
+  newSort?: boolean
+  start?: boolean
+  cell: (row: StructureRow, c: CellContext) => React.ReactNode
+}
+const ratio = (a: number, b: number) => (b > 0 ? a / b : null)
+const COLUMNS: TableColumn[] = [
+  { key: 'status', label: 'Status', group: 'Setup', start: true, cell: r => <StatusPill status={r.effective_status ?? r.status} /> },
+  { key: 'objective', label: 'Objective', group: 'Setup', start: true, cell: r => <ObjectiveCell value={r.objective ?? r.optimization_goal} /> },
+  { key: 'budget', label: 'Budget', group: 'Setup', cell: (r, c) => budgetText(r, c.currency) },
+  { key: 'ends', label: 'Ends', group: 'Setup', sort: 'ends_at', newSort: true, cell: (r, c) => formatDay(r.ends_at, c.account.timezone) },
+  { key: 'attribution', label: 'Attribution setting', group: 'Setup', cell: r => attributionText(r.attribution_setting) },
+  { key: 'spend', label: 'Spend', group: 'Performance', sort: 'spend', cell: (r, c) => formatMoney(r.metrics.spend, c.currency) },
+  { key: 'results', label: 'Results', group: 'Performance', sort: 'results', cell: r => formatNumber(r.metrics.results) },
+  { key: 'cpr', label: 'Cost per result', group: 'Performance', sort: 'cost_per_result', cell: (r, c) => formatMoney(r.metrics.cost_per_result, c.currency) },
+  { key: 'roas', label: 'ROAS', group: 'Performance', sort: 'roas', cell: r => formatRoas(r.metrics.roas) },
+  { key: 'impressions', label: 'Impressions', group: 'Ad delivery', sort: 'impressions', cell: r => formatNumber(r.metrics.impressions) },
+  { key: 'reach', label: 'Reach', group: 'Ad delivery', sort: 'reach', newSort: true, cell: r => formatNumber(r.metrics.reach) },
+  { key: 'frequency', label: 'Frequency', group: 'Ad delivery', sort: 'frequency', newSort: true, cell: r => formatNumber(r.metrics.frequency, 2) },
+  { key: 'cpm', label: 'CPM', group: 'Ad delivery', sort: 'cpm', cell: (r, c) => formatMoney(r.metrics.cpm, c.currency) },
+  { key: 'link_clicks', label: 'Link clicks', group: 'Clicks', sort: 'link_clicks', newSort: true, cell: r => formatNumber(r.metrics.link_clicks) },
+  { key: 'cpc_link', label: 'CPC (link)', group: 'Clicks', sort: 'cost_per_link_click', newSort: true, cell: (r, c) => formatMoney(ratio(r.metrics.spend, r.metrics.link_clicks), c.currency) },
+  { key: 'ctr_link', label: 'CTR (link)', group: 'Clicks', sort: 'link_ctr', newSort: true, cell: r => formatPercent(ratio(r.metrics.link_clicks * 100, r.metrics.impressions)) },
+  { key: 'clicks', label: 'Clicks (all)', group: 'Clicks', sort: 'clicks', newSort: true, cell: r => formatNumber(r.metrics.clicks) },
+  { key: 'ctr', label: 'CTR (all)', group: 'Clicks', sort: 'ctr', cell: r => formatPercent(r.metrics.ctr) },
+  { key: 'cpc', label: 'CPC (all)', group: 'Clicks', sort: 'cpc', newSort: true, cell: (r, c) => formatMoney(r.metrics.cpc, c.currency) },
+  { key: 'lpv', label: 'Landing page views', group: 'Clicks', sort: 'landing_page_views', newSort: true, cell: r => formatNumber(r.metrics.landing_page_views) },
+  { key: 'cost_lpv', label: 'Cost per landing page view', group: 'Clicks', sort: 'cost_per_landing_page_view', newSort: true, cell: (r, c) => formatMoney(r.metrics.cost_per_landing_page_view, c.currency) },
 ]
-const DEFAULT_COLUMNS: ColumnKey[] = ['status', 'objective', 'budget', 'spend', 'results', 'cpr', 'ctr', 'roas']
+const COLUMN = new Map(COLUMNS.map(c => [c.key, c]))
+const PRESETS: ColumnPreset[] = [
+  { id: 'performance', name: 'Performance', columns: ['status', 'objective', 'budget', 'spend', 'results', 'cpr', 'ctr', 'roas'] },
+  { id: 'clicks', name: 'Performance and clicks', columns: ['status', 'budget', 'results', 'reach', 'frequency', 'cpr', 'spend', 'ends', 'attribution', 'impressions', 'cpm', 'link_clicks', 'cpc_link', 'ctr_link', 'clicks', 'ctr', 'cpc', 'lpv', 'cost_lpv'] },
+  { id: 'engagement', name: 'Engagement', columns: ['status', 'spend', 'reach', 'impressions', 'clicks', 'ctr', 'link_clicks', 'ctr_link', 'lpv', 'results'] },
+  { id: 'delivery', name: 'Ad delivery', columns: ['status', 'spend', 'reach', 'frequency', 'impressions', 'cpm'] },
+  { id: 'setup', name: 'Setup', columns: ['status', 'objective', 'budget', 'ends', 'attribution'] },
+]
+
+/** A mobile card already shows these beside the name. */
+const CARD_HEAD = ['status', 'objective']
+const ATTRIBUTION: Record<string, string> = { click: 'click', engaged_view: 'engaged view', view: 'view' }
+/** "7d_click_1d_view" as Meta words it: 7-day click, 1-day view. */
+function attributionText(value?: string | null) {
+  if (!value) return '—'
+  if (value === 'mixed') return t('Multiple attribution settings')
+  const parts = [...value.matchAll(/(\d+)d_(click|engaged_view|view)/g)]
+  return parts.length ? parts.map(([, days, kind]) => t(`${days}-day ${ATTRIBUTION[kind]}`)).join(' · ') : value
+}
+function budgetText(row: StructureRow, currency: string) {
+  const budget = row.daily_budget ?? row.lifetime_budget
+  return budget === null || budget === undefined ? '—' : `${formatMoney(budget, currency)}${row.daily_budget !== null ? ` / ${t('day')}` : ''}`
+}
 
 export function CampaignsTab({ account, period, onAskAgent }: { account: Account; period: PeriodState; onAskAgent: (prompt: string) => void }) {
   const [level, setLevel] = React.useState<Level>('campaign')
@@ -43,8 +85,8 @@ export function CampaignsTab({ account, period, onAskAgent }: { account: Account
   const [search, setSearch] = React.useState('')
   const [status, setStatus] = React.useState('')
   const [sort, setSort] = React.useState<{ key: string; dir: 'asc' | 'desc' }>({ key: 'spend', dir: 'desc' })
-  const [columns, setColumns] = React.useState<ColumnKey[]>(DEFAULT_COLUMNS)
-  const [showColumns, setShowColumns] = React.useState(false)
+  const control = useColumns('campaigns', COLUMNS, PRESETS)
+  const columns = control.columns.flatMap(k => COLUMN.get(k) ?? [])
   const [page, setPage] = React.useState(1)
   const [data, setData] = React.useState<Structure | null>(null)
   const [insights, setInsights] = React.useState<Insights | null>(null)
@@ -61,6 +103,17 @@ export function CampaignsTab({ account, period, onAskAgent }: { account: Account
   React.useEffect(() => { loadDrafts() }, [loadDrafts])
   const [copying, setCopying] = React.useState(false)
   const mobile = useIsMobile()
+  const thumbs = useThumbs(account)
+  const [more, setMore] = React.useState<{ row: StructureRow; top: number; left: number } | null>(null)
+  React.useEffect(() => {
+    if (!more) return
+    const close = () => setMore(null)
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') close() }
+    window.addEventListener('click', close)
+    window.addEventListener('scroll', close, true)
+    window.addEventListener('keydown', onKey)
+    return () => { window.removeEventListener('click', close); window.removeEventListener('scroll', close, true); window.removeEventListener('keydown', onKey) }
+  }, [more])
 
   React.useEffect(() => { const id = setTimeout(() => setSearch(q.trim()), 300); return () => clearTimeout(id) }, [q])
 
@@ -73,14 +126,15 @@ export function CampaignsTab({ account, period, onAskAgent }: { account: Account
   React.useEffect(() => { setSelected([]); void load() }, [load])
 
   React.useEffect(() => {
-    if (period.period === 'custom') { setInsights(null); return }
-    adsApi.insights(account.id, period.period).then(setInsights).catch(() => setInsights(null))
+    adsApi.insights(account.id, period).then(setInsights).catch(() => setInsights(null))
   }, [account.id, period])
 
   const rows = data?.rows ?? []
   const currency = data?.currency ?? account.currency
   const allChecked = rows.length > 0 && rows.every(r => selected.includes(r.id))
-  const show = (k: ColumnKey) => columns.includes(k)
+  const cells: CellContext = { account, currency }
+  // An API without the extra metrics also refuses to sort by them.
+  const newSorts = rows.some(r => r.metrics.link_ctr !== undefined)
 
   const run = async (action: 'set_status' | 'duplicate', params: Record<string, unknown>, ids = selected) => {
     if (!ids.length) return
@@ -102,10 +156,6 @@ export function CampaignsTab({ account, period, onAskAgent }: { account: Account
   }
 
   const toggle = (id: string) => setSelected(list => list.includes(id) ? list.filter(x => x !== id) : [...list, id])
-  const budgetText = (row: StructureRow) => {
-    const b = row.daily_budget ?? row.lifetime_budget
-    return b === null || b === undefined ? '' : `${formatMoney(b, currency)}${row.daily_budget !== null ? ` / ${t('day')}` : ''}`
-  }
   const pick = (kind: 'ai' | 'manual' | 'copy' | 'drafts') => {
     setMenu(false)
     if (kind === 'drafts') setShowDrafts(true)
@@ -136,11 +186,11 @@ export function CampaignsTab({ account, period, onAskAgent }: { account: Account
   return (
     <div className="ad-stack">
       <KpiGrid items={[
-        { label: 'Spend', value: formatMoney(c?.current.spend, currency), change: c?.change.spend, goodWhenUp: false, source: 'meta' },
-        { label: 'Results', value: formatNumber(c?.current.results), change: c?.change.results, source: 'meta' },
-        { label: 'Cost per result', value: formatMoney(c?.current.cost_per_result, currency), change: c?.change.cost_per_result, goodWhenUp: false, source: 'meta' },
-        { label: 'CTR', value: formatPercent(c?.current.ctr), change: c?.change.ctr, source: 'meta' },
-        { label: 'ROAS', value: formatRoas(c?.current.roas), change: c?.change.roas, source: 'meta' },
+        { label: 'Spend', icon: Megaphone, value: formatMoney(c?.current.spend, currency), change: c?.change.spend, goodWhenUp: false, source: 'meta' },
+        { label: 'Results', icon: Users, value: formatNumber(c?.current.results), change: c?.change.results, source: 'meta' },
+        { label: 'Cost per result', icon: Target, value: formatMoney(c?.current.cost_per_result, currency), change: c?.change.cost_per_result, goodWhenUp: false, source: 'meta' },
+        { label: 'CTR', icon: MousePointer2, value: formatPercent(c?.current.ctr), change: c?.change.ctr, source: 'meta' },
+        { label: 'ROAS', icon: BarChart3, value: formatRoas(c?.current.roas), change: c?.change.roas, source: 'meta' },
       ]} />
 
       <div className="ad-card ad-stack-sm">
@@ -148,47 +198,39 @@ export function CampaignsTab({ account, period, onAskAgent }: { account: Account
           <div className="ad-tabs ad-tabs-sm" role="tablist" aria-label={t('Level')}>
             {LEVELS.map(l => (
               <button key={l.value} type="button" role="tab" className="ad-tab" aria-selected={level === l.value}
-                onClick={() => { setLevel(l.value); setParent({}); setPage(1) }}>{t(l.label)}</button>
+                onClick={() => { setLevel(l.value); setParent({}); setPage(1) }}><l.icon size={17} aria-hidden="true" />{t(l.label)}</button>
             ))}
           </div>
           <div className="ad-row ad-wrap">
             <label className="ad-search">
-              <Search size={15} aria-hidden="true" />
+              <Search size={17} aria-hidden="true" />
               <span className="ad-sr-only">{t('Search')}</span>
               <input value={q} onChange={e => { setQ(e.target.value); setPage(1) }} placeholder={t('Search by name or ID…')} />
             </label>
-            <label className="ad-field ad-field-inline ad-field-icon">
-              <span className="ad-sr-only">{t('Filter')}</span>
-              <Filter size={15} aria-hidden="true" />
-              <select value={status} onChange={e => { setStatus(e.target.value); setPage(1) }}>
+            <label className="ad-select">
+              <Filter size={16} aria-hidden="true" />
+              <select aria-label={t('Filter')} value={status} onChange={e => { setStatus(e.target.value); setPage(1) }}>
                 {STATUS_FILTERS.map(f => <option key={f.value} value={f.value}>{t(f.label)}</option>)}
               </select>
             </label>
-            <div className="ad-pop-wrap">
-              <button type="button" className="ad-btn" aria-expanded={showColumns} onClick={() => setShowColumns(v => !v)}><Columns3 size={15} /> {t('Columns')}</button>
-              {showColumns && (
-                <div className="ad-pop" role="group" aria-label={t('Columns')}>
-                  {COLUMNS.map(col => (
-                    <label key={col.key} className="ad-check">
-                      <input type="checkbox" checked={show(col.key)} onChange={e => setColumns(list => e.target.checked ? [...list, col.key] : list.filter(x => x !== col.key))} />
-                      {t(col.label)}
-                    </label>
-                  ))}
-                </div>
-              )}
-            </div>
-            {!mobile && <div className="ad-split">
-              <button type="button" className="ad-btn ad-btn-primary" onClick={() => setMenu(v => !v)} aria-expanded={menu} aria-haspopup="menu">
-                <Plus size={16} /> {t('Create campaign')} <ChevronDown size={15} />
-              </button>
-              {menu && (
-                <div className="ad-pop ad-pop-menu" role="menu">
-                  {createOptions}
-                </div>
-              )}
-            </div>}
+            <ColumnsButton control={control} />
           </div>
         </div>
+
+        {!mobile && <div className="ad-bulk" aria-live="polite">
+          <div className="ad-split">
+            <button type="button" className="ad-btn ad-btn-primary" onClick={() => setMenu(v => !v)} aria-expanded={menu} aria-haspopup="menu">
+              <Plus size={17} /> {t('Create campaign')} <span className="ad-split-line" /><ChevronDown size={16} />
+            </button>
+            {menu && <div className="ad-pop ad-pop-menu ad-pop-start" role="menu">{createOptions}</div>}
+          </div>
+          <button className="ad-btn" disabled={busy || selected.length !== 1} onClick={() => setEditing(rows.find(r => r.id === selected[0]) ?? null)}><Pencil size={15} /> {t('Edit')}</button>
+          <button className="ad-btn" disabled={busy || !selected.length} onClick={() => run('duplicate', { deep_copy: true })}><Copy size={15} /> {t('Duplicate')}</button>
+          <button className="ad-btn" disabled={busy || !selected.length} onClick={() => run('set_status', { status: 'ACTIVE' })}><Play size={15} /> {t('Turn on')}</button>
+          <button className="ad-btn" disabled={busy || !selected.length} onClick={() => run('set_status', { status: 'PAUSED' })}><Pause size={15} /> {t('Pause')}</button>
+          <button className="ad-btn" disabled={busy || !selected.length} onClick={() => { if (window.confirm(t('Archive the selected items on Meta?'))) void run('set_status', { status: 'ARCHIVED' }) }}><Archive size={15} /> {t('Archive')}</button>
+          <span className="ad-muted ad-small">{selected.length ? `${selected.length} ${t('selected')}` : t('Select one or more rows to enable actions')}</span>
+        </div>}
 
         {parent.label && (
           <p className="ad-row ad-small">
@@ -196,19 +238,6 @@ export function CampaignsTab({ account, period, onAskAgent }: { account: Account
             <ChevronRight size={14} className="ad-flip" /> <b>{parent.label}</b>
           </p>
         )}
-
-        {!mobile && <div className="ad-bulk" aria-live="polite">
-          <button className="ad-btn" disabled={busy || selected.length !== 1} onClick={() => setEditing(rows.find(r => r.id === selected[0]) ?? null)}><Pencil size={15} /> {t('Edit')}</button>
-          <button className="ad-btn" disabled={busy || !selected.length} onClick={() => run('duplicate', { deep_copy: true })}><Copy size={15} /> {t('Duplicate')}</button>
-          <button className="ad-btn" disabled={busy || !selected.length} onClick={() => run('set_status', { status: 'ACTIVE' })}><Play size={15} /> {t('Turn on')}</button>
-          <button className="ad-btn" disabled={busy || !selected.length} onClick={() => run('set_status', { status: 'PAUSED' })}><Pause size={15} /> {t('Pause')}</button>
-          <button className="ad-btn" disabled={busy || !selected.length} onClick={() => { if (window.confirm(t('Archive the selected items on Meta?'))) void run('set_status', { status: 'ARCHIVED' }) }}><Archive size={15} /> {t('Archive')}</button>
-          <span className="ad-muted ad-small">
-            {selected.length ? `${selected.length} ${t('selected')}` : t('Select one or more rows to enable actions')}
-            {' · '}{t('Last sync with Meta')}: {formatDate(account.synced_at)}
-          </span>
-          <button className="ad-icon-btn" onClick={() => void load()} aria-label={t('Refresh')} disabled={busy}><RefreshCw size={15} className={busy ? 'ad-spin' : ''} /></button>
-        </div>}
 
         <ErrorNote error={error} />
 
@@ -231,42 +260,38 @@ export function CampaignsTab({ account, period, onAskAgent }: { account: Account
                       aria-label={`${active ? t('Pause') : t('Turn on')} ${row.name}`}
                       onClick={() => run('set_status', { status: active ? 'PAUSED' : 'ACTIVE' }, [row.id])} />
                   </div>
-                  <dl className="ad-mcard-metrics">
-                    <div><dt>{t('Spend')}</dt><dd>{formatMoney(row.metrics.spend, currency)}</dd></div>
-                    <div><dt>{t('Results')}</dt><dd>{formatNumber(row.metrics.results)}</dd></div>
-                    <div><dt>{t('Cost per result')}</dt><dd>{formatMoney(row.metrics.cost_per_result, currency)}</dd></div>
-                    <div><dt>ROAS</dt><dd>{formatRoas(row.metrics.roas)}</dd></div>
+                  <dl className="ad-mcard-metrics ad-mcard-cols">
+                    {columns.filter(col => !CARD_HEAD.includes(col.key)).map(col => <div key={col.key}><dt>{t(col.label)}</dt><dd>{col.cell(row, cells)}</dd></div>)}
                   </dl>
-                  <p className="ad-muted ad-small">{budgetText(row)}{budgetText(row) ? ' · ' : ''}CTR {formatPercent(row.metrics.ctr)}</p>
                 </li>
               )
             })}
           </ul>
         )}
-        {mobile && <p className="ad-muted ad-small">{t('Last sync with Meta')}: {formatDate(account.synced_at)}</p>}
+        {mobile && <p className="ad-muted ad-small">{t('Last sync with Meta')}: <bdi>{formatDate(account.synced_at)}</bdi></p>}
         {rows.length > 0 && !mobile && (
-          <div className="ad-table-wrap">
-            <table className="ad-table">
+          <div className="ad-table-wrap ad-table-scroll">
+            <table className="ad-table ad-table-campaigns">
               <thead>
                 <tr>
                   <th><input type="checkbox" aria-label={t('Select all')} checked={allChecked} onChange={e => setSelected(e.target.checked ? rows.map(r => r.id) : [])} /></th>
-                  <th>{t('On/Off')}</th>
-                  <th>{t(LEVELS.find(l => l.value === level)!.label)}</th>
-                  {COLUMNS.filter(col => show(col.key)).map(col => (
-                    <th key={col.key} className={col.key === 'status' || col.key === 'objective' ? '' : 'ad-end'}>
-                      {col.sort ? (
+                  <th><span className="ad-sr-only">{t('On/Off')}</span></th>
+                  <th className="ad-name-fixed">{t(LEVELS.find(l => l.value === level)!.label)}</th>
+                  {columns.map(col => (
+                    <th key={col.key} className={col.start ? '' : 'ad-end'} aria-sort={col.sort && sort.key === col.sort ? (sort.dir === 'desc' ? 'descending' : 'ascending') : undefined}>
+                      {col.sort && (newSorts || !col.newSort) ? (
                         <button type="button" className="ad-th-sort" onClick={() => setSort(s => ({ key: col.sort!, dir: s.key === col.sort && s.dir === 'desc' ? 'asc' : 'desc' }))}>
                           {t(col.label)}{sort.key === col.sort ? (sort.dir === 'desc' ? ' ↓' : ' ↑') : ''}
                         </button>
                       ) : t(col.label)}
                     </th>
                   ))}
+                  <th><span className="ad-sr-only">{t('More actions')}</span></th>
                 </tr>
               </thead>
               <tbody>
                 {rows.map(row => {
                   const active = (row.status ?? '').toUpperCase() === 'ACTIVE'
-                  const budget = row.daily_budget ?? row.lifetime_budget
                   return (
                     <tr key={row.id} className={selected.includes(row.id) ? 'is-selected' : ''}>
                       <td><input type="checkbox" aria-label={`${t('Select')} ${row.name}`} checked={selected.includes(row.id)} onChange={e => setSelected(list => e.target.checked ? [...list, row.id] : list.filter(x => x !== row.id))} /></td>
@@ -275,25 +300,34 @@ export function CampaignsTab({ account, period, onAskAgent }: { account: Account
                           aria-label={`${active ? t('Pause') : t('Turn on')} ${row.name}`}
                           onClick={() => run('set_status', { status: active ? 'PAUSED' : 'ACTIVE' }, [row.id])} />
                       </td>
-                      <td>
-                        <button type="button" className="ad-link" disabled={level === 'ad'} onClick={() => drill(row)}>{row.name}</button>
-                        <span className="ad-block ad-muted ad-small">ID: {row.id}</span>
+                      <td className="ad-name-fixed">
+                        <div className="ad-namecell">
+                          <Thumb src={thumbs[row.id]} icon={objectiveIcon(row.objective ?? row.optimization_goal)} />
+                          <div><button type="button" className="ad-link" disabled={level === 'ad'} onClick={() => drill(row)}><bdi>{row.name}</bdi></button><span className="ad-block ad-muted ad-small">ID: {row.id}</span></div>
+                        </div>
                       </td>
-                      {show('status') && <td><StatusPill status={row.effective_status ?? row.status} /></td>}
-                      {show('objective') && <td>{objectiveLabel(row.objective ?? row.optimization_goal)}</td>}
-                      {show('budget') && <td className="ad-end">{budget === null ? '—' : `${formatMoney(budget, currency)}${row.daily_budget !== null ? ` / ${t('day')}` : ''}`}</td>}
-                      {show('spend') && <td className="ad-end">{formatMoney(row.metrics.spend, currency)}</td>}
-                      {show('results') && <td className="ad-end">{formatNumber(row.metrics.results)}</td>}
-                      {show('cpr') && <td className="ad-end">{formatMoney(row.metrics.cost_per_result, currency)}</td>}
-                      {show('ctr') && <td className="ad-end">{formatPercent(row.metrics.ctr)}</td>}
-                      {show('cpm') && <td className="ad-end">{formatMoney(row.metrics.cpm, currency)}</td>}
-                      {show('roas') && <td className="ad-end">{formatRoas(row.metrics.roas)}</td>}
-                      {show('impressions') && <td className="ad-end">{formatNumber(row.metrics.impressions)}</td>}
+                      {columns.map(col => <td key={col.key} className={col.start ? '' : 'ad-end'}>{col.cell(row, cells)}</td>)}
+                      <td>
+                        <button type="button" className="ad-dots" aria-haspopup="menu" aria-expanded={more?.row.id === row.id} aria-label={`${t('More actions')}: ${row.name}`}
+                          onClick={e => {
+                            e.stopPropagation()
+                            const r = e.currentTarget.getBoundingClientRect()
+                            setMore(m => (m?.row.id === row.id ? null : { row, top: Math.min(r.bottom + 4, window.innerHeight - 200), left: Math.max(8, Math.min(r.left, window.innerWidth - 208)) }))
+                          }}><MoreHorizontal size={18} /></button>
+                      </td>
                     </tr>
                   )
                 })}
               </tbody>
             </table>
+          </div>
+        )}
+        {more && (
+          <div className="ad-pop ad-pop-menu ad-pop-row" role="menu" style={{ top: more.top, left: more.left }}>
+            <button type="button" role="menuitem" disabled={busy} onClick={() => setEditing(more.row)}><Pencil size={16} />{t('Edit')}</button>
+            <button type="button" role="menuitem" disabled={busy} onClick={() => run('duplicate', { deep_copy: true }, [more.row.id])}><Copy size={16} />{t('Duplicate')}</button>
+            <button type="button" role="menuitem" onClick={() => onAskAgent(`${t('Analyse this and tell me what to change:')} ${more.row.name}`)}><Bot size={16} />{t('Ask the agent')}</button>
+            <button type="button" role="menuitem" disabled={busy} onClick={() => { if (window.confirm(t('Archive the selected items on Meta?'))) void run('set_status', { status: 'ARCHIVED' }, [more.row.id]) }}><Archive size={16} />{t('Archive')}</button>
           </div>
         )}
         {data?.pagination && data.pagination.pages > 1 && (
@@ -303,7 +337,7 @@ export function CampaignsTab({ account, period, onAskAgent }: { account: Account
             <button className="ad-btn" disabled={page >= data.pagination.pages} onClick={() => setPage(p => p + 1)}>{t('Next')}</button>
           </div>
         )}
-        <p className="ad-muted ad-small">{t('Figures come straight from Meta. ROAS here is Meta purchase value; CRM revenue ROAS is in Analytics.')}</p>
+        <p className="ad-muted ad-small">{t('Figures come straight from Meta. ROAS here is Meta purchase value; CRM revenue ROAS is in Analytics.')}{!mobile && <> · {t('Last sync with Meta')}: <bdi>{formatDate(account.synced_at)}</bdi></>}</p>
       </div>
 
       {mobile && selected.length === 0 && (
@@ -338,6 +372,12 @@ export function CampaignsTab({ account, period, onAskAgent }: { account: Account
       {copying && <CopyDialog account={account} period={period} onClose={() => setCopying(false)} onDone={() => { setCopying(false); void load() }} />}
     </div>
   )
+}
+
+function ObjectiveCell({ value }: { value?: string | null }) {
+  if (!value) return <>—</>
+  const Icon = objectiveIcon(value)
+  return <span className="ad-objective"><Icon size={17} aria-hidden="true" />{objectiveLabel(value)}</span>
 }
 
 function EditDialog({ account, level, row, currency, onClose, onSaved }: { account: Account; level: Level; row: StructureRow; currency: string; onClose: () => void; onSaved: () => void }) {

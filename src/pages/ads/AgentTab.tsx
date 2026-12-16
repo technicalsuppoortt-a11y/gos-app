@@ -1,11 +1,12 @@
 import React from 'react'
-import { Bot, Check, History, Undo2, Paperclip, Pencil, Plus, Send, Trash2, X } from 'lucide-react'
+import { ArrowDown, ArrowLeft, ArrowUp, BarChart3, Check, ChevronDown, Copy, Database, History, MessageSquarePlus, Paperclip, Pause, Pencil, Play, Plus, Send, SlidersHorizontal, Target, Trash2, TrendingUp, Undo2, Video, X, type LucideIcon } from 'lucide-react'
 import { translateText as t } from '../../i18n/display'
+import { RobotArt } from './art'
 import { showToast } from '../../utils/toast'
 import { adsApi, type Account, type ChatMessage, type Conversation, type ExecutionLog, type Media, type Recommendation, type RevertPreview } from './api'
 import { GosApiError } from '../../backend/gosTransport'
-import { EmptyState, ErrorNote, KpiGrid, Modal, errorText, formatDate, formatMoney, formatNumber, type PeriodState } from './shared'
-import { AgentImpactSection, useAgentImpact } from './AgentImpact'
+import { ErrorNote, KpiGrid, Modal, changeText, errorText, formatAgo, formatDate, formatTime, formatMoney, formatNumber, type PeriodState } from './shared'
+import { AgentImpactSection, resultsLift, useAgentImpact } from './AgentImpact'
 
 const ACTION_LABEL: Record<string, string> = {
   set_status: 'Status change', update_budget: 'Budget change', rename: 'Rename', update_settings: 'Settings change', duplicate: 'Duplicate',
@@ -13,6 +14,19 @@ const ACTION_LABEL: Record<string, string> = {
   create_creative: 'New creative', create_message_campaign: 'New message campaign', send_message: 'Paid message', add_rule: 'New rule',
 }
 const STATUS_PILL: Record<string, string> = { pending: 'ad-pill-warn', executed: 'ad-pill-ok', failed: 'ad-pill-bad', rejected: 'ad-pill-muted', blocked: 'ad-pill-bad', expired: 'ad-pill-muted', approved: 'ad-pill-ok', executing: 'ad-pill-warn' }
+
+/** What an action looks like in a list: its icon, and green when it adds. */
+function actionLook(action: string, params: Record<string, any> | null, before?: Record<string, any> | null): { icon: LucideIcon; ok?: boolean } {
+  if (action === 'update_budget') {
+    const now = Number(params?.daily_budget ?? 0), was = Number(before?.daily_budget ?? 0)
+    return was && now ? (now > was ? { icon: ArrowUp, ok: true } : { icon: ArrowDown }) : { icon: BarChart3 }
+  }
+  if (action === 'pause_ad' || (action === 'set_status' && params?.status !== 'ACTIVE')) return { icon: Pause }
+  if (action === 'activate' || action === 'set_status') return { icon: Play, ok: true }
+  if (action === 'duplicate') return { icon: Copy }
+  if (action.startsWith('create')) return { icon: Plus, ok: true }
+  return { icon: action === 'rename' ? Pencil : SlidersHorizontal }
+}
 
 export function AgentTab({ account, period, seed, onSeedUsed }: { account: Account; period: PeriodState; seed: string; onSeedUsed: () => void }) {
   const { impact, error: impactError, reload: reloadImpact } = useAgentImpact(account, period)
@@ -41,16 +55,11 @@ export function AgentTab({ account, period, seed, onSeedUsed }: { account: Accou
 
   const previews = useRevertPreviews(logs)
   const weekAgo = Date.now() - 7 * 864e5
-  const recent = logs.filter(l => l.created_at && new Date(l.created_at).getTime() > weekAgo)
+  const failed = logs.filter(l => l.status === 'failed' && l.created_at && new Date(l.created_at).getTime() > weekAgo).length
   const pending = (recs ?? []).filter(r => r.status === 'pending')
+  const lift = resultsLift(impact)
   return (
     <div className="ad-stack">
-      <KpiGrid items={[
-        { label: 'Agent actions', value: formatNumber(impact?.totals.agent_actions ?? null), hint: impact ? `${formatNumber(impact.totals.auto_executed)} ${t('automatic')} · ${formatNumber(impact.totals.approved)} ${t('approved')}` : undefined },
-        { label: 'Estimated spend saved', value: formatMoney(impact?.totals.estimated_spend_saved ?? null, account.currency), hint: impact?.totals.estimated_extra_spend ? `+${formatMoney(impact.totals.estimated_extra_spend, account.currency)} ${t('extra spend on winners')}` : t('estimate') },
-        { label: 'Opportunities found', value: formatNumber(pending.length), hint: t('need a decision') },
-        { label: 'Failed changes', value: formatNumber(recent.filter(l => l.status === 'failed').length), hint: t('last 7 days') },
-      ]} />
       <ErrorNote error={error} />
       <div className="ad-tabs ad-tabs-sm ad-mobile-only" role="tablist" aria-label={t('Agent sections')}>
         {([['chat', 'Chat'], ['recs', 'Recommendations'], ['log', 'Activity']] as const).map(([k, l]) => (
@@ -61,26 +70,42 @@ export function AgentTab({ account, period, seed, onSeedUsed }: { account: Accou
       </div>
       <div className={`ad-agent-grid ad-pane-${pane}`}>
         <Chat account={account} seed={seed} onSeedUsed={onSeedUsed} onExplain={setExplain} onChanged={loadRecs} />
-        <div className="ad-stack">
-          <section className="ad-card ad-stack-sm ad-p-recs">
-            <div className="ad-row ad-row-between"><h3>{t('Top recommendations')}</h3><span className="ad-pill ad-pill-warn">{pending.length} {t('new')}</span></div>
-            {recs === null && <p className="ad-muted">{t('Loading…')}</p>}
-            {recs && pending.length === 0 && <p className="ad-muted ad-small">{t('No open recommendations. The agent checks your account every day.')}</p>}
-            {pending.slice(0, 6).map(r => <RecCard key={r.id} rec={r} onDecide={decide} onExplain={() => setExplain(r)} />)}
-          </section>
-          <section className="ad-card ad-stack-sm ad-p-log">
-            <div className="ad-row ad-row-between"><h3>{t('Latest actions')}</h3><button className="ad-link" onClick={() => setShowLog(true)}><History size={14} /> {t('Full log')}</button></div>
-            {logs.length === 0 && <p className="ad-muted ad-small">{t('Nothing has been changed yet.')}</p>}
-            <ul className="ad-timeline">
-              {logs.slice(0, 6).map(l => (
-                <li key={l.id}>
-                  <span className={`ad-pill ${l.status === 'succeeded' ? 'ad-pill-ok' : l.status === 'failed' ? 'ad-pill-bad' : 'ad-pill-warn'}`}>{t(l.status)}</span>
-                  <span className="ad-grow">{t(ACTION_LABEL[l.action] ?? l.action)} · {l.target_meta_id ?? ''}<span className="ad-block ad-muted ad-small">{t(l.source === 'auto' ? 'Automatic' : l.source === 'approval' ? 'Approved by you' : 'By a person')} · {formatDate(l.created_at)}{logNote(l)}</span></span>
-                  <UndoButton log={l} preview={previews[l.id]} onDone={refresh} />
-                </li>
-              ))}
-            </ul>
-          </section>
+        <div className="ad-agent-side">
+          <div className="ad-p-recs">
+            <KpiGrid items={[
+              { label: 'Spend saved', icon: Database, value: formatMoney(impact?.totals.estimated_spend_saved ?? null, account.currency), hint: t('estimate') },
+              { label: 'Better results', icon: BarChart3, value: lift === null ? '—' : changeText(lift), hint: t('after the agent started') },
+              { label: 'Opportunities found', icon: Target, value: formatNumber(recs ? pending.length : null), hint: t('need a decision'), alert: pending.length > 0 },
+              { label: 'Improvements made', icon: TrendingUp, value: formatNumber(impact?.totals.agent_actions ?? null), hint: failed ? `${formatNumber(failed)} ${t('failed')}` : impact ? `${formatNumber(impact.totals.auto_executed)} ${t('automatic')}` : undefined, alert: failed > 0 },
+            ]} />
+          </div>
+          <div className="ad-agent-lists">
+            <section className="ad-card ad-stack-sm ad-p-recs">
+              <div className="ad-row ad-row-between"><h3>{t('Top recommendations')}</h3>{pending.length > 0 && <span className="ad-pill ad-pill-brand">{pending.length} {t('new')}</span>}</div>
+              {recs === null && <p className="ad-muted">{t('Loading…')}</p>}
+              {recs && pending.length === 0 && <p className="ad-muted ad-small">{t('No open recommendations. The agent checks your account every day.')}</p>}
+              <ul className="ad-feed">{pending.slice(0, 6).map(r => <RecRow key={r.id} rec={r} onDecide={decide} onExplain={() => setExplain(r)} />)}</ul>
+            </section>
+            <section className="ad-card ad-stack-sm ad-p-log">
+              <div className="ad-row ad-row-between"><h3>{t('Latest actions')}</h3>{logs.length > 0 && <button className="ad-link" onClick={() => setShowLog(true)}>{t('View all')} <ArrowLeft size={15} className="ad-flip-rtl" /></button>}</div>
+              {logs.length === 0 && <p className="ad-muted ad-small">{t('Nothing has been changed yet.')}</p>}
+              <ul className="ad-feed">
+                {logs.slice(0, 5).map(l => {
+                  const look = actionLook(l.action, l.params, l.before)
+                  return (
+                    <li key={l.id}>
+                      <div className="ad-feed-row">
+                        <span className={`ad-feed-icon ${l.status === 'failed' ? 'is-bad' : look.ok ? 'is-ok' : ''}`} aria-hidden="true"><look.icon size={17} /></span>
+                        <div className="ad-grow"><b>{t(ACTION_LABEL[l.action] ?? l.action)}</b><small>{l.status === 'succeeded' ? t(l.source === 'auto' ? 'Automatic' : l.source === 'approval' ? 'Approved by you' : 'By a person') : t(l.status)}{logNote(l)}</small></div>
+                        <UndoButton log={l} preview={previews[l.id]} onDone={refresh} />
+                        <time className="ad-muted ad-small" title={formatDate(l.created_at)}>{formatAgo(l.created_at)}</time>
+                      </div>
+                    </li>
+                  )
+                })}
+              </ul>
+            </section>
+          </div>
           <AgentImpactSection impact={impact} error={impactError} currency={account.currency} className="ad-p-recs" />
         </div>
       </div>
@@ -90,7 +115,26 @@ export function AgentTab({ account, period, seed, onSeedUsed }: { account: Accou
   )
 }
 
-function RecCard({ rec, onDecide, onExplain, compact }: { rec: Recommendation; onDecide: (r: Recommendation, d: 'approve' | 'reject', p?: Record<string, unknown>) => Promise<void> | void; onExplain: () => void; compact?: boolean }) {
+/** One recommendation in the list: apply it straight away, or open it to edit, reject or read why. */
+function RecRow({ rec, onDecide, onExplain }: { rec: Recommendation; onDecide: (r: Recommendation, d: 'approve' | 'reject', p?: Record<string, unknown>) => Promise<void> | void; onExplain: () => void }) {
+  const [open, setOpen] = React.useState(false)
+  const [busy, setBusy] = React.useState(false)
+  const look = actionLook(rec.action, rec.params)
+  return (
+    <li>
+      <div className="ad-feed-row">
+        <span className="ad-feed-icon" aria-hidden="true"><look.icon size={17} /></span>
+        <button type="button" className="ad-feed-text" aria-expanded={open} onClick={() => setOpen(v => !v)}>
+          <b>{rec.proposal || t(ACTION_LABEL[rec.action] ?? rec.action)} <ChevronDown size={14} className={open ? 'is-open' : ''} aria-hidden="true" /></b><small>{rec.observation || rec.reason}</small>
+        </button>
+        {!open && <button className="ad-btn ad-btn-primary" disabled={busy} onClick={async () => { setBusy(true); try { await onDecide(rec, 'approve') } finally { setBusy(false) } }}>{t('Apply')}</button>}
+      </div>
+      {open && <RecCard rec={rec} compact bare onDecide={onDecide} onExplain={onExplain} />}
+    </li>
+  )
+}
+
+function RecCard({ rec, onDecide, onExplain, compact, bare }: { rec: Recommendation; onDecide: (r: Recommendation, d: 'approve' | 'reject', p?: Record<string, unknown>) => Promise<void> | void; onExplain: () => void; compact?: boolean; bare?: boolean }) {
   const [editing, setEditing] = React.useState(false)
   const [params, setParams] = React.useState<Record<string, unknown>>(rec.params ?? {})
   const [busy, setBusy] = React.useState(false)
@@ -98,10 +142,10 @@ function RecCard({ rec, onDecide, onExplain, compact }: { rec: Recommendation; o
   const editable = Object.entries(params).filter(([, val]) => ['string', 'number', 'boolean'].includes(typeof val))
   return (
     <article className={`ad-rec ${compact ? 'ad-rec-compact' : ''}`}>
-      <div className="ad-row ad-row-between ad-wrap">
+      {!bare && <div className="ad-row ad-row-between ad-wrap">
         <b>{rec.proposal || t(ACTION_LABEL[rec.action] ?? rec.action)}</b>
         <span className={`ad-pill ${STATUS_PILL[rec.status] ?? 'ad-pill-muted'}`}>{t(rec.status)}</span>
-      </div>
+      </div>}
       <ul className="ad-rec-facts">
         <li><span>{t('Noticed')}:</span> {rec.observation || rec.reason}</li>
         {rec.expected_impact && <li><span>{t('Impact')}:</span> {rec.expected_impact}</li>}
@@ -199,7 +243,9 @@ function Chat({ account, seed, onSeedUsed, onExplain, onChanged }: { account: Ac
   const [text, setText] = React.useState('')
   const [busy, setBusy] = React.useState(false)
   const [error, setError] = React.useState('')
-  const end = React.useRef<HTMLDivElement>(null)
+  const box = React.useRef<HTMLDivElement>(null)
+  const input = React.useRef<HTMLTextAreaElement>(null)
+  const [history, setHistory] = React.useState(false)
 
   React.useEffect(() => {
     adsApi.conversations(account.id).then(cs => { setList(cs); setActive(a => a ?? cs[0]?.id ?? null) }).catch(e => { setList([]); setError(errorText(e)) })
@@ -213,7 +259,7 @@ function Chat({ account, seed, onSeedUsed, onExplain, onChanged }: { account: Ac
     }).catch(e => setError(errorText(e)))
   }, [active])
   React.useEffect(() => { if (seed) { setText(seed); setActive(null); onSeedUsed() } }, [seed, onSeedUsed])
-  React.useEffect(() => { end.current?.scrollIntoView({ block: 'end' }) }, [messages])
+  React.useEffect(() => { box.current?.scrollTo({ top: box.current.scrollHeight }) }, [messages, busy])
 
   const send = async () => {
     const body = text.trim()
@@ -270,48 +316,65 @@ function Chat({ account, seed, onSeedUsed, onExplain, onChanged }: { account: Ac
   const byId = Object.fromEntries(media.map(m => [m.id, m]))
   return (
     <section className="ad-card ad-chat-card ad-p-chat" aria-label={t('Chat with the marketing agent')}>
-      <div className="ad-chat-side">
-        <button className="ad-btn ad-btn-primary" onClick={() => { setActive(null); setMessages([]) }}><Plus size={15} /> {t('New chat')}</button>
-        {list === null && <p className="ad-muted ad-small">{t('Loading…')}</p>}
-        <ul className="ad-conv-list">
-          {(list ?? []).map(c => (
-            <li key={c.id} className={c.id === active ? 'is-active' : ''}>
-              <button type="button" className="ad-conv" onClick={() => setActive(c.id)}>
-                <span>{c.title || t('New conversation')}</span><small className="ad-muted">{formatDate(c.last_message_at)}</small>
-              </button>
-              <button type="button" className="ad-icon-btn" aria-label={t('Delete')} onClick={() => remove(c.id)}><Trash2 size={14} /></button>
-            </li>
-          ))}
-        </ul>
-      </div>
-      <div className="ad-chat-main">
-        <div className="ad-row"><span className="ad-icon-badge"><Bot size={18} /></span><div><b>{t('Chat with the marketing agent')}</b><p className="ad-muted ad-small">{t('Ask, upload creatives, and approve proposals here.')}</p></div></div>
-        <div className="ad-chat" aria-live="polite">
-          {messages.length === 0 && <EmptyState title="Start a conversation" text="Example: Create a leads campaign for the new course, 600 a day for a week." />}
+        <div className="ad-chat-head">
+          <RobotArt size={62} />
+          <div className="ad-grow"><b><i className="ad-online" />{t('Talk to the marketing agent')}</b><p className="ad-muted ad-small">{t('Ready to help you create and manage your campaigns')}</p></div>
+          <button type="button" className="ad-dots" aria-label={t('New chat')} title={t('New chat')} onClick={() => { setActive(null); setMessages([]); setHistory(false) }}><MessageSquarePlus size={19} /></button>
+          <div className="ad-pop-wrap">
+            <button type="button" className="ad-dots" aria-label={t('Earlier chats')} title={t('Earlier chats')} aria-expanded={history} onClick={() => setHistory(v => !v)}><History size={19} /></button>
+            {history && (
+              <div className="ad-pop ad-pop-conv">
+                <b>{t('Earlier chats')}</b>
+                {list === null && <p className="ad-muted ad-small">{t('Loading…')}</p>}
+                {list?.length === 0 && <p className="ad-muted ad-small">{t('No earlier chats yet.')}</p>}
+                <ul className="ad-conv-list">
+                  {(list ?? []).map(c => (
+                    <li key={c.id} className={c.id === active ? 'is-active' : ''}>
+                      <button type="button" className="ad-conv" onClick={() => { setActive(c.id); setHistory(false) }}>
+                        <span>{c.title || t('New conversation')}</span><small className="ad-muted">{formatDate(c.last_message_at)}</small>
+                      </button>
+                      <button type="button" className="ad-icon-btn" aria-label={t('Delete')} onClick={() => remove(c.id)}><Trash2 size={14} /></button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
+        </div>
+        <div className="ad-chat" aria-live="polite" ref={box}>
+          {messages.length === 0 && !busy && (
+            <div className="ad-chat-empty"><RobotArt size={96} /><b>{t('How can I help your ads today?')}</b><p className="ad-muted ad-small">{t('Example: Create a leads campaign for the new course, 600 a day for a week.')}</p></div>
+          )}
           {messages.map(m => (
-            <div key={m.id} className={`ad-bubble ${m.role === 'user' ? 'ad-bubble-user' : m.role === 'event' ? 'ad-bubble-event' : 'ad-bubble-ai'}`}>
-              {m.content}
-              {(m.media_ids ?? []).length > 0 && <div className="ad-attach-row">{(m.media_ids ?? []).map(id => <span key={id} className="ad-chip">{byId[id]?.original_name ?? `#${id}`}</span>)}</div>}
-              {(m.recommendation_ids ?? []).map(id => recs[id] && <RecCard key={id} rec={recs[id]} compact onDecide={decide} onExplain={() => onExplain(recs[id])} />)}
-              {(m.draft_ids ?? []).length > 0 && <p className="ad-small ad-muted">{t('Draft prepared')}: #{(m.draft_ids ?? []).join(', #')}</p>}
-              <small className="ad-bubble-time">{formatDate(m.created_at)}</small>
+            <div key={m.id} className={`ad-msg ad-msg-${m.role}`}>
+              {m.role === 'assistant' && <RobotArt size={36} />}
+              <div className={`ad-bubble ${m.role === 'user' ? 'ad-bubble-user' : m.role === 'event' ? 'ad-bubble-event' : 'ad-bubble-ai'}`}>
+                {m.content}
+                {(m.media_ids ?? []).map(id => <span key={id} className="ad-filechip"><span className="ad-thumb">{byId[id]?.kind === 'video' ? <Video size={18} /> : <Paperclip size={16} />}</span><span><b>{byId[id]?.original_name ?? `#${id}`}</b>{byId[id]?.size ? <small dir="ltr">{formatNumber(byId[id].size / 1048576, 1)} MB</small> : null}</span></span>)}
+                {(m.recommendation_ids ?? []).map(id => recs[id] && <RecCard key={id} rec={recs[id]} compact onDecide={decide} onExplain={() => onExplain(recs[id])} />)}
+                {(m.draft_ids ?? []).length > 0 && <p className="ad-small ad-muted">{t('Draft prepared')}: #{(m.draft_ids ?? []).join(', #')}</p>}
+                <small className="ad-bubble-time">{formatTime(m.created_at)}</small>
+              </div>
             </div>
           ))}
-          {busy && <div className="ad-bubble ad-bubble-ai ad-muted">{t('The agent is thinking…')}</div>}
-          <div ref={end} />
+          {busy && <div className="ad-msg ad-msg-assistant"><RobotArt size={36} /><div className="ad-bubble ad-bubble-ai ad-muted">{t('The agent is thinking…')}</div></div>}
+        </div>
+        <div className="ad-quick">
+          {([['New campaign', Plus, 'I want to create a new campaign. Ask me what you need, then prepare a full proposal for my review.'], ['Improve a campaign', SlidersHorizontal, 'Look at my running campaigns and suggest the best improvement to make now.'], ['Analyse results', BarChart3, 'Analyse the results of the last 7 days and tie them to the CRM.']] as const).map(([label, Icon, prompt]) => (
+            <button key={label} type="button" className="ad-chip" onClick={() => { setText(t(prompt)); input.current?.focus() }}><Icon size={15} />{t(label)}</button>
+          ))}
         </div>
         <ErrorNote error={error} />
         {attached.length > 0 && <div className="ad-attach-row">{attached.map(m => <span key={m.id} className="ad-chip">{m.original_name}<button className="ad-icon-x" aria-label={t('Remove')} onClick={() => setAttached(a => a.filter(x => x.id !== m.id))}><X size={12} /></button></span>)}</div>}
         <form className="ad-composer" onSubmit={e => { e.preventDefault(); void send() }}>
-          <label className="ad-icon-btn ad-upload" aria-label={t('Attach a video or design')}>
-            <Paperclip size={16} />
+          <button className="ad-btn ad-btn-primary" type="submit" disabled={busy || !text.trim()} aria-label={t('Send')}><Send size={18} /></button>
+          <label className="ad-dots ad-upload ad-attach" aria-label={t('Attach a video or design')} title={t('Attach a video or design')}>
+            <Paperclip size={19} />
             <input type="file" multiple accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime" onChange={e => void upload(e.target.files)} />
           </label>
-          <textarea rows={2} value={text} maxLength={4000} onChange={e => setText(e.target.value)} placeholder={t('Write your request… e.g. make the audience 25–40 only')}
+          <textarea ref={input} rows={text.length > 60 ? 3 : 1} value={text} maxLength={4000} onChange={e => setText(e.target.value)} placeholder={t('Write your request here…')}
             onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void send() } }} aria-label={t('Message')} />
-          <button className="ad-btn ad-btn-primary" type="submit" disabled={busy || !text.trim()} aria-label={t('Send')}><Send size={16} /></button>
         </form>
-      </div>
     </section>
   )
 }

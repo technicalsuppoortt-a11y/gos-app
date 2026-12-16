@@ -1,9 +1,10 @@
 import React from 'react'
-import { CheckCircle2, ChevronLeft, ChevronRight, Rocket, Save, ShieldCheck, Upload } from 'lucide-react'
+import { Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Image as ImageIcon, Rocket, Save, ShieldCheck, Upload, Video, X } from 'lucide-react'
 import { translateText as t } from '../../i18n/display'
+import { FacebookMark, InstagramMark, TargetArt } from './art'
 import { showToast } from '../../utils/toast'
 import { adsApi, type Account, type Blueprint, type BlueprintCheck, type Draft, type LeadForm, type Media, type Page, type Pixel } from './api'
-import { ErrorNote, Modal, OBJECTIVES, errorText, objectiveLabel } from './shared'
+import { ErrorNote, Modal, OBJECTIVES, Switch, errorText, formatMoney, formatNumber, locale, objectiveIcon, objectiveLabel } from './shared'
 
 const STEPS = ['Objective', 'Campaign details', 'Ad set', 'Ad', 'Review and publish'] as const
 const GOALS: Record<string, string[]> = {
@@ -16,6 +17,27 @@ const GOALS: Record<string, string[]> = {
 }
 const CTAS = ['LEARN_MORE', 'SIGN_UP', 'BOOK_NOW', 'CONTACT_US', 'GET_QUOTE', 'APPLY_NOW', 'SHOP_NOW', 'ORDER_NOW', 'GET_OFFER', 'SUBSCRIBE', 'DOWNLOAD', 'MESSAGE_PAGE', 'WHATSAPP_MESSAGE', 'CALL_NOW']
 
+const CTA_LABEL: Record<string, string> = {
+  LEARN_MORE: 'Learn more', SIGN_UP: 'Sign up', BOOK_NOW: 'Book now', CONTACT_US: 'Contact us', GET_QUOTE: 'Get quote', APPLY_NOW: 'Apply now', SHOP_NOW: 'Shop now',
+  ORDER_NOW: 'Order now', GET_OFFER: 'Get offer', SUBSCRIBE: 'Subscribe', DOWNLOAD: 'Download', MESSAGE_PAGE: 'Send message', WHATSAPP_MESSAGE: 'WhatsApp message', CALL_NOW: 'Call now',
+}
+const GOAL_LABEL: Record<string, string> = {
+  LEAD_GENERATION: 'More leads', QUALITY_LEAD: 'Higher quality leads', OFFSITE_CONVERSIONS: 'Website conversions', CONVERSATIONS: 'More conversations', POST_ENGAGEMENT: 'Post engagement',
+  THRUPLAY: 'Full video views', LINK_CLICKS: 'Link clicks', LANDING_PAGE_VIEWS: 'Landing page views', VALUE: 'Highest purchase value', REACH: 'Reach', IMPRESSIONS: 'Impressions', APP_INSTALLS: 'App installs',
+}
+const CATEGORIES = [
+  { value: '', label: 'Regular ads' }, { value: 'EMPLOYMENT', label: 'Employment' }, { value: 'HOUSING', label: 'Housing' },
+  { value: 'FINANCIAL_PRODUCTS_SERVICES', label: 'Financial products and services' }, { value: 'ISSUES_ELECTIONS_POLITICS', label: 'Social issues, elections or politics' },
+]
+const COUNTRIES = ['EG', 'SA', 'AE', 'KW', 'QA', 'BH', 'OM', 'JO', 'LB', 'IQ', 'PS', 'LY', 'SD', 'TN', 'DZ', 'MA', 'YE', 'SY', 'TR', 'GB', 'DE', 'NL', 'BE', 'AT', 'CH', 'FR', 'IT', 'ES', 'SE', 'US', 'CA', 'AU']
+const AGES = Array.from({ length: 53 }, (_, i) => String(i + 13))
+const countryName = (code: string) => { try { return new Intl.DisplayNames([locale()], { type: 'region' }).of(code) ?? code } catch { return code } }
+/** The API names chat destinations in lower case; older drafts saved them in capitals. */
+const toDestination = (d?: string): Form['destination'] => {
+  const v = (d ?? '').toLowerCase()
+  return v.startsWith('whatsapp') ? 'whatsapp' : v.startsWith('messenger') ? 'messenger' : v.startsWith('instagram') ? 'instagram' : ''
+}
+
 type Form = {
   objective: string
   campaignName: string
@@ -26,7 +48,11 @@ type Form = {
   ageMin: string
   ageMax: string
   goal: string
-  destination: '' | 'WHATSAPP' | 'MESSENGER' | 'INSTAGRAM_DIRECT'
+  destination: '' | 'whatsapp' | 'messenger' | 'instagram'
+  category: string
+  gender: 'all' | 'male' | 'female'
+  autoPlacements: boolean
+  platforms: string[]
   leadAd: boolean
   pixelId: string
   startTime: string
@@ -44,7 +70,7 @@ type Form = {
 
 const initial = (): Form => ({
   objective: 'OUTCOME_LEADS', campaignName: '', budgetOn: 'campaign', dailyBudget: '', adSetName: '', countries: 'EG', ageMin: '18', ageMax: '65',
-  goal: 'LEAD_GENERATION', destination: '', leadAd: true, pixelId: '', startTime: '', endTime: '', adName: '', pageId: '', mediaId: null, coverId: null,
+  goal: 'LEAD_GENERATION', destination: '', category: '', gender: 'all', autoPlacements: true, platforms: ['facebook', 'instagram'], leadAd: true, pixelId: '', startTime: '', endTime: '', adName: '', pageId: '', mediaId: null, coverId: null,
   message: '', headline: '', link: '', cta: 'LEARN_MORE', leadFormId: '',
 })
 
@@ -54,12 +80,14 @@ function toBlueprint(f: Form): Blueprint {
   const countries = f.countries.split(/[\s,]+/).map(c => c.trim().toUpperCase()).filter(Boolean)
   const conversational = !!f.destination
   return {
-    campaign: { name: f.campaignName.trim(), objective: f.objective, ...(f.budgetOn === 'campaign' && budget ? { daily_budget: budget } : {}) },
+    campaign: { name: f.campaignName.trim(), objective: f.objective, ...(f.category ? { special_ad_categories: [f.category] } : {}), ...(f.budgetOn === 'campaign' && budget ? { daily_budget: budget } : {}) },
     ad_set: {
       name: f.adSetName.trim() || `${f.campaignName.trim()} — Ad set`,
       countries,
       age_min: Number(f.ageMin) || undefined,
       age_max: Number(f.ageMax) || undefined,
+      ...(f.gender === 'all' ? {} : { genders: [f.gender === 'male' ? 1 : 2] }),
+      ...(f.autoPlacements || !f.platforms.length ? {} : { placements: { publisher_platforms: f.platforms } }),
       ...(conversational ? { destinations: [f.destination] } : { optimization_goal: f.goal }),
       ...(f.objective === 'OUTCOME_LEADS' && f.leadAd && !conversational ? { lead_ad: true } : {}),
       ...(f.pixelId ? { promoted_object: { pixel_id: f.pixelId } } : {}),
@@ -90,7 +118,7 @@ function fromBlueprint(bp: Partial<Blueprint> | null | undefined): Form {
   const f = initial()
   if (!bp) return f
   const c = bp.campaign ?? {}, s = bp.ad_set ?? {}, a = bp.ad ?? { creative: {} }, cr = a.creative ?? {}
-  const dest = (s.destinations?.[0] ?? cr.destinations?.[0] ?? '') as Form['destination']
+  const dest = toDestination(s.destinations?.[0] ?? cr.destinations?.[0])
   const local = (iso?: string) => (iso ? new Date(iso).toISOString().slice(0, 16) : '')
   return {
     ...f,
@@ -103,6 +131,9 @@ function fromBlueprint(bp: Partial<Blueprint> | null | undefined): Form {
     ageMin: String(s.age_min ?? f.ageMin), ageMax: String(s.age_max ?? f.ageMax),
     goal: s.optimization_goal ?? f.goal,
     destination: dest,
+    category: c.special_ad_categories?.[0] ?? '',
+    gender: s.genders?.[0] === 1 ? 'male' : s.genders?.[0] === 2 ? 'female' : 'all',
+    autoPlacements: !s.placements, platforms: s.placements?.publisher_platforms ?? f.platforms,
     leadAd: s.lead_ad ?? (c.objective === 'OUTCOME_LEADS' && !dest),
     pixelId: s.promoted_object?.pixel_id ?? '',
     startTime: local(s.start_time), endTime: local(s.end_time),
@@ -123,6 +154,8 @@ export function ManualWizard({ account, draft, onClose, onPublished, onDraftSave
   const [media, setMedia] = React.useState<Media[]>([])
   const [check, setCheck] = React.useState<BlueprintCheck | null>(null)
   const [busy, setBusy] = React.useState(false)
+  const [format, setFormat] = React.useState<Media['kind'] | null>(null)
+  const [previews, setPreviews] = React.useState<Record<number, string>>({})
   const [error, setError] = React.useState('')
   const set = <K extends keyof Form>(key: K, value: Form[K]) => { setForm(f => ({ ...f, [key]: value })); setCheck(null) }
 
@@ -139,6 +172,8 @@ export function ManualWizard({ account, draft, onClose, onPublished, onDraftSave
     try {
       const m = await adsApi.uploadMedia(account.id, file)
       setMedia(list => [m, ...list])
+      setPreviews(list => ({ ...list, [m.id]: URL.createObjectURL(file) }))
+      if (!cover) setFormat(m.kind)
       set(cover ? 'coverId' : 'mediaId', m.id)
     } catch (e) { setError(errorText(e)) } finally { setBusy(false) }
   }
@@ -171,7 +206,7 @@ export function ManualWizard({ account, draft, onClose, onPublished, onDraftSave
   const canNext = [
     !!form.objective,
     !!form.campaignName.trim() && !!form.dailyBudget,
-    !!form.countries.trim(),
+    !!form.countries.trim() && Number(form.ageMin) <= Number(form.ageMax) && (form.autoPlacements || form.platforms.length > 0),
     !!form.message.trim(),
     true,
   ][step]
@@ -195,170 +230,243 @@ export function ManualWizard({ account, draft, onClose, onPublished, onDraftSave
   }
 
   const selectedMedia = media.find(m => m.id === form.mediaId)
+  const kind = format ?? selectedMedia?.kind ?? 'image'
+  const picture = previews[form.coverId ?? -1] ?? (selectedMedia?.kind === 'image' ? previews[selectedMedia.id] : undefined)
+  const clip = selectedMedia?.kind === 'video' ? previews[selectedMedia.id] : undefined
+  const countries = form.countries.split(/[\s,]+/).map(c => c.trim().toUpperCase()).filter(Boolean)
+  const page = pages.find(p => p.meta_id === form.pageId)
+  const preview = clip
+    ? <video className="ad-wiz-media" src={clip} poster={picture} controls muted playsInline />
+    : picture ? <img className="ad-wiz-media" src={picture} alt={selectedMedia?.original_name ?? ''} />
+      : <span className="ad-wiz-media is-empty">{kind === 'video' ? <Video size={30} /> : <ImageIcon size={30} />}<small>{selectedMedia?.original_name ?? t('No file yet')}</small></span>
+  const platforms = form.autoPlacements ? ['facebook', 'instagram'] : form.platforms
+
   return (
-    <Modal title="Create a new campaign · manual" onClose={onClose} wide className="ad-wizard">
-      <ol className="ad-stepper" aria-label={t('Steps')}>
-        {STEPS.map((s, i) => (
-          <li key={s} className={i === step ? 'is-current' : i < step ? 'is-done' : ''} aria-current={i === step ? 'step' : undefined}>
-            <span className="ad-step">{i < step ? <CheckCircle2 size={14} /> : i + 1}</span><span>{t(s)}</span>
-          </li>
-        ))}
-      </ol>
-      <p className="ad-muted ad-small">{t('Step')} {step + 1} {t('of')} 5 · {t(STEPS[step])}{draftId ? ` · ${t('Draft')}` : ''}</p>
+    <Modal title="Create a new campaign" onClose={onClose} wide className="ad-wizard">
       <div className="ad-progress" role="progressbar" aria-valuemin={1} aria-valuemax={5} aria-valuenow={step + 1}><span style={{ width: `${(step + 1) * 20}%` }} /></div>
-
-      {step === 0 && (
-        <div className="ad-choice-grid" role="radiogroup" aria-label={t('Campaign objective')}>
-          {OBJECTIVES.map(o => (
-            <button key={o.value} type="button" role="radio" aria-checked={form.objective === o.value}
-              className={`ad-mode ${form.objective === o.value ? 'is-active' : ''}`}
-              onClick={() => { set('objective', o.value); set('goal', GOALS[o.value][0]) }}>
-              <b>{t(o.label)}</b><span className="ad-muted ad-small">{t(o.text)}</span>
-            </button>
+      <div className="ad-wiz">
+        <ol className="ad-wiz-steps" aria-label={t('Steps')}>
+          {STEPS.map((label, i) => (
+            <li key={label} className={i === step ? 'is-current' : i < step ? 'is-done' : ''} aria-current={i === step ? 'step' : undefined}>
+              <button type="button" aria-disabled={i >= step || busy} tabIndex={i < step ? 0 : -1} onClick={() => { if (i < step && !busy) setStep(i) }}><span className="ad-wiz-dot">{i < step && <Check size={11} strokeWidth={3.5} />}</span>{t(label)}</button>
+            </li>
           ))}
-        </div>
-      )}
+        </ol>
 
-      {step === 1 && (
-        <div className="ad-grid">
-          <label className="ad-field"><span>{t('Campaign name')}</span><input value={form.campaignName} onChange={e => set('campaignName', e.target.value)} maxLength={200} /></label>
-          <label className="ad-field">
-            <span>{t('Where the budget lives')}</span>
-            <select value={form.budgetOn} onChange={e => set('budgetOn', e.target.value as Form['budgetOn'])}>
-              <option value="campaign">{t('Campaign budget (Advantage+ / CBO)')}</option>
-              <option value="adset">{t('Ad set budget')}</option>
-            </select>
-          </label>
-          <label className="ad-field"><span>{t('Daily budget')} ({account.currency})</span><input type="number" min={1} value={form.dailyBudget} onChange={e => set('dailyBudget', e.target.value)} /></label>
-        </div>
-      )}
+        <div className="ad-wiz-body">
+          <p className="ad-wiz-count ad-muted ad-small">{t('Step')} {step + 1} {t('of')} 5{draftId ? ` · ${t('Draft')}` : ''}</p>
+          <h2>{t(['Choose the campaign objective', 'Campaign details', 'Ad set', 'Ad', 'Review the campaign'][step])}</h2>
 
-      {step === 2 && (
-        <div className="ad-grid">
-          <label className="ad-field"><span>{t('Ad set name')}</span><input value={form.adSetName} onChange={e => set('adSetName', e.target.value)} placeholder={`${form.campaignName} — Ad set`} /></label>
-          <label className="ad-field"><span>{t('Countries (ISO codes)')}</span><input value={form.countries} onChange={e => set('countries', e.target.value)} placeholder="EG, SA, AE" /></label>
-          <label className="ad-field"><span>{t('Minimum age')}</span><input type="number" min={13} max={65} value={form.ageMin} onChange={e => set('ageMin', e.target.value)} /></label>
-          <label className="ad-field"><span>{t('Maximum age')}</span><input type="number" min={13} max={65} value={form.ageMax} onChange={e => set('ageMax', e.target.value)} /></label>
-          <label className="ad-field">
-            <span>{t('Conversation destination')}</span>
-            <select value={form.destination} onChange={e => set('destination', e.target.value as Form['destination'])}>
-              <option value="">{t('None (form or website)')}</option>
-              <option value="WHATSAPP">WhatsApp</option>
-              <option value="MESSENGER">Messenger</option>
-              <option value="INSTAGRAM_DIRECT">Instagram Direct</option>
-            </select>
-          </label>
-          {!form.destination && (
-            <label className="ad-field">
-              <span>{t('Optimization goal')}</span>
-              <select value={form.goal} onChange={e => set('goal', e.target.value)}>
-                {(GOALS[form.objective] ?? []).map(g => <option key={g} value={g}>{g}</option>)}
-              </select>
-            </label>
+          {step === 0 && (
+            <>
+              <p className="ad-muted ad-small">{t('Pick the goal you want your ads to achieve.')}</p>
+              <div className="ad-wiz-goal">
+                <div className="ad-opts" role="radiogroup" aria-label={t('Campaign objective')}>
+                  {OBJECTIVES.map(o => {
+                    const Icon = objectiveIcon(o.value)
+                    const on = form.objective === o.value
+                    return (
+                      <button key={o.value} type="button" role="radio" aria-checked={on} className={`ad-opt ${on ? 'is-active' : ''}`} onClick={() => { set('objective', o.value); set('goal', GOALS[o.value][0]) }}>
+                        <Icon size={24} aria-hidden="true" /><span><b>{t(o.label)}</b><small>{t(o.text)}</small></span><i className="ad-radio" />
+                      </button>
+                    )
+                  })}
+                </div>
+                <div className="ad-wiz-art"><TargetArt /><b>{t('Choose the right goal')}</b><p className="ad-muted ad-small">{t('Start with the main goal of your campaign on Meta.')}</p></div>
+              </div>
+            </>
           )}
-          {form.objective === 'OUTCOME_LEADS' && !form.destination && (
-            <label className="ad-check"><input type="checkbox" checked={form.leadAd} onChange={e => set('leadAd', e.target.checked)} /> {t('Instant form (lead ad)')}</label>
-          )}
-          <label className="ad-field">
-            <span>{t('Pixel')}</span>
-            <select value={form.pixelId} onChange={e => set('pixelId', e.target.value)}>
-              <option value="">{t('No pixel')}</option>
-              {pixels.map(p => <option key={p.meta_id} value={p.meta_id}>{p.name || p.meta_id}</option>)}
-            </select>
-          </label>
-          <label className="ad-field"><span>{t('Start')}</span><input type="datetime-local" value={form.startTime} onChange={e => set('startTime', e.target.value)} /></label>
-          <label className="ad-field"><span>{t('End (optional)')}</span><input type="datetime-local" value={form.endTime} onChange={e => set('endTime', e.target.value)} /></label>
-        </div>
-      )}
 
-      {step === 3 && (
-        <div className="ad-stack-sm">
-          <div className="ad-grid">
-            <label className="ad-field"><span>{t('Ad name')}</span><input value={form.adName} onChange={e => set('adName', e.target.value)} placeholder={`${form.campaignName} — Ad`} /></label>
-            <label className="ad-field">
-              <span>{t('Facebook page')}</span>
-              <select value={form.pageId} onChange={e => set('pageId', e.target.value)}>
-                <option value="">{t('Choose a page')}</option>
-                {pages.map(p => <option key={p.meta_id} value={p.meta_id}>{p.name || p.meta_id}</option>)}
-              </select>
-            </label>
-            <label className="ad-field">
-              <span>{t('Image or video')}</span>
-              <select value={form.mediaId ?? ''} onChange={e => set('mediaId', e.target.value ? Number(e.target.value) : null)}>
-                <option value="">{t('Choose an upload')}</option>
-                {media.map(m => <option key={m.id} value={m.id}>{m.original_name} ({m.kind})</option>)}
-              </select>
-            </label>
-            <label className="ad-btn ad-upload">
-              <Upload size={15} /> {t('Upload a file')}
-              <input type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime" onChange={e => void upload(e.target.files?.[0])} />
-            </label>
-            {selectedMedia?.kind === 'video' && (
-              <label className="ad-btn ad-upload">
-                <Upload size={15} /> {form.coverId ? t('Cover image ready') : t('Upload a cover image')}
-                <input type="file" accept="image/jpeg,image/png,image/webp" onChange={e => void upload(e.target.files?.[0], true)} />
-              </label>
-            )}
-          </div>
-          <label className="ad-field"><span>{t('Primary text')}</span><textarea rows={4} maxLength={2200} value={form.message} onChange={e => set('message', e.target.value)} /></label>
-          <div className="ad-grid">
-            <label className="ad-field"><span>{t('Headline')}</span><input maxLength={255} value={form.headline} onChange={e => set('headline', e.target.value)} /></label>
-            <label className="ad-field"><span>{t('Website link')}</span><input type="url" value={form.link} onChange={e => set('link', e.target.value)} placeholder="https://" /></label>
-            <label className="ad-field">
-              <span>{t('Call to action')}</span>
-              <select value={form.cta} onChange={e => set('cta', e.target.value)}>{CTAS.map(c => <option key={c} value={c}>{c}</option>)}</select>
-            </label>
-            {wantsForm && (
+          {step === 1 && (
+            <>
+              <label className="ad-field"><span>{t('Campaign name')}</span><input autoFocus value={form.campaignName} onChange={e => set('campaignName', e.target.value)} maxLength={200} placeholder={t('e.g. Leads — January intake')} /></label>
               <label className="ad-field">
-                <span>{t('Instant form')}</span>
-                <select value={form.leadFormId} onChange={e => set('leadFormId', e.target.value)} disabled={!pageDbId || forms === null}>
-                  <option value="">{!pageDbId ? t('Choose a page first') : forms === null ? t('Loading…') : forms.length ? t('Choose a form') : t('No active forms on this page')}</option>
-                  {form.leadFormId && forms && !forms.some(f => f.id === form.leadFormId) && <option value={form.leadFormId}>{form.leadFormId}</option>}
-                  {(forms ?? []).map(f => <option key={f.id} value={f.id}>{f.name}{f.leads_count !== null && f.leads_count !== undefined ? ` · ${f.leads_count} ${t('leads')}` : ''}</option>)}
-                </select>
+                <span>{t('Ad category')}</span>
+                <select value={form.category} onChange={e => set('category', e.target.value)}>{CATEGORIES.map(c => <option key={c.value} value={c.value}>{t(c.label)}</option>)}</select>
+                <small className="ad-muted">{t('Meta requires these categories to be declared and limits their targeting.')}</small>
               </label>
-            )}
-          </div>
-        </div>
-      )}
+              <h4>{t('Campaign budget')}</h4>
+              <div className="ad-toggle-row">
+                <div><b>{t('Use one budget for the whole campaign')}</b><p className="ad-muted ad-small">{t('Meta moves the budget between ad sets for the best result. Turn off to set it on the ad set.')}</p></div>
+                <Switch checked={form.budgetOn === 'campaign'} onChange={v => set('budgetOn', v ? 'campaign' : 'adset')} label={t('Use one budget for the whole campaign')} />
+              </div>
+              <label className="ad-field"><span>{t('Daily budget')} ({account.currency})</span><input type="number" min={1} value={form.dailyBudget} onChange={e => set('dailyBudget', e.target.value)} placeholder="600" /></label>
+            </>
+          )}
 
-      {step === 4 && (
-        <div className="ad-stack-sm">
-          <ul className="ad-kv">
-            <li><span>{t('Objective')}</span><b>{objectiveLabel(form.objective)}</b></li>
-            <li><span>{t('Campaign')}</span><b>{form.campaignName}</b></li>
-            <li><span>{t('Daily budget')}</span><b>{form.dailyBudget} {account.currency}</b></li>
-            <li><span>{t('Audience')}</span><b>{form.countries} · {form.ageMin}–{form.ageMax}</b></li>
-            <li><span>{t('Page')}</span><b>{pages.find(p => p.meta_id === form.pageId)?.name ?? '—'}</b></li>
-            <li><span>{t('Media')}</span><b>{selectedMedia?.original_name ?? '—'}</b></li>
-          </ul>
-          <div className="ad-card ad-stack-sm">
-            <div className="ad-row"><ShieldCheck size={18} /><b>{t('Readiness check')}</b>{busy && <span className="ad-muted ad-small">{t('Checking…')}</span>}</div>
-            {check?.ready && <p className="ad-note ad-note-ok"><CheckCircle2 size={15} /> {t('Everything is ready. The campaign will be created paused.')}</p>}
-            {check && check.missing.length > 0 && (
-              <ul className="ad-issues">{check.missing.map((m, i) => <li key={i}><b>{m.field}</b>: {m.message}</li>)}</ul>
-            )}
-            {check && check.permissions.missing.length > 0 && (
-              <p className="ad-note ad-note-warn">{t('Missing Meta permissions')}: {check.permissions.missing.join(', ')}</p>
-            )}
-            {check && check.warnings.length > 0 && <ul className="ad-issues ad-muted">{check.warnings.map((w, i) => <li key={i}>{w}</li>)}</ul>}
-          </div>
-        </div>
-      )}
+          {step === 2 && (
+            <>
+              <h4>{t('Audience')}</h4>
+              <div className="ad-field">
+                <span>{t('Location')}</span>
+                <div className="ad-chipbox">
+                  {countries.map(c => <span key={c} className="ad-tagchip">{countryName(c)}<button type="button" aria-label={`${t('Remove')} ${countryName(c)}`} onClick={() => set('countries', countries.filter(x => x !== c).join(', '))}><X size={12} /></button></span>)}
+                  <select aria-label={t('Add a country')} value="" onChange={e => e.target.value && set('countries', [...countries, e.target.value].join(', '))}>
+                    <option value="">{t('Add a country')}</option>
+                    {COUNTRIES.filter(c => !countries.includes(c)).map(c => <option key={c} value={c}>{countryName(c)}</option>)}
+                  </select>
+                </div>
+              </div>
+              <div className="ad-wiz-2">
+                <div className="ad-field">
+                  <span>{t('Age')}</span>
+                  <div className="ad-row">
+                    <select className="ad-grow" aria-label={t('Minimum age')} value={form.ageMin} onChange={e => set('ageMin', e.target.value)}>{AGES.map(a => <option key={a}>{a}</option>)}</select>
+                    <span className="ad-muted">{t('to')}</span>
+                    <select className="ad-grow" aria-label={t('Maximum age')} value={form.ageMax} onChange={e => set('ageMax', e.target.value)}>{AGES.map(a => <option key={a} value={a}>{a === '65' ? '65+' : a}</option>)}</select>
+                  </div>
+                </div>
+                <div className="ad-field">
+                  <span>{t('Gender')}</span>
+                  <div className="ad-pillset" role="radiogroup" aria-label={t('Gender')}>
+                    {([['all', 'All'], ['male', 'Men'], ['female', 'Women']] as const).map(([v, l]) => <button key={v} type="button" role="radio" aria-checked={form.gender === v} onClick={() => set('gender', v)}>{t(l)}</button>)}
+                  </div>
+                </div>
+              </div>
+              <h4>{t('Placements (where the ad shows)')}</h4>
+              <div className="ad-toggle-row">
+                <div><b>{t('Automatic placements (recommended)')}</b><p className="ad-muted ad-small">{t('Your ad shows in the best placements on Facebook and Instagram.')}</p></div>
+                <Switch checked={form.autoPlacements} onChange={v => set('autoPlacements', v)} label={t('Automatic placements (recommended)')} />
+              </div>
+              {!form.autoPlacements && (
+                <div className="ad-pillset" role="group" aria-label={t('Placements (where the ad shows)')}>
+                  {(['facebook', 'instagram'] as const).map(v => <button key={v} type="button" aria-pressed={form.platforms.includes(v)} onClick={() => set('platforms', form.platforms.includes(v) ? form.platforms.filter(x => x !== v) : [...form.platforms, v])}>{v === 'facebook' ? <FacebookMark size={17} /> : <InstagramMark size={17} />}{v === 'facebook' ? 'Facebook' : 'Instagram'}</button>)}
+                </div>
+              )}
+              <details className="ad-wiz-more" open>
+                <summary>{t('Results and destination')} <ChevronDown size={16} /></summary>
+                <div className="ad-wiz-2">
+                  <label className="ad-field">
+                    <span>{t('Conversation destination')}</span>
+                    <select value={form.destination} onChange={e => set('destination', e.target.value as Form['destination'])}>
+                      <option value="">{t('None (form or website)')}</option><option value="whatsapp">WhatsApp</option><option value="messenger">Messenger</option><option value="instagram">Instagram Direct</option>
+                    </select>
+                  </label>
+                  {!form.destination && (
+                    <label className="ad-field">
+                      <span>{t('Optimization goal')}</span>
+                      <select value={form.goal} onChange={e => set('goal', e.target.value)}>{(GOALS[form.objective] ?? []).map(g => <option key={g} value={g}>{t(GOAL_LABEL[g] ?? g)}</option>)}</select>
+                    </label>
+                  )}
+                  <label className="ad-field">
+                    <span>{t('Pixel')}</span>
+                    <select value={form.pixelId} onChange={e => set('pixelId', e.target.value)}><option value="">{t('No pixel')}</option>{pixels.map(p => <option key={p.meta_id} value={p.meta_id}>{p.name || p.meta_id}</option>)}</select>
+                  </label>
+                  {form.objective === 'OUTCOME_LEADS' && !form.destination && (
+                    <div className="ad-toggle-row"><b>{t('Instant form (lead ad)')}</b><Switch checked={form.leadAd} onChange={v => set('leadAd', v)} label={t('Instant form (lead ad)')} /></div>
+                  )}
+                </div>
+              </details>
+              <details className="ad-wiz-more">
+                <summary>{t('Name and schedule')} <ChevronDown size={16} /></summary>
+                <div className="ad-wiz-2">
+                  <label className="ad-field"><span>{t('Ad set name')}</span><input value={form.adSetName} onChange={e => set('adSetName', e.target.value)} placeholder={`${form.campaignName} — Ad set`} /></label>
+                  <label className="ad-field"><span>{t('Start')}</span><input type="datetime-local" value={form.startTime} onChange={e => set('startTime', e.target.value)} /></label>
+                  <label className="ad-field"><span>{t('End (optional)')}</span><input type="datetime-local" value={form.endTime} onChange={e => set('endTime', e.target.value)} /></label>
+                </div>
+              </details>
+            </>
+          )}
 
-      <ErrorNote error={error} />
+          {step === 3 && (
+            <>
+              <div className="ad-wiz-2">
+                <label className="ad-field">
+                  <span>{t('Ad identity')}</span>
+                  <select value={form.pageId} onChange={e => set('pageId', e.target.value)}><option value="">{t('Choose a page')}</option>{pages.map(p => <option key={p.meta_id} value={p.meta_id}>{p.name || p.meta_id}</option>)}</select>
+                </label>
+                <div className="ad-field">
+                  <span>{t('Format')}</span>
+                  <div className="ad-pillset" role="radiogroup" aria-label={t('Format')}>
+                    {([['video', 'Video', Video], ['image', 'Single image', ImageIcon]] as const).map(([v, l, Icon]) => (
+                      <button key={v} type="button" role="radio" aria-checked={kind === v} onClick={() => { setFormat(v); if (selectedMedia && selectedMedia.kind !== v) { set('mediaId', null); set('coverId', null) } }}><Icon size={17} />{t(l)}</button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+              <h4>{t('Creative')}</h4>
+              <div className="ad-wiz-creative">
+                {preview}
+                <div className="ad-stack-sm">
+                  <label className="ad-btn ad-upload">
+                    <Upload size={16} /> {t(form.mediaId ? (kind === 'video' ? 'Change the video' : 'Change the image') : 'Upload a file')}
+                    <input type="file" accept={kind === 'video' ? 'video/mp4,video/quicktime' : 'image/jpeg,image/png,image/webp'} onChange={e => void upload(e.target.files?.[0])} />
+                  </label>
+                  {selectedMedia?.kind === 'video' && (
+                    <label className="ad-btn ad-upload">
+                      <ImageIcon size={16} /> {form.coverId ? t('Cover image ready') : t('Upload a cover image')}
+                      <input type="file" accept="image/jpeg,image/png,image/webp" onChange={e => void upload(e.target.files?.[0], true)} />
+                    </label>
+                  )}
+                  {media.some(m => m.kind === kind) && (
+                    <select className="ad-input" aria-label={t('Choose an upload')} value={form.mediaId ?? ''} onChange={e => set('mediaId', e.target.value ? Number(e.target.value) : null)}>
+                      <option value="">{t('Choose an upload')}</option>{media.filter(m => m.kind === kind).map(m => <option key={m.id} value={m.id}>{m.original_name}</option>)}
+                    </select>
+                  )}
+                </div>
+              </div>
+              <label className="ad-field"><span>{t('Primary text')}</span><textarea rows={3} maxLength={2200} value={form.message} onChange={e => set('message', e.target.value)} /><Counter value={form.message} ideal={125} /></label>
+              <label className="ad-field"><span>{t('Headline')}</span><input maxLength={255} value={form.headline} onChange={e => set('headline', e.target.value)} /><Counter value={form.headline} ideal={40} /></label>
+              <div className="ad-wiz-2">
+                <label className="ad-field"><span>{t('Call to action')}</span><select value={form.cta} onChange={e => set('cta', e.target.value)}>{CTAS.map(c => <option key={c} value={c}>{t(CTA_LABEL[c])}</option>)}</select></label>
+                {wantsForm && (
+                  <label className="ad-field">
+                    <span>{t('Instant form')}</span>
+                    <select value={form.leadFormId} onChange={e => set('leadFormId', e.target.value)} disabled={!pageDbId || forms === null}>
+                      <option value="">{!pageDbId ? t('Choose a page first') : forms === null ? t('Loading…') : forms.length ? t('Choose a form') : t('No active forms on this page')}</option>
+                      {form.leadFormId && forms && !forms.some(f => f.id === form.leadFormId) && <option value={form.leadFormId}>{form.leadFormId}</option>}
+                      {(forms ?? []).map(f => <option key={f.id} value={f.id}>{f.name}{f.leads_count !== null && f.leads_count !== undefined ? ` · ${f.leads_count} ${t('leads')}` : ''}</option>)}
+                    </select>
+                  </label>
+                )}
+                <label className="ad-field"><span>{t('Website link')}</span><input type="url" dir="ltr" value={form.link} onChange={e => set('link', e.target.value)} placeholder="https://" /></label>
+                <label className="ad-field"><span>{t('Ad name')}</span><input value={form.adName} onChange={e => set('adName', e.target.value)} placeholder={`${form.campaignName} — Ad`} /></label>
+              </div>
+            </>
+          )}
+
+          {step === 4 && (
+            <>
+              <ul className="ad-review">
+                <li><span>{t('Objective')}</span><b>{objectiveLabel(form.objective)}</b></li>
+                <li><span>{t('Campaign name')}</span><b>{form.campaignName}</b></li>
+                <li><span>{t('Daily budget')}</span><b><bdi>{formatMoney(Number(form.dailyBudget), account.currency)}</bdi></b></li>
+                <li><span>{t('Ad set')}</span><b>{countries.map(countryName).join('، ')} | <bdi dir="ltr">{form.ageMin}–{form.ageMax === '65' ? '65+' : form.ageMax}</bdi> | {t(form.gender === 'all' ? 'All' : form.gender === 'male' ? 'Men' : 'Women')}</b></li>
+                <li><span>{t('Ad')}</span><b>{t(kind === 'video' ? 'Video' : 'Single image')} | {t('Button')}: {t(CTA_LABEL[form.cta] ?? form.cta)}</b></li>
+              </ul>
+              <div className="ad-review-ad">
+                {preview}
+                <div><b>{page?.name ?? t('Choose a page')}</b>{form.headline && <p>{form.headline}</p>}<p className="ad-muted ad-small">{form.message}</p>
+                  <span className="ad-row">{platforms.includes('facebook') && <FacebookMark size={26} />}{platforms.includes('instagram') && <InstagramMark size={26} />}</span></div>
+              </div>
+              {busy && !check && <p className="ad-muted ad-small ad-row"><ShieldCheck size={16} /> {t('Checking…')}</p>}
+              {check?.ready && <div className="ad-ready"><CheckCircle2 size={26} /><div><b>{t('Ready to publish')}</b><p>{t('Everything is ready. The campaign will be created paused.')}</p></div></div>}
+              {check && check.missing.length > 0 && <div className="ad-note ad-note-warn"><b>{t('Complete these first')}</b><ul className="ad-issues">{check.missing.map((m, i) => <li key={i}>{m.message}</li>)}</ul></div>}
+              {check && check.permissions.missing.length > 0 && <p className="ad-note ad-note-warn">{t('Missing Meta permissions')}: {check.permissions.missing.join(', ')}</p>}
+              {check && check.warnings.length > 0 && <ul className="ad-issues ad-muted">{check.warnings.map((w, i) => <li key={i}>{w}</li>)}</ul>}
+            </>
+          )}
+          <ErrorNote error={error} />
+        </div>
+      </div>
+
       <div className="ad-row ad-row-between ad-wrap ad-wiz-foot">
         <div className="ad-row">
-          <button className="ad-btn" onClick={onClose}>{t('Cancel')}</button>
-          <button className="ad-btn ad-btn-ghost" onClick={onSaveDraft} disabled={busy || !form.campaignName.trim()} title={t('Save as draft')}><Save size={15} /> <span className="ad-hide-sm">{t('Save as draft')}</span></button>
+          {step === 0 ? <button className="ad-btn" onClick={onClose}>{t('Cancel')}</button> : <button className="ad-btn" onClick={() => setStep(v => v - 1)} disabled={busy}><ChevronRight size={16} className="ad-flip-rtl" /> {t('Previous')}</button>}
+          {step > 0 && <button className="ad-btn ad-btn-quiet" onClick={onSaveDraft} disabled={busy || !form.campaignName.trim()} title={t('Save as draft')}><Save size={15} /> <span className="ad-hide-sm">{t('Save as draft')}</span></button>}
         </div>
         <div className="ad-row">
-          {step > 0 && <button className="ad-btn" onClick={() => setStep(s => s - 1)} disabled={busy}><ChevronRight size={15} className="ad-flip-rtl" /> {t('Back')}</button>}
-          {step < 4 && <button className="ad-btn ad-btn-primary" onClick={() => setStep(s => s + 1)} disabled={!canNext || busy}>{t('Next')} <ChevronLeft size={15} className="ad-flip-rtl" /></button>}
-          {step === 4 && <button className="ad-btn" onClick={validate} disabled={busy}>{t('Check again')}</button>}
-          {step === 4 && <button className="ad-btn ad-btn-primary" onClick={publish} disabled={busy || !check?.ready}><Rocket size={15} /> {t('Publish')}</button>}
+          {step === 4 && !check?.ready && <button className="ad-btn" onClick={validate} disabled={busy}>{t('Check again')}</button>}
+          {step < 4
+            ? <button className="ad-btn ad-btn-primary" onClick={() => setStep(v => v + 1)} disabled={!canNext || busy}>{t('Next')} <ChevronLeft size={16} className="ad-flip-rtl" /></button>
+            : <button className="ad-btn ad-btn-primary" onClick={publish} disabled={busy || !check?.ready}><Rocket size={16} /> {t('Publish the campaign')}</button>}
         </div>
       </div>
     </Modal>
   )
+}
+
+/** Meta cuts longer text in the feed, so the count is a guide and not a limit. */
+function Counter({ value, ideal }: { value: string; ideal: number }) {
+  return <small className={`ad-count ${value.length > ideal ? 'is-over' : ''}`} dir="ltr" title={t('Longer text may be cut off in the feed')}>{formatNumber(value.length)}/{ideal}</small>
 }
