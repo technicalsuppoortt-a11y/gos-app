@@ -132,6 +132,10 @@ export type CopilotAssetSummary = {
   templateStyle?: string;
   templateName?: string;
   generationMode?: 'bespoke' | 'template' | string;
+  themeSkin?: string;
+  motionStyle?: string;
+  referenceSiteDomain?: string;
+  aiSynthesizedPagesCount?: number;
   designStyle?: string;
   visualArchetype?: string;
   heroLayout?: string;

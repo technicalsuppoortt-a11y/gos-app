@@ -91,6 +91,8 @@ const STEP_SECTION_CATALOG: Array<{ id: string; ar: string; en: string; native?:
   { id: 'custom_step_hero', ar: 'عنوان ومقدمة الخطوة', en: 'Step Intro Banner' },
   { id: 'trust_metrics', ar: 'شريط الثقة والأرقام', en: 'Trust & KPIs' },
   { id: 'catalog_showcase', ar: 'كتالوج المنتجات / المنيو بالصور', en: 'Photo Products / Services Catalog' },
+  { id: 'team_showcase', ar: 'الفريق الطبي / الخبراء بالصور', en: 'Doctors / Specialists Team Grid' },
+  { id: 'before_after', ar: 'معرض نتائج قبل وبعد', en: 'Before & After Gallery' },
   { id: 'contact_channels', ar: 'قنوات التواصل والواتساب والفروع', en: 'Live WhatsApp, Contact & Branches' },
   { id: 'auth_portal', ar: 'واجهة تسجيل الدخول وإنشاء حساب (Login/SignUp)', en: 'Login & Sign Up Portal' },
   { id: 'vsl_video_showcase', ar: 'عرض فيديو (VSL)', en: 'Video Showcase' },
@@ -2890,21 +2892,23 @@ function CopilotActionForm({
       return;
     }
     const timer = window.setInterval(() => {
-      setBuildPhaseIdx(prev => (prev + 1) % 3);
-    }, 2200);
+      setBuildPhaseIdx(prev => (prev + 1) % 4);
+    }, 2600);
     return () => window.clearInterval(timer);
   }, [form.kind, form.status]);
 
   const funnelBuildPhases = arabic
     ? [
-      'جارٍ تحليل الجمهور المستهدف والعرض وهندسة خطوات الفانل…',
-      'جارٍ صياغة العناوين ونقاط الألم والمزايا والشهادات والأسئلة الشائعة…',
-      'جارٍ بناء الصفحات المرتبطة ونماذج التسجيل وحفظ الفانل في مساحة العمل…',
+      'جارٍ فحص الموقع المرجعي الحي (إن وُجد) وهندسة نظام الألوان والهوية…',
+      'جارٍ كتابة كود HTML/CSS/SVG مخصص وحر 100% بالتوازي لكل صفحة…',
+      'جارٍ إضافة الأنيميشن والحركات التفاعلية والصور المتخصصة لكل خدمة…',
+      'جارٍ المراجعة الذاتية وربط المنتجات والتقويم والـ CRM وحفظ المشروع…',
     ]
     : [
-      'Analyzing target audience, offer stack & funnel architecture…',
-      'Writing persuasive headlines, benefits, social proof & objection FAQs…',
-      'Assembling linked funnel steps, lead forms & saving to workspace…',
+      'Inspecting live reference site (if provided) & architecting visual DNA…',
+      'Synthesizing 100% bespoke HTML5/CSS3/SVG code in parallel for every page…',
+      'Adding smooth CSS animations, scroll choreography & verified service photography…',
+      'Running self-QA, wiring CRM/Products/Booking & saving to workspace…',
     ];
 
   const funnelGoalOptions = [
@@ -4495,34 +4499,76 @@ function CopilotActionForm({
                 </FormField>
               </div>
 
-              <FormField label={t('نظام التصميم والمعمارية البصرية (اختر شكلاً مختلفاً في كل مرة)', 'Visual Design System & Layout Architecture')} arabic={arabic}>
-                <div className="ai-iform-pills">
-                  {(
-                    [
-                      ['auto', t('تلقائي متجدد بالـ AI', 'AI Auto-Rotate Fresh')],
-                      ['apple-editorial', t('أسلوب Apple النظيف', 'Apple Editorial')],
-                      ['clinical-modern', t('عيادات وخدمات Swiss Pro', 'Swiss Clinic Pro')],
-                      ['bento-studio', t('ستوديو Bento تفاعلي', 'Bento Studio')],
-                      ['luxury-atelier', t('استوديو فاخر Luxury', 'Luxury Atelier')],
-                      ['cinema-bold', t('سينمائي جريء Cinema', 'Cinema Flagship')],
-                    ] as const
-                  ).map(([skinId, skinLabel]) => {
-                    const active = (v.themeSkin || 'auto') === skinId;
-                    return (
-                      <button
-                        key={skinId}
-                        type="button"
-                        disabled={locked}
-                        className={`ai-iform-pill ${active ? 'active' : ''}`}
-                        onClick={() => onChange('themeSkin', skinId)}
-                      >
-                        {active && <Check size={11} />}
-                        <span>{skinLabel}</span>
-                      </button>
-                    );
-                  })}
-                </div>
+              <FormField
+                label={t('موقع مرجعي لمحاكاته بالذكاء الاصطناعي (اختياري — يفحصه الـ AI حياً)', 'Live Reference Website URL to Emulate (Optional — AI Inspects Live)')}
+                arabic={arabic}
+              >
+                <input
+                  type="url"
+                  dir="ltr"
+                  disabled={locked}
+                  value={v.referenceUrl ?? ''}
+                  onChange={e => onChange('referenceUrl', e.target.value)}
+                  placeholder="https://dentolize.com/"
+                />
               </FormField>
+
+              <div className="ai-iform-grid">
+                <FormField label={t('نظام التصميم البصري (أو توليد حر 100%)', 'Visual System (or 100% AI Freeform)')} arabic={arabic}>
+                  <div className="ai-iform-pills">
+                    {(
+                      [
+                        ['auto', t('توليد AI حر 100% (بدون قالب ثابت)', '100% AI Freeform (No Fixed Template)')],
+                        ['apple-editorial', t('أسلوب Apple النظيف', 'Apple Editorial')],
+                        ['clinical-modern', t('عيادات وخدمات Swiss Pro', 'Swiss Clinic Pro')],
+                        ['bento-studio', t('ستوديو Bento تفاعلي', 'Bento Studio')],
+                        ['luxury-atelier', t('استوديو فاخر Luxury', 'Luxury Atelier')],
+                        ['cinema-bold', t('سينمائي جريء Cinema', 'Cinema Flagship')],
+                      ] as const
+                    ).map(([skinId, skinLabel]) => {
+                      const active = (v.themeSkin || 'auto') === skinId;
+                      return (
+                        <button
+                          key={skinId}
+                          type="button"
+                          disabled={locked}
+                          className={`ai-iform-pill ${active ? 'active' : ''}`}
+                          onClick={() => onChange('themeSkin', skinId)}
+                        >
+                          {active && <Check size={11} />}
+                          <span>{skinLabel}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </FormField>
+
+                <FormField label={t('مستوى الأنيميشن والحركات التفاعلية (Animations)', 'Motion & Animations Intensity')} arabic={arabic}>
+                  <div className="ai-iform-pills">
+                    {(
+                      [
+                        ['dynamic', t('أنيميشن عصري متوازن (Dynamic)', 'Dynamic Modern Motion')],
+                        ['cinematic', t('حركات سينمائية قوية (Cinematic)', 'Cinematic Bold Motion')],
+                        ['subtle', t('حركات هادئة وراقية (Subtle)', 'Subtle Luxury Motion')],
+                      ] as const
+                    ).map(([mId, mLabel]) => {
+                      const active = (v.motionStyle || 'dynamic') === mId;
+                      return (
+                        <button
+                          key={mId}
+                          type="button"
+                          disabled={locked}
+                          className={`ai-iform-pill ${active ? 'active' : ''}`}
+                          onClick={() => onChange('motionStyle', mId)}
+                        >
+                          {active && <Check size={11} />}
+                          <span>{mLabel}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </FormField>
+              </div>
 
               <FormField label={t('وصف التصميم البصري المطلوب (الألوان، المود، الإحساس العام)', 'Visual Design Direction (Style, Mood & Aesthetic)')} arabic={arabic}>
                 <textarea
@@ -5569,39 +5615,54 @@ function CopilotActionForm({
             )}
           </div>
 
-          {summary.ecosystemLinks && (
+          {(summary.ecosystemLinks || (summary.aiSynthesizedPagesCount ?? 0) > 0 || summary.referenceSiteDomain) && (
             <div className="ai-ecosystem-strip">
-              {(summary.ecosystemLinks.createdProductsCount ?? 0) > 0 && (
+              {(summary.aiSynthesizedPagesCount ?? 0) > 0 && (
                 <span className="ai-eco-pill">
-                  <ShoppingCart size={12} />
+                  <Sparkles size={12} />
                   {t(
-                    `تم إنشاء ${summary.ecosystemLinks.createdProductsCount} منتجات في Products & Payments وربطها`,
-                    `Created & linked ${summary.ecosystemLinks.createdProductsCount} products in Products & Payments`,
+                    `كود AI حر 100% + أنيميشن (${summary.aiSynthesizedPagesCount}/${summary.stepsCount} صفحات)`,
+                    `100% Freeform AI Code + Animations (${summary.aiSynthesizedPagesCount}/${summary.stepsCount} pages)`,
                   )}
                 </span>
               )}
-              {(summary.ecosystemLinks.linkedProductsCount ?? 0) > 0 && (summary.ecosystemLinks.createdProductsCount ?? 0) === 0 && (
+              {summary.referenceSiteDomain && (
+                <span className="ai-eco-pill">
+                  <Globe2 size={12} />
+                  {t(`مستوحى من فحص حي لـ ${summary.referenceSiteDomain}`, `Live-inspected reference: ${summary.referenceSiteDomain}`)}
+                </span>
+              )}
+              {(summary.ecosystemLinks?.createdProductsCount ?? 0) > 0 && (
                 <span className="ai-eco-pill">
                   <ShoppingCart size={12} />
                   {t(
-                    `مربوط بـ ${summary.ecosystemLinks.linkedProductsCount} منتج من حسابك`,
-                    `Linked to ${summary.ecosystemLinks.linkedProductsCount} workspace products`,
+                    `تم إنشاء ${summary.ecosystemLinks?.createdProductsCount} منتجات في Products & Payments وربطها`,
+                    `Created & linked ${summary.ecosystemLinks?.createdProductsCount} products in Products & Payments`,
                   )}
                 </span>
               )}
-              {summary.ecosystemLinks.whatsappNumber && (
+              {(summary.ecosystemLinks?.linkedProductsCount ?? 0) > 0 && (summary.ecosystemLinks?.createdProductsCount ?? 0) === 0 && (
+                <span className="ai-eco-pill">
+                  <ShoppingCart size={12} />
+                  {t(
+                    `مربوط بـ ${summary.ecosystemLinks?.linkedProductsCount} منتج من حسابك`,
+                    `Linked to ${summary.ecosystemLinks?.linkedProductsCount} workspace products`,
+                  )}
+                </span>
+              )}
+              {summary.ecosystemLinks?.whatsappNumber && (
                 <span className="ai-eco-pill">
                   <MessageSquare size={12} />
                   {t(`واتساب مباشر: ${summary.ecosystemLinks.whatsappNumber}`, `WhatsApp wired: ${summary.ecosystemLinks.whatsappNumber}`)}
                 </span>
               )}
-              {summary.ecosystemLinks.crmPipelineName && (
+              {summary.ecosystemLinks?.crmPipelineName && (
                 <span className="ai-eco-pill">
                   <Users size={12} />
                   {t(`CRM: ${summary.ecosystemLinks.crmPipelineName}`, `CRM: ${summary.ecosystemLinks.crmPipelineName}`)}
                 </span>
               )}
-              {summary.ecosystemLinks.linkedCalendarName && (
+              {summary.ecosystemLinks?.linkedCalendarName && (
                 <span className="ai-eco-pill">
                   <CalendarDays size={12} />
                   {t(`التقويم: ${summary.ecosystemLinks.linkedCalendarName}`, `Calendar: ${summary.ecosystemLinks.linkedCalendarName}`)}
