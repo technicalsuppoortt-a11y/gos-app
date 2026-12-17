@@ -747,8 +747,8 @@ function ProductCard({
             }}
           >
             {localizeNode(
-              item.stats.map(([kind, text]) => {
-                const StatIcon = statIcons[kind];
+              (Array.isArray(item.stats) ? item.stats : [['sales', '0 sales'] as [StatKind, string]]).map(([kind, text]) => {
+                const StatIcon = statIcons[kind] ?? UsersRound;
                 return (
                   <span key={kind}>
                     <StatIcon size={12} />
@@ -803,9 +803,9 @@ function ProductCard({
             </>
           ) : (
             <>
-              <span className={`pp-status ${item.status.toLowerCase()}`}>
+              <span className={`pp-status ${(item.status || 'Active').toLowerCase()}`}>
                 <span className="pp-status-dot" aria-hidden="true" />
-                {localizeNode(item.status)}
+                {localizeNode(item.status || 'Active')}
               </span>
               <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                 <button

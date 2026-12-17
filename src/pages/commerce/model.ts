@@ -78,8 +78,9 @@ export interface Product {
   tag: string; description: string; config?: CommerceConfig; createdAt?: string;
 }
 export function defaultConfig(type: ProductType, price = ''): CommerceConfig {
-  const amount = Number((price.match(/[\d,.]+/)?.[0] ?? '0').replaceAll(',', '')) || 0;
-  const recurring = type.toLowerCase() === 'subscription';
+  const safePrice = typeof price === 'string' ? price : String(price ?? '');
+  const amount = Number((safePrice.match(/[\d,.]+/)?.[0] ?? '0').replaceAll(',', '')) || 0;
+  const recurring = String(type || '').toLowerCase() === 'subscription';
   return { amount, currency: 'EUR', billing: recurring ? 'Subscription' : 'One-time',
     installments: 3, frequency: 'Monthly', trialDays: 0, cancellation: 'End of billing period', taxRate: 0,
     access: recurring ? 'While subscribed' : 'Lifetime access', delivery: 'Instant',
@@ -98,7 +99,7 @@ export function defaultExperience(): ProductExperience {
     accessRule: 'Immediately after payment', accessDate: '', dripDays: 7 };
 }
 export function productKind(type: string): ProductKind {
-  const value = type.toLowerCase();
+  const value = String(type || '').toLowerCase();
   if (['course', 'membership', 'course / membership', 'online course'].includes(value)) return 'course';
   if (['digital', 'digital product'].includes(value)) return 'digital';
   if (value === 'service') return 'service';
@@ -129,19 +130,41 @@ export function checkoutFieldList(config: CommerceConfig): CheckoutField[] {
   return config.customCheckoutFields ?? (config.checkoutFields || '').split(',').map(label => label.trim()).filter(Boolean).map((label, index) => ({ id: 'legacy-field-' + index, label, required: false }));
 }
 export function hydrateProduct(product: Product): Product {
-  const type = kindLabels[productKind(product.type)];
-  const defaults = defaultConfig(product.type, product.price);
+  const rawType = typeof product.type === 'string' && product.type.trim() ? product.type : 'Digital Product';
+  const rawPrice = typeof product.price === 'string' ? product.price : String(product.price ?? '');
+  const type = kindLabels[productKind(rawType)];
+  const defaults = defaultConfig(rawType as ProductType, rawPrice);
   const config = { ...defaults, ...product.config, automations: { ...defaults.automations, ...product.config?.automations } };
-  config.assets = config.assets.map((asset, index) => ({ ...asset, id: asset.id || asset.storageId || `legacy-asset-${index}` }));
+  config.assets = (Array.isArray(config.assets) ? config.assets : []).map((asset, index) => ({ ...asset, id: asset.id || asset.storageId || `legacy-asset-${index}` }));
   config.customCheckoutFields = checkoutFieldList(config);
   config.thankYouTemplate ??= config.thankYouUrl ? 'external' : 'confirmation';
   config.salesTemplate ??= config.salesUrl ? 'external' : 'hero';
-  config.modules = config.modules.map((module, index) => ({ ...module, id: module.id || `legacy-module-${index}`, lessons: module.lessons.map((lesson, lessonIndex) => lessonData(lesson, index * 1000 + lessonIndex)) }));
+  config.modules = (Array.isArray(config.modules) ? config.modules : []).map((module, index) => ({ ...module, id: module.id || `legacy-module-${index}`, lessons: (Array.isArray(module.lessons) ? module.lessons : []).map((lesson, lessonIndex) => lessonData(lesson, index * 1000 + lessonIndex)) }));
   const experience = { ...defaultExperience(), oneTimeAmount: config.billing === 'Payment plan' ? config.amount * config.installments : config.amount, installmentAmount: config.billing === 'Payment plan' ? config.amount : Math.round(config.amount / config.installments * 100) / 100, recurringAmount: config.billing === 'Subscription' ? config.amount : 29, planEnabled: config.billing === 'Payment plan', recurringEnabled: config.billing === 'Subscription', ...product.config?.experience, instructor: { ...defaultExperience().instructor, ...config.experience?.instructor }, checkout: { ...defaultExperience().checkout, ...config.experience?.checkout } };
   delete (experience as ProductExperience & { downsellId?: string }).downsellId;
   experience.coupon = { ...defaultExperience().coupon, ...product.config?.experience?.coupon };
   if (!product.config?.experience?.accessRule) experience.accessRule = config.delivery === 'After approval' ? 'After manual approval' : 'Immediately after payment';
-  return { ...product, ...reviewMetrics(product), type, tag: type, config: { ...config, experience } };
+  const normalizedStats: Array<[StatKind, string]> = Array.isArray(product.stats)
+    ? product.stats.filter((entry): entry is [StatKind, string] => Array.isArray(entry) && entry.length >= 2)
+    : [['sales', `${product.sales || '0'} sales`]];
+  const normalizedStatus: 'Active' | 'Draft' = String(product.status || '').toLowerCase() === 'draft' ? 'Draft' : 'Active';
+  const normalizedArt = typeof product.art === 'string' && product.art.trim()
+    ? product.art
+    : type === 'Course' ? 'course' : type === 'Service' ? 'service' : 'templates';
+  return {
+    ...product,
+    ...reviewMetrics(product),
+    type,
+    tag: typeof product.tag === 'string' && product.tag.trim() ? product.tag : type,
+    price: rawPrice,
+    status: normalizedStatus,
+    stats: normalizedStats,
+    sales: typeof product.sales === 'string' ? product.sales : String(product.sales ?? '0'),
+    revenue: typeof product.revenue === 'string' ? product.revenue : String(product.revenue ?? '0'),
+    art: normalizedArt,
+    description: typeof product.description === 'string' ? product.description : '',
+    config: { ...config, experience },
+  };
 }
 export function newProduct(): Product {
   return { id: '', name: '', type: 'Digital Product', price: '', stats: [['sales', '0 sales']], status: 'Draft', sales: '0', revenue: '€0', art: 'templates', tag: 'Digital Product', description: '', config: defaultConfig('Digital Product') };
@@ -151,9 +174,17 @@ export function formatPrice(config: CommerceConfig, format?: (amount: number, cu
   // Fall back to the price the selected billing option actually charges.
   const e = config.experience;
   const billed = config.billing === 'Subscription' ? e?.recurringAmount : config.billing === 'Payment plan' ? e?.installmentAmount : e?.oneTimeAmount;
-  const value = config.amount > 0 ? config.amount : Number(billed) > 0 ? Number(billed) : config.amount;
-  const amount = format ? format(value, config.currency) : new Intl.NumberFormat('en-IE', { style: 'currency', currency: config.currency, minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(value);
-  return `${amount}${config.billing === 'Subscription' ? ` / ${config.frequency.toLowerCase().replace('monthly', 'month').replace('quarterly', 'quarter').replace('yearly', 'year')}` : config.billing === 'Payment plan' ? ` × ${config.installments}` : ''}`;
+  const rawVal = config.amount > 0 ? config.amount : Number(billed) > 0 ? Number(billed) : config.amount;
+  const value = Number.isFinite(Number(rawVal)) ? Number(rawVal) : 0;
+  const safeCurrency = /^[A-Z]{3}$/i.test(String(config.currency || '').trim()) ? String(config.currency).trim().toUpperCase() : 'USD';
+  let amount: string;
+  try {
+    amount = format ? format(value, safeCurrency) : new Intl.NumberFormat('en-IE', { style: 'currency', currency: safeCurrency, minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(value);
+  } catch {
+    amount = `${safeCurrency} ${value}`;
+  }
+  const freq = String(config.frequency || 'Monthly').toLowerCase().replace('monthly', 'month').replace('quarterly', 'quarter').replace('yearly', 'year');
+  return `${amount}${config.billing === 'Subscription' ? ` / ${freq}` : config.billing === 'Payment plan' ? ` × ${config.installments || 3}` : ''}`;
 }
 export function validateProduct(product: Product, publish = false): string[] {
   const c = product.config ?? defaultConfig(product.type, product.price);

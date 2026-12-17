@@ -18,7 +18,17 @@ const listeners = new Set<() => void>();
 function read(key: string): Product[] {
   try {
     const saved: unknown = JSON.parse(cloudStorage.getItem(key) ?? 'null');
-    if (Array.isArray(saved)) return saved.filter((p): p is Product => Boolean(p && typeof p.id === 'string' && typeof p.name === 'string')).map(product => hydrateProduct(product));
+    if (Array.isArray(saved)) {
+      return saved
+        .filter((p): p is Product => Boolean(p && typeof p.id === 'string' && typeof p.name === 'string'))
+        .flatMap(product => {
+          try {
+            return [hydrateProduct(product)];
+          } catch {
+            return [];
+          }
+        });
+    }
   } catch { /* Use the catalog defaults when storage is unavailable or corrupt. */ }
   return [];
 }
