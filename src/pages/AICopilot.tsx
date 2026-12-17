@@ -77,7 +77,7 @@ import { Select } from '../components/ui/Select';
 import './ai-copilot.css';
 
 type Kind = 'landing' | 'leads' | 'campaign' | 'booking' | 'product' | 'analytics' | 'question';
-type FunnelStepRole = 'landing' | 'sales' | 'booking' | 'checkout' | 'upsell' | 'thankyou';
+type FunnelStepRole = 'landing' | 'sales' | 'booking' | 'checkout' | 'upsell' | 'auth' | 'thankyou';
 type FunnelStepSpec = {
   id: string;
   name: string;
@@ -90,8 +90,9 @@ const STEP_SECTION_CATALOG: Array<{ id: string; ar: string; en: string; native?:
   { id: 'hero', ar: 'واجهة Hero متكاملة', en: 'Visual Hero' },
   { id: 'custom_step_hero', ar: 'عنوان ومقدمة الخطوة', en: 'Step Intro Banner' },
   { id: 'trust_metrics', ar: 'شريط الثقة والأرقام', en: 'Trust & KPIs' },
-  { id: 'catalog_showcase', ar: 'كتالوج المنتجات / المنيو (ديناميكي)', en: 'Dynamic Products / Menu Catalog' },
+  { id: 'catalog_showcase', ar: 'كتالوج المنتجات / المنيو بالصور', en: 'Photo Products / Services Catalog' },
   { id: 'contact_channels', ar: 'قنوات التواصل والواتساب والفروع', en: 'Live WhatsApp, Contact & Branches' },
+  { id: 'auth_portal', ar: 'واجهة تسجيل الدخول وإنشاء حساب (Login/SignUp)', en: 'Login & Sign Up Portal' },
   { id: 'vsl_video_showcase', ar: 'عرض فيديو (VSL)', en: 'Video Showcase' },
   { id: 'problem_comparison', ar: 'مقارنة قبل وبعد', en: 'Before vs After' },
   { id: 'bento_features', ar: 'شبكة مميزات Bento', en: 'Bento Features' },
@@ -108,7 +109,7 @@ const STEP_SECTION_CATALOG: Array<{ id: string; ar: string; en: string; native?:
   { id: 'native_faq', ar: 'الأسئلة الشائعة', en: 'FAQ Accordion', native: true },
 ];
 
-function buildDefaultStepSpecs(funnelType: string, stepsCount: string, isAr: boolean): FunnelStepSpec[] {
+function buildDefaultStepSpecs(funnelType: string, stepsCount: string, isAr: boolean, wantsAuth = false): FunnelStepSpec[] {
   const count = stepsCount === '2' ? 2 : stepsCount === '4' ? 4 : 3;
   const landingStep: FunnelStepSpec = {
     id: 'step-1',
@@ -119,35 +120,42 @@ function buildDefaultStepSpecs(funnelType: string, stepsCount: string, isAr: boo
     details: '',
     sections:
       funnelType === 'sale'
-        ? ['hero', 'trust_metrics', 'problem_comparison', 'bento_features', 'offer_value_stack', 'testimonials_wall', 'guarantee_authority', 'native_pricing', 'native_faq', 'closing_cta']
+        ? ['hero', 'trust_metrics', 'catalog_showcase', 'bento_features', 'testimonials_wall', 'contact_channels', 'native_pricing', 'native_faq', 'closing_cta']
         : funnelType === 'booking'
-          ? ['hero', 'trust_metrics', 'vsl_video_showcase', 'problem_comparison', 'bento_features', 'process_timeline', 'testimonials_wall', 'guarantee_authority', 'native_faq', 'closing_cta']
-          : ['hero', 'trust_metrics', 'problem_comparison', 'bento_features', 'offer_value_stack', 'process_timeline', 'testimonials_wall', 'native_form', 'native_faq', 'closing_cta'],
+          ? ['hero', 'trust_metrics', 'catalog_showcase', 'bento_features', 'process_timeline', 'testimonials_wall', 'contact_channels', 'native_faq', 'closing_cta']
+          : ['hero', 'trust_metrics', 'catalog_showcase', 'bento_features', 'testimonials_wall', 'contact_channels', 'native_form', 'native_faq', 'closing_cta'],
   };
   const middleStep: FunnelStepSpec =
     funnelType === 'booking'
       ? {
-          id: 'step-2',
-          name: isAr ? 'التأهيل واختيار موعد الجلسة' : 'Qualification & Calendar Booking',
-          role: 'booking',
-          details: '',
-          sections: ['custom_step_hero', 'native_booking', 'native_form'],
-        }
+        id: 'step-2',
+        name: isAr ? 'التأهيل واختيار موعد الجلسة' : 'Qualification & Calendar Booking',
+        role: 'booking',
+        details: '',
+        sections: ['custom_step_hero', 'native_booking', 'native_form'],
+      }
       : funnelType === 'sale'
         ? {
-            id: 'step-2',
-            name: isAr ? 'نموذج الطلب والدفع الآمن' : 'Order Form & Secure Checkout',
-            role: 'checkout',
-            details: '',
-            sections: ['custom_step_hero', 'offer_value_stack', 'native_form', 'native_payment'],
-          }
+          id: 'step-2',
+          name: isAr ? 'نموذج الطلب والدفع الآمن' : 'Order Form & Secure Checkout',
+          role: 'checkout',
+          details: '',
+          sections: ['custom_step_hero', 'offer_value_stack', 'native_form', 'native_payment'],
+        }
         : {
-            id: 'step-2',
-            name: isAr ? 'عرض إضافي / باقة سريعة' : 'Fast-Track Bonus Offer',
-            role: 'upsell',
-            details: '',
-            sections: ['custom_step_hero', 'offer_value_stack', 'native_pricing', 'closing_cta'],
-          };
+          id: 'step-2',
+          name: isAr ? 'عرض إضافي / باقة سريعة' : 'Fast-Track Bonus Offer',
+          role: 'upsell',
+          details: '',
+          sections: ['custom_step_hero', 'offer_value_stack', 'native_pricing', 'closing_cta'],
+        };
+  const authStep: FunnelStepSpec = {
+    id: 'step-auth',
+    name: isAr ? 'تسجيل الدخول وإنشاء حساب (Login / Sign Up)' : 'Sign In & Sign Up Portal',
+    role: 'auth',
+    details: '',
+    sections: ['auth_portal', 'native_form'],
+  };
   const upsellStep: FunnelStepSpec = {
     id: 'step-upsell',
     name: isAr ? 'عرض الترقية الحصري VIP' : 'One-Time VIP Upgrade Offer',
@@ -163,9 +171,70 @@ function buildDefaultStepSpecs(funnelType: string, stepsCount: string, isAr: boo
     sections: ['thank_you_hero', 'process_timeline'],
   };
 
-  if (count === 2) return [landingStep, thanksStep];
-  if (count === 4) return [landingStep, middleStep, upsellStep, thanksStep];
-  return [landingStep, middleStep, thanksStep];
+  if (count === 2) return wantsAuth ? [landingStep, authStep, thanksStep] : [landingStep, thanksStep];
+  if (count === 4) return [landingStep, middleStep, wantsAuth ? authStep : upsellStep, thanksStep];
+  return wantsAuth ? [landingStep, middleStep, authStep, thanksStep] : [landingStep, middleStep, thanksStep];
+}
+
+function parseStepSpecsFromValues(v: Record<string, string>, isAr: boolean): FunnelStepSpec[] {
+  const wantsAuth = /login|log\s*in|sign\s*in|sign\s*up|signup|تسجيل\s*دخول|إنشاء\s*حساب|تسجيل\s*جديد/i.test(
+    `${v.designDirection || ''} ${v.offerSummary || ''} ${v.name || ''} ${v.stepSpecs || ''}`,
+  );
+  const raw = (v.stepSpecs || '').trim();
+  if (raw) {
+    try {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        return parsed.map((s: any, idx: number) => ({
+          id: String(s?.id || `step-${idx + 1}`),
+          name: String(s?.name || ''),
+          role: (['landing', 'sales', 'booking', 'checkout', 'upsell', 'auth', 'thankyou'].includes(s?.role) ? s.role : 'landing') as FunnelStepRole,
+          details: String(s?.details || ''),
+          sections: Array.isArray(s?.sections) ? s.sections.map(String) : ['custom_step_hero'],
+        }));
+      }
+      if (parsed && typeof parsed === 'object') {
+        const entries = Object.values(parsed).filter((val): val is string => typeof val === 'string' && val.trim().length > 0);
+        if (entries.length > 0) {
+          return entries.map((desc, idx) => {
+            const role: FunnelStepRole = /login|sign\s*in|sign\s*up|signup|تسجيل\s*دخول|دخول|تسجيل\s*جديد|حساب/i.test(desc)
+              ? 'auth'
+              : /book|calendar|schedule|حجز|موعد|تقويم/i.test(desc)
+                ? 'booking'
+                : /checkout|payment|order|دفع|طلب/i.test(desc)
+                  ? 'checkout'
+                  : /thank|confirm|شكر|تأكيد/i.test(desc)
+                    ? 'thankyou'
+                    : /service|menu|catalog|خدمات|منيو|منتج/i.test(desc)
+                      ? 'sales'
+                      : idx === 0 ? 'landing' : 'sales';
+            const shortName = desc.split(/[:،,.–-]/)[0]?.trim() || desc.slice(0, 42);
+            return {
+              id: `step-${idx + 1}`,
+              name: shortName.length >= 3 ? shortName : desc.slice(0, 42),
+              role,
+              details: desc,
+              sections:
+                role === 'auth'
+                  ? ['auth_portal', 'native_form']
+                  : role === 'booking'
+                    ? ['custom_step_hero', 'native_booking', 'native_form']
+                    : role === 'checkout'
+                      ? ['custom_step_hero', 'offer_value_stack', 'native_form', 'native_payment']
+                      : role === 'thankyou'
+                        ? ['thank_you_hero', 'process_timeline']
+                        : role === 'sales'
+                          ? ['custom_step_hero', 'catalog_showcase', 'bento_features', 'closing_cta']
+                          : ['hero', 'trust_metrics', 'catalog_showcase', 'bento_features', 'testimonials_wall', 'contact_channels', 'closing_cta'],
+            };
+          });
+        }
+      }
+    } catch {
+      // fall back to defaults
+    }
+  }
+  return buildDefaultStepSpecs(v.funnelType || 'audience', v.stepsCount || '3', isAr, wantsAuth);
 }
 type MediaAttachment = { id: string; name: string; type: string; size: number; url: string; kind: 'image' | 'file' | 'audio' };
 type Message = {
@@ -313,7 +382,7 @@ function getAssistantMessageText(message: Message, drafts: Record<string, Draft>
     if (ext.actionItems.length > 0) {
       parts.push(
         `${translateText('Action items')}:\n` +
-          ext.actionItems.map(a => `- ${a.task}${a.owner || a.due ? ` (${[a.owner, a.due].filter(Boolean).join(' · ')})` : ''}`).join('\n'),
+        ext.actionItems.map(a => `- ${a.task}${a.owner || a.due ? ` (${[a.owner, a.due].filter(Boolean).join(' · ')})` : ''}`).join('\n'),
       );
     }
   } else if (message.voiceExtraction === null && !parts.length) {
@@ -463,7 +532,7 @@ export const AICopilot: React.FC = () => {
     const controller = new AbortController();
     gosApi.copilotConversations?.(controller.signal)
       .then(res => { if (Array.isArray(res?.conversations)) setApiHistory(res.conversations as any); })
-      .catch(() => {});
+      .catch(() => { });
     return () => controller.abort();
   }, []);
 
@@ -784,9 +853,9 @@ export const AICopilot: React.FC = () => {
       };
       const answer = canStream
         ? await gosApi.copilotStream(reqBody, {
-            onStatus: phase => pacer?.setPhase(phase),
-            onDelta: delta => pacer?.pushDelta(delta),
-          })
+          onStatus: phase => pacer?.setPhase(phase),
+          onDelta: delta => pacer?.pushDelta(delta),
+        })
         : await gosApi.copilot(reqBody);
       const finalText = String(answer.text || '');
       if (pacer) {
@@ -813,7 +882,7 @@ export const AICopilot: React.FC = () => {
       setMessages(current => current.map(m => (m.id === assistantMessageId ? updatedMsg : m)));
       setMessageFeedback(prev => ({ ...prev, [assistantMessageId]: undefined }));
       if (updatedMsg.leads || updatedMsg.href?.startsWith('/dashboard/crm')) {
-        void refreshGosCRM().catch(() => {});
+        void refreshGosCRM().catch(() => { });
       }
       if ((answer as any).conversation) {
         const conv = (answer as any).conversation;
@@ -861,37 +930,37 @@ export const AICopilot: React.FC = () => {
           history: buildHistoryPayload(messages),
           ...(canVoiceStream
             ? {
-                streamHandlers: {
-                  onStatus: phase => {
-                    voicePacer?.setPhase(phase);
-                  },
-                  onTranscript: payload => {
-                    insertedStreamingBubble = true;
-                    const liveUserMsg: Message = {
-                      id: String((payload.user as any)?.id || attachedMedia.id),
-                      role: 'user',
-                      text: rawPrompt.trim(),
-                      transcript: payload.transcript,
-                      media: attachedMedia,
-                    };
-                    const liveAssistantMsg: Message = {
-                      id: streamingVoiceAssistantId,
-                      role: 'assistant',
-                      text: '',
-                      streaming: true,
-                      streamPhase: 'generating',
-                    };
-                    setMessages(current => [
-                      ...current.filter(m => m.id !== liveUserMsg.id && m.id !== streamingVoiceAssistantId),
-                      liveUserMsg,
-                      liveAssistantMsg,
-                    ]);
-                  },
-                  onDelta: delta => {
-                    voicePacer?.pushDelta(delta);
-                  },
+              streamHandlers: {
+                onStatus: phase => {
+                  voicePacer?.setPhase(phase);
                 },
-              }
+                onTranscript: payload => {
+                  insertedStreamingBubble = true;
+                  const liveUserMsg: Message = {
+                    id: String((payload.user as any)?.id || attachedMedia.id),
+                    role: 'user',
+                    text: rawPrompt.trim(),
+                    transcript: payload.transcript,
+                    media: attachedMedia,
+                  };
+                  const liveAssistantMsg: Message = {
+                    id: streamingVoiceAssistantId,
+                    role: 'assistant',
+                    text: '',
+                    streaming: true,
+                    streamPhase: 'generating',
+                  };
+                  setMessages(current => [
+                    ...current.filter(m => m.id !== liveUserMsg.id && m.id !== streamingVoiceAssistantId),
+                    liveUserMsg,
+                    liveAssistantMsg,
+                  ]);
+                },
+                onDelta: delta => {
+                  voicePacer?.pushDelta(delta);
+                },
+              },
+            }
             : {}),
         });
         const finalVoiceText = String((turn.assistant as Message)?.text || '');
@@ -999,9 +1068,9 @@ export const AICopilot: React.FC = () => {
       };
       const answer = canStream
         ? await gosApi.copilotStream(reqBody, {
-            onStatus: phase => pacer?.setPhase(phase),
-            onDelta: delta => pacer?.pushDelta(delta),
-          })
+          onStatus: phase => pacer?.setPhase(phase),
+          onDelta: delta => pacer?.pushDelta(delta),
+        })
         : await gosApi.copilot(reqBody);
       const finalText = String(answer.text || '');
       if (pacer) {
@@ -1031,7 +1100,7 @@ export const AICopilot: React.FC = () => {
         pushMessage(assistantMsg);
       }
       if (assistantMsg.leads || assistantMsg.href?.startsWith('/dashboard/crm')) {
-        void refreshGosCRM().catch(() => {});
+        void refreshGosCRM().catch(() => { });
       }
       if ((answer as any).conversation) {
         const conv = (answer as any).conversation;
@@ -1179,9 +1248,18 @@ export const AICopilot: React.FC = () => {
 
     try {
       const record = buildClientRecordForForm(form);
+      const effectiveValues = { ...form.values };
+      if (form.kind === 'landing') {
+        const isFormAr = (effectiveValues.language || (isArabicForm ? 'ar' : 'en')) === 'ar';
+        const resolvedSpecs = parseStepSpecsFromValues(effectiveValues, isFormAr);
+        if (resolvedSpecs.length > 0) {
+          effectiveValues.stepSpecs = JSON.stringify(resolvedSpecs);
+          effectiveValues.stepsCount = String(Math.max(2, Math.min(8, resolvedSpecs.length)));
+        }
+      }
       const res = await gosApi.submitCopilotAction({
         kind: form.kind,
-        values: form.values,
+        values: effectiveValues,
         conversationId: activeConversation ?? undefined,
         formId: form.id,
         record,
@@ -1224,7 +1302,7 @@ export const AICopilot: React.FC = () => {
               ...(Array.isArray(existingProds) ? existingProds.filter(p => !newIds.has(String(p?.id || ''))) : []),
             ];
             await Promise.race([
-              cloudStorage.setItem('entity:products', JSON.stringify(mergedProds)).catch(() => {}),
+              cloudStorage.setItem('entity:products', JSON.stringify(mergedProds)).catch(() => { }),
               new Promise<void>(resolve => window.setTimeout(resolve, 2500)),
             ]);
           } catch {
@@ -1241,7 +1319,7 @@ export const AICopilot: React.FC = () => {
               ...(Array.isArray(existingCals) ? existingCals.filter(c => String(c?.id || '') !== calId) : []),
             ];
             await Promise.race([
-              cloudStorage.setItem('entity:calendars', JSON.stringify(mergedCals)).catch(() => {}),
+              cloudStorage.setItem('entity:calendars', JSON.stringify(mergedCals)).catch(() => { }),
               new Promise<void>(resolve => window.setTimeout(resolve, 2500)),
             ]);
           } catch {
@@ -1254,16 +1332,16 @@ export const AICopilot: React.FC = () => {
         current.map(m =>
           m.formId === formId
             ? {
-                ...m,
-                form: completedForm,
-                ...(Array.isArray(res.leads) && res.leads.length > 0 ? { leads: res.leads as CanonicalLead[] } : {}),
-                ...(res.href ? { href: res.href, hrefLabel: res.hrefLabel || 'Open in workspace' } : {}),
-              }
+              ...m,
+              form: completedForm,
+              ...(Array.isArray(res.leads) && res.leads.length > 0 ? { leads: res.leads as CanonicalLead[] } : {}),
+              ...(res.href ? { href: res.href, hrefLabel: res.hrefLabel || 'Open in workspace' } : {}),
+            }
             : m,
         ),
       );
       if (form.kind === 'create_lead' || form.kind === 'update_lead_stage' || res.leads) {
-        void refreshGosCRM().catch(() => {});
+        void refreshGosCRM().catch(() => { });
       }
       if (res.conversation && typeof (res.conversation as any).id === 'string') {
         const conv = res.conversation as any;
@@ -1338,26 +1416,26 @@ export const AICopilot: React.FC = () => {
         current.map(m =>
           m.formId === formId && m.form
             ? {
-                ...m,
-                form: {
-                  ...m.form,
-                  resultNote: res.message || m.form.resultNote,
-                  resultSummary: res.summary ?? m.form.resultSummary,
-                },
-              }
+              ...m,
+              form: {
+                ...m.form,
+                resultNote: res.message || m.form.resultNote,
+                resultSummary: res.summary ?? m.form.resultSummary,
+              },
+            }
             : m,
         ),
       );
       showToast.success(
         res.message ||
-          (isArabicForm
-            ? 'تم تطوير التصميم وحفظ التعلم بنجاح'
-            : translateText('Design evolved & saved to learning memory')),
+        (isArabicForm
+          ? 'تم تطوير التصميم وحفظ التعلم بنجاح'
+          : translateText('Design evolved & saved to learning memory')),
       );
     } catch (error: any) {
       showToast.error(
         backendError(error) ||
-          (isArabicForm ? 'تعذّر تطوير التصميم حالياً.' : 'Could not evolve funnel design right now.'),
+        (isArabicForm ? 'تعذّر تطوير التصميم حالياً.' : 'Could not evolve funnel design right now.'),
       );
       throw error;
     }
@@ -2667,13 +2745,13 @@ function CopilotActionForm({
   const stageOptions = selectedPipeline?.stages?.length
     ? selectedPipeline.stages
     : [
-        { id: 'LEAD_CAPTURED', label: 'New Lead' },
-        { id: 'CONTACT_CREATED', label: 'Contacted' },
-        { id: 'QUALIFIED', label: 'Qualified' },
-        { id: 'CONVERSATION', label: 'Interested' },
-        { id: 'BOOKING', label: 'Booked' },
-        { id: 'PAYMENT_COMPLETED', label: 'Closed' },
-      ];
+      { id: 'LEAD_CAPTURED', label: 'New Lead' },
+      { id: 'CONTACT_CREATED', label: 'Contacted' },
+      { id: 'QUALIFIED', label: 'Qualified' },
+      { id: 'CONVERSATION', label: 'Interested' },
+      { id: 'BOOKING', label: 'Booked' },
+      { id: 'PAYMENT_COMPLETED', label: 'Closed' },
+    ];
 
   const availableLeads = useMemo(() => {
     const map = new Map<string, { id: string; name: string; stage?: string; pipelineId?: string }>();
@@ -2819,15 +2897,15 @@ function CopilotActionForm({
 
   const funnelBuildPhases = arabic
     ? [
-        'جارٍ تحليل الجمهور المستهدف والعرض وهندسة خطوات الفانل…',
-        'جارٍ صياغة العناوين ونقاط الألم والمزايا والشهادات والأسئلة الشائعة…',
-        'جارٍ بناء الصفحات المرتبطة ونماذج التسجيل وحفظ الفانل في مساحة العمل…',
-      ]
+      'جارٍ تحليل الجمهور المستهدف والعرض وهندسة خطوات الفانل…',
+      'جارٍ صياغة العناوين ونقاط الألم والمزايا والشهادات والأسئلة الشائعة…',
+      'جارٍ بناء الصفحات المرتبطة ونماذج التسجيل وحفظ الفانل في مساحة العمل…',
+    ]
     : [
-        'Analyzing target audience, offer stack & funnel architecture…',
-        'Writing persuasive headlines, benefits, social proof & objection FAQs…',
-        'Assembling linked funnel steps, lead forms & saving to workspace…',
-      ];
+      'Analyzing target audience, offer stack & funnel architecture…',
+      'Writing persuasive headlines, benefits, social proof & objection FAQs…',
+      'Assembling linked funnel steps, lead forms & saving to workspace…',
+    ];
 
   const funnelGoalOptions = [
     {
@@ -2898,217 +2976,217 @@ function CopilotActionForm({
         setBatch(
           langAr
             ? {
-                funnelType: 'sale',
-                stepsCount: v.stepsCount || '3',
-                name: v.name || `عرض منيو ${brandLabel}`,
-                businessName: brandLabel,
-                niche: v.niche || 'مطعم وكافيه ومأكولات',
-                targetAudience: 'عشاق الوجبات الساخنة والمشويات والبرجر الباحثين عن جودة وطعم لا يُنسى',
-                painPoints: 'تأخر التوصيل، وصول الطعام بارداً، وارتفاع أسعار الكومبو بدون قيمة حقيقية',
-                offerSummary: `بوكس العائلة والوجبات الأكثر مبيعاً من ${brandLabel}: دجاج مقرمش وبرجر طازج مع بطاطس ومشروبات بتوصيل ساخن خلال 30 دقيقة.`,
-                content: `بوكس العائلة والوجبات الأكثر مبيعاً من ${brandLabel}: دجاج مقرمش وبرجر طازج مع بطاطس ومشروبات بتوصيل ساخن خلال 30 دقيقة.`,
-                uniqueValue: 'تحضير طازج عند الطلب 100% · توصيل خلال 30 دقيقة · ضمان ساخن عند الاستلام',
-                price: v.price && v.price !== '0' ? v.price : '249',
-                currency: cur,
-                primaryCta: 'اطلب وجبتك الساخنة الآن',
-                designDirection: v.designDirection || 'ألوان صفراء وبرتقالية شهية توحي بالأكل الساخن والمذاق القوي',
-                logoPrompt: v.logoPrompt || 'شعلة نارية وتاج ذهبي مع حرف المطعم',
-              }
+              funnelType: 'sale',
+              stepsCount: v.stepsCount || '3',
+              name: v.name || `عرض منيو ${brandLabel}`,
+              businessName: brandLabel,
+              niche: v.niche || 'مطعم وكافيه ومأكولات',
+              targetAudience: 'عشاق الوجبات الساخنة والمشويات والبرجر الباحثين عن جودة وطعم لا يُنسى',
+              painPoints: 'تأخر التوصيل، وصول الطعام بارداً، وارتفاع أسعار الكومبو بدون قيمة حقيقية',
+              offerSummary: `بوكس العائلة والوجبات الأكثر مبيعاً من ${brandLabel}: دجاج مقرمش وبرجر طازج مع بطاطس ومشروبات بتوصيل ساخن خلال 30 دقيقة.`,
+              content: `بوكس العائلة والوجبات الأكثر مبيعاً من ${brandLabel}: دجاج مقرمش وبرجر طازج مع بطاطس ومشروبات بتوصيل ساخن خلال 30 دقيقة.`,
+              uniqueValue: 'تحضير طازج عند الطلب 100% · توصيل خلال 30 دقيقة · ضمان ساخن عند الاستلام',
+              price: v.price && v.price !== '0' ? v.price : '249',
+              currency: cur,
+              primaryCta: 'اطلب وجبتك الساخنة الآن',
+              designDirection: v.designDirection || 'ألوان صفراء وبرتقالية شهية توحي بالأكل الساخن والمذاق القوي',
+              logoPrompt: v.logoPrompt || 'شعلة نارية وتاج ذهبي مع حرف المطعم',
+            }
             : {
-                funnelType: 'sale',
-                stepsCount: v.stepsCount || '3',
-                name: v.name || `${brandLabel} Signature Menu Funnel`,
-                businessName: brandLabel,
-                niche: v.niche || 'Restaurant, Cafe & Food',
-                targetAudience: 'Food lovers craving crispy burgers, loaded meals & fast hot delivery',
-                painPoints: 'Cold deliveries, soggy fries, and overpriced meal combos',
-                offerSummary: `${brandLabel} Bestseller Feast Box: freshly grilled & crispy signatures, loaded sides, and drinks delivered hot in 30 minutes.`,
-                content: `${brandLabel} Bestseller Feast Box: freshly grilled & crispy signatures, loaded sides, and drinks delivered hot in 30 minutes.`,
-                uniqueValue: '100% Fresh to Order · 30-Minute Hot Delivery Guarantee',
-                price: v.price && v.price !== '0' ? v.price : '29',
-                currency: cur,
-                primaryCta: 'Order Hot Now',
-                designDirection: v.designDirection || 'Appetizing warm amber yellow and fiery orange food showcase',
-                logoPrompt: v.logoPrompt || 'Crisp flame crest food emblem',
-              },
+              funnelType: 'sale',
+              stepsCount: v.stepsCount || '3',
+              name: v.name || `${brandLabel} Signature Menu Funnel`,
+              businessName: brandLabel,
+              niche: v.niche || 'Restaurant, Cafe & Food',
+              targetAudience: 'Food lovers craving crispy burgers, loaded meals & fast hot delivery',
+              painPoints: 'Cold deliveries, soggy fries, and overpriced meal combos',
+              offerSummary: `${brandLabel} Bestseller Feast Box: freshly grilled & crispy signatures, loaded sides, and drinks delivered hot in 30 minutes.`,
+              content: `${brandLabel} Bestseller Feast Box: freshly grilled & crispy signatures, loaded sides, and drinks delivered hot in 30 minutes.`,
+              uniqueValue: '100% Fresh to Order · 30-Minute Hot Delivery Guarantee',
+              price: v.price && v.price !== '0' ? v.price : '29',
+              currency: cur,
+              primaryCta: 'Order Hot Now',
+              designDirection: v.designDirection || 'Appetizing warm amber yellow and fiery orange food showcase',
+              logoPrompt: v.logoPrompt || 'Crisp flame crest food emblem',
+            },
         );
       } else if (isCoding) {
         setBatch(
           langAr
             ? {
-                funnelType: 'audience',
-                stepsCount: v.stepsCount || '3',
-                name: v.name || 'مسار احتراف البرمجة وبناء المشاريع',
-                businessName: v.businessName || 'CodeCraft Academy',
-                niche: v.niche || 'أكاديمية برمجة وكورسات تقنية',
-                targetAudience: 'المبتدئين والطلاب الراغبين في دخول سوق العمل التقني وبناء تطبيقات حقيقية',
-                painPoints: 'تشتت الدروس النظرية وصعوبة بناء مشاريع حقيقية تفتح أبواب التوظيف',
-                offerSummary: 'دبلومة تطبيقية متكاملة مع مشاريع حقيقية، مراجعة كود أسبوعية، وتأهيل لسوق العمل.',
-                content: 'دبلومة تطبيقية متكاملة مع مشاريع حقيقية، مراجعة كود أسبوعية، وتأهيل لسوق العمل.',
-                uniqueValue: 'تطبيق عملي 100% · 6 مشاريع كاملة · متابعة مع مهندسي برمجيات',
-                price: v.price || '0',
-                currency: cur,
-                primaryCta: 'احجز مقعدك المجاني الآن',
-              }
+              funnelType: 'audience',
+              stepsCount: v.stepsCount || '3',
+              name: v.name || 'مسار احتراف البرمجة وبناء المشاريع',
+              businessName: v.businessName || 'CodeCraft Academy',
+              niche: v.niche || 'أكاديمية برمجة وكورسات تقنية',
+              targetAudience: 'المبتدئين والطلاب الراغبين في دخول سوق العمل التقني وبناء تطبيقات حقيقية',
+              painPoints: 'تشتت الدروس النظرية وصعوبة بناء مشاريع حقيقية تفتح أبواب التوظيف',
+              offerSummary: 'دبلومة تطبيقية متكاملة مع مشاريع حقيقية، مراجعة كود أسبوعية، وتأهيل لسوق العمل.',
+              content: 'دبلومة تطبيقية متكاملة مع مشاريع حقيقية، مراجعة كود أسبوعية، وتأهيل لسوق العمل.',
+              uniqueValue: 'تطبيق عملي 100% · 6 مشاريع كاملة · متابعة مع مهندسي برمجيات',
+              price: v.price || '0',
+              currency: cur,
+              primaryCta: 'احجز مقعدك المجاني الآن',
+            }
             : {
-                funnelType: 'audience',
-                stepsCount: v.stepsCount || '3',
-                name: v.name || 'Full-Stack Coding Bootcamp Funnel',
-                businessName: v.businessName || 'CodeCraft Academy',
-                niche: v.niche || 'Coding & Tech Academy',
-                targetAudience: 'Aspiring developers ready to build production apps and land tech roles',
-                painPoints: 'Tutorial hell and lack of real-world portfolio projects',
-                offerSummary: 'Hands-on developer track with 6 live production apps, 1-on-1 code reviews, and career prep.',
-                content: 'Hands-on developer track with 6 live production apps, 1-on-1 code reviews, and career prep.',
-                uniqueValue: '6 Production Projects · Weekly Senior Code Review · Career Guarantee',
-                price: v.price || '0',
-                currency: cur,
-                primaryCta: 'Get Free Roadmap & Seat',
-              },
+              funnelType: 'audience',
+              stepsCount: v.stepsCount || '3',
+              name: v.name || 'Full-Stack Coding Bootcamp Funnel',
+              businessName: v.businessName || 'CodeCraft Academy',
+              niche: v.niche || 'Coding & Tech Academy',
+              targetAudience: 'Aspiring developers ready to build production apps and land tech roles',
+              painPoints: 'Tutorial hell and lack of real-world portfolio projects',
+              offerSummary: 'Hands-on developer track with 6 live production apps, 1-on-1 code reviews, and career prep.',
+              content: 'Hands-on developer track with 6 live production apps, 1-on-1 code reviews, and career prep.',
+              uniqueValue: '6 Production Projects · Weekly Senior Code Review · Career Guarantee',
+              price: v.price || '0',
+              currency: cur,
+              primaryCta: 'Get Free Roadmap & Seat',
+            },
         );
       } else if (isEcom) {
         setBatch(
           langAr
             ? {
-                funnelType: 'sale',
-                stepsCount: v.stepsCount || '3',
-                name: v.name || 'فانل إطلاق المجموعة الجديدة',
-                businessName: v.businessName || 'متجرنا الرسمي',
-                niche: v.niche || 'متجر إلكتروني وبراند (E-Commerce)',
-                targetAudience: 'المتسوقون أونلاين الباحثون عن جودة عالية وشحن سريع',
-                painPoints: 'القلق من اختلاف الجودة عن الصور وتأخر الشحن وصعوبة الاستبدال',
-                offerSummary: 'باقة الأكثر مبيعاً مع خصم 25% لفترة محدودة + شحن مجاني + ضمان استبدال فوري خلال 14 يوم.',
-                content: 'باقة الأكثر مبيعاً مع خصم 25% لفترة محدودة + شحن مجاني + ضمان استبدال فوري خلال 14 يوم.',
-                uniqueValue: 'خامات أصلية 100% · شحن خلال 48 ساعة · الدفع عند الاستلام أو أونلاين',
-                price: v.price && v.price !== '0' ? v.price : '499',
-                currency: cur,
-                primaryCta: 'اطلب الآن بخصم 25%',
-                headline: 'احصل على إطلالتك المميزة بجودة مضمونة وتوصيل سريع لباب بيتك',
-              }
+              funnelType: 'sale',
+              stepsCount: v.stepsCount || '3',
+              name: v.name || 'فانل إطلاق المجموعة الجديدة',
+              businessName: v.businessName || 'متجرنا الرسمي',
+              niche: v.niche || 'متجر إلكتروني وبراند (E-Commerce)',
+              targetAudience: 'المتسوقون أونلاين الباحثون عن جودة عالية وشحن سريع',
+              painPoints: 'القلق من اختلاف الجودة عن الصور وتأخر الشحن وصعوبة الاستبدال',
+              offerSummary: 'باقة الأكثر مبيعاً مع خصم 25% لفترة محدودة + شحن مجاني + ضمان استبدال فوري خلال 14 يوم.',
+              content: 'باقة الأكثر مبيعاً مع خصم 25% لفترة محدودة + شحن مجاني + ضمان استبدال فوري خلال 14 يوم.',
+              uniqueValue: 'خامات أصلية 100% · شحن خلال 48 ساعة · الدفع عند الاستلام أو أونلاين',
+              price: v.price && v.price !== '0' ? v.price : '499',
+              currency: cur,
+              primaryCta: 'اطلب الآن بخصم 25%',
+              headline: 'احصل على إطلالتك المميزة بجودة مضمونة وتوصيل سريع لباب بيتك',
+            }
             : {
-                funnelType: 'sale',
-                stepsCount: v.stepsCount || '3',
-                name: v.name || 'Bestseller Launch Sales Funnel',
-                businessName: v.businessName || 'Our Online Store',
-                niche: v.niche || 'E-Commerce & Online Store',
-                targetAudience: 'Online shoppers ages 20–40 looking for premium everyday essentials',
-                painPoints: 'Overpriced brands, slow delivery, and complicated return policies',
-                offerSummary: 'Limited-time Bestseller Bundle with 25% off, free express shipping, and hassle-free 30-day returns.',
-                content: 'Limited-time Bestseller Bundle with 25% off, free express shipping, and hassle-free 30-day returns.',
-                uniqueValue: '4.9/5 verified reviews · 48-hour shipping · 30-day money-back guarantee',
-                price: v.price && v.price !== '0' ? v.price : '59',
-                currency: cur,
-                primaryCta: 'Claim 25% Off Now',
-                headline: 'Upgrade Your Everyday Style — Delivered to Your Door in 48 Hours',
-              },
+              funnelType: 'sale',
+              stepsCount: v.stepsCount || '3',
+              name: v.name || 'Bestseller Launch Sales Funnel',
+              businessName: v.businessName || 'Our Online Store',
+              niche: v.niche || 'E-Commerce & Online Store',
+              targetAudience: 'Online shoppers ages 20–40 looking for premium everyday essentials',
+              painPoints: 'Overpriced brands, slow delivery, and complicated return policies',
+              offerSummary: 'Limited-time Bestseller Bundle with 25% off, free express shipping, and hassle-free 30-day returns.',
+              content: 'Limited-time Bestseller Bundle with 25% off, free express shipping, and hassle-free 30-day returns.',
+              uniqueValue: '4.9/5 verified reviews · 48-hour shipping · 30-day money-back guarantee',
+              price: v.price && v.price !== '0' ? v.price : '59',
+              currency: cur,
+              primaryCta: 'Claim 25% Off Now',
+              headline: 'Upgrade Your Everyday Style — Delivered to Your Door in 48 Hours',
+            },
         );
       } else if (isClinic) {
         setBatch(
           langAr
             ? {
-                funnelType: 'booking',
-                stepsCount: v.stepsCount || '3',
-                name: v.name || 'فانل حجز استشارة العيادة',
-                businessName: v.businessName || 'مركزنا الطبي التخصصي',
-                niche: v.niche || 'عيادات ومراكز طبية',
-                targetAudience: 'العملاء الباحثون عن رعاية طبية موثوقة ونتائج آمنة',
-                painPoints: 'التردد قبل الحجز والخوف من الألم أو التكاليف غير الواضحة',
-                offerSummary: 'جلسة تقييم وتشخيص أولية مع خطة علاج واضحة وأسعار شفافة بالكامل.',
-                content: 'جلسة تقييم وتشخيص أولية مع خطة علاج واضحة وأسعار شفافة بالكامل.',
-                uniqueValue: 'أطباء استشاريون معتمدون · أحدث الأجهزة · متابعة بعد الجلسة',
-                price: '0',
-                currency: cur,
-                primaryCta: 'احجز موعد الكشف الآن',
-                headline: 'احجز تقييمك الطبي اليوم واحصل على خطة علاج واضحة ومضمونة',
-              }
+              funnelType: 'booking',
+              stepsCount: v.stepsCount || '3',
+              name: v.name || 'فانل حجز استشارة العيادة',
+              businessName: v.businessName || 'مركزنا الطبي التخصصي',
+              niche: v.niche || 'عيادات ومراكز طبية',
+              targetAudience: 'العملاء الباحثون عن رعاية طبية موثوقة ونتائج آمنة',
+              painPoints: 'التردد قبل الحجز والخوف من الألم أو التكاليف غير الواضحة',
+              offerSummary: 'جلسة تقييم وتشخيص أولية مع خطة علاج واضحة وأسعار شفافة بالكامل.',
+              content: 'جلسة تقييم وتشخيص أولية مع خطة علاج واضحة وأسعار شفافة بالكامل.',
+              uniqueValue: 'أطباء استشاريون معتمدون · أحدث الأجهزة · متابعة بعد الجلسة',
+              price: '0',
+              currency: cur,
+              primaryCta: 'احجز موعد الكشف الآن',
+              headline: 'احجز تقييمك الطبي اليوم واحصل على خطة علاج واضحة ومضمونة',
+            }
             : {
-                funnelType: 'booking',
-                stepsCount: v.stepsCount || '3',
-                name: v.name || 'Clinic Consultation Booking Funnel',
-                businessName: v.businessName || 'Premier Care Clinic',
-                niche: v.niche || 'Clinic & Healthcare',
-                targetAudience: 'Patients seeking trusted specialist care and transparent pricing',
-                painPoints: 'Long wait times and uncertainty about treatment options or costs',
-                offerSummary: 'Personalized 30-minute consultation with full assessment and written care plan.',
-                content: 'Personalized 30-minute consultation with full assessment and written care plan.',
-                uniqueValue: 'Board-certified specialists · Modern equipment · Transparent pricing',
-                price: '0',
-                currency: cur,
-                primaryCta: 'Book My Consultation',
-                headline: 'Book Your Specialist Consultation Today — Zero Wait, Clear Plan',
-              },
+              funnelType: 'booking',
+              stepsCount: v.stepsCount || '3',
+              name: v.name || 'Clinic Consultation Booking Funnel',
+              businessName: v.businessName || 'Premier Care Clinic',
+              niche: v.niche || 'Clinic & Healthcare',
+              targetAudience: 'Patients seeking trusted specialist care and transparent pricing',
+              painPoints: 'Long wait times and uncertainty about treatment options or costs',
+              offerSummary: 'Personalized 30-minute consultation with full assessment and written care plan.',
+              content: 'Personalized 30-minute consultation with full assessment and written care plan.',
+              uniqueValue: 'Board-certified specialists · Modern equipment · Transparent pricing',
+              price: '0',
+              currency: cur,
+              primaryCta: 'Book My Consultation',
+              headline: 'Book Your Specialist Consultation Today — Zero Wait, Clear Plan',
+            },
         );
       } else if (isRealEstate) {
         setBatch(
           langAr
             ? {
-                funnelType: 'audience',
-                stepsCount: v.stepsCount || '3',
-                name: v.name || 'فانل حجز معاينة العقارات',
-                businessName: v.businessName || 'مجموعتنا العقارية',
-                niche: v.niche || 'عقارات واستثمار عقاري',
-                targetAudience: 'المستثمرون والعائلات الباحثة عن وحدات بمقدم مرن وعائد مرتفع',
-                painPoints: 'كثرة العروض غير الموثوقة وصعوبة مقارنة خطط السداد',
-                offerSummary: 'كتالوج الوحدات الحصرية + جلسة استشارة عقارية مجانية لاختيار أفضل خطة سداد.',
-                content: 'كتالوج الوحدات الحصرية + جلسة استشارة عقارية مجانية لاختيار أفضل خطة سداد.',
-                uniqueValue: 'مشاريع معتمدة · تقسيط حتى 8 سنوات · استشارة مجانية بدون عمولة',
-                price: '0',
-                currency: cur,
-                primaryCta: 'احصل على الكتالوج والأسعار',
-                headline: 'امتلك وحدتك بأفضل عائد استثماري وبأطول فترة سداد مريحة',
-              }
+              funnelType: 'audience',
+              stepsCount: v.stepsCount || '3',
+              name: v.name || 'فانل حجز معاينة العقارات',
+              businessName: v.businessName || 'مجموعتنا العقارية',
+              niche: v.niche || 'عقارات واستثمار عقاري',
+              targetAudience: 'المستثمرون والعائلات الباحثة عن وحدات بمقدم مرن وعائد مرتفع',
+              painPoints: 'كثرة العروض غير الموثوقة وصعوبة مقارنة خطط السداد',
+              offerSummary: 'كتالوج الوحدات الحصرية + جلسة استشارة عقارية مجانية لاختيار أفضل خطة سداد.',
+              content: 'كتالوج الوحدات الحصرية + جلسة استشارة عقارية مجانية لاختيار أفضل خطة سداد.',
+              uniqueValue: 'مشاريع معتمدة · تقسيط حتى 8 سنوات · استشارة مجانية بدون عمولة',
+              price: '0',
+              currency: cur,
+              primaryCta: 'احصل على الكتالوج والأسعار',
+              headline: 'امتلك وحدتك بأفضل عائد استثماري وبأطول فترة سداد مريحة',
+            }
             : {
-                funnelType: 'audience',
-                stepsCount: v.stepsCount || '3',
-                name: v.name || 'Property Viewing & Brochure Funnel',
-                businessName: v.businessName || 'Prime Properties',
-                niche: v.niche || 'Real Estate & Property',
-                targetAudience: 'Homebuyers and property investors looking for high-ROI units',
-                painPoints: 'Unclear payment plans and unverified listings',
-                offerSummary: 'Instant brochure download with floor plans, prices, and private viewing booking.',
-                content: 'Instant brochure download with floor plans, prices, and private viewing booking.',
-                uniqueValue: 'Verified developers · Flexible 8-year plans · Zero buyer commission',
-                price: '0',
-                currency: cur,
-                primaryCta: 'Get Prices & Floor Plans',
-                headline: 'Own a High-Yield Property With Flexible Direct Payment Plans',
-              },
+              funnelType: 'audience',
+              stepsCount: v.stepsCount || '3',
+              name: v.name || 'Property Viewing & Brochure Funnel',
+              businessName: v.businessName || 'Prime Properties',
+              niche: v.niche || 'Real Estate & Property',
+              targetAudience: 'Homebuyers and property investors looking for high-ROI units',
+              painPoints: 'Unclear payment plans and unverified listings',
+              offerSummary: 'Instant brochure download with floor plans, prices, and private viewing booking.',
+              content: 'Instant brochure download with floor plans, prices, and private viewing booking.',
+              uniqueValue: 'Verified developers · Flexible 8-year plans · Zero buyer commission',
+              price: '0',
+              currency: cur,
+              primaryCta: 'Get Prices & Floor Plans',
+              headline: 'Own a High-Yield Property With Flexible Direct Payment Plans',
+            },
         );
       } else {
         setBatch(
           langAr
             ? {
-                funnelType: v.funnelType || 'sale',
-                stepsCount: v.stepsCount || '3',
-                name: v.name || 'فانل مضاعفة المبيعات والعملاء',
-                businessName: v.businessName || 'علامتك التجارية',
-                niche: v.niche || 'كورسات واستشارات تدريبية',
-                targetAudience: 'أصحاب المشاريع والعملاء الباحثون عن نتائج عملية سريعة',
-                painPoints: 'إهدار الوقت والميزانية في طرق تقليدية بدون تحويل حقيقي',
-                offerSummary: 'عرض متكامل يشمل خطة تنفيذ خطوة بخطوة + متابعة مباشرة + بونص أدوات جاهزة.',
-                content: 'عرض متكامل يشمل خطة تنفيذ خطوة بخطوة + متابعة مباشرة + بونص أدوات جاهزة.',
-                uniqueValue: 'نتائج موثقة مع مئات العملاء · ضمان رضا لمدة 14 يوماً',
-                price: v.price && v.price !== '0' ? v.price : '199',
-                currency: cur,
-                primaryCta: 'ابدأ الآن واحجز مكانك',
-                headline: 'حقق نتائج ملموسة وضاعف نموك بخطة عملية مجربة خطوة بخطوة',
-              }
+              funnelType: v.funnelType || 'sale',
+              stepsCount: v.stepsCount || '3',
+              name: v.name || 'فانل مضاعفة المبيعات والعملاء',
+              businessName: v.businessName || 'علامتك التجارية',
+              niche: v.niche || 'كورسات واستشارات تدريبية',
+              targetAudience: 'أصحاب المشاريع والعملاء الباحثون عن نتائج عملية سريعة',
+              painPoints: 'إهدار الوقت والميزانية في طرق تقليدية بدون تحويل حقيقي',
+              offerSummary: 'عرض متكامل يشمل خطة تنفيذ خطوة بخطوة + متابعة مباشرة + بونص أدوات جاهزة.',
+              content: 'عرض متكامل يشمل خطة تنفيذ خطوة بخطوة + متابعة مباشرة + بونص أدوات جاهزة.',
+              uniqueValue: 'نتائج موثقة مع مئات العملاء · ضمان رضا لمدة 14 يوماً',
+              price: v.price && v.price !== '0' ? v.price : '199',
+              currency: cur,
+              primaryCta: 'ابدأ الآن واحجز مكانك',
+              headline: 'حقق نتائج ملموسة وضاعف نموك بخطة عملية مجربة خطوة بخطوة',
+            }
             : {
-                funnelType: v.funnelType || 'sale',
-                stepsCount: v.stepsCount || '3',
-                name: v.name || 'High-Converting Growth Funnel',
-                businessName: v.businessName || 'Your Brand',
-                niche: v.niche || 'Online Course & Coaching',
-                targetAudience: 'Ambitious buyers and business owners seeking predictable results',
-                painPoints: 'Wasting time and ad budget without a repeatable conversion system',
-                offerSummary: 'Complete step-by-step system with live templates, action roadmap, and direct support.',
-                content: 'Complete step-by-step system with live templates, action roadmap, and direct support.',
-                uniqueValue: 'Proven with 300+ clients · 14-day no-questions-asked guarantee',
-                price: v.price && v.price !== '0' ? v.price : '199',
-                currency: cur,
-                primaryCta: 'Get Instant Access Now',
-                headline: 'Turn Cold Clicks Into Paying Customers With a Proven System',
-              },
+              funnelType: v.funnelType || 'sale',
+              stepsCount: v.stepsCount || '3',
+              name: v.name || 'High-Converting Growth Funnel',
+              businessName: v.businessName || 'Your Brand',
+              niche: v.niche || 'Online Course & Coaching',
+              targetAudience: 'Ambitious buyers and business owners seeking predictable results',
+              painPoints: 'Wasting time and ad budget without a repeatable conversion system',
+              offerSummary: 'Complete step-by-step system with live templates, action roadmap, and direct support.',
+              content: 'Complete step-by-step system with live templates, action roadmap, and direct support.',
+              uniqueValue: 'Proven with 300+ clients · 14-day no-questions-asked guarantee',
+              price: v.price && v.price !== '0' ? v.price : '199',
+              currency: cur,
+              primaryCta: 'Get Instant Access Now',
+              headline: 'Turn Cold Clicks Into Paying Customers With a Proven System',
+            },
         );
       }
       return;
@@ -3118,31 +3196,31 @@ function CopilotActionForm({
       setBatch(
         langAr
           ? {
-              name: v.name || 'جلسة استشارية وتشخيصية',
-              duration: v.duration || '30',
-              price: v.price || '0',
-              currency: cur,
-              location: v.location || 'Google Meet',
-              schedulePreset: v.schedulePreset || 'sun_thu_10_6',
-              bufferTime: v.bufferTime || '15',
-              bookingMode: v.bookingMode || '1on1',
-              requireApproval: v.requireApproval || 'false',
-              confirmationBody: 'تم تأكيد موعدك بنجاح! سنرسل لك تذكيراً قبل الجلسة بساعة.',
-              content: 'جلسة مركزة لفهم احتياجك ووضع خطة عمل واضحة تناسب أهدافك.',
-            }
+            name: v.name || 'جلسة استشارية وتشخيصية',
+            duration: v.duration || '30',
+            price: v.price || '0',
+            currency: cur,
+            location: v.location || 'Google Meet',
+            schedulePreset: v.schedulePreset || 'sun_thu_10_6',
+            bufferTime: v.bufferTime || '15',
+            bookingMode: v.bookingMode || '1on1',
+            requireApproval: v.requireApproval || 'false',
+            confirmationBody: 'تم تأكيد موعدك بنجاح! سنرسل لك تذكيراً قبل الجلسة بساعة.',
+            content: 'جلسة مركزة لفهم احتياجك ووضع خطة عمل واضحة تناسب أهدافك.',
+          }
           : {
-              name: v.name || 'Growth Strategy Consultation',
-              duration: v.duration || '30',
-              price: v.price || '0',
-              currency: cur,
-              location: v.location || 'Google Meet',
-              schedulePreset: v.schedulePreset || 'mon_fri_9_5',
-              bufferTime: v.bufferTime || '15',
-              bookingMode: v.bookingMode || '1on1',
-              requireApproval: v.requireApproval || 'false',
-              confirmationBody: 'Your session is confirmed! We will send a reminder 1 hour before we meet.',
-              content: 'A focused 1-on-1 discovery call to review your goals and build a clear action plan.',
-            },
+            name: v.name || 'Growth Strategy Consultation',
+            duration: v.duration || '30',
+            price: v.price || '0',
+            currency: cur,
+            location: v.location || 'Google Meet',
+            schedulePreset: v.schedulePreset || 'mon_fri_9_5',
+            bufferTime: v.bufferTime || '15',
+            bookingMode: v.bookingMode || '1on1',
+            requireApproval: v.requireApproval || 'false',
+            confirmationBody: 'Your session is confirmed! We will send a reminder 1 hour before we meet.',
+            content: 'A focused 1-on-1 discovery call to review your goals and build a clear action plan.',
+          },
       );
       return;
     }
@@ -3152,27 +3230,27 @@ function CopilotActionForm({
       setBatch(
         langAr
           ? {
-              name: v.name || 'حملة متابعة وعرض حصري للعملاء',
-              channel: v.channel || 'WhatsApp',
-              audience: v.audience || 'Hot Leads',
-              stepsCount: v.stepsCount || '3',
-              goal: 'تحويل العملاء المهتمين إلى حجوزات أو مبيعات خلال 48 ساعة',
-              cta: 'رد بكلمة "مهتم" لحجز عرضك الآن',
-              content: noEmoji
-                ? 'أهلاً بك! لدينا عرض خاص ومحدود هذا الأسبوع يناسب اهتمامك السابق معنا. رد بكلمة "مهتم" وسنرسل لك التفاصيل الكاملة ونحجز لك الأولوية فوراً.'
-                : 'أهلاً بك! ✨ لدينا عرض خاص ومحدود هذا الأسبوع يناسب اهتمامك السابق معنا. رد بكلمة "مهتم" وسنرسل لك التفاصيل الكاملة ونحجز لك الأولوية فوراً! 🚀',
-            }
+            name: v.name || 'حملة متابعة وعرض حصري للعملاء',
+            channel: v.channel || 'WhatsApp',
+            audience: v.audience || 'Hot Leads',
+            stepsCount: v.stepsCount || '3',
+            goal: 'تحويل العملاء المهتمين إلى حجوزات أو مبيعات خلال 48 ساعة',
+            cta: 'رد بكلمة "مهتم" لحجز عرضك الآن',
+            content: noEmoji
+              ? 'أهلاً بك! لدينا عرض خاص ومحدود هذا الأسبوع يناسب اهتمامك السابق معنا. رد بكلمة "مهتم" وسنرسل لك التفاصيل الكاملة ونحجز لك الأولوية فوراً.'
+              : 'أهلاً بك! ✨ لدينا عرض خاص ومحدود هذا الأسبوع يناسب اهتمامك السابق معنا. رد بكلمة "مهتم" وسنرسل لك التفاصيل الكاملة ونحجز لك الأولوية فوراً! 🚀',
+          }
           : {
-              name: v.name || 'VIP Follow-Up & Offer Campaign',
-              channel: v.channel || 'WhatsApp',
-              audience: v.audience || 'Hot Leads',
-              stepsCount: v.stepsCount || '3',
-              goal: 'Convert warm leads into booked calls or purchases within 48 hours',
-              cta: 'Reply YES to claim your spot',
-              content: noEmoji
-                ? 'Hi there! We opened a limited-time VIP offer this week tailored to what you asked about. Reply YES and we will send full details and reserve your spot right away.'
-                : 'Hi there! ✨ We opened a limited-time VIP offer this week tailored to what you asked about. Reply YES and we will send full details and reserve your spot right away! 🚀',
-            },
+            name: v.name || 'VIP Follow-Up & Offer Campaign',
+            channel: v.channel || 'WhatsApp',
+            audience: v.audience || 'Hot Leads',
+            stepsCount: v.stepsCount || '3',
+            goal: 'Convert warm leads into booked calls or purchases within 48 hours',
+            cta: 'Reply YES to claim your spot',
+            content: noEmoji
+              ? 'Hi there! We opened a limited-time VIP offer this week tailored to what you asked about. Reply YES and we will send full details and reserve your spot right away.'
+              : 'Hi there! ✨ We opened a limited-time VIP offer this week tailored to what you asked about. Reply YES and we will send full details and reserve your spot right away! 🚀',
+          },
       );
       return;
     }
@@ -3181,27 +3259,27 @@ function CopilotActionForm({
       setBatch(
         langAr
           ? {
-              name: v.name || 'البرنامج العملي المتكامل',
-              productType: v.productType || 'Online Course',
-              price: v.price || '199',
-              currency: cur,
-              billing: v.billing || 'One-time',
-              deliveryMethod: v.deliveryMethod || 'portal',
-              targetAudience: 'رواد الأعمال والمسوقون الراغبون في مضاعفة نتائجهم',
-              guarantee: 'ضمان استرجاع كامل خلال 14 يوماً بدون شروط',
-              content: 'برنامج تدريبي شامل يحتوي على فيديوهات تطبيقية، قوالب جاهزة، ودعم مباشر لتنفيذ كل خطوة.',
-            }
+            name: v.name || 'البرنامج العملي المتكامل',
+            productType: v.productType || 'Online Course',
+            price: v.price || '199',
+            currency: cur,
+            billing: v.billing || 'One-time',
+            deliveryMethod: v.deliveryMethod || 'portal',
+            targetAudience: 'رواد الأعمال والمسوقون الراغبون في مضاعفة نتائجهم',
+            guarantee: 'ضمان استرجاع كامل خلال 14 يوماً بدون شروط',
+            content: 'برنامج تدريبي شامل يحتوي على فيديوهات تطبيقية، قوالب جاهزة، ودعم مباشر لتنفيذ كل خطوة.',
+          }
           : {
-              name: v.name || 'Complete Mastery Program',
-              productType: v.productType || 'Online Course',
-              price: v.price || '199',
-              currency: cur,
-              billing: v.billing || 'One-time',
-              deliveryMethod: v.deliveryMethod || 'portal',
-              targetAudience: 'Founders, marketers, and creators ready to scale faster',
-              guarantee: '14-day 100% money-back guarantee',
-              content: 'Step-by-step video modules, plug-and-play templates, and practical checklists you can launch immediately.',
-            },
+            name: v.name || 'Complete Mastery Program',
+            productType: v.productType || 'Online Course',
+            price: v.price || '199',
+            currency: cur,
+            billing: v.billing || 'One-time',
+            deliveryMethod: v.deliveryMethod || 'portal',
+            targetAudience: 'Founders, marketers, and creators ready to scale faster',
+            guarantee: '14-day 100% money-back guarantee',
+            content: 'Step-by-step video modules, plug-and-play templates, and practical checklists you can launch immediately.',
+          },
       );
     }
   };
@@ -3217,33 +3295,17 @@ function CopilotActionForm({
   ];
 
   const isLandingAr = (v.language || (arabic ? 'ar' : 'en')) === 'ar';
-  const parsedStepSpecs = useMemo<FunnelStepSpec[]>(() => {
-    const raw = (v.stepSpecs || '').trim();
-    if (raw) {
-      try {
-        const arr = JSON.parse(raw);
-        if (Array.isArray(arr) && arr.length > 0) {
-          return arr.map((s: any, idx: number) => ({
-            id: String(s?.id || `step-${idx + 1}`),
-            name: String(s?.name || ''),
-            role: (['landing', 'sales', 'booking', 'checkout', 'upsell', 'thankyou'].includes(s?.role) ? s.role : 'landing') as FunnelStepRole,
-            details: String(s?.details || ''),
-            sections: Array.isArray(s?.sections) ? s.sections.map(String) : ['custom_step_hero'],
-          }));
-        }
-      } catch {
-        // fall back to defaults
-      }
-    }
-    return buildDefaultStepSpecs(v.funnelType || 'audience', v.stepsCount || '3', isLandingAr);
-  }, [v.stepSpecs, v.funnelType, v.stepsCount, isLandingAr]);
+  const parsedStepSpecs = useMemo<FunnelStepSpec[]>(
+    () => parseStepSpecsFromValues(v, isLandingAr),
+    [v, isLandingAr],
+  );
 
   const updateStepSpecs = (next: FunnelStepSpec[]) => {
     onChange('stepSpecs', JSON.stringify(next));
-    onChange('stepsCount', String(Math.max(2, Math.min(4, next.length))));
+    onChange('stepsCount', String(Math.max(2, Math.min(8, next.length))));
   };
 
-  type CatalogDraftItem = { id?: string; name: string; price: string; category: string; description: string };
+  type CatalogDraftItem = { id?: string; name: string; price: string; category: string; description: string; image?: string };
   const parsedCatalogItems = useMemo<CatalogDraftItem[]>(() => {
     const raw = (v.catalogItems || '').trim();
     if (!raw) return [];
@@ -3258,6 +3320,7 @@ function CopilotActionForm({
             price: String(it.price ?? ''),
             category: String(it.category ?? ''),
             description: String(it.description ?? ''),
+            image: typeof it.image === 'string' ? it.image : (typeof it.imageUrl === 'string' ? it.imageUrl : ''),
           }));
       }
     } catch {
@@ -3290,44 +3353,44 @@ function CopilotActionForm({
     const starter: CatalogDraftItem[] = isFood
       ? isLandingAr
         ? [
-            { name: 'ساندوتش كرانشي سيجنتشر', price: '145', category: 'ساندوتشات', description: 'دجاج مقرمش طازج + صوص شيدر + بطاطس محمرة' },
-            { name: 'بوكس ستربس سبايسي', price: '195', category: 'وجبات فردية', description: '5 قطع ستربس حار + كول سلو + خبز + مشروب' },
-            { name: 'فاميلي بوكس التوفير', price: '420', category: 'وجبات عائلية', description: '8 قطع مقرمشة + 2 بطاطس عائلي + 4 خبز + صوصات' },
-          ]
+          { name: 'ساندوتش كرانشي سيجنتشر', price: '145', category: 'ساندوتشات', description: 'دجاج مقرمش طازج + صوص شيدر + بطاطس محمرة' },
+          { name: 'بوكس ستربس سبايسي', price: '195', category: 'وجبات فردية', description: '5 قطع ستربس حار + كول سلو + خبز + مشروب' },
+          { name: 'فاميلي بوكس التوفير', price: '420', category: 'وجبات عائلية', description: '8 قطع مقرمشة + 2 بطاطس عائلي + 4 خبز + صوصات' },
+        ]
         : [
-            { name: 'Signature Crispy Burger', price: '12', category: 'Burgers', description: 'Fresh crispy fillet + cheddar glaze + seasoned fries' },
-            { name: 'Spicy Strips Combo', price: '16', category: 'Combos', description: '5 fiery strips + coleslaw + garlic dip + drink' },
-            { name: 'Family Feast Box', price: '38', category: 'Family Boxes', description: '8 crispy pieces + 2 large fries + 4 buns + sauces' },
-          ]
+          { name: 'Signature Crispy Burger', price: '12', category: 'Burgers', description: 'Fresh crispy fillet + cheddar glaze + seasoned fries' },
+          { name: 'Spicy Strips Combo', price: '16', category: 'Combos', description: '5 fiery strips + coleslaw + garlic dip + drink' },
+          { name: 'Family Feast Box', price: '38', category: 'Family Boxes', description: '8 crispy pieces + 2 large fries + 4 buns + sauces' },
+        ]
       : isClinic
         ? isLandingAr
           ? [
-              { name: 'كشف وتقييم شامل 3D', price: '350', category: 'استشارات', description: 'فحص كامل + خطة علاج مكتوبة + تصوير رقمي' },
-              { name: 'باقة التبييض والتجميل الفوري', price: '2900', category: 'تجميل', description: 'جلسة ليزر آمنة بدون ألم + متابعة مجانية' },
-            ]
+            { name: 'كشف وتقييم شامل 3D', price: '350', category: 'استشارات', description: 'فحص كامل + خطة علاج مكتوبة + تصوير رقمي' },
+            { name: 'باقة التبييض والتجميل الفوري', price: '2900', category: 'تجميل', description: 'جلسة ليزر آمنة بدون ألم + متابعة مجانية' },
+          ]
           : [
-              { name: '3D Diagnostic Consultation', price: '65', category: 'Consultations', description: 'Full assessment + digital scan + written treatment plan' },
-              { name: 'Laser Smile Care Package', price: '390', category: 'Aesthetics', description: 'Pain-free single session + complimentary follow-up' },
-            ]
+            { name: '3D Diagnostic Consultation', price: '65', category: 'Consultations', description: 'Full assessment + digital scan + written treatment plan' },
+            { name: 'Laser Smile Care Package', price: '390', category: 'Aesthetics', description: 'Pain-free single session + complimentary follow-up' },
+          ]
         : isCode
           ? isLandingAr
             ? [
-                { name: 'دبلومة البرمجة العملية الشاملة', price: '199', category: 'كورسات', description: '8 أسابيع تدريب عملي + 5 مشاريع حقيقية + شهادة' },
-                { name: 'باقة VIP مع مينتور شخصي', price: '399', category: 'VIP', description: 'كل محتوى الدبلومة + مراجعة كود أسبوعية + تأهيل للوظائف' },
-              ]
+              { name: 'دبلومة البرمجة العملية الشاملة', price: '199', category: 'كورسات', description: '8 أسابيع تدريب عملي + 5 مشاريع حقيقية + شهادة' },
+              { name: 'باقة VIP مع مينتور شخصي', price: '399', category: 'VIP', description: 'كل محتوى الدبلومة + مراجعة كود أسبوعية + تأهيل للوظائف' },
+            ]
             : [
-                { name: 'Full-Stack Career Bootcamp', price: '199', category: 'Courses', description: '8-week hands-on track + 5 portfolio projects + certificate' },
-                { name: 'VIP 1-on-1 Mentorship Track', price: '399', category: 'VIP', description: 'Full bootcamp + weekly code reviews + job prep' },
-              ]
+              { name: 'Full-Stack Career Bootcamp', price: '199', category: 'Courses', description: '8-week hands-on track + 5 portfolio projects + certificate' },
+              { name: 'VIP 1-on-1 Mentorship Track', price: '399', category: 'VIP', description: 'Full bootcamp + weekly code reviews + job prep' },
+            ]
           : isLandingAr
             ? [
-                { name: 'الباقة الأساسية للانطلاق', price: '99', category: 'الأكثر طلباً', description: 'كل الأساسيات للبدء السريع + دعم مباشر' },
-                { name: 'باقة النمو الاحترافية', price: '249', category: 'أفضل قيمة', description: 'تنفيذ متكامل + متابعة أسبوعية + ضمان كامل' },
-              ]
+              { name: 'الباقة الأساسية للانطلاق', price: '99', category: 'الأكثر طلباً', description: 'كل الأساسيات للبدء السريع + دعم مباشر' },
+              { name: 'باقة النمو الاحترافية', price: '249', category: 'أفضل قيمة', description: 'تنفيذ متكامل + متابعة أسبوعية + ضمان كامل' },
+            ]
             : [
-                { name: 'Starter Launch Package', price: '99', category: 'Popular', description: 'Everything needed to launch fast + direct support' },
-                { name: 'Pro Growth Bundle', price: '249', category: 'Best Value', description: 'Complete done-with-you setup + priority guarantee' },
-              ];
+              { name: 'Starter Launch Package', price: '99', category: 'Popular', description: 'Everything needed to launch fast + direct support' },
+              { name: 'Pro Growth Bundle', price: '249', category: 'Best Value', description: 'Complete done-with-you setup + priority guarantee' },
+            ];
     updateCatalogItems(starter);
     onChange('autoCreateProducts', 'true');
     if ((v.price || '0') === '0' && starter[0]?.price) {
@@ -4432,6 +4495,35 @@ function CopilotActionForm({
                 </FormField>
               </div>
 
+              <FormField label={t('نظام التصميم والمعمارية البصرية (اختر شكلاً مختلفاً في كل مرة)', 'Visual Design System & Layout Architecture')} arabic={arabic}>
+                <div className="ai-iform-pills">
+                  {(
+                    [
+                      ['auto', t('تلقائي متجدد بالـ AI', 'AI Auto-Rotate Fresh')],
+                      ['apple-editorial', t('أسلوب Apple النظيف', 'Apple Editorial')],
+                      ['clinical-modern', t('عيادات وخدمات Swiss Pro', 'Swiss Clinic Pro')],
+                      ['bento-studio', t('ستوديو Bento تفاعلي', 'Bento Studio')],
+                      ['luxury-atelier', t('استوديو فاخر Luxury', 'Luxury Atelier')],
+                      ['cinema-bold', t('سينمائي جريء Cinema', 'Cinema Flagship')],
+                    ] as const
+                  ).map(([skinId, skinLabel]) => {
+                    const active = (v.themeSkin || 'auto') === skinId;
+                    return (
+                      <button
+                        key={skinId}
+                        type="button"
+                        disabled={locked}
+                        className={`ai-iform-pill ${active ? 'active' : ''}`}
+                        onClick={() => onChange('themeSkin', skinId)}
+                      >
+                        {active && <Check size={11} />}
+                        <span>{skinLabel}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </FormField>
+
               <FormField label={t('وصف التصميم البصري المطلوب (الألوان، المود، الإحساس العام)', 'Visual Design Direction (Style, Mood & Aesthetic)')} arabic={arabic}>
                 <textarea
                   rows={2}
@@ -4659,6 +4751,37 @@ function CopilotActionForm({
                           onChange={e => updateCatalogItems(parsedCatalogItems.map((r, i) => (i === idx ? { ...r, description: e.target.value } : r)))}
                           placeholder={t('مكونات أو تفاصيل مختصرة…', 'Short ingredients or inclusions…')}
                         />
+                        <label className="ai-catalog-photo-btn" title={t('رفع صورة مخصصة للخدمة/المنتج (اختياري — وإلا يختار AI صورة احترافية)', 'Upload item photo (optional — AI auto-pairs verified niche photos)')}>
+                          {item.image ? (
+                            <img src={item.image} alt={item.name || 'Item'} className="ai-catalog-thumb" />
+                          ) : (
+                            <>
+                              <FileUp size={12} />
+                              <span>{t('صورة', 'Photo')}</span>
+                            </>
+                          )}
+                          <input
+                            type="file"
+                            hidden
+                            disabled={locked}
+                            accept="image/png,image/jpeg,image/webp"
+                            onChange={e => {
+                              const file = e.target.files?.[0];
+                              if (!file) return;
+                              if (file.size > 220 * 1024) {
+                                showToast.error(t('الحد الأقصى لحجم الصورة 220 كيلوبايت', 'Item photo must be under 220 KB'));
+                                return;
+                              }
+                              const reader = new FileReader();
+                              reader.onload = () => {
+                                if (typeof reader.result === 'string') {
+                                  updateCatalogItems(parsedCatalogItems.map((r, i) => (i === idx ? { ...r, image: reader.result as string } : r)));
+                                }
+                              };
+                              reader.readAsDataURL(file);
+                            }}
+                          />
+                        </label>
                         <button
                           type="button"
                           disabled={locked}
@@ -4920,6 +5043,7 @@ function CopilotActionForm({
                         <option value="booking">{t('حجز موعد (Booking)', 'Booking / Schedule')}</option>
                         <option value="checkout">{t('طلب ودفع (Checkout)', 'Order & Payment')}</option>
                         <option value="upsell">{t('عرض ترقية (Upsell)', 'Upsell / Bonus')}</option>
+                        <option value="auth">{t('تسجيل دخول وحساب جديد (Login / Sign Up)', 'Login & Sign Up Portal')}</option>
                         <option value="thankyou">{t('صفحة الشكر (Thank You)', 'Thank You Page')}</option>
                       </select>
                       <div className="ai-step-move-btns">

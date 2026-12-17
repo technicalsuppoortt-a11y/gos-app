@@ -2538,9 +2538,32 @@ html.dark .ai-iform-autofill-btn:hover:not(:disabled) {
 }
 .ai-catalog-row {
   display: grid;
-  grid-template-columns: 1.3fr 0.65fr 0.85fr 1.4fr auto;
+  grid-template-columns: 1.25fr 0.6fr 0.8fr 1.3fr auto auto;
   gap: 6px;
   align-items: center;
+}
+.ai-catalog-photo-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 32px;
+  min-width: 58px;
+  padding: 0 8px;
+  border-radius: 8px;
+  border: 1px dashed rgba(124, 58, 237, 0.42);
+  background: rgba(124, 58, 237, 0.06);
+  color: #6d28d9;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  overflow: hidden;
+}
+.ai-catalog-thumb {
+  width: 32px;
+  height: 32px;
+  object-fit: cover;
+  border-radius: 6px;
 }
 .ai-catalog-row input {
   width: 100%;
