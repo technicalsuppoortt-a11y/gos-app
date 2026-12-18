@@ -1,3 +1,4 @@
+import { downloadBlob } from '../utils/downloadBlob';
 import { useEffect, useState } from 'react';
 import { gosApi, type ApiRecord } from './gosApi';
 import { store } from '../store';
@@ -95,7 +96,12 @@ export async function bulkGosCRM(ids: string[], action: 'tag' | 'owner' | 'stage
   if (apiIds.length) {
     await gosApi.bulkLeads(apiIds, action, value);
     if (store.getState().auth.tenant?.id !== scope) return;
-    if (action === 'delete') store.dispatch(deleteLeads(apiIds));
+    if (action === 'delete') {
+      // API leads also keep a Firestore mirror (tasks, consent, archive). Remove it too, otherwise
+      // the "deleted" contact comes back on the next load (GDPR erasure must be complete).
+      await Promise.all(apiIds.map(id => deleteDoc(doc(db, 'tenants', scope, 'leads', id)).catch(() => undefined)));
+      store.dispatch(deleteLeads(apiIds));
+    }
   }
   for (const id of workspaceIds) {
     if (store.getState().auth.tenant?.id !== scope) return;
@@ -139,9 +145,8 @@ export async function exportGosCRM(leads: CanonicalLead[], pipelineId: string) {
   if (leads.length !== pipelineLeads.length || !pipelineLeads.every(lead => leads.some(row => row.id === lead.id))) return exportLocalCSV(leads);
   try {
     const csv = await gosApi.exportLeads(pipelineId);
-    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
-    const link = document.createElement('a'); link.href = url; link.download = 'gos-contacts.csv'; link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    if (typeof csv !== 'string' || !csv.trim()) throw new Error('The export returned no data. Please try again.');
+    downloadBlob(new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' }), 'gos-contacts.csv');
   } catch (e) { showToast.error((e as Error).message); }
 }
 export async function installGosPreset(key: string) {

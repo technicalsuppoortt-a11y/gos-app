@@ -150,6 +150,18 @@ html.dark .gos-home-dashboard #hero-create-list{background:#121730;border-color:
   border-color: #cbd5e1;
   text-align: center;
 }
+.gos-home-dashboard .gos-quick-action .gos-qa-label {
+  /* Dutch/German labels are longer than English: wrap to two lines instead of cutting them off. */
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  hyphens: auto;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  text-align: start;
+}
 .gos-home-dashboard .gos-quick-action:hover {
   border-color: #7c3aed;
 }

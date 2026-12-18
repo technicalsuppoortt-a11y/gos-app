@@ -8,6 +8,35 @@ import { deliverMessage, deliveryProvider, STATUS_WEBHOOK_CHANNELS } from './del
 import { attachProviderEvent, confirmCharge, releaseCharge, reserveCharge } from './communication-ledger.js';
 import { BillingError } from './billing-engine.js';
 import { chargeEmail, refundRejectedEmail } from './email-metering.js';
+import { readPlatformConfig, suppressionRef } from './email-provider.js';
+import { normalizeEmailProviderSettings, personalizeRecipientText } from './email/tenantSes.js';
+import { signUnsubscribeToken } from './email/tokens.js';
+import { ensureUnsubscribeHtml, ensureUnsubscribeText, normalizeEmailLocale } from './email/locale-copy.js';
+
+const APP_ORIGIN = String(process.env.APP_ORIGIN || 'https://app.upklick.net').replace(/\/$/, '');
+
+/**
+ * Follow-up emails get the same compliance parts as campaigns: merge tags, an unsubscribe
+ * link + List-Unsubscribe headers, and a Reply-To that is a real inbox.
+ */
+export async function prepareFollowUpEmail(db, tenantId, message, lead) {
+  const [settingsSnap, platform] = await Promise.all([
+    db.doc(`tenants/${tenantId}/integrations/emailProvider`).get().catch(() => null),
+    readPlatformConfig(db),
+  ]);
+  const settings = normalizeEmailProviderSettings(settingsSnap?.exists ? settingsSnap.data() || {} : {}, {});
+  const locale = normalizeEmailLocale(message.locale || lead.locale || lead.language || settings.locale, 'en');
+  const unsubscribeUrl = `${APP_ORIGIN}/email/unsubscribe?token=${encodeURIComponent(signUnsubscribeToken({ tenantId, email: lead.email, exp: Date.now() + 180 * 86400000 }, platform.unsubscribeSecret))}`;
+  const personalize = value => personalizeRecipientText(value, lead, { brandName: settings.senderName }, APP_ORIGIN).replaceAll('{{unsubscribe_url}}', unsubscribeUrl);
+  return {
+    ...message,
+    subject: personalize(message.subject || ''),
+    text: ensureUnsubscribeText(personalize(message.text || ''), unsubscribeUrl, locale),
+    ...(message.html ? { html: ensureUnsubscribeHtml(personalize(message.html), unsubscribeUrl, locale) } : {}),
+    replyTo: message.replyTo || settings.replyToEmail || undefined,
+    headers: { ...(message.headers || {}), 'List-Unsubscribe': `<${unsubscribeUrl}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' },
+  };
+}
 const deliveryCredentials = defineSecret('MESSAGE_DELIVERY_CREDENTIALS');
 
 /**
@@ -15,6 +44,16 @@ const deliveryCredentials = defineSecret('MESSAGE_DELIVERY_CREDENTIALS');
  * Email credits are debited and carrier funds are held before calling a provider.
  */
 export async function processOutboxMessage(db, row, credentials, deliver = deliverMessage, now = () => new Date().toISOString()) {
+  // Unsubscribed addresses are never emailed again, whatever the workflow says.
+  const queuedEmail = row.data?.();
+  if (queuedEmail?.channel === 'email' && queuedEmail.status === 'queued') {
+    const root = row.ref.parent.parent;
+    const queuedLead = (await root.collection('leads').doc(queuedEmail.leadId).get()).data();
+    if (queuedLead?.email && (await suppressionRef(db, root.id, queuedLead.email).get()).data()?.active) {
+      await row.ref.update({ status: 'cancelled', error: 'This contact unsubscribed from email.' });
+      return { status: 'skipped' };
+    }
+  }
   // Claim before network IO. Never automatically retry an ambiguous provider send.
   const job = await db.runTransaction(async tx => {
     const message = (await tx.get(row.ref)).data();
@@ -64,7 +103,9 @@ export async function processOutboxMessage(db, row, credentials, deliver = deliv
   if (!job) return { status: 'skipped' };
   let providerMessageId;
   try {
-    providerMessageId = await deliver({ ...job.message, deliveryId: `${job.tenantId}-${row.id}` }, job.lead, job.integration, credentials[job.tenantId]?.[job.message.channel] ?? {});
+    let outgoing = { ...job.message, deliveryId: `${job.tenantId}-${row.id}` };
+    if (job.message.channel === 'email') outgoing = await prepareFollowUpEmail(db, job.tenantId, outgoing, job.lead);
+    providerMessageId = await deliver(outgoing, job.lead, job.integration, credentials[job.tenantId]?.[job.message.channel] ?? {});
   } catch (error) {
     await db.runTransaction(async tx => {
       if (job.charge) await releaseCharge(tx, db, { entryId: job.charge.entryId, reason: error.message }, now());

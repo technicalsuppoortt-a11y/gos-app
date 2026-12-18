@@ -1,3 +1,4 @@
+import { preferredCurrency } from '../../backend/defaultCurrency';
 import { defaultConfig, formatPrice, lessonData, newProduct, type Product, type ProductType, type Lesson, type ProductExperience } from './model';
 
 export interface ProductTemplate {
@@ -52,8 +53,10 @@ export function instantiateProductTemplate(template: ProductTemplate, origin: st
   product.id = id;
   product.slug = `${product.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}-${id.slice(8)}`;
   product.createdAt = new Date().toISOString();
-  product.status = 'Draft'; product.sales = '0'; product.revenue = '$0';
+  product.status = 'Draft'; product.sales = '0'; product.revenue = '0';
   const config = product.config!;
+  // Templates are authored in USD; a new product uses the workspace's own currency (EUR for NL/DE).
+  config.currency = preferredCurrency();
   // Masters never transfer workspace relationships, order records or student identities.
   config.crmRouting = undefined; delete config.calendarId; config.bookingUrl = ''; config.bookingSlots = [];
   config.funnelId = ''; config.funnelPageId = ''; config.orders = []; config.students = [];

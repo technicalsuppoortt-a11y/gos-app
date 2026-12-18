@@ -8,7 +8,7 @@ import React, { useState, useMemo } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { createPortal } from 'react-dom';
 import { useSelector } from 'react-redux';
-import { collection, onSnapshot, query, where } from 'firebase/firestore';
+import { collection, deleteDoc, doc, onSnapshot, query, where } from 'firebase/firestore';
 import { createPageAsset } from './page-templates';
 import type { Asset, Workspace } from './asset-model';
 import { readWorkspace } from './asset-model';
@@ -415,6 +415,7 @@ export function FormsWorkspace({ workspace, save, go, initialSelected, onComplet
   const brandKit = useActiveBrandKit();
   const [showTemplateModal, setShowTemplateModal] = useState(false);
   const [formToDelete, setFormToDelete] = useState<Asset | null>(null);
+  const [deletedFormIds, setDeletedFormIds] = useState<Set<string>>(() => new Set());
   const [isDeleting, setIsDeleting] = useState(false);
 
   // Inspector Bulk Option Input State
@@ -435,6 +436,10 @@ export function FormsWorkspace({ workspace, save, go, initialSelected, onComplet
     setIsDeleting(true);
     try {
       await deleteWorkspaceAsset(formToDelete.id);
+      // The backend delete can fail silently; the Firestore asset then kept the form in
+      // "Total Forms Created". Hide it now and remove the asset record directly as well.
+      setDeletedFormIds(prev => new Set(prev).add(formToDelete.id));
+      if (tenantId) await deleteDoc(doc(db, 'tenants', tenantId, 'assets', formToDelete.id)).catch(() => undefined);
       try {
         await save(w => ({
           ...w,
@@ -478,7 +483,7 @@ export function FormsWorkspace({ workspace, save, go, initialSelected, onComplet
       };
     });
     firebaseFormsMap.forEach((fbAsset, id) => {
-      if (!localIds.has(id) && !fbAsset.archived) {
+      if (!localIds.has(id) && !fbAsset.archived && !deletedFormIds.has(id)) {
         const liveSiteUrl = livePublishedSites.get(id) || '';
         merged.push({
           ...fbAsset,
@@ -486,8 +491,8 @@ export function FormsWorkspace({ workspace, save, go, initialSelected, onComplet
         });
       }
     });
-    return merged;
-  }, [workspace.assets, firebaseFormsMap, livePublishedSites, optimisticPub]);
+    return merged.filter(form => !deletedFormIds.has(form.id));
+  }, [workspace.assets, firebaseFormsMap, livePublishedSites, optimisticPub, deletedFormIds]);
 
   const isFormLive = React.useCallback(
     (item: Asset): boolean => {

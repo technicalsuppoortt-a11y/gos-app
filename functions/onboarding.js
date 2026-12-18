@@ -57,7 +57,7 @@ export async function completeUserActivation(request, { db, auth }) {
         const store = transactionStore(db, tx);
         const billingActor = { uid, role: profile.role, name: profile.name, email: profile.email, supportParentId: profile.supportParentId };
         const initResult = await executeBilling('initializeAccountPlan', { subscriberId: uid }, billingActor, store, activatedAt);
-        planAssigned = !!initResult?.assigned;
+        planAssigned = Boolean(initResult?.assigned || initResult?.reason === 'already_live');
       }
     } catch (billingErr) {
       // Free plan assignment failure must not prevent account activation

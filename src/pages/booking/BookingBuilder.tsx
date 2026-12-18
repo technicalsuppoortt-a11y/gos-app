@@ -580,10 +580,12 @@ export function BookingBuilder({
                     <BookingSelect
                       aria-label={translateText('Page language')}
                       value={draft.language}
-                      onChange={e => field('language', e.target.value as 'en' | 'ar')}
+                      onChange={e => field('language', e.target.value as 'en' | 'ar' | 'nl' | 'de')}
                     >
-                      <option value="en">{translateText('English')}</option>
-                      <option value="ar">{translateText('Arabic')}</option>
+                      <option value="nl">Nederlands</option>
+                      <option value="en">English</option>
+                      <option value="de">Deutsch</option>
+                      <option value="ar">العربية</option>
                     </BookingSelect>
                   </label>
                   <div>

@@ -27,7 +27,7 @@ export type BookingAttachmentItem = {
   fileSizeLabel?: string;
 };
 export type SectionSettings = {
-  language: 'en' | 'ar'; displayBranding: boolean; image: string; imageRound: boolean; mediaType: 'image' | 'video'; titleOverride: string;
+  language: 'en' | 'ar' | 'nl' | 'de'; displayBranding: boolean; image: string; imageRound: boolean; mediaType: 'image' | 'video'; titleOverride: string;
   hostAvatar?: string; attachments?: BookingAttachmentItem[];
   passwordProtect: boolean; password: string; locations: LocationOption[];
   customDuration: number; free: boolean; price: number; currency: string; priceType: 'fixed' | 'hourly' | 'per_attendee';

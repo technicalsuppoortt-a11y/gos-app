@@ -76,7 +76,9 @@ export function AIFunnelArchitectModal({
   const [audienceAndPainPoints, setAudienceAndPainPoints] = useState('');
   const [offer, setOffer] = useState('');
   const [price, setPrice] = useState('');
-  const [outputLanguage, setOutputLanguage] = useState<'en' | 'ar'>(ar ? 'ar' : 'en');
+  const [outputLanguage, setOutputLanguage] = useState<'en' | 'ar' | 'nl' | 'de'>(
+    ar ? 'ar' : uiLang.startsWith('nl') ? 'nl' : uiLang.startsWith('de') ? 'de' : 'en',
+  );
   const [tone, setTone] = useState<AIFunnelTone>('persuasive');
   const [accentColor, setAccentColor] = useState('#4F46E5');
   const [error, setError] = useState('');
@@ -502,6 +504,20 @@ export function AIFunnelArchitectModal({
                   <span>Arabic (RTL)</span>
                   {outputLanguage === 'ar' && <Check size={14} />}
                 </button>
+                {(['nl', 'de'] as const).map(code => (
+                  <button
+                    key={code}
+                    type="button"
+                    role="radio"
+                    aria-checked={outputLanguage === code}
+                    data-ai-lang={code}
+                    className={outputLanguage === code ? 'active' : ''}
+                    onClick={() => setOutputLanguage(code)}
+                  >
+                    <span>{code === 'nl' ? 'Nederlands' : 'Deutsch'}</span>
+                    {outputLanguage === code && <Check size={14} />}
+                  </button>
+                ))}
               </div>
             </div>
 

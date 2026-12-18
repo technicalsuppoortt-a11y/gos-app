@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { collection, collectionGroup, doc, getDoc, getDocs, limit, onSnapshot, orderBy, query, setDoc, Timestamp, where, type DocumentData, type QueryDocumentSnapshot, type DocumentReference, type Query } from 'firebase/firestore';
+import { cacheActivationLink, generateActivationLink } from './adminUsers';
 import { backendError, callBackend, createClientAuthUser, primaryDb } from './firebase';
 import { safeDate } from '../utils/safeDate';
 import { isPlatformTeamRole, resolveAllowedTabKeys } from '../router/platformAccess';
@@ -23,9 +24,18 @@ export type PlatformSettings = {
 export const platformTimezones = ['Africa/Cairo', 'UTC', 'Europe/London', 'America/New_York', 'Asia/Dubai'];
 const defaults: PlatformSettings = { name: 'Upklick', email: '', timezone: 'Africa/Cairo', trialDays: 14, registrations: true, maintenance: false, mfa: false, alerts: false };
 
-type Credentials = { name: string; email: string; password: string; requestId: string; language: string };
-type Operation = ({ operation: 'createAdmin' } & Credentials)
-  | ({ operation: 'createMember'; role: PlatformTeamRole; allowedTabs?: string[] } & Credentials)
+type AdminInviteCredentials = { name: string; email: string; password?: string; requestId: string; language: string };
+type TeamCredentials = { name: string; email: string; password: string; requestId: string; language: string };
+export type PlatformOperationResult = {
+  id?: string;
+  link?: string;
+  status?: AccountStatus;
+  emailSent?: boolean;
+  emailError?: string;
+  success?: boolean;
+};
+type Operation = ({ operation: 'createAdmin' } & AdminInviteCredentials)
+  | ({ operation: 'createMember'; role: PlatformTeamRole; allowedTabs?: string[] } & TeamCredentials)
   | { operation: 'editAdmin'; id: string; name: string; email: string; role?: PlatformTeamRole; allowedTabs?: string[] }
   | { operation: 'setStatus'; id: string; active: boolean }
   | { operation: 'deleteAdmin'; id: string; teamMember?: boolean }
@@ -192,7 +202,7 @@ function currentTeamMemberCan(tabKey: Parameters<typeof resolveAllowedTabKeys>[0
   return (activeTabs as readonly string[]).includes(tabKey);
 }
 
-export async function updatePlatform(input: Operation) {
+export async function updatePlatform(input: Operation): Promise<PlatformOperationResult> {
   if (input.operation === 'deleteAdmin' && input.teamMember) {
     await setDoc(
       teamPermissionsDoc,
@@ -256,7 +266,10 @@ export async function updatePlatform(input: Operation) {
   }
 
   try {
-    const result = await callBackend<{ id?: string }>('superAdminOperations', input);
+    const result = await callBackend<PlatformOperationResult>('superAdminOperations', input);
+    if (result?.id && result?.link) {
+      cacheActivationLink(result.id, result.link);
+    }
     if (input.operation === 'createMember' && result?.id) {
       await setDoc(
         teamPermissionsDoc,
@@ -283,15 +296,17 @@ export async function updatePlatform(input: Operation) {
     // Fallback when a delegated team member with the permitted tab executes an action
     // against a Cloud Function deployment that still checks role === 'SUPER_ADMIN'.
     if (input.operation === 'createAdmin' && currentTeamMemberCan('all_admins')) {
+      const inviteOnly = !input.password;
       const created = await createClientAuthUser(input.email, input.password);
       const id = created.uid || `admin-${crypto.randomUUID().slice(0, 12)}`;
       const now = new Date().toISOString();
+      const initialStatus: AccountStatus = inviteOnly ? 'Pending' : 'Active';
       const newAdmin: SerializedAccount = {
         id,
         name: input.name.trim(),
         email: input.email.trim().toLowerCase(),
         role: 'ADMIN',
-        status: 'Active',
+        status: initialStatus,
         joined: now,
         tenantId: `workspace-${id}`,
         supportParentId: store.getState().auth.user?.id || 'platform',
@@ -309,7 +324,7 @@ export async function updatePlatform(input: Operation) {
               name: newAdmin.name,
               email: newAdmin.email,
               role: 'ADMIN',
-              status: 'Active',
+              status: initialStatus,
               created: now,
               tenantId: newAdmin.tenantId,
               defaultAgencyUserId: newAdmin.defaultAgencyUserId,
@@ -321,7 +336,9 @@ export async function updatePlatform(input: Operation) {
       ).catch(() => {});
       const mirror = readLocalMirror();
       writeLocalMirror({ accounts: [newAdmin, ...(mirror.accounts ?? []).filter(item => item.id !== id)] });
-      return { id };
+      const fallbackLink = inviteOnly ? generateActivationLink(id, newAdmin.email) : undefined;
+      if (fallbackLink) cacheActivationLink(id, fallbackLink);
+      return { id, status: initialStatus, ...(fallbackLink ? { link: fallbackLink, emailSent: false } : {}) };
     }
 
     if (input.operation === 'createMember' && currentTeamMemberCan('team_management')) {

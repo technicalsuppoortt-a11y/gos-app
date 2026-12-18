@@ -166,6 +166,7 @@ export function PublishedPage({ asset, pageId, onNavigate, capture, analytics = 
     const sectionDark = item.styles.backgroundColor && item.styles.backgroundColor !== 'transparent' ? isColorDarkHex(item.styles.backgroundColor) : parentDark;
     const hasTemplateLayout = Boolean(item.content.templateLayout);
     const hasFormShowcase = Boolean(item.content.formLayout);
+    const isFullBleedHtml = item.type === 'HTML/Liquid' && item.content.fullBleed === 'true';
     const sectionTheme = !hasFormShowcase && ['Form', 'Contact Form'].includes(item.type) ? resolveFormTheme(page, item) : undefined;
     const style = {
       background: hasFormShowcase ? 'transparent' : (item.content.themeCardBg || item.styles.backgroundColor),
@@ -174,14 +175,14 @@ export function PublishedPage({ asset, pageId, onNavigate, capture, analytics = 
       '--form-card-bg': item.content.themeCardBg,
       '--form-card-border': item.content.themeCardBorder,
       '--form-text': item.content.themeTextColor,
-      padding: hasTemplateLayout || hasFormShowcase ? 0 : `${item.styles.padding}px 22px`,
+      padding: hasTemplateLayout || hasFormShowcase || isFullBleedHtml ? 0 : `${item.styles.padding}px 22px`,
       textAlign: item.styles.textAlign.toLowerCase() as CSSProperties['textAlign'],
       ...elementStyle(item, device),
       ...(sectionTheme ? { ...sectionTheme.variables, ...sectionTheme.cardStyle } : {}),
       display: elementHidden(item, device) ? 'none' : undefined
     } as CSSProperties;
     if (sectionTheme) { delete style.borderColor; delete style.borderWidth; delete style.borderStyle; }
-    return <section key={item.id} id={thumbnail ? undefined : item.content.trackingId || item.id} data-section-id={item.id} data-section-dark={sectionDark ? 'true' : 'false'} className={`fb-canvas-section ${item.type === 'Hero' && !hasTemplateLayout ? 'fb-hero-section' : ''} ${hasTemplateLayout ? 'has-template-layout' : ''} ${hasFormShowcase ? 'has-form-showcase' : ''} ${item.content.htmlClass || ''}`} style={style}>
+    return <section key={item.id} id={thumbnail ? undefined : item.content.trackingId || item.id} data-section-id={item.id} data-element-type={item.type} data-section-dark={sectionDark ? 'true' : 'false'} className={`fb-canvas-section ${item.type === 'Hero' && !hasTemplateLayout ? 'fb-hero-section' : ''} ${hasTemplateLayout ? 'has-template-layout' : ''} ${hasFormShowcase ? 'has-form-showcase' : ''} ${isFullBleedHtml ? 'has-full-bleed-html' : ''} ${item.content.htmlClass || ''}`} style={style}>
       {['Columns', 'Section'].includes(item.type) ? <div className="fn-column-layout" style={{ display: 'grid', gridTemplateColumns: columnGrid(item), gap: `${item.content.gap || 16}px` }}>{Array.from({ length: columnCount(item) }, (_, col) => <div className="fn-column" key={col}>{render(item.children?.[col] ?? [], sectionDark)}</div>)}</div>
         : item.type === 'Hero' && !hasTemplateLayout ? <><EditableElementPart device={device} item={item} part="src" tag="img" className="fb-hero-image" src={item.content.src || page.featuredImage || asset.image} alt={item.content.alt || ''}/><span className="fb-hero-overlay"/><OrderedElementParts item={item}><div className="fb-hero-copy"><EditableElementPart device={device} item={item} part="title" tag="h1">{item.content.title}</EditableElementPart><EditableElementPart device={device} item={item} part="body" tag="p">{item.content.body}</EditableElementPart>{item.content.button && <EditableElementPart device={device} item={item} part="button" tag="button" className="fb-site-primary" onClick={() => action(findSection([item], item.id + '::button') ?? item)}>{item.content.button}</EditableElementPart>}</div></OrderedElementParts></>
           : <SectionPreview isDark={sectionDark} item={item} device={device} language={language} templateDesign={templateDesign} onAction={action} onImagePick={() => {}} onImageDrop={event => event.preventDefault()} onNotify={message => showToast.info(message)}/>}
@@ -234,7 +235,21 @@ export function PublishedPage({ asset, pageId, onNavigate, capture, analytics = 
         ) : !asset.formAsset && page.showHeader ? (
           <header className="fb-live-page-nav">
             <button className="fb-live-wordmark" onClick={() => navigate(asset.document.pages[0].id)}>
-              <span className="fb-nav-logo-mark"><Sparkles size={14} /></span>
+              {(asset.document.brandKit as any)?.logo ? (
+                <img
+                  src={(asset.document.brandKit as any).logo}
+                  alt={asset.document.brandKit?.name || asset.name}
+                  style={{ width: 28, height: 28, borderRadius: 8, objectFit: 'contain' }}
+                />
+              ) : (asset.document.brandKit as any)?.logoSvg ? (
+                <span
+                  className="fb-nav-logo-mark"
+                  style={{ background: 'transparent', padding: 0, width: 28, height: 28, display: 'inline-flex' }}
+                  dangerouslySetInnerHTML={{ __html: String((asset.document.brandKit as any).logoSvg) }}
+                />
+              ) : (
+                <span className="fb-nav-logo-mark"><Sparkles size={14} /></span>
+              )}
               {asset.document.brandKit?.name || asset.name}
             </button>
             <nav className="fb-live-desktop-nav" aria-label={t('Site navigation', 'التنقّل في الموقع')}>

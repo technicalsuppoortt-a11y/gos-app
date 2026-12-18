@@ -5,12 +5,14 @@ import { audioFormat, extractCopilotVoice, transcribeCopilotVoice } from '../bac
 import { MAX_VOICE_BYTES } from '../../functions/copilot-voice-model.js';
 import type { VoiceExtraction } from '../../functions/copilot-voice-model.js';
 import { refreshGosCRM } from '../backend/gosCRM';
-import { useEntities } from '../backend/workspace';
+import { cloudStorage, flushAssetWrites, useEntities } from '../backend/workspace';
 import { useAssetWorkspace } from './asset-store';
 import type { Asset } from './asset-model';
 import { newProduct, defaultConfig, formatPrice } from './commerce/model';
 import { createBuilderDocument } from './BuilderWorkspace';
 import { useUILanguage, translateText, localizeNode } from '../i18n/display';
+import { SUPPORTED_CURRENCIES } from '../utils/currency';
+import { useCurrency } from '../context/CurrencyContext';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
@@ -75,6 +77,167 @@ import { Select } from '../components/ui/Select';
 import './ai-copilot.css';
 
 type Kind = 'landing' | 'leads' | 'campaign' | 'booking' | 'product' | 'analytics' | 'question';
+type FunnelStepRole = 'landing' | 'sales' | 'booking' | 'checkout' | 'upsell' | 'auth' | 'thankyou';
+type FunnelStepSpec = {
+  id: string;
+  name: string;
+  role: FunnelStepRole;
+  details: string;
+  sections: string[];
+};
+
+const STEP_SECTION_CATALOG: Array<{ id: string; ar: string; en: string; native?: boolean }> = [
+  { id: 'hero', ar: 'واجهة Hero متكاملة', en: 'Visual Hero' },
+  { id: 'custom_step_hero', ar: 'عنوان ومقدمة الخطوة', en: 'Step Intro Banner' },
+  { id: 'trust_metrics', ar: 'شريط الثقة والأرقام', en: 'Trust & KPIs' },
+  { id: 'catalog_showcase', ar: 'كتالوج المنتجات / المنيو بالصور', en: 'Photo Products / Services Catalog' },
+  { id: 'team_showcase', ar: 'الفريق الطبي / الخبراء بالصور', en: 'Doctors / Specialists Team Grid' },
+  { id: 'before_after', ar: 'معرض نتائج قبل وبعد', en: 'Before & After Gallery' },
+  { id: 'contact_channels', ar: 'قنوات التواصل والواتساب والفروع', en: 'Live WhatsApp, Contact & Branches' },
+  { id: 'auth_portal', ar: 'واجهة تسجيل الدخول وإنشاء حساب (Login/SignUp)', en: 'Login & Sign Up Portal' },
+  { id: 'vsl_video_showcase', ar: 'عرض فيديو (VSL)', en: 'Video Showcase' },
+  { id: 'problem_comparison', ar: 'مقارنة قبل وبعد', en: 'Before vs After' },
+  { id: 'bento_features', ar: 'شبكة مميزات Bento', en: 'Bento Features' },
+  { id: 'offer_value_stack', ar: 'تكديس القيمة والسعر', en: 'Offer Value Stack' },
+  { id: 'process_timeline', ar: 'خارطة خطوات التنفيذ', en: 'Process Roadmap' },
+  { id: 'testimonials_wall', ar: 'آراء وشهادات العملاء', en: 'Testimonials' },
+  { id: 'guarantee_authority', ar: 'الخبرة والضمان الكامل', en: 'Authority & Guarantee' },
+  { id: 'closing_cta', ar: 'دعوة ختامية للتحويل', en: 'Closing CTA' },
+  { id: 'thank_you_hero', ar: 'تأكيد وشكر بصري', en: 'Confirmation Hero' },
+  { id: 'native_form', ar: 'نموذج تسجيل (CRM)', en: 'CRM Form', native: true },
+  { id: 'native_booking', ar: 'تقويم حجز موعد', en: 'Booking Calendar', native: true },
+  { id: 'native_pricing', ar: 'جدول باقات الأسعار', en: 'Pricing Plan', native: true },
+  { id: 'native_payment', ar: 'نموذج الدفع الآمن', en: 'Checkout Payment', native: true },
+  { id: 'native_faq', ar: 'الأسئلة الشائعة', en: 'FAQ Accordion', native: true },
+];
+
+function buildDefaultStepSpecs(funnelType: string, stepsCount: string, isAr: boolean, wantsAuth = false): FunnelStepSpec[] {
+  const count = stepsCount === '2' ? 2 : stepsCount === '4' ? 4 : 3;
+  const landingStep: FunnelStepSpec = {
+    id: 'step-1',
+    name: isAr
+      ? (funnelType === 'sale' ? 'صفحة العرض والمبيعات الرئيسية' : funnelType === 'booking' ? 'صفحة الاستشارة والنتائج' : funnelType === 'webinar' ? 'صفحة التسجيل في الورشة' : 'صفحة العرض والاشتراك')
+      : (funnelType === 'sale' ? 'Main Offer & Sales Page' : funnelType === 'booking' ? 'Consultation Offer Page' : funnelType === 'webinar' ? 'Webinar Registration Page' : 'Opt-in & Lead Capture Page'),
+    role: funnelType === 'sale' ? 'sales' : 'landing',
+    details: '',
+    sections:
+      funnelType === 'sale'
+        ? ['hero', 'trust_metrics', 'catalog_showcase', 'bento_features', 'testimonials_wall', 'contact_channels', 'native_pricing', 'native_faq', 'closing_cta']
+        : funnelType === 'booking'
+          ? ['hero', 'trust_metrics', 'catalog_showcase', 'bento_features', 'process_timeline', 'testimonials_wall', 'contact_channels', 'native_faq', 'closing_cta']
+          : ['hero', 'trust_metrics', 'catalog_showcase', 'bento_features', 'testimonials_wall', 'contact_channels', 'native_form', 'native_faq', 'closing_cta'],
+  };
+  const middleStep: FunnelStepSpec =
+    funnelType === 'booking'
+      ? {
+        id: 'step-2',
+        name: isAr ? 'التأهيل واختيار موعد الجلسة' : 'Qualification & Calendar Booking',
+        role: 'booking',
+        details: '',
+        sections: ['custom_step_hero', 'native_booking', 'native_form'],
+      }
+      : funnelType === 'sale'
+        ? {
+          id: 'step-2',
+          name: isAr ? 'نموذج الطلب والدفع الآمن' : 'Order Form & Secure Checkout',
+          role: 'checkout',
+          details: '',
+          sections: ['custom_step_hero', 'offer_value_stack', 'native_form', 'native_payment'],
+        }
+        : {
+          id: 'step-2',
+          name: isAr ? 'عرض إضافي / باقة سريعة' : 'Fast-Track Bonus Offer',
+          role: 'upsell',
+          details: '',
+          sections: ['custom_step_hero', 'offer_value_stack', 'native_pricing', 'closing_cta'],
+        };
+  const authStep: FunnelStepSpec = {
+    id: 'step-auth',
+    name: isAr ? 'تسجيل الدخول وإنشاء حساب (Login / Sign Up)' : 'Sign In & Sign Up Portal',
+    role: 'auth',
+    details: '',
+    sections: ['auth_portal', 'native_form'],
+  };
+  const upsellStep: FunnelStepSpec = {
+    id: 'step-upsell',
+    name: isAr ? 'عرض الترقية الحصري VIP' : 'One-Time VIP Upgrade Offer',
+    role: 'upsell',
+    details: '',
+    sections: ['custom_step_hero', 'offer_value_stack', 'native_pricing', 'closing_cta'],
+  };
+  const thanksStep: FunnelStepSpec = {
+    id: 'step-thanks',
+    name: isAr ? 'صفحة التأكيد والخطوات التالية' : 'Confirmation & Next Steps',
+    role: 'thankyou',
+    details: '',
+    sections: ['thank_you_hero', 'process_timeline'],
+  };
+
+  if (count === 2) return wantsAuth ? [landingStep, authStep, thanksStep] : [landingStep, thanksStep];
+  if (count === 4) return [landingStep, middleStep, wantsAuth ? authStep : upsellStep, thanksStep];
+  return wantsAuth ? [landingStep, middleStep, authStep, thanksStep] : [landingStep, middleStep, thanksStep];
+}
+
+function parseStepSpecsFromValues(v: Record<string, string>, isAr: boolean): FunnelStepSpec[] {
+  const wantsAuth = /login|log\s*in|sign\s*in|sign\s*up|signup|تسجيل\s*دخول|إنشاء\s*حساب|تسجيل\s*جديد/i.test(
+    `${v.designDirection || ''} ${v.offerSummary || ''} ${v.name || ''} ${v.stepSpecs || ''}`,
+  );
+  const raw = (v.stepSpecs || '').trim();
+  if (raw) {
+    try {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        return parsed.map((s: any, idx: number) => ({
+          id: String(s?.id || `step-${idx + 1}`),
+          name: String(s?.name || ''),
+          role: (['landing', 'sales', 'booking', 'checkout', 'upsell', 'auth', 'thankyou'].includes(s?.role) ? s.role : 'landing') as FunnelStepRole,
+          details: String(s?.details || ''),
+          sections: Array.isArray(s?.sections) ? s.sections.map(String) : ['custom_step_hero'],
+        }));
+      }
+      if (parsed && typeof parsed === 'object') {
+        const entries = Object.values(parsed).filter((val): val is string => typeof val === 'string' && val.trim().length > 0);
+        if (entries.length > 0) {
+          return entries.map((desc, idx) => {
+            const role: FunnelStepRole = /login|sign\s*in|sign\s*up|signup|تسجيل\s*دخول|دخول|تسجيل\s*جديد|حساب/i.test(desc)
+              ? 'auth'
+              : /book|calendar|schedule|حجز|موعد|تقويم/i.test(desc)
+                ? 'booking'
+                : /checkout|payment|order|دفع|طلب/i.test(desc)
+                  ? 'checkout'
+                  : /thank|confirm|شكر|تأكيد/i.test(desc)
+                    ? 'thankyou'
+                    : /service|menu|catalog|خدمات|منيو|منتج/i.test(desc)
+                      ? 'sales'
+                      : idx === 0 ? 'landing' : 'sales';
+            const shortName = desc.split(/[:،,.–-]/)[0]?.trim() || desc.slice(0, 42);
+            return {
+              id: `step-${idx + 1}`,
+              name: shortName.length >= 3 ? shortName : desc.slice(0, 42),
+              role,
+              details: desc,
+              sections:
+                role === 'auth'
+                  ? ['auth_portal', 'native_form']
+                  : role === 'booking'
+                    ? ['custom_step_hero', 'native_booking', 'native_form']
+                    : role === 'checkout'
+                      ? ['custom_step_hero', 'offer_value_stack', 'native_form', 'native_payment']
+                      : role === 'thankyou'
+                        ? ['thank_you_hero', 'process_timeline']
+                        : role === 'sales'
+                          ? ['custom_step_hero', 'catalog_showcase', 'bento_features', 'closing_cta']
+                          : ['hero', 'trust_metrics', 'catalog_showcase', 'bento_features', 'testimonials_wall', 'contact_channels', 'closing_cta'],
+            };
+          });
+        }
+      }
+    } catch {
+      // fall back to defaults
+    }
+  }
+  return buildDefaultStepSpecs(v.funnelType || 'audience', v.stepsCount || '3', isAr, wantsAuth);
+}
 type MediaAttachment = { id: string; name: string; type: string; size: number; url: string; kind: 'image' | 'file' | 'audio' };
 type Message = {
   id: string;
@@ -121,12 +284,12 @@ const REPLY_STYLE_OPTIONS: ReadonlyArray<{ value: CopilotReplyStyle; label: stri
 ];
 
 const suggestions = [
-  { title: 'Build a high-converting funnel', description: 'AI asks smart questions & generates a full multi-step funnel', icon: Layers, color: 'violet', prompt: 'Help me design and build a complete high-converting funnel for my business', arPrompt: 'ساعدني أصمم وأبني فانل احترافي متكامل لمشروعي' },
-  { title: 'Show my hot leads', description: 'Find leads that need follow-up', icon: Users, color: 'green', prompt: 'Show my hot leads', arPrompt: 'اعرض العملاء المحتملين المهمين' },
-  { title: 'Create a campaign', description: 'Generate tailored messages for WhatsApp, Email, or Instagram', icon: Megaphone, color: 'orange', prompt: 'Create a tailored marketing campaign based on my business and leads', arPrompt: 'أنشئ حملة تسويقية مخصصة بناءً على نشاطي وعملائي' },
-  { title: 'Set up a booking flow', description: 'Create services and available times', icon: CalendarDays, color: 'blue', prompt: 'Set up a booking service for my workspace', arPrompt: 'جهز خدمة حجز مواعيد جديدة لنشاطي' },
-  { title: 'Create a course or product', description: 'Build and sell your content', icon: GraduationCap, color: 'pink', prompt: 'Create a new product or course for my workspace', arPrompt: 'أنشئ منتج أو كورس جديد في مساحة عملي' },
-  { title: 'Analyze my performance', description: 'Live insights from your CRM, bookings & revenue', icon: BarChart3, color: 'purple', prompt: 'Analyze my live workspace performance across leads, bookings, and funnels with concrete recommendations', arPrompt: 'حلل أداء مساحة عملي الحالية (العملاء، الحجوزات، الفانلز) وقدم توصيات عملية' },
+  { title: 'Build a high-converting funnel', description: 'AI asks smart questions & generates a full multi-step funnel', icon: Layers, color: 'violet', nlPrompt: 'Help me een complete, goed converterende funnel voor mijn bedrijf te ontwerpen en te bouwen', prompt: 'Help me design and build a complete high-converting funnel for my business', arPrompt: 'ساعدني أصمم وأبني فانل احترافي متكامل لمشروعي' },
+  { title: 'Show my hot leads', description: 'Find leads that need follow-up', icon: Users, color: 'green', nlPrompt: 'Toon mijn warme leads die opvolging nodig hebben', prompt: 'Show my hot leads', arPrompt: 'اعرض العملاء المحتملين المهمين' },
+  { title: 'Create a campaign', description: 'Generate tailored messages for WhatsApp, Email, or Instagram', icon: Megaphone, color: 'orange', nlPrompt: 'Maak een marketingcampagne op maat op basis van mijn bedrijf en leads', prompt: 'Create a tailored marketing campaign based on my business and leads', arPrompt: 'أنشئ حملة تسويقية مخصصة بناءً على نشاطي وعملائي' },
+  { title: 'Set up a booking flow', description: 'Create services and available times', icon: CalendarDays, color: 'blue', nlPrompt: 'Zet een boekingsdienst op voor mijn werkruimte', prompt: 'Set up a booking service for my workspace', arPrompt: 'جهز خدمة حجز مواعيد جديدة لنشاطي' },
+  { title: 'Create a course or product', description: 'Build and sell your content', icon: GraduationCap, color: 'pink', nlPrompt: 'Maak een nieuw product of een nieuwe cursus aan in mijn werkruimte', prompt: 'Create a new product or course for my workspace', arPrompt: 'أنشئ منتج أو كورس جديد في مساحة عملي' },
+  { title: 'Analyze my performance', description: 'Live insights from your CRM, bookings & revenue', icon: BarChart3, color: 'purple', nlPrompt: 'Analyseer de prestaties van mijn werkruimte (leads, boekingen en funnels) en geef concrete aanbevelingen', prompt: 'Analyze my live workspace performance across leads, bookings, and funnels with concrete recommendations', arPrompt: 'حلل أداء مساحة عملي الحالية (العملاء، الحجوزات، الفانلز) وقدم توصيات عملية' },
 ];
 
 const STAGE_AR_LABELS: Record<string, string> = {
@@ -221,7 +384,7 @@ function getAssistantMessageText(message: Message, drafts: Record<string, Draft>
     if (ext.actionItems.length > 0) {
       parts.push(
         `${translateText('Action items')}:\n` +
-          ext.actionItems.map(a => `- ${a.task}${a.owner || a.due ? ` (${[a.owner, a.due].filter(Boolean).join(' · ')})` : ''}`).join('\n'),
+        ext.actionItems.map(a => `- ${a.task}${a.owner || a.due ? ` (${[a.owner, a.due].filter(Boolean).join(' · ')})` : ''}`).join('\n'),
       );
     }
   } else if (message.voiceExtraction === null && !parts.length) {
@@ -249,7 +412,7 @@ export const AICopilot: React.FC = () => {
   const crmState = useSelector((state: RootState) => state.crm);
   const [assetWorkspace, setAssetWorkspace] = useAssetWorkspace();
   const workspaceCalendars = useEntities<{ id: string; name: string; duration?: number; location?: string }>('calendars');
-  const workspaceProducts = useEntities<{ id: string; name: string }>('products');
+  const workspaceProducts = useEntities<{ id: string; name: string; price?: string; type?: string; description?: string }>('products');
   const starterHistory = useEntities<{ id: string; title: string; group: string; category: string; time: string; prompt: string; messages: Message[] }>('copilotConversations');
   const [apiHistory, setApiHistory] = useState<{ id: string; title: string; group: string; category: string; time: string; prompt: string; messages: Message[] }[]>([]);
   const [messages, setMessages] = useState<Message[]>([]);
@@ -371,7 +534,7 @@ export const AICopilot: React.FC = () => {
     const controller = new AbortController();
     gosApi.copilotConversations?.(controller.signal)
       .then(res => { if (Array.isArray(res?.conversations)) setApiHistory(res.conversations as any); })
-      .catch(() => {});
+      .catch(() => { });
     return () => controller.abort();
   }, []);
 
@@ -692,9 +855,9 @@ export const AICopilot: React.FC = () => {
       };
       const answer = canStream
         ? await gosApi.copilotStream(reqBody, {
-            onStatus: phase => pacer?.setPhase(phase),
-            onDelta: delta => pacer?.pushDelta(delta),
-          })
+          onStatus: phase => pacer?.setPhase(phase),
+          onDelta: delta => pacer?.pushDelta(delta),
+        })
         : await gosApi.copilot(reqBody);
       const finalText = String(answer.text || '');
       if (pacer) {
@@ -721,7 +884,7 @@ export const AICopilot: React.FC = () => {
       setMessages(current => current.map(m => (m.id === assistantMessageId ? updatedMsg : m)));
       setMessageFeedback(prev => ({ ...prev, [assistantMessageId]: undefined }));
       if (updatedMsg.leads || updatedMsg.href?.startsWith('/dashboard/crm')) {
-        void refreshGosCRM().catch(() => {});
+        void refreshGosCRM().catch(() => { });
       }
       if ((answer as any).conversation) {
         const conv = (answer as any).conversation;
@@ -769,37 +932,37 @@ export const AICopilot: React.FC = () => {
           history: buildHistoryPayload(messages),
           ...(canVoiceStream
             ? {
-                streamHandlers: {
-                  onStatus: phase => {
-                    voicePacer?.setPhase(phase);
-                  },
-                  onTranscript: payload => {
-                    insertedStreamingBubble = true;
-                    const liveUserMsg: Message = {
-                      id: String((payload.user as any)?.id || attachedMedia.id),
-                      role: 'user',
-                      text: rawPrompt.trim(),
-                      transcript: payload.transcript,
-                      media: attachedMedia,
-                    };
-                    const liveAssistantMsg: Message = {
-                      id: streamingVoiceAssistantId,
-                      role: 'assistant',
-                      text: '',
-                      streaming: true,
-                      streamPhase: 'generating',
-                    };
-                    setMessages(current => [
-                      ...current.filter(m => m.id !== liveUserMsg.id && m.id !== streamingVoiceAssistantId),
-                      liveUserMsg,
-                      liveAssistantMsg,
-                    ]);
-                  },
-                  onDelta: delta => {
-                    voicePacer?.pushDelta(delta);
-                  },
+              streamHandlers: {
+                onStatus: phase => {
+                  voicePacer?.setPhase(phase);
                 },
-              }
+                onTranscript: payload => {
+                  insertedStreamingBubble = true;
+                  const liveUserMsg: Message = {
+                    id: String((payload.user as any)?.id || attachedMedia.id),
+                    role: 'user',
+                    text: rawPrompt.trim(),
+                    transcript: payload.transcript,
+                    media: attachedMedia,
+                  };
+                  const liveAssistantMsg: Message = {
+                    id: streamingVoiceAssistantId,
+                    role: 'assistant',
+                    text: '',
+                    streaming: true,
+                    streamPhase: 'generating',
+                  };
+                  setMessages(current => [
+                    ...current.filter(m => m.id !== liveUserMsg.id && m.id !== streamingVoiceAssistantId),
+                    liveUserMsg,
+                    liveAssistantMsg,
+                  ]);
+                },
+                onDelta: delta => {
+                  voicePacer?.pushDelta(delta);
+                },
+              },
+            }
             : {}),
         });
         const finalVoiceText = String((turn.assistant as Message)?.text || '');
@@ -907,9 +1070,9 @@ export const AICopilot: React.FC = () => {
       };
       const answer = canStream
         ? await gosApi.copilotStream(reqBody, {
-            onStatus: phase => pacer?.setPhase(phase),
-            onDelta: delta => pacer?.pushDelta(delta),
-          })
+          onStatus: phase => pacer?.setPhase(phase),
+          onDelta: delta => pacer?.pushDelta(delta),
+        })
         : await gosApi.copilot(reqBody);
       const finalText = String(answer.text || '');
       if (pacer) {
@@ -939,7 +1102,7 @@ export const AICopilot: React.FC = () => {
         pushMessage(assistantMsg);
       }
       if (assistantMsg.leads || assistantMsg.href?.startsWith('/dashboard/crm')) {
-        void refreshGosCRM().catch(() => {});
+        void refreshGosCRM().catch(() => { });
       }
       if ((answer as any).conversation) {
         const conv = (answer as any).conversation;
@@ -1087,9 +1250,18 @@ export const AICopilot: React.FC = () => {
 
     try {
       const record = buildClientRecordForForm(form);
+      const effectiveValues = { ...form.values };
+      if (form.kind === 'landing') {
+        const isFormAr = (effectiveValues.language || (isArabicForm ? 'ar' : 'en')) === 'ar';
+        const resolvedSpecs = parseStepSpecsFromValues(effectiveValues, isFormAr);
+        if (resolvedSpecs.length > 0) {
+          effectiveValues.stepSpecs = JSON.stringify(resolvedSpecs);
+          effectiveValues.stepsCount = String(Math.max(2, Math.min(8, resolvedSpecs.length)));
+        }
+      }
       const res = await gosApi.submitCopilotAction({
         kind: form.kind,
-        values: form.values,
+        values: effectiveValues,
         conversationId: activeConversation ?? undefined,
         formId: form.id,
         record,
@@ -1109,26 +1281,69 @@ export const AICopilot: React.FC = () => {
       };
       if (form.kind === 'landing' && res.asset && typeof res.asset.id === 'string') {
         const createdAsset = res.asset as unknown as Asset;
-        void setAssetWorkspace(current => ({
-          ...current,
-          assets: [createdAsset, ...current.assets.filter(a => a.id !== createdAsset.id)],
-        })).catch(() => {});
+        try {
+          const savePromise = setAssetWorkspace(current => ({
+            ...current,
+            assets: [createdAsset, ...current.assets.filter(a => a.id !== createdAsset.id)],
+          })).then(() => flushAssetWrites());
+          await Promise.race([
+            savePromise,
+            new Promise<void>(resolve => window.setTimeout(resolve, 4000)),
+          ]);
+        } catch {
+          // Asset was already written server-side; local store updated optimistically
+        }
+        // Sync newly provisioned products & calendar into live workspace cache immediately
+        if (Array.isArray(res.createdProducts) && res.createdProducts.length > 0) {
+          try {
+            const rawProds = cloudStorage.getItem('entity:products');
+            const existingProds = rawProds ? (JSON.parse(rawProds) as Array<{ id?: string }>) : [];
+            const newIds = new Set(res.createdProducts.map(p => String(p.id || '')));
+            const mergedProds = [
+              ...res.createdProducts,
+              ...(Array.isArray(existingProds) ? existingProds.filter(p => !newIds.has(String(p?.id || ''))) : []),
+            ];
+            await Promise.race([
+              cloudStorage.setItem('entity:products', JSON.stringify(mergedProds)).catch(() => { }),
+              new Promise<void>(resolve => window.setTimeout(resolve, 2500)),
+            ]);
+          } catch {
+            // Non-blocking sync; Firestore snapshot listener will reconcile
+          }
+        }
+        if (res.createdCalendar && typeof res.createdCalendar.id === 'string') {
+          try {
+            const rawCals = cloudStorage.getItem('entity:calendars');
+            const existingCals = rawCals ? (JSON.parse(rawCals) as Array<{ id?: string }>) : [];
+            const calId = String(res.createdCalendar.id);
+            const mergedCals = [
+              res.createdCalendar,
+              ...(Array.isArray(existingCals) ? existingCals.filter(c => String(c?.id || '') !== calId) : []),
+            ];
+            await Promise.race([
+              cloudStorage.setItem('entity:calendars', JSON.stringify(mergedCals)).catch(() => { }),
+              new Promise<void>(resolve => window.setTimeout(resolve, 2500)),
+            ]);
+          } catch {
+            // Non-blocking sync
+          }
+        }
       }
       setForms(prev => ({ ...prev, [formId]: completedForm }));
       setMessages(current =>
         current.map(m =>
           m.formId === formId
             ? {
-                ...m,
-                form: completedForm,
-                ...(Array.isArray(res.leads) && res.leads.length > 0 ? { leads: res.leads as CanonicalLead[] } : {}),
-                ...(res.href ? { href: res.href, hrefLabel: res.hrefLabel || 'Open in workspace' } : {}),
-              }
+              ...m,
+              form: completedForm,
+              ...(Array.isArray(res.leads) && res.leads.length > 0 ? { leads: res.leads as CanonicalLead[] } : {}),
+              ...(res.href ? { href: res.href, hrefLabel: res.hrefLabel || 'Open in workspace' } : {}),
+            }
             : m,
         ),
       );
       if (form.kind === 'create_lead' || form.kind === 'update_lead_stage' || res.leads) {
-        void refreshGosCRM().catch(() => {});
+        void refreshGosCRM().catch(() => { });
       }
       if (res.conversation && typeof (res.conversation as any).id === 'string') {
         const conv = res.conversation as any;
@@ -1157,6 +1372,74 @@ export const AICopilot: React.FC = () => {
       }
       setForms(prev => ({ ...prev, [formId]: { ...form, status: 'pending' } }));
       showToast.error(backendError(error));
+    }
+  }
+
+  async function evolveFunnelDesign(
+    formId: string,
+    assetId: string,
+    instruction: string,
+    brief: Record<string, string>,
+    isArabicForm: boolean,
+  ) {
+    try {
+      const res = await gosApi.evolveFunnel(assetId, {
+        instruction,
+        brief,
+        uiLanguage: isArabicForm ? 'ar' : uiLanguage,
+      });
+      if (res.asset && typeof res.asset.id === 'string') {
+        const evolvedAsset = res.asset as unknown as Asset;
+        try {
+          await Promise.race([
+            setAssetWorkspace(current => ({
+              ...current,
+              assets: [evolvedAsset, ...current.assets.filter(a => a.id !== evolvedAsset.id)],
+            })).then(() => flushAssetWrites()),
+            new Promise<void>(resolve => window.setTimeout(resolve, 4000)),
+          ]);
+        } catch {
+          // optimistic cache kept
+        }
+      }
+      setForms(prev => {
+        const existing = prev[formId];
+        if (!existing) return prev;
+        return {
+          ...prev,
+          [formId]: {
+            ...existing,
+            resultNote: res.message || existing.resultNote,
+            resultSummary: res.summary ?? existing.resultSummary,
+          },
+        };
+      });
+      setMessages(current =>
+        current.map(m =>
+          m.formId === formId && m.form
+            ? {
+              ...m,
+              form: {
+                ...m.form,
+                resultNote: res.message || m.form.resultNote,
+                resultSummary: res.summary ?? m.form.resultSummary,
+              },
+            }
+            : m,
+        ),
+      );
+      showToast.success(
+        res.message ||
+        (isArabicForm
+          ? 'تم تطوير التصميم وحفظ التعلم بنجاح'
+          : translateText('Design evolved & saved to learning memory')),
+      );
+    } catch (error: any) {
+      showToast.error(
+        backendError(error) ||
+        (isArabicForm ? 'تعذّر تطوير التصميم حالياً.' : 'Could not evolve funnel design right now.'),
+      );
+      throw error;
     }
   }
 
@@ -1195,7 +1478,8 @@ export const AICopilot: React.FC = () => {
 
   const startSuggestion = (item: typeof suggestions[number]) => {
     if (!composerLocked) {
-      const chosenPrompt = isUiArabic ? item.arPrompt : item.prompt;
+      // Dutch interface sends a Dutch prompt, so the first answer is Dutch too (was English).
+      const chosenPrompt = isUiArabic ? item.arPrompt : uiLanguage.startsWith('nl') ? item.nlPrompt : item.prompt;
       setPrompt(chosenPrompt);
       void runPrompt(chosenPrompt);
     }
@@ -1475,8 +1759,12 @@ export const AICopilot: React.FC = () => {
                             crmPipelines={crmState.pipelines}
                             crmLeads={crmState.leads}
                             workspaceCalendars={workspaceCalendars}
+                            workspaceProducts={workspaceProducts}
                             onChange={(key, value) => updateFormField(activeForm.id, key, value)}
                             onSubmit={() => void submitActionForm(activeForm.id, isArabicMsg)}
+                            onEvolveFunnel={(assetId, instruction, brief) =>
+                              evolveFunnelDesign(activeForm.id, assetId, instruction, brief, isArabicMsg)
+                            }
                             onOpenHref={href => navigate(href)}
                           />
                         )}
@@ -2405,8 +2693,10 @@ function CopilotActionForm({
   crmPipelines,
   crmLeads,
   workspaceCalendars,
+  workspaceProducts,
   onChange,
   onSubmit,
+  onEvolveFunnel,
   onOpenHref,
 }: {
   form: CopilotForm;
@@ -2415,13 +2705,21 @@ function CopilotActionForm({
   crmPipelines: Array<{ id: string; name: string; stages: Array<{ id: string; label: string }> }>;
   crmLeads: CanonicalLead[];
   workspaceCalendars: Array<{ id: string; name: string; duration?: number; location?: string }>;
+  workspaceProducts: Array<{ id: string; name: string; price?: string; type?: string; description?: string }>;
   onChange: (key: string, value: string) => void;
   onSubmit: () => void;
+  onEvolveFunnel?: (assetId: string, instruction: string, brief: Record<string, string>) => Promise<void>;
   onOpenHref: (href: string) => void;
 }) {
   const t = (arText: string, enText: string) => (arabic ? arText : translateText(enText));
   const v = form.values;
   const locked = form.status === 'submitting' || form.status === 'completed';
+  const { currency: workspaceCurrency } = useCurrency();
+  const [showAdvancedFunnel, setShowAdvancedFunnel] = useState(false);
+  const [feedbackRating, setFeedbackRating] = useState<-1 | 0 | 1>(0);
+  const [feedbackBusy, setFeedbackBusy] = useState(false);
+  const [evolveInput, setEvolveInput] = useState('');
+  const [evolveBusy, setEvolveBusy] = useState(false);
 
   const pipelines = useMemo(() => {
     const map = new Map<string, { id: string; name: string; stages: Array<{ id: string; label: string }> }>();
@@ -2449,13 +2747,13 @@ function CopilotActionForm({
   const stageOptions = selectedPipeline?.stages?.length
     ? selectedPipeline.stages
     : [
-        { id: 'LEAD_CAPTURED', label: 'New Lead' },
-        { id: 'CONTACT_CREATED', label: 'Contacted' },
-        { id: 'QUALIFIED', label: 'Qualified' },
-        { id: 'CONVERSATION', label: 'Interested' },
-        { id: 'BOOKING', label: 'Booked' },
-        { id: 'PAYMENT_COMPLETED', label: 'Closed' },
-      ];
+      { id: 'LEAD_CAPTURED', label: 'New Lead' },
+      { id: 'CONTACT_CREATED', label: 'Contacted' },
+      { id: 'QUALIFIED', label: 'Qualified' },
+      { id: 'CONVERSATION', label: 'Interested' },
+      { id: 'BOOKING', label: 'Booked' },
+      { id: 'PAYMENT_COMPLETED', label: 'Closed' },
+    ];
 
   const availableLeads = useMemo(() => {
     const map = new Map<string, { id: string; name: string; stage?: string; pipelineId?: string }>();
@@ -2474,6 +2772,22 @@ function CopilotActionForm({
     }
     return Array.from(map.values());
   }, [form.meta?.calendars, workspaceCalendars]);
+
+  const availableProducts = useMemo(() => {
+    const map = new Map<string, { id: string; name: string; price: string; type: string; description: string }>();
+    for (const p of [...(form.meta?.products ?? []), ...workspaceProducts]) {
+      if (p?.id && p?.name) {
+        map.set(p.id, {
+          id: p.id,
+          name: p.name,
+          price: String(p.price ?? ''),
+          type: String(p.type ?? 'Product'),
+          description: String(p.description ?? ''),
+        });
+      }
+    }
+    return Array.from(map.values());
+  }, [form.meta?.products, workspaceProducts]);
 
   const headerConfig: Record<CopilotFormKind, { icon: React.ElementType; titleAr: string; titleEn: string; subAr: string; subEn: string; ctaAr: string; ctaEn: string }> = {
     create_lead: {
@@ -2578,22 +2892,24 @@ function CopilotActionForm({
       return;
     }
     const timer = window.setInterval(() => {
-      setBuildPhaseIdx(prev => (prev + 1) % 3);
-    }, 2200);
+      setBuildPhaseIdx(prev => (prev + 1) % 4);
+    }, 2600);
     return () => window.clearInterval(timer);
   }, [form.kind, form.status]);
 
   const funnelBuildPhases = arabic
     ? [
-        'جارٍ تحليل الجمهور المستهدف والعرض وهندسة خطوات الفانل…',
-        'جارٍ صياغة العناوين ونقاط الألم والمزايا والشهادات والأسئلة الشائعة…',
-        'جارٍ بناء الصفحات المرتبطة ونماذج التسجيل وحفظ الفانل في مساحة العمل…',
-      ]
+      'جارٍ فحص الموقع المرجعي الحي (إن وُجد) وهندسة نظام الألوان والهوية…',
+      'جارٍ كتابة كود HTML/CSS/SVG مخصص وحر 100% بالتوازي لكل صفحة…',
+      'جارٍ إضافة الأنيميشن والحركات التفاعلية والصور المتخصصة لكل خدمة…',
+      'جارٍ المراجعة الذاتية وربط المنتجات والتقويم والـ CRM وحفظ المشروع…',
+    ]
     : [
-        'Analyzing target audience, offer stack & funnel architecture…',
-        'Writing persuasive headlines, benefits, social proof & objection FAQs…',
-        'Assembling linked funnel steps, lead forms & saving to workspace…',
-      ];
+      'Inspecting live reference site (if provided) & architecting visual DNA…',
+      'Synthesizing 100% bespoke HTML5/CSS3/SVG code in parallel for every page…',
+      'Adding smooth CSS animations, scroll choreography & verified service photography…',
+      'Running self-QA, wiring CRM/Products/Booking & saving to workspace…',
+    ];
 
   const funnelGoalOptions = [
     {
@@ -2631,9 +2947,10 @@ function CopilotActionForm({
   ];
 
   const quickNiches = [
+    { en: 'Restaurant, Cafe & Food', ar: 'مطعم وكافيه ومأكولات' },
     { en: 'E-Commerce & Online Store', ar: 'متجر إلكتروني وبراند (E-Commerce)' },
     { en: 'Clinic & Healthcare', ar: 'عيادات ومراكز طبية' },
-    { en: 'Online Course & Coaching', ar: 'كورسات واستشارات تدريبية' },
+    { en: 'Coding & Tech Academy', ar: 'أكاديمية برمجة وكورسات تقنية' },
     { en: 'Real Estate & Property', ar: 'عقارات واستثمار عقاري' },
     { en: 'Marketing & Growth Agency', ar: 'وكالة تسويق ونمو رقمي' },
     { en: 'SaaS & B2B Software', ar: 'برمجيات وخدمات SaaS' },
@@ -2644,7 +2961,7 @@ function CopilotActionForm({
 
   const handleSmartAutoFill = () => {
     const langAr = form.kind === 'landing' ? (v.language ? v.language === 'ar' : arabic) : arabic;
-    const cur = v.currency || 'USD';
+    const cur = v.currency || workspaceCurrency || 'USD';
     const setBatch = (entries: Record<string, string>) => {
       for (const [k, val] of Object.entries(entries)) {
         onChange(k, val);
@@ -2652,153 +2969,228 @@ function CopilotActionForm({
     };
 
     if (form.kind === 'landing') {
-      const nicheLower = `${v.niche || ''} ${v.name || ''}`.toLowerCase();
+      const nicheLower = `${v.niche || ''} ${v.name || ''} ${v.businessName || ''}`.toLowerCase();
+      const isRestaurant = /restaurant|food|burger|pizza|chicken|cafe|grill|bazooka|مطعم|أكل|اكل|برجر|دجاج|فراخ|بيتزا|كافيه|وجبات|مشويات/.test(nicheLower);
+      const isCoding = /coding|program|developer|software|bootcamp|برمج|مبرمج|كود|تطوير/.test(nicheLower);
       const isEcom = /ecom|store|shop|brand|fashion|متجر|براند/.test(nicheLower);
       const isClinic = /clinic|dental|medical|health|عياد|طب|تجميل/.test(nicheLower);
       const isRealEstate = /real\s*estate|property|عقار/.test(nicheLower);
-      if (isEcom) {
+      if (isRestaurant) {
+        const brandLabel = v.businessName || 'Bazooka Kitchen';
         setBatch(
           langAr
             ? {
-                funnelType: 'sale',
-                stepsCount: v.stepsCount || '3',
-                name: v.name || 'فانل إطلاق المجموعة الجديدة',
-                businessName: v.businessName || 'متجرنا الرسمي',
-                niche: v.niche || 'متجر إلكتروني وبراند (E-Commerce)',
-                targetAudience: 'المتسوقون أونلاين الباحثون عن جودة عالية وشحن سريع',
-                painPoints: 'القلق من اختلاف الجودة عن الصور وتأخر الشحن وصعوبة الاستبدال',
-                offerSummary: 'باقة الأكثر مبيعاً مع خصم 25% لفترة محدودة + شحن مجاني + ضمان استبدال فوري خلال 14 يوم.',
-                content: 'باقة الأكثر مبيعاً مع خصم 25% لفترة محدودة + شحن مجاني + ضمان استبدال فوري خلال 14 يوم.',
-                uniqueValue: 'خامات أصلية 100% · شحن خلال 48 ساعة · الدفع عند الاستلام أو أونلاين',
-                price: v.price && v.price !== '0' ? v.price : '499',
-                currency: cur,
-                primaryCta: 'اطلب الآن بخصم 25%',
-                headline: 'احصل على إطلالتك المميزة بجودة مضمونة وتوصيل سريع لباب بيتك',
-              }
+              funnelType: 'sale',
+              stepsCount: v.stepsCount || '3',
+              name: v.name || `عرض منيو ${brandLabel}`,
+              businessName: brandLabel,
+              niche: v.niche || 'مطعم وكافيه ومأكولات',
+              targetAudience: 'عشاق الوجبات الساخنة والمشويات والبرجر الباحثين عن جودة وطعم لا يُنسى',
+              painPoints: 'تأخر التوصيل، وصول الطعام بارداً، وارتفاع أسعار الكومبو بدون قيمة حقيقية',
+              offerSummary: `بوكس العائلة والوجبات الأكثر مبيعاً من ${brandLabel}: دجاج مقرمش وبرجر طازج مع بطاطس ومشروبات بتوصيل ساخن خلال 30 دقيقة.`,
+              content: `بوكس العائلة والوجبات الأكثر مبيعاً من ${brandLabel}: دجاج مقرمش وبرجر طازج مع بطاطس ومشروبات بتوصيل ساخن خلال 30 دقيقة.`,
+              uniqueValue: 'تحضير طازج عند الطلب 100% · توصيل خلال 30 دقيقة · ضمان ساخن عند الاستلام',
+              price: v.price && v.price !== '0' ? v.price : '249',
+              currency: cur,
+              primaryCta: 'اطلب وجبتك الساخنة الآن',
+              designDirection: v.designDirection || 'ألوان صفراء وبرتقالية شهية توحي بالأكل الساخن والمذاق القوي',
+              logoPrompt: v.logoPrompt || 'شعلة نارية وتاج ذهبي مع حرف المطعم',
+            }
             : {
-                funnelType: 'sale',
-                stepsCount: v.stepsCount || '3',
-                name: v.name || 'Bestseller Launch Sales Funnel',
-                businessName: v.businessName || 'Our Online Store',
-                niche: v.niche || 'E-Commerce & Online Store',
-                targetAudience: 'Online shoppers ages 20–40 looking for premium everyday essentials',
-                painPoints: 'Overpriced brands, slow delivery, and complicated return policies',
-                offerSummary: 'Limited-time Bestseller Bundle with 25% off, free express shipping, and hassle-free 30-day returns.',
-                content: 'Limited-time Bestseller Bundle with 25% off, free express shipping, and hassle-free 30-day returns.',
-                uniqueValue: '4.9/5 verified reviews · 48-hour shipping · 30-day money-back guarantee',
-                price: v.price && v.price !== '0' ? v.price : '59',
-                currency: cur,
-                primaryCta: 'Claim 25% Off Now',
-                headline: 'Upgrade Your Everyday Style — Delivered to Your Door in 48 Hours',
-              },
+              funnelType: 'sale',
+              stepsCount: v.stepsCount || '3',
+              name: v.name || `${brandLabel} Signature Menu Funnel`,
+              businessName: brandLabel,
+              niche: v.niche || 'Restaurant, Cafe & Food',
+              targetAudience: 'Food lovers craving crispy burgers, loaded meals & fast hot delivery',
+              painPoints: 'Cold deliveries, soggy fries, and overpriced meal combos',
+              offerSummary: `${brandLabel} Bestseller Feast Box: freshly grilled & crispy signatures, loaded sides, and drinks delivered hot in 30 minutes.`,
+              content: `${brandLabel} Bestseller Feast Box: freshly grilled & crispy signatures, loaded sides, and drinks delivered hot in 30 minutes.`,
+              uniqueValue: '100% Fresh to Order · 30-Minute Hot Delivery Guarantee',
+              price: v.price && v.price !== '0' ? v.price : '29',
+              currency: cur,
+              primaryCta: 'Order Hot Now',
+              designDirection: v.designDirection || 'Appetizing warm amber yellow and fiery orange food showcase',
+              logoPrompt: v.logoPrompt || 'Crisp flame crest food emblem',
+            },
+        );
+      } else if (isCoding) {
+        setBatch(
+          langAr
+            ? {
+              funnelType: 'audience',
+              stepsCount: v.stepsCount || '3',
+              name: v.name || 'مسار احتراف البرمجة وبناء المشاريع',
+              businessName: v.businessName || 'CodeCraft Academy',
+              niche: v.niche || 'أكاديمية برمجة وكورسات تقنية',
+              targetAudience: 'المبتدئين والطلاب الراغبين في دخول سوق العمل التقني وبناء تطبيقات حقيقية',
+              painPoints: 'تشتت الدروس النظرية وصعوبة بناء مشاريع حقيقية تفتح أبواب التوظيف',
+              offerSummary: 'دبلومة تطبيقية متكاملة مع مشاريع حقيقية، مراجعة كود أسبوعية، وتأهيل لسوق العمل.',
+              content: 'دبلومة تطبيقية متكاملة مع مشاريع حقيقية، مراجعة كود أسبوعية، وتأهيل لسوق العمل.',
+              uniqueValue: 'تطبيق عملي 100% · 6 مشاريع كاملة · متابعة مع مهندسي برمجيات',
+              price: v.price || '0',
+              currency: cur,
+              primaryCta: 'احجز مقعدك المجاني الآن',
+            }
+            : {
+              funnelType: 'audience',
+              stepsCount: v.stepsCount || '3',
+              name: v.name || 'Full-Stack Coding Bootcamp Funnel',
+              businessName: v.businessName || 'CodeCraft Academy',
+              niche: v.niche || 'Coding & Tech Academy',
+              targetAudience: 'Aspiring developers ready to build production apps and land tech roles',
+              painPoints: 'Tutorial hell and lack of real-world portfolio projects',
+              offerSummary: 'Hands-on developer track with 6 live production apps, 1-on-1 code reviews, and career prep.',
+              content: 'Hands-on developer track with 6 live production apps, 1-on-1 code reviews, and career prep.',
+              uniqueValue: '6 Production Projects · Weekly Senior Code Review · Career Guarantee',
+              price: v.price || '0',
+              currency: cur,
+              primaryCta: 'Get Free Roadmap & Seat',
+            },
+        );
+      } else if (isEcom) {
+        setBatch(
+          langAr
+            ? {
+              funnelType: 'sale',
+              stepsCount: v.stepsCount || '3',
+              name: v.name || 'فانل إطلاق المجموعة الجديدة',
+              businessName: v.businessName || 'متجرنا الرسمي',
+              niche: v.niche || 'متجر إلكتروني وبراند (E-Commerce)',
+              targetAudience: 'المتسوقون أونلاين الباحثون عن جودة عالية وشحن سريع',
+              painPoints: 'القلق من اختلاف الجودة عن الصور وتأخر الشحن وصعوبة الاستبدال',
+              offerSummary: 'باقة الأكثر مبيعاً مع خصم 25% لفترة محدودة + شحن مجاني + ضمان استبدال فوري خلال 14 يوم.',
+              content: 'باقة الأكثر مبيعاً مع خصم 25% لفترة محدودة + شحن مجاني + ضمان استبدال فوري خلال 14 يوم.',
+              uniqueValue: 'خامات أصلية 100% · شحن خلال 48 ساعة · الدفع عند الاستلام أو أونلاين',
+              price: v.price && v.price !== '0' ? v.price : '499',
+              currency: cur,
+              primaryCta: 'اطلب الآن بخصم 25%',
+              headline: 'احصل على إطلالتك المميزة بجودة مضمونة وتوصيل سريع لباب بيتك',
+            }
+            : {
+              funnelType: 'sale',
+              stepsCount: v.stepsCount || '3',
+              name: v.name || 'Bestseller Launch Sales Funnel',
+              businessName: v.businessName || 'Our Online Store',
+              niche: v.niche || 'E-Commerce & Online Store',
+              targetAudience: 'Online shoppers ages 20–40 looking for premium everyday essentials',
+              painPoints: 'Overpriced brands, slow delivery, and complicated return policies',
+              offerSummary: 'Limited-time Bestseller Bundle with 25% off, free express shipping, and hassle-free 30-day returns.',
+              content: 'Limited-time Bestseller Bundle with 25% off, free express shipping, and hassle-free 30-day returns.',
+              uniqueValue: '4.9/5 verified reviews · 48-hour shipping · 30-day money-back guarantee',
+              price: v.price && v.price !== '0' ? v.price : '59',
+              currency: cur,
+              primaryCta: 'Claim 25% Off Now',
+              headline: 'Upgrade Your Everyday Style — Delivered to Your Door in 48 Hours',
+            },
         );
       } else if (isClinic) {
         setBatch(
           langAr
             ? {
-                funnelType: 'booking',
-                stepsCount: v.stepsCount || '3',
-                name: v.name || 'فانل حجز استشارة العيادة',
-                businessName: v.businessName || 'مركزنا الطبي التخصصي',
-                niche: v.niche || 'عيادات ومراكز طبية',
-                targetAudience: 'العملاء الباحثون عن رعاية طبية موثوقة ونتائج آمنة',
-                painPoints: 'التردد قبل الحجز والخوف من الألم أو التكاليف غير الواضحة',
-                offerSummary: 'جلسة تقييم وتشخيص أولية مع خطة علاج واضحة وأسعار شفافة بالكامل.',
-                content: 'جلسة تقييم وتشخيص أولية مع خطة علاج واضحة وأسعار شفافة بالكامل.',
-                uniqueValue: 'أطباء استشاريون معتمدون · أحدث الأجهزة · متابعة بعد الجلسة',
-                price: '0',
-                currency: cur,
-                primaryCta: 'احجز موعد الكشف الآن',
-                headline: 'احجز تقييمك الطبي اليوم واحصل على خطة علاج واضحة ومضمونة',
-              }
+              funnelType: 'booking',
+              stepsCount: v.stepsCount || '3',
+              name: v.name || 'فانل حجز استشارة العيادة',
+              businessName: v.businessName || 'مركزنا الطبي التخصصي',
+              niche: v.niche || 'عيادات ومراكز طبية',
+              targetAudience: 'العملاء الباحثون عن رعاية طبية موثوقة ونتائج آمنة',
+              painPoints: 'التردد قبل الحجز والخوف من الألم أو التكاليف غير الواضحة',
+              offerSummary: 'جلسة تقييم وتشخيص أولية مع خطة علاج واضحة وأسعار شفافة بالكامل.',
+              content: 'جلسة تقييم وتشخيص أولية مع خطة علاج واضحة وأسعار شفافة بالكامل.',
+              uniqueValue: 'أطباء استشاريون معتمدون · أحدث الأجهزة · متابعة بعد الجلسة',
+              price: '0',
+              currency: cur,
+              primaryCta: 'احجز موعد الكشف الآن',
+              headline: 'احجز تقييمك الطبي اليوم واحصل على خطة علاج واضحة ومضمونة',
+            }
             : {
-                funnelType: 'booking',
-                stepsCount: v.stepsCount || '3',
-                name: v.name || 'Clinic Consultation Booking Funnel',
-                businessName: v.businessName || 'Premier Care Clinic',
-                niche: v.niche || 'Clinic & Healthcare',
-                targetAudience: 'Patients seeking trusted specialist care and transparent pricing',
-                painPoints: 'Long wait times and uncertainty about treatment options or costs',
-                offerSummary: 'Personalized 30-minute consultation with full assessment and written care plan.',
-                content: 'Personalized 30-minute consultation with full assessment and written care plan.',
-                uniqueValue: 'Board-certified specialists · Modern equipment · Transparent pricing',
-                price: '0',
-                currency: cur,
-                primaryCta: 'Book My Consultation',
-                headline: 'Book Your Specialist Consultation Today — Zero Wait, Clear Plan',
-              },
+              funnelType: 'booking',
+              stepsCount: v.stepsCount || '3',
+              name: v.name || 'Clinic Consultation Booking Funnel',
+              businessName: v.businessName || 'Premier Care Clinic',
+              niche: v.niche || 'Clinic & Healthcare',
+              targetAudience: 'Patients seeking trusted specialist care and transparent pricing',
+              painPoints: 'Long wait times and uncertainty about treatment options or costs',
+              offerSummary: 'Personalized 30-minute consultation with full assessment and written care plan.',
+              content: 'Personalized 30-minute consultation with full assessment and written care plan.',
+              uniqueValue: 'Board-certified specialists · Modern equipment · Transparent pricing',
+              price: '0',
+              currency: cur,
+              primaryCta: 'Book My Consultation',
+              headline: 'Book Your Specialist Consultation Today — Zero Wait, Clear Plan',
+            },
         );
       } else if (isRealEstate) {
         setBatch(
           langAr
             ? {
-                funnelType: 'audience',
-                stepsCount: v.stepsCount || '3',
-                name: v.name || 'فانل حجز معاينة العقارات',
-                businessName: v.businessName || 'مجموعتنا العقارية',
-                niche: v.niche || 'عقارات واستثمار عقاري',
-                targetAudience: 'المستثمرون والعائلات الباحثة عن وحدات بمقدم مرن وعائد مرتفع',
-                painPoints: 'كثرة العروض غير الموثوقة وصعوبة مقارنة خطط السداد',
-                offerSummary: 'كتالوج الوحدات الحصرية + جلسة استشارة عقارية مجانية لاختيار أفضل خطة سداد.',
-                content: 'كتالوج الوحدات الحصرية + جلسة استشارة عقارية مجانية لاختيار أفضل خطة سداد.',
-                uniqueValue: 'مشاريع معتمدة · تقسيط حتى 8 سنوات · استشارة مجانية بدون عمولة',
-                price: '0',
-                currency: cur,
-                primaryCta: 'احصل على الكتالوج والأسعار',
-                headline: 'امتلك وحدتك بأفضل عائد استثماري وبأطول فترة سداد مريحة',
-              }
+              funnelType: 'audience',
+              stepsCount: v.stepsCount || '3',
+              name: v.name || 'فانل حجز معاينة العقارات',
+              businessName: v.businessName || 'مجموعتنا العقارية',
+              niche: v.niche || 'عقارات واستثمار عقاري',
+              targetAudience: 'المستثمرون والعائلات الباحثة عن وحدات بمقدم مرن وعائد مرتفع',
+              painPoints: 'كثرة العروض غير الموثوقة وصعوبة مقارنة خطط السداد',
+              offerSummary: 'كتالوج الوحدات الحصرية + جلسة استشارة عقارية مجانية لاختيار أفضل خطة سداد.',
+              content: 'كتالوج الوحدات الحصرية + جلسة استشارة عقارية مجانية لاختيار أفضل خطة سداد.',
+              uniqueValue: 'مشاريع معتمدة · تقسيط حتى 8 سنوات · استشارة مجانية بدون عمولة',
+              price: '0',
+              currency: cur,
+              primaryCta: 'احصل على الكتالوج والأسعار',
+              headline: 'امتلك وحدتك بأفضل عائد استثماري وبأطول فترة سداد مريحة',
+            }
             : {
-                funnelType: 'audience',
-                stepsCount: v.stepsCount || '3',
-                name: v.name || 'Property Viewing & Brochure Funnel',
-                businessName: v.businessName || 'Prime Properties',
-                niche: v.niche || 'Real Estate & Property',
-                targetAudience: 'Homebuyers and property investors looking for high-ROI units',
-                painPoints: 'Unclear payment plans and unverified listings',
-                offerSummary: 'Instant brochure download with floor plans, prices, and private viewing booking.',
-                content: 'Instant brochure download with floor plans, prices, and private viewing booking.',
-                uniqueValue: 'Verified developers · Flexible 8-year plans · Zero buyer commission',
-                price: '0',
-                currency: cur,
-                primaryCta: 'Get Prices & Floor Plans',
-                headline: 'Own a High-Yield Property With Flexible Direct Payment Plans',
-              },
+              funnelType: 'audience',
+              stepsCount: v.stepsCount || '3',
+              name: v.name || 'Property Viewing & Brochure Funnel',
+              businessName: v.businessName || 'Prime Properties',
+              niche: v.niche || 'Real Estate & Property',
+              targetAudience: 'Homebuyers and property investors looking for high-ROI units',
+              painPoints: 'Unclear payment plans and unverified listings',
+              offerSummary: 'Instant brochure download with floor plans, prices, and private viewing booking.',
+              content: 'Instant brochure download with floor plans, prices, and private viewing booking.',
+              uniqueValue: 'Verified developers · Flexible 8-year plans · Zero buyer commission',
+              price: '0',
+              currency: cur,
+              primaryCta: 'Get Prices & Floor Plans',
+              headline: 'Own a High-Yield Property With Flexible Direct Payment Plans',
+            },
         );
       } else {
         setBatch(
           langAr
             ? {
-                funnelType: v.funnelType || 'sale',
-                stepsCount: v.stepsCount || '3',
-                name: v.name || 'فانل مضاعفة المبيعات والعملاء',
-                businessName: v.businessName || 'علامتك التجارية',
-                niche: v.niche || 'كورسات واستشارات تدريبية',
-                targetAudience: 'أصحاب المشاريع والعملاء الباحثون عن نتائج عملية سريعة',
-                painPoints: 'إهدار الوقت والميزانية في طرق تقليدية بدون تحويل حقيقي',
-                offerSummary: 'عرض متكامل يشمل خطة تنفيذ خطوة بخطوة + متابعة مباشرة + بونص أدوات جاهزة.',
-                content: 'عرض متكامل يشمل خطة تنفيذ خطوة بخطوة + متابعة مباشرة + بونص أدوات جاهزة.',
-                uniqueValue: 'نتائج موثقة مع مئات العملاء · ضمان رضا لمدة 14 يوماً',
-                price: v.price && v.price !== '0' ? v.price : '199',
-                currency: cur,
-                primaryCta: 'ابدأ الآن واحجز مكانك',
-                headline: 'حقق نتائج ملموسة وضاعف نموك بخطة عملية مجربة خطوة بخطوة',
-              }
+              funnelType: v.funnelType || 'sale',
+              stepsCount: v.stepsCount || '3',
+              name: v.name || 'فانل مضاعفة المبيعات والعملاء',
+              businessName: v.businessName || 'علامتك التجارية',
+              niche: v.niche || 'كورسات واستشارات تدريبية',
+              targetAudience: 'أصحاب المشاريع والعملاء الباحثون عن نتائج عملية سريعة',
+              painPoints: 'إهدار الوقت والميزانية في طرق تقليدية بدون تحويل حقيقي',
+              offerSummary: 'عرض متكامل يشمل خطة تنفيذ خطوة بخطوة + متابعة مباشرة + بونص أدوات جاهزة.',
+              content: 'عرض متكامل يشمل خطة تنفيذ خطوة بخطوة + متابعة مباشرة + بونص أدوات جاهزة.',
+              uniqueValue: 'نتائج موثقة مع مئات العملاء · ضمان رضا لمدة 14 يوماً',
+              price: v.price && v.price !== '0' ? v.price : '199',
+              currency: cur,
+              primaryCta: 'ابدأ الآن واحجز مكانك',
+              headline: 'حقق نتائج ملموسة وضاعف نموك بخطة عملية مجربة خطوة بخطوة',
+            }
             : {
-                funnelType: v.funnelType || 'sale',
-                stepsCount: v.stepsCount || '3',
-                name: v.name || 'High-Converting Growth Funnel',
-                businessName: v.businessName || 'Your Brand',
-                niche: v.niche || 'Online Course & Coaching',
-                targetAudience: 'Ambitious buyers and business owners seeking predictable results',
-                painPoints: 'Wasting time and ad budget without a repeatable conversion system',
-                offerSummary: 'Complete step-by-step system with live templates, action roadmap, and direct support.',
-                content: 'Complete step-by-step system with live templates, action roadmap, and direct support.',
-                uniqueValue: 'Proven with 300+ clients · 14-day no-questions-asked guarantee',
-                price: v.price && v.price !== '0' ? v.price : '199',
-                currency: cur,
-                primaryCta: 'Get Instant Access Now',
-                headline: 'Turn Cold Clicks Into Paying Customers With a Proven System',
-              },
+              funnelType: v.funnelType || 'sale',
+              stepsCount: v.stepsCount || '3',
+              name: v.name || 'High-Converting Growth Funnel',
+              businessName: v.businessName || 'Your Brand',
+              niche: v.niche || 'Online Course & Coaching',
+              targetAudience: 'Ambitious buyers and business owners seeking predictable results',
+              painPoints: 'Wasting time and ad budget without a repeatable conversion system',
+              offerSummary: 'Complete step-by-step system with live templates, action roadmap, and direct support.',
+              content: 'Complete step-by-step system with live templates, action roadmap, and direct support.',
+              uniqueValue: 'Proven with 300+ clients · 14-day no-questions-asked guarantee',
+              price: v.price && v.price !== '0' ? v.price : '199',
+              currency: cur,
+              primaryCta: 'Get Instant Access Now',
+              headline: 'Turn Cold Clicks Into Paying Customers With a Proven System',
+            },
         );
       }
       return;
@@ -2808,31 +3200,31 @@ function CopilotActionForm({
       setBatch(
         langAr
           ? {
-              name: v.name || 'جلسة استشارية وتشخيصية',
-              duration: v.duration || '30',
-              price: v.price || '0',
-              currency: cur,
-              location: v.location || 'Google Meet',
-              schedulePreset: v.schedulePreset || 'sun_thu_10_6',
-              bufferTime: v.bufferTime || '15',
-              bookingMode: v.bookingMode || '1on1',
-              requireApproval: v.requireApproval || 'false',
-              confirmationBody: 'تم تأكيد موعدك بنجاح! سنرسل لك تذكيراً قبل الجلسة بساعة.',
-              content: 'جلسة مركزة لفهم احتياجك ووضع خطة عمل واضحة تناسب أهدافك.',
-            }
+            name: v.name || 'جلسة استشارية وتشخيصية',
+            duration: v.duration || '30',
+            price: v.price || '0',
+            currency: cur,
+            location: v.location || 'Google Meet',
+            schedulePreset: v.schedulePreset || 'sun_thu_10_6',
+            bufferTime: v.bufferTime || '15',
+            bookingMode: v.bookingMode || '1on1',
+            requireApproval: v.requireApproval || 'false',
+            confirmationBody: 'تم تأكيد موعدك بنجاح! سنرسل لك تذكيراً قبل الجلسة بساعة.',
+            content: 'جلسة مركزة لفهم احتياجك ووضع خطة عمل واضحة تناسب أهدافك.',
+          }
           : {
-              name: v.name || 'Growth Strategy Consultation',
-              duration: v.duration || '30',
-              price: v.price || '0',
-              currency: cur,
-              location: v.location || 'Google Meet',
-              schedulePreset: v.schedulePreset || 'mon_fri_9_5',
-              bufferTime: v.bufferTime || '15',
-              bookingMode: v.bookingMode || '1on1',
-              requireApproval: v.requireApproval || 'false',
-              confirmationBody: 'Your session is confirmed! We will send a reminder 1 hour before we meet.',
-              content: 'A focused 1-on-1 discovery call to review your goals and build a clear action plan.',
-            },
+            name: v.name || 'Growth Strategy Consultation',
+            duration: v.duration || '30',
+            price: v.price || '0',
+            currency: cur,
+            location: v.location || 'Google Meet',
+            schedulePreset: v.schedulePreset || 'mon_fri_9_5',
+            bufferTime: v.bufferTime || '15',
+            bookingMode: v.bookingMode || '1on1',
+            requireApproval: v.requireApproval || 'false',
+            confirmationBody: 'Your session is confirmed! We will send a reminder 1 hour before we meet.',
+            content: 'A focused 1-on-1 discovery call to review your goals and build a clear action plan.',
+          },
       );
       return;
     }
@@ -2842,27 +3234,27 @@ function CopilotActionForm({
       setBatch(
         langAr
           ? {
-              name: v.name || 'حملة متابعة وعرض حصري للعملاء',
-              channel: v.channel || 'WhatsApp',
-              audience: v.audience || 'Hot Leads',
-              stepsCount: v.stepsCount || '3',
-              goal: 'تحويل العملاء المهتمين إلى حجوزات أو مبيعات خلال 48 ساعة',
-              cta: 'رد بكلمة "مهتم" لحجز عرضك الآن',
-              content: noEmoji
-                ? 'أهلاً بك! لدينا عرض خاص ومحدود هذا الأسبوع يناسب اهتمامك السابق معنا. رد بكلمة "مهتم" وسنرسل لك التفاصيل الكاملة ونحجز لك الأولوية فوراً.'
-                : 'أهلاً بك! ✨ لدينا عرض خاص ومحدود هذا الأسبوع يناسب اهتمامك السابق معنا. رد بكلمة "مهتم" وسنرسل لك التفاصيل الكاملة ونحجز لك الأولوية فوراً! 🚀',
-            }
+            name: v.name || 'حملة متابعة وعرض حصري للعملاء',
+            channel: v.channel || 'WhatsApp',
+            audience: v.audience || 'Hot Leads',
+            stepsCount: v.stepsCount || '3',
+            goal: 'تحويل العملاء المهتمين إلى حجوزات أو مبيعات خلال 48 ساعة',
+            cta: 'رد بكلمة "مهتم" لحجز عرضك الآن',
+            content: noEmoji
+              ? 'أهلاً بك! لدينا عرض خاص ومحدود هذا الأسبوع يناسب اهتمامك السابق معنا. رد بكلمة "مهتم" وسنرسل لك التفاصيل الكاملة ونحجز لك الأولوية فوراً.'
+              : 'أهلاً بك! ✨ لدينا عرض خاص ومحدود هذا الأسبوع يناسب اهتمامك السابق معنا. رد بكلمة "مهتم" وسنرسل لك التفاصيل الكاملة ونحجز لك الأولوية فوراً! 🚀',
+          }
           : {
-              name: v.name || 'VIP Follow-Up & Offer Campaign',
-              channel: v.channel || 'WhatsApp',
-              audience: v.audience || 'Hot Leads',
-              stepsCount: v.stepsCount || '3',
-              goal: 'Convert warm leads into booked calls or purchases within 48 hours',
-              cta: 'Reply YES to claim your spot',
-              content: noEmoji
-                ? 'Hi there! We opened a limited-time VIP offer this week tailored to what you asked about. Reply YES and we will send full details and reserve your spot right away.'
-                : 'Hi there! ✨ We opened a limited-time VIP offer this week tailored to what you asked about. Reply YES and we will send full details and reserve your spot right away! 🚀',
-            },
+            name: v.name || 'VIP Follow-Up & Offer Campaign',
+            channel: v.channel || 'WhatsApp',
+            audience: v.audience || 'Hot Leads',
+            stepsCount: v.stepsCount || '3',
+            goal: 'Convert warm leads into booked calls or purchases within 48 hours',
+            cta: 'Reply YES to claim your spot',
+            content: noEmoji
+              ? 'Hi there! We opened a limited-time VIP offer this week tailored to what you asked about. Reply YES and we will send full details and reserve your spot right away.'
+              : 'Hi there! ✨ We opened a limited-time VIP offer this week tailored to what you asked about. Reply YES and we will send full details and reserve your spot right away! 🚀',
+          },
       );
       return;
     }
@@ -2871,32 +3263,33 @@ function CopilotActionForm({
       setBatch(
         langAr
           ? {
-              name: v.name || 'البرنامج العملي المتكامل',
-              productType: v.productType || 'Online Course',
-              price: v.price || '199',
-              currency: cur,
-              billing: v.billing || 'One-time',
-              deliveryMethod: v.deliveryMethod || 'portal',
-              targetAudience: 'رواد الأعمال والمسوقون الراغبون في مضاعفة نتائجهم',
-              guarantee: 'ضمان استرجاع كامل خلال 14 يوماً بدون شروط',
-              content: 'برنامج تدريبي شامل يحتوي على فيديوهات تطبيقية، قوالب جاهزة، ودعم مباشر لتنفيذ كل خطوة.',
-            }
+            name: v.name || 'البرنامج العملي المتكامل',
+            productType: v.productType || 'Online Course',
+            price: v.price || '199',
+            currency: cur,
+            billing: v.billing || 'One-time',
+            deliveryMethod: v.deliveryMethod || 'portal',
+            targetAudience: 'رواد الأعمال والمسوقون الراغبون في مضاعفة نتائجهم',
+            guarantee: 'ضمان استرجاع كامل خلال 14 يوماً بدون شروط',
+            content: 'برنامج تدريبي شامل يحتوي على فيديوهات تطبيقية، قوالب جاهزة، ودعم مباشر لتنفيذ كل خطوة.',
+          }
           : {
-              name: v.name || 'Complete Mastery Program',
-              productType: v.productType || 'Online Course',
-              price: v.price || '199',
-              currency: cur,
-              billing: v.billing || 'One-time',
-              deliveryMethod: v.deliveryMethod || 'portal',
-              targetAudience: 'Founders, marketers, and creators ready to scale faster',
-              guarantee: '14-day 100% money-back guarantee',
-              content: 'Step-by-step video modules, plug-and-play templates, and practical checklists you can launch immediately.',
-            },
+            name: v.name || 'Complete Mastery Program',
+            productType: v.productType || 'Online Course',
+            price: v.price || '199',
+            currency: cur,
+            billing: v.billing || 'One-time',
+            deliveryMethod: v.deliveryMethod || 'portal',
+            targetAudience: 'Founders, marketers, and creators ready to scale faster',
+            guarantee: '14-day 100% money-back guarantee',
+            content: 'Step-by-step video modules, plug-and-play templates, and practical checklists you can launch immediately.',
+          },
       );
     }
   };
 
   const accentSwatches = [
+    { hex: '', label: t('ابتكار ذكي تلقائي', 'AI Auto Palette') },
     { hex: '#7C3AED', label: t('بنفسجي UpKlick', 'UpKlick Violet') },
     { hex: '#4F46E5', label: t('نيلي احترافي', 'SaaS Indigo') },
     { hex: '#059669', label: t('زمردي للنمو', 'Growth Emerald') },
@@ -2904,6 +3297,153 @@ function CopilotActionForm({
     { hex: '#E11D48', label: t('قرمزي جريء', 'Bold Crimson') },
     { hex: '#D97706', label: t('ذهبي فاخر', 'Luxury Amber') },
   ];
+
+  const isLandingAr = (v.language || (arabic ? 'ar' : 'en')) === 'ar';
+  const parsedStepSpecs = useMemo<FunnelStepSpec[]>(
+    () => parseStepSpecsFromValues(v, isLandingAr),
+    [v, isLandingAr],
+  );
+
+  const updateStepSpecs = (next: FunnelStepSpec[]) => {
+    onChange('stepSpecs', JSON.stringify(next));
+    onChange('stepsCount', String(Math.max(2, Math.min(8, next.length))));
+  };
+
+  type CatalogDraftItem = { id?: string; name: string; price: string; category: string; description: string; image?: string };
+  const parsedCatalogItems = useMemo<CatalogDraftItem[]>(() => {
+    const raw = (v.catalogItems || '').trim();
+    if (!raw) return [];
+    try {
+      const arr = JSON.parse(raw);
+      if (Array.isArray(arr)) {
+        return arr
+          .filter((it: any) => it && typeof it === 'object')
+          .map((it: any) => ({
+            id: typeof it.id === 'string' ? it.id : undefined,
+            name: String(it.name ?? ''),
+            price: String(it.price ?? ''),
+            category: String(it.category ?? ''),
+            description: String(it.description ?? ''),
+            image: typeof it.image === 'string' ? it.image : (typeof it.imageUrl === 'string' ? it.imageUrl : ''),
+          }));
+      }
+    } catch {
+      // ignore malformed draft json
+    }
+    return [];
+  }, [v.catalogItems]);
+
+  const updateCatalogItems = (next: CatalogDraftItem[]) => {
+    onChange('catalogItems', JSON.stringify(next));
+  };
+
+  const selectedProductIdList = useMemo(
+    () => (v.selectedProductIds || '').split(',').map(s => s.trim()).filter(Boolean),
+    [v.selectedProductIds],
+  );
+
+  const toggleSelectedProduct = (prodId: string) => {
+    const next = selectedProductIdList.includes(prodId)
+      ? selectedProductIdList.filter(id => id !== prodId)
+      : [...selectedProductIdList, prodId];
+    onChange('selectedProductIds', next.join(','));
+  };
+
+  const suggestStarterCatalog = () => {
+    const hay = `${v.niche || ''} ${v.name || ''} ${v.offerSummary || ''}`.toLowerCase();
+    const isFood = /restaurant|food|burger|pizza|chicken|cafe|menu|bazooka|مطعم|أكل|اكل|وجب|منيو|كافيه|برجر/i.test(hay);
+    const isClinic = /clinic|medical|dental|doctor|عياد|طبي|أسنان|اسنان/i.test(hay);
+    const isCode = /cod|program|dev|tech|course|برمج|كورس|أكاديمية/i.test(hay);
+    const starter: CatalogDraftItem[] = isFood
+      ? isLandingAr
+        ? [
+          { name: 'ساندوتش كرانشي سيجنتشر', price: '145', category: 'ساندوتشات', description: 'دجاج مقرمش طازج + صوص شيدر + بطاطس محمرة' },
+          { name: 'بوكس ستربس سبايسي', price: '195', category: 'وجبات فردية', description: '5 قطع ستربس حار + كول سلو + خبز + مشروب' },
+          { name: 'فاميلي بوكس التوفير', price: '420', category: 'وجبات عائلية', description: '8 قطع مقرمشة + 2 بطاطس عائلي + 4 خبز + صوصات' },
+        ]
+        : [
+          { name: 'Signature Crispy Burger', price: '12', category: 'Burgers', description: 'Fresh crispy fillet + cheddar glaze + seasoned fries' },
+          { name: 'Spicy Strips Combo', price: '16', category: 'Combos', description: '5 fiery strips + coleslaw + garlic dip + drink' },
+          { name: 'Family Feast Box', price: '38', category: 'Family Boxes', description: '8 crispy pieces + 2 large fries + 4 buns + sauces' },
+        ]
+      : isClinic
+        ? isLandingAr
+          ? [
+            { name: 'كشف وتقييم شامل 3D', price: '350', category: 'استشارات', description: 'فحص كامل + خطة علاج مكتوبة + تصوير رقمي' },
+            { name: 'باقة التبييض والتجميل الفوري', price: '2900', category: 'تجميل', description: 'جلسة ليزر آمنة بدون ألم + متابعة مجانية' },
+          ]
+          : [
+            { name: '3D Diagnostic Consultation', price: '65', category: 'Consultations', description: 'Full assessment + digital scan + written treatment plan' },
+            { name: 'Laser Smile Care Package', price: '390', category: 'Aesthetics', description: 'Pain-free single session + complimentary follow-up' },
+          ]
+        : isCode
+          ? isLandingAr
+            ? [
+              { name: 'دبلومة البرمجة العملية الشاملة', price: '199', category: 'كورسات', description: '8 أسابيع تدريب عملي + 5 مشاريع حقيقية + شهادة' },
+              { name: 'باقة VIP مع مينتور شخصي', price: '399', category: 'VIP', description: 'كل محتوى الدبلومة + مراجعة كود أسبوعية + تأهيل للوظائف' },
+            ]
+            : [
+              { name: 'Full-Stack Career Bootcamp', price: '199', category: 'Courses', description: '8-week hands-on track + 5 portfolio projects + certificate' },
+              { name: 'VIP 1-on-1 Mentorship Track', price: '399', category: 'VIP', description: 'Full bootcamp + weekly code reviews + job prep' },
+            ]
+          : isLandingAr
+            ? [
+              { name: 'الباقة الأساسية للانطلاق', price: '99', category: 'الأكثر طلباً', description: 'كل الأساسيات للبدء السريع + دعم مباشر' },
+              { name: 'باقة النمو الاحترافية', price: '249', category: 'أفضل قيمة', description: 'تنفيذ متكامل + متابعة أسبوعية + ضمان كامل' },
+            ]
+            : [
+              { name: 'Starter Launch Package', price: '99', category: 'Popular', description: 'Everything needed to launch fast + direct support' },
+              { name: 'Pro Growth Bundle', price: '249', category: 'Best Value', description: 'Complete done-with-you setup + priority guarantee' },
+            ];
+    updateCatalogItems(starter);
+    onChange('autoCreateProducts', 'true');
+    if ((v.price || '0') === '0' && starter[0]?.price) {
+      onChange('price', starter[0].price);
+    }
+    if ((v.funnelType || 'audience') === 'audience') {
+      onChange('funnelType', 'sale');
+    }
+  };
+
+  const logicWarnings = useMemo(() => {
+    if (form.kind !== 'landing') return [] as Array<{ id: string; text: string; actionLabel?: string; onFix?: () => void }>;
+    const list: Array<{ id: string; text: string; actionLabel?: string; onFix?: () => void }> = [];
+    const hay = `${v.niche || ''} ${v.name || ''} ${v.offerSummary || ''}`.toLowerCase();
+    const isCommerceLike = /restaurant|food|burger|pizza|cafe|menu|store|shop|ecommerce|e-commerce|bazooka|مطعم|أكل|اكل|وجب|منيو|متجر|تجارة|برجر/i.test(hay);
+    const hasAnyProduct = parsedCatalogItems.some(i => i.name.trim()) || selectedProductIdList.length > 0;
+    const numPrice = Number(v.price || '0');
+    if (isCommerceLike && !hasAnyProduct && numPrice <= 0) {
+      list.push({
+        id: 'missing-products',
+        text: t(
+          'تنبيه ذكي: نشاطك يحتاج منتجات أو منيو بأسعار فعلية (السعر حالياً 0 وبدون أصناف) — أضف الأصناف أدناه ليتم إنشاؤها تلقائياً في Products & Payments وربطها بالصفحة.',
+          'Smart Advisor: Commerce/restaurant pages work best with real priced items (currently price is 0 with no products) — add items below to auto-create & wire them in Products & Payments.',
+        ),
+        actionLabel: t('اقتراح قائمة منتجات تلقائياً', 'Suggest Starter Catalog'),
+        onFix: suggestStarterCatalog,
+      });
+    }
+    const orderMethod = v.orderingMethod || 'hybrid';
+    if ((orderMethod === 'whatsapp' || orderMethod === 'hybrid') && !(v.whatsappNumber || '').trim()) {
+      list.push({
+        id: 'missing-wa',
+        text: t(
+          'قنوات التواصل: لم تضف رقم واتساب بعد — أدخل رقم الواتساب أدناه لتفعيل أزرار الطلب والمحادثة المباشرة على الموقع.',
+          'Contact Channel: Add your WhatsApp number below so every instant order/chat button links directly to your WhatsApp.',
+        ),
+      });
+    }
+    if ((v.funnelType === 'booking' || orderMethod === 'booking') && availableCalendars.length === 0) {
+      list.push({
+        id: 'auto-cal',
+        text: t(
+          'تقويم الحجز: لا يوجد تقويم حجز حالياً في حسابك — سيقوم الذكاء الاصطناعي بإنشاء تقويم حجز حقيقي وربطه تلقائياً بصفحة الحجز.',
+          'Booking Calendar: No calendar found yet — Ask UpKlick will auto-create a live calendar in Booking & Calendar and link it to your booking step.',
+        ),
+      });
+    }
+    return list;
+  }, [form.kind, v.niche, v.name, v.offerSummary, v.price, v.orderingMethod, v.whatsappNumber, v.funnelType, parsedCatalogItems, selectedProductIdList, availableCalendars.length, arabic]);
 
   const summary = form.resultSummary as CopilotAssetSummary | null | undefined;
 
@@ -3068,7 +3608,7 @@ function CopilotActionForm({
                     <option value="">{t('— اختر العميل —', '— Choose a lead —')}</option>
                     {availableLeads.map(l => (
                       <option key={l.id} value={l.id}>
-                        {l.name} ({arabic ? STAGE_AR_LABELS[l.stage || ''] ?? l.stage : stageLabel[l.stage as keyof typeof stageLabel] || l.stage})
+                        {l.name} ({arabic ? STAGE_AR_LABELS[l.stage || ''] ?? l.stage : translateText(stageLabel[l.stage as keyof typeof stageLabel] || l.stage || '')})
                       </option>
                     ))}
                   </select>
@@ -3382,10 +3922,10 @@ function CopilotActionForm({
                   <input type="number" min="0" step="any" dir="ltr" disabled={locked} value={v.price ?? '0'} onChange={e => onChange('price', e.target.value)} />
                 </FormField>
                 <FormField label={t('العملة', 'Currency')} arabic={arabic}>
-                  <select disabled={locked} value={v.currency || 'USD'} onChange={e => onChange('currency', e.target.value)}>
-                    {['USD', 'EGP', 'SAR', 'AED', 'EUR'].map(c => (
-                      <option key={c} value={c}>
-                        {c}
+                  <select disabled={locked} value={v.currency || workspaceCurrency || 'USD'} onChange={e => onChange('currency', e.target.value)}>
+                    {SUPPORTED_CURRENCIES.map(c => (
+                      <option key={c.code} value={c.code}>
+                        {c.code}{c.symbol !== c.code ? ` (${c.symbol})` : ''}
                       </option>
                     ))}
                   </select>
@@ -3698,10 +4238,10 @@ function CopilotActionForm({
                   <input type="number" min="0" step="any" dir="ltr" disabled={locked} value={v.price ?? ''} onChange={e => onChange('price', e.target.value)} placeholder="99" />
                 </FormField>
                 <FormField label={t('العملة', 'Currency')} arabic={arabic}>
-                  <select disabled={locked} value={v.currency || 'USD'} onChange={e => onChange('currency', e.target.value)}>
-                    {['USD', 'EGP', 'SAR', 'AED', 'EUR'].map(c => (
-                      <option key={c} value={c}>
-                        {c}
+                  <select disabled={locked} value={v.currency || workspaceCurrency || 'USD'} onChange={e => onChange('currency', e.target.value)}>
+                    {SUPPORTED_CURRENCIES.map(c => (
+                      <option key={c.code} value={c.code}>
+                        {c.code}{c.symbol !== c.code ? ` (${c.symbol})` : ''}
                       </option>
                     ))}
                   </select>
@@ -3760,98 +4300,182 @@ function CopilotActionForm({
 
         {form.kind === 'landing' && (
           <div className="ai-funnel-brief">
-            {/* Step 1: Architecture & Business Identity */}
+            {logicWarnings.length > 0 && form.status !== 'completed' && (
+              <div className="ai-advisor-banner" role="status">
+                <div className="ai-advisor-head">
+                  <BrainCircuit size={15} />
+                  <strong>{t('مراجعة الذكاء الاصطناعي قبل البناء (Smart Strategist Check)', 'AI Strategist Logic Check')}</strong>
+                </div>
+                <ul className="ai-advisor-list">
+                  {logicWarnings.map(w => (
+                    <li key={w.id}>
+                      <span>{w.text}</span>
+                      {w.actionLabel && w.onFix && (
+                        <button type="button" disabled={locked} className="ai-advisor-fix-btn" onClick={w.onFix}>
+                          <Sparkles size={12} />
+                          <span>{w.actionLabel}</span>
+                        </button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {/* Section 1: Offer, Brand Identity & Design Direction */}
             <div className="ai-funnel-section">
               <div className="ai-funnel-section-head">
                 <span className="ai-funnel-step-num">1</span>
-                <strong>{t('هيكلة الفانل وهوية النشاط', 'Funnel Architecture & Business Identity')}</strong>
+                <strong>{t('نوع المشروع، تفاصيل البراند وأسلوب التصميم', 'Asset Destination, Brand & Visual Direction')}</strong>
               </div>
 
-              <div className="ai-funnel-goal-grid" role="radiogroup" aria-label={t('نوع الفانل', 'Funnel Type')}>
-                {funnelGoalOptions.map(opt => {
-                  const OptIcon = opt.icon;
-                  const active = (v.funnelType || 'audience') === opt.id;
-                  return (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      role="radio"
-                      aria-checked={active}
-                      disabled={locked}
-                      className={`ai-funnel-goal-card ${active ? 'active' : ''}`}
-                      onClick={() => {
-                        onChange('funnelType', opt.id);
-                        onChange('goal', opt.goalValue);
-                        if (!v.stepsCount) onChange('stepsCount', opt.defaultSteps);
-                      }}
-                    >
-                      <span className="ai-funnel-goal-icon">
-                        <OptIcon size={15} />
-                      </span>
-                      <div>
-                        <b>{opt.title}</b>
-                        <small>{opt.flow}</small>
-                      </div>
-                    </button>
-                  );
-                })}
+              <FormField label={t('أين تريد حفظ المشروع؟ (نوع الأصل في مساحة العمل)', 'Save Destination (Funnel vs Website)')} arabic={arabic}>
+                <div className="ai-nav-mode-row">
+                  <button
+                    type="button"
+                    disabled={locked}
+                    className={`ai-funnel-goal-card ${(v.assetKind || 'funnel') === 'funnel' ? 'active' : ''}`}
+                    onClick={() => {
+                      onChange('assetKind', 'funnel');
+                      onChange('navigationMode', 'standalone');
+                    }}
+                  >
+                    <span className="ai-funnel-goal-icon"><Layers size={15} /></span>
+                    <div>
+                      <b>{t('فانل مبيعات وتحويل (يُحفظ في Funnels)', 'Sales / Lead Funnel (Saved in Funnels)')}</b>
+                      <small>{t('يظهر في تبويب Funnels مع خطوات تحويل متسلسلة ومستقلة', 'Saved under Funnel & Website → Funnels tab')}</small>
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={locked}
+                    className={`ai-funnel-goal-card ${v.assetKind === 'website' ? 'active' : ''}`}
+                    onClick={() => {
+                      onChange('assetKind', 'website');
+                      onChange('navigationMode', 'website-nav');
+                    }}
+                  >
+                    <span className="ai-funnel-goal-icon"><Globe2 size={15} /></span>
+                    <div>
+                      <b>{t('موقع إلكتروني متكامل (يُحفظ في Websites)', 'Full Website (Saved in Websites)')}</b>
+                      <small>{t('يظهر في تبويب Websites مع صفحات وشريط تنقّل علوي', 'Saved under Funnel & Website → Websites tab')}</small>
+                    </div>
+                  </button>
+                </div>
+              </FormField>
+
+              <div className="ai-iform-grid">
+                <FormField label={t('اسم الفانل أو المشروع', 'Funnel / Project Name')} required arabic={arabic} error={errors.name}>
+                  <input
+                    type="text"
+                    disabled={locked}
+                    value={v.name ?? ''}
+                    onChange={e => onChange('name', e.target.value)}
+                    placeholder={t('مثال: فانل أكاديمية البرمجة أو عيادة النيل', 'e.g. Q4 Growth Strategy Funnel')}
+                  />
+                </FormField>
+                <FormField label={t('اسم البراند أو الشركة', 'Business / Brand Name')} arabic={arabic}>
+                  <input
+                    type="text"
+                    disabled={locked}
+                    value={v.businessName ?? ''}
+                    onChange={e => onChange('businessName', e.target.value)}
+                    placeholder={t('مثال: TechPath Academy', 'e.g. ScaleFlow Studio')}
+                  />
+                </FormField>
               </div>
 
-              <FormField label={t('كام خطوة عاوز الفانل؟ (اختر عدد الخطوات)', 'How many steps do you want in this funnel?')} arabic={arabic}>
-                <div className="ai-funnel-steps-picker" role="radiogroup" aria-label={t('عدد خطوات الفانل', 'Funnel Steps')}>
-                  {(
-                    [
-                      ['2', t('خطوتان (2 Steps)', '2 Steps'), t('صفحة رئيسية + شكر', 'Landing + Thank You')],
-                      ['3', t('3 خطوات (موصى به)', '3 Steps (Recommended)'), t('عرض + حجز/طلب + شكر', 'Offer + Action + Thank You')],
-                      ['4', t('4 خطوات (+ VIP)', '4 Steps (+ VIP Upsell)'), t('عرض + طلب + ترقية + شكر', 'Sales + Order + Upsell + Thank You')],
-                    ] as const
-                  ).map(([cnt, title, sub]) => {
-                    const active = (v.stepsCount || '3') === cnt;
+              <FormField label={t('المجال أو التخصص (Niche)', 'Industry / Niche')} arabic={arabic}>
+                <input
+                  type="text"
+                  disabled={locked}
+                  value={v.niche ?? ''}
+                  onChange={e => onChange('niche', e.target.value)}
+                  placeholder={t('مثال: كورسات برمجة، عيادات تجميل، عقارات، SaaS…', 'e.g. B2B SaaS, Dental Clinic, E-Commerce…')}
+                />
+                <div className="ai-funnel-quick-chips">
+                  {quickNiches.map(item => {
+                    const label = arabic ? item.ar : item.en;
                     return (
                       <button
-                        key={cnt}
+                        key={item.en}
                         type="button"
-                        role="radio"
-                        aria-checked={active}
                         disabled={locked}
-                        className={`ai-funnel-step-option ${active ? 'active' : ''}`}
-                        onClick={() => onChange('stepsCount', cnt)}
+                        className={`ai-funnel-chip ${v.niche === label ? 'active' : ''}`}
+                        onClick={() => onChange('niche', label)}
                       >
-                        <span className="ai-funnel-step-badge">{cnt}</span>
-                        <div>
-                          <b>{title}</b>
-                          <small>{sub}</small>
-                        </div>
+                        {label}
                       </button>
                     );
                   })}
                 </div>
               </FormField>
 
+              <FormField
+                label={t('اشرح العرض الرئيسي بالتفصيل وما سيحصل عليه العميل', 'Full Offer Details, Deliverables & Core Promise')}
+                required
+                arabic={arabic}
+                error={errors.offerSummary || errors.content}
+              >
+                <textarea
+                  rows={3}
+                  disabled={locked}
+                  value={v.offerSummary ?? v.content ?? ''}
+                  onChange={e => {
+                    onChange('offerSummary', e.target.value);
+                    onChange('content', e.target.value);
+                  }}
+                  placeholder={t(
+                    'اكتب كل تفاصيل العرض: المميزات، الباقات، الهدايا، النتائج المتوقعة، والضمان…',
+                    'Explain everything inside your offer: modules, deliverables, bonuses, results, and guarantee…',
+                  )}
+                />
+              </FormField>
+
               <div className="ai-iform-grid">
-                <FormField label={t('نوع المشروع', 'Asset Type')} arabic={arabic}>
-                  <div className="ai-iform-pills compact">
-                    <button
-                      type="button"
-                      disabled={locked}
-                      className={`ai-iform-pill ${(v.assetKind || 'funnel') === 'funnel' ? 'active' : ''}`}
-                      onClick={() => onChange('assetKind', 'funnel')}
-                    >
-                      {(v.assetKind || 'funnel') === 'funnel' && <Check size={11} />}
-                      <span>{t('فانل متعدد الخطوات', 'Multi-Step Funnel')}</span>
-                    </button>
-                    <button
-                      type="button"
-                      disabled={locked}
-                      className={`ai-iform-pill ${(v.assetKind || 'funnel') === 'website' ? 'active' : ''}`}
-                      onClick={() => onChange('assetKind', 'website')}
-                    >
-                      {(v.assetKind || 'funnel') === 'website' && <Check size={11} />}
-                      <span>{t('موقع إلكتروني', 'Website')}</span>
-                    </button>
-                  </div>
+                <FormField label={t('الجمهور المستهدف بدقة', 'Target Audience')} arabic={arabic}>
+                  <input
+                    type="text"
+                    disabled={locked}
+                    value={v.targetAudience ?? ''}
+                    onChange={e => onChange('targetAudience', e.target.value)}
+                    placeholder={t('مثال: الخريجين الباحثين عن وظيفة برمجة', 'e.g. Agency founders doing $10k–$50k/mo')}
+                  />
                 </FormField>
-                <FormField label={t('لغة محتوى الفانل', 'Funnel Copy Language')} arabic={arabic}>
+                <FormField label={t('مشاكل العميل واعتراضاته', 'Pain Points & Objections')} arabic={arabic}>
+                  <input
+                    type="text"
+                    disabled={locked}
+                    value={v.painPoints ?? ''}
+                    onChange={e => onChange('painPoints', e.target.value)}
+                    placeholder={t('مثال: صعوبة التعلم من مصادر متفرقة وخوف الفشل', 'e.g. Wasted ad spend with low conversion')}
+                  />
+                </FormField>
+              </div>
+
+              <div className="ai-iform-grid three">
+                <FormField label={t('السعر (0 = مجاني)', 'Price (0 = Free)')} arabic={arabic}>
+                  <input
+                    type="number"
+                    min="0"
+                    step="any"
+                    dir="ltr"
+                    disabled={locked}
+                    value={v.price ?? '0'}
+                    onChange={e => onChange('price', e.target.value)}
+                    placeholder="0"
+                  />
+                </FormField>
+                <FormField label={t('العملة', 'Currency')} arabic={arabic}>
+                  <select disabled={locked} value={v.currency || workspaceCurrency || 'USD'} onChange={e => onChange('currency', e.target.value)}>
+                    {SUPPORTED_CURRENCIES.map(c => (
+                      <option key={c.code} value={c.code}>
+                        {c.code}{c.symbol !== c.code ? ` (${c.symbol})` : ''}
+                      </option>
+                    ))}
+                  </select>
+                </FormField>
+                <FormField label={t('لغة الفانل', 'Copy Language')} arabic={arabic}>
                   <div className="ai-iform-pills compact">
                     <button
                       type="button"
@@ -3875,209 +4499,394 @@ function CopilotActionForm({
                 </FormField>
               </div>
 
-              <div className="ai-iform-grid">
-                <FormField label={t('اسم الفانل أو المشروع', 'Funnel / Project Name')} required arabic={arabic} error={errors.name}>
-                  <input
-                    type="text"
-                    disabled={locked}
-                    value={v.name ?? ''}
-                    onChange={e => onChange('name', e.target.value)}
-                    placeholder={t('مثال: فانل حجز استشارة ابتسامة هوليوود', 'e.g. Q4 Growth Strategy Funnel')}
-                  />
-                </FormField>
-                <FormField label={t('اسم البراند أو الشركة', 'Business / Brand Name')} arabic={arabic}>
-                  <input
-                    type="text"
-                    disabled={locked}
-                    value={v.businessName ?? ''}
-                    onChange={e => onChange('businessName', e.target.value)}
-                    placeholder={t('مثال: عيادة النيل لطب الأسنان', 'e.g. ScaleFlow Academy')}
-                  />
-                </FormField>
-              </div>
-
-              <FormField label={t('المجال أو التخصص (Niche)', 'Industry / Niche')} arabic={arabic}>
-                <input
-                  type="text"
-                  disabled={locked}
-                  value={v.niche ?? ''}
-                  onChange={e => onChange('niche', e.target.value)}
-                  placeholder={t('مثال: طب الأسنان التجميلي، تسويق عقاري، كورسات أونلاين…', 'e.g. B2B SaaS, Dental Clinic, Executive Coaching…')}
-                />
-                <div className="ai-funnel-quick-chips">
-                  {quickNiches.map(item => {
-                    const label = arabic ? item.ar : item.en;
-                    return (
-                      <button
-                        key={item.en}
-                        type="button"
-                        disabled={locked}
-                        className={`ai-funnel-chip ${v.niche === label ? 'active' : ''}`}
-                        onClick={() => onChange('niche', label)}
-                      >
-                        {label}
-                      </button>
-                    );
-                  })}
-                </div>
-              </FormField>
-            </div>
-
-            {/* Step 2: Audience, Pain Points & Core Offer */}
-            <div className="ai-funnel-section">
-              <div className="ai-funnel-section-head">
-                <span className="ai-funnel-step-num">2</span>
-                <strong>{t('الجمهور ونقاط الألم وتفاصيل العرض', 'Audience, Pain Points & Core Offer')}</strong>
-              </div>
-
-              <div className="ai-iform-grid">
-                <FormField label={t('الجمهور المستهدف (العميل المثالي)', 'Target Audience')} arabic={arabic}>
-                  <input
-                    type="text"
-                    disabled={locked}
-                    value={v.targetAudience ?? ''}
-                    onChange={e => onChange('targetAudience', e.target.value)}
-                    placeholder={t('مثال: أصحاب المتاجر الإلكترونية في مصر والخليج', 'e.g. SaaS founders doing $10k–$50k MRR')}
-                  />
-                </FormField>
-                <FormField label={t('أهم نقاط الألم والاعتراضات', 'Customer Pain Points & Objections')} arabic={arabic}>
-                  <input
-                    type="text"
-                    disabled={locked}
-                    value={v.painPoints ?? ''}
-                    onChange={e => onChange('painPoints', e.target.value)}
-                    placeholder={t('مثال: إهدار ميزانية الإعلانات بدون مبيعات ثابتة', 'e.g. High ad spend with low booking conversion')}
-                  />
-                </FormField>
-              </div>
-
               <FormField
-                label={t('تفاصيل العرض الرئيسي وما سيحصل عليه العميل', 'Core Offer, Promise & Deliverables')}
-                required
+                label={t('موقع مرجعي لمحاكاته بالذكاء الاصطناعي (اختياري — يفحصه الـ AI حياً)', 'Live Reference Website URL to Emulate (Optional — AI Inspects Live)')}
                 arabic={arabic}
-                error={errors.offerSummary || errors.content}
               >
-                <textarea
-                  rows={3}
+                <input
+                  type="url"
+                  dir="ltr"
                   disabled={locked}
-                  value={v.offerSummary ?? v.content ?? ''}
-                  onChange={e => {
-                    onChange('offerSummary', e.target.value);
-                    onChange('content', e.target.value);
-                  }}
+                  value={v.referenceUrl ?? ''}
+                  onChange={e => onChange('referenceUrl', e.target.value)}
+                  placeholder="https://dentolize.com/"
+                />
+              </FormField>
+
+              <div className="ai-iform-grid">
+                <FormField label={t('نظام التصميم البصري (أو توليد حر 100%)', 'Visual System (or 100% AI Freeform)')} arabic={arabic}>
+                  <div className="ai-iform-pills">
+                    {(
+                      [
+                        ['auto', t('توليد AI حر 100% (بدون قالب ثابت)', '100% AI Freeform (No Fixed Template)')],
+                        ['apple-editorial', t('أسلوب Apple النظيف', 'Apple Editorial')],
+                        ['clinical-modern', t('عيادات وخدمات Swiss Pro', 'Swiss Clinic Pro')],
+                        ['bento-studio', t('ستوديو Bento تفاعلي', 'Bento Studio')],
+                        ['luxury-atelier', t('استوديو فاخر Luxury', 'Luxury Atelier')],
+                        ['cinema-bold', t('سينمائي جريء Cinema', 'Cinema Flagship')],
+                      ] as const
+                    ).map(([skinId, skinLabel]) => {
+                      const active = (v.themeSkin || 'auto') === skinId;
+                      return (
+                        <button
+                          key={skinId}
+                          type="button"
+                          disabled={locked}
+                          className={`ai-iform-pill ${active ? 'active' : ''}`}
+                          onClick={() => onChange('themeSkin', skinId)}
+                        >
+                          {active && <Check size={11} />}
+                          <span>{skinLabel}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </FormField>
+
+                <FormField label={t('مستوى الأنيميشن والحركات التفاعلية (Animations)', 'Motion & Animations Intensity')} arabic={arabic}>
+                  <div className="ai-iform-pills">
+                    {(
+                      [
+                        ['dynamic', t('أنيميشن عصري متوازن (Dynamic)', 'Dynamic Modern Motion')],
+                        ['cinematic', t('حركات سينمائية قوية (Cinematic)', 'Cinematic Bold Motion')],
+                        ['subtle', t('حركات هادئة وراقية (Subtle)', 'Subtle Luxury Motion')],
+                      ] as const
+                    ).map(([mId, mLabel]) => {
+                      const active = (v.motionStyle || 'dynamic') === mId;
+                      return (
+                        <button
+                          key={mId}
+                          type="button"
+                          disabled={locked}
+                          className={`ai-iform-pill ${active ? 'active' : ''}`}
+                          onClick={() => onChange('motionStyle', mId)}
+                        >
+                          {active && <Check size={11} />}
+                          <span>{mLabel}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </FormField>
+              </div>
+
+              <FormField label={t('وصف التصميم البصري المطلوب (الألوان، المود، الإحساس العام)', 'Visual Design Direction (Style, Mood & Aesthetic)')} arabic={arabic}>
+                <textarea
+                  rows={2}
+                  disabled={locked}
+                  value={v.designDirection ?? ''}
+                  onChange={e => onChange('designDirection', e.target.value)}
                   placeholder={t(
-                    'اشرح العرض بوضوح: ماذا تقدم؟ ما النتيجة الملموسة؟ هل يوجد بونص أو جلسة مجانية؟',
-                    'Describe your core offer, key deliverables, bonuses, and the concrete outcome buyers get…',
+                    'مثال: ألوان صفراء وبرتقالية توحي بالأكل، أو أسلوب Apple نظيف فاتح، أو داكن أوبسيديان ولمسة ذهبية…',
+                    'e.g. Appetizing yellow & orange palette, Ultra-clean Apple light aesthetic, or Obsidian dark gold VIP…',
                   )}
                 />
-              </FormField>
-
-              <FormField label={t('الميزة التنافسية والإثبات أو الضمان (USP)', 'Unique Value, Proof & Guarantee')} arabic={arabic}>
-                <input
-                  type="text"
-                  disabled={locked}
-                  value={v.uniqueValue ?? ''}
-                  onChange={e => onChange('uniqueValue', e.target.value)}
-                  placeholder={t('مثال: ضمان استرجاع خلال 30 يوم + أكثر من 400 عميل ناجح', 'e.g. 30-day money-back guarantee · 500+ verified clients')}
-                />
-              </FormField>
-
-              <div className="ai-iform-grid three">
-                <FormField label={t('السعر (0 = مجاني)', 'Price (0 = Free)')} arabic={arabic}>
-                  <input
-                    type="number"
-                    min="0"
-                    step="any"
-                    dir="ltr"
-                    disabled={locked}
-                    value={v.price ?? '0'}
-                    onChange={e => onChange('price', e.target.value)}
-                    placeholder="0"
-                  />
-                </FormField>
-                <FormField label={t('العملة', 'Currency')} arabic={arabic}>
-                  <select disabled={locked} value={v.currency || 'USD'} onChange={e => onChange('currency', e.target.value)}>
-                    {['USD', 'EGP', 'SAR', 'AED', 'EUR'].map(c => (
-                      <option key={c} value={c}>
-                        {c}
-                      </option>
-                    ))}
-                  </select>
-                </FormField>
-                <FormField label={t('نص الزر الرئيسي (CTA)', 'Primary CTA Button')} arabic={arabic}>
-                  <input
-                    type="text"
-                    disabled={locked}
-                    value={v.primaryCta ?? ''}
-                    onChange={e => onChange('primaryCta', e.target.value)}
-                    placeholder={t('مثال: احجز استشارتك الآن', 'e.g. Book My Free Audit')}
-                  />
-                </FormField>
-              </div>
-
-              <FormField label={t('عنوان Hero مقترح (اختياري — اتركه فارغاً ليبتكره الذكاء الاصطناعي)', 'Custom Hero Headline (Optional — leave blank for AI to craft)')} arabic={arabic}>
-                <input
-                  type="text"
-                  disabled={locked}
-                  value={v.headline ?? ''}
-                  onChange={e => onChange('headline', e.target.value)}
-                  placeholder={t('مثال: ضاعف مبيعاتك خلال 90 يوماً بخطة مجربة', 'e.g. Turn Cold Clicks Into Booked Strategy Calls')}
-                />
-              </FormField>
-            </div>
-
-            {/* Step 3: Tone & Brand Style */}
-            <div className="ai-funnel-section">
-              <div className="ai-funnel-section-head">
-                <span className="ai-funnel-step-num">3</span>
-                <strong>{t('نبرة المحتوى والهوية اللونية', 'Tone of Voice & Brand Accent')}</strong>
-              </div>
-
-              <FormField label={t('نبرة الإقناع (Tone)', 'Copywriting Tone')} arabic={arabic}>
-                <div className="ai-iform-pills">
+                <div className="ai-funnel-quick-chips">
                   {(
                     [
-                      ['persuasive', t('إقناعي وعالي التحويل', 'Persuasive & ROI')],
-                      ['friendly', t('ودود (Friendly)', 'Friendly')],
-                      ['serious', t('جاد واحترافي (Serious)', 'Serious & Formal')],
-                      ['funny', t('مرح وخفيف (Funny)', 'Funny & Witty')],
-                      ['executive', t('تنفيذي B2B', 'Executive B2B')],
-                      ['urgent', t('حماسي لعرض محدود', 'Urgent & Launch')],
+                      t('تصميم Apple نظيف فاتح وأنيق مع بطاقات Bento', 'Clean light Apple editorial style with Bento grid'),
+                      t('تصميم تقني داكن زجاجي فخم (SaaS Obsidian Glass)', 'Obsidian dark glassmorphism SaaS showcase'),
+                      t('تصميم VIP داكن ولمسة ذهبية فاخرة (Luxury Noir Gold)', 'Ultra-luxury dark noir & champagne gold VIP'),
+                      t('ألوان صفراء وبرتقالية دافئة توحي بالأكل والحيوية', 'Warm amber yellow & vibrant orange food aesthetic'),
                     ] as const
-                  ).map(([id, label]) => {
-                    const active = (v.tone || 'persuasive') === id;
-                    return (
-                      <button
-                        key={id}
-                        type="button"
-                        disabled={locked}
-                        className={`ai-iform-pill ${active ? 'active' : ''}`}
-                        onClick={() => onChange('tone', id)}
-                      >
-                        {active && <Check size={12} />}
-                        <span>{label}</span>
-                      </button>
-                    );
-                  })}
+                  ).map(preset => (
+                    <button
+                      key={preset}
+                      type="button"
+                      disabled={locked}
+                      className={`ai-funnel-chip ${v.designDirection === preset ? 'active' : ''}`}
+                      onClick={() => onChange('designDirection', preset)}
+                    >
+                      {preset}
+                    </button>
+                  ))}
                 </div>
               </FormField>
 
-              <FormField label={t('الإيموجيز في نصوص الفانل', 'Emojis in Funnel Copy')} arabic={arabic}>
+              <div className="ai-logo-studio">
+                <div className="ai-logo-studio-head">
+                  <strong>{t('شعار البراند واللوجو (Brand Logo)', 'Brand Logo Studio')}</strong>
+                  {(() => {
+                    try {
+                      const savedLogo = window.localStorage.getItem('upklick_saved_brand_logo') || '';
+                      if (!savedLogo) return null;
+                      return (
+                        <button
+                          type="button"
+                          disabled={locked}
+                          className="ai-funnel-chip"
+                          onClick={() => {
+                            onChange('logoMode', 'upload');
+                            onChange('logoUrl', savedLogo);
+                            showToast.success(t('تم تطبيق اللوجو المحفوظ على المشروع', 'Applied saved brand logo'));
+                          }}
+                        >
+                          {t('استخدام اللوجو المحفوظ', 'Use Saved Logo')}
+                        </button>
+                      );
+                    } catch {
+                      return null;
+                    }
+                  })()}
+                </div>
                 <div className="ai-iform-pills compact">
                   {(
                     [
-                      ['true', t('مع إيموجيز', 'With Emojis')],
-                      ['false', t('بدون إيموجيز', 'No Emojis')],
+                      ['ai', t('ابتكار لوجو بالذكاء الاصطناعي (AI Logo)', 'AI Generate Vector Logo')],
+                      ['upload', t('رفع لوجو جاهز', 'Upload Your Logo')],
+                      ['none', t('بدون لوجو (نص فقط)', 'Text Wordmark Only')],
                     ] as const
-                  ).map(([id, label]) => {
-                    const active = (v.useEmojis || 'true') === id;
+                  ).map(([modeId, modeLabel]) => {
+                    const active = (v.logoMode || 'ai') === modeId;
                     return (
                       <button
-                        key={id}
+                        key={modeId}
                         type="button"
                         disabled={locked}
                         className={`ai-iform-pill ${active ? 'active' : ''}`}
-                        onClick={() => onChange('useEmojis', id)}
+                        onClick={() => onChange('logoMode', modeId)}
+                      >
+                        {active && <Check size={11} />}
+                        <span>{modeLabel}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+                {(v.logoMode || 'ai') === 'ai' && (
+                  <input
+                    type="text"
+                    disabled={locked}
+                    value={v.logoPrompt ?? ''}
+                    onChange={e => onChange('logoPrompt', e.target.value)}
+                    placeholder={t(
+                      'صف فكرة اللوجو (اختياري) مثال: شعلة نارية وتاج ذهبي للبراند، أو حرف هندسي تقني…',
+                      'Describe your desired logo mark (optional), e.g. crisp flame crest, geometric cube…',
+                    )}
+                  />
+                )}
+                {(v.logoMode || 'ai') === 'upload' && (
+                  <div className="ai-logo-upload-row">
+                    <label className="ai-logo-file-btn">
+                      <FileUp size={13} />
+                      <span>{t('اختر صورة أو SVG', 'Upload PNG / JPG / SVG')}</span>
+                      <input
+                        type="file"
+                        hidden
+                        disabled={locked}
+                        accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                        onChange={e => {
+                          const file = e.target.files?.[0];
+                          if (!file) return;
+                          if (file.size > 180 * 1024) {
+                            showToast.error(t('الحد الأقصى لحجم اللوجو 180 كيلوبايت', 'Logo file must be under 180 KB'));
+                            return;
+                          }
+                          const reader = new FileReader();
+                          reader.onload = () => {
+                            if (typeof reader.result === 'string') {
+                              onChange('logoUrl', reader.result);
+                            }
+                          };
+                          reader.readAsDataURL(file);
+                        }}
+                      />
+                    </label>
+                    <input
+                      type="url"
+                      dir="ltr"
+                      disabled={locked}
+                      value={v.logoUrl?.startsWith('data:') ? '' : (v.logoUrl ?? '')}
+                      onChange={e => onChange('logoUrl', e.target.value)}
+                      placeholder={t('أو الصق رابط اللوجو https://...', 'Or paste logo https:// URL')}
+                    />
+                    {v.logoUrl && (
+                      <img src={v.logoUrl} alt="Logo" className="ai-logo-thumb" />
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Section 2: Dynamic Workspace Products / Menu Catalog */}
+            <div className="ai-funnel-section">
+              <div className="ai-funnel-section-head">
+                <span className="ai-funnel-step-num">2</span>
+                <strong>{t('المنتجات / المنيو والباقات (ربط ديناميكي مع Products & Payments)', 'Dynamic Products / Menu Catalog (Wired to Products & Payments)')}</strong>
+              </div>
+
+              {availableProducts.length > 0 && (
+                <FormField label={t('اختر من منتجاتك الموجودة حالياً في حسابك لربطها بالصفحة', 'Link Existing Workspace Products')} arabic={arabic}>
+                  <div className="ai-iform-pills">
+                    {availableProducts.map(prod => {
+                      const active = selectedProductIdList.includes(prod.id);
+                      return (
+                        <button
+                          key={prod.id}
+                          type="button"
+                          disabled={locked}
+                          className={`ai-iform-pill ${active ? 'active' : ''}`}
+                          onClick={() => toggleSelectedProduct(prod.id)}
+                        >
+                          {active && <Check size={11} />}
+                          <span>{prod.name}{prod.price ? ` (${prod.price})` : ''}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </FormField>
+              )}
+
+              <div className="ai-catalog-builder">
+                <div className="ai-catalog-head">
+                  <span>{t('أضف وجباتك / منتجاتك / باقاتك بأسعارها الحقيقية:', 'Add Real Menu Items, Products, or Service Packages:')}</span>
+                  <div className="ai-catalog-head-btns">
+                    <button type="button" disabled={locked} className="ai-funnel-chip" onClick={suggestStarterCatalog}>
+                      <Sparkles size={11} /> {t('اقتراح قائمة تلقائياً حسب مجالك', 'Suggest Items for Niche')}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={locked}
+                      className="ai-funnel-chip active"
+                      onClick={() => updateCatalogItems([...parsedCatalogItems, { name: '', price: '', category: '', description: '' }])}
+                    >
+                      <Plus size={11} /> {t('إضافة منتج / وجبة', 'Add Item')}
+                    </button>
+                  </div>
+                </div>
+
+                {parsedCatalogItems.length === 0 ? (
+                  <p className="ai-catalog-empty">
+                    {t(
+                      'لم تتم إضافة أصناف بعد — اضغط "إضافة منتج / وجبة" أو "اقتراح قائمة تلقائياً" ليتم إنشاؤها وربطها ديناميكياً بالموقع والمدفوعات.',
+                      'No catalog items yet — click "Add Item" or "Suggest Items" so they are created in Products & Payments and wired dynamically into your page.',
+                    )}
+                  </p>
+                ) : (
+                  <div className="ai-catalog-rows">
+                    {parsedCatalogItems.map((item, idx) => (
+                      <div key={idx} className="ai-catalog-row">
+                        <input
+                          type="text"
+                          disabled={locked}
+                          value={item.name}
+                          onChange={e => updateCatalogItems(parsedCatalogItems.map((r, i) => (i === idx ? { ...r, name: e.target.value } : r)))}
+                          placeholder={t('اسم المنتج أو الوجبة', 'Item / Product name')}
+                        />
+                        <input
+                          type="number"
+                          min="0"
+                          step="any"
+                          dir="ltr"
+                          disabled={locked}
+                          value={item.price}
+                          onChange={e => updateCatalogItems(parsedCatalogItems.map((r, i) => (i === idx ? { ...r, price: e.target.value } : r)))}
+                          placeholder={t('السعر', 'Price')}
+                        />
+                        <input
+                          type="text"
+                          disabled={locked}
+                          value={item.category}
+                          onChange={e => updateCatalogItems(parsedCatalogItems.map((r, i) => (i === idx ? { ...r, category: e.target.value } : r)))}
+                          placeholder={t('التصنيف (مثال: ساندوتشات)', 'Category')}
+                        />
+                        <input
+                          type="text"
+                          className="ai-catalog-desc"
+                          disabled={locked}
+                          value={item.description}
+                          onChange={e => updateCatalogItems(parsedCatalogItems.map((r, i) => (i === idx ? { ...r, description: e.target.value } : r)))}
+                          placeholder={t('مكونات أو تفاصيل مختصرة…', 'Short ingredients or inclusions…')}
+                        />
+                        <label className="ai-catalog-photo-btn" title={t('رفع صورة مخصصة للخدمة/المنتج (اختياري — وإلا يختار AI صورة احترافية)', 'Upload item photo (optional — AI auto-pairs verified niche photos)')}>
+                          {item.image ? (
+                            <img src={item.image} alt={item.name || 'Item'} className="ai-catalog-thumb" />
+                          ) : (
+                            <>
+                              <FileUp size={12} />
+                              <span>{t('صورة', 'Photo')}</span>
+                            </>
+                          )}
+                          <input
+                            type="file"
+                            hidden
+                            disabled={locked}
+                            accept="image/png,image/jpeg,image/webp"
+                            onChange={e => {
+                              const file = e.target.files?.[0];
+                              if (!file) return;
+                              if (file.size > 220 * 1024) {
+                                showToast.error(t('الحد الأقصى لحجم الصورة 220 كيلوبايت', 'Item photo must be under 220 KB'));
+                                return;
+                              }
+                              const reader = new FileReader();
+                              reader.onload = () => {
+                                if (typeof reader.result === 'string') {
+                                  updateCatalogItems(parsedCatalogItems.map((r, i) => (i === idx ? { ...r, image: reader.result as string } : r)));
+                                }
+                              };
+                              reader.readAsDataURL(file);
+                            }}
+                          />
+                        </label>
+                        <button
+                          type="button"
+                          disabled={locked}
+                          className="ai-catalog-del"
+                          aria-label={t('حذف', 'Remove')}
+                          onClick={() => updateCatalogItems(parsedCatalogItems.filter((_, i) => i !== idx))}
+                        >
+                          <X size={13} />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                <div className="ai-iform-toggle-banner" style={{ marginTop: 10 }}>
+                  <div>
+                    <strong>{t('إنشاء الأصناف الجديدة تلقائياً في Products & Payments', 'Auto-Create Items in Products & Payments')}</strong>
+                    <small>{t('يتم حفظ كل منتج/وجبة في قاعدة البيانات وربطها مباشرة بصفحة الطلب وبوابات الدفع', 'Creates real products in your workspace and binds them to Checkout & Pricing sections')}</small>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={locked}
+                    role="switch"
+                    aria-checked={(v.autoCreateProducts ?? 'true') !== 'false'}
+                    className={`ai-iform-switch ${(v.autoCreateProducts ?? 'true') !== 'false' ? 'on' : ''}`}
+                    onClick={() => onChange('autoCreateProducts', (v.autoCreateProducts ?? 'true') === 'false' ? 'true' : 'false')}
+                  >
+                    <span />
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* Section 3: Live Contact, Ordering Channels, Branches & CRM Routing */}
+            <div className="ai-funnel-section">
+              <div className="ai-funnel-section-head">
+                <span className="ai-funnel-step-num">3</span>
+                <strong>{t('قنوات الطلب والتواصل والفروع والربط مع الـ CRM', 'Live Ordering, Contact Channels, Branches & CRM')}</strong>
+              </div>
+
+              <FormField label={t('كيف سيطلب أو يتواصل العميل من الصفحة؟', 'Primary Ordering & Conversion Channel')} arabic={arabic}>
+                <div className="ai-iform-pills">
+                  {(
+                    [
+                      ['hybrid', t('متكامل (واتساب + فورم CRM + دفع)', 'Hybrid (WhatsApp + CRM + Checkout)')],
+                      ['whatsapp', t('طلب مباشر عبر واتساب', 'Direct WhatsApp Ordering')],
+                      ['checkout', t('دفع أونلاين داخل الموقع', 'Online Checkout Payment')],
+                      ['crm_form', t('نموذج طلب مربوط بالـ CRM', 'CRM Order / Lead Form')],
+                      ['booking', t('حجز موعد / طاولة بالتقويم', 'Calendar / Table Booking')],
+                    ] as const
+                  ).map(([modeKey, label]) => {
+                    const active = (v.orderingMethod || 'hybrid') === modeKey;
+                    return (
+                      <button
+                        key={modeKey}
+                        type="button"
+                        disabled={locked}
+                        className={`ai-iform-pill ${active ? 'active' : ''}`}
+                        onClick={() => onChange('orderingMethod', modeKey)}
                       >
                         {active && <Check size={11} />}
                         <span>{label}</span>
@@ -4087,27 +4896,499 @@ function CopilotActionForm({
                 </div>
               </FormField>
 
-              <FormField label={t('اللون الأساسي للفانل', 'Brand Accent Color')} arabic={arabic}>
-                <div className="ai-funnel-swatches">
-                  {accentSwatches.map(sw => {
-                    const active = (v.accentColor || '#7C3AED').toUpperCase() === sw.hex.toUpperCase();
-                    return (
-                      <button
-                        key={sw.hex}
-                        type="button"
-                        disabled={locked}
-                        className={`ai-funnel-swatch ${active ? 'active' : ''}`}
-                        onClick={() => onChange('accentColor', sw.hex)}
-                        title={sw.label}
-                      >
-                        <i style={{ backgroundColor: sw.hex }} />
-                        <span>{sw.label}</span>
-                      </button>
-                    );
-                  })}
+              <div className="ai-iform-grid three">
+                <FormField label={t('رقم الواتساب للطلب والتواصل', 'WhatsApp Number')} arabic={arabic}>
+                  <input
+                    type="tel"
+                    dir="ltr"
+                    disabled={locked}
+                    value={v.whatsappNumber ?? ''}
+                    onChange={e => onChange('whatsappNumber', e.target.value)}
+                    placeholder="+20 100 000 0000"
+                  />
+                </FormField>
+                <FormField label={t('الهاتف / الخط الساخن', 'Phone / Hotline')} arabic={arabic}>
+                  <input
+                    type="tel"
+                    dir="ltr"
+                    disabled={locked}
+                    value={v.contactPhone ?? ''}
+                    onChange={e => onChange('contactPhone', e.target.value)}
+                    placeholder={t('مثال: 19019 أو رقم الموبايل', 'e.g. +20 100... or Hotline')}
+                  />
+                </FormField>
+                <FormField label={t('البريد الإلكتروني الرسمي', 'Contact Email')} arabic={arabic}>
+                  <input
+                    type="email"
+                    dir="ltr"
+                    disabled={locked}
+                    value={v.contactEmail ?? ''}
+                    onChange={e => onChange('contactEmail', e.target.value)}
+                    placeholder="orders@brand.com"
+                  />
+                </FormField>
+              </div>
+
+              <div className="ai-iform-grid three">
+                <FormField label={t('العنوان / الفروع', 'Address / Branches')} arabic={arabic}>
+                  <input
+                    type="text"
+                    disabled={locked}
+                    value={v.businessAddress ?? ''}
+                    onChange={e => onChange('businessAddress', e.target.value)}
+                    placeholder={t('مثال: مدينة نصر، المهندسين، التجمع', 'e.g. Nasr City, Maadi, New Cairo')}
+                  />
+                </FormField>
+                <FormField label={t('مواعيد العمل', 'Working Hours')} arabic={arabic}>
+                  <input
+                    type="text"
+                    disabled={locked}
+                    value={v.workingHours ?? ''}
+                    onChange={e => onChange('workingHours', e.target.value)}
+                    placeholder={t('مثال: يومياً 12 ظهراً – 3 فجراً', 'e.g. Daily 12 PM – 3 AM')}
+                  />
+                </FormField>
+                <FormField label={t('التوصيل / الخدمة / الضمان', 'Delivery / Service Note')} arabic={arabic}>
+                  <input
+                    type="text"
+                    disabled={locked}
+                    value={v.deliveryInfo ?? ''}
+                    onChange={e => onChange('deliveryInfo', e.target.value)}
+                    placeholder={t('مثال: توصيل خلال 35 دقيقة', 'e.g. 35-min express delivery')}
+                  />
+                </FormField>
+              </div>
+
+              <div className="ai-iform-grid">
+                <FormField label={t('ربط طلبات الفورم بمسار CRM Pipeline', 'Route Form Leads / Orders to CRM Pipeline')} arabic={arabic}>
+                  <select disabled={locked} value={v.crmPipelineId || pipelines[0]?.id || 'main'} onChange={e => onChange('crmPipelineId', e.target.value)}>
+                    {pipelines.map(pipe => (
+                      <option key={pipe.id} value={pipe.id}>{pipe.name}</option>
+                    ))}
+                  </select>
+                </FormField>
+                <FormField label={t('ربط تقويم الحجز (اختياري)', 'Linked Booking Calendar (Optional)')} arabic={arabic}>
+                  <select disabled={locked} value={v.linkedCalendarId ?? ''} onChange={e => onChange('linkedCalendarId', e.target.value)}>
+                    <option value="">{t('إنشاء تقويم تلقائياً عند الحاجة', 'Auto-create calendar if booking is enabled')}</option>
+                    {availableCalendars.map(cal => (
+                      <option key={cal.id} value={cal.id}>{cal.name} ({cal.duration}m)</option>
+                    ))}
+                  </select>
+                </FormField>
+              </div>
+
+              <div className="ai-iform-grid three">
+                <FormField label="Instagram URL" arabic={arabic}>
+                  <input type="url" dir="ltr" disabled={locked} value={v.instagramUrl ?? ''} onChange={e => onChange('instagramUrl', e.target.value)} placeholder="https://instagram.com/..." />
+                </FormField>
+                <FormField label="Facebook URL" arabic={arabic}>
+                  <input type="url" dir="ltr" disabled={locked} value={v.facebookUrl ?? ''} onChange={e => onChange('facebookUrl', e.target.value)} placeholder="https://facebook.com/..." />
+                </FormField>
+                <FormField label="TikTok URL" arabic={arabic}>
+                  <input type="url" dir="ltr" disabled={locked} value={v.tiktokUrl ?? ''} onChange={e => onChange('tiktokUrl', e.target.value)} placeholder="https://tiktok.com/@..." />
+                </FormField>
+              </div>
+            </div>
+
+            {/* Section 4: Granular Step-by-Step Funnel Architect */}
+            <div className="ai-funnel-section">
+              <div className="ai-funnel-section-head">
+                <span className="ai-funnel-step-num">4</span>
+                <strong>{t('هيكلة الصفحات وتفاصيل كل خطوة وأقسامها', 'Step-by-Step Page Architect & Sections')}</strong>
+              </div>
+
+              <FormField label={t('عرض الخطوات وشريط التنقّل العلوي', 'Navigation & Step Isolation Mode')} arabic={arabic}>
+                <div className="ai-nav-mode-row">
+                  <button
+                    type="button"
+                    disabled={locked}
+                    className={`ai-funnel-goal-card ${(v.navigationMode || 'standalone') === 'standalone' ? 'active' : ''}`}
+                    onClick={() => onChange('navigationMode', 'standalone')}
+                  >
+                    <span className="ai-funnel-goal-icon"><Layers size={15} /></span>
+                    <div>
+                      <b>{t('خطوات مستقلة بدون شريط تنقّل علوي', 'Standalone Funnel Steps (No Top Nav)')}</b>
+                      <small>{t('كل خطوة تظهر كصفحة مستقلة وتُفتح عبر الأزرار فقط دون عرض باقي الخطوات أعلى الصفحة', 'Each step behaves as a focused page; visitors move via buttons/forms with zero header links')}</small>
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={locked}
+                    className={`ai-funnel-goal-card ${(v.navigationMode || 'standalone') === 'website-nav' ? 'active' : ''}`}
+                    onClick={() => onChange('navigationMode', 'website-nav')}
+                  >
+                    <span className="ai-funnel-goal-icon"><Globe2 size={15} /></span>
+                    <div>
+                      <b>{t('موقع متكامل مع شريط تنقّل علوي', 'Website Mode (Header Nav Bar)')}</b>
+                      <small>{t('عرض الصفحات الرئيسية في الشريط العلوي للموقع مع إخفاء صفحات الدفع والشكر تلقائياً', 'Show main pages in top website header while hiding Checkout & Thank You steps')}</small>
+                    </div>
+                  </button>
                 </div>
               </FormField>
+
+              <div className="ai-funnel-goal-grid" role="radiogroup" aria-label={t('نوع الفانل', 'Funnel Type')}>
+                {funnelGoalOptions.map(opt => {
+                  const OptIcon = opt.icon;
+                  const active = (v.funnelType || 'audience') === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      disabled={locked}
+                      className={`ai-funnel-goal-card ${active ? 'active' : ''}`}
+                      onClick={() => {
+                        onChange('funnelType', opt.id);
+                        onChange('goal', opt.goalValue);
+                        const nextSteps = buildDefaultStepSpecs(opt.id, v.stepsCount || opt.defaultSteps, isLandingAr);
+                        onChange('stepsCount', String(nextSteps.length));
+                        onChange('stepSpecs', JSON.stringify(nextSteps));
+                      }}
+                    >
+                      <span className="ai-funnel-goal-icon">
+                        <OptIcon size={15} />
+                      </span>
+                      <div>
+                        <b>{opt.title}</b>
+                        <small>{opt.flow}</small>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="ai-step-architect-list">
+                {parsedStepSpecs.map((step, sIdx) => (
+                  <div key={step.id || sIdx} className="ai-step-card">
+                    <div className="ai-step-card-head">
+                      <span className="ai-step-badge">{isLandingAr ? `الخطوة ${sIdx + 1}` : `Step ${sIdx + 1}`}</span>
+                      <input
+                        type="text"
+                        className="ai-step-name-input"
+                        disabled={locked}
+                        value={step.name}
+                        onChange={e => {
+                          const next = parsedStepSpecs.map((item, i) => (i === sIdx ? { ...item, name: e.target.value } : item));
+                          updateStepSpecs(next);
+                        }}
+                        placeholder={t('اسم الخطوة (مثال: صفحة الهبوط الرئيسية)', 'Step name')}
+                      />
+                      <select
+                        className="ai-step-role-select"
+                        disabled={locked}
+                        value={step.role}
+                        onChange={e => {
+                          const role = e.target.value as FunnelStepRole;
+                          const next = parsedStepSpecs.map((item, i) => (i === sIdx ? { ...item, role } : item));
+                          updateStepSpecs(next);
+                        }}
+                      >
+                        <option value="landing">{t('صفحة هبوط / جذب (Opt-in)', 'Landing / Opt-in')}</option>
+                        <option value="sales">{t('صفحة مبيعات (Sales)', 'Sales Page')}</option>
+                        <option value="booking">{t('حجز موعد (Booking)', 'Booking / Schedule')}</option>
+                        <option value="checkout">{t('طلب ودفع (Checkout)', 'Order & Payment')}</option>
+                        <option value="upsell">{t('عرض ترقية (Upsell)', 'Upsell / Bonus')}</option>
+                        <option value="auth">{t('تسجيل دخول وحساب جديد (Login / Sign Up)', 'Login & Sign Up Portal')}</option>
+                        <option value="thankyou">{t('صفحة الشكر (Thank You)', 'Thank You Page')}</option>
+                      </select>
+                      <div className="ai-step-move-btns">
+                        <button
+                          type="button"
+                          disabled={locked || sIdx === 0}
+                          title={t('تحريك لأعلى', 'Move up')}
+                          onClick={() => {
+                            if (sIdx === 0) return;
+                            const next = [...parsedStepSpecs];
+                            [next[sIdx - 1], next[sIdx]] = [next[sIdx], next[sIdx - 1]];
+                            updateStepSpecs(next);
+                          }}
+                        >
+                          <ArrowUp size={12} />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={locked || sIdx === parsedStepSpecs.length - 1}
+                          title={t('تحريك لأسفل', 'Move down')}
+                          onClick={() => {
+                            if (sIdx >= parsedStepSpecs.length - 1) return;
+                            const next = [...parsedStepSpecs];
+                            [next[sIdx + 1], next[sIdx]] = [next[sIdx], next[sIdx + 1]];
+                            updateStepSpecs(next);
+                          }}
+                        >
+                          <ChevronDown size={12} />
+                        </button>
+                        {parsedStepSpecs.length > 2 && (
+                          <button
+                            type="button"
+                            disabled={locked}
+                            title={t('حذف الخطوة', 'Remove step')}
+                            onClick={() => {
+                              updateStepSpecs(parsedStepSpecs.filter((_, i) => i !== sIdx));
+                            }}
+                          >
+                            <X size={12} />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    <textarea
+                      rows={2}
+                      className="ai-step-details-input"
+                      disabled={locked}
+                      value={step.details}
+                      onChange={e => {
+                        const next = parsedStepSpecs.map((item, i) => (i === sIdx ? { ...item, details: e.target.value } : item));
+                        updateStepSpecs(next);
+                      }}
+                      placeholder={t(
+                        `اشرح بالتفصيل ماذا تريد في "${step.name || `الخطوة ${sIdx + 1}`}": الرسالة الأساسية، الباقات، الأسئلة، الفيديو، الحجز…`,
+                        `Describe everything you want inside "${step.name || `Step ${sIdx + 1}`}": key hook, sections, CTA, interactive elements…`,
+                      )}
+                    />
+
+                    <div className="ai-step-section-pills">
+                      {STEP_SECTION_CATALOG.map(sec => {
+                        const checked = step.sections.includes(sec.id);
+                        return (
+                          <button
+                            key={sec.id}
+                            type="button"
+                            disabled={locked}
+                            className={`ai-step-sec-pill ${checked ? 'active' : ''} ${sec.native ? 'is-native' : ''}`}
+                            onClick={() => {
+                              const nextSections = checked
+                                ? step.sections.filter(x => x !== sec.id)
+                                : [...step.sections, sec.id];
+                              if (nextSections.length === 0) return;
+                              const next = parsedStepSpecs.map((item, i) => (i === sIdx ? { ...item, sections: nextSections } : item));
+                              updateStepSpecs(next);
+                            }}
+                          >
+                            {checked && <Check size={10} />}
+                            <span>{arabic ? sec.ar : sec.en}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
+
+                {parsedStepSpecs.length < 6 && (
+                  <button
+                    type="button"
+                    disabled={locked}
+                    className="ai-step-add-btn"
+                    onClick={() => {
+                      const nextIdx = parsedStepSpecs.length + 1;
+                      const newStep: FunnelStepSpec = {
+                        id: `step-${Date.now().toString(36)}`,
+                        name: isLandingAr ? `خطوة مخصصة ${nextIdx}` : `Custom Step ${nextIdx}`,
+                        role: 'sales',
+                        details: '',
+                        sections: ['custom_step_hero', 'offer_value_stack', 'native_form'],
+                      };
+                      const thanksIdx = parsedStepSpecs.findIndex(s => s.role === 'thankyou');
+                      const next = [...parsedStepSpecs];
+                      if (thanksIdx >= 0) next.splice(thanksIdx, 0, newStep);
+                      else next.push(newStep);
+                      updateStepSpecs(next);
+                    }}
+                  >
+                    <Plus size={13} />
+                    <span>{t('إضافة خطوة جديدة وتحديد محتواها', 'Add Custom Funnel Step')}</span>
+                  </button>
+                )}
+              </div>
             </div>
+
+            <button
+              type="button"
+              disabled={locked}
+              className="ai-funnel-advanced-toggle"
+              onClick={() => setShowAdvancedFunnel(prev => !prev)}
+            >
+              <SlidersHorizontal size={13} />
+              <span>
+                {showAdvancedFunnel
+                  ? t('إخفاء خيارات نمط التصميم والنبرة والألوان', 'Hide Design Mode, Tone & Color Options')
+                  : t('خيارات نمط التصميم، النبرة، والألوان المخصصة', 'Design Mode, Tone & Custom Brand Colors')}
+              </span>
+              {showAdvancedFunnel ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+            </button>
+
+            {showAdvancedFunnel && (
+              <div className="ai-funnel-section">
+                <FormField label={t('أسلوب التصميم بالذكاء الاصطناعي', 'AI Design Style Mode')} arabic={arabic}>
+                  <div className="ai-funnel-template-grid" role="radiogroup" aria-label={t('أسلوب الفانل', 'Funnel Design Style')}>
+                    {(
+                      [
+                        ['bespoke-ai', t('إبداع حر مخصص بالذكاء الاصطناعي (يتعلم ويتطور)', 'Bespoke AI Creative (Custom + Self-Learning)'), '#7C3AED'],
+                        ['flagship-sales', t('قالب: عروض ومبيعات مباشرة', 'Template: Flagship Sales'), '#4F46E5'],
+                        ['flagship-lead-magnet', t('قالب: تجميع عملاء (Opt-in)', 'Template: Lead Magnet'), '#059669'],
+                        ['executive-vsl', t('قالب: فيديو واستشارات (VSL)', 'Template: Executive VSL'), '#C84B31'],
+                        ['coaching-luxury', t('قالب: كوتشينج وبراند شخصي', 'Template: Coaching'), '#7C3AED'],
+                        ['medical-clinic', t('قالب: عيادات ومراكز طبية', 'Template: Medical Clinic'), '#0891B2'],
+                        ['saas-growth', t('قالب: برمجيات وSaaS', 'Template: SaaS Software'), '#22B573'],
+                        ['obsidian-launch', t('قالب: إطلاق فاخر داكن', 'Template: Obsidian Launch'), '#A855F7'],
+                        ['real-estate-finance', t('قالب: عقارات واستثمار', 'Template: Real Estate'), '#D97706'],
+                        ['local-service-pro', t('قالب: خدمات ومقاولات', 'Template: Pro Services'), '#EA580C'],
+                        ['webinar-masterclass', t('قالب: ورشة عمل / ويبينار', 'Template: Webinar'), '#7C3AED'],
+                      ] as const
+                    ).map(([id, label, color]) => {
+                      const active = (v.templateStyle === 'auto' || !v.templateStyle ? 'bespoke-ai' : v.templateStyle) === id;
+                      return (
+                        <button
+                          key={id}
+                          type="button"
+                          role="radio"
+                          aria-checked={active}
+                          disabled={locked}
+                          className={`ai-funnel-template-pill ${active ? 'active' : ''}`}
+                          onClick={() => onChange('templateStyle', id)}
+                        >
+                          <i className="ai-funnel-template-dot" style={{ backgroundColor: color }} />
+                          <span>{label}</span>
+                          {active && <Check size={11} />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </FormField>
+
+                <div className="ai-iform-grid three">
+                  <FormField label={t('نوع المشروع', 'Asset Type')} arabic={arabic}>
+                    <div className="ai-iform-pills compact">
+                      <button
+                        type="button"
+                        disabled={locked}
+                        className={`ai-iform-pill ${(v.assetKind || 'funnel') === 'funnel' ? 'active' : ''}`}
+                        onClick={() => onChange('assetKind', 'funnel')}
+                      >
+                        {(v.assetKind || 'funnel') === 'funnel' && <Check size={11} />}
+                        <span>{t('فانل', 'Funnel')}</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={locked}
+                        className={`ai-iform-pill ${(v.assetKind || 'funnel') === 'website' ? 'active' : ''}`}
+                        onClick={() => onChange('assetKind', 'website')}
+                      >
+                        {(v.assetKind || 'funnel') === 'website' && <Check size={11} />}
+                        <span>{t('موقع', 'Website')}</span>
+                      </button>
+                    </div>
+                  </FormField>
+                  <FormField label={t('الميزة أو الضمان (USP)', 'Unique Value / Guarantee')} arabic={arabic}>
+                    <input
+                      type="text"
+                      disabled={locked}
+                      value={v.uniqueValue ?? ''}
+                      onChange={e => onChange('uniqueValue', e.target.value)}
+                      placeholder={t('ضمان 30 يوم', '30-day guarantee')}
+                    />
+                  </FormField>
+                  <FormField label={t('نص الزر الرئيسي (CTA)', 'Primary CTA Button')} arabic={arabic}>
+                    <input
+                      type="text"
+                      disabled={locked}
+                      value={v.primaryCta ?? ''}
+                      onChange={e => onChange('primaryCta', e.target.value)}
+                      placeholder={t('احجز مكانك الآن', 'Start Now')}
+                    />
+                  </FormField>
+                </div>
+
+                <FormField label={t('عنوان Hero مخصص (اختياري)', 'Custom Hero Headline (Optional)')} arabic={arabic}>
+                  <input
+                    type="text"
+                    disabled={locked}
+                    value={v.headline ?? ''}
+                    onChange={e => onChange('headline', e.target.value)}
+                    placeholder={t('اتركه فارغاً ليبتكره الذكاء الاصطناعي', 'Leave blank for AI to craft')}
+                  />
+                </FormField>
+
+                <FormField label={t('نبرة الإقناع (Tone)', 'Copywriting Tone')} arabic={arabic}>
+                  <div className="ai-iform-pills">
+                    {(
+                      [
+                        ['persuasive', t('إقناعي وعالي التحويل', 'Persuasive & ROI')],
+                        ['friendly', t('ودود (Friendly)', 'Friendly')],
+                        ['serious', t('جاد واحترافي (Serious)', 'Serious & Formal')],
+                        ['funny', t('مرح وخفيف (Funny)', 'Funny & Witty')],
+                        ['executive', t('تنفيذي B2B', 'Executive B2B')],
+                        ['urgent', t('حماسي لعرض محدود', 'Urgent & Launch')],
+                      ] as const
+                    ).map(([id, label]) => {
+                      const active = (v.tone || 'persuasive') === id;
+                      return (
+                        <button
+                          key={id}
+                          type="button"
+                          disabled={locked}
+                          className={`ai-iform-pill ${active ? 'active' : ''}`}
+                          onClick={() => onChange('tone', id)}
+                        >
+                          {active && <Check size={12} />}
+                          <span>{label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </FormField>
+
+                <div className="ai-iform-grid">
+                  <FormField label={t('الإيموجيز في النصوص', 'Emojis in Copy')} arabic={arabic}>
+                    <div className="ai-iform-pills compact">
+                      {(
+                        [
+                          ['true', t('مع إيموجيز', 'With Emojis')],
+                          ['false', t('بدون إيموجيز', 'No Emojis')],
+                        ] as const
+                      ).map(([id, label]) => {
+                        const active = (v.useEmojis || 'true') === id;
+                        return (
+                          <button
+                            key={id}
+                            type="button"
+                            disabled={locked}
+                            className={`ai-iform-pill ${active ? 'active' : ''}`}
+                            onClick={() => onChange('useEmojis', id)}
+                          >
+                            {active && <Check size={11} />}
+                            <span>{label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </FormField>
+
+                  <FormField label={t('اللون الأساسي للفانل', 'Brand Accent Color')} arabic={arabic}>
+                    <div className="ai-funnel-swatches">
+                      {accentSwatches.map(sw => {
+                        const active = (v.accentColor || '').toUpperCase() === sw.hex.toUpperCase();
+                        return (
+                          <button
+                            key={sw.hex || 'auto'}
+                            type="button"
+                            disabled={locked}
+                            className={`ai-funnel-swatch ${active ? 'active' : ''}`}
+                            onClick={() => onChange('accentColor', sw.hex)}
+                            title={sw.label}
+                          >
+                            <i style={{ background: sw.hex || 'linear-gradient(135deg,#6366f1,#06b6d4)' }} />
+                            <span>{sw.label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </FormField>
+                </div>
+              </div>
+            )}
 
             {form.status === 'submitting' && (
               <div className="ai-funnel-progress" role="status">
@@ -4293,6 +5574,158 @@ function CopilotActionForm({
               <span>{summary.language === 'ar' ? 'RTL Arabic' : 'LTR English'}</span>
             </div>
           </div>
+
+          <div className="ai-funnel-dna-strip">
+            <span className="ai-funnel-dna-pill">
+              {summary.assetKind === 'website' ? <Globe2 size={12} /> : <Layers size={12} />}
+              <span>
+                {summary.assetKind === 'website'
+                  ? t('محفوظ في تبويب المواقع (Websites)', 'Saved in Websites Tab')
+                  : t('محفوظ في تبويب الفانلز (Funnels)', 'Saved in Funnels Tab')}
+              </span>
+            </span>
+            <span className="ai-funnel-dna-pill">
+              <Sparkles size={12} />
+              <span>
+                {summary.generationMode === 'bespoke'
+                  ? (summary.designStyle || t('تصميم AI مخصص', 'Bespoke AI Design'))
+                  : (summary.templateName || t('قالب احترافي', 'Curated Template'))}
+              </span>
+            </span>
+            {typeof summary.qualityScore === 'number' && (
+              <span className="ai-funnel-quality-pill">
+                <ShieldCheck size={12} />
+                <span>{t(`الجودة ${summary.qualityScore}/100`, `Quality ${summary.qualityScore}/100`)}</span>
+              </span>
+            )}
+            <span className="ai-funnel-dna-pill muted">
+              <BrainCircuit size={12} />
+              <span>
+                {(summary.learnedPatternsCount ?? 0) > 0
+                  ? t(`تعلّم من ${summary.learnedPatternsCount} تصاميم سابقة`, `Learned from ${summary.learnedPatternsCount} prior runs`)
+                  : t('ذاكرة التعلم والتطوير نشطة', 'Self-learning active')}
+              </span>
+            </span>
+            {Array.isArray(summary.palette) && summary.palette.length > 0 && (
+              <span className="ai-funnel-dna-palette" aria-label={t('لوحة الألوان', 'Color palette')}>
+                {summary.palette.slice(0, 4).map((hex, i) => (
+                  <i key={`${hex}-${i}`} style={{ backgroundColor: hex }} title={hex} />
+                ))}
+              </span>
+            )}
+          </div>
+
+          {(summary.ecosystemLinks || (summary.aiSynthesizedPagesCount ?? 0) > 0 || summary.referenceSiteDomain) && (
+            <div className="ai-ecosystem-strip">
+              {(summary.aiSynthesizedPagesCount ?? 0) > 0 && (
+                <span className="ai-eco-pill">
+                  <Sparkles size={12} />
+                  {t(
+                    `كود AI حر 100% + أنيميشن (${summary.aiSynthesizedPagesCount}/${summary.stepsCount} صفحات)`,
+                    `100% Freeform AI Code + Animations (${summary.aiSynthesizedPagesCount}/${summary.stepsCount} pages)`,
+                  )}
+                </span>
+              )}
+              {summary.referenceSiteDomain && (
+                <span className="ai-eco-pill">
+                  <Globe2 size={12} />
+                  {t(`مستوحى من فحص حي لـ ${summary.referenceSiteDomain}`, `Live-inspected reference: ${summary.referenceSiteDomain}`)}
+                </span>
+              )}
+              {(summary.ecosystemLinks?.createdProductsCount ?? 0) > 0 && (
+                <span className="ai-eco-pill">
+                  <ShoppingCart size={12} />
+                  {t(
+                    `تم إنشاء ${summary.ecosystemLinks?.createdProductsCount} منتجات في Products & Payments وربطها`,
+                    `Created & linked ${summary.ecosystemLinks?.createdProductsCount} products in Products & Payments`,
+                  )}
+                </span>
+              )}
+              {(summary.ecosystemLinks?.linkedProductsCount ?? 0) > 0 && (summary.ecosystemLinks?.createdProductsCount ?? 0) === 0 && (
+                <span className="ai-eco-pill">
+                  <ShoppingCart size={12} />
+                  {t(
+                    `مربوط بـ ${summary.ecosystemLinks?.linkedProductsCount} منتج من حسابك`,
+                    `Linked to ${summary.ecosystemLinks?.linkedProductsCount} workspace products`,
+                  )}
+                </span>
+              )}
+              {summary.ecosystemLinks?.whatsappNumber && (
+                <span className="ai-eco-pill">
+                  <MessageSquare size={12} />
+                  {t(`واتساب مباشر: ${summary.ecosystemLinks.whatsappNumber}`, `WhatsApp wired: ${summary.ecosystemLinks.whatsappNumber}`)}
+                </span>
+              )}
+              {summary.ecosystemLinks?.crmPipelineName && (
+                <span className="ai-eco-pill">
+                  <Users size={12} />
+                  {t(`CRM: ${summary.ecosystemLinks.crmPipelineName}`, `CRM: ${summary.ecosystemLinks.crmPipelineName}`)}
+                </span>
+              )}
+              {summary.ecosystemLinks?.linkedCalendarName && (
+                <span className="ai-eco-pill">
+                  <CalendarDays size={12} />
+                  {t(`التقويم: ${summary.ecosystemLinks.linkedCalendarName}`, `Calendar: ${summary.ecosystemLinks.linkedCalendarName}`)}
+                </span>
+              )}
+            </div>
+          )}
+
+          {(summary.logoSvg || summary.logoUrl) && (
+            <div className="ai-logo-preview-card">
+              <div className="ai-logo-preview-left">
+                {summary.logoUrl ? (
+                  <img src={summary.logoUrl} alt={summary.name} className="ai-logo-thumb" />
+                ) : (
+                  <span
+                    className="ai-logo-svg-wrap"
+                    dangerouslySetInnerHTML={{ __html: String(summary.logoSvg) }}
+                  />
+                )}
+                <div>
+                  <strong>{t('شعار وهوية البراند جاهزان', 'Brand Logo Generated & Embedded')}</strong>
+                  <small>{t('تم دمجه داخل الفانل — يمكنك تحميله أو حفظه لجميع مشاريعك القادمة', 'Included inside your funnel — download or save to your brand kit')}</small>
+                </div>
+              </div>
+              <div className="ai-logo-preview-actions">
+                {summary.logoSvg && (
+                  <button
+                    type="button"
+                    className="ai-funnel-rate-btn"
+                    onClick={() => {
+                      const blob = new Blob([summary.logoSvg!], { type: 'image/svg+xml;charset=utf-8' });
+                      const url = URL.createObjectURL(blob);
+                      const a = document.createElement('a');
+                      a.href = url;
+                      a.download = `${(summary.name || 'brand').toLowerCase().replace(/[^a-z0-9]+/gi, '-')}-logo.svg`;
+                      a.click();
+                      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+                    }}
+                  >
+                    <Download size={13} />
+                    <span>{t('تحميل SVG', 'Download SVG')}</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="ai-funnel-rate-btn active up"
+                  onClick={() => {
+                    try {
+                      const valueToSave = summary.logoUrl || `data:image/svg+xml;utf8,${encodeURIComponent(summary.logoSvg || '')}`;
+                      window.localStorage.setItem('upklick_saved_brand_logo', valueToSave);
+                      showToast.success(t('تم حفظ اللوجو لهوية البراند بنجاح', 'Logo saved to Brand Kit for future funnels'));
+                    } catch {
+                      showToast.error(t('تعذّر حفظ اللوجو', 'Could not save logo'));
+                    }
+                  }}
+                >
+                  <Check size={13} />
+                  <span>{t('حفظ اللوجو للبراند', 'Save to Brand Kit')}</span>
+                </button>
+              </div>
+            </div>
+          )}
+
           {Array.isArray(summary.steps) && summary.steps.length > 0 && (
             <div className="ai-funnel-step-chain">
               {summary.steps.map((st, idx) => (
@@ -4304,6 +5737,7 @@ function CopilotActionForm({
               ))}
             </div>
           )}
+
           <div className="ai-funnel-blueprint-actions">
             {summary.firstPageId && form.resultHref && (
               <button
@@ -4312,17 +5746,130 @@ function CopilotActionForm({
                 onClick={() => onOpenHref(`${form.resultHref}/edit/${summary.firstPageId}`)}
               >
                 <WandSparkles size={14} />
-                <span>{t('فتح في محرر الفانل الآن', 'Open in Funnel Editor')}</span>
+                <span>
+                  {summary.assetKind === 'website'
+                    ? t('فتح في محرر الموقع الآن', 'Open in Website Editor')
+                    : t('فتح في محرر الفانل الآن', 'Open in Funnel Editor')}
+                </span>
                 <ArrowUpRight size={14} />
               </button>
             )}
             {form.resultHref && (
               <button type="button" className="ai-iform-open-btn" onClick={() => onOpenHref(form.resultHref!)}>
-                <span>{t('عرض كل خطوات الفانل', 'View All Funnel Steps')}</span>
+                <span>
+                  {summary.assetKind === 'website'
+                    ? t('عرض صفحات الموقع في Websites', 'View Website Pages')
+                    : t('عرض كل خطوات الفانل في Funnels', 'View All Funnel Steps')}
+                </span>
                 <ArrowUpRight size={14} />
               </button>
             )}
           </div>
+
+          <div className="ai-funnel-feedback-row">
+            <span>{t('درّب الذكاء الاصطناعي على ذوقك:', 'Teach Ask Upklick your design taste:')}</span>
+            <div className="ai-funnel-feedback-btns">
+              <button
+                type="button"
+                disabled={feedbackBusy}
+                className={`ai-funnel-rate-btn ${feedbackRating === 1 ? 'active up' : ''}`}
+                onClick={async () => {
+                  if (!summary.assetId || feedbackBusy) return;
+                  setFeedbackBusy(true);
+                  try {
+                    await gosApi.submitFunnelFeedback(summary.assetId, {
+                      rating: 1,
+                      note: summary.designStyle ? `Preferred ${summary.designStyle}` : undefined,
+                    });
+                    setFeedbackRating(1);
+                    showToast.success(t('تم حفظ إعجابك لتطوير التصاميم القادمة', 'Saved! Future funnels will build on this style.'));
+                  } catch {
+                    showToast.error(t('تعذّر حفظ التقييم', 'Could not save feedback'));
+                  } finally {
+                    setFeedbackBusy(false);
+                  }
+                }}
+              >
+                <ThumbsUp size={13} />
+                <span>{t('أعجبني — اعتمد الأسلوب', 'Love it — learn style')}</span>
+              </button>
+              <button
+                type="button"
+                disabled={feedbackBusy}
+                className={`ai-funnel-rate-btn ${feedbackRating === -1 ? 'active down' : ''}`}
+                onClick={async () => {
+                  if (!summary.assetId || feedbackBusy) return;
+                  setFeedbackBusy(true);
+                  try {
+                    await gosApi.submitFunnelFeedback(summary.assetId, { rating: -1 });
+                    setFeedbackRating(-1);
+                    showToast.info(t('حفظنا الملاحظة لتجنب هذا الأسلوب لاحقاً', 'Noted — the AI will innovate a fresher direction next time.'));
+                  } catch {
+                    showToast.error(t('تعذّر حفظ التقييم', 'Could not save feedback'));
+                  } finally {
+                    setFeedbackBusy(false);
+                  }
+                }}
+              >
+                <ThumbsDown size={13} />
+                <span>{t('يحتاج تطوير', 'Needs upgrade')}</span>
+              </button>
+            </div>
+          </div>
+
+          {onEvolveFunnel && summary.assetId && (
+            <div className="ai-funnel-evolve-box">
+              <div className="ai-funnel-quick-chips">
+                {(
+                  [
+                    t('اجعل التصميم أفخم بألوان داكنة وتأثيرات زجاجية', 'Make it ultra-luxury dark glassmorphism'),
+                    t('اجعله بأسلوب Apple النظيف والبسيط', 'Clean Apple minimalist editorial style'),
+                    t('أضف مقارنة قوية قبل وبعد وجدول مميزات أوضح', 'Stronger before/after comparison & Bento grid'),
+                    t('ابتكر تخطيطاً ولوحة ألوان مختلفة تماماً', 'Invent a completely fresh layout & palette'),
+                  ] as const
+                ).map(preset => (
+                  <button
+                    key={preset}
+                    type="button"
+                    disabled={evolveBusy}
+                    className="ai-funnel-chip"
+                    onClick={() => setEvolveInput(preset)}
+                  >
+                    {preset}
+                  </button>
+                ))}
+              </div>
+              <form
+                className="ai-funnel-evolve-form"
+                onSubmit={async event => {
+                  event.preventDefault();
+                  const instruction = evolveInput.trim();
+                  if (!instruction || evolveBusy) return;
+                  setEvolveBusy(true);
+                  try {
+                    await onEvolveFunnel(summary.assetId, instruction, form.values);
+                    setEvolveInput('');
+                  } catch {
+                    // toast handled by parent
+                  } finally {
+                    setEvolveBusy(false);
+                  }
+                }}
+              >
+                <input
+                  type="text"
+                  disabled={evolveBusy}
+                  value={evolveInput}
+                  onChange={e => setEvolveInput(e.target.value)}
+                  placeholder={t('اطلب تطويراً مخصصاً (مثال: خليه أفخم بألوان ذهبية وتركيز على الضمان)…', 'Ask the AI to evolve this design (e.g. Dark luxury Bento with bold KPI cards)…')}
+                />
+                <button type="submit" disabled={evolveBusy || !evolveInput.trim()} className="ai-funnel-evolve-btn">
+                  {evolveBusy ? <LoaderCircle size={13} className="ai-spinner" /> : <RotateCcw size={13} />}
+                  <span>{evolveBusy ? t('جارٍ التطوير…', 'Evolving…') : t('طوّر التصميم الآن', 'Evolve Design')}</span>
+                </button>
+              </form>
+            </div>
+          )}
         </div>
       )}
 

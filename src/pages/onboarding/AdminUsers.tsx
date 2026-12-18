@@ -295,16 +295,20 @@ function UserActions({
               <Copy size={14} />
               {t('Copy activation link', 'نسخ رابط التفعيل')}
             </button>
-            <InvitationLink
+            <button
               role="menuitem"
-              userId={invite.id}
-              target="_blank"
-              rel="noopener noreferrer"
-              onClick={() => setOpen(false)}
+              onClick={() => {
+                setOpen(false);
+                void getActivationLink(invite.id, invite.email)
+                  .then((url) => {
+                    if (url) window.open(url, '_blank', 'noopener,noreferrer');
+                  })
+                  .catch((err) => showToast.error(backendError(err)));
+              }}
             >
               <ArrowUpRight size={14} />
               {t('Open activation', 'فتح صفحة التفعيل')}
-            </InvitationLink>
+            </button>
             <button
               role="menuitem"
               onClick={() => {

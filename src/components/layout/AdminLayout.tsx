@@ -1,5 +1,4 @@
 import { SidebarBrandLogo } from './SidebarBrandLogo';
-import { SupportQuickChat } from '../../pages/support/SupportQuickChat';
 import { AskUpklickDrawer } from './AskUpklickDrawer';
 import { DEFAULT_BRAND_NAME, isDefaultBrandLogo, useWorkspacePreferences } from '../../backend/workspacePreferences';
 import { usePhoenixBrand } from '../../backend/phoenixBrand';
@@ -279,7 +278,6 @@ export function AdminLayout() {
         </main>
       </div>
       <AskUpklickDrawer open={askOpen} onClose={() => setAskOpen(false)} />
-      <SupportQuickChat />
     </div>
   );
 }

@@ -100,7 +100,8 @@ export const EmailClient = {
   saveSettings: (settings: Partial<EmailProviderSettings>) => emailCall<{ settings: EmailProviderSettings; identity: EmailSenderIdentity }>('saveSettings', { settings }),
   verifyIdentity: (payload: { type: 'email' | 'domain'; email?: string; domain?: string; customFromLocal?: string; autoConfigureDns?: boolean }) =>
     emailCall<{ settings: EmailProviderSettings; identity: EmailSenderIdentity; records?: EmailDnsRecord[]; emailVerified?: boolean; verificationEmailSent?: boolean; domainVerified?: boolean; autoConfigured?: boolean; autoConfigureError?: string | null; ownedInWorkspace?: boolean; dkimStatus?: string }>('verifyIdentity', payload),
-  sendCampaign: (payload: Record<string, unknown>) => emailCall<{ success: boolean; sent: number; failed: number; simulated: number; skipped: number; metered: boolean; results: { email: string; status: string; error?: string }[] }>('sendCampaign', payload),
+  // The interface language decides the greeting, footer and unsubscribe text of the email.
+  sendCampaign: (payload: Record<string, unknown>) => emailCall<{ success: boolean; sent: number; failed: number; simulated: number; skipped: number; metered: boolean; results: { email: string; status: string; error?: string }[] }>('sendCampaign', { locale: typeof document !== 'undefined' ? document.documentElement.lang : undefined, ...payload }),
   listCampaigns: () => emailCall<{ campaigns: EmailCampaignSummary[] }>('listCampaigns'),
   deleteCampaign: (campaignId: string) => emailCall<{ success: boolean }>('deleteCampaign', { campaignId }),
   getPlatformConfig: () => emailCall<{ config: EmailPlatformSummary }>('getPlatformConfig'),

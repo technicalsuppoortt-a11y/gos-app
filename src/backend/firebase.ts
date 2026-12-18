@@ -209,11 +209,11 @@ export async function sendOfficialPasswordResetEmail(email: string, continueUrl?
   const cleanEmail = email.trim().toLowerCase();
   const origin = typeof window !== 'undefined' ? window.location.origin : 'http://localhost:5173';
   try {
-    await sendPasswordResetEmail(auth, cleanEmail, { url: continueUrl || `${origin}/auth/login` });
+    await sendPasswordResetEmail(primaryAuth, cleanEmail, { url: continueUrl || `${origin}/auth/login` });
     return true;
   } catch {
     try {
-      await sendPasswordResetEmail(auth, cleanEmail);
+      await sendPasswordResetEmail(primaryAuth, cleanEmail);
       return true;
     } catch (e) {
       console.warn('sendPasswordResetEmail notice:', e);

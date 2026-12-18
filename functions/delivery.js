@@ -29,6 +29,9 @@ export async function deliverMessage(message, lead, config, credentials, fetcher
     headers['Idempotency-Key'] = message.deliveryId;
     body = { from: config.from, to: [lead.email], subject: message.subject || 'Following up', text: message.text };
     if (message.html) body.html = message.html;
+    // Replies (including "STOP") must reach a real inbox, never the noreply sender.
+    if (message.replyTo) body.reply_to = message.replyTo;
+    if (message.headers && Object.keys(message.headers).length) body.headers = message.headers;
     if (message.attachments?.length) body.attachments = message.attachments;
   } else if (message.channel === 'whatsapp') {
     if (!credentials.whatsappAccessToken || !/^\d+$/.test(config.phoneNumberId) || !/^v\d+\.\d+$/.test(config.apiVersion || '') || !(lead.whatsapp || lead.phone)) throw new Error('WhatsApp delivery requires Meta credentials, API version, phone number ID and recipient.');

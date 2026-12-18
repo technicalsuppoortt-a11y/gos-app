@@ -307,6 +307,39 @@ export function useAdminOverviewData(
   const primaryLib = useTemplateLibrary(enabled ? (superAdmin ? 'system' : 'general') : null);
   const secondaryLib = useTemplateLibrary(enabled ? (superAdmin ? 'client' : 'mine') : null);
 
+  const [adminCreatedMs, setAdminCreatedMs] = useState<number | null>(() => {
+    const authCreation = safeDate(primaryAuth.currentUser?.metadata?.creationTime)?.getTime() ?? null;
+    return authCreation && authCreation <= Date.now() + 60_000 ? authCreation : null;
+  });
+
+  useEffect(() => {
+    if (!enabled || !uid || superAdmin) {
+      setAdminCreatedMs(null);
+      return;
+    }
+    const authCreation =
+      primaryAuth.currentUser?.uid === uid
+        ? (safeDate(primaryAuth.currentUser?.metadata?.creationTime)?.getTime() ?? null)
+        : null;
+    if (authCreation && authCreation <= Date.now() + 60_000) {
+      setAdminCreatedMs(prev => prev ?? authCreation);
+    }
+    return onSnapshot(
+      doc(primaryDb, 'users', uid),
+      snap => {
+        const d = snap.data();
+        const docTs = safeDate(d?.createdAt ?? d?.created ?? d?.joined ?? d?.activatedAt)?.getTime() ?? null;
+        const candidates = [docTs, authCreation].filter(
+          (v): v is number => typeof v === 'number' && Number.isFinite(v) && v > 0 && v <= Date.now() + 5 * 60_000,
+        );
+        if (candidates.length > 0) {
+          setAdminCreatedMs(Math.min(...candidates));
+        }
+      },
+      () => {},
+    );
+  }, [enabled, uid, superAdmin]);
+
   const initialCachedBilling = useMemo(() => readCachedBillingOverview(billingCacheKey), [billingCacheKey]);
   const [subscriptions, setSubscriptions] = useState<BillingSubscription[]>(() => initialCachedBilling?.subscriptions ?? []);
   const [subsLoading, setSubsLoading] = useState(() => !initialCachedBilling);
@@ -502,21 +535,55 @@ export function useAdminOverviewData(
     const auditLogs = byResource('auditLogs');
     const aiUsage = byResource('aiUsage');
 
-    // Client accounts & workspaces
-    const userEntries = Object.entries(management.users);
+    // Authoritative creation baseline for non-super-admin accounts so fresh accounts
+    // never display pre-creation historical dates or cross-account seeded placeholders.
+    const accountCreatedMs = !superAdmin && adminCreatedMs && adminCreatedMs <= now + 5 * 60_000
+      ? adminCreatedMs
+      : null;
+    const accountCreationDayStartMs = accountCreatedMs !== null
+      ? (() => {
+          const dt = new Date(accountCreatedMs);
+          return new Date(dt.getFullYear(), dt.getMonth(), dt.getDate(), 0, 0, 0, 0).getTime();
+        })()
+      : null;
+
+    // Client accounts & workspaces (exclude the Admin's own self-account and auto-provisioned internal default Agency workspace)
+    const rawUserEntries = Object.entries(management.users);
+    const userEntries = superAdmin
+      ? rawUserEntries
+      : rawUserEntries.filter(([id, u]) => id !== uid && u.defaultAgencyFor !== uid);
+
     const allTimeClientAccounts =
       workspaceScope === 'all'
-        ? Math.max(Object.keys(scopedTenants).length, userEntries.length)
+        ? superAdmin
+          ? Math.max(Object.keys(scopedTenants).length, userEntries.length)
+          : userEntries.length
         : Object.keys(scopedTenants).length || 1;
 
     const clientCreatedTimestamps: number[] = [];
-    for (const [, u] of userEntries) {
-      const t = safeDate(u.createdAt ?? u.created ?? u.joined)?.getTime();
-      if (t) clientCreatedTimestamps.push(t);
-    }
-    for (const [, tn] of Object.entries(scopedTenants)) {
-      const t = safeDate(tn.createdAt ?? tn.created)?.getTime();
-      if (t) clientCreatedTimestamps.push(t);
+    if (superAdmin) {
+      for (const [, u] of userEntries) {
+        const t = safeDate(u.createdAt ?? u.created ?? u.joined)?.getTime();
+        if (t && t <= now + 5 * 60_000) clientCreatedTimestamps.push(t);
+      }
+      if (clientCreatedTimestamps.length === 0) {
+        for (const [, tn] of Object.entries(scopedTenants)) {
+          const t = safeDate(tn.createdAt ?? tn.created)?.getTime();
+          if (t && t <= now + 5 * 60_000) clientCreatedTimestamps.push(t);
+        }
+      }
+    } else if (workspaceScope === 'all') {
+      for (const [, u] of userEntries) {
+        const rawTs = safeDate(u.createdAt ?? u.created ?? u.joined)?.getTime();
+        const safeTs = rawTs && rawTs <= now + 5 * 60_000 ? rawTs : (accountCreatedMs ?? now);
+        clientCreatedTimestamps.push(accountCreatedMs ? Math.max(accountCreatedMs, safeTs) : safeTs);
+      }
+    } else {
+      for (const [, tn] of Object.entries(scopedTenants)) {
+        const rawTs = safeDate(tn.createdAt ?? tn.created)?.getTime();
+        const safeTs = rawTs && rawTs <= now + 5 * 60_000 ? rawTs : (accountCreatedMs ?? now);
+        clientCreatedTimestamps.push(accountCreatedMs ? Math.max(accountCreatedMs, safeTs) : safeTs);
+      }
     }
 
     const totalClientAccounts = hasCustomDate
@@ -596,7 +663,7 @@ export function useAdminOverviewData(
     // Subscriptions & Expiring Soon (within 7 days) & MRR
     const clientSubscriptions = superAdmin
       ? subscriptions
-      : subscriptions.filter(s => s.subscriberId !== uid || subscriptions.length === 1);
+      : subscriptions.filter(s => s.subscriberId !== uid);
 
     const activeSubscriptions: BillingSubscription[] = [];
     const expiringSoonSubscriptions: BillingSubscription[] = [];
@@ -819,20 +886,28 @@ export function useAdminOverviewData(
           name: tpl.name,
           category: tpl.category,
           categoryLabel: tpl.categoryLabel,
-          usageCount: Math.max(liveDeployments, recordedUses),
+          usageCount: superAdmin ? Math.max(liveDeployments, recordedUses) : liveDeployments,
           status: tpl.status || 'Published',
         };
       })
       .sort((a, b) => b.usageCount - a.usageCount || a.name.localeCompare(b.name))
       .slice(0, 5);
 
-    // Recent Operational Activity
+    // Recent Operational Activity — strictly scoped to this account's own real events & dates
+    const isValidAccountEventTime = (iso: string): boolean => {
+      if (!iso) return false;
+      const ms = safeDate(iso)?.getTime();
+      if (!ms || ms > now + 5 * 60_000) return false;
+      if (accountCreatedMs !== null && ms < accountCreatedMs - 60_000) return false;
+      return true;
+    };
+
     const rawActivities: Omit<RecentActivityItem, 'id'>[] = [];
     const rawIds: string[] = [];
 
     for (const req of billingRequests.slice(0, 8)) {
       const ts = dateValue(req.decidedAt ?? req.createdAt);
-      if (!ts) continue;
+      if (!isValidAccountEventTime(ts)) continue;
       const planEn = req.plan?.name?.en || 'Subscription Plan';
       const planAr = req.plan?.name?.ar || planEn;
       const acct = req.requesterName || req.requesterEmail || req.requesterId;
@@ -848,7 +923,7 @@ export function useAdminOverviewData(
 
     for (const [id, u] of userEntries) {
       const ts = dateValue(u.createdAt ?? u.created ?? u.joined);
-      if (!ts) continue;
+      if (!isValidAccountEventTime(ts)) continue;
       const label = String(u.name || u.email || id);
       rawIds.push(`user-${id}`);
       rawActivities.push({
@@ -860,23 +935,27 @@ export function useAdminOverviewData(
       });
     }
 
-    for (const tpl of [...secondaryLib.templates, ...primaryLib.templates].slice(0, 8)) {
+    const ownedActivityTemplates = superAdmin
+      ? [...secondaryLib.templates, ...primaryLib.templates]
+      : secondaryLib.templates.filter(tpl => tpl.ownerUid === uid);
+
+    for (const tpl of ownedActivityTemplates.slice(0, 8)) {
       const ts = dateValue((tpl as Record<string, unknown>).updatedAt ?? tpl.updated);
-      if (!ts) continue;
+      if (!isValidAccountEventTime(ts)) continue;
       const loc = localizeManagedTemplate(tpl, ar);
       rawIds.push(`tpl-${tpl.id}`);
       rawActivities.push({
         kind: 'template',
         titleEn: `Template published "${tpl.title_en || tpl.name}"`,
         titleAr: `تم نشر قالب "${loc.name}"`,
-        actorOrWorkspace: 'Platform',
+        actorOrWorkspace: superAdmin ? 'Platform' : (user?.name || 'Workspace'),
         timestampIso: ts,
       });
     }
 
     for (const ev of [...events, ...auditLogs]) {
       const ts = dateValue(ev.data.createdAt ?? ev.data.at);
-      if (!ts) continue;
+      if (!isValidAccountEventTime(ts)) continue;
       const wsName = String(management.tenants[ev.workspaceId]?.name ?? ev.workspaceId);
       const desc = String(ev.data.description ?? ev.data.type ?? ev.id);
       rawIds.push(`ev-${ev.path}`);
@@ -909,21 +988,19 @@ export function useAdminOverviewData(
       const datedClientsAfter = (cutoffMs: number) =>
         clientCreatedTimestamps.filter(t => t > cutoffMs).length;
 
-      // Case A: Single Specific Date (Intraday 4-hour slices across the chosen day)
-      if (customBounds && customBounds.isSingleDay) {
+      const buildIntradayDaySeries = (dayStartMs: number, dayEndMs: number, dayKey: string): ChartPoint[] => {
         const hours = [0, 4, 8, 12, 16, 20, 24];
-        const baseDay = customBounds.startMs;
         const hourMs = 3600000;
-        const dayFormatted = new Date(baseDay).toLocaleDateString(locale, {
+        const dayFormatted = new Date(dayStartMs).toLocaleDateString(locale, {
           day: 'numeric',
           month: 'short',
           year: 'numeric',
         });
 
         return Array.from({ length: hours.length - 1 }, (_, idx) => {
-          const sliceStart = baseDay + hours[idx] * hourMs;
+          const sliceStart = dayStartMs + hours[idx] * hourMs;
           const sliceEnd =
-            idx === hours.length - 2 ? customBounds.endMs : baseDay + hours[idx + 1] * hourMs - 1;
+            idx === hours.length - 2 ? dayEndMs : dayStartMs + hours[idx + 1] * hourMs - 1;
           const endLabelHour = hours[idx + 1] === 24 ? '23:59' : `${String(hours[idx + 1]).padStart(2, '0')}:00`;
           const startLabelHour = `${String(hours[idx]).padStart(2, '0')}:00`;
 
@@ -933,7 +1010,7 @@ export function useAdminOverviewData(
                 ? allTimeClientAccounts
                 : Math.max(0, allTimeClientAccounts - datedClientsAfter(sliceEnd));
             return {
-              dateKey: `${dateFilter?.start || 'day'}-h${idx}`,
+              dateKey: `${dayKey}-h${idx}`,
               label: endLabelHour,
               fullLabel: `${dayFormatted} · ${startLabelHour}–${endLabelHour}`,
               value: val,
@@ -945,7 +1022,7 @@ export function useAdminOverviewData(
               .filter(ev => ev.ts >= sliceStart && ev.ts <= sliceEnd)
               .reduce((acc, ev) => acc + ev.amountUsd, 0);
             return {
-              dateKey: `${dateFilter?.start || 'day'}-h${idx}`,
+              dateKey: `${dayKey}-h${idx}`,
               label: endLabelHour,
               fullLabel: `${dayFormatted} · ${startLabelHour}–${endLabelHour}`,
               value: Math.round(sum * 100) / 100,
@@ -956,19 +1033,97 @@ export function useAdminOverviewData(
             return t !== undefined && t >= sliceStart && t <= sliceEnd;
           }).length;
           return {
-            dateKey: `${dateFilter?.start || 'day'}-h${idx}`,
+            dateKey: `${dayKey}-h${idx}`,
             label: endLabelHour,
             fullLabel: `${dayFormatted} · ${startLabelHour}–${endLabelHour}`,
             value: count,
           };
         });
+      };
+
+      // Case A: Single Specific Date (Intraday 4-hour slices across the chosen day)
+      if (customBounds && customBounds.isSingleDay) {
+        return buildIntradayDaySeries(customBounds.startMs, customBounds.endMs, dateFilter?.start || 'day');
       }
 
       // Case B: Custom Multi-Day Range OR Standard Preset (7d / 30d / 90d)
+      // For non-super-admin preset views, clamp startMs to the Admin account's own creation day
+      // so a brand-new account never renders bogus past November/February dates before it existed.
+      const presetStartMs = now - (range === '7d' ? 7 : range === '90d' ? 90 : 30) * dayMs;
       const startMs = customBounds
         ? customBounds.startMs
-        : now - (range === '7d' ? 7 : range === '90d' ? 90 : 30) * dayMs;
+        : accountCreationDayStartMs !== null
+          ? Math.max(presetStartMs, accountCreationDayStartMs)
+          : presetStartMs;
       const endMs = customBounds ? customBounds.endMs : now;
+
+      const startDayKey = toLocalDateKey(new Date(startMs));
+      const endDayKey = toLocalDateKey(new Date(endMs));
+      if (!customBounds && startDayKey === endDayKey) {
+        const todayStart = new Date(endMs);
+        const todayStartMs = new Date(
+          todayStart.getFullYear(),
+          todayStart.getMonth(),
+          todayStart.getDate(),
+          0,
+          0,
+          0,
+          0,
+        ).getTime();
+        const todayEndMs = new Date(
+          todayStart.getFullYear(),
+          todayStart.getMonth(),
+          todayStart.getDate(),
+          23,
+          59,
+          59,
+          999,
+        ).getTime();
+        return buildIntradayDaySeries(todayStartMs, todayEndMs, endDayKey);
+      }
+
+      // When the window spans 2..8 distinct calendar days, align 1 clean bucket per calendar day
+      // so date labels never repeat and never spill before the account's creation day.
+      const startDayMidnight = (() => {
+        const d = new Date(startMs);
+        return new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, 0, 0, 0).getTime();
+      })();
+      const endDayMidnight = (() => {
+        const d = new Date(endMs);
+        return new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, 0, 0, 0).getTime();
+      })();
+      const distinctCalendarDays = Math.round((endDayMidnight - startDayMidnight) / dayMs) + 1;
+
+      if (distinctCalendarDays >= 2 && distinctCalendarDays <= 8) {
+        return Array.from({ length: distinctCalendarDays }, (_, i) => {
+          const dayDate = new Date(startDayMidnight + i * dayMs);
+          const bStart = new Date(dayDate.getFullYear(), dayDate.getMonth(), dayDate.getDate(), 0, 0, 0, 0).getTime();
+          const bEnd = new Date(dayDate.getFullYear(), dayDate.getMonth(), dayDate.getDate(), 23, 59, 59, 999).getTime();
+          const key = `${toLocalDateKey(dayDate)}-${i}`;
+          const label = dayDate.toLocaleDateString(locale, { day: 'numeric', month: 'short' });
+          const fullLabel = dayDate.toLocaleDateString(locale, {
+            day: 'numeric',
+            month: 'short',
+            year: 'numeric',
+          });
+          if (metric === 'clients') {
+            const val =
+              clientCreatedTimestamps.length === 0
+                ? allTimeClientAccounts
+                : Math.max(0, allTimeClientAccounts - datedClientsAfter(bEnd));
+            return { dateKey: key, label, fullLabel, value: val };
+          }
+          if (metric === 'revenue') {
+            const sum = revenueEvents
+              .filter(ev => ev.ts >= bStart && ev.ts <= bEnd)
+              .reduce((acc, ev) => acc + ev.amountUsd, 0);
+            return { dateKey: key, label, fullLabel, value: Math.round(sum * 100) / 100 };
+          }
+          const count = leadTimestamps.filter(t => t !== undefined && t >= bStart && t <= bEnd).length;
+          return { dateKey: key, label, fullLabel, value: count };
+        });
+      }
+
       const totalDays = Math.max(1, Math.round((endMs - startMs) / dayMs));
       const bucketCount = customBounds
         ? totalDays <= 10
@@ -1096,6 +1251,8 @@ export function useAdminOverviewData(
     secondaryLib.templates,
     superAdmin,
     uid,
+    user?.name,
+    adminCreatedMs,
     workspaceScope,
     ar,
     uiLang,

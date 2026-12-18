@@ -14,6 +14,7 @@ import { CRMActionBoundary } from './crm/CRMActions';
 import { useCRMActions } from './crm/useCRMActions';
 import { APIQADialog } from './crm/APIQADialog';
 import { formatDisplayMessage, useUILanguage, localizeNode, translateText } from '../i18n/display';
+import { showToast } from '../utils/toast';
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import type { BulkMessageContact } from './campaigns/Campaigns';
 import {
@@ -1056,8 +1057,18 @@ export function CRMLeads({ notify, isContactsPage }: { notify: (message: string)
               e.preventDefault();
               const lead = active.find((l) => l.id === taskLead);
               if (!lead || !taskTitle.trim() || !taskDue || actions.busy) return;
-              const saved = await dispatch(updateLead({ id: lead.id, changes: { tasks: [...(lead.tasks ?? []), { id: crypto.randomUUID(), title: taskTitle.trim(), due: taskDue, done: false }] } }));
-              if (saved) { setTaskTitle(""); notify("Task created."); }
+              const taskId = crypto.randomUUID();
+              const saved = await dispatch(updateLead({ id: lead.id, changes: { tasks: [...(lead.tasks ?? []), { id: taskId, title: taskTitle.trim(), due: taskDue, done: false }] } }));
+              // Only report success when the saved contact really contains the new task.
+              const persisted = Boolean((saved as { tasks?: { id: string }[] } | undefined)?.tasks?.some(task => task.id === taskId));
+              if (persisted) {
+                setTaskTitle("");
+                setTaskQuery("");
+                setTaskFilter("all");
+                notify("Task created.");
+              } else if (saved !== undefined) {
+                showToast.error(translateText("The task could not be saved. Please try again."));
+              }
             }}
           >
             <input type="text" aria-label={translateText("Task title")} className="crm-task-title" placeholder={translateText("Task content / title")} value={taskTitle} onChange={e => setTaskTitle(e.target.value)} required/>

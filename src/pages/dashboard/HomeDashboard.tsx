@@ -949,7 +949,7 @@ function QuickActions() {
                 <span className={`gos-qa-icon grid h-6 w-6 shrink-0 place-items-center rounded-lg ${t.soft} ${t.text}`}>
                   <a.icon size={12} />
                 </span>
-                <span className={`gos-qa-label truncate text-[12px] font-semibold leading-snug ${H}`}>
+                <span className={`gos-qa-label text-[12px] font-semibold leading-snug ${H}`} title={translateText(a.label)}>
                   {translateText(a.label)}
                 </span>
               </button>

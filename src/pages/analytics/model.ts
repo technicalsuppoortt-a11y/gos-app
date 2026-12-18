@@ -393,8 +393,13 @@ export function computeFunnelSteps(
   const views = dated(rows.analyticsEvents ?? [], range).filter(
     v => v.type === 'page.view' && (!selectedFunnel || v.assetId === selectedFunnel.id)
   );
+  // Only leads captured by a tracked page belong in a visitor funnel. CSV imports and manual
+  // contacts have no sourceAssetId; counting them showed e.g. 3 visitors (100%) and 9 leads (100%).
   const leads = leadsInRange(rows, range).filter(
-    l => !selectedFunnel || l.sourceAssetId === selectedFunnel.id || !l.sourceAssetId
+    l => {
+      const source = string(l.sourceAssetId ?? l.funnelId);
+      return selectedFunnel ? source === selectedFunnel.id : Boolean(source);
+    }
   );
   const checkouts = dated(
     [...(rows.checkoutRequests ?? []), ...(rows.checkoutRequestsMirror ?? [])],

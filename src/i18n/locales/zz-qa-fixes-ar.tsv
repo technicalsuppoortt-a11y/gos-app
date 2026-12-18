@@ -1,0 +1,19 @@
+The task could not be saved. Please try again.	تعذر حفظ المهمة. حاول مرة أخرى.
+Cancel this appointment?	هل تريد إلغاء هذا الموعد؟
+This step does not send a message, so there is no text to draft.	هذه الخطوة لا ترسل رسالة، لذلك لا يوجد نص لصياغته.
+Auto-detect contact language	اكتشاف لغة جهة الاتصال تلقائيًا
+Dutch	الهولندية
+German	الألمانية
+Admin Invitation Ready	دعوة المسؤول جاهزة
+Direct Activation / Password Setup Link	رابط التفعيل وإعداد كلمة المرور المباشر
+Activation link copied to clipboard.	تم نسخ رابط التفعيل إلى الحافظة.
+Admin invitation created and default Agency workspace provisioned.	تم إنشاء دعوة المسؤول وتجهيز مساحة عمل الوكالة الافتراضية.
+Activation email sent to	تم إرسال رسالة التفعيل إلى
+Activation email was not sent:	لم يتم إرسال رسالة التفعيل:
+You can copy the activation link and share it manually.	يمكنك نسخ رابط التفعيل ومشاركته يدويًا.
+Sending activation email…	جارٍ إرسال رسالة التفعيل…
+Activation email sent	تم إرسال رسالة التفعيل
+Activation email was not sent	لم يتم إرسال رسالة التفعيل
+Copy the link above to share it manually, or try again.	انسخ الرابط أعلاه لمشاركته يدويًا، أو أعد المحاولة.
+When the user sets their password and logs in, their status automatically transitions from Pending to Active.	عندما يقوم المستخدم بإعداد كلمة المرور وتسجيل الدخول، ستتغير حالته تلقائياً من قيد الانتظار إلى نشط.
+They’ll get a personal activation link and a guided workspace setup.	سيحصل على رابط تفعيل شخصي لإعداد كلمة المرور ومساحة العمل.

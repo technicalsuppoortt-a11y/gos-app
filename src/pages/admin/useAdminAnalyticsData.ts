@@ -347,6 +347,39 @@ export function useAdminAnalyticsData(opts: UseAdminAnalyticsOptions) {
 
   const management = useAdminManagement(ADMIN_ANALYTICS_RESOURCES, false, false, reload, true, true);
 
+  const [adminCreatedMs, setAdminCreatedMs] = useState<number | null>(() => {
+    const authCreation = safeDate(primaryAuth.currentUser?.metadata?.creationTime)?.getTime() ?? null;
+    return authCreation && authCreation <= Date.now() + 60_000 ? authCreation : null;
+  });
+
+  useEffect(() => {
+    if (!uid || superAdmin) {
+      setAdminCreatedMs(null);
+      return;
+    }
+    const authCreation =
+      primaryAuth.currentUser?.uid === uid
+        ? (safeDate(primaryAuth.currentUser?.metadata?.creationTime)?.getTime() ?? null)
+        : null;
+    if (authCreation && authCreation <= Date.now() + 60_000) {
+      setAdminCreatedMs(prev => prev ?? authCreation);
+    }
+    return onSnapshot(
+      doc(primaryDb, 'users', uid),
+      snap => {
+        const d = snap.data();
+        const docTs = safeDate(d?.createdAt ?? d?.created ?? d?.joined ?? d?.activatedAt)?.getTime() ?? null;
+        const candidates = [docTs, authCreation].filter(
+          (v): v is number => typeof v === 'number' && Number.isFinite(v) && v > 0 && v <= Date.now() + 5 * 60_000,
+        );
+        if (candidates.length > 0) {
+          setAdminCreatedMs(Math.min(...candidates));
+        }
+      },
+      () => {},
+    );
+  }, [uid, superAdmin]);
+
   const [readyScope, setReadyScope] = useState<string>('');
   const [subscriptions, setSubscriptions] = useState<BillingSubscription[]>([]);
   const [billingInvoices, setBillingInvoices] = useState<BillingInvoice[]>([]);
@@ -657,6 +690,14 @@ export function useAdminAnalyticsData(opts: UseAdminAnalyticsOptions) {
       return false;
     };
 
+    const accountCreatedMs = !superAdmin && adminCreatedMs ? adminCreatedMs : null;
+    const accountCreationDayStartMs = accountCreatedMs !== null
+      ? (() => {
+          const dt = new Date(accountCreatedMs);
+          return new Date(dt.getFullYear(), dt.getMonth(), dt.getDate(), 0, 0, 0, 0).getTime();
+        })()
+      : null;
+
     // Collect unified distinct accounts in scope (from users + client subscriptions + workspaces)
     const accountMap = new Map<
       string,
@@ -667,26 +708,27 @@ export function useAdminAnalyticsData(opts: UseAdminAnalyticsOptions) {
       }
     >();
 
-    // Users
+    // Users (for Admin 'all' scope, exclude the Admin's own internal defaultAgencyFor workspace from inflating client accounts)
     for (const [uId, uData] of Object.entries(management.users)) {
+      if (!superAdmin && overviewScope === 'all' && uData.defaultAgencyFor === uid) continue;
       const linkedWs = String(uData.tenantId ?? directory.workspaceByOwner.get(uId) ?? '');
       if (!matchesScope(linkedWs, uId)) continue;
       const rawStatus = String(uData.status ?? 'Active');
       const isActive = !/^(deactivated|inactive|suspended|deleted|expired|cancelled|blocked)$/i.test(rawStatus);
-      const createdMs = safeDate(uData.createdAt ?? uData.created ?? uData.joined)?.getTime() ?? null;
+      const createdMs = safeDate(uData.createdAt ?? uData.created ?? uData.joined)?.getTime() ?? accountCreatedMs;
       accountMap.set(uId, { id: uId, isActive, createdMs });
     }
 
     // Subscriptions
     for (const sub of subscriptions) {
-      if (!superAdmin && sub.subscriberId === uid && overviewScope !== 'self' && subscriptions.length > 1) {
+      if (!superAdmin && sub.subscriberId === uid && overviewScope !== 'self') {
         continue;
       }
       const linkedWs = directory.workspaceByOwner.get(sub.subscriberId) ?? '';
       if (!matchesScope(linkedWs, sub.subscriberId)) continue;
       const eff = effectiveStatus(sub);
       const subActive = eff === 'active' || eff === 'trialing';
-      const subStartMs = safeDate(sub.startedAt ?? sub.currentPeriodStart ?? sub.updatedAt)?.getTime() ?? null;
+      const subStartMs = safeDate(sub.startedAt ?? sub.currentPeriodStart ?? sub.updatedAt)?.getTime() ?? accountCreatedMs;
       const existing = accountMap.get(sub.subscriberId);
       if (existing) {
         existing.isActive = existing.isActive && subActive;
@@ -705,16 +747,18 @@ export function useAdminAnalyticsData(opts: UseAdminAnalyticsOptions) {
     // Workspaces in scope
     const scopedWorkspaces = directory.workspaceList.filter(ws => matchesScope(ws.id, ws.ownerId));
 
-    // If no separate user/subscription docs exist for a tenant, ensure each tenant counts as an account
-    for (const ws of scopedWorkspaces) {
-      const key = ws.ownerId || ws.id;
-      if (!accountMap.has(key)) {
-        const wsActive = !/^(deactivated|inactive|suspended|deleted|expired|cancelled|archived)$/i.test(ws.status);
-        accountMap.set(key, {
-          id: key,
-          isActive: wsActive,
-          createdMs: ws.createdMs,
-        });
+    // If no separate user/subscription docs exist for a tenant, ensure each tenant counts as an account (only for superAdmin or explicit workspace selection)
+    if (superAdmin || overviewScope !== 'all') {
+      for (const ws of scopedWorkspaces) {
+        const key = ws.ownerId || ws.id;
+        if (!accountMap.has(key)) {
+          const wsActive = !/^(deactivated|inactive|suspended|deleted|expired|cancelled|archived)$/i.test(ws.status);
+          accountMap.set(key, {
+            id: key,
+            isActive: wsActive,
+            createdMs: ws.createdMs ?? accountCreatedMs,
+          });
+        }
       }
     }
 
@@ -776,47 +820,83 @@ export function useAdminAnalyticsData(opts: UseAdminAnalyticsOptions) {
     const activeAccountList = allScopedAccounts.filter(a => a.isActive);
     let activeAccountsSeries: ChartPoint[] = [];
 
-    if (win.isSingleDay) {
+    const rawEffectiveStart = (() => {
+      const earliestCreated = activeAccountList.reduce<number>((min, item) => {
+        if (item.createdMs !== null && item.createdMs < min) return item.createdMs;
+        return min;
+      }, win.endMs - 30 * DAY_MS);
+      const base = win.isAllTime ? Math.min(earliestCreated, win.endMs - 30 * DAY_MS) : win.startMs;
+      if (overviewPeriod.preset !== 'custom' && accountCreationDayStartMs !== null) {
+        return Math.max(base, accountCreationDayStartMs);
+      }
+      return base;
+    })();
+
+    const isSameCalendarDay = toLocalDateKey(new Date(rawEffectiveStart)) === toLocalDateKey(new Date(win.endMs));
+
+    if (win.isSingleDay || (overviewPeriod.preset !== 'custom' && isSameCalendarDay)) {
       const hours = [0, 4, 8, 12, 16, 20, 24];
       const hourMs = 3600000;
-      const dayFormatted = new Date(win.startMs).toLocaleDateString(locale, {
+      const dayBase = new Date(win.endMs);
+      const dayStartMs = win.isSingleDay
+        ? win.startMs
+        : new Date(dayBase.getFullYear(), dayBase.getMonth(), dayBase.getDate(), 0, 0, 0, 0).getTime();
+      const dayKey = toLocalDateKey(new Date(dayStartMs));
+      const dayFormatted = new Date(dayStartMs).toLocaleDateString(locale, {
         day: 'numeric',
         month: 'short',
         year: 'numeric',
       });
       activeAccountsSeries = Array.from({ length: hours.length - 1 }, (_, idx) => {
-        const sliceEnd = idx === hours.length - 2 ? win.endMs : win.startMs + hours[idx + 1] * hourMs - 1;
+        const sliceEnd = idx === hours.length - 2 ? win.endMs : dayStartMs + hours[idx + 1] * hourMs - 1;
         const endLabel = hours[idx + 1] === 24 ? '23:59' : `${String(hours[idx + 1]).padStart(2, '0')}:00`;
         const startLabel = `${String(hours[idx]).padStart(2, '0')}:00`;
-        const countAtSlice = activeAccountList.filter(a => a.createdMs === null || a.createdMs <= sliceEnd).length;
+        const countAtSlice = activeAccountList.filter(a => (a.createdMs ?? accountCreatedMs ?? 0) <= sliceEnd).length;
         return {
-          dateKey: `${win.startDateKey}-h${idx}`,
+          dateKey: `${dayKey}-h${idx}`,
           label: endLabel,
           fullLabel: `${dayFormatted} · ${startLabel}–${endLabel}`,
           value: countAtSlice,
         };
       });
     } else {
-      const earliestCreated = activeAccountList.reduce<number>((min, item) => {
-        if (item.createdMs !== null && item.createdMs < min) return item.createdMs;
-        return min;
-      }, win.endMs - 30 * DAY_MS);
-      const effectiveStart = win.isAllTime ? Math.min(earliestCreated, win.endMs - 30 * DAY_MS) : win.startMs;
-      const totalDays = Math.max(1, Math.round((win.endMs - effectiveStart) / DAY_MS));
-      const bucketCount = totalDays <= 9 ? Math.max(2, totalDays) : 9;
-      const span = Math.max(1, (win.endMs - effectiveStart) / (bucketCount - 1));
-
-      activeAccountsSeries = Array.from({ length: bucketCount }, (_, i) => {
-        const pointMs = i === bucketCount - 1 ? win.endMs : Math.round(effectiveStart + i * span);
-        const d = new Date(pointMs);
-        const countAtPoint = activeAccountList.filter(a => a.createdMs === null || a.createdMs <= pointMs).length;
-        return {
-          dateKey: `${toLocalDateKey(d)}-${i}`,
-          label: d.toLocaleDateString(locale, { day: 'numeric', month: 'short' }),
-          fullLabel: d.toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric' }),
-          value: countAtPoint,
-        };
-      });
+      const effectiveStart = rawEffectiveStart;
+      const startMid = (() => {
+        const d = new Date(effectiveStart);
+        return new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, 0, 0, 0).getTime();
+      })();
+      const endMid = (() => {
+        const d = new Date(win.endMs);
+        return new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, 0, 0, 0).getTime();
+      })();
+      const distinctDays = Math.round((endMid - startMid) / DAY_MS) + 1;
+      if (distinctDays >= 2 && distinctDays <= 9) {
+        activeAccountsSeries = Array.from({ length: distinctDays }, (_, i) => {
+          const dayDt = new Date(startMid + i * DAY_MS);
+          const dayEnd = new Date(dayDt.getFullYear(), dayDt.getMonth(), dayDt.getDate(), 23, 59, 59, 999).getTime();
+          const countAtPoint = activeAccountList.filter(a => (a.createdMs ?? accountCreatedMs ?? 0) <= dayEnd).length;
+          return {
+            dateKey: `${toLocalDateKey(dayDt)}-${i}`,
+            label: dayDt.toLocaleDateString(locale, { day: 'numeric', month: 'short' }),
+            fullLabel: dayDt.toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric' }),
+            value: countAtPoint,
+          };
+        });
+      } else {
+        const bucketCount = 9;
+        const span = Math.max(1, (win.endMs - effectiveStart) / (bucketCount - 1));
+        activeAccountsSeries = Array.from({ length: bucketCount }, (_, i) => {
+          const pointMs = i === bucketCount - 1 ? win.endMs : Math.round(effectiveStart + i * span);
+          const d = new Date(pointMs);
+          const countAtPoint = activeAccountList.filter(a => (a.createdMs ?? accountCreatedMs ?? 0) <= pointMs).length;
+          return {
+            dateKey: `${toLocalDateKey(d)}-${i}`,
+            label: d.toLocaleDateString(locale, { day: 'numeric', month: 'short' }),
+            fullLabel: d.toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric' }),
+            value: countAtPoint,
+          };
+        });
+      }
     }
 
     return {
@@ -839,6 +919,7 @@ export function useAdminAnalyticsData(opts: UseAdminAnalyticsOptions) {
     selfWorkspaceId,
     uid,
     superAdmin,
+    adminCreatedMs,
     management.users,
     subscriptions,
     directory,
@@ -1029,29 +1110,64 @@ export function useAdminAnalyticsData(opts: UseAdminAnalyticsOptions) {
 
     // Build revenue curve across selected period when transactions exist
     const completedItems = items.filter(i => i.kind === 'completed');
-    const bucketCount = 8;
-    const effectiveStart = win.isAllTime
+    const accountCreationDayStartMs = !superAdmin && adminCreatedMs
+      ? (() => {
+          const dt = new Date(adminCreatedMs);
+          return new Date(dt.getFullYear(), dt.getMonth(), dt.getDate(), 0, 0, 0, 0).getTime();
+        })()
+      : null;
+    const rawEffectiveStart = win.isAllTime
       ? Math.min(
           completedItems[completedItems.length - 1]?.timestampMs ?? win.endMs - 30 * DAY_MS,
           win.endMs - 30 * DAY_MS,
         )
       : win.startMs;
-    const bucketSpan = Math.max(1, (win.endMs - effectiveStart) / bucketCount);
+    const effectiveStart =
+      revenuePeriod.preset !== 'custom' && accountCreationDayStartMs !== null
+        ? Math.max(rawEffectiveStart, accountCreationDayStartMs)
+        : rawEffectiveStart;
 
-    const revenueSeries: ChartPoint[] = Array.from({ length: bucketCount }, (_, idx) => {
-      const bStart = effectiveStart + idx * bucketSpan;
-      const bEnd = idx === bucketCount - 1 ? win.endMs + 1000 : effectiveStart + (idx + 1) * bucketSpan;
-      const sum = completedItems
-        .filter(it => it.timestampMs >= bStart && it.timestampMs < bEnd)
-        .reduce((acc, it) => acc + it.amountSelected, 0);
-      const dt = new Date(Math.min(win.endMs, bEnd));
-      return {
-        dateKey: `rev-${toLocalDateKey(dt)}-${idx}`,
-        label: dt.toLocaleDateString(locale, { day: 'numeric', month: 'short' }),
-        fullLabel: dt.toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric' }),
-        value: Math.round(sum * 100) / 100,
-      };
-    });
+    let revenueSeries: ChartPoint[] = [];
+    if (toLocalDateKey(new Date(effectiveStart)) === toLocalDateKey(new Date(win.endMs))) {
+      const hours = [0, 4, 8, 12, 16, 20, 24];
+      const hourMs = 3600000;
+      const dayBase = new Date(win.endMs);
+      const dayStartMs = new Date(dayBase.getFullYear(), dayBase.getMonth(), dayBase.getDate(), 0, 0, 0, 0).getTime();
+      const dayKey = toLocalDateKey(dayBase);
+      const dayFormatted = dayBase.toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric' });
+      revenueSeries = Array.from({ length: hours.length - 1 }, (_, idx) => {
+        const bStart = dayStartMs + hours[idx] * hourMs;
+        const bEnd = idx === hours.length - 2 ? win.endMs + 1000 : dayStartMs + hours[idx + 1] * hourMs;
+        const sum = completedItems
+          .filter(it => it.timestampMs >= bStart && it.timestampMs < bEnd)
+          .reduce((acc, it) => acc + it.amountSelected, 0);
+        const endLabel = hours[idx + 1] === 24 ? '23:59' : `${String(hours[idx + 1]).padStart(2, '0')}:00`;
+        const startLabel = `${String(hours[idx]).padStart(2, '0')}:00`;
+        return {
+          dateKey: `rev-${dayKey}-h${idx}`,
+          label: endLabel,
+          fullLabel: `${dayFormatted} · ${startLabel}–${endLabel}`,
+          value: Math.round(sum * 100) / 100,
+        };
+      });
+    } else {
+      const bucketCount = 8;
+      const bucketSpan = Math.max(1, (win.endMs - effectiveStart) / bucketCount);
+      revenueSeries = Array.from({ length: bucketCount }, (_, idx) => {
+        const bStart = effectiveStart + idx * bucketSpan;
+        const bEnd = idx === bucketCount - 1 ? win.endMs + 1000 : effectiveStart + (idx + 1) * bucketSpan;
+        const sum = completedItems
+          .filter(it => it.timestampMs >= bStart && it.timestampMs < bEnd)
+          .reduce((acc, it) => acc + it.amountSelected, 0);
+        const dt = new Date(Math.min(win.endMs, bEnd));
+        return {
+          dateKey: `rev-${toLocalDateKey(dt)}-${idx}`,
+          label: dt.toLocaleDateString(locale, { day: 'numeric', month: 'short' }),
+          fullLabel: dt.toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric' }),
+          value: Math.round(sum * 100) / 100,
+        };
+      });
+    }
 
     return {
       totalRevenue: Math.round(totalRevenue * 100) / 100,
@@ -1069,6 +1185,8 @@ export function useAdminAnalyticsData(opts: UseAdminAnalyticsOptions) {
     ar,
     selfWorkspaceId,
     uid,
+    superAdmin,
+    adminCreatedMs,
     billingInvoices,
     billingRequests,
     management.records,

@@ -54,6 +54,11 @@ export type Metrics = {
   cost_per_result: number | null
   conversion_rate: number | null
   roas: number | null
+  /** Absent on an API older than the extra columns. */
+  landing_page_views?: number | null
+  cost_per_landing_page_view?: number | null
+  cost_per_link_click?: number | null
+  link_ctr?: number | null
   days: number
 }
 
@@ -74,6 +79,9 @@ export type StructureRow = {
   optimization_goal?: string | null
   targeting?: Record<string, unknown> | null
   learning_stage?: string | null
+  ends_at?: string | null
+  /** Such as "7d_click_1d_view", or "mixed" when a campaign's ad sets differ. */
+  attribution_setting?: string | null
   metrics: Metrics
 }
 
@@ -281,8 +289,8 @@ export const adsApi = {
 
   structure: (accountId: number, level: Level, period: Period, filters: { campaign_id?: string; ad_set_id?: string } = {}) =>
     gosRequest<Structure>(`/ads/accounts/${accountId}/structure${query({ level, period, ...filters })}`),
-  insights: (accountId: number, period: Period, target: { level?: 'account' | Level; object_id?: string } = {}) =>
-    gosRequest<Insights>(`/ads/accounts/${accountId}/insights${query({ period, level: target.level ?? 'account', object_id: target.object_id })}`),
+  insights: (accountId: number, period: PeriodQuery, target: { level?: 'account' | Level; object_id?: string } = {}) =>
+    gosRequest<Insights>(`/ads/accounts/${accountId}/insights${query({ ...period, level: target.level ?? 'account', object_id: target.object_id })}`),
   pixels: (accountId: number) => gosRequest<{ pixels: Pixel[] }>(`/ads/accounts/${accountId}/pixels`).then(r => r.pixels),
 
   act: (accountId: number, body: ActionBody) =>

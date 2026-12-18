@@ -9,6 +9,8 @@ import { Avatar } from './ui';
 import type { BookingPage } from './model';
 
 export function screeningText(language: BookingPage['language'], copy: string) {
+  // A Dutch or German page shows its own language to every visitor, whatever their browser language.
+  if (language === 'nl' || language === 'de') return resolveDisplayTranslation(copy, language) ?? copy;
   if (language !== 'ar') {
     if (copy === 'Screening') return 'Quick questions';
     if (copy === 'Answer these required questions to see if this appointment is a fit.') return 'Please answer a few quick questions to help us prepare for your appointment.';
@@ -18,8 +20,9 @@ export function screeningText(language: BookingPage['language'], copy: string) {
 }
 
 export function bookingLocale(locale: string, pageLanguage?: BookingPage['language']) {
-  const arabic = pageLanguage === 'ar' || locale.startsWith('ar');
-  return arabic ? { lang: 'ar', dir: 'rtl' } as const : { lang: 'en', dir: 'ltr' } as const;
+  // The language chosen for the page wins; without one, follow the visitor's interface language.
+  const lang = pageLanguage ?? (locale.startsWith('ar') ? 'ar' : locale.startsWith('nl') ? 'nl' : locale.startsWith('de') ? 'de' : 'en');
+  return lang === 'ar' ? { lang: 'ar', dir: 'rtl' } as const : { lang, dir: 'ltr' } as const;
 }
 
 export function BookingScreeningView({ page, questions, answers, setAnswer, submit, saving, error, focusOnMount = true }: {

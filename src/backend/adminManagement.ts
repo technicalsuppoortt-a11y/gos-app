@@ -446,6 +446,10 @@ export function useAdminManagement(resources: readonly ManagementResource[], tem
           if (directData) {
             mergedTenants[tid] = directData;
           } else if (!mergedTenants[tid]) {
+            // Do not synthesize a duplicate phantom tenant under raw `user.id` when `adminTenantId` (`workspace-<uid>`) is the real workspace
+            if (tid === user.id && adminTenantId && adminTenantId !== user.id) {
+              continue;
+            }
             const matchingUser = Object.entries(users).find(([, u]) => u.tenantId === tid)
               ?? (tid.startsWith('workspace-') ? [tid.slice('workspace-'.length), users[tid.slice('workspace-'.length)]] : undefined)
               ?? (users[tid] ? [tid, users[tid]] : undefined);
@@ -456,11 +460,15 @@ export function useAdminManagement(resources: readonly ManagementResource[], tem
               || (tid === adminTenantId || tid === user.id || tid === `workspace-${user.id}`
                 ? user.name || 'Main Workspace'
                 : tid);
+            const inheritedCreated = matchedUserData?.createdAt ?? matchedUserData?.created ?? matchedUserData?.joined;
             mergedTenants[tid] = {
               name: fallbackName,
               ownerId: matchingUser?.[0] || user.id,
               email: matchedUserData?.email || '',
               status: matchedUserData?.status || 'Active',
+              ...(inheritedCreated ? { createdAt: inheritedCreated } : {}),
+              ...(matchedUserData?.accountType ? { accountType: matchedUserData.accountType } : {}),
+              ...(matchedUserData?.defaultAgencyFor ? { defaultAgencyFor: matchedUserData.defaultAgencyFor } : {}),
             };
           }
         }

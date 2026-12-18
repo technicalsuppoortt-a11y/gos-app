@@ -1,3 +1,4 @@
+import { contactFirstName, contactLastName } from './locale-copy.js';
 import { createHash, createHmac } from 'node:crypto';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -257,6 +258,7 @@ export function normalizeEmailProviderSettings(raw = {}, userFallback = {}) {
     customFromEmail: isValidEmailAddress(customFromEmail) ? customFromEmail : '',
     brandLogoUrl: String(raw.brandLogoUrl || '').trim().slice(0, 500),
     footerText: String(raw.footerText || '').trim().slice(0, 240),
+    locale: ['nl', 'en', 'ar', 'de'].includes(raw.locale) ? raw.locale : '',
     domainVerified: Boolean(raw.domainVerified),
     sesIdentityVerified: Boolean(raw.sesIdentityVerified),
     dkimTokens: Array.isArray(raw.dkimTokens) ? raw.dkimTokens.map(token => String(token)).slice(0, 6) : [],
@@ -277,7 +279,8 @@ export function resolveTenantSenderIdentity(settings = {}, overrides = {}) {
     replyTo: isValidEmailAddress(replyTo) ? replyTo : undefined,
     brandName: fromName,
     brandLogoUrl: settings.brandLogoUrl || undefined,
-    footerText: settings.footerText || `© ${new Date().getFullYear()} ${fromName}. All rights reserved.`,
+    // Empty means the email template adds a footer in the recipient's language.
+    footerText: settings.footerText || '',
     mode: settings.mode || 'custom_domain',
     displayFrom: fromEmail ? `"${fromName}" <${fromEmail}>` : fromName,
     verified: settings.mode === 'email_identity' ? Boolean(settings.emailIdentityVerified) : Boolean(settings.domainVerified || settings.sesIdentityVerified),
@@ -292,9 +295,18 @@ export function sanitizeCampaignHtml(html) {
 }
 
 export function personalizeRecipientText(template, recipient = {}, senderIdentity = {}, appUrl = 'https://app.upklick.net') {
-  const name = recipient.name || recipient.email?.split('@')[0] || 'there';
+  // Never fall back to the email prefix ("qa@..." became "Beste QA"). Unknown names become empty
+  // and the "Beste ," / "Hi ," leftovers are cleaned below.
+  const name = String(recipient.name || '').includes('@') ? '' : String(recipient.name || '').trim();
+  const firstName = contactFirstName(recipient);
+  const lastName = contactLastName(recipient);
   return String(template || '')
     .replaceAll('{{name}}', name)
+    .replaceAll('{{first_name}}', firstName)
+    .replaceAll('{{firstName}}', firstName)
+    .replaceAll('{{last_name}}', lastName)
+    .replace(/\b(Beste|Hallo|Hoi)\s+([,!])/g, 'Hallo$2')
+    .replace(/\b(Hi|Hello|Dear|Hey)\s+([,!])/g, 'Hello$2')
     .replaceAll('{{email}}', recipient.email || '')
     .replaceAll('{{phone}}', recipient.phone || '')
     .replaceAll('{{company}}', recipient.company || senderIdentity.brandName || '')

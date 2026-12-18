@@ -1,3 +1,5 @@
+import { emailCopy, ensureUnsubscribeHtml, normalizeEmailLocale, unsubscribeFooterHtml } from './locale-copy.js';
+
 /**
  * HTML Email Templates for UpKlick
  * Built with industry-standard HTML email table layouts, prominent brand logos, and anti-clipping protection for Gmail & Outlook.
@@ -92,10 +94,14 @@ const baseEmailStyle = `
 function wrapEmailBody(contentHtml, preheaderText = '', brandOptions = {}) {
   const uniqueToken = `${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
   const displayBrand = brandOptions.brandName || 'UpKlick';
-  const footerCopy = brandOptions.footerText || `&copy; ${new Date().getFullYear()} ${displayBrand}. All rights reserved. | جميع الحقوق محفوظة.`;
+  // Without a locale keep the original bilingual footer (system emails); with one, use that language only.
+  const footerCopy = brandOptions.footerText || (brandOptions.locale
+    ? emailCopy(brandOptions.locale).rights(new Date().getFullYear(), displayBrand)
+    : `&copy; ${new Date().getFullYear()} ${displayBrand}. All rights reserved. | جميع الحقوق محفوظة.`);
+  const htmlLang = brandOptions.locale ? normalizeEmailLocale(brandOptions.locale) : 'ar';
   return `
 <!DOCTYPE html>
-<html lang="ar">
+<html lang="${htmlLang}">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -233,41 +239,43 @@ export function getCampaignEmailTemplate({
   actionText,
   brandName,
   brandLogoUrl,
-  footerText
+  footerText,
+  locale
 }) {
   const rawHtml = String(messageHtml || '');
+  const copy = emailCopy(locale);
 
   // If the email was built using the Visual Email Builder, it contains its own full layout
   if (rawHtml.includes('<!-- upklick-custom-email-builder -->') || rawHtml.includes('data-ghl-email-root')) {
     let finalHtml = rawHtml;
-    if (unsubscribeUrl && !finalHtml.includes(unsubscribeUrl)) {
+    if (unsubscribeUrl) {
       finalHtml = finalHtml.replaceAll('{{unsubscribe_url}}', unsubscribeUrl);
+      // Marketing email must always carry an unsubscribe link, even if the design has none.
+      finalHtml = ensureUnsubscribeHtml(finalHtml, unsubscribeUrl, locale);
     }
     return finalHtml;
   }
 
   const displayBrand = brandName || 'UpKlick';
-  const recipientName = name ? name : 'عزيزنا العميل';
+  const greeting = name ? copy.greeting(name) : copy.neutralGreeting;
+  const align = copy.dir === 'rtl' ? 'right' : 'left';
   const content = `
-    <div style="direction: rtl; text-align: right;">
-      <h2 class="title">${title || `رسالة من ${displayBrand}`}</h2>
-      <p class="text">مرحباً ${recipientName}،</p>
+    <div style="direction: ${copy.dir}; text-align: ${align};">
+      <h2 class="title">${title || copy.messageFrom(displayBrand)}</h2>
+      <p class="text">${greeting}</p>
       <div class="text">${messageHtml || ''}</div>
       ${actionUrl ? `
       <div style="text-align: center; margin-top: 32px;">
         <a href="${actionUrl}" target="_blank" class="btn">${actionText || displayBrand}</a>
       </div>` : ''}
-      ${unsubscribeUrl ? `
-      <p class="footer" style="margin-top: 28px;">
-        لا ترغب في رسائل التسويق؟
-        <a href="${unsubscribeUrl}" style="color: #a0aec0;">إلغاء الاشتراك</a>
-      </p>` : ''}
+      ${unsubscribeUrl ? unsubscribeFooterHtml(unsubscribeUrl, locale) : ''}
     </div>
   `;
-  return wrapEmailBody(content, title || `رسالة من ${displayBrand}`, {
+  return wrapEmailBody(content, title || copy.messageFrom(displayBrand), {
     brandName: displayBrand,
     brandLogoUrl,
-    footerText
+    footerText,
+    locale: normalizeEmailLocale(locale)
   });
 }
 

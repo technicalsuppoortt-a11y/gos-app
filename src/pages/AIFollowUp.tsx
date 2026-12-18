@@ -846,12 +846,21 @@ export const AIFollowUp: React.FC<Props> = ({ notify: notifyParent, section = "f
     if (generation.current) return;
     const leadId = target === 'lead' ? selectedId : undefined;
     if (target === 'lead' && !leadId) return;
+    // Step labels ("Email", "Calendar reminder") and inbox channels ("website") must be mapped to the
+    // channel ids generateFollowUp accepts; unmapped values used to fail with "Choose a valid lead, channel…".
+    const rawChannel = String(target === 'lead' ? selectedChannel : (modal === 'new-sequence' ? sequenceSteps[0]?.action : workflowAction) ?? '').trim().toLowerCase();
+    const draftChannel = ({ email: 'email', 'e-mail': 'email', 'calendar reminder': 'email', whatsapp: 'whatsapp', instagram: 'instagram', messenger: 'messenger', facebook: 'facebook', website: 'website', sms: 'sms' } as Record<string, string>)[rawChannel];
+    if (!draftChannel) {
+      showToast.error(translateText('This step does not send a message, so there is no text to draft.'));
+      return;
+    }
     generation.current = true; setGenerating(true);
     const context = generationContext.current;
     try {
       const result = await callBackend<{ text: string }>('generateFollowUp', {
         ...(leadId ? { leadId } : {}),
-        channel: target === 'lead' ? selectedChannel : (modal === 'new-sequence' ? sequenceSteps[0]?.action : workflowAction)?.toLowerCase(),
+        channel: draftChannel,
+        language: typeof document !== 'undefined' ? document.documentElement.lang : '',
         instruction: target === 'lead' ? messageText : `Workflow: ${newWorkflowName}. From ${workflowFrom} to ${workflowTo}. ${workflowMessage}`,
       });
       if (context !== generationContext.current) return;
@@ -2398,7 +2407,8 @@ export const AIFollowUp: React.FC<Props> = ({ notify: notifyParent, section = "f
           />
         </div>
       </div>}
-      {!isAutomation && localizeNode(renderKpis())}
+      {/* The Analytics tabs render their own KPI row; showing this one too duplicated every stat card. */}
+      {!isAutomation && tab !== "Analytics" && tab !== "Settings & Analysis" && localizeNode(renderKpis())}
       <div hidden={tab !== 'Knowledge'} className={`w-full ${tab === 'Knowledge' ? 'af-knowledge-tab-wrap min-h-0' : 'flex-1 min-h-0 overflow-y-auto'}`}>
         {renderKnowledgeTab()}
       </div>
@@ -2811,11 +2821,14 @@ export const AIFollowUp: React.FC<Props> = ({ notify: notifyParent, section = "f
                   <label>{translateText("Language")}<MenuSelect
                       value={assistantLanguage}
                       onChange={setAssistantLanguage}
-                      options={[
-                        "Auto-detect Arabic / English",
+                      options={[...new Set([
+                        "Auto-detect contact language",
+                        "Dutch",
                         "English",
                         "Arabic",
-                      ].map((item) => ({ value: item, label: item }))}
+                        "German",
+                        assistantLanguage,
+                      ])].filter(Boolean).map((item) => ({ value: item, label: translateText(item) }))}
                     />
                   </label>
                   <label>{translateText("Primary goal")}<MenuSelect

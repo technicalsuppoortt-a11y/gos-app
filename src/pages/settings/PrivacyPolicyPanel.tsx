@@ -40,7 +40,7 @@ export function PrivacyPolicyPanel({ mode = 'panel' }: PrivacyPolicyPanelProps) 
 
   // Environment variables with solid fallbacks
   const appName = import.meta.env.VITE_APP_NAME || 'Upklick Platform';
-  const supportEmail = 'technicalsuppoortt@gmail.com';
+  const supportEmail = 'technicalsupport@gmail.com';
   const appUrl = 'https://app.upklick.net/';
   const fallbackWebUrl = 'https://app.upklick.net/';
 

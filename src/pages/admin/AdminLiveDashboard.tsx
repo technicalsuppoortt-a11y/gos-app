@@ -10,37 +10,24 @@ import {
   BarChart3,
   Building2,
   CalendarDays,
-  Check,
-  CheckCircle2,
   ChevronRight,
   Clock,
-  Code2,
   Coins,
   CreditCard,
-  Database,
   FileText,
-  Globe,
   Grid2X2,
   Layers,
   LayoutTemplate,
-  Mail,
-  MessageCircle,
   MessagesSquare,
-  Plug,
   RefreshCw,
-  Server,
   Users,
-  Wallet,
-  Webhook,
   Workflow,
   X,
   Zap,
 } from 'lucide-react';
 import { useCurrency } from '../../context/CurrencyContext';
 import { translateText, useUILanguage } from '../../i18n/display';
-import type { DashboardHealthItem } from '../../backend/adminDashboard';
 import { safeDate } from '../../utils/safeDate';
-import { FacebookIcon, InstagramIcon } from '../inbox/ChannelIcons';
 import {
   AdminCustomSelect,
   AdminDateFilterPopover,
@@ -48,7 +35,6 @@ import {
 } from './AdminDashboardControls';
 import {
   formatAdminDateRangeLabel,
-  formatHealthFailureAlert,
   resolveAdminDateLocale,
   toLocalDateKey,
   useAdminOverviewData,
@@ -58,8 +44,6 @@ import {
 } from './useAdminOverviewData';
 import './admin-dashboard.css';
 import { useOverviewChartMotion } from './useOverviewChartMotion';
-
-type HealthFilterTab = 'all' | 'service' | 'payment' | 'connection';
 
 function OverviewSkeleton({ kind = 'rows' }: { kind?: 'rows' | 'chart' | 'ring' | 'value' }) {
   return (
@@ -102,13 +86,6 @@ function formatRelativeTime(iso: string, ar: boolean, uiLang: string): string {
   }
   const locale = resolveAdminDateLocale(uiLang);
   return parsed.toLocaleDateString(locale, { month: 'short', day: 'numeric' });
-}
-
-function formatHealthTimestamp(iso: string | undefined): string {
-  const parsed = safeDate(iso);
-  if (!parsed) return '—';
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${parsed.getFullYear()}-${pad(parsed.getMonth() + 1)}-${pad(parsed.getDate())} ${pad(parsed.getHours())}:${pad(parsed.getMinutes())}`;
 }
 
 /**
@@ -480,7 +457,6 @@ export function AdminDashboard() {
   const ar = uiLang.startsWith('ar');
   const reducedMotion = useReducedMotion();
   const [searchParams, setSearchParams] = useSearchParams();
-  const activeTab = searchParams.get('view') === 'health' ? 'health' : 'overview';
 
   const [reload, setReload] = useState(0);
   const [online, setOnline] = useState(navigator.onLine);
@@ -489,9 +465,14 @@ export function AdminDashboard() {
   const [customDateFilter, setCustomDateFilter] = useState<AdminDateFilterValue | null>(null);
   const [datePopoverOpen, setDatePopoverOpen] = useState(false);
   const [hoveredDonutKey, setHoveredDonutKey] = useState<string | null>(null);
-  const [healthFilter, setHealthFilter] = useState<HealthFilterTab>('all');
-  const [healthPage, setHealthPage] = useState(1);
-  const [healthPageSize, setHealthPageSize] = useState(10);
+
+  useEffect(() => {
+    if (searchParams.has('view')) {
+      const copy = new URLSearchParams(searchParams);
+      copy.delete('view');
+      setSearchParams(copy, { replace: true });
+    }
+  }, [searchParams, setSearchParams]);
 
   useEffect(() => {
     const update = () => {
@@ -513,7 +494,7 @@ export function AdminDashboard() {
     ar,
     uiLang,
     dateFilter: customDateFilter,
-    healthImmediate: activeTab === 'health',
+    healthImmediate: false,
   });
 
   const isChartLoading =
@@ -535,16 +516,6 @@ export function AdminDashboard() {
       setChartMetric('clients');
     }
   }, [overview.loading, customDateFilter, overview.totalLeads, overview.totalClientAccounts]);
-
-  const switchSubTab = (next: 'overview' | 'health') => {
-    if (next === 'health') {
-      setSearchParams({ view: 'health' }, { replace: true });
-    } else {
-      const copy = new URLSearchParams(searchParams);
-      copy.delete('view');
-      setSearchParams(copy, { replace: true });
-    }
-  };
 
   const handleRangeSelectChange = (nextVal: string) => {
     if (nextVal === 'custom') {
@@ -627,133 +598,6 @@ export function AdminDashboard() {
       </span>
     );
   };
-
-  const renderServiceName = (item: DashboardHealthItem) => {
-    if (item.id === 'firestore' || /firestore|cloud data/i.test(item.name)) {
-      return translateText('Cloud Data Sync');
-    }
-    if (item.id === 'functions' || /functions|backend services/i.test(item.name)) {
-      return translateText('Backend Services');
-    }
-    if (item.id === 'gos-api') return 'GOS API';
-    if (item.id === 'meta-messenger') return translateText('Meta — Facebook Messenger');
-    if (item.id === 'meta-instagram') return translateText('Meta — Instagram');
-    if (item.id === 'meta-whatsapp') return translateText('Meta — WhatsApp Business');
-    if (item.id === 'marketing-tracking') return translateText('Meta Pixel & Marketing Tracking');
-    if (item.id === 'integration-gmail') return translateText('Gmail / Google Workspace');
-    if (item.id === 'integration-google-calendar') return translateText('Google Calendar');
-    if (item.id === 'platform-smtp') return translateText('Platform Email (SMTP)');
-    if (item.id === 'custom-domains') return translateText('Custom Domains & SSL');
-    return translateText(item.name);
-  };
-
-  const renderServiceMode = (item: DashboardHealthItem) => {
-    const m = (item.mode || '').toLowerCase();
-    if (!m || m === 'server' || m === 'unknown') return '';
-    if (m === 'sandbox') return translateText('Sandbox environment');
-    if (m === 'live') return translateText('Live environment');
-    if (m === 'manual') return translateText('Manual method');
-    if (m === 'oauth') return translateText('OAuth / Cloud API');
-    if (m === 'ssl') return 'DNS & SSL';
-    if (m === 'cloud') return translateText('Cloud sync');
-    if (m === 'webhook') return 'Webhook';
-    return item.mode;
-  };
-
-  const renderServiceDetail = (detail: string) => {
-    const cleaned = detail.replace(/firebase|firestore|database/gi, 'Cloud').trim();
-    if (/^server read completed\.?$/i.test(cleaned)) {
-      return translateText('Server read completed.');
-    }
-    if (/^authenticated dashboard callable completed\.?$/i.test(cleaned)) {
-      return translateText('Authenticated dashboard callable completed.');
-    }
-    if (/^health endpoint responded successfully\.?$/i.test(cleaned)) {
-      return translateText('Health endpoint responded successfully.');
-    }
-    if (/^not connected yet\.?$/i.test(cleaned)) {
-      return translateText('Not connected yet.');
-    }
-    if (/^disabled in payment settings\.?$/i.test(cleaned)) {
-      return translateText('Disabled in payment settings.');
-    }
-    if (/^manual payment method configured and active\.?$/i.test(cleaned)) {
-      return translateText('Manual payment method configured and active.');
-    }
-    if (/^channel connected and active\.?$/i.test(cleaned)) {
-      return translateText('Channel connected and active.');
-    }
-    if (/^no custom domains connected yet\.?$/i.test(cleaned)) {
-      return translateText('No custom domains connected yet.');
-    }
-    if (/^no meta pixel, ga4, or marketing webhook configured\.?$/i.test(cleaned)) {
-      return translateText('No Meta Pixel, GA4, or marketing webhook configured.');
-    }
-    const connectedMatch = cleaned.match(/^Connected \((.+)\)\.?$/i);
-    if (connectedMatch) {
-      return `${translateText('Connected')} (${connectedMatch[1]})`;
-    }
-    const activeMatch = cleaned.match(/^Active \((.+)\)\.?$/i);
-    if (activeMatch) {
-      return `${translateText('Active')} (${activeMatch[1]})`;
-    }
-    const httpFail = cleaned.match(/^provider check failed \((HTTP \d{3})\)\.?$/i);
-    if (httpFail) {
-      return `${translateText('Provider check failed')} (${httpFail[1].toUpperCase()})`;
-    }
-    return translateText(cleaned);
-  };
-
-  const renderServiceIcon = (item: DashboardHealthItem) => {
-    if (item.id === 'firestore') return <Database size={16} />;
-    if (item.id === 'functions') return <Server size={16} />;
-    if (item.id === 'gos-api') return <Code2 size={16} />;
-    if (item.id === 'meta-messenger') return <FacebookIcon size={16} />;
-    if (item.id === 'meta-instagram') return <InstagramIcon size={16} />;
-    if (item.id === 'meta-whatsapp') return <MessageCircle size={16} />;
-    if (item.id === 'marketing-tracking') return <Webhook size={16} />;
-    if (item.id === 'integration-gmail' || item.id === 'platform-smtp') return <Mail size={16} />;
-    if (item.id === 'integration-google-calendar') return <CalendarDays size={16} />;
-    if (item.id === 'custom-domains') return <Globe size={16} />;
-    if (item.id.startsWith('manual-') || item.mode === 'manual') return <Wallet size={16} />;
-    if (item.category === 'connection') return <Plug size={16} />;
-    return <CreditCard size={16} />;
-  };
-
-  const filteredHealthItems = useMemo(() => {
-    if (healthFilter === 'all') return overview.healthItems;
-    return overview.healthItems.filter(item => {
-      const cat =
-        item.category ??
-        (['firestore', 'functions', 'gos-api'].includes(item.id) ? 'service' : 'payment');
-      return cat === healthFilter;
-    });
-  }, [overview.healthItems, healthFilter]);
-  const healthPageCount = Math.max(1, Math.ceil(filteredHealthItems.length / healthPageSize));
-  const currentHealthPage = Math.min(healthPage, healthPageCount);
-  const healthStart = (currentHealthPage - 1) * healthPageSize;
-  const pagedHealthItems = filteredHealthItems.slice(healthStart, healthStart + healthPageSize);
-  if (healthPage !== currentHealthPage) setHealthPage(currentHealthPage);
-
-  const healthCounts = useMemo(() => {
-    let service = 0;
-    let payment = 0;
-    let connection = 0;
-    for (const item of overview.healthItems) {
-      const cat =
-        item.category ??
-        (['firestore', 'functions', 'gos-api'].includes(item.id) ? 'service' : 'payment');
-      if (cat === 'service') service++;
-      else if (cat === 'payment') payment++;
-      else connection++;
-    }
-    return {
-      all: overview.healthItems.length,
-      service,
-      payment,
-      connection,
-    };
-  }, [overview.healthItems]);
 
   const donutRadius = 44;
   const donutCircumference = 2 * Math.PI * donutRadius;
@@ -858,41 +702,13 @@ export function AdminDashboard() {
             type="button"
             className="adm-btn-refresh"
             onClick={() => setReload(n => n + 1)}
-            disabled={!online || overview.health.loading}
-            aria-label={translateText('Check Status')}
+            disabled={!online || overview.syncing}
+            aria-label={translateText('Refresh')}
           >
-            <RefreshCw size={14} className={overview.health.loading ? 'adm-spin' : ''} />
-            <span>{translateText('Check Status')}</span>
+            <RefreshCw size={14} className={overview.syncing ? 'adm-spin' : ''} />
+            <span>{translateText('Refresh')}</span>
           </button>
         </div>
-      </div>
-
-      {/* Sub-Tabs: نظرة عامة | صحة النظام */}
-      <div className="adm-ov-subtabs" role="tablist" aria-label={translateText('Dashboard views')}>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === 'overview'}
-          className={`adm-ov-subtab${activeTab === 'overview' ? ' is-active' : ''}`}
-          onClick={() => switchSubTab('overview')}
-        >
-          <span>{translateText('Overview')}</span>
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === 'health'}
-          className={`adm-ov-subtab${activeTab === 'health' ? ' is-active' : ''}`}
-          onClick={() => switchSubTab('health')}
-        >
-          <span>{translateText('System Health')}</span>
-          {overview.healthReady && (
-            <span
-              className={`adm-ov-subtab-dot${overview.failedHealthItems.length === 0 ? ' is-ok' : ''}`}
-              aria-hidden="true"
-            />
-          )}
-        </button>
       </div>
 
       {overview.error && (
@@ -907,8 +723,7 @@ export function AdminDashboard() {
         </div>
       )}
 
-      {activeTab === 'overview' ? (
-        <>
+      <>
           {/* 4 Deduplicated Top KPI Cards */}
           <div className="adm-ov-kpis" aria-busy={overview.loading} data-loading={overview.loading || undefined}>
             <article className="adm-ov-kpi">
@@ -984,81 +799,29 @@ export function AdminDashboard() {
                     {overview.wonLeadsTotal} {translateText('won')}
                   </span>
                 )}
-                <button
-                  type="button"
-                  onClick={() => switchSubTab('health')}
-                  className={`adm-ov-health-mini-btn ${
-                    overview.healthReady && overview.failedHealthItems.length === 0
-                      ? 'is-ok'
-                      : 'is-warn'
-                  }`}
-                  title={translateText('System Health')}
-                >
-                  {overview.healthReady ? (
-                    <>
-                      <CheckCircle2 size={11} />
-                      <span>
-                        {overview.healthyChecks.length} / {overview.enabledChecks.length}{' '}
-                        {translateText('healthy')}
-                      </span>
-                    </>
-                  ) : (
-                    <span>{translateText('Checking…')}</span>
-                  )}
-                </button>
               </div>
             </article>
           </div>
 
-          {/* Conditional Real Alerts (Expiring Subscriptions & Gateway Failures) */}
-          {(overview.expiringSoonSubscriptions.length > 0 ||
-            overview.failedHealthItems.length > 0) && (
+          {/* Conditional Real Alerts (Expiring Subscriptions) */}
+          {overview.expiringSoonSubscriptions.length > 0 && (
             <div className="adm-ov-alerts">
-              {overview.expiringSoonSubscriptions.length > 0 && (
-                <div className="adm-ov-alert is-warning" role="status">
-                  <div className="adm-ov-alert-main">
-                    <AlertTriangle size={19} />
-                    <div className="adm-ov-alert-copy">
-                      <strong>{translateText('Alert: Subscriptions expiring soon')}</strong>
-                      <p>
-                        {ar
-                          ? `يوجد ${overview.expiringSoonSubscriptions.length} اشتراكات ستنتهي خلال 7 أيام. راجعها لتجنب توقف الخدمات.`
-                          : `${overview.expiringSoonSubscriptions.length} ${translateText('subscriptions will expire within 7 days. Review them to avoid service interruption.')}`}
-                      </p>
-                    </div>
+              <div className="adm-ov-alert is-warning" role="status">
+                <div className="adm-ov-alert-main">
+                  <AlertTriangle size={19} />
+                  <div className="adm-ov-alert-copy">
+                    <strong>{translateText('Alert: Subscriptions expiring soon')}</strong>
+                    <p>
+                      {ar
+                        ? `يوجد ${overview.expiringSoonSubscriptions.length} اشتراكات ستنتهي خلال 7 أيام. راجعها لتجنب توقف الخدمات.`
+                        : `${overview.expiringSoonSubscriptions.length} ${translateText('subscriptions will expire within 7 days. Review them to avoid service interruption.')}`}
+                    </p>
                   </div>
-                  <Link to="/admin/plans" className="adm-ov-alert-cta">
-                    <span>{translateText('View Subscriptions')}</span>
-                  </Link>
                 </div>
-              )}
-
-              {overview.failedHealthItems.length > 0 && (
-                <div className="adm-ov-alert is-danger" role="alert">
-                  <div className="adm-ov-alert-main">
-                    <AlertCircle size={19} />
-                    <div className="adm-ov-alert-copy">
-                      <strong dir="ltr">
-                        {overview.failedHealthItems
-                          .map(item => formatHealthFailureAlert(item, ar))
-                          .join('  |  ')}
-                      </strong>
-                      <p>
-                        {translateText(
-                          'One or more backend or payment gateway checks require attention.',
-                        )}
-                      </p>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    className="adm-ov-alert-cta"
-                    onClick={() => switchSubTab('health')}
-                  >
-                    <span>{translateText('System Health')}</span>
-                  </button>
-                </div>
-              )}
+                <Link to="/admin/plans" className="adm-ov-alert-cta">
+                  <span>{translateText('View Subscriptions')}</span>
+                </Link>
+              </div>
             </div>
           )}
 
@@ -1406,244 +1169,7 @@ export function AdminDashboard() {
               </div>
             </section>
           </div>
-        </>
-      ) : (
-        /* System Health Tab View — Core Services, Payment Gateways/Methods & Meta/External Connections */
-        <section className="adm-health-card" aria-label={translateText('System Health')}>
-          {overview.health.error ? (
-            <div className="adm-ov-alert is-danger" role="alert">
-              <div className="adm-ov-alert-main">
-                <AlertCircle size={19} />
-                <div className="adm-ov-alert-copy">
-                  <strong>{translateText('Check failed')}</strong>
-                  <p>{overview.health.error}</p>
-                </div>
-              </div>
-            </div>
-          ) : overview.failedHealthItems.length > 0 ? (
-            <div className="adm-ov-alert is-danger" role="alert">
-              <div className="adm-ov-alert-main">
-                <AlertCircle size={19} />
-                <div className="adm-ov-alert-copy">
-                  <strong dir="ltr">
-                    {overview.failedHealthItems
-                      .map(item => formatHealthFailureAlert(item, ar))
-                      .join('  |  ')}
-                  </strong>
-                </div>
-              </div>
-            </div>
-          ) : overview.healthReady ? (
-            <div className="adm-ov-alert is-success" role="status">
-              <div className="adm-ov-alert-main">
-                <CheckCircle2 size={19} />
-                <div className="adm-ov-alert-copy">
-                  <strong>
-                    {translateText(
-                      'All active system services, payment methods, and connections are healthy',
-                    )}
-                  </strong>
-                  <p>
-                    {overview.healthyChecks.length} / {overview.enabledChecks.length}{' '}
-                    {translateText('active checks verified')}
-                  </p>
-                </div>
-              </div>
-            </div>
-          ) : null}
-
-          <div className="adm-health-toolbar">
-            <div className="adm-health-toolbar-start">
-              <button
-                type="button"
-                className="adm-health-recheck-btn"
-                disabled={!online || overview.health.loading}
-                onClick={() => setReload(n => n + 1)}
-              >
-                <RefreshCw size={15} className={overview.health.loading ? 'adm-spin' : ''} />
-                <span>{translateText('Recheck')}</span>
-              </button>
-
-              <div
-                className="adm-health-filter-pills"
-                role="tablist"
-                aria-label={translateText('Filter health checks')}
-              >
-                {(
-                  [
-                    { id: 'all', label: translateText('All'), count: healthCounts.all },
-                    {
-                      id: 'service',
-                      label: translateText('Core Services'),
-                      count: healthCounts.service,
-                    },
-                    {
-                      id: 'payment',
-                      label: translateText('Payment Methods'),
-                      count: healthCounts.payment,
-                    },
-                    {
-                      id: 'connection',
-                      label: translateText('Meta & Connections'),
-                      count: healthCounts.connection,
-                    },
-                  ] as const
-                ).map(tab => (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={healthFilter === tab.id}
-                    className={`adm-health-filter-pill${healthFilter === tab.id ? ' is-active' : ''}`}
-                    onClick={() => { setHealthFilter(tab.id); setHealthPage(1); }}
-                  >
-                    <span>{tab.label}</span>
-                    <span className="adm-health-filter-count">{tab.count}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="adm-health-toolbar-actions">
-              <Link to="/admin/payments-gateways" className="adm-ov-head-btn">
-                <span>{translateText('Manage payment gateways')}</span>
-                <ArrowUpRight size={14} />
-              </Link>
-              <Link to="/admin/integrations" className="adm-ov-head-btn">
-                <span>{translateText('Manage integrations')}</span>
-                <ArrowUpRight size={14} />
-              </Link>
-            </div>
-          </div>
-
-          <div className="adm-health-table-box">
-            <table className="adm-health-table">
-              <thead>
-                <tr>
-                  <th>{translateText('Service / Integration')}</th>
-                  <th>{translateText('Category')}</th>
-                  <th>{translateText('Status')}</th>
-                  <th>{translateText('Last checked')}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filteredHealthItems.length > 0 ? (
-                  pagedHealthItems.map(item => {
-                    const modeText = renderServiceMode(item);
-                    const isHealthy = item.status === 'healthy';
-                    const isFailed = item.status === 'error' || item.status === 'unreachable';
-                    const isDisabled = item.status === 'disabled';
-                    const isNotConfigured = item.status === 'not_configured';
-                    const isConnection = item.category === 'connection';
-
-                    const pillClass = isHealthy
-                      ? 'is-healthy'
-                      : isFailed
-                        ? 'is-failed'
-                        : isDisabled || isNotConfigured
-                          ? 'is-disabled'
-                          : 'is-unverified';
-                    const pillLabel = isHealthy
-                      ? isConnection
-                        ? translateText('Connected')
-                        : translateText('Healthy')
-                      : isFailed
-                        ? item.status === 'unreachable'
-                          ? translateText('Unreachable')
-                          : translateText('Check failed')
-                        : isConnection
-                          ? translateText('Not connected')
-                          : isDisabled
-                            ? translateText('Disabled')
-                            : isNotConfigured
-                              ? translateText('Not configured')
-                              : translateText('Unverified');
-
-                    const categoryLabel =
-                      item.category === 'connection'
-                        ? translateText(item.kind || 'External integration')
-                        : item.category === 'payment'
-                          ? translateText(item.kind || 'Payment gateway')
-                          : translateText(item.kind || 'Infrastructure');
-
-                    return (
-                      <tr key={item.id}>
-                        <td>
-                          <div className="adm-health-svc-cell">
-                            <span className="adm-health-svc-icon" aria-hidden="true">
-                              {renderServiceIcon(item)}
-                            </span>
-                            <div>
-                              <div className="adm-health-svc-title">
-                                <strong>{renderServiceName(item)}</strong>
-                                {modeText && (
-                                  <span className="adm-health-svc-mode">{modeText}</span>
-                                )}
-                              </div>
-                              <small className="adm-health-svc-detail" dir="auto">
-                                {renderServiceDetail(item.detail)}
-                              </small>
-                            </div>
-                          </div>
-                        </td>
-                        <td>
-                          <span className="adm-health-kind-tag">{categoryLabel}</span>
-                        </td>
-                        <td>
-                          <div className="adm-health-status-wrap">
-                            <span className={`adm-health-pill ${pillClass}`}>
-                              {isHealthy ? (
-                                <Check size={13} />
-                              ) : isFailed ? (
-                                <X size={13} />
-                              ) : null}
-                              <span>{pillLabel}</span>
-                            </span>
-                            {item.manageTo && (isFailed || isNotConfigured) && (
-                              <Link to={item.manageTo} className="adm-health-row-link">
-                                <span>{translateText('Configure')}</span>
-                                <ArrowUpRight size={11} />
-                              </Link>
-                            )}
-                          </div>
-                        </td>
-                        <td>
-                          <div className="adm-health-checked-cell" dir="ltr">
-                            <span>{formatHealthTimestamp(overview.health.data?.checkedAt)}</span>
-                            {item.latencyMs !== null && (
-                              <span className="adm-health-latency">({item.latencyMs} ms)</span>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })
-                ) : (
-                  <tr>
-                    <td colSpan={4} className="adm-ov-empty">
-                      {overview.health.loading
-                        ? translateText('Checking backend connections…')
-                        : translateText('No health checks available in this category.')}
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-          <div className="adm-health-pagination">
-            <div className="adm-health-page-size">
-              <span>{translateText('Rows per page')}</span>
-              <AdminCustomSelect value={String(healthPageSize)} options={[5, 10, 20, 50].map(size => ({ value: String(size), label: String(size) }))} ariaLabel={translateText('Rows per page')} onChange={value => { setHealthPageSize(Number(value)); setHealthPage(1); }} size="xs" />
-            </div>
-            <span role="status" className="adm-health-page-summary">{translateText(`Showing ${filteredHealthItems.length ? healthStart + 1 : 0}–${Math.min(healthStart + healthPageSize, filteredHealthItems.length)} of ${filteredHealthItems.length}`)}</span>
-            <nav aria-label={translateText('Pagination')}>
-              <button type="button" disabled={currentHealthPage === 1} onClick={() => setHealthPage(currentHealthPage - 1)}>{translateText('Previous')}</button>
-              <span>{currentHealthPage} / {healthPageCount}</span>
-              <button type="button" disabled={currentHealthPage === healthPageCount} onClick={() => setHealthPage(currentHealthPage + 1)}>{translateText('Next')}</button>
-            </nav>
-          </div>
-        </section>
-      )}
+      </>
     </div>
   );
 }

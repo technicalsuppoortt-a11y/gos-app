@@ -1,6 +1,6 @@
 import { useCloudState, useEntities } from '../backend/workspace';
 import { backendError } from '../backend/firebase';
-import { gosApi } from '../backend/gosApi';
+import { gosApi, inboxMediaUrl } from '../backend/gosApi';
 import { MessagingWindowStatus } from './inbox/MessagingWindowStatus';
 import { lastCustomerMessageAt, metaMessagingWindow } from '../../functions/meta-messaging-window.js';
 import { useGosAI } from '../backend/useGosAI';
@@ -258,7 +258,7 @@ function Avatar({
   size = 40,
   channel,
 }: {
-  person: { name: string; avatar?: string; initials: string };
+  person: { name: string; avatar?: string; avatarPath?: string; initials: string };
   size?: number;
   channel?: ChannelId;
 }) {
@@ -266,16 +266,30 @@ function Avatar({
   const badge = Math.max(14, Math.round(size * 0.42));
   // Meta's profile picture links expire; fall back to initials when one stops loading.
   const [broken, setBroken] = useState<string | null>(null);
+  // The copy saved on the server comes first; Meta's link is used only when there is no copy.
+  const [saved, setSaved] = useState<{ path: string; url: string | null } | null>(null);
+  const path = person.avatarPath;
+  useEffect(() => {
+    if (!path) return;
+    let active = true;
+    inboxMediaUrl(path).then(
+      (url) => active && setSaved({ path, url }),
+      () => active && setSaved({ path, url: null }),
+    );
+    return () => { active = false; };
+  }, [path]);
+  const own = path && saved?.path === path ? saved : null;
+  const picture = path && !own ? undefined : own?.url ?? person.avatar;
   return (
     <span className="relative inline-flex shrink-0" style={{ width: size, height: size }}>
-      {localizeNode(person.avatar && broken !== person.avatar ? (
+      {localizeNode(picture && broken !== picture ? (
         <img
-          src={person.avatar}
+          src={picture}
           alt={translateText(person.name)}
           className="h-full w-full rounded-full object-cover ring-2 ring-white dark:ring-[#111522]"
           draggable={false}
           referrerPolicy="no-referrer"
-          onError={() => setBroken(person.avatar ?? null)}
+          onError={() => setBroken(picture)}
         />
       ) : (
         <span

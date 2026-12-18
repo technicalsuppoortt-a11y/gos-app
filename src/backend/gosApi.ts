@@ -65,13 +65,13 @@ export const gosStreamRequest = typeof createGosStreamTransport === 'function'
   : (async () => { throw new Error('Stream transport unavailable.'); });
 
 /**
- * A WhatsApp file the API saved for an inbox message, loaded with the signed-in token and kept as a
+ * A file the API saved for an inbox message, or a customer's picture, loaded with the signed-in token and kept as a
  * blob URL (an <img> cannot send the Authorization header). Each file is fetched once per session.
  */
 const inboxMediaCache = new Map<string, Promise<string>>();
 export function inboxMediaUrl(apiPath: string): Promise<string> {
   const path = apiPath.replace(/^\/api\/v1/, '');
-  if (!/^\/inbox\/conversations\/[A-Za-z0-9_-]+\/messages\/[A-Za-z0-9_-]+\/media$/.test(path)) return Promise.reject(new Error('Invalid media path.'));
+  if (!/^\/inbox\/conversations\/[A-Za-z0-9_-]+\/(?:messages\/[A-Za-z0-9_-]+\/media|avatar)$/.test(path)) return Promise.reject(new Error('Invalid media path.'));
   let pending = inboxMediaCache.get(path);
   if (!pending) {
     pending = (async () => {
@@ -121,6 +121,7 @@ export type CopilotFormMeta = {
   pipelines?: Array<{ id: string; name: string; stages: Array<{ id: string; label: string }> }>;
   calendars?: Array<{ id: string; name: string; duration: number; location: string }>;
   leads?: Array<{ id: string; name: string; stage: string; pipelineId: string; phone?: string; email?: string }>;
+  products?: Array<{ id: string; name: string; price?: string; type?: string; description?: string }>;
   currency?: string;
 };
 export type CopilotAssetSummary = {
@@ -128,7 +129,34 @@ export type CopilotAssetSummary = {
   name: string;
   assetKind: 'funnel' | 'website';
   funnelType: string;
+  templateStyle?: string;
+  templateName?: string;
+  generationMode?: 'bespoke' | 'template' | string;
+  themeSkin?: string;
+  motionStyle?: string;
+  referenceSiteDomain?: string;
+  aiSynthesizedPagesCount?: number;
+  designStyle?: string;
+  visualArchetype?: string;
+  heroLayout?: string;
+  navigationMode?: string;
+  logoSvg?: string;
+  logoUrl?: string;
+  ecosystemLinks?: {
+    createdProductsCount?: number;
+    linkedProductsCount?: number;
+    linkedCalendarName?: string;
+    createdCalendar?: boolean;
+    crmPipelineName?: string;
+    whatsappNumber?: string;
+    orderingMethod?: string;
+  };
+  palette?: string[];
+  qualityScore?: number;
+  learnedPatternsCount?: number;
+  refinementCount?: number;
   language: 'ar' | 'en';
+  currency?: string;
   accentColor: string;
   headline: string;
   stepsCount: number;
@@ -343,7 +371,7 @@ export const gosApi = {
     }
   },
   submitCopilotAction: async (body: CopilotActionInput, signal?: AbortSignal) => {
-    const res = await gosRequest<{ ok: boolean; kind: CopilotFormKind; formId?: string | null; recordId?: string; message: string; href?: string; hrefLabel?: string; leads?: ApiRecord[] | null; asset?: ApiRecord | null; summary?: CopilotAssetSummary | null; conversation?: ApiRecord | null }>('/ai/copilot/action', { method: 'POST', body, signal });
+    const res = await gosRequest<{ ok: boolean; kind: CopilotFormKind; formId?: string | null; recordId?: string; message: string; href?: string; hrefLabel?: string; leads?: ApiRecord[] | null; asset?: ApiRecord | null; summary?: CopilotAssetSummary | null; createdProducts?: ApiRecord[] | null; createdCalendar?: ApiRecord | null; conversation?: ApiRecord | null }>('/ai/copilot/action', { method: 'POST', body, signal });
     if (typeof window !== 'undefined' && (body.kind === 'update_assistant' || body.kind === 'create_knowledge')) {
       window.dispatchEvent(new Event('gos:ai-status-changed'));
     }
@@ -362,6 +390,10 @@ export const gosApi = {
     }
   },
   createCopilotDraft: (body: { draft: ApiRecord; record: ApiRecord; requestId: string }) => gosRequest<{ id?: string; name?: string; kind?: string; href?: string; hrefLabel?: string }>('/ai/copilot/draft', { method: 'POST', body }),
+  submitFunnelFeedback: (assetId: string, body: { rating: -1 | 0 | 1; note?: string }) =>
+    gosRequest<{ ok: boolean; rating: number; lessonsCount: number }>(`/ai/copilot/funnels/${id(assetId)}/feedback`, { method: 'POST', body }),
+  evolveFunnel: (assetId: string, body: { instruction: string; brief?: Record<string, string>; uiLanguage?: string }) =>
+    gosRequest<{ ok: boolean; asset?: ApiRecord | null; summary?: CopilotAssetSummary | null; message: string }>(`/ai/copilot/funnels/${id(assetId)}/evolve`, { method: 'POST', body }),
   conversations: (signal?: AbortSignal) => statusRead<{ conversations: ApiRecord[] }>('/inbox/conversations', 3000, signal),
   conversation: (conversationId: string, signal?: AbortSignal) => gosRequest<{ conversation: ApiRecord; messages: ApiRecord[] }>(`/inbox/conversations/${id(conversationId)}`, { signal }),
   // A team member's reply, sent to the customer through the connected Messenger, Instagram or WhatsApp channel.

@@ -13,6 +13,9 @@ import { translateTextForLanguage } from '../i18n/display';
 const links = new Map<string, string>();
 const linkRequests = new Map<string, Promise<string>>();
 export function activationUrl(id: string) { return links.get(id) ?? ''; }
+export function cacheActivationLink(id: string, link?: string) {
+  if (id && link) links.set(id, link);
+}
 
 export function generateActivationLink(id: string, email: string): string {
   const origin = typeof window !== 'undefined' && window.location.origin ? window.location.origin : 'http://localhost:5173';
@@ -189,6 +192,9 @@ export async function deliverActivationEmail(params: { id: string; email: string
   if (platformSent) return { sent: true, channel: 'platform', error: '' };
   const email = params.email.trim().toLowerCase();
   if (email && await sendOfficialPasswordResetEmail(email, generateActivationLink(params.id, email) + '&stage=finish')) {
+    // Firebase's password-setup email generated a new one-time oobCode; replace any older cached oobCode
+    // with the direct activation finish URL so we never display an invalidated pre-fallback oobCode.
+    links.set(params.id, generateActivationLink(params.id, email));
     return { sent: true, channel: 'firebase', error: '' };
   }
   return { sent: false, channel: 'none', error: platformError || 'The activation email could not be sent.' };

@@ -80,7 +80,9 @@ export function CreateWebsiteWithAIPage({
   const [structure, setStructure] = useState<AIWebsiteStructure>('multipage');
   const [goal, setGoal] = useState<AIWebsiteGoal>('Generate leads');
   const [selectedDomain, setSelectedDomain] = useState('__default__');
-  const [outputLanguage, setOutputLanguage] = useState<'en' | 'ar'>(ar ? 'ar' : 'en');
+  const [outputLanguage, setOutputLanguage] = useState<'en' | 'ar' | 'nl' | 'de'>(
+    ar ? 'ar' : uiLang.startsWith('nl') ? 'nl' : uiLang.startsWith('de') ? 'de' : 'en',
+  );
   const [tone, setTone] = useState<AIFunnelTone>('executive');
   const [paletteId, setPaletteId] = useState(WEBSITE_PALETTES[0].id);
   const [error, setError] = useState('');
@@ -564,6 +566,22 @@ export function CreateWebsiteWithAIPage({
                     onClick={() => setOutputLanguage('ar')}
                   >
                     العربية (RTL)
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    className={`cfp-seg-btn${outputLanguage === 'nl' ? ' is-active' : ''}`}
+                    onClick={() => setOutputLanguage('nl')}
+                  >
+                    Nederlands
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    className={`cfp-seg-btn${outputLanguage === 'de' ? ' is-active' : ''}`}
+                    onClick={() => setOutputLanguage('de')}
+                  >
+                    Deutsch
                   </button>
                 </div>
               </div>

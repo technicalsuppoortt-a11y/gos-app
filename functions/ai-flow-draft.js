@@ -82,9 +82,11 @@ export function draftToGraph(draft) {
   return { triggers: [trigger], rootId: steps[0]?.id ?? null, nodes, coordinates: {}, limits: null };
 }
 
+const LANGUAGE_NAMES = { en: 'English', ar: 'Arabic', nl: 'Dutch (Nederlands)', de: 'German (Deutsch)' };
+
 export async function generateFlowDraft(request, { db, workspace, apiKey, model = 'gpt-4o', gosApiBase, gatewaySecret, fetcher = fetch }) {
   const { prompt, channel = '', language = 'en' } = request.data ?? {};
-  if (typeof prompt !== 'string' || !prompt.trim() || prompt.length > 1200 || typeof channel !== 'string' || channel.length > 30 || !['en', 'ar'].includes(language)) {
+  if (typeof prompt !== 'string' || !prompt.trim() || prompt.length > 1200 || typeof channel !== 'string' || channel.length > 30 || !['en', 'ar', 'nl', 'de'].includes(language)) {
     throw new HttpsError('invalid-argument', 'Describe the automation in up to 1200 characters.');
   }
   const { user, root } = await workspace(request, 'follow-up');
@@ -111,7 +113,7 @@ export async function generateFlowDraft(request, { db, workspace, apiKey, model 
       signal: AbortSignal.timeout(60000),
       body: JSON.stringify({
         model, store: false, max_output_tokens: 3000, instructions: INSTRUCTIONS,
-        input: JSON.stringify({ description: prompt.trim(), channel: channel || 'any', language: language === 'ar' ? 'Arabic' : 'English' }),
+        input: JSON.stringify({ description: prompt.trim(), channel: channel || 'any', language: LANGUAGE_NAMES[language] ?? 'English' }),
         text: { format: { type: 'json_schema', name: 'automation_draft', schema: spec, strict: true } },
       }),
     }).catch(() => null);
@@ -134,7 +136,7 @@ export async function generateFlowDraft(request, { db, workspace, apiKey, model 
       },
       signal: AbortSignal.timeout(45000),
       body: JSON.stringify({
-        text: `${INSTRUCTIONS}\nReturn ONLY raw JSON matching schema ${JSON.stringify(spec)}.\nInput: ${JSON.stringify({ description: prompt.trim(), channel: channel || 'any', language: language === 'ar' ? 'Arabic' : 'English' })}`,
+        text: `${INSTRUCTIONS}\nReturn ONLY raw JSON matching schema ${JSON.stringify(spec)}.\nInput: ${JSON.stringify({ description: prompt.trim(), channel: channel || 'any', language: LANGUAGE_NAMES[language] ?? 'English' })}`,
         thinkingLevel: 'medium',
         uiLanguage: language,
         isNewConversation: true,

@@ -161,7 +161,15 @@ function Filters({ query, setQuery, status, setStatus, options }: { query: strin
 }
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type FormEvent, type PropsWithChildren, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { AlertTriangle, ArrowDownToLine, ArrowLeft, Ban, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, CreditCard, Eye, EyeOff, Pencil, Plus, Search, ShieldCheck, Trash2, Users, X } from 'lucide-react';
+import { AlertTriangle, ArrowDownToLine, ArrowLeft, Ban, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Copy, CreditCard, Eye, EyeOff, Loader2, Mail, Pencil, Plus, Search, ShieldCheck, Trash2, Users, X } from 'lucide-react';
+import {
+  activationUrl,
+  deliverActivationEmail,
+  generateActivationLink,
+  getActivationLink,
+  type ActivationEmailDelivery,
+} from '../../backend/adminUsers';
+import { showToast } from '../../utils/toast';
 import { useSelector } from 'react-redux';
 import type { RootState } from '../../store';
 import { BookingSelect as DashboardSelect } from '../booking/BookingSelect';
@@ -402,6 +410,19 @@ function Accounts({ team = false }: { team?: boolean }) {
   const [allowedTabs, setAllowedTabs] = useState<PlatformTabKey[]>(() => defaultTabsForRole('PLATFORM_SUPPORT'));
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [invitedAdmin, setInvitedAdmin] = useState<{
+    id: string;
+    name: string;
+    email: string;
+    link: string;
+  } | null>(null);
+  const [copiedInviteLink, setCopiedInviteLink] = useState(false);
+  const [inviteEmailDelivery, setInviteEmailDelivery] = useState<{
+    id: string;
+    status: 'idle' | 'sending' | 'sent' | 'failed';
+    channel?: ActivationEmailDelivery['channel'];
+    error?: string;
+  }>({ id: '', status: 'idle' });
   const requestId = useRef('');
 
   if (!team && adminId) {
@@ -415,6 +436,9 @@ function Accounts({ team = false }: { team?: boolean }) {
   const open = (next: AccountDialog) => {
     setError(''); setNotice('');
     setShowPassword(false); setShowConfirmPassword(false);
+    setInvitedAdmin(null);
+    setCopiedInviteLink(false);
+    setInviteEmailDelivery({ id: '', status: 'idle' });
     if (next.kind === 'edit') {
       const target = source.data.find(account => account.id === next.id);
       if (target && isPlatformTeamRole(target.role)) {
@@ -449,12 +473,101 @@ function Accounts({ team = false }: { team?: boolean }) {
   const clearAllTabs = () => {
     setAllowedTabs([]);
   };
-  const close = () => { if (!busy) setDialog(null); };
+  const close = () => {
+    if (!busy) {
+      setDialog(null);
+      setInvitedAdmin(null);
+      setCopiedInviteLink(false);
+    }
+  };
+  const reportAdminActivationEmail = (to: string, delivery: ActivationEmailDelivery) => {
+    if (delivery.sent) {
+      showToast.success(`${t('Activation email sent to')} ${to}`);
+    } else {
+      showToast.error(
+        `${t('Activation email was not sent:')} ${delivery.error} ${t('You can copy the activation link and share it manually.')}`,
+      );
+    }
+  };
+  const copyAdminActivationLink = async (id: string, email: string) => {
+    try {
+      const link = activationUrl(id) || await getActivationLink(id, email);
+      await navigator.clipboard.writeText(link);
+      if (invitedAdmin?.id === id) {
+        setInvitedAdmin(prev => (prev ? { ...prev, link } : prev));
+        setCopiedInviteLink(true);
+        window.setTimeout(() => setCopiedInviteLink(false), 2200);
+      }
+      showToast.success(t('Activation link copied to clipboard.'));
+    } catch (err) {
+      showToast.error(backendError(err));
+    }
+  };
+  const resendAdminActivationEmail = async (id: string, email: string) => {
+    if (inviteEmailDelivery.id === id && inviteEmailDelivery.status === 'sending') return;
+    setInviteEmailDelivery({ id, status: 'sending' });
+    const delivery = await deliverActivationEmail({ id, email, resend: true });
+    setInviteEmailDelivery({
+      id,
+      status: delivery.sent ? 'sent' : 'failed',
+      channel: delivery.channel,
+      error: delivery.error,
+    });
+    if (invitedAdmin?.id === id) {
+      const refreshed = activationUrl(id);
+      if (refreshed) setInvitedAdmin(prev => (prev ? { ...prev, link: refreshed } : prev));
+    }
+    reportAdminActivationEmail(email, delivery);
+  };
   const save = async (input: Parameters<typeof updatePlatform>[0], success: string) => {
     setBusy(true); setError('');
     try { await updatePlatform(input); setNotice(success); setDialog(null); }
     catch (failure) { setError(backendError(failure)); }
     finally { setBusy(false); }
+  };
+  const createInvitedAdmin = async (name: string, email: string) => {
+    setBusy(true);
+    setError('');
+    try {
+      const cleanEmail = email.trim().toLowerCase();
+      const res = await updatePlatform({
+        operation: 'createAdmin',
+        name,
+        email: cleanEmail,
+        requestId: requestId.current,
+        language,
+      });
+      const createdId = res?.id || '';
+      const initialLink =
+        res?.link ||
+        (createdId ? activationUrl(createdId) || generateActivationLink(createdId, cleanEmail) : '');
+      setInvitedAdmin({ id: createdId, name, email: cleanEmail, link: initialLink });
+      setNotice('Admin invitation created and default Agency workspace provisioned.');
+      if (createdId) {
+        setInviteEmailDelivery({ id: createdId, status: 'sending' });
+        const delivery = await deliverActivationEmail({
+          id: createdId,
+          email: cleanEmail,
+          platformSent: res?.emailSent,
+          platformError: res?.emailError,
+        });
+        setInviteEmailDelivery({
+          id: createdId,
+          status: delivery.sent ? 'sent' : 'failed',
+          channel: delivery.channel,
+          error: delivery.error,
+        });
+        const latestCached = activationUrl(createdId);
+        if (latestCached) {
+          setInvitedAdmin(prev => (prev && prev.id === createdId ? { ...prev, link: latestCached } : prev));
+        }
+        reportAdminActivationEmail(cleanEmail, delivery);
+      }
+    } catch (failure) {
+      setError(backendError(failure));
+    } finally {
+      setBusy(false);
+    }
   };
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -471,11 +584,14 @@ function Accounts({ team = false }: { team?: boolean }) {
       }
       return;
     }
+    if (!team) {
+      void createInvitedAdmin(name, email);
+      return;
+    }
     const password = String(fields.get('password') ?? '');
     if (password !== fields.get('confirmPassword')) { setError('Passwords must match.'); return; }
     const credentials = { name, email, password, requestId: requestId.current, language };
-    if (team) void save({ operation: 'createMember', role, allowedTabs, ...credentials }, 'Team member created.');
-    else void save({ operation: 'createAdmin', ...credentials }, 'Admin and default Agency user created.');
+    void save({ operation: 'createMember', role, allowedTabs, ...credentials }, 'Team member created.');
   }
   return <>
     <Heading title={team ? 'Team Management' : 'All Admins'} description={team ? 'Give your team the access they need to do their best work.' : 'Manage platform admins and their linked users.'}>
@@ -526,6 +642,27 @@ function Accounts({ team = false }: { team?: boolean }) {
                       <Users size={13}/>
                       {t('View sub-users')}
                     </button>
+                    {account.status === 'Pending' && account.email && (
+                      <>
+                        <button
+                          type="button"
+                          className="saw-action-btn"
+                          onClick={() => void copyAdminActivationLink(account.id, account.email)}
+                        >
+                          <Copy size={13}/>
+                          {t('Copy activation link')}
+                        </button>
+                        <button
+                          type="button"
+                          className="saw-action-btn"
+                          disabled={inviteEmailDelivery.id === account.id && inviteEmailDelivery.status === 'sending'}
+                          onClick={() => void resendAdminActivationEmail(account.id, account.email)}
+                        >
+                          <Mail size={13}/>
+                          {t('Resend')}
+                        </button>
+                      </>
+                    )}
                   </>
                 )}
                 {(!team || account.id !== currentUserId) && (
@@ -562,7 +699,103 @@ function Accounts({ team = false }: { team?: boolean }) {
         })}
       />
     </LiveContent>
-    {(dialog?.kind === 'create' || dialog?.kind === 'edit' && selected) && <Modal title={dialog.kind === 'edit' ? (team ? 'Edit team member' : 'Edit admin') : team ? 'Add team member' : 'Add admin'} close={close}>
+    {(dialog?.kind === 'create' || dialog?.kind === 'edit' && selected) && <Modal title={invitedAdmin ? 'Admin Invitation Ready' : dialog.kind === 'edit' ? (team ? 'Edit team member' : 'Edit admin') : team ? 'Add team member' : 'Add admin'} close={close}>
+      {invitedAdmin ? (
+        <div className="saw-modal-form">
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '10px 12px', borderRadius: 12, border: '1px solid var(--adm-border, #e2e8f0)', background: 'var(--adm-soft, rgba(124, 58, 237, 0.05))' }}>
+            <div style={{ minWidth: 0 }}>
+              <strong style={{ display: 'block', fontSize: 14 }}>{invitedAdmin.name}</strong>
+              <small dir="ltr" style={{ display: 'block', opacity: 0.78, overflow: 'hidden', textOverflow: 'ellipsis' }}>{invitedAdmin.email}</small>
+            </div>
+            <Badge value="Pending" />
+          </div>
+
+          <label>
+            {t('Direct Activation / Password Setup Link')}
+            <div style={{ display: 'flex', gap: 8 }}>
+              <input
+                dir="ltr"
+                readOnly
+                value={invitedAdmin.link}
+                onFocus={e => e.currentTarget.select()}
+                style={{ flex: 1 }}
+              />
+              <button
+                type="button"
+                className="saw-action-btn"
+                onClick={() => void copyAdminActivationLink(invitedAdmin.id, invitedAdmin.email)}
+                style={{ whiteSpace: 'nowrap' }}
+              >
+                {copiedInviteLink ? <Check size={14} /> : <Copy size={14} />}
+                {t(copiedInviteLink ? 'Copied!' : 'Copy')}
+              </button>
+            </div>
+          </label>
+
+          <div
+            role={inviteEmailDelivery.status === 'failed' ? 'alert' : 'status'}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 10,
+              padding: '10px 12px',
+              borderRadius: 12,
+              border: '1px solid var(--adm-border, #e2e8f0)',
+              fontSize: 13,
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 9, minWidth: 0 }}>
+              {inviteEmailDelivery.status === 'sending' ? (
+                <Loader2 size={16} className="animate-spin" />
+              ) : inviteEmailDelivery.status === 'sent' ? (
+                <CheckCircle2 size={16} style={{ color: '#16a34a', flexShrink: 0 }} />
+              ) : inviteEmailDelivery.status === 'failed' ? (
+                <AlertTriangle size={16} style={{ color: '#dc2626', flexShrink: 0 }} />
+              ) : (
+                <Mail size={16} style={{ flexShrink: 0 }} />
+              )}
+              <div style={{ minWidth: 0 }}>
+                <strong style={{ display: 'block' }}>
+                  {t(
+                    inviteEmailDelivery.status === 'sending'
+                      ? 'Sending activation email…'
+                      : inviteEmailDelivery.status === 'sent'
+                        ? 'Activation email sent'
+                        : inviteEmailDelivery.status === 'failed'
+                          ? 'Activation email was not sent'
+                          : 'Activation email',
+                  )}
+                </strong>
+                <small style={{ display: 'block', opacity: 0.8 }}>
+                  {inviteEmailDelivery.status === 'failed'
+                    ? `${inviteEmailDelivery.error || ''} ${t('Copy the link above to share it manually, or try again.')}`
+                    : invitedAdmin.email}
+                </small>
+              </div>
+            </div>
+            {inviteEmailDelivery.status !== 'sending' && invitedAdmin.id && (
+              <button
+                type="button"
+                className="saw-action-btn"
+                onClick={() => void resendAdminActivationEmail(invitedAdmin.id, invitedAdmin.email)}
+                style={{ whiteSpace: 'nowrap' }}
+              >
+                <Mail size={13} />
+                {t(inviteEmailDelivery.status === 'failed' ? 'Try again' : 'Resend')}
+              </button>
+            )}
+          </div>
+
+          <p>
+            {t('When the user sets their password and logs in, their status automatically transitions from Pending to Active.')}
+          </p>
+
+          <button type="button" className="saw-primary" onClick={close}>
+            {t('Done')}
+          </button>
+        </div>
+      ) : (
       <form className="saw-modal-form" onSubmit={submit}>
         <label>
           {t('Name')}
@@ -588,7 +821,7 @@ function Accounts({ team = false }: { team?: boolean }) {
             disabled={busy}
           />
         </label>
-        {dialog.kind === 'create' && <>
+        {dialog.kind === 'create' && team && <>
           <label>
             {t('Password')}
             <div className="saw-password-wrap">
@@ -637,8 +870,10 @@ function Accounts({ team = false }: { team?: boolean }) {
               </button>
             </div>
           </label>
-          {!team && <p>{t('The admin can open the default Agency workspace from the account switcher. Both use the admin’s credit and wallet balances.')}</p>}
         </>}
+        {dialog.kind === 'create' && !team && (
+          <p>{t('They’ll get a personal activation link and a guided workspace setup.')} {t('The admin can open the default Agency workspace from the account switcher. Both use the admin’s credit and wallet balances.')}</p>
+        )}
         {team && (
           <>
             <label>
@@ -708,8 +943,9 @@ function Accounts({ team = false }: { team?: boolean }) {
           </>
         )}
         {error && <p role="alert" className="saw-warning">{t(error)}</p>}
-        <button className="saw-primary" disabled={busy} type="submit">{t(busy ? 'Saving…' : dialog.kind === 'edit' ? 'Save changes' : team ? 'Create team member' : 'Create admin')}</button>
+        <button className="saw-primary" disabled={busy} type="submit">{t(busy ? 'Saving…' : dialog.kind === 'edit' ? 'Save changes' : team ? 'Create team member' : 'Send invitation')}</button>
       </form>
+      )}
     </Modal>}
     {dialog?.kind === 'details' && selected && (
       <Modal title="Admin details" close={close}>

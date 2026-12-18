@@ -383,12 +383,17 @@ export function BookingWorkspace({ notify, createRequested = false, clearCreateR
                   notify={notify}
                   onEmbed={setEmbedPage}
                   onEdit={b => openAppointment(b)}
-                  onCancel={b =>
+                  onCancel={b => {
+                    // Cancelling is not undoable for the invitee, so always ask first and name who/when.
+                    const when = Number.isFinite(Date.parse(b.start))
+                      ? new Date(b.start).toLocaleString(document.documentElement.lang || undefined, { dateStyle: 'medium', timeStyle: 'short' })
+                      : `${b.date} ${b.time}`;
+                    if (!window.confirm(`${translateText('Cancel this appointment?')}\n${b.name || b.email} · ${when}`)) return;
                     safely(() => {
                       saveBookings(bookings.map(row => (row.id === b.id ? { ...row, status: 'Canceled' } : row)));
                       notify('Appointment canceled.');
-                    })
-                  }
+                    });
+                  }}
                   onApprove={b => safely(() => saveBookings(bookings.map(row => (row.id === b.id ? { ...row, status: 'Confirmed' } : row))))}
                   onNew={() => openAppointment()}
                 />

@@ -6,18 +6,19 @@ import {
   ArrowRight,
   BookOpen,
   CalendarDays,
+  Check,
   CheckCircle2,
-  ChevronRight,
-  Clock3,
+  Circle,
   ExternalLink,
   HelpCircle,
   Info,
-  Mail,
-  MessageCircle,
+  Layers,
+  Link2,
+  MessageCircleMore,
   Plug,
   Search,
+  Settings2,
   ShieldCheck,
-  Sparkles,
   Unplug,
 } from 'lucide-react';
 import { useSelector } from 'react-redux';
@@ -26,14 +27,15 @@ import type { RootState } from '../../store';
 import { auth, db } from '../../backend/firebase';
 import { integrationState } from '../../backend/settings';
 import { profileSettingsRef } from '../../backend/workspacePreferences';
-import { InstagramIcon, FacebookIcon } from '../inbox/ChannelIcons';
-import { Badge, Card, Field, Modal, Toggle } from './kit';
+import { InstagramIcon, FacebookIcon, WhatsAppIcon } from '../inbox/ChannelIcons';
+import { GmailIcon, GoogleCalendarIcon, LinkedInIcon, PinterestIcon, TikTokIcon, YouTubeIcon } from './ProviderIcons';
+import { Badge, Field, Modal, Toggle } from './kit';
 import { friendlyError, safeExternalUrl, settingsApiEnabled, settingsRequest } from './data';
 import type { IntegrationState, SettingsData } from './data';
-import { PanelHeading } from './kit';
 import { useMetaChannels, type MetaChannel } from '../flow-builder/Channels';
 import type { Channel, ChannelPage } from '../flow-builder/api';
 import { localDemoEnabled, useDemoState } from '../../backend/localDemo';
+import './integrations.css';
 
 type GuideStep = {
   step: string;
@@ -41,14 +43,13 @@ type GuideStep = {
   detail: string;
 };
 
-const providers = [
+const allProviders = [
   {
     id: 'meta',
     connectionId: 'meta',
     channel: 'messenger' as MetaChannel,
     name: 'Facebook Messenger',
     category: 'Communication',
-    setupTime: '~2 min setup',
     accountLabel: 'Connected Facebook Page',
     accountPlaceholder: 'e.g. Upklick Official Page',
     description: 'Manage Facebook Page messages in your unified inbox and automations.',
@@ -75,15 +76,15 @@ const providers = [
       {
         step: '03',
         title: 'Authorize via Meta Business Login',
-        detail: 'Click "Connect" below, sign in with your Facebook Admin account, and select the Page you want to sync.',
+        detail: 'Click "Connect", sign in with your Meta business account, choose the Page you want to connect, and approve every requested permission.',
       },
       {
         step: '04',
         title: 'Test & Enable Automatic Sync',
-        detail: 'Run the built-in Connection Test to verify webhook delivery and keep "Automatic sync" turned on so new messages appear in your Inbox immediately.',
+        detail: 'Send a test message to your Page and check that it appears in your Inbox.',
       },
     ] as GuideStep[],
-    proTip: 'Grant all requested permissions for the Page during the Meta popup—deselecting any of them can stop new messages from reaching your Inbox.',
+    proTip: 'Once connected, you can receive and manage customer messages from your Facebook Page inside the system.',
     icon: FacebookIcon,
     color: 'blue',
     status: 'https://metastatus.com/',
@@ -95,7 +96,6 @@ const providers = [
     channel: 'instagram' as MetaChannel,
     name: 'Instagram',
     category: 'Communication',
-    setupTime: '~2 min setup',
     accountLabel: 'Connected Instagram Handle',
     accountPlaceholder: 'e.g. @upclick.app',
     description: 'Manage Instagram Business DMs in your unified inbox.',
@@ -124,7 +124,6 @@ const providers = [
     channel: 'whatsapp' as MetaChannel,
     name: 'WhatsApp Business',
     category: 'Communication',
-    setupTime: '~3 min setup',
     accountLabel: 'WhatsApp Business Phone Number / WABA Name',
     accountPlaceholder: 'e.g. +20 100 000 0000 · Upklick Support',
     description: 'Connect WhatsApp Cloud API for customer messaging, broadcasts, and automated AI follow-ups.',
@@ -161,16 +160,16 @@ const providers = [
       },
     ] as GuideStep[],
     proTip: 'Use Connect with Meta if you are not sure. Choose manual setup only if you already run your own Meta app and have a permanent System User token.',
-    icon: MessageCircle,
+    icon: WhatsAppIcon,
     color: 'green',
     status: 'https://metastatus.com/',
   },
   {
     id: 'gmail',
     connectionId: 'gmail',
+    comingSoon: true,
     name: 'Gmail',
     category: 'Communication',
-    setupTime: '~1 min setup',
     accountLabel: 'Connected Gmail / Google Workspace Address',
     accountPlaceholder: 'e.g. support@yourbusiness.com',
     description: 'Send and receive customer emails directly from your connected Gmail or Google Workspace account.',
@@ -207,16 +206,16 @@ const providers = [
       },
     ] as GuideStep[],
     proTip: 'Connecting a custom domain Google Workspace address (e.g., hello@yourdomain.com) significantly improves email deliverability and customer trust.',
-    icon: Mail,
+    icon: GmailIcon,
     color: 'red',
     status: 'https://www.google.com/appsstatus/dashboard/',
   },
   {
     id: 'google-calendar',
     connectionId: 'google-calendar',
+    comingSoon: true,
     name: 'Google Calendar',
     category: 'Scheduling',
-    setupTime: '~1 min setup',
     accountLabel: 'Connected Google Calendar Account',
     accountPlaceholder: 'e.g. bookings@yourbusiness.com (Primary Calendar)',
     description: 'Sync bookings in real time, check live availability, and prevent double bookings automatically.',
@@ -253,13 +252,31 @@ const providers = [
       },
     ] as GuideStep[],
     proTip: 'Mark personal appointments as "Busy" in your Google Calendar—Upklick automatically hides those time slots on your public booking pages.',
-    icon: CalendarDays,
+    icon: GoogleCalendarIcon,
     color: 'blue',
     status: 'https://www.google.com/appsstatus/dashboard/',
   },
 ];
 
-type Provider = typeof providers[number];
+type Provider = typeof allProviders[number];
+
+/** Remove `comingSoon` from a provider above to open its connection again. */
+const providers = allProviders.filter(p => !p.comingSoon);
+
+/** Announced only: these have no connect button and are not counted. */
+const upcomingProviders = [
+  ...allProviders.filter(p => p.comingSoon),
+  { name: 'TikTok', category: 'Communication', icon: TikTokIcon },
+  { name: 'LinkedIn', category: 'Communication', icon: LinkedInIcon },
+  { name: 'YouTube', category: 'Communication', icon: YouTubeIcon },
+  { name: 'Pinterest', category: 'Communication', icon: PinterestIcon },
+];
+
+const CATEGORIES = [
+  { id: 'All integrations', icon: Layers },
+  { id: 'Communication', icon: MessageCircleMore },
+  { id: 'Scheduling', icon: CalendarDays },
+];
 
 export function IntegrationsPanel({ data, refresh }: { data: SettingsData; refresh: () => Promise<void> }) {
   useUILanguage();
@@ -314,7 +331,7 @@ export function IntegrationsPanel({ data, refresh }: { data: SettingsData; refre
   const [search, setSearch] = useState('');
   const [params, setParams] = useSearchParams();
   const [selected, setSelected] = useState<Provider | null>(providers.find(p => p.id === params.get('provider') && !p.channel) ?? null);
-  const [activeGuideId, setActiveGuideId] = useState<string>(providers[0].id);
+  const [activeGuideId, setActiveGuideId] = useState<string>(providers.find(p => p.id === params.get('provider'))?.id ?? providers[0].id);
   const [logs, setLogs] = useState<string[] | null>(null);
   const [logError, setLogError] = useState('');
   const guideRef = useRef<HTMLDivElement>(null);
@@ -333,6 +350,12 @@ export function IntegrationsPanel({ data, refresh }: { data: SettingsData; refre
     p =>
       (category === 'All integrations' || p.category === category) &&
       `${p.name} ${p.description} ${p.capabilities.join(' ')} ${translateText(p.name)} ${translateText(p.description)} ${p.capabilities.map(c => translateText(c)).join(' ')}`.toLowerCase().includes(search.toLowerCase()),
+  );
+
+  const upcoming = upcomingProviders.filter(
+    p =>
+      (category === 'All integrations' || p.category === category) &&
+      `${p.name} ${translateText(p.name)}`.toLowerCase().includes(search.trim().toLowerCase()),
   );
 
   // Messenger, Instagram and WhatsApp use the real channel connection (the same one the AI and flows reply on) and mirror status to Firebase.
@@ -384,83 +407,82 @@ export function IntegrationsPanel({ data, refresh }: { data: SettingsData; refre
     return { status: 'Connected', account, providerStatus: 'operational' };
   };
   const connectedCount = providers.filter(p => stateOf(p).status === 'Connected').length;
-  const activeGuide = providers.find(p => p.id === activeGuideId) ?? providers[0];
-  const activeGuideState = stateOf(activeGuide);
+  // The guide always belongs to a card that is on screen, whatever the filters are.
+  const activeGuide = list.find(p => p.id === activeGuideId) ?? list[0];
 
   const openProviderGuide = (providerId: string) => {
     setActiveGuideId(providerId);
-    guideRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    requestAnimationFrame(() => guideRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
   };
 
-  const toggleChannel = (p: Provider) => {
-    const c = meta.channels?.find(x => x.channel === p.channel);
-    if (stateOf(p).status === 'Connected' && c) meta.disconnect(c, p.name);
-    else meta.connect(p.channel!);
+  const startConnect = (p: Provider) => {
+    setActiveGuideId(p.id);
+    if (p.channel) meta.connect(p.channel);
+    else setSelected(p);
+  };
+  // Channels are managed inside the guide panel; Gmail and Calendar have their own dialog.
+  const manage = (p: Provider) => {
+    if (p.channel) openProviderGuide(p.id);
+    else startConnect(p);
   };
   const openManualWhatsApp = () => {
     meta.setManual({ external_id: '', access_token: '', app_secret: '' });
-    requestAnimationFrame(() => document.getElementById('integration-whatsapp')?.scrollIntoView({ behavior: 'smooth', block: 'center' }));
+    openProviderGuide('whatsapp');
   };
+  const channelsLocked = meta.busy !== null || meta.channels === null;
 
-  const renderChannelExtras = (p: Provider) => {
-    const isWhatsApp = p.channel === 'whatsapp';
+  const renderChannelManagement = (p: Provider) => {
     const connected = stateOf(p).status === 'Connected';
     const channel = meta.channels?.find(x => x.channel === p.channel);
     return (
       <>
-        {meta.error && meta.busy === null && p.channel === 'messenger' && (
-          <p className="st-error" role="alert">{localizeNode(meta.error)}</p>
-        )}
         {meta.picking && meta.picking.channel === p.channel && (
-          <div className="st-channel-picker">
+          <div className="intg-block" role="status">
             <h4>{translateText(p.channel === 'instagram' ? 'Choose an Instagram account' : 'Choose a page')}</h4>
-            {meta.picking!.pages.length === 0 && (
+            {meta.picking.pages.length === 0 && (
               <p>{translateText(p.channel === 'instagram'
                 ? 'No Instagram account found. Link a professional Instagram account to your Facebook Page, then allow it in the Meta window.'
                 : 'No pages found. You need to manage the page, and allow it in the Meta window.')}</p>
             )}
-            <button type="button" className="st-guide-trigger" onClick={() => meta.setPicking(null)}>{translateText('Close')}</button>
+            <div className="intg-block-actions">
+              <button type="button" className="st-secondary" onClick={() => meta.setPicking(null)}>{translateText('Close')}</button>
+            </div>
           </div>
         )}
-        {connected && !isWhatsApp && channel && (
-          <div className="st-channel-picker">
+        {connected && channel && (
+          <div className="intg-block">
+            <h4>{translateText('Connected accounts')}</h4>
             <ul>
               {pagesOf(channel).map(page => (
                 <li key={page.id}>
-                  <span dir="auto">{page.name ?? page.external_id}</span>
-                  {pagesOf(channel).length > 1 && (
-                    <button type="button" className="st-secondary small" disabled={meta.busy !== null} onClick={() => meta.disconnectPage(channel, page.id, page.name ?? page.external_id)}>
-                      {localizeNode(meta.busy === page.id ? 'Disconnecting…' : 'Disconnect')}
+                  <CheckCircle2 size={16} aria-hidden="true" />
+                  <span><bdi>{page.name ?? page.external_id}</bdi></span>
+                  {p.channel !== 'whatsapp' && pagesOf(channel).length > 1 && (
+                    <button type="button" className="st-secondary" disabled={meta.busy !== null} onClick={() => meta.disconnectPage(channel, page.id, page.name ?? page.external_id)}>
+                      {translateText(meta.busy === page.id ? 'Disconnecting…' : 'Disconnect')}
                     </button>
                   )}
                 </li>
               ))}
             </ul>
-            <button type="button" className="st-guide-trigger" disabled={meta.busy !== null} onClick={() => meta.connect(p.channel!)}>
-              {translateText(p.channel === 'instagram' ? 'Add another account' : 'Add another page')}
-            </button>
-          </div>
-        )}
-        {connected && channel && (
-          <div className="st-channel-picker">
-            <button type="button" className="st-secondary small" disabled={meta.busy !== null} onClick={() => meta.deleteData(channel, p.name)}>
-              {translateText(meta.busy === `delete:${p.channel}` ? 'Deleting…' : 'Delete data')}
-            </button>
+            <div className="intg-block-actions">
+              {p.channel !== 'whatsapp' && (
+                <button type="button" className="st-secondary" disabled={meta.busy !== null} onClick={() => meta.connect(p.channel!)}>
+                  {translateText(p.channel === 'instagram' ? 'Add another account' : 'Add another page')}
+                </button>
+              )}
+              <button type="button" className="st-secondary" disabled={meta.busy !== null} onClick={() => meta.disconnect(channel, p.name)}>
+                {translateText(meta.busy === p.channel ? 'Disconnecting…' : pagesOf(channel).length > 1 ? 'Disconnect all' : 'Disconnect')}
+              </button>
+              <button type="button" className="st-danger" disabled={meta.busy !== null} onClick={() => meta.deleteData(channel, p.name)}>
+                {translateText(meta.busy === `delete:${p.channel}` ? 'Deleting…' : 'Delete data')}
+              </button>
+            </div>
             {meta.deleted === p.channel && <p role="status">{translateText("Deleting this channel's data. It can take a few minutes.")}</p>}
           </div>
         )}
-        {p.channel === 'instagram' && !connected && meta.config?.instagram_page && (
-          <button type="button" className="st-secondary small" disabled={meta.busy !== null} onClick={() => meta.connect('instagram', true)}>
-            {translateText('Connect through a Facebook Page instead')}
-          </button>
-        )}
-        {isWhatsApp && !connected && !meta.manual && (
-          <button type="button" className="st-secondary small" onClick={openManualWhatsApp}>
-            {translateText('Connect manually with my own Meta app')}
-          </button>
-        )}
-        {isWhatsApp && !connected && meta.manual && (
-          <form className="st-channel-picker" onSubmit={meta.connectManual}>
+        {p.channel === 'whatsapp' && !connected && meta.manual && (
+          <form className="intg-block" onSubmit={meta.connectManual}>
             <h4>{translateText('Connect with your own Meta app')}</h4>
             <p>{translateText('First add this webhook to your app in Meta, and subscribe to the messages field.')}</p>
             <Field label={translateText("Callback URL")}><input readOnly value={meta.config?.webhook_url ?? ''} /></Field>
@@ -478,356 +500,200 @@ export function IntegrationsPanel({ data, refresh }: { data: SettingsData; refre
     );
   };
 
-  const renderProviderIcon = (p: Provider, size = 24) =>
-    <p.icon size={size} />;
+  const renderGuide = (p: Provider) => {
+    const state = stateOf(p);
+    const connected = state.status === 'Connected';
+    return (
+      <section ref={guideRef} className="intg-guide" aria-labelledby="intg-guide-title">
+        <header className="intg-guide-head">
+          <span className="intg-guide-icon"><BookOpen size={24} /></span>
+          <h3 id="intg-guide-title">{translateText(`How to connect ${p.name}`)}</h3>
+          <span className="intg-guide-tag">{translateText('Step-by-step guide')}</span>
+        </header>
+
+        {state.status === 'Needs Attention' && (
+          <p className="intg-alert" role="alert">
+            <AlertCircle size={17} />
+            <span>{translateText(state.problem || 'Your access needs to be renewed. Reconnect to resume syncing.')}</span>
+          </p>
+        )}
+        {p.channel && renderChannelManagement(p)}
+
+        <div className="intg-guide-body">
+          <div className="intg-panel intg-prerequisites">
+            <h4><CheckCircle2 size={24} />{translateText('Before You Begin (Prerequisites)')}</h4>
+            <ul>
+              {p.prerequisites.map(item => (
+                <li key={item}><span aria-hidden="true"><Check size={15} strokeWidth={3} /></span>{translateText(item)}</li>
+              ))}
+            </ul>
+          </div>
+          <ol className="intg-steps">
+            {p.guideSteps.map(gs => (
+              <li key={gs.step} className="intg-panel">
+                <span className="intg-step-num" aria-hidden="true">{gs.step}</span>
+                <div>
+                  <h4>{translateText(gs.title)}</h4>
+                  <p>{translateText(gs.detail)}</p>
+                </div>
+              </li>
+            ))}
+          </ol>
+        </div>
+
+        <div className="intg-note">
+          <Info size={26} />
+          <div className="intg-note-text">
+            <b>{translateText('Important note')}</b>
+            <p>{translateText(p.proTip)}</p>
+          </div>
+          <div className="intg-note-actions">
+            {p.channel === 'instagram' && !connected && meta.config?.instagram_page && (
+              <button type="button" className="st-secondary" disabled={channelsLocked} onClick={() => meta.connect('instagram', true)}>
+                {translateText('Connect through a Facebook Page instead')}
+              </button>
+            )}
+            {p.channel === 'whatsapp' && !connected && !meta.manual && (
+              <button type="button" className="st-secondary" onClick={openManualWhatsApp}>{translateText('Connect manually')}</button>
+            )}
+            {!(p.channel && connected) && (
+              <button type="button" className="st-primary" disabled={!!p.channel && channelsLocked} onClick={() => startConnect(p)}>
+                {connected ? <Settings2 size={18} /> : <Link2 size={18} />}
+                {translateText(
+                  connected ? `Manage ${p.name}`
+                    : p.channel && meta.busy === p.channel ? 'Opening Meta…'
+                    : p.channel === 'whatsapp' ? 'Connect with Meta'
+                    : `Connect ${p.name}`,
+                )}
+              </button>
+            )}
+          </div>
+        </div>
+      </section>
+    );
+  };
 
   return (
-    <>
-      <PanelHeading
-        title={translateText('Integrations')}
-        description={translateText("Connect your core communication and scheduling channels with real-time cloud workspace sync.")}
-      />
-
-      {/* Summary & Filter Toolbar */}
-      <div className="st-integration-toolbar">
-        <div className="st-category-tabs" aria-label={translateText('Integration categories')}>
-          {localizeNode(
-            ['All integrations', 'Communication', 'Scheduling'].map(c => (
-              <button
-                key={c}
-                type="button"
-                aria-pressed={category === c}
-                className={category === c ? 'active' : ''}
-                onClick={() => setCategory(c)}
-              >
-                {localizeNode(c)}
-              </button>
-            )),
-          )}
+    <div className="intg">
+      <header className="intg-head">
+        <span className="intg-head-icon"><Plug size={38} /></span>
+        <div>
+          <h2>{translateText('Integrations')}</h2>
+          <p>{translateText('Connect your core communication and scheduling channels in one place to run your business seamlessly.')}</p>
         </div>
-        <div className="st-integration-toolbar-right">
-          <span className="st-integration-summary-pill">
-            <CheckCircle2 size={13} />
-            <span>
-              {localizeNode(connectedCount)} / {providers.length} {translateText('Connected')}
-            </span>
+      </header>
+
+      <div className="intg-toolbar">
+        <div className="intg-tabs" role="group" aria-label={translateText('Integration categories')}>
+          {CATEGORIES.map(c => (
+            <button key={c.id} type="button" aria-pressed={category === c.id} onClick={() => setCategory(c.id)}>
+              <c.icon size={20} />
+              {translateText(c.id)}
+            </button>
+          ))}
+        </div>
+        <div className="intg-toolbar-end">
+          <span className="intg-count">
+            <CheckCircle2 size={18} />
+            <span><bdi dir="ltr">{connectedCount} / {providers.length}</bdi> {translateText('Connected')}</span>
           </span>
-          <label className="st-search">
-            <Search size={15} />
+          <label className="st-search intg-search">
             <input
               aria-label={translateText('Search integrations')}
-              placeholder={translateText('Search integrations…')}
+              placeholder={translateText('Search for an integration…')}
               value={search}
               onChange={e => setSearch(e.target.value)}
             />
+            <Search size={18} />
           </label>
         </div>
       </div>
 
-      {/* 4 Core Integration Cards Grid */}
-      <div className="st-integration-grid st-integration-grid-four">
-        {localizeNode(
-          list.map(p => {
+      {list.length > 0 && (
+        <div className="intg-cards">
+          {list.map(p => {
             const state = stateOf(p);
-            const isConnected = state.status === 'Connected';
+            const connected = state.status === 'Connected';
+            const attention = state.status === 'Needs Attention';
             return (
-              <Card key={p.id} id={`integration-${p.id}`} className={`st-integration-card${isConnected ? ' is-connected' : ''}`}>
-                <div className="st-integration-top">
-                  <span className={`st-service-icon ${p.color}`}>
-                    {localizeNode(renderProviderIcon(p, 25))}
-                  </span>
-                  <div className="st-integration-badges">
-                    <span className="st-integration-time-pill">
-                      <Clock3 size={11} />
-                      {localizeNode(p.setupTime)}
-                    </span>
-                    <Badge
-                      tone={
-                        state.status === 'Connected'
-                          ? 'green'
-                          : state.status === 'Needs Attention'
-                          ? 'orange'
-                          : 'neutral'
-                      }
-                    >
-                      {localizeNode(state.status)}
-                    </Badge>
-                  </div>
-                </div>
-
-                <h3>{localizeNode(p.name)}</h3>
-                <p>{localizeNode(p.description)}</p>
-
-                <div className="st-integration-capabilities">
-                  {p.capabilities.map(cap => (
-                    <span key={cap} className="st-capability-chip">
-                      {localizeNode(cap)}
-                    </span>
-                  ))}
-                </div>
-
-                {localizeNode(
-                  isConnected && state.account && (
-                    <div className="st-integration-connected-account">
-                      <CheckCircle2 size={14} />
-                      <span className="truncate">{localizeNode(state.account)}</span>
-                    </div>
-                  ),
-                )}
-
-                {localizeNode(
-                  state.status === 'Needs Attention' && (
-                    <div className="st-integration-problem">
-                      <AlertCircle size={15} />
-                      <span>
-                        {localizeNode(
-                          state.problem || 'Your access needs to be renewed. Reconnect to resume syncing.',
-                        )}
-                      </span>
-                    </div>
-                  ),
-                )}
-
-                <div className="st-integration-bottom">
-                  <small>
-                    <i className={state.providerStatus === 'outage' ? 'outage' : isConnected ? 'online' : ''} />
-                    {localizeNode(
-                      state.providerStatus === 'outage'
-                        ? 'Provider disruption'
-                        : state.providerStatus === 'operational' || isConnected
-                        ? 'Provider operational'
-                        : 'Ready to connect',
-                    )}
-                  </small>
-                  <div className="st-integration-actions">
-                    <button
-                      type="button"
-                      className="st-guide-trigger"
-                      onClick={() => openProviderGuide(p.id)}
-                    >
-                      <BookOpen size={13} />
-                      {translateText('How to connect')}
-                    </button>
-                    {p.channel ? (
-                      <button
-                        type="button"
-                        className={isConnected ? 'st-secondary' : 'st-primary'}
-                        disabled={meta.busy !== null || meta.channels === null}
-                        onClick={() => toggleChannel(p)}
-                      >
-                        {localizeNode(meta.busy === p.channel ? (isConnected ? 'Disconnecting…' : 'Opening Meta…') : isConnected ? 'Disconnect' : 'Connect')}
-                      </button>
-                    ) : (
-                    <button
-                      type="button"
-                      className={state.status === 'Needs Attention' || !isConnected ? 'st-primary' : 'st-secondary'}
-                      onClick={() => setSelected(p)}
-                    >
-                      {localizeNode(
-                        state.status === 'Connected'
-                          ? 'Manage'
-                          : state.status === 'Needs Attention'
-                          ? 'Fix connection'
-                          : 'Connect',
-                      )}
-                      <ChevronRight size={14} />
-                    </button>
-                    )}
-                  </div>
-                </div>
-                {p.channel && renderChannelExtras(p)}
-              </Card>
+              <article key={p.id} id={`integration-${p.id}`} className={`intg-card${p.id === activeGuide?.id ? ' is-active' : ''}`}>
+                <p.icon size={54} />
+                <h3>
+                  {/* Stretched over the whole card, so clicking anywhere opens that provider's guide. */}
+                  <button type="button" className="intg-card-select" aria-pressed={p.id === activeGuide?.id} onClick={() => setActiveGuideId(p.id)}>
+                    {translateText(p.name)}
+                  </button>
+                </h3>
+                <span className={`intg-status${connected ? ' is-on' : attention ? ' is-warning' : ''}`}>
+                  {connected ? <CheckCircle2 size={18} /> : attention ? <AlertCircle size={18} /> : <Circle size={16} />}
+                  {translateText(connected ? 'Connected' : attention ? 'Needs attention' : 'Not connected')}
+                </span>
+                <button
+                  type="button"
+                  className={`intg-card-action ${connected ? 'st-secondary' : 'st-primary'}`}
+                  disabled={!!p.channel && !connected && channelsLocked}
+                  onClick={() => (connected ? manage(p) : startConnect(p))}
+                >
+                  {connected ? <Settings2 size={18} /> : <Link2 size={18} />}
+                  {translateText(
+                    connected ? 'Manage'
+                      : attention ? 'Fix connection'
+                      : p.channel && meta.busy === p.channel ? 'Opening Meta…'
+                      : 'Connect',
+                  )}
+                </button>
+              </article>
             );
-          }),
-        )}
-      </div>
-
-      {localizeNode(
-        !list.length && (
-          <div className="st-empty">
-            <Search size={30} />
-            <h3>{translateText('No integrations found')}</h3>
-            <p>{translateText('Try a different search or category.')}</p>
-            <button
-              type="button"
-              className="st-secondary"
-              onClick={() => {
-                setSearch('');
-                setCategory('All integrations');
-              }}
-            >
-              {translateText('Clear filters')}
-            </button>
-          </div>
-        ),
+          })}
+        </div>
       )}
 
-      {/* Professional Step-by-Step Connection Guideline Section */}
-      <div ref={guideRef} className="st-guideline-section">
-        <Card className="st-guideline-card">
-          <div className="st-guideline-header">
-            <div className="st-guideline-title-wrap">
-              <span className="st-guideline-icon">
-                <BookOpen size={20} />
-              </span>
-              <div>
-                <div className="st-guideline-eyebrow">
-                  <Sparkles size={12} />
-                  <span>{translateText('STEP-BY-STEP CONNECTION GUIDE')}</span>
-                </div>
-                <h3>{translateText('How to Connect Your Channels Professionally')}</h3>
-                <p>
-                  {translateText(
-                    'Select a channel below to view its required prerequisites, step-by-step setup instructions, and security permissions.',
-                  )}
-                </p>
-              </div>
-            </div>
-            <Badge tone="purple">{translateText('Cloud Synced')}</Badge>
-          </div>
+      {upcoming.length > 0 && (
+        <ul className="intg-upcoming" aria-label={translateText('Coming soon')}>
+          {upcoming.map(p => (
+            <li key={p.name}>
+              <p.icon size={34} />
+              <b>{p.name}</b>
+              <span>{translateText('Coming soon')}</span>
+            </li>
+          ))}
+        </ul>
+      )}
 
-          {/* Channel Selector Tabs inside Guideline */}
-          <div className="st-guideline-tabs" role="tablist" aria-label={translateText('Channel connection guides')}>
-            {providers.map(p => {
-              const isSelected = p.id === activeGuide.id;
-              const pState = stateOf(p).status === 'Connected';
-              return (
-                <button
-                  key={p.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={isSelected}
-                  className={`st-guideline-tab${isSelected ? ' is-active' : ''}`}
-                  onClick={() => setActiveGuideId(p.id)}
-                >
-                  <span className={`st-guideline-tab-icon ${p.color}`}>
-                    {localizeNode(renderProviderIcon(p, 16))}
-                  </span>
-                  <span className="st-guideline-tab-name">{localizeNode(p.name)}</span>
-                  {pState && <CheckCircle2 size={13} className="st-guideline-tab-check" />}
-                </button>
-              );
-            })}
-          </div>
+      {meta.error && meta.busy === null && (
+        <p className="intg-alert" role="alert"><AlertCircle size={17} /><span>{translateText(meta.error)}</span></p>
+      )}
 
-          {/* Active Provider Guideline Content */}
-          <div className="st-guideline-body">
-            {/* Left column: Prerequisites & Scopes */}
-            <div className="st-guideline-meta-col">
-              <div className="st-guideline-box">
-                <h4>
-                  <CheckCircle2 size={15} />
-                  <span>{translateText('Before You Begin (Prerequisites)')}</span>
-                </h4>
-                <ul className="st-guideline-checklist">
-                  {activeGuide.prerequisites.map(item => (
-                    <li key={item}>
-                      <span className="st-check-bullet" aria-hidden="true">✓</span>
-                      <span>{localizeNode(item)}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
+      {activeGuide ? renderGuide(activeGuide) : upcoming.length === 0 && (
+        <div className="st-empty">
+          <Search size={30} />
+          <h3>{translateText('No integrations found')}</h3>
+          <p>{translateText('Try a different search or category.')}</p>
+          <button type="button" className="st-secondary" onClick={() => { setSearch(''); setCategory('All integrations'); }}>
+            {translateText('Clear filters')}
+          </button>
+        </div>
+      )}
 
-              <div className="st-guideline-box">
-                <h4>
-                  <ShieldCheck size={15} />
-                  <span>{translateText('Permissions & Data Sync')}</span>
-                </h4>
-                <ul className="st-guideline-Checklist-scopes">
-                  {activeGuide.scopes.map(scope => (
-                    <li key={scope}>
-                      <ShieldCheck size={14} />
-                      <span>{localizeNode(scope)}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            </div>
-
-            {/* Right column: 4-Step Visual Walkthrough */}
-            <div className="st-guideline-steps-col">
-              <div className="st-guideline-steps-grid">
-                {activeGuide.guideSteps.map(gs => (
-                  <div key={gs.step} className="st-guideline-step-card">
-                    <div className="st-guideline-step-top">
-                      <span className="st-guideline-step-num">{gs.step}</span>
-                      <b>{localizeNode(gs.title)}</b>
-                    </div>
-                    <p>{localizeNode(gs.detail)}</p>
-                  </div>
-                ))}
-              </div>
-
-              <div className="st-guideline-pro-tip">
-                <div className="st-guideline-pro-tip-content">
-                  <Info size={16} />
-                  <div>
-                    <b>{translateText('Pro Tip for ')}{localizeNode(activeGuide.name)}</b>
-                    <p>{localizeNode(activeGuide.proTip)}</p>
-                  </div>
-                </div>
-                <div className="st-modal-actions">
-                  {activeGuide.channel === 'whatsapp' && activeGuideState.status !== 'Connected' && (
-                    <button type="button" className="st-secondary" onClick={openManualWhatsApp}>
-                      {translateText('Connect manually')}
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    className="st-primary"
-                    disabled={!!activeGuide.channel && (meta.busy !== null || meta.channels === null)}
-                    onClick={() => (activeGuide.channel ? toggleChannel(activeGuide) : setSelected(activeGuide))}
-                  >
-                    {localizeNode(
-                      activeGuide.channel
-                        ? activeGuideState.status === 'Connected'
-                          ? `Disconnect ${activeGuide.name}`
-                          : activeGuide.channel === 'whatsapp'
-                          ? 'Connect with Meta'
-                          : `Connect ${activeGuide.name}`
-                        : activeGuideState.status === 'Connected'
-                        ? `Manage ${activeGuide.name}`
-                        : `Connect ${activeGuide.name}`,
-                    )}
-                    <ArrowRight size={14} />
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
-        </Card>
-      </div>
-
-      <div className="st-integration-note">
-        <ShieldCheck size={18} />
-        <p>
-          {translateText(
-            'You control what you connect. All integration states are securely synced with your cloud workspace, and disconnecting a tool preserves your historical data.',
-          )}
-        </p>
-        {localizeNode(
-          (role === 'ADMIN' || role === 'SUPER_ADMIN') && (
-            <button
-              type="button"
-              className="st-link"
-              onClick={async () => {
-                setLogs([]);
-                setLogError('');
-                try {
-                  const result = await settingsRequest<{ entries: string[] }>('/integrations/logs');
-                  setLogs(result.entries);
-                } catch (e) {
-                  setLogError(friendlyError(e));
-                }
-              }}
-            >
-              {translateText('Admin logs ')}
-              <ArrowRight size={14} />
-            </button>
-          ),
-        )}
-      </div>
+      {(role === 'ADMIN' || role === 'SUPER_ADMIN') && (
+        <button
+          type="button"
+          className="st-link"
+          onClick={async () => {
+            setLogs([]);
+            setLogError('');
+            try {
+              const result = await settingsRequest<{ entries: string[] }>('/integrations/logs');
+              setLogs(result.entries);
+            } catch (e) {
+              setLogError(friendlyError(e));
+            }
+          }}
+        >
+          {translateText('Admin logs ')}
+          <ArrowRight size={14} />
+        </button>
+      )}
 
       {localizeNode(
         selected && (
@@ -860,7 +726,7 @@ export function IntegrationsPanel({ data, refresh }: { data: SettingsData; refre
           </Modal>
         ),
       )}
-    </>
+    </div>
   );
 }
 

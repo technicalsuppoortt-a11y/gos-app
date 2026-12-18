@@ -61,6 +61,15 @@ function isArabicText(text) {
   return /[\u0600-\u06FF]/.test(String(text || ''));
 }
 
+/** Output language a builder brief asks for: explicit "Dutch/Nederlands/German" wins, then Arabic script. */
+function briefLanguage(text) {
+  const value = String(text || '');
+  if (/\b(Dutch|Nederlands)\b|"language"\s*:\s*"nl"/i.test(value)) return 'nl';
+  if (/\b(German|Deutsch)\b|"language"\s*:\s*"de"/i.test(value)) return 'de';
+  if (isArabicText(value)) return 'ar';
+  return 'en';
+}
+
 function parseBriefDetails(rawBrief) {
   const clean = String(rawBrief || '').trim();
   try {
@@ -431,7 +440,7 @@ export async function generateBuilderDraft(request, { db, workspace, apiKey, mod
       builder.instruction,
       'Return ONLY a single valid JSON object matching this exact JSON schema (no markdown prose outside JSON):',
       JSON.stringify(builder.schema),
-      'Write in the language requested in the brief (Arabic if Arabic, otherwise English). Produce editable plain text without HTML.',
+      'Write every text value in the output language the brief asks for (for example Dutch, German, Arabic or English); if the brief names none, use the language the brief is written in. Produce editable plain text without HTML.',
       'Brief:',
       brief.trim(),
     ].join('\n');
@@ -447,7 +456,7 @@ export async function generateBuilderDraft(request, { db, workspace, apiKey, mod
       body: JSON.stringify({
         text: schemaPrompt,
         thinkingLevel: 'medium',
-        uiLanguage: isArabicText(brief) ? 'ar' : 'en',
+        uiLanguage: briefLanguage(brief),
         isNewConversation: true,
       }),
     }).catch(() => null);

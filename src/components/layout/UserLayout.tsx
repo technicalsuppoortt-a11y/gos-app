@@ -22,7 +22,6 @@ import { useSubscription, isLive, billing } from '../../backend/billing';
 import { isDemoAccount } from '../../backend/demoContext';
 import { isDemoSessionActive } from '../../demo/mode';
 import { showToast } from '../../utils/toast';
-import { SupportQuickChat } from '../../pages/support/SupportQuickChat';
 import { AgencyLandingSeed } from '../../backend/agencyLanding';
 import { SupportRoutingWatcher } from './SupportRoutingWatcher';
 import { AfterFirstPaint } from '../common/AfterFirstPaint';
@@ -41,7 +40,7 @@ const userItems: SidebarItem[] = [
   { name: 'Booking & Calendar', href: '/booking', icon: CalendarDays },
   { name: 'Products & Payments', href: '/products', icon: CreditCard, activePaths: ['/dashboard/products-payments'] },
   { name: 'Media Storage', href: '/media-storage', icon: FolderOpen },
-  { name: 'Marketing', href: '/marketing', icon: Megaphone, activePaths: ['/dashboard/marketing', '/dashboard/ads'] },
+  { name: 'Marketing', href: '/marketing', icon: Megaphone, activePaths: ['/dashboard/marketing', '/dashboard/ads', '/dashboard/content'] },
   { name: 'Analytics', href: '/analytics', icon: BarChart3 },
   { name: 'Settings', href: '/settings', icon: Settings, end: false, dividerBefore: true, activePaths: ['/dashboard/integrations', '/dashboard/domains', '/domains'] },
   { name: 'Support', href: '/support', icon: MessageCircle },
@@ -368,7 +367,6 @@ export const UserLayout: React.FC = () => {
       </main>
 
     </div>
-    <SupportQuickChat/>
   </div>;
 };
 

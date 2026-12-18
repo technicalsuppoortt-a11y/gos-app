@@ -586,6 +586,9 @@ export function MediaUploadModal({
   const [error, setError] = useState('');
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  // Synchronous lock: `busy` state only updates after a re-render, so a double click or
+  // Enter + click could start the same upload twice (each file stored and counted twice).
+  const submitLock = useRef(false);
 
   useEffect(() => {
     if (!open) return;
@@ -633,8 +636,12 @@ export function MediaUploadModal({
     }
     setError('');
     setSelectedFiles(prev => {
-      const next = [...prev, ...incoming].slice(0, 15);
-      setPreviewFileIndex(Math.max(0, next.length - incoming.length));
+      // Ignore a file that is already queued (picked and then dropped again).
+      const key = (f: File) => `${f.name}:${f.size}:${f.lastModified}`;
+      const queued = new Set(prev.map(key));
+      const fresh = incoming.filter(f => !queued.has(key(f)) && queued.add(key(f)));
+      const next = [...prev, ...fresh].slice(0, 15);
+      setPreviewFileIndex(Math.max(0, next.length - Math.max(1, fresh.length)));
       return next;
     });
   };
@@ -649,7 +656,16 @@ export function MediaUploadModal({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (busy) return;
+    if (busy || submitLock.current) return;
+    submitLock.current = true;
+    try {
+      await submitUpload();
+    } finally {
+      submitLock.current = false;
+    }
+  };
+
+  const submitUpload = async () => {
 
     if (mode === 'file') {
       if (selectedFiles.length === 0) {

@@ -3,6 +3,7 @@ export const gosApiOrigin = 'https://api.upklick.net';
 /** Local demo data never enters an API rate-limit cooldown. */
 export const inboxRetryAfterMs = (): number => 0;
 import { read, write, rows, entityMutation, spendCredits } from '../store';
+import i18n from '../../i18n/i18n';
 import { makeLead, mainPipeline, parseCSV } from '../../pages/crm/model';
 import { buildAIFunnelAsset, synthesizeTailoredDraft, type AIFunnelBrief, type AIFunnelGoal, type AIFunnelTone } from '../../backend/aiFunnelArchitect';
 import type { CurrencyCode } from '../../utils/currency';
@@ -786,21 +787,37 @@ const adsMetrics = (over: ApiRecord = {}) => ({
   purchase_value: 0, results: 0, ctr: null, cpc: null, cpm: null, cost_per_result: null, conversion_rate: null, roas: null, days: 7, ...over,
 });
 
+const adsRound = (n: number) => Math.round(n * 100) / 100;
+/** The extra columns of one demo row. Rows without a landing page have no landing page views, like on Meta. */
+const adsMoreMetrics = (r: { spend: number; impressions: number; clicks: number; freq?: number; lpv?: number | null }) => {
+  const link = Math.round(r.clicks * 0.8), views = r.lpv ? Math.round(link * r.lpv) : null;
+  return {
+    link_clicks: link, reach: r.freq ? Math.round(r.impressions / r.freq) : null, frequency: r.freq ?? null,
+    cpc: r.clicks ? adsRound(r.spend / r.clicks) : null, cpm: r.impressions ? adsRound((r.spend / r.impressions) * 1000) : null,
+    cost_per_link_click: link ? adsRound(r.spend / link) : null, link_ctr: r.impressions ? adsRound((link / r.impressions) * 100) : null,
+    landing_page_views: views, cost_per_landing_page_view: views ? adsRound(r.spend / views) : null,
+  };
+};
+
+/** Demo text in the language on screen: the live agent also answers in the user's language. */
+const inUiLanguage = (ar: string, en: string) => (i18n.language?.startsWith('ar') ? ar : en);
 const adsSeedRows = () => [
-  { id: '120210487556', name: 'Messages — Academy courses', status: 'ACTIVE', daily_budget: 450, spend: 3120, results: 74, ctr: 3.02, roas: 4.1, impressions: 92400, clicks: 2790 },
-  { id: '120210487601', name: 'Leads — December intake', status: 'ACTIVE', daily_budget: 600, spend: 4480, results: 96, ctr: 2.74, roas: 3.4, impressions: 118200, clicks: 3238 },
-  { id: '120210487712', name: 'Catalog — Winter bundle', status: 'ACTIVE', daily_budget: 380, spend: 2610, results: 58, ctr: 2.11, roas: 2.8, impressions: 74100, clicks: 1564 },
-  { id: '120210487804', name: 'Traffic — Blog retargeting', status: 'ACTIVE', daily_budget: 220, spend: 1540, results: 21, ctr: 1.42, roas: 1.2, impressions: 41800, clicks: 594 },
-  { id: '120210487889', name: 'Awareness — Brand video', status: 'PAUSED', daily_budget: 150, spend: 980, results: 9, ctr: 0.94, roas: null, impressions: 28600, clicks: 269 },
-  { id: '120210487930', name: 'Messages — Instagram DM offer', status: 'ACTIVE', daily_budget: 300, spend: 2240, results: 41, ctr: 2.58, roas: 2.1, impressions: 61300, clicks: 1582 },
-  { id: '120210488012', name: 'Leads — Partnership creators', status: 'PAUSED', daily_budget: 180, spend: 1450, results: 13, ctr: 1.08, roas: null, impressions: 33900, clicks: 366 },
+  { id: '120210487556', objective: 'OUTCOME_ENGAGEMENT', thumb: '/template-thumbnails/upklick-funnel-coaching-collective-hero.jpg', name: 'Messages — Academy courses', status: 'ACTIVE', daily_budget: 450, spend: 3120, results: 74, ctr: 3.02, roas: 4.1, impressions: 92400, clicks: 2790, freq: 2.31, lpv: null, ends: null, attribution: '7d_click_1d_view' },
+  { id: '120210487601', objective: 'OUTCOME_LEADS', thumb: '/template-thumbnails/upklick-funnel-software-platform-hero.jpg', name: 'Leads — December intake', status: 'ACTIVE', daily_budget: 600, spend: 4480, results: 96, ctr: 2.74, roas: 3.4, impressions: 118200, clicks: 3238, freq: 2.08, lpv: 0.71, ends: '2026-12-31T21:59:00Z', attribution: '7d_click_1d_view' },
+  { id: '120210487712', objective: 'OUTCOME_SALES', thumb: '/template-thumbnails/upklick-funnel-flagship-sell-hero.jpg', name: 'Catalog — Winter bundle', status: 'ACTIVE', daily_budget: 380, spend: 2610, results: 58, ctr: 2.11, roas: 2.8, impressions: 74100, clicks: 1564, freq: 1.94, lpv: 0.78, ends: '2027-01-15T21:59:00Z', attribution: '7d_click' },
+  { id: '120210487804', objective: 'OUTCOME_TRAFFIC', thumb: '/template-thumbnails/upklick-funnel-b2b-saas-hero.jpg', name: 'Traffic — Blog retargeting', status: 'ACTIVE', daily_budget: 220, spend: 1540, results: 21, ctr: 1.42, roas: 1.2, impressions: 41800, clicks: 594, freq: 3.12, lpv: 0.64, ends: null, attribution: 'mixed' },
+  { id: '120210487889', objective: 'OUTCOME_AWARENESS', thumb: '/template-thumbnails/upklick-funnel-flagship-audience-hero.jpg', name: 'Awareness — Brand video', status: 'PAUSED', daily_budget: 150, spend: 980, results: 9, ctr: 0.94, roas: null, impressions: 28600, clicks: 269, freq: 1.46, lpv: null, ends: '2026-12-20T21:59:00Z', attribution: '1d_view' },
+  { id: '120210487930', objective: 'OUTCOME_ENGAGEMENT', thumb: '/template-thumbnails/upklick-funnel-business-development-hero.jpg', name: 'Messages — Instagram DM offer', status: 'ACTIVE', daily_budget: 300, spend: 2240, results: 41, ctr: 2.58, roas: 2.1, impressions: 61300, clicks: 1582, freq: 2.67, lpv: null, ends: null, attribution: '7d_click_1d_view' },
+  { id: '120210488012', objective: 'OUTCOME_LEADS', thumb: '/template-thumbnails/upklick-funnel-product-development-hero.jpg', name: 'Leads — Partnership creators', status: 'PAUSED', daily_budget: 180, spend: 1450, results: 13, ctr: 1.08, roas: null, impressions: 33900, clicks: 366, freq: 1.72, lpv: 0.69, ends: '2026-12-10T21:59:00Z', attribution: '1d_click' },
 ];
 
 const adsDefaultRules = () => ({
   mode: 'approval_required', kill_switch: false, risk_level: 'medium', monthly_budget_cap: 30000, max_cost_per_result: 150,
   automation_rules: [
     { id: 'demo-stop', name: 'Stop loss', kind: 'stop_loss', level: 'ad', metric: 'cost_per_result', operator: '>=', threshold: 200, window_days: 3, enabled: true, source: 'user' },
-    { id: 'demo-scale', name: 'Increase budget', kind: 'increase', level: 'adset', metric: 'roas', operator: '>=', threshold: 3, window_days: 3, change_percent: 20, enabled: true, source: 'user' },
+    { id: 'demo-increase', name: 'Increase budget', kind: 'increase', level: 'adset', metric: 'roas', operator: '>=', threshold: 3, window_days: 3, change_percent: 20, enabled: true, source: 'user' },
+    { id: 'demo-decrease', name: 'Decrease budget', kind: 'decrease', level: 'adset', metric: 'cost_per_result', operator: '>=', threshold: 150, window_days: 3, change_percent: 20, enabled: true, source: 'user' },
+    { id: 'demo-scale', name: 'Scale campaigns', kind: 'scale', level: 'campaign', metric: 'cost_per_result', operator: '<=', threshold: 55, window_days: 3, change_percent: 20, enabled: true, source: 'user' },
   ],
   crm_quality: { min_qualified_rate: 30, min_leads: 10, budget_cut_percent: 20, window_days: 7 },
   max_budget_increase_percent: 20, max_budget_decrease_percent: 50, max_daily_budget: 1000,
@@ -812,7 +829,7 @@ const adsSeedRecommendations = () => [
   {
     id: 1, ad_account_id: 1, action: 'update_budget', target_level: 'adset', target_meta_id: '120210487804',
     params: { daily_budget: 110 },
-    proposal: 'Lower the budget of Traffic — Blog retargeting to EGP 110 a day', observation: 'Cost per result is 33% above your target for 7 days', expected_impact: 'About EGP 110 a day saved, ~18 more results a week elsewhere', confidence: 'high', needs_approval: true,
+    proposal: inUiLanguage('تقليل ميزانية حملة زيارات المدونة', 'Lower the budget of Traffic — Blog retargeting to EGP 110 a day'), observation: inUiLanguage('تكلفة النتيجة أعلى من هدفك بـ 33% خلال 7 أيام', 'Cost per result is 33% above your target for 7 days'), expected_impact: inUiLanguage('توفير حوالي 110 جنيه يومياً', 'About EGP 110 a day saved, ~18 more results a week elsewhere'), confidence: 'high', needs_approval: true,
     reason: 'Cost per result is EGP 73.33 against your EGP 55.00 target, over 7 days and EGP 1,540 spent, while Messages — Academy courses brings results at EGP 42.16. Moving EGP 110 a day keeps the total spend and should add about 18 results a week.',
     evidence: { cost_per_result: 73.33, target: 55, results_7d: 21, spend_7d: 1540 },
     guardrail_violations: null, status: 'pending', decided_by: null, decided_at: null, created_at: new Date().toISOString(),
@@ -820,25 +837,54 @@ const adsSeedRecommendations = () => [
   {
     id: 2, ad_account_id: 1, action: 'set_status', target_level: 'ad', target_meta_id: '120210489144',
     params: { status: 'PAUSED' },
-    proposal: 'Pause the weak brand video ad', observation: 'CTR is under half the account average', expected_impact: 'Saves about EGP 140 a day', confidence: 'medium', needs_approval: true,
+    proposal: inUiLanguage('إيقاف إعلان فيديو ضعيف الأداء', 'Pause the weak brand video ad'), observation: inUiLanguage('نسبة النقر أقل من نصف متوسط الحساب', 'CTR is under half the account average'), expected_impact: inUiLanguage('توفير حوالي 140 جنيه يومياً', 'Saves about EGP 140 a day'), confidence: 'medium', needs_approval: true,
     reason: 'EGP 980 spent for 9 results and a 0.94% CTR — under half the account average, and past the 5-day learning window.',
     evidence: { spend: 980, results: 9, ctr: 0.94, account_ctr: 2.34 },
     guardrail_violations: ['Pausing needs EGP 1,000 minimum spend in your rules'],
     status: 'pending', decided_by: null, decided_at: null, created_at: new Date().toISOString(),
   },
+  {
+    id: 3, ad_account_id: 1, action: 'duplicate', target_level: 'ad', target_meta_id: '120210487556',
+    params: { deep_copy: true },
+    proposal: inUiLanguage('اختبار نسخة إعلانية جديدة', 'Test a new version of the best ad'), observation: inUiLanguage('لتحسين معدل النقر وزيادة النتائج', 'To lift CTR and bring more results'), expected_impact: inUiLanguage('نتائج أكثر بنفس الميزانية', 'More results for the same budget'), confidence: 'medium', needs_approval: true,
+    reason: inUiLanguage('إعلان كورسات الأكاديمية هو الأفضل في الحساب ولم يتغير منذ أسبوعين.', 'The Academy courses ad is the best in the account and has not changed for two weeks.'),
+    evidence: { ctr: 3.02, cost_per_result: 42.16 }, guardrail_violations: null, status: 'pending', decided_by: null, decided_at: null, created_at: new Date().toISOString(),
+  },
 ];
+
+const adsSeedLogs = (): ApiRecord[] => {
+  const log = (id: number, minutes: number, source: string, action: string, level: string, target: string, params: ApiRecord, before: ApiRecord) => ({ id, ad_account_id: 1, recommendation_id: null, source, actor: null, action, target_level: level, target_meta_id: target, params, before, after: params, status: 'succeeded', error: null, created_at: new Date(Date.now() - minutes * 6e4).toISOString() });
+  return [
+    log(4, 10, 'auto', 'set_status', 'ad', '120210487889', { status: 'PAUSED' }, { status: 'ACTIVE' }),
+    log(3, 35, 'approval', 'update_budget', 'adset', '120210487556', { daily_budget: 450 }, { daily_budget: 375 }),
+    log(2, 62, 'approval', 'duplicate', 'ad', '120210487601', { deep_copy: true }, {}),
+    log(1, 125, 'user', 'update_settings', 'adset', '120210487712', { age_max: 45 }, { age_max: 40 }),
+  ];
+};
+
+const adsSeedChat = (): ApiRecord[] => {
+  const at = (minutes: number) => new Date(Date.now() - minutes * 6e4).toISOString();
+  const base = { conversation_id: 1, media_ids: null, recommendation_ids: null, draft_ids: null };
+  return [
+    { ...base, id: 1, role: 'user', author: 'demo-account-user', content: inUiLanguage('عايز أعمل حملة جديدة لعرض الكورس الجديد. هارفع لك الفيديو وتجهز لي كل شيء.', 'I want a new campaign for the new course. I will upload the video and you prepare everything.'), media_ids: [1], created_at: at(9) },
+    { ...base, id: 2, role: 'assistant', author: null, content: inUiLanguage('ممتاز 👌\nسأجهّز حملة عملاء محتملين بالفيديو الذي أرسلته، مع النص والعنوان والاستهداف، لتراجعها قبل النشر.\nوقبل أن نبدأ، وجدت تعديلاً يوفر ميزانية يمكن توجيهها للحملة الجديدة:', 'Great 👌\nI will prepare a leads campaign with your video, including the copy, headline and targeting, for you to review before publishing.\nBefore we start, here is a change that frees up budget for it:'), recommendation_ids: [1], created_at: at(8) },
+  ];
+};
+const adsSeedConversations = (): ApiRecord[] => [{ id: 1, ad_account_id: 1, title: inUiLanguage('حملة الكورس الجديد', 'New course campaign'), created_by: 'demo-account-user', last_message_at: new Date(Date.now() - 48e4).toISOString(), created_at: new Date(Date.now() - 54e4).toISOString() }];
+const adsSeedMedia = (): ApiRecord[] => [{ id: 1, kind: 'video', original_name: 'course_ad_video.mp4', mime: 'video/mp4', size: 54525952, analysis: null, created_at: new Date().toISOString() }];
 
 const adsCrm = (r: { results: number; spend: number }) => {
   const crm_leads = Math.round(r.results * 0.9), qualified = Math.round(r.results * 0.62), bookings = Math.round(r.results * 0.47), customers = Math.round(r.results * 0.28);
   return { crm_leads, qualified_leads: qualified, bookings, attended: Math.round(bookings * 0.85), customers, lost: Math.round(r.results * 0.1), sales: customers, revenue: customers * 2400 };
 };
-function adsAnalyticsMetrics(r: { results: number; spend: number; impressions: number; clicks: number; ctr: number | null }) {
+function adsAnalyticsMetrics(r: { results: number; spend: number; impressions: number; clicks: number; ctr: number | null; freq?: number; lpv?: number | null }) {
   const c = adsCrm(r);
   const meta = (value: number | null) => ({ value, source: 'meta' });
   const crm = (value: number) => ({ value, source: 'crm' });
   const der = (value: number | null) => ({ value, source: 'derived' });
   const per = (n: number) => (n > 0 ? Math.round((r.spend / n) * 100) / 100 : null);
   return {
+    ...Object.fromEntries(Object.entries(adsMoreMetrics(r)).map(([k, value]) => [k, meta(value)])),
     spend: meta(r.spend), impressions: meta(r.impressions), clicks: meta(r.clicks), link_clicks: meta(Math.round(r.clicks * 0.8)), results: meta(r.results), ctr: meta(r.ctr),
     cost_per_result: meta(per(r.results)), crm_leads: crm(c.crm_leads), qualified_leads: crm(c.qualified_leads), bookings: crm(c.bookings), attended: crm(c.attended),
     customers: crm(c.customers), lost: crm(c.lost), sales: crm(c.sales), revenue: crm(c.revenue),
@@ -918,11 +964,11 @@ function adsDemoGaps2(parts: string[], method: string, body: ApiRecord, url: URL
   }
   // All-channels summary.
   if (parts[1] === 'summary') {
-    const rows = rowsOf();
-    const spend = rows.reduce((a, r) => a + r.spend, 0), results = rows.reduce((a, r) => a + r.results, 0);
+    const rows = rowsOf(), earlier = url.searchParams.get('period') === 'custom';
+    const spend = Math.round(rows.reduce((a, r) => a + r.spend, 0) * (earlier ? 0.89 : 1)), results = Math.round(rows.reduce((a, r) => a + r.results, 0) * (earlier ? 0.8 : 1));
     const c = adsCrm({ spend, results });
     const m = { spend, results, leads: results, ctr: 2.41, crm_leads: c.crm_leads, qualified_leads: c.qualified_leads, customers: c.customers, revenue: c.revenue, actual_roas: spend ? Math.round(c.revenue / spend * 100) / 100 : null };
-    return { summary: { period: { since: '2026-12-01', until: '2026-12-07' }, channels: [{ channel: 'meta', accounts: [{ account_id: 1, name: 'Mohamed Joe Academy', currency: 'EGP', metrics: m }], totals_by_currency: { EGP: m } }], totals_by_currency: { EGP: m } } };
+    return { summary: { period: earlier ? { since: '2026-11-24', until: '2026-11-30' } : { since: '2026-12-01', until: '2026-12-07' }, channels: [{ channel: 'meta', accounts: [{ account_id: 1, name: 'Mohamed Joe Academy', currency: 'EGP', metrics: m }], totals_by_currency: { EGP: m } }], totals_by_currency: { EGP: m } } };
   }
   // Ads settings: roles and notifications.
   if (parts[1] === 'settings' && parts[2] === 'roles') {
@@ -969,7 +1015,7 @@ function adsDemoMore(parts: string[], method: string, body: ApiRecord, url: URL,
     const days = [58, 71, 64, 88, 97, 79, 91].map((v, i) => {
       const f = v / 548 * (id ? 0.2 : 1);
       const t = sum(scope, f), c = adsCrm(t);
-      return { date: `2026-12-0${i + 1}`, spend: Math.round(t.spend), impressions: Math.round(t.impressions), clicks: Math.round(t.clicks), results: Math.round(t.results), crm_leads: c.crm_leads, qualified_leads: c.qualified_leads, customers: c.customers, revenue: c.revenue };
+      return { date: `2026-12-0${i + 1}`, spend: Math.round(t.spend * [1.22, 0.86, 1.18, 0.9, 1.06, 0.88, 1.01][i]), impressions: Math.round(t.impressions), clicks: Math.round(t.clicks), results: Math.round(t.results), crm_leads: c.crm_leads, qualified_leads: c.qualified_leads, customers: c.customers, revenue: c.revenue };
     });
     const funnel = ['impressions', 'link_clicks', 'results', 'crm_leads', 'qualified_leads', 'bookings', 'attended', 'customers', 'revenue'].map(step => ({ step, ...(cur as ApiRecord)[step] }));
     return {
@@ -993,7 +1039,7 @@ function adsDemoMore(parts: string[], method: string, body: ApiRecord, url: URL,
     const missing: ApiRecord[] = [];
     if (!body.campaign?.name) missing.push({ field: 'campaign.name', message: 'Name the campaign.' });
     if (!body.ad?.creative?.media_id && !body.ad?.creative?.image_hash) missing.push({ field: 'ad.creative', message: 'Add an image or a video.' });
-    const check = { ready: missing.length === 0, missing, permissions: { required: ['ads_management'], missing: [] }, warnings: ['Demo account: nothing is sent to Meta.'] };
+    const check = { ready: missing.length === 0, missing, permissions: { required: ['ads_management'], missing: [] }, warnings: [inUiLanguage('حساب تجريبي: لا يتم إرسال أي شيء إلى ميتا.', 'Demo account: nothing is sent to Meta.')] };
     if (parts[4] === 'validate') return { check };
     if (!check.ready) throw new Error('The blueprint is not ready: ' + missing.map(m => m.message).join(' '));
     return { draft: { id: 1, ad_account_id: 1, kind: 'blueprint', title: body.campaign?.name, status: 'published', payload: body, result: {}, created_at: now, updated_at: now } };
@@ -1005,7 +1051,7 @@ function adsDemoMore(parts: string[], method: string, body: ApiRecord, url: URL,
     return { rules: saved };
   }
   if (parts[1] === 'accounts' && parts[3] === 'media') {
-    const media = read<ApiRecord[]>('ads.media', []);
+    const media = read<ApiRecord[]>('ads.media', adsSeedMedia());
     if (method === 'POST') {
       const file = body instanceof FormData ? body.get('file') as File | null : null;
       const m = { id: media.length + 1, kind: file?.type.startsWith('video') ? 'video' : 'image', original_name: file?.name ?? 'upload', mime: file?.type ?? '', size: file?.size ?? 0, analysis: null, created_at: now };
@@ -1015,7 +1061,7 @@ function adsDemoMore(parts: string[], method: string, body: ApiRecord, url: URL,
     return { media };
   }
   if (parts[1] === 'accounts' && parts[3] === 'conversations') {
-    const list = read<ApiRecord[]>('ads.conversations', []);
+    const list = read<ApiRecord[]>('ads.conversations', adsSeedConversations());
     if (method === 'POST') {
       const c = { id: list.length + 1, ad_account_id: 1, title: body.title ?? null, created_by: 'demo-account-user', last_message_at: now, created_at: now };
       write('ads.conversations', [c, ...list]);
@@ -1025,16 +1071,16 @@ function adsDemoMore(parts: string[], method: string, body: ApiRecord, url: URL,
   }
   if (parts[1] === 'conversations') {
     const id = Number(parts[2]);
-    const all = read<ApiRecord[]>('ads.messages', []);
+    const all = read<ApiRecord[]>('ads.messages', adsSeedChat());
     const recs = read<ApiRecord[]>('ads.recommendations', adsSeedRecommendations());
-    if (method === 'DELETE') { write('ads.conversations', read<ApiRecord[]>('ads.conversations', []).filter(c => c.id !== id)); return { deleted: true }; }
+    if (method === 'DELETE') { write('ads.conversations', read<ApiRecord[]>('ads.conversations', adsSeedConversations()).filter(c => c.id !== id)); return { deleted: true }; }
     if (parts[3] === 'messages') {
       spendCredits(1);
       const user = { id: all.length + 1, conversation_id: id, role: 'user', content: String(body.message ?? ''), author: 'demo-account-user', media_ids: body.media_ids?.length ? body.media_ids : null, recommendation_ids: null, draft_ids: null, created_at: now };
       const pending = recs.filter(r => r.status === 'pending').slice(0, 1);
-      const reply = { id: all.length + 2, conversation_id: id, role: 'assistant', content: 'I checked the last 7 days of Meta data and your CRM. Here is one change I suggest. You can approve, edit or reject it.', author: null, media_ids: null, recommendation_ids: pending.map(r => r.id), draft_ids: null, created_at: now };
+      const reply = { id: all.length + 2, conversation_id: id, role: 'assistant', content: inUiLanguage('راجعت بيانات ميتا والـ CRM لآخر 7 أيام. هذا تعديل أقترحه، يمكنك الموافقة عليه أو تعديله أو رفضه.', 'I checked the last 7 days of Meta data and your CRM. Here is one change I suggest. You can approve, edit or reject it.'), author: null, media_ids: null, recommendation_ids: pending.map(r => r.id), draft_ids: null, created_at: now };
       write('ads.messages', [...all, user, reply]);
-      write('ads.conversations', read<ApiRecord[]>('ads.conversations', []).map(c => (c.id === id && !c.title ? { ...c, title: user.content.slice(0, 80), last_message_at: now } : c)));
+      write('ads.conversations', read<ApiRecord[]>('ads.conversations', adsSeedConversations()).map(c => (c.id === id && !c.title ? { ...c, title: user.content.slice(0, 80), last_message_at: now } : c)));
       return { messages: [user, reply], recommendations: pending, drafts: [] };
     }
     if (parts[3] === 'recommendations') {
@@ -1048,7 +1094,7 @@ function adsDemoMore(parts: string[], method: string, body: ApiRecord, url: URL,
     }
     const messages = all.filter(m => m.conversation_id === id);
     const recIds = messages.flatMap(m => (m.recommendation_ids ?? []) as number[]);
-    return { conversation: read<ApiRecord[]>('ads.conversations', []).find(c => c.id === id), messages, recommendations: recs.filter(r => recIds.includes(r.id as number)) };
+    return { conversation: read<ApiRecord[]>('ads.conversations', adsSeedConversations()).find(c => c.id === id), messages, recommendations: recs.filter(r => recIds.includes(r.id as number)) };
   }
   if (parts[1] === 'accounts' && parts[3] === 'reports') return { reports: [{ id: 1, ad_account_id: 1, date: '2026-12-07', status: 'warning', report: { summary: 'Spend on pace. One ad set above the cost target.' } }] };
   if (parts[1] === 'alerts') {
@@ -1063,7 +1109,7 @@ function adsDemo(parts: string[], method: string, body: ApiRecord, url: URL): Ap
   const statuses = read<Record<string, string>>('ads.statuses', {});
   const budgets = read<Record<string, number>>('ads.budgets', {});
   const rowsOf = () => adsSeedRows().map(r => ({ ...r, status: statuses[r.id] ?? r.status, daily_budget: budgets[r.id] ?? r.daily_budget }));
-  const logs = () => read<ApiRecord[]>('ads.logs', []);
+  const logs = () => read<ApiRecord[]>('ads.logs', adsSeedLogs());
   const addLog = (entry: ApiRecord) => { write('ads.logs', [{ id: logs().length + 1, ad_account_id: 1, created_at: now, ...entry }, ...logs()]); };
 
   if (parts[1] === 'connect') {
@@ -1093,26 +1139,35 @@ function adsDemo(parts: string[], method: string, body: ApiRecord, url: URL): Ap
     if (parts[3] === 'structure') {
       const level = url.searchParams.get('level') ?? 'campaign';
       const all = rowsOf();
-      const list = level === 'campaign' ? all : level === 'adset' ? all.slice(0, 4) : all.slice(0, 3);
+      const parent = url.searchParams.get('campaign_id') ?? url.searchParams.get('ad_set_id');
+      const list = level === 'campaign' || !parent ? all : all.filter(r => r.id === parent);
       return {
         level, currency: 'EGP', period: { since: '2026-12-01', until: '2026-12-07' },
         rows: list.map(r => ({
           id: r.id, name: level === 'campaign' ? r.name : `${r.name} — ${level === 'adset' ? 'ad set' : 'ad'}`,
-          status: r.status, effective_status: r.status, campaign_id: level === 'campaign' ? null : '120210487556',
-          ad_set_id: level === 'ad' ? '120210487601' : null,
-          daily_budget: level === 'ad' ? null : r.daily_budget, lifetime_budget: null, creative: null,
-          metrics: adsMetrics({ spend: r.spend, results: r.results, ctr: r.ctr, roas: r.roas, impressions: r.impressions, clicks: r.clicks, link_clicks: Math.round(r.clicks * 0.8), cost_per_result: Math.round((r.spend / Math.max(r.results, 1)) * 100) / 100, cpm: Math.round((r.spend / r.impressions) * 100000) / 100 }),
-        })),
+          status: r.status, effective_status: r.status, campaign_id: level === 'campaign' ? null : r.id,
+          ad_set_id: level === 'ad' ? r.id : null, objective: level === 'campaign' ? r.objective : null,
+          daily_budget: level === 'ad' ? null : r.daily_budget, lifetime_budget: null, creative: level === 'ad' ? { id: r.id, thumbnail_url: r.thumb } : null,
+          ends_at: r.ends, attribution_setting: level === 'campaign' ? r.attribution : r.attribution === 'mixed' ? '7d_click' : r.attribution,
+          metrics: adsMetrics({ spend: r.spend, results: r.results, ctr: r.ctr, roas: r.roas, impressions: r.impressions, clicks: r.clicks, cost_per_result: adsRound(r.spend / Math.max(r.results, 1)), ...adsMoreMetrics(r) }),
+        })).sort((x, y) => {
+          const key = url.searchParams.get('sort') ?? 'spend';
+          const of = (row: ApiRecord) => (key === 'ends_at' ? (row.ends_at ? Date.parse(String(row.ends_at)) : null) : row.metrics[key] ?? null) as number | null;
+          const a = of(x), b = of(y);
+          if (a === null || b === null) return Number(a === null) - Number(b === null);
+          return url.searchParams.get('direction') === 'asc' ? a - b : b - a;
+        }),
       };
     }
     if (parts[3] === 'insights') {
-      const daily = [58, 71, 64, 88, 97, 79, 91].map((spend, index) => ({
-        date: `2026-12-0${index + 1}`,
-        ...adsMetrics({ spend: spend * 26, results: [42, 55, 61, 74, 92, 100, 86][index] / 2, impressions: spend * 540, clicks: spend * 13, days: 1 }),
+      const earlier = url.searchParams.get('period') === 'custom';
+      const daily = (earlier ? [49, 57, 60, 70, 81, 70, 74] : [58, 71, 64, 88, 97, 79, 91]).map((spend, index) => ({
+        date: earlier ? `2026-11-${24 + index}` : `2026-12-0${index + 1}`,
+        ...adsMetrics({ spend: spend * 26, results: Math.round([42, 55, 61, 74, 92, 100, 86][index] / (earlier ? 2.5 : 1.63)), impressions: spend * 540, clicks: spend * 13, days: 1 }),
       }));
-      const current = adsMetrics({ spend: 18420, results: 312, impressions: 378540, clicks: 9118, ctr: 2.41, cpm: 48.66, cost_per_result: 59.04, roas: 3.1, purchases: 96, purchase_value: 57102 });
-      const previous = adsMetrics({ spend: 16380, results: 244, impressions: 341200, clicks: 7640, ctr: 2.24, cpm: 48, cost_per_result: 67.13, roas: 2.7, purchases: 74, purchase_value: 44226 });
-      return { currency: 'EGP', period: { since: '2026-12-01', until: '2026-12-07' }, comparison: { current, previous, change: { spend: 12.4, impressions: 10.9, ctr: 7.6, cpc: -3.1, cpm: 1.4, results: 27.9, cost_per_result: -12, roas: 14.8, conversion_rate: 9.2 } }, daily };
+      const current = adsMetrics({ spend: 16420, results: 312, impressions: 378540, clicks: 9118, ctr: 2.41, cpm: 43.38, cost_per_result: 52.63, roas: 3.1, purchases: 96, purchase_value: 57102 });
+      const previous = adsMetrics({ spend: 14614, results: 250, impressions: 341200, clicks: 7640, ctr: 2.24, cpm: 42.83, cost_per_result: 58.46, roas: 2.7, purchases: 74, purchase_value: 44226 });
+      return { currency: 'EGP', period: { since: '2026-12-01', until: '2026-12-07' }, comparison: { current, previous, change: { spend: 12.4, impressions: 10.9, ctr: 7.6, cpc: -3.1, cpm: 1.4, results: 24.8, cost_per_result: -10, roas: 14.8, conversion_rate: 9.2 } }, daily };
     }
     if (parts[3] === 'pixels') return { pixels: [{ meta_id: '1771004922554112', name: 'Academy site pixel', last_fired_at: now }] };
     if (parts[3] === 'rules') {

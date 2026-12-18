@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { FieldValue } from 'firebase-admin/firestore';
 import { HttpsError } from 'firebase-functions/v2/https';
+import { buildActivationLink } from './activation-links.js';
 import { agencyLandingWrites } from './agency-workspace.js';
 import {
   addDays,
@@ -12,6 +13,7 @@ import {
   PLATFORM,
   TOOL_IDS,
 } from './billing-engine.js';
+import { sendActivationInvitationEmail } from './invitation-email.js';
 
 const teamRoles = ['SUPER_ADMIN', 'PLATFORM_SUPPORT', 'PLATFORM_FINANCE'];
 const validTabs = ['overview', 'all_admins', 'plans_billing', 'templates', 'usage_revenue', 'meta_wallet', 'team_management', 'system_settings', 'integrations', 'domains', 'payments', 'logs_monitoring', 'support'];
@@ -30,7 +32,7 @@ export function isSuspended(profile) {
   return ['deactivated', 'inactive', 'suspended', 'deleted'].includes(String(profile?.status).toLowerCase());
 }
 
-export async function superAdminRequest(request, { actor, db, auth }) {
+export async function superAdminRequest(request, { actor, db, auth, appOrigin = process.env.APP_ORIGIN || 'https://app.upklick.net', sendInviteEmail = sendActivationInvitationEmail }) {
   const user = await actor(request);
   const role = user.role?.toUpperCase();
   const active = ['active', 'activated'].includes(String(user.status ?? 'Active').toLowerCase());
@@ -44,11 +46,11 @@ export async function superAdminRequest(request, { actor, db, auth }) {
   switch (input.operation) {
     case 'createAdmin':
       if (!hasTab('all_admins')) throw new HttpsError('permission-denied', 'Superadmin access is required.');
-      return provisionAccount(db, auth, user, input, 'ADMIN');
+      return provisionAccount(db, auth, user, input, 'ADMIN', appOrigin, sendInviteEmail);
     case 'createMember':
       if (!hasTab('team_management')) throw new HttpsError('permission-denied', 'Superadmin access is required.');
       if (!teamRoles.includes(input.role)) throw new HttpsError('invalid-argument', 'Choose a team role.');
-      return provisionAccount(db, auth, user, input, input.role);
+      return provisionAccount(db, auth, user, input, input.role, appOrigin, sendInviteEmail);
     case 'editAdmin':
     case 'setStatus':
     case 'deleteAdmin':
@@ -61,10 +63,15 @@ export async function superAdminRequest(request, { actor, db, auth }) {
   }
 }
 
-async function provisionAccount(db, auth, user, input, role) {
+async function provisionAccount(db, auth, user, input, role, appOrigin = 'https://app.upklick.net', sendInviteEmail = sendActivationInvitationEmail) {
   const name = text(input.name, 80), email = text(input.email, 160).toLowerCase();
   const { password, requestId } = input;
-  if (!name || !isEmail(email) || typeof password !== 'string' || password.length < 8 || password.length > 128 || !validId(requestId)) {
+  const hasPassword = typeof password === 'string' && password.length > 0;
+  const inviteMode = role === 'ADMIN' && !hasPassword;
+  if (!name || !isEmail(email) || !validId(requestId)) {
+    throw new HttpsError('invalid-argument', 'Enter a valid name and email address.');
+  }
+  if (!inviteMode && (!hasPassword || password.length < 8 || password.length > 128)) {
     throw new HttpsError('invalid-argument', 'Enter a name, valid email and a password between 8 and 128 characters.');
   }
   const allowedTabs = role !== 'ADMIN' && input.allowedTabs !== undefined ? parseAllowedTabs(input.allowedTabs) : null;
@@ -80,8 +87,15 @@ async function provisionAccount(db, auth, user, input, role) {
     }
     const tenantId = role === 'ADMIN' ? `workspace-${id}` : 'platform';
     const agencyId = role === 'ADMIN' ? `agency-${id}` : '';
+    const workspaceName = `${name}'s workspace`;
+    const initialStatus = inviteMode ? 'Pending' : 'Active';
     if (!existing) {
-      await createDisabledIdentity(auth, { uid: id, email, password, displayName: name });
+      await createDisabledIdentity(auth, {
+        uid: id,
+        email,
+        displayName: name,
+        ...(hasPassword ? { password } : {}),
+      });
       await auth.setCustomUserClaims(id, { role, ...(role === 'ADMIN' ? { tenantId } : {}), ...(allowedTabs ? { allowedTabs } : {}) });
       if (agencyId) {
         await createDisabledIdentity(auth, { uid: agencyId, displayName: name });
@@ -120,15 +134,47 @@ async function provisionAccount(db, auth, user, input, role) {
           })()
         : null;
       const batch = db.batch();
-      const base = { name, status: 'Active', created: now, activatedAt: now, createdBy: user.uid };
-      batch.create(ref, { ...base, id, email, role, tenantId, ...(agencyId ? { defaultAgencyUserId: agencyId, supportParentId: user.uid } : { platformTeamOwnerId: user.uid, ...(allowedTabs ? { allowedTabs } : {}) }) });
+      const base = {
+        name,
+        status: initialStatus,
+        created: now,
+        createdAt: now,
+        ...(inviteMode ? {} : { activatedAt: now }),
+        createdBy: user.uid,
+      };
+      batch.create(ref, {
+        ...base,
+        id,
+        email,
+        role,
+        tenantId,
+        ...(agencyId
+          ? { defaultAgencyUserId: agencyId, supportParentId: user.uid, applyFreePlan: Boolean(activeTrial) }
+          : { platformTeamOwnerId: user.uid, ...(allowedTabs ? { allowedTabs } : {}) }),
+      });
       if (agencyId) {
         const agencyTenantId = `workspace-${agencyId}`;
         const tenantName = `${name}'s Agency workspace`;
-        batch.create(db.doc(`users/${agencyId}`), { ...base, id: agencyId, contactEmail: email, role: 'USER', tenantId: agencyTenantId, tenantName, accountType: 'agency', defaultAgencyFor: id, createdBy: id, supportParentId: id, billingOwnerId: id });
+        batch.create(db.doc(`users/${agencyId}`), {
+          name,
+          status: 'Active',
+          created: now,
+          createdAt: now,
+          activatedAt: now,
+          createdBy: id,
+          id: agencyId,
+          contactEmail: email,
+          role: 'USER',
+          tenantId: agencyTenantId,
+          tenantName,
+          accountType: 'agency',
+          defaultAgencyFor: id,
+          supportParentId: id,
+          billingOwnerId: id,
+        });
         const root = db.doc(`tenants/${agencyTenantId}`);
-        createWorkspace(batch, db.doc(`tenants/${tenantId}`), id, name, email, `${name}'s workspace`);
-        createWorkspace(batch, root, agencyId, name, email, tenantName, { accountType: 'agency', billingOwnerId: id, agencyLandingSeeded: true });
+        createWorkspace(batch, db.doc(`tenants/${tenantId}`), id, name, email, workspaceName, { createdAt: now, created: now }, initialStatus);
+        createWorkspace(batch, root, agencyId, name, email, tenantName, { accountType: 'agency', billingOwnerId: id, agencyLandingSeeded: true, createdAt: now, created: now }, 'Active');
         if (activeTrial) {
           const periodEnd = addDays(now, activeTrial.durationDays);
           const cycleEnd = cycleEndFrom(now, periodEnd);
@@ -199,6 +245,39 @@ async function provisionAccount(db, auth, user, input, role) {
     }
     if (agencyId) await auth.updateUser(agencyId, { disabled: false });
     await auth.updateUser(id, { disabled: false });
+
+    if (inviteMode) {
+      let link = '';
+      try {
+        if (typeof auth.generatePasswordResetLink === 'function') {
+          link = buildActivationLink(await auth.generatePasswordResetLink(email), appOrigin);
+        }
+      } catch {
+        const cleanOrigin = String(appOrigin || 'https://app.upklick.net').replace(/\/+$/, '');
+        link = `${cleanOrigin}/auth/reset-password?email=${encodeURIComponent(email)}&mode=activation&id=${encodeURIComponent(id)}`;
+      }
+      if (!link) {
+        const cleanOrigin = String(appOrigin || 'https://app.upklick.net').replace(/\/+$/, '');
+        link = `${cleanOrigin}/auth/reset-password?email=${encodeURIComponent(email)}&mode=activation&id=${encodeURIComponent(id)}`;
+      }
+      const delivery = await sendInviteEmail({
+        db,
+        userId: id,
+        to: email,
+        name,
+        link,
+        inviterName: user.name || user.email || 'UpKlick',
+        workspaceName,
+      });
+      return {
+        id,
+        link,
+        status: 'Pending',
+        emailSent: Boolean(delivery?.sent),
+        ...(delivery?.sent ? {} : { emailError: delivery?.error || 'The activation email could not be sent.' }),
+      };
+    }
+
     return { id };
   });
 }
@@ -218,9 +297,10 @@ async function createDisabledIdentity(auth, values) {
   }
 }
 
-function createWorkspace(batch, root, uid, name, email, workspaceName, extra = {}) {
+function createWorkspace(batch, root, uid, name, email, workspaceName, extra = {}, memberStatus = 'Active') {
+  const isActive = memberStatus === 'Active';
   batch.create(root, { name: workspaceName, ownerId: uid, ...extra });
-  batch.create(root.collection('members').doc(uid), { name, email, role: 'Owner', status: 'Active', active: true, permissions: ['*'] });
+  batch.create(root.collection('members').doc(uid), { name, email, role: 'Owner', status: memberStatus, active: isActive, permissions: ['*'] });
 }
 
 async function withAccountLock(db, id, action) {

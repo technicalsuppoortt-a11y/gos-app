@@ -67,6 +67,7 @@ const SuperAdminDashboard = lazy(() => import('../pages/super-admin/SuperAdminDa
 const PublicBookingPage = lazy(() => import('../pages/booking/PublicBookingPage'));
 const PublicPublishedAssetPage = lazy(() => import('../pages/PublicPublishedAssetPage').then(module => ({ default: module.PublicPublishedAssetPage })));
 
+const ContentRoute = lazy(() => import('../pages/content/ContentRoute').then(module => ({ default: module.ContentRoute })));
 const PagePlaceholder = lazy(() => import('../components/common/PagePlaceholder').then(module => ({ default: module.PagePlaceholder })));
 const MetaAppSettings = lazy(() => import('../pages/super-admin/MetaAppSettings').then(m => ({ default: m.MetaAppSettings })));
 const MarketingTracking = lazy(() => import('../pages/MarketingTracking').then(module => ({ default: module.MarketingTracking })));
@@ -208,7 +209,7 @@ export const router = createBrowserRouter([
       { path: 'ads', element: <Suspended><AdsManager /></Suspended> },
       { path: 'marketing-tracking', element: <Navigate to="/dashboard/settings/pixel" replace /> },
       { path: 'knowledge', element: <Suspended><DashboardPage page="knowledge" /></Suspended> },
-      { path: 'content', element: <Suspended><PagePlaceholder title="Content Generator" /></Suspended> },
+      { path: 'content', element: <Suspended><ContentRoute /></Suspended> },
       { path: 'academy', element: <Suspended><PagePlaceholder title="Upklick Academy" /></Suspended> },
       { path: 'activity', element: <Suspended><ActivityPage /></Suspended> },
       { path: 'integrations', element: <Suspended><SettingsWorkspace /></Suspended> },

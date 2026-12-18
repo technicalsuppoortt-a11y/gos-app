@@ -9,7 +9,42 @@ const brandedAssets = new WeakMap<Asset, { kit: ActiveBrandKit; result: Asset }>
 /** Synchronize design tokens, including saved composite parts and device overrides. */
 export function applyFunnelBrand(asset: Asset, kit: ActiveBrandKit): Asset {
   asset = hydrateBuilderAsset(asset);
-  if (asset.kind !== 'funnel' || asset.formAsset) return asset;
+  const existingBrand = asset.document?.brandKit as (Partial<ActiveBrandKit> & { aiGenerated?: boolean; logo?: string; logoSvg?: string; primaryColor?: string; accentColor?: string }) | undefined;
+  const funnelMeta = asset.document?.funnel as { goalType?: string; generationMode?: string } | undefined;
+  const isBespokeAiAsset =
+    funnelMeta?.goalType === 'ai' ||
+    funnelMeta?.generationMode === 'bespoke' ||
+    Boolean(existingBrand?.aiGenerated) ||
+    Boolean(existingBrand?.logoSvg);
+
+  if (asset.kind !== 'funnel' || asset.formAsset || isBespokeAiAsset) {
+    // Preserve AI-authored brand identity, colors, and logo while normalizing required CSS font/color fields so previews never crash.
+    if (existingBrand && (!existingBrand.headingFont || !existingBrand.bodyFont || !existingBrand.primary)) {
+      const primary = existingBrand.primary || existingBrand.primaryColor || asset.settings?.color || kit.primary;
+      const accent = existingBrand.accent || existingBrand.accentColor || primary;
+      const font = existingBrand.headingFont || asset.document?.theme?.font || kit.headingFont || 'Manrope';
+      return {
+        ...asset,
+        document: {
+          ...asset.document,
+          brandKit: {
+            ...kit,
+            ...existingBrand,
+            isCustom: true,
+            name: existingBrand.name || asset.name || kit.name,
+            logoUrl: existingBrand.logoUrl || existingBrand.logo || '',
+            primary,
+            primaryHover: existingBrand.primaryHover || primary,
+            accent,
+            headingFont: font,
+            bodyFont: existingBrand.bodyFont || font,
+            buttonRadius: existingBrand.buttonRadius || '12px',
+          } as ActiveBrandKit,
+        },
+      };
+    }
+    return asset;
+  }
   const cached = brandedAssets.get(asset);
   if (cached?.kit === kit) return cached.result;
   const result = { ...asset, settings: { ...asset.settings, color: kit.primary }, document: applyFunnelDocumentBrand(asset.document, kit, asset.settings.color) };

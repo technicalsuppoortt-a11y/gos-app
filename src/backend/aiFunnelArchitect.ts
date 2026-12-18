@@ -5,6 +5,12 @@ import { createDefaultInactivePage } from '../pages/funnel-systeme-model';
 import type { BuilderDocument, BuilderPage, BuilderSection } from '../pages/BuilderWorkspace';
 import type { Asset } from '../pages/asset-model';
 
+const AI_OUTPUT_LANGUAGE: Record<string, string> = {
+  ar: 'natural, persuasive modern business Arabic (NOT literal machine translation)',
+  nl: 'natural, persuasive Dutch (Nederlands) for the Netherlands, written by a native copywriter (NOT literal machine translation). Use one consistent form of address throughout',
+  de: 'natural, persuasive German (Deutsch), written by a native copywriter (NOT literal machine translation)',
+};
+
 export type AIFunnelGoal = 'audience' | 'sale' | 'booking';
 export type AIFunnelTone = 'persuasive' | 'executive' | 'friendly' | 'urgent';
 
@@ -17,7 +23,7 @@ export interface AIFunnelBrief {
   offer: string;
   price?: string;
   currency: CurrencyCode;
-  language: 'en' | 'ar';
+  language: 'en' | 'ar' | 'nl' | 'de';
   tone: AIFunnelTone;
   accentColor?: string;
   domain?: string;
@@ -1237,10 +1243,8 @@ export async function generateAIFunnelAsset(
   const structuredPrompt = [
     `You are an elite SaaS & Direct-Response Funnel Conversion Copywriter.`,
     `Generate conversion-focused multi-step funnel copy strictly as a raw JSON object (no markdown commentary) in ${
-      brief.language === 'ar'
-        ? 'natural, persuasive modern business Arabic (NOT literal machine translation)'
-        : 'crisp, high-converting English'
-    }.`,
+      AI_OUTPUT_LANGUAGE[brief.language] ?? 'crisp, high-converting English'
+    }. Every text value, including form labels, buttons and FAQ, must be in that language.`,
     `IMPORTANT: Render ALL numbers, prices, timers, and percentages using standard Western digits (0-9) even in Arabic.`,
     `Business / Product Name: ${brief.businessName}`,
     `Niche / Industry: ${brief.niche}`,

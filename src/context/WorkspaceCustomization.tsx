@@ -29,6 +29,7 @@ import { clearPreloaderBrand, writePreloaderBrand } from '../branding/preloaderB
 import { themePaletteDetails } from '../branding/workspaceTheme';
 import { useCurrencyPreference } from '../backend/currencyPreference';
 import { isCurrencyCode } from '../utils/currency';
+import { localeDefaultCurrency } from '../backend/defaultCurrency';
 import { CurrencyProvider } from './CurrencyContext';
 
 const { currency: _currency, ...inheritAppearance } = inheritWorkspacePreferences;
@@ -351,7 +352,7 @@ export function WorkspaceCustomization({ children, publicPage }: { children: Rea
       // so Violet Indigo cleanly overrides an earlier Launch Brand deployment.
       hasWorkspaceTheme: explicitWorkspaceTheme,
     }}>
-      <CurrencyProvider currency={isCurrencyCode(currency) ? currency : 'USD'} language={language} enabled={!!uid && !publicPage}>
+      <CurrencyProvider currency={isCurrencyCode(currency) ? currency : localeDefaultCurrency(language)} language={language} enabled={!!uid && !publicPage}>
         {children}
       </CurrencyProvider>
     </WorkspacePreferencesContext.Provider>

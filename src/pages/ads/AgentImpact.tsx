@@ -1,8 +1,9 @@
 import React from 'react'
-import { Info } from 'lucide-react'
+import { ChevronDown, Info, TrendingDown, TrendingUp } from 'lucide-react'
 import { translateText as t } from '../../i18n/display'
 import { adsApi, type Account, type AgentImpact } from './api'
-import { ErrorNote, errorText, formatDate, formatMoney, formatNumber, type PeriodState } from './shared'
+import { Legend, TrendChart } from './charts'
+import { ErrorNote, changeText, errorText, formatDate, formatMoney, formatNumber, type PeriodState } from './shared'
 
 const ACTION_LABEL: Record<string, string> = {
   set_status: 'Status change', update_budget: 'Budget change', rename: 'Rename', update_settings: 'Settings change', duplicate: 'Duplicate',
@@ -25,23 +26,42 @@ export function useAgentImpact(account: Account, period: PeriodState) {
   return { impact, error, reload: load }
 }
 
+/** Change in results between the equal periods before and after the agent's first action. */
+export const resultsLift = (impact: AgentImpact | null) => {
+  const b = Number(impact?.before_after?.before.results ?? 0), a = impact?.before_after?.after.results
+  return b > 0 && a !== null && a !== undefined ? ((Number(a) - b) / b) * 100 : null
+}
+
 const definitionsText = (d: AgentImpact['definitions']) =>
   !d ? '' : typeof d === 'string' ? d : Array.isArray(d) ? d.join('\n') : Object.entries(d).map(([k, v]) => `${k}: ${v}`).join('\n')
 
 /** Spend per day with the days the agent acted marked, plus the before/after windows and each counted action. */
 export function AgentImpactSection({ impact, error, currency, className = '' }: { impact: AgentImpact | null; error: string; currency: string; className?: string }) {
   const defs = definitionsText(impact?.definitions)
+  const lift = resultsLift(impact)
+  const days = impact?.series ?? []
+  const first = impact?.before_after ? days.findIndex(d => d.date.slice(0, 10) >= impact.before_after!.first_action_date.slice(0, 10)) : -1
+  // The "before" line runs up to the first action day, where the "after" line takes over.
+  const before = days.map((d, i) => (first < 0 || i <= first ? d.results : null)), after = days.map((d, i) => (first >= 0 && i >= first ? d.results : null))
   return (
     <section className={`ad-card ad-stack-sm ${className}`} aria-label={t('Agent impact')}>
       <div className="ad-row ad-row-between">
-        <h3>{t('Agent impact')}</h3>
+        <h3>{t('Agent impact on performance')}</h3>
+        <Legend items={[{ label: t('After the agent'), tone: 'strong' }, { label: t('Before the agent'), tone: 'soft' }]} />
         {defs && <span className="ad-muted ad-small ad-row" title={defs}><Info size={14} /> {t('How it is calculated')}</span>}
       </div>
       <ErrorNote error={error} />
       {!impact && !error && <p className="ad-muted">{t('Loading…')}</p>}
       {impact && (
         <>
-          <ImpactChart series={impact.series} currency={currency} />
+          <div className="ad-impact-row">
+            {lift !== null && <div className="ad-impact-tile">{lift >= 0 ? <TrendingUp size={30} /> : <TrendingDown size={30} />}<b dir="ltr">{changeText(lift)}</b><span>{t('change in results after the agent started')}</span></div>}
+            <TrendChart sharedScale height={180} dates={days.map(d => d.date)} marks={days.flatMap((d, i) => (d.agent_actions > 0 ? [i] : []))} series={[
+              { key: 'after', label: t('Results after the agent'), tone: 'strong', values: after, format: v => formatNumber(v) },
+              { key: 'before', label: t('Results before the agent'), tone: 'soft', values: before, format: v => formatNumber(v) },
+            ]} />
+          </div>
+          <details className="ad-wiz-more"><summary>{t('Comparison and savings details')} <ChevronDown size={16} /></summary><div className="ad-stack-sm">
           {impact.before_after ? (
             <div className="ad-impact-compare">
               <p className="ad-muted ad-small">{t('Equal periods before and after the first agent action')} ({formatDate(impact.before_after.first_action_date)})</p>
@@ -76,32 +96,9 @@ export function AgentImpactSection({ impact, error, currency, className = '' }: 
             </ul>
           )}
           <p className="ad-muted ad-small">{t('Savings are estimates from daily spend before each change, not measured spend.')}</p>
+          </div></details>
         </>
       )}
     </section>
-  )
-}
-
-function ImpactChart({ series, currency }: { series: AgentImpact['series']; currency: string }) {
-  if (!series.length) return null
-  const W = 600, H = 160, P = 10
-  const vals = series.map(d => Number(d.spend ?? 0))
-  const max = Math.max(1, ...vals), min = Math.min(...vals) * 0.9
-  const x = (i: number) => P + (i * (W - 2 * P)) / Math.max(1, series.length - 1)
-  const y = (v: number) => H - P - ((v - min) / Math.max(1, max - min)) * (H - 2 * P)
-  const path = vals.map((v, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ')
-  return (
-    <div>
-      <svg viewBox={`0 0 ${W} ${H}`} className="ad-line" role="img" aria-label={t('Daily spend with agent actions')}>
-        <path d={path} className="ad-line-stroke" />
-        {series.map((d, i) => d.agent_actions > 0 && (
-          <g key={d.date}>
-            <line x1={x(i)} x2={x(i)} y1={P} y2={H - P} className="ad-impact-mark" />
-            <circle cx={x(i)} cy={y(vals[i])} r={5} className="ad-impact-dot"><title>{`${d.date}: ${d.agent_actions} ${t('agent actions')} · ${formatMoney(d.spend, currency)}`}</title></circle>
-          </g>
-        ))}
-      </svg>
-      <div dir="ltr" className="ad-row ad-row-between ad-muted ad-small"><span>{series[0].date}</span><span className="ad-row"><span className="ad-impact-key" /> {t('Agent action')}</span><span>{series[series.length - 1].date}</span></div>
-    </div>
   )
 }

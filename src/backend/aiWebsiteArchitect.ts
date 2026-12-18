@@ -14,6 +14,12 @@ import { toWesternDigits, type CurrencyCode } from '../utils/currency';
 import type { BuilderDocument, BuilderPage, BuilderSection } from '../pages/BuilderWorkspace';
 import type { Asset } from '../pages/asset-model';
 
+const AI_OUTPUT_LANGUAGE: Record<string, string> = {
+  ar: 'natural, persuasive modern business Arabic (NOT literal machine translation)',
+  nl: 'natural, persuasive Dutch (Nederlands) for the Netherlands, written by a native copywriter (NOT literal machine translation). Use one consistent form of address throughout',
+  de: 'natural, persuasive German (Deutsch), written by a native copywriter (NOT literal machine translation)',
+};
+
 export type AIWebsiteGoal =
   | 'Generate leads'
   | 'Sell products'
@@ -30,7 +36,7 @@ export interface AIWebsiteBrief {
   servicesOrOffer: string;
   goal: AIWebsiteGoal;
   structure: AIWebsiteStructure;
-  language: 'en' | 'ar';
+  language: 'en' | 'ar' | 'nl' | 'de';
   tone: AIFunnelTone;
   accentColor: string;
   surfaceTint: string;
@@ -644,10 +650,8 @@ export async function generateAIWebsiteAsset(
   const structuredPrompt = [
     `You are an elite B2B & Brand Website Conversion Architect.`,
     `Generate rich, professional website copy strictly as a raw JSON object (no markdown commentary) in ${
-      brief.language === 'ar'
-        ? 'natural, persuasive modern business Arabic (NOT literal machine translation)'
-        : 'crisp, authoritative, conversion-focused English'
-    }.`,
+      AI_OUTPUT_LANGUAGE[brief.language] ?? 'crisp, authoritative, conversion-focused English'
+    }. Every text value, including navigation, buttons, form labels and the contact section, must be in that language.`,
     `IMPORTANT: Render ALL numbers and percentages using standard Western digits (0-9).`,
     `Business Name: ${brief.businessName}`,
     `Industry / Niche: ${brief.niche}`,
