@@ -2021,7 +2021,7 @@ html.dark[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand][data-gp-br
    scrolling. Scrolling remains only as a last-resort fallback on tiny screens. */
 .reference-user-sidebar:not(.is-collapsed) .layout-sidebar-content:not(.is-collapsed) .layout-nav {
   flex: 1 1 auto;
-  min-height: min-content;
+  min-height: 0;
 }
 .reference-user-sidebar:not(.is-collapsed) .layout-sidebar-content:not(.is-collapsed) .layout-nav > * {
   flex: none;
