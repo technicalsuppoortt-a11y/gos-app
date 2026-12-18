@@ -4,7 +4,9 @@ import { BarChart3, Bot, CalendarDays, Layers, MessageCircle, Pause, Play, Plug,
 import { useUILanguage, translateText as t } from '../../i18n/display'
 import '../ads/ads.css'
 import './content.css'
+import { PagePlaceholder } from '../../components/common/PagePlaceholder'
 import { contentApi } from './api'
+import { contentNotDeployed } from './http'
 import { postStatus } from './logic'
 import { ContentContext, type ContentState } from './context'
 import { LoadError, Loading, PLATFORM_NAME, PlatformMark, useLoad } from './ui'
@@ -47,7 +49,8 @@ export function ContentHub() {
   const sending = (posts.data ?? []).some(p => postStatus(p) === 'publishing')
   React.useEffect(() => {
     if (!sending) return
-    const timer = setInterval(reloadPosts, 1500)
+    // Every 10 seconds: the server publishes within a minute of the time, and the API allows 60 requests a minute.
+    const timer = setInterval(reloadPosts, 10000)
     return () => clearInterval(timer)
   }, [sending, reloadPosts])
 
@@ -61,6 +64,8 @@ export function ContentHub() {
   const opened = posts.data?.find(p => p.id === postId)
   const waiting = (posts.data ?? []).filter(p => p.stage === 'needs_approval').length
   const View = tab.view
+  // A server without the content API yet (not deployed) answers 404: customers keep the "coming soon" page until it is.
+  if (accounts.error && contentNotDeployed()) return <PagePlaceholder title="Content management and scheduling" />
 
   return (
     <div className="ad-root cn-root">
