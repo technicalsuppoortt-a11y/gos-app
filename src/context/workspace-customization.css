@@ -2350,3 +2350,22 @@ html[data-workspace-theme] :is(
 ) :is(svg, span, strong) {
   color: inherit !important;
 }
+
+/* Split "Create" button arrow: keep it part of the themed primary button in
+   every theme (brand surface/border tokens made it a white box with a grey chevron). */
+html[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .aw-workspace .aw-split > .crm-options .crm-options-trigger,
+html[data-workspace-theme] .aw-workspace .aw-split > .crm-options .crm-options-trigger {
+  background: var(--gp-button-background, var(--gp-action-bg, #7c3aed)) !important;
+  color: var(--gp-on-action, #ffffff) !important;
+  border: 0 !important;
+  border-inline-start: 1px solid color-mix(in srgb, var(--gp-on-action, #ffffff) 28%, transparent) !important;
+}
+html[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .aw-workspace .aw-split > .crm-options .crm-options-trigger:hover,
+html[data-workspace-theme] .aw-workspace .aw-split > .crm-options .crm-options-trigger:hover {
+  background: var(--gp-action-hover, var(--gp-action-bg, #6d28d9)) !important;
+}
+html[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .aw-workspace .aw-split > .crm-options .crm-options-trigger::after,
+html[data-workspace-theme] .aw-workspace .aw-split > .crm-options .crm-options-trigger::after {
+  border-inline-end: 1.5px solid var(--gp-on-action, #ffffff) !important;
+  border-bottom: 1.5px solid var(--gp-on-action, #ffffff) !important;
+}

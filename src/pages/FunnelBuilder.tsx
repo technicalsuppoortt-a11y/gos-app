@@ -1,4 +1,6 @@
 import { useMemo } from 'react';
+import type React from 'react';
+import { createPortal } from 'react-dom';
 import { useActiveBrandKit } from '../branding/activeBrandKit';
 import { applyFunnelBrand } from '../branding/funnelBrand';
 import { FormsWorkspace } from './FormsWorkspace';
@@ -7,7 +9,7 @@ import { usePublishedAssetUrl } from './PublishedAssetLink';
 import { useUILanguage, translateText, localizeNode } from '../i18n/display';
 import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { ArrowRight, Eye, Filter, LayoutGrid, Plus } from 'lucide-react';
+import { ArrowRight, Eye, Filter, LayoutGrid, Plus, X } from 'lucide-react';
 import { PageTemplateLibrary } from './PageTemplateLibrary';
 import { createPageAsset } from './page-templates';
 import { personalizeTemplateAsset } from './templatePersonalization';
@@ -507,27 +509,26 @@ export function FunnelBuilder() {
       />
     ));
 
-  // Dedicated Isolated Full Pages (NOT popups)
-  if (section === 'funnels' && assetId === 'new') {
-    return (
-      <div className="aw-workspace aw-funnels-workspace">
-        <CreateFunnelPage
-          domains={workspace.domains}
-          onBack={() => go('funnels')}
-          onOpenAiPage={prefill =>
-            navigate(`${base}/funnels/ai`, {
-              state: {
-                initialName: prefill.name,
-                initialDomain: prefill.domain || '__default__',
-                initialCurrency: prefill.currency,
-              } satisfies CreatorRouteState,
-            })
-          }
-          onCreate={(created, openOverview) => installAsset(created, openOverview)}
-        />
-      </div>
-    );
-  }
+  // Create Funnel opens as a professional popup over the funnels hub.
+  const createFunnelOpen = section === 'funnels' && assetId === 'new';
+  const createFunnelModal = createFunnelOpen ? (
+    <CreateFunnelDialog onClose={() => go('funnels')}>
+      <CreateFunnelPage
+        domains={workspace.domains}
+        onBack={() => go('funnels')}
+        onOpenAiPage={prefill =>
+          navigate(`${base}/funnels/ai`, {
+            state: {
+              initialName: prefill.name,
+              initialDomain: prefill.domain || '__default__',
+              initialCurrency: prefill.currency,
+            } satisfies CreatorRouteState,
+          })
+        }
+        onCreate={(created, openOverview) => installAsset(created, openOverview)}
+      />
+    </CreateFunnelDialog>
+  ) : null;
 
   if (section === 'funnels' && assetId === 'ai') {
     const routeState = (location.state as CreatorRouteState | null) ?? {};
@@ -641,6 +642,7 @@ export function FunnelBuilder() {
           showStepTemplates
         />
         {localizeNode(modal)}
+      {createFunnelModal}
       </div>
     );
   }
@@ -711,6 +713,7 @@ export function FunnelBuilder() {
           onBack={() => go(`${section}/${asset.id}`)}
         />
         {localizeNode(modal)}
+      {createFunnelModal}
       </div>
     );
   }
@@ -749,6 +752,7 @@ export function FunnelBuilder() {
           onBack={() => go(asset.formAsset ? 'forms' : `${section}/${asset.id}`)}
         />
         {localizeNode(modal)}
+      {createFunnelModal}
       </div>
     );
   }
@@ -868,7 +872,7 @@ export function FunnelBuilder() {
       </div>
 
       {localizeNode(
-        assetId && !asset ? (
+        assetId && !asset && !createFunnelOpen ? (
           <Empty
             title={translateText('Asset not found')}
             description={translateText(
@@ -945,6 +949,7 @@ export function FunnelBuilder() {
         ),
       )}
       {localizeNode(modal)}
+      {createFunnelModal}
       <TemplateSelectionModal
         open={Boolean(quickTemplateModalCat)}
         category={quickTemplateModalCat ?? 'Funnels'}
@@ -959,3 +964,40 @@ export function FunnelBuilder() {
 }
 
 export default FunnelBuilder;
+
+function CreateFunnelDialog({ onClose, children }: { onClose: () => void; children: React.ReactNode }) {
+  const panelRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const previous = document.activeElement as HTMLElement | null;
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    panelRef.current?.focus();
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !document.querySelector('.tsm-overlay, [role="dialog"][aria-modal="true"]:not(.cf-dialog)')) onClose();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = overflow;
+      document.removeEventListener('keydown', onKey);
+      previous?.focus?.();
+    };
+  }, [onClose]);
+  return createPortal(
+    <div className="cf-dialog-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }}>
+      <div
+        ref={panelRef}
+        className="cf-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-label={translateText('Create Funnel')}
+        tabIndex={-1}
+      >
+        <button type="button" className="cf-dialog-close" onClick={onClose} aria-label={translateText('Close')}>
+          <X size={18} />
+        </button>
+        {children}
+      </div>
+    </div>,
+    document.body,
+  );
+}

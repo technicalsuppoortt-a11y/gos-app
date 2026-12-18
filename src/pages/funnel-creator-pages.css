@@ -1868,3 +1868,83 @@ html.dark .cfp-progress-box {
     grid-template-columns: 1fr;
   }
 }
+
+/* ==========================================================================
+   Create Funnel — professional popup over the funnels hub
+   ========================================================================== */
+.cf-dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: grid;
+  place-items: center;
+  padding: clamp(12px, 3vh, 32px) clamp(12px, 3vw, 32px);
+  background: rgba(15, 23, 42, 0.48);
+  backdrop-filter: blur(4px);
+  animation: cf-dialog-fade 0.16s ease-out;
+}
+.cf-dialog {
+  position: relative;
+  width: min(1120px, 100%);
+  max-height: min(860px, calc(100dvh - 2 * clamp(12px, 3vh, 32px)));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--gp-border, #e2e8f0);
+  border-radius: 20px;
+  background: var(--gp-background, #f8fafc);
+  box-shadow: 0 30px 80px -20px rgba(15, 23, 42, 0.45);
+  outline: none;
+  animation: cf-dialog-rise 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+html.dark .cf-dialog {
+  border-color: var(--gp-border, #2d3558);
+  background: var(--gp-background, #0b0e20);
+}
+.cf-dialog .cfp-page {
+  min-height: 0;
+  padding: 18px 20px 20px;
+}
+/* The popup replaces the page breadcrumb/back row. */
+.cf-dialog .cfp-top-nav {
+  display: none;
+}
+.cf-dialog-close {
+  position: sticky;
+  top: 12px;
+  float: inline-end;
+  z-index: 3;
+  display: grid;
+  width: 34px;
+  height: 34px;
+  margin: 12px 12px -46px 0;
+  margin-inline: 0 12px;
+  place-items: center;
+  border: 1px solid var(--gp-border, #e2e8f0);
+  border-radius: 10px;
+  background: var(--gp-surface, #ffffff);
+  color: var(--gp-muted-text, #475569);
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.cf-dialog-close:hover {
+  background: var(--gp-soft, #ede9fe);
+  color: var(--gp-accent-text, #6d28d9);
+}
+.cf-dialog-close:focus-visible {
+  outline: 2px solid var(--gp-action-bg, #7c3aed);
+  outline-offset: 2px;
+}
+html.dark .cf-dialog-close {
+  border-color: var(--gp-border, #2d3558);
+  background: var(--gp-surface, #14182e);
+  color: #c8d1ed;
+}
+@keyframes cf-dialog-fade { from { opacity: 0; } }
+@keyframes cf-dialog-rise { from { opacity: 0; transform: translateY(10px) scale(0.985); } }
+@media (prefers-reduced-motion: reduce) {
+  .cf-dialog-backdrop, .cf-dialog { animation: none; }
+}
+@media (max-width: 640px) {
+  .cf-dialog-backdrop { padding: 0; }
+  .cf-dialog { max-height: 100dvh; height: 100dvh; border-radius: 0; }
+}
