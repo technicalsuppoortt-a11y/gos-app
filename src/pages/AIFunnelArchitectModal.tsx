@@ -25,7 +25,8 @@ import {
 import { BUILDER_CREDIT_COSTS } from '../backend/aiBuilders';
 import { useCredits } from '../backend/credits';
 import { backendError } from '../backend/firebase';
-import { toWesternDigits, type CurrencyCode } from '../utils/currency';
+import { useCurrency } from '../context/CurrencyContext';
+import { SUPPORTED_CURRENCIES, formatCurrencyAmount, isCurrencyCode, toWesternDigits, type CurrencyCode } from '../utils/currency';
 import { useUILanguage, translateText } from '../i18n/display';
 import type { Asset } from './asset-model';
 import './funnel-systeme.css';
@@ -51,7 +52,7 @@ const QUICK_NICHES: { en: string; ar: string }[] = [
 export function AIFunnelArchitectModal({
   initialName = '',
   domain = '',
-  currency = 'USD',
+  currency: propCurrency,
   onBack,
   close,
   onCreate,
@@ -66,6 +67,15 @@ export function AIFunnelArchitectModal({
   const uiLang = useUILanguage();
   const ar = uiLang.startsWith('ar');
   const t = (en: string, arabic: string) => (ar ? arabic : translateText(en));
+  const { currency: contextCurrency } = useCurrency();
+  const currency: CurrencyCode =
+    propCurrency && isCurrencyCode(propCurrency)
+      ? propCurrency
+      : isCurrencyCode(contextCurrency)
+        ? contextCurrency
+        : 'USD';
+  const activeCurrencyMeta =
+    SUPPORTED_CURRENCIES.find(item => item.code === currency) ?? SUPPORTED_CURRENCIES[0];
   const credits = useCredits();
   const requiredCredits = BUILDER_CREDIT_COSTS.funnel_architect;
   const lowCredits = credits !== null && credits < requiredCredits;
@@ -282,10 +292,46 @@ export function AIFunnelArchitectModal({
           </div>
         </div>
 
-        {/* 1. Business / Product Name & Niche */}
+        {/* 1. Funnel Goal */}
         <section className="sys-ai-section">
           <div className="sys-ai-section-title">
             <span className="sys-ai-num">1</span>
+            <span>{t('Funnel Goal & Step Architecture', 'هدف المسار وهيكلة الخطوات')}</span>
+          </div>
+          <div
+            className="sys-ai-goal-grid"
+            role="radiogroup"
+            aria-label={t('Funnel Goal', 'هدف المسار')}
+          >
+            {goalOptions.map(opt => {
+              const Icon = opt.icon;
+              const active = goal === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  data-ai-goal={opt.id}
+                  className={`sys-goal-card ${active ? 'active is-ai' : ''}`}
+                  onClick={() => setGoal(opt.id)}
+                >
+                  <span className="sys-goal-icon">
+                    <Icon size={18} />
+                  </span>
+                  <strong className="sys-goal-title">{opt.title}</strong>
+                  <span className="sys-goal-desc">{opt.desc}</span>
+                  <small className="sys-goal-hint">{opt.blueprint}</small>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* 2. Business / Product Name & Niche */}
+        <section className="sys-ai-section">
+          <div className="sys-ai-section-title">
+            <span className="sys-ai-num">2</span>
             <span>
               {t('Business / Product Name & Niche', 'اسم النشاط أو المنتج والمجال')}
             </span>
@@ -339,42 +385,6 @@ export function AIFunnelArchitectModal({
                   onClick={() => setNiche(label)}
                 >
                   {label}
-                </button>
-              );
-            })}
-          </div>
-        </section>
-
-        {/* 2. Funnel Goal */}
-        <section className="sys-ai-section">
-          <div className="sys-ai-section-title">
-            <span className="sys-ai-num">2</span>
-            <span>{t('Funnel Goal & Step Architecture', 'هدف المسار وهيكلة الخطوات')}</span>
-          </div>
-          <div
-            className="sys-ai-goal-grid"
-            role="radiogroup"
-            aria-label={t('Funnel Goal', 'هدف المسار')}
-          >
-            {goalOptions.map(opt => {
-              const Icon = opt.icon;
-              const active = goal === opt.id;
-              return (
-                <button
-                  key={opt.id}
-                  type="button"
-                  role="radio"
-                  aria-checked={active}
-                  data-ai-goal={opt.id}
-                  className={`sys-goal-card ${active ? 'active is-ai' : ''}`}
-                  onClick={() => setGoal(opt.id)}
-                >
-                  <span className="sys-goal-icon">
-                    <Icon size={18} />
-                  </span>
-                  <strong className="sys-goal-title">{opt.title}</strong>
-                  <span className="sys-goal-desc">{opt.desc}</span>
-                  <small className="sys-goal-hint">{opt.blueprint}</small>
                 </button>
               );
             })}
@@ -448,7 +458,10 @@ export function AIFunnelArchitectModal({
 
             <label className="sys-field">
               <span>
-                {t(`Price (${currency} · Optional)`, `السعر (${currency} · اختياري)`)}
+                {t('Offer Price', 'سعر العرض')}{' '}
+                <span dir="ltr">
+                  ({activeCurrencyMeta.symbol !== currency ? `${activeCurrencyMeta.symbol} · ${currency}` : currency} · {t('Optional', 'اختياري')})
+                </span>
               </span>
               <input
                 dir="ltr"
@@ -456,7 +469,7 @@ export function AIFunnelArchitectModal({
                 maxLength={32}
                 value={price}
                 onChange={e => setPrice(toWesternDigits(e.target.value))}
-                placeholder={goal === 'audience' ? '0 (Free)' : `197 ${currency}`}
+                placeholder={goal === 'audience' ? '0 (Free)' : formatCurrencyAmount(197, currency)}
               />
             </label>
           </div>

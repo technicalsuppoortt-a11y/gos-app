@@ -1,7 +1,21 @@
 import { useRef, useState } from 'react';
-import { Image as ImageIcon, RefreshCw, RotateCcw, UploadCloud } from 'lucide-react';
-import { DEFAULT_BRAND_LOGO_URL } from '../../backend/workspacePreferences';
+import { Image as ImageIcon, Maximize2, RefreshCw, RotateCcw, UploadCloud } from 'lucide-react';
+import {
+  clampLogoSize,
+  DEFAULT_BRAND_LOGO_URL,
+  DEFAULT_LOGO_SIZE,
+  isDefaultBrandLogo,
+  MAX_LOGO_SIZE,
+  MIN_LOGO_SIZE,
+} from '../../backend/workspacePreferences';
 import { translateText, useUILanguage } from '../../i18n/display';
+
+const LOGO_SIZE_PRESETS = [
+  { value: 75, label: 'S', titleEn: 'Compact (75%)', titleAr: 'صغير (75%)' },
+  { value: 100, label: 'M', titleEn: 'Default (100%)', titleAr: 'افتراضي (100%)' },
+  { value: 125, label: 'L', titleEn: 'Large (125%)', titleAr: 'كبير (125%)' },
+  { value: 150, label: 'XL', titleEn: 'Extra Large (150%)', titleAr: 'كبير جداً (150%)' },
+] as const;
 
 function gcd(a: number, b: number): number {
   return b === 0 ? a : gcd(b, a % b);
@@ -39,17 +53,21 @@ function deriveImageName(url: string, uploadedName?: string): string {
 
 export function BrandLogoUploader({
   logoUrl,
+  logoSize = DEFAULT_LOGO_SIZE,
   brandName,
   disabled = false,
   busy = false,
   onChangeUrl,
+  onChangeLogoSize,
   onUploadFile,
 }: {
   logoUrl: string;
+  logoSize?: number;
   brandName?: string;
   disabled?: boolean;
   busy?: boolean;
   onChangeUrl: (nextUrl: string) => void;
+  onChangeLogoSize?: (nextSize: number) => void;
   onUploadFile?: (file: File) => Promise<void>;
 }) {
   const ar = useUILanguage().startsWith('ar');
@@ -60,6 +78,10 @@ export function BrandLogoUploader({
   const [imgError, setImgError] = useState(false);
 
   const activeLogo = logoUrl?.trim() || DEFAULT_BRAND_LOGO_URL;
+  const isCustomLogo = !isDefaultBrandLogo(activeLogo);
+  const normalizedSize = clampLogoSize(logoSize);
+  const scaleFactor = normalizedSize / 100;
+  const renderedSidebarHeightPx = Math.round(38 * scaleFactor);
   const displayFileName = deriveImageName(activeLogo, uploadedFileName);
   const aspectLabel = dimensions ? formatAspectRatio(dimensions.width, dimensions.height) : '3.2:1 (Horizontal)';
   const sizeLabel = dimensions ? `${dimensions.width} × ${dimensions.height} px` : 'SVG / Vector';
@@ -103,12 +125,12 @@ export function BrandLogoUploader({
           <div className="ws-logo-preview-header">
             <span className="ws-logo-preview-title">
               <ImageIcon size={14} />
-              {ar ? 'معاينة الشعار المباشرة' : translateText("Active Brand Logo Preview")}
+              {ar ? 'معاينة الشعار المباشرة' : translateText('Active Brand Logo Preview')}
             </span>
             <span className="ws-logo-status-pill">
-              {activeLogo === DEFAULT_BRAND_LOGO_URL
-                ? ar ? 'الافتراضي للمنصة' : translateText("System Default")
-                : ar ? 'شعار مخصص' : translateText("Custom Logo")}
+              {!isCustomLogo
+                ? ar ? 'الافتراضي للمنصة' : translateText('System Default')
+                : ar ? 'شعار مخصص' : translateText('Custom Logo')}
             </span>
           </div>
 
@@ -116,8 +138,16 @@ export function BrandLogoUploader({
             <img
               key={activeLogo}
               src={imgError ? DEFAULT_BRAND_LOGO_URL : activeLogo}
-              alt={brandName ? `${brandName} logo` : translateText("Brand logo preview")}
+              alt={brandName ? `${brandName} logo` : translateText('Brand logo preview')}
               className="ws-logo-preview-img"
+              style={
+                isCustomLogo
+                  ? {
+                      maxHeight: `${Math.min(104, Math.max(36, Math.round(68 * scaleFactor)))}px`,
+                      maxWidth: `${Math.min(248, Math.max(120, Math.round(196 * scaleFactor)))}px`,
+                    }
+                  : undefined
+              }
               onLoad={e => {
                 const img = e.currentTarget;
                 if (img.naturalWidth && img.naturalHeight) {
@@ -128,11 +158,71 @@ export function BrandLogoUploader({
             />
           </div>
 
+          {isCustomLogo && onChangeLogoSize && (
+            <div className="ws-logo-size-control" role="group" aria-label={ar ? 'التحكم في حجم الشعار' : translateText('Logo size')}>
+              <div className="ws-logo-size-head">
+                <span className="ws-logo-size-label">
+                  <Maximize2 size={13} />
+                  {ar ? 'حجم الشعار (Logo size)' : translateText('Logo size')}
+                </span>
+                <div className="ws-logo-size-readout">
+                  <span className="ws-logo-size-value" dir="ltr">
+                    {normalizedSize}% · {renderedSidebarHeightPx}px
+                  </span>
+                  {normalizedSize !== DEFAULT_LOGO_SIZE && (
+                    <button
+                      type="button"
+                      className="ws-logo-size-reset"
+                      disabled={disabled || busy}
+                      onClick={() => onChangeLogoSize(DEFAULT_LOGO_SIZE)}
+                      title={ar ? 'إعادة الحجم الافتراضي (100%)' : translateText('Reset logo size to 100%')}
+                    >
+                      <RotateCcw size={11.5} />
+                      <span>{ar ? 'افتراضي' : translateText('Reset')}</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <div className="ws-logo-size-row">
+                <input
+                  type="range"
+                  className="ws-logo-size-slider"
+                  min={MIN_LOGO_SIZE}
+                  max={MAX_LOGO_SIZE}
+                  step={5}
+                  disabled={disabled || busy}
+                  value={normalizedSize}
+                  aria-label={ar ? 'حجم الشعار' : translateText('Logo size')}
+                  onChange={e => onChangeLogoSize(clampLogoSize(Number(e.target.value)))}
+                />
+                <div className="ws-logo-size-presets" role="group" aria-label={ar ? 'أحجام جاهزة للشعار' : translateText('Logo size presets')}>
+                  {LOGO_SIZE_PRESETS.map(preset => {
+                    const activePreset = Math.abs(normalizedSize - preset.value) <= 2;
+                    return (
+                      <button
+                        key={preset.value}
+                        type="button"
+                        disabled={disabled || busy}
+                        aria-pressed={activePreset}
+                        className={`ws-logo-size-preset${activePreset ? ' is-active' : ''}`}
+                        title={ar ? preset.titleAr : translateText(preset.titleEn)}
+                        onClick={() => onChangeLogoSize(preset.value)}
+                      >
+                        {preset.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          )}
+
           <div className="ws-logo-meta-bar">
             <div className="ws-logo-meta-info">
               <b title={displayFileName}>{displayFileName}</b>
               <small>
-                {ar ? 'نسبة الأبعاد:' : translateText("Aspect Ratio:")} {aspectLabel} · {sizeLabel}
+                {ar ? 'نسبة الأبعاد:' : translateText('Aspect Ratio:')} {aspectLabel} · {sizeLabel}
               </small>
             </div>
             <div className="ws-logo-meta-actions">
@@ -143,21 +233,22 @@ export function BrandLogoUploader({
                 onClick={() => fileRef.current?.click()}
               >
                 <RefreshCw size={13} />
-                {ar ? 'استبدال' : translateText("Replace")}
+                {ar ? 'استبدال' : translateText('Replace')}
               </button>
               <button
                 type="button"
                 className="ws-logo-btn remove"
-                disabled={disabled || busy || activeLogo === DEFAULT_BRAND_LOGO_URL}
+                disabled={disabled || busy || !isCustomLogo}
                 onClick={() => {
                   setUploadedFileName('');
                   setImgError(false);
                   onChangeUrl(DEFAULT_BRAND_LOGO_URL);
+                  onChangeLogoSize?.(DEFAULT_LOGO_SIZE);
                 }}
-                title={ar ? 'إعادة للشعار الافتراضي' : translateText("Reset to default logo")}
+                title={ar ? 'إعادة للشعار الافتراضي' : translateText('Reset to default logo')}
               >
                 <RotateCcw size={13} />
-                {ar ? 'إزالة / افتراضي' : translateText("Remove")}
+                {ar ? 'إزالة / افتراضي' : translateText('Remove')}
               </button>
             </div>
           </div>
@@ -195,13 +286,13 @@ export function BrandLogoUploader({
             </span>
             <b>
               {busy
-                ? ar ? 'جاري رفع الشعار…' : translateText("Uploading brand logo…")
-                : ar ? 'اسحب وأفلت الشعار هنا أو اضغط للاختيار' : translateText("Drag & drop your logo here, or click to browse")}
+                ? ar ? 'جاري رفع الشعار…' : translateText('Uploading brand logo…')
+                : ar ? 'اسحب وأفلت الشعار هنا أو اضغط للاختيار' : translateText('Drag & drop your logo here, or click to browse')}
             </b>
             <small>
               {ar
                 ? 'يدعم PNG وJPEG وWebP وSVG بحد أقصى 10 ميجابايت (يُنصح بنسبة أفقية 3:1 أو مربعة 1:1)'
-                : translateText("Supports PNG, JPEG, WebP & SVG up to 10 MB · Recommended 3:1 horizontal or 1:1 square")}
+                : translateText('Supports PNG, JPEG, WebP & SVG up to 10 MB · Recommended 3:1 horizontal or 1:1 square')}
             </small>
             <input
               ref={fileRef}
@@ -217,7 +308,7 @@ export function BrandLogoUploader({
           </div>
 
           <label className="ws-logo-url-field">
-            <span>{ar ? 'رابط الشعار المباشر (Logo URL)' : translateText("Logo Image URL")}</span>
+            <span>{ar ? 'رابط الشعار المباشر (Logo URL)' : translateText('Logo Image URL')}</span>
             <input
               type="text"
               dir="ltr"

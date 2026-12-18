@@ -74,6 +74,8 @@ service cloud.firestore {
       return v is map
         && v.get('name', '') is string && v.get('name', '').size() <= 180
         && v.get('theme', 'violet') in ['violet', 'slate', 'midnight', 'emerald', 'amber', 'ocean', 'royal', 'crimson', 'cyber', 'minimalist']
+        && (!('themeBrightness' in v) || (v.themeBrightness is number && v.themeBrightness >= -40 && v.themeBrightness <= 40))
+        && (!('logoSize' in v) || (v.logoSize is number && v.logoSize >= 60 && v.logoSize <= 160))
         && v.get('language', 'en') in ['en', 'ar', 'nl', 'de']
         && v.get('mode', 'system') in ['light', 'dark', 'system'];
     }
@@ -82,7 +84,7 @@ service cloud.firestore {
       allow get: if true;
       allow create, update: if platformRole(['SUPER_ADMIN', 'super_admin'])
         && request.resource.data.keys().hasOnly(['values'])
-        && request.resource.data.values.keys().hasOnly(['name', 'logoUrl', 'theme', 'language', 'currency', 'mode', 'timezone'])
+        && request.resource.data.values.keys().hasOnly(['name', 'logoUrl', 'logoSize', 'theme', 'themeBrightness', 'language', 'currency', 'mode', 'timezone'])
         && validDashboardBrand();
     }
     match /settings/landingContent {
@@ -99,16 +101,28 @@ service cloud.firestore {
     }
     // Public-to-linked-clients preference projection; contains no account or SMTP data.
     match /dashboardBrands/{providerId} {
-      allow read: if signedIn() && (request.auth.uid == providerId || (exists(/databases/$(database)/documents/users/$(request.auth.uid)) && profile().get('supportParentId', '') == providerId));
+      allow read: if signedIn() && (
+        request.auth.uid == providerId ||
+        (exists(/databases/$(database)/documents/users/$(request.auth.uid)) && (
+          profile().get('supportParentId', '') == providerId ||
+          profile().get('parentAdminId', '') == providerId ||
+          profile().get('billingOwnerId', '') == providerId ||
+          profile().get('createdBy', '') == providerId ||
+          profile().get('ownerId', '') == providerId
+        ))
+      );
       allow create, update: if signedIn() && (featureAdmin() || superAdmin())
         && request.resource.data.updatedBy == request.auth.uid && validDashboardBrand();
       allow delete: if signedIn() && (featureAdmin() || superAdmin() || request.auth.uid == providerId);
     }
     match /supportRooms/{roomId} {
-      allow read: if (signedIn() || platformRole(['PLATFORM_SUPPORT'])) && request.auth.uid in resource.data.participants;
+      allow get: if (signedIn() || platformRole(['PLATFORM_SUPPORT'])) && (resource == null || request.auth.uid in resource.data.participants);
+      allow list: if (signedIn() || platformRole(['PLATFORM_SUPPORT'])) && request.auth.uid in resource.data.participants;
       allow write: if false;
       match /messages/{messageId} {
-        allow read: if (signedIn() || platformRole(['PLATFORM_SUPPORT'])) && request.auth.uid in get(/databases/$(database)/documents/supportRooms/$(roomId)).data.participants;
+        allow read: if (signedIn() || platformRole(['PLATFORM_SUPPORT']))
+          && exists(/databases/$(database)/documents/supportRooms/$(roomId))
+          && request.auth.uid in get(/databases/$(database)/documents/supportRooms/$(roomId)).data.participants;
         allow write: if false;
       }
     }

@@ -43,8 +43,14 @@
     <script>
       try {
         var t = localStorage.getItem('theme');
-        if (t === 'dark' || (!t && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+        var isDarkBoot = t === 'dark' || (!t && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+        if (isDarkBoot) {
           document.documentElement.classList.add('dark');
+          document.documentElement.dataset.theme = 'dark';
+          document.documentElement.style.colorScheme = 'dark';
+        } else {
+          document.documentElement.dataset.theme = 'light';
+          document.documentElement.style.colorScheme = 'light';
         }
       } catch(e) {}
       try {
@@ -61,6 +67,85 @@
       try {
         if (window.parent !== window && /(?:^|[?&])launch-brand-preview=1(?:&|$)/.test(location.search)) {
           document.documentElement.classList.add('launch-brand-frame');
+        }
+      } catch(e) {}
+      // Zero-flash synchronous pre-paint brand & theme hydration on workspace routes.
+      window.__gosBootBrand = null;
+      try {
+        if (/^\/(dashboard|admin|crm|contacts|funnels|websites|forms|domains|media-storage|onboarding|auth\/phoenix|template-preview|asset-preview)(\/|$)/i.test(location.pathname)) {
+          var rawBrand = localStorage.getItem('gos.preloader.brand');
+          var rawActiveWs = localStorage.getItem('gos.ws.appearance.active.v1');
+          var pb = rawBrand ? JSON.parse(rawBrand) : null;
+          var wsParsed = rawActiveWs ? JSON.parse(rawActiveWs) : null;
+          var wsVals = wsParsed && wsParsed.values && typeof wsParsed.values === 'object' ? wsParsed.values : null;
+          if ((pb && typeof pb === 'object') || wsVals) {
+            var cRe = /^(#[0-9a-fA-F]{3,8}|rgba?\([^();]{1,64}\)|hsla?\([^();]{1,64}\))$/;
+            var srcObj = pb && typeof pb === 'object' ? pb : {};
+            var bName = typeof srcObj.name === 'string' && srcObj.name.trim()
+              ? srcObj.name.trim().slice(0, 120)
+              : (wsVals && typeof wsVals.name === 'string' && wsVals.name.trim() ? wsVals.name.trim().slice(0, 120) : 'Upklick');
+            var rawLogoCandidate = (typeof srcObj.logo === 'string' && srcObj.logo.trim())
+              || (wsVals && typeof wsVals.logoUrl === 'string' ? wsVals.logoUrl.trim() : '');
+            var isDefLogo = !rawLogoCandidate || rawLogoCandidate === '/upclick-logo.svg' || rawLogoCandidate === '/upclick-mark.svg';
+            var bLogo = !isDefLogo && /^(https?:\/\/|\/[^/]|data:image\/(png|jpeg|jpg|webp|gif|svg\+xml)[;,])/i.test(rawLogoCandidate)
+              ? rawLogoCandidate
+              : '';
+            var bLogoSize = Number(srcObj.logoSize || (wsVals && wsVals.logoSize) || 100);
+            if (!isFinite(bLogoSize)) bLogoSize = 100;
+            bLogoSize = Math.max(60, Math.min(160, Math.round(bLogoSize)));
+            var bTheme = typeof srcObj.theme === 'string' && srcObj.theme
+              ? srcObj.theme
+              : (wsVals && typeof wsVals.theme === 'string' ? wsVals.theme : '');
+            var bBrightness = Number(srcObj.themeBrightness != null ? srcObj.themeBrightness : (wsVals && wsVals.themeBrightness) || 0);
+            if (!isFinite(bBrightness)) bBrightness = 0;
+            var bPrimary = typeof srcObj.primary === 'string' && cRe.test(srcObj.primary.trim()) ? srcObj.primary.trim() : '#7C3AED';
+            var bHover = typeof srcObj.hover === 'string' && cRe.test(srcObj.hover.trim()) ? srcObj.hover.trim() : bPrimary;
+            var isDefaultViolet = bPrimary.toLowerCase() === '#7c3aed' && (!bTheme || bTheme === 'violet') && bBrightness === 0;
+            var bAccent = typeof srcObj.accent === 'string' && cRe.test(srcObj.accent.trim())
+              ? srcObj.accent.trim()
+              : (isDefaultViolet ? '#A78BFA' : 'color-mix(in srgb, ' + bPrimary + ' 52%, #ffffff)');
+            var bSoft = typeof srcObj.soft === 'string' && cRe.test(srcObj.soft.trim())
+              ? srcObj.soft.trim()
+              : (isDefaultViolet ? '#EDE9FE' : 'color-mix(in srgb, ' + bPrimary + ' 12%, #ffffff)');
+            var bTagline = typeof srcObj.tagline === 'string' ? srcObj.tagline.trim().slice(0, 160) : '';
+            var isCustom = Boolean(bLogo) || bLogoSize !== 100 || bName.toLowerCase() !== 'upklick' || !isDefaultViolet;
+            if (isCustom) {
+              var rootEl = document.documentElement;
+              rootEl.style.setProperty('--pre-primary', bPrimary);
+              rootEl.style.setProperty('--pre-accent', bAccent);
+              rootEl.style.setProperty('--pre-soft', bSoft);
+              rootEl.style.setProperty('--ws-logo-scale', String(bLogoSize / 100));
+              if (!isDefaultViolet) {
+                rootEl.dataset.workspaceTheme = bTheme || 'custom';
+                rootEl.dataset.gpBrand = 'true';
+                rootEl.style.setProperty('--gp-primary', bPrimary);
+                rootEl.style.setProperty('--gp-hover', bHover);
+                rootEl.style.setProperty('--gp-action-bg', bPrimary);
+                rootEl.style.setProperty('--gp-action-hover', bHover);
+                rootEl.style.setProperty('--gp-button-background', bPrimary);
+                rootEl.style.setProperty('--gp-soft', bSoft);
+                rootEl.style.setProperty('--ws-accent', bPrimary);
+                rootEl.style.setProperty('--ws-hover', bHover);
+                rootEl.style.setProperty('--ws-soft', bSoft);
+                var metaTheme = document.querySelector('meta[name="theme-color"]');
+                if (metaTheme) metaTheme.setAttribute('content', bPrimary);
+              }
+              if (bName && bName.toLowerCase() !== 'upklick') document.title = bName;
+              if (bLogo) {
+                var fav = document.querySelector('link[rel="icon"]');
+                if (fav) fav.setAttribute('href', bLogo);
+              }
+              window.__gosBootBrand = {
+                name: bName,
+                logo: bLogo,
+                logoSize: bLogoSize,
+                primary: bPrimary,
+                accent: bAccent,
+                soft: bSoft,
+                tagline: bTagline
+              };
+            }
+          }
         }
       } catch(e) {}
     </script>
@@ -134,8 +219,8 @@
         object-fit: contain;
       }
       .pre-mark.is-custom-logo img {
-        width: 50px;
-        height: 50px;
+        width: clamp(34px, calc(50px * var(--ws-logo-scale, 1)), 62px);
+        height: clamp(34px, calc(50px * var(--ws-logo-scale, 1)), 62px);
         border-radius: 11px;
       }
       .pre-title {
@@ -256,47 +341,30 @@
           if (l === 'ar') pl.setAttribute('aria-label', 'جاري تجهيز مساحة عملك');
           else if (l === 'nl') pl.setAttribute('aria-label', 'Je werkruimte wordt voorbereid...');
           else if (l === 'de') pl.setAttribute('aria-label', 'Dein Arbeitsbereich wird vorbereitet...');
-          if (/^\/(dashboard|admin|crm|funnels|websites|domains|onboarding|auth\/phoenix)(\/|$)/i.test(location.pathname)) {
-            var rawBrand = localStorage.getItem('gos.preloader.brand');
-            if (rawBrand) {
-              var pb = JSON.parse(rawBrand);
-              if (pb && typeof pb === 'object') {
-                var cRe = /^(#[0-9a-fA-F]{3,8}|rgba?\([^();]{1,64}\)|hsla?\([^();]{1,64}\))$/;
-                var bName = typeof pb.name === 'string' && pb.name.trim() ? pb.name.trim().slice(0, 120) : 'Upklick';
-                var bLogo = typeof pb.logo === 'string' && /^(https?:\/\/|\/[^/]|data:image\/(png|jpeg|jpg|webp|gif|svg\+xml)[;,])/i.test(pb.logo.trim()) ? pb.logo.trim() : '';
-                var bPrimary = typeof pb.primary === 'string' && cRe.test(pb.primary.trim()) ? pb.primary.trim() : '#7C3AED';
-                var isDefaultViolet = bPrimary.toLowerCase() === '#7c3aed';
-                var bAccent = typeof pb.accent === 'string' && cRe.test(pb.accent.trim()) ? pb.accent.trim() : (isDefaultViolet ? '#A78BFA' : 'color-mix(in srgb, ' + bPrimary + ' 52%, #ffffff)');
-                var bSoft = typeof pb.soft === 'string' && cRe.test(pb.soft.trim()) ? pb.soft.trim() : (isDefaultViolet ? '#EDE9FE' : 'color-mix(in srgb, ' + bPrimary + ' 12%, #ffffff)');
-                var bTagline = typeof pb.tagline === 'string' ? pb.tagline.trim().slice(0, 160) : '';
-                var isCustom = Boolean(bLogo) || bName.toLowerCase() !== 'upklick' || bPrimary.toLowerCase() !== '#7c3aed';
-                if (isCustom) {
-                  pl.style.setProperty('--pre-primary', bPrimary);
-                  pl.style.setProperty('--pre-accent', bAccent);
-                  pl.style.setProperty('--pre-soft', bSoft);
-                  var markEl = pl.querySelector('.pre-mark');
-                  var imgEl = pl.querySelector('.pre-mark img');
-                  if (bLogo && imgEl) {
-                    if (markEl) markEl.classList.add('is-custom-logo');
-                    imgEl.setAttribute('src', bLogo);
-                  }
-                  var titleEl = pl.querySelector('.pre-title');
-                  if (titleEl) {
-                    titleEl.textContent = bName;
-                    titleEl.setAttribute('dir', 'auto');
-                  }
-                  if (bName && bName.toLowerCase() !== 'upklick') document.title = bName;
-                  var subs = pl.querySelectorAll('.pre-sub');
-                  for (var si = 0; si < subs.length; si++) subs[si].style.display = 'none';
-                  if (bTagline && titleEl) {
-                    var cSub = document.createElement('span');
-                    cSub.className = 'pre-sub pre-custom-sub';
-                    cSub.setAttribute('dir', 'auto');
-                    cSub.textContent = bTagline;
-                    titleEl.insertAdjacentElement('afterend', cSub);
-                  }
-                }
-              }
+          var bb = window.__gosBootBrand;
+          if (bb) {
+            pl.style.setProperty('--pre-primary', bb.primary);
+            pl.style.setProperty('--pre-accent', bb.accent);
+            pl.style.setProperty('--pre-soft', bb.soft);
+            var markEl = pl.querySelector('.pre-mark');
+            var imgEl = pl.querySelector('.pre-mark img');
+            if (bb.logo && imgEl) {
+              if (markEl) markEl.classList.add('is-custom-logo');
+              imgEl.setAttribute('src', bb.logo);
+            }
+            var titleEl = pl.querySelector('.pre-title');
+            if (titleEl) {
+              titleEl.textContent = bb.name;
+              titleEl.setAttribute('dir', 'auto');
+            }
+            var subs = pl.querySelectorAll('.pre-sub');
+            for (var si = 0; si < subs.length; si++) subs[si].style.display = 'none';
+            if (bb.tagline && titleEl) {
+              var cSub = document.createElement('span');
+              cSub.className = 'pre-sub pre-custom-sub';
+              cSub.setAttribute('dir', 'auto');
+              cSub.textContent = bb.tagline;
+              titleEl.insertAdjacentElement('afterend', cSub);
             }
           }
         }
@@ -305,4 +373,3 @@
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
-

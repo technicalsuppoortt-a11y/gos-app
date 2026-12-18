@@ -198,20 +198,63 @@ export function getResetPasswordEmailTemplate({ name, code }) {
   return wrapEmailBody(content, 'إعادة تعيين كلمة المرور - UpKlick');
 }
 
-export function getWelcomeEmailTemplate({ name, dashboardUrl }) {
+export function getWelcomeEmailTemplate({ name, dashboardUrl, locale, brandName }) {
+  const displayBrand = brandName || 'UpKlick';
+  const lang = typeof locale === 'string' ? locale.trim().toLowerCase().slice(0, 2) : 'ar';
+  if (lang === 'en' || lang === 'nl' || lang === 'de') {
+    const copy =
+      lang === 'nl'
+        ? {
+            fallbackName: 'daar',
+            title: `Welkom bij ${displayBrand}! 🚀`,
+            body: n =>
+              `Hallo ${n}, geweldig dat je er bent! Je werkruimte staat klaar om funnels te bouwen, workflows te automatiseren en je bedrijf slim te laten groeien.`,
+            cta: 'Ga naar dashboard',
+            subject: `Welkom bij ${displayBrand}`,
+          }
+        : lang === 'de'
+          ? {
+              fallbackName: 'dort',
+              title: `Willkommen bei ${displayBrand}! 🚀`,
+              body: n =>
+                `Hallo ${n}, schön, dass du dabei bist! Dein Arbeitsbereich ist bereit, um Funnels zu erstellen, Prozesse zu automatisieren und dein Unternehmen zu skalieren.`,
+              cta: 'Zum Dashboard',
+              subject: `Willkommen bei ${displayBrand}`,
+            }
+          : {
+              fallbackName: 'there',
+              title: `Welcome to ${displayBrand}! 🚀`,
+              body: n =>
+                `Hi ${n}, we're thrilled to have you on board. Your workspace is ready to launch funnels, automate follow-ups, and grow your business with intelligent tools.`,
+              cta: 'Go to Dashboard',
+              subject: `Welcome to ${displayBrand}`,
+            };
+    const recipientName = name ? name : copy.fallbackName;
+    const content = `
+      <div style="direction: ltr; text-align: left;">
+        <h2 class="title">${copy.title}</h2>
+        <p class="text">${copy.body(recipientName)}</p>
+        <div style="text-align: center; margin-top: 32px;">
+          <a href="${dashboardUrl || '#'}" target="_blank" class="btn">${copy.cta}</a>
+        </div>
+      </div>
+    `;
+    return wrapEmailBody(content, copy.subject, { brandName: displayBrand, locale: lang });
+  }
+
   const recipientName = name ? name : 'عزيزنا المستخدم';
   const content = `
     <div style="direction: rtl; text-align: right;">
-      <h2 class="title">أهلاً بك في عائلة UpKlick! 🚀</h2>
+      <h2 class="title">أهلاً بك في عائلة ${displayBrand}! 🚀</h2>
       <p class="text">
-        مرحباً ${recipientName}، يسعدنا وجودك معنا. يمكنك الآن البدء في بناء وتنمية أعمالك وتسهيل عملياتك باستخدام أدوات UpKlick الذكية.
+        مرحباً ${recipientName}، يسعدنا وجودك معنا. يمكنك الآن البدء في بناء وتنمية أعمالك وتسهيل عملياتك باستخدام أدوات ${displayBrand} الذكية.
       </p>
       <div style="text-align: center; margin-top: 32px;">
         <a href="${dashboardUrl || '#'}" target="_blank" class="btn">الانتقال إلى لوحة التحكم</a>
       </div>
     </div>
   `;
-  return wrapEmailBody(content, 'أهلاً بك في UpKlick');
+  return wrapEmailBody(content, `أهلاً بك في ${displayBrand}`, { brandName: displayBrand, locale: 'ar' });
 }
 
 export function getNotificationEmailTemplate({ name, title, message, actionUrl, actionText }) {

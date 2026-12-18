@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react';
 import { collection, doc, getDoc, getDocs } from 'firebase/firestore';
 import { auth, db } from './firebase';
 import { saveSetup } from '../pages/onboarding/onboarding-store';
-import { writePreloaderBrand } from '../branding/preloaderBrand';
+import { isWorkspaceLoaderPath, writePreloaderBrand } from '../branding/preloaderBrand';
 
 type Colors = Record<string, string>;
 export type PhoenixBrand = {
@@ -11,8 +11,51 @@ export type PhoenixBrand = {
   theme?: { paletteId: string; light: Colors; dark: Colors; typography: { heading: string; body: string; arabic: string }; buttons: { shape: string; variant: string }; appearance: { radius: number; shadow: string; density: string } };
 };
 export type PhoenixConfiguration = { uid: string; brand: PhoenixBrand; logo: string; logoHasWordmark: boolean; pages: Record<string, { parameters: Record<string, unknown>; revision: string }> };
-let configuration: PhoenixConfiguration | null = null;
-let configurationRevision = "";
+
+const PHOENIX_BRAND_CACHE_KEY = 'gos.phoenix.brand.active.v1';
+const MAX_CACHED_PHOENIX_LOGO = 220_000;
+
+function readInitialCachedPhoenixBrand(): PhoenixConfiguration | null {
+  if (typeof window === 'undefined' || !isWorkspaceLoaderPath()) return null;
+  try {
+    const raw = window.localStorage.getItem(PHOENIX_BRAND_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as PhoenixConfiguration | null;
+    if (!parsed || typeof parsed !== 'object' || typeof parsed.uid !== 'string' || !parsed.brand) return null;
+    return {
+      uid: parsed.uid,
+      brand: parsed.brand,
+      logo: typeof parsed.logo === 'string' ? parsed.logo : '',
+      logoHasWordmark: Boolean(parsed.logoHasWordmark),
+      pages: parsed.pages && typeof parsed.pages === 'object' ? parsed.pages : {},
+    };
+  } catch {
+    return null;
+  }
+}
+
+function writeCachedPhoenixBrand(next: PhoenixConfiguration | null) {
+  if (typeof window === 'undefined') return;
+  try {
+    if (!next) {
+      window.localStorage.removeItem(PHOENIX_BRAND_CACHE_KEY);
+      return;
+    }
+    const compact: PhoenixConfiguration = {
+      uid: next.uid,
+      brand: next.brand,
+      logo: next.logo && next.logo.length <= MAX_CACHED_PHOENIX_LOGO ? next.logo : '',
+      logoHasWordmark: next.logoHasWordmark,
+      pages: {},
+    };
+    window.localStorage.setItem(PHOENIX_BRAND_CACHE_KEY, JSON.stringify(compact));
+  } catch {
+    /* ignore storage quota errors */
+  }
+}
+
+let configuration: PhoenixConfiguration | null = readInitialCachedPhoenixBrand();
+let configurationRevision = configuration ? `cached:${configuration.uid}` : "";
 const listeners = new Set<() => void>();
 const trimmedRasterCache = new Map<string, { url: string; wordmark: boolean }>();
 
@@ -224,9 +267,15 @@ export function previewPhoenixBrand(next: PhoenixConfiguration) {
 export function restorePhoenixBrand(next: PhoenixConfiguration) {
   configuration = next;
   configurationRevision = `inherited:${next.uid}`;
+  writeCachedPhoenixBrand(next);
   listeners.forEach(fn => fn());
 }
-export function clearPhoenixBrand() { configuration = null; configurationRevision = ""; listeners.forEach(fn => fn()); }
+export function clearPhoenixBrand() {
+  configuration = null;
+  configurationRevision = "";
+  writeCachedPhoenixBrand(null);
+  listeners.forEach(fn => fn());
+}
 export function getPhoenixBrand() { return configuration; }
 export function usePhoenixBrand() {
   return useSyncExternalStore(fn => { listeners.add(fn); return () => { listeners.delete(fn); }; }, () => configuration);
@@ -312,6 +361,7 @@ export async function loadPhoenixBrand(uid: string, sourceUid: string, tenantId:
     logoHasWordmark: asset?.origin === 'generated_logo' || Number(asset?.width) > Number(asset?.height) * 1.5 || Boolean(cachedRaster?.wordmark),
     pages,
   };
+  writeCachedPhoenixBrand(configuration);
   saveSetup(email, { onboarding_completed: true, step: 5, name: brand.name, description: brand.description, industry: brand.business, logo: finalLogo.length < 200000 ? finalLogo : '', color: brand.theme?.light.primary || '#7546f5', language: brand.language });
   writePreloaderBrand({
     name: brand.name,

@@ -256,11 +256,34 @@
   color: #64748b;
 }
 
-/* 5 Creation Option Cards */
+/* Creation Option Cards */
 .cfp-options-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 11px;
+}
+
+.cfp-options-grid.is-three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.cfp-options-grid.is-three .cfp-option-card {
+  flex-direction: column;
+  padding: 16px;
+  min-height: 158px;
+}
+
+.cfp-options-grid.is-three .cfp-option-radio {
+  position: absolute;
+  top: 14px;
+  inset-inline-end: 14px;
+}
+
+@media (max-width: 920px) {
+  .cfp-options-grid.is-three {
+    grid-template-columns: 1fr;
+  }
 }
 
 .cfp-option-card {

@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import {
+  clampLogoSize,
+  clampThemeBrightness,
   DEFAULT_BRAND_NAME,
   inheritWorkspacePreferences,
   isDefaultBrandLogo,
@@ -26,7 +28,7 @@ import './workspace-customization.css';
 import { isLandingBrandContext, isLaunchBrandPreview } from '../branding/launchBrandPreview';
 import { applyWorkspaceFavicon } from '../branding/workspaceFavicon';
 import { clearPreloaderBrand, writePreloaderBrand } from '../branding/preloaderBrand';
-import { themePaletteDetails } from '../branding/workspaceTheme';
+import { resolveThemePaletteWithBrightness } from '../branding/workspaceTheme';
 import { useCurrencyPreference } from '../backend/currencyPreference';
 import { isCurrencyCode } from '../utils/currency';
 import { localeDefaultCurrency } from '../backend/defaultCurrency';
@@ -148,11 +150,15 @@ export function WorkspaceCustomization({ children, publicPage }: { children: Rea
   };
 
   const { language, currency, mode, theme } = effective;
+  const themeBrightness = clampThemeBrightness(effective.themeBrightness);
+  const logoSize = clampLogoSize(effective.logoSize);
+
   useLayoutEffect(() => {
     const root = document.documentElement;
-    if (theme === 'violet') delete root.dataset.workspaceTheme;
+    if (theme === 'violet' && themeBrightness === 0) delete root.dataset.workspaceTheme;
     else root.dataset.workspaceTheme = theme;
-  }, [theme, publicSync]);
+    root.style.setProperty('--ws-logo-scale', String(logoSize / 100));
+  }, [theme, themeBrightness, logoSize, publicSync]);
   useLayoutEffect(() => {
     if (isResolvingRemotePreferences) return;
     if (i18n.language !== language) {
@@ -198,7 +204,9 @@ export function WorkspaceCustomization({ children, publicPage }: { children: Rea
     const desiredKey = JSON.stringify({
       name: desired.name,
       logoUrl: desired.logoUrl,
+      logoSize: desired.logoSize,
       theme: desired.theme,
+      themeBrightness: desired.themeBrightness,
       language: desired.language,
       currency: desired.currency,
       mode: desired.mode,
@@ -208,7 +216,9 @@ export function WorkspaceCustomization({ children, publicPage }: { children: Rea
       ? JSON.stringify({
           name: currentPublic.name,
           logoUrl: currentPublic.logoUrl,
+          logoSize: currentPublic.logoSize,
           theme: currentPublic.theme,
+          themeBrightness: currentPublic.themeBrightness,
           language: currentPublic.language,
           currency: currentPublic.currency,
           mode: currentPublic.mode,
@@ -253,7 +263,9 @@ export function WorkspaceCustomization({ children, publicPage }: { children: Rea
       adminSyncedRef.current = JSON.stringify({
         name: nextWorkspace.name,
         logoUrl: nextWorkspace.logoUrl,
+        logoSize: nextWorkspace.logoSize,
         theme: nextWorkspace.theme,
+        themeBrightness: nextWorkspace.themeBrightness,
         language: nextWorkspace.language,
         currency: nextWorkspace.currency,
         mode: nextWorkspace.mode,
@@ -273,11 +285,18 @@ export function WorkspaceCustomization({ children, publicPage }: { children: Rea
 
   const explicitWorkspaceTheme = Boolean(
     previewValues?.theme ||
-    (previewValues?.themeSource === 'workspace') ||
+    previewValues?.themeBrightness !== undefined ||
+    previewValues?.logoUrl !== undefined ||
+    previewValues?.logoSize !== undefined ||
+    previewValues?.themeSource === 'workspace' ||
     (!usePhoenixDefaults &&
       hasSavedWorkspace &&
       values &&
-      (values.theme !== 'violet' || values.themeSource === 'workspace' || !phoenixFill?.brand.theme))
+      (values.theme !== 'violet' ||
+        clampThemeBrightness(values.themeBrightness) !== 0 ||
+        !isDefaultBrandLogo(values.logoUrl) ||
+        values.themeSource === 'workspace' ||
+        !phoenixFill?.brand.theme))
   );
 
   useEffect(() => {
@@ -292,9 +311,7 @@ export function WorkspaceCustomization({ children, publicPage }: { children: Rea
         ? tenant.name.trim()
         : '';
     const customWorkspaceLogo = !isDefaultBrandLogo(effective.logoUrl) ? effective.logoUrl : '';
-    const rawLogo = explicitWorkspaceTheme
-      ? customWorkspaceLogo
-      : (customWorkspaceLogo || phoenix?.logo || '');
+    const rawLogo = customWorkspaceLogo || phoenix?.logo || '';
     const resolvedName =
       (effective.name && effective.name !== DEFAULT_BRAND_NAME
         ? effective.name.trim()
@@ -304,7 +321,7 @@ export function WorkspaceCustomization({ children, publicPage }: { children: Rea
       !explicitWorkspaceTheme &&
       Boolean(fullPhoenix?.brand.theme) &&
       fullPhoenix?.brand.theme?.paletteId !== 'dashboard-default';
-    const pal = themePaletteDetails[effective.theme] ?? themePaletteDetails.violet;
+    const pal = resolveThemePaletteWithBrightness(effective.theme, themeBrightness);
     const phoenixPrimary = fullPhoenix?.brand.theme?.light?.primary || '';
     const tagline = !explicitWorkspaceTheme ? (fullPhoenix?.brand.tagline?.trim() || '') : '';
 
@@ -312,17 +329,25 @@ export function WorkspaceCustomization({ children, publicPage }: { children: Rea
       writePreloaderBrand({
         name: resolvedName,
         logo: rawLogo,
+        logoSize,
         tagline,
         primary: phoenixPrimary,
+        mode: effective.mode,
       });
     } else {
       writePreloaderBrand({
         name: resolvedName,
         logo: rawLogo,
+        logoSize,
         tagline,
         primary: pal.primary,
+        hover: pal.hover,
         accent: pal.accent,
         soft: pal.soft,
+        darkBg: pal.darkBg,
+        theme: effective.theme,
+        themeBrightness,
+        mode: effective.mode,
       });
     }
   }, [
@@ -337,6 +362,9 @@ export function WorkspaceCustomization({ children, publicPage }: { children: Rea
     effective.name,
     effective.logoUrl,
     effective.theme,
+    effective.mode,
+    themeBrightness,
+    logoSize,
     explicitWorkspaceTheme,
     phoenix?.logo,
     phoenix?.brand.name,
@@ -347,7 +375,7 @@ export function WorkspaceCustomization({ children, publicPage }: { children: Rea
     <WorkspacePreferencesContext.Provider value={{
       ...state, values: usePhoenixDefaults ? workspace : values, effective, preview, setPreference,
       topbarChange: lastTopbarChange?.scope === scope ? lastTopbarChange.patch : undefined,
-      themePreview: previewValues?.theme ? previewValues : null,
+      themePreview: (previewValues?.theme || previewValues?.themeBrightness !== undefined) ? previewValues : null,
       // Selecting a theme or resetting to default in Admin Settings sets themeSource='workspace'
       // so Violet Indigo cleanly overrides an earlier Launch Brand deployment.
       hasWorkspaceTheme: explicitWorkspaceTheme,

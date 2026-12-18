@@ -2,6 +2,29 @@
 
 /* Systeme.io-inspired Create Funnel Modal & Step Workspace (Light/Dark + RTL/LTR + Responsive) */
 
+.sys-workspace,
+.sys-create-modal,
+.sys-ai-architect,
+.st-modal {
+  --sys-brand: var(--brand-action-bg, var(--brand-primary, #7c3aed));
+  --sys-brand-text: var(--brand-accent-text, var(--brand-primary, #6d28d9));
+  --sys-brand-soft: var(--brand-soft, color-mix(in srgb, var(--brand-primary, #7c3aed) 11%, transparent));
+  --sys-brand-border: color-mix(in srgb, var(--brand-primary, #7c3aed) 38%, transparent);
+  --sys-brand-ring: color-mix(in srgb, var(--brand-primary, #7c3aed) 20%, transparent);
+}
+
+.dark .sys-workspace,
+.sys-workspace.is-dark,
+.dark .sys-create-modal,
+.dark .sys-ai-architect,
+.dark .st-modal {
+  --sys-brand: var(--brand-action-bg, var(--brand-primary, #8b5cf6));
+  --sys-brand-text: var(--brand-accent-text, var(--brand-primary, #a78bfa));
+  --sys-brand-soft: var(--brand-soft, color-mix(in srgb, var(--brand-primary, #8b5cf6) 18%, transparent));
+  --sys-brand-border: color-mix(in srgb, var(--brand-primary, #8b5cf6) 44%, transparent);
+  --sys-brand-ring: color-mix(in srgb, var(--brand-primary, #8b5cf6) 26%, transparent);
+}
+
 .sys-create-modal {
   display: flex;
   flex-direction: column;
@@ -66,8 +89,8 @@
 
 .sys-field > input:focus,
 .sys-field > textarea:focus {
-  border-color: #6366f1;
-  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.14);
+  border-color: var(--sys-brand);
+  box-shadow: 0 0 0 3px var(--sys-brand-ring);
 }
 
 .sys-goal-grid {
@@ -76,8 +99,13 @@
   gap: 12px;
 }
 
-@media (max-width: 640px) {
-  .sys-goal-grid {
+.sys-goal-grid.is-three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+@media (max-width: 680px) {
+  .sys-goal-grid,
+  .sys-goal-grid.is-three {
     grid-template-columns: 1fr;
   }
 }
@@ -104,41 +132,28 @@
 }
 
 .sys-goal-card:hover {
-  border-color: #6366f1;
+  border-color: var(--sys-brand-border);
   transform: translateY(-1px);
 }
 
-.sys-goal-card.active {
-  border-color: #0ea5e9;
-  background: rgba(14, 165, 233, 0.06);
-  box-shadow: 0 0 0 2px rgba(14, 165, 233, 0.18);
-}
-
-.dark .sys-goal-card.active {
-  border-color: #38bdf8;
-  background: rgba(56, 189, 248, 0.1);
-}
-
+.sys-goal-card.active,
+.dark .sys-goal-card.active,
 .sys-goal-card.is-ai.active {
-  border-color: #8b5cf6;
-  background: rgba(139, 92, 246, 0.08);
-  box-shadow: 0 0 0 2px rgba(139, 92, 246, 0.22);
+  border-color: var(--sys-brand);
+  background: var(--sys-brand-soft);
+  box-shadow: 0 0 0 2px var(--sys-brand-ring);
 }
 
-.sys-goal-icon {
+.sys-goal-icon,
+.dark .sys-goal-icon {
   width: 36px;
   height: 36px;
   border-radius: 10px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: rgba(99, 102, 241, 0.1);
-  color: #4f46e5;
-}
-
-.dark .sys-goal-icon {
-  background: rgba(99, 102, 241, 0.2);
-  color: #a5b4fc;
+  background: var(--sys-brand-soft);
+  color: var(--sys-brand-text);
 }
 
 .sys-goal-title {
@@ -157,15 +172,12 @@
   color: #94a3b8;
 }
 
-.sys-goal-hint {
+.sys-goal-hint,
+.dark .sys-goal-hint {
   font-size: 11px;
   font-weight: 600;
-  color: #0284c7;
+  color: var(--sys-brand-text);
   margin-top: 2px;
-}
-
-.dark .sys-goal-hint {
-  color: #38bdf8;
 }
 
 .sys-create-footer {
@@ -250,15 +262,11 @@
   background: rgba(148, 163, 184, 0.08);
 }
 
-.sys-step-item.active {
-  background: rgba(14, 165, 233, 0.11);
-  border-color: rgba(14, 165, 233, 0.35);
-}
-
+.sys-step-item.active,
 .dark .sys-step-item.active,
 .sys-workspace.is-dark .sys-step-item.active {
-  background: rgba(56, 189, 248, 0.14);
-  border-color: rgba(56, 189, 248, 0.35);
+  background: var(--sys-brand-soft);
+  border-color: var(--sys-brand-border);
 }
 
 .sys-step-select-btn {
@@ -275,7 +283,9 @@
   cursor: pointer;
 }
 
-.sys-step-icon {
+.sys-step-icon,
+.dark .sys-step-icon,
+.sys-workspace.is-dark .sys-step-icon {
   width: 32px;
   height: 32px;
   border-radius: 9px;
@@ -283,14 +293,13 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: rgba(14, 165, 233, 0.12);
-  color: #0284c7;
+  background: var(--sys-brand-soft);
+  color: var(--sys-brand-text);
 }
 
-.dark .sys-step-icon,
-.sys-workspace.is-dark .sys-step-icon {
-  background: rgba(56, 189, 248, 0.16);
-  color: #38bdf8;
+.sys-step-item.active .sys-step-icon {
+  background: var(--sys-brand);
+  color: #ffffff;
 }
 
 .sys-step-icon.is-inactive {
@@ -338,28 +347,241 @@
   opacity: 0.45;
 }
 
-.sys-add-step-btn {
+.sys-add-step-bar {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+  width: 100%;
+}
+
+.sys-add-step-btn,
+.dark .sys-add-step-btn,
+.sys-workspace.is-dark .sys-add-step-btn {
+  flex: 1;
+  min-width: 0;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
   padding: 9px 10px;
   border-radius: 10px;
-  border: 1px dashed rgba(14, 165, 233, 0.45);
+  border: 1px dashed var(--sys-brand-border);
   background: transparent;
-  color: #0284c7;
+  color: var(--sys-brand-text);
   font-size: 13px;
   font-weight: 700;
   cursor: pointer;
-  transition: background 0.15s ease;
-}
-
-.dark .sys-add-step-btn,
-.sys-workspace.is-dark .sys-add-step-btn {
-  color: #38bdf8;
+  transition: background 0.15s ease, border-color 0.15s ease;
 }
 
 .sys-add-step-btn:hover {
-  background: rgba(14, 165, 233, 0.08);
+  background: var(--sys-brand-soft);
+  border-color: var(--sys-brand);
+}
+
+.sys-add-step-mode-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 10px;
+  border-radius: 10px;
+  border: 1px solid var(--sys-brand-border);
+  background: var(--sys-brand-soft);
+  color: var(--sys-brand-text);
+  font-size: 11.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.sys-add-step-mode-trigger:hover {
+  border-color: var(--sys-brand);
+}
+
+.sys-add-step-mode-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  inset-inline-start: 0;
+  inset-inline-end: 0;
+  z-index: 40;
+  padding: 6px;
+  border-radius: 12px;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: var(--surface-card, #ffffff);
+  box-shadow: 0 14px 32px rgba(15, 23, 42, 0.14);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.dark .sys-add-step-mode-menu,
+.sys-workspace.is-dark .sys-add-step-mode-menu {
+  background: #111827;
+  border-color: #334155;
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.45);
+}
+
+.sys-add-step-mode-head {
+  padding: 4px 8px 5px;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #64748b;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.sys-add-step-mode-option {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 9px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: inherit;
+  text-align: start;
+  cursor: pointer;
+  transition: background 0.14s ease;
+}
+
+.sys-add-step-mode-option:hover,
+.sys-add-step-mode-option.active {
+  background: var(--sys-brand-soft);
+}
+
+.sys-add-step-mode-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--sys-brand-soft);
+  color: var(--sys-brand-text);
+}
+
+.sys-add-step-mode-option.active .sys-add-step-mode-icon {
+  background: var(--sys-brand);
+  color: #ffffff;
+}
+
+.sys-add-step-mode-copy {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.sys-add-step-mode-copy b {
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.sys-add-step-mode-copy small {
+  font-size: 11px;
+  color: #64748b;
+}
+
+.dark .sys-add-step-mode-copy small,
+.sys-workspace.is-dark .sys-add-step-mode-copy small {
+  color: #94a3b8;
+}
+
+.sys-add-step-mode-check {
+  color: var(--sys-brand-text);
+  flex-shrink: 0;
+}
+
+.sys-step-mode-selector-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.sys-step-mode-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: inherit;
+}
+
+.sys-step-mode-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+@media (max-width: 560px) {
+  .sys-step-mode-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.sys-step-mode-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+  padding: 11px 12px;
+  border-radius: 11px;
+  border: 1.5px solid rgba(148, 163, 184, 0.28);
+  background: var(--surface-card, #ffffff);
+  color: inherit;
+  text-align: start;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+}
+
+.dark .sys-step-mode-card {
+  background: #0f172a;
+  border-color: #334155;
+  color: #f8fafc;
+}
+
+.sys-step-mode-card:hover {
+  border-color: var(--sys-brand-border);
+}
+
+.sys-step-mode-card.active {
+  border-color: var(--sys-brand);
+  background: var(--sys-brand-soft);
+  box-shadow: 0 0 0 2px var(--sys-brand-ring);
+}
+
+.sys-step-mode-card-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--sys-brand-soft);
+  color: var(--sys-brand-text);
+}
+
+.sys-step-mode-card.active .sys-step-mode-card-icon {
+  background: var(--sys-brand);
+  color: #ffffff;
+}
+
+.sys-step-mode-card strong {
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.sys-step-mode-card small {
+  font-size: 11px;
+  color: #64748b;
+  line-height: 1.35;
+}
+
+.dark .sys-step-mode-card small {
+  color: #94a3b8;
 }
 
 .sys-fallback-section {
@@ -396,8 +618,8 @@
 }
 
 .sys-inactive-btn.active {
-  background: rgba(14, 165, 233, 0.11);
-  border-color: rgba(14, 165, 233, 0.35);
+  background: var(--sys-brand-soft);
+  border-color: var(--sys-brand-border);
 }
 
 /* Main Panel & Tabs */
@@ -439,18 +661,14 @@
 }
 
 .sys-subtab-btn:hover {
-  color: #0284c7;
+  color: var(--sys-brand-text);
 }
 
-.sys-subtab-btn.active {
-  color: #0284c7;
-  border-bottom-color: #0284c7;
-}
-
+.sys-subtab-btn.active,
 .dark .sys-subtab-btn.active,
 .sys-workspace.is-dark .sys-subtab-btn.active {
-  color: #38bdf8;
-  border-bottom-color: #38bdf8;
+  color: var(--sys-brand-text);
+  border-bottom-color: var(--sys-brand);
 }
 
 .sys-card {
@@ -493,21 +711,17 @@
   flex-wrap: wrap;
 }
 
-.sys-cat-pill {
+.sys-cat-pill,
+.dark .sys-cat-pill,
+.sys-workspace.is-dark .sys-cat-pill {
   display: inline-flex;
   align-items: center;
   padding: 4px 10px;
   border-radius: 999px;
   font-size: 11.5px;
   font-weight: 700;
-  background: rgba(99, 102, 241, 0.12);
-  color: #4f46e5;
-}
-
-.dark .sys-cat-pill,
-.sys-workspace.is-dark .sys-cat-pill {
-  background: rgba(99, 102, 241, 0.22);
-  color: #a5b4fc;
+  background: var(--sys-brand-soft);
+  color: var(--sys-brand-text);
 }
 
 .sys-config-stack-fields {
@@ -584,7 +798,7 @@
 }
 
 .sys-copy-url-btn:hover {
-  color: #4f46e5;
+  color: var(--sys-brand-text);
 }
 
 @media (max-width: 640px) {
@@ -755,8 +969,8 @@
 }
 
 .sys-offer-card.active {
-  border-color: #0284c7;
-  background: rgba(14, 165, 233, 0.06);
+  border-color: var(--sys-brand);
+  background: var(--sys-brand-soft);
 }
 
 .sys-offer-copy {
@@ -786,7 +1000,7 @@
 }
 
 .sys-radio-dot.checked {
-  border-color: #0284c7;
+  border-color: var(--sys-brand);
 }
 
 .sys-radio-dot.checked::after {
@@ -794,7 +1008,7 @@
   position: absolute;
   inset: 3px;
   border-radius: 999px;
-  background: #0284c7;
+  background: var(--sys-brand);
 }
 
 .sys-offer-details {
@@ -834,8 +1048,8 @@
 }
 
 .sys-icon-add-btn:hover {
-  border-color: #0284c7;
-  color: #0284c7;
+  border-color: var(--sys-brand);
+  color: var(--sys-brand-text);
 }
 
 .sys-items-list {
@@ -929,8 +1143,8 @@
 .sys-pill.active,
 .dark .sys-pill.active,
 .sys-workspace.is-dark .sys-pill.active {
-  background: #0284c7;
-  border-color: #0284c7;
+  background: var(--sys-brand);
+  border-color: var(--sys-brand);
   color: #ffffff !important;
 }
 
@@ -1050,7 +1264,7 @@
 }
 
 .sys-tpl-select-btn {
-  background: #0ea5e9;
+  background: var(--sys-brand);
   color: #ffffff;
 }
 
@@ -1093,8 +1307,8 @@
   width: 68px;
   height: 68px;
   border-radius: 18px;
-  background: rgba(14, 165, 233, 0.12);
-  color: #0284c7;
+  background: var(--sys-brand-soft);
+  color: var(--sys-brand-text);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1135,15 +1349,12 @@
   margin-bottom: 6px;
 }
 
-.sys-stat-card strong {
-  font-size: 24px;
-  font-weight: 800;
-  color: #0284c7;
-}
-
+.sys-stat-card strong,
 .dark .sys-stat-card strong,
 .sys-workspace.is-dark .sys-stat-card strong {
-  color: #38bdf8;
+  font-size: 24px;
+  font-weight: 800;
+  color: var(--sys-brand-text);
 }
 
 /* Switches & Toggles */
@@ -1204,7 +1415,7 @@
 }
 
 .sys-switch input:checked + .sys-switch-slider {
-  background-color: #0284c7;
+  background-color: var(--sys-brand);
 }
 
 .sys-switch input:checked + .sys-switch-slider::before {

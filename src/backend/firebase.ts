@@ -284,6 +284,19 @@ export function backendError(error: unknown): string {
       de: 'Die E-Mail-Adresse oder das Passwort ist falsch.',
     });
   }
+  if (
+    code === 'auth/email-already-in-use' ||
+    code === 'auth/email-already-exists' ||
+    ((code === 'already-exists' || code === 'functions/already-exists') &&
+      /email|account|invitation|belongs to/i.test(lower))
+  ) {
+    return msgByLang({
+      en: 'This email is already registered with an existing account. Please use a different email address.',
+      ar: 'هذا البريد الإلكتروني مسجل بحساب موجود بالفعل. يرجى استخدام بريد إلكتروني آخر.',
+      nl: 'Dit e-mailadres is al gekoppeld aan een bestaand account. Gebruik een ander e-mailadres.',
+      de: 'Diese E-Mail-Adresse ist bereits für ein bestehendes Konto registriert. Bitte verwenden Sie eine andere E-Mail-Adresse.',
+    });
+  }
   if (code === 'auth/too-many-requests') {
     return msgByLang({
       en: 'Too many attempts. Please try again later.',

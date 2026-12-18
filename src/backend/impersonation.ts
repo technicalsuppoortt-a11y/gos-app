@@ -1,18 +1,148 @@
 import { deleteApp, initializeApp, type FirebaseApp } from 'firebase/app';
-import { getAuth, initializeAuth, inMemoryPersistence, signInWithCustomToken, signOut } from 'firebase/auth';
+import { getAuth, initializeAuth, inMemoryPersistence, onIdTokenChanged, signInWithCustomToken, signOut } from 'firebase/auth';
 import { doc, getDoc } from 'firebase/firestore';
 import { callBackend, firebaseConfig, primaryAuth, primaryDb, primaryFunctions, setBackendContext } from './firebase';
 import { store } from '../store';
-import { startImpersonation, stopImpersonation } from '../store/slices/authSlice';
-import type { Role, Tenant, User } from '../types/auth';
+import { refreshActiveToken, startImpersonation, stopImpersonation } from '../store/slices/authSlice';
+import type { Role, StoredAuth, Tenant, User } from '../types/auth';
 import * as phoenixBrand from './phoenixBrand';
 import { isOwnedSwitchAccount } from './switchAccountOwnership';
 import { notifyUnifiedAIStatusChanged } from './aiStatusStore';
+import { browserStorage } from '../utils/browserStorage';
 
 let secondaryApp: FirebaseApp | null = null;
+let secondaryTokenUnsubscribe: (() => void) | null = null;
 let switching = false;
 let sessionGeneration = 0;
 let sessionExpiryTimer: ReturnType<typeof setTimeout> | undefined;
+
+const IMPERSONATION_STORAGE_PREFIX = 'gos.impersonation.v1';
+const LEGACY_ACTIVE_SUB_PREFIX = 'activeSubAccountId';
+
+interface PersistedImpersonationRecord {
+  principalUid: string;
+  principalRole: 'ADMIN' | 'SUPER_ADMIN';
+  targetId: string;
+  targetTenantId?: string;
+  targetRole: 'ADMIN' | 'USER';
+  fallbackAccount?: SubAccountFallback;
+  updatedAt: number;
+}
+
+function impersonationStorageKey(principalUid: string): string {
+  return `${IMPERSONATION_STORAGE_PREFIX}:${principalUid}`;
+}
+
+function persistImpersonationRecord(record: PersistedImpersonationRecord) {
+  if (!record.principalUid || !record.targetId) return;
+  try {
+    browserStorage.setItem(impersonationStorageKey(record.principalUid), JSON.stringify(record));
+    if (record.principalRole === 'ADMIN') {
+      browserStorage.setItem(`${LEGACY_ACTIVE_SUB_PREFIX}:${record.principalUid}`, record.targetId);
+    }
+  } catch {
+    /* ignore storage quota/privacy mode errors */
+  }
+}
+
+export function clearPersistedImpersonationRecord(principalUid?: string) {
+  const authState = store.getState().auth;
+  const candidateUids = new Set<string>(
+    [
+      principalUid,
+      authState.impersonation?.user.id,
+      authState.user?.id,
+      primaryAuth.currentUser?.uid,
+    ].filter((uid): uid is string => typeof uid === 'string' && uid.trim().length > 0),
+  );
+  for (const uid of candidateUids) {
+    try {
+      browserStorage.removeItem(impersonationStorageKey(uid));
+      browserStorage.removeItem(`${LEGACY_ACTIVE_SUB_PREFIX}:${uid}`);
+    } catch {
+      /* noop */
+    }
+  }
+  try {
+    browserStorage.removeItem(LEGACY_ACTIVE_SUB_PREFIX);
+  } catch {
+    /* noop */
+  }
+}
+
+function readPersistedImpersonationRecord(
+  principalUid: string,
+  principalRole: 'ADMIN' | 'SUPER_ADMIN',
+): PersistedImpersonationRecord | null {
+  if (!principalUid) return null;
+  try {
+    const raw = browserStorage.getItem(impersonationStorageKey(principalUid));
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<PersistedImpersonationRecord>;
+      if (
+        parsed &&
+        typeof parsed.targetId === 'string' &&
+        parsed.targetId.trim() &&
+        parsed.targetId !== principalUid
+      ) {
+        return {
+          principalUid,
+          principalRole,
+          targetId: parsed.targetId.trim(),
+          targetTenantId: typeof parsed.targetTenantId === 'string' ? parsed.targetTenantId : undefined,
+          targetRole: parsed.targetRole === 'ADMIN' ? 'ADMIN' : 'USER',
+          fallbackAccount: parsed.fallbackAccount,
+          updatedAt: typeof parsed.updatedAt === 'number' ? parsed.updatedAt : Date.now(),
+        };
+      }
+    }
+    if (principalRole === 'ADMIN') {
+      const legacyId = browserStorage.getItem(`${LEGACY_ACTIVE_SUB_PREFIX}:${principalUid}`);
+      if (legacyId && legacyId.trim() && legacyId.trim() !== principalUid && !legacyId.includes('/')) {
+        return {
+          principalUid,
+          principalRole: 'ADMIN',
+          targetId: legacyId.trim(),
+          targetRole: 'USER',
+          updatedAt: Date.now(),
+        };
+      }
+    }
+  } catch {
+    /* ignore malformed persisted JSON */
+  }
+  return null;
+}
+
+function unbindActiveTargetTokenSync() {
+  if (secondaryTokenUnsubscribe) {
+    try {
+      secondaryTokenUnsubscribe();
+    } catch {
+      /* noop */
+    }
+    secondaryTokenUnsubscribe = null;
+  }
+}
+
+function bindActiveTargetTokenSync(app: FirebaseApp, targetUid: string) {
+  unbindActiveTargetTokenSync();
+  try {
+    secondaryTokenUnsubscribe = onIdTokenChanged(getAuth(app), async targetUser => {
+      if (!targetUser || secondaryApp !== app || targetUser.uid !== targetUid) return;
+      try {
+        const freshToken = await targetUser.getIdToken();
+        if (freshToken && secondaryApp === app && store.getState().auth.user?.id === targetUid) {
+          store.dispatch(refreshActiveToken(freshToken));
+        }
+      } catch {
+        /* ignore transient token refresh failure */
+      }
+    });
+  } catch {
+    /* noop */
+  }
+}
 
 interface CachedImpersonationResult {
   customToken: string;
@@ -51,6 +181,7 @@ function pruneWarmSessions(ownerId?: string) {
 }
 
 function releaseActiveContext() {
+  unbindActiveTargetTokenSync();
   const app = secondaryApp; secondaryApp = null; setBackendContext();
   if (app && !Array.from(warmSessions.values()).some(session => session.app === app)) disposeSession(app);
 }
@@ -152,11 +283,32 @@ async function performSwitchToUser(id: string, tenantId?: string, fallbackAccoun
         if (generation !== sessionGeneration || primaryAuth.currentUser?.uid !== parentAdminUid || !store.getState().auth.isAuthenticated) throw new Error('Your session changed. Try again.');
         if (secondaryApp !== warm.app) releaseActiveContext();
         secondaryApp = warm.app; setBackendContext(warm.app);
+        bindActiveTargetTokenSync(warm.app, id);
         if (inheritedPhoenixBrand) phoenixBrand.restorePhoenixBrand?.(inheritedPhoenixBrand);
         else phoenixBrand.clearPhoenixBrand();
         const role = warm.result.role ?? 'USER';
         const user = { ...warm.result.user, ...(warm.result.user.accountType === 'agency' && !warm.result.user.billingOwnerId ? { billingOwnerId: parentAdminUid } : {}) };
         applyTargetSession({ user, tenant: warm.result.tenant, role, token });
+        persistImpersonationRecord({
+          principalUid: parentAdminUid,
+          principalRole: effectiveRole as 'ADMIN' | 'SUPER_ADMIN',
+          targetId: id,
+          targetTenantId: warm.result.tenant?.id || tenantId,
+          targetRole: role,
+          fallbackAccount: {
+            id,
+            name: user.name,
+            email: user.email,
+            tenantId: warm.result.tenant?.id || tenantId,
+            avatar: user.avatar,
+            role,
+            status: 'Active',
+            accountType: user.accountType,
+            billingOwnerId: user.billingOwnerId,
+            supportParentId: user.supportParentId,
+          },
+          updatedAt: Date.now(),
+        });
         notifyUnifiedAIStatusChanged();
         return role;
       }
@@ -204,6 +356,7 @@ async function performSwitchToUser(id: string, tenantId?: string, fallbackAccoun
       warmSessions.set(cacheKey, { app, ownerId: parentAdminUid, result: { ...result, expiresAt: impersonationTokenCache.get(cacheKey)?.expiresAt ?? now + TOKEN_CACHE_TTL_MS } });
       pruneWarmSessions(parentAdminUid);
       setBackendContext(app);
+      bindActiveTargetTokenSync(app, id);
       if (inheritedPhoenixBrand) phoenixBrand.restorePhoenixBrand?.(inheritedPhoenixBrand);
       else phoenixBrand.clearPhoenixBrand();
       const role = result.role ?? 'USER';
@@ -214,6 +367,26 @@ async function performSwitchToUser(id: string, tenantId?: string, fallbackAccoun
           : {}),
       };
       applyTargetSession({ user: enrichedUser, tenant: result.tenant, role, token });
+      persistImpersonationRecord({
+        principalUid: parentAdminUid,
+        principalRole: effectiveRole as 'ADMIN' | 'SUPER_ADMIN',
+        targetId: id,
+        targetTenantId: result.tenant?.id || tenantId,
+        targetRole: role,
+        fallbackAccount: {
+          id,
+          name: enrichedUser.name,
+          email: enrichedUser.email,
+          tenantId: result.tenant?.id || tenantId,
+          avatar: enrichedUser.avatar,
+          role,
+          status: 'Active',
+          accountType: enrichedUser.accountType,
+          billingOwnerId: enrichedUser.billingOwnerId,
+          supportParentId: enrichedUser.supportParentId,
+        },
+        updatedAt: Date.now(),
+      });
       notifyUnifiedAIStatusChanged();
       return role;
     } catch (error) {
@@ -295,6 +468,25 @@ async function performSwitchToUser(id: string, tenantId?: string, fallbackAccoun
         role: resolvedRole,
         token: adminToken,
       });
+    persistImpersonationRecord({
+      principalUid: parentAdminUid,
+      principalRole: effectiveRole as 'ADMIN' | 'SUPER_ADMIN',
+      targetId: id,
+      targetTenantId: resolvedTenantId,
+      targetRole: resolvedRole,
+      fallbackAccount: {
+        ...cached,
+        id,
+        name: resolvedName,
+        email: resolvedEmail,
+        tenantId: resolvedTenantId,
+        avatar: resolvedAvatar,
+        role: resolvedRole,
+        status: 'Active',
+        ...(isAgency ? { accountType: 'agency' } : {}),
+      },
+      updatedAt: Date.now(),
+    });
     notifyUnifiedAIStatusChanged();
     return resolvedRole;
   } finally {
@@ -302,8 +494,48 @@ async function performSwitchToUser(id: string, tenantId?: string, fallbackAccoun
   }
 }
 
-export function clearImpersonationContext(preserveBrand = false) {
+export async function restorePersistedImpersonation(principalSession: StoredAuth): Promise<boolean> {
+  if (
+    !principalSession?.user?.id ||
+    (principalSession.role !== 'ADMIN' && principalSession.role !== 'SUPER_ADMIN')
+  ) {
+    return false;
+  }
+  const record = readPersistedImpersonationRecord(
+    principalSession.user.id,
+    principalSession.role,
+  );
+  if (!record || !record.targetId || record.targetId === principalSession.user.id) {
+    return false;
+  }
+  if (principalSession.role === 'SUPER_ADMIN' && record.targetRole !== 'ADMIN') {
+    clearPersistedImpersonationRecord(principalSession.user.id);
+    return false;
+  }
+  try {
+    await switchToUser(record.targetId, record.targetTenantId, record.fallbackAccount);
+    return true;
+  } catch (error) {
+    const code = String((error as { code?: string })?.code || '').toLowerCase();
+    const msg = error instanceof Error ? error.message.toLowerCase() : String(error ?? '').toLowerCase();
+    const isPermanentDeny =
+      code.includes('permission-denied') ||
+      code.includes('not-found') ||
+      code.includes('failed-precondition') ||
+      /deactivated|inactive|suspended|deleted|not completed activation|permission|restricted to admin|valid user/.test(msg);
+    if (isPermanentDeny) {
+      clearPersistedImpersonationRecord(principalSession.user.id);
+    }
+    return false;
+  }
+}
+
+export function clearImpersonationContext(preserveBrand = false, clearPersistence = false) {
+  if (clearPersistence) {
+    clearPersistedImpersonationRecord();
+  }
   sessionGeneration++;
+  unbindActiveTargetTokenSync();
   if (sessionExpiryTimer) clearTimeout(sessionExpiryTimer);
   const app = secondaryApp;
   secondaryApp = null;
@@ -318,8 +550,12 @@ export function clearImpersonationContext(preserveBrand = false) {
 export async function returnToAdmin(): Promise<string> {
   const generation = ++sessionGeneration;
   const original = store.getState().auth.impersonation;
-  if (!original) return '/admin/dashboard';
+  if (!original) {
+    clearPersistedImpersonationRecord();
+    return '/admin/dashboard';
+  }
   const adminUid = primaryAuth.currentUser?.uid;
+  clearPersistedImpersonationRecord(original.user.id);
   if (adminUid !== original.user.id) throw new Error('Your original account is no longer available.');
 
   const initialTarget = original.role === 'SUPER_ADMIN' ? '/super-admin' : '/admin/dashboard';

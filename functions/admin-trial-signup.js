@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { FieldValue } from 'firebase-admin/firestore';
 import { HttpsError } from 'firebase-functions/v2/https';
 import { agencyLandingWrites } from './agency-workspace.js';
+import { assertEmailNotRegistered } from './email-uniqueness.js';
 import {
   addDays,
   CHANNEL_IDS,
@@ -185,6 +186,8 @@ export async function registerTrialAdminRequest(request, { db, auth }) {
         status: 'trialing',
       };
     }
+
+    await assertEmailNotRegistered(db, auth, email, id);
 
     const tenantId = `workspace-${id}`;
     const agencyId = `agency-${id}`;

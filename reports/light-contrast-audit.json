@@ -1,5 +1,5 @@
 {
-  "scannedStylesheets": 146,
+  "scannedStylesheets": 147,
   "correctedDeclarations": 881,
   "correctedVariables": 13,
   "referenceSurface": "#ffffff",
@@ -283,37 +283,37 @@
     },
     {
       "file": "src/pages/auth/LoginPage.tsx",
-      "line": 296,
+      "line": 295,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/auth/LoginPage.tsx",
-      "line": 321,
+      "line": 320,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/auth/LoginPage.tsx",
-      "line": 325,
+      "line": 324,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/auth/LoginPage.tsx",
-      "line": 325,
+      "line": 324,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/auth/LoginPage.tsx",
-      "line": 349,
+      "line": 342,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/auth/LoginPage.tsx",
-      "line": 352,
+      "line": 345,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/auth/LoginPage.tsx",
-      "line": 362,
+      "line": 355,
       "utility": "text-slate-100"
     },
     {
@@ -588,32 +588,32 @@
     },
     {
       "file": "src/pages/BuilderWorkspace.tsx",
-      "line": 726,
+      "line": 950,
       "utility": "text-gray-500"
     },
     {
       "file": "src/pages/BuilderWorkspace.tsx",
-      "line": 729,
+      "line": 953,
       "utility": "text-gray-500"
     },
     {
       "file": "src/pages/BuilderWorkspace.tsx",
-      "line": 753,
+      "line": 977,
       "utility": "text-gray-500"
     },
     {
       "file": "src/pages/BuilderWorkspace.tsx",
-      "line": 831,
+      "line": 1055,
       "utility": "text-slate-100"
     },
     {
       "file": "src/pages/BuilderWorkspace.tsx",
-      "line": 831,
+      "line": 1055,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/BuilderWorkspace.tsx",
-      "line": 831,
+      "line": 1055,
       "utility": "text-slate-500"
     },
     {
@@ -4925,7 +4925,7 @@
     {
       "file": "src/pages/booking/booking-editor-reference.css",
       "line": 83,
-      "selector": ".bk-configurator-heading svg:first-child,\r\n.bk-reference-editor .bk-configurator-heading svg:first-child",
+      "selector": ".bk-configurator-heading svg:first-child,\n.bk-reference-editor .bk-configurator-heading svg:first-child",
       "before": "#979bb0",
       "after": "#334155",
       "contrastOnWhite": 2.75
@@ -5085,7 +5085,7 @@
     {
       "file": "src/pages/commerce/checkout-requests.css",
       "line": 409,
-      "selector": ".cr-ref-code,\r\n.cr-ref-tag",
+      "selector": ".cr-ref-code,\n.cr-ref-tag",
       "before": "#94a3b8",
       "after": "#334155",
       "contrastOnWhite": 2.56
@@ -5253,7 +5253,7 @@
     {
       "file": "src/pages/commerce/customer-portal.css",
       "line": 1904,
-      "selector": ".cportal-password-input-wrap button.cportal-password-toggle,\r\n.cportal-password-toggle",
+      "selector": ".cportal-password-input-wrap button.cportal-password-toggle,\n.cportal-password-toggle",
       "before": "#94a3b8",
       "after": "#334155",
       "contrastOnWhite": 2.56
@@ -6868,7 +6868,7 @@
     },
     {
       "file": "src/pages/funnel-creator-pages.css",
-      "line": 437,
+      "line": 460,
       "selector": ".cfp-field-hint",
       "before": "#94a3b8",
       "after": "#475569",
@@ -6876,7 +6876,7 @@
     },
     {
       "file": "src/pages/funnel-creator-pages.css",
-      "line": 500,
+      "line": 523,
       "selector": ".cfp-search",
       "before": "#94a3b8",
       "after": "#334155",

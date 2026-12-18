@@ -32,6 +32,7 @@ import { SITE_DOMAINS, mapFirestoreDomainToModel, normalizeHost } from '../backe
 import { useCurrency } from '../context/CurrencyContext';
 import {
   SUPPORTED_CURRENCIES,
+  formatCurrencyAmount,
   isCurrencyCode,
   toWesternDigits,
   type CurrencyCode,
@@ -49,6 +50,25 @@ const ACCENT_SWATCHES = [
   { id: 'ocean', color: '#0284C7', labelEn: 'Executive Blue', labelAr: 'أزرق تنفيذي' },
   { id: 'rose', color: '#E11D48', labelEn: 'Bold Crimson', labelAr: 'قرمزي جريء' },
 ];
+
+const CURRENCY_AR_NAMES: Record<string, string> = {
+  USD: 'الدولار الأمريكي (USD)',
+  EUR: 'اليورو (EUR)',
+  EGP: 'الجنيه المصري (EGP)',
+  GBP: 'الجنيه الإسترليني (GBP)',
+  AED: 'الدرهم الإماراتي (AED)',
+  SAR: 'الريال السعودي (SAR)',
+  KWD: 'الدينار الكويتي (KWD)',
+  QAR: 'الريال القطري (QAR)',
+  BHD: 'الدينار البحريني (BHD)',
+  OMR: 'الريال العماني (OMR)',
+  JOD: 'الدينار الأردني (JOD)',
+  LBP: 'الليرة اللبنانية (LBP)',
+  MAD: 'الدرهم المغربي (MAD)',
+  TND: 'الدينار التونسي (TND)',
+  DZD: 'الدينار الجزائري (DZD)',
+  IQD: 'الدينار العراقي (IQD)',
+};
 
 const QUICK_NICHES: { en: string; ar: string }[] = [
   { en: 'SaaS & B2B Software', ar: 'البرمجيات وخدمات SaaS' },
@@ -120,8 +140,24 @@ export function CreateFunnelWithAIPage({
   const [price, setPrice] = useState('');
   const [selectedDomain, setSelectedDomain] = useState(initialDomain || '__default__');
   const [currency, setCurrency] = useState<CurrencyCode>(
-    initialCurrency ?? (isCurrencyCode(contextCurrency) ? contextCurrency : 'USD'),
+    initialCurrency && isCurrencyCode(initialCurrency)
+      ? initialCurrency
+      : isCurrencyCode(contextCurrency)
+        ? contextCurrency
+        : 'USD',
   );
+  const currencyManuallySetRef = useRef(Boolean(initialCurrency && isCurrencyCode(initialCurrency)));
+
+  useEffect(() => {
+    if (initialCurrency && isCurrencyCode(initialCurrency)) {
+      currencyManuallySetRef.current = true;
+      setCurrency(initialCurrency);
+      return;
+    }
+    if (!currencyManuallySetRef.current && isCurrencyCode(contextCurrency)) {
+      setCurrency(contextCurrency);
+    }
+  }, [contextCurrency, initialCurrency]);
   const [outputLanguage, setOutputLanguage] = useState<'en' | 'ar' | 'nl' | 'de'>(
     ar ? 'ar' : uiLang.startsWith('nl') ? 'nl' : uiLang.startsWith('de') ? 'de' : 'en',
   );
@@ -177,14 +213,28 @@ export function CreateFunnelWithAIPage({
     () =>
       SUPPORTED_CURRENCIES.map(item => ({
         value: item.code,
-        label:
-          item.symbol === item.code
+        label: ar
+          ? CURRENCY_AR_NAMES[item.code] || `${item.code} (${item.name})`
+          : item.symbol === item.code
             ? `${item.code} (${item.name})`
             : `${item.symbol} · ${item.code} (${item.name})`,
         preserveLabel: true,
       })),
-    [],
+    [ar],
   );
+
+  const activeCurrencyMeta = useMemo(
+    () => SUPPORTED_CURRENCIES.find(item => item.code === currency) ?? SUPPORTED_CURRENCIES[0],
+    [currency],
+  );
+
+  const formattedOfferPricePreview = useMemo(() => {
+    const clean = toWesternDigits(price.trim()).replace(/,/g, '');
+    if (!clean) return '';
+    const numeric = Number(clean);
+    if (!Number.isFinite(numeric) || numeric < 0) return '';
+    return formatCurrencyAmount(numeric, currency);
+  }, [currency, price]);
 
   const goalOptions: {
     id: AIFunnelGoal;
@@ -412,11 +462,59 @@ export function CreateFunnelWithAIPage({
 
       <form className="cfp-layout" onSubmit={handleGenerate}>
         <div className="cfp-main-col">
-          {/* 1. Business Identity & Niche */}
+          {/* 1. Funnel Goal & Step Architecture */}
           <section className="cfp-card" aria-labelledby="ai-fn-step-1">
             <div className="cfp-section-head">
               <h2 id="ai-fn-step-1">
                 <span className="cfp-step-num">1</span>
+                {t('Funnel Goal & Step Architecture', 'هدف المسار وهيكلة الخطوات')}
+              </h2>
+            </div>
+
+            <div
+              className="cfp-options-grid"
+              role="radiogroup"
+              aria-label={t('Funnel Goal', 'هدف المسار')}
+            >
+              {goalOptions.map(item => {
+                const Icon = item.icon;
+                const selected = goal === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={selected}
+                    disabled={busy}
+                    className={`cfp-option-card${selected ? ' is-selected' : ''}`}
+                    onClick={() => setGoal(item.id)}
+                  >
+                    <span className="cfp-option-icon" aria-hidden="true">
+                      <Icon size={18} />
+                    </span>
+                    <span className="cfp-option-body">
+                      <span className="cfp-option-title-row">
+                        <strong>{item.title}</strong>
+                      </span>
+                      <p>{item.desc}</p>
+                      <span className="cfp-option-steps">
+                        {item.steps.length} {t('pre-linked steps', 'خطوات مترابطة')}
+                      </span>
+                    </span>
+                    <span className="cfp-option-radio" aria-hidden="true">
+                      {selected && <Check size={11} strokeWidth={3} />}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+
+          {/* 2. Business Identity & Niche */}
+          <section className="cfp-card" aria-labelledby="ai-fn-step-2">
+            <div className="cfp-section-head">
+              <h2 id="ai-fn-step-2">
+                <span className="cfp-step-num">2</span>
                 {t('Business / Product Identity', 'هوية النشاط أو المنتج والمجال')}
               </h2>
             </div>
@@ -486,54 +584,6 @@ export function CreateFunnelWithAIPage({
                     onClick={() => setNiche(label)}
                   >
                     {label}
-                  </button>
-                );
-              })}
-            </div>
-          </section>
-
-          {/* 2. Funnel Goal & Step Architecture */}
-          <section className="cfp-card" aria-labelledby="ai-fn-step-2">
-            <div className="cfp-section-head">
-              <h2 id="ai-fn-step-2">
-                <span className="cfp-step-num">2</span>
-                {t('Funnel Goal & Step Architecture', 'هدف المسار وهيكلة الخطوات')}
-              </h2>
-            </div>
-
-            <div
-              className="cfp-options-grid"
-              role="radiogroup"
-              aria-label={t('Funnel Goal', 'هدف المسار')}
-            >
-              {goalOptions.map(item => {
-                const Icon = item.icon;
-                const selected = goal === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    role="radio"
-                    aria-checked={selected}
-                    disabled={busy}
-                    className={`cfp-option-card${selected ? ' is-selected' : ''}`}
-                    onClick={() => setGoal(item.id)}
-                  >
-                    <span className="cfp-option-icon" aria-hidden="true">
-                      <Icon size={18} />
-                    </span>
-                    <span className="cfp-option-body">
-                      <span className="cfp-option-title-row">
-                        <strong>{item.title}</strong>
-                      </span>
-                      <p>{item.desc}</p>
-                      <span className="cfp-option-steps">
-                        {item.steps.length} {t('pre-linked steps', 'خطوات مترابطة')}
-                      </span>
-                    </span>
-                    <span className="cfp-option-radio" aria-hidden="true">
-                      {selected && <Check size={11} strokeWidth={3} />}
-                    </span>
                   </button>
                 );
               })}
@@ -625,21 +675,42 @@ export function CreateFunnelWithAIPage({
               <label className="cfp-field">
                 <span className="cfp-field-label">
                   <span>
-                    {t('Offer Price', 'سعر العرض')} ({currency})
+                    {t('Offer Price', 'سعر العرض')}{' '}
+                    <span dir="ltr">
+                      ({activeCurrencyMeta.symbol !== currency ? `${activeCurrencyMeta.symbol} · ${currency}` : currency})
+                    </span>
                   </span>
-                  <span className="cfp-field-hint">{t('Optional', 'اختياري')}</span>
+                  <span className="cfp-field-hint" dir={formattedOfferPricePreview ? 'ltr' : undefined}>
+                    {formattedOfferPricePreview || t('Optional', 'اختياري')}
+                  </span>
                 </span>
-                <input
-                  className="cfp-input"
-                  type="text"
-                  dir="ltr"
-                  inputMode="decimal"
-                  maxLength={30}
-                  disabled={busy}
-                  value={price}
-                  onChange={e => setPrice(toWesternDigits(e.target.value))}
-                  placeholder={goal === 'audience' ? '0 (Free)' : '97'}
-                />
+                <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }} dir="ltr">
+                  <span
+                    aria-hidden="true"
+                    style={{
+                      position: 'absolute',
+                      left: 11,
+                      fontSize: 12,
+                      fontWeight: 700,
+                      color: 'var(--brand-accent-text, var(--ws-accent, #7c3aed))',
+                      pointerEvents: 'none',
+                    }}
+                  >
+                    {activeCurrencyMeta.symbol}
+                  </span>
+                  <input
+                    className="cfp-input"
+                    type="text"
+                    dir="ltr"
+                    style={{ paddingLeft: activeCurrencyMeta.symbol.length > 2 ? 46 : 30 }}
+                    inputMode="decimal"
+                    maxLength={30}
+                    disabled={busy}
+                    value={price}
+                    onChange={e => setPrice(toWesternDigits(e.target.value))}
+                    placeholder={goal === 'audience' ? '0 (Free)' : formatCurrencyAmount(97, currency)}
+                  />
+                </div>
               </label>
             </div>
           </section>
@@ -720,7 +791,10 @@ export function CreateFunnelWithAIPage({
                   value={currency}
                   options={currencySelectOptions}
                   onChange={val => {
-                    if (isCurrencyCode(val)) setCurrency(val);
+                    if (isCurrencyCode(val)) {
+                      currencyManuallySetRef.current = true;
+                      setCurrency(val);
+                    }
                   }}
                 />
               </div>
@@ -808,12 +882,12 @@ export function CreateFunnelWithAIPage({
 
             <div className="cfp-kv-list">
               <div className="cfp-kv-row">
-                <span>{t('Business', 'النشاط')}</span>
-                <strong>{businessName.trim() || t('Not set yet', 'لم يُحدد بعد')}</strong>
-              </div>
-              <div className="cfp-kv-row">
                 <span>{t('Goal', 'الهدف')}</span>
                 <strong>{activeGoalObj.title}</strong>
+              </div>
+              <div className="cfp-kv-row">
+                <span>{t('Business', 'النشاط')}</span>
+                <strong>{businessName.trim() || t('Not set yet', 'لم يُحدد بعد')}</strong>
               </div>
               <div className="cfp-kv-row">
                 <span>{t('Domain', 'الدومين')}</span>
@@ -821,7 +895,10 @@ export function CreateFunnelWithAIPage({
               </div>
               <div className="cfp-kv-row">
                 <span>{t('Currency', 'العملة')}</span>
-                <strong>{currency}</strong>
+                <strong dir="ltr">
+                  {activeCurrencyMeta.symbol !== currency ? `${activeCurrencyMeta.symbol} · ${currency}` : currency}
+                  {formattedOfferPricePreview ? ` (${formattedOfferPricePreview})` : ''}
+                </strong>
               </div>
             </div>
 

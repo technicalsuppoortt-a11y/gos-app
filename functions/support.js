@@ -27,10 +27,20 @@ export function createSupportCallable(dependencies) {
   return onCall({ cors: true, invoker: 'public' }, request => supportRequest(request, dependencies));
 }
 
-const managedUser = (user, admin) => user.supportParentId ? user.supportParentId === admin.uid : !!user.tenantId && user.tenantId === admin.tenantId;
+const isActiveSupportUser = profile => ['Active', 'active', 'Activated', 'activated'].includes(profile?.status ?? 'Active');
+const resolveSupportParentId = user =>
+  user?.supportParentId ||
+  user?.parentAdminId ||
+  user?.billingOwnerId ||
+  user?.createdBy ||
+  (typeof user?.ownerId === 'string' && user.ownerId !== user.uid ? user.ownerId : '');
+const managedUser = (user, admin) => {
+  const parentId = resolveSupportParentId(user);
+  return parentId ? parentId === admin.uid : !!user.tenantId && user.tenantId === admin.tenantId;
+};
 export function mayChat(a, b) {
-  const platformSupport = (admin, staff) => admin.role === 'ADMIN' && staff.role === 'PLATFORM_SUPPORT' && !!staff.platformTeamOwnerId && admin.supportParentId === staff.platformTeamOwnerId;
-  return a.status === 'Active' && b.status === 'Active' && (a.role === 'USER' && b.role === 'ADMIN' && managedUser(a, b) || b.role === 'USER' && a.role === 'ADMIN' && managedUser(b, a) || a.role === 'ADMIN' && b.role === 'SUPER_ADMIN' && a.supportParentId === b.uid || b.role === 'ADMIN' && a.role === 'SUPER_ADMIN' && b.supportParentId === a.uid || platformSupport(a, b) || platformSupport(b, a));
+  const platformSupport = (admin, staff) => admin.role === 'ADMIN' && staff.role === 'PLATFORM_SUPPORT' && !!staff.platformTeamOwnerId && resolveSupportParentId(admin) === staff.platformTeamOwnerId;
+  return isActiveSupportUser(a) && isActiveSupportUser(b) && (a.role === 'USER' && b.role === 'ADMIN' && managedUser(a, b) || b.role === 'USER' && a.role === 'ADMIN' && managedUser(b, a) || a.role === 'ADMIN' && b.role === 'SUPER_ADMIN' && resolveSupportParentId(a) === b.uid || b.role === 'ADMIN' && a.role === 'SUPER_ADMIN' && resolveSupportParentId(b) === a.uid || platformSupport(a, b) || platformSupport(b, a));
 }
 export const supportRoomId = (a, b) => [a, b].sort().map(id => encodeURIComponent(id).replaceAll('~', '%7E')).join('~');
 const validId = id => typeof id === 'string' && /^[\w-]{1,128}$/.test(id);
@@ -99,13 +109,14 @@ export async function supportRequest(request, { actor, db, copyAttachment = copy
     if (!candidateCache.has(role)) candidateCache.set(role, db.collection('users').where('role', '==', role).where('status', '==', 'Active').limit(2).get());
     return candidateCache.get(role);
   };
-  await Promise.all(profiles.filter(p => !p.supportParentId && ['USER', 'ADMIN'].includes(p.role) && affectsActor(p)).map(async p => {
+  await Promise.all(profiles.filter(p => !resolveSupportParentId(p) && ['USER', 'ADMIN'].includes(p.role) && affectsActor(p)).map(async p => {
     const parentRole = p.role === 'USER' ? 'ADMIN' : 'SUPER_ADMIN';
-    const workspaceAdmins = p.role === 'USER' && p.tenantId ? profiles.filter(a => a.role === 'ADMIN' && a.status === 'Active' && a.tenantId === p.tenantId) : [];
-    const audit = await db.collection('userManagementAudit').where('userId', '==', p.uid).where('type', '==', 'user.created').limit(1).get();
-    const creatorId = audit.docs[0]?.data().actorId;
+    const workspaceAdmins = p.role === 'USER' && p.tenantId ? profiles.filter(a => a.role === 'ADMIN' && isActiveSupportUser(a) && a.tenantId === p.tenantId) : [];
+    const audit = await db.collection('userManagementAudit').where('userId', '==', p.uid).limit(3).get();
+    const creationDoc = audit.docs.find(d => ['user.created', 'user.registered_via_link'].includes(d.data()?.type)) ?? audit.docs[0];
+    const creatorId = creationDoc?.data()?.actorId;
     const creator = creatorId ? await loadCreator(creatorId) : null;
-    if (creator?.role === parentRole && creator.status === 'Active') p.supportParentId = creatorId;
+    if (creator?.role === parentRole && isActiveSupportUser(creator)) p.supportParentId = creatorId;
     else if (workspaceAdmins.length === 1) p.supportParentId = workspaceAdmins[0].uid;
     else {
       const candidates = await loadCandidates(parentRole);
@@ -125,8 +136,13 @@ export async function supportRequest(request, { actor, db, copyAttachment = copy
     });
     return { roomId };
   }
+  if (data.operation === 'read') {
+    const snap = await room.get();
+    if (!snap.exists) return { ok: true };
+    await room.set({ readAt: { [user.uid]: FieldValue.serverTimestamp() } }, { merge: true });
+    return { ok: true };
+  }
   if (!(await room.get()).exists) throw new HttpsError('not-found', 'Open this conversation first.');
-  if (data.operation === 'read') { await room.set({ readAt: { [user.uid]: FieldValue.serverTimestamp() } }, { merge: true }); return { ok: true }; }
   if (!/^[\w-]{1,100}$/.test(data.messageId ?? '')) throw new HttpsError('invalid-argument', 'Invalid message ID.');
   const message = room.collection('messages').doc(data.messageId);
   if (data.operation === 'forward') {

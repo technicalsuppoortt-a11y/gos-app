@@ -1,11 +1,16 @@
 import { currencyOptions } from '../../utils/currency';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, Globe, Info, Loader2, Palette, RotateCcw, Sparkles } from 'lucide-react';
+import { Check, Globe, Info, Loader2, Moon, Palette, RotateCcw, Sparkles, Sun } from 'lucide-react';
 import { backendError } from '../../backend/firebase';
 import { browserStorage } from '../../utils/browserStorage';
 import { showToast } from '../../utils/toast';
 import {
+  clampLogoSize,
+  clampThemeBrightness,
+  DEFAULT_LOGO_SIZE,
   DEFAULT_SUPPORT_EMAIL,
+  MAX_THEME_BRIGHTNESS,
+  MIN_THEME_BRIGHTNESS,
   preferenceDefaults,
   sanitizeWorkspacePreferences,
   uploadBrandFile,
@@ -16,7 +21,12 @@ import {
   type PersonalPreferences,
   type WorkspacePreferences,
 } from '../../backend/workspacePreferences';
-import { themePaletteDetails } from '../../branding/workspaceTheme';
+import {
+  getThemeShadeStops,
+  resolveThemePaletteWithBrightness,
+  themePaletteDetails,
+} from '../../branding/workspaceTheme';
+import { readableSurfaceForeground } from '../../branding/dashboardBrandTokens';
 import { translateText, useUILanguage } from '../../i18n/display';
 import { AdminGeneral } from './AdminGeneral';
 import { useSelector } from 'react-redux';
@@ -45,23 +55,36 @@ export function WorkspaceBrandSettings({ workspaceOnly = false }: { workspaceOnl
   const [tab, setTab] = useState<'general' | 'domains' | 'email'>('general');
   const changedEdits = useMemo(() => {
     const baseline = values ?? preferenceDefaults;
-    const changes = Object.fromEntries(Object.entries(edits).filter(([key, value]) =>
-      key !== 'themeSource' && value !== baseline[key as keyof WorkspacePreferences],
-    )) as Partial<WorkspacePreferences>;
-    // Selecting the original theme also cancels the theme-source change.
-    if (changes.theme && edits.themeSource) changes.themeSource = edits.themeSource;
+    const changes = Object.fromEntries(Object.entries(edits).filter(([key, value]) => {
+      if (key === 'themeSource') return false;
+      if (key === 'themeBrightness') {
+        return clampThemeBrightness(value) !== clampThemeBrightness(baseline.themeBrightness);
+      }
+      if (key === 'logoSize') {
+        return clampLogoSize(value) !== clampLogoSize(baseline.logoSize);
+      }
+      return value !== baseline[key as keyof WorkspacePreferences];
+    })) as Partial<WorkspacePreferences>;
+    if ((changes.theme || changes.themeBrightness !== undefined) && edits.themeSource) {
+      changes.themeSource = edits.themeSource;
+    }
     return changes;
   }, [edits, values]);
   const draft = resetting ? preferenceDefaults : { ...(values ?? preferenceDefaults), ...changedEdits };
   const dirty = Object.keys(changedEdits).length > 0;
 
   useEffect(() => {
-    const { theme, mode, language, currency } = changedEdits;
+    const { name, logoUrl, logoSize, theme, themeBrightness, mode, language, currency } = changedEdits;
     preview(resetting ? { ...preferenceDefaults, themeSource: 'workspace' } : dirty && tab === 'general' ? {
+      ...(name !== undefined && { name }),
+      ...(logoUrl !== undefined && { logoUrl }),
+      ...(logoSize !== undefined && { logoSize }),
       ...(theme && { theme }),
+      ...(themeBrightness !== undefined && { themeBrightness }),
       ...(mode && { mode }),
       ...(language && { language }),
       ...(currency && { currency }),
+      ...((theme || themeBrightness !== undefined || logoUrl !== undefined || logoSize !== undefined) && { themeSource: 'workspace' }),
     } : null);
     return () => preview(null);
   }, [dirty, changedEdits, preview, resetting, tab]);
@@ -82,7 +105,11 @@ export function WorkspaceBrandSettings({ workspaceOnly = false }: { workspaceOnl
   }, [topbarChange]);
 
   function update<K extends keyof WorkspacePreferences>(key: K, value: WorkspacePreferences[K]) {
-    setEdits(current => ({ ...current, [key]: value, ...(key === 'theme' ? { themeSource: 'workspace' } : {}) }));
+    setEdits(current => ({
+      ...current,
+      [key]: value,
+      ...(key === 'theme' || key === 'themeBrightness' ? { themeSource: 'workspace' } : {}),
+    }));
     setSaved(false);
   }
 
@@ -127,6 +154,19 @@ export function WorkspaceBrandSettings({ workspaceOnly = false }: { workspaceOnl
       setResetting(false);
     }
   }
+
+  const activeBrightness = clampThemeBrightness(draft.themeBrightness);
+  const activeLogoSize = clampLogoSize(draft.logoSize ?? DEFAULT_LOGO_SIZE);
+  const activeShadedPalette = useMemo(
+    () => resolveThemePaletteWithBrightness(draft.theme, activeBrightness),
+    [draft.theme, activeBrightness],
+  );
+  const shadeStops = useMemo(() => getThemeShadeStops(draft.theme), [draft.theme]);
+  const deepStop = shadeStops[0]!;
+  const midStop = shadeStops[Math.floor(shadeStops.length / 2)]!;
+  const brightStop = shadeStops[shadeStops.length - 1]!;
+  const activeThemeLabel = workspaceThemes[draft.theme] ?? workspaceThemes.violet;
+  const shadeBadgeFg = readableSurfaceForeground(activeShadedPalette.primary);
 
   return (
     <div className="adm-workspace workspace-customization-panel">
@@ -224,10 +264,12 @@ export function WorkspaceBrandSettings({ workspaceOnly = false }: { workspaceOnl
 
                 <BrandLogoUploader
                   logoUrl={draft.logoUrl}
+                  logoSize={activeLogoSize}
                   brandName={draft.name}
                   disabled={loading || !!loadError}
                   busy={busy}
                   onChangeUrl={nextUrl => update('logoUrl', nextUrl)}
+                  onChangeLogoSize={nextSize => update('logoSize', nextSize)}
                   onUploadFile={async file => {
                     setBusy(true);
                     setError('');
@@ -243,7 +285,7 @@ export function WorkspaceBrandSettings({ workspaceOnly = false }: { workspaceOnl
                 />
               </div>
 
-              {/* Section 2: Visual Theme Selector (Multi-Option Cards) */}
+              {/* Section 2: Visual Theme Selector (Multi-Option Cards + Per-Theme Brightness & Shade Control) */}
               <div className="ws-section-block">
                 <div className="ws-section-head">
                   <div>
@@ -253,8 +295,8 @@ export function WorkspaceBrandSettings({ workspaceOnly = false }: { workspaceOnl
                     </h2>
                     <p>
                       {ar
-                        ? 'اختر لوحة الألوان المفضلة لمساحة عملك مع معاينة فورية متوازنة في الوضعين الفاتح والداكن.'
-                        : translateText('Choose a curated color palette with instant dual-mode light & dark live preview.')}
+                        ? 'اختر لوحة الألوان المفضلة لمساحة عملك مع التحكم في درجة اللون والسطوع في الوضعين الفاتح والداكن.'
+                        : translateText('Choose a curated color palette and fine-tune its brightness & shade across Light and Dark modes.')}
                     </p>
                   </div>
                   <button
@@ -276,8 +318,11 @@ export function WorkspaceBrandSettings({ workspaceOnly = false }: { workspaceOnl
                 >
                   {(Object.entries(workspaceThemes) as [WorkspacePreferences['theme'], string][]).map(
                     ([themeKey, themeLabel]) => {
-                      const palette = themePaletteDetails[themeKey] ?? themePaletteDetails.violet;
                       const isSelected = draft.theme === themeKey;
+                      const palette = isSelected
+                        ? activeShadedPalette
+                        : (themePaletteDetails[themeKey] ?? themePaletteDetails.violet);
+                      const activeBadgeColor = readableSurfaceForeground(palette.primary);
                       return (
                         <button
                           key={themeKey}
@@ -321,7 +366,7 @@ export function WorkspaceBrandSettings({ workspaceOnly = false }: { workspaceOnl
                             <div className="ws-theme-card-title-row">
                               <b>{themeLabel}</b>
                               {isSelected ? (
-                                <span className="ws-theme-active-badge" style={{ background: palette.primary, color: '#ffffff' }}>
+                                <span className="ws-theme-active-badge" style={{ background: palette.primary, color: activeBadgeColor }}>
                                   <Check size={12} />
                                   {ar ? 'مفعل' : translateText('Active')}
                                 </span>
@@ -337,6 +382,134 @@ export function WorkspaceBrandSettings({ workspaceOnly = false }: { workspaceOnl
                       );
                     }
                   )}
+                </div>
+
+                {/* Per-Theme Hue-Locked Brightness & Shade Tuner */}
+                <div className="ws-theme-shade-panel" role="group" aria-label={ar ? 'درجة اللون والسطوع داخل السمة' : translateText('Theme Shade & Brightness')}>
+                  <div className="ws-theme-shade-header">
+                    <div className="ws-theme-shade-title">
+                      <span
+                        className="ws-theme-shade-dot"
+                        style={{ background: activeShadedPalette.primary }}
+                        aria-hidden="true"
+                      />
+                      <div>
+                        <h3>
+                          {ar
+                            ? `درجة اللون والسطوع — ${activeThemeLabel}`
+                            : `${translateText('Brightness & Shade')} — ${activeThemeLabel}`}
+                        </h3>
+                        <p>
+                          {ar
+                            ? 'اضبط السطوع ودرجة اللون ضمن نفس العائلة اللونية المختارة في الوضعين الفاتح والداكن.'
+                            : translateText('Adjust brightness and shades within the selected base color family across Light & Dark modes.')}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="ws-theme-shade-meta">
+                      <span
+                        className="ws-theme-shade-hex-pill"
+                        style={{ background: activeShadedPalette.primary, color: shadeBadgeFg }}
+                        dir="ltr"
+                      >
+                        {activeShadedPalette.primary.toUpperCase()} ·{' '}
+                        {activeBrightness === 0
+                          ? (ar ? 'الأساسي' : 'Base')
+                          : activeBrightness > 0
+                            ? `+${activeBrightness}%`
+                            : `${activeBrightness}%`}
+                      </span>
+                      {activeBrightness !== 0 && (
+                        <button
+                          type="button"
+                          className="ws-theme-shade-reset-btn"
+                          onClick={() => update('themeBrightness', 0)}
+                          disabled={loading || busy || resetting}
+                        >
+                          <RotateCcw size={12} />
+                          <span>{ar ? 'الدرجة الأصلية' : translateText('Reset shade')}</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="ws-theme-shade-controls">
+                    <div className="ws-theme-shade-swatches" role="radiogroup" aria-label={ar ? 'درجات اللون الجاهزة' : translateText('Shade presets')}>
+                      {shadeStops.map(stop => {
+                        const selectedStop = Math.abs(activeBrightness - stop.offset) <= 4;
+                        const stopFg = readableSurfaceForeground(stop.primary);
+                        const stopTitle =
+                          stop.offset === 0
+                            ? (ar ? 'الدرجة الأساسية (0%)' : translateText('Base shade (0%)'))
+                            : stop.offset < 0
+                              ? (ar ? `أغمق (${stop.offset}%)` : `${translateText('Deeper')} (${stop.offset}%)`)
+                              : (ar ? `أفتح (+${stop.offset}%)` : `${translateText('Brighter')} (+${stop.offset}%)`);
+                        return (
+                          <button
+                            key={stop.offset}
+                            type="button"
+                            role="radio"
+                            aria-checked={selectedStop}
+                            aria-label={stopTitle}
+                            title={stopTitle}
+                            className={`ws-theme-shade-swatch${selectedStop ? ' is-active' : ''}${stop.offset === 0 ? ' is-base' : ''}`}
+                            style={{ background: stop.primary, color: stopFg }}
+                            onClick={() => update('themeBrightness', stop.offset)}
+                          >
+                            {selectedStop ? <Check size={12} /> : stop.offset === 0 ? <i /> : null}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <div className="ws-theme-shade-slider-wrap">
+                      <span className="ws-theme-shade-end-label">
+                        <Moon size={12} />
+                        {ar ? 'أغمق' : translateText('Deeper')}
+                      </span>
+                      <input
+                        type="range"
+                        dir="ltr"
+                        className="ws-theme-shade-slider"
+                        min={MIN_THEME_BRIGHTNESS}
+                        max={MAX_THEME_BRIGHTNESS}
+                        step={1}
+                        value={activeBrightness}
+                        aria-label={ar ? 'مستوى سطوع ودرجة السمة' : translateText('Theme brightness and shade')}
+                        style={{
+                          '--shade-track-start': deepStop.primary,
+                          '--shade-track-mid': midStop.primary,
+                          '--shade-track-end': brightStop.primary,
+                          '--shade-thumb': activeShadedPalette.primary,
+                        } as React.CSSProperties}
+                        onChange={e => update('themeBrightness', clampThemeBrightness(Number(e.target.value)))}
+                      />
+                      <span className="ws-theme-shade-end-label">
+                        <Sun size={12} />
+                        {ar ? 'أفتح' : translateText('Brighter')}
+                      </span>
+                    </div>
+
+                    <div className="ws-theme-shade-dual-preview" aria-hidden="true">
+                      <span
+                        className="ws-theme-shade-mode-chip is-light"
+                        style={{ background: activeShadedPalette.soft, color: activeShadedPalette.hover, borderColor: activeShadedPalette.accent }}
+                      >
+                        <Sun size={11} />
+                        {ar ? 'فاتح' : translateText('Light')}
+                        <i style={{ background: activeShadedPalette.primary }} />
+                      </span>
+                      <span
+                        className="ws-theme-shade-mode-chip is-dark"
+                        style={{ background: activeShadedPalette.darkBg, color: activeShadedPalette.accent }}
+                      >
+                        <Moon size={11} />
+                        {ar ? 'داكن' : translateText('Dark')}
+                        <i style={{ background: activeShadedPalette.primary }} />
+                      </span>
+                    </div>
+                  </div>
                 </div>
               </div>
 

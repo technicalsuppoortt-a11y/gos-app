@@ -114,9 +114,120 @@ function mixHex(baseHex: string, targetHex: string, weight: number): string {
   return '#' + a.map((ch, idx) => Math.round(ch * (1 - weight) + b[idx] * weight).toString(16).padStart(2, '0')).join('');
 }
 
-export function workspaceTheme(id: WorkspacePreferences['theme']): WorkspaceTheme {
-  const p = themePaletteDetails[id] ?? themePaletteDetails.violet;
-  const violet = id === 'violet';
+function hexToHsl(hex: string): [number, number, number] {
+  const clean = hex.replace('#', '').trim();
+  const full = clean.length === 3 ? [...clean].map(c => c + c).join('') : clean;
+  const r = parseInt(full.slice(0, 2), 16) / 255;
+  const g = parseInt(full.slice(2, 4), 16) / 255;
+  const b = parseInt(full.slice(4, 6), 16) / 255;
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const l = (max + min) / 2;
+  if (max === min) return [0, 0, l * 100];
+  const d = max - min;
+  const s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+  let h = 0;
+  if (max === r) h = ((g - b) / d + (g < b ? 6 : 0)) * 60;
+  else if (max === g) h = ((b - r) / d + 2) * 60;
+  else h = ((r - g) / d + 4) * 60;
+  return [h, s * 100, l * 100];
+}
+
+function hslToHex(h: number, s: number, l: number): string {
+  const hn = ((h % 360) + 360) % 360;
+  const sn = Math.max(0, Math.min(100, s)) / 100;
+  const ln = Math.max(0, Math.min(100, l)) / 100;
+  const c = (1 - Math.abs(2 * ln - 1)) * sn;
+  const x = c * (1 - Math.abs(((hn / 60) % 2) - 1));
+  const m = ln - c / 2;
+  let r = 0, g = 0, b = 0;
+  if (hn < 60) [r, g, b] = [c, x, 0];
+  else if (hn < 120) [r, g, b] = [x, c, 0];
+  else if (hn < 180) [r, g, b] = [0, c, x];
+  else if (hn < 240) [r, g, b] = [0, x, c];
+  else if (hn < 300) [r, g, b] = [x, 0, c];
+  else [r, g, b] = [c, 0, x];
+  const toHex = (v: number) => Math.round((v + m) * 255).toString(16).padStart(2, '0');
+  return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
+}
+
+/**
+ * Computes a hue-locked shade variation of a workspace theme palette.
+ * Preserves the exact base color family (e.g. Emerald green stays green from deep forest to bright mint)
+ * while smoothly adapting primary, hover, accent, soft tint, and dark surface luminance across Light & Dark modes.
+ */
+export function resolveThemePaletteWithBrightness(
+  id: WorkspacePreferences['theme'],
+  rawBrightness = 0,
+): (typeof themePaletteDetails)[WorkspacePreferences['theme']] {
+  const base = themePaletteDetails[id] ?? themePaletteDetails.violet;
+  const brightness = Number.isFinite(rawBrightness) ? Math.max(-40, Math.min(40, Math.round(rawBrightness))) : 0;
+  if (brightness === 0) return base;
+
+  const [h, s, baseL] = hexToHsl(base.primary);
+  const [, accentS, baseAccentL] = hexToHsl(base.accent);
+  const [, darkS, baseDarkL] = hexToHsl(base.darkBg);
+  const ratio = brightness / 40; // -1 .. +1
+  const isNeutral = s <= 18;
+
+  const minL = isNeutral ? 7 : Math.max(13, baseL - 20);
+  const maxL = isNeutral ? 62 : Math.min(72, baseL + 28);
+  const nextL = ratio < 0
+    ? baseL + (baseL - minL) * ratio
+    : baseL + (maxL - baseL) * ratio;
+
+  const nextS = isNeutral
+    ? s
+    : ratio > 0
+      ? Math.max(38, Math.min(96, s * (1 - ratio * 0.12)))
+      : Math.max(42, Math.min(96, s * (1 + Math.abs(ratio) * 0.06)));
+
+  const primary = hslToHex(h, nextS, nextL);
+  const hoverL = Math.max(isNeutral ? 4 : 9, nextL - (nextL > 56 ? 9 : 7));
+  const hover = hslToHex(h, nextS, hoverL);
+
+  const accentL = Math.max(
+    Math.min(88, nextL + 14),
+    Math.min(90, baseAccentL + ratio * 12),
+  );
+  const accent = hslToHex(h, isNeutral ? accentS : Math.max(nextS * 0.85, accentS * 0.9), accentL);
+
+  const softL = Math.max(88, Math.min(96.5, 93.5 + ratio * 2.2));
+  const softS = isNeutral ? Math.min(24, s * 0.8) : Math.min(82, Math.max(36, nextS * 0.72));
+  const soft = hslToHex(h, softS, softL);
+
+  const darkL = Math.max(3.5, Math.min(11.5, baseDarkL + ratio * 2.8));
+  const darkBg = hslToHex(h, isNeutral ? darkS : Math.max(darkS, Math.min(48, nextS * 0.45)), darkL);
+
+  return {
+    ...base,
+    primary,
+    accent,
+    soft,
+    hover,
+    darkBg,
+  };
+}
+
+export const THEME_SHADE_PRESETS = [-36, -24, -12, 0, 12, 24, 36] as const;
+
+export function getThemeShadeStops(id: WorkspacePreferences['theme']) {
+  return THEME_SHADE_PRESETS.map(offset => {
+    const pal = resolveThemePaletteWithBrightness(id, offset);
+    return {
+      offset,
+      primary: pal.primary,
+      accent: pal.accent,
+      soft: pal.soft,
+      darkBg: pal.darkBg,
+    };
+  });
+}
+
+export function workspaceTheme(id: WorkspacePreferences['theme'], rawBrightness = 0): WorkspaceTheme {
+  const brightness = Number.isFinite(rawBrightness) ? Math.max(-40, Math.min(40, Math.round(rawBrightness))) : 0;
+  const p = resolveThemePaletteWithBrightness(id, brightness);
+  const violet = id === 'violet' && brightness === 0;
   const darkSurface = violet ? '#14182e' : mixHex(p.darkBg, '#ffffff', 0.08);
   const buttonEnd = violet ? '#A78BFA' : 'color-mix(in srgb, ' + p.primary + ' 80%, ' + p.hover + ')';
   const buttonGradient = 'linear-gradient(115deg, ' + p.primary + ', ' + buttonEnd + ')';
@@ -124,7 +235,7 @@ export function workspaceTheme(id: WorkspacePreferences['theme']): WorkspaceThem
   // Upklick's official palette (671c48c) and shell (202efed's parent).
   const navGradient = violet ? 'linear-gradient(105deg, #7C3AED 0%, #A78BFA 58%, #A78BFA 100%)' : buttonGradient;
   return {
-    paletteId: `workspace-${id}`,
+    paletteId: brightness !== 0 ? `workspace-${id}-shade-${brightness}` : `workspace-${id}`,
     gradients: {
       light: {
         buttonGradient,

@@ -3,6 +3,7 @@ import { FieldValue } from 'firebase-admin/firestore';
 import { HttpsError } from 'firebase-functions/v2/https';
 import { agencyLandingWrites } from './agency-workspace.js';
 import { executeBilling } from './billing-engine.js';
+import { assertEmailNotRegistered } from './email-uniqueness.js';
 import { isSuspended } from './super-admin.js';
 
 export const ALL_ADMIN_PERMISSION_IDS = [
@@ -230,6 +231,8 @@ export async function registerFromAdminLinkRequest(request, { db, auth }) {
         planAssigned: true,
       };
     }
+
+    await assertEmailNotRegistered(db, auth, email, uid);
 
     const now = new Date().toISOString();
 

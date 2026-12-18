@@ -26,6 +26,7 @@ import type { RootState } from '../store';
 import { generateBuilderDraft } from '../backend/aiBuilders';
 import { BuilderBriefDialog } from './BuilderBriefDialog';
 import { TemplateSelectionModal } from './TemplateSelectionModal';
+import { openExternalAssetPreview } from './externalPreview';
 import { showToast } from '../utils/toast';
 import { pageTemplates, type FormField, type FormFieldType, FORM_BACKGROUND_PRESETS, type FormBackgroundPreset } from './page-template-data';
 import { usePageTemplateCatalog } from '../backend/pageTemplateCatalog';
@@ -307,7 +308,8 @@ export function FormsWorkspace({ workspace, save, go, initialSelected, onComplet
   const tenantId = useSelector((s: RootState) => s.auth.tenant?.id ?? '');
   const crmPipelines = useSelector((s: RootState) => s.crm.pipelines).filter(p => !p.archived);
   const [selected, setSelected] = useState<string>(initialSelected ?? querySelected);
-  const ar = useUILanguage().startsWith('ar');
+  const uiLang = useUILanguage();
+  const ar = uiLang.startsWith('ar');
   const [formMode, setFormMode] = useState<'fast' | 'advanced'>('fast');
   const [mobileStudioPane, setMobileStudioPane] = useState<'canvas' | 'fields' | 'settings'>('canvas');
   const [activeTab, setActiveTab] = useState<'builder' | 'preview'>('builder');
@@ -1026,13 +1028,12 @@ export function FormsWorkspace({ workspace, save, go, initialSelected, onComplet
               <SlidersHorizontal size={14} />{translateText(" Builder")}
             </button>
             <button
-              className={`form-studio-nav-tab ${activeTab === 'preview' ? 'active' : ''}`}
-              onClick={() => {
-                setActiveTab('preview');
-                setPreviewSubmitted(false);
-              }}
+              className="form-studio-nav-tab"
+              type="button"
+              onClick={() => openExternalAssetPreview(asset.id, { draftAsset: asset, lang: uiLang })}
+              title={translateText("Open preview in new tab")}
             >
-              <Eye size={14} />{translateText(" Interactive Preview")}
+              <Eye size={14} />{translateText(" Preview")}
             </button>
           </div>
 
@@ -1153,6 +1154,17 @@ export function FormsWorkspace({ workspace, save, go, initialSelected, onComplet
           <div className="aw-editor-host form-advanced-editor">
             <BuilderWorkspace formEditor key={asset.id} mode="website" document={asset.document} selectedPageId={asset.document.pages[0].id}
               initialColor={asset.settings.color} onBack={() => setFormMode('fast')}
+              onPreview={async document => {
+                const updatedDocument = {
+                  ...document,
+                  pages: document.pages.map((page, index) => index || findFormSection(page.sections) ? page : { ...page, sections: [...page.sections, block] }),
+                };
+                await updateAsset(a => ({ ...a, document: updatedDocument, name: document.funnel.name, updated: new Date().toISOString() }));
+                openExternalAssetPreview(asset.id, {
+                  draftAsset: { ...asset, document: updatedDocument, name: document.funnel.name, updated: new Date().toISOString() },
+                  lang: uiLang,
+                });
+              }}
               onDocumentChange={document => updateAsset(a => ({ ...a, document: {
                 ...document,
                 pages: document.pages.map((page, index) => index || findFormSection(page.sections) ? page : { ...page, sections: [...page.sections, block] })
@@ -1306,7 +1318,7 @@ export function FormsWorkspace({ workspace, save, go, initialSelected, onComplet
                       )}
                     </div>
                   </div>
-                  <button type="button" className="aw-secondary" onClick={() => { setActiveTab('preview'); setPreviewSubmitted(false); }} style={{ flexShrink: 0 }}>
+                  <button type="button" className="aw-secondary" onClick={() => openExternalAssetPreview(asset.id, { draftAsset: asset, lang: uiLang })} style={{ flexShrink: 0 }}>
                     <Eye size={14} /> {translateText("Preview")}
                   </button>
                 </div>
@@ -2756,6 +2768,15 @@ export function FormsWorkspace({ workspace, save, go, initialSelected, onComplet
                     style={{ flex: 1, padding: '7px 14px', fontSize: 13 }}
                   >
                     {translateText("Edit & Customize")}
+                  </button>
+
+                  <button
+                    type="button"
+                    className="form-icon-btn"
+                    title={translateText("Preview form")}
+                    onClick={() => openExternalAssetPreview(item.id, { draftAsset: item, lang: uiLang })}
+                  >
+                    <Eye size={15} />
                   </button>
 
                   {isPub && item.publishedUrl && (

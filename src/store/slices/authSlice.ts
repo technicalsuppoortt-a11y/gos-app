@@ -12,7 +12,11 @@ const authSlice = createSlice({
   reducers: {
     loginSuccess: (state, action: PayloadAction<StoredAuth>) => {
       if (state.impersonation && state.impersonation.user.id === action.payload.user.id && ['ADMIN', 'SUPER_ADMIN'].includes(action.payload.role)) {
+        const previousAdminToken = state.impersonation.token;
         state.impersonation = action.payload;
+        if (state.token === previousAdminToken) {
+          state.token = action.payload.token;
+        }
         return;
       }
       state.impersonation = null;
@@ -21,6 +25,11 @@ const authSlice = createSlice({
       state.role = action.payload.role;
       state.tenant = action.payload.tenant;
       state.token = action.payload.token;
+    },
+    refreshActiveToken: (state, action: PayloadAction<string>) => {
+      if (state.isAuthenticated && action.payload) {
+        state.token = action.payload;
+      }
     },
     logout: (state) => {
       state.impersonation = null;
@@ -56,7 +65,7 @@ const authSlice = createSlice({
   },
 });
 
-export const { loginSuccess, logout, startImpersonation, stopImpersonation, updateUserProfile, updateTenantProfile } = authSlice.actions;
+export const { loginSuccess, refreshActiveToken, logout, startImpersonation, stopImpersonation, updateUserProfile, updateTenantProfile } = authSlice.actions;
 export type { AuthState, Role, Tenant, User };
 export { AUTH_STORAGE_KEY };
 export default authSlice.reducer;

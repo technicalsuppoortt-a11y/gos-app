@@ -157,11 +157,11 @@ html[data-gp-brand="true"][data-gp-brand][data-gp-brand][data-gp-brand][data-gp-
 ) :is(svg, span, .layout-nav-icon, .layout-nav-label, .layout-nav-text):not([data-public-asset]):not([data-public-asset] *):not([data-form-theme]):not([data-form-theme] *) {
   color: var(--gp-on-action, #ffffff) !important;
 }
-html[data-gp-brand="true"][data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .layout-nav-item:hover:not(.is-active):not([data-public-asset]):not([data-public-asset] *) {
+html[data-gp-brand="true"][data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .layout-nav-item:hover:not(.is-active):not(.is-featured-cta):not([data-public-asset]):not([data-public-asset] *) {
   background: var(--gp-soft) !important;
   color: var(--gp-accent-text) !important;
 }
-html[data-gp-brand="true"][data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .layout-nav-item:hover:not(.is-active) :is(svg, .layout-nav-icon):not([data-public-asset]):not([data-public-asset] *) {
+html[data-gp-brand="true"][data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .layout-nav-item:hover:not(.is-active):not(.is-featured-cta) :is(svg, .layout-nav-icon):not([data-public-asset]):not([data-public-asset] *) {
   color: var(--gp-accent-text) !important;
 }
 html[data-gp-brand="true"][data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .layout-settings-link:not(.is-active) {

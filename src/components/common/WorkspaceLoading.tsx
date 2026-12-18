@@ -4,8 +4,15 @@ import { useSelector } from 'react-redux';
 import { useLocation } from 'react-router-dom';
 import type { RootState } from '../../store';
 import { usePhoenixBrand } from '../../backend/phoenixBrand';
-import { DEFAULT_BRAND_NAME, isDefaultBrandLogo, useWorkspacePreferences } from '../../backend/workspacePreferences';
-import { themePaletteDetails } from '../../branding/workspaceTheme';
+import { useSessionReady } from '../../backend/sessionState';
+import {
+  clampLogoSize,
+  clampThemeBrightness,
+  DEFAULT_BRAND_NAME,
+  isDefaultBrandLogo,
+  useWorkspacePreferences,
+} from '../../backend/workspacePreferences';
+import { resolveThemePaletteWithBrightness } from '../../branding/workspaceTheme';
 import { extractBrandMark, isWorkspaceLoaderPath, readPreloaderBrand } from '../../branding/preloaderBrand';
 import './workspace-loading.css';
 
@@ -17,6 +24,7 @@ const Avatar = () => <span className="ws-skeleton ws-avatar"/>;
 export function WorkspaceSkeleton({ variant = 'dashboard', fullScreen = false }: { variant?: Variant; fullScreen?: boolean }) {
   const { theme, language } = useSelector((state: RootState) => state.ui);
   const { role, impersonation, tenant, user } = useSelector((state: RootState) => state.auth);
+  const sessionReady = useSessionReady();
   const phoenixConfig = usePhoenixBrand();
   const { effective: workspaceBrand, hasWorkspaceTheme, loading: prefsLoading } = useWorkspacePreferences();
   const ar = language === 'ar';
@@ -26,15 +34,16 @@ export function WorkspaceSkeleton({ variant = 'dashboard', fullScreen = false }:
 
   const loaderBrand = (() => {
     if (variant !== 'spinner' || !onWorkspacePath || isSuperAdminOwnConsole) return null;
+    const cachedSnapshot = readPreloaderBrand(pathname);
     const tenantBrandName =
       tenant?.name && !/^(your workspace|platform management)$/i.test(tenant.name.trim())
         ? tenant.name.trim()
         : '';
     const customWorkspaceLogo = !isDefaultBrandLogo(workspaceBrand.logoUrl) ? workspaceBrand.logoUrl : '';
-    const rawLiveLogo = hasWorkspaceTheme
-      ? customWorkspaceLogo
-      : (customWorkspaceLogo || phoenixConfig?.logo || '');
-    const liveLogo = rawLiveLogo ? (extractBrandMark(rawLiveLogo) || rawLiveLogo) : '';
+    const rawLiveLogo = customWorkspaceLogo || phoenixConfig?.logo || '';
+    const markLogo = rawLiveLogo ? (extractBrandMark(rawLiveLogo) || rawLiveLogo) : '';
+    // Prefer the stored inline copy of a remote logo so the mark paints immediately.
+    const liveLogo = markLogo && cachedSnapshot?.logoSource === markLogo ? cachedSnapshot.logo : markLogo;
     const liveName =
       (workspaceBrand.name && workspaceBrand.name !== DEFAULT_BRAND_NAME
         ? workspaceBrand.name.trim()
@@ -45,7 +54,9 @@ export function WorkspaceSkeleton({ variant = 'dashboard', fullScreen = false }:
       !hasWorkspaceTheme &&
       Boolean(phoenixConfig?.brand.theme) &&
       phoenixConfig?.brand.theme?.paletteId !== 'dashboard-default';
-    const pal = themePaletteDetails[workspaceBrand.theme] ?? themePaletteDetails.violet;
+    const liveBrightness = clampThemeBrightness(workspaceBrand.themeBrightness);
+    const liveLogoSize = clampLogoSize(workspaceBrand.logoSize);
+    const pal = resolveThemePaletteWithBrightness(workspaceBrand.theme, liveBrightness);
     const phoenixPrimary = phoenixConfig?.brand.theme?.light?.primary || '';
     const livePrimary = usePhoenixPalette && phoenixPrimary ? phoenixPrimary : pal.primary;
     const liveAccent = usePhoenixPalette && phoenixPrimary
@@ -57,15 +68,19 @@ export function WorkspaceSkeleton({ variant = 'dashboard', fullScreen = false }:
     const liveTagline = !hasWorkspaceTheme ? (phoenixConfig?.brand.tagline?.trim() || '') : '';
     const hasLiveCustom =
       Boolean(liveLogo) ||
+      liveLogoSize !== 100 ||
+      liveBrightness !== 0 ||
+      workspaceBrand.theme !== 'violet' ||
       liveName.toLowerCase() !== DEFAULT_BRAND_NAME.toLowerCase() ||
       livePrimary.toLowerCase() !== '#7c3aed';
 
     if (hasLiveCustom) {
       return {
-        name: liveName,
-        logo: liveLogo,
-        customLogo: Boolean(liveLogo),
-        tagline: liveTagline,
+        name: liveName !== DEFAULT_BRAND_NAME ? liveName : (cachedSnapshot?.name || liveName),
+        logo: liveLogo || cachedSnapshot?.logo || '',
+        logoSize: liveLogoSize !== 100 ? liveLogoSize : (cachedSnapshot?.logoSize ?? 100),
+        customLogo: Boolean(liveLogo || cachedSnapshot?.logo),
+        tagline: liveTagline || cachedSnapshot?.tagline || '',
         primary: livePrimary,
         accent: liveAccent,
         soft: liveSoft,
@@ -73,8 +88,8 @@ export function WorkspaceSkeleton({ variant = 'dashboard', fullScreen = false }:
       };
     }
 
-    if (!user?.id || prefsLoading) {
-      return readPreloaderBrand(pathname);
+    if (!sessionReady || !user?.id || prefsLoading) {
+      return cachedSnapshot;
     }
 
     return null;
@@ -85,6 +100,7 @@ export function WorkspaceSkeleton({ variant = 'dashboard', fullScreen = false }:
         '--ws-loader-primary': loaderBrand.primary,
         '--ws-loader-accent': loaderBrand.accent,
         '--ws-loader-soft': loaderBrand.soft,
+        '--ws-logo-scale': String(clampLogoSize(loaderBrand.logoSize) / 100),
       } as CSSProperties)
     : undefined;
   const displayName = loaderBrand?.isCustom ? loaderBrand.name : DEFAULT_BRAND_NAME;

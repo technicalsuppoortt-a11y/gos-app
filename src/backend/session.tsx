@@ -4,7 +4,7 @@ import { createUserWithEmailAndPassword, onIdTokenChanged, signInWithEmailAndPas
 import { collection, doc, getDoc, getDocs, limit, onSnapshot, query, setDoc, where } from 'firebase/firestore';
 import { primaryAuth as auth, primaryDb as db, callBackend } from './firebase';
 import { INITIAL_CUSTOMER_PORTAL_PASSWORD, sha256Hex } from './customerPortal';
-import { clearImpersonationContext, returnToAdmin } from './impersonation';
+import { clearImpersonationContext, restorePersistedImpersonation, returnToAdmin } from './impersonation';
 import { store } from '../store';
 import { loginSuccess, logout } from '../store/slices/authSlice';
 import { SessionReadyContext } from './sessionState';
@@ -12,6 +12,7 @@ import type { StoredAuth, Role } from '../types/auth';
 import { isPlatformTeamRole } from '../router/platformAccess';
 import { clearPhoenixBrand, loadPhoenixBrand } from './phoenixBrand';
 import { clearPreloaderBrand } from '../branding/preloaderBrand';
+import { clearCachedWorkspacePreferences } from './workspacePreferences';
 import { loginWithPhoenix } from './phoenixLogin';
 import { translateTextForLanguage } from '../i18n/display';
 
@@ -96,8 +97,9 @@ export async function forceSignOut(reason: unknown) {
   if (store.getState().auth.impersonation) {
     try { await returnToAdmin(); return; } catch { /* invalid original session: sign out below */ }
   }
-  clearImpersonationContext();
+  clearImpersonationContext(false, true);
   clearPreloaderBrand();
+  clearCachedWorkspacePreferences();
   const code = toSessionCode(reason);
   try { sessionStorage.setItem(NOTICE_KEY, code); } catch { /* noop */ }
   try { await signOut(auth); } catch { /* noop */ }
@@ -134,6 +136,47 @@ const resolvedProfileSignatures = new WeakMap<User, string>();
 const profileSignature = (value: Record<string, unknown> | undefined) => JSON.stringify([value?.role, value?.tenantId, value?.name, value?.avatar, value?.accountType, value?.billingOwnerId, value?.supportParentId, value?.createdBy, value?.allowedTabs, value?.adminPermissions, value?.parentAdminId, value?.mustChangePassword, value?.portalPasswordChangeRequired]);
 const customerPwClearedKey = (uid: string) => `gos.portal.pw_changed:${uid}`;
 const suspendedStatus = (value: unknown) => ['deactivated', 'inactive', 'suspended', 'deleted'].includes(String(value).toLowerCase());
+const welcomeAttemptedEmails = new Set<string>();
+const welcomeLocalKey = (email: string) => `gos.welcome.v1:${email}`;
+
+function triggerFirstLoginWelcomeOnce(
+  user: User,
+  data: Record<string, any> | undefined,
+  hasImpersonatedClaim: boolean,
+) {
+  if (hasImpersonatedClaim || store.getState().auth.impersonation) return;
+  if (data?.defaultAgencyFor) return;
+  if (data?.firstLoginAt || data?.welcomeEmailSentAt || data?.welcomeEmailClaimedAt) return;
+  const cleanEmail = String(user.email || data?.email || '')
+    .trim()
+    .toLowerCase();
+  if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) return;
+  if (welcomeAttemptedEmails.has(cleanEmail)) return;
+  try {
+    if (browserStorage.getItem(welcomeLocalKey(cleanEmail)) === '1') return;
+  } catch {
+    /* ignore storage errors */
+  }
+  welcomeAttemptedEmails.add(cleanEmail);
+  const locale = store.getState().ui?.language || 'ar';
+  void callBackend<{ sent?: boolean; alreadyWelcomed?: boolean; skipped?: string }>(
+    'recordFirstLoginWelcome',
+    { locale },
+    15000,
+  )
+    .then(res => {
+      if (res?.sent || res?.alreadyWelcomed || res?.skipped) {
+        try {
+          browserStorage.setItem(welcomeLocalKey(cleanEmail), '1');
+        } catch {
+          /* noop */
+        }
+      }
+    })
+    .catch(() => {
+      welcomeAttemptedEmails.delete(cleanEmail);
+    });
+}
 
 export async function resolveSession(user: User, forceRefreshToken = false): Promise<StoredAuth> {
   const tokenResult = await user.getIdTokenResult(forceRefreshToken);
@@ -366,6 +409,8 @@ export async function resolveSession(user: User, forceRefreshToken = false): Pro
     }
   }
 
+  triggerFirstLoginWelcomeOnce(user, data, Boolean(tokenResult.claims.impersonatedBy));
+
   return {
     user: {
       id: user.uid,
@@ -408,7 +453,7 @@ export async function resolveSession(user: User, forceRefreshToken = false): Pro
 }
 
 export async function login(email: string, password: string) {
-  clearImpersonationContext();
+  clearImpersonationContext(false, true);
   beginActivation();
   try {
     try { sessionStorage.removeItem(NOTICE_KEY); } catch { /* noop */ }
@@ -474,7 +519,7 @@ export async function login(email: string, password: string) {
   } catch (error) { await signOut(auth); throw error; }
   finally { await endActivation(); }
 }
-export async function logoutFirebase() { clearImpersonationContext(); clearPreloaderBrand(); await signOut(auth); store.dispatch(logout()); }
+export async function logoutFirebase() { clearImpersonationContext(false, true); clearPreloaderBrand(); clearCachedWorkspacePreferences(); await signOut(auth); store.dispatch(logout()); }
 
 /**
  * Completes the forced first-login password change for a provisioned customer account,
@@ -567,7 +612,7 @@ export function FirebaseSession({ children }: { children: ReactNode }) {
       profileUnsubscribe = () => {};
       // Firebase is the source of truth: no Firebase user means no app session.
       if (activationInProgress || isPhoenixHandoffPending()) { setReady(true); return; }
-      if (!user) { clearImpersonationContext(); clearPhoenixBrand(); clearPreloaderBrand(); store.dispatch(logout()); setReady(true); return; }
+      if (!user) { clearImpersonationContext(false, true); clearPhoenixBrand(); clearPreloaderBrand(); clearCachedWorkspacePreferences(); store.dispatch(logout()); setReady(true); return; }
       try {
         const initialToken = await user.getIdTokenResult();
         if (initialToken.claims.launchBrand === true && typeof window !== 'undefined' && window.location.pathname === '/auth/phoenix') {
@@ -577,8 +622,14 @@ export function FirebaseSession({ children }: { children: ReactNode }) {
         const session = await resolveSession(user);
         if (current !== generation) return;
         const original = store.getState().auth.impersonation;
-        if (original && (session.user.id !== original.user.id || !['ADMIN', 'SUPER_ADMIN'].includes(session.role))) clearImpersonationContext();
+        if (original && (session.user.id !== original.user.id || !['ADMIN', 'SUPER_ADMIN'].includes(session.role))) {
+          clearImpersonationContext(false, true);
+        }
         store.dispatch(loginSuccess(session));
+        if (!store.getState().auth.impersonation && (session.role === 'ADMIN' || session.role === 'SUPER_ADMIN')) {
+          await restorePersistedImpersonation(session);
+          if (current !== generation) return;
+        }
         const resolvedProfile = resolvedProfileSignatures.get(user);
         let refreshingProfile = false;
         profileUnsubscribe = onSnapshot(doc(db, 'users', user.uid), async snapshot => {
@@ -595,7 +646,20 @@ export function FirebaseSession({ children }: { children: ReactNode }) {
           }
         }, () => { /* ignore profile snapshot listener permission errors */ });
       } catch (error) {
-        if (current === generation) await forceSignOut(error);
+        if (current === generation) {
+          const errCode = String((error as { code?: string })?.code || '');
+          const isAuthFatal =
+            error instanceof SessionError ||
+            errCode === 'permission-denied' ||
+            errCode === 'unauthenticated' ||
+            errCode === 'auth/user-disabled' ||
+            errCode === 'auth/user-not-found';
+          if (!isAuthFatal && store.getState().auth.impersonation && auth.currentUser) {
+            // Preserve active switched account across transient network/token refresh hiccups
+          } else {
+            await forceSignOut(error);
+          }
+        }
       } finally {
         if (current === generation) setReady(true);
       }

@@ -3,6 +3,7 @@ import { FieldValue } from 'firebase-admin/firestore';
 import { HttpsError } from 'firebase-functions/v2/https';
 import { buildActivationLink } from './activation-links.js';
 import { agencyLandingWrites } from './agency-workspace.js';
+import { assertEmailNotRegistered } from './email-uniqueness.js';
 import {
   addDays,
   CHANNEL_IDS,
@@ -90,6 +91,7 @@ async function provisionAccount(db, auth, user, input, role, appOrigin = 'https:
     const workspaceName = `${name}'s workspace`;
     const initialStatus = inviteMode ? 'Pending' : 'Active';
     if (!existing) {
+      await assertEmailNotRegistered(db, auth, email, id);
       await createDisabledIdentity(auth, {
         uid: id,
         email,
@@ -340,6 +342,9 @@ async function changeAccount(db, auth, user, input) {
       const allowedTabs = teamMember && input.allowedTabs !== undefined ? parseAllowedTabs(input.allowedTabs) : undefined;
       if (allowedTabs !== undefined && (!allowedTabs || !allowedTabs.length)) {
         throw new HttpsError('invalid-argument', 'Select at least one permitted sidebar tab.');
+      }
+      if (email !== String(target.email || '').trim().toLowerCase()) {
+        await assertEmailNotRegistered(db, auth, email, id);
       }
       try { await auth.updateUser(id, { displayName: name, ...(email !== target.email ? { email, emailVerified: false } : {}) }); }
       catch (error) {

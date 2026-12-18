@@ -1,5 +1,5 @@
 import { EmailAuthProvider, multiFactor, reauthenticateWithCredential, updatePassword, updateProfile, verifyBeforeUpdateEmail } from 'firebase/auth';
-import { collection, deleteDoc, doc, getDoc, getDocs, limit, orderBy, query, setDoc } from 'firebase/firestore';
+import { collection, deleteDoc, doc, getDoc, getDocs, limit, orderBy, query, setDoc, where } from 'firebase/firestore';
 import { auth, backendError, db, provisionTeamMemberAuth } from './firebase';
 import { store } from '../store';
 import { updateTenantProfile, updateUserProfile } from '../store/slices/authSlice';
@@ -577,6 +577,42 @@ export async function firebaseSettingsRequest<T>(path: string, body?: unknown, m
 
       const now = new Date().toISOString();
       const effectivePassword = rawPassword || previousPassword;
+      const existingEmailLower =
+        typeof existingData?.email === 'string' ? existingData.email.trim().toLowerCase() : '';
+      const emailChanged = !isUpdate || (existingEmailLower !== '' && existingEmailLower !== email);
+
+      if (emailChanged) {
+        if (ownerEmail && ownerEmail.trim().toLowerCase() === email) {
+          throw Object.assign(new Error('This email already has an account.'), { code: 'already-exists' });
+        }
+        const emailLookupKey = email.replace(/[^a-z0-9@._-]/g, '_');
+        const [teamLookupSnap, existingUsersSnap] = await Promise.all([
+          getDoc(doc(db, 'settings', `teamMember_${emailLookupKey}`)).catch(() => null),
+          getDocs(query(collection(db, 'users'), where('email', '==', email), limit(5))).catch(() => null),
+        ]);
+        if (teamLookupSnap?.exists()) {
+          const lookupData = teamLookupSnap.data();
+          if (
+            !lookupData?.deleted &&
+            lookupData?.id &&
+            lookupData.id !== requestedMemberId
+          ) {
+            throw Object.assign(new Error('This email already has an account.'), { code: 'already-exists' });
+          }
+        }
+        const existingAuthUid =
+          typeof existingData?.authUid === 'string' ? existingData.authUid : '';
+        const conflictingUser = existingUsersSnap?.docs.find(d => {
+          if (d.id === requestedMemberId || (existingAuthUid && d.id === existingAuthUid)) return false;
+          const uData = d.data();
+          if (uData?.deleted || uData?.deletedAt) return false;
+          return String(uData?.status || '').toLowerCase() !== 'deleted';
+        });
+        if (conflictingUser) {
+          throw Object.assign(new Error('This email already has an account.'), { code: 'already-exists' });
+        }
+      }
+
       const userProfileForMember: Record<string, unknown> = {
         name,
         email,
@@ -612,10 +648,16 @@ export async function firebaseSettingsRequest<T>(path: string, body?: unknown, m
             displayName: name,
             userProfile: userProfileForMember,
           });
+          if (emailChanged && prov.alreadyExists) {
+            throw Object.assign(new Error('This email already has an account.'), { code: 'already-exists' });
+          }
           if (prov.uid) {
             provisionedUid = prov.uid;
           }
         } catch (provErr: any) {
+          if (provErr?.code === 'already-exists') {
+            throw provErr;
+          }
           const msg = String(provErr?.message || '');
           if (msg.includes('weak-password')) {
             throw new Error('Password is too weak. Please enter at least 6 characters.');
@@ -623,7 +665,7 @@ export async function firebaseSettingsRequest<T>(path: string, body?: unknown, m
           if (msg.includes('invalid-email')) {
             throw new Error('Enter a valid email address.');
           }
-          // Non-fatal if secondary provisioning hits network/existing account issue
+          // Non-fatal if secondary provisioning hits transient network issue on update
         }
       }
 

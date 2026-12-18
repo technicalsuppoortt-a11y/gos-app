@@ -16,6 +16,7 @@ import { recordAnalyticsView } from '../backend/publicAnalytics';
 import { Toaster } from 'sonner';
 import { showToast } from '../utils/toast';
 import { SectionPreview } from './BuilderWorkspace';
+import { HtmlLiquidElement } from './HtmlLiquidElement';
 import { BuilderPublicTenantContext } from './BuilderEnhancedElements';
 import { columnCount, columnGrid, deviceElement, elementHidden, elementStyle } from './element-properties';
 import type { BuilderSection } from './BuilderWorkspace';
@@ -284,6 +285,30 @@ export function PublishedPage({ asset, pageId, onNavigate, capture, analytics = 
 
         <div className={asset.formAsset && !hasShowcaseForm ? "fb-standalone-form-container" : `fb-live-page-body ${page.staticPageKind ? 'static-builder-document' : ''}`}>
           {!(page.hideOnMobile && device === 'mobile') && render(page.sections)}
+          {Boolean(page.customCode?.trim()) && !thumbnail && (
+            <div className="fb-page-custom-code">
+              <HtmlLiquidElement
+                item={{
+                  id: `${page.id}-custom-code`,
+                  type: 'HTML/Liquid',
+                  content: { code: page.customCode || '' },
+                  styles: {
+                    backgroundColor: 'transparent',
+                    padding: '0',
+                    textAlign: 'Left',
+                    typography: '',
+                    customCss: '',
+                    visibility: 'All devices',
+                    animation: 'None',
+                  },
+                }}
+                isDark={isDarkBg}
+                language={language}
+                editorMode={false}
+                onAction={action}
+              />
+            </div>
+          )}
         </div>
 
         {asset.document.pages.some(item => item.staticPageKind && !item.hideFromNavigation) && <nav className="static-page-links" aria-label={t('Pages', 'الصفحات')}>{asset.document.pages.filter(item => item.staticPageKind && !item.hideFromNavigation).map(item => <button key={item.id} onClick={() => navigate(item.id)}>{item.name}</button>)}</nav>}

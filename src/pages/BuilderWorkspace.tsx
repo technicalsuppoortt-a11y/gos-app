@@ -49,6 +49,8 @@ import {OrderedElementParts,orderedCompositeOutput} from './element-reordering';
 import {PageFlyInspector} from './PageFlyInspector';
 import {EditableElementPart, ElementSelectionContext} from './EditableElementPart';
 import {HtmlLiquidElement, defaultElementCode} from './HtmlLiquidElement';
+import { resolveVideoPlaybackSource } from './videoEmbedUtils';
+import { uploadWorkspaceMediaFile } from '../backend/mediaStorage';
 import { columnCount, columnGrid, deviceElement, elementLabel, elementHidden, elementStyle, textStyle, layoutVariants } from './element-properties';
 import type { ElementItem } from './element-properties';
 import { PageContentTree } from './PageContentTree';
@@ -273,7 +275,8 @@ export const BuilderWorkspace: React.FC<{
   const [showVersions, setShowVersions] = useState(false);
   const [accordion, setAccordion] = useState<Record<string, boolean>>({ Background: false, 'Custom Code': false, 'Advanced Settings': false });
 
-  const [leftInspectorMode, setLeftInspectorMode] = useState<'elements' | 'sections'>('elements');
+  const [leftInspectorMode, setLeftInspectorMode] = useState<'elements' | 'sections'>('sections');
+  const [activeSectionCatId, setActiveSectionCatId] = useState<string | null>('intro');
   const [mobileEditorPane, setMobileEditorPane] = useState<'canvas' | 'blocks' | 'inspector'>('canvas');
   const [themeColor, setThemeColor] = useState(assetDocument?.theme?.color ?? initialColor ?? '#7C3AED');
   const [headingFont, setHeadingFont] = useState(assetDocument?.theme?.font ?? 'Manrope');
@@ -384,6 +387,86 @@ export const BuilderWorkspace: React.FC<{
   const foundBlock = findSection(currentPage.sections,selectedBlockId);
   const selectedBlock = foundBlock?.type==='Image' && selectedBlockId?.endsWith('::src') && !foundBlock.content.src ? {...foundBlock,content:{...foundBlock.content,src:currentPage.featuredImage}} : foundBlock;
   const shownGroups = useMemo(() => blockGroups.map(group => ({ ...group, items: group.items.filter(item => item.name.toLowerCase().includes(search.toLowerCase())) })).filter(group => group.items.length), [search]);
+
+  const sectionCatalogCategories = useMemo(
+    () =>
+      (
+        [
+          {
+            id: 'intro',
+            label: 'Page introduction',
+            arLabel: 'مقدمة الصفحة',
+            icon: PanelTop,
+            items: [
+              { type: 'Hero' as SectionType, desc: 'High-impact hero banner & CTA', arDesc: 'بانر رئيسي قوي مع زر إجراء', tone: 'dark' as const },
+              { type: 'Brand Story' as SectionType, desc: 'Editorial story & value narrative', arDesc: 'قصة الهوية ورؤية العلامة', tone: 'warm' as const },
+              { type: 'Mission & Vision' as SectionType, desc: 'Purpose & core promise', arDesc: 'الرسالة والرؤية الأساسية', tone: 'light' as const },
+            ],
+          },
+          {
+            id: 'sales',
+            label: 'Sales & promotions',
+            arLabel: 'المبيعات والعروض',
+            icon: CreditCard,
+            items: [
+              { type: 'Pricing Preview' as SectionType, desc: 'Featured conversion pricing tiers', arDesc: 'معاينة باقات التسعير والعروض', tone: 'accent' as const },
+              { type: 'Pricing Table' as SectionType, desc: 'Full side-by-side plan comparison', arDesc: 'جدول مقارنة الباقات الكامل', tone: 'light' as const },
+              { type: 'Program Cards' as SectionType, desc: 'Visual offer & product showcase', arDesc: 'بطاقات عرض المنتجات والبرامج', tone: 'dark' as const },
+            ],
+          },
+          {
+            id: 'features',
+            label: 'Features & highlights',
+            arLabel: 'المزايا وأبرز النقاط',
+            icon: Sparkles,
+            items: [
+              { type: 'Program Highlights' as SectionType, desc: 'Key benefits & differentiators', arDesc: 'أبرز المزايا ونقاط القوة', tone: 'light' as const },
+              { type: 'Core Values' as SectionType, desc: 'Pillars & guarantee highlights', arDesc: 'القيم الأساسية والضمانات', tone: 'warm' as const },
+              { type: 'Stats' as SectionType, desc: 'Proof metrics & key numbers', arDesc: 'إحصائيات وأرقام الإنجاز', tone: 'dark' as const },
+            ],
+          },
+          {
+            id: 'trust',
+            label: 'Testimonials & trust',
+            arLabel: 'آراء العملاء والثقة',
+            icon: Star,
+            items: [
+              { type: 'Testimonials' as SectionType, desc: 'Verified client reviews & ratings', arDesc: 'تقييمات وتجارب العملاء', tone: 'light' as const },
+              { type: 'Team' as SectionType, desc: 'Founders, coaches & experts', arDesc: 'فريق العمل والخبراء', tone: 'warm' as const },
+            ],
+          },
+          {
+            id: 'capture',
+            label: 'Lead capture & FAQ',
+            arLabel: 'جذب العملاء والأسئلة الشائعة',
+            icon: MessageSquare,
+            items: [
+              { type: 'Contact Form' as SectionType, desc: 'CRM-connected lead form section', arDesc: 'نموذج تواصل مرتبط بـ CRM', tone: 'accent' as const },
+              { type: 'FAQ' as SectionType, desc: 'Objection-handling Q&A accordion', arDesc: 'الأسئلة الشائعة والرد على الاستفسارات', tone: 'light' as const },
+              { type: 'Location & Hours' as SectionType, desc: 'Address, schedule & contact info', arDesc: 'الموقع وساعات العمل والتواصل', tone: 'dark' as const },
+            ],
+          },
+        ]
+      ).map(cat => ({
+        ...cat,
+        filteredItems: search.trim()
+          ? cat.items.filter(
+              it =>
+                it.type.toLowerCase().includes(search.trim().toLowerCase()) ||
+                translateText(it.type).toLowerCase().includes(search.trim().toLowerCase()) ||
+                cat.label.toLowerCase().includes(search.trim().toLowerCase()) ||
+                cat.arLabel.includes(search.trim()),
+            )
+          : cat.items,
+      })),
+    [search],
+  );
+  const activeSectionCategory = useMemo(
+    () =>
+      sectionCatalogCategories.find(c => c.id === activeSectionCatId && c.filteredItems.length > 0) ??
+      (search.trim() ? sectionCatalogCategories.find(c => c.filteredItems.length > 0) ?? null : null),
+    [activeSectionCatId, search, sectionCatalogCategories],
+  );
 
   useEffect(()=>{
     const list=stepListRef.current;
@@ -682,19 +765,160 @@ export const BuilderWorkspace: React.FC<{
       <button type="button" role="tab" aria-selected={mobileEditorPane === 'blocks'} className={mobileEditorPane === 'blocks' ? 'active' : ''} onClick={() => setMobileEditorPane('blocks')}><Plus size={14}/><span>{ar ? 'العناصر' : translateText('Elements')}</span></button>
       <button type="button" role="tab" aria-selected={mobileEditorPane === 'inspector'} className={mobileEditorPane === 'inspector' ? 'active' : ''} onClick={() => setMobileEditorPane('inspector')}><WandSparkles size={14}/><span>{ar ? 'الخصائص' : translateText('Inspector')}</span></button>
     </div>
-    <div data-mobile-pane={mobileEditorPane} className={`fb-builder-grid ${leftTab === 'Elements' && leftInspectorMode === 'elements' && variantKind ? 'pf-variants-open' : ''}`}>
+    <div data-mobile-pane={mobileEditorPane} className={`fb-builder-grid ${(leftTab === 'Elements' && leftInspectorMode === 'elements' && variantKind) || (leftTab === 'Elements' && leftInspectorMode === 'sections' && activeSectionCategory) ? 'pf-variants-open' : ''}`}>
       <aside className="fb-left-panel">
         <nav className="pf-icon-rail" aria-label={translateText("Editor sidebar")}>{localizeNode(([{label:'Page content',Icon:FileText},{label:'Elements',Icon:Plus},{label:'Third-party elements',Icon:LayoutGrid}] as const).map(({label,Icon})=><button key={label} title={translateText(label)} aria-label={translateText(label)} aria-pressed={leftTab===label} className={leftTab===label?'active':''} onClick={()=>setLeftTab(label)}><Icon size={15}/></button>))}</nav>
-        <div className="pf-sidebar-content"><header className="pf-sidebar-heading">{localizeNode(leftTab)}<Layers size={12}/></header>
-        {localizeNode(leftTab==='Page content'?<PageContentTree page={currentPage} selected={selectedBlockId} select={id=>{setSelectedBlockId(id);setScrollTargetId(id);setInspectorTab('Content');setMobileEditorPane('inspector');}} add={()=>{setLeftTab('Elements');setLeftInspectorMode('sections');}} drop={dropElement}/>:leftTab==='Third-party elements'?<div className="pf-app-panel"><details open><summary>{translateText("App blocks ")}<span>{translateText("New")}</span></summary>{localizeNode(enabledApps.map(name=><button className="pf-app-block" key={name} draggable onDragStart={event=>event.dataTransfer.setData('text/gos-block',name)} onClick={()=>addBlock(name as BlockKind)}>{localizeNode(name==='Booking'?<CalendarDays size={14}/>:<CreditCard size={14}/>)} <span>{localizeNode(name)}</span>{name==='Payment'&&<small style={{marginInlineStart:'auto',fontSize:10.5,fontWeight:700,color:builderActiveGateways.length>0?'#059669':'#64748b'}}>{builderActiveGateways.length>0?`${builderActiveGateways.length} ${translateText('active')}`:translateText('Setup')}</small>}</button>))}</details><div className="pf-app-empty"><LayoutGrid size={24}/><p>{builderActiveGateways.length>0?`${translateText('Connected payment gateways')}: ${builderActiveGateways.map(g=>g.name).join(', ')}`:translateText("Configure Stripe, Paymob, or manual payment methods to accept checkout payments.")}</p><div style={{display:'flex',gap:6,flexWrap:'wrap',justifyContent:'center'}}><button className="fb-outline-button" onClick={()=>setManageApps(true)}>{translateText("Manage blocks")}</button><button className="fb-outline-button" onClick={()=>navigate(builderPaymentSettingsRoute)}>{translateText("Payment Gateways")}</button></div></div>{localizeNode(manageApps&&<div className="pf-app-manager"><h3>{translateText("Available app blocks")}</h3><p>{translateText("Enable a block, then configure its calendar or payment gateway in the inspector.")}</p>{localizeNode(['Booking','Payment'].map(name=><label className="fb-check-row" key={name}><input type="checkbox" checked={enabledApps.includes(name)} onChange={event=>setEnabledApps(current=>event.target.checked?[...current,name]:current.filter(item=>item!==name))}/>{localizeNode(name)}</label>))}<button className="fb-outline-button" onClick={()=>setManageApps(false)}>{translateText("Done")}</button></div>)}</div>:leftTab === 'Elements' ? <>
-          <div className="fb-pages-list">
-            {mode === 'website' && <><div className="fb-panel-caption">{translateText('WEBSITE PAGES')} <span>{websitePages.length}</span></div>{websitePages.map(page => <div className="fb-page-row" key={page.id}><button className={`fb-page-item ${page.id === activePageId ? 'active' : ''}`} onClick={() => { setActivePageId(page.id); setSelectedBlockId(null); }}><PanelTop size={13}/><span>{page.name}</span></button><BuilderPageMenu name={page.name} canDelete={websitePages.length > 1} onEdit={() => { setActivePageId(page.id); setSelectedBlockId(null); setInspectorTab('Content'); setPageSettingsId(page.id); }} onDelete={() => deleteWebsitePage(page.id)}/></div>)}</>}
-            <button className="fb-add-page" aria-expanded={showPagePicker} onClick={() => setShowPagePicker(value => !value)}><Plus size={13}/>{translateText(mode === 'website' ? 'Add Page' : 'Add static page')}</button>
-            {showPagePicker && <div className="static-page-picker">{mode === 'website' && <button className="fb-add-page" onClick={() => { addBlankPage(); setShowPagePicker(false); }}>{translateText('Blank page')}</button>}<div style={{ padding: '4px 0' }}><KnowledgeResourcePickerButton style={{ width: '100%', justifyContent: 'center' }} onSelect={resource => { const kPage = knowledgeResourceToBuilderPage(resource, themeColor); kPage.path = uniquePagePath(kPage.path, pagesData); if (mode === 'funnel') { const step = { id: kPage.id, pageId: kPage.id, label: kPage.name, type: 'Static page' }; kPage.isFunnelStep = true; setFunnelSteps(steps => [...steps, step]); setActiveFunnelStepId(step.id); } updatePages(list => [...list, kPage]); setFunnel(value => ({ ...value, pagesFlow: [...value.pagesFlow, kPage.id], status: 'Draft' })); setActivePageId(kPage.id); setSelectedBlockId(null); setShowPagePicker(false); }}/></div>{staticPageKinds.map(kind => <div className="sp-picker-row" key={kind}><button className="fb-add-page" onClick={() => addStaticPage(kind)}>{staticPageStarter(kind, displayLanguage).title}<Plus size={13}/></button><button type="button" className="sp-icon-button" aria-label={`${staticPageUIText(displayLanguage).preview} · ${staticPageStarter(kind, displayLanguage).title}`} onClick={() => setStaticPreview(createStaticBuilderPage(kind, displayLanguage, themeColor))}><Eye size={16}/></button></div>)}</div>}
+        <div className="pf-sidebar-content"><header className="pf-sidebar-heading"><span>{leftTab === 'Elements' ? (ar ? 'إضافة إلى الصفحة' : translateText('Add to page')) : localizeNode(leftTab)}</span><Layers size={12}/></header>
+        {localizeNode(leftTab==='Page content'?<PageContentTree page={currentPage} selected={selectedBlockId} select={id=>{setSelectedBlockId(id);setScrollTargetId(id);setInspectorTab('Content');setMobileEditorPane('inspector');}} add={()=>{setLeftTab('Elements');setLeftInspectorMode('sections');setActiveSectionCatId('intro');}} drop={dropElement}/>:leftTab==='Third-party elements'?<div className="pf-app-panel"><details open><summary>{translateText("App blocks ")}<span>{translateText("New")}</span></summary>{localizeNode(enabledApps.map(name=><button className="pf-app-block" key={name} draggable onDragStart={event=>event.dataTransfer.setData('text/gos-block',name)} onClick={()=>addBlock(name as BlockKind)}>{localizeNode(name==='Booking'?<CalendarDays size={14}/>:<CreditCard size={14}/>)} <span>{localizeNode(name)}</span>{name==='Payment'&&<small style={{marginInlineStart:'auto',fontSize:10.5,fontWeight:700,color:builderActiveGateways.length>0?'#059669':'#64748b'}}>{builderActiveGateways.length>0?`${builderActiveGateways.length} ${translateText('active')}`:translateText('Setup')}</small>}</button>))}</details><div className="pf-app-empty"><LayoutGrid size={24}/><p>{builderActiveGateways.length>0?`${translateText('Connected payment gateways')}: ${builderActiveGateways.map(g=>g.name).join(', ')}`:translateText("Configure Stripe, Paymob, or manual payment methods to accept checkout payments.")}</p><div style={{display:'flex',gap:6,flexWrap:'wrap',justifyContent:'center'}}><button className="fb-outline-button" onClick={()=>setManageApps(true)}>{translateText("Manage blocks")}</button><button className="fb-outline-button" onClick={()=>navigate(builderPaymentSettingsRoute)}>{translateText("Payment Gateways")}</button></div></div>{localizeNode(manageApps&&<div className="pf-app-manager"><h3>{translateText("Available app blocks")}</h3><p>{translateText("Enable a block, then configure its calendar or payment gateway in the inspector.")}</p>{localizeNode(['Booking','Payment'].map(name=><label className="fb-check-row" key={name}><input type="checkbox" checked={enabledApps.includes(name)} onChange={event=>setEnabledApps(current=>event.target.checked?[...current,name]:current.filter(item=>item!==name))}/>{localizeNode(name)}</label>))}<button className="fb-outline-button" onClick={()=>setManageApps(false)}>{translateText("Done")}</button></div>)}</div>:leftTab === 'Elements' ? <>
+          {mode === 'website' && (
+            <div className="fb-pages-list">
+              <div className="fb-panel-caption">{translateText('WEBSITE PAGES')} <span>{websitePages.length}</span></div>
+              {websitePages.map(page => <div className="fb-page-row" key={page.id}><button className={`fb-page-item ${page.id === activePageId ? 'active' : ''}`} onClick={() => { setActivePageId(page.id); setSelectedBlockId(null); }}><PanelTop size={13}/><span>{page.name}</span></button><BuilderPageMenu name={page.name} canDelete={websitePages.length > 1} onEdit={() => { setActivePageId(page.id); setSelectedBlockId(null); setInspectorTab('Content'); setPageSettingsId(page.id); }} onDelete={() => deleteWebsitePage(page.id)}/></div>)}
+              <button className="fb-add-page" aria-expanded={showPagePicker} onClick={() => setShowPagePicker(value => !value)}><Plus size={13}/>{translateText('Add Page')}</button>
+              {showPagePicker && <div className="static-page-picker"><button className="fb-add-page" onClick={() => { addBlankPage(); setShowPagePicker(false); }}>{translateText('Blank page')}</button><div style={{ padding: '4px 0' }}><KnowledgeResourcePickerButton style={{ width: '100%', justifyContent: 'center' }} onSelect={resource => { const kPage = knowledgeResourceToBuilderPage(resource, themeColor); kPage.path = uniquePagePath(kPage.path, pagesData); updatePages(list => [...list, kPage]); setFunnel(value => ({ ...value, pagesFlow: [...value.pagesFlow, kPage.id], status: 'Draft' })); setActivePageId(kPage.id); setSelectedBlockId(null); setShowPagePicker(false); }}/></div>{staticPageKinds.map(kind => <div className="sp-picker-row" key={kind}><button className="fb-add-page" onClick={() => addStaticPage(kind)}>{staticPageStarter(kind, displayLanguage).title}<Plus size={13}/></button><button type="button" className="sp-icon-button" aria-label={`${staticPageUIText(displayLanguage).preview} · ${staticPageStarter(kind, displayLanguage).title}`} onClick={() => setStaticPreview(createStaticBuilderPage(kind, displayLanguage, themeColor))}><Eye size={16}/></button></div>)}</div>}
+            </div>
+          )}
+          <div className="fb-elements-panel">
+            <AssetSearch
+              className="fb-block-search pf-catalog-search"
+              value={search}
+              onChange={setSearch}
+              placeholder={leftInspectorMode === 'sections' ? (ar ? 'بحث في الأقسام...' : translateText('Search sections...')) : translateText('Search elements...')}
+            />
+            <div className="fb-element-head">
+              <div className="fb-element-tabs pf-catalog-tabs">
+                <button
+                  type="button"
+                  className={leftInspectorMode === 'sections' ? 'active' : ''}
+                  onClick={() => {
+                    setLeftInspectorMode('sections');
+                    setVariantKind(null);
+                    if (!activeSectionCatId) setActiveSectionCatId('intro');
+                  }}
+                >
+                  {translateText('Sections')}
+                </button>
+                <button
+                  type="button"
+                  className={leftInspectorMode === 'elements' ? 'active' : ''}
+                  onClick={() => {
+                    setLeftInspectorMode('elements');
+                    setActiveSectionCatId(null);
+                  }}
+                >
+                  {translateText('Elements')}
+                </button>
+              </div>
+            </div>
+
+            {leftInspectorMode === 'elements' ? (
+              <div className="fb-block-scroll">
+                {shownGroups.map(group => (
+                  <section className="fb-block-group" key={group.title}>
+                    <details open>
+                      <summary>{localizeNode(group.title === 'Basic' ? 'Basic' : group.title === 'Content' ? 'Advanced' : group.title)}</summary>
+                      <div className="fb-block-grid">
+                        {group.items.map(item => (
+                          <button
+                            className="fb-block-button"
+                            key={item.name}
+                            draggable
+                            onDragStart={event => event.dataTransfer.setData('text/gos-block', item.name)}
+                            aria-pressed={variantKind === item.name}
+                            onClick={() => setVariantKind(item.name)}
+                          >
+                            <item.icon size={16}/>
+                            <span>{localizeNode(item.name)}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </details>
+                  </section>
+                ))}
+              </div>
+            ) : (
+              <div className="pf-sections-catalog">
+                <div className="pf-catalog-group">
+                  <div className="pf-catalog-group-title">{ar ? 'أقسامك' : translateText('Your sections')}</div>
+                  <button
+                    type="button"
+                    className="pf-your-section-action"
+                    onClick={() => addBlock('Section')}
+                  >
+                    <Plus size={14} />
+                    <span>{ar ? 'قسم فارغ' : translateText('Blank section')}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="pf-your-section-action is-ai"
+                    onClick={() => setShowAIModal(true)}
+                  >
+                    <Sparkles size={14} />
+                    <span>{ar ? 'إنشاء بالذكاء الاصطناعي' : translateText('Generate with AI')}</span>
+                  </button>
+                </div>
+
+                <div className="pf-catalog-group">
+                  <div className="pf-catalog-group-title">{ar ? 'قوالب الأقسام' : translateText('Section templates')}</div>
+                  <div className="pf-section-cat-list">
+                    {sectionCatalogCategories
+                      .filter(cat => cat.filteredItems.length > 0)
+                      .map(cat => {
+                        const CatIcon = cat.icon;
+                        const isCatActive = activeSectionCategory?.id === cat.id;
+                        return (
+                          <button
+                            key={cat.id}
+                            type="button"
+                            className={`pf-section-cat-btn ${isCatActive ? 'active' : ''}`}
+                            aria-pressed={isCatActive}
+                            onClick={() =>
+                              setActiveSectionCatId(prev => (prev === cat.id ? null : cat.id))
+                            }
+                          >
+                            <CatIcon size={14} />
+                            <span>{ar ? cat.arLabel : translateText(cat.label)}</span>
+                            <em className="pf-section-cat-count">{cat.filteredItems.length}</em>
+                          </button>
+                        );
+                      })}
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
-          <div className="fb-elements-panel"><div className="fb-element-head"><h3>{localizeNode(leftInspectorMode === 'sections' ? 'Add a section' : 'Add Elements')}</h3><div className="fb-element-tabs"><button className={leftInspectorMode === 'elements' ? 'active' : ''} onClick={() => setLeftInspectorMode('elements')}>{translateText("Elements")}</button><button className={leftInspectorMode === 'sections' ? 'active' : ''} onClick={() => setLeftInspectorMode('sections')}>{translateText("Sections")}</button></div></div>{localizeNode(leftInspectorMode === 'elements' ? <><AssetSearch className="fb-block-search" value={search} onChange={setSearch} placeholder={translateText("Search elements...")}/><div className="fb-block-scroll">{localizeNode(shownGroups.map(group => <section className="fb-block-group" key={group.title}><details open><summary>{localizeNode(group.title === 'Basic' ? 'Basic' : group.title === 'Content' ? 'Advanced' : group.title)}</summary><div className="fb-block-grid">{localizeNode(group.items.map(item => <button className="fb-block-button" key={item.name} draggable onDragStart={event => event.dataTransfer.setData('text/gos-block', item.name)} aria-pressed={variantKind === item.name} onClick={() => setVariantKind(item.name)}><item.icon size={18}/><span>{localizeNode(item.name)}</span></button>))}</div></details></section>))}</div></> : <div className="fb-section-list">{localizeNode((['Hero','Program Highlights','Testimonials','Pricing Preview','Brand Story','Mission & Vision','Team','Core Values','Stats','Program Cards','Pricing Table','Contact Form','Location & Hours','FAQ'] as SectionType[]).map(type => <button key={type} onClick={() => addPresetSection(type)}><Layers size={14}/><span>{localizeNode(type)}</span><Plus size={13}/></button>))}</div>)}</div>
         </> : leftTab === 'Global' ? <div className="fb-global-panel"><span className="fb-panel-caption">{translateText("FUNNEL SETTINGS")}</span><label>{translateText("Funnel name")}<input value={funnel.name} onChange={event => setFunnel(value => ({ ...value, name: event.target.value, status: 'Draft' }))}/></label><label>{translateText("Conversion goal")}<PopoverSelect value={funnel.goal} options={['Lead generation', 'Sales', 'Bookings']} onChange={goal => setFunnel(value => ({ ...value, goal }))}/></label><label>{translateText("Target audience")}<textarea value={funnel.audience} onChange={event => setFunnel(value => ({ ...value, audience: event.target.value }))}/></label><label>{translateText("Connected offer")}<PopoverSelect value={funnel.offer} options={['Brand strategy session', 'Strength coaching', 'Fitness membership']} onChange={offer => setFunnel(value => ({ ...value, offer }))}/></label><div className="fb-connected-note"><Link2 size={13}/>{translateText(" Shared with Products, Booking & CRM")}</div><span className="fb-panel-caption">{translateText("CONVERSION EVENTS")}</span>{localizeNode(['Form Submit', 'Booking', 'Checkout'].map(event => <label className="fb-check-row" key={event}><input type="checkbox" checked={funnel.events.includes(event)} onChange={e => setFunnel(value => ({ ...value, events: e.target.checked ? [...value.events, event] : value.events.filter(current => current !== event) }))}/>{localizeNode(event)}</label>))}</div> : <div className="fb-theme-panel"><span className="fb-panel-caption">{translateText("BRAND COLORS")}</span><div className="fb-color-swatches">{localizeNode(['#7C3AED', '#17182f', '#15a982', '#f5a623', '#ffffff'].map(color => <button style={{ background: color }} className={themeColor === color ? 'selected' : ''} key={color} onClick={() => setThemeColor(color)} aria-label={translateText(`Select ${color}`)}/>))}</div><div style={{ margin: '6px 0' }}><BrandMediaPickerButton accept="palette" onSelectColor={(hex, rec) => { setThemeColor(hex); if (rec.headingFont) setHeadingFont(rec.headingFont); }}/></div><label>{translateText("Primary color")}<input type="color" value={themeColor} onChange={event => setThemeColor(event.target.value)}/></label><label>{translateText("Heading font")}<PopoverSelect value={headingFont} options={['Manrope', 'DM Sans', 'Inter']} onChange={setHeadingFont}/></label><label>{translateText("Corner style")}<PopoverSelect value={cornerStyle} options={['Rounded', 'Soft', 'Square']} onChange={setCornerStyle}/></label><button className="fb-outline-button" onClick={() => notify('Brand theme applied to all funnel pages')}><Check size={14}/>{translateText(" Apply to all pages")}</button></div>)}
         </div>
+        {leftTab === 'Elements' && leftInspectorMode === 'sections' && activeSectionCategory && (
+          <aside className="pf-variant-panel pf-section-flyout" aria-label={ar ? activeSectionCategory.arLabel : translateText(activeSectionCategory.label)}>
+            <header>
+              <b>{ar ? activeSectionCategory.arLabel : translateText(activeSectionCategory.label)}</b>
+              <button type="button" aria-label={translateText('Close section templates')} onClick={() => setActiveSectionCatId(null)}>
+                <X size={13} />
+              </button>
+            </header>
+            <div className="pf-section-flyout-list">
+              {activeSectionCategory.filteredItems.map(secItem => (
+                <button
+                  key={secItem.type}
+                  type="button"
+                  className={`pf-section-preview-card is-${secItem.tone}`}
+                  onClick={() => addPresetSection(secItem.type)}
+                >
+                  <div className="pf-section-preview-art">
+                    <span className="pf-sec-art-kicker">{ar ? activeSectionCategory.arLabel : activeSectionCategory.label}</span>
+                    <strong>{localizeNode(secItem.type)}</strong>
+                    <span className="pf-sec-art-cta">{ar ? '+ إضافة القسم' : translateText('+ Add section')}</span>
+                  </div>
+                  <div className="pf-section-preview-meta">
+                    <b>{localizeNode(secItem.type)}</b>
+                    <small>{ar ? secItem.arDesc : translateText(secItem.desc)}</small>
+                  </div>
+                </button>
+              ))}
+            </div>
+          </aside>
+        )}
         {localizeNode(leftTab === 'Elements' && leftInspectorMode === 'elements' && variantKind && <aside className="pf-variant-panel" aria-label={translateText(variantKind + ' variants')}><header><b>{localizeNode(variantKind)}</b><button aria-label={translateText("Close variants")} onClick={()=>setVariantKind(null)}><X size={13}/></button></header>{localizeNode((variantKind === 'Layouts' ? layoutVariants : variantKind === 'Tabs' || variantKind === 'Accordion' ? ['2 items','3 items'] : variantKind === 'Button' ? ['Default','Outline'] : ['Default']).map(variant=><button className="pf-variant-card" key={variant} draggable onDragStart={event=>{event.dataTransfer.setData('text/gos-block',variantKind);event.dataTransfer.setData('text/gos-variant',variant);}} onClick={()=>addBlock(variantKind,undefined,undefined,variant)}><div className="pf-variant-thumbnail">{localizeNode(variantKind === 'Layouts' ? <div style={{display:'grid',gridTemplateColumns:variant==='1/3 + 2/3'?'1fr 2fr':`repeat(${variant.startsWith('1/4')?4:variant.startsWith('1/3 + 1/3')?3:variant==='1/2 + 1/2'?2:1},1fr)`,gap:3}}>{localizeNode(Array.from({length:variant.startsWith('1/4')?4:variant.startsWith('1/3 + 1/3')?3:variant.includes('+')?2:1},(_,i)=><span key={i}>{localizeNode(variant.startsWith('Blank')?variant:'')}</span>))}</div> : variantKind === 'Tabs' || variantKind === 'Accordion' ? <div className={'pf-mini-'+variantKind.toLowerCase()}>{localizeNode(Array.from({length:variant.startsWith('3')?3:2},(_,i)=><span key={i}>{localizeNode(variantKind==='Tabs'?'Tab':'Item')} {localizeNode(i+1)}</span>))}</div> : <span>{localizeNode(variantKind === 'Heading' ? 'Your heading' : variantKind === 'Button' ? 'Get started' : variantKind)}</span>)}</div><small>{localizeNode(variant)}</small></button>))}</aside>)}
       </aside>
       <main className="fb-center-panel">
@@ -711,7 +935,7 @@ export const BuilderWorkspace: React.FC<{
       </main>
       <aside className="fb-right-panel">
         <div className="fb-inspector-tabs">{localizeNode((['Content', 'Style', 'Advanced'] as InspectorTab[]).map(tab => <button className={inspectorTab === tab ? 'active' : ''} key={tab} onClick={() => setInspectorTab(tab)}>{localizeNode(tab)}</button>))}</div>
-        {localizeNode(selectedBlock ? <div className="fb-inspector-scroll"><h2>{localizeNode(elementLabel(selectedBlock))} {localizeNode(inspectorTab.toLowerCase())}</h2><DynamicElementInspector storedForms={storedForms} pages={pagesData} currentPage={currentPage} key={selectedBlock.id} item={selectedBlock} tab={inspectorTab} content={updateSelectedContent} patchContent={patch=>updateSelectedSection({content:patch})} styles={styles=>updateSelectedSection({styles})} upload={file=>updateSectionImage(selectedBlock.id,file)}/></div> : inspectorTab === 'Content' ? <div className="fb-inspector-scroll"><h2>{localizeNode(mode==='funnel'?'Funnel Step Settings':'Page Settings')}</h2><label>{translateText("Page Name")}<input value={currentPage.name} onChange={event => { updatePage({ name: event.target.value }); setFunnelSteps(steps=>steps.map(step=>step.pageId===activePageId?{...step,label:event.target.value}:step)); }}/></label><label>{translateText("URL")}<div className="fb-url-pair"><span>{localizeNode(siteOrigin)}</span><input value={currentPage.path} onChange={event => updatePage({ path: event.target.value })}/><Link2 size={13}/></div></label>{mode === 'funnel' && hasLeadCaptureElement(currentPage) && <div style={{ margin: '10px 0' }}><CRMRouting value={currentPage.crmRouting} onChange={crmRouting => updatePage({ crmRouting })} /></div>}<label className="fb-check-row"><input type="checkbox" checked={!currentPage.hideFromNavigation} onChange={event => updatePage({ hideFromNavigation: !event.target.checked })}/>{translateText("Show in navigation")}</label><label>{translateText("SEO Title")}<input value={currentPage.seoTitle} onChange={event => updatePage({ seoTitle: event.target.value })}/></label><label>{translateText("SEO Description")}<textarea value={currentPage.seoDescription} onChange={event => updatePage({ seoDescription: event.target.value })}/></label><div className="fb-image-field"><b>{translateText("Featured Image")}</b><input ref={fileRef} type="file" accept="image/*" hidden onChange={event => selectFeatureImage(event.target.files?.[0])}/><div className="fb-featured-preview">{localizeNode(currentPage.featuredImage ? <img src={currentPage.featuredImage} alt={translateText("Featured page")}/> : <span><Image size={21}/></span>)}<div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}><button onClick={() => fileRef.current?.click()}><Upload size={12}/>{translateText(" Change Image")}</button><WorkspaceMediaPickerButton accept="image" onSelectUrl={selectedUrl => updatePage({ featuredImage: selectedUrl })}/><BrandMediaPickerButton accept="image" onSelectUrl={selectedUrl => updatePage({ featuredImage: selectedUrl })}/><button onClick={() => updatePage({ featuredImage: '' })}><Trash2 size={12}/>{translateText(" Remove")}</button></div></div></div>
+        {localizeNode(selectedBlock ? <div className="fb-inspector-scroll"><h2>{localizeNode(elementLabel(selectedBlock))} {localizeNode(inspectorTab.toLowerCase())}</h2><DynamicElementInspector storedForms={storedForms} pages={pagesData} currentPage={currentPage} key={selectedBlock.id} item={selectedBlock} tab={inspectorTab} content={updateSelectedContent} patchContent={patch=>updateSelectedSection({content:patch})} styles={styles=>updateSelectedSection({styles})} upload={file=>updateSectionImage(selectedBlock.id,file)}/></div> : inspectorTab === 'Content' ? <div className="fb-inspector-scroll"><h2>{localizeNode(mode==='funnel'?'Funnel Step Settings':'Page Settings')}</h2><label>{translateText("Page Name")}<input value={currentPage.name} onChange={event => { updatePage({ name: event.target.value }); setFunnelSteps(steps=>steps.map(step=>step.pageId===activePageId?{...step,label:event.target.value}:step)); }}/></label><label>{translateText("URL")}<div className="fb-url-pair"><span>{localizeNode(siteOrigin)}</span><input value={currentPage.path} onChange={event => updatePage({ path: event.target.value })}/><Link2 size={13}/></div></label>{mode === 'funnel' && hasLeadCaptureElement(currentPage) && <div style={{ margin: '10px 0' }}><CRMRouting value={currentPage.crmRouting} onChange={crmRouting => updatePage({ crmRouting })} /></div>}<label className="fb-check-row"><input type="checkbox" checked={!currentPage.hideFromNavigation} onChange={event => updatePage({ hideFromNavigation: !event.target.checked })}/>{translateText("Show in navigation")}</label><label>{translateText("SEO Title")}<input value={currentPage.seoTitle} onChange={event => updatePage({ seoTitle: event.target.value })}/></label><label>{translateText("SEO Description")}<textarea value={currentPage.seoDescription} onChange={event => updatePage({ seoDescription: event.target.value })}/></label><div className="fb-image-field"><b>{translateText("Featured Image")}</b><input ref={fileRef} type="file" accept="image/*" hidden onChange={event => selectFeatureImage(event.target.files?.[0])}/><div className="fb-featured-preview">{localizeNode(currentPage.featuredImage ? <img src={currentPage.featuredImage} alt={translateText("Featured page")}/> : <span><Image size={21}/></span>)}<div className="fb-featured-actions"><button type="button" onClick={() => fileRef.current?.click()}><Upload size={12}/><span>{translateText("Change Image")}</span></button><WorkspaceMediaPickerButton accept="image" style={{ width: '100%', justifyContent: 'flex-start' }} onSelectUrl={selectedUrl => updatePage({ featuredImage: selectedUrl })}/><BrandMediaPickerButton accept="image" style={{ width: '100%', justifyContent: 'flex-start' }} onSelectUrl={selectedUrl => updatePage({ featuredImage: selectedUrl })}/>{currentPage.featuredImage && <button type="button" className="is-remove" onClick={() => updatePage({ featuredImage: '' })}><Trash2 size={12}/><span>{translateText("Remove")}</span></button>}</div></div></div>
             <div className="fb-layout-settings"><h3>{translateText("Page Layout")}</h3><div className="fb-toggle-row"><span>{translateText("Header")}</span><button className={`fb-toggle ${currentPage.showHeader ? 'on' : ''}`} onClick={() => updatePage({ showHeader: !currentPage.showHeader })} role="switch" aria-label={translateText("Page header")} aria-checked={currentPage.showHeader}/></div><PopoverSelect value={currentPage.header} options={['Header 1', 'Header 2', 'Minimal header']} onChange={header => updatePage({ header })}/><div className="fb-toggle-row"><span>{translateText("Footer")}</span><button className={`fb-toggle ${currentPage.showFooter ? 'on' : ''}`} onClick={() => updatePage({ showFooter: !currentPage.showFooter })} role="switch" aria-label={translateText("Page footer")} aria-checked={currentPage.showFooter}/></div><PopoverSelect value={currentPage.footer} options={['Footer 1', 'Footer 2', 'Minimal footer']} onChange={footer => updatePage({ footer })}/></div>
             {localizeNode(['Background', 'Custom Code', 'Advanced Settings'].map(name => <div className="fb-accordion" key={name}><button onClick={() => setAccordion(value => ({ ...value, [name]: !value[name] }))}><span>{localizeNode(name)}</span>{localizeNode(accordion[name] ? <ChevronDown size={15}/> : <ChevronRight size={15}/>)}</button>{localizeNode(accordion[name] && <div>{localizeNode(name === 'Background' ? <><label>{translateText("Background color")}<input type="color" value={currentPage.backgroundColor ?? '#ffffff'} onChange={event=>updatePage({backgroundColor:event.target.value})}/></label><button className="fb-acc-option" onClick={() => fileRef.current?.click()}>{translateText("Background image ")}<span>{translateText("Choose")}</span></button></> : name === 'Custom Code' ? <textarea value={currentPage.customCode ?? ''} onChange={event=>updatePage({customCode:event.target.value})} placeholder={translateText("Add custom HTML or tracking code…")}/> : <><label className="fb-check-row"><input type="checkbox" checked={currentPage.hideOnMobile ?? false} onChange={event=>updatePage({hideOnMobile:event.target.checked})}/>{translateText(" Hide on mobile")}</label><label className="fb-check-row"><input type="checkbox" checked={currentPage.noIndex ?? false} onChange={event=>updatePage({noIndex:event.target.checked})}/>{translateText(" Disable indexing")}</label></>)}</div>)}</div>))}</div> : inspectorTab==='Style' ? <div className="fb-inspector-scroll"><h2>{translateText("Page style")}</h2><label>{translateText("Primary color")}<input type="color" value={themeColor} onChange={e=>setThemeColor(e.target.value)}/></label><label>{translateText("Heading font")}<PopoverSelect value={headingFont} options={['Manrope','DM Sans','Inter']} onChange={setHeadingFont}/></label></div> : <div className="fb-inspector-scroll"><h2>{translateText("Advanced")}</h2><label>{translateText("Visibility")}<PopoverSelect value={visibility} options={['All devices','Desktop only','Mobile only']} onChange={setVisibility}/></label><div className="fb-advanced-hint"><ShieldCheck size={14}/>{translateText(" Select a canvas element to edit its advanced settings.")}</div></div>)}
       </aside>
@@ -888,14 +1112,68 @@ export function SectionPreview({ item:source, onAction, onImagePick, onImageDrop
     return orderedCompositeOutput(item, <><h2 className="fb-custom-heading">{title}</h2>{body && <p className="fb-custom-text" style={textStyle(item,device)} onClick={()=>{if(item.content.destinationType&&item.content.destinationType!=='None')onAction(item);}}>{body}</p>}</>);
   }
   if (['Video','YouTube Video','Vimeo Video','HTML Video'].includes(item.type)) {
-    if (!item.content.videoUrl) return orderedCompositeOutput(item, <div className="fb-video-placeholder"><Play size={20} fill="currentColor"/>{translateText(" Add a video URL or upload a video in Content settings")}</div>);
-    const isDirectVideo = item.content.videoUrl.startsWith('blob:')
-      || item.content.videoUrl.startsWith('data:video')
-      || /\.(mp4|webm|ogg|mov)($|\?)/i.test(item.content.videoUrl)
-      || (item.type === 'HTML Video' && !item.content.videoUrl.includes('youtube.com') && !item.content.videoUrl.includes('youtu.be') && !item.content.videoUrl.includes('vimeo.com'));
-    if (isDirectVideo) return orderedCompositeOutput(item, <div className="fb-video-frame" style={{aspectRatio:'16/9'}}><video src={item.content.videoUrl} controls autoPlay={item.content.autoplay==='true'} muted={item.content.muted!=='false'} playsInline style={{width:'100%',height:'100%',objectFit:'contain',background:'#000'}}/></div>);
-    const embedUrl=item.content.videoUrl.replace('watch?v=','embed/').replace('youtu.be/','www.youtube.com/embed/').replace('vimeo.com/','player.vimeo.com/video/'); const join=embedUrl.includes('?')?'&':'?';
-    return orderedCompositeOutput(item, <div className="fb-video-frame" style={{aspectRatio:'16/9'}}><iframe title={translateText("Video preview")} src={`${embedUrl}${join}autoplay=${item.content.autoplay==='true'?1:0}&mute=${item.content.muted==='true'?1:0}`} allow="autoplay; fullscreen; picture-in-picture" allowFullScreen/></div>);
+    const resolvedVideo = resolveVideoPlaybackSource({
+      videoUrl: item.content.videoUrl,
+      videoHtml: item.content.videoHtml,
+      elementType: item.type,
+      autoplay: item.content.autoplay === 'true',
+      muted: item.content.muted !== 'false',
+    });
+    if (resolvedVideo.kind === 'empty') {
+      return orderedCompositeOutput(
+        item,
+        <div className="fb-video-placeholder">
+          <Play size={20} fill="currentColor"/>
+          {translateText(" Add a video URL, HTML embed code, or upload a video in Content settings")}
+        </div>,
+      );
+    }
+    if (resolvedVideo.kind === 'html') {
+      return orderedCompositeOutput(
+        item,
+        <div className="fb-video-frame fb-video-html-embed">
+          <HtmlLiquidElement
+            item={{
+              ...item,
+              type: 'HTML/Liquid',
+              content: { ...item.content, code: resolvedVideo.html },
+            }}
+            isDark={isDark}
+            language={language}
+            editorMode={editorMode}
+            onAction={onAction}
+          />
+        </div>,
+      );
+    }
+    if (resolvedVideo.kind === 'direct') {
+      return orderedCompositeOutput(
+        item,
+        <div className="fb-video-frame" style={{ aspectRatio: '16/9' }}>
+          <video
+            src={resolvedVideo.src}
+            controls
+            preload="metadata"
+            autoPlay={item.content.autoplay === 'true'}
+            muted={item.content.muted !== 'false'}
+            playsInline
+            style={{ width: '100%', height: '100%', objectFit: 'contain', background: '#000' }}
+          />
+        </div>,
+      );
+    }
+    return orderedCompositeOutput(
+      item,
+      <div className="fb-video-frame" style={{ aspectRatio: '16/9' }}>
+        <iframe
+          title={translateText('Video preview')}
+          src={resolvedVideo.src}
+          allow="autoplay; fullscreen; picture-in-picture; encrypted-media; accelerometer; gyroscope; clipboard-write"
+          allowFullScreen
+          referrerPolicy="strict-origin-when-cross-origin"
+        />
+      </div>,
+    );
   }
   if (item.type === 'Divider') return orderedCompositeOutput(item, <hr className={`fb-element-divider ${item.content.lineStyle?.toLowerCase() || 'solid'}`} style={{borderTopWidth:`${item.content.thickness || '1'}px`,borderColor:item.content.lineColor || '#d9dce5'}}/>);
   if (item.type === 'Spacer') return orderedCompositeOutput(item, editorMode ? <div className="fb-spacer-preview" style={{height:`${item.content.height || '40'}px`}}><span>{item.content.height || '40'}{translateText(" px spacer")}</span></div> : <div className="fb-spacer-live" aria-hidden="true" style={{height:`${item.content.height || '40'}px`,width:'100%'}}/>);
@@ -919,6 +1197,7 @@ function ElementContentPanel({ activeElement, onChange, onPatch, onUpload, store
   const [storedCalendars] = useBookingStored(BOOKING_KEYS.pages, readBookingPages);
   const imageInputRef = useRef<HTMLInputElement>(null);
   const videoInputRef = useRef<HTMLInputElement>(null);
+  const [uploadingVideo, setUploadingVideo] = useState(false);
   const value = (key: string, fallback = '') => activeElement.content[key] ?? fallback;
   const titleFields = <><label>{translateText("Section title")}<input value={value('title')} onChange={event => onChange('title',event.target.value)} placeholder={translateText("Add a title")}/></label><label>{translateText("Supporting text")}<textarea value={value('body')} onChange={event => onChange('body',event.target.value)} placeholder={translateText("Add supporting copy")}/></label></>;
   const commonButton = <label>{translateText("Button text")}<input value={value('button')} onChange={event => onChange('button',event.target.value)} placeholder={translateText("Button label")}/></label>;
@@ -1029,16 +1308,39 @@ function ElementContentPanel({ activeElement, onChange, onPatch, onUpload, store
       const isUploaded = Boolean(value('videoName')) || value('videoUrl').startsWith('blob:') || value('videoUrl').startsWith('data:video');
       return (
         <div className="fb-element-settings">
-          <p className="fb-settings-intro">{translateText("Upload a video or enter a video link.")}</p>
-          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-            <button type="button" className="fb-upload-image-button" onClick={() => videoInputRef.current?.click()}>
-              <Upload size={14}/>{isUploaded && value('videoName') ? translateText(` Change Video (${value('videoName')})`) : translateText(" Upload Video")}
+          <p className="fb-settings-intro">{translateText("Upload a video, paste a video link, or embed HTML video code.")}</p>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <button
+              type="button"
+              className="fb-upload-image-button"
+              disabled={uploadingVideo}
+              style={{ width: '100%', justifyContent: 'center' }}
+              onClick={() => videoInputRef.current?.click()}
+            >
+              {uploadingVideo ? (
+                <>
+                  <LoaderCircle size={14} className="animate-spin" />
+                  {translateText(' Uploading video...')}
+                </>
+              ) : (
+                <>
+                  <Upload size={14}/>
+                  {isUploaded && value('videoName')
+                    ? translateText(` Change Video (${value('videoName')})`)
+                    : translateText(" Upload Video")}
+                </>
+              )}
             </button>
             <WorkspaceMediaPickerButton
               accept="video"
+              style={{ width: '100%', justifyContent: 'center' }}
               onSelectItem={rec => {
-                onChange('videoUrl', rec.url);
-                onChange('videoName', rec.name);
+                if (onPatch) {
+                  onPatch({ videoUrl: rec.url, videoName: rec.name });
+                } else {
+                  onChange('videoUrl', rec.url);
+                  onChange('videoName', rec.name);
+                }
               }}
             />
           </div>
@@ -1059,8 +1361,12 @@ function ElementContentPanel({ activeElement, onChange, onPatch, onUpload, store
                 textAlign: 'start'
               }}
               onClick={() => {
-                onChange('videoUrl', '');
-                onChange('videoName', '');
+                if (onPatch) {
+                  onPatch({ videoUrl: '', videoName: '' });
+                } else {
+                  onChange('videoUrl', '');
+                  onChange('videoName', '');
+                }
               }}
             >
               <Trash2 size={12}/>{translateText("Remove uploaded video")}
@@ -1074,7 +1380,18 @@ function ElementContentPanel({ activeElement, onChange, onPatch, onUpload, store
                 onChange('videoUrl', event.target.value);
                 if (value('videoName')) onChange('videoName', '');
               }}
-              placeholder={translateText("YouTube, Vimeo, or direct MP4 URL")}
+              placeholder={translateText("YouTube, Vimeo, Loom, or direct MP4 URL")}
+            />
+          </label>
+          <label>
+            {translateText("HTML Video / Embed Code (optional)")}
+            <textarea
+              dir="ltr"
+              rows={4}
+              style={{ fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontSize: 10 }}
+              value={value('videoHtml')}
+              onChange={event => onChange('videoHtml', event.target.value)}
+              placeholder={'<video src="https://..." controls playsinline></video> or <iframe src="..."></iframe>'}
             />
           </label>
           <label className="fb-switch-setting"><input type="checkbox" checked={value('autoplay') === 'true'} onChange={event => onChange('autoplay',String(event.target.checked))}/>{translateText("Autoplay")}</label>
@@ -1084,14 +1401,35 @@ function ElementContentPanel({ activeElement, onChange, onPatch, onUpload, store
             type="file"
             accept="video/*,.mp4,.webm,.ogg,.mov"
             hidden
-            onChange={event => {
+            onChange={async event => {
               const file = event.target.files?.[0];
-              if (file) {
-                const url = URL.createObjectURL(file);
-                onChange('videoUrl', url);
-                onChange('videoName', file.name);
-              }
               event.currentTarget.value = '';
+              if (!file) return;
+              setUploadingVideo(true);
+              try {
+                const uploaded = await uploadWorkspaceMediaFile(file, {
+                  category: 'Builder Video',
+                });
+                const permanentUrl = uploaded.url || URL.createObjectURL(file);
+                if (onPatch) {
+                  onPatch({ videoUrl: permanentUrl, videoName: file.name });
+                } else {
+                  onChange('videoUrl', permanentUrl);
+                  onChange('videoName', file.name);
+                }
+                showToast.success(translateText('Video uploaded and ready for live publishing'));
+              } catch (err) {
+                const localPreviewUrl = URL.createObjectURL(file);
+                if (onPatch) {
+                  onPatch({ videoUrl: localPreviewUrl, videoName: file.name });
+                } else {
+                  onChange('videoUrl', localPreviewUrl);
+                  onChange('videoName', file.name);
+                }
+                showToast.error(backendError(err));
+              } finally {
+                setUploadingVideo(false);
+              }
             }}
           />
         </div>

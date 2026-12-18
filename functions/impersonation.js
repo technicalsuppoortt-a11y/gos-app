@@ -35,7 +35,10 @@ export async function createImpersonationSession(user, target, id, { db, auth })
   if (!memberAllowed || account.disabled) throw new HttpsError('failed-precondition', 'This user cannot access their workspace.');
   const agencyIdentity = target.accountType === 'agency' ? { accountType: 'agency' } : {};
   const phoenixIdentity = typeof target.phoenixUid === 'string' && target.phoenixUid ? { phoenixUid: target.phoenixUid } : {};
-  const customToken = await auth.createCustomToken(id, { role, tenantId: target.tenantId, impersonatedBy: user.uid, ...agencyIdentity, ...phoenixIdentity });
-  await db.collection('userManagementAudit').add({ actorId: user.uid, type: 'user.impersonated', userId: id, tenantId: target.tenantId, createdAt: new Date().toISOString() });
+  // Authorization is complete: mint the token and record the audit entry concurrently.
+  const [customToken] = await Promise.all([
+    auth.createCustomToken(id, { role, tenantId: target.tenantId, impersonatedBy: user.uid, ...agencyIdentity, ...phoenixIdentity }),
+    db.collection('userManagementAudit').add({ actorId: user.uid, type: 'user.impersonated', userId: id, tenantId: target.tenantId, createdAt: new Date().toISOString() }),
+  ]);
   return { customToken, role, user: { id, name: target.name || target.email, email: target.email || target.contactEmail || '', ...(target.avatar ? { avatar: target.avatar } : {}), ...agencyIdentity }, tenant: { id: target.tenantId, name: target.tenantName || 'Your workspace' } };
 }

@@ -57,7 +57,14 @@ export function CreateFunnelModal({
   const [currency, setCurrency] = useState<CurrencyCode>(
     isCurrencyCode(contextCurrency) ? contextCurrency : 'USD'
   );
-  const [goalType, setGoalType] = useState<FunnelGoalType | 'template'>('audience');
+  const currencyManuallySetRef = useRef(false);
+  const [goalType, setGoalType] = useState<FunnelGoalType | 'template'>('custom');
+
+  useEffect(() => {
+    if (!currencyManuallySetRef.current && isCurrencyCode(contextCurrency)) {
+      setCurrency(contextCurrency);
+    }
+  }, [contextCurrency]);
   const [templateModalOpen, setTemplateModalOpen] = useState(false);
   const [showAiFlow, setShowAiFlow] = useState(false);
   const [error, setError] = useState('');
@@ -168,40 +175,24 @@ export function CreateFunnelModal({
     stepsHint: string;
   }[] = [
     {
-      id: 'audience',
-      title: ar ? 'بناء جمهور' : translateText('Build an Audience'),
+      id: 'custom',
+      title: ar ? 'فارغ' : translateText('Blank'),
       desc: ar
-        ? 'جمع عناوين البريد الإلكتروني وبناء قائمة البريد الإلكتروني الخاصة بك'
-        : translateText('Collect email addresses and build your email list'),
-      icon: Users,
-      stepsHint: ar ? 'صفحة الاشتراك + صفحة الشكر' : translateText('Opt-in Page + Thank You Page'),
-    },
-    {
-      id: 'sell',
-      title: ar ? 'بيع' : translateText('Sell'),
-      desc: ar ? 'بيع منتج أو خدمة' : translateText('Sell a product or service'),
-      icon: ShoppingCart,
-      stepsHint: ar ? 'نموذج الطلب + صفحة الشكر' : translateText('Order Form + Thank You Page'),
+        ? 'ابدأ بمسار فارغ وأضف الخطوات بحرية'
+        : translateText('Start from a clean blank funnel workspace'),
+      icon: Wand2,
+      stepsHint: ar ? 'مسار فارغ · إضافة الخطوات يدوياً' : translateText('Blank funnel · add steps manually'),
     },
     {
       id: 'template',
-      title: ar ? 'قالب جاهز' : translateText('Template'),
+      title: ar ? 'استخدام قالب' : translateText('Use Template'),
       desc: ar ? 'اختر من مكتبة القوالب الجاهزة' : translateText('Choose from conversion-ready templates'),
       icon: LayoutTemplate,
-      stepsHint: ar ? 'فتح نافذة اختيار القوالب' : translateText('Opens template picker popup'),
-    },
-    {
-      id: 'custom',
-      title: ar ? 'مخصص' : translateText('Custom'),
-      desc: ar
-        ? 'قم ببناء مسار مخصص من الصفر'
-        : translateText('Build a custom funnel from scratch'),
-      icon: Wand2,
-      stepsHint: ar ? 'مساحة عمل فارغة لإضافة الخطوات يدوياً' : translateText('Empty workspace · add steps manually'),
+      stepsHint: ar ? 'فتح نافذة اختيار القوالب' : translateText('Opens template picker'),
     },
     {
       id: 'ai',
-      title: ar ? 'الإنشاء بالذكاء الاصطناعي' : translateText('Create With AI'),
+      title: ar ? 'البناء بالذكاء الاصطناعي' : translateText('Build with AI'),
       desc: ar
         ? 'إنشاء مسار تحويل متكامل ومخصص بالذكاء الاصطناعي لمشروعك'
         : translateText('Generate a personalized funnel layout from your business brief'),
@@ -282,9 +273,9 @@ export function CreateFunnelModal({
         </div>
 
         <div
-          className="sys-goal-grid"
+          className="sys-goal-grid is-three"
           role="radiogroup"
-          aria-label={ar ? 'اختر هدف المسار' : translateText('Choose funnel goal')}
+          aria-label={ar ? 'اختر طريقة الإنشاء' : translateText('Choose funnel creation mode')}
         >
           {goalCards.map(card => {
             const Icon = card.icon;
@@ -323,7 +314,10 @@ export function CreateFunnelModal({
             value={currency}
             options={currencySelectOptions}
             onChange={val => {
-              if (isCurrencyCode(val)) setCurrency(val);
+              if (isCurrencyCode(val)) {
+                currencyManuallySetRef.current = true;
+                setCurrency(val);
+              }
             }}
           />
         </label>

@@ -9,7 +9,7 @@ import { isPlatformTeamRole } from '../../router/platformAccess';
 import type { RootState } from '../../store';
 import { adminTemplateCategories } from '../system-template-data';
 import { AdminTemplateEditor, newManagedTemplate } from './AdminTemplateEditor';
-import { AdminSitePreview, type SitePreview } from './AdminSitePreview';
+import { openExternalAdminDraftPreview } from '../externalPreview';
 import type { ManagedTemplate } from './managed-template';
 import './admin-workspace.css';
 import './admin-live.css';
@@ -30,7 +30,6 @@ export default function AdminTemplateEditorPage({ scope }: { scope: 'system' | '
   const category = adminTemplateCategories.find(value => value === params.get('category'));
   const [blank, setBlank] = useState(() => newManagedTemplate(category));
   const [started, setStarted] = useState(!!templateId);
-  const [preview, setPreview] = useState<SitePreview | null>(null);
   const [busy, setBusy] = useState(false);
   const saving = useRef(false);
   const back = scope === 'mine' ? '/admin/templates?library=mine' : '/super-admin/dashboard-management?library=system';
@@ -58,13 +57,12 @@ export default function AdminTemplateEditorPage({ scope }: { scope: 'system' | '
   return <div className={scope === 'system' ? 'adm-shell sa-templates' : undefined}>
     {accessible ? <AdminTemplateEditor key={`${uid}:${scope}:${template.id}`} template={template}
       presets={presets.templates} ownerUid={scope === 'mine' ? uid : undefined} busy={busy}
-      close={() => navigate(back, { replace: true })} save={save} preview={setPreview}/> :
+      close={() => navigate(back, { replace: true })} save={save} preview={value => openExternalAdminDraftPreview(value, ar ? 'ar' : 'en')}/> :
       <section className="adm-workspace adm-live">
         <div className="alm-page-head"><h1>{t('Edit template', 'تعديل القالب')}</h1></div>
         {source.loading ? <p role="status">{t('Loading template…', 'جارٍ تحميل القالب…')}</p> :
           <p role="alert">{source.error || t('Template unavailable.', 'القالب غير متاح.')}</p>}
         <div><Link className="alm-button" to={back}>{t('Back to templates', 'العودة إلى القوالب')}</Link></div>
       </section>}
-    {preview && <AdminSitePreview value={preview} close={() => setPreview(null)}/>}
   </div>;
 }

@@ -1,37 +1,104 @@
+import { useMemo } from 'react';
+import { useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { useActiveBrandKit } from '../branding/activeBrandKit';
 import { applyFunnelBrand } from '../branding/funnelBrand';
-import { useLocation, useNavigate, useParams } from 'react-router-dom';
-import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Monitor, Tablet, Smartphone } from 'lucide-react';
-import { useAssetWorkspace } from './asset-store';
-import { PublishedPage } from './PublishedPage';
+import { PreviewLoadingCard } from '../components/business-assets/EmbeddedAssetFileViewer';
+import { translateTextForLanguage } from '../i18n/display';
 import type { Asset } from './asset-model';
-import { translateText } from '../i18n/display';
-import './asset-workspace.css';
+import { useAssetWorkspace } from './asset-store';
+import { readDraftAssetForExternalPreview } from './externalPreview';
+import { StandaloneTemplatePreview, useTemplatePreviewLanguage } from './TemplatePreviewPage';
 
 export function AssetStandalonePreview() {
-  const { assetId, pageId } = useParams();
-  const location = useLocation(), navigate = useNavigate();
+  const { assetId = '', pageId } = useParams();
+  const [params] = useSearchParams();
+  const location = useLocation();
   const [workspace] = useAssetWorkspace();
-  const state = location.state as { asset?: Asset; returnTo?: string } | null;
   const brandKit = useActiveBrandKit();
-  const sourceAsset = state?.asset && state.asset.id === assetId ? state.asset : workspace.assets.find(item => item.id === assetId);
-  const asset = sourceAsset ? applyFunnelBrand(sourceAsset, brandKit) : undefined;
-  const [selected, setSelected] = useState(pageId);
-  useEffect(() => setSelected(pageId), [assetId, pageId]);
-  const [viewport, setViewport] = useState<'Desktop' | 'Tablet' | 'Mobile'>('Desktop');
-  const [frameWidth, setFrameWidth] = useState(window.innerWidth);
-  const frame = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!frame.current) return;
-    const observer = new ResizeObserver(([entry]) => setFrameWidth(entry.contentRect.width));
-    observer.observe(frame.current);
-    return () => observer.disconnect();
-  }, []);
-  const page = asset?.document.pages.find(item => item.id === selected) ?? asset?.document.pages[0];
-  const back = () => navigate(state?.returnTo?.startsWith('/') && !state.returnTo.startsWith('//') ? state.returnTo : `/dashboard/${asset?.formAsset ? 'forms' : asset?.kind === 'funnel' ? 'funnels' : 'websites'}/${assetId}/edit/${page?.id ?? ''}`);
-  return <div className="asset-standalone-preview">
-    <div role="toolbar" aria-label="Preview viewport" style={{ position: 'fixed', bottom: 16, left: 16, zIndex: 1000, display: 'flex', flexWrap: 'wrap', gap: 4, maxWidth: 'calc(100% - 32px)' }}>{([{ name: 'Desktop', Icon: Monitor }, { name: 'Tablet', Icon: Tablet }, { name: 'Mobile', Icon: Smartphone }] as const).map(({ name, Icon }) => <button key={name} type="button" className={viewport === name ? 'aw-primary' : 'aw-secondary'} aria-pressed={viewport === name} aria-label={name + ' preview'} onClick={() => setViewport(name)}><Icon size={14}/>{translateText(name)}</button>)}<button type="button" className="aw-secondary" onClick={back}><ArrowLeft size={14}/>{translateText('Back to builder')}</button></div>
-    <div ref={frame} className={`asset-standalone-frame ${viewport.toLowerCase()}`}>{asset && page ? <PublishedPage key={asset.id} asset={asset} pageId={page.id} viewportWidth={frameWidth} viewportDevice={viewport === 'Tablet' ? 'tablet' : viewport === 'Mobile' ? 'mobile' : undefined} onNavigate={setSelected}/> : <p role="status">{translateText('Preview unavailable. Return to the builder to choose a page.')}</p>}</div>
-  </div>;
+  const language = useTemplatePreviewLanguage(params.get('lang'));
+  const state = location.state as { asset?: Asset; returnTo?: string } | null;
+
+  const preparedAsset = useMemo<Asset | undefined>(() => {
+    const fromState = state?.asset && state.asset.id === assetId ? state.asset : undefined;
+    const fromDraftStorage = readDraftAssetForExternalPreview(assetId);
+    const fromWorkspace = workspace.assets.find(item => item.id === assetId);
+
+    // Prefer explicit router state, otherwise the fresher of draft snapshot vs workspace asset
+    let base: Asset | undefined = fromState;
+    if (!base) {
+      if (fromDraftStorage && fromWorkspace) {
+        base =
+          String(fromDraftStorage.updated || '') >= String(fromWorkspace.updated || '')
+            ? fromDraftStorage
+            : fromWorkspace;
+      } else {
+        base = fromDraftStorage ?? fromWorkspace;
+      }
+    }
+    if (!base) return undefined;
+
+    const branded = applyFunnelBrand(base, brandKit);
+    if (pageId === '__inactive__' && branded.document.inactivePage) {
+      const inactive = {
+        ...branded.document.inactivePage,
+        id: '__inactive__',
+      };
+      return {
+        ...branded,
+        document: {
+          ...branded.document,
+          pages: [inactive],
+          steps: [
+            {
+              id: '__inactive__',
+              label: inactive.name,
+              pageId: '__inactive__',
+              type: 'Inactive',
+            },
+          ],
+          funnel: {
+            ...branded.document.funnel,
+            pagesFlow: ['__inactive__'],
+          },
+        },
+      };
+    }
+    return branded;
+  }, [assetId, brandKit, pageId, state?.asset, workspace.assets]);
+
+  const activeTitle = useMemo(() => {
+    if (!preparedAsset) {
+      return translateTextForLanguage('Live Preview', language);
+    }
+    const matchedPage =
+      (pageId && preparedAsset.document.pages.find(p => p.id === pageId)) ||
+      preparedAsset.document.pages[0];
+    return matchedPage && preparedAsset.document.pages.length > 1
+      ? `${preparedAsset.name} · ${matchedPage.name}`
+      : preparedAsset.name;
+  }, [language, pageId, preparedAsset]);
+
+  return (
+    <StandaloneTemplatePreview
+      key={`${assetId}:${pageId || 'root'}`}
+      title={activeTitle}
+      asset={preparedAsset}
+      initialPageId={pageId}
+      language={language}
+      template={false}
+      showLanguageToggle={false}
+    >
+      <PreviewLoadingCard
+        language={language}
+        error={
+          workspace.assets.length > 0 && !preparedAsset
+            ? translateTextForLanguage(
+                'Preview unavailable. Open preview from the workspace builder.',
+                language,
+              )
+            : undefined
+        }
+      />
+    </StandaloneTemplatePreview>
+  );
 }

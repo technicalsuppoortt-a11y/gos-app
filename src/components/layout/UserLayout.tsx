@@ -5,7 +5,27 @@ import React, { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 
-import { BarChart3, CalendarDays, Contact, CreditCard, Filter, FolderOpen, LayoutGrid, ListChecks, Megaphone, MessageCircle, Send, Settings, Sparkles, Zap, Users, MessageSquare, ArrowLeft, Lock } from 'lucide-react';
+import {
+  ArrowLeft,
+  BarChart3,
+  CalendarDays,
+  Contact,
+  CreditCard,
+  Filter,
+  FolderOpen,
+  Headphones,
+  Home,
+  LayoutGrid,
+  ListChecks,
+  Lock,
+  Megaphone,
+  MessageSquareMore,
+  Send,
+  Settings,
+  Sparkles,
+  Users,
+  Zap,
+} from 'lucide-react';
 import { Sidebar, type SidebarItem } from './Sidebar';
 import { Header } from './Header';
 import { UserKeepAliveOutlet } from './UserKeepAliveOutlet';
@@ -29,21 +49,21 @@ import { HomeDashboard } from '../../pages/dashboard/HomeDashboard';
 // OnboardingProgress is temporarily disabled with the onboarding cycle.
 
 const userItems: SidebarItem[] = [
-  { name: 'Ask Upklick', href: '/copilot', icon: Sparkles },
-  { name: 'Dashboard', href: '', icon: MessageSquare, end: true },
-  { name: 'Funnel & Website', href: '/funnels', icon: Filter, activePaths: ['/dashboard/funnels', '/dashboard/websites', '/dashboard/forms', '/funnels', '/websites', '/forms'] },
-  { name: 'Inbox', href: '/inbox', icon: MessageCircle,  },
-  { name: 'CRM & Leads', href: '/crm', icon: Users, end: false, activePaths: ['/crm'] },
-  { name: 'Contacts', href: '/contacts', icon: Contact, end: false, activePaths: ['/dashboard/contacts', '/contacts'] },
-  { name: 'Automation', href: '/automation', icon: Zap },
-  { name: 'AI Follow-Up', href: '/follow-up', icon: Send },
-  { name: 'Booking & Calendar', href: '/booking', icon: CalendarDays },
-  { name: 'Products & Payments', href: '/products', icon: CreditCard, activePaths: ['/dashboard/products-payments'] },
-  { name: 'Media Storage', href: '/media-storage', icon: FolderOpen },
-  { name: 'Marketing', href: '/marketing', icon: Megaphone, activePaths: ['/dashboard/marketing', '/dashboard/ads', '/dashboard/content'] },
-  { name: 'Analytics', href: '/analytics', icon: BarChart3 },
-  { name: 'Settings', href: '/settings', icon: Settings, end: false, dividerBefore: true, activePaths: ['/dashboard/integrations', '/dashboard/domains', '/domains'] },
-  { name: 'Support', href: '/support', icon: MessageCircle },
+  { name: 'Ask Upklick', href: '/copilot', icon: Sparkles, featured: true, section: 'featured' },
+  { name: 'Dashboard', href: '', icon: Home, end: true, section: 'core' },
+  { name: 'Inbox', href: '/inbox', icon: MessageSquareMore, section: 'core' },
+  { name: 'CRM & Leads', href: '/crm', icon: Users, end: false, activePaths: ['/crm'], section: 'core' },
+  { name: 'Contacts', href: '/contacts', icon: Contact, end: false, activePaths: ['/dashboard/contacts', '/contacts'], section: 'core' },
+  { name: 'AI Follow-Up', href: '/follow-up', icon: Send, section: 'operations' },
+  { name: 'Automation', href: '/automation', icon: Zap, section: 'operations' },
+  { name: 'Funnel & Website', href: '/funnels', icon: Filter, activePaths: ['/dashboard/funnels', '/dashboard/websites', '/dashboard/forms', '/funnels', '/websites', '/forms'], section: 'operations' },
+  { name: 'Booking & Calendar', href: '/booking', icon: CalendarDays, section: 'operations' },
+  { name: 'Products & Payments', href: '/products', icon: CreditCard, activePaths: ['/dashboard/products-payments'], section: 'operations' },
+  { name: 'Marketing', href: '/marketing', icon: Megaphone, activePaths: ['/dashboard/marketing', '/dashboard/ads', '/dashboard/content'], section: 'growth' },
+  { name: 'Analytics', href: '/analytics', icon: BarChart3, section: 'growth' },
+  { name: 'Media Storage', href: '/media-storage', icon: FolderOpen, section: 'growth' },
+  { name: 'Settings', href: '/settings', icon: Settings, end: false, activePaths: ['/dashboard/integrations', '/dashboard/domains', '/domains'], section: 'utility' },
+  { name: 'Support', href: '/support', icon: Headphones, section: 'utility' },
 ];
 
 const bookingTabs = [
@@ -165,24 +185,36 @@ export const UserLayout: React.FC = () => {
   const isSettings = location.pathname.startsWith('/dashboard/settings') || location.pathname === '/dashboard/integrations';
   const showLockedMainNav = isLocked && isSettings && lockedMainNavPath === location.pathname;
 
-  const visibleItems: SidebarItem[] = userItems
-    .filter(item => {
-      if (item.href === '/support') return true;
-      if (item.href === '/settings') return isLocked || canAccess('settings');
-      return canAccess(moduleForPath('/dashboard' + item.href));
-    })
-    .map(item => {
-      const itemLocked = isLocked && item.href !== '/settings' && item.href !== '/support';
-      return {
-        ...item,
-        locked: itemLocked,
-        onSelectOverride: itemLocked
-          ? handleLockedUserTabClick
-          : isLocked && item.href === '/settings' && showLockedMainNav
-            ? () => setLockedMainNavPath(null)
-            : undefined,
-      };
-    });
+  const filteredItems = userItems.filter(item => {
+    if (item.href === '/support') return true;
+    if (item.href === '/settings') return isLocked || canAccess('settings');
+    return canAccess(moduleForPath('/dashboard' + item.href));
+  });
+
+  let prevNonFeaturedSection = '';
+  const visibleItems: SidebarItem[] = filteredItems.map(item => {
+    const itemLocked = isLocked && item.href !== '/settings' && item.href !== '/support';
+    const sectionKey = item.section || '';
+    const needsDivider = Boolean(
+      !item.featured &&
+      sectionKey &&
+      prevNonFeaturedSection &&
+      sectionKey !== prevNonFeaturedSection,
+    );
+    if (!item.featured && sectionKey) {
+      prevNonFeaturedSection = sectionKey;
+    }
+    return {
+      ...item,
+      dividerBefore: needsDivider,
+      locked: itemLocked,
+      onSelectOverride: itemLocked
+        ? handleLockedUserTabClick
+        : isLocked && item.href === '/settings' && showLockedMainNav
+          ? () => setLockedMainNavPath(null)
+          : undefined,
+    };
+  });
 
   const visibleSettingsTabs = settingsTabs.filter(tab =>
     isLocked
@@ -369,4 +401,3 @@ export const UserLayout: React.FC = () => {
     </div>
   </div>;
 };
-

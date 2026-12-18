@@ -296,15 +296,27 @@ export async function updatePlatform(input: Operation): Promise<PlatformOperatio
     // Fallback when a delegated team member with the permitted tab executes an action
     // against a Cloud Function deployment that still checks role === 'SUPER_ADMIN'.
     if (input.operation === 'createAdmin' && currentTeamMemberCan('all_admins')) {
+      const cleanEmail = input.email.trim().toLowerCase();
+      const mirror = readLocalMirror();
+      if (
+        (mirror.accounts ?? []).some(
+          item => item.email.trim().toLowerCase() === cleanEmail,
+        )
+      ) {
+        throw Object.assign(new Error('This email already has an account.'), { code: 'already-exists' });
+      }
       const inviteOnly = !input.password;
-      const created = await createClientAuthUser(input.email, input.password);
+      const created = await createClientAuthUser(cleanEmail, input.password);
+      if (created.alreadyExists) {
+        throw Object.assign(new Error('This email already has an account.'), { code: 'already-exists' });
+      }
       const id = created.uid || `admin-${crypto.randomUUID().slice(0, 12)}`;
       const now = new Date().toISOString();
       const initialStatus: AccountStatus = inviteOnly ? 'Pending' : 'Active';
       const newAdmin: SerializedAccount = {
         id,
         name: input.name.trim(),
-        email: input.email.trim().toLowerCase(),
+        email: cleanEmail,
         role: 'ADMIN',
         status: initialStatus,
         joined: now,
@@ -334,7 +346,6 @@ export async function updatePlatform(input: Operation): Promise<PlatformOperatio
         },
         { merge: true }
       ).catch(() => {});
-      const mirror = readLocalMirror();
       writeLocalMirror({ accounts: [newAdmin, ...(mirror.accounts ?? []).filter(item => item.id !== id)] });
       const fallbackLink = inviteOnly ? generateActivationLink(id, newAdmin.email) : undefined;
       if (fallbackLink) cacheActivationLink(id, fallbackLink);
@@ -342,7 +353,19 @@ export async function updatePlatform(input: Operation): Promise<PlatformOperatio
     }
 
     if (input.operation === 'createMember' && currentTeamMemberCan('team_management')) {
-      const created = await createClientAuthUser(input.email, input.password);
+      const cleanEmail = input.email.trim().toLowerCase();
+      const mirror = readLocalMirror();
+      if (
+        (mirror.accounts ?? []).some(
+          item => item.email.trim().toLowerCase() === cleanEmail,
+        )
+      ) {
+        throw Object.assign(new Error('This email already has an account.'), { code: 'already-exists' });
+      }
+      const created = await createClientAuthUser(cleanEmail, input.password);
+      if (created.alreadyExists) {
+        throw Object.assign(new Error('This email already has an account.'), { code: 'already-exists' });
+      }
       const id = created.uid || `team-${crypto.randomUUID().slice(0, 12)}`;
       const now = new Date().toISOString();
       const newMember: SerializedAccount = {
@@ -376,7 +399,6 @@ export async function updatePlatform(input: Operation): Promise<PlatformOperatio
         },
         { merge: true }
       ).catch(() => {});
-      const mirror = readLocalMirror();
       writeLocalMirror({ accounts: [newMember, ...(mirror.accounts ?? []).filter(item => item.id !== id)] });
       return { id };
     }

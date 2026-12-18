@@ -65,6 +65,7 @@ async function demoRequest(name: string, data: any): Promise<any> {
       if (resource === 'assets') write('gos.assets.workspace.v1', { assets: rows('assets'), domains: rows('domains') });
       return { success: true };
     }
+    case 'recordFirstLoginWelcome': return { sent: false, simulated: true };
     case 'generateFollowUp': spendCredits(); return { text: 'Hi! Just checking in about your interest. Would you like to book a quick discovery call? · Demo message' };
     case 'generateBuilderDraft': {
       spendCredits();

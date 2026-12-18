@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
-  ArrowLeft,
   ArrowRight,
   Check,
   CloudDownload,
@@ -9,10 +8,8 @@ import {
   Eye,
   LayoutTemplate,
   LoaderCircle,
-  Monitor,
   RotateCcw,
   Search,
-  Smartphone,
   Sparkles,
   X,
 } from 'lucide-react';
@@ -67,12 +64,9 @@ export function TemplateSelectionModal({
   const [industry, setIndustry] = useState('All industries');
   const [goal, setGoal] = useState('All goals');
   const [installingId, setInstallingId] = useState<string | null>(null);
-  const [previewTemplate, setPreviewTemplate] = useState<PageTemplate | null>(null);
-  const [previewDevice, setPreviewDevice] = useState<'desktop' | 'mobile'>('desktop');
 
   useEffect(() => {
     if (!open) {
-      setPreviewTemplate(null);
       setInstallingId(null);
       return;
     }
@@ -84,11 +78,7 @@ export function TemplateSelectionModal({
         if (document.querySelector('[data-radix-popper-content-wrapper]')) return;
         e.preventDefault();
         e.stopPropagation();
-        if (previewTemplate) {
-          setPreviewTemplate(null);
-        } else {
-          onClose();
-        }
+        onClose();
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -96,7 +86,7 @@ export function TemplateSelectionModal({
       document.body.style.overflow = prevOverflow;
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [open, previewTemplate, onClose]);
+  }, [open, onClose]);
 
   const categoryTemplates = useMemo(
     () =>
@@ -200,8 +190,7 @@ export function TemplateSelectionModal({
       dir={ar ? 'rtl' : 'ltr'}
       onMouseDown={e => {
         if (e.target === e.currentTarget) {
-          if (previewTemplate) setPreviewTemplate(null);
-          else onClose();
+          onClose();
         }
       }}
     >
@@ -215,100 +204,23 @@ export function TemplateSelectionModal({
         {/* Header */}
         <header className="tsm-header">
           <div className="tsm-header-main">
-            {previewTemplate ? (
-              <button
-                type="button"
-                className="tsm-back-btn"
-                onClick={() => setPreviewTemplate(null)}
-              >
-                <ArrowLeft size={15} />
-                <span>{ar ? 'العودة للقوالب' : translateText('Back to templates')}</span>
-              </button>
-            ) : (
-              <span className="tsm-header-icon" aria-hidden="true">
-                <LayoutTemplate size={19} />
-              </span>
-            )}
+            <span className="tsm-header-icon" aria-hidden="true">
+              <LayoutTemplate size={19} />
+            </span>
             <div className="tsm-header-copy">
               <div className="tsm-title-row">
-                <h2 id="tsm-dialog-title">
-                  {previewTemplate ? previewTemplate.name : modalTitle}
-                </h2>
-                {previewTemplate && <TemplatePriceBadge value={previewTemplate} order={purchase.orderFor(previewTemplate)}/>}
-                {!previewTemplate && (
-                  <span className="tsm-count-pill">
-                    {ar
-                      ? `${filtered.length} قالب`
-                      : `${filtered.length} ${translateText('templates')}`}
-                  </span>
-                )}
+                <h2 id="tsm-dialog-title">{modalTitle}</h2>
+                <span className="tsm-count-pill">
+                  {ar
+                    ? `${filtered.length} قالب`
+                    : `${filtered.length} ${translateText('templates')}`}
+                </span>
               </div>
-              <p>
-                {previewTemplate
-                  ? `${translateText(previewTemplate.industry)} · ${translateText(previewTemplate.goal)}`
-                  : modalSubtitle}
-              </p>
+              <p>{modalSubtitle}</p>
             </div>
           </div>
 
           <div className="tsm-header-actions">
-            {previewTemplate && (
-              <>
-                <div className="tsm-device-toggle" role="group" aria-label={translateText('Preview device')}>
-                  <button
-                    type="button"
-                    className={previewDevice === 'desktop' ? 'active' : ''}
-                    onClick={() => setPreviewDevice('desktop')}
-                    title={translateText('Desktop')}
-                  >
-                    <Monitor size={14} />
-                  </button>
-                  <button
-                    type="button"
-                    className={previewDevice === 'mobile' ? 'active' : ''}
-                    onClick={() => setPreviewDevice('mobile')}
-                    title={translateText('Mobile')}
-                  >
-                    <Smartphone size={14} />
-                  </button>
-                </div>
-                <a
-                  className="tsm-ext-btn"
-                  href={getPreviewHref(previewTemplate)}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  title={translateText('Open preview in new tab')}
-                >
-                  <ExternalLink size={14} />
-                </a>
-                <button
-                  type="button"
-                  className="tsm-primary-btn"
-                  disabled={Boolean(installingId)}
-                  onClick={() => void handleChoose(previewTemplate)}
-                >
-                  {installingId === previewTemplate.id ? (
-                    <>
-                      <LoaderCircle size={14} className="animate-spin" />
-                      <span>{translateText('Creating...')}</span>
-                    </>
-                  ) : (
-                    <>
-                      <span>
-                        {onSelect
-                          ? ar
-                            ? 'اختيار هذا القالب'
-                            : translateText('Select Template')
-                          : ar
-                            ? 'استخدام القالب'
-                            : translateText('Use Template')}
-                      </span>
-                      <ArrowRight size={14} className="cfp-cta-arrow" />
-                    </>
-                  )}
-                </button>
-              </>
-            )}
             <button
               type="button"
               className="tsm-close-btn"
@@ -320,19 +232,7 @@ export function TemplateSelectionModal({
           </div>
         </header>
 
-        {/* Preview Stage vs Filterable Grid */}
-        {previewTemplate ? (
-          <div className="tsm-preview-stage">
-            <div className={`tsm-preview-frame ${previewDevice}`}>
-              <iframe
-                title={previewTemplate.name}
-                src={getPreviewHref(previewTemplate)}
-                loading="eager"
-              />
-            </div>
-          </div>
-        ) : (
-          <>
+        <>
             {/* Filter Toolbar */}
             <TemplatePriceControls value={priceFilter} onChange={setPriceFilter}/>
             <div className="tsm-toolbar">
@@ -483,17 +383,19 @@ export function TemplateSelectionModal({
                           )}
 
                           {!isBlank && (
-                            <button
-                              type="button"
+                            <a
                               className="tsm-preview-pill"
-                              onClick={e => {
-                                e.stopPropagation();
-                                setPreviewTemplate(tpl);
-                              }}
+                              href={getPreviewHref(tpl)}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              onClick={e => e.stopPropagation()}
+                              onKeyDown={e => e.stopPropagation()}
+                              title={translateText('Open preview in new tab')}
                             >
                               <Eye size={12} />
                               <span>{translateText('Preview')}</span>
-                            </button>
+                              <ExternalLink size={10} />
+                            </a>
                           )}
 
                           {isSelected && (
@@ -573,7 +475,6 @@ export function TemplateSelectionModal({
               </button>
             </footer>
           </>
-        )}
       </section>
     </div></>,
     document.body,

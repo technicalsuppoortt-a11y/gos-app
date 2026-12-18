@@ -51,6 +51,8 @@ import { verifyAndProvisionDomain, disconnectSiteDomain, deleteSiteDomain, verif
 import { handleDomainProxy } from './domain-proxy.js';
 import { domainProviderRequest, createDomainProviderApiHandler } from './domain-provider.js';
 import { emailProviderRequest } from './email-provider.js';
+import { assertEmailNotRegistered } from './email-uniqueness.js';
+import { recordFirstLoginWelcomeRequest } from './welcome-email.js';
 
 // Allows deploying the remaining services while the owner provisions the AI secret.
 const openaiKey = process.env.DEPLOY_COPILOT === 'true' ? defineSecret('OPENAI_API_KEY') : null;
@@ -68,6 +70,7 @@ export const supportChat = createSupportCallable({ actor, db });
 export const superAdminOperations = onCall({ cors: true, invoker: 'public', timeoutSeconds: 60 }, request => superAdminRequest(request, { actor, db, auth, appOrigin: appOrigin.value() }));
 export const registerTrialAdmin = onCall({ cors: true, invoker: 'public', timeoutSeconds: 60 }, request => registerTrialAdminRequest(request, { db, auth }));
 export const registerFromAdminLink = onCall({ cors: true, invoker: 'public', timeoutSeconds: 60 }, request => registerFromAdminLinkRequest(request, { db, auth }));
+export const recordFirstLoginWelcome = onCall({ cors: true, invoker: 'public', timeoutSeconds: 60 }, request => recordFirstLoginWelcomeRequest(request, { db, auth, appOrigin: appOrigin.value() }));
 export const auditPlatformIntegrations = onDocumentWritten('settings/{id}', async event => {
   const { id } = event.params;
   if (!['paymentMethods', 'marketingTracking'].includes(id)) return;
@@ -346,11 +349,12 @@ export const manageUser = onCall({ cors: true, invoker: 'public' }, async reques
     if (agency && (typeof password !== 'string' || password.length < 8 || password.length > 128)) throw new HttpsError('invalid-argument', 'Enter a password between 8 and 128 characters.');
     if (!['USER', 'ADMIN'].includes(role)) throw new HttpsError('permission-denied', 'You cannot assign this role.');
     if (typeof email !== 'string' || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new HttpsError('invalid-argument', 'Enter a valid email.');
+    const cleanEmail = await assertEmailNotRegistered(db, auth, email);
     let account;
     try {
-      account = await auth.createUser({ email: email.trim().toLowerCase(), displayName: String(name || email.split('@')[0]).slice(0, 150), ...(agency ? { password, emailVerified: true } : {}) });
+      account = await auth.createUser({ email: cleanEmail, displayName: String(name || cleanEmail.split('@')[0]).slice(0, 150), ...(agency ? { password, emailVerified: true } : {}) });
     } catch (error) {
-      if (agency && error?.code === 'auth/email-already-exists') throw new HttpsError('already-exists', 'This email already has an account.');
+      if (error?.code === 'auth/email-already-exists') throw new HttpsError('already-exists', 'This email already has an account.');
       throw error;
     }
     const tenantId = `workspace-${account.uid}`;
@@ -780,14 +784,19 @@ export const settingsService = onCall(async request => {
     let id = path.split('/')[2];
     if (path === '/team' && method === 'POST') {
       if (typeof body.email !== 'string' || !body.name?.trim()) throw new HttpsError('invalid-argument', 'Enter a name and email.');
+      const cleanTeamEmail = await assertEmailNotRegistered(db, auth, body.email);
       let account;
-      try { account = await auth.getUserByEmail(body.email); }
-      catch (error) { if (error.code !== 'auth/user-not-found') throw error; }
-      if (account) throw new HttpsError('already-exists', 'This email already belongs to an account. Use a different email.');
-      account = await auth.createUser({ email: body.email, displayName: body.name }); id = account.uid;
+      try {
+        account = await auth.createUser({ email: cleanTeamEmail, displayName: body.name.trim() });
+      } catch (error) {
+        if (error?.code === 'auth/email-already-exists') throw new HttpsError('already-exists', 'This email already has an account.');
+        throw error;
+      }
+      id = account.uid;
+      body.email = cleanTeamEmail;
       try {
         await auth.setCustomUserClaims(id, { role: 'USER', tenantId: user.tenantId });
-        await db.doc(`users/${id}`).create({ id, name: body.name, email: body.email, role: 'USER', tenantId: user.tenantId, status: 'Pending', created: new Date().toISOString(), mfa: false });
+        await db.doc(`users/${id}`).create({ id, name: body.name.trim(), email: cleanTeamEmail, role: 'USER', tenantId: user.tenantId, status: 'Pending', created: new Date().toISOString(), mfa: false });
       } catch (error) { await auth.deleteUser(id); throw error; }
     } else {
       if (!id || id === user.uid || id.includes('/')) throw new HttpsError('permission-denied', 'You cannot change your own access.');

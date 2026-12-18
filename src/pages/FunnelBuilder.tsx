@@ -28,6 +28,7 @@ import { CreateFunnelPage } from './CreateFunnelPage';
 import { CreateFunnelWithAIPage } from './CreateFunnelWithAIPage';
 import { CreateWebsiteWithAIPage } from './CreateWebsiteWithAIPage';
 import { TemplateSelectionModal, type TemplateModalCategory } from './TemplateSelectionModal';
+import { openExternalAssetPreview } from './externalPreview';
 import type { CurrencyCode } from '../utils/currency';
 import './funnel-builder.css';
 import './asset-workspace.css';
@@ -46,7 +47,7 @@ type CreatorRouteState = {
 };
 
 export function FunnelBuilder() {
-  useUILanguage();
+  const uiLang = useUILanguage();
   const navigate = useNavigate();
   const location = useLocation();
   const [storedWorkspace, setWorkspace] = useAssetWorkspace();
@@ -200,8 +201,13 @@ export function FunnelBuilder() {
 
   const open = (value: Dialog) => {
     if (value.type === 'preview') {
-      navigate(`/asset-preview/${value.assetId}/${value.pageId ?? ''}`, {
-        state: { returnTo: location.pathname },
+      const targetAssetId = value.assetId || asset?.id || '';
+      if (!targetAssetId) return;
+      const previewAsset = workspace.assets.find(item => item.id === targetAssetId);
+      openExternalAssetPreview(targetAssetId, {
+        pageId: value.pageId,
+        draftAsset: previewAsset,
+        lang: uiLang,
       });
       return;
     }
@@ -674,6 +680,23 @@ export function FunnelBuilder() {
           publishedUrl={publishedUrl}
           availableForms={workspace.assets.filter(a => a.formAsset && !a.archived)}
           selectedPageId={inactiveTarget.id}
+          onPreview={async doc => {
+            const nextInactive = doc.pages[0] ?? inactiveTarget;
+            await updateAsset(asset.id, item => ({
+              ...item,
+              document: { ...item.document, inactivePage: nextInactive },
+              updated: new Date().toISOString(),
+            }));
+            openExternalAssetPreview(asset.id, {
+              pageId: '__inactive__',
+              draftAsset: {
+                ...asset,
+                updated: new Date().toISOString(),
+                document: { ...asset.document, inactivePage: nextInactive },
+              },
+              lang: uiLang,
+            });
+          }}
           onDocumentChange={doc =>
             updateAsset(asset.id, item => ({
               ...item,
@@ -706,8 +729,14 @@ export function FunnelBuilder() {
           availableForms={workspace.assets.filter(a => a.formAsset && !a.archived)}
           onPreview={async document => {
             await updateDocument(document);
-            navigate(`/asset-preview/${asset.id}/${editTarget?.id ?? ''}`, {
-              state: { asset: { ...asset, document }, returnTo: location.pathname },
+            openExternalAssetPreview(asset.id, {
+              pageId: editTarget?.id,
+              draftAsset: {
+                ...asset,
+                updated: new Date().toISOString(),
+                document,
+              },
+              lang: uiLang,
             });
           }}
           selectedPageId={editTarget?.id}

@@ -1,4 +1,6 @@
 import { resolveFormTheme } from './form-theme';
+import { resolveVideoPlaybackSource } from './videoEmbedUtils';
+import { HtmlLiquidElement } from './HtmlLiquidElement';
 import React, { useState } from 'react';
 import { CheckCircle2, LoaderCircle } from 'lucide-react';
 import type { BuilderSection } from './BuilderWorkspace';
@@ -110,18 +112,41 @@ function VideoOrCover({
   alt?: string;
 }) {
   if (videoUrl) {
-    const isDirect =
-      videoUrl.startsWith('blob:') ||
-      videoUrl.startsWith('data:video') ||
-      /\.(mp4|webm|ogg|mov)($|\?)/i.test(videoUrl);
-    if (isDirect) {
-      return <video src={videoUrl} controls playsInline poster={poster} />;
+    const resolved = resolveVideoPlaybackSource({ videoUrl });
+    if (resolved.kind === 'html') {
+      return (
+        <HtmlLiquidElement
+          item={{
+            id: 'tpl-video-html',
+            type: 'HTML/Liquid',
+            content: { code: resolved.html },
+            styles: {
+              backgroundColor: 'transparent',
+              padding: '0',
+              textAlign: 'Center',
+              typography: '',
+              customCss: '',
+              visibility: 'All devices',
+              animation: 'None',
+            },
+          }}
+        />
+      );
     }
-    const embed = videoUrl
-      .replace('watch?v=', 'embed/')
-      .replace('youtu.be/', 'www.youtube.com/embed/')
-      .replace('vimeo.com/', 'player.vimeo.com/video/');
-    return <iframe title={alt || 'Video'} src={embed} allow="autoplay; fullscreen; picture-in-picture" allowFullScreen />;
+    if (resolved.kind === 'direct') {
+      return <video src={resolved.src} controls playsInline preload="metadata" poster={poster} />;
+    }
+    if (resolved.kind === 'embed') {
+      return (
+        <iframe
+          title={alt || 'Video'}
+          src={resolved.src}
+          allow="autoplay; fullscreen; picture-in-picture; encrypted-media"
+          allowFullScreen
+          referrerPolicy="strict-origin-when-cross-origin"
+        />
+      );
+    }
   }
   return <SafeImg src={poster} alt={alt} />;
 }

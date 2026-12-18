@@ -205,9 +205,22 @@ function resolveActionPair(
   rawSecondary: string | undefined,
   surfaceHex: string,
   mode: DashboardBrandMode,
+  explicitShade = false,
 ): { actionBg: string; onAction: '#FFFFFF' | '#11152D' } {
   let rgb = parseBrandColorRgb(rawCandidate) ?? (mode === 'dark' ? ([167, 139, 250] as Rgb) : ([124, 58, 237] as Rgb));
   let hex = rgbToHex(rgb);
+
+  if (explicitShade) {
+    if (brandContrastRatio(hex, surfaceHex) < 1.35) {
+      rgb = mode === 'light' ? scaleRgb(rgb, 0.85) : lightenForDarkSurface(rgb, surfaceHex);
+      hex = rgbToHex(rgb);
+    }
+    const whiteContrast = brandContrastRatio(hex, '#FFFFFF');
+    const darkContrast = brandContrastRatio(hex, '#11152D');
+    // Keep crisp white text down to vivid medium-bright shades; switch to dark ink on pastel/high-luminance shades.
+    const onAction: '#FFFFFF' | '#11152D' = whiteContrast >= 2.85 || whiteContrast >= darkContrast ? '#FFFFFF' : '#11152D';
+    return { actionBg: hex, onAction };
+  }
 
   if (mode === 'light' && brandContrastRatio(hex, surfaceHex) < 1.85) {
     const secondaryRgb = parseBrandColorRgb(rawSecondary);
@@ -380,7 +393,7 @@ export function normalizeDashboardModeColors(
 export function resolveDashboardBrandTokens(
   colors: Record<string, string>,
   mode: DashboardBrandMode,
-  options?: { isWorkspacePalette?: boolean; lightPrimary?: string },
+  options?: { isWorkspacePalette?: boolean; lightPrimary?: string; explicitShade?: boolean },
 ): ResolvedDashboardBrandTokens {
   const surfaceRgb = parseBrandColorRgb(colors.surface) ?? (mode === 'dark' ? ([16, 30, 46] as Rgb) : ([255, 255, 255] as Rgb));
   const backgroundRgb = parseBrandColorRgb(colors.background) ?? (mode === 'dark' ? ([8, 19, 31] as Rgb) : ([248, 250, 252] as Rgb));
@@ -408,7 +421,13 @@ export function resolveDashboardBrandTokens(
     }
   }
 
-  const { actionBg, onAction } = resolveActionPair(actionSeed, colors.secondary, surfaceHex, mode);
+  const { actionBg, onAction } = resolveActionPair(
+    actionSeed,
+    colors.secondary,
+    surfaceHex,
+    mode,
+    Boolean(options?.explicitShade),
+  );
 
   const actionRgb = parseBrandColorRgb(actionBg) ?? ([124, 58, 237] as Rgb);
   const actionHoverRgb =

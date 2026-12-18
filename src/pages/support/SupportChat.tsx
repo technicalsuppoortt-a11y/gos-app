@@ -5,7 +5,7 @@ import { Timestamp, collection, limit, onSnapshot, orderBy, query, where } from 
 import { ref, uploadBytes } from 'firebase/storage';
 import { ArrowLeft, CheckCheck, MessageCircle, Mic, Square, Paperclip, Reply, Send, X, Plus, MoreHorizontal, Copy, Forward, Pencil, Trash2, Smile, Pin, PinOff, RefreshCw } from 'lucide-react';
 import type { RootState } from '../../store';
-import { db, storage, callBackend, backendError } from '../../backend/firebase';
+import { auth, db, storage, callBackend, backendError } from '../../backend/firebase';
 import { useUILanguage, translateText } from '../../i18n/display';
 import { SupportDialog } from './SupportDialog';
 import { SupportMedia } from './SupportMedia';
@@ -56,7 +56,7 @@ export function SupportChat() {
     return dt.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
   };
   const [contacts, setContacts] = useState<Contact[]>([]), [selected, setSelected] = useState<Contact | null>(null);
-  const [roomId, setRoomId] = useState(''), [messages, setMessages] = useState<Message[]>([]), [optimisticMessages, setOptimisticMessages] = useState<Message[]>([]), [rooms, setRooms] = useState<Room[]>([]);
+  const [roomId, setRoomId] = useState(''), [openedRoomId, setOpenedRoomId] = useState(''), [messages, setMessages] = useState<Message[]>([]), [optimisticMessages, setOptimisticMessages] = useState<Message[]>([]), [rooms, setRooms] = useState<Room[]>([]);
   const [pinnedMessages, setPinnedMessages] = useState<Message[]>([]);
   const [search, setSearch] = useState(''), [text, setText] = useState(''), [files, setFiles] = useState<File[]>([]), [reply, setReply] = useState<Message | null>(null);
   const [error, setError] = useState(''), [notice, setNotice] = useState(''), [loading, setLoading] = useState(true), [busy, setBusy] = useState(false);
@@ -72,7 +72,7 @@ export function SupportChat() {
   const recorder = useRef<MediaRecorder | null>(null), mounted = useRef(true), recordingTimer = useRef<ReturnType<typeof setInterval> | undefined>(undefined);
   const olderScroll = useRef<{ top: number; height: number } | null>(null), serial = useRef(0);
   useEffect(() => {
-    serial.current++; setSelected(null); setMessages([]); setRooms([]); setContacts([]); setBusy(false); setError(''); setNotice(''); setContactsError(''); contactsLoaded.current = false; pending.current = null;
+    serial.current++; setSelected(null); setRoomId(''); setOpenedRoomId(''); setMessages([]); setRooms([]); setContacts([]); setBusy(false); setError(''); setNotice(''); setContactsError(''); contactsLoaded.current = false; pending.current = null;
     if (recorder.current?.state === 'recording') recorder.current.stop();
     recorder.current?.stream.getTracks().forEach(track => track.stop());
     clearInterval(recordingTimer.current); setRecording(false);
@@ -135,46 +135,80 @@ export function SupportChat() {
     return () => { active = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.id, role, contactRevision]);
+  const roomExists = Boolean(roomId && (openedRoomId === roomId || rooms.some(r => r.id === roomId)));
   useEffect(() => {
-    if (!user) return;
-    return onSnapshot(query(collection(db, 'supportRooms'), where('participants', 'array-contains', user.id)), snap => setRooms(snap.docs.map(d => ({ ...d.data(), id: d.id } as Room))), e => setError(backendError(e)));
+    if (!user?.id) return;
+    if (auth.currentUser && auth.currentUser.uid !== user.id) return;
+    return onSnapshot(
+      query(collection(db, 'supportRooms'), where('participants', 'array-contains', user.id)),
+      snap => setRooms(snap.docs.map(d => ({ ...d.data(), id: d.id } as Room))),
+      e => {
+        if ((e as { code?: string })?.code === 'permission-denied') return;
+        setError(backendError(e));
+      },
+    );
   }, [user?.id]);
   useEffect(() => {
-    serial.current++; setRoomId(''); setMessages([]); setOptimisticMessages([]); setText(''); setFiles([]); setReply(null); setEditing(null); setMenu(null); setMessageLimit(100); setError(''); pending.current = null;
+    serial.current++; setRoomId(''); setOpenedRoomId(''); setMessages([]); setOptimisticMessages([]); setText(''); setFiles([]); setReply(null); setEditing(null); setMenu(null); setMessageLimit(100); setError(''); pending.current = null;
     if (!selected || !user?.id) return;
     let active = true;
     const immediateRoomId = roomKey(user.id, selected.id);
     setRoomId(immediateRoomId);
-    void request<{ roomId: string }>({ operation: 'open', recipientId: selected.id }).then(r => { if (active && r?.roomId && r.roomId !== immediateRoomId) setRoomId(r.roomId); }).catch(() => { /* roomId already resolved deterministically; send creates/updates room */ });
+    void request<{ roomId: string }>({ operation: 'open', recipientId: selected.id })
+      .then(r => {
+        if (!active) return;
+        const resolved = r?.roomId || immediateRoomId;
+        if (resolved !== immediateRoomId) setRoomId(resolved);
+        setOpenedRoomId(resolved);
+      })
+      .catch(() => { /* roomId already resolved deterministically; send creates/updates room */ });
     return () => { active = false; };
   }, [selected?.id, user?.id]);
   useEffect(() => {
-    if (!roomId || !selected) return;
+    if (!roomId || !selected || !roomExists) return;
+    if (auth.currentUser && user?.id && auth.currentUser.uid !== user.id) return;
     return onSnapshot(query(collection(db, 'supportRooms', roomId, 'messages'), orderBy('createdAt', 'desc'), limit(messageLimit)), snap => {
       const nextMsgs = snap.docs.map(d => ({ ...d.data(), id: d.id } as Message)).reverse();
       const confirmedIds = new Set(nextMsgs.map(m => m.id));
       setMessages(nextMsgs);
       setOptimisticMessages(prev => prev.filter(m => !confirmedIds.has(m.id)));
-      if (document.visibilityState === 'visible') void request({ operation: 'read', recipientId: selected.id }).catch(() => {});
+      const hasPeerMessages = nextMsgs.some(m => m.authorId && m.authorId !== user?.id);
+      if (hasPeerMessages && document.visibilityState === 'visible') {
+        void request({ operation: 'read', recipientId: selected.id }).catch(() => {});
+      }
     }, () => { /* room doc may not exist until first message is sent */ });
-  }, [roomId, selected?.id, messageLimit]);
+  }, [roomId, roomExists, selected?.id, user?.id, messageLimit]);
   useEffect(() => {
     setPinnedMessages([]);
-    if (!roomId) return;
+    if (!roomId || !roomExists) return;
+    if (auth.currentUser && user?.id && auth.currentUser.uid !== user.id) return;
     // Independent of history pagination so older pinned attachments stay accessible.
     return onSnapshot(query(collection(db, 'supportRooms', roomId, 'messages'), where('pinned', '==', true)), snap => {
       setPinnedMessages(snap.docs.map(d => ({ ...d.data(), id: d.id } as Message)).sort((a, b) => (b.createdAt?.toMillis() ?? 0) - (a.createdAt?.toMillis() ?? 0)));
-    }, e => setError(backendError(e)));
-  }, [roomId]);
+    }, e => {
+      if ((e as { code?: string })?.code === 'permission-denied') return;
+      setError(backendError(e));
+    });
+  }, [roomId, roomExists, user?.id]);
   useEffect(() => {
     if (olderScroll.current && list.current) { list.current.scrollTop = olderScroll.current.top + list.current.scrollHeight - olderScroll.current.height; olderScroll.current = null; }
     else if (!editing && !menu) end.current?.scrollIntoView({ block: 'nearest' });
   }, [messages]);
   useEffect(() => {
-    if (!roomId || !selected) return;
-    const markRead = () => { if (document.visibilityState === 'visible') void request({ operation: 'read', recipientId: selected.id }).catch(e => setError(backendError(e))); };
+    if (!roomId || !selected || !roomExists) return;
+    const markRead = () => {
+      const activeRoom = rooms.find(r => r.id === roomId);
+      const hasUnread = Boolean(
+        activeRoom?.lastAuthorId &&
+        activeRoom.lastAuthorId !== user?.id &&
+        (!activeRoom.readAt?.[user!.id] || (activeRoom.updatedAt?.toMillis?.() ?? 0) > (activeRoom.readAt[user!.id]?.toMillis?.() ?? 0)),
+      );
+      if (hasUnread && document.visibilityState === 'visible') {
+        void request({ operation: 'read', recipientId: selected.id }).catch(() => {});
+      }
+    };
     document.addEventListener('visibilitychange', markRead); return () => document.removeEventListener('visibilitychange', markRead);
-  }, [roomId, selected?.id]);
+  }, [roomId, roomExists, rooms, selected?.id, user?.id]);
   function choose(contact: Contact) { if (busy || recording) return; if (role === 'ADMIN' && ['USER', 'SUPER_ADMIN'].includes(contact.role)) setTab(contact.role as 'USER' | 'SUPER_ADMIN'); setSelected(contact); setPicker(null); setPickerSearch(''); }
   function changeTab(value: 'USER' | 'SUPER_ADMIN') { setTab(value); setSelected(null); setSearch(''); }
   async function send() {
@@ -218,7 +252,13 @@ export function SupportChat() {
         setFiles([]);
         setReply(null);
       }
+      if (!roomExists) {
+        await request<{ roomId: string }>({ operation: 'open', recipientId: selected.id }).then(r => {
+          setOpenedRoomId(r?.roomId || roomId);
+        }).catch(() => {});
+      }
       await request({ operation: 'send', recipientId: selected.id, messageId, text: outgoingText, files: attachments, replyToId: outgoingReply?.id ?? '' });
+      setOpenedRoomId(roomId);
       pending.current = null;
     } catch (e) {
       if (mounted.current && generation === serial.current) {

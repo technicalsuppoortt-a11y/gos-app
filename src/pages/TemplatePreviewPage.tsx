@@ -132,13 +132,18 @@ export function useTemplatePreviewLanguage(requested: string | null) {
   return isSupportedLocale(requested) ? requested : uiLanguage;
 }
 
-export function StandaloneTemplatePreview({ title, asset, children, language, pricing, order, template = true, showLanguageToggle = template }: { title: string; asset?: Asset; children?: ReactNode; language?: string; pricing?: TemplatePricing; order?: TemplateOrder; template?: boolean; showLanguageToggle?: boolean }) {
+export function StandaloneTemplatePreview({ title, asset, children, language, pricing, order, template = true, showLanguageToggle = template, initialPageId }: { title: string; asset?: Asset; children?: ReactNode; language?: string; pricing?: TemplatePricing; order?: TemplateOrder; template?: boolean; showLanguageToggle?: boolean; initialPageId?: string }) {
   const uiLanguage = useUILanguage();
   const locale = language || uiLanguage;
   const t = (value: string) => translateTextForLanguage(value, locale);
   const [, setParams] = useSearchParams();
   const [deviceKey, setDevice] = useState<(typeof devices)[number]['key']>('desktop');
-  const [pageId, setPageId] = useState('');
+  const [pageId, setPageId] = useState(initialPageId || '');
+  useEffect(() => {
+    if (initialPageId) {
+      setPageId(initialPageId);
+    }
+  }, [initialPageId]);
   const [width, setWidth] = useState(0);
   const canvas = useRef<HTMLDivElement>(null);
   const dock = useRef<HTMLElement>(null);

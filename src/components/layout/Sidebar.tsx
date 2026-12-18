@@ -33,6 +33,8 @@ export interface SidebarItem {
   icon: React.ElementType;
   badge?: string;
   dividerBefore?: boolean;
+  featured?: boolean;
+  section?: string;
   end?: boolean;
   activePaths?: string[];
   children?: SidebarItem[];
@@ -113,7 +115,13 @@ function SidebarEntry({
               if (item.children) setExpanded(true);
               else close();
             }}
-            className={({ isActive }) => `layout-nav-item${isActive || item.activePaths?.some(path => location.pathname === path || location.pathname.startsWith(path + '/')) ? ' is-active' : ''}`}
+            className={({ isActive }) => {
+              const routeActive = Boolean(
+                isActive ||
+                item.activePaths?.some(path => location.pathname === path || location.pathname.startsWith(path + '/')),
+              );
+              return `layout-nav-item${item.featured ? ' is-featured-cta' : ''}${routeActive ? ' is-active' : ''}`;
+            }}
             title={isCollapsed ? translateText(item.name) : undefined}
           >
             <item.icon size={17} strokeWidth={1.8} className="layout-nav-icon flex-none" />
@@ -238,10 +246,6 @@ export const Sidebar: React.FC<SidebarProps> = ({ items, basePath, navigationLab
     navigate('/auth/login', { replace: true });
   };
 
-  const splitIndex = items.findIndex(item => item.dividerBefore);
-  const topItems = splitIndex >= 0 ? items.slice(0, splitIndex) : items;
-  const bottomItems = splitIndex >= 0 ? items.slice(splitIndex) : [];
-
   const renderContent = (collapsed: boolean) => (
     <div className={`layout-sidebar-content${collapsed ? ' is-collapsed' : ''}`}>
       {/* Top brand header with collapse toggle */}
@@ -300,24 +304,13 @@ export const Sidebar: React.FC<SidebarProps> = ({ items, basePath, navigationLab
               {impersonation.role === 'SUPER_ADMIN' ? <PlatformAccountSwitcher isCollapsed={collapsed}/> : <SubAccountSwitcher isCollapsed={collapsed}/>}
             </div>
           )}
-          {localizeNode(topItems.map(item => (
+          {localizeNode(items.map(item => (
             <React.Fragment key={item.name}>
-              {localizeNode(item.dividerBefore && <div className="layout-nav-divider"/>)}
+              {localizeNode(item.dividerBefore && <div className="layout-nav-divider" role="separator" />)}
               <SidebarEntry item={item} basePath={basePath} close={close} isCollapsed={collapsed} />
             </React.Fragment>
           )))}
         </nav>
-
-        {localizeNode(bottomItems.length > 0 && (
-          <nav className="layout-nav" aria-label={translateText("Utility navigation")} style={{ paddingTop: '8px', marginTop: '16px' }}>
-            <div className="layout-nav-divider" style={{ marginTop: 0 }}/>
-            {localizeNode(bottomItems.map(item => (
-              <React.Fragment key={item.name}>
-                <SidebarEntry item={item} basePath={basePath} close={close} isCollapsed={collapsed} />
-              </React.Fragment>
-            )))}
-          </nav>
-        ))}
       </div>
 
       {/* Bottom section */}

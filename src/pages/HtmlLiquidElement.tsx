@@ -119,8 +119,8 @@ export function HtmlLiquidElement({
     `[data-uk-acc-body]{display:none}[data-uk-acc-item].is-open [data-uk-acc-body]{display:block}` +
     `@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}[data-reveal]{opacity:1!important;transform:none!important;filter:none!important}}`;
   const runtimeScript =
-    `<script>(function(){var fid=${safeId};var send=function(){var h=Math.max(document.body?document.body.scrollHeight:0,document.body?Math.ceil(document.body.getBoundingClientRect().height):0);if(h>0){parent.postMessage({type:"gos-code-height",frameId:fid,height:h},"*");}};` +
-    `if(window.ResizeObserver&&document.body){new ResizeObserver(send).observe(document.body);}window.addEventListener("load",send);if(document.fonts&&document.fonts.ready){document.fonts.ready.then(send);}Array.prototype.forEach.call(document.querySelectorAll("img"),function(im){im.addEventListener("load",send);});setTimeout(send,60);setTimeout(send,250);setTimeout(send,700);` +
+    `<script>(function(){var fid=${safeId};var send=function(){var docEl=document.documentElement;var body=document.body;var h=Math.max(body?body.scrollHeight:0,body?Math.ceil(body.getBoundingClientRect().height):0,docEl?Math.ceil(docEl.getBoundingClientRect().height):0);if(h>0){parent.postMessage({type:"gos-code-height",frameId:fid,height:h},"*");}};` +
+    `if(window.ResizeObserver&&document.body){new ResizeObserver(send).observe(document.body);}if(window.MutationObserver&&document.body){new MutationObserver(send).observe(document.body,{childList:true,subtree:true,attributes:true});}window.addEventListener("load",send);window.addEventListener("resize",send);if(document.fonts&&document.fonts.ready){document.fonts.ready.then(send);}Array.prototype.forEach.call(document.querySelectorAll("img,iframe,video"),function(el){el.addEventListener("load",send);el.addEventListener("loadedmetadata",send);el.addEventListener("loadeddata",send);el.addEventListener("canplay",send);});setTimeout(send,60);setTimeout(send,250);setTimeout(send,700);setTimeout(send,1600);` +
     `var animCount=function(el){if(el.dataset.ukCounted)return;el.dataset.ukCounted="1";var raw=parseFloat(el.getAttribute("data-count-to")||"");if(!isFinite(raw))return;var pre=el.getAttribute("data-count-prefix")||"";var suf=el.getAttribute("data-count-suffix")||"";var dec=(String(el.getAttribute("data-count-to")||"").split(".")[1]||"").length;var start=performance.now();var dur=950;var step=function(now){var p=Math.min(1,(now-start)/dur);var e=1-Math.pow(1-p,3);var v=raw*e;el.textContent=pre+(dec>0?v.toFixed(dec):Math.round(v).toLocaleString())+suf;if(p<1)requestAnimationFrame(step);};requestAnimationFrame(step);};` +
     `var reveals=Array.prototype.slice.call(document.querySelectorAll("[data-reveal]"));var counters=Array.prototype.slice.call(document.querySelectorAll("[data-count-to]"));` +
     `var showEl=function(el,idx){var d=Math.min(500,parseInt(el.getAttribute("data-reveal-delay")||String(Math.min(idx*55,320)),10)||0);setTimeout(function(){el.classList.add("uk-in");},d);};` +
@@ -130,11 +130,15 @@ export function HtmlLiquidElement({
     `var flt=e.target&&e.target.closest?e.target.closest("[data-uk-filter]"):null;if(flt){var grp=flt.closest("[data-uk-filter-group]")||document;var cat=flt.getAttribute("data-uk-filter")||"all";grp.querySelectorAll("[data-uk-filter]").forEach(function(b){b.classList.toggle("is-active",b===flt);});grp.querySelectorAll("[data-uk-item-cat]").forEach(function(it){var ic=it.getAttribute("data-uk-item-cat")||"";it.classList.toggle("uk-hidden",cat!=="all"&&ic!==cat);});setTimeout(send,30);return;}` +
     `var acc=e.target&&e.target.closest?e.target.closest("[data-uk-acc-trigger]"):null;if(acc){var item=acc.closest("[data-uk-acc-item]");if(item){item.classList.toggle("is-open");setTimeout(send,30);}return;}` +
     `var t=e.target&&e.target.closest?e.target.closest("[data-gos-action],a[href^='#']"):null;if(!t)return;var act=t.getAttribute("data-gos-action");if(!act&&t.tagName==="A"){act="scroll";}if(!act)return;e.preventDefault();parent.postMessage({type:"gos-code-action",frameId:fid,action:act,target:t.getAttribute("data-gos-target")||""},"*");});})();</script>`;
+  const mediaCss =
+    `video{max-width:100%;height:auto;display:block}` +
+    `iframe{max-width:100%;border:0;display:block}` +
+    `iframe:not([height]):not([style*="height"]){width:100%;aspect-ratio:16/9;min-height:240px}`;
   const srcDoc =
     `<!doctype html><html lang="${isRtl ? 'ar' : 'en'}" dir="${isRtl ? 'rtl' : 'ltr'}" class="${isDark ? 'dark' : ''}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">` +
     `<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>` +
     `<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&family=Playfair+Display:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;700&family=Tajawal:wght@400;500;700&display=swap">` +
-    `<style>html,body{margin:0;padding:0;overflow:hidden;font-family:${fontStack};-webkit-font-smoothing:antialiased}*{box-sizing:border-box}img{max-width:100%;display:block}button{font-family:inherit;cursor:pointer}${darkStyle}${motionCss}</style></head><body>` +
+    `<style>html,body{margin:0;padding:0;overflow:hidden;font-family:${fontStack};-webkit-font-smoothing:antialiased}*{box-sizing:border-box}img{max-width:100%;display:block}button{font-family:inherit;cursor:pointer}${mediaCss}${darkStyle}${motionCss}</style></head><body>` +
     code +
     `${runtimeScript}</body></html>`;
 
@@ -142,8 +146,11 @@ export function HtmlLiquidElement({
     <iframe
       ref={frame}
       className={`pf-code-frame ${isDark ? 'dark' : ''}`}
-      title={editorMode ? translateText('HTML/Liquid output') : ''}
-      sandbox="allow-scripts"
+      title={editorMode ? translateText('HTML/Liquid output') : translateText('Embedded content')}
+      sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-presentation"
+      allow="autoplay; fullscreen; picture-in-picture; encrypted-media; accelerometer; gyroscope; clipboard-write; web-share"
+      allowFullScreen
+      referrerPolicy="strict-origin-when-cross-origin"
       scrolling="no"
       srcDoc={srcDoc}
       style={{ height, width: '100%', border: 0, display: 'block', overflow: 'hidden' }}

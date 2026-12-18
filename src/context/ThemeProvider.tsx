@@ -49,8 +49,11 @@ const ThemeTokenSync: React.FC<{ publicPage?: boolean }> = ({ publicPage }) => {
       ? effective.mode
       : rawUiTheme;
   const palette = effective.theme;
+  const themeBrightness = Number.isFinite(effective.themeBrightness)
+    ? Math.max(-40, Math.min(40, Math.round(effective.themeBrightness!)))
+    : 0;
 
-  const workspace = workspaceTheme(palette);
+  const workspace = workspaceTheme(palette, themeBrightness);
   const allowPhoenix = publicPage ? isLandingBrandContext() : !hasWorkspaceTheme;
   const usePhoenixDesign =
     (inLaunchBrandPreview || allowPhoenix) &&
@@ -59,9 +62,9 @@ const ThemeTokenSync: React.FC<{ publicPage?: boolean }> = ({ publicPage }) => {
   const design = usePhoenixDesign && phoenixTheme
     ? phoenixTheme
     : phoenixTheme?.paletteId === 'dashboard-default' && (inLaunchBrandPreview || allowPhoenix)
-      ? workspaceTheme('violet')
+      ? workspaceTheme('violet', 0)
       : workspace;
-  const customWorkspace = design === workspace && palette !== 'violet';
+  const customWorkspace = design === workspace && (palette !== 'violet' || themeBrightness !== 0);
   const isCustomBrand = (customWorkspace || usePhoenixDesign) && design.paletteId !== 'dashboard-default';
 
   const weights: Record<string, number[]> = { ...fontCatalog.latin, ...fontCatalog.arabic };
@@ -97,7 +100,12 @@ const ThemeTokenSync: React.FC<{ publicPage?: boolean }> = ({ publicPage }) => {
     const resolvedTokens = resolveDashboardBrandTokens(modeColors, theme, {
       isWorkspacePalette: !usePhoenixDesign,
       lightPrimary: design.light?.primary,
+      explicitShade: !usePhoenixDesign && themeBrightness !== 0,
     });
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) {
+      metaTheme.setAttribute('content', isCustomBrand ? resolvedTokens.actionBg : '#7C3AED');
+    }
     if (!usePhoenixDesign) {
       const workspaceGradients = (design as ReturnType<typeof workspaceTheme>).gradients[theme];
       for (const [key, value] of Object.entries(workspaceGradients)) {

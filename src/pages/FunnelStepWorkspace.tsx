@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSelector } from 'react-redux';
 import {
   AlertTriangle,
@@ -17,6 +17,8 @@ import {
   FlaskConical,
   Laptop,
   Layers,
+  LayoutTemplate,
+  LoaderCircle,
   Package,
   Pencil,
   Percent,
@@ -32,7 +34,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { CRMRouting } from './CRMRouting';
-import { PublishedPage } from './PublishedPage';
+import { openExternalAssetPreview } from './externalPreview';
 import { StepTemplateThumbnail } from './StepTemplateThumbnail';
 import { FunnelAnalytics, FunnelDateRange, FunnelIntegrations, FunnelLeads } from './FunnelInsights';
 import { rangeFor, assetEvents, funnelLeads } from './funnel-data';
@@ -42,6 +44,8 @@ import { Modal } from './settings/kit';
 import { useGlobalFunnelTemplates, globalTemplateCategoryLabel, type LocalizedGlobalFunnelTemplate } from '../backend/globalFunnelTemplates';
 import { usePageTemplateCatalog } from '../backend/pageTemplateCatalog';
 import { useEntities } from '../backend/workspace';
+import { generateBuilderDraft } from '../backend/aiBuilders';
+import { useCurrency } from '../context/CurrencyContext';
 import { formatCurrencyAmount } from '../utils/currency';
 import { showToast } from '../utils/toast';
 import { useUILanguage, translateText, localizeNode, formatDisplayMessage } from '../i18n/display';
@@ -58,7 +62,7 @@ import {
   type FunnelStepConfiguration,
   type FunnelTemplateCategory,
 } from './funnel-systeme-model';
-import type { BuilderPage, FunnelStep } from './BuilderWorkspace';
+import type { BuilderPage, BuilderSection, FunnelStep } from './BuilderWorkspace';
 import type { Asset, Dialog } from './asset-model';
 import type { BusinessEvent } from '../backend/metrics';
 import type { CanonicalLead } from '../store/slices/crmSlice';
@@ -169,7 +173,6 @@ export function FunnelStepWorkspace({
   const [changingTemplate, setChangingTemplate] = useState(false);
   const [templateFilter, setTemplateFilter] = useState<'Step' | FunnelTemplateCategory | 'All'>('Step');
   const [templateSearch, setTemplateSearch] = useState('');
-  const [previewTpl, setPreviewTpl] = useState<{ title: string; page: BuilderPage; color: string } | null>(null);
   const [range, setRange] = useState(() => rangeFor(30));
   const [draggedId, setDraggedId] = useState('');
 
@@ -179,11 +182,27 @@ export function FunnelStepWorkspace({
 
   // Modals for Add Step, Coupon, Order Bump, Automation Rule, Template Confirm
   const [addStepOpen, setAddStepOpen] = useState(false);
+  const [newStepCreationMode, setNewStepCreationMode] = useState<'blank' | 'template' | 'ai'>('blank');
+  const [stepModeMenuOpen, setStepModeMenuOpen] = useState(false);
+  const stepModeMenuRef = useRef<HTMLDivElement>(null);
+  const [newStepAiBrief, setNewStepAiBrief] = useState('');
+  const [creatingAiStep, setCreatingAiStep] = useState(false);
   const [newStepName, setNewStepName] = useState('');
   const [newStepType, setNewStepType] = useState('Opt-in');
   const [newStepSlug, setNewStepSlug] = useState('/opt-in');
   const [slugManuallyEdited, setSlugManuallyEdited] = useState(false);
   const [pendingTemplate, setPendingTemplate] = useState<LocalizedGlobalFunnelTemplate | null>(null);
+
+  useEffect(() => {
+    if (!stepModeMenuOpen) return;
+    const handleOutside = (ev: MouseEvent) => {
+      if (stepModeMenuRef.current && !stepModeMenuRef.current.contains(ev.target as Node)) {
+        setStepModeMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, [stepModeMenuOpen]);
 
   const [couponModalOpen, setCouponModalOpen] = useState(false);
   const [couponCode, setCouponCode] = useState('');
@@ -207,7 +226,8 @@ export function FunnelStepWorkspace({
   const leads = useEntities<CanonicalLead>('leads');
   const orders = useEntities<{ id: string; amount?: number; total?: number; currency?: string; customerName?: string; customerEmail?: string; productName?: string; status?: string; createdAt?: string; assetId?: string; funnelId?: string }>('orders');
 
-  const funnelCurrency = asset.currency || asset.document.funnel.currency || 'EUR';
+  const { currency: contextCurrency } = useCurrency();
+  const funnelCurrency = asset.currency || asset.document.funnel.currency || contextCurrency || 'USD';
   const defaultDomainHost = useMemo(() => {
     const slug = (tenant?.name || tenant?.id || 'workspace')
       .toLowerCase()
@@ -239,8 +259,11 @@ export function FunnelStepWorkspace({
     [activePage, isSalesStep, currentStepCategory]
   );
 
-  const openAddStepModal = () => {
+  const openAddStepModal = (mode: 'blank' | 'template' | 'ai' = newStepCreationMode) => {
+    setNewStepCreationMode(mode);
+    setStepModeMenuOpen(false);
     setNewStepName('');
+    setNewStepAiBrief('');
     setNewStepType('Opt-in');
     setNewStepSlug('/opt-in');
     setSlugManuallyEdited(false);
@@ -334,8 +357,9 @@ export function FunnelStepWorkspace({
     return nextPage;
   };
 
-  const handleCreateStep = (e: React.FormEvent) => {
+  const handleCreateStep = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (creatingAiStep) return;
     const cleanName = newStepName.trim();
     if (!cleanName) return;
     const nameSlug = cleanName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
@@ -351,27 +375,135 @@ export function FunnelStepWorkspace({
       uniquePath = `${normalizedPath}-${suffix++}`;
     }
     const pageId = crypto.randomUUID();
-    const newPage = buildDefaultStepPage({
+    const basePage = buildDefaultStepPage({
       id: pageId,
       name: cleanName,
       path: uniquePath,
       stepType: newStepType,
-      templateSelected: true,
+      templateSelected: newStepCreationMode !== 'template',
     });
+
+    let finalPage: BuilderPage = basePage;
+
+    if (newStepCreationMode === 'blank' || newStepCreationMode === 'template') {
+      finalPage = {
+        ...basePage,
+        sections: [],
+        templateSelected: newStepCreationMode === 'blank',
+      };
+    } else if (newStepCreationMode === 'ai') {
+      setCreatingAiStep(true);
+      try {
+        const briefText = [
+          `Funnel: ${asset.name}`,
+          `Step Name: ${cleanName}`,
+          `Step Type: ${newStepType}`,
+          `Language: ${ar ? 'modern business Arabic' : 'English'}`,
+          newStepAiBrief.trim() ? `Details: ${newStepAiBrief.trim()}` : '',
+        ]
+          .filter(Boolean)
+          .join('\n');
+        const aiDraft = await generateBuilderDraft('funnel', briefText);
+        const mkSec = (
+          type: BuilderSection['type'],
+          title: string,
+          body: string,
+          extra: Record<string, string> = {},
+        ): BuilderSection => ({
+          id: crypto.randomUUID(),
+          type,
+          content: {
+            title,
+            body,
+            button: aiDraft.cta || (ar ? 'ابدأ الآن' : 'Get Started'),
+            ...extra,
+          },
+          styles: {
+            padding: '56px 24px',
+            backgroundColor: '#ffffff',
+            textAlign: 'Center',
+            typography: '',
+            customCss: '',
+            visibility: 'All devices',
+            animation: 'None',
+          },
+        });
+
+        const category = normalizeStepCategory(newStepType);
+        const aiSections: BuilderSection[] = [];
+        aiSections.push(
+          mkSec('Hero', aiDraft.headline || cleanName, aiDraft.description || '', {
+            destinationType: 'Scroll to Section',
+          }),
+        );
+        if (Array.isArray(aiDraft.benefits) && aiDraft.benefits.length > 0) {
+          aiSections.push(
+            mkSec(
+              'Program Highlights',
+              ar ? 'أبرز المزايا والقيمة المقدمة' : 'Why Choose This Offer',
+              aiDraft.benefits.join(' • '),
+              { items: JSON.stringify(aiDraft.benefits) },
+            ),
+          );
+        }
+        if (category === 'Opt-in') {
+          aiSections.push(
+            mkSec(
+              'Form',
+              aiDraft.nextStep || cleanName,
+              aiDraft.description || '',
+              {
+                fields: JSON.stringify(['Name', 'Email', 'Phone']),
+                button: aiDraft.cta || (ar ? 'احصل على العرض الآن' : 'Claim Instant Access'),
+                successMessage: aiDraft.confirmation || (ar ? 'شكراً لتسجيلك!' : 'Thank you! Check your inbox.'),
+              },
+            ),
+          );
+        } else if (category === 'Order Form' || category === 'Sales') {
+          const seeded = basePage.sections.map(sec => ({
+            ...sec,
+            id: crypto.randomUUID(),
+          }));
+          aiSections.push(...seeded.filter(sec => sec.type !== 'Hero'));
+        }
+        if (Array.isArray(aiDraft.faq) && aiDraft.faq.length > 0 && category !== 'Thank You') {
+          aiSections.push(
+            mkSec(
+              'FAQ',
+              ar ? 'الأسئلة الشائعة' : 'Frequently Asked Questions',
+              aiDraft.faq.map(f => `${f.question} — ${f.answer}`).join('\n'),
+              { items: JSON.stringify(aiDraft.faq) },
+            ),
+          );
+        }
+        finalPage = {
+          ...basePage,
+          sections: aiSections.length > 0 ? aiSections : basePage.sections,
+          templateSelected: true,
+        };
+      } catch (err) {
+        showToast.error(err instanceof Error ? err.message : translateText('AI generation could not be completed.'));
+        setCreatingAiStep(false);
+        return;
+      } finally {
+        setCreatingAiStep(false);
+      }
+    }
+
     const newStep: FunnelStep = {
       id: crypto.randomUUID(),
       label: cleanName,
       pageId,
       type: newStepType,
       category: normalizeStepCategory(newStepType),
-      templateSelected: true,
+      templateSelected: newStepCreationMode !== 'template',
     };
     void updateAsset(asset.id, cur => ({
       ...cur,
       updated: new Date().toISOString(),
       document: {
         ...cur.document,
-        pages: [...cur.document.pages, newPage],
+        pages: [...cur.document.pages, finalPage],
         steps: [...cur.document.steps, newStep],
         funnel: {
           ...cur.document.funnel,
@@ -381,13 +513,21 @@ export function FunnelStepWorkspace({
       },
     }));
     setViewingInactive(false);
+    setChangingTemplate(newStepCreationMode === 'template');
     selected(pageId);
     setSubTab('Configuration');
     setAddStepOpen(false);
     setNewStepName('');
+    setNewStepAiBrief('');
     setNewStepSlug('/opt-in');
     setSlugManuallyEdited(false);
-    showToast.success(t('Funnel step added', 'تمت إضافة الخطوة بنجاح'));
+    showToast.success(
+      newStepCreationMode === 'template'
+        ? t('Step created — choose a template below', 'تمت إضافة الخطوة — اختر القالب المناسب أدناه')
+        : newStepCreationMode === 'ai'
+          ? t('AI funnel step created!', 'تم إنشاء الخطوة بالذكاء الاصطناعي بنجاح!')
+          : t('Blank funnel step added', 'تمت إضافة خطوة فارغة بنجاح'),
+    );
   };
 
   // Merge Global Funnel Templates + existing Catalog templates converted to step cards
@@ -579,14 +719,91 @@ export function FunnelStepWorkspace({
             );
           })}
 
-          <button
-            type="button"
-            className="sys-add-step-btn"
-            onClick={openAddStepModal}
-          >
-            <Plus size={15} />
-            <span>{t('Add step', 'أضف خطوة')}</span>
-          </button>
+          <div className="sys-add-step-bar" ref={stepModeMenuRef}>
+            <button
+              type="button"
+              className="sys-add-step-btn"
+              onClick={() => openAddStepModal(newStepCreationMode)}
+            >
+              <Plus size={15} />
+              <span>{t('Add step', 'أضف خطوة')}</span>
+            </button>
+            <button
+              type="button"
+              className="sys-add-step-mode-trigger"
+              aria-haspopup="menu"
+              aria-expanded={stepModeMenuOpen}
+              title={t('Choose step creation mode (Blank, Template, or AI)', 'اختر طريقة إنشاء الخطوة (فارغ، قالب، أو ذكاء اصطناعي)')}
+              onClick={() => setStepModeMenuOpen(v => !v)}
+            >
+              {newStepCreationMode === 'template' ? (
+                <LayoutTemplate size={14} />
+              ) : newStepCreationMode === 'ai' ? (
+                <Sparkles size={14} />
+              ) : (
+                <Wand2 size={14} />
+              )}
+              <span>
+                {newStepCreationMode === 'template'
+                  ? t('Template', 'قالب')
+                  : newStepCreationMode === 'ai'
+                    ? t('AI', 'ذكاء اصطناعي')
+                    : t('Blank', 'فارغ')}
+              </span>
+              <ChevronDown size={13} />
+            </button>
+
+            {stepModeMenuOpen && (
+              <div className="sys-add-step-mode-menu" role="menu">
+                <div className="sys-add-step-mode-head">
+                  {t('Step Creation Mode', 'طريقة إنشاء الخطوة')}
+                </div>
+                {(
+                  [
+                    {
+                      id: 'blank' as const,
+                      icon: Wand2,
+                      title: t('Blank Step', 'خطوة فارغة'),
+                      sub: t('Start from an empty canvas', 'ابدأ بصفحة فارغة تماماً'),
+                    },
+                    {
+                      id: 'template' as const,
+                      icon: LayoutTemplate,
+                      title: t('Use Template', 'استخدام قالب'),
+                      sub: t('Pick a ready-made step layout', 'اختر من قوالب الخطوات الجاهزة'),
+                    },
+                    {
+                      id: 'ai' as const,
+                      icon: Sparkles,
+                      title: t('Build with AI', 'البناء بالذكاء الاصطناعي'),
+                      sub: t('Generate sections & copy with AI', 'توليد أقسام ومحتوى الخطوة ذكياً'),
+                    },
+                  ]
+                ).map(item => {
+                  const ModeIcon = item.icon;
+                  const activeMode = newStepCreationMode === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      role="menuitem"
+                      className={`sys-add-step-mode-option ${activeMode ? 'active' : ''}`}
+                      onClick={() => openAddStepModal(item.id)}
+                    >
+                      <span className="sys-add-step-mode-icon">
+                        <ModeIcon size={15} />
+                      </span>
+                      <span className="sys-add-step-mode-copy">
+                        <b>{item.title}</b>
+                        <small>{item.sub}</small>
+                      </span>
+                      {activeMode && <Check size={14} className="sys-add-step-mode-check" />}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
         </div>
 
         <div className="sys-fallback-section">
@@ -631,10 +848,10 @@ export function FunnelStepWorkspace({
                   type="button"
                   className="aw-secondary"
                   onClick={() =>
-                    setPreviewTpl({
-                      title: inactivePage.name,
-                      page: inactivePage,
-                      color: asset.settings.color || '#6366f1',
+                    openExternalAssetPreview(asset.id, {
+                      pageId: '__inactive__',
+                      draftAsset: asset,
+                      lang,
                     })
                   }
                 >
@@ -751,7 +968,7 @@ export function FunnelStepWorkspace({
                   <button
                     type="button"
                     className="aw-primary"
-                    onClick={openAddStepModal}
+                    onClick={() => openAddStepModal()}
                   >
                     <Plus size={15} />
                     {t('Add First Step', 'أضف الخطوة الأولى')}
@@ -1489,7 +1706,7 @@ export function FunnelStepWorkspace({
                         )}
                       </span>
                     </div>
-                    <button type="button" className="aw-secondary" onClick={openAddStepModal}>
+                    <button type="button" className="aw-secondary" onClick={() => openAddStepModal()}>
                       <Plus size={14} />
                       {t('Add Step', 'أضف خطوة')}
                     </button>
@@ -1841,8 +2058,61 @@ export function FunnelStepWorkspace({
 
       {/* Add Step Modal */}
       {addStepOpen && (
-        <Modal title={t('Add Funnel Step', 'إضافة خطوة للمسار')} close={() => setAddStepOpen(false)}>
-          <form className="aw-modal-body" onSubmit={handleCreateStep} dir={ar ? 'rtl' : 'ltr'}>
+        <Modal title={t('Add Funnel Step', 'إضافة خطوة للمسار')} close={() => !creatingAiStep && setAddStepOpen(false)}>
+          <form className="aw-modal-body" onSubmit={e => void handleCreateStep(e)} dir={ar ? 'rtl' : 'ltr'}>
+            <div className="sys-step-mode-selector-field">
+              <span className="sys-step-mode-label">
+                {t('How do you want to create this step?', 'كيف ترغب في إنشاء هذه الخطوة؟')}
+              </span>
+              <div
+                className="sys-step-mode-grid"
+                role="radiogroup"
+                aria-label={t('Step creation mode', 'طريقة إنشاء الخطوة')}
+              >
+                {(
+                  [
+                    {
+                      id: 'blank' as const,
+                      icon: Wand2,
+                      title: t('Blank', 'فارغ'),
+                      desc: t('Clean blank canvas', 'صفحة فارغة تماماً'),
+                    },
+                    {
+                      id: 'template' as const,
+                      icon: LayoutTemplate,
+                      title: t('Use Template', 'استخدام قالب'),
+                      desc: t('Ready-made layout', 'اختيار قالب جاهز'),
+                    },
+                    {
+                      id: 'ai' as const,
+                      icon: Sparkles,
+                      title: t('Build with AI', 'البناء بالذكاء الاصطناعي'),
+                      desc: t('AI sections & copy', 'توليد ذكي للمحتوى'),
+                    },
+                  ]
+                ).map(modeItem => {
+                  const ModeIcon = modeItem.icon;
+                  const activeMode = newStepCreationMode === modeItem.id;
+                  return (
+                    <button
+                      key={modeItem.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={activeMode}
+                      className={`sys-step-mode-card ${activeMode ? 'active' : ''}`}
+                      onClick={() => setNewStepCreationMode(modeItem.id)}
+                    >
+                      <span className="sys-step-mode-card-icon">
+                        <ModeIcon size={16} />
+                      </span>
+                      <strong>{modeItem.title}</strong>
+                      <small>{modeItem.desc}</small>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
             <label>
               {t('Step Name', 'اسم الخطوة')}
               <input
@@ -1891,12 +2161,50 @@ export function FunnelStepWorkspace({
                 placeholder={defaultSlugForStepType(newStepType)}
               />
             </label>
+
+            {newStepCreationMode === 'ai' && (
+              <label>
+                {t('AI Step Brief (optional)', 'وصف موجز للخطوة والعرض (اختياري)')}
+                <textarea
+                  rows={2}
+                  value={newStepAiBrief}
+                  onChange={e => setNewStepAiBrief(e.target.value)}
+                  placeholder={t(
+                    'Describe the offer, audience, or goal for this step so AI writes tailored copy...',
+                    'صف العرض أو الجمهور أو الهدف من هذه الخطوة ليقوم الذكاء الاصطناعي بكتابة محتوى مخصص...',
+                  )}
+                />
+              </label>
+            )}
+
             <footer>
-              <button type="button" className="aw-secondary" onClick={() => setAddStepOpen(false)}>
+              <button
+                type="button"
+                className="aw-secondary"
+                disabled={creatingAiStep}
+                onClick={() => setAddStepOpen(false)}
+              >
                 {t('Cancel', 'إلغاء')}
               </button>
-              <button type="submit" className="aw-primary">
-                {t('Save Step', 'حفظ الخطوة')}
+              <button type="submit" className="aw-primary" disabled={creatingAiStep}>
+                {creatingAiStep ? (
+                  <>
+                    <LoaderCircle size={14} className="animate-spin" />
+                    {t('Generating with AI...', 'جارٍ التوليد بالذكاء الاصطناعي...')}
+                  </>
+                ) : newStepCreationMode === 'template' ? (
+                  <>
+                    <LayoutTemplate size={14} />
+                    {t('Continue to Templates', 'المتابعة لاختيار القالب')}
+                  </>
+                ) : newStepCreationMode === 'ai' ? (
+                  <>
+                    <Sparkles size={14} />
+                    {t('Build Step with AI', 'بناء الخطوة بالذكاء الاصطناعي')}
+                  </>
+                ) : (
+                  t('Create Blank Step', 'إنشاء خطوة فارغة')
+                )}
               </button>
             </footer>
           </form>
@@ -2138,27 +2446,6 @@ export function FunnelStepWorkspace({
               </button>
             </footer>
           </form>
-        </Modal>
-      )}
-
-      {/* Template Live Preview Modal */}
-      {previewTpl && (
-        <Modal title={previewTpl.title} close={() => setPreviewTpl(null)}>
-          <div className="sys-tpl-modal-preview">
-            <PublishedPage
-              asset={{
-                ...asset,
-                settings: { ...asset.settings, color: previewTpl.color || '#6366f1' },
-                document: {
-                  ...asset.document,
-                  pages: [previewTpl.page],
-                },
-              }}
-              pageId={previewTpl.page.id}
-              readOnly
-              language={lang}
-            />
-          </div>
         </Modal>
       )}
     </div>

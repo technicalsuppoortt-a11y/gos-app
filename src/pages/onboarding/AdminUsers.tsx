@@ -2813,9 +2813,17 @@ export function AdminUsers() {
               const email = String(data.get('email') || '')
                 .trim()
                 .toLowerCase();
-              if (invites.some((i) => i.email === email)) {
+              const currentAdminEmail = String(currentUser?.email || '')
+                .trim()
+                .toLowerCase();
+              if (
+                (currentAdminEmail && currentAdminEmail === email) ||
+                invites.some(
+                  (i) => String(i.email || '').trim().toLowerCase() === email,
+                )
+              ) {
                 setError(
-                  isAgency
+                  isAgency || (currentAdminEmail && currentAdminEmail === email)
                     ? t(
                         'This email already has an account.',
                         'هذا البريد مسجل بحساب بالفعل.',

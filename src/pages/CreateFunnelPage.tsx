@@ -64,7 +64,7 @@ export function CreateFunnelPage({
 }: {
   domains?: Domain[];
   onBack: () => void;
-  onOpenAiPage: (prefill: { name: string; domain: string; currency: CurrencyCode }) => void;
+  onOpenAiPage: (prefill: { name: string; domain: string; currency?: CurrencyCode }) => void;
   onCreate: (asset: Asset, openWorkspace?: boolean) => void | Promise<unknown>;
 }) {
   const lang = useUILanguage();
@@ -73,12 +73,19 @@ export function CreateFunnelPage({
   const tenant = useSelector((s: RootState) => s.auth.tenant);
   const { currency: contextCurrency } = useCurrency();
 
-  const [option, setOption] = useState<FunnelCreationOption>('audience');
+  const [option, setOption] = useState<FunnelCreationOption>('custom');
   const [name, setName] = useState('');
   const [selectedDomain, setSelectedDomain] = useState('__default__');
   const [currency, setCurrency] = useState<CurrencyCode>(
     isCurrencyCode(contextCurrency) ? contextCurrency : 'USD',
   );
+  const currencyManuallySetRef = useRef(false);
+
+  useEffect(() => {
+    if (!currencyManuallySetRef.current && isCurrencyCode(contextCurrency)) {
+      setCurrency(contextCurrency);
+    }
+  }, [contextCurrency]);
   const [selectedTemplateId, setSelectedTemplateId] = useState('');
   const [templateModalOpen, setTemplateModalOpen] = useState(false);
   const [error, setError] = useState('');
@@ -172,26 +179,19 @@ export function CreateFunnelPage({
     featured?: boolean;
   }[] = [
     {
-      id: 'audience',
-      title: ar ? 'بناء جمهور' : translateText('Build an Audience'),
+      id: 'custom',
+      title: ar ? 'فارغ' : translateText('Blank'),
       desc: ar
-        ? 'اجمع عناوين البريد الإلكتروني وبيانات العملاء المحتملين لتنمية قائمتك البريدية.'
-        : translateText('Collect email addresses and capture qualified leads to grow your list.'),
-      stepsHint: ar ? 'صفحة الاشتراك + صفحة الشكر' : translateText('Opt-in Page + Thank You Page'),
-      icon: Users,
-    },
-    {
-      id: 'sell',
-      title: ar ? 'بيع منتج أو خدمة' : translateText('Sell'),
-      desc: ar
-        ? 'اعرض منتجك أو خدمتك واستقبل الطلبات والمدفوعات بخطوات تحويل واضحة.'
-        : translateText('Showcase an offer, accept orders, and convert visitors into paying buyers.'),
-      stepsHint: ar ? 'نموذج الطلب + صفحة الشكر' : translateText('Order Form + Thank You Page'),
-      icon: ShoppingCart,
+        ? 'ابدأ بمساحة عمل نظيفة وأضف خطوات وصفحات المسار يدوياً حسب رؤيتك.'
+        : translateText('Start from a clean funnel workspace and add custom steps at your own pace.'),
+      stepsHint: ar
+        ? 'مسار فارغ · إضافة الخطوات يدوياً'
+        : translateText('Blank funnel · add steps manually'),
+      icon: Wand2,
     },
     {
       id: 'template',
-      title: ar ? 'قالب جاهز' : translateText('Template'),
+      title: ar ? 'استخدام قالب' : translateText('Use Template'),
       desc: ar
         ? 'اختر من مكتبة قوالب المسارات الاحترافية الجاهزة للتعديل الفوري.'
         : translateText('Start with a proven, conversion-ready multi-step funnel template.'),
@@ -201,19 +201,8 @@ export function CreateFunnelPage({
       icon: LayoutTemplate,
     },
     {
-      id: 'custom',
-      title: ar ? 'مسار مخصص' : translateText('Custom'),
-      desc: ar
-        ? 'ابدأ بمساحة عمل نظيفة وأضف خطوات وصفحات المسار يدوياً حسب رؤيتك.'
-        : translateText('Start from a clean funnel workspace and add custom steps at your own pace.'),
-      stepsHint: ar
-        ? 'مساحة عمل فارغة · إضافة الخطوات يدوياً'
-        : translateText('Blank funnel · add steps manually'),
-      icon: Wand2,
-    },
-    {
       id: 'ai',
-      title: ar ? 'الإنشاء بالذكاء الاصطناعي' : translateText('Create With AI'),
+      title: ar ? 'البناء بالذكاء الاصطناعي' : translateText('Build with AI'),
       desc: ar
         ? 'صف نشاطك التجاري وعرضك وسيقوم مهندس المسارات الذكي ببناء الصفحات والمحتوى الكامل.'
         : translateText('Describe your offer and audience — AI architects all funnel steps, copy, and sections for you.'),
@@ -222,7 +211,6 @@ export function CreateFunnelPage({
         : translateText('Full multi-step funnel + tailored copy'),
       tag: ar ? 'مُوصى به ✨' : translateText('AI Architect ✨'),
       icon: Sparkles,
-      featured: true,
     },
   ];
 
@@ -305,7 +293,7 @@ export function CreateFunnelPage({
       onOpenAiPage({
         name: name.trim(),
         domain: domainVal,
-        currency,
+        currency: currencyManuallySetRef.current ? currency : undefined,
       });
       return;
     }
@@ -435,20 +423,20 @@ export function CreateFunnelPage({
 
       <form className="cfp-layout" onSubmit={handleSubmit}>
         <div className="cfp-main-col">
-          {/* Step 1: 5 Creation Options */}
+          {/* Step 1: 3 Creation Options */}
           <section className="cfp-card" aria-labelledby="cfp-step-goal">
             <div className="cfp-section-head">
               <h2 id="cfp-step-goal">
                 <span className="cfp-step-num">1</span>
-                {ar ? 'اختر طريقة الإنشاء وهدف المسار' : translateText('Choose Your Funnel Starting Point')}
+                {ar ? 'اختر طريقة إنشاء المسار' : translateText('Choose Your Funnel Starting Point')}
               </h2>
               <span className="cfp-section-sub">
-                {ar ? '5 خيارات مرنة' : translateText('5 creation modes')}
+                {ar ? '3 خيارات إنشاء' : translateText('3 creation modes')}
               </span>
             </div>
 
             <div
-              className="cfp-options-grid"
+              className="cfp-options-grid is-three"
               role="radiogroup"
               aria-label={ar ? 'طريقة إنشاء المسار' : translateText('Funnel creation mode')}
             >
@@ -551,7 +539,10 @@ export function CreateFunnelPage({
                   value={currency}
                   options={currencySelectOptions}
                   onChange={val => {
-                    if (isCurrencyCode(val)) setCurrency(val);
+                    if (isCurrencyCode(val)) {
+                      currencyManuallySetRef.current = true;
+                      setCurrency(val);
+                    }
                   }}
                 />
               </div>

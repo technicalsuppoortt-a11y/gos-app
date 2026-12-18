@@ -29,7 +29,9 @@ export const workspaceThemes = {
 export type WorkspacePreferences = {
   name: string;
   logoUrl: string;
+  logoSize?: number;
   theme: keyof typeof workspaceThemes;
+  themeBrightness?: number;
   language: SupportedLocale;
   currency: string;
   mode: 'light' | 'dark' | 'system';
@@ -39,10 +41,30 @@ export type WorkspacePreferences = {
   themeSource?: 'workspace' | 'phoenix';
 };
 
+export const DEFAULT_LOGO_SIZE = 100;
+export const MIN_LOGO_SIZE = 60;
+export const MAX_LOGO_SIZE = 160;
+export const MIN_THEME_BRIGHTNESS = -40;
+export const MAX_THEME_BRIGHTNESS = 40;
+
+export function clampLogoSize(raw: unknown): number {
+  const num = typeof raw === 'number' ? raw : typeof raw === 'string' && raw.trim() ? Number(raw) : DEFAULT_LOGO_SIZE;
+  if (!Number.isFinite(num)) return DEFAULT_LOGO_SIZE;
+  return Math.min(MAX_LOGO_SIZE, Math.max(MIN_LOGO_SIZE, Math.round(num)));
+}
+
+export function clampThemeBrightness(raw: unknown): number {
+  const num = typeof raw === 'number' ? raw : typeof raw === 'string' && raw.trim() ? Number(raw) : 0;
+  if (!Number.isFinite(num)) return 0;
+  return Math.min(MAX_THEME_BRIGHTNESS, Math.max(MIN_THEME_BRIGHTNESS, Math.round(num)));
+}
+
 export const preferenceDefaults: WorkspacePreferences = {
   name: DEFAULT_BRAND_NAME,
   logoUrl: DEFAULT_BRAND_LOGO_URL,
+  logoSize: DEFAULT_LOGO_SIZE,
   theme: 'violet',
+  themeBrightness: 0,
   language: 'ar',
   currency: 'USD',
   mode: 'light',
@@ -74,6 +96,8 @@ export function sanitizeWorkspacePreferences(
   const rawTheme = typeof obj.theme === 'string' && Object.hasOwn(workspaceThemes, obj.theme)
     ? (obj.theme as WorkspacePreferences['theme'])
     : 'violet';
+  const rawBrightness = clampThemeBrightness(obj.themeBrightness);
+  const rawLogoSize = clampLogoSize(obj.logoSize);
   const rawLang: SupportedLocale = isSupportedLocale(obj.language) ? obj.language : 'ar';
   const rawMode: 'light' | 'dark' | 'system' =
     obj.mode === 'light' || obj.mode === 'dark' || obj.mode === 'system' ? obj.mode : 'light';
@@ -83,7 +107,9 @@ export function sanitizeWorkspacePreferences(
   return {
     name: /^upclick$/i.test(rawName) ? DEFAULT_BRAND_NAME : rawName,
     logoUrl: validLogo,
+    logoSize: rawLogoSize,
     theme: rawTheme,
+    themeBrightness: rawBrightness,
     language: rawLang,
     currency: rawCurr,
     mode: rawMode,
@@ -92,6 +118,114 @@ export function sanitizeWorkspacePreferences(
     ...(typeof obj.dateFormat === 'string' && { dateFormat: obj.dateFormat }),
     ...((obj.themeSource === 'workspace' || obj.themeSource === 'phoenix') && { themeSource: obj.themeSource }),
   };
+}
+
+const WORKSPACE_APPEARANCE_ACTIVE_KEY = 'gos.ws.appearance.active.v1';
+const WORKSPACE_APPEARANCE_SCOPE_PREFIX = 'gos.ws.appearance.v1:';
+const WORKSPACE_BOOT_PATH_RE = /^\/(dashboard|admin|crm|contacts|funnels|websites|forms|domains|media-storage|onboarding|auth\/phoenix|template-preview|asset-preview)(\/|$)/i;
+const MAX_CACHED_LOGO_CHARS = 240_000;
+
+function workspaceAppearanceScopeKey(uid: string, tenantId: string): string {
+  return `${WORKSPACE_APPEARANCE_SCOPE_PREFIX}${uid}:${tenantId}`;
+}
+
+export function writeCachedWorkspacePreferences(
+  uid: string,
+  tenantId: string,
+  values: WorkspacePreferences | null,
+  personal?: PersonalPreferences,
+): void {
+  if (typeof window === 'undefined' || !uid) return;
+  try {
+    const scopeKey = workspaceAppearanceScopeKey(uid, tenantId);
+    if (!values) {
+      window.localStorage.removeItem(scopeKey);
+      const rawActive = window.localStorage.getItem(WORKSPACE_APPEARANCE_ACTIVE_KEY);
+      if (rawActive) {
+        const parsed = JSON.parse(rawActive) as { uid?: string; tenantId?: string } | null;
+        if (parsed?.uid === uid && (!tenantId || parsed.tenantId === tenantId)) {
+          window.localStorage.removeItem(WORKSPACE_APPEARANCE_ACTIVE_KEY);
+        }
+      }
+      return;
+    }
+    const safeValues: WorkspacePreferences =
+      values.logoUrl && values.logoUrl.length > MAX_CACHED_LOGO_CHARS
+        ? { ...values, logoUrl: DEFAULT_BRAND_LOGO_URL }
+        : values;
+    const payload = JSON.stringify({
+      uid,
+      tenantId,
+      values: safeValues,
+      ...(personal && Object.keys(personal).length ? { personal } : {}),
+      updatedAt: Date.now(),
+    });
+    window.localStorage.setItem(scopeKey, payload);
+    window.localStorage.setItem(WORKSPACE_APPEARANCE_ACTIVE_KEY, payload);
+  } catch {
+    /* ignore restricted storage or quota errors */
+  }
+}
+
+export function clearCachedWorkspacePreferences(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.removeItem(WORKSPACE_APPEARANCE_ACTIVE_KEY);
+  } catch {
+    /* ignore restricted storage */
+  }
+}
+
+export function readCachedWorkspacePreferences(
+  uid: string,
+  tenantId: string,
+  role?: string | null,
+  impersonating = false,
+): { workspace: WorkspacePreferences | null; personal: PersonalPreferences } | null {
+  if (typeof window === 'undefined') return null;
+  if (role === 'SUPER_ADMIN' && !impersonating) return null;
+  try {
+    if (uid) {
+      const scopedRaw = window.localStorage.getItem(workspaceAppearanceScopeKey(uid, tenantId));
+      if (scopedRaw) {
+        const parsed = JSON.parse(scopedRaw) as { values?: unknown; personal?: Record<string, unknown> } | null;
+        if (parsed?.values && typeof parsed.values === 'object') {
+          return {
+            workspace: sanitizeWorkspacePreferences(parsed.values),
+            personal: readPersonal(parsed.personal),
+          };
+        }
+      }
+      const activeRaw = window.localStorage.getItem(WORKSPACE_APPEARANCE_ACTIVE_KEY);
+      if (activeRaw) {
+        const parsed = JSON.parse(activeRaw) as {
+          uid?: string;
+          tenantId?: string;
+          values?: unknown;
+          personal?: Record<string, unknown>;
+        } | null;
+        if (parsed?.uid === uid && (!tenantId || !parsed.tenantId || parsed.tenantId === tenantId) && parsed.values) {
+          return {
+            workspace: sanitizeWorkspacePreferences(parsed.values),
+            personal: readPersonal(parsed.personal),
+          };
+        }
+      }
+      return null;
+    }
+
+    if (!WORKSPACE_BOOT_PATH_RE.test(window.location.pathname)) return null;
+    const activeRaw = window.localStorage.getItem(WORKSPACE_APPEARANCE_ACTIVE_KEY);
+    if (!activeRaw) return null;
+    const parsed = JSON.parse(activeRaw) as { values?: unknown; personal?: Record<string, unknown> } | null;
+    if (!parsed?.values || typeof parsed.values !== 'object') return null;
+    return {
+      workspace: sanitizeWorkspacePreferences(parsed.values),
+      personal: readPersonal(parsed.personal),
+    };
+  } catch {
+    return null;
+  }
 }
 
 export function isDefaultBrandLogo(url?: string | null): boolean {
@@ -163,6 +297,7 @@ export async function saveWorkspacePreferences(tenantId: string, values: Workspa
     batch.set(doc(db, 'dashboardBrands', uid), record);
   }
   await batch.commit();
+  writeCachedWorkspacePreferences(uid, tenantId, values);
   if (Object.keys(personalPatch).length) {
     await setDoc(personalPreferencesRef(uid), personalPatch, { merge: true }).catch(() => {});
   }
@@ -178,9 +313,15 @@ export function useWorkspacePreferenceState() {
     values: null,
     sync: '',
   });
-  const [account, setAccount] = useState({
-    scope: '', workspace: null as WorkspacePreferences | null, personal: {} as PersonalPreferences,
-    loading: true, error: '',
+  const [account, setAccount] = useState(() => {
+    const cached = readCachedWorkspacePreferences(uid, tenantId, role, Boolean(impersonation));
+    return {
+      scope: uid ? scope : '',
+      workspace: cached?.workspace ?? null,
+      personal: cached?.personal ?? ({} as PersonalPreferences),
+      loading: true,
+      error: '',
+    };
   });
 
   useEffect(() => onSnapshot(doc(primaryDb, 'settings', 'publicAppearance'), snapshot => {
@@ -195,6 +336,20 @@ export function useWorkspacePreferenceState() {
 
   useEffect(() => {
     if (!uid) return;
+    const initialCached = readCachedWorkspacePreferences(uid, tenantId, role, Boolean(impersonation));
+    if (initialCached) {
+      setAccount(prev =>
+        prev.scope === scope && prev.workspace
+          ? prev
+          : {
+              scope,
+              workspace: initialCached.workspace,
+              personal: initialCached.personal,
+              loading: true,
+              error: '',
+            },
+      );
+    }
     if (!tenantId) {
       let active = true;
       const stopPersonal = onSnapshot(
@@ -241,16 +396,28 @@ export function useWorkspacePreferenceState() {
       const customLogoSource = orderedSources.find(item => !isDefaultBrandLogo(item.logoUrl));
       const customNameSource = orderedSources.find(item => item.name && item.name !== DEFAULT_BRAND_NAME);
       const customEmailSource = orderedSources.find(item => item.supportEmail && item.supportEmail !== DEFAULT_SUPPORT_EMAIL);
-      const workspace = baseWorkspace
+      const liveWorkspace = baseWorkspace
         ? {
             ...baseWorkspace,
             name: customNameSource?.name ?? baseWorkspace.name,
             logoUrl: customLogoSource?.logoUrl ?? baseWorkspace.logoUrl,
+            ...(customLogoSource?.logoSize ? { logoSize: customLogoSource.logoSize } : {}),
             supportEmail: customEmailSource?.supportEmail ?? baseWorkspace.supportEmail,
           }
         : null;
-      setAccount({ scope, workspace,
-        personal: inheritsProvider ? personal : { ...legacy, ...personal }, loading: pending.size > 0, error });
+      const stillLoading = pending.size > 0;
+      const workspace = liveWorkspace ?? (stillLoading ? initialCached?.workspace ?? null : null);
+      const resolvedPersonal = inheritsProvider ? personal : { ...legacy, ...personal };
+      if (!stillLoading && !(role === 'SUPER_ADMIN' && !impersonation)) {
+        writeCachedWorkspacePreferences(uid, tenantId, liveWorkspace, resolvedPersonal);
+      }
+      setAccount({
+        scope,
+        workspace,
+        personal: Object.keys(resolvedPersonal).length ? resolvedPersonal : stillLoading ? (initialCached?.personal ?? {}) : resolvedPersonal,
+        loading: stillLoading,
+        error,
+      });
     };
     const failed = (source: string, cause: unknown) => {
       if ((cause as { code?: string })?.code !== 'permission-denied' && (source === 'tenant' || (source === 'personal' && auth.currentUser?.uid === uid))) error = backendError(cause);
@@ -284,8 +451,12 @@ export function useWorkspacePreferenceState() {
     const stopProfile = onSnapshot(doc(workspaceDb, 'users', uid), snapshot => {
       if (!active) return;
       const profile = snapshot.data();
-      const linkedAdmin = profile?.supportParentId ||
-        (profile?.accountType === 'agency' ? profile.billingOwnerId || profile.createdBy : '') ||
+      const linkedAdmin =
+        profile?.supportParentId ||
+        profile?.parentAdminId ||
+        profile?.billingOwnerId ||
+        profile?.createdBy ||
+        (typeof profile?.ownerId === 'string' && profile.ownerId !== uid ? profile.ownerId : '') ||
         adminUid;
       if (linkedAdmin !== parentId) {
         stopParent();
@@ -330,21 +501,36 @@ export function useWorkspacePreferenceState() {
     }, cause => failed('profile', cause));
 
     return () => { active = false; stopTenant(); stopSelf(); stopPersonal(); stopPersonalMirror(); stopProfile(); stopParent(); stopLegacy(); };
-  }, [uid, tenantId, adminUid, role, scope]);
+  }, [uid, tenantId, adminUid, role, impersonation, scope]);
 
-  const current = uid && scope === account.scope ? account : null;
+  const bootFallback = !uid ? readCachedWorkspacePreferences('', '', null, false) : null;
+  const scopedFallback = uid && scope !== account.scope
+    ? readCachedWorkspacePreferences(uid, tenantId, role, Boolean(impersonation))
+    : null;
+  const current = uid
+    ? (scope === account.scope
+        ? account
+        : scopedFallback
+          ? { scope, workspace: scopedFallback.workspace, personal: scopedFallback.personal, loading: true, error: '' }
+          : null)
+    : bootFallback
+      ? { scope: '', workspace: bootFallback.workspace, personal: bootFallback.personal, loading: true, error: '' }
+      : null;
   const publicValues = publicState.values;
   const publicSync = publicState.sync;
+  const onWorkspaceBootPath = typeof window !== 'undefined' && WORKSPACE_BOOT_PATH_RE.test(window.location.pathname);
 
   return {
     scope, uid, tenantId,
     canPublish: !impersonation && (role === 'ADMIN' || role === 'SUPER_ADMIN'),
     hasSavedWorkspace: Boolean(current?.workspace),
-    values: role === 'SUPER_ADMIN' && !impersonation ? publicValues : current?.workspace ?? publicValues,
+    values: role === 'SUPER_ADMIN' && !impersonation
+      ? publicValues
+      : current?.workspace ?? (onWorkspaceBootPath ? null : publicValues),
     publicValues,
     publicSync,
     personal: current?.personal ?? inheritWorkspacePreferences,
-    loading: Boolean(uid && (!current || current.loading)),
+    loading: Boolean((uid && (!current || current.loading)) || (!uid && onWorkspaceBootPath)),
     error: current?.error ?? '',
   };
 }

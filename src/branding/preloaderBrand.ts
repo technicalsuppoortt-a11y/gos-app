@@ -17,15 +17,23 @@ export const PRELOADER_BRAND_STORAGE_KEY = 'gos.preloader.brand';
 export interface PreloaderBrandSnapshot {
   name: string;
   logo: string;
+  /** Remote logo URL that `logo` is an inline copy of. */
+  logoSource?: string;
+  logoSize?: number;
   tagline: string;
   primary: string;
+  hover?: string;
   accent: string;
   soft: string;
+  darkBg?: string;
+  theme?: string;
+  themeBrightness?: number;
+  mode?: 'light' | 'dark' | 'system';
   customLogo: boolean;
   isCustom: boolean;
 }
 
-const WORKSPACE_LOADER_PATH_RE = /^\/(dashboard|admin|crm|funnels|websites|domains|onboarding|auth\/phoenix)(\/|$)/i;
+const WORKSPACE_LOADER_PATH_RE = /^\/(dashboard|admin|crm|contacts|funnels|websites|forms|domains|media-storage|onboarding|auth\/phoenix|template-preview|asset-preview)(\/|$)/i;
 const SAFE_COLOR_RE = /^(#[0-9a-fA-F]{3,8}|rgba?\([^();]{1,64}\)|hsla?\([^();]{1,64}\))$/;
 const MAX_INLINE_LOGO_CHARS = 240_000;
 
@@ -93,10 +101,42 @@ export function readPreloaderBrand(pathname?: string): PreloaderBrandSnapshot | 
     const defaultSoft = primary.toLowerCase() === '#7c3aed' ? '#EDE9FE' : mixHexWithWhite(primary, 0.12, '#EDE9FE');
     const accent = parsed.accent ? sanitizeColor(parsed.accent, defaultAccent) : defaultAccent;
     const soft = parsed.soft ? sanitizeColor(parsed.soft, defaultSoft) : defaultSoft;
+    const hover = parsed.hover ? sanitizeColor(parsed.hover, primary) : primary;
+    const darkBg = parsed.darkBg ? sanitizeColor(parsed.darkBg, '#0F172A') : undefined;
+    const theme = typeof parsed.theme === 'string' && /^[a-z]{3,20}$/.test(parsed.theme) ? parsed.theme : undefined;
+    const themeBrightness = typeof parsed.themeBrightness === 'number' && Number.isFinite(parsed.themeBrightness)
+      ? Math.max(-40, Math.min(40, Math.round(parsed.themeBrightness)))
+      : 0;
+    const logoSize = typeof parsed.logoSize === 'number' && Number.isFinite(parsed.logoSize)
+      ? Math.max(60, Math.min(160, Math.round(parsed.logoSize)))
+      : 100;
+    const mode = parsed.mode === 'light' || parsed.mode === 'dark' || parsed.mode === 'system' ? parsed.mode : undefined;
     const customLogo = Boolean(logo);
-    const isCustom = customLogo || name.toLowerCase() !== DEFAULT_BRAND_NAME.toLowerCase() || primary.toLowerCase() !== '#7c3aed';
+    const isCustom =
+      customLogo ||
+      logoSize !== 100 ||
+      themeBrightness !== 0 ||
+      (Boolean(theme) && theme !== 'violet') ||
+      name.toLowerCase() !== DEFAULT_BRAND_NAME.toLowerCase() ||
+      primary.toLowerCase() !== '#7c3aed';
     if (!isCustom) return null;
-    return { name, logo, tagline, primary, accent, soft, customLogo, isCustom };
+    return {
+      name,
+      logo,
+      ...(logo.startsWith('data:') && typeof parsed.logoSource === 'string' ? { logoSource: parsed.logoSource } : {}),
+      logoSize,
+      tagline,
+      primary,
+      hover,
+      accent,
+      soft,
+      ...(darkBg ? { darkBg } : {}),
+      ...(theme ? { theme } : {}),
+      themeBrightness,
+      ...(mode ? { mode } : {}),
+      customLogo,
+      isCustom,
+    };
   } catch {
     return null;
   }
@@ -197,6 +237,19 @@ async function compactLogoDataUrl(source: string): Promise<string> {
   return compact;
 }
 
+/** The stored inline copy of `source`, when one was already captured. */
+function readInlinedLogo(source: string): string {
+  try {
+    const raw = window.localStorage.getItem(PRELOADER_BRAND_STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) as { logo?: unknown; logoSource?: unknown } | null : null;
+    return parsed && parsed.logoSource === source && typeof parsed.logo === 'string' && parsed.logo.startsWith('data:image/')
+      ? parsed.logo
+      : '';
+  } catch {
+    return '';
+  }
+}
+
 export function clearPreloaderBrand(): void {
   if (typeof window !== 'undefined') {
     try {
@@ -211,10 +264,16 @@ export function clearPreloaderBrand(): void {
 export function writePreloaderBrand(input: {
   name?: string | null;
   logo?: string | null;
+  logoSize?: number | null;
   tagline?: string | null;
   primary?: string | null;
+  hover?: string | null;
   accent?: string | null;
   soft?: string | null;
+  darkBg?: string | null;
+  theme?: string | null;
+  themeBrightness?: number | null;
+  mode?: 'light' | 'dark' | 'system' | null;
 } | null): void {
   if (typeof window === 'undefined') return;
   if (!input) {
@@ -226,27 +285,54 @@ export function writePreloaderBrand(input: {
   const rawLogo = sanitizeLogoUrl(input.logo);
   const extractedMark = rawLogo ? extractBrandMark(rawLogo) : '';
   const preferredLogo = extractedMark || rawLogo;
+  const logoSize = typeof input.logoSize === 'number' && Number.isFinite(input.logoSize)
+    ? Math.max(60, Math.min(160, Math.round(input.logoSize)))
+    : 100;
   const tagline = (input.tagline || '').trim().slice(0, 160);
   const primary = sanitizeColor(input.primary, '#7C3AED');
+  const hover = input.hover ? sanitizeColor(input.hover, primary) : primary;
   const defaultAccent = primary.toLowerCase() === '#7c3aed' ? '#A78BFA' : mixHexWithWhite(primary, 0.52, '#A78BFA');
   const defaultSoft = primary.toLowerCase() === '#7c3aed' ? '#EDE9FE' : mixHexWithWhite(primary, 0.12, '#EDE9FE');
   const accent = input.accent ? sanitizeColor(input.accent, defaultAccent) : defaultAccent;
   const soft = input.soft ? sanitizeColor(input.soft, defaultSoft) : defaultSoft;
+  const darkBg = input.darkBg ? sanitizeColor(input.darkBg, '#0F172A') : undefined;
+  const theme = typeof input.theme === 'string' && /^[a-z]{3,20}$/.test(input.theme) ? input.theme : undefined;
+  const themeBrightness = typeof input.themeBrightness === 'number' && Number.isFinite(input.themeBrightness)
+    ? Math.max(-40, Math.min(40, Math.round(input.themeBrightness)))
+    : 0;
+  const mode = input.mode === 'light' || input.mode === 'dark' || input.mode === 'system' ? input.mode : undefined;
   const customLogo = Boolean(preferredLogo);
-  const isCustom = customLogo || name.toLowerCase() !== DEFAULT_BRAND_NAME.toLowerCase() || primary.toLowerCase() !== '#7c3aed';
+  const isCustom =
+    customLogo ||
+    logoSize !== 100 ||
+    themeBrightness !== 0 ||
+    (Boolean(theme) && theme !== 'violet') ||
+    name.toLowerCase() !== DEFAULT_BRAND_NAME.toLowerCase() ||
+    primary.toLowerCase() !== '#7c3aed';
 
   if (!isCustom) {
     clearPreloaderBrand();
     return;
   }
 
+  // Remote logos are inlined as a compact data URL (like the tab favicon) so
+  // the next boot paints the mark immediately instead of waiting on the network.
+  const remoteLogo = Boolean(preferredLogo) && !preferredLogo.startsWith('data:');
+  const inlinedLogo = remoteLogo ? readInlinedLogo(preferredLogo) : '';
+
   const liveSnapshot: PreloaderBrandSnapshot = {
     name,
-    logo: preferredLogo,
+    logo: inlinedLogo || preferredLogo,
+    logoSize,
     tagline,
     primary,
+    hover,
     accent,
     soft,
+    ...(darkBg ? { darkBg } : {}),
+    ...(theme ? { theme } : {}),
+    themeBrightness,
+    ...(mode ? { mode } : {}),
     customLogo,
     isCustom: true,
   };
@@ -259,10 +345,17 @@ export function writePreloaderBrand(input: {
         JSON.stringify({
           name,
           logo: logoToStore,
+          ...(remoteLogo && logoToStore.startsWith('data:') ? { logoSource: preferredLogo } : {}),
+          logoSize,
           tagline,
           primary,
+          hover,
           accent,
           soft,
+          ...(darkBg ? { darkBg } : {}),
+          ...(theme ? { theme } : {}),
+          themeBrightness,
+          ...(mode ? { mode } : {}),
         }),
       );
     } catch {
@@ -270,7 +363,18 @@ export function writePreloaderBrand(input: {
     }
   };
 
-  if (preferredLogo.length <= MAX_INLINE_LOGO_CHARS) {
+  if (remoteLogo) {
+    if (inlinedLogo) {
+      persist(inlinedLogo);
+    } else {
+      persist(preferredLogo.length <= MAX_INLINE_LOGO_CHARS ? preferredLogo : '');
+      void compactLogoDataUrl(preferredLogo)
+        .then(compact => {
+          if (compact && compact.length <= MAX_INLINE_LOGO_CHARS) persist(compact);
+        })
+        .catch(() => {});
+    }
+  } else if (preferredLogo.length <= MAX_INLINE_LOGO_CHARS) {
     persist(preferredLogo);
   } else if (preferredLogo.startsWith('data:image/')) {
     if (preferredLogo === lastThumbnailSource && lastThumbnailDataUrl) {

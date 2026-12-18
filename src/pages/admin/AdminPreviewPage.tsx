@@ -42,6 +42,7 @@ import type { RootState } from '../../store';
 import type { ManagementResource } from './live-model';
 import { TemplateContent } from './AdminRecordDetails';
 import { StandaloneTemplatePreview, useTemplatePreviewLanguage } from '../TemplatePreviewPage';
+import { readExternalAdminDraftPreview } from '../externalPreview';
 import type { Asset } from '../asset-model';
 import type { BuilderDocument } from '../BuilderWorkspace';
 import { pageCatalogTemplates } from '../../backend/pageTemplateCatalog';
@@ -52,6 +53,10 @@ import './admin-live.css';
 export function AdminPreviewPage() {
   const [params] = useSearchParams();
   const language = useTemplatePreviewLanguage(params.get('lang'));
+  const draftKey = params.get('draftKey') || '';
+  if (draftKey) {
+    return <AdminDraftSiteExternalPreview draftKey={draftKey} language={language} />;
+  }
   if (params.get('source') === 'step') {
     return <AdminStepTemplatePreview templateId={params.get('template') || ''} language={language} />;
   }
@@ -74,6 +79,58 @@ export function AdminPreviewPage() {
     );
   }
   return <AdminCatalogOrRecordPreview language={language} />;
+}
+
+function AdminDraftSiteExternalPreview({ draftKey, language }: { draftKey: string; language: string }) {
+  const ar = language.startsWith('ar');
+  const t = (en: string, arabic: string) => (ar ? arabic : translateTextForLanguage(en, language || 'en'));
+  const draft = useMemo(() => readExternalAdminDraftPreview(draftKey), [draftKey]);
+  const localizedRecord = useMemo(
+    () => (draft?.templateRecord ? localizeManagedTemplate(draft.templateRecord, ar) : undefined),
+    [ar, draft?.templateRecord],
+  );
+  const asset = useMemo<Asset | undefined>(() => {
+    if (!draft) return undefined;
+    if (localizedRecord) {
+      const pageTemplate = pageCatalogTemplates([localizedRecord])[0];
+      if (pageTemplate) return templateDesignAsset(pageTemplate);
+    }
+    const docData = localizedRecord?.builderDocument || draft.document;
+    if (!docData?.pages?.length) return undefined;
+    return {
+      id: localizedRecord?.id || 'draft-preview',
+      name: localizedRecord?.name || draft.name || t('Preview', 'معاينة'),
+      kind: draft.kind || (localizedRecord?.category === 'Funnels' ? 'funnel' : 'website'),
+      formAsset: Boolean(draft.template?.formAsset || localizedRecord?.category === 'Forms'),
+      templateDesign: draft.template?.templateDesign,
+      domain: draft.domain || '',
+      image: draft.image || docData.pages[0]?.featuredImage || '',
+      description: localizedRecord?.description || '',
+      updated: new Date().toISOString(),
+      settings: draft.settings || {
+        color: docData.theme?.color || '#7C3AED',
+        navigation: docData.pages.map(p => p.name).join(', '),
+        seo: draft.name,
+      },
+      document: docData,
+    };
+  }, [draft, localizedRecord]);
+
+  return (
+    <StandaloneTemplatePreview
+      key={`${draftKey}:${language}`}
+      title={asset?.name || draft?.name || t('Template preview', 'معاينة القالب')}
+      asset={asset}
+      language={language}
+      template={Boolean(draft?.templateRecord || draft?.template?.templateDesign)}
+      showLanguageToggle
+    >
+      <PreviewLoadingCard
+        language={language}
+        error={!draft ? t('Draft preview expired. Reopen preview from the editor.', 'انتهت جلسة معاينة المسودة. أعد فتح المعاينة من المحرر.') : undefined}
+      />
+    </StandaloneTemplatePreview>
+  );
 }
 
 function AdminBusinessAssetPreview({

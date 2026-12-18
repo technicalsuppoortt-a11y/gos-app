@@ -2,7 +2,13 @@ import { useMemo } from 'react';
 import { useSelector } from 'react-redux';
 import type { RootState } from '../store';
 import { usePhoenixBrand } from '../backend/phoenixBrand';
-import { DEFAULT_BRAND_NAME, isDefaultBrandLogo, useWorkspacePreferences } from '../backend/workspacePreferences';
+import {
+  clampLogoSize,
+  clampThemeBrightness,
+  DEFAULT_BRAND_NAME,
+  isDefaultBrandLogo,
+  useWorkspacePreferences,
+} from '../backend/workspacePreferences';
 import { workspaceTheme } from './workspaceTheme';
 import { isLaunchBrandPreview } from './launchBrandPreview';
 import { parseBrandColorRgb, readableSurfaceForeground, rgbToHex } from './dashboardBrandTokens';
@@ -19,6 +25,7 @@ export type ActiveBrandKit = {
   name: string;
   tagline: string;
   logoUrl: string;
+  logoSize: number;
   logoHasWordmark: boolean;
   primary: string;
   primaryHover: string;
@@ -38,7 +45,13 @@ function hex(value: string | undefined, fallback: string): string {
 
 export function resolveActiveBrandKit(input: {
   hasWorkspaceTheme: boolean;
-  workspace: { name: string; logoUrl: string; theme: Parameters<typeof workspaceTheme>[0] };
+  workspace: {
+    name: string;
+    logoUrl: string;
+    logoSize?: number;
+    theme: Parameters<typeof workspaceTheme>[0];
+    themeBrightness?: number;
+  };
   phoenix: ReturnType<typeof usePhoenixBrand>;
   tenantName?: string;
 }): ActiveBrandKit {
@@ -46,7 +59,9 @@ export function resolveActiveBrandKit(input: {
   const preview = isLaunchBrandPreview();
   const usePhoenix = Boolean(phoenix) && (preview || !hasWorkspaceTheme);
   const phoenixTheme = usePhoenix && phoenix?.brand.theme && phoenix.brand.theme.paletteId !== 'dashboard-default' ? phoenix.brand.theme : null;
-  const design = phoenixTheme ?? workspaceTheme(workspace.theme);
+  const themeBrightness = clampThemeBrightness(workspace.themeBrightness);
+  const logoSize = clampLogoSize(workspace.logoSize);
+  const design = phoenixTheme ?? workspaceTheme(workspace.theme, themeBrightness);
   const light = design.light as Record<string, string>;
   const primary = hex(light.buttonBackground || light.primary, DEFAULT_PRIMARY);
   const primaryHover = hex(light.hover, primary);
@@ -59,10 +74,17 @@ export function resolveActiveBrandKit(input: {
   const radius = design.appearance?.radius ?? 12;
   const shape = design.buttons?.shape;
   return {
-    isCustom: Boolean(phoenixTheme || (hasWorkspaceTheme && workspace.theme !== 'violet') || workspaceName || phoenixName || logoUrl),
+    isCustom: Boolean(
+      phoenixTheme ||
+      (hasWorkspaceTheme && (workspace.theme !== 'violet' || themeBrightness !== 0)) ||
+      workspaceName ||
+      phoenixName ||
+      logoUrl,
+    ),
     name,
     tagline: (usePhoenix ? phoenix?.brand.tagline : '') || '',
     logoUrl,
+    logoSize,
     logoHasWordmark: Boolean(usePhoenix && phoenix?.logo && logoUrl === phoenix.logo && phoenix.logoHasWordmark),
     primary,
     primaryHover,
@@ -79,8 +101,20 @@ export function useActiveBrandKit(): ActiveBrandKit {
   const { effective, hasWorkspaceTheme } = useWorkspacePreferences();
   const tenantName = useSelector((state: RootState) => state.auth.tenant?.name || '');
   return useMemo(
-    () => resolveActiveBrandKit({ hasWorkspaceTheme, workspace: { name: effective.name, logoUrl: effective.logoUrl, theme: effective.theme }, phoenix, tenantName }),
-    [hasWorkspaceTheme, effective.name, effective.logoUrl, effective.theme, phoenix, tenantName],
+    () =>
+      resolveActiveBrandKit({
+        hasWorkspaceTheme,
+        workspace: {
+          name: effective.name,
+          logoUrl: effective.logoUrl,
+          logoSize: effective.logoSize,
+          theme: effective.theme,
+          themeBrightness: effective.themeBrightness,
+        },
+        phoenix,
+        tenantName,
+      }),
+    [hasWorkspaceTheme, effective.name, effective.logoUrl, effective.logoSize, effective.theme, effective.themeBrightness, phoenix, tenantName],
   );
 }
 
