@@ -160,6 +160,7 @@ export function normalizeConversation(row: ApiRecord, messages: ApiRecord[] = ro
   return {
     id: row.id, name, initials: name.split(/\s+/).slice(0, 2).map((v: string) => v[0]).join(''),
     lastInboundAt: lastCustomerMessageAt(row, messages),
+    humanAgent: row.human_agent === true,
     ...(typeof row.avatar_url === 'string' && row.avatar_url.startsWith('https://') ? { avatar: row.avatar_url } : {}),
     ...(typeof row.avatar_path === 'string' ? { avatarPath: row.avatar_path } : {}),
     channel: ['instagram', /* 'facebook', */ 'whatsapp', 'messenger', 'webchat', 'email'].includes(row.channel) ? row.channel : 'webchat',

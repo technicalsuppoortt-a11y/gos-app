@@ -946,10 +946,12 @@ export const Inbox: React.FC<Props> = ({ aiMode, setAiMode, setSent }) => {
 
   const send = async () => {
     if (!canSend) return;
-    if (!demoInbox && mode === 'reply' && !metaMessagingWindow(active.channel, lastCustomerMessageAt(active, active.messages)).allowed) {
+    if (!demoInbox && mode === 'reply' && !metaMessagingWindow(active.channel, lastCustomerMessageAt(active, active.messages), Date.now(), active.humanAgent).allowed) {
       showToast.error(translateText(active.channel === 'whatsapp'
         ? 'Free-text messaging is unavailable outside a verified 24-hour window. Use an approved WhatsApp template or wait for a new customer message.'
-        : 'Free-text messaging is unavailable outside a verified 24-hour window. Wait for a new customer message.'));
+        : active.humanAgent
+          ? 'The 7-day reply window is over. Wait for a new customer message.'
+          : 'Free-text messaging is unavailable outside a verified 24-hour window. Wait for a new customer message.'));
       return;
     }
     const text = draft.trim();

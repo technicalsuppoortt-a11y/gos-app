@@ -399,10 +399,12 @@ export const gosApi = {
   // A team member's reply, sent to the customer through the connected Messenger, Instagram or WhatsApp channel.
   replyToConversation: async (conversationId: string, body: string, buttons?: Array<{ id?: string; title: string; kind?: 'reply' | 'url'; url?: string | null }>) => {
     const current = await gosRequest<{ conversation: ApiRecord; messages: ApiRecord[] }>(`/inbox/conversations/${id(conversationId)}`);
-    const window = metaMessagingWindow(current.conversation.channel, lastCustomerMessageAt(current.conversation, current.messages));
+    const window = metaMessagingWindow(current.conversation.channel, lastCustomerMessageAt(current.conversation, current.messages), Date.now(), current.conversation.human_agent === true);
     if (!window.allowed) throw new Error(translateText(current.conversation.channel === 'whatsapp'
       ? 'Free-text messaging is unavailable outside a verified 24-hour window. Use an approved WhatsApp template or wait for a new customer message.'
-      : 'Free-text messaging is unavailable outside a verified 24-hour window. Wait for a new customer message.'));
+      : current.conversation.human_agent === true
+        ? 'The 7-day reply window is over. Wait for a new customer message.'
+        : 'Free-text messaging is unavailable outside a verified 24-hour window. Wait for a new customer message.'));
     return gosRequest<{ conversation: ApiRecord; message: ApiRecord }>(`/inbox/conversations/${id(conversationId)}/replies`, {
       method: 'POST',
       body: buttons && buttons.length > 0 ? { body, buttons } : { body },

@@ -1,12 +1,18 @@
 const WINDOW_MS = 24 * 60 * 60 * 1000;
+const HUMAN_AGENT_WINDOW_MS = 7 * WINDOW_MS;
 
-/** Conservative standard-window guard. Tags never extend an automated free-text reply. */
-export function metaMessagingWindow(channel, lastInboundAt, now = Date.now()) {
+/**
+ * Conservative standard-window guard. Tags never extend an automated free-text reply.
+ * Pass humanAgent only for a reply a person typed on a channel approved for it: Meta then allows 7 days.
+ */
+export function metaMessagingWindow(channel, lastInboundAt, now = Date.now(), humanAgent = false) {
   const restricted = ['facebook', 'messenger', 'instagram', 'whatsapp'].includes(String(channel).toLowerCase());
   if (!restricted) return { restricted: false, allowed: true, state: 'unrestricted', expiresAt: null };
   const inbound = typeof lastInboundAt === 'string' && lastInboundAt.trim() ? Date.parse(lastInboundAt) : NaN;
   if (!Number.isFinite(inbound) || inbound > now) return { restricted: true, allowed: false, state: 'unknown', expiresAt: null };
   const expiresAt = inbound + WINDOW_MS;
+  const humanExpiresAt = inbound + HUMAN_AGENT_WINDOW_MS;
+  if (humanAgent && now >= expiresAt && now < humanExpiresAt) return { restricted: true, allowed: true, state: 'human_agent', expiresAt: humanExpiresAt };
   return { restricted: true, allowed: now < expiresAt, state: now < expiresAt ? 'open' : 'closed', expiresAt };
 }
 

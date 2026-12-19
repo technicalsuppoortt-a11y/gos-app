@@ -73,6 +73,8 @@ export type Conversation = {
   initials: string;
   channel: ChannelId;
   lastInboundAt?: string | null;
+  /** Meta approved this channel for replies a person types up to 7 days after the customer's last message. */
+  humanAgent?: boolean;
   preview: string;
   time: string;
   unread: number;

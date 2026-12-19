@@ -12021,5 +12021,8 @@
   "Send an approved template, or wait for a new message.": "Senden Sie eine genehmigte Vorlage oder warten Sie auf eine neue Nachricht.",
   "You can reply again as soon as they send a new message.": "Sie können wieder antworten, sobald der Kunde eine neue Nachricht sendet.",
   "Free-text messaging is unavailable outside a verified 24-hour window. Use an approved WhatsApp template or wait for a new customer message.": "Freitext ist nur innerhalb von 24 Stunden nach der letzten Kundennachricht möglich. Nutzen Sie eine genehmigte WhatsApp-Vorlage oder warten Sie auf eine neue Nachricht.",
-  "Free-text messaging is unavailable outside a verified 24-hour window. Wait for a new customer message.": "Freitext ist nur innerhalb von 24 Stunden nach der letzten Kundennachricht möglich. Warten Sie auf eine neue Nachricht."
+  "Free-text messaging is unavailable outside a verified 24-hour window. Wait for a new customer message.": "Freitext ist nur innerhalb von 24 Stunden nach der letzten Kundennachricht möglich. Warten Sie auf eine neue Nachricht.",
+  "Meta lets a team member reply for 7 days after the customer's last message. AI replies stop after 24 hours.": "Meta erlaubt Teammitgliedern Antworten bis 7 Tage nach der letzten Nachricht des Kunden. KI-Antworten enden nach 24 Stunden.",
+  "More than 7 days have passed since the customer's last message.": "Die letzte Nachricht des Kunden ist mehr als 7 Tage her.",
+  "The 7-day reply window is over. Wait for a new customer message.": "Die Antwortfrist von 7 Tagen ist abgelaufen. Warten Sie auf eine neue Nachricht."
 }
