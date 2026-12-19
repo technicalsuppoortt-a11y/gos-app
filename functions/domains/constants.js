@@ -1,5 +1,13 @@
 export const SUGGESTED_TLDS = ['com', 'net', 'org', 'ai', 'co', 'io', 'store', 'app', 'dev', 'online'];
 
+export const TLD_MIN_YEARS = { ai: 2 };
+
+export function getMinYearsForTld(tld, pricingRow = null) {
+  const ext = String(tld || '').replace(/^\./, '').toLowerCase().trim();
+  const raw = pricingRow?.min_years ?? TLD_MIN_YEARS[ext] ?? 1;
+  return Math.max(1, Math.min(10, Number(raw) || 1));
+}
+
 export const DEFAULT_MARKUP = 4.99;
 export const DEFAULT_MARKUP_TYPE = 'fixed'; // 'fixed' ($ added) | 'percent' (% added)
 

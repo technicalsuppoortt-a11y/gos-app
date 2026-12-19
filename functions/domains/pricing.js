@@ -4,6 +4,7 @@ import {
   DEFAULT_TLD_COSTS,
   SUGGESTED_TLDS,
   computeCustomerPrice,
+  getMinYearsForTld,
   roundMoney,
   serializeTs,
 } from './constants.js';
@@ -32,6 +33,7 @@ export function toPublicPricing(row) {
     registration_price: roundMoney(row.registration_price),
     renewal_price: roundMoney(row.renewal_price),
     transfer_price: roundMoney(row.transfer_price),
+    min_years: getMinYearsForTld(row.extension, row),
     enabled: true,
     currency: row.currency || 'USD',
   };
@@ -52,6 +54,7 @@ export function toAdminPricing(row) {
     transfer_price: roundMoney(row.transfer_price),
     markup: roundMoney(row.markup ?? DEFAULT_MARKUP),
     markup_type: row.markup_type || DEFAULT_MARKUP_TYPE,
+    min_years: getMinYearsForTld(row.extension, row),
     enabled: row.enabled !== false,
     currency: row.currency || 'USD',
     profit,
@@ -98,6 +101,7 @@ function buildRow(tld, costs, settings) {
     registration_price: computeCustomerPrice(regCost, markup, markupType),
     renewal_price: computeCustomerPrice(renewCost, markup, markupType),
     transfer_price: computeCustomerPrice(transferCost, markup, markupType),
+    min_years: getMinYearsForTld(ext, costs),
     enabled: true,
     currency: 'USD',
     created_at: now,
@@ -194,6 +198,7 @@ export async function upsertPricing(adminDb, extension, patch = {}) {
     registration_price: registrationPrice,
     renewal_price: renewalPrice,
     transfer_price: transferPrice,
+    min_years: getMinYearsForTld(ext, { min_years: patch.min_years ?? prev.min_years }),
     enabled: patch.enabled != null ? Boolean(patch.enabled) : prev.enabled !== false,
     currency: 'USD',
     updated_at: now,
@@ -259,6 +264,7 @@ export async function refreshRegistrarCosts(adminDb, { fetcher = fetch } = {}) {
       transfer_cost: got.transfer ?? row.transfer_cost ?? row.registrar_price,
       markup: row.markup,
       markup_type: row.markup_type,
+      ...(got.minYears != null ? { min_years: got.minYears } : (row.min_years != null ? { min_years: row.min_years } : {})),
     });
   }
   invalidatePricingCache();

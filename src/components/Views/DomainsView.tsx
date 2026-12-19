@@ -30,6 +30,7 @@ import {
   CONTACT_FIELDS,
   DNS_RECORD_TYPES,
   POPULAR_TLDS,
+  getMinYearsForTld,
   parseDomainInput,
   roundMoney,
   type DnsRecord,
@@ -242,7 +243,8 @@ export const DomainsView: React.FC<DomainsViewProps> = ({
   };
 
   const startRegister = async (row: DomainCheckResult, contactOverride?: DomainContact) => {
-    const years = selectedYears[row.domain] || 1;
+    const minYears = getMinYearsForTld(row.extension, row.min_years);
+    const years = Math.max(selectedYears[row.domain] || minYears, minYears);
     setRegisteringDomain(row.domain);
     try {
       const created = await DomainsClient.createOrder({
@@ -679,10 +681,12 @@ export const DomainsView: React.FC<DomainsViewProps> = ({
 
               <div className="dp-result-list">
                 {results.map(row => {
-                  const years = selectedYears[row.domain] || 1;
+                  const minYears = getMinYearsForTld(row.extension, row.min_years);
+                  const years = Math.max(selectedYears[row.domain] || minYears, minYears);
+                  const yearOptions = [1, 2, 3, 5].filter(y => y >= minYears);
                   const regPriceYearly = Number(row.registration_price || 0);
                   const regPriceMonthly = roundMoney(regPriceYearly / 12);
-                  const totalPrice = roundMoney(regPriceYearly * years);
+                  const totalPrice = roundMoney(regPriceYearly * years + Number(row.eap_fee || 0));
                   const isBusy = registeringDomain === row.domain;
 
                   return (
@@ -736,6 +740,12 @@ export const DomainsView: React.FC<DomainsViewProps> = ({
                             {row.isPremium && (
                               <span className="dp-pill dp-pill-amber" style={{ padding: '2px 9px', fontSize: 11 }}>
                                 {t('Premium', 'نطاق مميز')}
+                              </span>
+                            )}
+
+                            {minYears > 1 && (
+                              <span className="dp-pill dp-pill-blue" style={{ padding: '2px 9px', fontSize: 11 }}>
+                                {t(`Min ${minYears} yrs`, `الحد الأدنى ${minYears} سنوات`)}
                               </span>
                             )}
                           </div>
@@ -797,10 +807,15 @@ export const DomainsView: React.FC<DomainsViewProps> = ({
                             className="dp-select dp-input-sm"
                             aria-label={t('Registration years', 'سنوات التسجيل')}
                           >
-                            <option value={1}>{t('1 Year', 'سنة واحدة')}</option>
-                            <option value={2}>{t('2 Years', 'سنتان')}</option>
-                            <option value={3}>{t('3 Years', '3 سنوات')}</option>
-                            <option value={5}>{t('5 Years', '5 سنوات')}</option>
+                            {yearOptions.map(y => (
+                              <option key={y} value={y}>
+                                {y === 1
+                                  ? t('1 Year', 'سنة واحدة')
+                                  : y === 2
+                                    ? t('2 Years', 'سنتان')
+                                    : t(`${y} Years`, `${y} سنوات`)}
+                              </option>
+                            ))}
                           </select>
 
                           <button

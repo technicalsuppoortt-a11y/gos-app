@@ -4,6 +4,7 @@ import {
   CONTACT_FIELD_KEYS,
   DOMAIN_ORDER_TYPES,
   SUGGESTED_TLDS,
+  getMinYearsForTld,
   parseDomainInput,
   roundMoney,
   serializeTs,
@@ -311,6 +312,8 @@ export async function domainProviderRequest(request, { actor, db, fetcher = fetc
           registration_price: regPrice,
           renewal_price: renewPrice,
           transfer_price: transferPrice,
+          min_years: getMinYearsForTld(ext, pRow),
+          eap_fee: Number(check.eapFee || 0),
           currency: pRow.currency || 'USD',
           source: check.source || 'namecheap',
         };
@@ -440,6 +443,12 @@ export async function domainProviderRequest(request, { actor, db, fetcher = fetc
       if (!parsed) throw new HttpsError('invalid-argument', 'Invalid domain name.');
 
       const type = DOMAIN_ORDER_TYPES.includes(data.type) ? data.type : 'registration';
+      if (type === 'transfer') {
+        throw new HttpsError(
+          'unimplemented',
+          'Domain transfers are not enabled yet. Register a new domain or connect an external domain via DNS.'
+        );
+      }
       const years = Math.max(1, Math.min(10, Number(data.years) || 1));
 
       const pricing = await getPricingForTld(db, parsed.tld);
@@ -447,7 +456,17 @@ export async function domainProviderRequest(request, { actor, db, fetcher = fetc
         throw new HttpsError('invalid-argument', `.${parsed.tld} is not available for registration.`);
       }
 
+      const minYears = getMinYearsForTld(parsed.tld, pricing);
+      if (type === 'registration' && years < minYears) {
+        throw new HttpsError(
+          'invalid-argument',
+          `.${parsed.tld} domains require a minimum registration of ${minYears} years.`
+        );
+      }
+
+      let isPremium = false;
       let premiumReg = null;
+      let eapFee = 0;
       if (type === 'registration') {
         const [avail] = await NamecheapService.checkDomainAvailability([parsed.fqdn], {
           db,
@@ -458,7 +477,11 @@ export async function domainProviderRequest(request, { actor, db, fetcher = fetc
           throw new HttpsError('already-exists', 'This domain is no longer available.');
         }
         if (avail.isPremium && avail.premiumRegistrationPrice) {
+          isPremium = true;
           premiumReg = avail.premiumRegistrationPrice;
+        }
+        if (Number(avail.eapFee) > 0) {
+          eapFee = roundMoney(avail.eapFee);
         }
 
         const ownedSnap = await db.collection('domains').where('domain', '==', parsed.fqdn).get();
@@ -497,8 +520,8 @@ export async function domainProviderRequest(request, { actor, db, fetcher = fetc
 
       const unitCustomer = customerPriceFor(pricing, type, premiumReg);
       const unitRegistrar = registrarCostFor(pricing, type, premiumReg);
-      const customerPrice = roundMoney(unitCustomer * years);
-      const registrarCost = roundMoney(unitRegistrar * years);
+      const customerPrice = roundMoney(unitCustomer * years + eapFee);
+      const registrarCost = roundMoney(unitRegistrar * years + eapFee);
       const now = new Date().toISOString();
 
       const contactSnap = await db.collection('domain_contacts').doc(user.uid).get();
@@ -507,6 +530,7 @@ export async function domainProviderRequest(request, { actor, db, fetcher = fetc
 
       const orderDoc = {
         user_id: user.uid,
+        wallet_owner_id: resolveWalletOwnerId(user),
         tenant_id: user.tenantId || user.uid,
         admin_id: resolveAdminOwnerId(user),
         user_email: user.email || user.contactEmail || mergedContact.email || '',
@@ -519,6 +543,9 @@ export async function domainProviderRequest(request, { actor, db, fetcher = fetc
         registrar_cost: registrarCost,
         customer_price: customerPrice,
         renewal_price: customerPriceFor(pricing, 'renewal'),
+        is_premium: isPremium,
+        premium_registration_price: premiumReg ? roundMoney(premiumReg) : null,
+        eap_fee: eapFee,
         currency: pricing.currency || 'USD',
         status: 'pending',
         payment_id: '',
@@ -1010,14 +1037,39 @@ export async function domainProviderRequest(request, { actor, db, fetcher = fetc
       const q = String(data.q || '').trim().toLowerCase();
       const statusFilter = String(data.status || '').trim().toLowerCase();
 
-      const [settings, pricingRows, registrarConfig, domainsSnap, ordersSnap, logsSnap] = await Promise.all([
+      const [settings, pricingRows, registrarConfig, domainsSnap, ordersSnap, logsSnap, platformStripe] = await Promise.all([
         getSettings(db, { force: true }),
         listPricing(db, { force: true }),
         getRegistrarConfigSummary(db),
         db.collection('domains').get(),
         db.collection('domain_orders').get(),
         db.collection('domain_registrar_logs').get().catch(() => null),
+        readStripeCredentials(db, { scope: 'super_admin', ownerId: 'platform' }).catch(() => null),
       ]);
+
+      const platformStripeConfigured = Boolean(platformStripe?.secretKey);
+      const platformStripeLive = Boolean(
+        platformStripe?.secretKey &&
+        (String(platformStripe.secretKey).startsWith('sk_live_') || String(platformStripe.mode || '').toLowerCase() === 'live')
+      );
+      const vpcEgressConfigured = Boolean(
+        String(process.env.DOMAIN_VPC_CONNECTOR || process.env.DOMAIN_VPC_NETWORK || '').trim()
+      );
+      const readiness = {
+        ready: Boolean(
+          registrarConfig.environment === 'production' &&
+          registrarConfig.liveConfigured &&
+          !registrarConfig.sandboxSimulation &&
+          vpcEgressConfigured &&
+          platformStripeLive
+        ),
+        environmentIsProduction: registrarConfig.environment === 'production',
+        registrarCredentialsSet: registrarConfig.liveConfigured,
+        simulationDisabled: !registrarConfig.sandboxSimulation,
+        vpcEgressConfigured,
+        platformStripeConfigured,
+        platformStripeLive,
+      };
 
       const domains = [];
       domainsSnap.forEach(doc => {
@@ -1058,6 +1110,7 @@ export async function domainProviderRequest(request, { actor, db, fetcher = fetc
         pricing: pricingRows.map(toAdminPricing),
         registrarConfig,
         namecheapConfigured: registrarConfig.configured,
+        readiness,
         domains,
         orders,
         logs: logs.slice(0, 50),
@@ -1187,6 +1240,89 @@ export async function domainProviderRequest(request, { actor, db, fetcher = fetc
       });
       checkCache.clear();
       return { success: Boolean(result.ok), result };
+    }
+
+    case 'refundFailedOrder': {
+      if (!isRootSuperAdmin(user)) {
+        throw new HttpsError('permission-denied', 'Superadmin access is required to refund failed orders.');
+      }
+      const orderId = String(data.orderId || '').trim();
+      if (!orderId) throw new HttpsError('invalid-argument', 'orderId is required.');
+
+      const orderRef = db.collection('domain_orders').doc(orderId);
+      const preSnap = await orderRef.get();
+      if (!preSnap.exists) throw new HttpsError('not-found', 'Order not found.');
+      const preOrder = preSnap.data();
+
+      if (preOrder.status !== 'failed') {
+        throw new HttpsError('failed-precondition', `Only failed orders can be refunded (current status: "${preOrder.status}").`);
+      }
+      const method = String(preOrder.payment_method || (preOrder.stripeSessionId ? 'stripe' : '')).toLowerCase();
+      if (method !== 'wallet') {
+        throw new HttpsError(
+          'failed-precondition',
+          'Card/Stripe orders must be refunded from the Stripe Dashboard so the refund returns to the customer card.'
+        );
+      }
+
+      const walletOwnerId = String(preOrder.wallet_owner_id || preOrder.user_id || '').trim();
+      if (!walletOwnerId) {
+        throw new HttpsError('failed-precondition', 'Cannot determine wallet owner for this order.');
+      }
+      const refundAmount = roundMoney(preOrder.customer_price);
+      if (refundAmount <= 0) {
+        throw new HttpsError('failed-precondition', 'Invalid order refund amount.');
+      }
+
+      const walletRef = db.doc(`billingWallets/${walletOwnerId}`);
+      const ledgerRef = db.collection('billingLedger').doc();
+      const now = new Date().toISOString();
+
+      await db.runTransaction(async tx => {
+        const [freshOrderSnap, wSnap] = await Promise.all([tx.get(orderRef), tx.get(walletRef)]);
+        if (!freshOrderSnap.exists) throw new HttpsError('not-found', 'Order not found.');
+        const freshOrder = freshOrderSnap.data();
+        if (freshOrder.status !== 'failed') {
+          throw new HttpsError('failed-precondition', `Order is no longer refundable (status: "${freshOrder.status}").`);
+        }
+        const currentBalance = roundMoney(wSnap.data()?.balance ?? 0);
+        const nextBalance = roundMoney(currentBalance + refundAmount);
+
+        tx.set(walletRef, {
+          id: walletOwnerId,
+          ownerId: walletOwnerId,
+          balance: nextBalance,
+          updatedAt: now,
+        }, { merge: true });
+        tx.set(ledgerRef, {
+          id: ledgerRef.id,
+          walletId: walletOwnerId,
+          providerId: 'platform',
+          type: 'domain_refund',
+          amount: refundAmount,
+          balanceAfter: nextBalance,
+          currency: freshOrder.currency || 'USD',
+          domain: freshOrder.domain,
+          domainOrderId: orderId,
+          description: `Refund for failed domain ${freshOrder.type}: ${freshOrder.domain}`,
+          createdAt: now,
+        });
+        tx.set(orderRef, {
+          status: 'refunded',
+          refunded_at: now,
+          refunded_by: user.uid,
+          refund_ledger_id: ledgerRef.id,
+          updated_at: now,
+        }, { merge: true });
+      });
+
+      checkCache.clear();
+      return {
+        success: true,
+        orderId,
+        refundedAmount: refundAmount,
+        walletOwnerId,
+      };
     }
 
     default:
