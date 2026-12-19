@@ -9,7 +9,7 @@ import type {
 export type Availability = { available: boolean | null; reason: string | null; missing_permissions: string[] }
 export type ApiAccount = {
   id: number; platform: string; name: string; status: 'connected' | 'reconnect_required' | 'disconnected'; external_id: string
-  capabilities: Record<'publish' | 'comments' | 'analytics', Availability>
+  capabilities: Record<'publish' | 'comments' | 'analytics', Availability> & { delete?: Availability }
 }
 export type ApiMedia = { id: number; kind: 'image' | 'video'; name: string; mime: string; size: number; duration_ms: number | null; url: string }
 export type ApiTarget = {
@@ -57,7 +57,7 @@ export function toAccount(a: ApiAccount): Account {
   const publish = capability(a.capabilities.publish)
   const comments = capability(a.capabilities.comments)
   const capabilities: Record<Capability, 'yes' | 'no_permission' | 'unsupported'> = {
-    publish, comments, private_replies: comments, messages: comments, analytics: capability(a.capabilities.analytics),
+    publish, delete: capability(a.capabilities.delete), comments, private_replies: comments, messages: comments, analytics: capability(a.capabilities.analytics),
   }
   return {
     id, platform: a.platform === 'instagram' ? 'instagram' : 'facebook', name: a.name, handle: a.name,

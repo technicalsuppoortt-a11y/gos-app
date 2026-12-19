@@ -110,8 +110,8 @@ export const httpApi: ContentApi = {
     return act(postId, 'approve')
   },
   retry: (postId, accountId) => act(postId, 'retry', [accountId]),
-  async deletePost(postId) {
-    await call(`/content/posts/${num(postId)}`, { method: 'DELETE' })
+  async deletePost(postId, published) {
+    await call(`/content/posts/${num(postId)}${published ? `?published=${published}` : ''}`, { method: 'DELETE' })
   },
 
   async library() {

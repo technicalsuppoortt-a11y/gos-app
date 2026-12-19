@@ -9,7 +9,7 @@ export type MetricKey = 'views' | 'reach' | 'engagement' | 'engagement_rate' | '
 export type Metric = { value: number | null; change?: number | null; reason?: 'unsupported' | 'no_permission' | 'not_ready' }
 
 export type Connection = 'connected' | 'expired' | 'missing_permission'
-export type Capability = 'publish' | 'comments' | 'private_replies' | 'messages' | 'analytics'
+export type Capability = 'publish' | 'delete' | 'comments' | 'private_replies' | 'messages' | 'analytics'
 export type Account = {
   id: string
   platform: Platform
@@ -90,7 +90,8 @@ export type ContentApi = {
   reschedule(postId: string, at: string): Promise<Post>
   decide(postId: string, decision: 'approve' | 'reject', at?: string): Promise<Post>
   retry(postId: string, accountId: string): Promise<Post>
-  deletePost(postId: string): Promise<void>
+  /** `published` is needed once a post is out: delete its copies on the platforms too, or keep them there. */
+  deletePost(postId: string, published?: 'delete' | 'keep'): Promise<void>
   library(): Promise<Library>
   upload(file: File): Promise<Media>
   writeCaption(prompt: string): Promise<{ caption: string; hashtags: string[] }>

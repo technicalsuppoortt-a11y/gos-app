@@ -25,6 +25,31 @@ export function MoveDialog({ post, to, title = 'Change the time?', onClose, onMo
   )
 }
 
+/** Deleting a post that is already out: on the platforms too, or only here. */
+function DeletePublished({ post: p, onClose, onDeleted }: { post: Post; onClose: () => void; onDeleted: () => void }) {
+  const { accountOf, reloadPosts } = useContent()
+  const live = p.targets.filter(x => x.status === 'published')
+  const refused = live.map(x => accountOf(x.account_id)).filter(a => a && a.capabilities.delete !== 'yes')
+  const [how, setHow] = React.useState<'delete' | 'keep'>(refused.length ? 'keep' : 'delete')
+  // Some accounts may be done when a later one is refused, so the list is read again either way.
+  const remove = () => contentApi.deletePost(p.id, how).then(onDeleted).finally(reloadPosts)
+  const options = [
+    ['delete', 'Delete from the platforms too', 'It disappears from every account it was published on, with its likes and comments.'],
+    ['keep', 'Remove from Upklick only', 'The post stays live on the platforms.'],
+  ] as const
+  return (
+    <Confirm title="Delete this post?" action="Delete" danger onClose={onClose} onConfirm={remove}>
+      {p.caption && <p dir="auto"><b>{p.caption}</b></p>}
+      <ul className="cn-targets">{live.map(x => { const a = accountOf(x.account_id); return <li key={x.account_id}><div className="ad-row">{a && <PlatformMark platform={a.platform} size={24} />}<b><bdi>{a?.name ?? t('Disconnected account')}</bdi></b></div></li> })}</ul>
+      <div className="ad-opts" role="radiogroup" aria-label={t('What to delete')}>
+        {options.map(([value, title, text]) => <button key={value} type="button" role="radio" aria-checked={how === value} disabled={value === 'delete' && refused.length > 0} className={`ad-opt ${how === value ? 'is-active' : ''}`} onClick={() => setHow(value)}><i className="ad-radio" /><span><b>{t(title)}</b><small>{t(text)}</small></span></button>)}
+      </div>
+      {refused.length > 0 && <p className="ad-note ad-note-warn">{t('These accounts do not allow deleting from here. Delete the post on the platform itself.')} <bdi>{refused.map(a => a!.name).join(' · ')}</bdi></p>}
+      <p className="ad-muted">{t('This cannot be undone.')}</p>
+    </Confirm>
+  )
+}
+
 export function PostDetails({ post: p, onClose }: { post: Post; onClose: () => void }) {
   const { accountOf, timeZone, reloadPosts, reloadAccounts, compose, goTo } = useContent()
   const { busy, run } = useAction()
@@ -34,6 +59,7 @@ export function PostDetails({ post: p, onClose }: { post: Post; onClose: () => v
   const approve = (at?: string) => contentApi.decide(p.id, 'approve', at).then(reloadPosts)
   const edit = () => { onClose(); compose({ id: p.id, caption: p.caption, hashtags: p.hashtags, format: p.format, media: p.media, accounts: p.targets.map(x => x.account_id), captions: Object.fromEntries(p.targets.flatMap(x => (x.caption === undefined ? [] : [[x.account_id, x.caption]]))), scheduled_at: p.scheduled_at }) }
   if (ask === 'move' || ask === 'approve') return <MoveDialog post={p} title={ask === 'approve' ? 'The planned time has passed. Choose a new one.' : undefined} onClose={() => setAsk(null)} onMove={at => (ask === 'approve' ? approve(at) : contentApi.reschedule(p.id, at).then(reloadPosts))} />
+  if (ask === 'delete' && (status === 'published' || status === 'partial')) return <DeletePublished post={p} onClose={() => setAsk(null)} onDeleted={onClose} />
   if (ask === 'delete') return <Confirm title="Delete this post?" action="Delete" danger onClose={() => setAsk(null)} onConfirm={() => contentApi.deletePost(p.id).then(() => { reloadPosts(); onClose() })}><p dir="auto"><b>{p.caption}</b></p><p className="ad-muted">{t('It is removed from here and cannot be restored.')}</p></Confirm>
   return (
     <Modal title="Post details" onClose={onClose} wide>
@@ -80,7 +106,7 @@ export function PostDetails({ post: p, onClose }: { post: Post; onClose: () => v
             {p.stage === 'on_hold' && <button type="button" className="ad-btn ad-btn-primary" disabled={busy} onClick={() => (late ? setAsk('move') : void run(() => contentApi.reschedule(p.id, p.scheduled_at!).then(reloadPosts), 'The post is back on the schedule.'))}>{t('Put back on the schedule')}</button>}
             {p.stage !== 'sent' && <button type="button" className="ad-btn" onClick={edit}><Pencil size={16} />{t('Edit')}</button>}
             {canMove(p) && <button type="button" className="ad-btn" onClick={() => setAsk('move')}><CalendarClock size={16} />{t('Change time')}</button>}
-            {(p.stage !== 'sent' || status === 'failed') && <button type="button" className="ad-btn ad-btn-quiet" onClick={() => setAsk('delete')}><Trash2 size={16} />{t('Delete')}</button>}
+            {status !== 'publishing' && <button type="button" className="ad-btn ad-btn-quiet" onClick={() => setAsk('delete')}><Trash2 size={16} />{t('Delete')}</button>}
           </div>
         </div>
       </div>
