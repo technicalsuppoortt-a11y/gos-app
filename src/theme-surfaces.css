@@ -35,6 +35,7 @@ html.dark :is(
   .course-module-row,
   .fb-trigger-card,
   .fb-chip-input,
+  .fu-switch-thumb,
   .fb-editor-header,
   .fb-center-panel,
   .fb-empty-section,
@@ -1028,6 +1029,7 @@ html.dark :is(
   .crm-person-rose,
   .dc-growth,
   .fbc-confirm-icon,
+  .fu-emp-user-avatar,
   .fb-toggle,
   .fb-program-visual,
   .fb-thank-you-check,
@@ -3376,6 +3378,8 @@ html.dark :is(
   .crm-status.pending,
   .dc-status.inactive,
   .fb-start .fb-stat,
+  .fu-kpi-icon.is-purple,
+  .fu-tag-pill.is-sale,
   .fb-published-pill.draft,
   .legal-badge.purple,
   .legal-badge.green,
@@ -3442,6 +3446,7 @@ html.dark :is(
   .crm-pipeline-workspace .crm-search:focus-within,
   .crm-workspace .crm-search:focus-within,
   .gos-home-dashboard [data-dashboard-section="quick-actions"].gos-quick-actions-bar,
+  .fu-kt-rail-node.is-active .fu-kt-rail-dot,
   .st-workspace .st-search:hover
 ):not([data-form-theme]):not([data-form-theme] *):not([data-public-asset]):not([data-public-asset] *):not(:where(.tb-block,.tb-form-showcase,.aw-live-preview,.aw-asset-image,.aw-step-image,.fb-site-window,.fb-live-preview-frame,.fn-focused-canvas,.pf-page,.pf-thumb,.pf-renderer,.pf-canvas,.bk-public,.bk-preview-frame,.bk-live-preview,.lp-page,.product-live-preview,.pp-live-preview,.cw-live-preview,.checkout-screen,.landing-page,[role=switch],.af-switch,.aw-default,.bk-switch-track,.aw-primary,.aw-primary-split,.button-primary,.bk-button.primary,.cw-button.primary,.st-button.primary,.crm-button.primary)):not(:where(.tb-block,.tb-form-showcase,.aw-live-preview,.aw-asset-image,.aw-step-image,.fb-site-window,.fb-live-preview-frame,.fn-focused-canvas,.pf-page,.pf-thumb,.pf-renderer,.pf-canvas,.bk-public,.bk-preview-frame,.bk-live-preview,.lp-page,.product-live-preview,.pp-live-preview,.cw-live-preview,.checkout-screen,.landing-page,[role=switch],.af-switch,.aw-default,.bk-switch-track,.aw-primary,.aw-primary-split,.button-primary,.bk-button.primary,.cw-button.primary,.st-button.primary,.crm-button.primary) *) {
     border-color: var(--ui-border)
@@ -6130,6 +6135,12 @@ html.dark :is(
     background: var(--ui-surface-raised);
     color: var(--ui-text-secondary);
     border-color: var(--ui-border)
+}
+html.dark :is(
+  .fu-emp-avatar-img,
+  .fu-emp-avatar-robot
+):not([data-form-theme]):not([data-form-theme] *):not([data-public-asset]):not([data-public-asset] *):not(:where(.tb-block,.tb-form-showcase,.aw-live-preview,.aw-asset-image,.aw-step-image,.fb-site-window,.fb-live-preview-frame,.fn-focused-canvas,.pf-page,.pf-thumb,.pf-renderer,.pf-canvas,.bk-public,.bk-preview-frame,.bk-live-preview,.lp-page,.product-live-preview,.pp-live-preview,.cw-live-preview,.checkout-screen,.landing-page,[role=switch],.af-switch,.aw-default,.bk-switch-track,.aw-primary,.aw-primary-split,.button-primary,.bk-button.primary,.cw-button.primary,.st-button.primary,.crm-button.primary)):not(:where(.tb-block,.tb-form-showcase,.aw-live-preview,.aw-asset-image,.aw-step-image,.fb-site-window,.fb-live-preview-frame,.fn-focused-canvas,.pf-page,.pf-thumb,.pf-renderer,.pf-canvas,.bk-public,.bk-preview-frame,.bk-live-preview,.lp-page,.product-live-preview,.pp-live-preview,.cw-live-preview,.checkout-screen,.landing-page,[role=switch],.af-switch,.aw-default,.bk-switch-track,.aw-primary,.aw-primary-split,.button-primary,.bk-button.primary,.cw-button.primary,.st-button.primary,.crm-button.primary) *) {
+    background: radial-gradient(circle at 30% 25%, var(--ui-surface-raised), var(--ui-surface-hover))
 }
 html.dark :is(
   .fb-back,

@@ -49,7 +49,7 @@ const pageCopy: Record<string, { title: string; description: string }> = {
   '/dashboard/crm': { title: 'CRM & Leads', description: 'Build relationships and keep your pipeline moving.' },
   '/dashboard/contacts': { title: 'Contacts', description: 'View and manage all your customer contacts and leads.' },
   '/dashboard/automation': { title: 'Automation', description: 'Automations, campaigns, follow-ups and templates in one place.' },
-  '/dashboard/follow-up': { title: 'AI Follow-up', description: 'Thoughtful follow-ups that help every lead move forward.' },
+  '/dashboard/follow-up': { title: 'AI Follow-Up', description: 'Thoughtful follow-ups that help every lead move forward.' },
   '/dashboard/products': { title: 'Products & Payments', description: 'Manage your offers, products and connected payments.' },
   '/dashboard/products-payments': { title: 'Products & Payments', description: 'Manage your offers, products and connected payments.' },
   '/dashboard/media-storage': { title: 'Media Storage', description: 'Upload, organize, and reuse images, videos, audio, and files across your workspace.' },

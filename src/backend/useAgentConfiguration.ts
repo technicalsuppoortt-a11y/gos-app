@@ -4,7 +4,7 @@ import { backendError, callBackend } from './firebase';
 import type { RootState } from '../store';
 
 export type AgentProfile = { name: string; role: string; language: string; goal: string };
-const defaults: AgentProfile = { name: 'Upklick Assistant', role: 'Business assistant', language: 'Auto-detect contact language', goal: 'Appointments' };
+const defaults: AgentProfile = { name: 'Upklick', role: 'Business assistant', language: 'Auto-detect contact language', goal: 'Appointments' };
 const warmAgentProfileCache = new Map<string, AgentProfile>();
 
 export function useAgentConfiguration() {
