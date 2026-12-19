@@ -97,7 +97,7 @@ export function DateTimeFields({ value, timeZone, onChange }: { value: string | 
 }
 
 /* ---- numbers: a missing one says why, it never becomes zero ---- */
-const MISSING: Record<NonNullable<Metric['reason']>, string> = { unsupported: 'The platform does not provide this number', no_permission: 'Missing permission', not_ready: 'Not ready on the platform yet' }
+const MISSING: Record<NonNullable<Metric['reason']>, string> = { unsupported: 'The platform does not provide this number', no_permission: 'Missing permission', not_ready: 'Not ready on the platform yet', no_posts: 'No published posts in this period.' }
 export const metricText = (m: Metric, key?: MetricKey) => (m.value === null ? t('Not available') : key === 'engagement_rate' ? formatPercent(m.value) : formatNumber(m.value))
 export const missingText = (m: Metric) => (m.value === null ? t(MISSING[m.reason ?? 'not_ready']) : '')
 

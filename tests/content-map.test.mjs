@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { stageOf, toAccount, toAgent, toComment, toPost, SERVER_MODE } from '../src/pages/content/map.ts';
+import { outsidePost, stageOf, toAccount, toAgent, toComment, toPost, SERVER_MODE } from '../src/pages/content/map.ts';
 import { postStatus } from '../src/pages/content/logic.ts';
 
 const target = (id, status, extra = {}) => ({
@@ -51,4 +51,12 @@ test('comments find their account and post, also for a Facebook video', () => {
 test('agent modes go to the server and back unchanged', () => {
   for (const mode of ['manual', 'assisted', 'automatic']) assert.equal(toAgent({ mode: SERVER_MODE[mode], paused: false, timezone: 'UTC' }).mode, mode);
   assert.equal(toAgent({ mode: 'off', paused: false, timezone: 'UTC' }).paused, true);
+});
+
+test('a post published on the platform itself carries its picture and link to the analytics', () => {
+  const row = { post_id: 5, account_id: 1, published_at: null, metrics: {}, source: 'platform', text: 'By phone', preview_url: 'https://cdn/a.jpg', permalink: 'https://ig/p/1' };
+  const p = outsidePost(row);
+  assert.deepEqual([p.caption, p.link, p.media[0].url], ['By phone', 'https://ig/p/1', 'https://cdn/a.jpg']);
+  assert.deepEqual(outsidePost({ ...row, preview_url: null }).media, []);
+  assert.equal(outsidePost({ ...row, source: 'client' }), undefined);
 });
