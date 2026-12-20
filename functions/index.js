@@ -89,14 +89,29 @@ export const configurePaymentMethods = onCall({ cors: true, invoker: 'public' },
 export const stripeGateway = onCall({ cors: true, invoker: 'public', timeoutSeconds: 30 }, request => stripeGatewayRequest(request, { actor, db }));
 // Paymob (multi-tenant): credential test, Unified Checkout intention/payment-key creation and return verification.
 export const paymobGateway = createPaymobCallable({ actor, db });
+// Optional static outbound IP egress for Namecheap API IP whitelisting.
+// Only attached once DOMAIN_VPC_CONNECTOR or DOMAIN_VPC_NETWORK is configured in functions/.env.<project>.
+const domainVpcOptions = (() => {
+  const connector = String(process.env.DOMAIN_VPC_CONNECTOR || '').trim();
+  if (connector) return { vpcConnector: connector, vpcConnectorEgressSettings: 'ALL_TRAFFIC' };
+  const network = String(process.env.DOMAIN_VPC_NETWORK || '').trim();
+  if (network) {
+    const subnetwork = String(process.env.DOMAIN_VPC_SUBNETWORK || '').trim();
+    return {
+      networkInterface: { network, ...(subnetwork ? { subnetwork } : {}) },
+      vpcEgress: 'ALL_TRAFFIC',
+    };
+  }
+  return {};
+})();
 // Multi-tier Domain Provider & Registrar System (Superadmin root provider, Admin delegated scope, User domain hub).
-export const domainProvider = onCall({ cors: true, invoker: 'public', timeoutSeconds: 60 }, request => domainProviderRequest(request, { actor, db }));
+export const domainProvider = onCall({ cors: true, invoker: 'public', timeoutSeconds: 90, ...domainVpcOptions }, request => domainProviderRequest(request, { actor, db }));
 export const emailProvider = onCall({ cors: true, invoker: 'public', timeoutSeconds: 120, memory: '512MiB' }, request => emailProviderRequest(request, { actor, db }));
-export const domainProviderApi = onRequest({ cors: true, timeoutSeconds: 60 }, (req, res) => createDomainProviderApiHandler({ db, auth, actor })(req, res));
+export const domainProviderApi = onRequest({ cors: true, timeoutSeconds: 90, ...domainVpcOptions }, (req, res) => createDomainProviderApiHandler({ db, auth, actor })(req, res));
 // Register in Stripe Dashboard → Developers → Webhooks (event: checkout.session.completed).
-export const stripeWebhook = onRequest({ timeoutSeconds: 30 }, (req, res) => createStripeWebhookHandler({ db })(req, res));
+export const stripeWebhook = onRequest({ timeoutSeconds: 90, ...domainVpcOptions }, (req, res) => createStripeWebhookHandler({ db })(req, res));
 // Register in Paymob Dashboard → Payment Integrations → Transaction Processed / Response Callback.
-export const paymobWebhook = onRequest({ cors: true, invoker: 'public', timeoutSeconds: 30 }, (req, res) => createPaymobWebhookHandler({ db })(req, res));
+export const paymobWebhook = onRequest({ cors: true, invoker: 'public', timeoutSeconds: 90, ...domainVpcOptions }, (req, res) => createPaymobWebhookHandler({ db })(req, res));
 export const billingService = onCall({ cors: true, invoker: 'public' }, request => billingServiceRequest(request, { actor, db }));
 // Public invocation lets browser OPTIONS reach the callable CORS middleware.
 // Authentication and provider/admin authorization remain inside the handler.

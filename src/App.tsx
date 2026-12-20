@@ -19,10 +19,11 @@ function ReadyTracking() {
 }
 
 function App() {
-  const publicPage = useSyncExternalStore(router.subscribe, () => router.state.location.pathname === '/');
+  const pathname = useSyncExternalStore(router.subscribe, () => router.state.location.pathname);
+  const publicPage = pathname === '/';
   return (
     <Provider store={store}>
-      <ThemeProvider publicPage={publicPage}>
+      <ThemeProvider publicPage={publicPage} routePathname={pathname}>
         <CustomDomainInterceptor>
           <FirebaseSession><ReadyTracking/><RouterProvider router={router} /></FirebaseSession>
         </CustomDomainInterceptor>

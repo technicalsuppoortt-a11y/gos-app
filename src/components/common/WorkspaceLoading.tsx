@@ -13,7 +13,8 @@ import {
   useWorkspacePreferences,
 } from '../../backend/workspacePreferences';
 import { resolveThemePaletteWithBrightness } from '../../branding/workspaceTheme';
-import { extractBrandMark, isWorkspaceLoaderPath, readPreloaderBrand } from '../../branding/preloaderBrand';
+import { extractBrandMark, isPreviewLoaderPath, isWorkspaceLoaderPath, readPreloaderBrand } from '../../branding/preloaderBrand';
+import { isPlatformTeamRole } from '../../router/platformAccess';
 import './workspace-loading.css';
 
 type Variant = 'inbox' | 'dashboard' | 'spinner';
@@ -30,11 +31,15 @@ export function WorkspaceSkeleton({ variant = 'dashboard', fullScreen = false }:
   const ar = language === 'ar';
   const pathname = typeof window !== 'undefined' ? window.location.pathname : '/';
   const onWorkspacePath = isWorkspaceLoaderPath(pathname);
-  const isSuperAdminOwnConsole = role === 'SUPER_ADMIN' && !impersonation;
+  const onPreviewPath = isPreviewLoaderPath(pathname);
+  const isSuperAdminOwnConsole = isPlatformTeamRole(role ?? undefined) && !impersonation;
 
   const loaderBrand = (() => {
     if (variant !== 'spinner' || !onWorkspacePath || isSuperAdminOwnConsole) return null;
-    const cachedSnapshot = readPreloaderBrand(pathname);
+    if (onPreviewPath) {
+      return readPreloaderBrand(pathname);
+    }
+    const cachedSnapshot = readPreloaderBrand(pathname, user?.id);
     const tenantBrandName =
       tenant?.name && !/^(your workspace|platform management)$/i.test(tenant.name.trim())
         ? tenant.name.trim()
@@ -105,6 +110,12 @@ export function WorkspaceSkeleton({ variant = 'dashboard', fullScreen = false }:
     : undefined;
   const displayName = loaderBrand?.isCustom ? loaderBrand.name : DEFAULT_BRAND_NAME;
   const displayLogo = loaderBrand?.customLogo && loaderBrand.logo ? loaderBrand.logo : '/upclick-mark.svg';
+  const showCustomInitial = Boolean(
+    loaderBrand?.isCustom &&
+    !loaderBrand.customLogo &&
+    displayName.toLowerCase() !== DEFAULT_BRAND_NAME.toLowerCase(),
+  );
+  const neutralPreviewBoot = variant === 'spinner' && isPreviewLoaderPath(pathname) && !loaderBrand?.isCustom;
   const displayTagline = loaderBrand?.isCustom
     ? loaderBrand.tagline
     : (ar ? 'من الأفكار إلى الأثر' : translateText('Ideas to impact'));
@@ -119,10 +130,10 @@ export function WorkspaceSkeleton({ variant = 'dashboard', fullScreen = false }:
     role="status" aria-live="polite" aria-busy="true" aria-label={label} dir={ar ? 'rtl' : 'ltr'} lang={ar ? 'ar' : 'en'}>
     <span className="ws-sr-only">{label}</span>
     {variant === 'spinner' ? <div className="ws-splash" aria-hidden="true">
-      <div className="ws-brand-loader"><span className="ws-brand-glow"/><span className="ws-brand-ring"/><span className={`ws-brand-mark${loaderBrand?.customLogo ? ' is-custom-logo' : ''}`}><img src={displayLogo} width="56" height="60" alt=""/></span></div>
-      <div className="ws-splash-brand"><b dir="auto">{displayName}</b>{displayTagline ? <span dir="auto">{displayTagline}</span> : null}</div>
+      <div className="ws-brand-loader"><span className="ws-brand-glow"/><span className="ws-brand-ring"/>{!neutralPreviewBoot ? <span className={`ws-brand-mark${loaderBrand?.customLogo ? ' is-custom-logo' : ''}`}>{showCustomInitial ? <span className="ws-brand-mark-initial">{displayName.trim().slice(0, 1).toUpperCase()}</span> : <img src={displayLogo} width="56" height="60" alt=""/>}</span> : null}</div>
+      {!neutralPreviewBoot ? <div className="ws-splash-brand"><b dir="auto">{displayName}</b>{displayTagline ? <span dir="auto">{displayTagline}</span> : null}</div> : null}
       <div className="ws-splash-progress"><span/></div>
-      <p className="ws-splash-caption">{ar ? 'جاري تجهيز مساحة عملك' : translateText('Preparing your workspace...')}</p>
+      {!neutralPreviewBoot ? <p className="ws-splash-caption">{ar ? 'جاري تجهيز مساحة عملك' : translateText('Preparing your workspace...')}</p> : null}
     </div> :
       <div className="ws-skeleton-content" aria-hidden="true">
         <div className="ws-toolbar ws-panel"><div className="ws-toolbar-tabs">{[0, 1, 2, 3].map(i => <span className={`ws-skeleton ws-tab${i === 0 ? ' ws-accent' : ''}`} key={i}/>)}</div><span className="ws-skeleton ws-toolbar-action"/></div>

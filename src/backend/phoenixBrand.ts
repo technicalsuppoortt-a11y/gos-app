@@ -1,8 +1,17 @@
 import { useSyncExternalStore } from 'react';
 import { collection, doc, getDoc, getDocs } from 'firebase/firestore';
 import { auth, db } from './firebase';
+import { store } from '../store';
+import { isPlatformTeamRole } from '../router/platformAccess';
 import { saveSetup } from '../pages/onboarding/onboarding-store';
-import { isWorkspaceLoaderPath, writePreloaderBrand } from '../branding/preloaderBrand';
+import { isLandingBrandContext, isLaunchBrandPreview } from '../branding/launchBrandPreview';
+import {
+  isPreviewLoaderPath,
+  isWorkspaceLoaderPath,
+  readActiveBootAuthScope,
+  sanitizeBrandCachesForScope,
+  writePreloaderBrand,
+} from '../branding/preloaderBrand';
 
 type Colors = Record<string, string>;
 export type PhoenixBrand = {
@@ -16,12 +25,19 @@ const PHOENIX_BRAND_CACHE_KEY = 'gos.phoenix.brand.active.v1';
 const MAX_CACHED_PHOENIX_LOGO = 220_000;
 
 function readInitialCachedPhoenixBrand(): PhoenixConfiguration | null {
-  if (typeof window === 'undefined' || !isWorkspaceLoaderPath()) return null;
+  if (typeof window === 'undefined' || !isWorkspaceLoaderPath() || isPreviewLoaderPath()) return null;
+  if (/^\/super-admin(\/|$)/i.test(window.location.pathname)) return null;
+  const bootScope = readActiveBootAuthScope();
+  sanitizeBrandCachesForScope(bootScope.activeUid, bootScope.inheritedOwnerUid);
+  if (!bootScope.activeUid) return null;
   try {
     const raw = window.localStorage.getItem(PHOENIX_BRAND_CACHE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as PhoenixConfiguration | null;
     if (!parsed || typeof parsed !== 'object' || typeof parsed.uid !== 'string' || !parsed.brand) return null;
+    if (parsed.uid !== bootScope.activeUid && (!bootScope.inheritedOwnerUid || parsed.uid !== bootScope.inheritedOwnerUid)) {
+      return null;
+    }
     return {
       uid: parsed.uid,
       brand: parsed.brand,
@@ -276,9 +292,73 @@ export function clearPhoenixBrand() {
   writeCachedPhoenixBrand(null);
   listeners.forEach(fn => fn());
 }
-export function getPhoenixBrand() { return configuration; }
+
+/**
+ * Enforces strict multi-tenant & route-type isolation for the in-memory Phoenix brand singleton.
+ * Prevents a sub-account, preview tab, or previously signed-in user's brand from leaking into
+ * Super Admin, unrelated Admins, unrelated sub-accounts, or public preview routes.
+ */
+function getScopedPhoenixConfiguration(): PhoenixConfiguration | null {
+  if (!configuration) return null;
+  if (configurationRevision === 'launch-brand-preview' && (isLaunchBrandPreview() || isLandingBrandContext())) {
+    return configuration;
+  }
+  if (typeof window !== 'undefined') {
+    const path = window.location.pathname;
+    if (isPreviewLoaderPath(path) || /^\/super-admin(\/|$)/i.test(path)) {
+      return null;
+    }
+  }
+  const authState = store.getState().auth;
+  const activeUser = authState.user;
+  const activeRole = authState.role;
+  const impersonation = authState.impersonation;
+
+  if (activeUser?.id) {
+    if (activeRole === 'CUSTOMER' || (isPlatformTeamRole(activeRole) && !impersonation)) {
+      return null;
+    }
+    if (configuration.uid === activeUser.id) {
+      return configuration;
+    }
+    if (activeRole === 'USER') {
+      const allowedOwners = [
+        activeUser.parentAdminId,
+        activeUser.supportParentId,
+        activeUser.billingOwnerId,
+        activeUser.ownerId,
+        impersonation?.role === 'ADMIN' ? impersonation.user.id : '',
+      ].filter((id): id is string => typeof id === 'string' && id.trim().length > 0);
+      if (allowedOwners.includes(configuration.uid)) {
+        return configuration;
+      }
+    }
+    return null;
+  }
+
+  const bootScope = readActiveBootAuthScope();
+  if (!bootScope.activeUid) return null;
+  if (
+    configuration.uid === bootScope.activeUid ||
+    (bootScope.inheritedOwnerUid && configuration.uid === bootScope.inheritedOwnerUid)
+  ) {
+    return configuration;
+  }
+  return null;
+}
+
+let lastObservedScopedUid = '';
+store.subscribe(() => {
+  const nextUid = getScopedPhoenixConfiguration()?.uid ?? '';
+  if (nextUid !== lastObservedScopedUid) {
+    lastObservedScopedUid = nextUid;
+    listeners.forEach(fn => fn());
+  }
+});
+
+export function getPhoenixBrand() { return getScopedPhoenixConfiguration(); }
 export function usePhoenixBrand() {
-  return useSyncExternalStore(fn => { listeners.add(fn); return () => { listeners.delete(fn); }; }, () => configuration);
+  return useSyncExternalStore(fn => { listeners.add(fn); return () => { listeners.delete(fn); }; }, getScopedPhoenixConfiguration);
 }
 
 export type PhoenixWorkspaceIdentity = {
@@ -293,31 +373,32 @@ export type PhoenixWorkspaceIdentity = {
 };
 let cachedWorkspaceIdentity: PhoenixWorkspaceIdentity | null = null;
 function getPhoenixWorkspaceIdentitySnapshot(): PhoenixWorkspaceIdentity | null {
-  if (!configuration) {
+  const scoped = getScopedPhoenixConfiguration();
+  if (!scoped) {
     cachedWorkspaceIdentity = null;
     return null;
   }
-  const hasTheme = Boolean(configuration.brand.theme);
-  const paletteId = configuration.brand.theme?.paletteId;
+  const hasTheme = Boolean(scoped.brand.theme);
+  const paletteId = scoped.brand.theme?.paletteId;
   if (
     cachedWorkspaceIdentity &&
-    cachedWorkspaceIdentity.uid === configuration.uid &&
-    cachedWorkspaceIdentity.logo === configuration.logo &&
-    cachedWorkspaceIdentity.brand.name === configuration.brand.name &&
-    cachedWorkspaceIdentity.brand.language === configuration.brand.language &&
-    cachedWorkspaceIdentity.brand.mode === configuration.brand.mode &&
+    cachedWorkspaceIdentity.uid === scoped.uid &&
+    cachedWorkspaceIdentity.logo === scoped.logo &&
+    cachedWorkspaceIdentity.brand.name === scoped.brand.name &&
+    cachedWorkspaceIdentity.brand.language === scoped.brand.language &&
+    cachedWorkspaceIdentity.brand.mode === scoped.brand.mode &&
     Boolean(cachedWorkspaceIdentity.brand.theme) === hasTheme &&
     cachedWorkspaceIdentity.brand.theme?.paletteId === paletteId
   ) {
     return cachedWorkspaceIdentity;
   }
   cachedWorkspaceIdentity = {
-    uid: configuration.uid,
-    logo: configuration.logo,
+    uid: scoped.uid,
+    logo: scoped.logo,
     brand: {
-      name: configuration.brand.name,
-      language: configuration.brand.language,
-      mode: configuration.brand.mode,
+      name: scoped.brand.name,
+      language: scoped.brand.language,
+      mode: scoped.brand.mode,
       ...(hasTheme ? { theme: { paletteId: paletteId ?? '' } } : {}),
     },
   };
@@ -364,6 +445,8 @@ export async function loadPhoenixBrand(uid: string, sourceUid: string, tenantId:
   writeCachedPhoenixBrand(configuration);
   saveSetup(email, { onboarding_completed: true, step: 5, name: brand.name, description: brand.description, industry: brand.business, logo: finalLogo.length < 200000 ? finalLogo : '', color: brand.theme?.light.primary || '#7546f5', language: brand.language });
   writePreloaderBrand({
+    uid,
+    tenantId,
     name: brand.name,
     logo: finalLogo,
     tagline: brand.tagline || '',

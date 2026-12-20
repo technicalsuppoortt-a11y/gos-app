@@ -14,12 +14,14 @@ import { Tracking } from '../../backend/marketingTracking';
 import { useUILanguage, translateText } from '../../i18n/display';
 import i18n from '../../i18n/i18n';
 import { BookingBrandingFooter } from './BookingBrandingFooter';
-import { BookingBrandHeader, useBookingBrand } from './BookingBrandHeader';
+import { useBookingBrand } from './BookingBrandHeader';
+import { applyWorkspaceFavicon, resetWorkspaceFavicon } from '../../branding/workspaceFavicon';
+import { readPreloaderBrand } from '../../branding/preloaderBrand';
 import { callBackend } from '../../backend/firebase';
 import type { BookingPage, Appointment } from './model';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { ArrowRight, CalendarDays, CalendarX2, Lock, RefreshCw } from 'lucide-react';
+import { ArrowRight, CalendarX2, Lock, RefreshCw } from 'lucide-react';
 import { Empty } from './ui';
 import { safeHttpUrl } from './booking-section-schema';
 import { readVisitorAnswers, readVisitorPhone, saveVisitorAnswers } from './visitorPrefill';
@@ -50,21 +52,19 @@ type BookingSubmission =
 
 export function PublicBookingSkeleton() {
   const locale = bookingLocale(useUILanguage());
+  const cachedBrand = useMemo(
+    () => (typeof window !== 'undefined' ? readPreloaderBrand(window.location.pathname) : null),
+    [],
+  );
   return (
     <main
       {...locale}
       className="bk-public h-screen overflow-hidden flex flex-col"
-      style={{ '--booking-color': '#2563EB' } as React.CSSProperties}
+      style={{ '--booking-color': cachedBrand?.primary || '#2563EB' } as React.CSSProperties}
     >
-      <header className="bk-public-brand">
-        <CalendarDays size={21} className="bk-brand-pulse" />
-        <b>Upklick</b>
-        <span>{translateText('Booking')}</span>
-        <div className="bk-loading-indicator" role="status" aria-live="polite">
-          <i aria-hidden="true" />
-          <span>{translateText('Loading booking availability…')}</span>
-        </div>
-      </header>
+      <div className="sr-only" role="status" aria-live="polite">
+        {translateText('Loading booking availability…')}
+      </div>
       <div className="bk-public-scroll custom-scrollbar">
         <div className="bk-public-shell bk-skeleton-shell">
           <div className="bk-public-grid bk-koalendar-grid bk-skeleton-grid">
@@ -162,11 +162,6 @@ export default function PublicBookingPage() {
           className="bk-public h-screen overflow-hidden flex flex-col"
           style={{ '--booking-color': '#2563EB' } as React.CSSProperties}
         >
-          <header className="bk-public-brand">
-            <CalendarDays size={21} />
-            <b>Upklick</b>
-            <span>{translateText('Booking')}</span>
-          </header>
           <div className="bk-public-scroll custom-scrollbar">
             <div className="bk-public-shell">
               <div className="bk-state-card">
@@ -222,11 +217,6 @@ export default function PublicBookingPage() {
         className="bk-public h-screen overflow-hidden flex flex-col"
         style={{ '--booking-color': '#2563EB' } as React.CSSProperties}
       >
-        <header className="bk-public-brand">
-          <CalendarDays size={21} />
-          <b>Upklick</b>
-          <span>{translateText('Booking')}</span>
-        </header>
         <div className="bk-public-scroll custom-scrollbar">
           <div className="bk-public-shell">
             <div className="bk-state-card">
@@ -302,6 +292,7 @@ function PublicBookingFlow({
               qualificationQuestions: localPageOverride.qualificationQuestions,
               templateSettings: localPageOverride.templateSettings,
               crmRouting: localPageOverride.crmRouting,
+              ...(initial.page.brandSnapshot ? {} : { brandSnapshot: localPageOverride.brandSnapshot }),
             }
           : {}),
       }),
@@ -321,7 +312,39 @@ function PublicBookingFlow({
     return token;
   };
   const page = pages.find(p => p.slug === slug) || pages[0];
-  const bookingBrand = useBookingBrand(page);
+  const bookingBrand = useBookingBrand(page, { publicView: true });
+
+  useEffect(() => {
+    if (typeof document === 'undefined' || !page) return;
+    const previousTitle = document.title;
+    const brandTitle = bookingBrand.name || 'Booking';
+    document.title = page.name ? `${page.name} | ${brandTitle}` : brandTitle;
+    const cleanupFavicon = bookingBrand.logoUrl
+      ? applyWorkspaceFavicon(bookingBrand.logoUrl)
+      : (() => {
+          resetWorkspaceFavicon();
+          return () => {};
+        })();
+    if (page.slug && page.brandSnapshot && (page.brandSnapshot.name || page.brandSnapshot.logoUrl)) {
+      try {
+        window.localStorage.setItem(
+          'gos.booking.brand.' + page.slug.trim().toLowerCase(),
+          JSON.stringify({
+            name: page.brandSnapshot.name || bookingBrand.name,
+            logoUrl: page.brandSnapshot.logoUrl || '',
+            color: page.brandSnapshot.color || bookingBrand.color,
+            fromSnapshot: true,
+          }),
+        );
+      } catch {
+        /* ignore storage quota errors */
+      }
+    }
+    return () => {
+      cleanupFavicon();
+      document.title = previousTitle;
+    };
+  }, [page, bookingBrand.name, bookingBrand.logoUrl, bookingBrand.color]);
   const localRules = useMemo(() => {
     if (!page) return [];
     const raw = extractCalendarQualificationRules(page as unknown as Record<string, unknown>);
@@ -401,7 +424,6 @@ function PublicBookingFlow({
         className="bk-public h-screen overflow-hidden flex flex-col"
         style={{ '--booking-color': '#2563EB' } as React.CSSProperties}
       >
-        <BookingBrandHeader name={bookingBrand.name} logoUrl={bookingBrand.logoUrl} label={translateText('Booking')} />
         <div className="bk-public-scroll custom-scrollbar">
           <div className="bk-public-shell">
             <div className="bk-state-card">
@@ -749,7 +771,13 @@ function PublicBookingFlow({
           screeningQuestions={!rescheduleId ? screeningQuestions : undefined}
         />
       )}
-      <BookingBrandingFooter hostName={page.hostName} visible={page.displayBranding} />
+      <BookingBrandingFooter
+        page={page}
+        hostName={page.hostName}
+        brandName={bookingBrand.name}
+        brandLogoUrl={bookingBrand.logoUrl}
+        visible={page.displayBranding}
+      />
     </div>
   );
 
@@ -762,9 +790,6 @@ function PublicBookingFlow({
       }
       style={{ '--booking-color': effectiveBrandColor } as React.CSSProperties}
     >
-      {!activeDesign && (
-        <BookingBrandHeader name={bookingBrand.name} logoUrl={bookingBrand.logoUrl} label={screeningText(locale.lang, 'Booking')} />
-      )}
       <div className="bk-public-scroll custom-scrollbar">
         {activeDesign ? (
           <BookingTemplateShell page={page} design={activeDesign}>

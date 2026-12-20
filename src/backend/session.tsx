@@ -10,11 +10,22 @@ import { loginSuccess, logout } from '../store/slices/authSlice';
 import { SessionReadyContext } from './sessionState';
 import type { StoredAuth, Role } from '../types/auth';
 import { isPlatformTeamRole } from '../router/platformAccess';
-import { clearPhoenixBrand, loadPhoenixBrand } from './phoenixBrand';
-import { clearPreloaderBrand } from '../branding/preloaderBrand';
-import { clearCachedWorkspacePreferences } from './workspacePreferences';
+import { clearPhoenixBrand, getPhoenixBrand, loadPhoenixBrand } from './phoenixBrand';
+import { clearPreloaderBrand, sanitizeBrandCachesForScope } from '../branding/preloaderBrand';
+import { resetWorkspaceFavicon } from '../branding/workspaceFavicon';
+import { clearCachedWorkspacePreferences, DEFAULT_BRAND_NAME } from './workspacePreferences';
 import { loginWithPhoenix } from './phoenixLogin';
 import { translateTextForLanguage } from '../i18n/display';
+
+function resetGlobalBrandSurface() {
+  clearPhoenixBrand();
+  clearPreloaderBrand();
+  clearCachedWorkspacePreferences();
+  resetWorkspaceFavicon();
+  if (typeof document !== 'undefined') {
+    document.title = DEFAULT_BRAND_NAME;
+  }
+}
 
 /* ------------------------------------------------------------------ */
 /* Strict session errors                                               */
@@ -98,8 +109,7 @@ export async function forceSignOut(reason: unknown) {
     try { await returnToAdmin(); return; } catch { /* invalid original session: sign out below */ }
   }
   clearImpersonationContext(false, true);
-  clearPreloaderBrand();
-  clearCachedWorkspacePreferences();
+  resetGlobalBrandSurface();
   const code = toSessionCode(reason);
   try { sessionStorage.setItem(NOTICE_KEY, code); } catch { /* noop */ }
   try { await signOut(auth); } catch { /* noop */ }
@@ -382,15 +392,20 @@ export async function resolveSession(user: User, forceRefreshToken = false): Pro
     : `workspace-${user.uid}`;
 
   const impersonating = !!store.getState().auth.impersonation;
+  if (!impersonating) {
+    sanitizeBrandCachesForScope(user.uid);
+  }
   let phoenix = null;
-  if (!impersonating && data?.phoenixUid) {
+  if (!impersonating && data?.phoenixUid && !isPlatformTeamRole(role)) {
     try {
       phoenix = await loadPhoenixBrand(user.uid, data.phoenixUid, tenantId, user.email || '');
     } catch {
       phoenix = null;
     }
   }
-  if (!phoenix && !impersonating) clearPhoenixBrand();
+  if (!phoenix && (!impersonating || isPlatformTeamRole(role) || getPhoenixBrand()?.uid !== user.uid)) {
+    if (!impersonating) clearPhoenixBrand();
+  }
   resolvedProfileSignatures.set(user, profileSignature(data));
   try { sessionStorage.removeItem(NOTICE_KEY); } catch { /* noop */ }
   let localPwCleared = false;
@@ -454,6 +469,7 @@ export async function resolveSession(user: User, forceRefreshToken = false): Pro
 
 export async function login(email: string, password: string) {
   clearImpersonationContext(false, true);
+  resetGlobalBrandSurface();
   beginActivation();
   try {
     try { sessionStorage.removeItem(NOTICE_KEY); } catch { /* noop */ }
@@ -519,7 +535,7 @@ export async function login(email: string, password: string) {
   } catch (error) { await signOut(auth); throw error; }
   finally { await endActivation(); }
 }
-export async function logoutFirebase() { clearImpersonationContext(false, true); clearPreloaderBrand(); clearCachedWorkspacePreferences(); await signOut(auth); store.dispatch(logout()); }
+export async function logoutFirebase() { clearImpersonationContext(false, true); resetGlobalBrandSurface(); await signOut(auth); store.dispatch(logout()); }
 
 /**
  * Completes the forced first-login password change for a provisioned customer account,
@@ -612,7 +628,7 @@ export function FirebaseSession({ children }: { children: ReactNode }) {
       profileUnsubscribe = () => {};
       // Firebase is the source of truth: no Firebase user means no app session.
       if (activationInProgress || isPhoenixHandoffPending()) { setReady(true); return; }
-      if (!user) { clearImpersonationContext(false, true); clearPhoenixBrand(); clearPreloaderBrand(); clearCachedWorkspacePreferences(); store.dispatch(logout()); setReady(true); return; }
+      if (!user) { clearImpersonationContext(false, true); resetGlobalBrandSurface(); store.dispatch(logout()); setReady(true); return; }
       try {
         const initialToken = await user.getIdTokenResult();
         if (initialToken.claims.launchBrand === true && typeof window !== 'undefined' && window.location.pathname === '/auth/phoenix') {

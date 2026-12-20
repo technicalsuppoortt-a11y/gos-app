@@ -278,7 +278,7 @@ type MeteredGosRequest =
   | { action: 'playground' | 'inboxSmartReply'; payload: PlaygroundContext & { question: string } }
   | { action: 'inboxSimulation'; payload: InboxSimulationInput }
   | { action: 'source'; payload: GosSourceInput | FileSourceInput }
-  | { action: 'liveEnable'; payload: { live_enabled: true; channels?: GosAssistant['channels'] } };
+  | { action: 'liveEnable'; payload: Omit<Partial<GosAssistant>, 'live_enabled'> & { live_enabled: true } };
 const id = encodeURIComponent;
 
 async function createSource(input: GosSourceInput | FormData): Promise<{ source: GosSource }> {
@@ -336,9 +336,25 @@ export const gosApi = {
   },
   assistant: (signal?: AbortSignal) => statusRead<{ assistant: GosAssistant }>('/ai/assistant', 30000, signal),
   updateAssistant: async (body: Partial<GosAssistant>) => {
-    const result = await (body.live_enabled === true
-      ? meteredRequest<{ assistant: GosAssistant }>({ action: 'liveEnable', payload: { ...body, live_enabled: true } })
-      : gosRequest<{ assistant: GosAssistant }>('/ai/assistant', { method: 'PUT', body }));
+    let result: { assistant: GosAssistant };
+    if (body.live_enabled === true) {
+      const liveBody = { ...body, live_enabled: true as const };
+      try {
+        result = await meteredRequest<{ assistant: GosAssistant }>({ action: 'liveEnable', payload: liveBody });
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error ?? '');
+        if (!/connected billing integration/i.test(message)) throw error;
+        await callBackend('billingService', {
+          operation: 'checkUsage',
+          action: 'live_auto_reply',
+          tool: 'ai-followup',
+          idempotencyKey: crypto.randomUUID(),
+        });
+        result = await gosRequest<{ assistant: GosAssistant }>('/ai/assistant', { method: 'PUT', body: liveBody });
+      }
+    } else {
+      result = await gosRequest<{ assistant: GosAssistant }>('/ai/assistant', { method: 'PUT', body });
+    }
     invalidateStatusReads();
     if (typeof window !== 'undefined') window.dispatchEvent(new Event('gos:ai-status-changed'));
     return result;
@@ -399,10 +415,12 @@ export const gosApi = {
   // A team member's reply, sent to the customer through the connected Messenger, Instagram or WhatsApp channel.
   replyToConversation: async (conversationId: string, body: string, buttons?: Array<{ id?: string; title: string; kind?: 'reply' | 'url'; url?: string | null }>) => {
     const current = await gosRequest<{ conversation: ApiRecord; messages: ApiRecord[] }>(`/inbox/conversations/${id(conversationId)}`);
-    const window = metaMessagingWindow(current.conversation.channel, lastCustomerMessageAt(current.conversation, current.messages));
+    const window = metaMessagingWindow(current.conversation.channel, lastCustomerMessageAt(current.conversation, current.messages), Date.now(), current.conversation.human_agent === true);
     if (!window.allowed) throw new Error(translateText(current.conversation.channel === 'whatsapp'
       ? 'Free-text messaging is unavailable outside a verified 24-hour window. Use an approved WhatsApp template or wait for a new customer message.'
-      : 'Free-text messaging is unavailable outside a verified 24-hour window. Wait for a new customer message.'));
+      : current.conversation.human_agent === true
+        ? 'The 7-day reply window is over. Wait for a new customer message.'
+        : 'Free-text messaging is unavailable outside a verified 24-hour window. Wait for a new customer message.'));
     return gosRequest<{ conversation: ApiRecord; message: ApiRecord }>(`/inbox/conversations/${id(conversationId)}/replies`, {
       method: 'POST',
       body: buttons && buttons.length > 0 ? { body, buttons } : { body },

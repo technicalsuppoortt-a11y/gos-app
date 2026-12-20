@@ -42,6 +42,7 @@ import {
   type DnsRecord,
   type DomainGlobalSettings,
   type DomainOrder,
+  type DomainProductionReadiness,
   type PublicPricingRow,
   type RegisteredDomain,
   type RegistrarConfigSummary,
@@ -81,6 +82,7 @@ export const DomainsPage: React.FC<DomainsPageProps> = ({ scope: propScope, isRT
   });
   const [logs, setLogs] = useState<RegistrarLog[]>([]);
   const [registrarConfig, setRegistrarConfig] = useState<RegistrarConfigSummary | null>(null);
+  const [readiness, setReadiness] = useState<DomainProductionReadiness | null>(null);
   const [configured, setConfigured] = useState(true);
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState('');
@@ -124,6 +126,12 @@ export const DomainsPage: React.FC<DomainsPageProps> = ({ scope: propScope, isRT
     environment: 'sandbox',
     sandboxSimulation: false,
   });
+  const [testResult, setTestResult] = useState<{
+    ok: boolean;
+    message: string;
+    balance?: { availableBalance: number; accountBalance: number; currency: string };
+    outboundIp?: string;
+  } | null>(null);
 
   // Delegated / Support DNS & Nameservers Modals
   const [dnsDomain, setDnsDomain] = useState<RegisteredDomain | null>(null);
@@ -144,6 +152,7 @@ export const DomainsPage: React.FC<DomainsPageProps> = ({ scope: propScope, isRT
         if (res.settings) setSettings(res.settings);
         setLogs(res.logs || []);
         setConfigured(res.namecheapConfigured !== false);
+        setReadiness(res.readiness || null);
         if (res.registrarConfig) {
           setRegistrarConfig(res.registrarConfig);
           setRegForm({
@@ -348,6 +357,24 @@ export const DomainsPage: React.FC<DomainsPageProps> = ({ scope: propScope, isRT
     }
   };
 
+  const refundOrderToWallet = async (orderId: string) => {
+    setBusy(`refund:${orderId}`);
+    try {
+      const res = await DomainsClient.refundFailedOrder(orderId);
+      showToast.success(
+        t(
+          `Refunded $${res.refundedAmount.toFixed(2)} to customer wallet.`,
+          `تم استرداد $${res.refundedAmount.toFixed(2)} إلى محفظة العميل بنجاح.`
+        )
+      );
+      await loadData();
+    } catch (err) {
+      showToast.error(err instanceof Error ? err.message : t('Refund failed.', 'تعذر تنفيذ الاسترداد.'));
+    } finally {
+      setBusy('');
+    }
+  };
+
   const handleSaveRegistrar = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy('save-reg');
@@ -374,6 +401,7 @@ export const DomainsPage: React.FC<DomainsPageProps> = ({ scope: propScope, isRT
 
   const handleTestRegistrar = async () => {
     setBusy('test-reg');
+    setTestResult(null);
     try {
       const res = await DomainsClient.testRegistrarConfig({
         apiUser: regForm.apiUser,
@@ -381,11 +409,19 @@ export const DomainsPage: React.FC<DomainsPageProps> = ({ scope: propScope, isRT
         userName: regForm.userName || regForm.apiUser,
         clientIp: regForm.clientIp,
         environment: regForm.environment,
-        sandboxSimulation: regForm.sandboxSimulation,
+        sandboxSimulation: regForm.environment === 'production' ? false : regForm.sandboxSimulation,
+      });
+      setTestResult({
+        ok: Boolean(res.ok),
+        message: res.message || t('Registrar connection verified!', 'تم التحقق من الاتصال بالمسجّل بنجاح!'),
+        balance: res.balance,
+        outboundIp: res.outboundIp,
       });
       showToast.success(res.message || t('Registrar connection verified!', 'تم التحقق من الاتصال بالمسجّل بنجاح!'));
     } catch (err) {
-      showToast.error(err instanceof Error ? err.message : t('Connection test failed.', 'فشل اختبار الاتصال بالمسجّل.'));
+      const msg = err instanceof Error ? err.message : t('Connection test failed.', 'فشل اختبار الاتصال بالمسجّل.');
+      setTestResult({ ok: false, message: msg });
+      showToast.error(msg);
     } finally {
       setBusy('');
     }
@@ -522,6 +558,60 @@ export const DomainsPage: React.FC<DomainsPageProps> = ({ scope: propScope, isRT
           </div>
         </div>
       </div>
+
+      {/* Superadmin Production Launch Readiness Checklist */}
+      {isSuper && readiness && (
+        <div
+          className="dp-card"
+          style={{
+            marginBottom: 16,
+            padding: '14px 18px',
+            borderColor: readiness.ready ? 'rgba(16, 185, 129, 0.35)' : 'rgba(245, 158, 11, 0.35)',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', marginBottom: 10 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              {readiness.ready ? (
+                <CheckCircle2 size={18} style={{ color: 'var(--dp-emerald)' }} />
+              ) : (
+                <AlertTriangle size={18} style={{ color: 'var(--dp-amber)' }} />
+              )}
+              <strong style={{ fontSize: 13.5 }}>
+                {readiness.ready
+                  ? t('Production Launch Ready', 'جاهز للإطلاق الفعلي (Production)')
+                  : t('Production Launch Checklist', 'قائمة جاهزية الإطلاق الفعلي')}
+              </strong>
+            </div>
+            {!readiness.ready && (
+              <button
+                type="button"
+                onClick={() => setShowRegistrarModal(true)}
+                className="dp-btn dp-btn-sm"
+              >
+                <KeyRound size={13} />
+                <span>{t('Configure Registrar', 'إعداد المسجّل')}</span>
+              </button>
+            )}
+          </div>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+            {[
+              { ok: readiness.registrarCredentialsSet, label: t('Namecheap Live Credentials', 'مفاتيح Namecheap') },
+              { ok: readiness.environmentIsProduction && readiness.simulationDisabled, label: t('Production Mode & Simulation OFF', 'بيئة الإنتاج وإيقاف المحاكاة') },
+              { ok: readiness.vpcEgressConfigured, label: t('Static Outbound IP (VPC NAT)', 'IP ثابت (VPC NAT)') },
+              { ok: readiness.platformStripeLive, label: t('Live Platform Stripe', 'Stripe الفعلي للمنصة') },
+            ].map(item => (
+              <span
+                key={item.label}
+                className={`dp-pill ${item.ok ? 'dp-pill-emerald' : 'dp-pill-amber'}`}
+                style={{ fontSize: 11.5, padding: '4px 10px' }}
+              >
+                {item.ok ? <Check size={12} /> : <AlertTriangle size={12} />}
+                <span>{item.label}</span>
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Superadmin Missing Namecheap Keys Banner (Matches Screenshot 1) */}
       {isSuper && !configured && (
@@ -1132,6 +1222,8 @@ export const DomainsPage: React.FC<DomainsPageProps> = ({ scope: propScope, isRT
                                 patchRow({
                                   markup: m,
                                   registration_price: computeCustomerPrice(regCost, m, row.markup_type),
+                                  renewal_price: computeCustomerPrice(Number(row.renewal_cost ?? regCost), m, row.markup_type),
+                                  transfer_price: computeCustomerPrice(Number(row.transfer_cost ?? regCost), m, row.markup_type),
                                 });
                               }}
                               className="dp-input dp-input-sm dp-mono"
@@ -1144,6 +1236,8 @@ export const DomainsPage: React.FC<DomainsPageProps> = ({ scope: propScope, isRT
                                 patchRow({
                                   markup_type: tp,
                                   registration_price: computeCustomerPrice(regCost, Number(row.markup || 0), tp),
+                                  renewal_price: computeCustomerPrice(Number(row.renewal_cost ?? regCost), Number(row.markup || 0), tp),
+                                  transfer_price: computeCustomerPrice(Number(row.transfer_cost ?? regCost), Number(row.markup || 0), tp),
                                 });
                               }}
                               className="dp-select dp-input-sm"
@@ -1515,21 +1609,38 @@ export const DomainsPage: React.FC<DomainsPageProps> = ({ scope: propScope, isRT
                       </td>
                       {isSuper && (
                         <td>
-                          {['failed', 'paid', 'processing', 'pending'].includes(o.status) && (
-                            <button
-                              type="button"
-                              disabled={busy === `retry:${o.id}`}
-                              onClick={() => void retryOrderFulfillment(o.id)}
-                              className="dp-btn dp-btn-primary dp-btn-sm"
-                            >
-                              {busy === `retry:${o.id}` ? (
-                                <Loader2 size={12} className="animate-spin" />
-                              ) : (
-                                <RotateCcw size={12} />
-                              )}
-                              <span>{t('Retry Fulfillment', 'إعادة المحاولة')}</span>
-                            </button>
-                          )}
+                          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                            {['failed', 'paid', 'processing', 'pending'].includes(o.status) && (
+                              <button
+                                type="button"
+                                disabled={Boolean(busy)}
+                                onClick={() => void retryOrderFulfillment(o.id)}
+                                className="dp-btn dp-btn-primary dp-btn-sm"
+                              >
+                                {busy === `retry:${o.id}` ? (
+                                  <Loader2 size={12} className="animate-spin" />
+                                ) : (
+                                  <RotateCcw size={12} />
+                                )}
+                                <span>{t('Retry Fulfillment', 'إعادة المحاولة')}</span>
+                              </button>
+                            )}
+                            {o.status === 'failed' && o.payment_method === 'wallet' && (
+                              <button
+                                type="button"
+                                disabled={Boolean(busy)}
+                                onClick={() => void refundOrderToWallet(o.id)}
+                                className="dp-btn dp-btn-sm"
+                              >
+                                {busy === `refund:${o.id}` ? (
+                                  <Loader2 size={12} className="animate-spin" />
+                                ) : (
+                                  <DollarSign size={12} />
+                                )}
+                                <span>{t('Refund to Wallet', 'استرداد للمحفظة')}</span>
+                              </button>
+                            )}
+                          </div>
                         </td>
                       )}
                     </tr>
@@ -1770,9 +1881,14 @@ export const DomainsPage: React.FC<DomainsPageProps> = ({ scope: propScope, isRT
                     <label className="dp-label">{t('Environment', 'بيئة التشغيل')}</label>
                     <select
                       value={regForm.environment}
-                      onChange={e =>
-                        setRegForm(p => ({ ...p, environment: e.target.value as 'sandbox' | 'production' }))
-                      }
+                      onChange={e => {
+                        const env = e.target.value as 'sandbox' | 'production';
+                        setRegForm(p => ({
+                          ...p,
+                          environment: env,
+                          sandboxSimulation: env === 'production' ? false : p.sandboxSimulation,
+                        }));
+                      }}
                       className="dp-select"
                       style={{ width: '100%' }}
                     >
@@ -1781,21 +1897,48 @@ export const DomainsPage: React.FC<DomainsPageProps> = ({ scope: propScope, isRT
                     </select>
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', paddingTop: 22 }}>
-                    <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', fontSize: 13 }}>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: regForm.environment === 'production' ? 'not-allowed' : 'pointer', fontSize: 13, opacity: regForm.environment === 'production' ? 0.65 : 1 }}>
                       <input
                         type="checkbox"
-                        checked={regForm.sandboxSimulation}
+                        disabled={regForm.environment === 'production'}
+                        checked={regForm.environment === 'production' ? false : regForm.sandboxSimulation}
                         onChange={e => setRegForm(p => ({ ...p, sandboxSimulation: e.target.checked }))}
                       />
                       <span>
-                        {t(
-                          'Enable Sandbox Simulation Mode (when live IP is not whitelisted)',
-                          'تفعيل وضع المحاكاة الذكي (للاختبار بدون IP ثابت)'
-                        )}
+                        {regForm.environment === 'production'
+                          ? t('Simulation Mode is disabled in Production for safety.', 'تم إيقاف وضع المحاكاة تلقائياً في بيئة الإنتاج للأمان.')
+                          : t(
+                              'Enable Sandbox Simulation Mode (when live IP is not whitelisted)',
+                              'تفعيل وضع المحاكاة الذكي (للاختبار بدون IP ثابت)'
+                            )}
                       </span>
                     </label>
                   </div>
                 </div>
+                {testResult && (
+                  <div className={`dp-alert ${testResult.ok ? 'dp-alert-emerald' : 'dp-alert-red'}`} style={{ marginTop: 4 }}>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12.5 }}>
+                      <strong style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                        {testResult.ok ? <CheckCircle2 size={15} /> : <AlertTriangle size={15} />}
+                        <span>{testResult.message}</span>
+                      </strong>
+                      {testResult.balance && (
+                        <span>
+                          {t('Namecheap Available Balance:', 'رصيد Namecheap المتاح:')}{' '}
+                          <strong className="dp-mono">
+                            {testResult.balance.currency} {testResult.balance.availableBalance.toFixed(2)}
+                          </strong>
+                        </span>
+                      )}
+                      {testResult.outboundIp && (
+                        <span>
+                          {t('Detected Server Outbound IP:', 'عنوان IP الصادر من الخادم:')}{' '}
+                          <strong className="dp-mono">{testResult.outboundIp}</strong>
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                )}
               </div>
 
               <div className="dp-modal-foot">

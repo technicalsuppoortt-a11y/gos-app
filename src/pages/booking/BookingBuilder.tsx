@@ -7,7 +7,7 @@ import { validQualificationQuestions } from '../../../functions/booking-qualific
 import { EditorNotifications } from './EditorNotifications';
 import { EditorDurations } from './EditorDurations';
 import { BookingSelect } from './BookingSelect';
-import { createContext, useContext, useEffect, useState } from 'react';
+import { createContext, useContext, useDeferredValue, useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   ArrowLeftRight,
@@ -143,9 +143,11 @@ function ConfiguratorSection({
           </div>
         )}
       </div>
-      <div id={sectionId + '-body'} className={`bk-configurator-body ${expanded ? 'open' : ''}`}>
-        <div className="bk-configurator-inner">{localizeNode(children)}</div>
-      </div>
+      {expanded && (
+        <div id={sectionId + '-body'} className="bk-configurator-body open">
+          <div className="bk-configurator-inner">{localizeNode(children)}</div>
+        </div>
+      )}
     </section>
   );
 }
@@ -201,10 +203,12 @@ export function BookingBuilder({
   close: () => void;
   templateEditor?: boolean;
 }) {
-  useUILanguage();
+  const uiLang = useUILanguage();
   const [draft, setDraft] = useState<BookingPage>(() =>
     normalizeBookingPage(structuredClone(page || blankPage()))
   );
+  const deferredDraft = useDeferredValue(draft);
+  const teamMembers = useMemo(() => readMembers(), []);
   const { workspaceDesigns, templateDesigns, allDesigns, workspace, setWorkspace } =
     useBookingWebsiteAndTemplateCatalog();
   // Active workspace Brand Kit: drives untouched page colors and is stamped on save
@@ -398,6 +402,13 @@ export function BookingBuilder({
         redirectEnabled: draft.templateSettings.postBookingMode === 'custom_url',
       },
     };
+    if (brandSnapshot && typeof window !== 'undefined') {
+      try {
+        window.localStorage.setItem('gos.booking.brand.' + slug.toLowerCase(), JSON.stringify(brandSnapshot));
+      } catch {
+        /* ignore storage quota errors */
+      }
+    }
     const chosenDesign = resolveBookingDesign(savedPage, allDesigns);
     if (chosenDesign && !templateEditor) {
       void syncBookingIntoWorkspaceWebsite({
@@ -539,22 +550,27 @@ export function BookingBuilder({
                   />
                 </label>
                 <label>
+                  <span className="bk-field-label-sub">
+                    <span>{translateText('Public title override')}</span>
+                    <small>{translateText('Subtitle')}</small>
+                  </span>
+                  <input
+                    value={draft.titleOverride}
+                    placeholder={translateText('Shown beneath the main title on your booking page')}
+                    onChange={e => field('titleOverride', e.target.value)}
+                  />
+                </label>
+                <label>
                   {translateText('Booking URL')}
-                  <div className="bk-input-prefix">
-                    <span>{translateText('/book/')}</span>
+                  <div className="bk-input-prefix" dir="ltr">
+                    <span>/book/</span>
                     <input
                       value={draft.slug}
                       maxLength={50}
+                      placeholder="your-booking-link"
                       onChange={e => field('slug', slugify(e.target.value))}
                     />
                   </div>
-                </label>
-                <label>
-                  {translateText('Public title override')}
-                  <input
-                    value={draft.titleOverride}
-                    onChange={e => field('titleOverride', e.target.value)}
-                  />
                 </label>
                 <label>
                   <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
@@ -598,11 +614,32 @@ export function BookingBuilder({
                     </div>
                   </div>
                 </div>
-                <Toggle
-                  label="Display Upklick branding"
-                  checked={draft.displayBranding}
-                  change={v => field('displayBranding', v)}
-                />
+                {(() => {
+                  const brandDisplayName = bookingBrand.name || 'Upklick';
+                  const lowerLang = (uiLang || '').toLowerCase();
+                  const brandToggleText = lowerLang.startsWith('ar')
+                    ? `إظهار علامة ${brandDisplayName} التجارية`
+                    : lowerLang.startsWith('nl')
+                      ? `${brandDisplayName}-branding weergeven`
+                      : lowerLang.startsWith('de')
+                        ? `${brandDisplayName}-Branding anzeigen`
+                        : `Display ${brandDisplayName} branding`;
+                  return (
+                    <Toggle
+                      label={brandToggleText}
+                      labelNode={
+                        <span className="bk-brand-toggle-label">
+                          {bookingBrand.logoUrl && (
+                            <img src={bookingBrand.logoUrl} alt="" className="bk-brand-toggle-logo" />
+                          )}
+                          <span>{brandToggleText}</span>
+                        </span>
+                      }
+                      checked={draft.displayBranding}
+                      change={v => field('displayBranding', v)}
+                    />
+                  );
+                })()}
                 <Toggle
                   label="Booking page is active"
                   checked={draft.active}
@@ -743,7 +780,7 @@ export function BookingBuilder({
             <section className="bk-card bk-form">
               <h3>{translateText('Your host')}</h3>
               {localizeNode(
-                readMembers().length > 0 && (
+                teamMembers.length > 0 && (
                   <label>
                     {translateText('Select team member')}
                     <BookingSelect
@@ -752,7 +789,7 @@ export function BookingBuilder({
                     >
                       <option value="">{translateText('Custom host...')}</option>
                       {localizeNode(
-                        readMembers().map(m => (
+                        teamMembers.map(m => (
                           <option key={m.id} value={m.name}>
                             {m.name} ({localizeNode(m.role)})
                           </option>
@@ -1467,7 +1504,12 @@ export function BookingBuilder({
                   )}
                 </h3>
                 <p>{localizeNode(draft.afterBooking.confirmationBody)}</p>
-                <b>{draft.titleOverride || draft.name || translateText('Your meeting title')}</b>
+                <b>{draft.name || draft.titleOverride || translateText('Your meeting title')}</b>
+                {Boolean(
+                  draft.name.trim() &&
+                    draft.titleOverride.trim() &&
+                    draft.titleOverride.trim() !== draft.name.trim(),
+                ) && <small className="bk-confirm-subtitle">{draft.titleOverride}</small>}
                 <small>
                   {localizeNode(draft.duration)}
                   {translateText(' minutes · ')}
@@ -1478,7 +1520,7 @@ export function BookingBuilder({
           </ConfiguratorSection>
         </div>
         </CopySectionContext.Provider>
-        <BookingLivePreview key={draft.duration} page={draft} />
+        <BookingLivePreview key={deferredDraft.duration} page={deferredDraft} />
       </div>
       <footer className="bk-editor-footer">
         <span className="bk-muted">

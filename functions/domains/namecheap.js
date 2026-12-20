@@ -26,7 +26,7 @@ function buildConfigObject(stored = {}) {
   const clientIp = String(stored.clientIp ?? process.env.NAMECHEAP_CLIENT_IP ?? '').trim();
   const envRaw = String(stored.environment ?? process.env.NAMECHEAP_ENVIRONMENT ?? 'sandbox').toLowerCase();
   const environment = envRaw === 'production' || envRaw === 'prod' ? 'production' : 'sandbox';
-  const sandboxSimulation = Boolean(stored.sandboxSimulation);
+  const sandboxSimulation = environment === 'production' ? false : Boolean(stored.sandboxSimulation);
   const liveConfigured = Boolean(apiUser && apiKey && clientIp);
   return {
     apiUser,
@@ -87,6 +87,7 @@ export async function getRegistrarConfigSummary(db) {
 export async function saveRegistrarConfig(db, patch = {}, actorUid = '') {
   const snap = await db.doc(REGISTRAR_CONFIG_PATH).get();
   const prev = snap.exists ? snap.data() : {};
+  const nextEnv = String(patch.environment ?? prev.environment ?? 'sandbox').toLowerCase() === 'production' ? 'production' : 'sandbox';
   const next = {
     provider: 'namecheap',
     apiUser: patch.apiUser !== undefined ? String(patch.apiUser).trim() : (prev.apiUser || ''),
@@ -95,8 +96,10 @@ export async function saveRegistrarConfig(db, patch = {}, actorUid = '') {
       : (patch.apiKey && String(patch.apiKey).trim() ? String(patch.apiKey).trim() : (prev.apiKey || '')),
     userName: patch.userName !== undefined ? String(patch.userName).trim() : (prev.userName || ''),
     clientIp: patch.clientIp !== undefined ? String(patch.clientIp).trim() : (prev.clientIp || ''),
-    environment: String(patch.environment ?? prev.environment ?? 'sandbox').toLowerCase() === 'production' ? 'production' : 'sandbox',
-    sandboxSimulation: patch.sandboxSimulation !== undefined ? Boolean(patch.sandboxSimulation) : Boolean(prev.sandboxSimulation),
+    environment: nextEnv,
+    sandboxSimulation: nextEnv === 'production'
+      ? false
+      : (patch.sandboxSimulation !== undefined ? Boolean(patch.sandboxSimulation) : Boolean(prev.sandboxSimulation)),
     defaultNameservers: Array.isArray(patch.defaultNameservers)
       ? patch.defaultNameservers.map(s => String(s || '').trim().toLowerCase()).filter(Boolean)
       : (prev.defaultNameservers || ['dns1.registrar-servers.com', 'dns2.registrar-servers.com']),
@@ -216,6 +219,18 @@ export const NamecheapService = {
     return cfg.sandboxSimulation && !cfg.liveConfigured ? 'simulation' : cfg.environment;
   },
 
+  async getAccountBalance({ db = null, cfg = null, fetcher = fetch } = {}) {
+    const resolvedCfg = cfg || (await getNamecheapConfig(db));
+    const xml = await callNamecheap('namecheap.users.getBalances', {}, { cfg: resolvedCfg, fetcher, timeoutMs: 15000 });
+    const [res] = getAllTags(xml, 'UserGetBalancesResult');
+    if (!res) return null;
+    return {
+      availableBalance: roundMoney(res.AvailableBalance ?? 0),
+      accountBalance: roundMoney(res.AccountBalance ?? res.AvailableBalance ?? 0),
+      currency: res.Currency || 'USD',
+    };
+  },
+
   async testConnection(db, { override = null, fetcher = fetch } = {}) {
     const cfg = await getNamecheapConfig(db, { force: true, override });
     if (cfg.sandboxSimulation && !cfg.liveConfigured) {
@@ -232,11 +247,41 @@ export const NamecheapService = {
       { cfg, fetcher, timeoutMs: 15000 }
     );
     const tags = getAllTags(xml, 'DomainCheckResult');
+    let balance = null;
+    try {
+      balance = await this.getAccountBalance({ cfg, fetcher });
+    } catch {
+      balance = null;
+    }
+    let outboundIp = '';
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 3000);
+      try {
+        const ipRes = await fetcher('https://api.ipify.org?format=json', {
+          method: 'GET',
+          signal: controller.signal,
+          headers: { Accept: 'application/json' },
+        });
+        if (ipRes?.ok && typeof ipRes.json === 'function') {
+          const ipData = await ipRes.json();
+          if (typeof ipData?.ip === 'string' && ipData.ip.trim()) {
+            outboundIp = ipData.ip.trim();
+          }
+        }
+      } finally {
+        clearTimeout(timer);
+      }
+    } catch {
+      outboundIp = '';
+    }
     return {
       ok: tags.length > 0 || getApiStatus(xml) === 'OK',
       mode: 'live',
       environment: cfg.environment,
       message: `Connected to Namecheap (${cfg.environment}) successfully.`,
+      ...(balance ? { balance } : {}),
+      ...(outboundIp ? { outboundIp } : {}),
     };
   },
 
@@ -345,20 +390,36 @@ export const NamecheapService = {
         if (!tld || (wanted.size && !wanted.has(tld))) continue;
 
         const prices = getAllTags(prod.inner, 'Price');
-        const oneYear = prices.find(p => p.Duration === '1') || prices[0];
+        const oneYear = prices.find(p => p.Duration === '1')
+          || [...prices].sort((a, b) => Number(a.Duration || 99) - Number(b.Duration || 99))[0];
         if (!oneYear) continue;
 
-        const cost = roundMoney(oneYear.YourPrice || oneYear.Price);
+        const duration = Math.max(1, Number(oneYear.Duration) || 1);
+        const icannFee = Number(oneYear.YourAdditonalCost ?? oneYear.YourAdditionalCost ?? oneYear.AdditionalCost ?? 0);
+        const basePrice = Number(oneYear.YourPrice || oneYear.Price || 0);
+        const cost = roundMoney((basePrice + (Number.isFinite(icannFee) ? icannFee : 0)) / duration);
         if (!cost) continue;
         byTld[tld] = byTld[tld] || { tld, currency: oneYear.Currency || 'USD' };
         byTld[tld][catName] = cost;
+        if (catName === 'register') {
+          byTld[tld].minYears = Math.max(byTld[tld].minYears || 1, duration);
+        }
       }
     }
 
     return Object.values(byTld);
   },
 
-  async registerDomain({ domain, years = 1, contacts, nameservers = '', whoisGuard = true }, { db = null, fetcher = fetch } = {}) {
+  async registerDomain({
+    domain,
+    years = 1,
+    contacts,
+    nameservers = '',
+    whoisGuard = true,
+    isPremium = false,
+    premiumPrice = null,
+    eapFee = 0,
+  }, { db = null, fetcher = fetch } = {}) {
     const cfg = await getNamecheapConfig(db);
     if (!cfg.liveConfigured && cfg.sandboxSimulation) {
       const token = randomUUID().slice(0, 8).toUpperCase();
@@ -397,6 +458,13 @@ export const NamecheapService = {
       WGEnabled: whoisGuard ? 'yes' : 'no',
       ...contactParams,
     };
+    if (isPremium && Number(premiumPrice) > 0) {
+      extra.IsPremiumDomain = 'true';
+      extra.PremiumPrice = String(roundMoney(premiumPrice));
+      if (Number(eapFee) > 0) {
+        extra.EapFee = String(roundMoney(eapFee));
+      }
+    }
     if (nameservers) extra.Nameservers = Array.isArray(nameservers) ? nameservers.join(',') : nameservers;
 
     const xml = await callNamecheap('namecheap.domains.create', extra, { cfg, fetcher, timeoutMs: 45000 });

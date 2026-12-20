@@ -16,7 +16,7 @@ export const templates = [
 export const mainPipeline: Pipeline = { id: 'main', name: 'Main Pipeline', stages: templates[0].stages.map((label, i) => ({ id: stageIds[i], label, color: colors[i] })) };
 export const templateStages = (labels: string[]): PipelineStage[] => labels.map((label, i) => ({ id: i === labels.length - 1 ? 'PAYMENT_COMPLETED' : stageIds.filter(id => id !== 'PAYMENT_COMPLETED')[i], label, color: colors[i] }));
 export const owners = ['Unassigned'];
-export const sources = ['Website', 'Instagram', 'WhatsApp', /* 'Facebook', */ 'Website Chat', 'Booking', 'Services', 'Forms', 'AI Copilot', 'Referral', 'LinkedIn', 'Email'];
+export const sources = ['Website', 'Instagram', 'WhatsApp', 'Facebook', 'Website Chat', 'Booking', 'Services', 'Forms', 'AI Copilot', 'Referral', 'LinkedIn', 'Email'];
 /** Specific origin of a contact (funnel/form/page name, campaign) shown under the Source badge. */
 export function leadSourceDetail(lead: Partial<CanonicalLead> & Record<string, any>): string {
   const direct = [lead.sourceAssetName, lead.sourceName, lead.sourceDetail, lead.formName, lead.funnelName, lead.utmSource ?? lead.utm_source, lead.campaign]

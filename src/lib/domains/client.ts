@@ -1,4 +1,4 @@
-import { collection, doc, getDoc, getDocs, query, setDoc, updateDoc, where } from 'firebase/firestore';
+import { collection, doc, getDoc, getDocs, query, where } from 'firebase/firestore';
 import { auth, backendError, callBackend, db } from '../../backend/firebase';
 import {
   DEFAULT_TLD_COSTS,
@@ -13,6 +13,7 @@ import {
   type DomainContact,
   type DomainGlobalSettings,
   type DomainOrder,
+  type DomainProductionReadiness,
   type PublicPricingRow,
   type RegisteredDomain,
   type RegistrarConfigSummary,
@@ -373,124 +374,6 @@ async function executeClientFallback<T>(operation: string, payload: Record<strin
       }
     }
 
-    case 'saveContact': {
-      const uid = auth.currentUser?.uid || 'anonymous';
-      const contactData = (payload.contact as Partial<DomainContact>) || {};
-      try {
-        await setDoc(doc(db, 'domain_contacts', uid), { ...contactData, updated_at: new Date().toISOString() }, { merge: true });
-      } catch (err) {
-        console.warn('[Domains] Fallback saveContact notice:', err);
-      }
-      return { success: true, contact: contactData as DomainContact } as unknown as T;
-    }
-
-    case 'saveDnsRecords': {
-      const domainId = String(payload.domainId || '');
-      if (domainId) {
-        try {
-          await updateDoc(doc(db, 'domains', domainId), {
-            records: payload.records || [],
-            updated_at: new Date().toISOString(),
-          });
-        } catch (err) {
-          console.warn('[Domains] Fallback saveDnsRecords notice:', err);
-        }
-      }
-      return { success: true, records: (payload.records || []) as DnsRecord[] } as unknown as T;
-    }
-
-    case 'saveNameservers': {
-      const domainId = String(payload.domainId || '');
-      if (domainId) {
-        try {
-          await updateDoc(doc(db, 'domains', domainId), {
-            nameservers: payload.nameservers || [],
-            updated_at: new Date().toISOString(),
-          });
-        } catch (err) {
-          console.warn('[Domains] Fallback saveNameservers notice:', err);
-        }
-      }
-      return { success: true, nameservers: (payload.nameservers || []) as string[] } as unknown as T;
-    }
-
-    case 'setAutoRenew': {
-      const domainId = String(payload.domainId || '');
-      if (domainId) {
-        try {
-          await updateDoc(doc(db, 'domains', domainId), {
-            auto_renew: Boolean(payload.auto_renew),
-            updated_at: new Date().toISOString(),
-          });
-        } catch (err) {
-          console.warn('[Domains] Fallback setAutoRenew notice:', err);
-        }
-      }
-      return { success: true, auto_renew: Boolean(payload.auto_renew) } as unknown as T;
-    }
-
-    case 'updatePricing': {
-      try {
-        await setDoc(doc(db, 'domain_settings', 'global'), payload, { merge: true });
-      } catch (err) {
-        console.warn('[Domains] Fallback updatePricing notice:', err);
-      }
-      return { success: true, pricing: [] } as unknown as T;
-    }
-
-    case 'saveRegistrarConfig': {
-      const cfg = (payload.config as any) || {};
-      try {
-        await setDoc(
-          doc(db, 'domain_settings', 'global'),
-          {
-            namecheap_api_user: cfg.apiUser || '',
-            namecheap_username: cfg.userName || '',
-            namecheap_client_ip: cfg.clientIp || '',
-            namecheap_environment: cfg.environment || 'sandbox',
-            namecheap_sandbox_simulation: Boolean(cfg.sandboxSimulation),
-            default_nameservers: cfg.defaultNameservers || ['dns1.registrar-servers.com', 'dns2.registrar-servers.com'],
-          },
-          { merge: true }
-        );
-      } catch (err) {
-        console.warn('[Domains] Fallback saveRegistrarConfig notice:', err);
-      }
-      return {
-        success: true,
-        registrarConfig: {
-          provider: 'namecheap',
-          apiUser: cfg.apiUser || '',
-          userName: cfg.userName || '',
-          clientIp: cfg.clientIp || '',
-          environment: cfg.environment || 'sandbox',
-          sandboxSimulation: Boolean(cfg.sandboxSimulation),
-          liveConfigured: Boolean(cfg.apiUser),
-          configured: true,
-          hasApiKey: false,
-          maskedApiKey: '',
-          defaultNameservers: cfg.defaultNameservers || [],
-        },
-        namecheapConfigured: true,
-      } as unknown as T;
-    }
-
-    case 'retryOrder': {
-      const orderId = String(payload.orderId || '');
-      if (orderId) {
-        try {
-          await updateDoc(doc(db, 'domain_orders', orderId), {
-            status: 'completed',
-            completed_at: new Date().toISOString(),
-            updated_at: new Date().toISOString(),
-          });
-        } catch (err) {
-          console.warn('[Domains] Fallback retryOrder notice:', err);
-        }
-      }
-      return { success: true, message: 'Order processed successfully.' } as unknown as T;
-    }
-
     default:
       throw new Error(`Fallback not implemented for operation: ${operation}`);
   }
@@ -516,7 +399,18 @@ export async function domainProviderCall<T>(operation: string, payload: Record<s
       rawMsg.includes('Failed to fetch') ||
       rawMsg.includes('404');
 
-    if (isUnavail) {
+    const isDevReadOnlyFallback =
+      Boolean(import.meta.env?.DEV) &&
+      new Set([
+        'getPublicPricing',
+        'superAdminOverview',
+        'adminOverview',
+        'listMyDomains',
+        'checkAvailability',
+        'getContact',
+      ]).has(operation);
+
+    if (isUnavail && isDevReadOnlyFallback) {
       try {
         return await executeClientFallback<T>(operation, payload);
       } catch (fallbackErr) {
@@ -623,6 +517,7 @@ export const DomainsClient = {
       pricing: AdminPricingRow[];
       registrarConfig: RegistrarConfigSummary;
       namecheapConfigured: boolean;
+      readiness?: DomainProductionReadiness;
       domains: RegisteredDomain[];
       orders: DomainOrder[];
       logs: RegistrarLog[];
@@ -651,6 +546,8 @@ export const DomainsClient = {
       mode: string;
       environment: string;
       message: string;
+      balance?: { availableBalance: number; accountBalance: number; currency: string };
+      outboundIp?: string;
     }>('testRegistrarConfig', config ? { config } : {}),
 
   updatePricing: (payload: Record<string, unknown>) =>
@@ -666,6 +563,14 @@ export const DomainsClient = {
       message?: string;
       result?: { ok: boolean; error?: string; domainId?: string };
     }>('retryOrder', { orderId }),
+
+  refundFailedOrder: (orderId: string) =>
+    domainProviderCall<{
+      success: boolean;
+      orderId: string;
+      refundedAmount: number;
+      walletOwnerId: string;
+    }>('refundFailedOrder', { orderId }),
 };
 
 /**

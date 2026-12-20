@@ -1,5 +1,13 @@
 export const POPULAR_TLDS = ['com', 'net', 'org', 'ai', 'co', 'io', 'store', 'app', 'dev', 'online'] as const;
 
+export const TLD_MIN_YEARS: Record<string, number> = { ai: 2 };
+
+export function getMinYearsForTld(tld: string, minYears?: number): number {
+  const ext = String(tld || '').replace(/^\./, '').toLowerCase().trim();
+  const raw = minYears ?? TLD_MIN_YEARS[ext] ?? 1;
+  return Math.max(1, Math.min(10, Number(raw) || 1));
+}
+
 export const QUICK_MARKUP_PRESETS = [15, 20, 25, 30, 40, 50] as const;
 
 export const DEFAULT_TLD_COSTS: Record<string, { registrar_price: number; renewal_cost: number; transfer_cost: number }> = {
@@ -60,6 +68,7 @@ export interface PublicPricingRow {
   registration_price: number;
   renewal_price: number;
   transfer_price: number;
+  min_years?: number;
   enabled: boolean;
   currency: string;
 }
@@ -71,10 +80,21 @@ export interface AdminPricingRow extends PublicPricingRow {
   transfer_cost: number;
   markup: number;
   markup_type: 'fixed' | 'percent';
+  min_years?: number;
   profit: number;
   profit_margin_pct: number;
   created_at?: string | null;
   updated_at?: string | null;
+}
+
+export interface DomainProductionReadiness {
+  ready: boolean;
+  environmentIsProduction: boolean;
+  registrarCredentialsSet: boolean;
+  simulationDisabled: boolean;
+  vpcEgressConfigured: boolean;
+  platformStripeConfigured: boolean;
+  platformStripeLive: boolean;
 }
 
 export interface DomainGlobalSettings {
@@ -110,6 +130,8 @@ export interface DomainCheckResult {
   registration_price?: number;
   renewal_price?: number;
   transfer_price?: number;
+  min_years?: number;
+  eap_fee?: number;
   currency?: string;
   source?: string;
 }

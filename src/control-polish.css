@@ -76,6 +76,7 @@ html.dark .pf-template-filters input::placeholder { color: #cbd5e1; }
   .tl-search input:is(:focus, :focus-visible),
   .forms-search-box input:is(:focus, :focus-visible),
   .cfp-search input:is(:focus, :focus-visible),
+  .bk-input-prefix input:is(:focus, :focus-visible),
   .ai-composer textarea[name="gos_copilot_prompt_composer"]:is(:focus, :focus-visible),
   .lp-trial-input-wrap:focus-within,
   .layout-header .layout-search:focus-within,

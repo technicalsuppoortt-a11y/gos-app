@@ -283,6 +283,22 @@ export async function preloadInitialRoute(pathname: string, search = '') {
       await LandingPage.preload();
       return;
     }
+    if (/^\/book(?:\/|$)/i.test(pathname)) {
+      await PublicBookingPage.preload();
+      return;
+    }
+    if (/^\/template-preview(?:\/|$)/i.test(pathname)) {
+      await TemplatePreviewPage.preload();
+      return;
+    }
+    if (/^\/asset-preview(?:\/|$)/i.test(pathname)) {
+      await AssetStandalonePreview.preload();
+      return;
+    }
+    if (/^\/(?:s|p|site)(?:\/|$)/i.test(pathname)) {
+      await PublicPublishedAssetPage.preload();
+      return;
+    }
     if (/^\/admin(?:\/|$)/i.test(pathname)) {
       await Promise.all([AdminLayout.preload(), preloadAdminRoute(pathname)]);
       return;

@@ -2229,34 +2229,43 @@ html.dark .ws-settings-stack .st-card,
    Unified Switch Controls & Interactive Hover Tokens Across All Themes
    ========================================================================== */
 :is(.ob-toggle, .adm-tool-switch, .st-toggle, button[role="switch"]:is(.ob-toggle, .adm-tool-switch, .st-toggle)) {
-  background: var(--switch-bg-unchecked, #cbd5e1) !important;
-  border: 1px solid var(--switch-border, rgba(15, 23, 42, 0.14)) !important;
-  box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.08) !important;
-  transition: background-color 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease !important;
+  background: var(--switch-rest, #cbd5e1) !important;
+  border: 0 !important;
+  padding: 0 !important;
+  box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.12) !important;
+  transition: background-color 0.18s ease, box-shadow 0.18s ease !important;
+}
+
+html.dark :is(.ob-toggle, .adm-tool-switch, .st-toggle, button[role="switch"]:is(.ob-toggle, .adm-tool-switch, .st-toggle)):not(.on):not([aria-checked="true"]) {
+  background: var(--switch-rest, #334155) !important;
 }
 
 :is(.ob-toggle, .adm-tool-switch, .st-toggle):hover:not(:disabled):not(.on):not([aria-checked="true"]) {
-  background: var(--switch-bg-unchecked-hover, #94a3b8) !important;
+  background: var(--switch-rest-hover, #94a3b8) !important;
+}
+
+html.dark :is(.ob-toggle, .adm-tool-switch, .st-toggle):hover:not(:disabled):not(.on):not([aria-checked="true"]) {
+  background: var(--switch-rest-hover, #475569) !important;
 }
 
 :is(.ob-toggle.on, .adm-tool-switch.on, .st-toggle.on, .ob-toggle[aria-checked="true"], .adm-tool-switch[aria-checked="true"], .st-toggle[aria-checked="true"]) {
-  background: var(--switch-bg-checked, var(--ws-accent, #7c3aed)) !important;
-  border-color: var(--switch-bg-checked, var(--ws-accent, #7c3aed)) !important;
+  background: #7c3aed !important;
+  border: 0 !important;
   box-shadow: none !important;
 }
 
 :is(.ob-toggle.on, .adm-tool-switch.on, .st-toggle.on, .ob-toggle[aria-checked="true"], .adm-tool-switch[aria-checked="true"], .st-toggle[aria-checked="true"]):hover:not(:disabled) {
-  background: var(--switch-bg-checked-hover, var(--ws-hover, #6d28d9)) !important;
-  border-color: var(--switch-bg-checked-hover, var(--ws-hover, #6d28d9)) !important;
+  background: var(--switch-active-hover, #6d28d9) !important;
+  border: 0 !important;
 }
 
 :is(.ob-toggle > span, .adm-tool-switch > .adm-tool-switch-knob, .st-toggle > span) {
-  background: var(--switch-thumb, #ffffff) !important;
+  background: #ffffff !important;
   box-shadow: 0 1px 3px rgba(15, 23, 42, 0.28) !important;
 }
 
 :is(.ob-toggle.on > span, .adm-tool-switch.on > .adm-tool-switch-knob, .st-toggle.on > span, .ob-toggle[aria-checked="true"] > span, .adm-tool-switch[aria-checked="true"] > .adm-tool-switch-knob, .st-toggle[aria-checked="true"] > span) {
-  background: var(--switch-thumb-checked, #ffffff) !important;
+  background: #ffffff !important;
 }
 
 /* Sub-Account Switcher Semantic Pill & Action Controls */

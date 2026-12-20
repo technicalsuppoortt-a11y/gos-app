@@ -569,3 +569,222 @@ test('REST HTTP handler (/api/domains/pricing) authenticates Bearer token and re
   assert.equal(Array.isArray(capturedBody.pricing), true);
   assert.equal(capturedBody.pricing.length > 0, true);
 });
+
+test('Production hardening: ICANN fee sync, .ai 2-year minimum, transfer rejection, premium params, simulation lock, readiness & wallet refund', async () => {
+  invalidateRegistrarConfigCache();
+  invalidatePricingCache();
+
+  const capturedCreateParams = [];
+  const db = createMockDb({
+    'users/super1': { uid: 'super1', role: 'SUPER_ADMIN', status: 'Active', email: 'root@upclick.app' },
+    'users/user1': { uid: 'user1', role: 'USER', status: 'Active', tenantId: 'workspace-user1', email: 'user1@upclick.app' },
+    'billingWallets/user1': { id: 'user1', ownerId: 'user1', balance: 500 },
+    'domain_contacts/user1': VALID_CONTACT,
+    'paymentGatewayConfigurations/stripe': { credentials: { secretKey: 'sk_live_platform_test', mode: 'live' } },
+  });
+
+  const prodFetcher = async url => {
+    const u = String(url);
+    if (u.startsWith('https://api.ipify.org')) {
+      return { ok: true, status: 200, json: async () => ({ ip: '34.120.1.9' }) };
+    }
+    const parsed = new URL(u);
+    const cmd = parsed.searchParams.get('Command');
+
+    if (cmd === 'namecheap.users.getBalances') {
+      return {
+        ok: true,
+        status: 200,
+        text: async () =>
+          `<ApiResponse Status="OK"><CommandResponse><UserGetBalancesResult Currency="USD" AvailableBalance="250.50" AccountBalance="275.00" /></CommandResponse></ApiResponse>`,
+      };
+    }
+
+    if (cmd === 'namecheap.users.getPricing') {
+      return {
+        ok: true,
+        status: 200,
+        text: async () => `
+          <ApiResponse Status="OK">
+            <CommandResponse>
+              <UserGetPricingResult>
+                <ProductType Name="DOMAIN">
+                  <ProductCategory Name="REGISTER">
+                    <Product Name="com"><Price Duration="1" Price="10.00" YourPrice="10.00" YourAdditonalCost="0.18" Currency="USD" /></Product>
+                    <Product Name="ai"><Price Duration="2" Price="140.00" YourPrice="140.00" Currency="USD" /></Product>
+                  </ProductCategory>
+                  <ProductCategory Name="RENEW">
+                    <Product Name="com"><Price Duration="1" Price="12.00" YourPrice="12.00" AdditionalCost="0.20" Currency="USD" /></Product>
+                    <Product Name="ai"><Price Duration="2" Price="140.00" YourPrice="140.00" Currency="USD" /></Product>
+                  </ProductCategory>
+                </ProductType>
+              </UserGetPricingResult>
+            </CommandResponse>
+          </ApiResponse>`,
+      };
+    }
+
+    if (cmd === 'namecheap.domains.check') {
+      const list = (parsed.searchParams.get('DomainList') || '').split(',').filter(Boolean);
+      const items = list.map(d => {
+        if (d === 'vip.com') {
+          return `<DomainCheckResult Domain="${d}" Available="true" IsPremiumName="true" PremiumRegistrationPrice="100.00" PremiumRenewalPrice="100.00" EapFee="25.00" />`;
+        }
+        if (d === 'failwallet.com') {
+          return `<DomainCheckResult Domain="${d}" Available="true" IsPremiumName="false" />`;
+        }
+        return `<DomainCheckResult Domain="${d}" Available="true" IsPremiumName="false" />`;
+      }).join('');
+      return {
+        ok: true,
+        status: 200,
+        text: async () => `<ApiResponse Status="OK"><CommandResponse>${items}</CommandResponse></ApiResponse>`,
+      };
+    }
+
+    if (cmd === 'namecheap.domains.create') {
+      const dom = parsed.searchParams.get('DomainName');
+      capturedCreateParams.push(Object.fromEntries(parsed.searchParams.entries()));
+      if (dom === 'failwallet.com') {
+        return {
+          ok: true,
+          status: 200,
+          text: async () => `<ApiResponse Status="ERROR"><Errors><Error Number="2019166">Insufficient funds</Error></Errors></ApiResponse>`,
+        };
+      }
+      return {
+        ok: true,
+        status: 200,
+        text: async () => `<ApiResponse Status="OK"><CommandResponse><DomainCreateResult Domain="${dom}" Registered="true" ChargedAmount="125.00" DomainID="NC-PREM-1" OrderID="ORD-PREM-1" TransactionID="TXN-PREM-1" WhoisguardEnable="true" /></CommandResponse></ApiResponse>`,
+      };
+    }
+
+    if (cmd === 'namecheap.domains.getInfo') {
+      const dom = parsed.searchParams.get('DomainName');
+      return {
+        ok: true,
+        status: 200,
+        text: async () => `<ApiResponse Status="OK"><CommandResponse><DomainGetInfoResult Status="Ok" DomainName="${dom}"><DomainDetails><ExpiredDate>2027-12-19T00:00:00.000Z</ExpiredDate></DomainDetails></DomainGetInfoResult></CommandResponse></ApiResponse>`,
+      };
+    }
+
+    throw new Error(`Unhandled mock URL: ${u}`);
+  };
+
+  const callAs = (uid, data) =>
+    domainProviderRequest({ data }, { db, fetcher: prodFetcher, actor: async () => db.store.get(`users/${uid}`) });
+
+  // 1. saveRegistrarConfig forces sandboxSimulation=false in production
+  const saved = await callAs('super1', {
+    operation: 'saveRegistrarConfig',
+    config: {
+      apiUser: 'prod_user',
+      apiKey: 'prod_key_9999',
+      clientIp: '34.120.1.9',
+      environment: 'production',
+      sandboxSimulation: true,
+    },
+  });
+  assert.equal(saved.registrarConfig.environment, 'production');
+  assert.equal(saved.registrarConfig.sandboxSimulation, false);
+
+  // testConnection returns balance and outboundIp
+  const conn = await callAs('super1', { operation: 'testRegistrarConfig' });
+  assert.equal(conn.ok, true);
+  assert.equal(conn.balance.availableBalance, 250.5);
+  assert.equal(conn.outboundIp, '34.120.1.9');
+
+  // 2. getDomainPricing includes ICANN fee and normalizes .ai 2-year cost & min_years
+  const synced = await callAs('super1', { operation: 'updatePricing', refreshRegistrar: true });
+  const comRow = synced.pricing.find(r => r.extension === 'com');
+  const aiRow = synced.pricing.find(r => r.extension === 'ai');
+  assert.equal(comRow.registrar_price, 10.18); // 10.00 + 0.18 YourAdditonalCost
+  assert.equal(comRow.renewal_cost, 12.2); // 12.00 + 0.20 AdditionalCost
+  assert.equal(aiRow.registrar_price, 70); // 140.00 / 2 years
+  assert.equal(aiRow.min_years, 2);
+
+  // 3. readiness flags reflect live config (and vpcEgressConfigured false when env unset)
+  const prevVpc = process.env.DOMAIN_VPC_NETWORK;
+  delete process.env.DOMAIN_VPC_NETWORK;
+  const ovNoVpc = await callAs('super1', { operation: 'superAdminOverview' });
+  assert.equal(ovNoVpc.readiness.environmentIsProduction, true);
+  assert.equal(ovNoVpc.readiness.registrarCredentialsSet, true);
+  assert.equal(ovNoVpc.readiness.simulationDisabled, true);
+  assert.equal(ovNoVpc.readiness.platformStripeLive, true);
+  assert.equal(ovNoVpc.readiness.vpcEgressConfigured, false);
+  assert.equal(ovNoVpc.readiness.ready, false);
+
+  process.env.DOMAIN_VPC_NETWORK = 'default';
+  try {
+    const ovReady = await callAs('super1', { operation: 'superAdminOverview' });
+    assert.equal(ovReady.readiness.vpcEgressConfigured, true);
+    assert.equal(ovReady.readiness.ready, true);
+  } finally {
+    if (prevVpc === undefined) delete process.env.DOMAIN_VPC_NETWORK;
+    else process.env.DOMAIN_VPC_NETWORK = prevVpc;
+  }
+
+  // 4. createOrder rejects transfers and 1-year .ai, accepts 2-year .ai
+  await assert.rejects(
+    () => callAs('user1', { operation: 'createOrder', domain: 'move.com', type: 'transfer' }),
+    { code: 'unimplemented' }
+  );
+  await assert.rejects(
+    () => callAs('user1', { operation: 'createOrder', domain: 'myagent.ai', years: 1 }),
+    err => /minimum registration of 2 years/i.test(err.message)
+  );
+  const aiOrder = await callAs('user1', { operation: 'createOrder', domain: 'myagent.ai', years: 2 });
+  assert.equal(aiOrder.order.years, 2);
+
+  // 5. Premium domain order passes IsPremiumDomain, PremiumPrice, and EapFee to Namecheap
+  const premOrder = await callAs('user1', { operation: 'createOrder', domain: 'vip.com', years: 1 });
+  assert.equal(premOrder.order.customer_price, 129.99); // (100 + 4.99 default markup) + 25.00 EAP
+  const premPaid = await callAs('user1', {
+    operation: 'createCheckout',
+    orderId: premOrder.order.id,
+    paymentMethod: 'wallet',
+  });
+  assert.equal(premPaid.fulfillment.ok, true);
+  const premCall = capturedCreateParams.find(p => p.DomainName === 'vip.com');
+  assert.equal(premCall.IsPremiumDomain, 'true');
+  assert.equal(premCall.PremiumPrice, '100');
+  assert.equal(premCall.EapFee, '25');
+
+  // 6. refundFailedOrder refunds failed wallet order once and blocks double-refund & stripe orders
+  const balanceBeforeFail = db.store.get('billingWallets/user1').balance;
+  const failOrder = await callAs('user1', { operation: 'createOrder', domain: 'failwallet.com', years: 1 });
+  const failCheckout = await callAs('user1', {
+    operation: 'createCheckout',
+    orderId: failOrder.order.id,
+    paymentMethod: 'wallet',
+  });
+  assert.equal(failCheckout.fulfillment.ok, false);
+  const balanceAfterFail = db.store.get('billingWallets/user1').balance;
+  assert.equal(balanceAfterFail < balanceBeforeFail, true);
+
+  const refundRes = await callAs('super1', { operation: 'refundFailedOrder', orderId: failOrder.order.id });
+  assert.equal(refundRes.success, true);
+  assert.equal(db.store.get('billingWallets/user1').balance, balanceBeforeFail);
+  assert.equal(db.store.get(`domain_orders/${failOrder.order.id}`).status, 'refunded');
+
+  // Double refund blocked
+  await assert.rejects(
+    () => callAs('super1', { operation: 'refundFailedOrder', orderId: failOrder.order.id }),
+    { code: 'failed-precondition' }
+  );
+
+  // Non-wallet failed order blocked
+  await db.doc('domain_orders/stripe_failed_1').set({
+    user_id: 'user1',
+    domain: 'stripefail.com',
+    type: 'registration',
+    status: 'failed',
+    payment_method: 'stripe',
+    stripeSessionId: 'cs_live_1',
+    customer_price: 15.17,
+  });
+  await assert.rejects(
+    () => callAs('super1', { operation: 'refundFailedOrder', orderId: 'stripe_failed_1' }),
+    err => /Stripe Dashboard/i.test(err.message)
+  );
+});

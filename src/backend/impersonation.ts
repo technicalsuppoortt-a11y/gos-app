@@ -6,6 +6,9 @@ import { store } from '../store';
 import { refreshActiveToken, startImpersonation, stopImpersonation } from '../store/slices/authSlice';
 import type { Role, StoredAuth, Tenant, User } from '../types/auth';
 import * as phoenixBrand from './phoenixBrand';
+import { clearPreloaderBrand } from '../branding/preloaderBrand';
+import { resetWorkspaceFavicon } from '../branding/workspaceFavicon';
+import { clearCachedWorkspacePreferences, DEFAULT_BRAND_NAME } from './workspacePreferences';
 import { isOwnedSwitchAccount } from './switchAccountOwnership';
 import { notifyUnifiedAIStatusChanged } from './aiStatusStore';
 import { browserStorage } from '../utils/browserStorage';
@@ -268,6 +271,8 @@ async function performSwitchToUser(id: string, tenantId?: string, fallbackAccoun
 
   const adminToken = state.impersonation?.token || state.token || '';
   const inheritedPhoenixBrand = effectiveRole === 'ADMIN' ? phoenixBrand.getPhoenixBrand?.() ?? null : null;
+  clearPreloaderBrand();
+  clearCachedWorkspacePreferences();
   const cacheKey = `${parentAdminUid}:${id}:${tenantId ?? ''}`;
   const generation = sessionGeneration;
   pruneWarmSessions(parentAdminUid);
@@ -442,6 +447,7 @@ async function performSwitchToUser(id: string, tenantId?: string, fallbackAccoun
     if (generation !== sessionGeneration || !store.getState().auth.isAuthenticated || primaryAuth.currentUser?.uid !== parentAdminUid) throw switchError;
     releaseActiveContext();
     if (inheritedPhoenixBrand) phoenixBrand.restorePhoenixBrand?.(inheritedPhoenixBrand);
+    else phoenixBrand.clearPhoenixBrand();
     applyTargetSession({
         user: {
           id,
@@ -563,6 +569,13 @@ export async function returnToAdmin(): Promise<string> {
 
   // Optimistic immediate session restoration (<20ms) so UI transitions without waiting on Firestore/Brand I/O
   releaseActiveContext();
+  phoenixBrand.clearPhoenixBrand();
+  clearPreloaderBrand();
+  clearCachedWorkspacePreferences();
+  resetWorkspaceFavicon();
+  if (typeof document !== 'undefined') {
+    document.title = DEFAULT_BRAND_NAME;
+  }
   store.dispatch(stopImpersonation());
   notifyUnifiedAIStatusChanged();
 

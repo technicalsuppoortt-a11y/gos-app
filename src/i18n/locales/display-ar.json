@@ -8642,5 +8642,8 @@
   "Send an approved template, or wait for a new message.": "أرسل قالبًا معتمدًا أو انتظر رسالة جديدة.",
   "You can reply again as soon as they send a new message.": "يمكنك الرد فور وصول رسالة جديدة منه.",
   "Free-text messaging is unavailable outside a verified 24-hour window. Use an approved WhatsApp template or wait for a new customer message.": "انتهت مهلة الرد خلال 24 ساعة. استخدم قالب واتساب معتمدًا أو انتظر رسالة جديدة من العميل.",
-  "Free-text messaging is unavailable outside a verified 24-hour window. Wait for a new customer message.": "انتهت مهلة الرد خلال 24 ساعة. انتظر رسالة جديدة من العميل."
+  "Free-text messaging is unavailable outside a verified 24-hour window. Wait for a new customer message.": "انتهت مهلة الرد خلال 24 ساعة. انتظر رسالة جديدة من العميل.",
+  "Meta lets a team member reply for 7 days after the customer's last message. AI replies stop after 24 hours.": "تسمح Meta لعضو الفريق بالرد خلال 7 أيام من آخر رسالة للعميل. ردود الذكاء الاصطناعي تتوقف بعد 24 ساعة.",
+  "More than 7 days have passed since the customer's last message.": "مرّ أكثر من 7 أيام على آخر رسالة من العميل.",
+  "The 7-day reply window is over. Wait for a new customer message.": "انتهت مهلة الرد خلال 7 أيام. انتظر رسالة جديدة من العميل."
 }

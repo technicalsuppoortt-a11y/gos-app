@@ -546,11 +546,14 @@ const AnalyticsTrendChart = React.memo(function AnalyticsTrendChart({
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
   const width = 620;
   const height = 174;
-  const padLeft = 42;
+  const padLeft = 46;
   const padRight = 22;
   const padTop = 26;
   const padBottom = 26;
+  const plotInsetLeft = 22;
+  const plotInsetRight = 14;
   const plotW = width - padLeft - padRight;
+  const innerPlotW = Math.max(40, plotW - plotInsetLeft - plotInsetRight);
   const plotH = height - padTop - padBottom;
 
   const values = points.map(p => p.value);
@@ -573,7 +576,7 @@ const AnalyticsTrendChart = React.memo(function AnalyticsTrendChart({
 
   const targetCoords = orderedPoints.map((pt, i) => {
     const ratioX = orderedPoints.length > 1 ? i / (orderedPoints.length - 1) : 0.5;
-    const x = padLeft + ratioX * plotW;
+    const x = padLeft + plotInsetLeft + ratioX * innerPlotW;
     const y = padTop + plotH - ((pt.value - yMin) / ySpan) * plotH;
     const chronoIdx = ar ? orderedPoints.length - 1 - i : i;
     const prevVal = chronoIdx > 0 ? points[chronoIdx - 1].value : null;
@@ -668,9 +671,11 @@ const AnalyticsTrendChart = React.memo(function AnalyticsTrendChart({
                 strokeWidth="1"
               />
               <text
-                x={padLeft - 9}
+                x={padLeft - 10}
                 y={y + 3.5}
                 textAnchor="end"
+                direction="ltr"
+                style={{ direction: 'ltr', unicodeBidi: 'isolate' }}
                 fill="var(--adm-muted)"
                 fontSize="10"
                 fontFamily="Inter, system-ui, sans-serif"
@@ -757,7 +762,7 @@ const AnalyticsTrendChart = React.memo(function AnalyticsTrendChart({
 
         {latestCoord && hoverIdx === null && (
           <g
-            transform={`translate(${Math.min(width - badgeWidth / 2 - 4, Math.max(padLeft + badgeWidth / 2, latestCoord.x))}, ${Math.max(14, latestCoord.y - 18)})`}
+            transform={`translate(${Math.min(width - padRight - badgeWidth / 2, Math.max(padLeft + badgeWidth / 2 + 4, latestCoord.x))}, ${Math.max(14, latestCoord.y - 18)})`}
           >
             <rect
               x={-badgeWidth / 2}
@@ -771,6 +776,8 @@ const AnalyticsTrendChart = React.memo(function AnalyticsTrendChart({
               x="0"
               y="2.5"
               textAnchor="middle"
+              direction="ltr"
+              style={{ direction: 'ltr', unicodeBidi: 'isolate' }}
               fill="#ffffff"
               fontSize="10"
               fontWeight="700"

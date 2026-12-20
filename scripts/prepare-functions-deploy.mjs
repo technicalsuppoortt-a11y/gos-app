@@ -27,6 +27,27 @@ export async function readDeploymentFeatures(source, projectId) {
   return deploymentFeatures(await readEnv('.env'), await readEnv(`.env.${projectId}`));
 }
 
+const domainVpcNames = ['DOMAIN_VPC_NETWORK', 'DOMAIN_VPC_SUBNETWORK', 'DOMAIN_VPC_CONNECTOR'];
+
+export async function readDomainVpcConfig(source, projectId) {
+  if (!/^[a-z][a-z0-9-]{4,61}[a-z0-9]$/.test(projectId || '')) throw new Error('A Firebase project ID is required to prepare Functions.');
+  const readEnv = async name => {
+    try { return parseEnv(await readFile(path.join(source, name), 'utf8')); }
+    catch (error) { if (error.code === 'ENOENT') return {}; throw error; }
+  };
+  const env = Object.assign({}, await readEnv('.env'), await readEnv(`.env.${projectId}`));
+  const out = {};
+  for (const name of domainVpcNames) {
+    const value = String(env[name] ?? '').trim();
+    if (!value) continue;
+    if (!/^[a-zA-Z0-9/_-]{1,200}$/.test(value)) {
+      throw new Error(`${name} contains invalid characters in the Functions dotenv file.`);
+    }
+    out[name] = value;
+  }
+  return out;
+}
+
 export async function prepareFunctionsDeploy(projectId) {
   const source = path.join(root, 'functions');
   const manifestPath = path.join(source, 'functions.yaml');
@@ -34,6 +55,7 @@ export async function prepareFunctionsDeploy(projectId) {
   // A failed analysis must never leave an old manifest available for deployment.
   await rm(manifestPath, { force: true });
   const features = await readDeploymentFeatures(source, projectId);
+  const vpcConfig = await readDomainVpcConfig(source, projectId);
   const sdkPackagePath = path.join(source, 'node_modules/firebase-functions/package.json');
   const sdk = JSON.parse(await readFile(sdkPackagePath, 'utf8'));
   const binary = path.resolve(path.dirname(sdkPackagePath), sdk.bin['firebase-functions']);
@@ -42,7 +64,7 @@ export async function prepareFunctionsDeploy(projectId) {
     await new Promise((resolve, reject) => {
       const child = spawn(process.execPath, [binary, source], {
         cwd: source, stdio: 'inherit', timeout: 180_000,
-        env: { ...process.env, ...features, GCLOUD_PROJECT: projectId,
+        env: { ...process.env, ...features, ...vpcConfig, GCLOUD_PROJECT: projectId,
           FIREBASE_CONFIG: JSON.stringify({ projectId }),
           FUNCTIONS_CONTROL_API: 'true', FUNCTIONS_MANIFEST_OUTPUT_PATH: temporaryPath },
       });

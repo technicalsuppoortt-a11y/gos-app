@@ -69,18 +69,128 @@
           document.documentElement.classList.add('launch-brand-frame');
         }
       } catch(e) {}
-      // Zero-flash synchronous pre-paint brand & theme hydration on workspace routes.
+      // Zero-flash synchronous pre-paint brand & theme hydration with strict multi-tenant & route scope isolation.
       window.__gosBootBrand = null;
+      window.__gosPreviewNeutralBoot = false;
       try {
-        if (/^\/(dashboard|admin|crm|contacts|funnels|websites|forms|domains|media-storage|onboarding|auth\/phoenix|template-preview|asset-preview)(\/|$)/i.test(location.pathname)) {
-          var rawBrand = localStorage.getItem('gos.preloader.brand');
-          var rawActiveWs = localStorage.getItem('gos.ws.appearance.active.v1');
-          var pb = rawBrand ? JSON.parse(rawBrand) : null;
-          var wsParsed = rawActiveWs ? JSON.parse(rawActiveWs) : null;
-          var wsVals = wsParsed && wsParsed.values && typeof wsParsed.values === 'object' ? wsParsed.values : null;
-          if ((pb && typeof pb === 'object') || wsVals) {
+        if (localStorage.getItem('gos.brand.isolation.v2') !== '1') {
+          var purgeKeys = [];
+          for (var ki = 0; ki < localStorage.length; ki++) {
+            var kName = localStorage.key(ki);
+            if (!kName) continue;
+            if (kName === 'gos.preloader.brand') {
+              try {
+                var pOld = JSON.parse(localStorage.getItem(kName) || 'null');
+                if (!pOld || !pOld.uid || /^(tsty|testy)$/i.test(String(pOld.name || '').trim())) purgeKeys.push(kName);
+              } catch (e) { purgeKeys.push(kName); }
+            } else if (kName.indexOf('gos.booking.brand.') === 0) {
+              try {
+                var bOld = JSON.parse(localStorage.getItem(kName) || 'null');
+                if (!bOld || bOld.fromSnapshot !== true) purgeKeys.push(kName);
+              } catch (e) { purgeKeys.push(kName); }
+            } else if (kName === 'gos.ws.appearance.active.v1' || kName.indexOf('gos.ws.appearance.v1:') === 0) {
+              try {
+                var wOld = JSON.parse(localStorage.getItem(kName) || 'null');
+                var wOldName = wOld && wOld.values && typeof wOld.values.name === 'string' ? wOld.values.name.trim() : '';
+                if (/^(tsty|testy)$/i.test(wOldName) && !wOld.brandVerifiedOwnerUid) purgeKeys.push(kName);
+              } catch (e) { purgeKeys.push(kName); }
+            }
+          }
+          for (var pk = 0; pk < purgeKeys.length; pk++) localStorage.removeItem(purgeKeys[pk]);
+          localStorage.setItem('gos.brand.isolation.v2', '1');
+        }
+        var bootPath = location.pathname || '/';
+        var isSuperAdminRoute = /^\/super-admin(\/|$)/i.test(bootPath);
+        var isPreviewBootRoute = /^\/(book|template-preview|asset-preview|product-preview|admin-preview|s|p|site)(\/|$)/i.test(bootPath);
+        var isWorkspaceBootRoute = !isSuperAdminRoute && !isPreviewBootRoute && /^\/(dashboard|admin|crm|contacts|funnels|websites|forms|domains|media-storage|onboarding|auth\/phoenix|portal)(\/|$)/i.test(bootPath);
+        if (isPreviewBootRoute || isWorkspaceBootRoute) {
+          var bookBrandSnap = null;
+          if (isPreviewBootRoute) {
+            var bookSlugMatch = bootPath.match(/^\/book\/([^/?#]+)/i);
+            if (bookSlugMatch && bookSlugMatch[1]) {
+              try {
+                var wantedSlug = decodeURIComponent(bookSlugMatch[1]).trim().toLowerCase();
+                var directSlugSnap = localStorage.getItem('gos.booking.brand.' + wantedSlug);
+                if (directSlugSnap) {
+                  var parsedDirect = JSON.parse(directSlugSnap);
+                  if (parsedDirect && typeof parsedDirect === 'object' && parsedDirect.fromSnapshot === true) {
+                    bookBrandSnap = parsedDirect;
+                  }
+                }
+                if (!bookBrandSnap) {
+                  var rawBookPages = localStorage.getItem('gos.booking-links.v1');
+                  var parsedPages = rawBookPages ? JSON.parse(rawBookPages) : null;
+                  if (Array.isArray(parsedPages)) {
+                    for (var bi = 0; bi < parsedPages.length; bi++) {
+                      var candPage = parsedPages[bi];
+                      if (candPage && typeof candPage.slug === 'string' && candPage.slug.trim().toLowerCase() === wantedSlug && candPage.brandSnapshot && typeof candPage.brandSnapshot === 'object') {
+                        bookBrandSnap = candPage.brandSnapshot;
+                        break;
+                      }
+                    }
+                  }
+                }
+              } catch (e) {}
+            }
+          }
+          var pb = null;
+          var phxSnap = null;
+          var wsVals = null;
+          if (isWorkspaceBootRoute) {
+            var principalUid = '';
+            for (var fi = 0; fi < localStorage.length; fi++) {
+              var fk = localStorage.key(fi);
+              if (fk && fk.indexOf('firebase:authUser:') === 0) {
+                try {
+                  var fUser = JSON.parse(localStorage.getItem(fk) || 'null');
+                  if (fUser && typeof fUser.uid === 'string' && fUser.uid) { principalUid = fUser.uid; break; }
+                } catch (e) {}
+              }
+            }
+            var activeBootUid = principalUid;
+            var inheritedOwnerUid = '';
+            if (principalUid) {
+              try {
+                var rawImp = localStorage.getItem('gos.impersonation.v1:' + principalUid);
+                if (rawImp) {
+                  var pImp = JSON.parse(rawImp);
+                  if (pImp && typeof pImp.targetId === 'string' && pImp.targetId && pImp.targetId !== principalUid) {
+                    activeBootUid = pImp.targetId;
+                    if (pImp.principalRole === 'ADMIN') inheritedOwnerUid = principalUid;
+                  }
+                }
+              } catch (e) {}
+            }
+            if (activeBootUid) {
+              var rawBrand = localStorage.getItem('gos.preloader.brand');
+              var rawPhoenix = localStorage.getItem('gos.phoenix.brand.active.v1');
+              var rawActiveWs = localStorage.getItem('gos.ws.appearance.active.v1');
+              var pbCandidate = rawBrand ? JSON.parse(rawBrand) : null;
+              if (pbCandidate && typeof pbCandidate === 'object' && pbCandidate.uid === activeBootUid) {
+                pb = pbCandidate;
+              }
+              var phxParsed = rawPhoenix ? JSON.parse(rawPhoenix) : null;
+              var phxAllowed = phxParsed && typeof phxParsed.uid === 'string' && (phxParsed.uid === activeBootUid || (inheritedOwnerUid && phxParsed.uid === inheritedOwnerUid));
+              var phxBrand = phxAllowed && phxParsed.brand && typeof phxParsed.brand === 'object' ? phxParsed.brand : null;
+              phxSnap = phxBrand
+                ? {
+                    name: phxBrand.name,
+                    logo: phxParsed.logo || '',
+                    primary: phxBrand.theme && phxBrand.theme.light ? (phxBrand.theme.light.buttonBackground || phxBrand.theme.light.primary) : '',
+                    tagline: phxBrand.tagline || ''
+                  }
+                : null;
+              var wsParsed = rawActiveWs ? JSON.parse(rawActiveWs) : null;
+              if (wsParsed && wsParsed.uid === activeBootUid && wsParsed.values && typeof wsParsed.values === 'object') {
+                wsVals = wsParsed.values;
+              }
+            }
+          }
+          if (bookBrandSnap || (pb && typeof pb === 'object') || phxSnap || wsVals) {
             var cRe = /^(#[0-9a-fA-F]{3,8}|rgba?\([^();]{1,64}\)|hsla?\([^();]{1,64}\))$/;
-            var srcObj = pb && typeof pb === 'object' ? pb : {};
+            var srcObj = bookBrandSnap
+              ? { name: bookBrandSnap.name, logo: bookBrandSnap.logoUrl, primary: bookBrandSnap.color }
+              : (pb && typeof pb === 'object' ? pb : (phxSnap || {}));
             var bName = typeof srcObj.name === 'string' && srcObj.name.trim()
               ? srcObj.name.trim().slice(0, 120)
               : (wsVals && typeof wsVals.name === 'string' && wsVals.name.trim() ? wsVals.name.trim().slice(0, 120) : 'Upklick');
@@ -114,8 +224,10 @@
               rootEl.style.setProperty('--pre-primary', bPrimary);
               rootEl.style.setProperty('--pre-accent', bAccent);
               rootEl.style.setProperty('--pre-soft', bSoft);
-              rootEl.style.setProperty('--ws-logo-scale', String(bLogoSize / 100));
-              if (!isDefaultViolet) {
+              if (!isPreviewBootRoute) {
+                rootEl.style.setProperty('--ws-logo-scale', String(bLogoSize / 100));
+              }
+              if (!isDefaultViolet && !isPreviewBootRoute) {
                 rootEl.dataset.workspaceTheme = bTheme || 'custom';
                 rootEl.dataset.gpBrand = 'true';
                 rootEl.style.setProperty('--gp-primary', bPrimary);
@@ -144,7 +256,13 @@
                 soft: bSoft,
                 tagline: bTagline
               };
+            } else if (isPreviewBootRoute) {
+              window.__gosPreviewNeutralBoot = true;
+              document.title = /^\/book(\/|$)/i.test(bootPath) ? 'Booking' : 'Preview';
             }
+          } else if (isPreviewBootRoute) {
+            window.__gosPreviewNeutralBoot = true;
+            document.title = /^\/book(\/|$)/i.test(bootPath) ? 'Booking' : 'Preview';
           }
         }
       } catch(e) {}
@@ -200,28 +318,46 @@
         position: relative;
         display: grid;
         place-items: center;
-        width: 70px;
-        height: 70px;
-        border-radius: 20px;
-        background: linear-gradient(145deg, #ffffff, var(--pre-soft));
-        box-shadow: 0 10px 25px color-mix(in srgb, var(--pre-primary) 12%, transparent);
-        border: 1px solid color-mix(in srgb, var(--pre-accent) 32%, transparent);
-        overflow: hidden;
+        width: 72px;
+        height: 72px;
+        border-radius: 0;
+        background: transparent;
+        box-shadow: none;
+        border: 0;
+        overflow: visible;
       }
       html.dark .pre-mark {
-        background: linear-gradient(145deg, #171d2b, #252d3e);
-        border-color: color-mix(in srgb, var(--pre-accent) 22%, transparent);
-        box-shadow: 0 10px 25px rgba(0, 0, 0, 0.4);
+        background: transparent;
+        border-color: transparent;
+        box-shadow: none;
       }
       .pre-mark img {
-        width: 42px;
-        height: 46px;
+        width: 46px;
+        height: 50px;
         object-fit: contain;
+        filter: drop-shadow(0 6px 16px color-mix(in srgb, var(--pre-primary) 22%, transparent));
+      }
+      html.dark .pre-mark img {
+        filter: drop-shadow(0 6px 18px rgba(0, 0, 0, 0.45));
       }
       .pre-mark.is-custom-logo img {
-        width: clamp(34px, calc(50px * var(--ws-logo-scale, 1)), 62px);
-        height: clamp(34px, calc(50px * var(--ws-logo-scale, 1)), 62px);
-        border-radius: 11px;
+        width: clamp(38px, calc(54px * var(--ws-logo-scale, 1)), 66px);
+        height: clamp(38px, calc(54px * var(--ws-logo-scale, 1)), 66px);
+        border-radius: 0;
+      }
+      .pre-mark-initial {
+        font-size: 28px;
+        font-weight: 800;
+        line-height: 1;
+        color: var(--pre-primary);
+      }
+      html.dark .pre-mark-initial {
+        color: var(--pre-accent);
+      }
+      #app-preloader.is-neutral-preview .pre-mark,
+      #app-preloader.is-neutral-preview .pre-title,
+      #app-preloader.is-neutral-preview .pre-sub {
+        display: none !important;
       }
       .pre-title {
         font-size: 26px;
@@ -351,6 +487,12 @@
             if (bb.logo && imgEl) {
               if (markEl) markEl.classList.add('is-custom-logo');
               imgEl.setAttribute('src', bb.logo);
+            } else if (bb.name && bb.name.toLowerCase() !== 'upklick' && markEl) {
+              if (imgEl) imgEl.style.display = 'none';
+              var initEl = document.createElement('span');
+              initEl.className = 'pre-mark-initial';
+              initEl.textContent = bb.name.trim().slice(0, 1).toUpperCase();
+              markEl.appendChild(initEl);
             }
             var titleEl = pl.querySelector('.pre-title');
             if (titleEl) {
@@ -366,6 +508,8 @@
               cSub.textContent = bb.tagline;
               titleEl.insertAdjacentElement('afterend', cSub);
             }
+          } else if (window.__gosPreviewNeutralBoot) {
+            pl.classList.add('is-neutral-preview');
           }
         }
       } catch(e) {}

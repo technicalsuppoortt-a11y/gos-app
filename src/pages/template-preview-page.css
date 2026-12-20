@@ -240,6 +240,31 @@ body:has(.template-preview-page) {
   box-sizing: border-box;
 }
 
+/* Desktop preview mode expands edge-to-edge across 100% of the viewport width with zero side gaps */
+.tp-stage-outer[data-device="desktop"] {
+  padding: 0 !important;
+}
+
+.tp-stage-outer[data-device="desktop"] > .tp-browser-window {
+  width: 100% !important;
+  max-width: none !important;
+  margin: 0 !important;
+  border-radius: 0 !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+
+.tp-stage-outer[data-device="desktop"] > .tp-browser-window > .tp-browser-bar {
+  display: none !important;
+}
+
+.tp-stage-outer[data-device="desktop"] .template-preview-canvas,
+.tp-stage-outer[data-device="desktop"] .template-preview-stage {
+  width: 100% !important;
+  max-width: none !important;
+  margin: 0 !important;
+}
+
 .tp-browser-window {
   width: 100%;
   margin-inline: auto;

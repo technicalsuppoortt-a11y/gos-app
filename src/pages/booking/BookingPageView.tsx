@@ -210,7 +210,12 @@ export function BookingPageView({
               {localizeNode(page.hostName)}
             </span>
           )}
-          <h1>{localizeNode(page.titleOverride || page.name)}</h1>
+          <h1>{localizeNode(page.name || page.titleOverride)}</h1>
+          {Boolean(
+            page.name?.trim() &&
+              page.titleOverride?.trim() &&
+              page.titleOverride.trim() !== page.name.trim(),
+          ) && <p className="bk-brand-subtitle">{localizeNode(page.titleOverride)}</p>}
           <div className="bk-brand-badges">
             <span>
               <Clock3 size={13} />

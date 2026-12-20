@@ -34,13 +34,87 @@ export function CRMAvatar({ lead }: { lead: CanonicalLead }) {
     : <span className={`crm-person-avatar crm-person-${lead.color || 'lilac'}`}>{avatarText}</span>;
 }
 
+export function FacebookMark({ size = 11, className = '' }: { size?: number; className?: string }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="currentColor"
+      aria-hidden="true"
+      className={className}
+      style={{ flexShrink: 0 }}
+    >
+      <path d="M22 12.06C22 6.504 17.523 2 12 2S2 6.504 2 12.06c0 5.022 3.657 9.184 8.438 9.94v-7.03H7.898v-2.91h2.54V9.845c0-2.522 1.492-3.915 3.777-3.915 1.094 0 2.238.197 2.238.197v2.476h-1.26c-1.243 0-1.63.776-1.63 1.572v1.885h2.773l-.443 2.91h-2.33V22C18.343 21.244 22 17.082 22 12.06Z" />
+    </svg>
+  );
+}
+
+export function isSyntheticLeadEmail(email?: string | null): boolean {
+  const raw = String(email || '').trim();
+  if (!raw) return true;
+  return /\.(?:gos\.)?invalid$/i.test(raw) || /^inbox\.(?:messenger|facebook|instagram|whatsapp)\./i.test(raw);
+}
+
+export function isFacebookLeadSource(source?: string | null, email?: string | null): boolean {
+  return /facebook|messenger/i.test(String(source || '')) || /^inbox\.(?:messenger|facebook)\./i.test(String(email || '').trim());
+}
+
+export function resolveFacebookHandle(lead: Partial<CanonicalLead> & Record<string, any>): string {
+  const custom = lead.customFields && typeof lead.customFields === 'object' ? lead.customFields : {};
+  const explicit = [
+    lead.facebookHandle,
+    lead.socialHandle,
+    lead.handle,
+    lead.username,
+    custom.facebookHandle,
+    custom.socialHandle,
+    custom.handle,
+    custom.username,
+  ].find((v) => typeof v === 'string' && v.trim());
+  if (typeof explicit === 'string' && explicit.trim()) {
+    const clean = explicit.trim().replace(/^@+/, '');
+    return `@${clean}`;
+  }
+  const cleanName = String(lead.name || '').trim();
+  if (cleanName && !/^(customer|visitor|lead|unnamed contact|facebook user|messenger user)$/i.test(cleanName)) {
+    const slug = cleanName
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}._-]+/gu, '.')
+      .replace(/\.{2,}/g, '.')
+      .replace(/^\.|\.$/g, '');
+    if (slug) return `@${slug}`;
+  }
+  const rawEmail = String(lead.email || '').trim();
+  const threadMatch = rawEmail.match(/^inbox\.(?:messenger|facebook)\.([a-z0-9]+)/i);
+  if (threadMatch?.[1]) {
+    return `fb.me/${threadMatch[1].slice(0, 8)}`;
+  }
+  return 'Facebook Messenger';
+}
+
+export function resolveLeadContactIdentity(lead: Partial<CanonicalLead> & Record<string, any>): {
+  isFacebook: boolean;
+  realEmail: string;
+  facebookHandle: string;
+} {
+  const rawEmail = String(lead.email || '').trim();
+  const synthetic = isSyntheticLeadEmail(rawEmail);
+  const isFacebook = isFacebookLeadSource(lead.source, rawEmail);
+  return {
+    isFacebook,
+    realEmail: synthetic ? '' : rawEmail,
+    facebookHandle: isFacebook ? resolveFacebookHandle(lead) : '',
+  };
+}
+
 export function SourceBadge({ source }: { source?: string }) {
   useUILanguage();
   const safeSource = source || 'Website';
   const normalized = safeSource.toLowerCase();
   const channel = normalized.includes('instagram') ? { tone: 'instagram', label: 'Instagram', icon: Instagram }
     : normalized.includes('whatsapp') ? { tone: 'whatsapp', label: 'WhatsApp', icon: MessageCircle }
-    : normalized.includes('facebook') || normalized.includes('messenger') ? { tone: 'website', label: 'Facebook', icon: MessageCircle }
+    : normalized.includes('facebook') || normalized.includes('messenger') ? { tone: 'facebook', label: 'Facebook', icon: FacebookMark }
     : normalized.includes('website chat') || normalized.includes('webchat') ? { tone: 'whatsapp', label: 'Website Chat', icon: MessageCircle }
     : normalized.includes('booking') || normalized.includes('calendar') ? { tone: 'website', label: 'Booking', icon: Calendar }
     : normalized.includes('copilot') || normalized.includes('ai agent') ? { tone: 'website', label: 'AI Agent', icon: Sparkles }
@@ -79,7 +153,7 @@ function followUp(lead: CanonicalLead): { label: string; tone: string } {
   return { label: 'Follow-up scheduled', tone: 'scheduled' };
 }
 
-function compactActivity(activity?: string) {
+export function compactActivity(activity?: string) {
   if (!activity) return 'Recently';
   const raw = String(activity).trim();
   const parsed = /^\d{4}-\d{2}-\d{2}T/.test(raw) ? Date.parse(raw) : Number.NaN;

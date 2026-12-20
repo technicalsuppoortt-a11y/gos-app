@@ -124,12 +124,18 @@ export async function fulfillDomainOrder(adminDb, { orderId, paymentId = '', str
       }
 
       const contacts = contactsFromRecord(contactRecord, order.user_email);
+      const isPremium = Boolean(order.is_premium || avail?.isPremium);
+      const premiumPrice = order.premium_registration_price || avail?.premiumRegistrationPrice || null;
+      const eapFee = Number(order.eap_fee ?? avail?.eapFee ?? 0);
       const result = await NamecheapService.registerDomain(
         {
           domain: fqdn,
           years: order.years || 1,
           contacts,
           whoisGuard: order.whois_guard !== false,
+          isPremium,
+          premiumPrice,
+          eapFee: Number.isFinite(eapFee) ? eapFee : 0,
         },
         { db: adminDb, fetcher }
       );

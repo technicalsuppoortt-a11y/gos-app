@@ -24,12 +24,23 @@ html[data-gp-brand="true"] {
   --bl-accent-2: var(--gp-accent-text, var(--gp-primary));
   --bl-accent-soft: var(--gp-soft);
   --bl-gradient: var(--gp-action-gradient, linear-gradient(115deg, var(--gp-action-bg), var(--gp-action-hover)));
-  --switch-bg-checked: var(--gp-action-bg, var(--gp-primary));
-  --switch-bg-checked-hover: var(--gp-action-hover, var(--gp-hover));
-  --switch-thumb-checked: var(--gp-on-action, #ffffff);
+  --switch-bg-unchecked: #cbd5e1;
+  --switch-bg-unchecked-hover: #94a3b8;
+  --switch-bg-checked: #7c3aed;
+  --switch-bg-checked-hover: #6d28d9;
+  --switch-thumb: #ffffff;
+  --switch-thumb-checked: #ffffff;
   --hover-bg: var(--gp-soft);
   --hover-text: var(--gp-accent-text, var(--gp-action-bg));
   --border-color: var(--gp-border);
+}
+html.dark[data-gp-brand="true"] {
+  --switch-bg-unchecked: #334155;
+  --switch-bg-unchecked-hover: #475569;
+  --switch-bg-checked: #7c3aed;
+  --switch-bg-checked-hover: #8b5cf6;
+  --switch-thumb: #ffffff;
+  --switch-thumb-checked: #ffffff;
 }
 html[data-gp-brand] body { font-family: var(--gp-body-font); }
 html[data-gp-brand] :is(button,input,textarea,select) { font-family: var(--gp-body-font) !important; }
@@ -372,76 +383,109 @@ html[data-gp-brand="true"].dark .bl .bl-ref-cta-btn.current:not([data-form-theme
 
 /* ==========================================================================
    High-Specificity Toggle Switch & Hover Contrast Above @scope [data-gp-brand]x4
+   Switch track & thumb colors remain decoupled from brand palettes so OFF/ON
+   states are always distinct and vertically centered across all dashboards.
    ========================================================================== */
 html[data-gp-brand="true"][data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] :is(
   .ob-toggle,
   .adm-tool-switch,
   .st-toggle,
+  .af-switch,
   .aw-default > span,
-  button[role="switch"]
-):not(.on):not([aria-checked="true"]):not([data-public-asset]):not([data-public-asset] *):not([data-form-theme]):not([data-form-theme] *) {
-  background: var(--switch-bg-unchecked, #cbd5e1) !important;
-  border: 1px solid var(--switch-border, rgba(15, 23, 42, 0.14)) !important;
+  .bk-switch-track,
+  button[role="switch"],
+  input[role="switch"]
+):not(.aw-default):not(.bk-troubleshoot-toggle):not(.af-status-switch):not(.on):not([aria-checked="true"]):not(:checked):not([data-public-asset]):not([data-public-asset] *):not([data-form-theme]):not([data-form-theme] *) {
+  background: var(--switch-rest, #cbd5e1) !important;
+  border: 0 !important;
+  padding: 0 !important;
+}
+
+html.dark[data-gp-brand="true"][data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] :is(
+  .ob-toggle,
+  .adm-tool-switch,
+  .st-toggle,
+  .af-switch,
+  .aw-default > span,
+  .bk-switch-track,
+  button[role="switch"],
+  input[role="switch"]
+):not(.aw-default):not(.bk-troubleshoot-toggle):not(.af-status-switch):not(.on):not([aria-checked="true"]):not(:checked):not([data-public-asset]):not([data-public-asset] *):not([data-form-theme]):not([data-form-theme] *) {
+  background: var(--switch-rest, #334155) !important;
+  border: 0 !important;
+  padding: 0 !important;
 }
 
 html[data-gp-brand="true"][data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] :is(
   .ob-toggle,
   .adm-tool-switch,
   .st-toggle,
-  button[role="switch"]
-):not(.on):not([aria-checked="true"]):hover:not(:disabled):not([data-public-asset]):not([data-public-asset] *):not([data-form-theme]):not([data-form-theme] *) {
-  background: var(--switch-bg-unchecked-hover, #94a3b8) !important;
+  .af-switch,
+  button[role="switch"],
+  input[role="switch"]
+):not(.aw-default):not(.bk-troubleshoot-toggle):not(.af-status-switch):not(.on):not([aria-checked="true"]):not(:checked):hover:not(:disabled):not([data-public-asset]):not([data-public-asset] *):not([data-form-theme]):not([data-form-theme] *) {
+  background: var(--switch-rest-hover, #94a3b8) !important;
+}
+
+html.dark[data-gp-brand="true"][data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] :is(
+  .ob-toggle,
+  .adm-tool-switch,
+  .st-toggle,
+  .af-switch,
+  button[role="switch"],
+  input[role="switch"]
+):not(.aw-default):not(.bk-troubleshoot-toggle):not(.af-status-switch):not(.on):not([aria-checked="true"]):not(:checked):hover:not(:disabled):not([data-public-asset]):not([data-public-asset] *):not([data-form-theme]):not([data-form-theme] *) {
+  background: var(--switch-rest-hover, #475569) !important;
 }
 
 html[data-gp-brand="true"][data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] :is(
   .ob-toggle.on,
   .adm-tool-switch.on,
   .st-toggle.on,
+  .af-switch.on,
   .ob-toggle[aria-checked="true"],
   .adm-tool-switch[aria-checked="true"],
   .st-toggle[aria-checked="true"],
+  .aw-default[aria-checked="true"] > span,
   .aw-default input:checked + span,
-  button[role="switch"][aria-checked="true"]
+  input:checked + .bk-switch-track,
+  .bk-troubleshoot-toggle[aria-checked="true"] .bk-switch-track,
+  .af-status-switch[aria-checked="true"] .bk-switch-track,
+  button[role="switch"][aria-checked="true"]:not(.aw-default):not(.bk-troubleshoot-toggle):not(.af-status-switch),
+  input[role="switch"]:checked
 ):not([data-public-asset]):not([data-public-asset] *):not([data-form-theme]):not([data-form-theme] *) {
-  background: var(--switch-bg-checked, var(--gp-action-bg, #7c3aed)) !important;
-  border: 1px solid var(--switch-bg-checked, var(--gp-action-bg, #7c3aed)) !important;
+  background: #7c3aed !important;
+  border: 0 !important;
+  padding: 0 !important;
 }
 
 html[data-gp-brand="true"][data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] :is(
   .ob-toggle.on,
   .adm-tool-switch.on,
   .st-toggle.on,
+  .af-switch.on,
   .ob-toggle[aria-checked="true"],
   .adm-tool-switch[aria-checked="true"],
   .st-toggle[aria-checked="true"],
-  button[role="switch"][aria-checked="true"]
+  button[role="switch"][aria-checked="true"]:not(.aw-default):not(.bk-troubleshoot-toggle):not(.af-status-switch),
+  input[role="switch"]:checked
 ):hover:not(:disabled):not([data-public-asset]):not([data-public-asset] *):not([data-form-theme]):not([data-form-theme] *) {
-  background: var(--switch-bg-checked-hover, var(--gp-action-hover, #6d28d9)) !important;
-  border-color: var(--switch-bg-checked-hover, var(--gp-action-hover, #6d28d9)) !important;
+  background: var(--switch-active-hover, #6d28d9) !important;
+  border: 0 !important;
 }
 
 html[data-gp-brand="true"][data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] :is(
-  .ob-toggle > span,
-  .adm-tool-switch > .adm-tool-switch-knob,
-  .st-toggle > span,
-  .aw-default > span > i,
-  button[role="switch"] > span:only-child
-):not([data-public-asset]):not([data-public-asset] *):not([data-form-theme]):not([data-form-theme] *) {
-  background: var(--switch-thumb, #ffffff) !important;
+  .ob-toggle,
+  .adm-tool-switch,
+  .st-toggle,
+  .af-switch,
+  .aw-default > span,
+  .bk-switch-track,
+  button[role="switch"],
+  input[role="switch"]
+):not(.aw-default):not(.bk-troubleshoot-toggle):not(.af-status-switch):not([data-public-asset]):not([data-public-asset] *):not([data-form-theme]):not([data-form-theme] *)::after {
+  background: #ffffff !important;
   box-shadow: 0 1px 3px rgba(15, 23, 42, 0.28) !important;
-}
-
-html[data-gp-brand="true"][data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] :is(
-  .ob-toggle.on > span,
-  .adm-tool-switch.on > .adm-tool-switch-knob,
-  .st-toggle.on > span,
-  .ob-toggle[aria-checked="true"] > span,
-  .adm-tool-switch[aria-checked="true"] > .adm-tool-switch-knob,
-  .st-toggle[aria-checked="true"] > span,
-  .aw-default input:checked + span > i,
-  button[role="switch"][aria-checked="true"] > span:only-child
-):not([data-public-asset]):not([data-public-asset] *):not([data-form-theme]):not([data-form-theme] *) {
-  background: var(--switch-thumb-checked, var(--gp-on-action, #ffffff)) !important;
 }
 
 /* Sub-Account Switcher & Admin Action Pill Hover Contrast Above @scope [data-gp-brand]x4 */
@@ -454,19 +498,54 @@ html[data-gp-brand="true"][data-gp-brand][data-gp-brand][data-gp-brand][data-gp-
   color: inherit !important;
 }
 html[data-gp-brand="true"][data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .ws-switcher-action-btn:hover:not(:disabled) {
-  background: var(--switch-bg-checked, var(--gp-action-bg)) !important;
-  color: var(--switch-thumb-checked, var(--gp-on-action, #ffffff)) !important;
-  border-color: var(--switch-bg-checked, var(--gp-action-bg)) !important;
+  background: var(--gp-action-bg, #7c3aed) !important;
+  color: var(--gp-on-action, #ffffff) !important;
+  border-color: var(--gp-action-bg, #7c3aed) !important;
 }
 html[data-gp-brand="true"][data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .ws-switcher-action-btn:hover:not(:disabled) :is(svg, span) {
-  color: var(--switch-thumb-checked, var(--gp-on-action, #ffffff)) !important;
+  color: var(--gp-on-action, #ffffff) !important;
 }
 html[data-gp-brand="true"][data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .ws-switcher-active-pill {
-  background: var(--switch-bg-checked, var(--gp-action-bg)) !important;
-  color: var(--switch-thumb-checked, var(--gp-on-action, #ffffff)) !important;
+  background: var(--gp-action-bg, #7c3aed) !important;
+  color: var(--gp-on-action, #ffffff) !important;
 }
 html[data-gp-brand="true"][data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .ws-switcher-active-pill :is(svg, span) {
-  color: var(--switch-thumb-checked, var(--gp-on-action, #ffffff)) !important;
+  color: var(--gp-on-action, #ffffff) !important;
+}
+
+/* Template & Funnel Preview Pill Contrast Across All Themes and Light/Dark Modes */
+html[data-gp-brand="true"][data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .tsm-preview-pill {
+  background: rgba(15, 23, 42, 0.86) !important;
+  color: #ffffff !important;
+  border: 1px solid rgba(255, 255, 255, 0.3) !important;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.26) !important;
+}
+html[data-gp-brand="true"][data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .tsm-preview-pill :is(svg, span) {
+  color: #ffffff !important;
+}
+html[data-gp-brand="true"][data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .tsm-preview-pill:is(:hover, :focus-visible) {
+  background: var(--gp-action-bg, #7c3aed) !important;
+  color: var(--gp-on-action, #ffffff) !important;
+  border-color: var(--gp-action-bg, #7c3aed) !important;
+}
+html[data-gp-brand="true"][data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .tsm-preview-pill:is(:hover, :focus-visible) :is(svg, span) {
+  color: var(--gp-on-action, #ffffff) !important;
+}
+html[data-gp-brand="true"][data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .pf-template-preview-action {
+  background: var(--gp-soft) !important;
+  color: var(--gp-accent-text) !important;
+  border: 1px solid color-mix(in srgb, var(--gp-accent-text) 28%, var(--gp-border)) !important;
+}
+html[data-gp-brand="true"][data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .pf-template-preview-action :is(svg, span) {
+  color: inherit !important;
+}
+html[data-gp-brand="true"][data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .pf-template-preview-action:is(:hover, :focus-visible) {
+  background: var(--gp-action-bg, #7c3aed) !important;
+  color: var(--gp-on-action, #ffffff) !important;
+  border-color: var(--gp-action-bg, #7c3aed) !important;
+}
+html[data-gp-brand="true"][data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .pf-template-preview-action:is(:hover, :focus-visible) :is(svg, span) {
+  color: var(--gp-on-action, #ffffff) !important;
 }
 html[data-gp-brand="true"][data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] :is(.ws-switcher-role-pill, .ws-switcher-busy-pill, .ws-switcher-pin-btn.is-pinned) {
   background: var(--hover-bg, var(--gp-soft)) !important;
