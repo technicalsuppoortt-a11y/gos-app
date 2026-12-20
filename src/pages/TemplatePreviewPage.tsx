@@ -10,7 +10,8 @@ import { isSupportedLocale } from '../i18n/initialLocale';
 import { translateTextForLanguage, useUILanguage, translateText } from '../i18n/display';
 import { AssetSelect } from './AssetControls';
 import type { Asset } from './asset-model';
-import { TemplateDesign, templateDesignAsset, templateDesktopWidth } from './TemplateDesign';
+import { TemplateDesign, templateDesignAsset } from './TemplateDesign';
+import { useActiveBrandKit } from '../branding/activeBrandKit';
 import { PublishedPage } from './PublishedPage';
 import { PreviewLoadingCard } from '../components/business-assets/EmbeddedAssetFileViewer';
 import './template-preview-page.css';
@@ -134,6 +135,7 @@ export function useTemplatePreviewLanguage(requested: string | null) {
 
 export function StandaloneTemplatePreview({ title, asset, children, language, pricing, order, template = true, showLanguageToggle = template, initialPageId }: { title: string; asset?: Asset; children?: ReactNode; language?: string; pricing?: TemplatePricing; order?: TemplateOrder; template?: boolean; showLanguageToggle?: boolean; initialPageId?: string }) {
   const uiLanguage = useUILanguage();
+  const activeBrand = useActiveBrandKit();
   const locale = language || uiLanguage;
   const t = (value: string) => translateTextForLanguage(value, locale);
   const [, setParams] = useSearchParams();
@@ -161,7 +163,7 @@ export function StandaloneTemplatePreview({ title, asset, children, language, pr
   const hasCanvas = Boolean(asset && page);
   const isMobileFrame = deviceKey === 'mobile';
   const measuredBase = isMobileFrame ? (width || 375) : (width || window.innerWidth);
-  const renderWidth = Math.min(measuredBase, device.width ?? (template ? templateDesktopWidth : Infinity));
+  const renderWidth = device.width ? Math.min(measuredBase, device.width) : measuredBase;
   useEffect(() => {
     const node = isMobileFrame ? phoneScreenRef.current : canvas.current;
     if (!node) return;
@@ -171,9 +173,10 @@ export function StandaloneTemplatePreview({ title, asset, children, language, pr
   }, [hasCanvas, isMobileFrame]);
   useEffect(() => {
     const previous = document.title;
-    document.title = title + ' | Upklick';
+    const brandTitle = activeBrand.name || 'Preview';
+    document.title = `${title} | ${brandTitle}`;
     return () => { document.title = previous; };
-  }, [title]);
+  }, [title, activeBrand.name]);
   const navigate = (id: string) => {
     setPageId(id);
     if (phoneScreenRef.current) {
@@ -184,7 +187,7 @@ export function StandaloneTemplatePreview({ title, asset, children, language, pr
   };
   const renderedStage = asset && page ? (
     template ? (
-      <div className="template-preview-stage" style={deviceKey === 'desktop' ? { maxWidth: templateDesktopWidth } : undefined}>
+      <div className="template-preview-stage">
         <TemplateDesign asset={asset} pageId={page.id} width={renderWidth}
           device={device.key === 'desktop' ? undefined : device.key} onNavigate={navigate} language={locale}/>
       </div>
@@ -319,11 +322,7 @@ export function StandaloneTemplatePreview({ title, asset, children, language, pr
           <div
             className="tp-browser-window"
             style={{
-              maxWidth: device.width
-                ? `${device.width}px`
-                : template
-                  ? `${templateDesktopWidth}px`
-                  : '1360px',
+              maxWidth: device.width ? `${device.width}px` : 'none',
             }}
           >
             <div className="tp-browser-bar" dir="ltr" aria-hidden="true">

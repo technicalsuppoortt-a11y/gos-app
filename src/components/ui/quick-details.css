@@ -22,3 +22,243 @@ html[dir="rtl"] .quick-details.is-closing,[dir="rtl"] .quick-details.is-closing{
 @keyframes details-leave-rtl{to{transform:translateX(-100%);opacity:0}}
 @media(prefers-reduced-motion:reduce){.quick-details,.quick-details::backdrop{animation:none!important}}
 @media(max-width:420px){.quick-details-body{padding:18px}.quick-details-body dl{grid-template-columns:1fr}}
+
+/* Upgraded Lead Quick Details Drawer UX */
+.qd-hero-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--detail-line);
+  border-radius: 12px;
+  background: linear-gradient(135deg, rgba(124, 58, 237, 0.05), rgba(148, 163, 184, 0.04));
+}
+
+.dark .qd-hero-card {
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.qd-hero-meta {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.qd-hero-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.qd-hero-badges .crm-source {
+  font-size: 11px;
+  padding: 3px 8px;
+  border-radius: 999px;
+}
+
+.qd-stage-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.qd-hero-sub {
+  font-size: 11.5px;
+  color: var(--detail-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.qd-hero-value {
+  text-align: end;
+  flex: 0 0 auto;
+}
+
+.qd-hero-value small {
+  display: block;
+  font-size: 11px;
+  color: var(--detail-muted);
+}
+
+.qd-hero-value strong {
+  font-size: 15px;
+  font-weight: 700;
+  color: inherit;
+}
+
+.quick-details-body dl.qd-info-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.qd-info-cell {
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--detail-line);
+  border-radius: 10px;
+  background: rgba(248, 250, 252, 0.7);
+}
+
+.dark .qd-info-cell {
+  background: rgba(255, 255, 255, 0.025);
+}
+
+.qd-info-cell.is-wide {
+  grid-column: 1 / -1;
+}
+
+.qd-info-cell dt {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.025em;
+  color: var(--detail-muted);
+  margin: 0;
+}
+
+.qd-info-cell dd {
+  margin: 4px 0 0;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.qd-contact-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.qd-email-link,
+.qd-phone-link,
+.qd-value-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  color: inherit;
+  text-decoration: none;
+}
+
+.qd-email-link:hover,
+.qd-phone-link:hover {
+  color: var(--detail-primary);
+}
+
+.qd-inline-icon {
+  flex: 0 0 auto;
+  color: var(--detail-muted);
+}
+
+.qd-truncate-text {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.qd-fb-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(24, 119, 242, 0.11);
+  border: 1px solid rgba(24, 119, 242, 0.22);
+  color: #1877F2;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.qd-fb-chip.is-primary {
+  padding: 3px 10px;
+  font-size: 12.5px;
+}
+
+.dark .qd-fb-chip {
+  background: rgba(96, 165, 250, 0.16);
+  border-color: rgba(96, 165, 250, 0.28);
+  color: #60a5fa;
+}
+
+.qd-source-wrap .crm-source {
+  font-size: 11.5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+}
+
+.qd-routing-box {
+  margin-top: 10px;
+  display: grid;
+  gap: 12px;
+}
+
+.qd-routing-save {
+  justify-self: start;
+}
+
+.qd-feedback {
+  margin: 0;
+  padding: 9px 12px;
+  border-radius: 9px;
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.qd-feedback.is-error {
+  background: rgba(239, 68, 68, 0.1);
+  color: #dc2626;
+}
+
+.qd-feedback.is-ok {
+  background: rgba(16, 185, 129, 0.12);
+  color: #059669;
+}
+
+.qd-notes-list {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.qd-note-item {
+  margin: 0;
+  padding: 9px 12px;
+  border-radius: 9px;
+  background: rgba(124, 58, 237, 0.06);
+  font-size: 13px;
+}
+
+.qd-note-form button {
+  justify-self: start;
+}
+
+.qd-open-full {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+}
+
+@media (max-width: 460px) {
+  .quick-details-body dl.qd-info-grid {
+    grid-template-columns: 1fr;
+  }
+}

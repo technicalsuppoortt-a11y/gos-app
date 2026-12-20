@@ -13,8 +13,11 @@ function isDefaultBrandLogo(url?: string | null): boolean {
 }
 
 export const PRELOADER_BRAND_STORAGE_KEY = 'gos.preloader.brand';
+export const BRAND_ISOLATION_VERSION_KEY = 'gos.brand.isolation.v2';
 
 export interface PreloaderBrandSnapshot {
+  uid?: string;
+  tenantId?: string;
   name: string;
   logo: string;
   /** Remote logo URL that `logo` is an inline copy of. */
@@ -33,13 +36,175 @@ export interface PreloaderBrandSnapshot {
   isCustom: boolean;
 }
 
-const WORKSPACE_LOADER_PATH_RE = /^\/(dashboard|admin|crm|contacts|funnels|websites|forms|domains|media-storage|onboarding|auth\/phoenix|template-preview|asset-preview)(\/|$)/i;
+const WORKSPACE_LOADER_PATH_RE = /^\/(dashboard|admin|crm|contacts|funnels|websites|forms|domains|media-storage|onboarding|auth\/phoenix|template-preview|asset-preview|book|product-preview|admin-preview|portal|s|p|site)(\/|$)/i;
+const PREVIEW_LOADER_PATH_RE = /^\/(book|template-preview|asset-preview|product-preview|admin-preview|s|p|site)(\/|$)/i;
+const SUPER_ADMIN_PATH_RE = /^\/super-admin(\/|$)/i;
 const SAFE_COLOR_RE = /^(#[0-9a-fA-F]{3,8}|rgba?\([^();]{1,64}\)|hsla?\([^();]{1,64}\))$/;
 const MAX_INLINE_LOGO_CHARS = 240_000;
+
+export interface ActiveBootAuthScope {
+  principalUid: string;
+  activeUid: string;
+  activeTenantId: string;
+  inheritedOwnerUid: string;
+}
+
+/** Synchronously inspects Firebase Auth + impersonation keys in localStorage before Redux hydrates. */
+export function readActiveBootAuthScope(): ActiveBootAuthScope {
+  const empty: ActiveBootAuthScope = {
+    principalUid: '',
+    activeUid: '',
+    activeTenantId: '',
+    inheritedOwnerUid: '',
+  };
+  if (typeof window === 'undefined') return empty;
+  try {
+    let principalUid = '';
+    for (let i = 0; i < window.localStorage.length; i++) {
+      const key = window.localStorage.key(i);
+      if (!key || !key.startsWith('firebase:authUser:')) continue;
+      const raw = window.localStorage.getItem(key);
+      if (!raw) continue;
+      const parsed = JSON.parse(raw) as { uid?: unknown } | null;
+      if (parsed && typeof parsed.uid === 'string' && parsed.uid.trim()) {
+        principalUid = parsed.uid.trim();
+        break;
+      }
+    }
+    if (!principalUid) return empty;
+    const rawImp = window.localStorage.getItem(`gos.impersonation.v1:${principalUid}`);
+    if (rawImp) {
+      const imp = JSON.parse(rawImp) as {
+        targetId?: unknown;
+        targetTenantId?: unknown;
+        principalRole?: unknown;
+      } | null;
+      if (imp && typeof imp.targetId === 'string' && imp.targetId.trim() && imp.targetId.trim() !== principalUid) {
+        return {
+          principalUid,
+          activeUid: imp.targetId.trim(),
+          activeTenantId: typeof imp.targetTenantId === 'string' ? imp.targetTenantId.trim() : '',
+          inheritedOwnerUid: imp.principalRole === 'ADMIN' ? principalUid : '',
+        };
+      }
+    }
+    return {
+      principalUid,
+      activeUid: principalUid,
+      activeTenantId: '',
+      inheritedOwnerUid: '',
+    };
+  } catch {
+    return empty;
+  }
+}
+
+let isolationMigrationChecked = false;
+
+/** Purges legacy unscoped or cross-account leaked brand caches (`TSTY`, unscoped preloader, foreign active brand). */
+export function sanitizeBrandCachesForScope(expectedUid?: string | null, allowedInheritedOwnerUid?: string | null): void {
+  if (typeof window === 'undefined') return;
+  try {
+    if (!isolationMigrationChecked) {
+      isolationMigrationChecked = true;
+      if (window.localStorage.getItem(BRAND_ISOLATION_VERSION_KEY) !== '1') {
+        const keysToRemove: string[] = [];
+        for (let i = 0; i < window.localStorage.length; i++) {
+          const key = window.localStorage.key(i);
+          if (!key) continue;
+          if (key === PRELOADER_BRAND_STORAGE_KEY) {
+            try {
+              const parsed = JSON.parse(window.localStorage.getItem(key) || 'null') as { uid?: unknown; name?: unknown } | null;
+              if (!parsed || typeof parsed.uid !== 'string' || !parsed.uid.trim() || /^(tsty|testy)$/i.test(String(parsed.name || '').trim())) {
+                keysToRemove.push(key);
+              }
+            } catch {
+              keysToRemove.push(key);
+            }
+          } else if (key.startsWith('gos.booking.brand.')) {
+            try {
+              const parsed = JSON.parse(window.localStorage.getItem(key) || 'null') as { fromSnapshot?: unknown } | null;
+              if (!parsed || parsed.fromSnapshot !== true) {
+                keysToRemove.push(key);
+              }
+            } catch {
+              keysToRemove.push(key);
+            }
+          } else if (key === 'gos.ws.appearance.active.v1' || key.startsWith('gos.ws.appearance.v1:')) {
+            try {
+              const parsed = JSON.parse(window.localStorage.getItem(key) || 'null') as {
+                brandVerifiedOwnerUid?: unknown;
+                values?: { name?: unknown };
+              } | null;
+              const cachedName = String(parsed?.values?.name || '').trim();
+              if (/^(tsty|testy)$/i.test(cachedName) && !parsed?.brandVerifiedOwnerUid) {
+                keysToRemove.push(key);
+              }
+            } catch {
+              keysToRemove.push(key);
+            }
+          }
+        }
+        for (const key of keysToRemove) {
+          window.localStorage.removeItem(key);
+        }
+        window.localStorage.setItem(BRAND_ISOLATION_VERSION_KEY, '1');
+      }
+    }
+
+    const activeUid = (expectedUid ?? '').trim();
+    if (!activeUid) return;
+    const inheritedUid = (allowedInheritedOwnerUid ?? '').trim();
+
+    const rawPreloader = window.localStorage.getItem(PRELOADER_BRAND_STORAGE_KEY);
+    if (rawPreloader) {
+      try {
+        const parsed = JSON.parse(rawPreloader) as { uid?: unknown } | null;
+        if (!parsed || typeof parsed.uid !== 'string' || parsed.uid !== activeUid) {
+          window.localStorage.removeItem(PRELOADER_BRAND_STORAGE_KEY);
+        }
+      } catch {
+        window.localStorage.removeItem(PRELOADER_BRAND_STORAGE_KEY);
+      }
+    }
+
+    const rawActiveWs = window.localStorage.getItem('gos.ws.appearance.active.v1');
+    if (rawActiveWs) {
+      try {
+        const parsed = JSON.parse(rawActiveWs) as { uid?: unknown } | null;
+        if (!parsed || typeof parsed.uid !== 'string' || parsed.uid !== activeUid) {
+          window.localStorage.removeItem('gos.ws.appearance.active.v1');
+        }
+      } catch {
+        window.localStorage.removeItem('gos.ws.appearance.active.v1');
+      }
+    }
+
+    const rawPhoenix = window.localStorage.getItem('gos.phoenix.brand.active.v1');
+    if (rawPhoenix) {
+      try {
+        const parsed = JSON.parse(rawPhoenix) as { uid?: unknown } | null;
+        const pUid = typeof parsed?.uid === 'string' ? parsed.uid : '';
+        if (!pUid || (pUid !== activeUid && (!inheritedUid || pUid !== inheritedUid))) {
+          window.localStorage.removeItem('gos.phoenix.brand.active.v1');
+        }
+      } catch {
+        window.localStorage.removeItem('gos.phoenix.brand.active.v1');
+      }
+    }
+  } catch {
+    /* ignore storage access errors */
+  }
+}
 
 export function isWorkspaceLoaderPath(pathname?: string): boolean {
   const target = pathname ?? (typeof window !== 'undefined' ? window.location.pathname : '');
   return WORKSPACE_LOADER_PATH_RE.test(target);
+}
+
+export function isPreviewLoaderPath(pathname?: string): boolean {
+  const target = pathname ?? (typeof window !== 'undefined' ? window.location.pathname : '');
+  return PREVIEW_LOADER_PATH_RE.test(target);
 }
 
 export function extractBrandMark(src: string): string {
@@ -86,13 +251,61 @@ function sanitizeLogoUrl(value: unknown): string {
   return '';
 }
 
-export function readPreloaderBrand(pathname?: string): PreloaderBrandSnapshot | null {
+function readBookingSlugBrand(pathname?: string): PreloaderBrandSnapshot | null {
+  const target = pathname ?? (typeof window !== 'undefined' ? window.location.pathname : '');
+  const match = target.match(/^\/book\/([^/?#]+)/i);
+  if (!match?.[1] || typeof window === 'undefined') return null;
+  try {
+    const slug = decodeURIComponent(match[1]).trim().toLowerCase();
+    let snap: { name?: unknown; logoUrl?: unknown; color?: unknown } | undefined;
+    const directRaw = window.localStorage.getItem('gos.booking.brand.' + slug);
+    if (directRaw) {
+      const parsedDirect = JSON.parse(directRaw) as { name?: unknown; logoUrl?: unknown; color?: unknown; fromSnapshot?: unknown } | null;
+      if (parsedDirect && typeof parsedDirect === 'object' && parsedDirect.fromSnapshot === true) {
+        snap = parsedDirect;
+      }
+    }
+    if (!snap) {
+      const raw = window.localStorage.getItem('gos.booking-links.v1');
+      const pages = raw ? (JSON.parse(raw) as Array<{ slug?: unknown; brandSnapshot?: { name?: unknown; logoUrl?: unknown; color?: unknown } }>) : null;
+      if (Array.isArray(pages)) {
+        const hit = pages.find(p => typeof p?.slug === 'string' && p.slug.trim().toLowerCase() === slug && p.brandSnapshot);
+        snap = hit?.brandSnapshot;
+      }
+    }
+    if (!snap || typeof snap !== 'object') return null;
+    const name = typeof snap.name === 'string' && snap.name.trim() ? snap.name.trim().slice(0, 120) : DEFAULT_BRAND_NAME;
+    const logo = sanitizeLogoUrl(snap.logoUrl);
+    const primary = sanitizeColor(snap.color, '#7C3AED');
+    const accent = primary.toLowerCase() === '#7c3aed' ? '#A78BFA' : mixHexWithWhite(primary, 0.52, '#A78BFA');
+    const soft = primary.toLowerCase() === '#7c3aed' ? '#EDE9FE' : mixHexWithWhite(primary, 0.12, '#EDE9FE');
+    const customLogo = Boolean(logo);
+    const isCustom = customLogo || name.toLowerCase() !== DEFAULT_BRAND_NAME.toLowerCase() || primary.toLowerCase() !== '#7c3aed';
+    if (!isCustom) return null;
+    return { name, logo, logoSize: 100, tagline: '', primary, hover: primary, accent, soft, customLogo, isCustom: true };
+  } catch {
+    return null;
+  }
+}
+
+export function readPreloaderBrand(pathname?: string, expectedUid?: string | null): PreloaderBrandSnapshot | null {
   if (typeof window === 'undefined' || !isWorkspaceLoaderPath(pathname)) return null;
+  const target = pathname ?? window.location.pathname;
+  // Isolated public/preview routes must NEVER inherit global workspace preloader caches.
+  if (isPreviewLoaderPath(target)) {
+    return readBookingSlugBrand(target);
+  }
+  if (SUPER_ADMIN_PATH_RE.test(target)) return null;
+  const bootScope = readActiveBootAuthScope();
+  const scopeUid = (expectedUid ?? bootScope.activeUid).trim();
+  sanitizeBrandCachesForScope(scopeUid, bootScope.inheritedOwnerUid);
+  if (!scopeUid) return null;
   try {
     const raw = window.localStorage.getItem(PRELOADER_BRAND_STORAGE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<PreloaderBrandSnapshot> | null;
     if (!parsed || typeof parsed !== 'object') return null;
+    if (typeof parsed.uid !== 'string' || parsed.uid.trim() !== scopeUid) return null;
     const name = typeof parsed.name === 'string' && parsed.name.trim() ? parsed.name.trim().slice(0, 120) : DEFAULT_BRAND_NAME;
     const logo = sanitizeLogoUrl(parsed.logo);
     const tagline = typeof parsed.tagline === 'string' ? parsed.tagline.trim().slice(0, 160) : '';
@@ -121,6 +334,8 @@ export function readPreloaderBrand(pathname?: string): PreloaderBrandSnapshot | 
       primary.toLowerCase() !== '#7c3aed';
     if (!isCustom) return null;
     return {
+      uid: scopeUid,
+      ...(typeof parsed.tenantId === 'string' && parsed.tenantId ? { tenantId: parsed.tenantId } : {}),
       name,
       logo,
       ...(logo.startsWith('data:') && typeof parsed.logoSource === 'string' ? { logoSource: parsed.logoSource } : {}),
@@ -262,6 +477,8 @@ export function clearPreloaderBrand(): void {
 }
 
 export function writePreloaderBrand(input: {
+  uid?: string | null;
+  tenantId?: string | null;
   name?: string | null;
   logo?: string | null;
   logoSize?: number | null;
@@ -276,10 +493,14 @@ export function writePreloaderBrand(input: {
   mode?: 'light' | 'dark' | 'system' | null;
 } | null): void {
   if (typeof window === 'undefined') return;
+  if (isPreviewLoaderPath() || SUPER_ADMIN_PATH_RE.test(window.location.pathname)) return;
   if (!input) {
     clearPreloaderBrand();
     return;
   }
+  const ownerUid = (input.uid || readActiveBootAuthScope().activeUid || '').trim();
+  if (!ownerUid) return;
+  const ownerTenantId = (input.tenantId || '').trim();
 
   const name = (input.name || '').trim() || DEFAULT_BRAND_NAME;
   const rawLogo = sanitizeLogoUrl(input.logo);
@@ -321,6 +542,8 @@ export function writePreloaderBrand(input: {
   const inlinedLogo = remoteLogo ? readInlinedLogo(preferredLogo) : '';
 
   const liveSnapshot: PreloaderBrandSnapshot = {
+    uid: ownerUid,
+    ...(ownerTenantId ? { tenantId: ownerTenantId } : {}),
     name,
     logo: inlinedLogo || preferredLogo,
     logoSize,
@@ -343,6 +566,8 @@ export function writePreloaderBrand(input: {
       window.localStorage.setItem(
         PRELOADER_BRAND_STORAGE_KEY,
         JSON.stringify({
+          uid: ownerUid,
+          ...(ownerTenantId ? { tenantId: ownerTenantId } : {}),
           name,
           logo: logoToStore,
           ...(remoteLogo && logoToStore.startsWith('data:') ? { logoSource: preferredLogo } : {}),

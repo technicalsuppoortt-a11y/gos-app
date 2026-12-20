@@ -1,6 +1,6 @@
 /** Shared by the stylesheet build and captured inline/SVG artwork. */
 export function brandVariableRole(property: string): string | undefined {
-  if (!property.startsWith("--")) return undefined;
+  if (!property.startsWith("--") || property.startsWith("--switch-")) return undefined;
   if (/(?:^|-)header(?:-background)?$/.test(property)) return "header-background";
   if (/(?:^|-)footer(?:-background)?$/.test(property)) return "footer-background";
   if (/(?:^|-)(?:canvas|bg|background)$/.test(property)) return "background";
@@ -71,7 +71,7 @@ function themedColor(color: string, property: string): string {
 }
 
 export function themeColorValue(value: string, property: string): string {
-  if (/url\(/i.test(value) || value.includes('var(--gp-') || property.startsWith("--gp-")) return value;
+  if (/url\(/i.test(value) || value.includes('var(--gp-') || property.startsWith("--gp-") || property.startsWith("--switch-")) return value;
   const role = brandVariableRole(property);
   if (role) return role === "soft"
     ? "var(--gp-soft, color-mix(in srgb, var(--gp-primary) 10%, var(--gp-surface)))"

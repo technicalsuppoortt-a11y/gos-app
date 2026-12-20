@@ -436,7 +436,12 @@ export function BookingTemplateShell({
               {translateText('Instant Confirmation')}
             </span>
           </div>
-          <h2>{localizeNode(page.titleOverride || page.name)}</h2>
+          <h2>{localizeNode(page.name || page.titleOverride)}</h2>
+          {Boolean(
+            page.name?.trim() &&
+              page.titleOverride?.trim() &&
+              page.titleOverride.trim() !== page.name.trim(),
+          ) && <p className="bk-brand-subtitle">{localizeNode(page.titleOverride)}</p>}
           {page.description && <p>{localizeNode(page.description)}</p>}
         </div>
 

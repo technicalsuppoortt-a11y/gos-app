@@ -38,10 +38,10 @@
   justify-content: center;
   width: 72px;
   height: 72px;
-  border-radius: 20px;
-  background: linear-gradient(135deg, #7C3AED, #A78BFA);
-  color: white;
-  box-shadow: 0 10px 25px -5px rgba(124, 92, 252, 0.4);
+  border-radius: 0;
+  background: transparent;
+  color: #7C3AED;
+  box-shadow: none;
   z-index: 2;
 }
 

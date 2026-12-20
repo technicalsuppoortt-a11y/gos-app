@@ -1,14 +1,48 @@
 import { useUILanguage, translateText, localizeNode } from '../../i18n/display';
-
 import { CalendarDays } from 'lucide-react';
-import { useSelector } from 'react-redux';
-import type { RootState } from '../../store';
-import { resolveBrandingName } from './model';
+import { useBookingBrand } from './BookingBrandHeader';
+import type { BookingPage } from './model';
 
-export function BookingBrandingFooter({hostName,visible=true}:{hostName?:string;visible?:boolean}) {
+export function BookingBrandingFooter({
+  page,
+  hostName,
+  brandName,
+  brandLogoUrl,
+  visible = true,
+}: {
+  page?: Pick<BookingPage, 'color' | 'brandSnapshot'> | null;
+  hostName?: string;
+  brandName?: string;
+  brandLogoUrl?: string;
+  visible?: boolean;
+}) {
   useUILanguage();
-  const userName=useSelector((state:RootState)=>state.auth.isAuthenticated?state.auth.user?.name:undefined);
-  if(!visible)return null;
-  return <footer className="bk-powered"><CalendarDays size={13}/>{translateText("Powered by ")}{localizeNode(resolveBrandingName(hostName,userName))}</footer>;
+  const bookingBrand = useBookingBrand(page);
+  if (!visible) return null;
+  const hasCustomBrand = Boolean(
+    brandName ||
+      page?.brandSnapshot?.name ||
+      bookingBrand.kit.isCustom,
+  );
+  const resolvedName =
+    brandName ||
+    (hasCustomBrand ? bookingBrand.name : '') ||
+    bookingBrand.name ||
+    hostName ||
+    'Upklick';
+  const resolvedLogo = brandLogoUrl !== undefined ? brandLogoUrl : bookingBrand.logoUrl;
+  return (
+    <footer className="bk-powered">
+      {resolvedLogo ? (
+        <img src={resolvedLogo} alt="" className="bk-powered-logo" />
+      ) : (
+        <CalendarDays size={13} />
+      )}
+      <span>
+        {translateText('Powered by ')}
+        <bdi>{localizeNode(resolvedName)}</bdi>
+      </span>
+    </footer>
+  );
 }
 

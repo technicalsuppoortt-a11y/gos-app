@@ -1,13 +1,13 @@
 import { useUILanguage, localizeNode, translateText } from '../../i18n/display';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Check } from 'lucide-react';
 import { BookingSelect } from './BookingSelect';
 import { resolveBookingColor } from './model';
 
-export function Toggle({ label, checked, change, disabled = false }: { label: string; checked: boolean; change: (value: boolean) => void; disabled?: boolean }) {
+export function Toggle({ label, labelNode, checked, change, disabled = false }: { label: string; labelNode?: ReactNode; checked: boolean; change: (value: boolean) => void; disabled?: boolean }) {
   useUILanguage();
-  return <div className="bk-toggle-row"><span>{localizeNode(label)}</span><button type="button" role="switch" aria-label={translateText(label)} aria-checked={checked} disabled={disabled} className="bk-toggle" onClick={() => change(!checked)}><span/></button></div>;
+  return <div className="bk-toggle-row"><span className="bk-toggle-label-wrap">{labelNode ?? localizeNode(label)}</span><button type="button" role="switch" aria-label={translateText(label)} aria-checked={checked} disabled={disabled} className="bk-toggle" onClick={() => change(!checked)}><span/></button></div>;
 }
 
 export function TimeInput({ label, value, change }: { label: string; value: string; change: (value: string) => void }) {

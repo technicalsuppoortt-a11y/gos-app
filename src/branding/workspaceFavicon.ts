@@ -1,4 +1,15 @@
 const ICON_SIZE = 64;
+export const DEFAULT_FAVICON_HREF = '/favicon.svg';
+
+/** Reset browser tab icon back to the platform default mark. */
+export function resetWorkspaceFavicon(): void {
+  if (typeof document === 'undefined') return;
+  const icon = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
+  if (!icon) return;
+  icon.setAttribute('href', DEFAULT_FAVICON_HREF);
+  icon.setAttribute('type', 'image/svg+xml');
+  icon.removeAttribute('sizes');
+}
 
 /** Fit the full logo inside a square so browsers cannot stretch wide/tall brands. */
 async function squareFavicon(source: string): Promise<string> {
@@ -24,11 +35,12 @@ async function squareFavicon(source: string): Promise<string> {
 
 /** Return cleanup immediately, including while the logo is still loading. */
 export function applyWorkspaceFavicon(source: string): () => void {
+  if (typeof document === 'undefined') return () => {};
   const icon = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
   if (!icon) return () => {};
   const previous = {
-    href: icon.getAttribute('href'),
-    type: icon.getAttribute('type'),
+    href: icon.getAttribute('href') || DEFAULT_FAVICON_HREF,
+    type: icon.getAttribute('type') || 'image/svg+xml',
     sizes: icon.getAttribute('sizes'),
   };
   let active = true;

@@ -1497,17 +1497,31 @@ html.dark .cfp-progress-box {
   height: 27px;
   padding: 0 10px;
   border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.24);
-  background: rgba(15, 23, 42, 0.76);
-  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.3) !important;
+  background: rgba(15, 23, 42, 0.86) !important;
+  color: #ffffff !important;
   font-size: 11px;
   font-weight: 600;
   cursor: pointer;
-  backdrop-filter: blur(4px);
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.24) !important;
+  backdrop-filter: blur(6px);
 }
 
-.tsm-preview-pill:hover {
-  background: var(--ws-accent, #7c3aed);
+.tsm-preview-pill svg,
+.tsm-preview-pill span {
+  color: #ffffff !important;
+}
+
+.tsm-preview-pill:hover,
+.tsm-preview-pill:focus-visible {
+  background: var(--gp-action-bg, var(--ws-accent, #7c3aed)) !important;
+  color: var(--gp-on-action, #ffffff) !important;
+  border-color: var(--gp-action-bg, var(--ws-accent, #7c3aed)) !important;
+}
+
+.tsm-preview-pill:hover :is(svg, span),
+.tsm-preview-pill:focus-visible :is(svg, span) {
+  color: var(--gp-on-action, #ffffff) !important;
 }
 
 .tsm-selected-badge {

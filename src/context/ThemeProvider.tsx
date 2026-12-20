@@ -13,10 +13,12 @@ import { useWorkspacePreferences } from '../backend/workspacePreferences';
 import { workspaceTheme } from '../branding/workspaceTheme';
 import { WorkspaceCustomization } from './WorkspaceCustomization';
 import { isLandingBrandContext, isLaunchBrandPreview } from '../branding/launchBrandPreview';
+import { isPreviewLoaderPath } from '../branding/preloaderBrand';
 
 interface ThemeProviderProps {
   children: React.ReactNode;
   publicPage?: boolean;
+  routePathname?: string;
 }
 
 let brandCssLoaded = false;
@@ -26,9 +28,9 @@ function ensureBrandCssLoaded() {
   void ('CSSScopeRule' in window ? import('./phoenix-brand-scoped.css') : import('./phoenix-brand-generated.css'));
 }
 
-export const ThemeProvider: React.FC<ThemeProviderProps> = ({ children, publicPage }) => (
-  <WorkspaceCustomization publicPage={publicPage}>
-    <ThemeTokenSync publicPage={publicPage} />
+export const ThemeProvider: React.FC<ThemeProviderProps> = ({ children, publicPage, routePathname }) => (
+  <WorkspaceCustomization publicPage={publicPage} routePathname={routePathname}>
+    <ThemeTokenSync publicPage={publicPage} routePathname={routePathname} />
     <ThemeContent>{children}</ThemeContent>
   </WorkspaceCustomization>
 );
@@ -38,23 +40,25 @@ const ThemeContent: React.FC<{ children: React.ReactNode }> = ({ children }) => 
   return localizeNode(children);
 };
 
-const ThemeTokenSync: React.FC<{ publicPage?: boolean }> = ({ publicPage }) => {
+const ThemeTokenSync: React.FC<{ publicPage?: boolean; routePathname?: string }> = ({ publicPage, routePathname }) => {
   const rawUiTheme = useSelector((state: RootState) => state.ui.theme);
   const language = useSelector((state: RootState) => state.ui.language);
   const phoenixTheme = usePhoenixBrand()?.brand.theme;
   const { effective, hasWorkspaceTheme, themePreview } = useWorkspacePreferences();
   const inLaunchBrandPreview = isLaunchBrandPreview();
+  const activePath = routePathname ?? (typeof window !== 'undefined' ? window.location.pathname : '/');
+  const isIsolatedPreviewRoute = isPreviewLoaderPath(activePath);
   const theme: 'light' | 'dark' =
     inLaunchBrandPreview && (effective.mode === 'light' || effective.mode === 'dark')
       ? effective.mode
       : rawUiTheme;
-  const palette = effective.theme;
-  const themeBrightness = Number.isFinite(effective.themeBrightness)
+  const palette = isIsolatedPreviewRoute ? 'violet' : effective.theme;
+  const themeBrightness = !isIsolatedPreviewRoute && Number.isFinite(effective.themeBrightness)
     ? Math.max(-40, Math.min(40, Math.round(effective.themeBrightness!)))
     : 0;
 
   const workspace = workspaceTheme(palette, themeBrightness);
-  const allowPhoenix = publicPage ? isLandingBrandContext() : !hasWorkspaceTheme;
+  const allowPhoenix = isIsolatedPreviewRoute ? false : publicPage ? isLandingBrandContext() : !hasWorkspaceTheme;
   const usePhoenixDesign =
     (inLaunchBrandPreview || allowPhoenix) &&
     Boolean(phoenixTheme) &&

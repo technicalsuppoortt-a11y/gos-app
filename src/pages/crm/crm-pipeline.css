@@ -61,6 +61,9 @@
 .crm-source-whatsapp .crm-source-symbol { background: #24c28e; border-radius: 3px; }
 .crm-source-instagram { color: #c977be; background: #fbeaf7; }
 .crm-source-instagram .crm-source-symbol { background: linear-gradient(135deg,#7C3AED,#e97b8c,#efbe72); border-radius: 3px; }
+.crm-source-facebook { color: #1877F2; background: #e8f2ff; }
+.crm-source-facebook .crm-source-symbol { background: #1877F2; color: #fff; border-radius: 50%; }
+html.dark .crm-source-facebook { color: #60a5fa; background: rgba(24, 119, 242, 0.18); }
 .crm-source-linkedin { color: #548ccb; background: #eaf4ff; }
 .crm-source-linkedin .crm-source-symbol { background: #349bdd; border-radius: 2px; }
 .crm-source-referral { color: #A78BFA; background: #f4ecfc; }

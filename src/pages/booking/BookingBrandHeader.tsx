@@ -1,18 +1,30 @@
 import { CalendarDays } from 'lucide-react';
 import { useActiveBrandKit } from '../../branding/activeBrandKit';
+import { isPreviewLoaderPath } from '../../branding/preloaderBrand';
 import { DEFAULT_BRAND_NAME } from '../../backend/workspacePreferences';
 import { resolveBookingColor, type BookingBrandSnapshot, type BookingPage } from './model';
 
 /** Resolves the brand identity a booking page should render with. */
-export function useBookingBrand(page?: Pick<BookingPage, 'color' | 'brandSnapshot'> | null) {
+export function useBookingBrand(
+  page?: Pick<BookingPage, 'color' | 'brandSnapshot'> | null,
+  options?: { publicView?: boolean },
+) {
   const kit = useActiveBrandKit();
   const snapshot = page?.brandSnapshot;
-  // The page's saved brand snapshot (the page owner's business) always wins, so a signed-in viewer
-  // such as an agency admin never sees their own brand on a client's booking page.
-  // The live Brand Kit is only a fallback for pages saved before snapshots existed.
-  const name = snapshot?.name || (kit.isCustom ? kit.name : '') || kit.name || DEFAULT_BRAND_NAME;
-  const logoUrl = snapshot?.logoUrl || (kit.isCustom ? kit.logoUrl : '') || '';
-  const brandColor = snapshot?.color || (kit.isCustom ? kit.primary : '');
+  // On public/preview routes (`/book/:slug`, etc.), ONLY use the page owner's persisted `brandSnapshot`
+  // so a signed-in viewer's own workspace brand never bleeds onto an unbranded booking page.
+  const allowLiveKit = !(options?.publicView ?? isPreviewLoaderPath());
+  const name =
+    snapshot?.name ||
+    (allowLiveKit ? (kit.isCustom ? kit.name : '') || kit.name : '') ||
+    DEFAULT_BRAND_NAME;
+  const logoUrl =
+    snapshot?.logoUrl ||
+    (allowLiveKit && kit.isCustom ? kit.logoUrl : '') ||
+    '';
+  const brandColor =
+    snapshot?.color ||
+    (allowLiveKit && kit.isCustom ? kit.primary : '');
   return { name, logoUrl, color: resolveBookingColor(page?.color, brandColor), brandColor, kit };
 }
 

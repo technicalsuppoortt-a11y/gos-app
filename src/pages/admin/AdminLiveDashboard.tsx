@@ -165,11 +165,14 @@ const OverviewLineChart = React.memo(function OverviewLineChart({ points, metric
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
   const width = 620;
   const height = 186;
-  const padLeft = 42;
-  const padRight = 20;
+  const padLeft = 46;
+  const padRight = 22;
   const padTop = 26;
   const padBottom = 28;
+  const plotInsetLeft = 22;
+  const plotInsetRight = 14;
   const plotW = width - padLeft - padRight;
+  const innerPlotW = Math.max(40, plotW - plotInsetLeft - plotInsetRight);
   const plotH = height - padTop - padBottom;
 
   const values = points.map(p => p.value);
@@ -190,7 +193,7 @@ const OverviewLineChart = React.memo(function OverviewLineChart({ points, metric
 
   const targetCoords = orderedPoints.map((pt, i) => {
     const ratioX = orderedPoints.length > 1 ? i / (orderedPoints.length - 1) : 0.5;
-    const x = padLeft + ratioX * plotW;
+    const x = padLeft + plotInsetLeft + ratioX * innerPlotW;
     const y = padTop + plotH - ((pt.value - yMin) / ySpan) * plotH;
     // Chronological previous point for hover step-change indicator
     const chronoIdx = ar ? orderedPoints.length - 1 - i : i;
@@ -292,9 +295,11 @@ const OverviewLineChart = React.memo(function OverviewLineChart({ points, metric
                   strokeWidth="1"
                 />
                 <text
-                  x={padLeft - 9}
+                  x={padLeft - 10}
                   y={y + 3.5}
                   textAnchor="end"
+                  direction="ltr"
+                  style={{ direction: 'ltr', unicodeBidi: 'isolate' }}
                   fill="var(--adm-muted)"
                   fontSize="10.5"
                   fontFamily="Inter, system-ui, sans-serif"
@@ -379,30 +384,40 @@ const OverviewLineChart = React.memo(function OverviewLineChart({ points, metric
             );
           })}
 
-          {latestCoord && hoverIdx === null && (
-            <g transform={`translate(${latestCoord.x}, ${Math.max(16, latestCoord.y - 19)})`}>
-              <rect
-                x="-22"
-                y="-11"
-                width="44"
-                height="19"
-                rx="6.5"
-                fill="var(--ws-accent, #7C3AED)"
-              />
-              <text
-                x="0"
-                y="2"
-                textAnchor="middle"
-                fill="#ffffff"
-                fontSize="10.2"
-                fontWeight="700"
-              >
-                {latestCoord.pt.value >= 1000
-                  ? `${(latestCoord.pt.value / 1000).toFixed(1)}k`
-                  : latestCoord.pt.value}
-              </text>
-            </g>
-          )}
+          {latestCoord && hoverIdx === null && (() => {
+            const latestLabel = latestCoord.pt.value >= 1000
+              ? `${(latestCoord.pt.value / 1000).toFixed(1)}k`
+              : String(latestCoord.pt.value);
+            const pillW = Math.max(44, latestLabel.length * 7.2 + 16);
+            const pillX = Math.min(
+              width - padRight - pillW / 2,
+              Math.max(padLeft + pillW / 2 + 4, latestCoord.x),
+            );
+            return (
+              <g transform={`translate(${pillX}, ${Math.max(16, latestCoord.y - 19)})`}>
+                <rect
+                  x={-pillW / 2}
+                  y="-11"
+                  width={pillW}
+                  height="19"
+                  rx="6.5"
+                  fill="var(--ws-accent, #7C3AED)"
+                />
+                <text
+                  x="0"
+                  y="2"
+                  textAnchor="middle"
+                  direction="ltr"
+                  style={{ direction: 'ltr', unicodeBidi: 'isolate' }}
+                  fill="#ffffff"
+                  fontSize="10.2"
+                  fontWeight="700"
+                >
+                  {latestLabel}
+                </text>
+              </g>
+            );
+          })()}
         </svg>
       </div>
 
@@ -599,7 +614,7 @@ export function AdminDashboard() {
     );
   };
 
-  const donutRadius = 44;
+  const donutRadius = 52;
   const donutCircumference = 2 * Math.PI * donutRadius;
   const donutSegments = overview.leadSources.reduce<
     Array<{
@@ -881,17 +896,17 @@ export function AdminDashboard() {
                 >
                   <svg
                     className="adm-ov-donut-svg"
-                    viewBox="0 0 120 120"
+                    viewBox="0 0 136 136"
                     role="img"
                     aria-label={translateText('Lead Sources')}
                   >
                     <circle
-                      cx="60"
-                      cy="60"
+                      cx="68"
+                      cy="68"
                       r={donutRadius}
                       fill="none"
                       stroke="var(--adm-soft)"
-                      strokeWidth="14"
+                      strokeWidth="12"
                     />
                     <AnimatePresence>
                     {donutSegments.map(seg => {
@@ -899,12 +914,12 @@ export function AdminDashboard() {
                       return (
                         <motion.circle
                           key={seg.key}
-                          cx="60"
-                          cy="60"
+                          cx="68"
+                          cy="68"
                           r={donutRadius}
                           fill="none"
                           stroke={seg.color}
-                          strokeWidth={isHovered ? '16' : '14'}
+                          strokeWidth={isHovered ? '13.5' : '12'}
                           initial={{ strokeDasharray: `0 ${donutCircumference}`, strokeDashoffset: seg.offset, opacity: 0 }}
                           animate={{
                             strokeDasharray: `${Math.max(0, seg.dash - 2)} ${donutCircumference}`,

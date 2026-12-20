@@ -1,8 +1,8 @@
 import { useCurrency } from '../../context/CurrencyContext';
 import { useUILanguage, translateText } from '../../i18n/display';
 import { BookingBrandingFooter } from './BookingBrandingFooter';
-import { BookingBrandHeader, useBookingBrand } from './BookingBrandHeader';
-import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useBookingBrand } from './BookingBrandHeader';
+import { memo, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { CalendarDays, Monitor, Smartphone } from 'lucide-react';
 import {
   availableSlots,
@@ -37,7 +37,7 @@ import {
   useBookingWebsiteAndTemplateCatalog,
 } from './BookingTemplateShell';
 
-export function BookingLivePreview({ page: draft }: { page: BookingPage }) {
+export const BookingLivePreview = memo(function BookingLivePreview({ page: draft }: { page: BookingPage }) {
   const { formatCheckoutPrice } = useCurrency();
   const { allDesigns } = useBookingWebsiteAndTemplateCatalog();
   const locale = bookingLocale(useUILanguage(), draft.language);
@@ -124,6 +124,32 @@ export function BookingLivePreview({ page: draft }: { page: BookingPage }) {
     return { days: daysArr, count: totalCount };
   }, [month]);
 
+  const availabilitySignature = useMemo(
+    () =>
+      JSON.stringify([
+        page.active,
+        page.hostTimezone,
+        page.availability,
+        page.additionalWeekdayAvailability,
+        page.specificDateAvailability,
+        page.breaks,
+        page.minNotice,
+        page.maxAdvanceBooking,
+        page.bufferTime,
+        page.startIncrement,
+        page.groupCapacity,
+        page.dailyLimit,
+        page.fixedDateRange.start,
+        page.fixedDateRange.end,
+        page.lookBusy.enabled,
+        page.lookBusy.min,
+        page.lookBusy.max,
+        page.bookingLimits,
+        page.grayOutBusy,
+      ]),
+    [page],
+  );
+
   const enabledDates = useMemo(() => {
     if (!page.active) return new Set<string>();
     const set = new Set<string>();
@@ -134,57 +160,13 @@ export function BookingLivePreview({ page: draft }: { page: BookingPage }) {
       }
     }
     return set;
-  }, [
-    page.active,
-    page.hostTimezone,
-    page.availability,
-    page.additionalWeekdayAvailability,
-    page.specificDateAvailability,
-    page.breaks,
-    page.minNotice,
-    page.maxAdvanceBooking,
-    page.bufferTime,
-    page.startIncrement,
-    page.groupCapacity,
-    page.dailyLimit,
-    page.fixedDateRange.start,
-    page.fixedDateRange.end,
-    page.lookBusy.enabled,
-    page.lookBusy.min,
-    page.lookBusy.max,
-    page.bookingLimits,
-    duration,
-    bookings,
-    month,
-    count,
-  ]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [availabilitySignature, duration, bookings, month, count]);
 
   const slots = useMemo(() => {
     return date ? displayedSlots(page, date, duration, bookings) : [];
-  }, [
-    date,
-    page.active,
-    page.hostTimezone,
-    page.availability,
-    page.additionalWeekdayAvailability,
-    page.specificDateAvailability,
-    page.breaks,
-    page.minNotice,
-    page.maxAdvanceBooking,
-    page.bufferTime,
-    page.startIncrement,
-    page.groupCapacity,
-    page.dailyLimit,
-    page.fixedDateRange.start,
-    page.fixedDateRange.end,
-    page.lookBusy.enabled,
-    page.lookBusy.min,
-    page.lookBusy.max,
-    page.bookingLimits,
-    page.grayOutBusy,
-    duration,
-    bookings,
-  ]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [date, availabilitySignature, duration, bookings]);
 
   const advance = (n: number) => {
     setMonth(m => new Date(m.getFullYear(), m.getMonth() + n, 1));
@@ -348,7 +330,13 @@ export function BookingLivePreview({ page: draft }: { page: BookingPage }) {
           screeningQuestions={screeningQuestions}
         />
       )}
-      <BookingBrandingFooter hostName={page.hostName} visible={page.displayBranding} />
+      <BookingBrandingFooter
+        page={page}
+        hostName={page.hostName}
+        brandName={bookingBrand.name}
+        brandLogoUrl={bookingBrand.logoUrl}
+        visible={page.displayBranding}
+      />
     </div>
   );
 
@@ -403,9 +391,6 @@ export function BookingLivePreview({ page: draft }: { page: BookingPage }) {
                   }
                   style={{ '--booking-color': effectiveBrandColor } as React.CSSProperties}
                 >
-                  {!activeDesign && (
-                    <BookingBrandHeader name={bookingBrand.name} logoUrl={bookingBrand.logoUrl} label={translateText('Booking')} />
-                  )}
                   <div className="bk-public-scroll custom-scrollbar">
                     {activeDesign ? (
                       <BookingTemplateShell
@@ -427,4 +412,4 @@ export function BookingLivePreview({ page: draft }: { page: BookingPage }) {
       </div>
     </aside>
   );
-}
+});

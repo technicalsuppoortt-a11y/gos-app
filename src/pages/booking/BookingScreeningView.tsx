@@ -46,7 +46,12 @@ export function BookingScreeningView({ page, questions, answers, setAnswer, subm
         : <img src={page.image} alt={page.titleOverride || page.name} style={{ borderRadius: page.imageRound ? '50%' : 12 }}/>}</div>
         : <Avatar name={page.hostName}/>}
       <span className="bk-muted">{page.hostName}</span>
-      <h1>{page.titleOverride || page.name}</h1>
+      <h1>{page.name || page.titleOverride}</h1>
+      {Boolean(
+        page.name?.trim() &&
+          page.titleOverride?.trim() &&
+          page.titleOverride.trim() !== page.name.trim(),
+      ) && <p className="bk-brand-subtitle">{page.titleOverride}</p>}
       <p>{page.description}</p>
     </aside>
     <section className="bk-public-wizard" aria-labelledby={id}>

@@ -59,13 +59,18 @@ export async function meteredGosRequest(request, { db, workspace, baseUrl, gatew
   let body, credit, attachmentCredit = null, idempotencyKey;
   const includeCreditSummary = payload.includeCreditSummary === true;
   if (action === 'liveEnable') {
-    if (!gatewaySecret) throw new HttpsError('failed-precondition', 'Live replies require a connected billing integration. Contact your administrator.');
     const channels = payload.channels;
     if (payload.live_enabled !== true || channels !== undefined && (!channels || typeof channels !== 'object' || Array.isArray(channels) ||
         Object.entries(channels).length > 20 || Object.entries(channels).some(([key, value]) => !/^[\w-]{1,40}$/.test(key) || typeof value !== 'boolean'))) {
       throw new HttpsError('invalid-argument', 'Choose valid live channel settings.');
     }
-    body = JSON.stringify({ live_enabled: true, channels });
+    const assistantPatch = { live_enabled: true };
+    if (channels !== undefined) assistantPatch.channels = channels;
+    for (const field of ['name', 'role', 'language', 'goal', 'tone']) {
+      if (typeof payload[field] === 'string' && payload[field].length <= 500) assistantPatch[field] = payload[field];
+    }
+    if (typeof payload.use_emojis === 'boolean') assistantPatch.use_emojis = payload.use_emojis;
+    body = JSON.stringify(assistantPatch);
     credit = 'live_auto_reply';
   } else if (action === 'source') {
     ({ body, action: credit } = sourceRequest(payload));

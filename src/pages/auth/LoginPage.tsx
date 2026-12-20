@@ -16,6 +16,7 @@ import { toggleTheme, setLanguage, type Language } from '../../store/slices/uiSl
 import type { RootState } from '../../store';
 import { showToast } from '../../utils/toast';
 import i18n from '../../i18n/i18n';
+import { startDemoSession } from '../../demo/mode';
 import './login-page.css';
 import { LegalLinks } from '../legal/LegalLinks';
 
@@ -338,6 +339,12 @@ export const LoginPage: React.FC = () => {
             {localizeNode(busy ? <><LoaderCircle size={17} className="animate-spin"/>{translateText(" Signing you in…")}</> : <>{translateText(isPortalInvite ? "Sign in to Customer Portal " : "Sign in to your workspace ")}<ArrowRight size={16} className={currentLang === 'ar' ? 'rotate-180' : undefined}/></>)}
           </button>
         </form>
+
+        {!isPortalInvite && (
+          <button type="button" disabled={busy} onClick={() => startDemoSession('/dashboard')} className="login-demo-btn mt-3 flex h-12 w-full items-center justify-center gap-2 rounded-xl border px-4 text-sm font-semibold transition disabled:opacity-80">
+            <ArrowRight size={16} className={currentLang === 'ar' ? 'rotate-180' : undefined}/>{translateText('Try Demo Account')}
+          </button>
+        )}
 
         <div className="login-trust mt-6 flex items-center justify-center gap-2 text-xs text-slate-500 dark:text-slate-300"><BadgeCheck size={15} className="text-emerald-500"/><span>{translateText(isPortalInvite ? "Encrypted access to your purchased library" : "Secure access to your workspace")}</span></div>
       </motion.div>

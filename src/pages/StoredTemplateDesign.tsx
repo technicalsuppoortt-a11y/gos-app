@@ -53,10 +53,11 @@ export function StoredTemplateDesign({ design, language, title, thumbnail }: {
   const arabic = language.startsWith('ar');
   const locale = arabic ? 'ar' : 'en';
   const safeHtml = sanitizeStaticTemplateHtml(design.html);
+  const fullWidthStyles = thumbnail ? '' : '\n  html, body { margin: 0; width: 100%; }\n  .page, [dir="rtl"] .page { width: 100% !important; max-inline-size: 100% !important; margin-inline: 0 !important; }\n';
   const source = `<!doctype html><html lang="${locale}" dir="${arabic ? 'rtl' : 'ltr'}"><head>
     <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
     <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src https://images.unsplash.com https://firebasestorage.googleapis.com data:; form-action 'none'; base-uri 'none'">
-    <style>${design.css}\n${viewportStyles}</style></head><body>${safeHtml}</body></html>`;
+    <style>${design.css}\n${viewportStyles}${fullWidthStyles}</style></head><body>${safeHtml}</body></html>`;
   return <iframe className="stored-template-design" title={title} srcDoc={source} sandbox="allow-same-origin"
     referrerPolicy="no-referrer" tabIndex={-1} inert={thumbnail} style={{ height: thumbnail ? 1240 : height }}
     onLoad={event => {

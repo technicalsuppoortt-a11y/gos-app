@@ -573,33 +573,41 @@
 
 .adm-ov-donut-ring-wrap {
   position: relative;
-  width: 124px;
-  height: 124px;
+  width: 136px;
+  height: 136px;
   display: grid;
   place-items: center;
   margin: 2px auto;
 }
 
 .adm-ov-donut-svg {
-  width: 124px;
-  height: 124px;
+  width: 136px;
+  height: 136px;
   transform: rotate(-90deg);
 }
 
 .adm-ov-donut-center {
   position: absolute;
   inset: 0;
+  margin: auto;
+  width: 78px;
+  height: 78px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   text-align: center;
   pointer-events: none;
-  padding: 0 14px;
+  padding: 2px;
+  overflow: hidden;
 }
 
 .adm-ov-donut-center strong {
-  font-size: 17.5px;
+  max-width: 74px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 16.5px;
   font-weight: 800;
   color: var(--adm-text);
   line-height: 1.1;
@@ -610,7 +618,7 @@
   font-size: 9.8px;
   color: var(--adm-muted);
   margin-top: 2px;
-  max-width: 84px;
+  max-width: 72px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

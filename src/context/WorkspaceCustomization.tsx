@@ -4,12 +4,9 @@ import {
   clampLogoSize,
   clampThemeBrightness,
   DEFAULT_BRAND_NAME,
-  inheritWorkspacePreferences,
   isDefaultBrandLogo,
   preferenceDefaults,
-  sanitizeWorkspacePreferences,
   savePersonalPreferences,
-  saveWorkspacePreferences,
   useWorkspacePreferenceState,
   WorkspacePreferencesContext,
   type PersonalPreferences,
@@ -17,6 +14,7 @@ import {
 } from '../backend/workspacePreferences';
 import { backendError } from '../backend/firebase';
 import { getPhoenixBrand, usePhoenixWorkspaceIdentity } from '../backend/phoenixBrand';
+import { isPlatformTeamRole } from '../router/platformAccess';
 import { setCurrency, setLanguage, setTheme } from '../store/slices/uiSlice';
 import type { RootState } from '../store';
 import { storageGet, storageRemove, storageSet } from '../utils/browserStorage';
@@ -26,28 +24,37 @@ import i18n from '../i18n/i18n';
 import { showToast } from '../utils/toast';
 import './workspace-customization.css';
 import { isLandingBrandContext, isLaunchBrandPreview } from '../branding/launchBrandPreview';
-import { applyWorkspaceFavicon } from '../branding/workspaceFavicon';
-import { clearPreloaderBrand, writePreloaderBrand } from '../branding/preloaderBrand';
+import { applyWorkspaceFavicon, resetWorkspaceFavicon } from '../branding/workspaceFavicon';
+import { clearPreloaderBrand, isPreviewLoaderPath, writePreloaderBrand } from '../branding/preloaderBrand';
 import { resolveThemePaletteWithBrightness } from '../branding/workspaceTheme';
 import { useCurrencyPreference } from '../backend/currencyPreference';
 import { isCurrencyCode } from '../utils/currency';
 import { localeDefaultCurrency } from '../backend/defaultCurrency';
 import { CurrencyProvider } from './CurrencyContext';
 
-const { currency: _currency, ...inheritAppearance } = inheritWorkspacePreferences;
-
-export function WorkspaceCustomization({ children, publicPage }: { children: ReactNode; publicPage?: boolean }) {
+export function WorkspaceCustomization({
+  children,
+  publicPage,
+  routePathname,
+}: {
+  children: ReactNode;
+  publicPage?: boolean;
+  routePathname?: string;
+}) {
   const state = useWorkspacePreferenceState();
-  const { uid, tenantId, canPublish, hasSavedWorkspace, publicSync } = state;
-  const scope = publicPage ? 'public' : state.scope;
-  const values = publicPage ? state.publicValues : state.values;
-  const personal = publicPage ? {} : state.personal;
-  const currencyPreference = useCurrencyPreference(publicPage ? '' : uid);
+  const { uid, tenantId, hasSavedWorkspace, publicSync } = state;
+  const activePath = routePathname ?? (typeof window !== 'undefined' ? window.location.pathname : '/');
+  const isIsolatedPreviewRoute = isPreviewLoaderPath(activePath);
+  const scope = publicPage ? 'public' : isIsolatedPreviewRoute ? `preview:${activePath}` : state.scope;
+  const values = publicPage ? state.publicValues : isIsolatedPreviewRoute ? null : state.values;
+  const personal = publicPage || isIsolatedPreviewRoute ? {} : state.personal;
+  const currencyPreference = useCurrencyPreference(publicPage || isIsolatedPreviewRoute ? '' : uid);
   const [lastTopbarChange, setLastTopbarChange] = useState<{ scope: string; patch: PersonalPreferences }>();
   const phoenix = usePhoenixWorkspaceIdentity();
   const dispatch = useDispatch();
   const sessionReady = useSessionReady();
   const { role, impersonation, tenant } = useSelector((s: RootState) => s.auth);
+  const isPlatformView = isPlatformTeamRole(role ?? undefined) && !impersonation;
   const currentUiLang = useSelector((s: RootState) => s.ui.language);
   const currentUiTheme = useSelector((s: RootState) => s.ui.theme);
   const [initialPersistedLang] = useState<SupportedLocale | null>(() => readPersistedLocale());
@@ -88,10 +95,11 @@ export function WorkspaceCustomization({ children, publicPage }: { children: Rea
   // Launch Brand's live preview always shows the brand being designed, while allowing interactive dark/light and language toggles inside Demo Account.
   const launchBrandPreview = isLaunchBrandPreview() && !!phoenix;
   const landingBrandActive = publicPage ? (isLandingBrandContext() && !!phoenix) : launchBrandPreview;
-  const usePhoenixDefaults = landingBrandActive || (!publicPage && Boolean(uid) && !hasSavedWorkspace && Boolean(phoenix));
+  const allowTenantPhoenix = !publicPage && !isIsolatedPreviewRoute && !isPlatformView && role !== 'CUSTOMER' && Boolean(uid);
+  const usePhoenixDefaults = landingBrandActive || (allowTenantPhoenix && !hasSavedWorkspace && Boolean(phoenix));
   // Deployed Launch Brand owners (both Admin and linked Agency User) get their
   // deployed brand merged into default appearance slots without touching the global site.
-  const phoenixFill = !publicPage && !launchBrandPreview && uid && phoenix ? phoenix : null;
+  const phoenixFill = allowTenantPhoenix && !launchBrandPreview && phoenix ? phoenix : null;
   const workspace = usePhoenixDefaults && phoenix ? {
     ...preferenceDefaults,
     name: phoenix.brand.name,
@@ -181,57 +189,51 @@ export function WorkspaceCustomization({ children, publicPage }: { children: Rea
     return () => media.removeEventListener('change', apply);
   }, [scope, mode, publicSync, isResolvingRemotePreferences, dispatch]);
 
-  // Browser tab titles follow the workspace brand (the deployed Launch Brand name included).
-  const titleName = launchBrandPreview ? phoenix?.brand.name.trim() : workspace.name !== DEFAULT_BRAND_NAME ? workspace.name : phoenix?.brand.name.trim();
+  // Browser tab titles & favicons strictly follow the active scoped brand and reset cleanly to Upklick defaults.
+  const scopedPhoenixTitle = allowTenantPhoenix ? phoenix?.brand.name.trim() : '';
+  const titleName = launchBrandPreview
+    ? phoenix?.brand.name.trim()
+    : workspace.name && workspace.name !== DEFAULT_BRAND_NAME
+    ? workspace.name.trim()
+    : scopedPhoenixTitle;
   useEffect(() => {
-    if (publicPage || !uid || !titleName) return;
-    const previous = document.title;
-    document.title = titleName;
-    return () => { document.title = previous; };
-  }, [publicPage, uid, titleName]);
+    if (publicPage || isIsolatedPreviewRoute) return;
+    if (!launchBrandPreview && (!sessionReady || state.loading)) return;
+    const resolvedTitle = uid ? (titleName || DEFAULT_BRAND_NAME) : DEFAULT_BRAND_NAME;
+    const applyTitle = () => {
+      if (document.title !== resolvedTitle) {
+        document.title = resolvedTitle;
+      }
+    };
+    applyTitle();
+    const onVisibility = () => {
+      if (!document.hidden) applyTitle();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [publicPage, isIsolatedPreviewRoute, activePath, launchBrandPreview, sessionReady, state.loading, uid, titleName]);
 
-  const tabLogo = isDefaultBrandLogo(workspace.logoUrl) ? phoenix?.logo : workspace.logoUrl;
+  const scopedPhoenixLogo = allowTenantPhoenix ? phoenix?.logo : '';
+  const tabLogo = isDefaultBrandLogo(workspace.logoUrl) ? scopedPhoenixLogo : workspace.logoUrl;
   useEffect(() => {
-    if (publicPage || !uid || !tabLogo) return;
-    return applyWorkspaceFavicon(tabLogo);
-  }, [publicPage, uid, tabLogo]);
-
-  const adminSyncedRef = useRef('');
-  useEffect(() => {
-    if (publicPage || !canPublish || phoenix || !tenantId || state.loading || previewValues) return;
-    const desired = sanitizeWorkspacePreferences({ ...effective, currency: workspace.currency });
-    const currentPublic = state.publicValues ? sanitizeWorkspacePreferences(state.publicValues) : null;
-    const desiredKey = JSON.stringify({
-      name: desired.name,
-      logoUrl: desired.logoUrl,
-      logoSize: desired.logoSize,
-      theme: desired.theme,
-      themeBrightness: desired.themeBrightness,
-      language: desired.language,
-      currency: desired.currency,
-      mode: desired.mode,
-      timezone: desired.timezone,
-    });
-    const publicKey = currentPublic
-      ? JSON.stringify({
-          name: currentPublic.name,
-          logoUrl: currentPublic.logoUrl,
-          logoSize: currentPublic.logoSize,
-          theme: currentPublic.theme,
-          themeBrightness: currentPublic.themeBrightness,
-          language: currentPublic.language,
-          currency: currentPublic.currency,
-          mode: currentPublic.mode,
-          timezone: currentPublic.timezone,
-        })
-      : '';
-    if (desiredKey !== publicKey && adminSyncedRef.current !== desiredKey) {
-      adminSyncedRef.current = desiredKey;
-      void saveWorkspacePreferences(tenantId, desired, true, inheritAppearance, true).catch(() => {});
+    if (publicPage || isIsolatedPreviewRoute) return;
+    if (!launchBrandPreview && (!sessionReady || state.loading)) return;
+    if (!uid || !tabLogo || isDefaultBrandLogo(tabLogo)) {
+      resetWorkspaceFavicon();
+      const onVisibility = () => {
+        if (!document.hidden) resetWorkspaceFavicon();
+      };
+      document.addEventListener('visibilitychange', onVisibility);
+      return () => {
+        document.removeEventListener('visibilitychange', onVisibility);
+      };
     }
-  }, [publicPage, canPublish, phoenix, tenantId, state.loading, state.publicValues, effective, workspace.currency, previewValues]);
+    return applyWorkspaceFavicon(tabLogo);
+  }, [publicPage, isIsolatedPreviewRoute, activePath, launchBrandPreview, sessionReady, state.loading, uid, tabLogo]);
 
-  const setPreference = (landingBrandActive || (uid && !publicPage)) ? (patch: PersonalPreferences) => {
+  const setPreference = (landingBrandActive || (uid && !publicPage && !isIsolatedPreviewRoute)) ? (patch: PersonalPreferences) => {
     setLastTopbarChange({ scope, patch });
     setLocalPersonal(prev => ({ scope: personalKey, patch: { ...(prev.scope === personalKey ? prev.patch : {}), ...patch } }));
     if (patch.mode === 'light' || patch.mode === 'dark') dispatch(setTheme(patch.mode));
@@ -252,31 +254,8 @@ export function WorkspaceCustomization({ children, publicPage }: { children: Rea
     const { currency, ...appearance } = patch;
     if (currency === null || isCurrencyCode(currency)) currencyPreference.setCurrencyPreference(currency);
     if (!Object.keys(appearance).length || !uid) return;
-    if (canPublish && tenantId && !launchBrandPreview) {
-      const nextWorkspace = sanitizeWorkspacePreferences({
-        ...effective,
-        currency: workspace.currency,
-        ...(patch.language ? { language: patch.language } : {}),
-        ...(patch.mode ? { mode: patch.mode } : {}),
-        ...(patch.timezone ? { timezone: patch.timezone } : {}),
-      });
-      adminSyncedRef.current = JSON.stringify({
-        name: nextWorkspace.name,
-        logoUrl: nextWorkspace.logoUrl,
-        logoSize: nextWorkspace.logoSize,
-        theme: nextWorkspace.theme,
-        themeBrightness: nextWorkspace.themeBrightness,
-        language: nextWorkspace.language,
-        currency: nextWorkspace.currency,
-        mode: nextWorkspace.mode,
-        timezone: nextWorkspace.timezone,
-      });
-      void saveWorkspacePreferences(tenantId, nextWorkspace, true, inheritAppearance, !phoenix).catch(error =>
-        showToast.error(backendError(error))
-      );
-      void savePersonalPreferences(uid, appearance).catch(() => {});
-      return;
-    }
+    // Topbar language/mode switches are strictly personal preferences; workspace brand publication
+    // happens ONLY when explicitly saved in WorkspaceBrandSettings.
     void savePersonalPreferences(uid, appearance).catch(error => {
       if (role === 'CUSTOMER' || (error as { code?: string })?.code === 'permission-denied') return;
       showToast.error(backendError(error));
@@ -300,9 +279,9 @@ export function WorkspaceCustomization({ children, publicPage }: { children: Rea
   );
 
   useEffect(() => {
-    if (publicPage || launchBrandPreview || !sessionReady || state.loading) return;
-    if (!uid || role === 'CUSTOMER' || (role === 'SUPER_ADMIN' && !impersonation)) {
-      if (!uid || (role === 'SUPER_ADMIN' && !impersonation)) clearPreloaderBrand();
+    if (publicPage || isIsolatedPreviewRoute || launchBrandPreview || !sessionReady || state.loading) return;
+    if (!uid || role === 'CUSTOMER' || isPlatformView) {
+      if (!uid || isPlatformView) clearPreloaderBrand();
       return;
     }
     const fullPhoenix = getPhoenixBrand();
@@ -327,6 +306,8 @@ export function WorkspaceCustomization({ children, publicPage }: { children: Rea
 
     if (usePhoenixPalette && phoenixPrimary) {
       writePreloaderBrand({
+        uid,
+        tenantId,
         name: resolvedName,
         logo: rawLogo,
         logoSize,
@@ -336,6 +317,8 @@ export function WorkspaceCustomization({ children, publicPage }: { children: Rea
       });
     } else {
       writePreloaderBrand({
+        uid,
+        tenantId,
         name: resolvedName,
         logo: rawLogo,
         logoSize,
@@ -352,12 +335,14 @@ export function WorkspaceCustomization({ children, publicPage }: { children: Rea
     }
   }, [
     publicPage,
+    isIsolatedPreviewRoute,
     launchBrandPreview,
     sessionReady,
     state.loading,
     uid,
+    tenantId,
     role,
-    impersonation,
+    isPlatformView,
     tenant?.name,
     effective.name,
     effective.logoUrl,

@@ -1049,8 +1049,14 @@ export const Inbox: React.FC<Props> = ({ aiMode, setAiMode, setSent }) => {
   };
 
   const toggleTakeover = async () => {
-    const takingOver = !active.takenOver;
-    updateActive({ takenOver: takingOver, aiAutoReply: !takingOver, aiState: takingOver ? 'human_takeover' : 'answered' });
+    const isHumanHandling = active.takenOver || !active.aiAutoReply;
+    const takingOver = !isHumanHandling;
+    updateActive({
+      takenOver: takingOver,
+      aiAutoReply: !takingOver,
+      followUp: !takingOver,
+      aiState: takingOver ? 'human_takeover' : 'answered',
+    });
     if (!demoInbox && active.id && !active.id.startsWith('crm-')) {
       try {
         await gosApi.setConversationAi(active.id, !takingOver);
@@ -1550,9 +1556,9 @@ export const Inbox: React.FC<Props> = ({ aiMode, setAiMode, setSent }) => {
                     <button
                       type="button"
                       onClick={() => void toggleTakeover()}
-                      className="rounded-lg border border-amber-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-amber-800 hover:bg-amber-50 dark:border-amber-400/30 dark:bg-white/10 dark:text-amber-200"
+                      className="rounded-lg border border-amber-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-amber-800 hover:bg-amber-50 min-[1200px]:hidden dark:border-amber-400/30 dark:bg-white/10 dark:text-amber-200"
                     >
-                      {isAr ? 'إعادة تشغيل الرد التلقائي' : 'Resume AI'}
+                      {localizeNode("Hand back to AI")}
                     </button>
                     <button
                       type="button"
@@ -1908,30 +1914,15 @@ export const Inbox: React.FC<Props> = ({ aiMode, setAiMode, setSent }) => {
                   </span>
                 )}
               </button>
-              <div className="ms-auto flex items-center gap-2">
-                <Toggle
-                  size="sm"
-                  checked={active.aiAutoReply && !active.takenOver}
-                  disabled={!workspaceAiLive}
-                  onChange={async (value) => {
-                    updateActive({ aiAutoReply: value, takenOver: !value, aiState: value ? 'answered' : 'human_takeover' });
-                    if (!demoInbox && active.id && !active.id.startsWith('crm-')) {
-                      try {
-                        await gosApi.setConversationAi(active.id, value);
-                      } catch (error) {
-                        showToast.error(backendError(error));
-                      }
-                    }
-                    logActivity(value ? "ai" : "handoff", value ? "AI auto-reply enabled" : "AI auto-reply disabled");
-                  }}
-                  label="AI auto-reply for this conversation"
-                />
+              <div className="ms-auto flex items-center gap-1.5">
                 <button
+                  type="button"
                   onClick={() => navigate("/dashboard/follow-up")}
-                  className={`hidden sm:flex items-center gap-0.5 text-[12px] font-medium transition hover:text-purple-600 ${MUTED}`}
+                  className={`hidden sm:flex items-center gap-1 text-[11.5px] font-medium transition hover:text-purple-600 ${MUTED}`}
                 >
+                  <span className={`h-1.5 w-1.5 rounded-full ${aiReplying ? 'bg-emerald-500' : 'bg-slate-400'}`} />
                   {localizeNode(!workspaceAiLive ? "AI paused workspace-wide" : aiReplying ? "AI will reply automatically" : "AI auto-reply off")}
-                  <ChevronRight size={14} />
+                  <ChevronRight size={13} className="rtl:rotate-180" />
                 </button>
               </div>
             </div>
@@ -2163,21 +2154,21 @@ export const Inbox: React.FC<Props> = ({ aiMode, setAiMode, setSent }) => {
         </section>
 
         {/* ---------- Column 3: CRM + AI context ---------- */}
-        <aside className="inbox-scroll inbox-col-details hidden min-h-0 w-[300px] shrink-0 flex-col gap-2.5 overflow-y-auto min-[1200px]:flex 2xl:w-[330px]" aria-label={translateText("Lead details")}>
-          <div className={`${CARD} flex shrink-0 items-center gap-2.5 px-3 py-2.5 md:hidden`}>
+        <aside className="inbox-scroll inbox-col-details hidden min-h-0 w-[296px] shrink-0 flex-col gap-2 overflow-y-auto min-[1200px]:flex 2xl:w-[324px]" aria-label={translateText("Lead details")}>
+          <div className={`${CARD} flex shrink-0 items-center gap-2 px-3 py-2 md:hidden`}>
             <button type="button" onClick={() => setMobileInboxPane("thread")} aria-label={language === "ar" ? "العودة للمحادثة" : translateText("Back to chat")} className={`${ICON_BTN} h-8 w-8`}>
               <ArrowLeft size={15} className="rtl:rotate-180" />
             </button>
-            <b className={`text-[13.5px] font-bold ${HEADING}`}>{language === "ar" ? "تفاصيل العميل" : translateText("Lead Details")}</b>
+            <b className={`text-[13px] font-bold ${HEADING}`}>{language === "ar" ? "تفاصيل العميل" : translateText("Lead Details")}</b>
           </div>
           {/* contact summary */}
-          <div className={`${CARD} shrink-0 p-3.5`}>
-            <div className="flex items-start gap-3">
-              <Avatar person={active} size={48} />
+          <div className={`${CARD} shrink-0 p-2.5`}>
+            <div className="flex items-center gap-2.5">
+              <Avatar person={active} size={40} />
               <div className="min-w-0 flex-1">
-                <h3 className={`truncate text-[15px] font-bold ${HEADING}`}>{active.name}</h3>
-                <p className={`mt-0.5 flex items-center gap-1.5 text-[12px] ${MUTED}`}>
-                  <ChannelIcon channel={active.channel} size={14} /> {localizeNode(channelMeta[active.channel].label)}
+                <h3 className={`truncate text-[14px] font-bold leading-tight ${HEADING}`}>{active.name}</h3>
+                <p className={`mt-0.5 flex items-center gap-1.5 text-[11.5px] ${MUTED}`}>
+                  <ChannelIcon channel={active.channel} size={13} /> {localizeNode(channelMeta[active.channel].label)}
                 </p>
               </div>
               <div className="relative" ref={leadMenuRef}>
@@ -2186,9 +2177,9 @@ export const Inbox: React.FC<Props> = ({ aiMode, setAiMode, setSent }) => {
                   onClick={() => setLeadMenuOpen((v) => !v)}
                   aria-label={translateText("Contact options")}
                   aria-expanded={leadMenuOpen}
-                  className={ICON_BTN}
+                  className={`${ICON_BTN} h-7 w-7`}
                 >
-                  <MoreHorizontal size={15} />
+                  <MoreHorizontal size={14} />
                 </button>
                 <AnimatePresence>
                   {localizeNode(leadMenuOpen && (
@@ -2209,7 +2200,7 @@ export const Inbox: React.FC<Props> = ({ aiMode, setAiMode, setSent }) => {
                 </AnimatePresence>
               </div>
             </div>
-            <div className="mt-2.5 flex flex-wrap items-center gap-1.5 ps-[60px]">
+            <div className="mt-2 flex flex-wrap items-center gap-1">
               {localizeNode(active.tags.map((tag) => (
                 <TagPill key={tag} tag={tag} onRemove={() => removeTag(tag)} />
               )))}
@@ -2219,9 +2210,9 @@ export const Inbox: React.FC<Props> = ({ aiMode, setAiMode, setSent }) => {
                   onClick={() => setTagMenuOpen((v) => !v)}
                   disabled={!availableTags.length}
                   aria-label={translateText("Add tag")}
-                  className="grid h-[22px] w-[22px] place-items-center rounded-md border border-dashed border-slate-300 text-slate-400 transition hover:border-purple-300 hover:bg-purple-50 hover:text-purple-600 disabled:opacity-40 dark:border-white/20"
+                  className="grid h-[20px] w-[20px] place-items-center rounded-md border border-dashed border-slate-300 text-slate-400 transition hover:border-purple-300 hover:bg-purple-50 hover:text-purple-600 disabled:opacity-40 dark:border-white/20"
                 >
-                  <Plus size={13} />
+                  <Plus size={12} />
                 </button>
                 <AnimatePresence>
                   {localizeNode(tagMenuOpen && (
@@ -2236,57 +2227,82 @@ export const Inbox: React.FC<Props> = ({ aiMode, setAiMode, setSent }) => {
                 </AnimatePresence>
               </div>
             </div>
-            <ul className="mt-3 space-y-2">
-              {[
+            {(() => {
+              const cleanEmail = active.email && !/\.gos\.invalid$/i.test(active.email) ? active.email : '';
+              const contactItems = [
                 { key: 'phone', icon: Phone, value: active.phone, href: `tel:${active.phone.replace(/\s/g, "")}` },
-                { key: 'email', icon: Mail, value: active.email, href: `mailto:${active.email}` },
+                { key: 'email', icon: Mail, value: cleanEmail, href: `mailto:${cleanEmail}` },
                 { key: 'location', icon: MapPin, value: active.location },
-              ].filter(item => item.value).map(({ key, icon: Icon, value, href }) => (
-                <li key={key} className="flex items-center gap-2.5 text-[12px]">
-                  <Icon size={14} className={SUBTLE} />
-                  {localizeNode(href ? (
-                    <a href={href} className="truncate text-slate-700 transition hover:text-purple-600 dark:text-slate-200">
-                      {localizeNode(value)}
-                    </a>
-                  ) : (
-                    <span className="truncate text-slate-700 dark:text-slate-200">{localizeNode(value)}</span>
+              ].filter(item => item.value);
+              if (!contactItems.length) return null;
+              return (
+                <ul className="mt-2 space-y-1 border-t border-slate-100 pt-2 dark:border-white/[0.06]">
+                  {contactItems.map(({ key, icon: Icon, value, href }) => (
+                    <li key={key} className="flex items-center gap-2 text-[11.5px]">
+                      <Icon size={13} className={`${SUBTLE} shrink-0`} />
+                      {localizeNode(href ? (
+                        <a href={href} title={value} dir={key === 'email' || key === 'phone' ? 'ltr' : undefined} className="truncate text-slate-700 transition hover:text-purple-600 dark:text-slate-200">
+                          {localizeNode(value)}
+                        </a>
+                      ) : (
+                        <span title={value} className="truncate text-slate-700 dark:text-slate-200">{localizeNode(value)}</span>
+                      ))}
+                    </li>
                   ))}
-                </li>
-              ))}
-            </ul>
+                </ul>
+              );
+            })()}
           </div>
 
           {/* labels and fields that automations read (fires "Conversation updated" flows) */}
           {!localDemoEnabled && <ConversationFields conversationId={active.id} cardClass={CARD} />}
 
           {/* lead details */}
-          <div className={`${CARD} shrink-0 p-3.5`}>
-            <div className="mb-2.5 flex items-center justify-between">
-              <h3 className={`text-[13.5px] font-bold ${HEADING}`}>{translateText("Lead Details")}</h3>
-              <button
-                id="inbox-edit-lead"
-                onClick={() => {
-                  if (editingLead) showToast.success("Lead details saved.");
-                  setEditingLead((v) => !v);
-                }}
-                className={`flex h-7 items-center gap-1 rounded-lg px-2.5 text-[11.5px] font-semibold transition ${
-                  editingLead
-                    ? "bg-[#7C3AED] text-white hover:bg-[#7C3AED]"
-                    : "bg-slate-100 text-slate-600 hover:bg-purple-50 hover:text-purple-700 dark:bg-white/10 dark:text-slate-300"
-                }`}
-              >
-                {localizeNode(editingLead ? <Check size={12} strokeWidth={3} /> : <Pencil size={11} />)}
-                {localizeNode(editingLead ? "Save" : "Edit")}
-              </button>
+          <div className={`${CARD} shrink-0 p-2.5`}>
+            <div className="mb-2 flex items-center justify-between gap-1.5">
+              <h3 className={`truncate text-[12.5px] font-bold ${HEADING}`}>{translateText("Lead Details")}</h3>
+              <div className="flex shrink-0 items-center gap-1">
+                <button
+                  id="inbox-open-crm"
+                  type="button"
+                  onClick={() =>
+                    navigate(
+                      activeMatchedLead
+                        ? `/dashboard/crm?leadId=${encodeURIComponent(activeMatchedLead.id)}`
+                        : '/dashboard/crm',
+                    )
+                  }
+                  className="flex h-6 items-center gap-1 rounded-md border border-purple-200/80 bg-purple-50/50 px-2 text-[11px] font-semibold text-purple-700 transition hover:bg-purple-100/70 dark:border-purple-400/25 dark:bg-purple-500/10 dark:text-purple-200"
+                >
+                  <ExternalLink size={11} />
+                  <span>{translateText("Open in CRM")}</span>
+                </button>
+                <button
+                  id="inbox-edit-lead"
+                  type="button"
+                  onClick={() => {
+                    if (editingLead) showToast.success("Lead details saved.");
+                    setEditingLead((v) => !v);
+                  }}
+                  className={`flex h-6 items-center gap-1 rounded-md px-2 text-[11px] font-semibold transition ${
+                    editingLead
+                      ? "bg-[#7C3AED] text-white hover:bg-[#6D28D9]"
+                      : "bg-slate-100 text-slate-600 hover:bg-purple-50 hover:text-purple-700 dark:bg-white/10 dark:text-slate-300"
+                  }`}
+                >
+                  {localizeNode(editingLead ? <Check size={11} strokeWidth={3} /> : <Pencil size={10.5} />)}
+                  {localizeNode(editingLead ? "Save" : "Edit")}
+                </button>
+              </div>
             </div>
-            <dl className="grid grid-cols-[92px_1fr] items-center gap-x-2 gap-y-2 text-[12px]">
+            <dl className="grid grid-cols-[80px_1fr] items-center gap-x-2 gap-y-1.5 text-[11.5px]">
               <dt className={MUTED}>{translateText("Source")}</dt>
               <dd className="min-w-0">
                 {localizeNode(editingLead ? (
                   <input
                     value={active.source}
                     onChange={(e) => updateActive({ source: e.target.value })}
-                    className="h-7 w-full rounded-lg border border-purple-200 bg-white px-2 text-[12.5px] text-slate-800 outline-none focus:ring-4 focus:ring-purple-100 dark:border-purple-400/30 dark:bg-white/5 dark:text-slate-100"
+                    className="h-6.5 w-full rounded-md border border-purple-200 bg-white px-2 text-[12px] text-slate-800 outline-none focus:ring-2 focus:ring-purple-100 dark:border-purple-400/30 dark:bg-white/5 dark:text-slate-100"
                   />
                 ) : (
                   <span className={`block truncate font-medium ${HEADING}`}>{localizeNode(active.source)}</span>
@@ -2310,8 +2326,8 @@ export const Inbox: React.FC<Props> = ({ aiMode, setAiMode, setSent }) => {
                     logActivity("tag", `Stage changed to ${value}`);
                   }}
                   options={stages}
-                  className="h-7"
-                  triggerClassName="h-7 min-h-[28px] border-purple-100 bg-purple-50/60 text-[12px] font-semibold text-purple-700 py-0 dark:border-purple-400/20 dark:bg-purple-500/10 dark:text-purple-200"
+                  className="h-6.5"
+                  triggerClassName="h-6.5 min-h-[26px] border-purple-100 bg-purple-50/60 text-[11.5px] font-semibold text-purple-700 py-0 dark:border-purple-400/20 dark:bg-purple-500/10 dark:text-purple-200"
                 />
               </dd>
 
@@ -2321,17 +2337,17 @@ export const Inbox: React.FC<Props> = ({ aiMode, setAiMode, setSent }) => {
                   id="inbox-assignee"
                   onClick={() => setAssigneeOpen((v) => !v)}
                   aria-expanded={assigneeOpen}
-                  className="flex h-7 w-full items-center gap-2 rounded-lg border border-slate-200/80 bg-white ps-1 pe-2 text-start transition hover:border-purple-200 dark:border-white/10 dark:bg-white/[0.03]"
+                  className="flex h-6.5 w-full items-center gap-1.5 rounded-md border border-slate-200/80 bg-white ps-1 pe-1.5 text-start transition hover:border-purple-200 dark:border-white/10 dark:bg-white/[0.03]"
                 >
                   {localizeNode(assigneeMember.id === "ai" ? (
-                    <span className="grid h-5 w-5 place-items-center rounded-full bg-purple-100 text-purple-600">
-                      <Bot size={11} />
+                    <span className="grid h-4.5 w-4.5 place-items-center rounded-full bg-purple-100 text-purple-600">
+                      <Bot size={10.5} />
                     </span>
                   ) : (
-                    <Avatar person={assigneeMember} size={20} />
+                    <Avatar person={assigneeMember} size={18} />
                   ))}
-                  <span className={`flex-1 truncate text-[12px] font-semibold ${HEADING}`}>{assigneeMember.name}</span>
-                  <ChevronDown size={13} className={`${SUBTLE} transition ${assigneeOpen ? "rotate-180" : ""}`} />
+                  <span className={`flex-1 truncate text-[11.5px] font-semibold ${HEADING}`}>{assigneeMember.name}</span>
+                  <ChevronDown size={12} className={`${SUBTLE} transition ${assigneeOpen ? "rotate-180" : ""}`} />
                 </button>
                 <AnimatePresence>
                   {localizeNode(assigneeOpen && (
@@ -2395,12 +2411,12 @@ export const Inbox: React.FC<Props> = ({ aiMode, setAiMode, setSent }) => {
             </dl>
           </div>
 
-          {/* AI follow-up */}
-          <div className={`${CARD} shrink-0 p-3.5`}>
-            <div className="flex items-center gap-2">
-              <h3 className={`text-[13.5px] font-bold ${HEADING}`}>{translateText("AI Follow-Up")}</h3>
+          {/* AI follow-up & single conversation takeover action */}
+          <div className={`${CARD} shrink-0 p-2.5`}>
+            <div className="flex items-center gap-1.5">
+              <h3 className={`text-[12.5px] font-bold ${HEADING}`}>{translateText("AI Follow-Up")}</h3>
               <span
-                className={`rounded-md border px-2 py-[1px] text-[10.5px] font-semibold ${
+                className={`rounded-md border px-1.5 py-[1px] text-[10px] font-semibold ${
                   aiReplying
                     ? "border-emerald-200 bg-emerald-50 text-emerald-600 dark:border-emerald-400/25 dark:bg-emerald-500/15 dark:text-emerald-300"
                     : "border-slate-200 bg-slate-50 text-slate-500 dark:border-white/10 dark:bg-white/10 dark:text-slate-400"
@@ -2408,110 +2424,81 @@ export const Inbox: React.FC<Props> = ({ aiMode, setAiMode, setSent }) => {
               >
                 {localizeNode(aiReplying ? "Active" : "Paused")}
               </span>
-              <span className="ms-auto">
-                <Toggle
-                  checked={aiReplying}
-                  disabled={!workspaceAiLive}
-                  onChange={async (value) => {
-                    updateActive({ followUp: value, aiAutoReply: value, takenOver: !value, aiState: value ? 'answered' : 'human_takeover' });
-                    if (!demoInbox && active.id && !active.id.startsWith('crm-')) {
-                      try {
-                        await gosApi.setConversationAi(active.id, value);
-                      } catch (error) {
-                        showToast.error(backendError(error));
-                      }
-                    }
-                    logActivity("ai", value ? "AI follow-up activated" : "AI follow-up paused");
-                  }}
-                  label="Toggle AI follow-up"
-                />
-              </span>
+              <button
+                type="button"
+                onClick={() => navigate("/dashboard/follow-up")}
+                className="ms-auto inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-semibold text-purple-600 transition hover:bg-purple-50 dark:text-purple-300 dark:hover:bg-purple-500/10"
+              >
+                <SlidersHorizontal size={12} />
+                <span>{translateText("Customize workflow")}</span>
+              </button>
             </div>
             {!demoInbox && (
-              <p className={`mt-1.5 text-[11px] ${MUTED}`}>
+              <p className={`mt-1 text-[10.5px] ${MUTED}`}>
                 {isAr
                   ? `قاعدة المعرفة: ${readyKnowledgeCount} مصدر جاهز · ${channelMeta[active.channel].label}`
                   : `Knowledge Base: ${readyKnowledgeCount} ready ${readyKnowledgeCount === 1 ? 'source' : 'sources'} · ${channelMeta[active.channel].label}`}
               </p>
             )}
-            <ul className={`mt-2.5 space-y-1.5 transition-opacity ${aiReplying ? "" : "opacity-50"}`}>
+            <ul className={`mt-2 space-y-1 transition-opacity ${aiReplying ? "" : "opacity-55"}`}>
               {localizeNode(followUpRuleLabels.map((label, index) => {
                 const on = active.followUpRules[index];
                 return (
                   <li key={label}>
                     <button
+                      type="button"
                       disabled={!aiReplying}
                       onClick={() =>
                         updateActive((c) => ({
                           followUpRules: c.followUpRules.map((r, i) => (i === index ? !r : r)),
                         }))
                       }
-                      className="flex w-full items-center gap-2.5 text-start text-[12px] text-slate-600 transition hover:text-slate-900 disabled:cursor-not-allowed dark:text-slate-300"
+                      className="flex w-full items-center gap-2 text-start text-[11.5px] text-slate-600 transition hover:text-slate-900 disabled:cursor-not-allowed dark:text-slate-300"
                     >
                       {localizeNode(on ? (
-                        <CircleCheck size={15} className="shrink-0 text-emerald-500" />
+                        <CircleCheck size={13.5} className="shrink-0 text-emerald-500" />
                       ) : (
-                        <Circle size={15} className="shrink-0 text-slate-300 dark:text-slate-600" />
+                        <Circle size={13.5} className="shrink-0 text-slate-300 dark:text-slate-600" />
                       ))}
-                      {localizeNode(label)}
+                      <span className="truncate">{localizeNode(label)}</span>
                     </button>
                   </li>
                 );
               }))}
             </ul>
             <button
-              onClick={() => navigate("/dashboard/follow-up")}
-              className="mt-2.5 flex w-full items-center gap-2 rounded-lg border border-slate-200/80 px-2.5 py-1.5 text-[12px] font-medium text-purple-700 transition hover:border-purple-200 hover:bg-purple-50/60 dark:border-white/10 dark:text-purple-300"
-            >
-              <SlidersHorizontal size={14} className="text-purple-500" />{translateText("Customize workflow")}<ChevronRight size={15} className="ms-auto text-slate-400" />
-            </button>
-          </div>
-
-          <div className="shrink-0 space-y-2">
-            <button
               id="inbox-take-over"
-              onClick={toggleTakeover}
-              className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#7C3AED] py-3 text-[13px] font-medium text-white shadow-sm transition hover:bg-[#7C3AED] active:scale-[0.99]"
+              type="button"
+              onClick={() => void toggleTakeover()}
+              className="mt-2.5 flex h-9 w-full items-center justify-center gap-2 rounded-lg bg-[#7C3AED] px-3 text-[12.5px] font-semibold text-white shadow-sm transition hover:bg-[#6D28D9] active:scale-[0.99]"
             >
-              {localizeNode(active.takenOver ? <Bot size={16} /> : <UserRound size={16} />)}
-              {localizeNode(active.takenOver ? "Hand back to AI" : "Take over conversation")}
+              {localizeNode(active.takenOver || !active.aiAutoReply ? <Bot size={15} /> : <UserRound size={15} />)}
+              {localizeNode(active.takenOver || !active.aiAutoReply ? "Hand back to AI" : "Take over conversation")}
             </button>
-            <button
-              id="inbox-open-crm"
-              onClick={() =>
-                navigate(
-                  activeMatchedLead
-                    ? `/dashboard/crm?leadId=${encodeURIComponent(activeMatchedLead.id)}`
-                    : '/dashboard/crm',
-                )
-              }
-              className="flex w-full items-center justify-center gap-2 rounded-xl border border-purple-200 bg-white py-2.5 text-[13px] font-medium text-purple-600 transition hover:bg-purple-50 dark:border-purple-400/30 dark:bg-transparent dark:text-purple-300 dark:hover:bg-purple-500/10"
-            >
-              <ExternalLink size={15} />{translateText(" Open in CRM")}</button>
           </div>
 
           {/* recent activity */}
-          <div className={`${CARD} flex min-h-[168px] flex-1 flex-col p-3.5`}>
-            <div className="mb-2.5 flex shrink-0 items-center justify-between">
-              <h3 className={`text-[13.5px] font-bold ${HEADING}`}>{translateText("Recent Activity")}</h3>
+          <div className={`${CARD} flex min-h-[120px] flex-1 flex-col p-2.5`}>
+            <div className="mb-1.5 flex shrink-0 items-center justify-between">
+              <h3 className={`text-[12.5px] font-bold ${HEADING}`}>{translateText("Recent Activity")}</h3>
               <button
                 id="inbox-activity-view-all"
                 onClick={() => navigate("/dashboard/activity")}
-                className="inline-flex items-center gap-0.5 text-[11.5px] font-semibold text-purple-600 transition hover:gap-1 hover:text-purple-700 dark:text-purple-300"
-              >{translateText("View all ")}<ArrowRight size={12} strokeWidth={2.5} />
+                className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-purple-600 transition hover:gap-1 hover:text-purple-700 dark:text-purple-300"
+              >{translateText("View all ")}<ArrowRight size={11.5} strokeWidth={2.5} className="rtl:rotate-180" />
               </button>
             </div>
-            <ol className="inbox-scroll min-h-0 flex-1 space-y-2.5 overflow-y-auto">
+            <ol className="inbox-scroll min-h-0 flex-1 space-y-1.5 overflow-y-auto">
               {localizeNode(active.activity.map((item) => {
                 const style = activityStyle[item.kind];
                 const Icon = style.icon;
                 return (
-                  <li key={item.id} className="flex items-center gap-2.5">
-                    <span className={`grid h-[22px] w-[22px] shrink-0 place-items-center rounded-full ${style.className}`}>
-                      <Icon size={12} strokeWidth={2.4} />
+                  <li key={item.id} className="flex items-center gap-2">
+                    <span className={`grid h-[20px] w-[20px] shrink-0 place-items-center rounded-full ${style.className}`}>
+                      <Icon size={11} strokeWidth={2.4} />
                     </span>
-                    <span className="min-w-0 flex-1 truncate text-[12px] text-slate-700 dark:text-slate-200">{localizeNode(item.text)}</span>
-                    <time className={`shrink-0 text-[11px] ${SUBTLE}`}>{localizeNode(item.time)}</time>
+                    <span className="min-w-0 flex-1 truncate text-[11.5px] text-slate-700 dark:text-slate-200">{localizeNode(item.text)}</span>
+                    <time className={`shrink-0 text-[10.5px] ${SUBTLE}`}>{localizeNode(item.time)}</time>
                   </li>
                 );
               }))}
