@@ -318,67 +318,67 @@
     },
     {
       "file": "src/pages/auth/PublicRegistrationLinkPage.tsx",
-      "line": 413,
+      "line": 432,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/auth/PublicRegistrationLinkPage.tsx",
-      "line": 443,
+      "line": 462,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/auth/PublicRegistrationLinkPage.tsx",
-      "line": 475,
+      "line": 494,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/auth/PublicRegistrationLinkPage.tsx",
-      "line": 502,
+      "line": 521,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/auth/PublicRegistrationLinkPage.tsx",
-      "line": 538,
+      "line": 557,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/auth/PublicRegistrationLinkPage.tsx",
-      "line": 554,
+      "line": 573,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/auth/PublicRegistrationLinkPage.tsx",
-      "line": 592,
+      "line": 611,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/auth/PublicRegistrationLinkPage.tsx",
-      "line": 609,
+      "line": 628,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/auth/PublicRegistrationLinkPage.tsx",
-      "line": 626,
+      "line": 645,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/auth/PublicRegistrationLinkPage.tsx",
-      "line": 675,
+      "line": 694,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/auth/PublicRegistrationLinkPage.tsx",
-      "line": 695,
+      "line": 714,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/auth/PublicRegistrationLinkPage.tsx",
-      "line": 711,
+      "line": 730,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/auth/PublicRegistrationLinkPage.tsx",
-      "line": 737,
+      "line": 756,
       "utility": "text-slate-100"
     },
     {
@@ -638,72 +638,72 @@
     },
     {
       "file": "src/pages/dashboard/HomeDashboard.tsx",
-      "line": 33,
+      "line": 34,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/dashboard/HomeDashboard.tsx",
-      "line": 86,
+      "line": 87,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/dashboard/HomeDashboard.tsx",
-      "line": 720,
+      "line": 721,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/dashboard/HomeDashboard.tsx",
-      "line": 863,
+      "line": 864,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/dashboard/HomeDashboard.tsx",
-      "line": 992,
+      "line": 993,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/dashboard/HomeDashboard.tsx",
-      "line": 1107,
+      "line": 1108,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/dashboard/HomeDashboard.tsx",
-      "line": 1182,
+      "line": 1183,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/dashboard/HomeDashboard.tsx",
-      "line": 1194,
+      "line": 1195,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/dashboard/HomeDashboard.tsx",
-      "line": 1240,
+      "line": 1241,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/dashboard/HomeDashboard.tsx",
-      "line": 1246,
+      "line": 1247,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/dashboard/HomeDashboard.tsx",
-      "line": 1260,
+      "line": 1261,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/dashboard/HomeDashboard.tsx",
-      "line": 1297,
+      "line": 1298,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/dashboard/HomeDashboard.tsx",
-      "line": 1323,
+      "line": 1324,
       "utility": "text-slate-300"
     },
     {
       "file": "src/pages/dashboard/HomeDashboard.tsx",
-      "line": 1375,
+      "line": 1376,
       "utility": "text-slate-500"
     },
     {
@@ -4461,7 +4461,7 @@
     },
     {
       "file": "src/pages/billing/billing.css",
-      "line": 1013,
+      "line": 1141,
       "selector": ".bl-receipt-zoom-caption",
       "before": "#e2e8f0",
       "after": "#334155",
@@ -4934,7 +4934,7 @@
     {
       "file": "src/pages/booking/booking-editor-reference.css",
       "line": 83,
-      "selector": ".bk-configurator-heading svg:first-child,\n.bk-reference-editor .bk-configurator-heading svg:first-child",
+      "selector": ".bk-configurator-heading svg:first-child,\r\n.bk-reference-editor .bk-configurator-heading svg:first-child",
       "before": "#979bb0",
       "after": "#334155",
       "contrastOnWhite": 2.75
@@ -5086,7 +5086,7 @@
     {
       "file": "src/pages/commerce/checkout-requests.css",
       "line": 409,
-      "selector": ".cr-ref-code,\n.cr-ref-tag",
+      "selector": ".cr-ref-code,\r\n.cr-ref-tag",
       "before": "#94a3b8",
       "after": "#334155",
       "contrastOnWhite": 2.56
@@ -5254,7 +5254,7 @@
     {
       "file": "src/pages/commerce/customer-portal.css",
       "line": 1904,
-      "selector": ".cportal-password-input-wrap button.cportal-password-toggle,\n.cportal-password-toggle",
+      "selector": ".cportal-password-input-wrap button.cportal-password-toggle,\r\n.cportal-password-toggle",
       "before": "#94a3b8",
       "after": "#334155",
       "contrastOnWhite": 2.56
