@@ -1,3 +1,5 @@
+import { AlertCircle, Building2, Check, Copy, CreditCard, ExternalLink, FlaskConical, Landmark, Link2, Power, Radio, RefreshCw, ShieldAlert, ShieldCheck, Users, Webhook } from 'lucide-react';
+import './stripe-connect.css';
 import { useEffect, useState } from 'react';
 import { auth, backendError, callBackend, firebaseConfig } from '../../backend/firebase';
 import type { PaymentScope } from '../../backend/paymentMethods';
@@ -59,44 +61,120 @@ export function StripeConnectPanel({ scope, ownerId, onManaged }: Owner & { onMa
     finally { setBusy(false); }
   }
 
-  if (!platform && !info?.enabled && !error) return null;
-  const button = (action: string, label: string, primary = false) =>
-    <button type="button" className={primary ? 'st-primary small' : 'st-secondary small'} disabled={busy} onClick={() => void run(action)}>{label}</button>;
-  return <section className="pm-section" dir={ar ? 'rtl' : 'ltr'}>
-    <h3>{platform ? 'Stripe Connect Settings' : 'Stripe Connect'} {info && <small> · {info.mode === 'live' ? 'Live' : t('Test mode', 'وضع الاختبار')}</small>}</h3>
-    {error && <p className="st-error" role="alert">{error}</p>}
-    {platform && info && <>
-      <p className="pm-description">{info.enabled ? t('Enabled','مفعّل') : t('Disabled','متوقف')} · {t('Accounts','الحسابات')} {info.count} · {t('Payments restricted','الدفع مقيد')} {info.attention}</p>
-      <label>{t('Environment','البيئة')} <select disabled={busy || info.enabled} value={mode} onChange={e => setMode(e.target.value as Mode)}>
-        <option value="sandbox">Test</option><option value="live">Live</option>
-      </select></label>
-      <p className="st-note">{info.ready?.[mode] ? t('Server credentials configured','بيانات السيرفر مضافة') : t('Server credentials missing','بيانات السيرفر غير مكتملة')}</p>
-      <p style={{ overflowWrap: 'anywhere' }}>OAuth redirect · <code>{app}/stripe/connect/return</code><br/>Webhook · <code>{endpoint}</code></p>
-      <p className="st-note">{t('Last event','آخر إشعار')} · {info.health?.lastEvent || '—'} {info.health?.lastAt}</p>
-      {info.health?.lastError && <p role="status">{t('Last error','آخر خطأ')} · {info.health.lastError} {info.health.errorAt}</p>}
-      <button type="button" className="st-primary small" disabled={busy || (!info.enabled && !info.ready?.[mode])} onClick={() => void run('configure', !info.enabled)}>
-        {info.enabled ? t('Disable Connect','إيقاف الربط') : t('Enable Connect','تفعيل الربط')}
-      </button> {button('status', t('Refresh','تحديث'))}
-    </>}
-    {!platform && info?.enabled && <>
-      <p className="pm-description">{t('Receive customer payments in your own Stripe account.','استقبل مدفوعات عملائك على حسابك في Stripe.')}</p>
-      {info.mode === 'sandbox' && <p className="st-note">{t('Test payments only. No live fulfillment.','مدفوعات تجريبية فقط بدون تفعيل الطلبات الحقيقية.')}</p>}
-      {link?.active ? <>
-        <strong>{link.name} · {link.account}</strong>
-        <p>{t('Payments','المدفوعات')} · {link.charges && !link.disconnecting ? t('Enabled','مفعّلة') : t('Paused','متوقفة')} — {t('Payouts','التحويلات البنكية')} · {link.payouts ? t('Enabled','مفعّلة') : t('Pending','قيد المراجعة')}</p>
-        {!!link.requirements.length && <p>{t('Complete these details in Stripe','استكمل البيانات دي في Stripe')} · {link.requirements.join(', ')}</p>}
-        <div style={{ display:'flex', gap:10, flexWrap:'wrap', alignItems:'center' }}>
-          <a target="_blank" rel="noreferrer" href={'https://dashboard.stripe.com/' + link.account}>{t('Manage account','إدارة الحساب')}</a>
-          {button('refresh', t('Refresh status','تحديث الحالة'))}
-          {button('disconnect', t('Disconnect','فصل الحساب'))}
+  const ready = info?.ready?.[mode];
+  const active = info?.enabled && (platform || link?.active);
+  const restricted = !platform && active && (!link?.charges || link.disconnecting);
+  const status = !info ? (error ? t('Unavailable','غير متاح') : t('Loading','جارٍ التحميل'))
+    : restricted ? t('Action needed','يحتاج متابعة')
+    : active ? (platform ? t('Enabled','مفعّل') : t('Connected','متصل'))
+    : platform ? t('Disabled','متوقف') : info.enabled ? t('Not connected','غير متصل') : t('Awaiting setup','بانتظار التفعيل');
+  const refresh = !platform && info?.enabled && link?.active && !link.disconnecting ? 'refresh' : 'status';
+  const last = info?.health?.lastAt;
+  const date = (value: string) => new Date(value).toLocaleString(ar ? 'ar-EG' : 'en-US', { dateStyle: 'medium', timeStyle: 'short' });
+  const sandbox = mode === 'sandbox';
+  const warning = platform && !ready ? t('Server credentials missing','بيانات السيرفر غير مكتملة')
+    : !info?.enabled && !platform ? t('Waiting for the platform owner','بانتظار تفعيل صاحب المنصة')
+    : restricted ? t('Payments paused','استقبال المدفوعات متوقف') : '';
+  const refreshButton = <button type="button" className="sc-btn" disabled={busy} onClick={() => void run(refresh)}>
+    <RefreshCw size={15} className={busy ? 'animate-spin' : ''}/>{t('Refresh','تحديث')}
+  </button>;
+  const metric = (icon: React.ReactNode, label: string, value: React.ReactNode) =>
+    <div className="sc-metric"><span>{icon}</span><div><small>{label}</small><strong>{value}</strong></div></div>;
+  return <section className="sc-panel" dir={ar ? 'rtl' : 'ltr'} aria-label="Stripe Connect" aria-busy={busy || (!info && !error)}>
+    <div className="sc-top">
+      <svg className="sc-ribbon" viewBox="0 0 540 108" fill="none" preserveAspectRatio="none" aria-hidden="true">
+        {Array.from({length: 32}, (_, i) =>
+          <path key={i} d={`M 0 ${136 + i * 2} C 175 ${124 - i * 5}, 258 ${-90 + i * 8}, 540 ${-72 + i * 3}`} stroke="currentColor" strokeWidth=".9"/>)}
+      </svg>
+      <div className="sc-brand"><span className="sc-logo"><img src="/payment-brands/stripe.svg" alt=""/></span>
+        <div><div className="sc-title"><h3>Stripe Connect</h3>
+          <span role="status" className={'sc-tag ' + (restricted ? 'sc-warn' : active ? 'sc-good' : '')}>{status}</span>
         </div>
-      </> : <>
-        {button('start', t('Connect with Stripe','ربط حساب Stripe'), true)}
-        {link && !link.legacy && button('legacy', t('Restore manual setup','استعادة الإعداد اليدوي'))}
-      </>}
+        <p>{platform ? t('Manage how merchants connect their Stripe accounts.','إدارة ربط حسابات التجار بالمنصة.')
+          : t('Receive customer payments directly in your Stripe account.','استقبل مدفوعات عملائك مباشرة على حسابك في Stripe.')}</p></div>
+      </div>
+      {info && (platform ? <div className="sc-switch" role="group" aria-label={t('Environment','بيئة التشغيل')}>
+        {(['sandbox','live'] as const).map(m => <button key={m} type="button" aria-pressed={mode === m}
+          disabled={busy || (info.enabled && mode !== m)} onClick={() => setMode(m)}>
+          {m === 'sandbox' ? <FlaskConical size={15}/> : <Radio size={15}/>}
+          {m === 'sandbox' ? t('Test','اختبار') : t('Live','فعلي')}
+        </button>)}
+      </div> : <span className="sc-mode">{sandbox ? <FlaskConical size={16}/> : <Radio size={16}/>}{sandbox ? t('Test mode','وضع الاختبار') : t('Live mode','الوضع الفعلي')}</span>)}
+    </div>
+    {error && <div className="sc-notice sc-warn" role="alert"><AlertCircle size={18}/><div>{error}</div></div>}
+    {info && <>
+      {platform && info.mode === mode && <div className="sc-stats">
+        {metric(<Users size={18}/>, t('Connected accounts','الحسابات المرتبطة'), info.count)}
+        {metric(<ShieldAlert size={18}/>, t('Restricted accounts','حسابات مقيّدة'), info.attention)}
+        {metric(<Webhook size={18}/>, t('Last webhook','آخر إشعار'), last ? date(last) : t('No events yet','لا توجد إشعارات بعد'))}
+      </div>}
+      {platform && mode === info.mode && info.health?.errorAt && <div className="sc-notice sc-warn"><AlertCircle size={18}/><div>
+        {t('Last webhook error','آخر خطأ في الإشعارات')} · <bdi>{info.health.lastError}</bdi> · {date(info.health.errorAt)}
+      </div></div>}
+      {warning && <div className="sc-notice sc-warn"><AlertCircle size={18}/><div><strong>{warning}</strong>
+        <p>{platform ? t('Configure the ' + (sandbox ? 'test' : 'live') + ' API key, OAuth client ID and webhook secret on the server, then refresh.',
+          'اضبط مفتاح المنصة ومعرّف OAuth وسر توقيع الإشعارات على السيرفر لبيئة ' + (sandbox ? 'الاختبار' : 'التشغيل الفعلي') + '، ثم اضغط تحديث.')
+          : !info.enabled ? t('Your platform administrator must enable Stripe Connect before you can link an account.','مسؤول المنصة لازم يفعّل Stripe Connect قبل ربط حسابك.')
+          : link?.disconnecting ? t('Retry disconnecting to finish.','أعد محاولة فصل الحساب لإكمال العملية.')
+          : t('Review your account in Stripe and refresh the status.','راجع بياناتك في Stripe ثم حدّث الحالة.')}</p>
+        </div></div>}
+      {platform ? <div className="sc-urls">
+        <CopyAddress label={t('OAuth redirect URL','رابط الرجوع من Stripe')} url={app + '/stripe/connect/return'} ar={ar}/>
+        <CopyAddress label={t('Webhook endpoint','رابط استقبال الإشعارات')} url={endpoint} ar={ar}/>
+      </div> : info.enabled && link?.active ? <>
+        <div className="sc-stats">
+          {metric(<Building2 size={18}/>,link.name,<bdi>{link.account}</bdi>)}
+          {metric(<CreditCard size={18}/>,t('Payments','المدفوعات'),link.charges && !link.disconnecting ? t('Enabled','مفعّلة') : t('Paused','متوقفة'))}
+          {metric(<Landmark size={18}/>,t('Payouts','التحويلات البنكية'),link.payouts ? t('Enabled','مفعّلة') : t('Pending','قيد المراجعة'))}
+        </div>
+        {!!link.requirements.length && <p>{t('Required by Stripe','مطلوب من Stripe')} · <bdi>{link.requirements.join(', ')}</bdi></p>}
+      </> : info.enabled ? <ol className="sc-steps">
+        {[t('Sign in on Stripe','سجّل الدخول على Stripe'), t('Choose your account','اختار حسابك'), t('Approve access','وافق على الربط')].map((title, index) =>
+          <li key={title}><span>{index + 1}</span>{title}</li>)}
+      </ol> : null}
     </>}
-    {error && button('status', t('Retry','إعادة المحاولة'))}
+    {(info || error) && <div className="sc-foot">
+      {info && <div className="sc-hint"><ShieldCheck size={16}/><span>{platform
+        ? info.enabled ? t('Disable Connect before switching modes.','أوقف الربط قبل تغيير البيئة.')
+        : sandbox ? t('Test mode applies to the entire platform.','وضع الاختبار ينطبق على المنصة بالكامل.') : t('Live mode accepts real payments.','الوضع الفعلي يستقبل مدفوعات حقيقية.')
+        : sandbox && info.enabled ? t('Test payments only. No live orders or credits.','دفع تجريبي فقط من غير تفعيل طلبات أو رصيد.')
+        : t('Sign in on Stripe. No API keys required.','سجّل الدخول على Stripe من غير نسخ مفاتيح.')}</span></div>}
+      <div className="sc-actions">
+        {refreshButton}
+        {info && (platform ? <button type="button" className={'sc-btn ' + (info.enabled ? 'sc-danger' : 'sc-main')}
+          disabled={busy || (!info.enabled && !ready)} onClick={() => void run('configure', !info.enabled)}>
+          <Power size={15}/>{info.enabled ? t('Disable Connect','إيقاف الربط') : t('Enable Connect','تفعيل الربط')}
+        </button> : info.enabled && link?.active ? <>
+          <button type="button" className="sc-btn sc-danger" disabled={busy} onClick={() => void run('disconnect')}>{t('Disconnect','فصل الحساب')}</button>
+          <a className="sc-btn sc-main" target="_blank" rel="noreferrer" href={'https://dashboard.stripe.com/' + link.account}>
+            {t('Manage account','إدارة الحساب')}<ExternalLink size={15}/></a>
+        </> : <>
+          {info.enabled && link && !link.legacy && <button className="sc-btn" type="button" disabled={busy} onClick={() => void run('legacy')}>{t('Restore manual setup','استعادة الإعداد اليدوي')}</button>}
+          <button type="button" className="sc-btn sc-main" disabled={busy || !info.enabled} onClick={() => void run('start')}>
+            <Link2 size={16}/>{t('Connect with Stripe','ربط حساب Stripe')}</button>
+        </>)}
+      </div>
+    </div>}
   </section>;
+}
+
+function CopyAddress({ label, url, ar }: { label: string; url: string; ar: boolean }) {
+  const [state, setState] = useState<'idle' | 'copied' | 'manual'>('idle');
+  useEffect(() => {
+    if (state === 'idle') return;
+    const timer = setTimeout(() => setState('idle'), 2500);
+    return () => clearTimeout(timer);
+  }, [state]);
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(url); setState('copied'); }
+    catch { setState('manual'); }
+  };
+  return <div className="sc-address">
+    <div>{label}<small role="status">{state === 'copied' ? (ar ? 'تم النسخ' : 'Copied') : state === 'manual' ? (ar ? 'حدّد الرابط لنسخه' : 'Select URL to copy') : ''}</small></div>
+    <div><code dir="ltr">{url}</code>
+      <button type="button" onClick={copy} aria-label={(ar ? 'نسخ ' : 'Copy ') + label}>{state === 'copied' ? <Check size={16}/> : <Copy size={16}/>}</button>
+    </div>
+  </div>;
 }
 
 // Reuse the same promise across React StrictMode effect replays. OAuth codes are single-use.
