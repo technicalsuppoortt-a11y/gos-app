@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 import { useSelector } from 'react-redux';
 import { useLocation } from 'react-router-dom';
-import { isAnalyticsRoute, isDashboardHomeRoute, workspaceBlockingResources, workspaceResources } from './workspaceResources';
+import { isAnalyticsRoute, isDashboardHomeRoute, isWithoutSavesRoute, workspaceBlockingResources, workspaceResources } from './workspaceResources';
 import { collection, doc, getDocs, onSnapshot, query, runTransaction, setDoc, where, writeBatch, type FirestoreError, type QuerySnapshot } from 'firebase/firestore';
 import { db, backendError, callBackend } from './firebase';
 import { forceSignOut, SessionError } from './session';
@@ -49,7 +49,7 @@ let workspaceUserId = '';
 let loaded = false;
 const initializedResources = new Set<string>();
 const revisions = new Map<string, number>();
-// True while the events listener leaves out automatic save records (dashboard home only).
+// True while the events listener leaves out automatic save records (dashboard home and Activity).
 let eventsWithoutSaves = false;
 
 const SWR_TTL_MS = 15 * 60 * 1000;
@@ -1514,10 +1514,10 @@ export function WorkspaceData({ children }: { children: ReactNode }) {
             )
           );
         }
-        // The dashboard home never shows automatic save records, so it does not download them.
+        // The dashboard home and Activity never show automatic save records, so they do not download them.
         // Any other screen that needs events swaps in the full list before using it.
-        const homeOnly = !forceAll && isDashboardHomeRoute(pathRef.current);
-        if (eventsWithoutSaves && !homeOnly && needed.includes('events')) {
+        const withoutSaves = !forceAll && isWithoutSavesRoute(pathRef.current);
+        if (eventsWithoutSaves && !withoutSaves && needed.includes('events')) {
           stopEvents?.();
           unsubscribers = unsubscribers.filter(unsubscribe => unsubscribe !== stopEvents);
           stopEvents = null;
@@ -1532,11 +1532,11 @@ export function WorkspaceData({ children }: { children: ReactNode }) {
           if (subscribed.has(resource)) continue;
           subscribed.add(resource);
           const source = collection(db, 'tenants', scope, resource);
-          if (resource === 'events') eventsWithoutSaves = homeOnly;
+          if (resource === 'events') eventsWithoutSaves = withoutSaves;
           const listened = resource === 'copilotConversations' ? query(source, where('actorId', '==', userId))
-            : resource === 'events' && homeOnly ? query(source, where('type', '!=', 'workspace.updated'))
+            : resource === 'events' && withoutSaves ? query(source, where('type', '!=', 'workspace.updated'))
             : source;
-          const waitForServer = resource === 'events' && !homeOnly && serverEventsOnly;
+          const waitForServer = resource === 'events' && !withoutSaves && serverEventsOnly;
           let fromServer = false;
           const onRows = (snapshot: QuerySnapshot) => {
             if (!isCurrent()) return;
