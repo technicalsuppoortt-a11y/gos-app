@@ -97,6 +97,10 @@ export function workspaceBlockingResources(pathname: string, allowed: readonly s
   return workspaceResources(pathname, allowed);
 }
 
+export function isSupportRoute(pathname: string) {
+  return /^\/(?:dashboard\/)?support(?:\/.*)?$/.test(pathname);
+}
+
 export function isAnalyticsRoute(pathname: string) {
   return /^\/(?:dashboard\/)?analytics\/?$/.test(pathname);
 }
