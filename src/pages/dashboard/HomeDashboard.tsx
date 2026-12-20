@@ -1,6 +1,7 @@
 import { eventLabel, parseTimestampMs, resourceLabel, useBusinessMetrics } from '../../backend/metrics';
 import { withUniqueListIds } from '../../utils/listKeys';
 import { useEntities, useWorkspaceResourcesReady } from '../../backend/workspace';
+import { warmUserDashboardRoutes } from '../../router/userPreload';
 import type { Asset } from '../asset-model';
 import { formatDisplayMessage, useUILanguage, localizeNode, translateText } from '../../i18n/display';
 import React from "react";
@@ -1478,6 +1479,13 @@ export function HomeDashboard() {
   useUILanguage();
   // Automatic save records are left out here so the figures do not depend on which screen was opened first.
   const metrics = useBusinessMetrics({ days: 30, excludeSaves: true });
+  // Load the other screens in the background after the figures arrive, or after 60 s at the latest.
+  const figuresReady = useWorkspaceResourcesReady(KPI_RESOURCES);
+  React.useEffect(() => {
+    if (figuresReady) { warmUserDashboardRoutes(); return; }
+    const timer = window.setTimeout(warmUserDashboardRoutes, 60000);
+    return () => window.clearTimeout(timer);
+  }, [figuresReady]);
   // The layout tree is static; only context consumers re-render when workspace data streams in.
   const layout = React.useMemo(() => (
     <div

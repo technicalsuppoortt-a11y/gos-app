@@ -30,6 +30,7 @@ import { Sidebar, type SidebarItem } from './Sidebar';
 import { Header } from './Header';
 import { UserKeepAliveOutlet } from './UserKeepAliveOutlet';
 import { warmUserDashboardRoutes } from '../../router/userPreload';
+import { isDashboardHomeRoute } from '../../backend/workspaceResources';
 import { useModuleAccess, moduleForPath, isTabAllowed, firstAuthorizedPath } from '../../pages/settings/useModuleAccess';
 import {
   isUserPathAllowedWithoutSubscription,
@@ -248,10 +249,14 @@ export const UserLayout: React.FC = () => {
   const isProductWorkspace = /^\/dashboard\/products-payments\/(?:products|course)\/[^/]+(?:\/(?:edit|pricing|orders|students))?$/.test(location.pathname);
   const isBuilder = /^\/(?:dashboard\/)?(funnels|websites|forms)\/[^/]+\/edit(?:\/|$)/.test(location.pathname);
 
+  // The dashboard home starts this itself once its figures are in, so the two do not compete.
+  useEffect(() => {
+    if (!isDashboardHomeRoute(location.pathname)) warmUserDashboardRoutes();
+  }, [location.pathname]);
+
   useEffect(() => {
     document.documentElement.classList.add('layout-locked');
     document.body.classList.add('layout-locked');
-    warmUserDashboardRoutes();
     return () => {
       document.documentElement.classList.remove('layout-locked');
       document.body.classList.remove('layout-locked');
