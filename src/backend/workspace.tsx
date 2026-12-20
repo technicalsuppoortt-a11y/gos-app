@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type Dispatch, type 
 import { useSelector } from 'react-redux';
 import { useLocation } from 'react-router-dom';
 import { isAnalyticsRoute, isDashboardHomeRoute, workspaceBlockingResources, workspaceResources } from './workspaceResources';
-import { collection, doc, getDocs, onSnapshot, query, runTransaction, setDoc, where, writeBatch } from 'firebase/firestore';
+import { collection, doc, getDocs, onSnapshot, query, runTransaction, setDoc, where, writeBatch, type FirestoreError, type QuerySnapshot } from 'firebase/firestore';
 import { db, backendError, callBackend } from './firebase';
 import { forceSignOut, SessionError } from './session';
 import { store, type RootState } from '../store';
@@ -49,6 +49,8 @@ let workspaceUserId = '';
 let loaded = false;
 const initializedResources = new Set<string>();
 const revisions = new Map<string, number>();
+// True while the events listener leaves out automatic save records (dashboard home only).
+let eventsWithoutSaves = false;
 
 const SWR_TTL_MS = 15 * 60 * 1000;
 const SWR_MAX_ENTRY_CHARS = 180_000;
@@ -74,6 +76,8 @@ function writeWorkspaceSwr(scope: string, uid: string, permissions?: string[]) {
     const entries: [string, string][] = [];
     const initialized: string[] = [];
     for (const res of initializedResources) {
+      // Never keep the dashboard's partial event list as if it were the full one.
+      if (res === 'events' && eventsWithoutSaves) continue;
       if (res === 'workspaceState') {
         initialized.push(res);
         continue;
@@ -1419,6 +1423,10 @@ export function WorkspaceData({ children }: { children: ReactNode }) {
       unsubscribers = [];
       assetPersistence.reset();
       cache.clear(); parsedEntityCache.clear(); resetRawCommerceCache(); initializedResources.clear(); loaded = false;
+      eventsWithoutSaves = false;
+      let stopEvents: (() => void) | null = null;
+      // Set after that swap: Firestore would first answer from its cache with the partial list.
+      let serverEventsOnly = false;
       if (swrSeed) {
         const allowedSet = new Set(allowed);
         for (const [k, v] of swrSeed.entries) {
@@ -1506,11 +1514,37 @@ export function WorkspaceData({ children }: { children: ReactNode }) {
             )
           );
         }
+        // The dashboard home never shows automatic save records, so it does not download them.
+        // Any other screen that needs events swaps in the full list before using it.
+        const homeOnly = !forceAll && isDashboardHomeRoute(pathRef.current);
+        if (eventsWithoutSaves && !homeOnly && needed.includes('events')) {
+          stopEvents?.();
+          unsubscribers = unsubscribers.filter(unsubscribe => unsubscribe !== stopEvents);
+          stopEvents = null;
+          eventsWithoutSaves = false;
+          serverEventsOnly = true;
+          subscribed.delete('events');
+          initializedResources.delete('events');
+          cache.delete('entity:events');
+          scheduleNotify();
+        }
         for (const resource of needed) {
           if (subscribed.has(resource)) continue;
           subscribed.add(resource);
-          unsubscribers.push(onSnapshot(resource === 'copilotConversations' ? query(collection(db, 'tenants', scope, resource), where('actorId', '==', userId)) : collection(db, 'tenants', scope, resource), snapshot => {
+          const source = collection(db, 'tenants', scope, resource);
+          if (resource === 'events') eventsWithoutSaves = homeOnly;
+          const listened = resource === 'copilotConversations' ? query(source, where('actorId', '==', userId))
+            : resource === 'events' && homeOnly ? query(source, where('type', '!=', 'workspace.updated'))
+            : source;
+          const waitForServer = resource === 'events' && !homeOnly && serverEventsOnly;
+          let fromServer = false;
+          const onRows = (snapshot: QuerySnapshot) => {
             if (!isCurrent()) return;
+            if (waitForServer) {
+              if (!fromServer && snapshot.metadata.fromCache) return;
+              if (fromServer && !snapshot.docChanges().length) return;
+              fromServer = true;
+            }
             try {
               const wasInitialized = initializedResources.has(resource);
               const previous = new Map(cache);
@@ -1543,7 +1577,8 @@ export function WorkspaceData({ children }: { children: ReactNode }) {
             } catch (error) {
               failResource(resource, error);
             }
-          }, error => {
+          };
+          const onError = (error: FirestoreError) => {
             if (!isCurrent()) return;
             // Some optional collections are intentionally unreadable for restricted accounts.
             if (error.code !== 'permission-denied') { failResource(resource, error); return; }
@@ -1563,7 +1598,12 @@ export function WorkspaceData({ children }: { children: ReactNode }) {
             } catch (error) {
               failResource(resource, error);
             }
-          }));
+          };
+          const unsubscribeResource = waitForServer
+            ? onSnapshot(listened, { includeMetadataChanges: true }, onRows, onError)
+            : onSnapshot(listened, onRows, onError);
+          unsubscribers.push(unsubscribeResource);
+          if (resource === 'events') stopEvents = unsubscribeResource;
         }
         updateStatus();
       };
