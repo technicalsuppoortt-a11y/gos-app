@@ -180,6 +180,13 @@ function triggerFirstLoginWelcomeOnce(
 
 export async function resolveSession(user: User, forceRefreshToken = false): Promise<StoredAuth> {
   const tokenResult = await user.getIdTokenResult(forceRefreshToken);
+  // The team lookups need only the signed-in account, so they start alongside the profile read.
+  // Their results are still applied in the same order as before.
+  const teamLookup = (key: string) => getDoc(doc(db, 'settings', key)).catch(() => null);
+  const keyForEmail = (email: string) => email.replace(/[^a-z0-9@._-]/g, '_');
+  const signInEmail = (user.email || '').trim().toLowerCase();
+  const uidLookup = teamLookup(`teamMemberUid_${user.uid}`);
+  const signInEmailLookup = signInEmail ? teamLookup(`teamMember_${keyForEmail(signInEmail)}`) : null;
   let data: Record<string, any> | undefined;
   try {
     const profile = await getDoc(doc(db, 'users', user.uid));
@@ -197,13 +204,13 @@ export async function resolveSession(user: User, forceRefreshToken = false): Pro
   }
 
   const emailLower = (user.email || data?.email || '').trim().toLowerCase();
-  const emailKey = emailLower ? emailLower.replace(/[^a-z0-9@._-]/g, '_') : '';
+  const emailKey = emailLower ? keyForEmail(emailLower) : '';
 
   // Check workspace team member lookup documents (by UID or email)
   try {
     const [uidLookupSnap, emailLookupSnap] = await Promise.all([
-      getDoc(doc(db, 'settings', `teamMemberUid_${user.uid}`)).catch(() => null),
-      emailKey ? getDoc(doc(db, 'settings', `teamMember_${emailKey}`)).catch(() => null) : Promise.resolve(null),
+      uidLookup,
+      signInEmailLookup ?? (emailKey ? teamLookup(`teamMember_${emailKey}`) : null),
     ]);
     let teamRecord = (uidLookupSnap?.exists() ? uidLookupSnap.data() : null) ?? (emailLookupSnap?.exists() ? emailLookupSnap.data() : null);
 
