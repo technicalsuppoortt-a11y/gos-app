@@ -6,7 +6,7 @@ import { store } from '../store';
 import { refreshActiveToken, startImpersonation, stopImpersonation } from '../store/slices/authSlice';
 import type { Role, StoredAuth, Tenant, User } from '../types/auth';
 import * as phoenixBrand from './phoenixBrand';
-import { clearPreloaderBrand } from '../branding/preloaderBrand';
+import { clearPreloaderBrand, sanitizeBrandCachesForScope } from '../branding/preloaderBrand';
 import { resetWorkspaceFavicon } from '../branding/workspaceFavicon';
 import { clearCachedWorkspacePreferences, DEFAULT_BRAND_NAME } from './workspacePreferences';
 import { isOwnedSwitchAccount } from './switchAccountOwnership';
@@ -271,8 +271,7 @@ async function performSwitchToUser(id: string, tenantId?: string, fallbackAccoun
 
   const adminToken = state.impersonation?.token || state.token || '';
   const inheritedPhoenixBrand = effectiveRole === 'ADMIN' ? phoenixBrand.getPhoenixBrand?.() ?? null : null;
-  clearPreloaderBrand();
-  clearCachedWorkspacePreferences();
+  sanitizeBrandCachesForScope(id, effectiveRole === 'ADMIN' ? parentAdminUid : '');
   const cacheKey = `${parentAdminUid}:${id}:${tenantId ?? ''}`;
   const generation = sessionGeneration;
   pruneWarmSessions(parentAdminUid);

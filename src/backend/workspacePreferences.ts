@@ -9,9 +9,12 @@ import { isPlatformTeamRole } from '../router/platformAccess';
 import { getPhoenixBrand } from './phoenixBrand';
 import {
   isPreviewLoaderPath,
+  primePreloaderLogoThumbnail,
   readActiveBootAuthScope,
   sanitizeBrandCachesForScope,
+  writePreloaderBrand,
 } from '../branding/preloaderBrand';
+import { resolveThemePaletteWithBrightness } from '../branding/workspaceTheme';
 import { isCurrencyCode } from '../utils/currency';
 import { isSupportedLocale, normalizeLocale, type SupportedLocale } from '../i18n/initialLocale';
 import { readCompactImageDataUrl } from '../utils/compactImage';
@@ -129,7 +132,7 @@ export function sanitizeWorkspacePreferences(
 
 const WORKSPACE_APPEARANCE_ACTIVE_KEY = 'gos.ws.appearance.active.v1';
 const WORKSPACE_APPEARANCE_SCOPE_PREFIX = 'gos.ws.appearance.v1:';
-const WORKSPACE_BOOT_PATH_RE = /^\/(dashboard|admin|crm|contacts|funnels|websites|forms|domains|media-storage|onboarding|auth\/phoenix)(\/|$)/i;
+const WORKSPACE_BOOT_PATH_RE = /^\/(dashboard|admin|crm|contacts|funnels|websites|forms|domains|media-storage|onboarding|settings|auth\/phoenix|portal)(\/|$)/i;
 const MAX_CACHED_LOGO_CHARS = 240_000;
 const healedPoisonedDocs = new Set<string>();
 
@@ -192,6 +195,18 @@ export function writeCachedWorkspacePreferences(
       }
       return;
     }
+    let effectivePersonal = personal;
+    if (effectivePersonal === undefined) {
+      try {
+        const existingRaw = window.localStorage.getItem(scopeKey);
+        const existingParsed = existingRaw ? (JSON.parse(existingRaw) as { personal?: Record<string, unknown> } | null) : null;
+        if (existingParsed?.personal && typeof existingParsed.personal === 'object') {
+          effectivePersonal = readPersonal(existingParsed.personal);
+        }
+      } catch {
+        /* ignore */
+      }
+    }
     const safeValues: WorkspacePreferences =
       values.logoUrl && values.logoUrl.length > MAX_CACHED_LOGO_CHARS
         ? { ...values, logoUrl: DEFAULT_BRAND_LOGO_URL }
@@ -201,7 +216,7 @@ export function writeCachedWorkspacePreferences(
       tenantId,
       values: safeValues,
       ...(brandVerifiedOwnerUid ? { brandVerifiedOwnerUid } : {}),
-      ...(personal && Object.keys(personal).length ? { personal } : {}),
+      ...(effectivePersonal && Object.keys(effectivePersonal).length ? { personal: effectivePersonal } : {}),
       updatedAt: Date.now(),
     });
     window.localStorage.setItem(scopeKey, payload);
@@ -376,7 +391,44 @@ export async function saveWorkspacePreferences(tenantId: string, values: Workspa
     batch.set(doc(db, 'dashboardBrands', uid), record);
   }
   await batch.commit();
-  writeCachedWorkspacePreferences(uid, tenantId, values, undefined, uid);
+  let mergedPersonal: PersonalPreferences | undefined;
+  if (Object.keys(personalPatch).length && typeof window !== 'undefined') {
+    try {
+      const existingRaw = window.localStorage.getItem(workspaceAppearanceScopeKey(uid, tenantId));
+      const existingParsed = existingRaw ? (JSON.parse(existingRaw) as { personal?: Record<string, unknown> } | null) : null;
+      const base = existingParsed?.personal ? readPersonal(existingParsed.personal) : {};
+      mergedPersonal = readPersonal({ ...base, ...personalPatch });
+    } catch {
+      mergedPersonal = readPersonal(personalPatch as Record<string, unknown>);
+    }
+  }
+  writeCachedWorkspacePreferences(uid, tenantId, values, mergedPersonal, uid);
+  if (!isPlatformTeamRole(activeRole ?? undefined) || store.getState().auth.impersonation) {
+    const scopedPhoenix = getPhoenixBrand();
+    const brightness = clampThemeBrightness(values.themeBrightness);
+    const logoSize = clampLogoSize(values.logoSize);
+    const pal = resolveThemePaletteWithBrightness(values.theme, brightness);
+    const customLogo = !isDefaultBrandLogo(values.logoUrl) ? values.logoUrl : (scopedPhoenix?.logo || '');
+    const resolvedName =
+      values.name && values.name !== DEFAULT_BRAND_NAME
+        ? values.name
+        : (scopedPhoenix?.brand.name?.trim() || DEFAULT_BRAND_NAME);
+    writePreloaderBrand({
+      uid,
+      tenantId,
+      name: resolvedName,
+      logo: customLogo,
+      logoSize,
+      primary: pal.primary,
+      hover: pal.hover,
+      accent: pal.accent,
+      soft: pal.soft,
+      darkBg: pal.darkBg,
+      theme: values.theme,
+      themeBrightness: brightness,
+      mode: values.mode,
+    });
+  }
   if (Object.keys(personalPatch).length) {
     await setDoc(personalPreferencesRef(uid), personalPatch, { merge: true }).catch(() => {});
   }
@@ -579,12 +631,8 @@ export function useWorkspacePreferenceState() {
       const stillLoading = pending.size > 0;
       const workspace = liveWorkspace ?? (stillLoading ? initialCached?.workspace ?? null : null);
       const resolvedPersonal = inheritsProvider ? personal : { ...legacy, ...personal };
-      const verifiedOwner =
-        typeof rawTenantRecord?.brandVerifiedOwnerUid === 'string' && rawTenantRecord.brandVerifiedOwnerUid === uid
-          ? uid
-          : typeof rawOwnBrandRecord?.brandVerifiedOwnerUid === 'string' && rawOwnBrandRecord.brandVerifiedOwnerUid === uid
-          ? uid
-          : undefined;
+      // `liveWorkspace` has already passed `resolveSanitizedBrand` ownership verification for this `uid`.
+      const verifiedOwner = liveWorkspace ? uid : undefined;
 
       if (!stillLoading && !isPlatformView) {
         writeCachedWorkspacePreferences(uid, tenantId, liveWorkspace, resolvedPersonal, verifiedOwner);
@@ -792,7 +840,23 @@ export async function uploadBrandFile(tenantId: string, file: File, logo = false
   const target = ref(storage, `tenants/${tenantId}/branding/${crypto.randomUUID()}`);
   try {
     await uploadBytes(target, file, { contentType: file.type });
-    return { url: await getDownloadURL(target), path: target.fullPath };
+    const url = await getDownloadURL(target);
+    if (logo) {
+      if (file.type === 'image/svg+xml' && file.size <= 180 * 1024) {
+        void file.text()
+          .then(svgText => {
+            primePreloaderLogoThumbnail(url, `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgText)}`);
+          })
+          .catch(() => {});
+      } else {
+        void readCompactImageDataUrl(file)
+          .then(compactUrl => {
+            primePreloaderLogoThumbnail(url, compactUrl);
+          })
+          .catch(() => {});
+      }
+    }
+    return { url, path: target.fullPath };
   } catch (err) {
     if (!logo) throw err;
     if (file.type === 'image/svg+xml' && file.size <= 250 * 1024) {

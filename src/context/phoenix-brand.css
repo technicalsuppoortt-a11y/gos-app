@@ -514,21 +514,22 @@ html[data-gp-brand="true"][data-gp-brand][data-gp-brand][data-gp-brand][data-gp-
 }
 
 /* Template & Funnel Preview Pill Contrast Across All Themes and Light/Dark Modes */
-html[data-gp-brand="true"][data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .tsm-preview-pill {
-  background: rgba(15, 23, 42, 0.86) !important;
+html[data-gp-brand="true"][data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .tsm-preview-pill {
+  background: rgba(15, 23, 42, 0.88) !important;
   color: #ffffff !important;
-  border: 1px solid rgba(255, 255, 255, 0.3) !important;
-  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.26) !important;
+  border: 1px solid rgba(255, 255, 255, 0.28) !important;
+  box-shadow: 0 6px 16px rgba(15, 23, 42, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.14) !important;
+  text-decoration: none !important;
 }
-html[data-gp-brand="true"][data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .tsm-preview-pill :is(svg, span) {
+html[data-gp-brand="true"][data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .tsm-preview-pill :is(svg, span) {
   color: #ffffff !important;
 }
-html[data-gp-brand="true"][data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .tsm-preview-pill:is(:hover, :focus-visible) {
+html[data-gp-brand="true"][data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .tsm-preview-pill:is(:hover, :focus-visible) {
   background: var(--gp-action-bg, #7c3aed) !important;
   color: var(--gp-on-action, #ffffff) !important;
-  border-color: var(--gp-action-bg, #7c3aed) !important;
+  border-color: rgba(255, 255, 255, 0.42) !important;
 }
-html[data-gp-brand="true"][data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .tsm-preview-pill:is(:hover, :focus-visible) :is(svg, span) {
+html[data-gp-brand="true"][data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .tsm-preview-pill:is(:hover, :focus-visible) :is(svg, span) {
   color: var(--gp-on-action, #ffffff) !important;
 }
 html[data-gp-brand="true"][data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .pf-template-preview-action {

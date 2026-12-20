@@ -98,6 +98,18 @@ export function MySubscription({ audience, section, onSectionChange }: {
 
   const status = effectiveStatus(sub);
   const live = isLive(sub);
+  const checkoutPlanParam = searchParams.get('checkoutPlan');
+  useEffect(() => {
+    if (!checkoutPlanParam || plansLoading || !plans.length) return;
+    const matchedPlan = plans.find(p => p.id === checkoutPlanParam && p.kind === 'plan' && p.status === 'active');
+    if (matchedPlan) {
+      setCheckoutTarget({ plan: matchedPlan, quantity: 1, mode: 'plan' });
+    }
+    setSearchParams(current => {
+      current.delete('checkoutPlan');
+      return current;
+    }, { replace: true });
+  }, [checkoutPlanParam, plans, plansLoading, setSearchParams]);
   const trial = plans.find(plan => plan.kind === 'trial' && plan.enabled);
   const paidPlans = plans.filter(plan => plan.kind === 'plan' && (cycle === 'all' || plan.billingType === cycle));
   const addons = plans.filter(plan => plan.kind === 'addon');

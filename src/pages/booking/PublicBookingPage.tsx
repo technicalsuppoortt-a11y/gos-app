@@ -292,6 +292,7 @@ function PublicBookingFlow({
               qualificationQuestions: localPageOverride.qualificationQuestions,
               templateSettings: localPageOverride.templateSettings,
               crmRouting: localPageOverride.crmRouting,
+              ...(initial.page.titleOverride ? {} : localPageOverride.titleOverride ? { titleOverride: localPageOverride.titleOverride } : {}),
               ...(initial.page.brandSnapshot ? {} : { brandSnapshot: localPageOverride.brandSnapshot }),
             }
           : {}),
@@ -318,7 +319,8 @@ function PublicBookingFlow({
     if (typeof document === 'undefined' || !page) return;
     const previousTitle = document.title;
     const brandTitle = bookingBrand.name || 'Booking';
-    document.title = page.name ? `${page.name} | ${brandTitle}` : brandTitle;
+    const displayHeading = page.name?.trim() || page.titleOverride?.trim() || '';
+    document.title = displayHeading ? `${displayHeading} | ${brandTitle}` : brandTitle;
     const cleanupFavicon = bookingBrand.logoUrl
       ? applyWorkspaceFavicon(bookingBrand.logoUrl)
       : (() => {

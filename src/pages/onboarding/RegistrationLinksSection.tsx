@@ -4,15 +4,21 @@ import {
   AlertTriangle,
   ArrowUpRight,
   Building2,
+  CalendarClock,
   Check,
   ChevronLeft,
   ChevronRight,
+  Coins,
   Copy,
+  CreditCard,
+  Gem,
+  Gift,
   Infinity as InfinityIcon,
   LayoutGrid,
   Link2,
   Pencil,
   Plus,
+  RefreshCw,
   Search,
   Settings,
   ShieldCheck,
@@ -20,12 +26,14 @@ import {
   Trash2,
   UserCheck,
   Users,
+  Wallet,
   X,
 } from 'lucide-react';
 import { useUILanguage } from '../../i18n/display';
 import { Combobox } from '../../components/ui/Combobox';
 import { safeDate } from '../../utils/safeDate';
 import { showToast } from '../../utils/toast';
+import type { BillingPlan } from '../../backend/billing';
 import type { Invite } from './onboarding-store';
 import {
   ALL_AGENCY_TAB_IDS,
@@ -40,13 +48,17 @@ import {
   ALL_ADMIN_SETTINGS_IDS,
   ALL_ADMIN_TAB_IDS,
   buildRegistrationPageUrl,
+  generateRegistrationLinkSlug,
   isFullAdminAccess,
   normalizeAdminPermissions,
   resolveAdminPermissionsForUser,
+  sanitizeRegistrationLinkSlug,
   t4,
   type AdminRegistrationLink,
   type AdminUserPermissionRecord,
   type RegistrationAccountType,
+  type RegistrationPlanBillingMode,
+  type RegistrationRoutePrefix,
 } from './adminPermissionsAndLinks';
 
 function buildPageRange(
@@ -621,6 +633,11 @@ export function RegistrationLinkModal({
   agencyPermissionsMap,
   isFreePlanEnabled,
   freePlanName,
+  availablePlans = [],
+  defaultTrialDays = 14,
+  defaultTrialCredits = 100,
+  adminWalletCredits = null,
+  isPlatformOwner = false,
   onClose,
   onSave,
 }: {
@@ -631,15 +648,28 @@ export function RegistrationLinkModal({
   agencyPermissionsMap: Record<string, AgencyUserPermissionRecord>;
   isFreePlanEnabled: boolean;
   freePlanName: string;
+  availablePlans?: BillingPlan[];
+  defaultTrialDays?: number;
+  defaultTrialCredits?: number;
+  adminWalletCredits?: number | null;
+  isPlatformOwner?: boolean;
   onClose: () => void;
   onSave: (values: {
     id?: string;
+    customSlug?: string;
     title: string;
     accountType: RegistrationAccountType;
+    routePrefix: RegistrationRoutePrefix;
+    targetRoute: string;
     maxAccounts: number;
     existingUsedCount?: number;
     active: boolean;
     applyFreeTrial: boolean;
+    trialDays: number | null;
+    initialCredits: number | null;
+    assignedPlanId: string | null;
+    assignedPlanName: string;
+    planBillingMode: RegistrationPlanBillingMode;
     userPermissions: string[];
     userTemplateId?: string | null;
     adminPermissions: string[];
@@ -652,9 +682,20 @@ export function RegistrationLinkModal({
   const [title, setTitle] = useState('');
   const [accountType, setAccountType] =
     useState<RegistrationAccountType>('USER');
+  const [routePrefix, setRoutePrefix] =
+    useState<RegistrationRoutePrefix>('register');
+  const [customSlug, setCustomSlug] = useState('');
+  const [targetRoute, setTargetRoute] = useState('/dashboard');
+  const [previewCopied, setPreviewCopied] = useState(false);
   const [maxAccounts, setMaxAccounts] = useState<number>(25);
   const [active, setActive] = useState<boolean>(true);
   const [applyFreeTrial, setApplyFreeTrial] = useState<boolean>(true);
+  const [trialDays, setTrialDays] = useState<number>(defaultTrialDays);
+  const [initialCredits, setInitialCredits] =
+    useState<number>(defaultTrialCredits);
+  const [assignedPlanId, setAssignedPlanId] = useState<string>('');
+  const [planBillingMode, setPlanBillingMode] =
+    useState<RegistrationPlanBillingMode>('trial_grant_only');
   const [userPermissions, setUserPermissions] =
     useState<string[]>(ALL_AGENCY_TAB_IDS);
   const [userTemplateId, setUserTemplateId] = useState<string | null>(null);
@@ -667,12 +708,34 @@ export function RegistrationLinkModal({
   useEffect(() => {
     if (!open) return;
     setFormError('');
+    setPreviewCopied(false);
     if (editingLink) {
       setTitle(editingLink.title || '');
       setAccountType(editingLink.accountType);
+      setRoutePrefix(editingLink.routePrefix || 'register');
+      setCustomSlug(editingLink.id);
+      setTargetRoute(
+        editingLink.targetRoute ||
+          (editingLink.accountType === 'ADMIN' ? '/admin/dashboard' : '/dashboard'),
+      );
       setMaxAccounts(editingLink.maxAccounts);
       setActive(editingLink.active);
       setApplyFreeTrial(editingLink.applyFreeTrial);
+      setTrialDays(
+        editingLink.trialDays !== null && editingLink.trialDays !== undefined
+          ? editingLink.trialDays
+          : defaultTrialDays,
+      );
+      setInitialCredits(
+        editingLink.initialCredits !== null &&
+          editingLink.initialCredits !== undefined
+          ? editingLink.initialCredits
+          : editingLink.planBillingMode === 'complimentary'
+            ? 0
+            : defaultTrialCredits,
+      );
+      setAssignedPlanId(editingLink.assignedPlanId || '');
+      setPlanBillingMode(editingLink.planBillingMode || 'trial_grant_only');
       setUserPermissions(
         normalizeAgencyPermissions(editingLink.userPermissions),
       );
@@ -684,20 +747,172 @@ export function RegistrationLinkModal({
     } else {
       setTitle('');
       setAccountType('USER');
+      setRoutePrefix('register');
+      setCustomSlug(generateRegistrationLinkSlug());
+      setTargetRoute('/dashboard');
       setMaxAccounts(25);
       setActive(true);
-      setApplyFreeTrial(isFreePlanEnabled);
+      setApplyFreeTrial(true);
+      setTrialDays(defaultTrialDays);
+      setInitialCredits(defaultTrialCredits);
+      setAssignedPlanId('');
+      setPlanBillingMode('trial_grant_only');
       setUserPermissions([...ALL_AGENCY_TAB_IDS]);
       setUserTemplateId(null);
       setCopiedUserId(null);
       setAdminPermissions([...ALL_ADMIN_TAB_IDS]);
     }
-  }, [open, editingLink, isFreePlanEnabled]);
+  }, [open, editingLink, isFreePlanEnabled, defaultTrialDays, defaultTrialCredits]);
 
   if (!open) return null;
 
   const existingUsed = editingLink?.usedCount || 0;
   const isUnlimitedLimit = Number(maxAccounts) === 0;
+  const effectiveSlug = editingLink
+    ? editingLink.id
+    : sanitizeRegistrationLinkSlug(customSlug) || 'new-link';
+  const boundPreviewUrl = buildRegistrationPageUrl(effectiveSlug, routePrefix);
+
+  const selectedPlan =
+    availablePlans.find((p) => p.id === assignedPlanId) || null;
+  const getPlanDisplayName = (p: BillingPlan): string => {
+    if (typeof p.name === 'object' && p.name !== null) {
+      return ar ? p.name.ar || p.name.en : p.name.en || p.name.ar;
+    }
+    return String(p.name || p.id);
+  };
+  const selectedPlanName = selectedPlan
+    ? getPlanDisplayName(selectedPlan)
+    : editingLink?.assignedPlanId === assignedPlanId
+      ? editingLink?.assignedPlanName || ''
+      : '';
+  const selectedPlanCredits =
+    selectedPlan?.aiCredits ?? selectedPlan?.credits ?? 0;
+  const effectiveMode: RegistrationPlanBillingMode =
+    planBillingMode === 'complimentary' && !assignedPlanId
+      ? 'trial_grant_only'
+      : planBillingMode;
+
+  const perSignupWalletCost =
+    accountType !== 'USER'
+      ? 0
+      : effectiveMode === 'complimentary' && selectedPlan
+        ? selectedPlanCredits + Math.max(0, Math.trunc(Number(initialCredits) || 0))
+        : effectiveMode === 'payment_required' && !applyFreeTrial
+          ? 0
+          : applyFreeTrial
+            ? Math.max(0, Math.trunc(Number(initialCredits) || 0))
+            : 0;
+  const hasWalletWarning =
+    !isPlatformOwner &&
+    adminWalletCredits !== null &&
+    perSignupWalletCost > adminWalletCredits;
+
+  const targetRouteOptions =
+    accountType === 'ADMIN'
+      ? [
+          {
+            value: '/admin/dashboard',
+            label: t4(lang, {
+              en: 'Admin Dashboard (/admin/dashboard)',
+              ar: 'لوحة تحكم الأدمن (/admin/dashboard)',
+              nl: 'Admin-dashboard (/admin/dashboard)',
+              de: 'Admin-Dashboard (/admin/dashboard)',
+            }),
+          },
+          {
+            value: '/admin/users',
+            label: t4(lang, {
+              en: 'Sub-Accounts (/admin/users)',
+              ar: 'الحسابات الفرعية (/admin/users)',
+              nl: 'Subaccounts (/admin/users)',
+              de: 'Unterkonten (/admin/users)',
+            }),
+          },
+          {
+            value: '/admin/plans',
+            label: t4(lang, {
+              en: 'Plans & Subscriptions (/admin/plans)',
+              ar: 'الباقات والاشتراكات (/admin/plans)',
+              nl: 'Pakketten & abonnementen (/admin/plans)',
+              de: 'Tarife & Abonnements (/admin/plans)',
+            }),
+          },
+          {
+            value: '/admin/funnels',
+            label: t4(lang, {
+              en: 'Funnels & Templates Hub (/admin/funnels)',
+              ar: 'مركز المسارات والقوالب (/admin/funnels)',
+              nl: 'Funnels & sjablonen (/admin/funnels)',
+              de: 'Funnels & Vorlagen (/admin/funnels)',
+            }),
+          },
+        ]
+      : [
+          {
+            value: '/dashboard',
+            label: t4(lang, {
+              en: 'Workspace Home (/dashboard)',
+              ar: 'الرئيسية لمساحة العمل (/dashboard)',
+              nl: 'Werkruimte start (/dashboard)',
+              de: 'Arbeitsbereich Start (/dashboard)',
+            }),
+          },
+          {
+            value: '/dashboard/funnels',
+            label: t4(lang, {
+              en: 'Funnels & Websites (/dashboard/funnels)',
+              ar: 'المسارات والمواقع (/dashboard/funnels)',
+              nl: 'Funnels & websites (/dashboard/funnels)',
+              de: 'Funnels & Websites (/dashboard/funnels)',
+            }),
+          },
+          {
+            value: '/dashboard/booking',
+            label: t4(lang, {
+              en: 'Booking & Calendar (/dashboard/booking)',
+              ar: 'الحجوزات والتقويم (/dashboard/booking)',
+              nl: 'Boekingen & agenda (/dashboard/booking)',
+              de: 'Buchungen & Kalender (/dashboard/booking)',
+            }),
+          },
+          {
+            value: '/dashboard/crm',
+            label: t4(lang, {
+              en: 'CRM & Pipeline (/dashboard/crm)',
+              ar: 'إدارة العملاء CRM (/dashboard/crm)',
+              nl: 'CRM & pipeline (/dashboard/crm)',
+              de: 'CRM & Pipeline (/dashboard/crm)',
+            }),
+          },
+          {
+            value: '/dashboard/copilot',
+            label: t4(lang, {
+              en: 'AI Copilot (/dashboard/copilot)',
+              ar: 'المساعد الذكي (/dashboard/copilot)',
+              nl: 'AI Copilot (/dashboard/copilot)',
+              de: 'KI-Copilot (/dashboard/copilot)',
+            }),
+          },
+          {
+            value: '/dashboard/products',
+            label: t4(lang, {
+              en: 'Products & Payments (/dashboard/products)',
+              ar: 'المنتجات والمدفوعات (/dashboard/products)',
+              nl: 'Producten & betalingen (/dashboard/products)',
+              de: 'Produkte & Zahlungen (/dashboard/products)',
+            }),
+          },
+          {
+            value: '/dashboard/settings/billing?tab=plans',
+            label: t4(lang, {
+              en: 'Plans & Billing (/dashboard/settings/billing)',
+              ar: 'الباقات والفوترة (/dashboard/settings/billing)',
+              nl: 'Pakketten & facturatie (/dashboard/settings/billing)',
+              de: 'Tarife & Abrechnung (/dashboard/settings/billing)',
+            }),
+          },
+        ];
 
   const accountTypeCards: Array<{
     type: RegistrationAccountType;
@@ -836,6 +1051,31 @@ export function RegistrationLinkModal({
           );
           return;
         }
+        if (!editingLink) {
+          const cleaned = sanitizeRegistrationLinkSlug(customSlug);
+          if (cleaned.length < 3) {
+            setFormError(
+              t4(lang, {
+                en: 'Registration link slug must be at least 3 characters (letters, numbers, dashes, or underscores).',
+                ar: 'يجب أن يتكون معرّف رابط التسجيل من 3 أحرف أو أرقام على الأقل.',
+                nl: 'De registratielink-slug moet minimaal 3 tekens bevatten.',
+                de: 'Der Registrierungslink-Slug muss mindestens 3 Zeichen lang sein.',
+              }),
+            );
+            return;
+          }
+        }
+        if (accountType === 'USER' && effectiveMode === 'complimentary' && !assignedPlanId) {
+          setFormError(
+            t4(lang, {
+              en: 'Select a specific plan to enable Complimentary / Admin-Granted mode.',
+              ar: 'يرجى اختيار باقة محددة لتفعيل وضع المنح المجاني من الأدمن.',
+              nl: 'Selecteer een pakket om de gratis beheerdersmodus in te schakelen.',
+              de: 'Wählen Sie einen Tarif aus, um den kostenlosen Admin-Modus zu aktivieren.',
+            }),
+          );
+          return;
+        }
         setFormError('');
         setSaving(true);
         try {
@@ -861,14 +1101,61 @@ export function RegistrationLinkModal({
                     de: 'Kundenregistrierung',
                   });
 
+          const normalizedTarget =
+            accountType === 'ADMIN'
+              ? targetRoute.startsWith('/admin')
+                ? targetRoute
+                : '/admin/dashboard'
+              : targetRoute.startsWith('/dashboard')
+                ? targetRoute
+                : '/dashboard';
+          const parsedTrialDays = Math.max(
+            0,
+            Math.min(365, Math.trunc(Number(trialDays) || 0)),
+          );
+          const parsedInitialCredits = Math.max(
+            0,
+            Math.min(10000000, Math.trunc(Number(initialCredits) || 0)),
+          );
+
           await onSave({
             id: editingLink?.id,
+            customSlug: editingLink ? undefined : sanitizeRegistrationLinkSlug(customSlug),
             title: title.trim() || defaultLabel,
             accountType,
+            routePrefix,
+            targetRoute: normalizedTarget,
             maxAccounts: parsedLimit,
             existingUsedCount: editingLink?.usedCount,
             active,
-            applyFreeTrial: accountType === 'USER' ? applyFreeTrial : false,
+            applyFreeTrial:
+              accountType === 'USER'
+                ? effectiveMode === 'complimentary'
+                  ? false
+                  : applyFreeTrial
+                : false,
+            trialDays:
+              accountType === 'USER'
+                ? effectiveMode === 'complimentary'
+                  ? null
+                  : applyFreeTrial
+                    ? Math.max(1, parsedTrialDays || defaultTrialDays)
+                    : 0
+                : null,
+            initialCredits:
+              accountType === 'USER'
+                ? effectiveMode === 'complimentary'
+                  ? parsedInitialCredits
+                  : applyFreeTrial
+                    ? parsedInitialCredits
+                    : 0
+                : null,
+            assignedPlanId:
+              accountType === 'USER' && assignedPlanId ? assignedPlanId : null,
+            assignedPlanName:
+              accountType === 'USER' && assignedPlanId ? selectedPlanName : '',
+            planBillingMode:
+              accountType === 'USER' ? effectiveMode : 'trial_grant_only',
             userPermissions,
             userTemplateId,
             adminPermissions,
@@ -960,7 +1247,15 @@ export function RegistrationLinkModal({
                 key={card.type}
                 type="button"
                 className={`au-mode-card ${selected ? 'is-selected' : ''}`}
-                onClick={() => setAccountType(card.type)}
+                onClick={() => {
+                  setAccountType(card.type);
+                  setTargetRoute((curr) => {
+                    if (card.type === 'ADMIN') {
+                      return curr.startsWith('/admin') ? curr : '/admin/dashboard';
+                    }
+                    return curr.startsWith('/dashboard') ? curr : '/dashboard';
+                  });
+                }}
               >
                 <span className="au-mode-icon">{card.icon}</span>
                 <span className="au-mode-text">
@@ -1071,50 +1366,582 @@ export function RegistrationLinkModal({
         </label>
       </div>
 
-      {/* 3. Conditional Fields by Account Type */}
-      {accountType === 'USER' && (
-        <div className="au-freeplan-switch-card" style={{ marginBottom: 0 }}>
-          <div style={{ minWidth: 0 }}>
-            <b>
-              {t4(lang, {
-                en: 'Apply Free Trial to registered users',
-                ar: 'تطبيق التجربة المجانية على الحسابات المسجلة',
-                nl: 'Gratis proefperiode toepassen op nieuwe gebruikers',
-                de: 'Kostenlose Testversion auf registrierte Benutzer anwenden',
-              })}
-            </b>
+      {/* 2.5 Registration Link Route Binding & Post-Signup Target Route */}
+      <div className="au-reg-binding-card">
+        <div className="au-reg-binding-head">
+          <span className="au-reg-binding-title">
+            <Link2 size={14} />
             <span>
-              {applyFreeTrial && isFreePlanEnabled
-                ? t4(lang, {
-                    en: `Users registering via this link are automatically enrolled in "${freePlanName || 'Free Trial'}" immediately.`,
-                    ar: `سيتم تفعيل "${freePlanName || 'التجربة المجانية'}" تلقائياً وفورياً لكل مستخدم يسجل عبر هذا الرابط.`,
-                    nl: `Nieuwe gebruikers krijgen direct toegang tot "${freePlanName || 'Gratis proefperiode'}".`,
-                    de: `Registrierte Benutzer erhalten sofort "${freePlanName || 'Kostenlose Testversion'}".`,
-                  })
-                : t4(lang, {
-                    en: 'Users registering via this link will be prompted to select a paid subscription plan upon sign-in.',
-                    ar: 'سيُطلب من المستخدمين المسجلين عبر هذا الرابط اختيار باقة اشتراك مدفوعة عند الدخول للوحة التحكم.',
-                    nl: 'Gebruikers kiezen bij aanmelding een betaald abonnement.',
-                    de: 'Benutzer wählen nach der Anmeldung einen kostenpflichtigen Tarif.',
-                  })}
+              {t4(lang, {
+                en: 'Registration Link & Target Route Binding',
+                ar: 'ربط رابط صفحة التسجيل ومسار التوجيه',
+                nl: 'Registratielink & doelroute koppeling',
+                de: 'Registrierungslink & Zielrouten-Bindung',
+              })}
             </span>
-          </div>
+          </span>
           <button
             type="button"
-            role="switch"
-            aria-checked={applyFreeTrial && isFreePlanEnabled}
-            aria-label={t4(lang, {
-              en: 'Apply Free Trial',
-              ar: 'تطبيق التجربة المجانية',
-              nl: 'Gratis proefperiode toepassen',
-              de: 'Kostenlose Testversion anwenden',
-            })}
-            disabled={!isFreePlanEnabled}
-            onClick={() => setApplyFreeTrial((v) => !v)}
-            className={`ob-toggle ${applyFreeTrial && isFreePlanEnabled ? 'on' : ''}`}
+            className={`au-reg-copy-mini ${previewCopied ? 'is-copied' : ''}`}
+            onClick={async () => {
+              try {
+                await navigator.clipboard.writeText(boundPreviewUrl);
+                setPreviewCopied(true);
+                window.setTimeout(() => setPreviewCopied(false), 1800);
+              } catch {
+                /* ignore clipboard denial */
+              }
+            }}
           >
-            <span />
+            {previewCopied ? <Check size={12} /> : <Copy size={12} />}
+            <span>
+              {previewCopied
+                ? t4(lang, {
+                    en: 'Copied',
+                    ar: 'تم النسخ',
+                    nl: 'Gekopieerd',
+                    de: 'Kopiert',
+                  })
+                : t4(lang, {
+                    en: 'Copy Bound URL',
+                    ar: 'نسخ الرابط المرتبط',
+                    nl: 'URL kopiëren',
+                    de: 'URL kopieren',
+                  })}
+            </span>
           </button>
+        </div>
+
+        <div className="au-form-two-col">
+          <div className="au-modal-field">
+            <span>
+              {t4(lang, {
+                en: 'Registration Link URL / Slug',
+                ar: 'مسار ومعرّف رابط التسجيل',
+                nl: 'Registratielink URL / slug',
+                de: 'Registrierungslink-Pfad / Slug',
+              })}
+            </span>
+            <div className="au-reg-slug-composer" dir="ltr">
+              <select
+                aria-label={t4(lang, {
+                  en: 'Registration route prefix',
+                  ar: 'بادئة مسار التسجيل',
+                  nl: 'Registratieroute-prefix',
+                  de: 'Registrierungsrouten-Präfix',
+                })}
+                className="au-reg-prefix-select"
+                value={routePrefix}
+                onChange={(e) =>
+                  setRoutePrefix(
+                    e.target.value === 'signup' ? 'signup' : 'register',
+                  )
+                }
+              >
+                <option value="register">/register/</option>
+                <option value="signup">/signup/</option>
+              </select>
+              <input
+                type="text"
+                className="au-reg-slug-input"
+                value={editingLink ? editingLink.id : customSlug}
+                readOnly={Boolean(editingLink)}
+                maxLength={64}
+                placeholder="vip-clients"
+                onChange={(e) => {
+                  if (editingLink) return;
+                  setCustomSlug(
+                    e.target.value.toLowerCase().replace(/[^a-z0-9_-]+/g, '-'),
+                  );
+                }}
+              />
+              {!editingLink && (
+                <button
+                  type="button"
+                  className="au-reg-slug-gen-btn"
+                  onClick={() => setCustomSlug(generateRegistrationLinkSlug())}
+                  title={t4(lang, {
+                    en: 'Generate random link slug',
+                    ar: 'توليد معرّف عشوائي للرابط',
+                    nl: 'Genereer willekeurige slug',
+                    de: 'Zufälligen Slug generieren',
+                  })}
+                >
+                  <RefreshCw size={13} />
+                </button>
+              )}
+            </div>
+            <small className="au-reg-limit-hint" dir="ltr" title={boundPreviewUrl}>
+              {boundPreviewUrl}
+            </small>
+          </div>
+
+          <div className="au-modal-field">
+            <span>
+              {t4(lang, {
+                en: 'Post-Signup Target Route',
+                ar: 'الوجهة بعد التسجيل (المسار المستهدف)',
+                nl: 'Doelroute na registratie',
+                de: 'Zielroute nach Registrierung',
+              })}
+            </span>
+            <Combobox
+              label={t4(lang, {
+                en: 'Post-Signup Target Route',
+                ar: 'الوجهة بعد التسجيل',
+                nl: 'Doelroute na registratie',
+                de: 'Zielroute nach Registrierung',
+              })}
+              value={targetRoute}
+              dir={dir}
+              portal={true}
+              options={targetRouteOptions}
+              onChange={(val) => setTargetRoute(val)}
+            />
+            <small className="au-reg-limit-hint">
+              {accountType === 'USER' && effectiveMode === 'payment_required'
+                ? t4(lang, {
+                    en: 'Note: "Requires Payment / Approval" opens Checkout first before entering workspace.',
+                    ar: 'ملاحظة: وضع "يتطلب الدفع / الموافقة" يوجّه المسجل إلى الدفع أولاً قبل تفعيل الباقة.',
+                    nl: 'Let op: "Betaling vereist" opent eerst de betaalpagina.',
+                    de: 'Hinweis: "Zahlung erforderlich" öffnet zuerst den Checkout.',
+                  })
+                : t4(lang, {
+                    en: 'Page users land on immediately after completing registration.',
+                    ar: 'الصفحة التي ينتقل إليها المستخدم مباشرةً فور إتمام التسجيل.',
+                    nl: 'Pagina waar gebruikers direct na registratie terechtkomen.',
+                    de: 'Seite, auf die Benutzer direkt nach der Registrierung geleitet werden.',
+                  })}
+            </small>
+          </div>
+        </div>
+      </div>
+
+      {/* 3. Conditional Fields by Account Type */}
+      {accountType === 'USER' && (
+        <div className="au-reg-entitlements-card">
+          {/* 3A. Plan Assignment */}
+          <div className="au-modal-field">
+            <span className="au-reg-limit-label-row">
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                <Gem size={14} style={{ color: 'var(--au-accent)' }} />
+                <span>
+                  {t4(lang, {
+                    en: 'Assigned Subscription Plan (Optional)',
+                    ar: 'تعيين باقة اشتراك محددة (اختياري)',
+                    nl: 'Toegewezen abonnementspakket (optioneel)',
+                    de: 'Zugewiesener Abonnement-Tarif (optional)',
+                  })}
+                </span>
+              </span>
+              {!isPlatformOwner && adminWalletCredits !== null && (
+                <span className="au-reg-wallet-pill">
+                  <Wallet size={11} />
+                  <span>
+                    {t4(lang, {
+                      en: `Your Wallet: ${adminWalletCredits.toLocaleString('en-US')} cr`,
+                      ar: `رصيد محفظتك: ${adminWalletCredits.toLocaleString('en-US')} رصيد`,
+                      nl: `Uw wallet: ${adminWalletCredits.toLocaleString('en-US')} cr`,
+                      de: `Ihr Guthaben: ${adminWalletCredits.toLocaleString('en-US')} Cr`,
+                    })}
+                  </span>
+                </span>
+              )}
+            </span>
+
+            <Combobox
+              label={t4(lang, {
+                en: 'Select plan to bind to this link',
+                ar: 'اختر الباقة المرتبطة بهذا الرابط',
+                nl: 'Selecteer pakket voor deze link',
+                de: 'Tarif für diesen Link auswählen',
+              })}
+              value={assignedPlanId}
+              dir={dir}
+              portal={true}
+              options={[
+                {
+                  value: '',
+                  label: t4(lang, {
+                    en: 'None — Free Trial / Custom Credit Grant Only',
+                    ar: 'بدون باقة محددة — تجربة مجانية / منح رصيد مبدئي فقط',
+                    nl: 'Geen — Alleen gratis proefperiode / startcredits',
+                    de: 'Keiner — Nur kostenlose Testversion / Startguthaben',
+                  }),
+                },
+                ...availablePlans.map((p) => {
+                  const pName = getPlanDisplayName(p);
+                  const pCredits = p.aiCredits ?? p.credits ?? 0;
+                  const cycleTag =
+                    p.billingType === 'monthly'
+                      ? t4(lang, { en: 'mo', ar: 'شهري', nl: 'mnd', de: 'Mon.' })
+                      : p.billingType === 'annual'
+                        ? t4(lang, { en: 'yr', ar: 'سنوي', nl: 'jr', de: 'Jahr' })
+                        : p.billingType === 'lifetime'
+                          ? t4(lang, { en: 'lifetime', ar: 'مدى الحياة', nl: 'levenslang', de: 'lebenslang' })
+                          : `${p.durationDays || 30}d`;
+                  return {
+                    value: p.id,
+                    label: `${pName} — ${p.currency} ${p.price}/${cycleTag}`,
+                    badge: `${pCredits.toLocaleString('en-US')} cr`,
+                  };
+                }),
+              ]}
+              onChange={(nextPlanId) => {
+                setAssignedPlanId(nextPlanId);
+                if (!nextPlanId && planBillingMode === 'complimentary') {
+                  setPlanBillingMode('trial_grant_only');
+                  setInitialCredits(defaultTrialCredits);
+                }
+              }}
+            />
+          </div>
+
+          {/* 3B. Explicit Auditable Billing Mode Selector */}
+          <div className="au-modal-field">
+            <span className="au-modal-field-label">
+              {t4(lang, {
+                en: 'Signup Billing & Entitlement Mode',
+                ar: 'وضع الفوترة وتفعيل الاستحقاقات عند التسجيل',
+                nl: 'Facturerings- & activatiemodus bij registratie',
+                de: 'Abrechnungs- & Berechtigungsmodus bei Registrierung',
+              })}
+            </span>
+            <div className="au-reg-billing-modes">
+              <button
+                type="button"
+                className={`au-reg-bmode-card ${effectiveMode === 'trial_grant_only' ? 'is-selected' : ''}`}
+                onClick={() => {
+                  const wasComp = effectiveMode === 'complimentary';
+                  setPlanBillingMode('trial_grant_only');
+                  if (wasComp && initialCredits === 0) {
+                    setInitialCredits(defaultTrialCredits);
+                  }
+                }}
+              >
+                <div className="au-reg-bmode-top">
+                  <Gift size={15} />
+                  <b>
+                    {t4(lang, {
+                      en: 'Trial / Grant only',
+                      ar: 'تجربة / منح رصيد فقط',
+                      nl: 'Alleen proef / starttegoed',
+                      de: 'Nur Testversion / Startguthaben',
+                    })}
+                  </b>
+                  <span className="au-reg-bmode-tag is-safe">
+                    {t4(lang, {
+                      en: 'Default',
+                      ar: 'افتراضي آمن',
+                      nl: 'Standaard',
+                      de: 'Standard',
+                    })}
+                  </span>
+                </div>
+                <small>
+                  {t4(lang, {
+                    en: 'Activates trial days + bonus credits immediately without fabricating paid revenue.',
+                    ar: 'يفعّل أيام التجربة والرصيد المجاني فوراً دون تسجيل إيرادات مدفوعة وهمية.',
+                    nl: 'Activeert proefdagen + bonuscredits direct zonder betaalde omzet te vervalsen.',
+                    de: 'Aktiviert Testtage + Bonus-Credits sofort ohne fiktiven Umsatz.',
+                  })}
+                </small>
+              </button>
+
+              <button
+                type="button"
+                className={`au-reg-bmode-card ${effectiveMode === 'payment_required' ? 'is-selected' : ''}`}
+                onClick={() => {
+                  setPlanBillingMode('payment_required');
+                  setApplyFreeTrial(false);
+                }}
+              >
+                <div className="au-reg-bmode-top">
+                  <CreditCard size={15} />
+                  <b>
+                    {t4(lang, {
+                      en: 'Requires Payment / Approval',
+                      ar: 'يتطلب الدفع / موافقة الطلب',
+                      nl: 'Betaling / goedkeuring vereist',
+                      de: 'Zahlung / Freigabe erforderlich',
+                    })}
+                  </b>
+                </div>
+                <small>
+                  {t4(lang, {
+                    en: 'Routes through Checkout or Requests approval before activating paid plan entitlements.',
+                    ar: 'يوجّه المشترك لإتمام الدفع أو اعتماد طلبه في الطلبات قبل تفعيل مزايا الباقة.',
+                    nl: 'Leidt via afrekenen of goedkeuring voordat betaalde rechten actief worden.',
+                    de: 'Leitet über Checkout oder Anfrage-Freigabe vor Aktivierung des Tarifs.',
+                  })}
+                </small>
+              </button>
+
+              <button
+                type="button"
+                disabled={!assignedPlanId}
+                className={`au-reg-bmode-card ${effectiveMode === 'complimentary' ? 'is-selected' : ''} ${!assignedPlanId ? 'is-disabled' : ''}`}
+                onClick={() => {
+                  if (!assignedPlanId) return;
+                  setPlanBillingMode('complimentary');
+                  if (initialCredits === defaultTrialCredits) {
+                    setInitialCredits(0);
+                  }
+                }}
+                title={
+                  !assignedPlanId
+                    ? t4(lang, {
+                        en: 'Select an Assigned Plan above first',
+                        ar: 'اختر باقة اشتراك محددة أعلاه أولاً',
+                        nl: 'Selecteer eerst hierboven een pakket',
+                        de: 'Wählen Sie oben zuerst einen Tarif aus',
+                      })
+                    : undefined
+                }
+              >
+                <div className="au-reg-bmode-top">
+                  <ShieldCheck size={15} />
+                  <b>
+                    {t4(lang, {
+                      en: 'Complimentary / Admin-Granted',
+                      ar: 'مجاني ممنوح من الأدمن',
+                      nl: 'Gratis / Door admin toegekend',
+                      de: 'Kostenlos / Vom Admin gewährt',
+                    })}
+                  </b>
+                  <span className="au-reg-bmode-tag is-audit">
+                    $0 MRR
+                  </span>
+                </div>
+                <small>
+                  {t4(lang, {
+                    en: 'Activates plan as an auditable $0 admin grant (never inflates MRR) using your credit wallet.',
+                    ar: 'يفعّل الباقة كمنحة موثقة بقيمة 0 (لا تضخّم الإيرادات MRR) مع خصم الرصيد من محفظتك.',
+                    nl: 'Activeert pakket als $0 beheerdersgift zonder MRR te verhogen, uit uw wallet.',
+                    de: 'Aktiviert den Tarif als dokumentierte 0-$-Admin-Zuteilung ohne MRR-Aufblähung.',
+                  })}
+                </small>
+              </button>
+            </div>
+          </div>
+
+          {/* 3C. Trial Days & Free/Bonus Credits Configuration */}
+          {effectiveMode !== 'complimentary' ? (
+            <div className="au-reg-trial-config">
+              <div className="au-freeplan-switch-card" style={{ marginBottom: 0 }}>
+                <div style={{ minWidth: 0 }}>
+                  <b>
+                    {t4(lang, {
+                      en: 'Apply Free Trial & Initial Credits on Signup',
+                      ar: 'تفعيل فترة التجربة المجانية والرصيد المبدئي عند التسجيل',
+                      nl: 'Gratis proefperiode & startcredits toepassen bij registratie',
+                      de: 'Kostenlose Testphase & Startguthaben bei Registrierung aktivieren',
+                    })}
+                  </b>
+                  <span>
+                    {applyFreeTrial
+                      ? t4(lang, {
+                          en: `Grants ${Math.max(1, trialDays || defaultTrialDays)} trial day(s) and ${(initialCredits || 0).toLocaleString('en-US')} free credit(s) immediately on signup (${freePlanName || 'Free Trial'}).`,
+                          ar: `يمنح ${Math.max(1, trialDays || defaultTrialDays)} يوم تجربة مجانية و ${(initialCredits || 0).toLocaleString('en-US')} رصيد مجاني فور التسجيل.`,
+                          nl: `Geeft direct ${Math.max(1, trialDays || defaultTrialDays)} proefdagen en ${(initialCredits || 0).toLocaleString('en-US')} gratis credits.`,
+                          de: `Gewährt sofort ${Math.max(1, trialDays || defaultTrialDays)} Testtage und ${(initialCredits || 0).toLocaleString('en-US')} Gratis-Credits.`,
+                        })
+                      : t4(lang, {
+                          en: 'No free trial or bonus credits granted upfront; users proceed straight to plan checkout.',
+                          ar: 'لن يتم منح أيام تجربة أو رصيد مجاني مسبقاً؛ ينتقل المستخدم لاختيار وسداد الباقة مباشرة.',
+                          nl: 'Geen gratis proefperiode vooraf; gebruikers gaan direct naar afrekenen.',
+                          de: 'Keine Testphase vorab; Benutzer wechseln direkt zum Tarif-Checkout.',
+                        })}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={applyFreeTrial}
+                  aria-label={t4(lang, {
+                    en: 'Apply Free Trial',
+                    ar: 'تطبيق التجربة المجانية',
+                    nl: 'Gratis proefperiode toepassen',
+                    de: 'Kostenlose Testversion anwenden',
+                  })}
+                  onClick={() => setApplyFreeTrial((v) => !v)}
+                  className={`ob-toggle ${applyFreeTrial ? 'on' : ''}`}
+                >
+                  <span />
+                </button>
+              </div>
+
+              {applyFreeTrial && (
+                <div className="au-form-two-col" style={{ marginTop: 10 }}>
+                  <label className="au-modal-field">
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                      <CalendarClock size={13} style={{ color: 'var(--au-accent)' }} />
+                      <span>
+                        {t4(lang, {
+                          en: 'Free Trial Days',
+                          ar: 'عدد أيام التجربة المجانية',
+                          nl: 'Gratis proefdagen',
+                          de: 'Kostenlose Testtage',
+                        })}
+                      </span>
+                    </span>
+                    <input
+                      type="number"
+                      className="au-modal-input"
+                      min={1}
+                      max={365}
+                      dir="ltr"
+                      value={trialDays}
+                      onChange={(e) => {
+                        const raw = e.target.value;
+                        if (raw === '') {
+                          setTrialDays(1);
+                          return;
+                        }
+                        const parsed = Math.trunc(Number(raw));
+                        setTrialDays(
+                          Number.isFinite(parsed)
+                            ? Math.max(1, Math.min(365, parsed))
+                            : defaultTrialDays,
+                        );
+                      }}
+                    />
+                    <small className="au-reg-limit-hint">
+                      {t4(lang, {
+                        en: `1–365 days (Workspace default: ${defaultTrialDays} days).`,
+                        ar: `من 1 إلى 365 يوماً (الافتراضي: ${defaultTrialDays} يوم).`,
+                        nl: `1–365 dagen (Standaard: ${defaultTrialDays} dagen).`,
+                        de: `1–365 Tage (Standard: ${defaultTrialDays} Tage).`,
+                      })}
+                    </small>
+                  </label>
+
+                  <label className="au-modal-field">
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                      <Coins size={13} style={{ color: 'var(--au-accent)' }} />
+                      <span>
+                        {t4(lang, {
+                          en: 'Initial Free / Bonus Credits',
+                          ar: 'الرصيد المجاني / الإضافي عند التسجيل',
+                          nl: 'Initiële gratis / bonuscredits',
+                          de: 'Start- / Bonus-Credits bei Registrierung',
+                        })}
+                      </span>
+                    </span>
+                    <input
+                      type="number"
+                      className="au-modal-input"
+                      min={0}
+                      max={1000000}
+                      dir="ltr"
+                      value={initialCredits}
+                      onChange={(e) => {
+                        const raw = e.target.value;
+                        if (raw === '') {
+                          setInitialCredits(0);
+                          return;
+                        }
+                        const parsed = Math.trunc(Number(raw));
+                        setInitialCredits(
+                          Number.isFinite(parsed) && parsed >= 0
+                            ? Math.min(1000000, parsed)
+                            : 0,
+                        );
+                      }}
+                    />
+                    <small className="au-reg-limit-hint">
+                      {t4(lang, {
+                        en: `AI credits granted on signup (Default: ${defaultTrialCredits}).`,
+                        ar: `رصيد ذكاء اصطناعي يُمنح فور التسجيل (الافتراضي: ${defaultTrialCredits}).`,
+                        nl: `AI-credits bij aanmelding (Standaard: ${defaultTrialCredits}).`,
+                        de: `KI-Credits bei Anmeldung (Standard: ${defaultTrialCredits}).`,
+                      })}
+                    </small>
+                  </label>
+                </div>
+              )}
+            </div>
+          ) : (
+            <div className="au-reg-complimentary-box">
+              <div className="au-form-two-col">
+                <label className="au-modal-field">
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                    <Coins size={13} style={{ color: 'var(--au-accent)' }} />
+                    <span>
+                      {t4(lang, {
+                        en: 'Additional Bonus Credits on Signup',
+                        ar: 'رصيد إضافي هدية فوق رصيد الباقة',
+                        nl: 'Extra bonuscredits bovenop pakket',
+                        de: 'Zusätzliche Bonus-Credits zum Tarif',
+                      })}
+                    </span>
+                  </span>
+                  <input
+                    type="number"
+                    className="au-modal-input"
+                    min={0}
+                    max={1000000}
+                    dir="ltr"
+                    value={initialCredits}
+                    onChange={(e) => {
+                      const raw = e.target.value;
+                      if (raw === '') {
+                        setInitialCredits(0);
+                        return;
+                      }
+                      const parsed = Math.trunc(Number(raw));
+                      setInitialCredits(
+                        Number.isFinite(parsed) && parsed >= 0
+                          ? Math.min(1000000, parsed)
+                          : 0,
+                      );
+                    }}
+                  />
+                  <small className="au-reg-limit-hint">
+                    {t4(lang, {
+                      en: `Plan includes ${selectedPlanCredits.toLocaleString('en-US')} cr + ${(initialCredits || 0).toLocaleString('en-US')} bonus = ${perSignupWalletCost.toLocaleString('en-US')} cr/signup.`,
+                      ar: `رصيد الباقة ${selectedPlanCredits.toLocaleString('en-US')} + إضافي ${(initialCredits || 0).toLocaleString('en-US')} = ${perSignupWalletCost.toLocaleString('en-US')} رصيد لكل حساب.`,
+                      nl: `Pakket ${selectedPlanCredits.toLocaleString('en-US')} + ${(initialCredits || 0).toLocaleString('en-US')} bonus = ${perSignupWalletCost.toLocaleString('en-US')} cr/account.`,
+                      de: `Tarif ${selectedPlanCredits.toLocaleString('en-US')} + ${(initialCredits || 0).toLocaleString('en-US')} Bonus = ${perSignupWalletCost.toLocaleString('en-US')} Cr/Konto.`,
+                    })}
+                  </small>
+                </label>
+
+                <div className="au-reg-audit-note">
+                  <b>
+                    {t4(lang, {
+                      en: 'Auditable Complimentary Grant',
+                      ar: 'منحة مجانية موثّقة بدون إيراد وهمي',
+                      nl: 'Controleerbare gratis toekenning',
+                      de: 'Prüfbare kostenlose Admin-Zuteilung',
+                    })}
+                  </b>
+                  <span>
+                    {t4(lang, {
+                      en: 'Recorded with isComplimentary: true and paidAmount: 0. Never inflates MRR or paid invoices, and enforces your Admin wallet & client limits.',
+                      ar: 'يُسجّل الاشتراك بعلامة منحة مجانية (paidAmount: 0) فلا يضخّم الإيراد الشهري MRR أو الفواتير المدفوعة، مع احترام سقف العملاء ورصيد محفظتك.',
+                      nl: 'Vastgelegd met isComplimentary: true en paidAmount: 0. Verhoogt nooit MRR of betaalde facturen.',
+                      de: 'Wird mit isComplimentary: true und paidAmount: 0 erfasst. Erhöht niemals MRR oder bezahlte Rechnungen.',
+                    })}
+                  </span>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {hasWalletWarning && (
+            <div className="au-reg-wallet-warn" role="status">
+              <AlertTriangle size={14} />
+              <span>
+                {t4(lang, {
+                  en: `Each signup requires ${perSignupWalletCost.toLocaleString('en-US')} credits, which exceeds your current wallet balance (${(adminWalletCredits ?? 0).toLocaleString('en-US')} credits). Top up your Admin wallet before sharing this link.`,
+                  ar: `يتطلب كل تسجيل ${perSignupWalletCost.toLocaleString('en-US')} رصيد، وهو أعلى من رصيد محفظتك الحالي (${(adminWalletCredits ?? 0).toLocaleString('en-US')} رصيد). يرجى شحن رصيدك قبل مشاركة الرابط.`,
+                  nl: `Elke registratie vereist ${perSignupWalletCost.toLocaleString('en-US')} credits, meer dan uw huidige saldo (${(adminWalletCredits ?? 0).toLocaleString('en-US')}).`,
+                  de: `Jede Registrierung benötigt ${perSignupWalletCost.toLocaleString('en-US')} Credits und übersteigt Ihr aktuelles Guthaben (${(adminWalletCredits ?? 0).toLocaleString('en-US')}).`,
+                })}
+              </span>
+            </div>
+          )}
         </div>
       )}
 
@@ -1195,7 +2022,7 @@ export function RegistrationLinksView({
   const filteredLinks = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return links.filter((link) => {
-      const url = buildRegistrationPageUrl(link.id).toLowerCase();
+      const url = buildRegistrationPageUrl(link.id, link.routePrefix).toLowerCase();
       const matchesQuery =
         !q ||
         link.title.toLowerCase().includes(q) ||
@@ -1230,7 +2057,7 @@ export function RegistrationLinksView({
     statusFilter !== 'ALL';
 
   const copyRegistrationUrl = async (link: AdminRegistrationLink) => {
-    const url = buildRegistrationPageUrl(link.id);
+    const url = buildRegistrationPageUrl(link.id, link.routePrefix);
     try {
       await navigator.clipboard.writeText(url);
       setCopiedId(link.id);
@@ -1551,7 +2378,7 @@ export function RegistrationLinksView({
                     </tr>
                   ))
                 : pagedLinks.map((link) => {
-                    const fullUrl = buildRegistrationPageUrl(link.id);
+                    const fullUrl = buildRegistrationPageUrl(link.id, link.routePrefix);
                     const effStatus = getEffectiveStatus(link);
                     const isFull = effStatus === 'FULL';
                     const isUnlimited = link.maxAccounts === 0;
@@ -1593,7 +2420,7 @@ export function RegistrationLinksView({
                                 dir="ltr"
                                 title={fullUrl}
                               >
-                                /register/{link.id}
+                                /{link.routePrefix || 'register'}/{link.id}
                               </span>
                             </div>
                           </div>
@@ -1613,24 +2440,74 @@ export function RegistrationLinksView({
                             </span>
 
                             {link.accountType === 'USER' && (
-                              <span className="au-perm-mini-tag">
-                                <Sparkles size={11} />
-                                <span>
-                                  {link.applyFreeTrial
-                                    ? t4(lang, {
-                                        en: 'Free Trial On',
-                                        ar: 'تجربة مجانية',
-                                        nl: 'Gratis proef aan',
-                                        de: 'Testversion aktiv',
-                                      })
-                                    : t4(lang, {
-                                        en: 'Paid Plan Flow',
-                                        ar: 'اشتراك مدفوع',
-                                        nl: 'Betaald pakket',
-                                        de: 'Kostenpflichtig',
+                              <>
+                                {link.planBillingMode === 'complimentary' && link.assignedPlanId ? (
+                                  <span className="au-perm-mini-tag">
+                                    <Gem size={11} />
+                                    <span>
+                                      {t4(lang, {
+                                        en: `Complimentary · ${link.assignedPlanName || 'Plan'}`,
+                                        ar: `منحة مجانية · ${link.assignedPlanName || 'باقة'}`,
+                                        nl: `Gratis · ${link.assignedPlanName || 'Pakket'}`,
+                                        de: `Gratis · ${link.assignedPlanName || 'Tarif'}`,
                                       })}
-                                </span>
-                              </span>
+                                      {link.initialCredits && link.initialCredits > 0
+                                        ? ` (+${link.initialCredits})`
+                                        : ''}
+                                    </span>
+                                  </span>
+                                ) : link.planBillingMode === 'payment_required' ? (
+                                  <span className="au-perm-mini-tag">
+                                    <CreditCard size={11} />
+                                    <span>
+                                      {link.assignedPlanName
+                                        ? t4(lang, {
+                                            en: `Payment Req · ${link.assignedPlanName}`,
+                                            ar: `يتطلب الدفع · ${link.assignedPlanName}`,
+                                            nl: `Betaling · ${link.assignedPlanName}`,
+                                            de: `Zahlung · ${link.assignedPlanName}`,
+                                          })
+                                        : t4(lang, {
+                                            en: 'Requires Payment',
+                                            ar: 'يتطلب الدفع',
+                                            nl: 'Betaling vereist',
+                                            de: 'Zahlung erforderlich',
+                                          })}
+                                    </span>
+                                  </span>
+                                ) : (
+                                  <span className="au-perm-mini-tag">
+                                    <Sparkles size={11} />
+                                    <span>
+                                      {link.applyFreeTrial
+                                        ? [
+                                            link.assignedPlanName
+                                              ? `${link.assignedPlanName} (${t4(lang, { en: 'Trial', ar: 'تجربة', nl: 'Proef', de: 'Test' })})`
+                                              : t4(lang, {
+                                                  en: 'Free Trial',
+                                                  ar: 'تجربة مجانية',
+                                                  nl: 'Gratis proef',
+                                                  de: 'Testversion',
+                                                }),
+                                            link.trialDays !== null && link.trialDays > 0
+                                              ? `${link.trialDays}d`
+                                              : null,
+                                            link.initialCredits !== null && link.initialCredits >= 0
+                                              ? `${link.initialCredits} cr`
+                                              : null,
+                                          ]
+                                            .filter(Boolean)
+                                            .join(' · ')
+                                        : t4(lang, {
+                                            en: 'Paid Plan Flow',
+                                            ar: 'اشتراك مدفوع',
+                                            nl: 'Betaald pakket',
+                                            de: 'Kostenpflichtig',
+                                          })}
+                                    </span>
+                                  </span>
+                                )}
+                              </>
                             )}
 
                             {link.accountType === 'AGENCY' && (

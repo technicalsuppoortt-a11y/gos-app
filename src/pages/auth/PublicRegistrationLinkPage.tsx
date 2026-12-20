@@ -245,15 +245,34 @@ export const PublicRegistrationLinkPage: React.FC = () => {
       );
 
       if (result.role === 'ADMIN') {
-        navigate('/admin/dashboard', { replace: true });
+        const adminDest =
+          result.targetRoute?.startsWith('/admin')
+            ? result.targetRoute
+            : link.targetRoute?.startsWith('/admin')
+              ? link.targetRoute
+              : '/admin/dashboard';
+        navigate(adminDest, { replace: true });
       } else if (
-        link.accountType === 'USER' &&
-        !link.applyFreeTrial &&
-        result.planAssigned === false
+        result.requiresCheckout ||
+        (link.accountType === 'USER' &&
+          link.planBillingMode === 'payment_required') ||
+        (link.accountType === 'USER' &&
+          !link.applyFreeTrial &&
+          result.planAssigned === false)
       ) {
-        navigate('/dashboard/settings/billing?tab=plans', { replace: true });
+        const planParam = result.checkoutPlanId || link.assignedPlanId;
+        const billingUrl = planParam
+          ? `/dashboard/settings/billing?tab=plans&checkoutPlan=${encodeURIComponent(planParam)}`
+          : '/dashboard/settings/billing?tab=plans';
+        navigate(billingUrl, { replace: true });
       } else {
-        navigate('/dashboard', { replace: true });
+        const userDest =
+          result.targetRoute?.startsWith('/dashboard')
+            ? result.targetRoute
+            : link.targetRoute?.startsWith('/dashboard')
+              ? link.targetRoute
+              : '/dashboard';
+        navigate(userDest, { replace: true });
       }
     } catch (err) {
       setRequestId(crypto.randomUUID().replace(/-/g, ''));

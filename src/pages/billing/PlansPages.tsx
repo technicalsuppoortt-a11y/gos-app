@@ -86,7 +86,7 @@ function ProviderConsole({ ownerId, isPlatform, allowedTools, locked }: { ownerI
   const live = mergedSubscribers.filter(sub => isLive(sub));
   const issued = mergedWallets.reduce((sum, wallet) => sum + (wallet.balance ?? 0), 0);
   const currencies = [...new Set(plans.filter(plan => plan.kind === 'plan').map(plan => plan.currency))];
-  const mrr = currencies.length === 1 ? live.filter(sub => sub.plan?.kind === 'plan').reduce((sum, sub) => sum + (sub.plan.billingType === 'monthly' ? sub.plan.price : sub.plan.billingType === 'annual' ? sub.plan.price / 12 : 0), 0) : null;
+  const mrr = currencies.length === 1 ? live.filter(sub => sub.plan?.kind === 'plan' && !sub.isComplimentary && !sub.plan?.isComplimentary && sub.paidAmount !== 0).reduce((sum, sub) => sum + (sub.plan.billingType === 'monthly' ? sub.plan.price : sub.plan.billingType === 'annual' ? sub.plan.price / 12 : 0), 0) : null;
 
   return (
     <>

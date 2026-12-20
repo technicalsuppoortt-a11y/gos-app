@@ -11,13 +11,19 @@ import { SessionReadyContext } from './sessionState';
 import type { StoredAuth, Role } from '../types/auth';
 import { isPlatformTeamRole } from '../router/platformAccess';
 import { clearPhoenixBrand, getPhoenixBrand, loadPhoenixBrand } from './phoenixBrand';
-import { clearPreloaderBrand, sanitizeBrandCachesForScope } from '../branding/preloaderBrand';
+import {
+  clearPreloaderBrand,
+  readActiveBootAuthScope,
+  sanitizeBrandCachesForScope,
+  writeBootAuthScope,
+} from '../branding/preloaderBrand';
 import { resetWorkspaceFavicon } from '../branding/workspaceFavicon';
 import { clearCachedWorkspacePreferences, DEFAULT_BRAND_NAME } from './workspacePreferences';
 import { loginWithPhoenix } from './phoenixLogin';
 import { translateTextForLanguage } from '../i18n/display';
 
 function resetGlobalBrandSurface() {
+  writeBootAuthScope(null);
   clearPhoenixBrand();
   clearPreloaderBrand();
   clearCachedWorkspacePreferences();
@@ -398,7 +404,13 @@ export async function resolveSession(user: User, forceRefreshToken = false): Pro
     ? data.tenantId
     : `workspace-${user.uid}`;
 
-  const impersonating = !!store.getState().auth.impersonation;
+  const bootScope = readActiveBootAuthScope();
+  const pendingPersistedImpersonation =
+    (role === 'ADMIN' || role === 'SUPER_ADMIN') &&
+    bootScope.principalUid === user.uid &&
+    Boolean(bootScope.activeUid) &&
+    bootScope.activeUid !== user.uid;
+  const impersonating = !!store.getState().auth.impersonation || pendingPersistedImpersonation;
   if (!impersonating) {
     sanitizeBrandCachesForScope(user.uid);
   }
@@ -412,6 +424,13 @@ export async function resolveSession(user: User, forceRefreshToken = false): Pro
   }
   if (!phoenix && (!impersonating || isPlatformTeamRole(role) || getPhoenixBrand()?.uid !== user.uid)) {
     if (!impersonating) clearPhoenixBrand();
+  }
+  if (auth.currentUser?.uid === user.uid) {
+    writeBootAuthScope({
+      uid: user.uid,
+      role,
+      tenantId: role === 'CUSTOMER' ? '' : tenantId,
+    });
   }
   resolvedProfileSignatures.set(user, profileSignature(data));
   try { sessionStorage.removeItem(NOTICE_KEY); } catch { /* noop */ }

@@ -200,10 +200,11 @@ export function LandingBookingWidget({
   const page = useMemo(
     () => ({
       ...basePage,
+      titleOverride: basePage.titleOverride?.trim() || item.content.calendarTitle?.trim() || '',
       language: locale.lang,
       ...(elementCrmRouting ? { crmRouting: elementCrmRouting } : {}),
     }),
-    [basePage, locale.lang, elementCrmRouting]
+    [basePage, item.content.calendarTitle, locale.lang, elementCrmRouting]
   );
   const bookings = remoteData?.bookings ?? storedAppointments;
 

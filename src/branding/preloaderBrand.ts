@@ -1,3 +1,5 @@
+import { resolveThemePaletteWithBrightness } from './workspaceTheme';
+
 const DEFAULT_BRAND_NAME = 'Upklick';
 
 function isDefaultBrandLogo(url?: string | null): boolean {
@@ -14,6 +16,7 @@ function isDefaultBrandLogo(url?: string | null): boolean {
 
 export const PRELOADER_BRAND_STORAGE_KEY = 'gos.preloader.brand';
 export const BRAND_ISOLATION_VERSION_KEY = 'gos.brand.isolation.v2';
+export const BOOT_AUTH_SCOPE_STORAGE_KEY = 'gos.auth.boot_scope.v1';
 
 export interface PreloaderBrandSnapshot {
   uid?: string;
@@ -36,9 +39,22 @@ export interface PreloaderBrandSnapshot {
   isCustom: boolean;
 }
 
-const WORKSPACE_LOADER_PATH_RE = /^\/(dashboard|admin|crm|contacts|funnels|websites|forms|domains|media-storage|onboarding|auth\/phoenix|template-preview|asset-preview|book|product-preview|admin-preview|portal|s|p|site)(\/|$)/i;
+const WORKSPACE_LOADER_PATH_RE = /^\/(dashboard|admin|crm|contacts|funnels|websites|forms|domains|media-storage|onboarding|settings|auth\/phoenix|template-preview|asset-preview|book|product-preview|admin-preview|portal|s|p|site)(\/|$)/i;
 const PREVIEW_LOADER_PATH_RE = /^\/(book|template-preview|asset-preview|product-preview|admin-preview|s|p|site)(\/|$)/i;
 const SUPER_ADMIN_PATH_RE = /^\/super-admin(\/|$)/i;
+const PLATFORM_NON_TENANT_ROLE_RE = /^(SUPER_ADMIN|PLATFORM_SUPPORT|PLATFORM_FINANCE|CUSTOMER)$/i;
+const WORKSPACE_THEME_NAMES = new Set([
+  'violet',
+  'slate',
+  'midnight',
+  'emerald',
+  'amber',
+  'ocean',
+  'royal',
+  'crimson',
+  'cyber',
+  'minimalist',
+]);
 const SAFE_COLOR_RE = /^(#[0-9a-fA-F]{3,8}|rgba?\([^();]{1,64}\)|hsla?\([^();]{1,64}\))$/;
 const MAX_INLINE_LOGO_CHARS = 240_000;
 
@@ -49,7 +65,39 @@ export interface ActiveBootAuthScope {
   inheritedOwnerUid: string;
 }
 
-/** Synchronously inspects Firebase Auth + impersonation keys in localStorage before Redux hydrates. */
+/**
+ * Persists the principal Firebase Auth scope in localStorage so synchronous pre-paint
+ * hydration (`index.html` and React's first pre-auth frame) resolves the active tenant
+ * brand even when Firebase Auth v12 persists credentials in IndexedDB instead of localStorage.
+ */
+export function writeBootAuthScope(
+  scope: { uid: string; role?: string | null; tenantId?: string | null } | null,
+): void {
+  if (typeof window === 'undefined') return;
+  try {
+    if (!scope || !scope.uid || !scope.uid.trim()) {
+      window.localStorage.setItem(
+        BOOT_AUTH_SCOPE_STORAGE_KEY,
+        JSON.stringify({ uid: '', signedOut: true, updatedAt: Date.now() }),
+      );
+      return;
+    }
+    window.localStorage.setItem(
+      BOOT_AUTH_SCOPE_STORAGE_KEY,
+      JSON.stringify({
+        uid: scope.uid.trim(),
+        role: typeof scope.role === 'string' ? scope.role.trim().toUpperCase() : '',
+        tenantId: typeof scope.tenantId === 'string' ? scope.tenantId.trim() : '',
+        signedOut: false,
+        updatedAt: Date.now(),
+      }),
+    );
+  } catch {
+    /* ignore restricted storage errors */
+  }
+}
+
+/** Synchronously inspects Firebase Auth, persisted boot scope, and impersonation keys in localStorage before Redux hydrates. */
 export function readActiveBootAuthScope(): ActiveBootAuthScope {
   const empty: ActiveBootAuthScope = {
     principalUid: '',
@@ -60,6 +108,9 @@ export function readActiveBootAuthScope(): ActiveBootAuthScope {
   if (typeof window === 'undefined') return empty;
   try {
     let principalUid = '';
+    let principalRole = '';
+    let principalTenantId = '';
+
     for (let i = 0; i < window.localStorage.length; i++) {
       const key = window.localStorage.key(i);
       if (!key || !key.startsWith('firebase:authUser:')) continue;
@@ -71,7 +122,62 @@ export function readActiveBootAuthScope(): ActiveBootAuthScope {
         break;
       }
     }
+
+    const rawBootScope = window.localStorage.getItem(BOOT_AUTH_SCOPE_STORAGE_KEY);
+    if (rawBootScope) {
+      try {
+        const parsedScope = JSON.parse(rawBootScope) as {
+          uid?: unknown;
+          role?: unknown;
+          tenantId?: unknown;
+          signedOut?: unknown;
+        } | null;
+        if (!principalUid && parsedScope?.signedOut === true) {
+          return empty;
+        }
+        const scopeUid = typeof parsedScope?.uid === 'string' ? parsedScope.uid.trim() : '';
+        if (!principalUid && scopeUid) {
+          principalUid = scopeUid;
+        }
+        if (scopeUid && scopeUid === principalUid) {
+          principalRole = typeof parsedScope?.role === 'string' ? parsedScope.role.trim().toUpperCase() : '';
+          principalTenantId = typeof parsedScope?.tenantId === 'string' ? parsedScope.tenantId.trim() : '';
+        }
+      } catch {
+        /* ignore malformed boot scope JSON */
+      }
+    } else if (!principalUid) {
+      // First-reload migration fallback before `gos.auth.boot_scope.v1` has been written once.
+      const rawPre = window.localStorage.getItem(PRELOADER_BRAND_STORAGE_KEY);
+      if (rawPre) {
+        try {
+          const parsedPre = JSON.parse(rawPre) as { uid?: unknown; tenantId?: unknown } | null;
+          if (typeof parsedPre?.uid === 'string' && parsedPre.uid.trim()) {
+            principalUid = parsedPre.uid.trim();
+            principalTenantId = typeof parsedPre.tenantId === 'string' ? parsedPre.tenantId.trim() : '';
+          }
+        } catch {
+          /* ignore */
+        }
+      }
+      if (!principalUid) {
+        const rawWs = window.localStorage.getItem('gos.ws.appearance.active.v1');
+        if (rawWs) {
+          try {
+            const parsedWs = JSON.parse(rawWs) as { uid?: unknown; tenantId?: unknown } | null;
+            if (typeof parsedWs?.uid === 'string' && parsedWs.uid.trim()) {
+              principalUid = parsedWs.uid.trim();
+              principalTenantId = typeof parsedWs.tenantId === 'string' ? parsedWs.tenantId.trim() : '';
+            }
+          } catch {
+            /* ignore */
+          }
+        }
+      }
+    }
+
     if (!principalUid) return empty;
+
     const rawImp = window.localStorage.getItem(`gos.impersonation.v1:${principalUid}`);
     if (rawImp) {
       const imp = JSON.parse(rawImp) as {
@@ -80,18 +186,32 @@ export function readActiveBootAuthScope(): ActiveBootAuthScope {
         principalRole?: unknown;
       } | null;
       if (imp && typeof imp.targetId === 'string' && imp.targetId.trim() && imp.targetId.trim() !== principalUid) {
+        const effectivePrincipalRole =
+          typeof imp.principalRole === 'string' && imp.principalRole.trim()
+            ? imp.principalRole.trim().toUpperCase()
+            : principalRole;
         return {
           principalUid,
           activeUid: imp.targetId.trim(),
           activeTenantId: typeof imp.targetTenantId === 'string' ? imp.targetTenantId.trim() : '',
-          inheritedOwnerUid: imp.principalRole === 'ADMIN' ? principalUid : '',
+          inheritedOwnerUid: effectivePrincipalRole === 'ADMIN' ? principalUid : '',
         };
       }
     }
+
+    if (principalRole && PLATFORM_NON_TENANT_ROLE_RE.test(principalRole)) {
+      return {
+        principalUid,
+        activeUid: '',
+        activeTenantId: '',
+        inheritedOwnerUid: '',
+      };
+    }
+
     return {
       principalUid,
       activeUid: principalUid,
-      activeTenantId: '',
+      activeTenantId: principalTenantId,
       inheritedOwnerUid: '',
     };
   } catch {
@@ -288,6 +408,169 @@ function readBookingSlugBrand(pathname?: string): PreloaderBrandSnapshot | null 
   }
 }
 
+function readFallbackPreloaderFromCachedAppearance(
+  scopeUid: string,
+  activeTenantId: string,
+  inheritedOwnerUid: string,
+): PreloaderBrandSnapshot | null {
+  try {
+    let wsVals: Record<string, unknown> | null = null;
+    let resolvedTenantId = activeTenantId;
+    if (activeTenantId) {
+      const scopedWsRaw = window.localStorage.getItem(`gos.ws.appearance.v1:${scopeUid}:${activeTenantId}`);
+      if (scopedWsRaw) {
+        const parsedScoped = JSON.parse(scopedWsRaw) as {
+          values?: Record<string, unknown>;
+          brandVerifiedOwnerUid?: unknown;
+        } | null;
+        if (parsedScoped?.values && typeof parsedScoped.values === 'object') {
+          const candName = String(parsedScoped.values.name || '').trim();
+          if (!/^(tsty|testy)$/i.test(candName) || parsedScoped.brandVerifiedOwnerUid === scopeUid) {
+            wsVals = parsedScoped.values;
+          }
+        }
+      }
+    }
+    if (!wsVals) {
+      const activeWsRaw = window.localStorage.getItem('gos.ws.appearance.active.v1');
+      if (activeWsRaw) {
+        const parsedActive = JSON.parse(activeWsRaw) as {
+          uid?: unknown;
+          tenantId?: unknown;
+          values?: Record<string, unknown>;
+          brandVerifiedOwnerUid?: unknown;
+        } | null;
+        if (
+          parsedActive &&
+          parsedActive.uid === scopeUid &&
+          parsedActive.values &&
+          typeof parsedActive.values === 'object'
+        ) {
+          const candName = String(parsedActive.values.name || '').trim();
+          if (!/^(tsty|testy)$/i.test(candName) || parsedActive.brandVerifiedOwnerUid === scopeUid) {
+            wsVals = parsedActive.values;
+            if (!resolvedTenantId && typeof parsedActive.tenantId === 'string') {
+              resolvedTenantId = parsedActive.tenantId;
+            }
+          }
+        }
+      }
+    }
+
+    let phxBrand: {
+      name?: unknown;
+      tagline?: unknown;
+      theme?: { paletteId?: unknown; light?: { primary?: unknown; buttonBackground?: unknown } };
+    } | null = null;
+    let phxLogo = '';
+    const rawPhoenix = window.localStorage.getItem('gos.phoenix.brand.active.v1');
+    if (rawPhoenix) {
+      const parsedPhx = JSON.parse(rawPhoenix) as {
+        uid?: unknown;
+        logo?: unknown;
+        brand?: {
+          name?: unknown;
+          tagline?: unknown;
+          theme?: { paletteId?: unknown; light?: { primary?: unknown; buttonBackground?: unknown } };
+        };
+      } | null;
+      const phxUid = typeof parsedPhx?.uid === 'string' ? parsedPhx.uid : '';
+      if (
+        phxUid &&
+        (phxUid === scopeUid || (inheritedOwnerUid && phxUid === inheritedOwnerUid)) &&
+        parsedPhx?.brand &&
+        typeof parsedPhx.brand === 'object'
+      ) {
+        phxBrand = parsedPhx.brand;
+        phxLogo = typeof parsedPhx.logo === 'string' ? parsedPhx.logo : '';
+      }
+    }
+
+    if (!wsVals && !phxBrand) return null;
+
+    const wsName = typeof wsVals?.name === 'string' && wsVals.name.trim() ? wsVals.name.trim() : '';
+    const phxName = typeof phxBrand?.name === 'string' && phxBrand.name.trim() ? phxBrand.name.trim() : '';
+    const name = (
+      (wsName && wsName.toLowerCase() !== DEFAULT_BRAND_NAME.toLowerCase() ? wsName : phxName || wsName) ||
+      DEFAULT_BRAND_NAME
+    ).slice(0, 120);
+
+    const wsLogo = sanitizeLogoUrl(wsVals?.logoUrl);
+    const cleanPhxLogo = sanitizeLogoUrl(phxLogo);
+    const rawLogo = wsLogo || cleanPhxLogo;
+    const extracted = rawLogo ? extractBrandMark(rawLogo) : '';
+    const preferredLogo = extracted || rawLogo;
+    const inlined = preferredLogo && !preferredLogo.startsWith('data:') ? readInlinedLogo(preferredLogo) : '';
+    const logo = inlined || preferredLogo;
+
+    const rawTheme = typeof wsVals?.theme === 'string' && WORKSPACE_THEME_NAMES.has(wsVals.theme)
+      ? (wsVals.theme as Parameters<typeof resolveThemePaletteWithBrightness>[0])
+      : 'violet';
+    const themeBrightness = typeof wsVals?.themeBrightness === 'number' && Number.isFinite(wsVals.themeBrightness)
+      ? Math.max(-40, Math.min(40, Math.round(wsVals.themeBrightness)))
+      : 0;
+    const logoSize = typeof wsVals?.logoSize === 'number' && Number.isFinite(wsVals.logoSize)
+      ? Math.max(60, Math.min(160, Math.round(wsVals.logoSize)))
+      : 100;
+    const mode = wsVals?.mode === 'light' || wsVals?.mode === 'dark' || wsVals?.mode === 'system'
+      ? wsVals.mode
+      : undefined;
+
+    const hasExplicitWsTheme = Boolean(
+      wsVals &&
+        (rawTheme !== 'violet' ||
+          themeBrightness !== 0 ||
+          Boolean(wsLogo) ||
+          wsVals.themeSource === 'workspace' ||
+          !phxBrand?.theme),
+    );
+    const phxPrimary =
+      !hasExplicitWsTheme && phxBrand?.theme?.paletteId !== 'dashboard-default'
+        ? sanitizeColor(phxBrand?.theme?.light?.primary || phxBrand?.theme?.light?.buttonBackground, '')
+        : '';
+
+    const pal = resolveThemePaletteWithBrightness(rawTheme, themeBrightness);
+    const primary = phxPrimary || pal.primary;
+    const hover = phxPrimary || pal.hover;
+    const accent = phxPrimary ? mixHexWithWhite(phxPrimary, 0.52, pal.accent) : pal.accent;
+    const soft = phxPrimary ? mixHexWithWhite(phxPrimary, 0.12, pal.soft) : pal.soft;
+    const tagline = !hasExplicitWsTheme && typeof phxBrand?.tagline === 'string'
+      ? phxBrand.tagline.trim().slice(0, 160)
+      : '';
+    const customLogo = Boolean(logo);
+    const isCustom =
+      customLogo ||
+      logoSize !== 100 ||
+      themeBrightness !== 0 ||
+      rawTheme !== 'violet' ||
+      name.toLowerCase() !== DEFAULT_BRAND_NAME.toLowerCase() ||
+      primary.toLowerCase() !== '#7c3aed';
+    if (!isCustom) return null;
+
+    return {
+      uid: scopeUid,
+      ...(resolvedTenantId ? { tenantId: resolvedTenantId } : {}),
+      name,
+      logo,
+      ...(inlined && preferredLogo ? { logoSource: preferredLogo } : {}),
+      logoSize,
+      tagline,
+      primary,
+      hover,
+      accent,
+      soft,
+      darkBg: pal.darkBg,
+      theme: rawTheme,
+      themeBrightness,
+      ...(mode ? { mode } : {}),
+      customLogo,
+      isCustom: true,
+    };
+  } catch {
+    return null;
+  }
+}
+
 export function readPreloaderBrand(pathname?: string, expectedUid?: string | null): PreloaderBrandSnapshot | null {
   if (typeof window === 'undefined' || !isWorkspaceLoaderPath(pathname)) return null;
   const target = pathname ?? window.location.pathname;
@@ -302,59 +585,62 @@ export function readPreloaderBrand(pathname?: string, expectedUid?: string | nul
   if (!scopeUid) return null;
   try {
     const raw = window.localStorage.getItem(PRELOADER_BRAND_STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<PreloaderBrandSnapshot> | null;
-    if (!parsed || typeof parsed !== 'object') return null;
-    if (typeof parsed.uid !== 'string' || parsed.uid.trim() !== scopeUid) return null;
-    const name = typeof parsed.name === 'string' && parsed.name.trim() ? parsed.name.trim().slice(0, 120) : DEFAULT_BRAND_NAME;
-    const logo = sanitizeLogoUrl(parsed.logo);
-    const tagline = typeof parsed.tagline === 'string' ? parsed.tagline.trim().slice(0, 160) : '';
-    const primary = sanitizeColor(parsed.primary, '#7C3AED');
-    const defaultAccent = primary.toLowerCase() === '#7c3aed' ? '#A78BFA' : mixHexWithWhite(primary, 0.52, '#A78BFA');
-    const defaultSoft = primary.toLowerCase() === '#7c3aed' ? '#EDE9FE' : mixHexWithWhite(primary, 0.12, '#EDE9FE');
-    const accent = parsed.accent ? sanitizeColor(parsed.accent, defaultAccent) : defaultAccent;
-    const soft = parsed.soft ? sanitizeColor(parsed.soft, defaultSoft) : defaultSoft;
-    const hover = parsed.hover ? sanitizeColor(parsed.hover, primary) : primary;
-    const darkBg = parsed.darkBg ? sanitizeColor(parsed.darkBg, '#0F172A') : undefined;
-    const theme = typeof parsed.theme === 'string' && /^[a-z]{3,20}$/.test(parsed.theme) ? parsed.theme : undefined;
-    const themeBrightness = typeof parsed.themeBrightness === 'number' && Number.isFinite(parsed.themeBrightness)
-      ? Math.max(-40, Math.min(40, Math.round(parsed.themeBrightness)))
-      : 0;
-    const logoSize = typeof parsed.logoSize === 'number' && Number.isFinite(parsed.logoSize)
-      ? Math.max(60, Math.min(160, Math.round(parsed.logoSize)))
-      : 100;
-    const mode = parsed.mode === 'light' || parsed.mode === 'dark' || parsed.mode === 'system' ? parsed.mode : undefined;
-    const customLogo = Boolean(logo);
-    const isCustom =
-      customLogo ||
-      logoSize !== 100 ||
-      themeBrightness !== 0 ||
-      (Boolean(theme) && theme !== 'violet') ||
-      name.toLowerCase() !== DEFAULT_BRAND_NAME.toLowerCase() ||
-      primary.toLowerCase() !== '#7c3aed';
-    if (!isCustom) return null;
-    return {
-      uid: scopeUid,
-      ...(typeof parsed.tenantId === 'string' && parsed.tenantId ? { tenantId: parsed.tenantId } : {}),
-      name,
-      logo,
-      ...(logo.startsWith('data:') && typeof parsed.logoSource === 'string' ? { logoSource: parsed.logoSource } : {}),
-      logoSize,
-      tagline,
-      primary,
-      hover,
-      accent,
-      soft,
-      ...(darkBg ? { darkBg } : {}),
-      ...(theme ? { theme } : {}),
-      themeBrightness,
-      ...(mode ? { mode } : {}),
-      customLogo,
-      isCustom,
-    };
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<PreloaderBrandSnapshot> | null;
+      if (parsed && typeof parsed === 'object' && typeof parsed.uid === 'string' && parsed.uid.trim() === scopeUid) {
+        const name = typeof parsed.name === 'string' && parsed.name.trim() ? parsed.name.trim().slice(0, 120) : DEFAULT_BRAND_NAME;
+        const logo = sanitizeLogoUrl(parsed.logo);
+        const tagline = typeof parsed.tagline === 'string' ? parsed.tagline.trim().slice(0, 160) : '';
+        const primary = sanitizeColor(parsed.primary, '#7C3AED');
+        const defaultAccent = primary.toLowerCase() === '#7c3aed' ? '#A78BFA' : mixHexWithWhite(primary, 0.52, '#A78BFA');
+        const defaultSoft = primary.toLowerCase() === '#7c3aed' ? '#EDE9FE' : mixHexWithWhite(primary, 0.12, '#EDE9FE');
+        const accent = parsed.accent ? sanitizeColor(parsed.accent, defaultAccent) : defaultAccent;
+        const soft = parsed.soft ? sanitizeColor(parsed.soft, defaultSoft) : defaultSoft;
+        const hover = parsed.hover ? sanitizeColor(parsed.hover, primary) : primary;
+        const darkBg = parsed.darkBg ? sanitizeColor(parsed.darkBg, '#0F172A') : undefined;
+        const theme = typeof parsed.theme === 'string' && /^[a-z]{3,20}$/.test(parsed.theme) ? parsed.theme : undefined;
+        const themeBrightness = typeof parsed.themeBrightness === 'number' && Number.isFinite(parsed.themeBrightness)
+          ? Math.max(-40, Math.min(40, Math.round(parsed.themeBrightness)))
+          : 0;
+        const logoSize = typeof parsed.logoSize === 'number' && Number.isFinite(parsed.logoSize)
+          ? Math.max(60, Math.min(160, Math.round(parsed.logoSize)))
+          : 100;
+        const mode = parsed.mode === 'light' || parsed.mode === 'dark' || parsed.mode === 'system' ? parsed.mode : undefined;
+        const customLogo = Boolean(logo);
+        const isCustom =
+          customLogo ||
+          logoSize !== 100 ||
+          themeBrightness !== 0 ||
+          (Boolean(theme) && theme !== 'violet') ||
+          name.toLowerCase() !== DEFAULT_BRAND_NAME.toLowerCase() ||
+          primary.toLowerCase() !== '#7c3aed';
+        if (isCustom) {
+          return {
+            uid: scopeUid,
+            ...(typeof parsed.tenantId === 'string' && parsed.tenantId ? { tenantId: parsed.tenantId } : {}),
+            name,
+            logo,
+            ...(logo.startsWith('data:') && typeof parsed.logoSource === 'string' ? { logoSource: parsed.logoSource } : {}),
+            logoSize,
+            tagline,
+            primary,
+            hover,
+            accent,
+            soft,
+            ...(darkBg ? { darkBg } : {}),
+            ...(theme ? { theme } : {}),
+            themeBrightness,
+            ...(mode ? { mode } : {}),
+            customLogo,
+            isCustom,
+          };
+        }
+      }
+    }
   } catch {
-    return null;
+    /* fall through to cached workspace appearance */
   }
+  return readFallbackPreloaderFromCachedAppearance(scopeUid, bootScope.activeTenantId, bootScope.inheritedOwnerUid);
 }
 
 export function applyPreloaderBrandToDom(snapshot: PreloaderBrandSnapshot | null): void {
@@ -364,6 +650,7 @@ export function applyPreloaderBrandToDom(snapshot: PreloaderBrandSnapshot | null
 
   const markWrap = preloader.querySelector<HTMLElement>('.pre-mark');
   const img = preloader.querySelector<HTMLImageElement>('.pre-mark img');
+  let initialEl = preloader.querySelector<HTMLElement>('.pre-mark-initial');
   const title = preloader.querySelector<HTMLElement>('.pre-title');
   const defaultSubs = preloader.querySelectorAll<HTMLElement>('.pre-sub:not(.pre-custom-sub)');
   let customSub = preloader.querySelector<HTMLElement>('.pre-custom-sub');
@@ -373,7 +660,11 @@ export function applyPreloaderBrandToDom(snapshot: PreloaderBrandSnapshot | null
     preloader.style.removeProperty('--pre-accent');
     preloader.style.removeProperty('--pre-soft');
     markWrap?.classList.remove('is-custom-logo');
-    if (img && img.getAttribute('src') !== '/upclick-mark.svg') img.setAttribute('src', '/upclick-mark.svg');
+    if (initialEl) initialEl.remove();
+    if (img) {
+      img.style.removeProperty('display');
+      if (img.getAttribute('src') !== '/upclick-mark.svg') img.setAttribute('src', '/upclick-mark.svg');
+    }
     if (title) {
       title.textContent = DEFAULT_BRAND_NAME;
       title.removeAttribute('dir');
@@ -387,12 +678,27 @@ export function applyPreloaderBrandToDom(snapshot: PreloaderBrandSnapshot | null
   preloader.style.setProperty('--pre-accent', snapshot.accent);
   preloader.style.setProperty('--pre-soft', snapshot.soft);
 
-  if (img) {
-    if (snapshot.customLogo && snapshot.logo) {
-      markWrap?.classList.add('is-custom-logo');
+  if (snapshot.customLogo && snapshot.logo) {
+    if (initialEl) initialEl.remove();
+    markWrap?.classList.add('is-custom-logo');
+    if (img) {
+      img.style.removeProperty('display');
       if (img.getAttribute('src') !== snapshot.logo) img.setAttribute('src', snapshot.logo);
-    } else {
-      markWrap?.classList.remove('is-custom-logo');
+    }
+  } else if (snapshot.name && snapshot.name.toLowerCase() !== DEFAULT_BRAND_NAME.toLowerCase() && markWrap) {
+    markWrap.classList.remove('is-custom-logo');
+    if (img) img.style.display = 'none';
+    if (!initialEl) {
+      initialEl = document.createElement('span');
+      initialEl.className = 'pre-mark-initial';
+      markWrap.appendChild(initialEl);
+    }
+    initialEl.textContent = snapshot.name.trim().slice(0, 1).toUpperCase();
+  } else {
+    if (initialEl) initialEl.remove();
+    markWrap?.classList.remove('is-custom-logo');
+    if (img) {
+      img.style.removeProperty('display');
       if (img.getAttribute('src') !== '/upclick-mark.svg') img.setAttribute('src', '/upclick-mark.svg');
     }
   }
@@ -425,6 +731,15 @@ export function applyPreloaderBrandToDom(snapshot: PreloaderBrandSnapshot | null
 let lastThumbnailSource = '';
 let lastThumbnailDataUrl = '';
 
+/** Seeds an in-memory compact inline copy of a freshly uploaded logo URL so preloader & favicon caching skip network/CORS roundtrips. */
+export function primePreloaderLogoThumbnail(sourceUrl: string, compactDataUrl: string): void {
+  const cleanSource = sourceUrl.trim();
+  const cleanData = compactDataUrl.trim();
+  if (!cleanSource || !cleanData.startsWith('data:image/') || cleanData.length > MAX_INLINE_LOGO_CHARS) return;
+  lastThumbnailSource = cleanSource;
+  lastThumbnailDataUrl = cleanData;
+}
+
 async function compactLogoDataUrl(source: string): Promise<string> {
   if (source === lastThumbnailSource && lastThumbnailDataUrl) return lastThumbnailDataUrl;
   if (typeof Image === 'undefined' || typeof document === 'undefined') return '';
@@ -454,6 +769,8 @@ async function compactLogoDataUrl(source: string): Promise<string> {
 
 /** The stored inline copy of `source`, when one was already captured. */
 function readInlinedLogo(source: string): string {
+  if (source === lastThumbnailSource && lastThumbnailDataUrl) return lastThumbnailDataUrl;
+  if (typeof window === 'undefined') return '';
   try {
     const raw = window.localStorage.getItem(PRELOADER_BRAND_STORAGE_KEY);
     const parsed = raw ? JSON.parse(raw) as { logo?: unknown; logoSource?: unknown } | null : null;
@@ -463,6 +780,14 @@ function readInlinedLogo(source: string): string {
   } catch {
     return '';
   }
+}
+
+/** Returns an already-inlined `data:image/*` copy for `source` if available, allowing 0ms logo/favicon paint on reload. */
+export function resolveCachedInlineLogo(source?: string | null): string {
+  const clean = sanitizeLogoUrl(source);
+  if (!clean) return '';
+  if (clean.startsWith('data:image/')) return clean;
+  return readInlinedLogo(clean);
 }
 
 export function clearPreloaderBrand(): void {

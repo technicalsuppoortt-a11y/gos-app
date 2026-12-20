@@ -1,5 +1,8 @@
+import { resolveCachedInlineLogo } from './preloaderBrand';
+
 const ICON_SIZE = 64;
 export const DEFAULT_FAVICON_HREF = '/favicon.svg';
+const renderedFaviconCache = new Map<string, string>();
 
 /** Reset browser tab icon back to the platform default mark. */
 export function resetWorkspaceFavicon(): void {
@@ -13,8 +16,13 @@ export function resetWorkspaceFavicon(): void {
 
 /** Fit the full logo inside a square so browsers cannot stretch wide/tall brands. */
 async function squareFavicon(source: string): Promise<string> {
+  const cached = renderedFaviconCache.get(source);
+  if (cached) return cached;
+
   const image = new Image();
-  image.crossOrigin = 'anonymous';
+  if (!source.startsWith('data:')) {
+    image.crossOrigin = 'anonymous';
+  }
   await new Promise<void>((resolve, reject) => {
     image.onload = () => resolve();
     image.onerror = () => reject(new Error('Could not load workspace icon'));
@@ -30,7 +38,13 @@ async function squareFavicon(source: string): Promise<string> {
   const width = image.naturalWidth * scale;
   const height = image.naturalHeight * scale;
   context.drawImage(image, (ICON_SIZE - width) / 2, (ICON_SIZE - height) / 2, width, height);
-  return canvas.toDataURL('image/png');
+  const dataUrl = canvas.toDataURL('image/png');
+  renderedFaviconCache.set(source, dataUrl);
+  if (renderedFaviconCache.size > 24) {
+    const oldest = renderedFaviconCache.keys().next().value;
+    if (oldest) renderedFaviconCache.delete(oldest);
+  }
+  return dataUrl;
 }
 
 /** Return cleanup immediately, including while the logo is still loading. */
@@ -43,18 +57,49 @@ export function applyWorkspaceFavicon(source: string): () => void {
     type: icon.getAttribute('type') || 'image/svg+xml',
     sizes: icon.getAttribute('sizes'),
   };
+
+  const inlineSource = resolveCachedInlineLogo(source);
+  const decodeTarget = inlineSource || source;
+  const cachedSquare = renderedFaviconCache.get(decodeTarget) || renderedFaviconCache.get(source);
+
   let active = true;
   let applied = false;
-  void squareFavicon(source).then(href => {
-    // An earlier workspace must never replace the current workspace's icon.
-    if (!active) return;
-    icon.href = href;
+
+  if (cachedSquare) {
+    icon.href = cachedSquare;
     icon.type = 'image/png';
     icon.setAttribute('sizes', `${ICON_SIZE}x${ICON_SIZE}`);
     applied = true;
-  }).catch(() => {
-    // Keep the working default if decoding or cross-origin access fails.
-  });
+  } else if (inlineSource) {
+    icon.href = inlineSource;
+    if (inlineSource.startsWith('data:image/png')) icon.type = 'image/png';
+    else if (inlineSource.startsWith('data:image/svg+xml')) icon.type = 'image/svg+xml';
+    else icon.removeAttribute('type');
+    applied = true;
+  }
+
+  if (!cachedSquare) {
+    void squareFavicon(decodeTarget)
+      .then(href => {
+        // An earlier workspace must never replace the current workspace's icon.
+        if (!active) return;
+        renderedFaviconCache.set(source, href);
+        icon.href = href;
+        icon.type = 'image/png';
+        icon.setAttribute('sizes', `${ICON_SIZE}x${ICON_SIZE}`);
+        applied = true;
+      })
+      .catch(() => {
+        if (!active || applied) return;
+        if (/^(https?:\/\/|\/[^/]|data:image\/)/i.test(source)) {
+          icon.href = source;
+          icon.removeAttribute('type');
+          icon.removeAttribute('sizes');
+          applied = true;
+        }
+      });
+  }
+
   return () => {
     active = false;
     if (!applied) return;

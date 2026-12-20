@@ -699,7 +699,8 @@ export function useAdminOverviewData(
           }
         }
         const planPrice = numberValue(sub.plan?.price);
-        if (eff === 'active' && planPrice > 0 && activeInSelectedWindow) {
+        const isComplimentaryGrant = Boolean(sub.isComplimentary || sub.plan?.isComplimentary || sub.paidAmount === 0);
+        if (eff === 'active' && planPrice > 0 && !isComplimentaryGrant && activeInSelectedWindow) {
           const bType = sub.plan?.billingType;
           const monthlyNative =
             bType === 'annual'
