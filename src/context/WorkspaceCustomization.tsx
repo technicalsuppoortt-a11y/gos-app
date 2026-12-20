@@ -25,7 +25,12 @@ import { showToast } from '../utils/toast';
 import './workspace-customization.css';
 import { isLandingBrandContext, isLaunchBrandPreview } from '../branding/launchBrandPreview';
 import { applyWorkspaceFavicon, resetWorkspaceFavicon } from '../branding/workspaceFavicon';
-import { clearPreloaderBrand, isPreviewLoaderPath, writePreloaderBrand } from '../branding/preloaderBrand';
+import {
+  clearPreloaderBrand,
+  isPreviewLoaderPath,
+  readActiveBootAuthScope,
+  writePreloaderBrand,
+} from '../branding/preloaderBrand';
 import { resolveThemePaletteWithBrightness } from '../branding/workspaceTheme';
 import { useCurrencyPreference } from '../backend/currencyPreference';
 import { isCurrencyCode } from '../utils/currency';
@@ -95,7 +100,9 @@ export function WorkspaceCustomization({
   // Launch Brand's live preview always shows the brand being designed, while allowing interactive dark/light and language toggles inside Demo Account.
   const launchBrandPreview = isLaunchBrandPreview() && !!phoenix;
   const landingBrandActive = publicPage ? (isLandingBrandContext() && !!phoenix) : launchBrandPreview;
-  const allowTenantPhoenix = !publicPage && !isIsolatedPreviewRoute && !isPlatformView && role !== 'CUSTOMER' && Boolean(uid);
+  const bootScopeUid = !uid && !publicPage && !isIsolatedPreviewRoute ? readActiveBootAuthScope().activeUid : '';
+  const effectiveScopeUid = uid || bootScopeUid;
+  const allowTenantPhoenix = !publicPage && !isIsolatedPreviewRoute && !isPlatformView && role !== 'CUSTOMER' && Boolean(effectiveScopeUid);
   const usePhoenixDefaults = landingBrandActive || (allowTenantPhoenix && !hasSavedWorkspace && Boolean(phoenix));
   // Deployed Launch Brand owners (both Admin and linked Agency User) get their
   // deployed brand merged into default appearance slots without touching the global site.
@@ -198,8 +205,9 @@ export function WorkspaceCustomization({
     : scopedPhoenixTitle;
   useEffect(() => {
     if (publicPage || isIsolatedPreviewRoute) return;
-    if (!launchBrandPreview && (!sessionReady || state.loading)) return;
-    const resolvedTitle = uid ? (titleName || DEFAULT_BRAND_NAME) : DEFAULT_BRAND_NAME;
+    const resolving = !launchBrandPreview && (!sessionReady || state.loading);
+    if (resolving && (!effectiveScopeUid || !titleName)) return;
+    const resolvedTitle = effectiveScopeUid ? (titleName || DEFAULT_BRAND_NAME) : DEFAULT_BRAND_NAME;
     const applyTitle = () => {
       if (document.title !== resolvedTitle) {
         document.title = resolvedTitle;
@@ -213,14 +221,16 @@ export function WorkspaceCustomization({
     return () => {
       document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, [publicPage, isIsolatedPreviewRoute, activePath, launchBrandPreview, sessionReady, state.loading, uid, titleName]);
+  }, [publicPage, isIsolatedPreviewRoute, launchBrandPreview, sessionReady, state.loading, effectiveScopeUid, titleName]);
 
   const scopedPhoenixLogo = allowTenantPhoenix ? phoenix?.logo : '';
   const tabLogo = isDefaultBrandLogo(workspace.logoUrl) ? scopedPhoenixLogo : workspace.logoUrl;
   useEffect(() => {
     if (publicPage || isIsolatedPreviewRoute) return;
-    if (!launchBrandPreview && (!sessionReady || state.loading)) return;
-    if (!uid || !tabLogo || isDefaultBrandLogo(tabLogo)) {
+    const hasCustomTabLogo = Boolean(effectiveScopeUid && tabLogo && !isDefaultBrandLogo(tabLogo));
+    const resolving = !launchBrandPreview && (!sessionReady || state.loading);
+    if (resolving && !hasCustomTabLogo) return;
+    if (!hasCustomTabLogo || !tabLogo) {
       resetWorkspaceFavicon();
       const onVisibility = () => {
         if (!document.hidden) resetWorkspaceFavicon();
@@ -231,7 +241,7 @@ export function WorkspaceCustomization({
       };
     }
     return applyWorkspaceFavicon(tabLogo);
-  }, [publicPage, isIsolatedPreviewRoute, activePath, launchBrandPreview, sessionReady, state.loading, uid, tabLogo]);
+  }, [publicPage, isIsolatedPreviewRoute, launchBrandPreview, sessionReady, state.loading, effectiveScopeUid, tabLogo]);
 
   const setPreference = (landingBrandActive || (uid && !publicPage && !isIsolatedPreviewRoute)) ? (patch: PersonalPreferences) => {
     setLastTopbarChange({ scope, patch });

@@ -376,7 +376,7 @@ export function RequestsPanel({ requests, mode, title }: { requests: BillingRequ
           <table className="bl-table">
             <thead><tr>
               {mode === 'incoming' && <th>{c.t('Requested by', 'مقدم الطلب')}</th>}
-              <th>{c.t('Item', 'العنصر')}</th><th>{c.t('Type', 'النوع')}</th><th>{c.t('Payment', 'طريقة الدفع')}</th><th>{c.t('Total', 'الإجمالي')}</th><th>{c.t('Date', 'التاريخ')}</th><th>{c.t('Status', 'الحالة')}</th><th style={{ textAlign: 'end' }}>{c.t('Actions', 'الإجراءات')}</th>
+              <th>{c.t('Item', 'العنصر')}</th><th>{c.t('Type', 'النوع')}</th><th>{c.t('Payment', 'طريقة الدفع')}</th><th>{c.t('Total', 'الإجمالي')}</th><th>{c.t('Date', 'التاريخ')}</th><th>{c.t('Status', 'الحالة')}</th><th className="bl-requests-actions-col" style={{ textAlign: 'end' }}>{c.t('Actions', 'الإجراءات')}</th>
             </tr></thead>
             <tbody>
               {rows.map(request => (
@@ -452,8 +452,8 @@ export function RequestsPanel({ requests, mode, title }: { requests: BillingRequ
                   </td>
                   <td style={{ whiteSpace: 'nowrap', color: 'var(--bl-muted)' }}>{c.dateTime(request.createdAt)}</td>
                   <td><StatusPill status={request.status} c={c} /></td>
-                  <td>
-                    <div className="bl-actions">
+                  <td className="bl-requests-actions-cell">
+                    <div className="bl-actions bl-actions-nowrap">
                       <button
                         type="button"
                         className="bl-btn sm"

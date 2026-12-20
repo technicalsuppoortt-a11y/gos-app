@@ -79,14 +79,14 @@ for (const file of files.sort()) {
   const scopedRoot = root.clone();
   const scopedPrefix = landing ? ':scope:is(html)' : ':scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand]';
   scopedRoot.walkRules(rule => {
-    if (rule.selector.includes('data-gp-')) { rule.remove(); return; }
+    if (rule.selector.includes('data-gp-') || /\.tsm-preview-pill\b/.test(rule.selector)) { rule.remove(); return; }
     transformRuleDeclarations(rule);
     if (!rule.nodes.length) { rule.remove(); return; }
     rule.selectors = rule.selectors.map(selector => /^(?:html|:root)(?=[\s.:[#]|$)/.test(selector) ? selector.replace(/^(html|:root)/, scopedPrefix)
       : selector.startsWith('.dark ') ? `${scopedPrefix}.dark ${selector.slice(6)}` : `${scopedPrefix} ${selector}`);
   });
   root.walkRules(rule => {
-    if (rule.selector.includes('data-gp-')) { rule.remove(); return; }
+    if (rule.selector.includes('data-gp-') || /\.tsm-preview-pill\b/.test(rule.selector)) { rule.remove(); return; }
     transformRuleDeclarations(rule);
     if (!rule.nodes.length) { rule.remove(); return; }
     rule.selectors = rule.selectors.map(selector => {

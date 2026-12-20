@@ -102,7 +102,7 @@
         var bootPath = location.pathname || '/';
         var isSuperAdminRoute = /^\/super-admin(\/|$)/i.test(bootPath);
         var isPreviewBootRoute = /^\/(book|template-preview|asset-preview|product-preview|admin-preview|s|p|site)(\/|$)/i.test(bootPath);
-        var isWorkspaceBootRoute = !isSuperAdminRoute && !isPreviewBootRoute && /^\/(dashboard|admin|crm|contacts|funnels|websites|forms|domains|media-storage|onboarding|auth\/phoenix|portal)(\/|$)/i.test(bootPath);
+        var isWorkspaceBootRoute = !isSuperAdminRoute && !isPreviewBootRoute && /^\/(dashboard|admin|crm|contacts|funnels|websites|forms|domains|media-storage|onboarding|settings|auth\/phoenix|portal)(\/|$)/i.test(bootPath);
         if (isPreviewBootRoute || isWorkspaceBootRoute) {
           var bookBrandSnap = null;
           if (isPreviewBootRoute) {
@@ -138,32 +138,76 @@
           var wsVals = null;
           if (isWorkspaceBootRoute) {
             var principalUid = '';
+            var principalRole = '';
+            var principalTenantId = '';
+            var explicitlySignedOut = false;
             for (var fi = 0; fi < localStorage.length; fi++) {
               var fk = localStorage.key(fi);
               if (fk && fk.indexOf('firebase:authUser:') === 0) {
                 try {
                   var fUser = JSON.parse(localStorage.getItem(fk) || 'null');
-                  if (fUser && typeof fUser.uid === 'string' && fUser.uid) { principalUid = fUser.uid; break; }
+                  if (fUser && typeof fUser.uid === 'string' && fUser.uid) { principalUid = fUser.uid.trim(); break; }
                 } catch (e) {}
               }
             }
-            var activeBootUid = principalUid;
+            var rawBootScope = localStorage.getItem('gos.auth.boot_scope.v1');
+            if (rawBootScope) {
+              try {
+                var pScope = JSON.parse(rawBootScope);
+                if (!principalUid && pScope && pScope.signedOut === true) {
+                  explicitlySignedOut = true;
+                } else if (pScope && typeof pScope.uid === 'string' && pScope.uid.trim()) {
+                  if (!principalUid) principalUid = pScope.uid.trim();
+                  if (pScope.uid.trim() === principalUid) {
+                    principalRole = typeof pScope.role === 'string' ? pScope.role.trim().toUpperCase() : '';
+                    principalTenantId = typeof pScope.tenantId === 'string' ? pScope.tenantId.trim() : '';
+                  }
+                }
+              } catch (e) {}
+            } else if (!principalUid) {
+              try {
+                var mPre = JSON.parse(localStorage.getItem('gos.preloader.brand') || 'null');
+                if (mPre && typeof mPre.uid === 'string' && mPre.uid.trim()) {
+                  principalUid = mPre.uid.trim();
+                  principalTenantId = typeof mPre.tenantId === 'string' ? mPre.tenantId.trim() : '';
+                }
+              } catch (e) {}
+              if (!principalUid) {
+                try {
+                  var mWs = JSON.parse(localStorage.getItem('gos.ws.appearance.active.v1') || 'null');
+                  if (mWs && typeof mWs.uid === 'string' && mWs.uid.trim()) {
+                    principalUid = mWs.uid.trim();
+                    principalTenantId = typeof mWs.tenantId === 'string' ? mWs.tenantId.trim() : '';
+                  }
+                } catch (e) {}
+              }
+            }
+            var activeBootUid = explicitlySignedOut ? '' : principalUid;
+            var activeBootTenantId = principalTenantId;
             var inheritedOwnerUid = '';
-            if (principalUid) {
+            var isImpersonatingBoot = false;
+            if (activeBootUid) {
               try {
                 var rawImp = localStorage.getItem('gos.impersonation.v1:' + principalUid);
                 if (rawImp) {
                   var pImp = JSON.parse(rawImp);
-                  if (pImp && typeof pImp.targetId === 'string' && pImp.targetId && pImp.targetId !== principalUid) {
-                    activeBootUid = pImp.targetId;
-                    if (pImp.principalRole === 'ADMIN') inheritedOwnerUid = principalUid;
+                  if (pImp && typeof pImp.targetId === 'string' && pImp.targetId.trim() && pImp.targetId.trim() !== principalUid) {
+                    activeBootUid = pImp.targetId.trim();
+                    activeBootTenantId = typeof pImp.targetTenantId === 'string' ? pImp.targetTenantId.trim() : '';
+                    isImpersonatingBoot = true;
+                    var impRole = typeof pImp.principalRole === 'string' && pImp.principalRole.trim() ? pImp.principalRole.trim().toUpperCase() : principalRole;
+                    if (impRole === 'ADMIN') inheritedOwnerUid = principalUid;
                   }
                 }
               } catch (e) {}
+              if (!isImpersonatingBoot && principalRole && /^(SUPER_ADMIN|PLATFORM_SUPPORT|PLATFORM_FINANCE|CUSTOMER)$/i.test(principalRole)) {
+                activeBootUid = '';
+              }
             }
             if (activeBootUid) {
               var rawBrand = localStorage.getItem('gos.preloader.brand');
               var rawPhoenix = localStorage.getItem('gos.phoenix.brand.active.v1');
+              var rawScopedWs = activeBootTenantId ? localStorage.getItem('gos.ws.appearance.v1:' + activeBootUid + ':' + activeBootTenantId) : null;
               var rawActiveWs = localStorage.getItem('gos.ws.appearance.active.v1');
               var pbCandidate = rawBrand ? JSON.parse(rawBrand) : null;
               if (pbCandidate && typeof pbCandidate === 'object' && pbCandidate.uid === activeBootUid) {
@@ -176,26 +220,65 @@
                 ? {
                     name: phxBrand.name,
                     logo: phxParsed.logo || '',
-                    primary: phxBrand.theme && phxBrand.theme.light ? (phxBrand.theme.light.buttonBackground || phxBrand.theme.light.primary) : '',
+                    primary: phxBrand.theme && phxBrand.theme.paletteId !== 'dashboard-default' && phxBrand.theme.light ? (phxBrand.theme.light.primary || phxBrand.theme.light.buttonBackground) : '',
                     tagline: phxBrand.tagline || ''
                   }
                 : null;
-              var wsParsed = rawActiveWs ? JSON.parse(rawActiveWs) : null;
-              if (wsParsed && wsParsed.uid === activeBootUid && wsParsed.values && typeof wsParsed.values === 'object') {
-                wsVals = wsParsed.values;
+              var wsScopedParsed = rawScopedWs ? JSON.parse(rawScopedWs) : null;
+              if (wsScopedParsed && wsScopedParsed.values && typeof wsScopedParsed.values === 'object') {
+                var scName = typeof wsScopedParsed.values.name === 'string' ? wsScopedParsed.values.name.trim() : '';
+                if (!/^(tsty|testy)$/i.test(scName) || wsScopedParsed.brandVerifiedOwnerUid === activeBootUid) {
+                  wsVals = wsScopedParsed.values;
+                }
+              }
+              if (!wsVals) {
+                var wsParsed = rawActiveWs ? JSON.parse(rawActiveWs) : null;
+                if (wsParsed && wsParsed.uid === activeBootUid && wsParsed.values && typeof wsParsed.values === 'object') {
+                  var acName = typeof wsParsed.values.name === 'string' ? wsParsed.values.name.trim() : '';
+                  if (!/^(tsty|testy)$/i.test(acName) || wsParsed.brandVerifiedOwnerUid === activeBootUid) {
+                    wsVals = wsParsed.values;
+                  }
+                }
               }
             }
           }
           if (bookBrandSnap || (pb && typeof pb === 'object') || phxSnap || wsVals) {
             var cRe = /^(#[0-9a-fA-F]{3,8}|rgba?\([^();]{1,64}\)|hsla?\([^();]{1,64}\))$/;
+            var themeMap = {
+              violet: { p: '#7c3aed', h: '#6d28d9', a: '#a78bfa', s: '#ede9fe' },
+              slate: { p: '#334155', h: '#1e293b', a: '#cbd5e1', s: '#e2e8f0' },
+              midnight: { p: '#4338ca', h: '#3730a3', a: '#a5b4fc', s: '#e0e7ff' },
+              emerald: { p: '#047857', h: '#065f46', a: '#6ee7b7', s: '#d1fae5' },
+              amber: { p: '#d97706', h: '#b45309', a: '#fcd34d', s: '#fef3c7' },
+              ocean: { p: '#0284c7', h: '#0369a1', a: '#7dd3fc', s: '#e0f2fe' },
+              royal: { p: '#7e22ce', h: '#6b21a8', a: '#d8b4fe', s: '#f3e8ff' },
+              crimson: { p: '#be123c', h: '#9f1239', a: '#fda4af', s: '#ffe4e6' },
+              cyber: { p: '#0d9488', h: '#0f766e', a: '#5eead4', s: '#ccfbf1' },
+              minimalist: { p: '#18181b', h: '#09090b', a: '#a1a1aa', s: '#f4f4f5' }
+            };
+            var wsCustomName = wsVals && typeof wsVals.name === 'string' && wsVals.name.trim() && wsVals.name.trim().toLowerCase() !== 'upklick' ? wsVals.name.trim() : '';
+            var wsCustomLogo = wsVals && typeof wsVals.logoUrl === 'string' && wsVals.logoUrl.trim() && wsVals.logoUrl.trim() !== '/upclick-logo.svg' && wsVals.logoUrl.trim() !== '/upclick-mark.svg' ? wsVals.logoUrl.trim() : '';
             var srcObj = bookBrandSnap
               ? { name: bookBrandSnap.name, logo: bookBrandSnap.logoUrl, primary: bookBrandSnap.color }
-              : (pb && typeof pb === 'object' ? pb : (phxSnap || {}));
+              : (pb && typeof pb === 'object'
+                  ? pb
+                  : (wsVals
+                      ? {
+                          name: wsCustomName || (phxSnap && phxSnap.name) || wsVals.name,
+                          logo: wsCustomLogo || (phxSnap && phxSnap.logo) || '',
+                          logoSize: wsVals.logoSize,
+                          theme: wsVals.theme,
+                          themeBrightness: wsVals.themeBrightness,
+                          primary: (!wsVals.theme || wsVals.theme === 'violet') && !wsVals.themeBrightness && !wsCustomLogo && wsVals.themeSource !== 'workspace' && phxSnap && phxSnap.primary ? phxSnap.primary : '',
+                          tagline: (!wsVals.theme || wsVals.theme === 'violet') && !wsVals.themeBrightness && !wsCustomLogo && wsVals.themeSource !== 'workspace' && phxSnap ? phxSnap.tagline : ''
+                        }
+                      : (phxSnap || {})));
             var bName = typeof srcObj.name === 'string' && srcObj.name.trim()
               ? srcObj.name.trim().slice(0, 120)
               : (wsVals && typeof wsVals.name === 'string' && wsVals.name.trim() ? wsVals.name.trim().slice(0, 120) : 'Upklick');
             var rawLogoCandidate = (typeof srcObj.logo === 'string' && srcObj.logo.trim())
-              || (wsVals && typeof wsVals.logoUrl === 'string' ? wsVals.logoUrl.trim() : '');
+              || wsCustomLogo
+              || (phxSnap && typeof phxSnap.logo === 'string' ? phxSnap.logo.trim() : '');
             var isDefLogo = !rawLogoCandidate || rawLogoCandidate === '/upclick-logo.svg' || rawLogoCandidate === '/upclick-mark.svg';
             var bLogo = !isDefLogo && /^(https?:\/\/|\/[^/]|data:image\/(png|jpeg|jpg|webp|gif|svg\+xml)[;,])/i.test(rawLogoCandidate)
               ? rawLogoCandidate
@@ -208,15 +291,16 @@
               : (wsVals && typeof wsVals.theme === 'string' ? wsVals.theme : '');
             var bBrightness = Number(srcObj.themeBrightness != null ? srcObj.themeBrightness : (wsVals && wsVals.themeBrightness) || 0);
             if (!isFinite(bBrightness)) bBrightness = 0;
-            var bPrimary = typeof srcObj.primary === 'string' && cRe.test(srcObj.primary.trim()) ? srcObj.primary.trim() : '#7C3AED';
-            var bHover = typeof srcObj.hover === 'string' && cRe.test(srcObj.hover.trim()) ? srcObj.hover.trim() : bPrimary;
+            var tPreset = bTheme && themeMap[bTheme] ? themeMap[bTheme] : themeMap.violet;
+            var bPrimary = typeof srcObj.primary === 'string' && cRe.test(srcObj.primary.trim()) ? srcObj.primary.trim() : tPreset.p;
+            var bHover = typeof srcObj.hover === 'string' && cRe.test(srcObj.hover.trim()) ? srcObj.hover.trim() : (bPrimary.toLowerCase() === tPreset.p ? tPreset.h : bPrimary);
             var isDefaultViolet = bPrimary.toLowerCase() === '#7c3aed' && (!bTheme || bTheme === 'violet') && bBrightness === 0;
             var bAccent = typeof srcObj.accent === 'string' && cRe.test(srcObj.accent.trim())
               ? srcObj.accent.trim()
-              : (isDefaultViolet ? '#A78BFA' : 'color-mix(in srgb, ' + bPrimary + ' 52%, #ffffff)');
+              : (bPrimary.toLowerCase() === tPreset.p && bBrightness === 0 ? tPreset.a : (isDefaultViolet ? '#A78BFA' : 'color-mix(in srgb, ' + bPrimary + ' 52%, #ffffff)'));
             var bSoft = typeof srcObj.soft === 'string' && cRe.test(srcObj.soft.trim())
               ? srcObj.soft.trim()
-              : (isDefaultViolet ? '#EDE9FE' : 'color-mix(in srgb, ' + bPrimary + ' 12%, #ffffff)');
+              : (bPrimary.toLowerCase() === tPreset.p && bBrightness === 0 ? tPreset.s : (isDefaultViolet ? '#EDE9FE' : 'color-mix(in srgb, ' + bPrimary + ' 12%, #ffffff)'));
             var bTagline = typeof srcObj.tagline === 'string' ? srcObj.tagline.trim().slice(0, 160) : '';
             var isCustom = Boolean(bLogo) || bLogoSize !== 100 || bName.toLowerCase() !== 'upklick' || !isDefaultViolet;
             if (isCustom) {
@@ -245,7 +329,12 @@
               if (bName && bName.toLowerCase() !== 'upklick') document.title = bName;
               if (bLogo) {
                 var fav = document.querySelector('link[rel="icon"]');
-                if (fav) fav.setAttribute('href', bLogo);
+                if (fav) {
+                  fav.setAttribute('href', bLogo);
+                  if (bLogo.indexOf('data:image/png') === 0) fav.setAttribute('type', 'image/png');
+                  else if (bLogo.indexOf('data:image/svg+xml') === 0 || /\.svg(\?|#|$)/i.test(bLogo)) fav.setAttribute('type', 'image/svg+xml');
+                  else fav.removeAttribute('type');
+                }
               }
               window.__gosBootBrand = {
                 name: bName,

@@ -61,6 +61,7 @@ import {
   useProviderWallets,
   useSubscribers,
   useTrial,
+  useWallet,
   type BillingSubscription,
 } from '../../backend/billing';
 import {
@@ -427,6 +428,7 @@ export function AdminUsers() {
     identity.role === 'SUPER_ADMIN' ? PLATFORM : identity.uid;
   const { data: trialDoc } = useTrial(providerOwnerId);
   const { data: plans } = usePlans(providerOwnerId, true);
+  const { data: adminOwnWallet } = useWallet(identity.uid || null);
   const { data: providerWallets } = useProviderWallets(providerOwnerId);
   const { data: providerSubscribers } = useSubscribers(providerOwnerId);
   const ownedClientIds = React.useMemo(() => invites.map((i) => i.id), [invites]);
@@ -2522,6 +2524,11 @@ export function AdminUsers() {
         agencyPermissionsMap={agencyPermissionsMap}
         isFreePlanEnabled={isFreePlanEnabled}
         freePlanName={freePlanName}
+        availablePlans={plans.filter((p) => p.kind === 'plan' && p.status === 'active')}
+        defaultTrialDays={trialDoc?.durationDays ?? 14}
+        defaultTrialCredits={trialDoc?.aiCredits ?? trialDoc?.credits ?? 100}
+        adminWalletCredits={adminOwnWallet?.balance ?? null}
+        isPlatformOwner={identity.role === 'SUPER_ADMIN'}
         onClose={() => {
           setRegLinkModalOpen(false);
           setEditingRegLink(null);

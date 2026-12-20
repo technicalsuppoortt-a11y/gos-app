@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { FieldValue } from 'firebase-admin/firestore';
 import { HttpsError } from 'firebase-functions/v2/https';
 import { agencyLandingWrites } from './agency-workspace.js';
-import { executeBilling } from './billing-engine.js';
+import { executeBilling, isLive } from './billing-engine.js';
 import { assertEmailNotRegistered } from './email-uniqueness.js';
 import { isSuspended } from './super-admin.js';
 
@@ -296,6 +296,83 @@ export async function registerFromAdminLinkRequest(request, { db, auth }) {
         );
       }
 
+      const parsedAccountType = String(linkData.accountType || 'USER').toUpperCase();
+      const rawBillingMode = String(linkData.planBillingMode || 'trial_grant_only').trim();
+      const planBillingMode = ['trial_grant_only', 'payment_required', 'complimentary'].includes(rawBillingMode)
+        ? rawBillingMode
+        : 'trial_grant_only';
+      const assignedPlanId =
+        typeof linkData.assignedPlanId === 'string' &&
+        linkData.assignedPlanId.trim() &&
+        !linkData.assignedPlanId.includes('/')
+          ? linkData.assignedPlanId.trim()
+          : null;
+      const rawTrialDays =
+        linkData.trialDays === null || linkData.trialDays === undefined || linkData.trialDays === ''
+          ? null
+          : Number(linkData.trialDays);
+      const trialDays =
+        rawTrialDays !== null && Number.isFinite(rawTrialDays)
+          ? Math.max(0, Math.min(365, Math.trunc(rawTrialDays)))
+          : null;
+      const rawInitialCredits =
+        linkData.initialCredits === null || linkData.initialCredits === undefined || linkData.initialCredits === ''
+          ? null
+          : Number(linkData.initialCredits);
+      const initialCredits =
+        rawInitialCredits !== null && Number.isFinite(rawInitialCredits)
+          ? Math.max(0, Math.min(10000000, Math.trunc(rawInitialCredits)))
+          : null;
+      const rawTargetRoute = typeof linkData.targetRoute === 'string' ? linkData.targetRoute.trim() : '';
+      const targetRoute =
+        rawTargetRoute.startsWith('/') && !rawTargetRoute.startsWith('//') && rawTargetRoute.length <= 160
+          ? rawTargetRoute
+          : '';
+
+      // Pre-validate complimentary plan & Admin wallet/subscription guards before creating Firebase Auth user
+      if (parsedAccountType === 'USER' && planBillingMode === 'complimentary') {
+        if (!assignedPlanId) {
+          throw new HttpsError(
+            'failed-precondition',
+            'This complimentary registration link has no assigned plan configured.',
+          );
+        }
+        const planSnap = await tx.get(db.doc(`billingPlans/${assignedPlanId}`));
+        const planDoc = planSnap.data();
+        if (!planSnap.exists || !planDoc || planDoc.ownerId !== ownerId || planDoc.kind !== 'plan' || planDoc.status !== 'active') {
+          throw new HttpsError(
+            'failed-precondition',
+            'The plan bound to this registration link is no longer active.',
+          );
+        }
+        if (ownerId !== 'platform') {
+          const providerSub = (await tx.get(db.doc(`billingSubscriptions/${ownerId}`))).data();
+          if (!isLive(providerSub, now)) {
+            throw new HttpsError(
+              'failed-precondition',
+              'The administrator subscription is currently inactive and cannot issue complimentary plans.',
+            );
+          }
+          const providerWallet = (await tx.get(db.doc(`billingWallets/${ownerId}`))).data();
+          const requiredAi = (planDoc.aiCredits ?? planDoc.credits ?? 0) + (initialCredits ?? 0);
+          const requiredEmail = planDoc.emailCredits ?? 0;
+          const availAi = providerWallet?.balance ?? providerWallet?.aiCredits ?? 0;
+          const availEmail = providerWallet?.emailCredits ?? 0;
+          if (requiredAi > 0 && availAi < requiredAi) {
+            throw new HttpsError(
+              'failed-precondition',
+              'This registration link cannot issue complimentary plan credits right now because the administrator credit balance is insufficient.',
+            );
+          }
+          if (requiredEmail > 0 && availEmail < requiredEmail) {
+            throw new HttpsError(
+              'failed-precondition',
+              'This registration link cannot issue complimentary email credits right now because the administrator balance is insufficient.',
+            );
+          }
+        }
+      }
+
       const nextUsed = usedCount + 1;
       tx.update(linkRef, {
         usedCount: nextUsed,
@@ -307,8 +384,13 @@ export async function registerFromAdminLinkRequest(request, { db, auth }) {
 
       return {
         ownerId,
-        accountType: String(linkData.accountType || 'USER').toUpperCase(),
+        accountType: parsedAccountType,
         applyFreeTrial: linkData.applyFreeTrial !== false,
+        trialDays,
+        initialCredits,
+        assignedPlanId,
+        planBillingMode,
+        targetRoute,
         userPermissions: linkData.userPermissions,
         userTemplateId:
           typeof linkData.userTemplateId === 'string'
@@ -542,6 +624,21 @@ export async function registerFromAdminLinkRequest(request, { db, auth }) {
         );
       } else {
         // Standard USER sub-account strictly under ownerId
+        const effectiveApplyFreePlan =
+          reserved.planBillingMode === 'complimentary'
+            ? false
+            : reserved.planBillingMode === 'payment_required'
+              ? Boolean(
+                  reserved.applyFreeTrial &&
+                    ((reserved.trialDays ?? 0) > 0 ||
+                      (reserved.initialCredits ?? 0) > 0),
+                )
+              : Boolean(
+                  reserved.applyFreeTrial ||
+                    (reserved.trialDays ?? 0) > 0 ||
+                    (reserved.initialCredits ?? 0) > 0,
+                );
+
         batch.create(userRef, {
           id: uid,
           email,
@@ -556,9 +653,14 @@ export async function registerFromAdminLinkRequest(request, { db, auth }) {
           created: now,
           activatedAt: now,
           mfa: false,
-          applyFreePlan: reserved.applyFreeTrial,
+          applyFreePlan: effectiveApplyFreePlan,
           registrationLinkId: linkId,
           signupSource: 'admin_registration_link',
+          planBillingMode: reserved.planBillingMode,
+          ...(reserved.assignedPlanId
+            ? { assignedPlanId: reserved.assignedPlanId }
+            : {}),
+          ...(reserved.targetRoute ? { targetRoute: reserved.targetRoute } : {}),
         });
 
         batch.create(root, {
@@ -584,6 +686,16 @@ export async function registerFromAdminLinkRequest(request, { db, auth }) {
         role: targetRole,
         ...(isAgency ? { accountType: 'agency' } : {}),
         registrationLinkId: linkId,
+        ...(!isAgency && !isAdmin
+          ? {
+              planBillingMode: reserved.planBillingMode,
+              assignedPlanId: reserved.assignedPlanId,
+              trialDays: reserved.trialDays,
+              initialCredits: reserved.initialCredits,
+              isComplimentary: reserved.planBillingMode === 'complimentary',
+              paidAmount: 0,
+            }
+          : {}),
         type: 'user.registered_via_link',
         createdAt: FieldValue.serverTimestamp(),
       });
@@ -597,33 +709,50 @@ export async function registerFromAdminLinkRequest(request, { db, auth }) {
       throw error;
     }
 
-    // Auto-assign Admin's Free Trial / Free Plan when accountType === 'USER' and applyFreeTrial === true
+    // Provision configured registration-link billing & entitlements for USER accounts
     let planAssigned = false;
-    if (!isAgency && !isAdmin && reserved.applyFreeTrial) {
+    let requiresCheckout = false;
+    let checkoutPlanId = reserved.assignedPlanId || null;
+    if (!isAgency && !isAdmin) {
       try {
         await db.runTransaction(async tx => {
           const store = transactionStore(db, tx);
           const billingActor = {
-            uid,
-            role: 'USER',
+            uid: 'registration-link-system',
+            role: 'SYSTEM',
             name,
             email,
             supportParentId: ownerId,
           };
-          const initResult = await executeBilling(
-            'initializeAccountPlan',
-            { subscriberId: uid },
+          const provResult = await executeBilling(
+            'provisionRegistrationLinkBilling',
+            {
+              subscriberId: uid,
+              registrationLinkId: linkId,
+              planBillingMode: reserved.planBillingMode,
+              assignedPlanId: reserved.assignedPlanId,
+              applyFreeTrial: reserved.applyFreeTrial,
+              trialDays: reserved.trialDays,
+              initialCredits: reserved.initialCredits,
+            },
             billingActor,
             store,
             now,
           );
-          planAssigned = Boolean(initResult?.assigned);
+          planAssigned = Boolean(provResult?.assigned);
+          requiresCheckout = Boolean(provResult?.requiresCheckout);
+          if (provResult?.checkoutPlanId !== undefined) {
+            checkoutPlanId = provResult.checkoutPlanId;
+          }
         });
       } catch (err) {
         console.warn(
-          'Free trial auto-assignment skipped on registration link signup:',
+          'Registration link billing provisioning warning:',
           err?.message,
         );
+        if (reserved.planBillingMode === 'payment_required') {
+          requiresCheckout = true;
+        }
       }
     }
 
@@ -633,6 +762,10 @@ export async function registerFromAdminLinkRequest(request, { db, auth }) {
       ...(isAgency ? { accountType: 'agency' } : {}),
       tenantId,
       planAssigned,
+      planBillingMode: reserved.planBillingMode,
+      requiresCheckout,
+      checkoutPlanId,
+      ...(reserved.targetRoute ? { targetRoute: reserved.targetRoute } : {}),
     };
   });
 }

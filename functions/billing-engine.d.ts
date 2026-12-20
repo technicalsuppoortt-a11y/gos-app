@@ -41,6 +41,8 @@ export interface PlanSnapshot {
   id: string; kind: PlanKind; name: LocalizedText; billingType: BillingPlan['billingType']; durationDays: number | null;
   price: number; currency: Currency; credits: number; aiCredits?: number; emailCredits?: number; tools: string[]; limits: BillingPlan['limits'];
   channels?: string[];
+  originalPrice?: number;
+  isComplimentary?: boolean;
 }
 
 export interface BillingSubscription {
@@ -53,6 +55,13 @@ export interface BillingSubscription {
   planId: string;
   plan: PlanSnapshot;
   status: SubscriptionStatus;
+  isComplimentary?: boolean;
+  paidAmount?: number;
+  grantSource?: string;
+  grantedBy?: string;
+  registrationLinkId?: string;
+  recommendedPlanId?: string;
+  signupBonusCredits?: number;
   startedAt: string;
   currentPeriodStart: string;
   currentPeriodEnd: string | null;

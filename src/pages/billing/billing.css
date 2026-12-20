@@ -202,6 +202,30 @@ textarea.bl-input { height: auto; min-height: 72px; padding: 10px 12px; resize: 
 .bl-name small { display: block; color: var(--bl-muted); font-size: 11.5px; }
 .bl-avatar { flex: none; width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; font-size: 12px; font-weight: 800; background: var(--bl-gradient); color: #fff; text-transform: uppercase; }
 .bl-actions { display: flex; gap: 6px; justify-content: flex-end; flex-wrap: wrap; }
+.bl-requests-actions-col,
+.bl-requests-actions-cell {
+  white-space: nowrap;
+  text-align: end;
+  width: 1%;
+}
+.bl-actions.bl-actions-nowrap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: nowrap;
+  white-space: nowrap;
+  gap: 6px;
+  width: max-content;
+  margin-inline-start: auto;
+}
+.bl-actions.bl-actions-nowrap > .bl-btn {
+  flex: 0 0 auto;
+  flex-shrink: 0;
+  white-space: nowrap;
+  height: 32px;
+  padding: 0 11px;
+  font-size: 12px;
+}
 .bl-price { color: var(--bl-accent-2); font-weight: 750; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .bl-credits { color: var(--bl-accent); font-weight: 750; font-variant-numeric: tabular-nums; }
 
@@ -515,17 +539,18 @@ html.dark .bl-ref-feature-item {
 /* ───────── checkout modal specific styles ───────── */
 .bl-checkout-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr);
   gap: 18px;
   min-width: 0;
   width: 100%;
   max-width: 100%;
   box-sizing: border-box;
   align-items: start;
+  overflow: hidden;
 }
 @media (max-width: 768px) {
   .bl-checkout-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     gap: 16px;
   }
 }
@@ -537,6 +562,109 @@ html.dark .bl-ref-feature-item {
   width: 100%;
   max-width: 100%;
   box-sizing: border-box;
+  overflow: hidden;
+}
+.bl-checkout-col > * {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.bl-checkout-breakdown-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.bl-checkout-breakdown-val {
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  text-align: end;
+  margin-inline-start: auto;
+  min-width: 0;
+  max-width: 100%;
+}
+.bl-checkout-total-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  min-width: 0;
+  font-size: 15.5px;
+  font-weight: 800;
+  color: var(--bl-text);
+  padding-block-start: 8px;
+  border-block-start: 1px dashed var(--bl-border);
+}
+.bl-checkout-total-val {
+  color: var(--bl-accent-2);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  text-align: end;
+  margin-inline-start: auto;
+  min-width: 0;
+  max-width: 100%;
+}
+.bl-checkout-pay-sources {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
+}
+@media (max-width: 480px) {
+  .bl-checkout-pay-sources {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.bl-checkout-pay-source-btn {
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+.bl-checkout-footer-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+.bl-checkout-footer-actions > .bl-checkout-cancel-btn {
+  flex: 1 1 140px;
+  min-width: 0;
+  max-width: 100%;
+}
+.bl-checkout-footer-actions > .bl-checkout-submit-btn {
+  flex: 2 1 220px;
+  min-width: 0;
+  max-width: 100%;
+}
+.bl-checkout-footer-actions > .bl-btn > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (max-width: 640px) {
+  .bl-checkout-footer-actions {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+  .bl-checkout-footer-actions > .bl-checkout-cancel-btn,
+  .bl-checkout-footer-actions > .bl-checkout-submit-btn {
+    flex: 1 1 auto;
+    width: 100%;
+  }
 }
 
 .bl-checkout-method-card {
@@ -1021,15 +1149,15 @@ html.dark .bl-ref-feature-item {
 }
 
 /* ───────── modal ───────── */
-.bl-scrim { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 16px; background: rgba(2, 6, 23, .55); backdrop-filter: blur(6px); animation: bl-rise .2s ease both; }
-.bl-modal { width: min(560px, 100%); max-height: min(92vh, 900px); display: flex; flex-direction: column; border-radius: 18px; background: var(--bl-surface); color: var(--bl-text); border: 1px solid var(--bl-border); box-shadow: 0 40px 80px -30px rgba(2, 6, 23, .6); animation: bl-pop .25s ease both; }
-.bl-modal.wide { width: min(880px, 98vw); }
-.bl-modal > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 20px; border-block-end: 1px solid var(--bl-border); }
-.bl-modal > header h2 { margin: 0; font-size: 16px; font-weight: 750; display: flex; align-items: center; gap: 9px; }
+.bl-scrim { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 16px; background: rgba(2, 6, 23, .55); backdrop-filter: blur(6px); animation: bl-rise .2s ease both; overflow: hidden; }
+.bl-modal { width: min(560px, calc(100vw - 24px)); max-width: 100%; max-height: min(92vh, 900px); max-height: min(92dvh, 900px); display: flex; flex-direction: column; border-radius: 18px; background: var(--bl-surface); color: var(--bl-text); border: 1px solid var(--bl-border); box-shadow: 0 40px 80px -30px rgba(2, 6, 23, .6); animation: bl-pop .25s ease both; overflow: hidden; }
+.bl-modal.wide { width: min(920px, calc(100vw - 24px)); max-width: 100%; }
+.bl-modal > header { flex-shrink: 0; min-width: 0; max-width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 20px; border-block-end: 1px solid var(--bl-border); }
+.bl-modal > header h2 { margin: 0; font-size: 16px; font-weight: 750; display: flex; align-items: center; gap: 9px; min-width: 0; }
 .bl-modal > header p { margin: 2px 0 0; color: var(--bl-muted); font-size: 12.5px; }
-.bl-modal-body { padding: 18px 20px; overflow-y: auto; overflow-x: hidden !important; scrollbar-gutter: stable; }
-.bl-modal > footer { display: flex; gap: 10px; padding: 14px 20px; border-block-start: 1px solid var(--bl-border); }
-.bl-modal > footer .bl-btn { flex: 1; height: 42px; }
+.bl-modal-body { flex: 1 1 auto; min-height: 0; min-width: 0; max-width: 100%; padding: 18px 20px; overflow-y: auto; overflow-x: hidden !important; scrollbar-gutter: stable; }
+.bl-modal > footer { flex-shrink: 0; min-width: 0; max-width: 100%; display: flex; gap: 10px; padding: 14px 20px; border-block-start: 1px solid var(--bl-border); background: var(--bl-surface); }
+.bl-modal > footer > .bl-btn { flex: 1; height: 42px; min-width: 0; }
 
 /* ───────── responsive ───────── */
 @media (max-width: 1080px) { .bl-hero { grid-template-columns: 1fr; } }

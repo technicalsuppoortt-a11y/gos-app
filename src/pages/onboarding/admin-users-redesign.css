@@ -3049,6 +3049,306 @@ html.dark .au-portal-modal {
   margin-top: 2px;
 }
 
+/* Registration Link Binding, Entitlements & Billing Modes */
+.au-reg-binding-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--au-soft);
+  border: 1px solid var(--au-border);
+}
+
+.au-reg-binding-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.au-reg-binding-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--au-text);
+}
+
+.au-reg-binding-title svg {
+  color: var(--au-accent);
+}
+
+.au-reg-copy-mini {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--au-border);
+  background: var(--au-surface);
+  color: var(--au-secondary);
+  font-size: 11px;
+  font-weight: 650;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.au-reg-copy-mini:hover {
+  border-color: var(--au-accent);
+  color: var(--au-accent);
+}
+
+.au-reg-copy-mini.is-copied {
+  background: #dcfce7;
+  border-color: #86efac;
+  color: #15803d;
+}
+
+.dark .au-reg-copy-mini.is-copied {
+  background: rgba(22, 163, 74, 0.22);
+  border-color: rgba(74, 222, 128, 0.36);
+  color: #86efac;
+}
+
+.au-reg-slug-composer {
+  display: flex;
+  align-items: stretch;
+  height: 38px;
+  border-radius: 10px;
+  border: 1px solid var(--au-border);
+  background: var(--au-surface);
+  overflow: hidden;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.au-reg-slug-composer:focus-within {
+  border-color: var(--au-accent);
+  box-shadow: 0 0 0 3px var(--au-accent-soft);
+}
+
+.au-reg-prefix-select {
+  border: 0;
+  border-right: 1px solid var(--au-border);
+  background: var(--au-soft);
+  color: var(--au-secondary);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 11.5px;
+  font-weight: 650;
+  padding: 0 8px;
+  outline: none;
+  cursor: pointer;
+}
+
+.au-reg-slug-input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--au-text);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12px;
+  padding: 0 10px;
+  outline: none;
+}
+
+.au-reg-slug-input[readonly] {
+  opacity: 0.78;
+}
+
+.au-reg-slug-gen-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 34px;
+  border: 0;
+  border-left: 1px solid var(--au-border);
+  background: transparent;
+  color: var(--au-muted);
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.au-reg-slug-gen-btn:hover {
+  background: var(--au-accent-soft);
+  color: var(--au-accent);
+}
+
+.au-reg-entitlements-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 13px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--au-border);
+  background: var(--au-surface);
+}
+
+.au-reg-wallet-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--au-accent-soft);
+  color: var(--au-accent);
+  border: 1px solid color-mix(in srgb, var(--au-accent) 24%, transparent);
+  font-size: 10.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.au-reg-billing-modes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+@media (max-width: 720px) {
+  .au-reg-billing-modes {
+    grid-template-columns: 1fr;
+  }
+}
+
+.au-reg-bmode-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+  padding: 10px 11px;
+  border-radius: 11px;
+  border: 1.5px solid var(--au-border);
+  background: var(--au-soft);
+  color: var(--au-text);
+  text-align: start;
+  cursor: pointer;
+  transition: border-color 0.16s ease, background 0.16s ease, box-shadow 0.16s ease;
+}
+
+.au-reg-bmode-card:hover:not(.is-disabled) {
+  border-color: color-mix(in srgb, var(--au-accent) 55%, var(--au-border));
+}
+
+.au-reg-bmode-card.is-selected {
+  border-color: var(--au-accent);
+  background: var(--au-accent-soft);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--au-accent) 30%, transparent);
+}
+
+.au-reg-bmode-card.is-disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+.au-reg-bmode-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  flex-wrap: wrap;
+}
+
+.au-reg-bmode-top svg {
+  color: var(--au-accent);
+  flex-shrink: 0;
+}
+
+.au-reg-bmode-top b {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--au-text);
+  line-height: 1.25;
+}
+
+.au-reg-bmode-card small {
+  font-size: 10.5px;
+  line-height: 1.42;
+  color: var(--au-muted);
+}
+
+.au-reg-bmode-tag {
+  margin-inline-start: auto;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 9.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.au-reg-bmode-tag.is-safe {
+  background: rgba(16, 185, 129, 0.14);
+  color: #059669;
+}
+
+.dark .au-reg-bmode-tag.is-safe {
+  background: rgba(16, 185, 129, 0.22);
+  color: #6ee7b7;
+}
+
+.au-reg-bmode-tag.is-audit {
+  background: rgba(245, 158, 11, 0.15);
+  color: #b45309;
+}
+
+.dark .au-reg-bmode-tag.is-audit {
+  background: rgba(245, 158, 11, 0.22);
+  color: #fcd34d;
+}
+
+.au-reg-complimentary-box {
+  padding: 11px 12px;
+  border-radius: 11px;
+  background: var(--au-soft);
+  border: 1px solid var(--au-border);
+}
+
+.au-reg-audit-note {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(245, 158, 11, 0.08);
+  border: 1px solid rgba(245, 158, 11, 0.26);
+}
+
+.au-reg-audit-note b {
+  font-size: 11.5px;
+  color: var(--au-text);
+}
+
+.au-reg-audit-note span {
+  font-size: 10.5px;
+  line-height: 1.42;
+  color: var(--au-muted);
+}
+
+.au-reg-wallet-warn {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: rgba(245, 158, 11, 0.11);
+  border: 1px solid rgba(245, 158, 11, 0.32);
+  color: #b45309;
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
+.au-reg-wallet-warn svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.dark .au-reg-wallet-warn {
+  background: rgba(245, 158, 11, 0.16);
+  border-color: rgba(251, 191, 36, 0.34);
+  color: #fcd34d;
+}
+
 .au-sent-user-card {
   display: flex;
   align-items: center;

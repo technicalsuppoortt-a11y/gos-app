@@ -4,7 +4,7 @@
   "correctedVariables": 14,
   "referenceSurface": "#ffffff",
   "minimumRatio": 4.5,
-  "utilityOccurrences": 240,
+  "utilityOccurrences": 239,
   "utilities": [
     {
       "file": "src/components/common/PagePlaceholder.tsx",
@@ -283,37 +283,37 @@
     },
     {
       "file": "src/pages/auth/LoginPage.tsx",
-      "line": 295,
+      "line": 296,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/auth/LoginPage.tsx",
-      "line": 320,
+      "line": 321,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/auth/LoginPage.tsx",
-      "line": 324,
+      "line": 325,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/auth/LoginPage.tsx",
-      "line": 324,
+      "line": 325,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/auth/LoginPage.tsx",
-      "line": 342,
+      "line": 349,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/auth/LoginPage.tsx",
-      "line": 345,
+      "line": 352,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/auth/LoginPage.tsx",
-      "line": 355,
+      "line": 362,
       "utility": "text-slate-100"
     },
     {
@@ -833,27 +833,27 @@
     },
     {
       "file": "src/pages/flow-builder/ConversationFields.tsx",
-      "line": 68,
-      "utility": "text-slate-500"
-    },
-    {
-      "file": "src/pages/flow-builder/ConversationFields.tsx",
-      "line": 72,
-      "utility": "text-slate-500"
-    },
-    {
-      "file": "src/pages/flow-builder/ConversationFields.tsx",
-      "line": 88,
-      "utility": "text-slate-500"
-    },
-    {
-      "file": "src/pages/flow-builder/ConversationFields.tsx",
-      "line": 92,
+      "line": 91,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/flow-builder/ConversationFields.tsx",
-      "line": 100,
+      "line": 94,
+      "utility": "text-slate-500"
+    },
+    {
+      "file": "src/pages/flow-builder/ConversationFields.tsx",
+      "line": 116,
+      "utility": "text-slate-500"
+    },
+    {
+      "file": "src/pages/flow-builder/ConversationFields.tsx",
+      "line": 120,
+      "utility": "text-slate-400"
+    },
+    {
+      "file": "src/pages/flow-builder/ConversationFields.tsx",
+      "line": 129,
       "utility": "text-slate-500"
     },
     {
@@ -933,88 +933,83 @@
     },
     {
       "file": "src/pages/Inbox.tsx",
-      "line": 1194,
+      "line": 1200,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/Inbox.tsx",
-      "line": 1339,
+      "line": 1345,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/Inbox.tsx",
-      "line": 1403,
+      "line": 1409,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/Inbox.tsx",
-      "line": 1575,
+      "line": 1581,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/Inbox.tsx",
-      "line": 1705,
+      "line": 1711,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/Inbox.tsx",
-      "line": 1740,
+      "line": 1746,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/Inbox.tsx",
-      "line": 1773,
+      "line": 1779,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/Inbox.tsx",
-      "line": 2038,
+      "line": 2029,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/Inbox.tsx",
-      "line": 2043,
+      "line": 2034,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/Inbox.tsx",
-      "line": 2080,
+      "line": 2071,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/Inbox.tsx",
-      "line": 2111,
+      "line": 2102,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/Inbox.tsx",
-      "line": 2143,
+      "line": 2134,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/Inbox.tsx",
-      "line": 2222,
+      "line": 2213,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/Inbox.tsx",
-      "line": 2377,
+      "line": 2393,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/Inbox.tsx",
-      "line": 2406,
+      "line": 2422,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/Inbox.tsx",
-      "line": 2454,
+      "line": 2461,
       "utility": "text-slate-300"
-    },
-    {
-      "file": "src/pages/Inbox.tsx",
-      "line": 2466,
-      "utility": "text-slate-400"
     },
     {
       "file": "src/pages/LeadTrackingPanel.tsx",
@@ -1274,7 +1269,7 @@
     {
       "file": "src/pages/follow-up/follow-up-overview.css",
       "line": 19,
-      "selector": ".fu-shell,\n.fu-emp-modal-backdrop,\n.fu-emp-fullscreen-backdrop,\n.fu-kt-modal-backdrop",
+      "selector": ".fu-shell,\r\n.fu-emp-modal-backdrop,\r\n.fu-emp-fullscreen-backdrop,\r\n.fu-kt-modal-backdrop",
       "property": "--fu-muted-light",
       "before": "#9ca3af",
       "after": "#475569",
@@ -4939,22 +4934,14 @@
     {
       "file": "src/pages/booking/booking-editor-reference.css",
       "line": 83,
-      "selector": ".bk-configurator-heading svg:first-child,\r\n.bk-reference-editor .bk-configurator-heading svg:first-child",
+      "selector": ".bk-configurator-heading svg:first-child,\n.bk-reference-editor .bk-configurator-heading svg:first-child",
       "before": "#979bb0",
       "after": "#334155",
       "contrastOnWhite": 2.75
     },
     {
       "file": "src/pages/booking/booking-editor-reference.css",
-      "line": 261,
-      "selector": ".bk-reference-editor .bk-input-prefix span",
-      "before": "#EDE9FE",
-      "after": "#334155",
-      "contrastOnWhite": 1.19
-    },
-    {
-      "file": "src/pages/booking/booking-editor-reference.css",
-      "line": 1913,
+      "line": 1977,
       "selector": ".bk-copy-modal-close",
       "before": "#94a3b8",
       "after": "#334155",
@@ -4962,7 +4949,7 @@
     },
     {
       "file": "src/pages/booking/booking-editor-reference.css",
-      "line": 2004,
+      "line": 2068,
       "selector": ".bk-copy-help",
       "before": "#94a3b8",
       "after": "#334155",
@@ -5099,7 +5086,7 @@
     {
       "file": "src/pages/commerce/checkout-requests.css",
       "line": 409,
-      "selector": ".cr-ref-code,\r\n.cr-ref-tag",
+      "selector": ".cr-ref-code,\n.cr-ref-tag",
       "before": "#94a3b8",
       "after": "#334155",
       "contrastOnWhite": 2.56
@@ -5267,7 +5254,7 @@
     {
       "file": "src/pages/commerce/customer-portal.css",
       "line": 1904,
-      "selector": ".cportal-password-input-wrap button.cportal-password-toggle,\r\n.cportal-password-toggle",
+      "selector": ".cportal-password-input-wrap button.cportal-password-toggle,\n.cportal-password-toggle",
       "before": "#94a3b8",
       "after": "#334155",
       "contrastOnWhite": 2.56
@@ -5858,7 +5845,7 @@
     },
     {
       "file": "src/pages/crm/crm-pipeline.css",
-      "line": 77,
+      "line": 80,
       "selector": ".crm-pipeline-workspace .crm-card-person small",
       "before": "#9198ad",
       "after": "#475569",
@@ -5866,7 +5853,7 @@
     },
     {
       "file": "src/pages/crm/crm-pipeline.css",
-      "line": 80,
+      "line": 83,
       "selector": ".crm-pipeline-workspace .crm-card-tags .crm-tag",
       "before": "#EDE9FE",
       "after": "#334155",
@@ -5874,7 +5861,7 @@
     },
     {
       "file": "src/pages/crm/crm-pipeline.css",
-      "line": 89,
+      "line": 92,
       "selector": ".crm-pipeline-workspace .crm-card-time",
       "before": "#929aaf",
       "after": "#334155",
@@ -5882,7 +5869,7 @@
     },
     {
       "file": "src/pages/crm/crm-pipeline.css",
-      "line": 94,
+      "line": 97,
       "selector": ".crm-followup-none",
       "before": "#a1a9b9",
       "after": "#334155",
@@ -5890,7 +5877,7 @@
     },
     {
       "file": "src/pages/crm/crm-pipeline.css",
-      "line": 96,
+      "line": 99,
       "selector": ".crm-card-menu-button",
       "before": "#EDE9FE",
       "after": "#334155",
@@ -5898,7 +5885,7 @@
     },
     {
       "file": "src/pages/crm/crm-pipeline.css",
-      "line": 100,
+      "line": 103,
       "selector": ".crm-card-menu label",
       "before": "#EDE9FE",
       "after": "#334155",
@@ -6162,7 +6149,7 @@
     },
     {
       "file": "src/pages/crm/crm-workspace.css",
-      "line": 189,
+      "line": 192,
       "selector": ".crm-muted",
       "before": "#95a0b2",
       "after": "#475569",
@@ -6170,7 +6157,7 @@
     },
     {
       "file": "src/pages/crm/crm-workspace.css",
-      "line": 190,
+      "line": 193,
       "selector": ".crm-upload span",
       "before": "#EDE9FE",
       "after": "#334155",
@@ -6178,7 +6165,7 @@
     },
     {
       "file": "src/pages/crm/crm-workspace.css",
-      "line": 192,
+      "line": 195,
       "selector": ".crm-record-breadcrumb",
       "before": "#99a4b6",
       "after": "#334155",
@@ -6186,7 +6173,7 @@
     },
     {
       "file": "src/pages/crm/crm-workspace.css",
-      "line": 193,
+      "line": 196,
       "selector": ".crm-record-header p",
       "before": "#97a3b5",
       "after": "#334155",
@@ -6194,7 +6181,7 @@
     },
     {
       "file": "src/pages/crm/crm-workspace.css",
-      "line": 195,
+      "line": 198,
       "selector": ".crm-record-summary>span:last-child",
       "before": "#a1aabd",
       "after": "#334155",
@@ -6202,7 +6189,7 @@
     },
     {
       "file": "src/pages/crm/crm-workspace.css",
-      "line": 195,
+      "line": 198,
       "selector": ".crm-deal-stages button",
       "before": "#EDE9FE",
       "after": "#334155",
@@ -6210,7 +6197,7 @@
     },
     {
       "file": "src/pages/crm/crm-workspace.css",
-      "line": 493,
+      "line": 496,
       "selector": ".crm-template-stage-row>span",
       "before": "#94a3b8",
       "after": "#334155",
@@ -6218,7 +6205,7 @@
     },
     {
       "file": "src/pages/crm/crm-workspace.css",
-      "line": 521,
+      "line": 524,
       "selector": ".crm-contact-form-status",
       "before": "#94a3b8",
       "after": "#334155",
@@ -6226,7 +6213,7 @@
     },
     {
       "file": "src/pages/crm/crm-workspace.css",
-      "line": 537,
+      "line": 540,
       "selector": ".crm-thread header p",
       "before": "#94a3b8",
       "after": "#334155",
@@ -6234,7 +6221,7 @@
     },
     {
       "file": "src/pages/crm/crm-workspace.css",
-      "line": 541,
+      "line": 544,
       "selector": ".crm-message time",
       "before": "#7d879b",
       "after": "#334155",
@@ -6242,7 +6229,7 @@
     },
     {
       "file": "src/pages/crm/crm-workspace.css",
-      "line": 544,
+      "line": 547,
       "selector": ".crm-appointment small",
       "before": "#94a3b8",
       "after": "#475569",
@@ -6250,7 +6237,7 @@
     },
     {
       "file": "src/pages/crm/crm-workspace.css",
-      "line": 548,
+      "line": 551,
       "selector": ".crm-order-metrics small",
       "before": "#94a3b8",
       "after": "#475569",
@@ -6258,7 +6245,7 @@
     },
     {
       "file": "src/pages/crm/crm-workspace.css",
-      "line": 549,
+      "line": 552,
       "selector": ".crm-orders-table th",
       "before": "#94a3b8",
       "after": "#334155",
@@ -6266,7 +6253,7 @@
     },
     {
       "file": "src/pages/crm/crm-workspace.css",
-      "line": 549,
+      "line": 552,
       "selector": ".crm-orders-table td small",
       "before": "#94a3b8",
       "after": "#475569",
@@ -6274,11 +6261,19 @@
     },
     {
       "file": "src/pages/crm/crm-workspace.css",
-      "line": 852,
+      "line": 855,
       "selector": ".crm-contacts-table td.crm-source-cell small.crm-source-detail",
       "before": "#8b96aa",
       "after": "#475569",
       "contrastOnWhite": 2.98
+    },
+    {
+      "file": "src/pages/crm/crm-workspace.css",
+      "line": 998,
+      "selector": ".crm-contact-line-icon",
+      "before": "#94a3b8",
+      "after": "#334155",
+      "contrastOnWhite": 2.56
     },
     {
       "file": "src/pages/discounts-workspace.css",

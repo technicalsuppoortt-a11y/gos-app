@@ -1494,29 +1494,36 @@ html.dark .cfp-progress-box {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  height: 27px;
-  padding: 0 10px;
+  height: 28px;
+  padding: 0 11px;
   border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.3) !important;
-  background: rgba(15, 23, 42, 0.86) !important;
+  border: 1px solid rgba(255, 255, 255, 0.28) !important;
+  background: rgba(15, 23, 42, 0.88) !important;
   color: #ffffff !important;
-  font-size: 11px;
-  font-weight: 600;
+  font-size: 11.5px;
+  font-weight: 650;
+  letter-spacing: 0.01em;
+  text-decoration: none !important;
   cursor: pointer;
-  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.24) !important;
-  backdrop-filter: blur(6px);
+  box-shadow: 0 6px 16px rgba(15, 23, 42, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.14) !important;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  transition: background 0.16s ease, border-color 0.16s ease, transform 0.16s ease, box-shadow 0.16s ease;
 }
 
 .tsm-preview-pill svg,
 .tsm-preview-pill span {
   color: #ffffff !important;
+  flex-shrink: 0;
 }
 
 .tsm-preview-pill:hover,
 .tsm-preview-pill:focus-visible {
   background: var(--gp-action-bg, var(--ws-accent, #7c3aed)) !important;
   color: var(--gp-on-action, #ffffff) !important;
-  border-color: var(--gp-action-bg, var(--ws-accent, #7c3aed)) !important;
+  border-color: rgba(255, 255, 255, 0.42) !important;
+  transform: translateY(-1px);
+  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.34) !important;
 }
 
 .tsm-preview-pill:hover :is(svg, span),

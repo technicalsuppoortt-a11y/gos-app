@@ -1372,12 +1372,19 @@ export async function executeBilling(operation, data, actor, base, now = new Dat
       const targetUid = data.subscriberId ? identifier(data.subscriberId, 'subscriber') : actor.uid;
       let account;
       let providerId;
+      const targetProfile = await store.get(`users/${targetUid}`);
       if (targetUid === actor.uid && actor.role !== 'SYSTEM') {
+        if (targetProfile?.applyFreePlan === false) {
+          return { assigned: false, reason: 'free_plan_opted_out' };
+        }
         account = actor;
         providerId = providerOf(account);
       } else {
-        const target = await store.get(`users/${targetUid}`);
+        const target = targetProfile;
         if (!target) fail('not-found', 'Account not found.');
+        if (target.applyFreePlan === false) {
+          return { assigned: false, reason: 'free_plan_opted_out' };
+        }
         requireIndependentBilling(target);
         account = { uid: targetUid, role: target.role, name: target.name, email: target.email, supportParentId: target.supportParentId };
         providerId = providerOf(account);
@@ -1410,6 +1417,266 @@ export async function executeBilling(operation, data, actor, base, now = new Dat
         }
         throw err;
       }
+    },
+
+    async provisionRegistrationLinkBilling() {
+      const targetUid = data.subscriberId ? identifier(data.subscriberId, 'subscriber') : actor.uid;
+      const target = await store.get(`users/${targetUid}`);
+      if (!target) fail('not-found', 'Account not found.');
+      requireIndependentBilling(target);
+      const account = {
+        uid: targetUid,
+        role: target.role || 'USER',
+        name: target.name || '',
+        email: target.email || '',
+        supportParentId: target.supportParentId,
+      };
+      const providerId = providerOf(account);
+      if (role !== 'SYSTEM' && actor.uid !== targetUid && !canDecide(providerId)) {
+        fail('permission-denied', 'Not authorized to provision billing for this account.');
+      }
+
+      const { sub: existingSub } = await freshen(account.uid);
+      if (existingSub && isLive(existingSub, now)) {
+        return { assigned: false, reason: 'already_live', subscription: existingSub, requiresCheckout: false };
+      }
+
+      const rawMode = typeof data.planBillingMode === 'string' ? data.planBillingMode.trim() : 'trial_grant_only';
+      const mode = ['trial_grant_only', 'payment_required', 'complimentary'].includes(rawMode)
+        ? rawMode
+        : 'trial_grant_only';
+      const linkId = typeof data.registrationLinkId === 'string' ? data.registrationLinkId.trim().slice(0, 120) : '';
+      const rawPlanId = typeof data.assignedPlanId === 'string' && data.assignedPlanId.trim() && !data.assignedPlanId.includes('/')
+        ? data.assignedPlanId.trim()
+        : '';
+      const hasCustomDays = Number.isInteger(data.trialDays) && data.trialDays >= 0 && data.trialDays <= 365;
+      const hasCustomCredits = Number.isInteger(data.initialCredits) && data.initialCredits >= 0 && data.initialCredits <= 10000000;
+      const applyFreeTrial = data.applyFreeTrial === true;
+
+      let candidatePlan = null;
+      if (rawPlanId) {
+        const loadedPlan = await store.get(`billingPlans/${rawPlanId}`);
+        if (loadedPlan && loadedPlan.ownerId === providerId && loadedPlan.kind === 'plan' && loadedPlan.status === 'active') {
+          candidatePlan = loadedPlan;
+        }
+      }
+
+      // 1. Explicit Complimentary / Admin-Granted Plan Activation ($0 revenue, respects Admin wallet & client limits)
+      if (mode === 'complimentary') {
+        if (!candidatePlan) {
+          fail('failed-precondition', 'The assigned plan for this registration link is no longer active.');
+        }
+        const bonusCredits = hasCustomCredits ? data.initialCredits : 0;
+        const planAiCredits = candidatePlan.aiCredits ?? candidatePlan.credits ?? 0;
+        const planEmailCredits = candidatePlan.emailCredits ?? 0;
+        const totalInitialAiCredits = planAiCredits + bonusCredits;
+
+        await enforceClientLimit(providerId, account.uid);
+        const { wallet: existingWallet } = await freshen(account.uid);
+        const wallet = existingWallet ?? newWallet(account.uid, account.role, providerId);
+        wallet.providerId = providerId;
+
+        if (totalInitialAiCredits > 0 || planEmailCredits > 0) {
+          await transfer(
+            wallet,
+            providerId,
+            totalInitialAiCredits,
+            'grant',
+            `Complimentary plan grant · ${candidatePlan.name?.en ?? 'Plan'}${bonusCredits > 0 ? ` (+${bonusCredits} signup bonus)` : ''}`,
+            { refType: 'complimentary_link_grant', refId: linkId || candidatePlan.id, isComplimentary: true },
+            planEmailCredits,
+          );
+        }
+
+        const end = periodEndFor(candidatePlan, now);
+        const snapshot = {
+          ...planSnapshot(candidatePlan),
+          originalPrice: candidatePlan.price,
+          isComplimentary: true,
+        };
+        const sub = {
+          id: account.uid,
+          subscriberId: account.uid,
+          subscriberRole: account.role,
+          subscriberName: account.name,
+          subscriberEmail: account.email,
+          providerId,
+          planId: candidatePlan.id,
+          plan: snapshot,
+          status: 'active',
+          isComplimentary: true,
+          paidAmount: 0,
+          grantSource: 'admin_registration_link',
+          grantedBy: providerId,
+          ...(linkId ? { registrationLinkId: linkId } : {}),
+          ...(bonusCredits > 0 ? { signupBonusCredits: bonusCredits } : {}),
+          startedAt: now,
+          currentPeriodStart: now,
+          currentPeriodEnd: end,
+          creditCycleStart: now,
+          creditCycleEnd: cycleEndFrom(now, end),
+          trialUsedAt: existingSub?.trialUsedAt ?? null,
+          autoRenew: false,
+          extraSeats: 0,
+          extraTools: [],
+          renewals: 0,
+          creditBlocked: false,
+          createdAt: existingSub?.createdAt ?? now,
+        };
+        saveWallet(wallet);
+        saveSub(sub);
+        return {
+          assigned: true,
+          mode: 'complimentary',
+          isComplimentary: true,
+          paidAmount: 0,
+          subscription: sub,
+          requiresCheckout: false,
+        };
+      }
+
+      // 2. Requires Payment / Approval: never activate paid plan entitlements on signup
+      if (mode === 'payment_required') {
+        const shouldGrantIntroTrial = applyFreeTrial && ((hasCustomDays && data.trialDays > 0) || (hasCustomCredits && data.initialCredits > 0));
+        if (!shouldGrantIntroTrial) {
+          return {
+            assigned: false,
+            mode: 'payment_required',
+            requiresCheckout: true,
+            checkoutPlanId: candidatePlan?.id ?? null,
+          };
+        }
+      }
+
+      // 3. Trial / Grant only (or optional intro trial while payment_required awaits checkout)
+      const explicitTrialDays = hasCustomDays ? data.trialDays : null;
+      const explicitCredits = hasCustomCredits ? data.initialCredits : null;
+      const wantsTrialOrGrant =
+        applyFreeTrial ||
+        (explicitTrialDays !== null && explicitTrialDays > 0) ||
+        (explicitCredits !== null && explicitCredits > 0);
+
+      if (!wantsTrialOrGrant) {
+        return {
+          assigned: false,
+          mode: 'none',
+          requiresCheckout: true,
+          checkoutPlanId: candidatePlan?.id ?? null,
+        };
+      }
+
+      const baseFree = await findActiveFreePlan(providerId);
+      const durationDays =
+        explicitTrialDays !== null && explicitTrialDays > 0
+          ? explicitTrialDays
+          : (baseFree?.durationDays ?? DEFAULT_TRIAL.user.days);
+      const grantCredits =
+        explicitCredits !== null
+          ? explicitCredits
+          : (baseFree?.aiCredits ?? baseFree?.credits ?? DEFAULT_TRIAL.user.credits);
+      const grantEmailCredits = baseFree?.emailCredits ?? 0;
+
+      // Determine tools unlocked during trial: if a plan was bound in trial_grant_only mode, preview its tools during trial
+      let trialTools =
+        mode === 'trial_grant_only' && candidatePlan?.tools?.length
+          ? [...candidatePlan.tools]
+          : baseFree?.tools?.length
+            ? [...baseFree.tools]
+            : [...TOOL_IDS];
+      if (providerId !== PLATFORM) {
+        const providerState = await freshen(providerId);
+        if (isLive(providerState.sub, now)) {
+          const providerAllowed = entitledTools(providerState.sub, now);
+          if (providerAllowed.length) {
+            const filtered = trialTools.filter(t => providerAllowed.includes(t));
+            if (filtered.length) trialTools = filtered;
+          }
+        }
+      }
+
+      const syntheticTrialPlan = {
+        id: baseFree?.id || `${providerId}__trial`,
+        ownerId: providerId,
+        audience: 'user',
+        kind: 'trial',
+        name:
+          mode === 'trial_grant_only' && candidatePlan
+            ? {
+                en: `${candidatePlan.name?.en || 'Plan'} (Free Trial)`,
+                ar: `${candidatePlan.name?.ar || candidatePlan.name?.en || 'باقة'} (تجربة مجانية)`,
+              }
+            : baseFree?.name?.en
+              ? baseFree.name
+              : { en: 'Free trial', ar: 'تجربة مجانية' },
+        billingType: 'fixed',
+        durationDays,
+        price: 0,
+        currency: candidatePlan?.currency || baseFree?.currency || 'USD',
+        credits: grantCredits,
+        aiCredits: grantCredits,
+        emailCredits: grantEmailCredits,
+        tools: trialTools,
+        channels: baseFree?.channels ?? [],
+        limits: candidatePlan?.limits || baseFree?.limits || { seats: 1, clients: 0 },
+      };
+
+      await enforceClientLimit(providerId, account.uid);
+      const { wallet: existingWallet } = await freshen(account.uid);
+      const wallet = existingWallet ?? newWallet(account.uid, account.role, providerId);
+      wallet.providerId = providerId;
+      if (grantCredits > 0 || grantEmailCredits > 0) {
+        await transfer(
+          wallet,
+          providerId,
+          grantCredits,
+          'grant',
+          `Registration trial & signup grant · ${durationDays}d`,
+          { refType: 'registration_link_trial', refId: linkId || syntheticTrialPlan.id },
+          grantEmailCredits,
+        );
+      }
+
+      const end = addDays(now, durationDays);
+      const sub = {
+        id: account.uid,
+        subscriberId: account.uid,
+        subscriberRole: account.role,
+        subscriberName: account.name,
+        subscriberEmail: account.email,
+        providerId,
+        planId: syntheticTrialPlan.id,
+        plan: planSnapshot(syntheticTrialPlan),
+        status: 'trialing',
+        isComplimentary: false,
+        paidAmount: 0,
+        grantSource: 'admin_registration_link',
+        ...(linkId ? { registrationLinkId: linkId } : {}),
+        ...(candidatePlan ? { recommendedPlanId: candidatePlan.id } : {}),
+        startedAt: now,
+        trialStartedAt: now,
+        currentPeriodStart: now,
+        currentPeriodEnd: end,
+        expiresAt: end,
+        creditCycleStart: now,
+        creditCycleEnd: cycleEndFrom(now, end),
+        trialUsedAt: now,
+        autoRenew: false,
+        extraSeats: 0,
+        extraTools: [],
+        renewals: 0,
+        creditBlocked: false,
+        createdAt: existingSub?.createdAt ?? now,
+      };
+      saveWallet(wallet);
+      saveSub(sub);
+      return {
+        assigned: true,
+        mode: mode === 'payment_required' ? 'payment_required_with_trial' : 'trial_grant_only',
+        paidAmount: 0,
+        subscription: sub,
+        requiresCheckout: mode === 'payment_required',
+        checkoutPlanId: candidatePlan?.id ?? null,
+      };
     },
 
     async requestPlan() {
@@ -2289,7 +2556,7 @@ export async function executeBilling(operation, data, actor, base, now = new Dat
 
   const handler = Object.hasOwn(handlers, operation) ? handlers[operation] : null;
   if (!handler) fail('invalid-argument', 'Unsupported billing operation.');
-  if (role === 'SYSTEM' && !['refresh', 'consume', 'checkUsage', 'refundEmailUsage'].includes(operation)) fail('permission-denied', 'Unsupported system operation.');
+  if (role === 'SYSTEM' && !['refresh', 'consume', 'checkUsage', 'refundEmailUsage', 'provisionRegistrationLinkBilling'].includes(operation)) fail('permission-denied', 'Unsupported system operation.');
   const result = await handler();
   await store.flush();
   return result;

@@ -773,14 +773,14 @@ export function CheckoutModal({ plan: initialPlan, quantity = 1, mode = 'plan', 
             {c.t('Done', 'تم')}
           </button>
         ) : (
-          <div style={{ display: 'flex', gap: 10, width: '100%', justifyContent: 'flex-end', flexWrap: 'wrap' }}>
-            <button type="button" className="bl-btn" onClick={onClose}>
+          <div className="bl-checkout-footer-actions">
+            <button type="button" className="bl-btn bl-checkout-cancel-btn" onClick={onClose}>
               {c.t('Cancel', 'إلغاء')}
             </button>
             <button
               type="button"
-              className="bl-btn primary"
-              style={{ minWidth: 160, background: paymentSource === 'wallet' ? 'var(--bl-accent)' : undefined }}
+              className="bl-btn primary bl-checkout-submit-btn"
+              style={{ background: paymentSource === 'wallet' ? 'var(--bl-accent)' : undefined }}
               disabled={
                 !!busy ||
                 (paymentSource === 'wallet' ? !hasSufficientWallet : !selectedMethod) ||
@@ -790,11 +790,13 @@ export function CheckoutModal({ plan: initialPlan, quantity = 1, mode = 'plan', 
               onClick={handleSubmit}
             >
               {busy ? <Spinner /> : paymentSource === 'wallet' ? <Wallet size={16} /> : <ShieldCheck size={16} />}
-              {paymentSource === 'wallet'
-                ? c.t('Pay From Wallet · Instant', 'ادفع من المحفظة · تفعيل فوري')
-                : selectedMethod?.type === 'manual'
-                ? c.t('Submit Transfer & Receipt', 'تأكيد التحويل وإرسال الإيصال')
-                : c.t('Pay Now · Instant Activation', 'ادفع الآن · تفعيل فوري')}
+              <span>
+                {paymentSource === 'wallet'
+                  ? c.t('Pay From Wallet · Instant', 'ادفع من المحفظة · تفعيل فوري')
+                  : selectedMethod?.type === 'manual'
+                  ? c.t('Submit Transfer & Receipt', 'تأكيد التحويل وإرسال الإيصال')
+                  : c.t('Pay Now · Instant Activation', 'ادفع الآن · تفعيل فوري')}
+              </span>
             </button>
           </div>
         )
@@ -831,15 +833,17 @@ export function CheckoutModal({ plan: initialPlan, quantity = 1, mode = 'plan', 
           {/* Left Column: Order Summary & Live Receipt Preview */}
           <div className="bl-checkout-col">
             {/* Plan / Add-on Details Card */}
-            <div style={{ padding: 18, borderRadius: 14, background: 'var(--bl-surface-2)', border: '1px solid var(--bl-border)', display: 'grid', gap: 12 }}>
-              <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10 }}>
-                <div style={{ minWidth: 0, overflow: 'hidden', flex: 1 }}>
-                  <small style={{ color: 'var(--bl-muted)', fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+            <div style={{ padding: 18, borderRadius: 14, background: 'var(--bl-surface-2)', border: '1px solid var(--bl-border)', display: 'grid', gap: 12, minWidth: 0, maxWidth: '100%', overflow: 'hidden', boxSizing: 'border-box' }}>
+              <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10, minWidth: 0, flexWrap: 'wrap' }}>
+                <div style={{ minWidth: 0, overflow: 'hidden', flex: '1 1 180px' }}>
+                  <small style={{ color: 'var(--bl-muted)', fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', display: 'block' }}>
                     {isAddon ? (isDynamicStandalone ? c.t('Custom Credit Top-up', 'شحن رصيد مخصص') : c.t('Selected Add-on', 'الإضافة المختارة')) : c.t('Selected Plan', 'الباقة المختارة')}
                   </small>
-                  <h3 style={{ margin: '4px 0 0', fontSize: 17, fontWeight: 800, display: 'flex', alignItems: 'center', gap: 8 }}>
-                    {isAddon ? <Package size={17} color="var(--bl-accent)" /> : <Gem size={17} color="var(--bl-accent)" />}
-                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  <h3 style={{ margin: '4px 0 0', fontSize: 16.5, fontWeight: 800, display: 'flex', alignItems: 'flex-start', gap: 8, minWidth: 0, lineHeight: 1.3 }}>
+                    <span style={{ flexShrink: 0, marginTop: 2, display: 'inline-flex' }}>
+                      {isAddon ? <Package size={17} color="var(--bl-accent)" /> : <Gem size={17} color="var(--bl-accent)" />}
+                    </span>
+                    <span style={{ minWidth: 0, overflowWrap: 'anywhere', wordBreak: 'break-word', fontVariantNumeric: 'tabular-nums' }}>
                       {isDynamicStandalone ? `${dynamicStandaloneCredits.toLocaleString('en-US')} ${c.t('Custom Credits Top-up', 'شحن رصيد مخصص')}` : c.pick(plan.name)}
                     </span>
                   </h3>
@@ -849,14 +853,14 @@ export function CheckoutModal({ plan: initialPlan, quantity = 1, mode = 'plan', 
 
               {/* Standalone Add-on Controls */}
               {isAddon && (
-                <div style={{ display: 'grid', gap: 10 }}>
+                <div style={{ display: 'grid', gap: 10, minWidth: 0 }}>
                   {isDynamicStandalone ? (
-                    <div style={{ display: 'grid', gap: 10, padding: 12, borderRadius: 10, background: 'var(--bl-surface)', border: '1px solid var(--bl-border)' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, fontSize: 12.5 }}>
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <div style={{ display: 'grid', gap: 10, padding: 12, borderRadius: 10, background: 'var(--bl-surface)', border: '1px solid var(--bl-border)', minWidth: 0, maxWidth: '100%', boxSizing: 'border-box' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, fontSize: 12.5, minWidth: 0 }}>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0, flex: '1 1 auto' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', minWidth: 0 }}>
                             <span style={{ fontWeight: 600 }}>{c.t('Enter Credits', 'أدخل كمية الرصيد')}:</span>
-                            <div style={{ position: 'relative', display: 'inline-flex', alignItems: 'center' }}>
+                            <div style={{ position: 'relative', display: 'inline-flex', alignItems: 'center', minWidth: 0, maxWidth: '100%' }}>
                               <input
                                 type="text"
                                 inputMode="numeric"
@@ -878,16 +882,18 @@ export function CheckoutModal({ plan: initialPlan, quantity = 1, mode = 'plan', 
                                 }}
                                 placeholder={`${standaloneMinCredits} - ${standaloneMaxCredits}`}
                                 style={{
-                                  width: 125,
+                                  width: 138,
+                                  maxWidth: '100%',
                                   height: 32,
                                   padding: '0 8px',
-                                  paddingInlineEnd: 48,
+                                  paddingInlineEnd: 50,
                                   borderRadius: 6,
                                   border: standaloneValidationMsg ? '1.5px solid #ef4444' : '1.5px solid var(--bl-accent)',
                                   background: 'var(--bl-surface-2)',
                                   color: standaloneValidationMsg ? '#ef4444' : 'var(--bl-text)',
                                   fontSize: 13,
                                   fontWeight: 700,
+                                  fontVariantNumeric: 'tabular-nums',
                                   outline: 'none',
                                   transition: 'border-color 0.2s',
                                 }}
@@ -898,14 +904,14 @@ export function CheckoutModal({ plan: initialPlan, quantity = 1, mode = 'plan', 
                             </div>
                           </div>
                           {standaloneValidationMsg && (
-                            <div style={{ color: '#ef4444', fontSize: 11.5, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 5, padding: '3px 8px', borderRadius: 6, background: 'rgba(239, 68, 68, 0.08)', border: '1px solid rgba(239, 68, 68, 0.25)' }}>
+                            <div style={{ color: '#ef4444', fontSize: 11.5, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 5, padding: '3px 8px', borderRadius: 6, background: 'rgba(239, 68, 68, 0.08)', border: '1px solid rgba(239, 68, 68, 0.25)', minWidth: 0, overflowWrap: 'anywhere' }}>
                               <AlertCircle size={13} style={{ flexShrink: 0 }} />
-                              <span>{standaloneValidationMsg}</span>
+                              <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>{standaloneValidationMsg}</span>
                             </div>
                           )}
                         </div>
-                        <span style={{ color: 'var(--bl-accent)', fontWeight: 700 }}>
-                          {Number.isInteger(standaloneUnitsFloat) ? standaloneUnitsFloat : standaloneUnitsFloat.toFixed(1)} {c.t(standaloneUnitsFloat === 1 ? 'unit' : 'units', 'وحدة')}
+                        <span style={{ color: 'var(--bl-accent)', fontWeight: 700, fontVariantNumeric: 'tabular-nums', overflowWrap: 'anywhere' }}>
+                          {Number.isInteger(standaloneUnitsFloat) ? standaloneUnitsFloat.toLocaleString('en-US') : standaloneUnitsFloat.toFixed(1)} {c.t(standaloneUnitsFloat === 1 ? 'unit' : 'units', 'وحدة')}
                         </span>
                       </div>
                       <input
@@ -982,48 +988,48 @@ export function CheckoutModal({ plan: initialPlan, quantity = 1, mode = 'plan', 
               )}
 
               {/* Order Cost Breakdown */}
-              <div style={{ borderBlockStart: '1px solid var(--bl-border)', paddingBlockStart: 12, display: 'grid', gap: 8, fontSize: 13 }}>
+              <div style={{ borderBlockStart: '1px solid var(--bl-border)', paddingBlockStart: 12, display: 'grid', gap: 8, fontSize: 13, minWidth: 0 }}>
                 {!isAddon && (
-                  <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--bl-muted)' }}>
-                    <span>{c.t('Main Plan', 'الباقة الأساسية')} ({c.pick(plan.name)})</span>
-                    <b>{c.money(mainPlanPrice, plan.currency)}</b>
+                  <div className="bl-checkout-breakdown-row" style={{ color: 'var(--bl-muted)' }}>
+                    <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>{c.t('Main Plan', 'الباقة الأساسية')} ({c.pick(plan.name)})</span>
+                    <b className="bl-checkout-breakdown-val">{c.money(mainPlanPrice, plan.currency)}</b>
                   </div>
                 )}
                 {isAddon && (
-                  <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--bl-muted)' }}>
+                  <div className="bl-checkout-breakdown-row" style={{ color: 'var(--bl-muted)' }}>
                     <span>{isDynamicStandalone ? c.t('Rate per unit', 'السعر لكل وحدة') : c.t('Price per pack', 'السعر لكل باقة')}</span>
-                    <b>{isDynamicStandalone ? c.money(rate.pricePerUnit, rate.currency || plan.currency) : c.money(plan.price, plan.currency)}</b>
+                    <b className="bl-checkout-breakdown-val">{isDynamicStandalone ? c.money(rate.pricePerUnit, rate.currency || plan.currency) : c.money(plan.price, plan.currency)}</b>
                   </div>
                 )}
                 {!isAddon && attachedAddons.map(a => (
-                  <div key={a.id} style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--bl-accent)', fontSize: 12.5, fontWeight: 600 }}>
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                      <Package size={13} />
-                      {typeof a.name === 'string' ? a.name : c.pick(a.name)} {a.qty > 1 ? `×${a.qty}` : ''}
+                  <div key={a.id} className="bl-checkout-breakdown-row" style={{ color: 'var(--bl-accent)', fontSize: 12.5, fontWeight: 600 }}>
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, minWidth: 0, overflowWrap: 'anywhere' }}>
+                      <Package size={13} style={{ flexShrink: 0 }} />
+                      <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>{typeof a.name === 'string' ? a.name : c.pick(a.name)} {a.qty > 1 ? `×${a.qty}` : ''}</span>
                     </span>
-                    <span>+{c.money(a.price * (a.type === 'unit' ? 1 : a.qty), plan.currency)}</span>
+                    <span className="bl-checkout-breakdown-val">+{c.money(a.price * (a.type === 'unit' ? 1 : a.qty), plan.currency)}</span>
                   </div>
                 ))}
-                <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--bl-muted)' }}>
+                <div className="bl-checkout-breakdown-row" style={{ color: 'var(--bl-muted)' }}>
                   <span>{c.t('AI credits', 'رصيد الذكاء الاصطناعي')}</span>
-                  <b>{c.num(finalCredits)}{creditBonus > 0 ? ` (+${c.num(creditBonus)} bonus)` : ''}</b>
+                  <b className="bl-checkout-breakdown-val">{c.num(finalCredits)}{creditBonus > 0 ? ` (+${c.num(creditBonus)} bonus)` : ''}</b>
                 </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--bl-muted)' }}>
+                <div className="bl-checkout-breakdown-row" style={{ color: 'var(--bl-muted)' }}>
                   <span>{c.t('Email credits', 'رصيد البريد الإلكتروني')}</span>
-                  <b>{c.num(totalEmailCredits)}</b>
+                  <b className="bl-checkout-breakdown-val">{c.num(totalEmailCredits)}</b>
                 </div>
                 {discount > 0 && (
-                  <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--bl-success)', fontWeight: 600 }}>
+                  <div className="bl-checkout-breakdown-row" style={{ color: 'var(--bl-success)', fontWeight: 600 }}>
                     <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                      <Tag size={13} />
+                      <Tag size={13} style={{ flexShrink: 0 }} />
                       {c.t('Coupon discount', 'خصم الكوبون')}
                     </span>
-                    <span>-{c.money(discount, plan.currency)}</span>
+                    <span className="bl-checkout-breakdown-val">-{c.money(discount, plan.currency)}</span>
                   </div>
                 )}
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 16, fontWeight: 800, color: 'var(--bl-text)', paddingBlockStart: 6, borderBlockStart: '1px dashed var(--bl-border)' }}>
+                <div className="bl-checkout-total-row">
                   <span>{c.t('Total due', 'المبلغ الإجمالي')}</span>
-                  <span style={{ color: 'var(--bl-accent-2)' }}>{c.checkoutMoney(finalAmount, plan.currency)}</span>
+                  <span className="bl-checkout-total-val">{c.checkoutMoney(finalAmount, plan.currency)}</span>
                 </div>
               </div>
             </div>
@@ -1441,20 +1447,21 @@ export function CheckoutModal({ plan: initialPlan, quantity = 1, mode = 'plan', 
           {/* Right Column: Dual Payment Gateway (From Wallet vs Pay Now) */}
           <div className="bl-checkout-col">
             {/* Dual Payment Source Selector */}
-            <div style={{ display: 'grid', gap: 8, minWidth: 0 }}>
+            <div style={{ display: 'grid', gap: 8, minWidth: 0, maxWidth: '100%' }}>
               <label style={{ fontSize: 13, fontWeight: 700, display: 'block', margin: 0 }}>
                 {c.t('Select Payment Option', 'اختر خيار الدفع')}
               </label>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+              <div className="bl-checkout-pay-sources">
                 <button
                   type="button"
+                  className="bl-checkout-pay-source-btn"
                   onClick={() => setPaymentSource('wallet')}
                   style={{
                     display: 'flex',
                     flexDirection: 'column',
                     alignItems: 'flex-start',
                     gap: 4,
-                    padding: '12px 14px',
+                    padding: '12px 13px',
                     borderRadius: 12,
                     border: paymentSource === 'wallet' ? '2px solid var(--bl-accent)' : '1px solid var(--bl-border)',
                     background: paymentSource === 'wallet' ? 'var(--bl-accent-soft)' : 'var(--bl-surface)',
@@ -1464,29 +1471,30 @@ export function CheckoutModal({ plan: initialPlan, quantity = 1, mode = 'plan', 
                     transition: 'all 0.15s ease',
                   }}
                 >
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', gap: 6 }}>
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 800, color: paymentSource === 'wallet' ? 'var(--bl-accent-2)' : 'var(--bl-text)' }}>
-                      <Wallet size={15} />
-                      {c.t('From Wallet', 'من المحفظة')}
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', gap: 6, minWidth: 0, flexWrap: 'wrap' }}>
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 800, color: paymentSource === 'wallet' ? 'var(--bl-accent-2)' : 'var(--bl-text)', minWidth: 0 }}>
+                      <Wallet size={15} style={{ flexShrink: 0 }} />
+                      <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>{c.t('From Wallet', 'من المحفظة')}</span>
                     </span>
-                    <span className="bl-pill green plain" style={{ fontSize: 10, padding: '2px 7px' }}>
+                    <span className="bl-pill green plain" style={{ fontSize: 10, padding: '2px 7px', flexShrink: 0 }}>
                       {c.t('Instant', 'فوري')}
                     </span>
                   </div>
-                  <small style={{ fontSize: 11.5, color: 'var(--bl-muted)', fontWeight: 600 }}>
+                  <small style={{ fontSize: 11.5, color: 'var(--bl-muted)', fontWeight: 600, fontVariantNumeric: 'tabular-nums', overflowWrap: 'anywhere', wordBreak: 'break-word', maxWidth: '100%' }}>
                     {c.t('Available:', 'المتاح:')} {c.money(walletAvailable, walletCurrency)}
                   </small>
                 </button>
 
                 <button
                   type="button"
+                  className="bl-checkout-pay-source-btn"
                   onClick={() => setPaymentSource('direct')}
                   style={{
                     display: 'flex',
                     flexDirection: 'column',
                     alignItems: 'flex-start',
                     gap: 4,
-                    padding: '12px 14px',
+                    padding: '12px 13px',
                     borderRadius: 12,
                     border: paymentSource === 'direct' ? '2px solid var(--bl-accent)' : '1px solid var(--bl-border)',
                     background: paymentSource === 'direct' ? 'var(--bl-accent-soft)' : 'var(--bl-surface)',
@@ -1496,16 +1504,16 @@ export function CheckoutModal({ plan: initialPlan, quantity = 1, mode = 'plan', 
                     transition: 'all 0.15s ease',
                   }}
                 >
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', gap: 6 }}>
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 800, color: paymentSource === 'direct' ? 'var(--bl-accent)' : 'var(--bl-text)' }}>
-                      <CreditCard size={15} />
-                      {c.t('Pay Now', 'ادفع الآن')}
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', gap: 6, minWidth: 0, flexWrap: 'wrap' }}>
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 800, color: paymentSource === 'direct' ? 'var(--bl-accent)' : 'var(--bl-text)', minWidth: 0 }}>
+                      <CreditCard size={15} style={{ flexShrink: 0 }} />
+                      <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>{c.t('Pay Now', 'ادفع الآن')}</span>
                     </span>
-                    <span className="bl-pill violet plain" style={{ fontSize: 10, padding: '2px 7px' }}>
+                    <span className="bl-pill violet plain" style={{ fontSize: 10, padding: '2px 7px', flexShrink: 0 }}>
                       {c.t('Direct', 'مباشر')}
                     </span>
                   </div>
-                  <small style={{ fontSize: 11.5, color: 'var(--bl-muted)', fontWeight: 600 }}>
+                  <small style={{ fontSize: 11.5, color: 'var(--bl-muted)', fontWeight: 600, overflowWrap: 'anywhere', wordBreak: 'break-word', maxWidth: '100%' }}>
                     {c.t('Gateway / Upload Receipt', 'بوابة دفع / رفع إيصال')}
                   </small>
                 </button>
@@ -1513,15 +1521,15 @@ export function CheckoutModal({ plan: initialPlan, quantity = 1, mode = 'plan', 
             </div>
 
             {paymentSource === 'wallet' ? (
-              <div style={{ padding: 16, borderRadius: 14, background: 'var(--bl-surface-2)', border: '1px solid var(--bl-border)', display: 'grid', gap: 12 }}>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <span style={{ width: 34, height: 34, borderRadius: 10, background: 'var(--bl-accent-soft)', color: 'var(--bl-accent-2)', display: 'grid', placeItems: 'center' }}>
+              <div style={{ padding: 16, borderRadius: 14, background: 'var(--bl-surface-2)', border: '1px solid var(--bl-border)', display: 'grid', gap: 12, minWidth: 0, maxWidth: '100%', boxSizing: 'border-box' }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, minWidth: 0 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+                    <span style={{ width: 34, height: 34, borderRadius: 10, background: 'var(--bl-accent-soft)', color: 'var(--bl-accent-2)', display: 'grid', placeItems: 'center', flexShrink: 0 }}>
                       <Zap size={17} />
                     </span>
-                    <div>
-                      <b style={{ fontSize: 13.5, display: 'block' }}>{c.t('Instant Wallet Deduction', 'خصم فوري من المحفظة')}</b>
-                      <small style={{ fontSize: 11.5, color: 'var(--bl-muted)' }}>
+                    <div style={{ minWidth: 0 }}>
+                      <b style={{ fontSize: 13.5, display: 'block', overflowWrap: 'anywhere' }}>{c.t('Instant Wallet Deduction', 'خصم فوري من المحفظة')}</b>
+                      <small style={{ fontSize: 11.5, color: 'var(--bl-muted)', overflowWrap: 'anywhere' }}>
                         {identity.role === 'ADMIN'
                           ? c.t('Settles directly with Super Admin · Instant activation', 'تسوية فورية مع الإدارة العليا · تفعيل مباشر')
                           : c.t('Settles directly with your Admin provider · Instant activation', 'تسوية فورية مع مزود الخدمة · تفعيل مباشر')}
@@ -1530,18 +1538,18 @@ export function CheckoutModal({ plan: initialPlan, quantity = 1, mode = 'plan', 
                   </div>
                 </div>
 
-                <div style={{ display: 'grid', gap: 8, padding: 12, borderRadius: 10, background: 'var(--bl-surface)', border: '1px solid var(--bl-border)', fontSize: 13 }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--bl-muted)' }}>
+                <div style={{ display: 'grid', gap: 8, padding: 12, borderRadius: 10, background: 'var(--bl-surface)', border: '1px solid var(--bl-border)', fontSize: 13, minWidth: 0 }}>
+                  <div className="bl-checkout-breakdown-row" style={{ color: 'var(--bl-muted)' }}>
                     <span>{c.t('Available Wallet Balance', 'رصيد المحفظة المتاح')}</span>
-                    <b style={{ color: 'var(--bl-text)', fontFamily: 'monospace' }}>{c.money(walletAvailable, walletCurrency)}</b>
+                    <b className="bl-checkout-breakdown-val" style={{ color: 'var(--bl-text)', fontFamily: 'monospace' }}>{c.money(walletAvailable, walletCurrency)}</b>
                   </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--bl-muted)' }}>
+                  <div className="bl-checkout-breakdown-row" style={{ color: 'var(--bl-muted)' }}>
                     <span>{c.t('Order Deduction', 'قيمة الخصم للطلب')}</span>
-                    <b style={{ color: 'var(--bl-accent-2)', fontFamily: 'monospace' }}>-{c.money(walletCharge, walletCurrency)}</b>
+                    <b className="bl-checkout-breakdown-val" style={{ color: 'var(--bl-accent-2)', fontFamily: 'monospace' }}>-{c.money(walletCharge, walletCurrency)}</b>
                   </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', paddingTop: 8, borderTop: '1px dashed var(--bl-border)', fontWeight: 700 }}>
+                  <div className="bl-checkout-breakdown-row" style={{ paddingTop: 8, borderTop: '1px dashed var(--bl-border)', fontWeight: 700 }}>
                     <span>{c.t('Remaining Wallet Balance', 'الرصيد المتبقي بعد الشراء')}</span>
-                    <span style={{ color: hasSufficientWallet ? 'var(--bl-text)' : '#ef4444', fontFamily: 'monospace' }}>
+                    <span className="bl-checkout-breakdown-val" style={{ color: hasSufficientWallet ? 'var(--bl-text)' : '#ef4444', fontFamily: 'monospace' }}>
                       {hasSufficientWallet ? c.money(Math.max(0, walletAvailable - walletCharge), walletCurrency) : c.t('Insufficient', 'غير كافٍ')}
                     </span>
                   </div>

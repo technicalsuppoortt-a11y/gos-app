@@ -4,6 +4,7 @@ import {
   collection,
   deleteDoc,
   doc,
+  getDoc,
   onSnapshot,
   query,
   setDoc,
@@ -518,6 +519,11 @@ export function useCurrentAdminAccess() {
    ========================================================================== */
 
 export type RegistrationAccountType = 'USER' | 'AGENCY' | 'ADMIN';
+export type RegistrationRoutePrefix = 'register' | 'signup';
+export type RegistrationPlanBillingMode =
+  | 'trial_grant_only'
+  | 'payment_required'
+  | 'complimentary';
 
 export interface AdminRegistrationLink {
   id: string;
@@ -527,10 +533,17 @@ export interface AdminRegistrationLink {
   brandLogoUrl: string;
   title: string;
   accountType: RegistrationAccountType;
+  routePrefix: RegistrationRoutePrefix;
+  targetRoute: string;
   maxAccounts: number;
   usedCount: number;
   active: boolean;
   applyFreeTrial: boolean;
+  trialDays: number | null;
+  initialCredits: number | null;
+  assignedPlanId: string | null;
+  assignedPlanName: string;
+  planBillingMode: RegistrationPlanBillingMode;
   userPermissions: string[];
   userTemplateId?: string | null;
   adminPermissions: string[];
@@ -549,12 +562,26 @@ export function generateRegistrationLinkSlug(): string {
   return out;
 }
 
-export function buildRegistrationPageUrl(linkId: string): string {
+export function sanitizeRegistrationLinkSlug(raw: string): string {
+  return raw
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 64);
+}
+
+export function buildRegistrationPageUrl(
+  linkId: string,
+  routePrefix: RegistrationRoutePrefix = 'register',
+): string {
   const origin =
     typeof window !== 'undefined' && window.location.origin
       ? window.location.origin
       : 'https://app.upklick.net';
-  return `${origin}/register/${encodeURIComponent(linkId)}`;
+  const cleanPrefix: RegistrationRoutePrefix =
+    routePrefix === 'signup' ? 'signup' : 'register';
+  return `${origin}/${cleanPrefix}/${encodeURIComponent(linkId)}`;
 }
 
 function normalizeRegistrationMaxAccounts(raw: unknown, fallback = 10): number {
@@ -576,6 +603,43 @@ function parseRegistrationLinkDoc(
     rawType === 'AGENCY' ? 'AGENCY' : rawType === 'ADMIN' ? 'ADMIN' : 'USER';
   const maxAccounts = normalizeRegistrationMaxAccounts(data.maxAccounts, 10);
   const usedCount = Math.max(0, Math.trunc(Number(data.usedCount) || 0));
+  const routePrefix: RegistrationRoutePrefix =
+    data.routePrefix === 'signup' ? 'signup' : 'register';
+  const rawTargetRoute = typeof data.targetRoute === 'string' ? data.targetRoute.trim() : '';
+  const defaultTarget = accountType === 'ADMIN' ? '/admin/dashboard' : '/dashboard';
+  const targetRoute =
+    rawTargetRoute.startsWith('/') && !rawTargetRoute.startsWith('//')
+      ? rawTargetRoute
+      : defaultTarget;
+  const rawTrialDays =
+    data.trialDays === null || data.trialDays === undefined || data.trialDays === ''
+      ? null
+      : Number(data.trialDays);
+  const trialDays =
+    rawTrialDays !== null && Number.isFinite(rawTrialDays)
+      ? Math.max(0, Math.min(365, Math.trunc(rawTrialDays)))
+      : null;
+  const rawInitialCredits =
+    data.initialCredits === null || data.initialCredits === undefined || data.initialCredits === ''
+      ? null
+      : Number(data.initialCredits);
+  const initialCredits =
+    rawInitialCredits !== null && Number.isFinite(rawInitialCredits)
+      ? Math.max(0, Math.min(10000000, Math.trunc(rawInitialCredits)))
+      : null;
+  const assignedPlanId =
+    typeof data.assignedPlanId === 'string' && data.assignedPlanId.trim()
+      ? data.assignedPlanId.trim()
+      : null;
+  const assignedPlanName =
+    typeof data.assignedPlanName === 'string' ? data.assignedPlanName.trim() : '';
+  const rawMode = String(data.planBillingMode || 'trial_grant_only').trim();
+  const planBillingMode: RegistrationPlanBillingMode =
+    rawMode === 'payment_required'
+      ? 'payment_required'
+      : rawMode === 'complimentary'
+        ? 'complimentary'
+        : 'trial_grant_only';
 
   return {
     id,
@@ -585,10 +649,17 @@ function parseRegistrationLinkDoc(
     brandLogoUrl: String(data.brandLogoUrl || '/upclick-logo.svg'),
     title: String(data.title || ''),
     accountType,
+    routePrefix,
+    targetRoute,
     maxAccounts,
     usedCount,
     active: data.active !== false,
     applyFreeTrial: data.applyFreeTrial !== false,
+    trialDays,
+    initialCredits,
+    assignedPlanId,
+    assignedPlanName,
+    planBillingMode,
     userPermissions: normalizeAgencyPermissions(data.userPermissions),
     userTemplateId: typeof data.userTemplateId === 'string' ? data.userTemplateId : null,
     adminPermissions: normalizeAdminPermissions(data.adminPermissions),
@@ -654,16 +725,24 @@ export function useAdminRegistrationLinks(ownerId: string | null) {
 
 export async function saveAdminRegistrationLink(params: {
   id?: string;
+  customSlug?: string;
   ownerId: string;
   ownerName: string;
   brandName: string;
   brandLogoUrl?: string;
   title: string;
   accountType: RegistrationAccountType;
+  routePrefix?: RegistrationRoutePrefix;
+  targetRoute?: string;
   maxAccounts: number;
   existingUsedCount?: number;
   active: boolean;
   applyFreeTrial: boolean;
+  trialDays?: number | null;
+  initialCredits?: number | null;
+  assignedPlanId?: string | null;
+  assignedPlanName?: string;
+  planBillingMode?: RegistrationPlanBillingMode;
   userPermissions: string[];
   userTemplateId?: string | null;
   adminPermissions: string[];
@@ -673,7 +752,25 @@ export async function saveAdminRegistrationLink(params: {
   if (!params.ownerId) throw new Error('Administrator identity is required.');
 
   const isUpdate = Boolean(params.id);
-  const linkId = (params.id || generateRegistrationLinkSlug()).trim();
+  const cleanedCustomSlug = !isUpdate && params.customSlug
+    ? sanitizeRegistrationLinkSlug(params.customSlug)
+    : '';
+  if (!isUpdate && params.customSlug?.trim() && cleanedCustomSlug.length < 3) {
+    throw new Error('Link slug must be at least 3 characters (letters, numbers, dashes, or underscores).');
+  }
+  const linkId = (params.id || cleanedCustomSlug || generateRegistrationLinkSlug()).trim();
+  if (!/^[a-zA-Z0-9_-]{3,80}$/.test(linkId)) {
+    throw new Error('Link slug must be between 3 and 64 characters using letters, numbers, dashes, or underscores.');
+  }
+
+  const linkDocRef = doc(firestore, 'settings', 'adminRegistrationLinks', 'links', linkId);
+  if (!isUpdate) {
+    const existingSnap = await getDoc(linkDocRef);
+    if (existingSnap.exists() && !existingSnap.data()?.deleted) {
+      throw new Error(`The registration link slug "${linkId}" is already in use. Please choose another slug.`);
+    }
+  }
+
   const now = new Date().toISOString();
   const maxAccounts = normalizeRegistrationMaxAccounts(params.maxAccounts, 0);
   const cleanUserPerms =
@@ -684,6 +781,37 @@ export async function saveAdminRegistrationLink(params: {
     params.accountType === 'ADMIN'
       ? normalizeAdminPermissions(params.adminPermissions)
       : [...ALL_ADMIN_TAB_IDS];
+  const routePrefix: RegistrationRoutePrefix =
+    params.routePrefix === 'signup' ? 'signup' : 'register';
+  const defaultTarget = params.accountType === 'ADMIN' ? '/admin/dashboard' : '/dashboard';
+  const rawTarget = (params.targetRoute || '').trim();
+  const targetRoute =
+    rawTarget.startsWith('/') && !rawTarget.startsWith('//') ? rawTarget : defaultTarget;
+
+  const isUserType = params.accountType === 'USER';
+  const assignedPlanId =
+    isUserType && params.assignedPlanId && params.assignedPlanId.trim()
+      ? params.assignedPlanId.trim()
+      : null;
+  const assignedPlanName =
+    isUserType && assignedPlanId && params.assignedPlanName
+      ? params.assignedPlanName.trim()
+      : '';
+  const planBillingMode: RegistrationPlanBillingMode = !isUserType
+    ? 'trial_grant_only'
+    : params.planBillingMode === 'complimentary' && assignedPlanId
+      ? 'complimentary'
+      : params.planBillingMode === 'payment_required'
+        ? 'payment_required'
+        : 'trial_grant_only';
+  const trialDays =
+    isUserType && params.trialDays !== null && params.trialDays !== undefined && Number.isFinite(Number(params.trialDays))
+      ? Math.max(0, Math.min(365, Math.trunc(Number(params.trialDays))))
+      : null;
+  const initialCredits =
+    isUserType && params.initialCredits !== null && params.initialCredits !== undefined && Number.isFinite(Number(params.initialCredits))
+      ? Math.max(0, Math.min(10000000, Math.trunc(Number(params.initialCredits))))
+      : null;
 
   const payload: Record<string, unknown> = {
     id: linkId,
@@ -693,9 +821,16 @@ export async function saveAdminRegistrationLink(params: {
     brandLogoUrl: params.brandLogoUrl?.trim() || '/upclick-logo.svg',
     title: params.title.trim(),
     accountType: params.accountType,
+    routePrefix,
+    targetRoute,
     maxAccounts,
     active: Boolean(params.active),
-    applyFreeTrial: params.accountType === 'USER' ? Boolean(params.applyFreeTrial) : false,
+    applyFreeTrial: isUserType ? Boolean(params.applyFreeTrial) : false,
+    trialDays,
+    initialCredits,
+    assignedPlanId,
+    assignedPlanName,
+    planBillingMode,
     userPermissions: cleanUserPerms,
     userTemplateId: params.accountType === 'AGENCY' ? (params.userTemplateId ?? null) : null,
     adminPermissions: cleanAdminPerms,
@@ -708,11 +843,7 @@ export async function saveAdminRegistrationLink(params: {
     payload.createdAt = now;
   }
 
-  await setDoc(
-    doc(firestore, 'settings', 'adminRegistrationLinks', 'links', linkId),
-    payload,
-    { merge: true },
-  );
+  await setDoc(linkDocRef, payload, { merge: true });
 
   return parseRegistrationLinkDoc(linkId, {
     ...payload,
@@ -851,6 +982,10 @@ export interface RegisterFromLinkResult {
   accountType?: 'agency';
   tenantId: string;
   planAssigned?: boolean;
+  planBillingMode?: RegistrationPlanBillingMode;
+  requiresCheckout?: boolean;
+  checkoutPlanId?: string | null;
+  targetRoute?: string;
   session: StoredAuth;
 }
 
@@ -870,6 +1005,10 @@ export async function registerAccountViaLink(params: {
     accountType?: 'agency';
     tenantId: string;
     planAssigned?: boolean;
+    planBillingMode?: RegistrationPlanBillingMode;
+    requiresCheckout?: boolean;
+    checkoutPlanId?: string | null;
+    targetRoute?: string;
   }>('registerFromAdminLink', {
     linkId: params.linkId.trim(),
     name: cleanName,

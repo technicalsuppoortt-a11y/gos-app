@@ -405,7 +405,10 @@ html:has(main.bk-public),body:has(main.bk-public){height:100%;min-width:0;overfl
 .bk-public .bk-public-shell>.bk-powered{flex:none;display:inline-flex;align-items:center;justify-content:center;gap:6px;width:100%;min-height:34px;padding:8px 12px;overflow-wrap:anywhere;text-align:center}
 .bk-powered{display:flex;align-items:center;justify-content:center;gap:6px}
 .bk-powered-logo{width:16px;height:16px;max-width:56px;object-fit:contain;flex-shrink:0}
-.bk-brand-subtitle{margin:-2px 0 4px!important;font-size:13px!important;font-weight:500!important;line-height:1.45!important;color:inherit;opacity:.85;overflow-wrap:anywhere}
+.bk-brand-subtitle{margin:-2px 0 4px!important;font-size:13.5px!important;font-weight:500!important;line-height:1.45!important;color:inherit!important;opacity:.9;overflow-wrap:anywhere;word-break:break-word;max-width:100%}
+.bk-koalendar-brand-panel .bk-brand-subtitle,.dark .bk-koalendar-brand-panel .bk-brand-subtitle{color:rgba(255,255,255,.92)!important;opacity:1!important;text-align:center}
+.bk-public-details:not(.bk-koalendar-brand-panel) .bk-brand-subtitle,.bk-tpl-section-head .bk-brand-subtitle{color:var(--bk-muted,#526078)!important;opacity:1!important}
+.dark .bk-public-details:not(.bk-koalendar-brand-panel) .bk-brand-subtitle,.dark .bk-tpl-section-head .bk-brand-subtitle{color:rgba(226,232,240,.88)!important;opacity:1!important}
 .bk-public .bk-public-details{min-height:0;min-width:0;overflow-y:auto;overflow-x:hidden;padding:18px;gap:8px;scrollbar-width:thin;overscroll-behavior:contain}
 .bk-public .bk-public-details>*{flex-shrink:0;max-width:100%}
 .bk-public .bk-public-details>p{flex-shrink:1;min-height:36px;max-height:110px;overflow-y:auto;margin:0;line-height:1.6;scrollbar-width:thin;overscroll-behavior:contain;overflow-wrap:anywhere}
