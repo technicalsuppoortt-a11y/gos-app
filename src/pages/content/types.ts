@@ -6,10 +6,10 @@ export type Format = 'image' | 'video' | 'reel' | 'text'
 export type MetricKey = 'views' | 'reach' | 'engagement' | 'engagement_rate' | 'followers'
 
 /** `value: null` is never shown as zero; the reason tells the client why it is missing. */
-export type Metric = { value: number | null; change?: number | null; reason?: 'unsupported' | 'no_permission' | 'not_ready' }
+export type Metric = { value: number | null; change?: number | null; reason?: 'unsupported' | 'no_permission' | 'not_ready' | 'no_posts' }
 
 export type Connection = 'connected' | 'expired' | 'missing_permission'
-export type Capability = 'publish' | 'comments' | 'private_replies' | 'messages' | 'analytics'
+export type Capability = 'publish' | 'delete' | 'comments' | 'private_replies' | 'messages' | 'analytics'
 export type Account = {
   id: string
   platform: Platform
@@ -68,6 +68,8 @@ export type AgentState = { mode: AgentMode; paused: boolean; permissions: Record
 export type AgentMessage = { id: string; role: 'user' | 'agent'; text: string; at: string; post_id?: string }
 export type AgentLog = { id: string; at: string; action: string; detail: string; by: 'agent' | 'person'; status: 'done' | 'failed' }
 
+export type OutsidePost = { caption: string; media: Media[]; link?: string }
+
 export type Days = 7 | 30 | 90
 export type Analytics = {
   since: string
@@ -75,7 +77,8 @@ export type Analytics = {
   totals: Record<MetricKey, Metric>
   daily: { date: string; views: number | null }[]
   accounts: { account_id: string; views: Metric }[]
-  top: { post_id: string; account_id: string; views: Metric; engagement: Metric }[]
+  /** `outside` is set for a post published on the platform itself: it is not in the posts list, so it carries what is shown. */
+  top: { post_id: string; account_id: string; views: Metric; engagement: Metric; outside?: OutsidePost }[]
   insights: { title: string; value: string | null; text: string }[]
   recommendations: Recommendation[]
 }
@@ -90,7 +93,8 @@ export type ContentApi = {
   reschedule(postId: string, at: string): Promise<Post>
   decide(postId: string, decision: 'approve' | 'reject', at?: string): Promise<Post>
   retry(postId: string, accountId: string): Promise<Post>
-  deletePost(postId: string): Promise<void>
+  /** `published` is needed once a post is out: delete its copies on the platforms too, or keep them there. */
+  deletePost(postId: string, published?: 'delete' | 'keep'): Promise<void>
   library(): Promise<Library>
   upload(file: File): Promise<Media>
   writeCaption(prompt: string): Promise<{ caption: string; hashtags: string[] }>

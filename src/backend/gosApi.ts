@@ -95,11 +95,157 @@ async function meteredRequest<T>(request: MeteredGosRequest, signal?: AbortSigna
   signal?.throwIfAborted();
   return result;
 }
-export type GosSource = { id: string; name: string; type: 'text' | 'file' | 'instructions' | 'url' | 'faq' | 'products'; status: string; detail?: string | null; url?: string | null; parent_id?: string | null; progress_percent?: number; chunks_done?: number; chunks_total?: number; content?: string; chunk_count?: number; item_count?: number; error?: string; path?: string | null };
-export type GosAssistant = { live_enabled: boolean; channels: Record<string, boolean>; name?: string; role?: string; language?: string; goal?: string; tone?: string; use_emojis?: boolean };
-export type GosSourceInput = { name: string; type: 'url'; url: string } | { name: string; type: Exclude<GosSource['type'], 'file' | 'url'>; content: string };
+export type KnowledgeCategoryKey =
+  | 'business_overview'
+  | 'products_services'
+  | 'offers_pricing'
+  | 'faqs'
+  | 'sales_objections'
+  | 'policies_process';
+export type KnowledgeOrigin = 'file' | 'note' | 'voice' | 'link' | 'website';
+export type KnowledgeActivityItem = {
+  id: string;
+  kind: 'source_training' | 'source_added' | 'auto_learning' | 'conversation_learning';
+  title: string;
+  detail: string;
+  tag: 'offer' | 'product' | 'faq' | 'policy' | 'voice' | 'website' | 'note' | 'document' | 'sales' | 'auto_learning';
+  status: 'done' | 'in_progress';
+  created_at: string;
+  meta?: { count?: number } | null;
+};
+export type GosSource = { id: string; name: string; type: 'text' | 'file' | 'instructions' | 'url' | 'faq' | 'products'; status: string; category?: string | null; origin?: KnowledgeOrigin | null; detail?: string | null; url?: string | null; parent_id?: string | null; progress_percent?: number; chunks_done?: number; chunks_total?: number; content?: string; chunk_count?: number; item_count?: number; error?: string; path?: string | null; created_at?: string | null; updated_at?: string | null };
+export type FollowUpResponseLength = 'short' | 'balanced' | 'detailed';
+export type FollowUpResponseDelay = 'immediate' | '5s' | '15s' | '30s' | '60s' | '300s';
+export type FollowUpWeekday = 'sun' | 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat';
+export type FollowUpHoliday = { id: string; date: string; label: string };
+export type FollowUpApprovalAction =
+  | 'offer_discount'
+  | 'process_refund'
+  | 'cancel_appointment'
+  | 'send_payment_link'
+  | 'mark_deal_won_lost'
+  | 'update_customer_price';
+export type FollowUpForbiddenAction =
+  | 'no_unauthorized_discounts'
+  | 'no_guaranteed_delivery_dates'
+  | 'no_legal_or_medical_advice'
+  | 'no_competitor_criticism'
+  | 'no_unverified_refunds'
+  | 'no_sharing_internal_data';
+export type FollowUpChannelRule = {
+  auto_reply: boolean;
+  max_follow_ups: number;
+  include_buttons: boolean;
+};
+export type FollowUpAssistantSettings = {
+  general: {
+    language: string;
+    response_style: string;
+    response_length: FollowUpResponseLength;
+    first_response_delay: FollowUpResponseDelay;
+    follow_up_attempts: number;
+    smart_timing: boolean;
+    use_past_context: boolean;
+    learn_from_conversations: boolean;
+  };
+  availability: {
+    mode: '24_7' | 'custom';
+    timezone: string;
+    working_days: FollowUpWeekday[];
+    start_time: string;
+    end_time: string;
+    holidays: FollowUpHoliday[];
+    away_message_enabled: boolean;
+    away_message: string;
+  };
+  human_handoff: {
+    on_customer_request: boolean;
+    on_unknown_question: boolean;
+    on_complaint_or_sensitive: boolean;
+    assignee_type: 'team' | 'member';
+    assignee_id: string;
+    assignee_name: string;
+    assignee_email: string;
+    handoff_message: string;
+  };
+  permissions: {
+    access_crm_data: boolean;
+    upsert_customers: boolean;
+    qualify_and_update_stage: boolean;
+    manage_appointments: boolean;
+    show_products_and_links: boolean;
+    approval_required_actions: FollowUpApprovalAction[];
+  };
+  messaging_safety: {
+    channels: Record<'instagram' | 'whatsapp' | 'messenger' | 'webchat', FollowUpChannelRule>;
+    respect_meta_windows: boolean;
+    use_approved_wa_templates: boolean;
+    respect_opt_out: boolean;
+    prevent_price_hallucination: boolean;
+    forbidden_actions: FollowUpForbiddenAction[];
+    custom_restrictions: string;
+  };
+};
+export type GosAssistant = {
+  live_enabled: boolean;
+  channels: Record<string, boolean>;
+  name?: string;
+  role?: string;
+  language?: string;
+  goal?: string;
+  tone?: string;
+  use_emojis?: boolean;
+  bio?: string;
+  working_hours?: string;
+  avatar_url?: string | null;
+  custom_instructions?: string;
+  settings?: FollowUpAssistantSettings;
+};
+export type EmployeeChatAttachment = {
+  name: string;
+  mime: string;
+  size: number;
+  is_image: boolean;
+  preview_url?: string | null;
+};
+export type EmployeeChatMessage = {
+  id: string;
+  role: 'user' | 'assistant';
+  content: string;
+  created_at: string;
+  citations?: Array<{ source_id?: string; source_name?: string; excerpt?: string; score?: number }>;
+  badge?: 'confirmed' | null;
+  attachment?: EmployeeChatAttachment | null;
+};
+export type EmployeeLearningItem = {
+  id: string;
+  kind: 'knowledge_updated' | 'trained_from_chat' | 'learning_in_progress' | 'analyzing_conversations';
+  status: 'done' | 'in_progress';
+  title: string;
+  detail: string;
+  created_at: string;
+  meta?: { count?: number; source_name?: string } | null;
+};
+export type EmployeeChatState = {
+  assistant: GosAssistant;
+  messages: EmployeeChatMessage[];
+  learning_history: EmployeeLearningItem[];
+};
+export type GosSourceInput = { name: string; type: 'url'; url: string; category?: string; origin?: KnowledgeOrigin } | { name: string; type: Exclude<GosSource['type'], 'file' | 'url'>; content: string; category?: string; origin?: KnowledgeOrigin };
 export type GosTrainingBucket = { ready?: number; limit?: number; items?: GosSource[] };
-export type GosTraining = { files?: GosSource[] | GosTrainingBucket; links?: GosSource[] | GosTrainingBucket; embedding_percent?: number; embedding_percentage?: number; progress?: number };
+export type GosTraining = {
+  files?: GosSource[] | GosTrainingBucket;
+  links?: GosSource[] | GosTrainingBucket;
+  embedding_percent?: number;
+  embedding_percentage?: number;
+  progress?: number;
+  active_count?: number;
+  ready_count?: number;
+  total_count?: number;
+  stage?: 'idle' | 'uploaded' | 'processed' | 'training' | 'testing' | 'live';
+  categories?: Record<KnowledgeCategoryKey, number>;
+  recent_activity?: KnowledgeActivityItem[];
+};
 export type PlaygroundContext = { channel?: string; city?: string; session_id?: string; source_id?: string };
 export type PlaygroundCitation = { source_id?: string; source_name?: string; excerpt?: string; score?: number };
 export type PlaygroundTest = { id: string; question: string; answer: string; outcome: string; citations: (PlaygroundCitation | string | unknown)[]; verdict?: string; note?: string | null; context_consistent?: boolean; channel?: string | null; city?: string | null; messages?: { role: 'user' | 'assistant'; content: string }[]; created_at?: string | null; session_id?: string; source_id?: string };
@@ -180,6 +326,73 @@ export type CopilotInput = { text: string; conversationId?: string; webSearch?: 
 export type CopilotResponse = { text?: string; grounded?: boolean; followUps?: string[]; conversationId?: string; leads?: ApiRecord[]; href?: string; hrefLabel?: string; form?: CopilotForm | null; draft?: ApiRecord | null; conversation?: ApiRecord; creditsDeducted?: number; remainingCredits?: number | null };
 export type CopilotActionInput = { kind: CopilotFormKind; values: Record<string, string>; conversationId?: string; formId?: string; record?: ApiRecord; requestId?: string; uiLanguage?: string; replyStyle?: CopilotReplyStyle; useEmojis?: boolean };
 export type TrackId = 'bookings' | 'products' | 'funnels' | 'meta' | 'copilot' | 'webchat';
+export type FollowUpOverviewChannel = {
+  channel: 'instagram' | 'whatsapp' | 'messenger' | 'webchat';
+  enabled: boolean;
+  connected: boolean;
+  linked: boolean;
+  external_id?: string | null;
+  name?: string | null;
+  conversations: number;
+};
+export type FollowUpOverviewTopic = {
+  key: 'pricing' | 'products' | 'booking' | 'general' | 'support';
+  count: number;
+  percent: number;
+};
+export type FollowUpOverviewInsight = {
+  id: string;
+  kind: 'sales_change' | 'leads_change' | 'activity_summary' | 'top_topic' | 'response_time_delta' | 'response_time_avg' | 'satisfaction_rate' | 'response_rate';
+  tone: 'positive' | 'neutral' | 'amber' | 'violet';
+  params: Record<string, string | number | null | undefined>;
+};
+export type FollowUpOverviewRecentConversation = {
+  id: string;
+  channel: string;
+  customer_name: string;
+  avatar_url?: string | null;
+  preview: string;
+  updated_at: string;
+  tag: 'sale' | 'appointment' | 'lead' | 'handoff' | 'interested' | 'question';
+  phone?: string | null;
+  email?: string | null;
+  ai_paused?: boolean;
+};
+export type FollowUpOverviewData = {
+  days: 7 | 14 | 30;
+  live_enabled: boolean;
+  master_enabled: boolean;
+  ready_sources: number;
+  channels: FollowUpOverviewChannel[];
+  kpis: {
+    conversations: number;
+    conversations_delta: number | null;
+    leads: number;
+    leads_delta: number | null;
+    appointments: number;
+    appointments_delta: number | null;
+    sales: number;
+    sales_delta: number | null;
+    sales_revenue: number;
+    currency: string;
+    response_rate: number | null;
+    avg_response_time_seconds: number | null;
+    prev_avg_response_time_seconds: number | null;
+    response_time_improvement_percent: number | null;
+    satisfaction_rate: number | null;
+  };
+  trend: Array<{ date: string; count: number }>;
+  outcomes: {
+    total: number;
+    leads: { count: number; percent: number };
+    appointments: { count: number; percent: number };
+    sales: { count: number; percent: number };
+    other: { count: number; percent: number };
+  };
+  top_topics: FollowUpOverviewTopic[];
+  insights: FollowUpOverviewInsight[];
+  recent_conversations: FollowUpOverviewRecentConversation[];
+};
 export type TrackChannelMode = 'auto' | 'whatsapp' | 'email' | 'meta_dm';
 export type TrackConfig = {
   enabled: boolean;
@@ -359,6 +572,39 @@ export const gosApi = {
     if (typeof window !== 'undefined') window.dispatchEvent(new Event('gos:ai-status-changed'));
     return result;
   },
+  uploadAssistantAvatar: async (file: File) => {
+    const form = new FormData();
+    form.append('avatar', file);
+    const result = await gosRequest<{ assistant: GosAssistant; avatar_url: string | null }>('/ai/assistant/avatar', { method: 'POST', body: form });
+    invalidateStatusReads();
+    if (typeof window !== 'undefined') window.dispatchEvent(new Event('gos:ai-status-changed'));
+    return result;
+  },
+  deleteAssistantAvatar: async () => {
+    const result = await gosRequest<{ assistant: GosAssistant }>('/ai/assistant/avatar', { method: 'DELETE' });
+    invalidateStatusReads();
+    if (typeof window !== 'undefined') window.dispatchEvent(new Event('gos:ai-status-changed'));
+    return result;
+  },
+  resetAssistantSettings: async () => {
+    const result = await gosRequest<{ assistant: GosAssistant }>('/ai/assistant/reset-settings', { method: 'POST', body: {} });
+    invalidateStatusReads();
+    if (typeof window !== 'undefined') window.dispatchEvent(new Event('gos:ai-status-changed'));
+    return result;
+  },
+  employeeChat: (signal?: AbortSignal) => gosRequest<EmployeeChatState>('/ai/employee/chat', { signal }),
+  sendEmployeeChat: (message: string, file?: File | null) => {
+    if (file) {
+      const form = new FormData();
+      if (message.trim()) form.append('message', message.trim());
+      form.append('attachment', file);
+      return gosRequest<EmployeeChatState & { user_message: EmployeeChatMessage; assistant_message: EmployeeChatMessage }>('/ai/employee/chat', { method: 'POST', body: form });
+    }
+    return gosRequest<EmployeeChatState & { user_message: EmployeeChatMessage; assistant_message: EmployeeChatMessage }>('/ai/employee/chat', { method: 'POST', body: { message } });
+  },
+  clearEmployeeChat: () => gosRequest<{ cleared: boolean; messages: EmployeeChatMessage[]; learning_history: EmployeeLearningItem[] }>('/ai/employee/chat', { method: 'DELETE' }),
+  followUpOverview: (days: 7 | 14 | 30 = 7, refresh = false, signal?: AbortSignal) =>
+    gosRequest<FollowUpOverviewData>(`/ai/follow-up/overview?days=${days}${refresh ? '&refresh=1' : ''}`, { signal }),
   leadTracking: (sync = true, signal?: AbortSignal) => gosRequest<LeadTrackingOverview>(`/ai/lead-tracking?sync=${sync ? '1' : '0'}`, { signal }),
   updateLeadTrackingSettings: (body: Record<string, any>) => gosRequest<LeadTrackingOverview>('/ai/lead-tracking/settings', { method: 'PUT', body }),
   syncLeadTracking: () => gosRequest<LeadTrackingOverview>('/ai/lead-tracking/sync', { method: 'POST', body: {} }),

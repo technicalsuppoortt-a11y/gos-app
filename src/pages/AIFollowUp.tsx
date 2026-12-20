@@ -5,7 +5,7 @@ import { callBackend, backendError } from '../backend/firebase';
 import { cloudStorage } from '../backend/workspace';
 import { formatDisplayMessage, useUILanguage, translateText, localizeNode } from '../i18n/display';
 import React from "react";
-import { gosApi, type GosSourceInput } from '../backend/gosApi';
+import { gosApi, type FollowUpOverviewData, type FollowUpOverviewRecentConversation, type GosSourceInput } from '../backend/gosApi';
 import { useGosAI } from '../backend/useGosAI';
 import { useGosInbox } from '../backend/useGosInbox';
 import { useSupportRouting } from '../backend/supportRouting';
@@ -92,6 +92,13 @@ import "./ai-followup.css";
 import { MenuSelect, WorkflowActionField, WorkflowMessageField, WorkflowTimeline, WorkflowTriggerFields } from './follow-up-workflow-fields';
 import { WORKFLOWS_KEY, type SequenceStep, type Workflow as SavedWorkflow } from './follow-up-workflow';
 import { LeadTrackingPanel } from './LeadTrackingPanel';
+import { FollowUpTopBar, type FollowUpMainTab, type TopBarChannelItem } from './follow-up/FollowUpTopBar';
+import { FollowUpOverview } from './follow-up/FollowUpOverview';
+import { AIEmployeeTab } from './follow-up/AIEmployeeTab';
+import { KnowledgeTrainingTab } from './follow-up/KnowledgeTrainingTab';
+import { FollowUpSettingsTab } from './follow-up/FollowUpSettingsTab';
+
+const warmOverviewCache = new Map<string, FollowUpOverviewData>();
 
 // Loaded only when the tab opens, so React Flow stays out of the main bundle.
 const FlowBuilderTab = React.lazy(() => import("./flow-builder/FlowBuilder").then(module => ({ default: module.FlowBuilderTab })));
@@ -613,7 +620,24 @@ export const AIFollowUp: React.FC<Props> = ({ notify: notifyParent, section = "f
   const navigate = useNavigate();
   const metrics = useBusinessMetrics();
   const explicitDemoMode = import.meta.env.VITE_LOCAL_DEMO === 'true';
-  const liveGosInbox = useGosInbox(!explicitDemoMode, '');
+  // ?tab=flows / ?tab=channels (also where Facebook Login returns) open the Flow Builder tab.
+  const query = new URLSearchParams(window.location.search);
+  const initialTab = query.get("tab");
+  const [tab, setTab] = React.useState<Tab>(() => {
+    if (initialTab === "employee" || initialTab === "assistants") return "AI Assistants";
+    if (initialTab === "track-leads" || initialTab === "tracks") return "Track Leads";
+    if (initialTab === "knowledge") return "Knowledge";
+    if (initialTab === "settings") return "Settings";
+    if (initialTab === "campaigns") return "Campaign";
+    return initialTab === "flows" || initialTab === "channels" ? "Flow Builder" : "Overview";
+  });
+  const [hasVisitedKnowledge, setHasVisitedKnowledge] = React.useState(() => tab === 'Knowledge');
+  React.useEffect(() => {
+    if (tab === 'Knowledge') setHasVisitedKnowledge(true);
+  }, [tab]);
+  const [selectedId, setSelectedId] = React.useState<string | null>(null);
+  const needsLiveInbox = !explicitDemoMode && (isAutomation || tab === 'Conversations' || Boolean(selectedId));
+  const liveGosInbox = useGosInbox(needsLiveInbox, '');
   const {
     members: workspaceMembers,
     getShiftStatus,
@@ -636,14 +660,22 @@ export const AIFollowUp: React.FC<Props> = ({ notify: notifyParent, section = "f
   });
   const conversationRecords = useEntities<FollowUpConversation>('conversations');
   const leads = useSelector((state: RootState) => state.crm.leads);
-  // ?tab=flows / ?tab=channels (also where Facebook Login returns) open the Flow Builder tab.
-  const query = new URLSearchParams(window.location.search);
-  const initialTab = query.get("tab");
-  const [tab, setTab] = React.useState<Tab>(() => {
-    if (initialTab === "track-leads" || initialTab === "tracks") return "Track Leads";
-    if (initialTab === "campaigns") return "Campaign";
-    return initialTab === "flows" || initialTab === "channels" ? "Flow Builder" : "Overview";
-  });
+  const authUserName = useSelector((s: RootState) => s.auth.user?.name || '');
+  const userInitials = React.useMemo(() => {
+    const clean = authUserName.trim();
+    if (!clean) return 'ME';
+    const parts = clean.split(/\s+/).filter(Boolean);
+    return parts.length >= 2 ? `${parts[0][0]}${parts[1][0]}`.toUpperCase() : clean.slice(0, 2).toUpperCase();
+  }, [authUserName]);
+  const [knowledgeStepRequest, setKnowledgeStepRequest] = React.useState<{ step: number; seq: number } | null>(null);
+  const [overviewDays, setOverviewDays] = React.useState<7 | 14 | 30>(7);
+  const [overviewRefreshSeq, setOverviewRefreshSeq] = React.useState(0);
+  const overviewScopeKey = useSelector((s: RootState) => `${s.auth.user?.id ?? ''}:${s.auth.tenant?.id ?? ''}:${overviewDays}`);
+  const [overviewRemote, setOverviewRemote] = React.useState<FollowUpOverviewData | null>(() => warmOverviewCache.get(overviewScopeKey) ?? null);
+  const [overviewLoading, setOverviewLoading] = React.useState<boolean>(() => !isAutomation && !warmOverviewCache.get(overviewScopeKey));
+  const [overviewError, setOverviewError] = React.useState('');
+  const lang = useUILanguage();
+  const isAr = lang.startsWith('ar');
   // The header shows "Workspace / Automation / <section>" on the Automation page.
   React.useEffect(() => {
     if (!isAutomation) return;
@@ -665,11 +697,98 @@ export const AIFollowUp: React.FC<Props> = ({ notify: notifyParent, section = "f
     return api.updateAssistant({ channels: { ...api.assistant.channels, [channel === 'website' ? 'webchat' : channel]: enabled } });
   };
   const [workflows, setWorkflows] = useCloudState<SavedWorkflow[]>(WORKFLOWS_KEY, []);
-  const [selectedId, setSelectedId] = React.useState<string | null>(null);
   const [modal, setModal] = React.useState("");
 
   const assistantEnabled = api.assistant.live_enabled;
   const setAssistantEnabled = (live_enabled: boolean) => api.updateAssistant({ live_enabled });
+  const readySourcesCount = React.useMemo(
+    () => api.sources.filter(s => s.status === 'ready').length,
+    [api.sources],
+  );
+  const masterFollowUpEnabled = React.useMemo(
+    () =>
+      Boolean(api.assistant.live_enabled) &&
+      ['instagram', 'whatsapp', 'messenger', 'webchat'].some(ch => Boolean(api.assistant.channels?.[ch])),
+    [api.assistant.live_enabled, api.assistant.channels],
+  );
+
+  React.useEffect(() => {
+    if (isAutomation || explicitDemoMode) {
+      setOverviewLoading(false);
+      return;
+    }
+    const controller = new AbortController();
+    const warm = warmOverviewCache.get(overviewScopeKey);
+    if (warm) {
+      setOverviewRemote(warm);
+      setOverviewLoading(false);
+    } else {
+      setOverviewLoading(true);
+    }
+    setOverviewError('');
+    gosApi
+      .followUpOverview(overviewDays, overviewRefreshSeq > 0, controller.signal)
+      .then(data => {
+        if (controller.signal.aborted) return;
+        warmOverviewCache.set(overviewScopeKey, data);
+        setOverviewRemote(data);
+        setOverviewLoading(false);
+      })
+      .catch(err => {
+        if (controller.signal.aborted) return;
+        setOverviewLoading(false);
+        if (!warm) {
+          // Only show banner for real server errors; fall back smoothly if route is unavailable.
+          const msg = err instanceof Error ? err.message : '';
+          if (msg && !/404|not found/i.test(msg)) {
+            setOverviewError(msg);
+          }
+        }
+      });
+    return () => controller.abort();
+  }, [isAutomation, explicitDemoMode, overviewDays, overviewScopeKey, overviewRefreshSeq]);
+
+  const handleToggleChannelTopBar = async (channelId: TopBarChannelItem['id'], next: boolean) => {
+    const apiKey = channelId === 'website' ? 'webchat' : channelId;
+    const nextChannels = { ...api.assistant.channels, [apiKey]: next };
+    const shouldTurnLive = next && !api.assistant.live_enabled && readySourcesCount > 0;
+    const ok = await api.updateAssistant({
+      channels: nextChannels,
+      ...(shouldTurnLive ? { live_enabled: true } : {}),
+    });
+    if (ok) {
+      setOverviewRefreshSeq(v => v + 1);
+    }
+  };
+
+  const handleToggleMasterTopBar = async (next: boolean) => {
+    if (next && readySourcesCount === 0) {
+      showToast.error(
+        isAr
+          ? 'أضف مصدر معرفة جاهز ودرّب المساعد أولاً قبل تفعيل المتابعة التلقائية.'
+          : translateText('Add and train at least one ready knowledge source before turning Follow-Up on.'),
+      );
+      return;
+    }
+    const ok = await api.updateAssistant({
+      live_enabled: next,
+      channels: {
+        ...api.assistant.channels,
+        instagram: next,
+        whatsapp: next,
+        messenger: next,
+        webchat: next,
+      },
+    });
+    if (ok) {
+      showToast.success(
+        next
+          ? (isAr ? 'تم تشغيل المتابعة الذكية على جميع القنوات.' : translateText('Follow-Up is now active on all channels.'))
+          : (isAr ? 'تم إيقاف المتابعة الذكية على جميع القنوات.' : translateText('Follow-Up paused on all channels.')),
+      );
+      setOverviewRefreshSeq(v => v + 1);
+    }
+  };
   const [engineEnabled, setEngineEnabled] = useCloudState('gos.ai-followup.engine-enabled.v1', false);
   const agentConfig = useAgentConfiguration();
   const assistantProfile = agentConfig.profile;
@@ -1880,6 +1999,7 @@ export const AIFollowUp: React.FC<Props> = ({ notify: notifyParent, section = "f
       assistantName={assistantProfile.name} conversations={metrics.conversations}
       onTest={() => setModal('test')}
       onConnect={(channel) => { setSelectedChannel(channel || 'whatsapp'); setModal('channel'); }}
+      stepRequest={knowledgeStepRequest}
     />
   );
   const renderTemplatesTab = () => (
@@ -2293,7 +2413,29 @@ export const AIFollowUp: React.FC<Props> = ({ notify: notifyParent, section = "f
           <ChannelSoon kind={tab === "Email" ? "email" : "sms"} />
         </React.Suspense>
       );
-    if (tab === "Settings") return renderSettingsTab();
+    if (tab === "Settings") {
+      if (isAutomation) return renderSettingsTab();
+      return (
+        <FollowUpSettingsTab
+          assistant={mergedEmployeeAssistant}
+          saving={api.saving}
+          channelsConnected={{
+            instagram: Boolean(topBarChannels.find(c => c.id === 'instagram')?.enabled && topBarChannels.find(c => c.id === 'instagram')?.linked),
+            whatsapp: Boolean(topBarChannels.find(c => c.id === 'whatsapp')?.enabled && topBarChannels.find(c => c.id === 'whatsapp')?.linked),
+            messenger: Boolean(topBarChannels.find(c => c.id === 'messenger')?.enabled && topBarChannels.find(c => c.id === 'messenger')?.linked),
+            webchat: Boolean(topBarChannels.find(c => c.id === 'website')?.enabled && topBarChannels.find(c => c.id === 'website')?.linked),
+          }}
+          teamMembers={activeTeamOptions.map(opt => ({
+            id: opt.value,
+            name: opt.member.name,
+            email: opt.member.email,
+            role: opt.member.role,
+          }))}
+          onUpdateAssistant={handleUpdateEmployeeAssistant}
+          onAssistantReplaced={() => { api.retry(); setOverviewRefreshSeq(v => v + 1); }}
+        />
+      );
+    }
     if (tab === "Campaign")
       return (
         <React.Suspense fallback={<AutomationLoading label={translateText("Loading campaigns…")} />}>
@@ -2341,80 +2483,216 @@ export const AIFollowUp: React.FC<Props> = ({ notify: notifyParent, section = "f
     return null;
   };
 
+  const overviewFallback = React.useMemo<FollowUpOverviewData>(() => {
+    const now = new Date();
+    const trend = Array.from({ length: overviewDays }, (_, i) => {
+      const d = new Date(now);
+      d.setDate(now.getDate() - overviewDays + i + 1);
+      const key = d.toISOString().slice(0, 10);
+      const dayMatch = metrics.daily.find(item => item.date === key);
+      return { date: key, count: dayMatch ? dayMatch.events : 0 };
+    });
+    const totalConvs = Math.max(metrics.conversations.length, rows.length);
+    const totalLeads = metrics.leads.length;
+    const totalBookings = metrics.bookings.length;
+    const totalSales = metrics.paid.length;
+    const otherCount = Math.max(0, totalConvs - totalLeads - totalBookings - totalSales);
+    const pct = (val: number) => (totalConvs > 0 ? Math.min(100, Math.round((val / totalConvs) * 100)) : 0);
+    const recentConvs: FollowUpOverviewRecentConversation[] = rows.slice(0, 5).map(r => ({
+      id: r.conversationId || r.lead.id,
+      channel: r.channel === 'website' ? 'webchat' : r.channel,
+      customer_name: r.displayName,
+      avatar_url: null,
+      preview: r.excerpt,
+      updated_at: r.time,
+      tag: r.takenOver || r.state === 'HUMAN_HANDOFF'
+        ? 'handoff'
+        : r.state === 'BOOKED' || r.state === 'BOOKING_OFFERED'
+          ? 'appointment'
+          : r.state === 'CUSTOMER'
+            ? 'sale'
+            : r.state === 'NEW'
+              ? 'lead'
+              : ['CONTACTED', 'CONVERSING', 'QUALIFYING', 'QUALIFIED'].includes(r.state)
+                ? 'interested'
+                : 'question',
+      phone: r.lead.phone || null,
+      email: r.lead.email && r.lead.email !== '—' ? r.lead.email : null,
+      ai_paused: Boolean(r.takenOver),
+    }));
+    const chItems = (['instagram', 'whatsapp', 'messenger', 'webchat'] as const).map(ch => ({
+      channel: ch,
+      enabled: Boolean(api.assistant.channels?.[ch]),
+      linked: ch === 'webchat' || Boolean(api.assistant.channels?.[ch]),
+      connected: Boolean(api.assistant.channels?.[ch]),
+      external_id: null,
+      name: null,
+      conversations: rows.filter(r => r.channel === (ch === 'webchat' ? 'website' : ch)).length,
+    }));
+    return {
+      days: overviewDays,
+      live_enabled: Boolean(api.assistant.live_enabled),
+      master_enabled: masterFollowUpEnabled,
+      ready_sources: readySourcesCount,
+      channels: chItems,
+      kpis: {
+        conversations: totalConvs,
+        conversations_delta: null,
+        leads: totalLeads,
+        leads_delta: null,
+        appointments: totalBookings,
+        appointments_delta: null,
+        sales: totalSales,
+        sales_delta: null,
+        sales_revenue: metrics.revenue,
+        currency: metrics.currency,
+        response_rate: null,
+        avg_response_time_seconds: null,
+        prev_avg_response_time_seconds: null,
+        response_time_improvement_percent: null,
+        satisfaction_rate: null,
+      },
+      trend,
+      outcomes: {
+        total: totalConvs,
+        leads: { count: Math.min(totalLeads, totalConvs), percent: pct(Math.min(totalLeads, totalConvs)) },
+        appointments: { count: Math.min(totalBookings, totalConvs), percent: pct(Math.min(totalBookings, totalConvs)) },
+        sales: { count: Math.min(totalSales, totalConvs), percent: pct(Math.min(totalSales, totalConvs)) },
+        other: { count: otherCount, percent: pct(otherCount) },
+      },
+      top_topics: [
+        { key: 'pricing', count: 0, percent: 0 },
+        { key: 'products', count: 0, percent: 0 },
+        { key: 'booking', count: 0, percent: 0 },
+        { key: 'general', count: 0, percent: 0 },
+        { key: 'support', count: 0, percent: 0 },
+      ],
+      insights: [
+        { id: 'activity', kind: 'activity_summary', tone: 'positive', params: { conversations: totalConvs, leads: totalLeads, days: overviewDays } },
+        { id: 'topic', kind: 'top_topic', tone: 'positive', params: { topic: 'general', percent: 0, count: 0 } },
+        { id: 'response_time', kind: 'response_time_avg', tone: 'amber', params: { seconds: null } },
+        { id: 'satisfaction', kind: 'response_rate', tone: 'violet', params: { percent: null } },
+      ],
+      recent_conversations: recentConvs,
+    };
+  }, [overviewDays, metrics, rows, api.assistant.channels, api.assistant.live_enabled, masterFollowUpEnabled, readySourcesCount]);
+
+  const effectiveOverview = overviewRemote ?? overviewFallback;
+
+  const topBarChannels: TopBarChannelItem[] = React.useMemo(() => {
+    const mapId = (apiCh: string): TopBarChannelItem['id'] => (apiCh === 'webchat' ? 'website' : apiCh as TopBarChannelItem['id']);
+    const remoteByCh = new Map(effectiveOverview.channels.map(c => [mapId(c.channel), c]));
+    return (['instagram', 'whatsapp', 'messenger', 'website'] as const).map(chId => {
+      const remote = remoteByCh.get(chId);
+      const localCount = rows.filter(r => r.channel === chId).length;
+      const enabled = Boolean(channelsOn[chId]);
+      const linked = remote ? remote.linked : (chId === 'website' || enabled);
+      return {
+        id: chId,
+        name: chId === 'website' ? 'Website Chat' : chId === 'whatsapp' ? 'WhatsApp' : chId === 'instagram' ? 'Instagram' : 'Messenger',
+        enabled,
+        linked,
+        conversations: remote ? Math.max(remote.conversations, localCount) : localCount,
+      };
+    });
+  }, [effectiveOverview.channels, channelsOn, rows]);
+
+  const activeMainTab: FollowUpMainTab =
+    tab === 'AI Assistants' || tab === 'Knowledge' || tab === 'Settings' ? tab : 'Overview';
+
+  const activeChannelsCount = React.useMemo(
+    () => topBarChannels.filter(ch => ch.enabled && ch.linked).length,
+    [topBarChannels],
+  );
+
+  const mergedEmployeeAssistant = React.useMemo(() => {
+    const rawName = (api.assistant.name || '').trim();
+    const resolvedName =
+      !rawName || rawName === 'GOS Assistant'
+        ? (assistantProfile.name && assistantProfile.name !== 'GOS Assistant' ? assistantProfile.name : 'Upklick')
+        : rawName;
+    return {
+      ...api.assistant,
+      name: resolvedName,
+      role: api.assistant.role || assistantProfile.role || 'Sales & Support',
+      language: api.assistant.language || assistantProfile.language || 'Arabic & English',
+      goal: api.assistant.goal || assistantProfile.goal || 'Appointments',
+    };
+  }, [api.assistant, assistantProfile]);
+
+  const handleUpdateEmployeeAssistant = async (patch: Partial<typeof api.assistant>) => {
+    const ok = await api.updateAssistant(patch);
+    if (ok && (patch.name || patch.role || patch.language || patch.goal)) {
+      void agentConfig.save({
+        name: patch.name ?? mergedEmployeeAssistant.name,
+        role: patch.role ?? mergedEmployeeAssistant.role,
+        language: patch.language ?? mergedEmployeeAssistant.language,
+        goal: patch.goal ?? mergedEmployeeAssistant.goal,
+      }).catch(() => undefined);
+    }
+    return ok;
+  };
+
+  const handleOpenRecentConversation = (conv: FollowUpOverviewRecentConversation) => {
+    const matched = rows.find(r => r.conversationId === conv.id || r.lead.id === conv.id);
+    if (matched) {
+      setSelectedId(matched.lead.id);
+      return;
+    }
+    navigate(`/dashboard/inbox?conversationId=${encodeURIComponent(conv.id)}`);
+  };
+
+  const handleOverviewQuickAction = (action: 'add-knowledge' | 'train' | 'test') => {
+    if (action === 'test') {
+      setModal('test');
+      return;
+    }
+    const targetStep = action === 'add-knowledge' ? 0 : 1;
+    setKnowledgeStepRequest(prev => ({ step: targetStep, seq: (prev?.seq ?? 0) + 1 }));
+    setTab('Knowledge');
+  };
+
+  const isSingleViewport = !isAutomation && (tab === 'Overview' || tab === 'AI Assistants' || tab === 'Knowledge' || tab === 'Settings');
+
   return (
-    <main className={`af-page ${isAutomation ? 'af-automation-page' : ''} flex w-full min-w-0 flex-1 flex-col ${tab === 'Knowledge' || tab === 'Track Leads' ? 'af-page-knowledge min-h-full h-auto overflow-visible' : 'h-full min-h-0 overflow-hidden'}`}>
+    <main className={`af-page ${isAutomation ? 'af-automation-page' : 'fu-shell'} ${isSingleViewport ? 'fu-single-viewport h-full min-h-0 overflow-hidden' : (!isAutomation || tab === 'Knowledge' || tab === 'Track Leads') ? 'af-page-knowledge min-h-full h-auto overflow-visible' : 'h-full min-h-0 overflow-hidden'} flex w-full min-w-0 flex-1 flex-col`}>
       {api.error && <div className="af-safety-note" role="alert">{api.error}<button className="af-button-secondary" onClick={api.retry}>{translateText("Retry")}</button></div>}
       {agentConfig.error && <div className="af-safety-note" role="alert">{agentConfig.error}<button className="af-button-secondary" onClick={agentConfig.retry}>{translateText("Retry assistant settings")}</button></div>}
-      {!isAutomation && <div className="af-page-title">
-        <div>
-          <h1>
-            {isAutomation ? <Zap size={21} /> : <Sparkles size={21} />}{translateText(isAutomation ? " Automation" : " AI Follow-Up")}</h1>
-          <p>{translateText(isAutomation ? "Automations, campaigns, follow-ups and templates in one place" : "Conversations, follow up with leads and turn them into customers")}</p>
-        </div>
-        <div className="module-header-actions">
-        {/* Underlying assistant creation handler preserved */}
-        {/*
-        <button
-          className="af-button-primary"
-          onClick={() => {
-            setAssistantStep(1);
-            setNewAssistantName("");
-            setAssistantRole("");
-            setModal("create-assistant");
+      {!isAutomation && (
+        <FollowUpTopBar
+          channels={topBarChannels}
+          masterEnabled={masterFollowUpEnabled}
+          busy={api.loading || api.saving || Boolean(api.error)}
+          activeTab={activeMainTab}
+          onSelectTab={next => setTab(next)}
+          onToggleChannel={(chId, next) => void handleToggleChannelTopBar(chId, next)}
+          onOpenChannelSettings={chId => {
+            setSelectedChannel(chId);
+            setModal('channel');
           }}
-        >
-          <Plus size={15} />{translateText(" Create AI Assistant")}</button>
-        */}
-        </div>
-      </div>}
-      {!isAutomation && <div className="af-channel-row">{localizeNode(renderChannelCards())}</div>}
-      {!isAutomation && <div className="af-tabs-row">
-        <nav className={`af-tabs${isAutomation ? " af-tabs-grid" : ""}`} aria-label={translateText("AI Follow-Up sections")}>
-          {localizeNode((isAutomation ? automationTabs : tabs).map((item) => {
-            const meta = isAutomation ? automationTabMeta[item] : undefined;
-            const Icon = meta ? null : tabIcons[item];
-            return (
-              <button
-                key={item}
-                className={`relative ${tab === item ? "active" : ""}`}
-                onClick={() => setTab(item)}
-              >
-                {localizeNode(!isAutomation && tab === item && (
-                  <motion.div
-                    layoutId="activeAIFollowUpTab"
-                    className="absolute bottom-0 left-2 right-2 h-[2px] bg-[#7C3AED] rounded-full"
-                    transition={{ type: "spring", bounce: 0.2, duration: 0.6 }}
-                  />
-                ))}
-                <span className="relative z-10 flex items-center gap-[6px]">
-                  {localizeNode(meta && <span aria-hidden="true" className="af-tab-icon" style={{ "--tab-bg": meta.bg, "--tab-fg": meta.fg } as React.CSSProperties}><meta.icon size={18} strokeWidth={2} /></span>)}
-                  {localizeNode(Icon && <Icon size={16} strokeWidth={1.75} />)}
-                  {localizeNode(meta ? meta.label : item)}
-                </span>
-              </button>
-            );
-          }))}
-        </nav>
-        <div className="af-date-filter">
-          <CalendarDays size={14} />
-          <MenuSelect
-            value={dateRange}
-            onChange={setDateRange}
-            options={["Today", "Last 7 days", "Last 30 days"].map((item) => ({
-              value: item,
-              label: item,
-            }))}
+          onToggleMaster={next => void handleToggleMasterTopBar(next)}
+        />
+      )}
+      <div hidden={tab !== 'Knowledge'} className={`w-full ${tab === 'Knowledge' ? (!isAutomation ? 'flex-1 min-h-0 h-full overflow-hidden flex flex-col' : 'af-knowledge-tab-wrap min-h-0') : 'flex-1 min-h-0 overflow-y-auto'}`}>
+        {isAutomation ? renderKnowledgeTab() : hasVisitedKnowledge ? (
+          <KnowledgeTrainingTab
+            active={tab === 'Knowledge'}
+            sources={api.sources}
+            loading={api.loading}
+            error={api.error}
+            refresh={() => { api.retry(); setOverviewRefreshSeq(v => v + 1); }}
+            assistant={mergedEmployeeAssistant}
+            saving={api.saving}
+            updateAssistant={handleUpdateEmployeeAssistant}
+            assistantName={mergedEmployeeAssistant.name}
+            onGoToTest={() => setTab('AI Assistants')}
+            onOpenOverview={() => setTab('Overview')}
           />
-        </div>
-      </div>}
-      {/* The Analytics tabs render their own KPI row; showing this one too duplicated every stat card. */}
-      {!isAutomation && tab !== "Analytics" && tab !== "Settings & Analysis" && localizeNode(renderKpis())}
-      <div hidden={tab !== 'Knowledge'} className={`w-full ${tab === 'Knowledge' ? 'af-knowledge-tab-wrap min-h-0' : 'flex-1 min-h-0 overflow-y-auto'}`}>
-        {renderKnowledgeTab()}
+        ) : null}
       </div>
       <AnimatePresence mode="wait">
         {tab !== 'Knowledge' && <motion.div
-          className="flex-1 min-h-0 w-full h-full flex flex-col"
+          className={`flex-1 w-full flex flex-col ${isAutomation || isSingleViewport ? 'min-h-0 h-full overflow-hidden' : 'min-h-0'}`}
           key={tab}
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
@@ -2426,7 +2704,31 @@ export const AIFollowUp: React.FC<Props> = ({ notify: notifyParent, section = "f
               ? <React.Suspense fallback={<AutomationLoading label={translateText("Loading…")} />}>
                   <AutomationHub onOpen={(target, action) => { if (target === "Campaign" && action === "new") startCampaign.current = true; if (target === "Flow Builder" && action === "new") sessionStorage.setItem("fb-open-create", "1"); setTab(target); }} />
                 </React.Suspense>
-              : renderOverview()
+              : (
+                <FollowUpOverview
+                  days={overviewDays}
+                  onDaysChange={setOverviewDays}
+                  overview={effectiveOverview}
+                  loading={overviewLoading}
+                  error={overviewError}
+                  onRetry={() => setOverviewRefreshSeq(v => v + 1)}
+                  onOpenConversation={handleOpenRecentConversation}
+                  onViewAllConversations={() => navigate('/dashboard/inbox')}
+                  onQuickAction={handleOverviewQuickAction}
+                />
+              )
+            : !isAutomation && tab === "AI Assistants"
+              ? (
+                <AIEmployeeTab
+                  assistant={mergedEmployeeAssistant}
+                  overview={effectiveOverview}
+                  activeChannelCount={activeChannelsCount}
+                  userInitials={userInitials}
+                  onUpdateAssistant={handleUpdateEmployeeAssistant}
+                  onAssistantReplaced={() => { api.retry(); setOverviewRefreshSeq(v => v + 1); }}
+                  onOpenOverview={() => setTab('Overview')}
+                />
+              )
             : tab === "Conversations"
               ? renderConversationTab()
               : renderOtherTab())}

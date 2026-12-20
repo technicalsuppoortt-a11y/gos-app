@@ -1,5 +1,5 @@
 import type {
-  Account, AgentMode, AgentState, Capability, Comment, Format, Media, Metric, Post, Reply, Stage, Target,
+  Account, AgentMode, AgentState, Capability, Comment, Format, Media, Metric, OutsidePost, Post, Reply, Stage, Target,
 } from './types'
 
 /** The server's answers turned into the screens' contract (types.ts). No requests here, so tests can load it. */
@@ -9,7 +9,7 @@ import type {
 export type Availability = { available: boolean | null; reason: string | null; missing_permissions: string[] }
 export type ApiAccount = {
   id: number; platform: string; name: string; status: 'connected' | 'reconnect_required' | 'disconnected'; external_id: string
-  capabilities: Record<'publish' | 'comments' | 'analytics', Availability>
+  capabilities: Record<'publish' | 'comments' | 'analytics', Availability> & { delete?: Availability }
 }
 export type ApiMedia = { id: number; kind: 'image' | 'video'; name: string; mime: string; size: number; duration_ms: number | null; url: string }
 export type ApiTarget = {
@@ -25,7 +25,7 @@ export type ApiComment = {
 export type ApiRules = { mode: 'off' | 'suggest' | 'approve' | 'auto'; paused: boolean; timezone: string }
 export type ApiRecommendation = { id: number; status: string; title: string; reason: string; data: { text?: string; scheduled_at?: string }; post_id: number | null; decided_by: string | null; decided_at: string | null; created_at: string | null }
 export type Numbers = Record<'reach' | 'views' | 'reactions' | 'comments' | 'shares' | 'saves', number | null>
-export type ApiAnalytics = { totals: Numbers; posts: { post_id: number; account_id: number; published_at: string | null; metrics: Numbers }[] }
+export type ApiAnalytics = { totals: Numbers; posts: { post_id: number; account_id: number; published_at: string | null; metrics: Numbers; source?: string; text?: string; preview_url?: string | null; permalink?: string | null }[] }
 
 /* ---------------------------------------------------------------- helpers */
 
@@ -57,7 +57,7 @@ export function toAccount(a: ApiAccount): Account {
   const publish = capability(a.capabilities.publish)
   const comments = capability(a.capabilities.comments)
   const capabilities: Record<Capability, 'yes' | 'no_permission' | 'unsupported'> = {
-    publish, comments, private_replies: comments, messages: comments, analytics: capability(a.capabilities.analytics),
+    publish, delete: capability(a.capabilities.delete), comments, private_replies: comments, messages: comments, analytics: capability(a.capabilities.analytics),
   }
   return {
     id, platform: a.platform === 'instagram' ? 'instagram' : 'facebook', name: a.name, handle: a.name,
@@ -117,6 +117,15 @@ export const toAgent = (r: ApiRules): AgentState => ({
 export const metric = (value: number | null | undefined, reason: Metric['reason'] = 'not_ready'): Metric => value === null || value === undefined ? { value: null, reason } : { value }
 export const sum = (...values: (number | null)[]) => values.some(v => v !== null) ? values.reduce<number>((a, v) => a + (v ?? 0), 0) : null
 export const engagement = (n: Numbers) => sum(n.reactions, n.comments, n.shares, n.saves)
+
+/** A post published on the platform itself, with the picture Meta gives for it. */
+export function outsidePost(p: ApiAnalytics['posts'][number]): OutsidePost | undefined {
+  if (p.source !== 'platform') return undefined
+  return {
+    caption: p.text ?? '', link: p.permalink ?? undefined,
+    media: p.preview_url ? [{ id: `outside-${p.post_id}`, name: '', kind: 'image', mime: 'image/jpeg', size: 0, url: p.preview_url }] : [],
+  }
+}
 
 export function toComment(c: ApiComment): Comment {
   const replies: Reply[] = (c.replies ?? []).map(r => ({

@@ -42,7 +42,10 @@ export function AnalyticsTab() {
             <ol className="cn-top">
               {data.top.slice(0, 3).map((x, i) => {
                 const p = posts.find(y => y.id === x.post_id), a = accountOf(x.account_id)
-                return p && <li key={x.post_id + x.account_id}><button type="button" onClick={() => openPost(p.id)}><i aria-hidden="true">{i + 1}</i><Cover post={p} /><b dir="auto">{p.caption}</b>{a && <PlatformMark platform={a.platform} size={22} />}<Cell label="Views" metric={x.views} /><Cell label="Engagement" metric={x.engagement} /></button></li>
+                const shown = p ?? x.outside
+                if (!shown) return null
+                const row = <><i aria-hidden="true">{i + 1}</i><Cover post={shown} /><b dir="auto">{shown.caption}</b>{a && <PlatformMark platform={a.platform} size={22} />}<Cell label="Views" metric={x.views} /><Cell label="Engagement" metric={x.engagement} /></>
+                return <li key={x.post_id + x.account_id}>{p ? <button type="button" onClick={() => openPost(p.id)}>{row}</button> : <a href={x.outside?.link} target="_blank" rel="noreferrer" title={t('Open on the platform')}>{row}</a>}</li>
               })}
             </ol>
             <button type="button" className="ad-btn ad-btn-sm cn-more" onClick={() => goTo('posts')}>{t('View all posts')}</button>

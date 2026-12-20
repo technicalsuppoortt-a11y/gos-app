@@ -1,10 +1,10 @@
 {
-  "scannedStylesheets": 147,
+  "scannedStylesheets": 148,
   "correctedDeclarations": 881,
-  "correctedVariables": 13,
+  "correctedVariables": 14,
   "referenceSurface": "#ffffff",
   "minimumRatio": 4.5,
-  "utilityOccurrences": 239,
+  "utilityOccurrences": 240,
   "utilities": [
     {
       "file": "src/components/common/PagePlaceholder.tsx",
@@ -857,6 +857,11 @@
       "utility": "text-slate-500"
     },
     {
+      "file": "src/pages/follow-up/AIEmployeeTab.tsx",
+      "line": 1195,
+      "utility": "text-slate-500"
+    },
+    {
       "file": "src/pages/FunnelInsights.tsx",
       "line": 49,
       "utility": "text-slate-500"
@@ -873,12 +878,12 @@
     },
     {
       "file": "src/pages/inbox/MessagingWindowStatus.tsx",
-      "line": 41,
+      "line": 49,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/inbox/MessagingWindowStatus.tsx",
-      "line": 75,
+      "line": 85,
       "utility": "text-slate-500"
     },
     {
@@ -928,87 +933,87 @@
     },
     {
       "file": "src/pages/Inbox.tsx",
-      "line": 1192,
+      "line": 1194,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/Inbox.tsx",
-      "line": 1337,
+      "line": 1339,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/Inbox.tsx",
-      "line": 1401,
+      "line": 1403,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/Inbox.tsx",
-      "line": 1573,
+      "line": 1575,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/Inbox.tsx",
-      "line": 1703,
+      "line": 1705,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/Inbox.tsx",
-      "line": 1738,
+      "line": 1740,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/Inbox.tsx",
-      "line": 1771,
+      "line": 1773,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/Inbox.tsx",
-      "line": 2036,
+      "line": 2038,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/Inbox.tsx",
-      "line": 2041,
+      "line": 2043,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/Inbox.tsx",
-      "line": 2078,
+      "line": 2080,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/Inbox.tsx",
-      "line": 2109,
+      "line": 2111,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/Inbox.tsx",
-      "line": 2141,
+      "line": 2143,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/Inbox.tsx",
-      "line": 2220,
+      "line": 2222,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/Inbox.tsx",
-      "line": 2375,
+      "line": 2377,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/Inbox.tsx",
-      "line": 2404,
+      "line": 2406,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/Inbox.tsx",
-      "line": 2452,
+      "line": 2454,
       "utility": "text-slate-300"
     },
     {
       "file": "src/pages/Inbox.tsx",
-      "line": 2464,
+      "line": 2466,
       "utility": "text-slate-400"
     },
     {
@@ -1265,6 +1270,15 @@
       "before": "#7a8399",
       "after": "#475569",
       "contrastOnWhite": 3.79
+    },
+    {
+      "file": "src/pages/follow-up/follow-up-overview.css",
+      "line": 19,
+      "selector": ".fu-shell,\n.fu-emp-modal-backdrop,\n.fu-emp-fullscreen-backdrop,\n.fu-kt-modal-backdrop",
+      "property": "--fu-muted-light",
+      "before": "#9ca3af",
+      "after": "#475569",
+      "contrastOnWhite": 2.54
     },
     {
       "file": "src/pages/funnel-builder.css",

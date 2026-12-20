@@ -303,14 +303,14 @@ html.dark .cn-source { color: var(--secondary); }
 .cn-two + .cn-two { grid-template-columns: minmax(0, 1.36fr) minmax(0, 1fr); }
 .cn-two > .ad-card { min-width: 0; padding: 14px 16px; gap: 10px; }
 .cn-more { align-self: center; margin-top: auto; }
-.cn-top button { display: grid; grid-template-columns: 24px 70px minmax(0, 1fr) auto auto auto; align-items: center; gap: 9px; width: 100%; padding: 5px 0; border: 0; background: none; text-align: start; cursor: pointer; }
+.cn-top :is(button, a) { display: grid; color: inherit; text-decoration: none; grid-template-columns: 24px 70px minmax(0, 1fr) auto auto auto; align-items: center; gap: 9px; width: 100%; padding: 5px 0; border: 0; background: none; text-align: start; cursor: pointer; }
 .cn-top li + li { border-top: 1px solid var(--line); }
-.cn-top button:hover { background: var(--tint-soft); }
+.cn-top :is(button, a):hover { background: var(--tint-soft); }
 .cn-top i { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 7px; background: var(--tint); color: var(--primary-deep); font-style: normal; font-weight: 750; font-size: 13px; }
 html.dark .cn-top i { color: var(--secondary); }
 .cn-top .cn-cover { aspect-ratio: auto; height: 43px; border-radius: 8px; font-size: 0; }
 .cn-top .cn-cover :is(.cn-duration, .cn-play) { display: none; }
-.cn-top button > b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cn-top :is(button, a) > b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cn-cell { display: flex; flex-direction: column; min-width: 48px; }
 .cn-cell b { font-size: 13px; }
 .cn-insights { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; flex: 1; }
@@ -476,7 +476,7 @@ html.dark .cn-phone { border-color: #475069; }
   .cn-mnum i { min-width: 18px; border-radius: 999px; background: var(--primary); color: #fff; font-size: 12px; font-style: normal; line-height: 18px; }
   .cn-cal-nav { width: 100%; }
   .cn-cal-nav b { flex: 1; min-width: 0; }
-  .cn-top button { grid-template-columns: 24px 60px minmax(0, 1fr) auto; }
+  .cn-top :is(button, a) { grid-template-columns: 24px 60px minmax(0, 1fr) auto; }
   .cn-top .cn-cell { grid-row: 2; flex-direction: row; gap: 5px; align-items: center; white-space: nowrap; }
   .cn-top .cn-cell:last-child { padding-inline-start: 12px; }
   .cn-top .cn-cell:nth-last-child(2) { grid-column: 1 / 3; }

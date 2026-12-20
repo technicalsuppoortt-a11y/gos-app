@@ -18,6 +18,7 @@ type Props = {
   updateAssistant: (changes: Partial<GosAssistant>) => Promise<boolean>;
   onTest: () => void; onConnect: (channel?: string) => void;
   assistantName?: string; conversations?: readonly Conversation[];
+  stepRequest?: { step: number; seq: number } | null;
 };
 type PendingSource = { id: string; name: string; file?: File; url?: string; content?: string; kind?: 'text' | 'instructions'; error?: string };
 const steps = ['UPLOAD', 'TRAIN', 'TEST', 'CONNECT', 'LIVE'];
@@ -28,9 +29,14 @@ const isPending = (source: GosSource) => ['queued', 'processing'].includes(sourc
 
 /** Categories are stored in the source name. New training replaces the workspace
  * library; update training adds sources to the sources already indexed. */
-export function KnowledgeWorkflow({ sources, loading, error, refresh, assistant, saving, updateAssistant, onTest, onConnect, assistantName = 'Your AI', conversations = [] }: Props) {
+export function KnowledgeWorkflow({ sources, loading, error, refresh, assistant, saving, updateAssistant, onTest, onConnect, assistantName = 'Your AI', conversations = [], stepRequest = null }: Props) {
   const [step, setStep] = useState(0);
   const [demo, setDemo] = useState(false);
+  useEffect(() => {
+    if (!stepRequest) return;
+    setDemo(false);
+    setStep(Math.max(0, Math.min(4, stepRequest.step)));
+  }, [stepRequest?.seq, stepRequest?.step]);
   const [reportedProgress, setReportedProgress] = useState<number | null>(null);
   const [smoothProgress, setSmoothProgress] = useState(0);
   const [animateProgress, setAnimateProgress] = useState(false);

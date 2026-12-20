@@ -3,7 +3,7 @@ import { GosApiError } from '../../backend/gosTransport'
 import i18n from '../../i18n/i18n'
 import type { AgentLog, AgentMessage, Analytics, ContentApi, Days, Library, Metric, MetricKey, PostDraft, Recommendation } from './types'
 import {
-  MB, SERVER_MODE, engagement, metric, names, num, sum, tag, toAccount, toAgent, toComment, toMedia, toPost,
+  MB, SERVER_MODE, engagement, metric, names, num, outsidePost, sum, tag, toAccount, toAgent, toComment, toMedia, toPost,
   type ApiAccount, type ApiAnalytics, type ApiComment, type ApiMedia, type ApiPost, type ApiRecommendation, type ApiRules,
 } from './map'
 
@@ -110,8 +110,8 @@ export const httpApi: ContentApi = {
     return act(postId, 'approve')
   },
   retry: (postId, accountId) => act(postId, 'retry', [accountId]),
-  async deletePost(postId) {
-    await call(`/content/posts/${num(postId)}`, { method: 'DELETE' })
+  async deletePost(postId, published) {
+    await call(`/content/posts/${num(postId)}${published ? `?published=${published}` : ''}`, { method: 'DELETE' })
   },
 
   async library() {
@@ -180,9 +180,10 @@ export const httpApi: ContentApi = {
       call<{ recommendations: ApiRecommendation[] }>('/content/agent/recommendations?status=pending').catch(() => ({ recommendations: [] })),
     ])
     const reach = r.totals.reach, eng = engagement(r.totals)
+    const missing: Metric['reason'] = r.posts.length ? 'not_ready' : 'no_posts'
     const totals: Record<MetricKey, Metric> = {
-      views: metric(r.totals.views), reach: metric(reach), engagement: metric(eng),
-      engagement_rate: metric(reach && eng !== null ? Math.round((eng / reach) * 1000) / 10 : null),
+      views: metric(r.totals.views, missing), reach: metric(reach, missing), engagement: metric(eng, missing),
+      engagement_rate: metric(reach && eng !== null ? Math.round((eng / reach) * 1000) / 10 : null, missing),
       followers: { value: null, reason: 'unsupported' },
     }
     const daily = new Map<string, number | null>()
@@ -199,10 +200,10 @@ export const httpApi: ContentApi = {
       id: String(x.id), title: x.title, text: x.data.text ?? '', reason: x.reason, period: `${days}`, evidence: [], prompt: x.title,
     }))
     const result: Analytics = {
-      since: since.toISOString(), until: until.toISOString(), totals,
+      since: since.toISOString().slice(0, 10), until: until.toISOString().slice(0, 10), totals,
       daily: [...daily].map(([date, views]) => ({ date, views })),
       accounts: [...perAccount].map(([account_id, views]) => ({ account_id, views: metric(views) })),
-      top: top.map(p => ({ post_id: String(p.post_id), account_id: String(p.account_id), views: metric(p.metrics.views), engagement: metric(engagement(p.metrics)) })),
+      top: top.map(p => ({ post_id: String(p.post_id), account_id: String(p.account_id), views: metric(p.metrics.views), engagement: metric(engagement(p.metrics)), outside: outsidePost(p) })),
       insights: [], recommendations,
     }
     return result

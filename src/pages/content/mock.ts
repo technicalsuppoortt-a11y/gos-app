@@ -22,14 +22,14 @@ const EXPIRED = 'The connection has expired. Reconnect the account first.'
 
 const FB_LIMITS = { caption: 63206, hashtags: null, image_types: ['image/jpeg', 'image/png', 'image/webp'], video_types: ['video/mp4', 'video/quicktime'] }
 const IG_LIMITS = { caption: 2200, hashtags: 30, image_types: ['image/jpeg'], video_types: ['video/mp4', 'video/quicktime'] }
-const ALL = { publish: 'yes', comments: 'yes', private_replies: 'yes', messages: 'yes', analytics: 'yes' } as const
+const ALL = { publish: 'yes', delete: 'yes', comments: 'yes', private_replies: 'yes', messages: 'yes', analytics: 'yes' } as const
 const FB_FORMATS: Format[] = ['image', 'video', 'reel', 'text'], IG_FORMATS: Format[] = ['image', 'reel']
 
 let accounts: Account[] = [
   { id: 'fb-academy', platform: 'facebook', name: 'Mohamed Joe Academy', handle: 'mohamedjoe.academy', connection: 'connected', formats: FB_FORMATS, capabilities: { ...ALL }, limits: FB_LIMITS },
   { id: 'ig-academy', platform: 'instagram', name: 'Mohamed Joe Academy', handle: '@mohamedjoe.academy', connection: 'connected', formats: IG_FORMATS, capabilities: { ...ALL }, limits: IG_LIMITS },
-  { id: 'fb-store', platform: 'facebook', name: 'Joe Store', handle: 'joestore.eg', connection: 'expired', formats: FB_FORMATS, capabilities: { publish: 'no_permission', comments: 'no_permission', private_replies: 'no_permission', messages: 'no_permission', analytics: 'no_permission' }, limits: FB_LIMITS },
-  { id: 'ig-store', platform: 'instagram', name: 'Joe Store', handle: '@joestore.eg', connection: 'missing_permission', formats: IG_FORMATS, capabilities: { ...ALL, comments: 'no_permission', private_replies: 'no_permission', analytics: 'no_permission' }, limits: IG_LIMITS },
+  { id: 'fb-store', platform: 'facebook', name: 'Joe Store', handle: 'joestore.eg', connection: 'expired', formats: FB_FORMATS, capabilities: { publish: 'no_permission', delete: 'no_permission', comments: 'no_permission', private_replies: 'no_permission', messages: 'no_permission', analytics: 'no_permission' }, limits: FB_LIMITS },
+  { id: 'ig-store', platform: 'instagram', name: 'Joe Store', handle: '@joestore.eg', connection: 'missing_permission', formats: IG_FORMATS, capabilities: { ...ALL, delete: 'no_permission', comments: 'no_permission', private_replies: 'no_permission', analytics: 'no_permission' }, limits: IG_LIMITS },
 ]
 
 const photo = (id: string, name: string, url: string, mime = 'image/jpeg'): Media => ({ id, name, kind: 'image', mime, size: 2.4 * MB, url })
