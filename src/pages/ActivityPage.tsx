@@ -43,7 +43,7 @@ function quoteCsv(value: string) {
 }
 
 export const ActivityPage: React.FC = () => {
-  const metrics = useBusinessMetrics(30);
+  const metrics = useBusinessMetrics({ days: 30, excludeSaves: true });
   const eventData: ActivityEvent[] = metrics.events.map((event,index) => ({ id:index, type: /booking/.test(event.type) ? 'Booking' : /lead/.test(event.type) ? 'Lead' : /payment/.test(event.type) ? 'Payment' : /workflow/.test(event.type) ? 'Automation' : 'System', actor: event.actorId || 'Workspace', description:eventLabel(event.type) + ' · ' + resourceLabel(event.resource), status:'Completed', minutesAgo: Math.max(0,(Date.now()-Date.parse(event.createdAt))/60000) }));
   useUILanguage();
   const [query, setQuery] = React.useState('');

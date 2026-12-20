@@ -24,6 +24,8 @@ export interface MetricsFilter {
   startDate?: string;
   endDate?: string;
   channel?: string;
+  /** Leave automatic save records out of event lists and daily counts. */
+  excludeSaves?: boolean;
 }
 
 export function useBusinessMetrics(filter: number | MetricsFilter = 30) {
@@ -37,7 +39,7 @@ export function useBusinessMetrics(filter: number | MetricsFilter = 30) {
   const transactions = useEntities<VerifiedTransaction>('transactions');
 
   const opts: MetricsFilter = typeof filter === 'number' ? { days: filter } : filter;
-  const filterKey = `${opts.days ?? 30}|${opts.startDate ?? ''}|${opts.endDate ?? ''}|${opts.channel ?? ''}`;
+  const filterKey = `${opts.days ?? 30}|${opts.startDate ?? ''}|${opts.endDate ?? ''}|${opts.channel ?? ''}|${opts.excludeSaves ?? ''}`;
 
   const computed = useMemo(() => {
     const now = new Date();
@@ -76,6 +78,7 @@ export function useBusinessMetrics(filter: number | MetricsFilter = 30) {
       const inRange = ms >= startMs && ms <= endMs;
       if (!inRange) return false;
       if (channelFilter && !matchesChannel(event.source || event.resource)) return false;
+      if (opts.excludeSaves && event.type === 'workspace.updated') return false;
       const dayKey = new Date(ms).toISOString().slice(0, 10);
       eventsByDay.set(dayKey, (eventsByDay.get(dayKey) ?? 0) + 1);
       return true;

@@ -1476,7 +1476,8 @@ const HERO_RESOURCES = ['leads', 'transactions', 'conversations'] as const;
 
 export function HomeDashboard() {
   useUILanguage();
-  const metrics = useBusinessMetrics();
+  // Automatic save records are left out here so the figures do not depend on which screen was opened first.
+  const metrics = useBusinessMetrics({ days: 30, excludeSaves: true });
   // The layout tree is static; only context consumers re-render when workspace data streams in.
   const layout = React.useMemo(() => (
     <div
