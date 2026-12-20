@@ -1,5 +1,5 @@
 {
-  "scannedStylesheets": 148,
+  "scannedStylesheets": 149,
   "correctedDeclarations": 881,
   "correctedVariables": 14,
   "referenceSurface": "#ffffff",
@@ -518,72 +518,72 @@
     },
     {
       "file": "src/pages/billing/WalletTopupModal.tsx",
-      "line": 557,
+      "line": 574,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/billing/WalletTopupModal.tsx",
-      "line": 561,
+      "line": 578,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/billing/WalletTopupModal.tsx",
-      "line": 594,
+      "line": 611,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/billing/WalletTopupModal.tsx",
-      "line": 622,
+      "line": 639,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/billing/WalletTopupModal.tsx",
-      "line": 645,
+      "line": 662,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/billing/WalletTopupModal.tsx",
-      "line": 714,
+      "line": 731,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/billing/WalletTopupModal.tsx",
-      "line": 737,
+      "line": 754,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/billing/WalletTopupModal.tsx",
-      "line": 772,
+      "line": 789,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/billing/WalletTopupModal.tsx",
-      "line": 824,
+      "line": 841,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/billing/WalletTopupModal.tsx",
-      "line": 838,
+      "line": 855,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/billing/WalletTopupModal.tsx",
-      "line": 862,
+      "line": 879,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/billing/WalletTopupModal.tsx",
-      "line": 866,
+      "line": 883,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/billing/WalletTopupModal.tsx",
-      "line": 991,
+      "line": 1010,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/billing/WalletTopupModal.tsx",
-      "line": 1039,
+      "line": 1058,
       "utility": "text-slate-500"
     },
     {
@@ -638,72 +638,72 @@
     },
     {
       "file": "src/pages/dashboard/HomeDashboard.tsx",
-      "line": 33,
+      "line": 34,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/dashboard/HomeDashboard.tsx",
-      "line": 86,
+      "line": 87,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/dashboard/HomeDashboard.tsx",
-      "line": 720,
+      "line": 721,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/dashboard/HomeDashboard.tsx",
-      "line": 863,
+      "line": 864,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/dashboard/HomeDashboard.tsx",
-      "line": 992,
+      "line": 993,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/dashboard/HomeDashboard.tsx",
-      "line": 1107,
+      "line": 1108,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/dashboard/HomeDashboard.tsx",
-      "line": 1182,
+      "line": 1183,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/dashboard/HomeDashboard.tsx",
-      "line": 1194,
+      "line": 1195,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/dashboard/HomeDashboard.tsx",
-      "line": 1240,
+      "line": 1241,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/dashboard/HomeDashboard.tsx",
-      "line": 1246,
+      "line": 1247,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/dashboard/HomeDashboard.tsx",
-      "line": 1260,
+      "line": 1261,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/dashboard/HomeDashboard.tsx",
-      "line": 1297,
+      "line": 1298,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/dashboard/HomeDashboard.tsx",
-      "line": 1323,
+      "line": 1324,
       "utility": "text-slate-300"
     },
     {
       "file": "src/pages/dashboard/HomeDashboard.tsx",
-      "line": 1375,
+      "line": 1376,
       "utility": "text-slate-500"
     },
     {
@@ -4934,7 +4934,7 @@
     {
       "file": "src/pages/booking/booking-editor-reference.css",
       "line": 83,
-      "selector": ".bk-configurator-heading svg:first-child,\n.bk-reference-editor .bk-configurator-heading svg:first-child",
+      "selector": ".bk-configurator-heading svg:first-child,\r\n.bk-reference-editor .bk-configurator-heading svg:first-child",
       "before": "#979bb0",
       "after": "#334155",
       "contrastOnWhite": 2.75
@@ -5086,7 +5086,7 @@
     {
       "file": "src/pages/commerce/checkout-requests.css",
       "line": 409,
-      "selector": ".cr-ref-code,\n.cr-ref-tag",
+      "selector": ".cr-ref-code,\r\n.cr-ref-tag",
       "before": "#94a3b8",
       "after": "#334155",
       "contrastOnWhite": 2.56
@@ -5254,7 +5254,7 @@
     {
       "file": "src/pages/commerce/customer-portal.css",
       "line": 1904,
-      "selector": ".cportal-password-input-wrap button.cportal-password-toggle,\n.cportal-password-toggle",
+      "selector": ".cportal-password-input-wrap button.cportal-password-toggle,\r\n.cportal-password-toggle",
       "before": "#94a3b8",
       "after": "#334155",
       "contrastOnWhite": 2.56

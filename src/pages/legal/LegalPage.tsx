@@ -4,6 +4,7 @@ import { LanguageSwitcher } from '../../components/ui/LanguageSwitcher';
 import { ThemeToggle } from '../../components/ui/ThemeToggle';
 import { translateText, useUILanguage } from '../../i18n/display';
 import { LegalPageContent, type LegalSection } from './LegalPageContent';
+import { PricingSubscriptionsSection } from './PricingSubscriptionsSection';
 import { getLegalCopy, UPKLICK_CONTACT_INFO as contact } from './legalNavigation';
 import { LegalLinks } from './LegalLinks';
 import './legal.css';
@@ -27,7 +28,7 @@ export function LegalPage({ section }: { section: LegalSection }) {
   const language = useUILanguage();
   const copy = getLegalCopy(language);
   const isAr = language.startsWith('ar');
-  const policy = section === 'contact' ? null : LegalPageContent({ section, isAr });
+  const policy = section === 'contact' || section === 'pricing' ? null : LegalPageContent({ section, isAr });
   return <div className="upklick-legal" lang={language} dir={isAr ? 'rtl' : 'ltr'}>
     <header className="upklick-legal-top"><div className="upklick-legal-top-inner"><Link to="/" className="upklick-legal-brand" aria-label="UpKlick"><LegalBrand /></Link><div className="upklick-legal-controls"><Link to="/">{copy.home}</Link><Link to="/login" className="upklick-legal-signin">{copy.login}</Link><LanguageSwitcher /><ThemeToggle /></div></div></header>
     <main className="upklick-legal-main">
@@ -58,7 +59,7 @@ export function LegalPage({ section }: { section: LegalSection }) {
           <label htmlFor="contact-message">{copy.message}</label><textarea id="contact-message" name="message" rows={5} required maxLength={5000} />
           <button type="submit" aria-describedby="contact-form-help">{copy.send}</button>
         </form>
-      </> : isAr ? policy : localizePolicy(policy)}
+      </> : section === 'pricing' ? <PricingSubscriptionsSection language={language} /> : isAr ? policy : localizePolicy(policy)}
     </main>
     <footer className="upklick-legal-bottom"><div className="upklick-legal-footer-inner"><Link to="/" className="upklick-legal-brand" aria-label="UpKlick"><LegalBrand /></Link><LegalLinks language={language} /><a href={`mailto:${contact.emailPrimary}`}>{contact.emailPrimary}</a></div></footer>
   </div>;

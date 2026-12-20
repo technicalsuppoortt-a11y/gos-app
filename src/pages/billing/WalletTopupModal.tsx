@@ -12,7 +12,9 @@ import {
   useRequests,
   type BillingCoupon 
 } from '../../backend/billing';
-import { usePaymentMethods, type PaymentMethod } from '../../backend/paymentMethods';
+import { createCheckoutSession } from '../../backend/stripeService';
+import { useStripeBillingMethods } from '../../backend/useStripeBillingMethods';
+import { type PaymentMethod } from '../../backend/paymentMethods';
 import { BankTransferDetails } from '../../components/payments/BankTransferDetails';
 import {
   createPaymobCheckoutSession,
@@ -74,10 +76,7 @@ export function WalletTopupModal({ initialAmount = 50, currency = WALLET_CURRENC
   const identity = useBillingIdentity();
   const providerId = identity.providerId || (identity.role === 'ADMIN' ? 'platform' : '');
   const paymentScope = providerId === 'platform' || identity.role === 'ADMIN' ? 'super_admin' : 'admin';
-  const { methods: savedMethods, loading: methodsLoading } = usePaymentMethods({
-    scope: paymentScope,
-    targetId: paymentScope === 'super_admin' ? 'platform' : providerId,
-  });
+  const { methods: savedMethods, loading: methodsLoading } = useStripeBillingMethods(paymentScope, providerId);
   const [paymobPublic, setPaymobPublic] = useState<PaymobPublicConfig | null>(null);
   const [walletPhone, setWalletPhone] = useState('');
   useEffect(() => {
@@ -227,7 +226,7 @@ export function WalletTopupModal({ initialAmount = 50, currency = WALLET_CURRENC
         }
         return [m];
       });
-    if (list.length > 0) return list;
+    if (list.length > 0 || !isDemoAccount) return list;
     // Default fallback list if none configured yet
     return [
       {
@@ -251,7 +250,7 @@ export function WalletTopupModal({ initialAmount = 50, currency = WALLET_CURRENC
         status: 'Configured' as const,
       }
     ];
-  }, [savedMethods]);
+  }, [savedMethods, paymobPublic]);
 
   const [selectedMethodId, setSelectedMethodId] = useState<string>('');
   const selectedMethod = useMemo<(PaymentMethod & { paymentOption?: PaymobPaymentOption }) | null>(() => {
@@ -409,6 +408,24 @@ export function WalletTopupModal({ initialAmount = 50, currency = WALLET_CURRENC
         onSuccess?.(res);
       }, c.t('Submitting top-up request…', 'جاري إرسال طلب الشحن…'));
 
+    } else if (selectedMethod.provider === 'stripe' && !isDemoAccount) {
+      await run('topup', async () => {
+        const back = new URL(window.location.href);
+        for (const key of ['payment','provider','session_id']) back.searchParams.delete(key);
+        const base = back.origin + back.pathname + back.search + (back.search ? '&' : '?');
+        const session = await createCheckoutSession({
+          scope: paymentScope, ownerId: paymentScope === 'super_admin' ? 'platform' : providerId,
+          kind: 'wallet_topup', requestId: idempotencyKey, planId: 'wallet_topup',
+          planName: 'Communication Wallet Top-Up', amount: totalToPay, currency,
+          customerEmail: auth.currentUser?.email || '',
+          billingOrder: { checkoutType: 'wallet_topup', amount: subtotal, currency,
+            couponCode: couponState.status === 'valid' ? couponState.coupon?.code : undefined,
+            note, paymentMethod: selectedMethod.name },
+          successUrl: base + 'payment=success&provider=stripe&session_id={CHECKOUT_SESSION_ID}',
+          cancelUrl: base + 'payment=cancelled&provider=stripe',
+        });
+        window.location.assign(session.url);
+      }, c.t('Opening Stripe…', 'جارٍ فتح Stripe…'));
     } else if (selectedMethod.provider === 'paymob' && !isDemoAccount) {
       const isPaymobWallet = selectedMethod.paymentOption === 'wallet' || selectedMethod.id === 'paymob_wallet';
       if (isPaymobWallet && walletPhone.replace(/\D/g, '').length < 8) {
@@ -926,6 +943,8 @@ export function WalletTopupModal({ initialAmount = 50, currency = WALLET_CURRENC
                       </div>
                     )}
                   </div>
+                ) : selectedMethod?.provider === 'stripe' && !isDemoAccount ? (
+                  <p className="text-sm">{c.t('Complete payment securely on Stripe.', 'أكمل الدفع بأمان على صفحة Stripe.')}</p>
                 ) : (
                   /* Gateway Card Input Simulation */
                   <div className="space-y-3 pt-3 border-t border-slate-100 dark:border-slate-800">

@@ -13,8 +13,8 @@ function PageHero({ titleMain, titleGradient, subtitle, isAr }: { badge: string;
   const index = titleMain === 'Privacy' ? 0 : titleMain === 'Terms of' ? 1 : titleMain === 'Refund &' ? 2 : 3;
   return <header className="uk-policy-heading"><h1>{isAr ? `${titleMain} ${titleGradient}` : getLegalCopy(language).labels[index]}</h1><p>{translateText(subtitle)}</p><small>{isAr ? 'آخر تحديث: ' + EFFECTIVE_DATE_AR : translateText('Last updated:') + ' ' + EFFECTIVE_DATE_EN}</small></header>;
 }
-export type LegalSection = 'privacy' | 'terms' | 'refund' | 'shipping' | 'contact';
-export function LegalPageContent({ section, isAr }: { section: Exclude<LegalSection, 'contact'>; isAr: boolean }) {
+export type LegalSection = 'privacy' | 'terms' | 'refund' | 'shipping' | 'contact' | 'pricing';
+export function LegalPageContent({ section, isAr }: { section: Exclude<LegalSection, 'contact' | 'pricing'>; isAr: boolean }) {
   switch (section) {
     case 'privacy': return PrivacyPolicySection({ isAr });
     case 'terms': return TermsOfServiceSection({ isAr });

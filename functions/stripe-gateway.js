@@ -14,8 +14,10 @@
  */
 import { HttpsError } from 'firebase-functions/v2/https';
 import { validateTemplateGateway, templateGatewayWrites } from './template-orders.js';
-import { createHmac, timingSafeEqual } from 'node:crypto';
-import { executeBilling } from './billing-engine.js';
+import { connectKeys, connectRoute } from './stripe-connect.js';
+import { productCheckoutRequest } from './product-checkout.js';
+import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
+import { executeBilling, convertMoney } from './billing-engine.js';
 import { createBillingStore, stripUndefined, toHttpsError } from './billing-service.js';
 import { fulfillDomainOrder } from './domains/fulfillOrder.js';
 
@@ -60,11 +62,12 @@ export async function readStripeCredentials(db, owner) {
   return null;
 }
 
-async function stripeFetch(fetcher, secretKey, path, { method = 'GET', form, idempotencyKey } = {}) {
+async function stripeFetch(fetcher, secretKey, path, { method = 'GET', form, idempotencyKey, account } = {}) {
   const response = await fetcher(`${STRIPE_API}${path}`, {
     method,
     headers: {
       Authorization: `Bearer ${secretKey}`,
+      ...(account ? { 'Stripe-Account': account } : {}),
       ...(form ? { 'Content-Type': 'application/x-www-form-urlencoded' } : {}),
       ...(idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {}),
     },
@@ -138,17 +141,44 @@ export async function fulfillCheckoutSession(db, session, extra = {}) {
   const txResult = await db.runTransaction(async tx => {
     const snapshot = await tx.get(ref);
     const record = snapshot.data() ?? {};
+    if (record.connectAccount) {
+      if (extra.connectedAccount !== record.connectAccount || session.livemode !== (record.mode === 'live') ||
+          session.amount_total !== toMinorUnits(record.amount, record.currency.toLowerCase()) ||
+          session.currency !== record.currency.toLowerCase() || session.metadata?.ownerId !== record.ownerId ||
+          session.metadata?.ownerScope !== record.ownerScope || sessionUserId(session) !== record.userId) {
+        throw new HttpsError('permission-denied', 'Stripe payment does not match this order.');
+      }
+      if (record.mode === 'sandbox') {
+        tx.set(ref, { status: 'test_paid', testVerified: true }, { merge: true });
+        return { success: false, status: 'test_paid', sessionId: session.id };
+      }
+    }
     const metadata = session.metadata ?? {};
     const kind = record.kind || metadata.kind || '';
     const domainOrderId = record.domainOrderId || metadata.domainOrderId || '';
     const productOrderId = record.productOrderId || metadata.productOrderId || '';
     const productTenantId = record.productTenantId || metadata.productTenantId || '';
     if (record.fulfilled) {
-      return { success: true, alreadyProcessed: true, sessionId: session.id, planId: record.planId ?? '', planName: record.planName ?? '', kind, domainOrderId, productOrderId, productTenantId };
+      return { success: true, alreadyProcessed: true, connected: Boolean(record.connectAccount), sessionId: session.id, planId: record.planId ?? '', planName: record.planName ?? '', kind, domainOrderId, productOrderId, productTenantId };
     }
     const now = new Date().toISOString();
     const userId = record.userId || sessionUserId(session);
     const requestId = record.requestId || metadata.requestId || '';
+    // Only approve the exact server-quoted order, in the same transaction as its payment.
+    if (record.connectAccount && kind === 'product') {
+      const root = 'tenants/' + productTenantId + '/';
+      const orderRef = db.doc(root + 'orders/' + productOrderId);
+      const order = (await tx.get(orderRef)).data();
+      if (!order || order.productId !== record.planId || Number(order.amount) !== record.amount ||
+          order.currency?.toUpperCase() !== record.currency || order.customerEmail !== record.customerEmail?.toLowerCase() ||
+          (order.stripeSessionId && order.stripeSessionId !== session.id)) {
+        throw new HttpsError('failed-precondition', 'The Stripe payment does not match the submitted order.');
+      }
+      const paid = { status: 'Paid', stripeSessionId: session.id, paidAt: now };
+      tx.set(orderRef, paid, { merge: true });
+      tx.set(db.doc(root + 'transactions/' + productOrderId), paid, { merge: true });
+      tx.set(db.doc(root + 'checkoutRequests/' + productOrderId), { ...paid, status: 'Approved', reviewedAt: now }, { merge: true });
+    }
     const payment = {
       provider: 'stripe',
       sessionId: session.id,
@@ -237,7 +267,7 @@ export async function fulfillCheckoutSession(db, session, extra = {}) {
       tx.set(db.doc(path), stripUndefined(docData));
     }
     if (requestRef) tx.set(requestRef, { gatewayPayment: payment, stripeSessionId: session.id }, { merge: true });
-    return { success: true, alreadyProcessed: false, sessionId: session.id, planId: record.planId || metadata.planId || '', planName: record.planName || metadata.planName || '', kind, domainOrderId, productOrderId, productTenantId };
+    return { connected: Boolean(record.connectAccount), success: true, alreadyProcessed: false, sessionId: session.id, planId: record.planId || metadata.planId || '', planName: record.planName || metadata.planName || '', kind, domainOrderId, productOrderId, productTenantId };
   });
 
   if (txResult.kind === 'domain' && txResult.domainOrderId && /^[\w-]{1,150}$/.test(txResult.domainOrderId)) {
@@ -259,7 +289,7 @@ export async function fulfillCheckoutSession(db, session, extra = {}) {
     return { ...txResult, domainFulfillment };
   }
 
-  if (txResult.kind === 'product' && txResult.productOrderId && txResult.productTenantId && /^[\w-]{1,150}$/.test(txResult.productOrderId) && /^[\w-]{1,150}$/.test(txResult.productTenantId)) {
+  if (!txResult.connected && txResult.kind === 'product' && txResult.productOrderId && txResult.productTenantId && /^[\w-]{1,150}$/.test(txResult.productOrderId) && /^[\w-]{1,150}$/.test(txResult.productTenantId)) {
     const paidAt = new Date().toISOString();
     const bareTenant = txResult.productTenantId.replace(/^workspace-/, '');
     const candidateTenants = [...new Set([txResult.productTenantId, bareTenant, `workspace-${bareTenant}`].filter(Boolean))];
@@ -356,7 +386,9 @@ export async function stripeGatewayRequest(request, { actor, db, fetcher = fetch
       user = await actor(request);
     }
     const owner = stripeOwner(data.scope, data.ownerId);
-    const credentials = await readStripeCredentials(db, owner);
+    const link = await connectRoute(db, owner);
+    if (link && (!link.available || !connectKeys(link.mode).ready)) throw new HttpsError('failed-precondition', 'Stripe Connect is unavailable.');
+    const credentials = link ? { mode: link.mode, secretKey: connectKeys(link.mode).key } : await readStripeCredentials(db, owner);
     const origin = request.rawRequest?.headers?.origin;
     const currency = String(data.currency || 'usd').toLowerCase();
     if (!/^[a-z]{3}$/.test(currency)) throw new HttpsError('invalid-argument', 'Invalid currency.');
@@ -374,15 +406,43 @@ export async function stripeGatewayRequest(request, { actor, db, fetcher = fetch
       kind !== 'product' && kind !== 'domain' && kind !== 'template' && data.billingOrder && typeof data.billingOrder === 'object'
         ? sanitizeStripeBillingOrder(data.billingOrder, kind, 'Stripe')
         : null;
+    if (kind === 'product') {
+      if (owner.scope !== 'user' || !productOrderId || !productTenantId || productTenantId.replace(/^workspace-/, '') !== owner.ownerId.replace(/^workspace-/, '')) {
+        throw new HttpsError('permission-denied', 'Product payment owner mismatch.');
+      }
+      if (link) {
+        const expected = createHash('sha256').update(JSON.stringify([planId, data.buyerSessionId])).digest('hex');
+        const quote = await productCheckoutRequest({ auth: request.auth, data: {
+          action: 'quote', tenantId: productTenantId, productId: planId, email: customerEmail,
+          discountCode: data.discountCode || '', bump: data.bump === true,
+        } }, { db });
+        if (!quote.methods.some(m => m.provider === 'stripe') || expected !== productOrderId ||
+            Number(data.amount) !== quote.totals.dueToday || quote.totals.currency.toLowerCase() !== currency) {
+          throw new HttpsError('failed-precondition', 'Product quote changed. Refresh checkout.');
+        }
+      }
+    } else if (link && (owner.scope !== 'admin' || !billingOrder || !['plan','addon','wallet_topup'].includes(kind))) {
+      throw new HttpsError('permission-denied', 'Unsupported connected payment.');
+    }
     if (billingOrder) {
+      if (link && (billingOrder.checkoutType !== kind || billingOrder.isDynamic || billingOrder.planId === 'dynamic_units' ||
+          billingOrder.addons.some(item => item?.type === 'unit'))) {
+        throw new HttpsError('failed-precondition', 'Choose a server-priced plan or add-on for Stripe Connect.');
+      }
       const billingActor = {
         ...user,
         uid: user.uid,
         role: normalizeUserRole(user) || 'USER',
       };
       try {
-        await executeBilling('validateGatewayCheckout', billingOrder, billingActor, createBillingStore(db, null));
+        const bill = await executeBilling('validateGatewayCheckout', billingOrder, billingActor, createBillingStore(db, null));
+        const payable = kind === 'wallet_topup' ? convertMoney(data.amount, currency.toUpperCase(), bill.currency) : Number(data.amount);
+        if (bill.providerId !== owner.ownerId || (bill.providerId === 'platform' ? 'super_admin' : 'admin') !== owner.scope ||
+            payable !== bill.payable || (kind !== 'wallet_topup' && bill.currency.toLowerCase() !== currency) || (kind === 'wallet_topup' && billingOrder.currency !== currency.toUpperCase())) {
+          throw new HttpsError('failed-precondition', 'Payment provider or price changed. Refresh checkout.');
+        }
       } catch (error) {
+        if (error instanceof HttpsError) throw error;
         throw toHttpsError(error);
       }
     }
@@ -402,6 +462,7 @@ export async function stripeGatewayRequest(request, { actor, db, fetcher = fetch
     const successUrl = safeReturnUrl(data.successUrl, origin, '/dashboard/settings/billing?payment=success&session_id={CHECKOUT_SESSION_ID}');
     const cancelUrl = safeReturnUrl(data.cancelUrl, origin, '/dashboard/settings/billing?payment=cancelled');
     const metadata = {
+      ...(link ? { upklickConnect: '1' } : {}),
       userId: user.uid,
       ownerScope: owner.scope,
       ownerId: owner.ownerId,
@@ -428,14 +489,24 @@ export async function stripeGatewayRequest(request, { actor, db, fetcher = fetch
     };
     let session;
     try {
-      session = await stripeFetch(fetcher, credentials.secretKey, '/checkout/sessions', { method: 'POST', form, idempotencyKey: requestId ? `checkout_${owner.ownerId}_${requestId}` : undefined });
+      session = await stripeFetch(fetcher, credentials.secretKey, '/checkout/sessions', { method: 'POST', form, account: link?.account, idempotencyKey: requestId ? `checkout_${owner.ownerId}_${requestId}` : undefined });
     } catch (error) {
-      const link = fallback();
-      if (link) return link;
+      const backup = fallback();
+      if (backup) return backup;
+      if (link) throw new HttpsError('failed-precondition', 'Stripe Connect could not start checkout. Check the connected account.');
       throw error;
     }
     if (!session?.url || !session?.id) throw new HttpsError('internal', 'No checkout URL returned from Stripe.');
-    await db.doc(`${SESSIONS}/${session.id}`).set({
+    const sessionRef = db.doc(`${SESSIONS}/${session.id}`);
+    await db.runTransaction(async tx => {
+      const previous = (await tx.get(sessionRef)).data();
+      if (previous) {
+        if (previous.userId !== user.uid || previous.ownerId !== owner.ownerId || previous.connectAccount !== link?.account)
+          throw new HttpsError('permission-denied', 'Stripe session mismatch.');
+        return;
+      }
+      tx.set(sessionRef, {
+      ...(link ? { connectAccount: link.account } : {}),
       sessionId: session.id, userId: user.uid, ownerScope: owner.scope, ownerId: owner.ownerId,
       ...(templateOrder || {}),
       planId, planName, credits, amount: Number(data.amount), currency: currency.toUpperCase(), requestId,
@@ -456,8 +527,9 @@ export async function stripeGatewayRequest(request, { actor, db, fetcher = fetch
       ...(productTenantId ? { productTenantId } : {}),
       ...(customerEmail ? { customerEmail } : {}),
       mode: credentials.mode ?? 'sandbox', status: 'open', fulfilled: false, createdAt: new Date().toISOString(),
-    }, { merge: true });
-    return { url: session.url, sessionId: session.id };
+      });
+    });
+    return { url: session.url, sessionId: session.id, connected: !!link, simulated: link?.mode === 'sandbox' };
   }
 
   // verifySession — client return fallback (idempotent; safe even if the webhook already fulfilled the order).
@@ -476,13 +548,17 @@ export async function stripeGatewayRequest(request, { actor, db, fetcher = fetch
     user = await actor(request);
   }
   if (record.kind !== 'product' && record.userId !== user.uid) throw new HttpsError('permission-denied', 'This payment belongs to another account.');
-  if (record.fulfilled) return { success: true, alreadyProcessed: true, planId: record.planId ?? '', planName: record.planName ?? '', credits: record.credits ?? 0, productOrderId: record.productOrderId ?? '' };
-  const credentials = await readStripeCredentials(db, stripeOwner(record.ownerScope, record.ownerId));
+  if (record.kind === 'product' && data.ownerId && record.ownerId !== String(data.ownerId).replace(/^workspace-/, ''))
+    throw new HttpsError('permission-denied', 'Wrong product workspace.');
+  if (record.fulfilled) return { connected: Boolean(record.connectAccount), success: true, alreadyProcessed: true, planId: record.planId ?? '', planName: record.planName ?? '', credits: record.credits ?? 0, productOrderId: record.productOrderId ?? '' };
+  const credentials = record.connectAccount ? { secretKey: connectKeys(record.mode).key }
+    : await readStripeCredentials(db, stripeOwner(record.ownerScope, record.ownerId));
   if (!credentials?.secretKey) throw new HttpsError('failed-precondition', 'Stripe is not configured for this account.');
-  const session = await stripeFetch(fetcher, credentials.secretKey, `/checkout/sessions/${encodeURIComponent(sessionId)}`);
+  const session = await stripeFetch(fetcher, credentials.secretKey, `/checkout/sessions/${encodeURIComponent(sessionId)}`, { account: record.connectAccount });
+  if (session.id !== sessionId) throw new HttpsError('permission-denied', 'Session mismatch.');
   if (record.kind !== 'product' && sessionUserId(session) !== user.uid) throw new HttpsError('permission-denied', 'This payment belongs to another account.');
   if (session.payment_status !== 'paid') return { success: false, paid: false, status: session.payment_status };
-  return { ...(await fulfillCheckoutSession(db, session, extra)), credits: record.credits ?? 0, productOrderId: record.productOrderId ?? '' };
+  return { ...(await fulfillCheckoutSession(db, session, { ...extra, connectedAccount: record.connectAccount })), credits: record.credits ?? 0, productOrderId: record.productOrderId ?? '' };
 }
 
 /** Verifies a Stripe-Signature header (t=...,v1=...) against the raw payload. */
@@ -505,6 +581,8 @@ export function createStripeWebhookHandler({ db, fetcher = fetch, extra = {} }) 
     if (event?.type !== 'checkout.session.completed') return res.status(200).json({ received: true, ignored: event?.type ?? 'unknown' });
     const object = event.data?.object ?? {};
     try {
+      const stored = /^cs_[\w]+$/.test(object.id) && (await db.doc(SESSIONS + '/' + object.id).get()).data();
+      if (stored?.connectAccount || object.metadata?.upklickConnect === '1') return res.status(400).json({ error: 'Use the Connect webhook' });
       const queryOwner = typeof req.query?.owner === 'string' ? req.query.owner.split(':') : [];
       const owner = stripeOwner(queryOwner[0] || object.metadata?.ownerScope, queryOwner[1] || object.metadata?.ownerId);
       const credentials = await readStripeCredentials(db, owner);
@@ -514,6 +592,10 @@ export function createStripeWebhookHandler({ db, fetcher = fetch, extra = {} }) 
       }
       // Always trust Stripe's copy of the session, never the posted payload.
       const session = await stripeFetch(fetcher, credentials.secretKey, `/checkout/sessions/${encodeURIComponent(String(object.id || ''))}`);
+      if (session.id !== object.id || session.metadata?.upklickConnect === '1' ||
+          (stored?.ownerScope && (stored.ownerScope !== owner.scope || stored.ownerId !== owner.ownerId))) {
+        return res.status(400).json({ error: 'Wrong Stripe payment owner' });
+      }
       const result = await fulfillCheckoutSession(db, session, extra);
       return res.status(200).json({ received: true, ...result });
     } catch (error) {

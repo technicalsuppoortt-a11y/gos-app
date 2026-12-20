@@ -345,9 +345,13 @@ function CheckoutForm({
       setBusy(true);
       verifyCheckoutSession(sessionId, { scope: 'user', ownerId: effectiveOwnerId || effectiveScope })
         .then(async res => {
+          if (res.status === 'test_paid') {
+            showToast.success(t('Stripe test payment verified. No live order was activated.'));
+            return;
+          }
           if (res?.success || res?.paid) {
             const finalOrderId = res.productOrderId || returnedOrderId || sessionId;
-            if (effectiveScope && finalOrderId && !/^cs_/.test(finalOrderId)) {
+            if (!res.connected && effectiveScope && finalOrderId && !/^cs_/.test(finalOrderId)) {
               const targetScopes = Array.from(
                 new Set([effectiveScope, effectiveOwnerId ? `workspace-${effectiveOwnerId}` : '', effectiveOwnerId].filter(Boolean))
               );
@@ -633,6 +637,7 @@ function CheckoutForm({
 
       // Initiate external gateway session FIRST so failed gateway sessions never create fake `Pending` checkout requests.
       let gatewayRedirectUrl = '';
+      let connectedStripe = false;
       if (paymentDue && isGateway && method?.provider === 'paymob' && typeof window !== 'undefined') {
         const returnBase = new URL(window.location.href);
         stripPaymobReturnParams(returnBase);
@@ -681,6 +686,7 @@ function CheckoutForm({
           tenantId: effectiveScope,
           customerEmail: cleanEmail,
           buyerSessionId: submission.current,
+          bump: bumpSelected, discountCode,
           planId: product.id,
           planName: product.name,
           amount: totals.dueToday,
@@ -693,6 +699,12 @@ function CheckoutForm({
         if (!stripeSession?.url) {
           throw new Error('Could not start Stripe checkout session.');
         }
+        if (stripeSession.simulated) {
+          window.location.assign(stripeSession.url);
+          return;
+        }
+        connectedStripe = !!stripeSession.connected;
+        if (connectedStripe && (!tenantId || !remote?.revision)) throw new Error('Refresh the product checkout before paying.');
         gatewayRedirectUrl = stripeSession.url;
       }
 
@@ -715,9 +727,11 @@ function CheckoutForm({
             fields: Object.fromEntries(quote.fields.map(field => [field.id, data.get('custom-' + field.id)])),
             ...(encodedReceipt && paymentDue ? { receipt: encodedReceipt } : {}),
           }, 90000);
+          if (connectedStripe && result?.id !== computedId) throw new Error('Order reference changed.');
           if (result?.id) finalId = result.id;
           savedViaBackend = true;
         } catch (err) {
+          if (connectedStripe) throw err;
           if (!primaryAuth.currentUser) {
             // Re-throw for unauthenticated visitor if mirror write is also disallowed
             const fallbackCreatedAt = new Date().toISOString();

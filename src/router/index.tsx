@@ -1,3 +1,4 @@
+import { StripeConnectReturn } from '../pages/settings/StripeConnectPanel';
 import { PlatformToolBoundary } from '../backend/platformTools';
 import type { RouteObject } from 'react-router-dom';
 import { WorkspaceData } from '../backend/workspace';
@@ -125,12 +126,16 @@ export const router = createBrowserRouter([
   { path: '/p/:assetId/*', element: <Suspended><PublicPublishedAssetPage /></Suspended> },
   { path: '/site/:slug/*', element: <Suspended><PublicPublishedAssetPage /></Suspended> },
   { path: '/commerce/policies/:kind', element: <Suspended><CommercePolicyPage /></Suspended> },
+  { path: '/stripe/connect/return', element: <StripeConnectReturn /> },
   { path: '/privacy', element: <Suspended><LegalPage section="privacy" /></Suspended> },
   { path: '/privacy-policy', element: <Suspended><LegalPage section="privacy" /></Suspended> },
   { path: '/terms-of-service', element: <Suspended><LegalPage section="terms" /></Suspended> },
   { path: '/refund-policy', element: <Suspended><LegalPage section="refund" /></Suspended> },
   { path: '/shipping-policy', element: <Suspended><LegalPage section="shipping" /></Suspended> },
   { path: '/contact-us', element: <Suspended><LegalPage section="contact" /></Suspended> },
+  { path: '/pricing-and-subscriptions', element: <Suspended><LegalPage section="pricing" /></Suspended> },
+  { path: '/Pricing-and-Subscriptions', element: <Navigate to="/pricing-and-subscriptions" replace /> },
+  { path: '/pricing', element: <Navigate to="/pricing-and-subscriptions" replace /> },
   { path: '/Terms-of-Service', element: <Navigate to="/terms-of-service" replace /> },
   { path: '/terms', element: <Navigate to="/terms-of-service" replace /> },
   { path: '/email/unsubscribe', element: <Suspended><EmailUnsubscribePage /></Suspended> },

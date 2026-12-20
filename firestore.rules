@@ -131,6 +131,14 @@ service cloud.firestore {
       allow write: if platformSuperadmin() || platformFinance() || superAdmin();
     }
     // Credential values are accessible only through authenticated, admin-only callables.
+    // Stripe Connect routing, OAuth, events and verified checkout records are server-only.
+    match /stripeConnectConfig/{id} { allow read, write: if false; }
+    match /stripeConnectOwners/{id} { allow read, write: if false; }
+    match /stripeConnectAccounts/{id} { allow read, write: if false; }
+    match /stripeConnectStates/{id} { allow read, write: if false; }
+    match /stripeConnectEvents/{id} { allow read, write: if false; }
+    match /stripeConnectHealth/{id} { allow read, write: if false; }
+    match /stripeCheckoutSessions/{id} { allow read, write: if false; }
     match /paymentGatewayConfigurations/{provider} { allow read, write: if false; }
     // Billing: plans, subscriptions, wallets, ledger and requests are server-owned (billingService callable).
     function superAdmin() {

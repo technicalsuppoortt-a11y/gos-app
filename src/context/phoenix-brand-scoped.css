@@ -19307,6 +19307,21 @@
 }
 }
 @scope (html[data-gp-brand="true"]) to (.aw-live-preview, .aw-thumbnail, .fb-live-preview-frame, .fn-focused-canvas, .pf-page, .pf-thumb, .pf-renderer, .pf-canvas, .bk-public, .bk-preview-frame, .bk-live-preview, .lp-page, .product-live-preview, .pp-live-preview, .cw-live-preview, .checkout-screen, .landing-page, .lp, [data-form-theme], [data-public-asset]) {
+:scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .sc-panel {
+  --sc-muted: var(--gp-muted-text, color-mix(in srgb, var(--st-ink) 70%, var(--st-surface))) !important;
+  --sc-line: var(--gp-border, color-mix(in srgb, var(--st-ink) 13%, var(--st-surface))) !important;
+  --sc-accent: var(--gp-primary, #5841cc) !important;
+}
+:scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand].dark .sc-panel {
+  --sc-accent: var(--gp-primary, #c4b5fd) !important;
+}
+:scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .sc-logo {
+  background: linear-gradient(125deg,var(--gp-action-bg, var(--gp-primary, #7555ff)),var(--gp-action-bg, var(--gp-primary, #4937d1))) !important;
+}
+:scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .sc-panel :is(button,a).sc-main { color: var(--gp-on-action, #ffffff) !important; background: var(--gp-action-bg, var(--gp-primary, #6043dc)) !important; }
+:scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .sc-panel .sc-main:not(:disabled):hover { background: var(--gp-action-bg, var(--gp-primary, #4933bd)) !important; }
+}
+@scope (html[data-gp-brand="true"]) to (.aw-live-preview, .aw-thumbnail, .fb-live-preview-frame, .fn-focused-canvas, .pf-page, .pf-thumb, .pf-renderer, .pf-canvas, .bk-public, .bk-preview-frame, .bk-live-preview, .lp-page, .product-live-preview, .pp-live-preview, .cw-live-preview, .checkout-screen, .landing-page, .lp, [data-form-theme], [data-public-asset]) {
 :scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .st-shift-pill.is-on {
   background: var(--gp-surface, #ecfdf5) !important;
   border-color: var(--gp-border, #a7f3d0) !important;
