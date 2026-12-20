@@ -9,7 +9,8 @@ import {
   ChevronDown, ChevronUp, Sparkles, Coins, Tag, Wallet, Zap
 } from 'lucide-react';
 import { billing, convertMoney, DEFAULT_BILLING_SETTINGS, useBillingIdentity, useBillingSettings, useCommunicationWallet, usePlans, WALLET_CURRENCY, type AddonItem, type BillingPlan, type BillingCoupon, type BillingRequest } from '../../backend/billing';
-import { usePaymentMethods, type PaymentMethod } from '../../backend/paymentMethods';
+import { useStripeBillingMethods } from '../../backend/useStripeBillingMethods';
+import { type PaymentMethod } from '../../backend/paymentMethods';
 import { BankTransferDetails } from '../../components/payments/BankTransferDetails';
 import {
   createPaymobCheckoutSession,
@@ -76,10 +77,7 @@ export function CheckoutModal({ plan: initialPlan, quantity = 1, mode = 'plan', 
   const [showWalletTopup, setShowWalletTopup] = useState(false);
   const providerId = initialPlan?.ownerId || identity.providerId || 'platform';
   const paymentScope = providerId === 'platform' || identity.role === 'ADMIN' ? 'super_admin' : 'admin';
-  const { methods: savedMethods, loading: methodsLoading, canManage } = usePaymentMethods({
-    scope: paymentScope,
-    targetId: paymentScope === 'super_admin' ? 'platform' : providerId,
-  });
+  const { methods: savedMethods, loading: methodsLoading, canManage } = useStripeBillingMethods(paymentScope, providerId);
   const [paymobPublic, setPaymobPublic] = useState<PaymobPublicConfig | null>(null);
   useEffect(() => {
     let active = true;

@@ -42,6 +42,10 @@ export function MySubscription({ audience, section, onSectionChange }: {
     const stripeOwner = stripeScope === 'super_admin' ? 'platform' : identity.providerId || '';
     void consumeAndVerifyStripeReturn({ scope: stripeScope, ownerId: stripeOwner }).then(res => {
       if (!res.handled) return;
+      if (res.simulated) {
+        showToast.success(c.t('Stripe test payment verified. No live access or credits issued.', 'تم تأكيد الدفع التجريبي بدون تفعيل اشتراك أو رصيد حقيقي.'));
+        return;
+      }
       if (res.cancelled) {
         showToast.info(c.t('Stripe payment was cancelled.', 'تم إلغاء عملية الدفع عبر Stripe.'));
       } else if (res.paid) {

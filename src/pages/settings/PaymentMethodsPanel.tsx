@@ -6,6 +6,7 @@ import {
   Eye, EyeOff, Landmark, Loader2, Pencil, Plug, Plus, Power, Trash2 
 } from 'lucide-react';
 import { paymentProviders, usePaymentMethods, type PaymentMethod, type GatewayConfiguration, type PaymentScope } from '../../backend/paymentMethods';
+import { StripeConnectPanel } from './StripeConnectPanel';
 import { stripeWebhookUrl, syncStripePublicConfig, testStripeConnection } from '../../backend/stripeService';
 import { paymobWebhookUrl, syncPaymobPublicConfig, testPaymobConnection } from '../../backend/paymobService';
 import { gatewayFields, paytabsRegions, type GatewayProvider } from '../../../functions/payment-gateway-model.js';
@@ -308,8 +309,9 @@ export function PaymentMethodsPanel({ scope }: { scope?: PaymentScope } = {}) {
     return () => { active = false; };
   }, [gatewayProvider, getGateway, gatewayCacheKey]);
   const identityChanged = !!gatewayProvider && !!gateway && (credentials.mode !== gateway.mode || gatewayProvider === 'paytabs' && credentials.region !== gateway.region || gatewayFields[gatewayProvider].some(field => !field.secret && !field.link && (credentials[field.key]?.trim() ?? '') !== (gateway.fields[field.key] ?? '')));
-  const added = methods;
-  const enabledCount = methods.filter(method => method.enabled).length;
+  const [managed, setManaged] = useState(false);
+  const added = managed ? methods.filter(m => m.provider !== 'stripe') : methods;
+  const enabledCount = added.filter(method => method.enabled).length;
   const disabled = busy || loading || !admin || !!error;
   const webhookUrl = stripeWebhookUrl(source.scope, source.tenantId);
   const paymobCallbackUrl = paymobWebhookUrl(source.scope, source.tenantId);
@@ -456,9 +458,10 @@ export function PaymentMethodsPanel({ scope }: { scope?: PaymentScope } = {}) {
       </div>
     )}
     {!loading && !admin && <p className="st-note">{t('Contact your administrator to configure payment methods.')}</p>}
+    {admin && userId && <StripeConnectPanel key={source.scope + userId} scope={source.scope} ownerId={userId} onManaged={setManaged}/>}
     <section aria-labelledby="pm-active-title" className="pm-section">
       <h3 id="pm-active-title">{t('Active Methods')}</h3>
-      <p className="pm-description">{t('Payment methods currently available to your customers at checkout.')}{methods.length > 0 && ` · ${enabledCount}/${methods.length} ${t('enabled')}`}</p>
+      <p className="pm-description">{t('Payment methods currently available to your customers at checkout.')}{added.length > 0 && ` · ${enabledCount}/${added.length} ${t('enabled')}`}</p>
       <Card className="pm-manual-container">
         <div className="pm-added-list">
           {added.map(method => {
@@ -478,6 +481,7 @@ export function PaymentMethodsPanel({ scope }: { scope?: PaymentScope } = {}) {
       <h3 id="pm-gateway-title">{t('Professional Payment Gateways')}</h3>
       <p className="pm-description">{t('Connect a payment gateway for local or international card payments.')}</p>
       <div className="pm-gateway-grid">{gateways.map(gateway => {
+        if (managed && gateway.ids[0] === 'stripe') return null;
         const configured = methods.filter(method => gateway.ids.includes(method.provider));
         const connected = configured.some(method => method.enabled && method.status === 'Connected');
         return <Card key={gateway.name} className="pm-gateway-card">

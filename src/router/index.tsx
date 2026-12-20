@@ -1,3 +1,4 @@
+import { StripeConnectReturn } from '../pages/settings/StripeConnectPanel';
 import { PlatformToolBoundary } from '../backend/platformTools';
 import type { RouteObject } from 'react-router-dom';
 import { WorkspaceData } from '../backend/workspace';
@@ -125,6 +126,7 @@ export const router = createBrowserRouter([
   { path: '/p/:assetId/*', element: <Suspended><PublicPublishedAssetPage /></Suspended> },
   { path: '/site/:slug/*', element: <Suspended><PublicPublishedAssetPage /></Suspended> },
   { path: '/commerce/policies/:kind', element: <Suspended><CommercePolicyPage /></Suspended> },
+  { path: '/stripe/connect/return', element: <StripeConnectReturn /> },
   { path: '/privacy', element: <Suspended><LegalPage section="privacy" /></Suspended> },
   { path: '/privacy-policy', element: <Suspended><LegalPage section="privacy" /></Suspended> },
   { path: '/terms-of-service', element: <Suspended><LegalPage section="terms" /></Suspended> },

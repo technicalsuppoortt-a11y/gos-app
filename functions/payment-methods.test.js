@@ -3,11 +3,12 @@ import assert from 'node:assert/strict';
 import { configurePaymentMethodsRequest, validatePaymentMethods } from './payment-methods.js';
 import { validateGatewayConfiguration } from './payment-gateway-validation.js';
 import { gatewayFields } from './payment-gateway-model.js';
-const method = { id: 'bank', provider: 'bank', name: 'Bank Transfer', type: 'manual', account: 'Example account', instructions: 'Use order reference', enabled: true };
+const method = { id: 'bank', provider: 'bank', name: 'Bank Transfer', type: 'manual', bankName: 'Example Bank', accountHolder: 'Test Owner', iban: 'DE89370400440532013000', account: 'DE89370400440532013000', instructions: 'Use order reference', enabled: true };
 test('manual methods require valid account details and are never marked verified', () => {
   const [saved] = validatePaymentMethods([{ ...method, status: 'Connected', secret: 'not-persisted' }]);
   assert.equal(saved.status, 'Configured'); assert.equal(saved.secret, undefined);
-  assert.throws(() => validatePaymentMethods([{ ...method, account: '' }]));
+  assert.throws(() => validatePaymentMethods([{ ...method, iban: '' }]));
+  assert.throws(() => validatePaymentMethods([{ ...method, provider: 'instapay', id: 'instapay', account: '' }]));
 });
 test('reject duplicate, unknown, malformed or oversized payment methods', () => {
   for (const input of [null, [method, method], [{ ...method, provider: 'fake' }], [{ ...method, type: 'gateway' }], [{ ...method, enabled: 'true' }], [{ ...method, instructions: 'x'.repeat(1001) }]]) assert.throws(() => validatePaymentMethods(input));

@@ -12,6 +12,8 @@ import { captureAssetLeadRequest } from './lead-capture.js';
 import { importCrmContactsRequest } from './crm-import.js';
 import { recordPublicAnalytics } from './public-analytics.js';
 import { configurePaymentMethodsRequest } from './payment-methods.js';
+import { connectRequest } from './stripe-connect.js';
+import { connectWebhook } from './stripe-connect-webhook.js';
 import { stripeGatewayRequest, createStripeWebhookHandler } from './stripe-gateway.js';
 import { createPaymobCallable, createPaymobWebhookHandler } from './paymob-gateway.js';
 import { billingServiceRequest, executeUsage, toHttpsError } from './billing-service.js';
@@ -86,7 +88,15 @@ export const auditPlatformIntegrations = onDocumentWritten('settings/{id}', asyn
 export const adminDashboardStatus = onCall({ cors: true, invoker: 'public', timeoutSeconds: 30 }, request => adminDashboardStatusRequest(request, { actor, db, apiBase: gosApiBase.value() }));
 export const configurePaymentMethods = onCall({ cors: true, invoker: 'public' }, request => configurePaymentMethodsRequest(request, { actor, db }));
 // Stripe (multi-tenant): credential test, Checkout Session creation and return verification.
-export const stripeGateway = onCall({ cors: true, invoker: 'public', timeoutSeconds: 30 }, request => stripeGatewayRequest(request, { actor, db }));
+const connectSecrets = ['TEST', 'LIVE'].flatMap(env =>
+  process.env['ENABLE_STRIPE_' + env] === 'true'
+    ? ['KEY', 'WEBHOOK'].map(name => defineSecret('UPKLICK_STRIPE_' + env + '_' + name))
+    : []);
+export const stripeConnect = onCall({ cors: true, invoker: 'public', secrets: connectSecrets, timeoutSeconds: 60 },
+  request => connectRequest(request, { actor, db }));
+export const stripeConnectWebhook = onRequest({ invoker: 'public', secrets: connectSecrets, timeoutSeconds: 90 },
+  connectWebhook({ db }));
+export const stripeGateway = onCall({ cors: true, secrets: connectSecrets, invoker: 'public', timeoutSeconds: 30 }, request => stripeGatewayRequest(request, { actor, db }));
 // Paymob (multi-tenant): credential test, Unified Checkout intention/payment-key creation and return verification.
 export const paymobGateway = createPaymobCallable({ actor, db });
 // Optional static outbound IP egress for Namecheap API IP whitelisting.

@@ -1,3 +1,4 @@
+import { connectRoute } from './stripe-connect.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { HttpsError } from 'firebase-functions/v2/https';
 import { isPublicProduct } from './product-reviews.js';
@@ -103,7 +104,11 @@ async function buildQuote(read, db, root, data, now, verifiedEmail) {
         : bareMirrorPaymentSnap?.exists
           ? bareMirrorPaymentSnap.data()
           : (await read(db.doc('settings/paymentMethods'))).data();
-  const rawMethods = settings?.methods || [];
+  const link = await connectRoute(db, { scope: 'user', ownerId: bareTenantId }, read);
+  const rawMethods = link ? [
+    ...(settings?.methods || []).filter(m => m.provider !== 'stripe' && m.id !== 'stripe'),
+    ...(link.available ? [{ id: 'stripe', provider: 'stripe', name: link.mode === 'live' ? 'Stripe' : 'Stripe (Test)', type: 'gateway', enabled: true, status: 'Connected' }] : []),
+  ] : settings?.methods || [];
   let paymobHasCard = false;
   let paymobHasWallet = false;
   if (rawMethods.some(m => m?.enabled && m.type === 'gateway' && (m.provider === 'paymob' || m.id === 'paymob'))) {
