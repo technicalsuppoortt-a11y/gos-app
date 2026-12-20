@@ -1,5 +1,6 @@
 import { AlertCircle, Building2, Check, Copy, CreditCard, ExternalLink, FlaskConical, Landmark, Link2, Power, Radio, RefreshCw, ShieldAlert, ShieldCheck, Users, Webhook } from 'lucide-react';
 import './stripe-connect.css';
+import { GatewayBrandIcon } from '../../components/payments/GatewayBrandIcon';
 import { useEffect, useState } from 'react';
 import { auth, backendError, callBackend, firebaseConfig } from '../../backend/firebase';
 import type { PaymentScope } from '../../backend/paymentMethods';
@@ -86,7 +87,7 @@ export function StripeConnectPanel({ scope, ownerId, onManaged }: Owner & { onMa
         {Array.from({length: 32}, (_, i) =>
           <path key={i} d={`M 0 ${136 + i * 2} C 175 ${124 - i * 5}, 258 ${-90 + i * 8}, 540 ${-72 + i * 3}`} stroke="currentColor" strokeWidth=".9"/>)}
       </svg>
-      <div className="sc-brand"><span className="sc-logo"><img src="/payment-brands/stripe.svg" alt=""/></span>
+      <div className="sc-brand"><GatewayBrandIcon provider="stripe"/>
         <div><div className="sc-title"><h3>Stripe Connect</h3>
           <span role="status" className={'sc-tag ' + (restricted ? 'sc-warn' : active ? 'sc-good' : '')}>{status}</span>
         </div>
