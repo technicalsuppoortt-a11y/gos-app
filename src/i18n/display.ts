@@ -1,6 +1,14 @@
-import { useSyncExternalStore } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
 import i18n from './i18n';
-import { resolveDisplayTranslation, resolvePatternTemplate, resolveTranslatedLocale } from './translate';
+import {
+  ensureDisplayLocale,
+  getDisplayBundleRevision,
+  hasDisplayLocaleLoaded,
+  resolveDisplayTranslation,
+  resolvePatternTemplate,
+  resolveTranslatedLocale,
+  subscribeDisplayBundles,
+} from './translate';
 
 function subscribe(callback: () => void) {
   i18n.on('languageChanged', callback);
@@ -8,6 +16,7 @@ function subscribe(callback: () => void) {
 }
 
 export function useUILanguage() {
+  useSyncExternalStore(subscribeDisplayBundles, getDisplayBundleRevision, () => 0);
   return useSyncExternalStore(subscribe, () => i18n.resolvedLanguage || i18n.language, () => 'en');
 }
 
@@ -88,6 +97,11 @@ export function localizeObject<T>(value: T, language?: string): T {
 export function useDisplayLanguage(language?: string) {
   const current = useUILanguage();
   const locale = language || current;
+  useEffect(() => {
+    if (locale && !hasDisplayLocaleLoaded(locale)) {
+      void ensureDisplayLocale(locale);
+    }
+  }, [locale]);
   return {
     language: locale,
     translateText: <T>(value: T) => translateTextForLanguage(value, locale),

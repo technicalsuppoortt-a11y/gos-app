@@ -1,6 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
+import { hasInitialLocaleReady, i18nReady } from './i18n/i18n';
 import { preloadInitialRoute } from './router';
 import './index.css';
 import './layout-shell.css';
@@ -22,8 +23,16 @@ if (import.meta.env.PROD && /^\/dashboard(?:\/(?:support|media-storage))?\/?$/.t
   if (entry && entry.transferSize > 0) void preloadInitialRoute(location.pathname);
 }
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
-)
+const mountApp = () => {
+  createRoot(document.getElementById('root')!).render(
+    <StrictMode>
+      <App />
+    </StrictMode>,
+  );
+};
+
+if (hasInitialLocaleReady()) {
+  mountApp();
+} else {
+  void i18nReady.then(mountApp);
+}

@@ -1,12 +1,3 @@
-import catalogAr from './locales/display-ar.json';
-import patternsAr from './locales/patterns-ar.json';
-import catalogNl from './locales/display-nl.json';
-import patternsNl from './locales/patterns-nl.json';
-import catalogDe from './locales/display-de.json';
-import patternsDe from './locales/patterns-de.json';
-import landingGovernance from './locales/landing-governance.json';
-import builderFixes from './locales/builder-fixes.json';
-
 export type TranslatedLocale = 'ar' | 'nl' | 'de';
 
 interface CompiledPattern {
@@ -61,11 +52,77 @@ function createBundle(
   };
 }
 
-const bundles: Readonly<Record<TranslatedLocale, LocaleBundle>> = {
-  ar: createBundle({ ...catalogAr, ...landingGovernance.ar, ...builderFixes.ar }, patternsAr),
-  nl: createBundle({ ...catalogNl, ...landingGovernance.nl, ...builderFixes.nl }, patternsNl),
-  de: createBundle({ ...catalogDe, ...landingGovernance.de, ...builderFixes.de }, patternsDe),
-};
+const bundles: Partial<Record<TranslatedLocale, LocaleBundle>> = {};
+const bundleLoads: Partial<Record<TranslatedLocale, Promise<void>>> = {};
+const bundleListeners = new Set<() => void>();
+let bundleRevision = 0;
+
+function notifyBundleListeners() {
+  bundleRevision += 1;
+  for (const listener of bundleListeners) listener();
+}
+
+export function subscribeDisplayBundles(listener: () => void) {
+  bundleListeners.add(listener);
+  return () => {
+    bundleListeners.delete(listener);
+  };
+}
+
+export function getDisplayBundleRevision() {
+  return bundleRevision;
+}
+
+export function hasDisplayLocaleLoaded(language?: string): boolean {
+  const locale = resolveTranslatedLocale(language);
+  return !locale || Boolean(bundles[locale]);
+}
+
+export function registerDisplayBundle(
+  locale: TranslatedLocale,
+  dictionary: Readonly<Record<string, string>>,
+  patterns: Readonly<Record<string, string>>,
+): void {
+  bundles[locale] = createBundle(dictionary, patterns);
+  notifyBundleListeners();
+}
+
+export async function ensureDisplayLocale(language?: string): Promise<void> {
+  const locale = resolveTranslatedLocale(language);
+  if (!locale || bundles[locale]) return;
+  let pending = bundleLoads[locale];
+  if (!pending) {
+    pending = (async () => {
+      const [catalogMod, patternsMod, govMod, fixesMod] = await Promise.all([
+        locale === 'ar'
+          ? import('./locales/display-ar.json')
+          : locale === 'nl'
+            ? import('./locales/display-nl.json')
+            : import('./locales/display-de.json'),
+        locale === 'ar'
+          ? import('./locales/patterns-ar.json')
+          : locale === 'nl'
+            ? import('./locales/patterns-nl.json')
+            : import('./locales/patterns-de.json'),
+        import('./locales/landing-governance.json'),
+        import('./locales/builder-fixes.json'),
+      ]);
+      registerDisplayBundle(
+        locale,
+        {
+          ...catalogMod.default,
+          ...govMod.default[locale],
+          ...fixesMod.default[locale],
+        },
+        patternsMod.default,
+      );
+    })().finally(() => {
+      delete bundleLoads[locale];
+    });
+    bundleLoads[locale] = pending;
+  }
+  await pending;
+}
 
 const arActions: Readonly<Record<string, string>> = {
   'add ': 'إضافة ', 'add a ': 'إضافة ', 'add an ': 'إضافة ',
@@ -157,7 +214,12 @@ export function resolveTranslatedLocale(language?: string): TranslatedLocale | n
 export function resolvePatternTemplate(message: string, language: string): string {
   const locale = resolveTranslatedLocale(language);
   if (!locale) return message;
-  return bundles[locale].patterns[message] ?? message;
+  const bundle = bundles[locale];
+  if (!bundle) {
+    void ensureDisplayLocale(locale);
+    return message;
+  }
+  return bundle.patterns[message] ?? message;
 }
 
 function capitalizeIfNeeded(text: string): string {
@@ -174,7 +236,12 @@ export function resolveDisplayTranslation(text: string, language: string = 'ar')
     return undefined;
   }
 
-  const { dictionary, normalized, templates } = bundles[locale];
+  const bundle = bundles[locale];
+  if (!bundle) {
+    void ensureDisplayLocale(locale);
+    return undefined;
+  }
+  const { dictionary, normalized, templates } = bundle;
   const direct = dictionary[text] ?? normalized.get(text.toLocaleLowerCase('en'));
   if (direct !== undefined) return direct;
 

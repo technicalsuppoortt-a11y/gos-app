@@ -42,7 +42,7 @@ import {
   type WorkspaceMediaItem,
   type WorkspaceMediaKind,
 } from '../../backend/mediaStorage';
-import { copyTextToClipboardReliable } from '../../backend/adminBusinessAssets';
+import { copyTextToClipboardReliable } from '../../utils/mediaClipboard';
 import { matchesLocalizedSearch } from '../../utils/arabicSearch';
 import { showToast } from '../../utils/toast';
 import { useMediaText } from './mediaStorageI18n';
