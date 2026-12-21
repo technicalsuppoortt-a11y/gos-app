@@ -117,7 +117,7 @@ export function AdsManager() {
               </div>
             )}
             {tab === 'campaigns' && <CampaignsTab account={account} period={period} onAskAgent={askAgent} />}
-            {tab === 'leads' && <LeadsTab />}
+            {tab === 'leads' && <LeadsTab account={account} />}
             {tab === 'analytics' && <AnalyticsTab account={account} period={period} />}
             {tab === 'agent' && <AgentTab account={account} period={period} seed={seed} onSeedUsed={clearSeed} />}
             {tab === 'rules' && <RulesTab account={account} />}

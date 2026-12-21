@@ -1,6 +1,6 @@
 import React from 'react'
 import { translateText as t } from '../../i18n/display'
-import { adsApi, type AdLead, type Page } from './api'
+import { adsApi, type Account, type AdLead, type Page } from './api'
 import { EmptyState, ErrorNote, Modal, errorText, formatDate, useIsMobile } from './shared'
 
 function answers(lead: AdLead) {
@@ -16,7 +16,7 @@ function contact(lead: AdLead) {
   return values.map((value, i) => <div key={i}><bdi>{value}</bdi></div>)
 }
 
-export function LeadsTab() {
+export function LeadsTab({ account }: { account: Account }) {
   const mobile = useIsMobile()
   const [pages, setPages] = React.useState<Page[]>([])
   const [pageError, setPageError] = React.useState('')
@@ -26,9 +26,16 @@ export function LeadsTab() {
   const [error, setError] = React.useState('')
   const [selected, setSelected] = React.useState<AdLead | null>(null)
 
+  const [campaigns, setCampaigns] = React.useState<Record<string, string>>({})
   React.useEffect(() => {
     adsApi.pages().then(setPages).catch(e => setPageError(errorText(e)))
   }, [])
+  React.useEffect(() => {
+    // Names only; a lead from another ad account keeps showing its campaign id.
+    adsApi.structure(account.id, 'campaign', 'last_30d')
+      .then(s => setCampaigns(Object.fromEntries(s.rows.map(row => [row.id, row.name]))))
+      .catch(() => setCampaigns({}))
+  }, [account.id])
   React.useEffect(() => {
     let active = true
     setResult(null)
@@ -43,7 +50,7 @@ export function LeadsTab() {
   const cells = (lead: AdLead) => [
     formatDate(lead.meta_created_at), contact(lead),
     pages.find(p => p.meta_id === lead.page_meta_id)?.name || lead.page_meta_id,
-    lead.form_meta_id, lead.campaign_meta_id, lead.platform,
+    lead.form_meta_id, (lead.campaign_meta_id && campaigns[lead.campaign_meta_id]) || lead.campaign_meta_id, lead.platform,
   ]
   const details = (lead: AdLead) => cells(lead).map((value, i) => (
     <div key={labels[i]}><strong>{t(labels[i])}</strong> {value ?? '—'}</div>

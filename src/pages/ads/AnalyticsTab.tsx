@@ -1,6 +1,7 @@
 import React from 'react'
 import { BadgeCheck, BarChart3, CalendarCheck, ChevronLeft, ChevronRight, Coins, ExternalLink, Image as ImageIcon, Layers, LayoutGrid, Megaphone, Search, ShoppingCart, Users, X, type LucideIcon } from 'lucide-react'
 import { translateText as t } from '../../i18n/display'
+import { GosApiError } from '../../backend/gosTransport'
 import { adsApi, type Account, type AnalyticsSummary, type Breakdown, type Level, type MetricValue } from './api'
 import { Legend, TrendChart } from './charts'
 import { ColumnsButton, useColumns, type ColumnInfo, type ColumnPreset } from './columns'
@@ -66,18 +67,12 @@ const signals = [
 ]
 
 function MetaSignals({ accountId }: { accountId: number }) {
-  const [available, setAvailable] = React.useState<boolean | null>(null)
+  // The API checks the permission on this account's own Meta connection, so its answer decides.
+  const [noAccess, setNoAccess] = React.useState(false)
   const [tool, setTool] = React.useState('')
   const [text, setText] = React.useState('')
   const [busy, setBusy] = React.useState(false)
   const [error, setError] = React.useState('')
-
-  React.useEffect(() => {
-    // Accounts expose connection status only. Meta checks the account's own scopes on read.
-    adsApi.connections().then(cs => Promise.all(cs.map(c => adsApi.features(c.id))))
-      .then(features => setAvailable(features.some(f => f.meta_mcp?.available)))
-      .catch(e => setError(errorText(e)))
-  }, [])
 
   const load = async (value: string) => {
     setTool(value)
@@ -85,24 +80,25 @@ function MetaSignals({ accountId }: { accountId: number }) {
     setText('')
     setError('')
     try { setText((await adsApi.metaSignal(accountId, value)).text) }
-    catch (e) { setError(errorText(e)); setTool('') }
+    catch (e) {
+      if (e instanceof GosApiError && e.code === 'ads_missing_permission') setNoAccess(true)
+      else setError(errorText(e))
+      setTool('')
+    }
     finally { setBusy(false) }
   }
 
-  if (available === false) return <p className="ad-signals ad-muted">{t('Grant Meta signals access by reconnecting Meta in Settings.')}</p>
-  if (available === null && !error) return null
+  if (noAccess) return <p className="ad-signals ad-muted">{t('Grant Meta signals access by reconnecting Meta in Settings.')}</p>
   return (
     <section className="ad-card ad-stack-sm ad-signals">
       <div className="ad-row ad-row-between ad-wrap">
         <h3>{t('Signals from Meta')}</h3>
-        {available && (
-          <label className="ad-select">
-            <select aria-label={t('Signals from Meta')} value={tool} disabled={busy} onChange={e => void load(e.target.value)}>
-              <option value="" disabled>{t('Select a signal')}</option>
-              {signals.map(([id, label]) => <option key={id} value={id}>{t(label)}</option>)}
-            </select>
-          </label>
-        )}
+        <label className="ad-select">
+          <select aria-label={t('Signals from Meta')} value={tool} disabled={busy} onChange={e => void load(e.target.value)}>
+            <option value="" disabled>{t('Select a signal')}</option>
+            {signals.map(([id, label]) => <option key={id} value={id}>{t(label)}</option>)}
+          </select>
+        </label>
       </div>
       <ErrorNote error={error} />
       {busy && <p className="ad-muted">{t('Loading…')}</p>}
