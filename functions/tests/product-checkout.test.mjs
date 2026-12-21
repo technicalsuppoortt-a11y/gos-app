@@ -377,3 +377,95 @@ test('approval provisions 12345678 with mustChangePassword:true and sends produc
   const builtReject = buildReceiptDecisionEmail({ decision: 'reject', productName: 'Design session', reviewNote: 'Amount mismatch' });
   assert.match(builtReject.html, /Amount mismatch/);
 });
+
+test('per-product payment method filtering enforces selected methods on quote and submit', async () => {
+  const { call, read, rows } = fixture();
+  rows.set('tenants/shop/paymentMethods/config', {
+    methods: [
+      { id: 'vodafone', provider: 'vodafone', name: 'Vodafone Cash', type: 'manual', enabled: true, account: '01099998888', instructions: 'Send to wallet.' },
+      { id: 'bank', provider: 'bank', name: 'Bank Transfer', type: 'manual', enabled: true, account: '123456', instructions: 'Wire transfer.' },
+      { id: 'paymob', provider: 'paymob', name: 'Paymob', type: 'gateway', enabled: true, status: 'Connected', account: 'Paymob Egypt' },
+    ],
+  });
+  rows.set('settings/paymobPublic_user_shop', { enabled: true, publicKey: 'egy_pk_test_1', hasCard: true, hasWallet: true, mode: 'sandbox' });
+
+  // 1. Default ('all' / omitted) returns every enabled method
+  const allQuote = await call({ action: 'quote', email: 'buyer@example.com' });
+  assert.deepEqual(
+    allQuote.methods.map(m => m.id),
+    ['vodafone', 'bank', 'paymob_card', 'paymob_wallet']
+  );
+
+  // 2. Selected mode returns ONLY vodafone + paymob_card
+  read('products/item').config.experience = {
+    paymentMethodsMode: 'selected',
+    allowedPaymentMethods: ['vodafone', 'paymob_card'],
+  };
+  const selectedQuote = await call({ action: 'quote', email: 'buyer@example.com' });
+  assert.deepEqual(
+    selectedQuote.methods.map(m => m.id),
+    ['vodafone', 'paymob_card']
+  );
+
+  // 3. Disallowed manual method ('bank') is rejected on submit
+  const receipt = { name: 'receipt.png', type: 'image/png', data: Buffer.from('89504e470d0a1a0a0102', 'hex').toString('base64') };
+  await assert.rejects(
+    call({
+      action: 'submit',
+      submissionId: randomUUID(),
+      revision: selectedQuote.revision,
+      methodId: 'bank',
+      name: 'Nour Ali',
+      email: 'buyer@example.com',
+      phone: '01012345678',
+      receipt,
+    }),
+    e => e.code === 'failed-precondition'
+  );
+
+  // 4. Disallowed Paymob sub-option ('paymob_wallet') must NOT fall back to 'paymob_card'
+  await assert.rejects(
+    call({
+      action: 'submit',
+      submissionId: randomUUID(),
+      revision: selectedQuote.revision,
+      methodId: 'paymob_wallet',
+      name: 'Nour Ali',
+      email: 'buyer@example.com',
+      phone: '01012345678',
+    }),
+    e => e.code === 'failed-precondition'
+  );
+
+  // 5. Allowed method ('paymob_card') succeeds
+  const ok = await call({
+    action: 'submit',
+    submissionId: randomUUID(),
+    revision: selectedQuote.revision,
+    methodId: 'paymob_card',
+    name: 'Nour Ali',
+    email: 'buyer@example.com',
+    phone: '01012345678',
+  });
+  assert.ok(ok.id);
+
+  // 6. Selected mode with empty allowedPaymentMethods returns [] and rejects submit
+  read('products/item').config.experience = {
+    paymentMethodsMode: 'selected',
+    allowedPaymentMethods: [],
+  };
+  const emptyQuote = await call({ action: 'quote', email: 'buyer@example.com' });
+  assert.deepEqual(emptyQuote.methods, []);
+  await assert.rejects(
+    call({
+      action: 'submit',
+      submissionId: randomUUID(),
+      revision: emptyQuote.revision,
+      methodId: 'vodafone',
+      name: 'Nour Ali',
+      email: 'buyer@example.com',
+      receipt,
+    }),
+    e => e.code === 'failed-precondition'
+  );
+});

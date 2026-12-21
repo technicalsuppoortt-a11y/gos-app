@@ -214,3 +214,45 @@ test('SaaS Stripe checkout with billingOrder creates zero premature pending requ
   assert.equal(db.documents.get(`billingRequests/gtw_${created.sessionId}`)?.status, 'approved');
   assert.equal(db.documents.get(`billingInvoices/inv_gtw_${created.sessionId}`)?.status, 'paid');
 });
+
+test('createCheckout rejects Stripe when excluded by product allowedPaymentMethods', async () => {
+  const db = database({
+    'tenants/merchant-1/integrations/paymentGateway_stripe': { credentials },
+    'tenants/workspace-merchant-1/products/course-manual-only': {
+      name: 'Manual Only Course',
+      config: {
+        amount: 99,
+        currency: 'USD',
+        experience: { paymentMethodsMode: 'selected', allowedPaymentMethods: ['vodafone'] },
+      },
+    },
+  });
+  const unauthActor = async () => {
+    const err = new Error('Sign in to continue.');
+    err.code = 'unauthenticated';
+    throw err;
+  };
+  await assert.rejects(
+    stripeGatewayRequest(
+      {
+        data: {
+          operation: 'createCheckout',
+          scope: 'user',
+          ownerId: 'merchant-1',
+          kind: 'product',
+          productOrderId: 'order-stripe-denied',
+          tenantId: 'workspace-merchant-1',
+          planId: 'course-manual-only',
+          planName: 'Manual Only Course',
+          amount: 99,
+          currency: 'USD',
+          successUrl: 'https://app.example.com/p/course',
+          cancelUrl: 'https://app.example.com/p/course?payment=cancelled',
+        },
+        rawRequest: { headers: { origin: 'https://app.example.com' } },
+      },
+      { actor: unauthActor, db, fetcher: stripeApi() }
+    ),
+    e => e.code === 'failed-precondition'
+  );
+});

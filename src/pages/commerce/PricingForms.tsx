@@ -1,12 +1,18 @@
 import { useCurrency } from '../../context/CurrencyContext';
 import { formatCurrencyAmount } from '../../utils/currency';
-import { useCheckoutMethods } from '../../backend/paymentMethods';
+import { manualBrandLogos, resolvePaymentProviderKey, useCheckoutMethods, usePaymentMethods } from '../../backend/paymentMethods';
+import { expandPaymobCheckoutOptions, readPaymobPublicConfig, type PaymobPublicConfig } from '../../backend/paymobService';
+import { callBackend } from '../../backend/firebase';
+import { GatewayBrandIcon, hasGatewayBrand } from '../../components/payments/GatewayBrandIcon';
 import { CustomFieldsEditor, PageSelector } from './DynamicCheckoutControls';
 import { ProductAdvancedAction } from './ProductAdvancedAction';
 import { useUILanguage, translateText, localizeNode } from '../../i18n/display';
 import React from 'react';
+import { useSelector } from 'react-redux';
+import { Link } from 'react-router-dom';
+import type { RootState } from '../../store';
 import { CommerceSelect } from '../../components/ui/CommerceSelect';
-import { CheckCircle2, CreditCard, FileText, GripVertical, LockKeyhole, Package, Plus, Repeat2, Trash2 } from 'lucide-react';
+import { CheckCircle2, CreditCard, FileText, GripVertical, Landmark, Loader2, LockKeyhole, Package, Plus, Repeat2, Trash2 } from 'lucide-react';
 import type { Billing, ProductExperience } from './model';
 import { productKind } from './model';
 import type { FormProps } from './TypeForms';
@@ -48,13 +54,216 @@ export function CheckoutPreview({ product: p, config: c, experience: e, onChecko
   if (kind !== 'subscription' && (showOptionalOffers || e.planEnabled || c.billing === 'Payment plan')) options.push({ billing: 'Payment plan', name: `${c.installments} ${e.paymentInterval.toLowerCase()} payments`, description: `${c.installments} payments · Total ${money(effectiveInstallment * c.installments, c.currency)}`, price: `${money(effectiveInstallment, c.currency)} / ${translateText(intervalUnit(e.paymentInterval))}` });
   if (showOptionalOffers || e.recurringEnabled || c.billing === 'Subscription') options.push({ billing: 'Subscription', name: `${c.frequency} subscription`, description: c.trialDays ? `${c.trialDays}-day trial · Cancel anytime` : 'Cancel anytime', price: `${money(e.recurringAmount, c.currency)} / ${translateText(intervalUnit(c.frequency))}` });
   const selected = choice && options.some(option => option.billing === choice) && (choice === 'One-time' || choice === c.billing || (choice === 'Payment plan' ? e.planEnabled : e.recurringEnabled)) ? choice : c.billing;
-  const paymentLabels = useCheckoutMethods(e.paymentMethods);
+  const paymentLabels = useCheckoutMethods(e.paymentMethods, undefined, e);
   return <Card title={translateText("Pricing Options Preview")} subtitle="This is how your pricing will appear on the checkout page." className="tw-checkout-preview"><div className="tw-checkout-product">{localizeNode(p.image ? <img src={p.image} alt={translateText(p.name)}/> : <Package size={30}/>)}<div><b>{localizeNode(p.name || 'Your product name')}</b><small>{localizeNode(e.shortDescription || p.type)}</small></div></div>{localizeNode(options.map(option => <label className={`tw-checkout-option${selected === option.billing ? ' selected' : ''}`} key={option.billing}><input type="radio" name={group} disabled={option.billing !== 'One-time' && option.billing !== c.billing && !(option.billing === 'Payment plan' ? e.planEnabled : e.recurringEnabled)} title={translateText(option.billing !== 'One-time' && option.billing !== c.billing && !(option.billing === 'Payment plan' ? e.planEnabled : e.recurringEnabled) ? 'Enable this pricing option to select it' : undefined)} checked={selected === option.billing} onChange={() => setChoice(option.billing)}/><span><b>{localizeNode(option.name)}</b>{localizeNode(option.billing === c.billing && <em className="pricing-popular">{translateText("Best Value")}</em>)}<small>{localizeNode(option.description)}</small></span><strong>{localizeNode(option.price)}{localizeNode(option.billing === 'One-time' && e.showComparePrice && <del>{localizeNode(money(e.comparePrice, c.currency))}</del>)}</strong></label>))}<button className="cw-button primary cw-wide" onClick={() => onCheckout(selected)}>{localizeNode(kind === 'course' ? 'Enroll Now' : kind === 'service' ? 'Book Now' : kind === 'subscription' ? 'Join Membership' : 'Get Access')}</button><div className="tw-secure pricing-payment-badges">{localizeNode(e.checkout.secure && <small><LockKeyhole size={12}/>{translateText(" Secure checkout")}</small>)}{localizeNode(paymentLabels.map(method => <span key={method} className={`payment-${method.toLowerCase().replace(' ', '-')}`}>{localizeNode(method === 'Mastercard' ? <><i/><i/><span className="pricing-sr">{translateText("Mastercard")}</span></> : method)}</span>))}</div></Card>;
 }
-export function CheckoutSettings(props: FormProps) { const { config: c, experience: e, configure, customize, editing } = props;
-  useUILanguage();
+function PaymentChoiceIcon({ provider, id, name, isManual }: { provider: string; id: string; name: string; isManual: boolean }) {
+  const key = resolvePaymentProviderKey(provider, id, name);
+  if (hasGatewayBrand(key)) return <span className="pricing-pm-icon"><GatewayBrandIcon provider={key} /></span>;
+  const logo = manualBrandLogos[key];
+  if (logo) return <span className="pricing-pm-icon"><img src={logo} alt="" aria-hidden="true" /></span>;
+  return <span className="pricing-pm-icon fallback">{isManual || key === 'bank' ? <Landmark size={13} /> : <CreditCard size={13} />}</span>;
+}
+
+export function CheckoutSettings(props: FormProps) {
+  const { config: c, experience: e, configure, customize, editing } = props;
+  const language = useUILanguage();
+  const ar = language.startsWith('ar');
+  const userId = useSelector((state: RootState) => state.auth.user?.id);
+  const payments = usePaymentMethods({ scope: 'user' });
+  const [paymobPublic, setPaymobPublic] = React.useState<PaymobPublicConfig | null>(null);
+  const [connectActive, setConnectActive] = React.useState<{ active: boolean; mode?: string } | null>(null);
+
+  const hasPaymob = payments.methods.some(m => m.enabled && resolvePaymentProviderKey(m.provider, m.id, m.name) === 'paymob');
+
+  React.useEffect(() => {
+    if (!hasPaymob || !payments.tenantId) {
+      setPaymobPublic(null);
+      return;
+    }
+    let active = true;
+    void readPaymobPublicConfig('user', payments.tenantId)
+      .then(cfg => { if (active) setPaymobPublic(cfg); })
+      .catch(() => { if (active) setPaymobPublic(null); });
+    return () => { active = false; };
+  }, [hasPaymob, payments.tenantId]);
+
+  React.useEffect(() => {
+    if (!userId || (typeof window !== 'undefined' && typeof (window as { __publicPayments?: unknown }).__publicPayments === 'function')) {
+      setConnectActive(null);
+      return;
+    }
+    let active = true;
+    void callBackend<{
+      enabled?: boolean;
+      mode?: string;
+      link?: { active?: boolean; charges?: boolean; disconnecting?: boolean };
+    }>('stripeConnect', { scope: 'user', ownerId: userId, action: 'status' })
+      .then(res => {
+        if (!active) return;
+        const ok = Boolean(res?.enabled && res.link?.active && res.link.charges && !res.link.disconnecting);
+        setConnectActive({ active: ok, mode: res?.mode });
+      })
+      .catch(() => { if (active) setConnectActive(null); });
+    return () => { active = false; };
+  }, [userId]);
+
+  const availableMethods = React.useMemo(() => {
+    const list: Array<{ id: string; provider: string; type: 'manual' | 'gateway'; name: string; hint: string }> = [];
+    const seen = new Set<string>();
+    const pushUnique = (item: { id: string; provider: string; type: 'manual' | 'gateway'; name: string; hint: string }) => {
+      const key = item.id.toLowerCase();
+      if (!key || seen.has(key)) return;
+      seen.add(key);
+      list.push(item);
+    };
+    for (const item of payments.methods) {
+      if (!item.enabled) continue;
+      const providerKey = resolvePaymentProviderKey(item.provider, item.id, item.name);
+      if (item.type === 'manual') {
+        if (!item.account) continue;
+        pushUnique({
+          id: item.id || providerKey,
+          provider: providerKey,
+          type: 'manual',
+          name: item.name,
+          hint: item.account,
+        });
+        continue;
+      }
+      if (item.status && item.status !== 'Connected' && item.status !== 'Configured') continue;
+      if (providerKey === 'paymob') {
+        for (const option of expandPaymobCheckoutOptions(item.name, paymobPublic)) {
+          pushUnique({
+            id: option.id,
+            provider: 'paymob',
+            type: 'gateway',
+            name: option.name,
+            hint: ar ? 'بوابة دفع إلكترونية' : 'Online gateway',
+          });
+        }
+        continue;
+      }
+      pushUnique({
+        id: item.id || providerKey,
+        provider: providerKey,
+        type: 'gateway',
+        name: item.name,
+        hint: item.status === 'Connected' ? (ar ? 'متصل' : 'Connected') : (ar ? 'بوابة دفع إلكترونية' : 'Online gateway'),
+      });
+    }
+    if (connectActive?.active && !list.some(item => item.provider === 'stripe')) {
+      pushUnique({
+        id: 'stripe',
+        provider: 'stripe',
+        type: 'gateway',
+        name: connectActive.mode === 'live' ? 'Stripe' : 'Stripe (Test)',
+        hint: 'Stripe Connect',
+      });
+    }
+    return list;
+  }, [payments.methods, paymobPublic, connectActive, ar]);
+
+  const paymentMode: 'all' | 'selected' = e.paymentMethodsMode === 'selected' ? 'selected' : 'all';
+  const selectedIds = React.useMemo(
+    () => Array.from(new Set((Array.isArray(e.allowedPaymentMethods) ? e.allowedPaymentMethods : []).map(id => String(id || '').trim().toLowerCase()).filter(Boolean))),
+    [e.allowedPaymentMethods]
+  );
+  const unavailableSelectedIds = React.useMemo(
+    () => selectedIds.filter(id => !availableMethods.some(m => m.id.toLowerCase() === id)),
+    [selectedIds, availableMethods]
+  );
+
+  function setPaymentMode(nextMode: 'all' | 'selected') {
+    if (nextMode === 'all') {
+      customize({ paymentMethodsMode: 'all' });
+      return;
+    }
+    const nextAllowed = selectedIds.length > 0 ? selectedIds : availableMethods.map(m => m.id.toLowerCase());
+    customize({ paymentMethodsMode: 'selected', allowedPaymentMethods: nextAllowed });
+  }
+
+  function toggleProductMethod(id: string) {
+    const key = id.toLowerCase();
+    const next = selectedIds.includes(key)
+      ? selectedIds.filter(item => item !== key)
+      : [...selectedIds, key];
+    customize({ paymentMethodsMode: 'selected', allowedPaymentMethods: next });
+  }
+
   function checkout(key: keyof ProductExperience['checkout'], value: boolean) { customize({ checkout: { ...e.checkout, [key]: value } }); }
-  return <Card title={translateText("Checkout Settings")} action={<ProductAdvancedAction {...props} section="checkout"/>}>{localizeNode(([['secure', 'Enable secure checkout page'], ['collectInfo', 'Collect customer information'], ['requirePhone', 'Require phone number'], ['guest', 'Enable guest checkout'], ['testimonials', 'Show testimonials on checkout']] as const).map(([key, label]) => <Toggle key={key} disabled={!editing} label={label} checked={e.checkout[key]} onChange={value => checkout(key, value)}/>))}<details className="pricing-extra"><summary>{translateText("Payment methods & custom fields")}</summary><div className="pricing-methods">{localizeNode((['Visa', 'Mastercard', 'PayPal', 'Apple Pay', 'Google Pay'] as const).map(method => <label key={method}><input type="checkbox" disabled={!editing} checked={e.paymentMethods.includes(method)} onChange={event => customize({ paymentMethods: event.target.checked ? [...e.paymentMethods, method] : e.paymentMethods.filter(item => item !== method) })}/>{localizeNode(method)}</label>))}</div><CustomFieldsEditor config={c} configure={configure} disabled={!editing}/><PageSelector product={props.product} config={c} configure={configure} editing={editing} kind="thankYou"/></details></Card>;
+  return <Card title={translateText("Checkout Settings")} action={<ProductAdvancedAction {...props} section="checkout"/>}>
+    {localizeNode(([['secure', 'Enable secure checkout page'], ['collectInfo', 'Collect customer information'], ['requirePhone', 'Require phone number'], ['guest', 'Enable guest checkout'], ['testimonials', 'Show testimonials on checkout']] as const).map(([key, label]) => <Toggle key={key} disabled={!editing} label={label} checked={e.checkout[key]} onChange={value => checkout(key, value)}/>))}
+    <div className="pricing-pm-box">
+      <div className="pricing-pm-head">
+        <b>{ar ? 'طرق الدفع المتاحة للمنتج' : translateText('Accepted Payment Methods')}</b>
+        <small>
+          {paymentMode === 'all'
+            ? (ar ? `كل الطرق المفعّلة (${availableMethods.length})` : `${availableMethods.length} active`)
+            : (ar ? `${selectedIds.length} محددة` : `${selectedIds.length} selected`)}
+        </small>
+      </div>
+      <div className="pricing-pm-modes" role="radiogroup" aria-label={ar ? 'اختيار طرق الدفع للمنتج' : translateText('Product payment methods mode')}>
+        <button type="button" role="radio" aria-checked={paymentMode === 'all'} disabled={!editing} className={paymentMode === 'all' ? 'selected' : ''} onClick={() => setPaymentMode('all')}>
+          {ar ? 'كل الطرق المفعّلة' : translateText('All enabled methods')}
+        </button>
+        <button type="button" role="radio" aria-checked={paymentMode === 'selected'} disabled={!editing} className={paymentMode === 'selected' ? 'selected' : ''} onClick={() => setPaymentMode('selected')}>
+          {ar ? 'طرق محددة لهذا المنتج' : translateText('Specific methods')}
+        </button>
+      </div>
+      {payments.loading && (
+        <div className="pricing-pm-empty">
+          <Loader2 size={12} className="animate-spin" />
+          <span>{ar ? 'جارٍ تحميل طرق الدفع المفعّلة…' : translateText('Loading enabled payment methods…')}</span>
+        </div>
+      )}
+      {!payments.loading && paymentMode === 'selected' && (
+        availableMethods.length > 0 || unavailableSelectedIds.length > 0 ? (
+          <div className="pricing-pm-grid">
+            {availableMethods.map(method => {
+              const checked = selectedIds.includes(method.id.toLowerCase());
+              return (
+                <label key={method.id} className={`pricing-pm-item${checked ? ' checked' : ''}`}>
+                  <input type="checkbox" disabled={!editing} checked={checked} onChange={() => toggleProductMethod(method.id)} />
+                  <PaymentChoiceIcon provider={method.provider} id={method.id} name={method.name} isManual={method.type === 'manual'} />
+                  <span className="pricing-pm-copy">
+                    <b>{translateText(method.name)}</b>
+                    <small>{method.hint}</small>
+                  </span>
+                </label>
+              );
+            })}
+            {unavailableSelectedIds.map(id => (
+              <label key={`missing-${id}`} className="pricing-pm-item missing checked">
+                <input type="checkbox" disabled={!editing} checked onChange={() => toggleProductMethod(id)} />
+                <span className="pricing-pm-copy">
+                  <b>{id}</b>
+                  <small>{ar ? 'غير مفعّلة في الإعدادات' : translateText('Disabled in Settings')}</small>
+                </span>
+              </label>
+            ))}
+          </div>
+        ) : (
+          <div className="pricing-pm-empty">
+            <span>{ar ? 'لا توجد طرق دفع مفعّلة في حسابك بعد.' : translateText('No payment methods are enabled in your account yet.')}</span>
+            <Link to="/dashboard/settings/payment-methods">{ar ? 'إعداد طرق الدفع' : translateText('Configure Payment Methods')}</Link>
+          </div>
+        )
+      )}
+      {!payments.loading && paymentMode === 'all' && availableMethods.length === 0 && (
+        <div className="pricing-pm-empty">
+          <span>{ar ? 'فعّل طرق الدفع من الإعدادات لتظهر تلقائياً في صفحة الشراء.' : translateText('Enable payment methods in Settings to show them at checkout.')}</span>
+          <Link to="/dashboard/settings/payment-methods">{ar ? 'إعداد طرق الدفع' : translateText('Configure Payment Methods')}</Link>
+        </div>
+      )}
+      {!payments.loading && paymentMode === 'selected' && selectedIds.length === 0 && availableMethods.length > 0 && (
+        <small className="pricing-pm-warn" role="alert">
+          {ar ? 'اختر طريقة دفع واحدة على الأقل أو حوّل إلى "كل الطرق المفعّلة".' : translateText('Select at least one payment method or switch to "All enabled methods".')}
+        </small>
+      )}
+    </div>
+    <details className="pricing-extra"><summary>{translateText("Card badges & custom fields")}</summary><div className="pricing-methods">{localizeNode((['Visa', 'Mastercard', 'PayPal', 'Apple Pay', 'Google Pay'] as const).map(method => <label key={method}><input type="checkbox" disabled={!editing} checked={e.paymentMethods.includes(method)} onChange={event => customize({ paymentMethods: event.target.checked ? [...e.paymentMethods, method] : e.paymentMethods.filter(item => item !== method) })}/>{localizeNode(method)}</label>))}</div><CustomFieldsEditor config={c} configure={configure} disabled={!editing}/><PageSelector product={props.product} config={c} configure={configure} editing={editing} kind="thankYou"/></details>
+  </Card>;
 }
 export function OfferSettings({ product: p, products, experience: e, customize, editing }: FormProps) {
   useUILanguage();

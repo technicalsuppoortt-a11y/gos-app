@@ -7,6 +7,7 @@ import { backendError, callBackend, db, primaryAuth } from '../../backend/fireba
 import { encodeFirestoreValue } from '../../backend/firestoreCodec';
 import { sha256Hex } from '../../backend/customerPortal';
 import { manualBrandLogos, resolvePaymentProviderKey, usePaymentMethods } from '../../backend/paymentMethods';
+import { filterProductCheckoutMethods } from '../../../functions/product-payment-methods.js';
 import { BankTransferDetails } from '../../components/payments/BankTransferDetails';
 import { createCheckoutSession, verifyCheckoutSession } from '../../backend/stripeService';
 import {
@@ -158,42 +159,47 @@ function PreviewCheckout({
   const [discounts] = useCloudState<Discount[]>('gos-discounts-v1', []);
   const addOn = experience.checkout.bumpEnabled && products.find(item => item.id === experience.checkout.bumpProductId && item.id !== product.id && item.status === 'Active' && item.config?.currency === config.currency && item.config.billing === 'One-time');
   const bump = addOn ? { id: addOn.id, name: addOn.name, amount: addOn.config!.amount } : null;
-  const methods: Method[] = payments.methods
-    .filter(item => item.enabled && (item.type === 'manual' || item.status === 'Connected' || item.status === 'Configured'))
-    .flatMap((item): Method[] => {
-      const providerKey = resolvePaymentProviderKey(item.provider, item.id, item.name);
-      if (item.type === 'manual') {
+  const methods: Method[] = filterProductCheckoutMethods(
+    payments.methods
+      .filter(item => item.enabled && (item.type === 'manual' || item.status === 'Connected' || item.status === 'Configured'))
+      .flatMap((item): Method[] => {
+        const providerKey = resolvePaymentProviderKey(item.provider, item.id, item.name);
+        if (item.type === 'manual') {
+          return [{
+            id: item.id || providerKey || item.name,
+            provider: providerKey,
+            type: 'manual',
+            name: item.name,
+            account: item.account,
+            bankName: item.bankName, accountHolder: item.accountHolder, iban: item.iban,
+            instructions: item.instructions,
+          }];
+        }
+        if (providerKey === 'paymob') {
+          return expandPaymobCheckoutOptions(item.name, paymobPublic);
+        }
         return [{
           id: item.id || providerKey || item.name,
           provider: providerKey,
-          type: 'manual',
-          name: item.name,
-          account: item.account,
-          bankName: item.bankName, accountHolder: item.accountHolder, iban: item.iban,
-          instructions: item.instructions,
-        }];
-      }
-      if (providerKey === 'stripe') {
-        const stripeLabels = ['Visa', 'Mastercard', 'Apple Pay', 'Google Pay'] as const;
-        const allowed = stripeLabels.filter(label => experience.paymentMethods.includes(label));
-        const labels: readonly string[] = allowed.length ? allowed : [item.name];
-        return labels.map(label => ({
-          id: label,
-          provider: 'stripe',
           type: 'gateway',
-          name: label,
-        }));
-      }
-      if (providerKey === 'paymob') {
-        return expandPaymobCheckoutOptions(item.name, paymobPublic);
-      }
-      return [{
-        id: item.id || providerKey || item.name,
-        provider: providerKey,
+          name: item.name,
+        }];
+      }),
+    experience
+  ).flatMap((item): Method[] => {
+    if (item.type === 'gateway' && item.provider === 'stripe') {
+      const stripeLabels = ['Visa', 'Mastercard', 'Apple Pay', 'Google Pay'] as const;
+      const allowed = stripeLabels.filter(label => experience.paymentMethods.includes(label));
+      const labels: readonly string[] = allowed.length ? allowed : [item.name];
+      return labels.map(label => ({
+        id: label,
+        provider: 'stripe',
         type: 'gateway',
-        name: item.name,
-      }];
-    });
+        name: label,
+      }));
+    }
+    return [item];
+  });
   return <CheckoutForm key={product.id} product={product} submissionScope={submissionScope} preview={{ methods, loading: payments.loading, error: payments.error, retry: payments.refresh, bump, discounts, billing }}/>;
 }
 
@@ -458,7 +464,7 @@ function CheckoutForm({
             (bareTenantPay?.exists() ? bareTenantPay.data() : null) ??
             (bareUserPay?.exists() ? bareUserPay.data() : null) ??
             (globalPay?.exists() ? globalPay.data() : null);
-          const fallbackMethods: Method[] = (Array.isArray(payData?.methods) ? payData.methods : [])
+          const fallbackMethods: Method[] = filterProductCheckoutMethods((Array.isArray(payData?.methods) ? payData.methods : [])
             .flatMap((item: any): Method[] => {
               if (!item?.enabled || !item?.name) return [];
               const providerKey = resolvePaymentProviderKey(item.provider, item.id, item.name);
@@ -485,7 +491,7 @@ function CheckoutForm({
                 }];
               }
               return [];
-            });
+            }), experience);
           if (!active) return;
           setRemote({
             revision: '',
@@ -534,6 +540,11 @@ function CheckoutForm({
     return [{ ...m, provider: providerKey }];
   });
   const method = methods.find(option => option.id === methodId) ?? methods[0];
+  useEffect(() => {
+    if (methodId && !methods.some(option => option.id === methodId)) {
+      setMethod(methods[0]?.id ?? '');
+    }
+  }, [methodId, methods]);
   const isGateway = method?.type === 'gateway';
   const paymentDue = (totals?.dueToday ?? 0) > 0;
   const needsReceipt = !isGateway && !!method?.account && (paymentDue || !!preview);

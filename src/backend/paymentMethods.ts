@@ -7,6 +7,10 @@ import { db, callBackend, backendError } from './firebase';
 import { isDemoAccount } from './demoContext';
 import { normalizeBankTransferDetails } from '../../functions/bank-transfer-details.js';
 import {
+  filterProductCheckoutMethods,
+  type ProductPaymentSelectionExperience,
+} from '../../functions/product-payment-methods.js';
+import {
   gatewayFields,
   gatewaySummary,
   paytabsRegions,
@@ -1108,9 +1112,15 @@ export function usePaymentMethods(options?: UsePaymentMethodsOptions) {
   };
 }
 
-export function checkoutMethods(methods: PaymentMethod[], allowed: string[]) {
-  return methods
-    .filter(m => m.enabled && (m.type === 'manual' || m.status === 'Connected' || m.status === 'Configured'))
+export function checkoutMethods(
+  methods: PaymentMethod[],
+  allowed: string[],
+  experience?: ProductPaymentSelectionExperience | null
+) {
+  const active = methods.filter(
+    m => m.enabled && (m.type === 'manual' || m.status === 'Connected' || m.status === 'Configured')
+  );
+  return filterProductCheckoutMethods(active, experience)
     .flatMap(m => {
       if (m.type === 'manual') return [m.name];
       const labels =
@@ -1122,7 +1132,11 @@ export function checkoutMethods(methods: PaymentMethod[], allowed: string[]) {
     });
 }
 
-export function useCheckoutMethods(allowed: string[], options?: UsePaymentMethodsOptions) {
+export function useCheckoutMethods(
+  allowed: string[],
+  options?: UsePaymentMethodsOptions,
+  experience?: ProductPaymentSelectionExperience | null
+) {
   const { methods } = usePaymentMethods(options ?? { scope: 'user' });
-  return checkoutMethods(methods, allowed);
+  return checkoutMethods(methods, allowed, experience);
 }

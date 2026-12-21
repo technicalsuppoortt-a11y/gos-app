@@ -27,6 +27,8 @@ export interface ProductExperience {
   version: number; parentId: string; updatedAt: string;
   taxHandling: 'Include tax in price' | 'Calculate at checkout';
   paymentMethods: Array<'Visa' | 'Mastercard' | 'PayPal' | 'Apple Pay' | 'Google Pay'>;
+  paymentMethodsMode?: 'all' | 'selected';
+  allowedPaymentMethods?: string[];
   coupon: { enabled: boolean; code: string; type: PricingDiscount['type']; value: number; limitUsage: boolean; usageLimit: number; oncePerCustomer: boolean; geofenceOffer: boolean };
   discounts: PricingDiscount[];
   accessRule: typeof accessRules[number]; accessDate: string; dripDays: number;
@@ -93,7 +95,7 @@ export function defaultExperience(): ProductExperience {
     studentLimit: 0, requireLogin: true, directDownload: true, watermark: false, included: [], serviceMode: 'Online', provider: '', location: '',
     oneTimeAmount: 0, comparePrice: 0, showComparePrice: false, planEnabled: false, recurringEnabled: false, recurringAmount: 29, installmentAmount: 99, paymentInterval: 'Monthly',
     checkout: { secure: true, collectInfo: true, requirePhone: false, guest: true, testimonials: false }, upsellId: '', offersEnabled: false, funnelUrl: '',
-    version: 1, parentId: '', updatedAt: '', taxHandling: 'Calculate at checkout', paymentMethods: ['Visa', 'Mastercard', 'PayPal', 'Apple Pay', 'Google Pay'],
+    version: 1, parentId: '', updatedAt: '', taxHandling: 'Calculate at checkout', paymentMethods: ['Visa', 'Mastercard', 'PayPal', 'Apple Pay', 'Google Pay'], paymentMethodsMode: 'all', allowedPaymentMethods: [],
     coupon: { enabled: false, code: '', type: 'Percentage', value: 20, limitUsage: false, usageLimit: 100, oncePerCustomer: true, geofenceOffer: false },
     discounts: [{ id: 'automatic-default', enabled: false, type: 'Fixed Amount', value: 10, appliesTo: 'All pricing options' }],
     accessRule: 'Immediately after payment', accessDate: '', dripDays: 7 };
@@ -229,6 +231,17 @@ export function validateProduct(product: Product, publish = false): string[] {
     }
     if (experience.accessRule === 'After specific date' && (!experience.accessDate || !Number.isFinite(Date.parse(experience.accessDate)))) errors.push('Choose a valid product access date.');
     if (experience.accessRule === 'Drip content (scheduled release)' && (!Number.isInteger(experience.dripDays) || experience.dripDays < 1)) errors.push('Drip release interval must be a positive whole number of days.');
+    if (experience.paymentMethodsMode === 'selected') {
+      const hasPositivePrice =
+        (Number.isFinite(c.amount) && c.amount > 0) ||
+        (Number.isFinite(experience.oneTimeAmount) && experience.oneTimeAmount > 0) ||
+        (experience.planEnabled && Number.isFinite(experience.installmentAmount) && experience.installmentAmount > 0) ||
+        (experience.recurringEnabled && Number.isFinite(experience.recurringAmount) && experience.recurringAmount > 0);
+      const hasAllowedMethod = Array.isArray(experience.allowedPaymentMethods) && experience.allowedPaymentMethods.some(id => String(id || '').trim().length > 0);
+      if (hasPositivePrice && !hasAllowedMethod) {
+        errors.push('Select at least one payment method for this product, or enable all workspace payment methods.');
+      }
+    }
   }
   for (const [label, url] of [['Booking link', c.bookingUrl], ['Community URL', c.communityUrl], ['Thank-you URL', c.thankYouUrl], ['Sales page URL', c.salesUrl], ['Sales video URL', c.salesVideoUrl], ['Welcome video URL', c.thankYouVideoUrl], ['Webhook URL', c.webhookUrl], ['Custom domain', c.customDomain ? `https://${c.customDomain}` : ''], ['Funnel URL', experience?.funnelUrl], ['Direct checkout URL', experience?.directCheckoutUrl], ...Object.entries(experience?.instructorSocials ?? {}).map(([network, url]) => [`${network} URL`, url]), ...c.assets.map(asset => ['Asset URL', asset.url]), ...c.modules.flatMap(module => module.lessons.map(lesson => ['Lesson resource URL', lessonData(lesson).url]))]) {
     if (url) {
