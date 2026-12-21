@@ -14,8 +14,12 @@ service cloud.firestore {
       return request.auth != null && (request.auth.token.get('role', '') in ['PLATFORM_SUPPORT', 'PLATFORM_FINANCE'] ||
         exists(/databases/$(database)/documents/users/$(request.auth.uid)) && profile().get('role', '') in ['PLATFORM_SUPPORT', 'PLATFORM_FINANCE']);
     }
+    function affiliateAccount() {
+      return request.auth != null && (request.auth.token.get('role', '') == 'AFFILIATE'
+        || exists(/databases/$(database)/documents/users/$(request.auth.uid)) && profile().get('role', '') == 'AFFILIATE');
+    }
     function signedIn() {
-      return accountAvailable() && !platformStaff() && (
+      return accountAvailable() && !platformStaff() && !affiliateAccount() && (
         !exists(/databases/$(database)/documents/users/$(request.auth.uid)) ||
         profile().get('status', 'Active') in ['Active', 'active', 'Activated', 'activated'] ||
         profile().get('role', '') in ['ADMIN', 'SUPER_ADMIN', 'admin', 'super_admin', 'platform_admin']
@@ -427,12 +431,12 @@ service cloud.firestore {
     // Published funnel websites (public live pages + custom domains)
     match /published_sites/{funnelId} {
       allow read: if true;
-      allow write: if accountAvailable() && !platformStaff() && !customerAccount();
+      allow write: if accountAvailable() && !platformStaff() && !customerAccount() && !affiliateAccount();
     }
 
     match /site_domains/{host} {
       allow read: if true;
-      allow write: if accountAvailable() && !platformStaff() && !customerAccount();
+      allow write: if accountAvailable() && !platformStaff() && !customerAccount() && !affiliateAccount();
     }
 
     // Multi-tier Domain Provider & Registrar Collections (managed server-side via domainProvider callable)
@@ -491,8 +495,8 @@ service cloud.firestore {
           && request.resource.data.localPassword == true;
       }
       match /preferences/dashboard {
-        allow get: if signedIn() && request.auth.uid == userId;
-        allow create, update: if signedIn() && request.auth.uid == userId
+        allow get: if (signedIn() || affiliateAccount()) && request.auth.uid == userId;
+        allow create, update: if (signedIn() || affiliateAccount()) && request.auth.uid == userId
           && request.resource.data.keys().hasOnly(['language', 'currency', 'mode', 'timezone', 'dateFormat'])
           && request.resource.data.get('language', null) in [null, 'en', 'ar', 'nl', 'de']
           && request.resource.data.get('mode', null) in [null, 'light', 'dark', 'system']
@@ -717,6 +721,54 @@ service cloud.firestore {
     function isRegistrationLinksSetting(id) {
       return id == 'adminRegistrationLinks';
     }
+    function isAffiliateSetting(id) {
+      return id == 'affiliateProgram';
+    }
+    function affiliateSuperAdmin() {
+      return platformSuperadmin() || platformTeamCan(['affiliates']);
+    }
+    function activeAffiliate() {
+      return accountAvailable() && affiliateAccount()
+        && exists(/databases/$(database)/documents/affiliates/$(request.auth.uid))
+        && get(/databases/$(database)/documents/affiliates/$(request.auth.uid)).data.get('status', '') == 'active';
+    }
+    match /settings/affiliateProgram {
+      allow get: if true;
+      allow write: if false;
+    }
+    match /affiliateCodes/{code} {
+      allow get: if true;
+      allow list: if affiliateSuperAdmin();
+      allow write: if false;
+    }
+    match /affiliates/{affiliateId} {
+      allow get: if affiliateSuperAdmin() || (accountAvailable() && request.auth.uid == affiliateId);
+      allow list: if affiliateSuperAdmin();
+      allow create, delete: if false;
+      allow update: if accountAvailable() && request.auth.uid == affiliateId
+        && resource.data.status == 'active'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'phone', 'niche', 'socialUrl', 'bio', 'payoutMethod', 'payoutDetails', 'language', 'updatedAt'])
+        && request.resource.data.name is string && request.resource.data.name.size() >= 2 && request.resource.data.name.size() <= 100
+        && request.resource.data.get('phone', '') is string && request.resource.data.get('phone', '').size() <= 40
+        && request.resource.data.get('niche', '') is string && request.resource.data.get('niche', '').size() <= 80
+        && request.resource.data.get('socialUrl', '') is string && request.resource.data.get('socialUrl', '').size() <= 300
+        && request.resource.data.get('bio', '') is string && request.resource.data.get('bio', '').size() <= 600
+        && request.resource.data.get('payoutMethod', '') in ['bank_transfer', 'vodafone_cash', 'instapay', 'paypal', 'wise', 'stripe']
+        && request.resource.data.get('payoutDetails', '') is string && request.resource.data.get('payoutDetails', '').size() <= 500
+        && request.resource.data.get('language', 'en') in ['en', 'ar', 'nl', 'de'];
+    }
+    match /affiliateReferrals/{referralId} {
+      allow read: if affiliateSuperAdmin() || (activeAffiliate() && resource.data.affiliateId == request.auth.uid);
+      allow write: if false;
+    }
+    match /affiliateCommissions/{commissionId} {
+      allow read: if affiliateSuperAdmin() || platformFinance() || (activeAffiliate() && resource.data.affiliateId == request.auth.uid);
+      allow write: if false;
+    }
+    match /affiliateClicks/{clickId} {
+      allow read: if affiliateSuperAdmin() || (activeAffiliate() && resource.data.affiliateId == request.auth.uid);
+      allow write: if false;
+    }
     function isAdminScopedSetting(id) {
       return id.matches('^(platformTools_admin|adminGeneral)_.*');
     }
@@ -745,11 +797,11 @@ service cloud.firestore {
       allow delete: if (featureAdmin() || superAdmin()) && resource.data.ownerId == request.auth.uid;
     }
     match /settings/{settingId} {
-      allow read: if !isLandingSetting(settingId) && !isLegacyCustomerPortalSetting(settingId) && !isRegistrationLinksSetting(settingId);
-      allow write: if !isLandingSetting(settingId) && !isLegacyCustomerPortalSetting(settingId) && !isRegistrationLinksSetting(settingId) && (!isAdminScopedSetting(settingId) || ownsAdminScopedSetting(settingId)) && (featureAdmin() || superAdmin() || signedIn() && !customerAccount() || platformRole(['SUPER_ADMIN', 'PLATFORM_SUPPORT', 'PLATFORM_FINANCE']));
+      allow read: if !isLandingSetting(settingId) && !isLegacyCustomerPortalSetting(settingId) && !isRegistrationLinksSetting(settingId) && !isAffiliateSetting(settingId);
+      allow write: if !isLandingSetting(settingId) && !isLegacyCustomerPortalSetting(settingId) && !isRegistrationLinksSetting(settingId) && !isAffiliateSetting(settingId) && (!isAdminScopedSetting(settingId) || ownsAdminScopedSetting(settingId)) && (featureAdmin() || superAdmin() || signedIn() && !customerAccount() || platformRole(['SUPER_ADMIN', 'PLATFORM_SUPPORT', 'PLATFORM_FINANCE']));
       match /{allChildren=**} {
-        allow read: if !isLandingSetting(settingId) && !isLegacyCustomerPortalSetting(settingId) && !isRegistrationLinksSetting(settingId);
-        allow write: if !isLandingSetting(settingId) && !isLegacyCustomerPortalSetting(settingId) && !isRegistrationLinksSetting(settingId) && (featureAdmin() || superAdmin() || signedIn() && !customerAccount() || platformRole(['SUPER_ADMIN', 'PLATFORM_SUPPORT', 'PLATFORM_FINANCE']));
+        allow read: if !isLandingSetting(settingId) && !isLegacyCustomerPortalSetting(settingId) && !isRegistrationLinksSetting(settingId) && !isAffiliateSetting(settingId);
+        allow write: if !isLandingSetting(settingId) && !isLegacyCustomerPortalSetting(settingId) && !isRegistrationLinksSetting(settingId) && !isAffiliateSetting(settingId) && (featureAdmin() || superAdmin() || signedIn() && !customerAccount() || platformRole(['SUPER_ADMIN', 'PLATFORM_SUPPORT', 'PLATFORM_FINANCE']));
       }
     }
     match /{document=**} { allow read, write: if false; }

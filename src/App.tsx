@@ -1,6 +1,7 @@
-import { useSyncExternalStore } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
 import { FirebaseSession } from './backend/session';
 import { useSessionReady } from './backend/sessionState';
+import { normalizeReferralCode, trackReferralVisit } from './backend/affiliates';
 import { CustomDomainInterceptor } from './components/common/CustomDomainInterceptor';
 import { translateText, useUILanguage } from './i18n/display';
 import { RouterProvider } from 'react-router-dom';
@@ -18,12 +19,26 @@ function ReadyTracking() {
   return ready ? <TrackingRuntime/> : null;
 }
 
+function ReferralAttributionListener({ pathname, search }: { pathname: string; search: string }) {
+  useEffect(() => {
+    const queryRef = normalizeReferralCode(new URLSearchParams(search).get('ref'));
+    if (queryRef && !/^\/(?:ref|r)\//i.test(pathname)) {
+      void trackReferralVisit(queryRef, pathname);
+    }
+  }, [pathname, search]);
+  return null;
+}
+
 function App() {
   const pathname = useSyncExternalStore(router.subscribe, () => router.state.location.pathname);
-  const publicPage = pathname === '/';
+  const search = useSyncExternalStore(router.subscribe, () => router.state.location.search);
+  const publicPage =
+    pathname === '/' ||
+    /^\/(?:affiliate\/apply|partners\/apply|ref\/|r\/|signup(?:\/|$))/i.test(pathname);
   return (
     <Provider store={store}>
       <ThemeProvider publicPage={publicPage} routePathname={pathname}>
+        <ReferralAttributionListener pathname={pathname} search={search} />
         <CustomDomainInterceptor>
           <FirebaseSession><ReadyTracking/><RouterProvider router={router} /></FirebaseSession>
         </CustomDomainInterceptor>

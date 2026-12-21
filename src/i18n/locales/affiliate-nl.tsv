@@ -1,0 +1,370 @@
+Affiliate Management	Affiliatebeheer
+Pending affiliate applications	Openstaande partneraanvragen
+Become an UpKlick Affiliate Partner	Word een UpKlick Affiliate Partner
+PARTNER & REVENUE ATTRIBUTION	PARTNER- & OMZETATTRIBUTIE
+Manage partner applications, custom commission tiers, referred Admin attribution, and auditable payouts.	Beheer partneraanvragen, aangepaste commissietarieven, doorverwezen Admin-accounts en controleerbare uitbetalingen.
+Copy Partner Apply Link	Kopieer aanmeldlink voor partners
+Public Partner Application URL	Openbare aanmeldlink voor partners
+Open Apply Page	Open aanmeldpagina
+Affiliate management sections	Onderdelen affiliatebeheer
+Overview & Analytics	Overzicht & Analyses
+Affiliates & Approvals	Partners & Goedkeuringen
+Commissions & Payouts	Commissies & Uitbetalingen
+Program Settings	Programma-instellingen
+Total Affiliates	Totaal aantal partners
+Active Affiliates	Actieve partners
+Pending Applications	Aanvragen in behandeling
+Total Referred Admins	Totaal doorverwezen Admins
+Gross Referred Revenue	Bruto doorverwezen omzet
+Total Commissions Earned	Totaal verdiende commissies
+Commissions Paid Out	Uitbetaalde commissies
+Net UpKlick Revenue	Netto UpKlick-omzet
+Default rate	Standaardtarief
+Awaiting Super Admin review	Wacht op beoordeling door Super Admin
+Approval queue is clear	Geen openstaande aanvragen
+From referred Admin subscriptions	Uit abonnementen van doorverwezen Admins
+Pending payout	Wacht op uitbetaling
+Completed partner payouts	Voltooide partneruitbetalingen
+Gross Referred − Affiliate Share	Bruto omzet min partneraandeel
+active	actief
+pending	in behandeling
+paid	betaald
+clicks	kliks
+admins	admins
+Revenue & Commissions Over Time	Omzet & Commissies in de tijd
+Real gross referred subscription revenue vs. partner commission share (USD)	Werkelijke bruto doorverwezen abonnementsomzet vs. partnercommissie (USD)
+Date range	Datumbereik
+7D	7D
+30D	30D
+90D	90D
+1Y	1J
+All	Alles
+Gross Revenue	Bruto-omzet
+Commissions	Commissies
+Link Clicks	Linkkliks
+Signups	Aanmeldingen
+No revenue or referral activity in this period yet	Nog geen omzet- of verwijzingsactiviteit in deze periode
+Real clicks, signups, and paid subscription commissions will plot here automatically.	Echte kliks, aanmeldingen en betaalde abonnementscommissies worden hier automatisch weergegeven.
+Gross	Bruto
+Commission	Commissie
+Clicks	Kliks
+Affiliate Leaderboard & Comparison	Partner-ranglijst & Vergelijking
+Compare top-performing partners by revenue, conversions, and referred admins	Vergelijk best presterende partners op omzet, conversies en doorverwezen admins
+Comparison metric	Vergelijkingsmaatstaf
+Commission Earned	Verdiende commissie
+Referred Admins	Doorverwezen Admins
+Paid Conversions	Betaalde conversies
+No active affiliates to compare yet	Nog geen actieve partners om te vergelijken
+Once partners are approved and refer clients, their head-to-head performance appears here.	Zodra partners zijn goedgekeurd en klanten doorverwijzen, verschijnen hun prestaties hier.
+Conversion Funnel	Conversietrechter
+Clicks → Admin Signups → Paid Subscriptions	Kliks → Admin-aanmeldingen → Betaalde abonnementen
+Click-to-Paid	Klik-naar-betaald
+Referral Link Clicks	Kliks op verwijzingslink
+Referred Admin Signups	Doorverwezen Admin-aanmeldingen
+Active Paid Admins	Actieve betalende Admins
+of clicks	van kliks
+of signups	van aanmeldingen
+Signup-to-Paid Conversion Rate	Conversie van aanmelding naar betaling
+Search name, email, or referral code…	Zoek op naam, e-mail of verwijzingscode…
+Sort affiliates	Partners sorteren
+Sort: Newest First	Sorteren: Nieuwste eerst
+Sort: Highest Revenue	Sorteren: Hoogste omzet
+Sort: Most Conversions	Sorteren: Meeste conversies
+Sort: Most Referred Admins	Sorteren: Meeste doorverwezen Admins
+Affiliate Partner	Affiliate Partner
+Referral Code	Verwijzingscode
+Commission %	Commissie %
+Clicks / Admins	Kliks / Admins
+Earned / Pending	Verdiend / Openstaand
+Joined	Aangemeld op
+Generated on approval	Gegenereerd bij goedkeuring
+Custom	Aangepast
+Recurring	Terugkerend
+First payment	Alleen eerste betaling
+Approve	Goedkeuren
+Reject	Afwijzen
+Suspend	Pauzeren
+Activate	Activeren
+Edit Commission %	Commissie % bewerken
+Edit %	Bewerk %
+Details	Details
+No affiliate partners match the current filter	Geen partners gevonden voor het huidige filter
+Share /affiliate/apply to recruit partners and manage applications here.	Deel /affiliate/apply om partners te werven en aanvragen hier te beheren.
+Search affiliate, admin, plan, or reference…	Zoek op partner, admin, pakket of referentie…
+Export CSV	CSV exporteren
+Affiliate	Partner
+Referred Admin	Doorverwezen Admin
+Plan	Pakket
+Gross Amount	Brutobedrag
+Affiliate Share	Partneraandeel
+UpKlick Net Share	Netto UpKlick-aandeel
+Approved	Goedgekeurd
+Paid	Uitbetaald
+Reversed	Teruggedraaid
+Active Paid	Actief betaald
+Trial	Proefperiode
+Churned	Opgezegd
+Rejected	Afgewezen
+Suspended	Gepauzeerd
+Renewal	Verlenging
+Subscription	Abonnement
+Ref	Ref
+Mark Paid	Markeer als betaald
+Reverse commission	Commissie terugdraaien
+No commission ledger entries yet	Nog geen commissieboekingen
+Whenever a referred Admin pays for a subscription plan, an auditable commission entry is recorded automatically.	Telkens wanneer een doorverwezen Admin voor een pakket betaalt, wordt automatisch een commissie geregistreerd.
+Global Affiliate Program Settings	Algemene instellingen partnerprogramma
+Configure default commission rates, attribution window, payout thresholds, and accepted payout methods.	Stel standaard commissiepercentages, attributieperiode, uitbetalingsdrempel en betaalmethoden in.
+Default Commission Rate (%)	Standaard commissiepercentage (%)
+Example: 10% on a $99.00 plan credits $9.90 to the affiliate and $89.10 net to UpKlick.	Voorbeeld: 10% op een pakket van $99,00 geeft $9,90 aan de partner en $89,10 netto aan UpKlick.
+Default Commission Type	Standaard commissietype
+Recurring (Every Paid Subscription Renewal)	Terugkerend (elke betaalde verlenging)
+First Paid Subscription Only	Alleen eerste betaalde abonnement
+Attribution Cookie / Storage Window (Days)	Attributieperiode in dagen
+Minimum Payout Threshold (USD)	Minimale uitbetalingsdrempel (USD)
+Enabled Partner Payout Methods	Ingeschakelde uitbetalingsmethoden
+Auto-approve generated commissions	Gegenereerde commissies automatisch goedkeuren
+When enabled, new commissions start as Approved instead of Pending verification.	Indien ingeschakeld starten nieuwe commissies direct als Goedgekeurd.
+Accept new public affiliate applications	Nieuwe openbare partneraanvragen accepteren
+Allow prospective partners to submit applications at /affiliate/apply.	Sta nieuwe partners toe zich aan te melden via /affiliate/apply.
+Saving Settings…	Instellingen opslaan…
+Save Program Settings	Programma-instellingen opslaan
+Approve Partner	Partner goedkeuren
+Edit Commission	Commissie bewerken
+Suspend Partner	Partner pauzeren
+Activate Partner	Partner activeren
+Clicks → Referred Admins	Kliks → Doorverwezen Admins
+Gross Revenue / Commission	Bruto-omzet / Commissie
+From	Uit
+gross	bruto
+Partner Performance Over Time	Partnerprestaties in de tijd
+Individual referred revenue and commission history	Individuele doorverwezen omzet en commissiegeschiedenis
+Application & Payout Profile	Aanmeld- & Uitbetalingsprofiel
+Niche / Industry	Niche / Branche
+Experience & Reach	Ervaring & Bereik
+Website / Social	Website / Social
+Heard About UpKlick	Hoe gehoord over UpKlick
+Promotion Plan	Promotieplan
+Payout Preference	Uitbetalingsvoorkeur
+No referred Admins yet.	Nog geen doorverwezen Admins.
+Comm	Comm.
+Edit Commission Rate	Commissiepercentage bewerken
+Inherit platform default rate	Standaard platformpercentage overnemen
+Custom Commission Percentage (%)	Aangepast commissiepercentage (%)
+Commission Recurrence Rule	Herhalingsregel commissie
+Inherit Platform Default	Platformstandaard overnemen
+Recurring (Every Paid Plan Renewal)	Terugkerend (elke betaalde verlenging)
+First Paid Plan Only	Alleen eerste betaalde pakket
+Save Commission Rule	Commissieregel opslaan
+Reject Affiliate Application	Partneraanvraag afwijzen
+Reason Note (Optional)	Reden (optioneel)
+Optional feedback shown to the applicant…	Optionele toelichting zichtbaar voor de aanvrager…
+Confirm Reject	Afwijzing bevestigen
+Record Commission Payout	Commissie-uitbetaling registreren
+Mark	Markeer
+for	voor
+as Paid.	als Betaald.
+Payout Reference / Transaction Note (Optional)	Betalingsreferentie / Transactienotitie (optioneel)
+e.g. InstaPay #TX-98412 or Wise Transfer ID	bijv. InstaPay #TX-98412 of Wise-transactie-ID
+Confirm Paid	Betaling bevestigen
+Reverse Commission Entry	Commissieboeking terugdraaien
+Reversing	Het terugdraaien van
+will deduct this amount from the affiliate balance.	trekt dit bedrag af van het partnersaldo.
+Reversal Reason (Optional)	Reden voor terugdraaien (optioneel)
+e.g. Subscription refunded or chargeback	bijv. Abonnement terugbetaald of stornering
+Confirm Reversal	Terugdraaien bevestigen
+Partner approved! Referral code	Partner goedgekeurd! Verwijzingscode
+Affiliate application marked as rejected.	Partneraanvraag gemarkeerd als afgewezen.
+Partner account activated.	Partneraccount geactiveerd.
+Partner account suspended.	Partneraccount gepauzeerd.
+Enter a valid commission percentage between 0 and 100.	Voer een geldig commissiepercentage tussen 0 en 100 in.
+Commission configuration updated.	Commissie-instellingen bijgewerkt.
+Commission marked as approved for payout.	Commissie goedgekeurd voor uitbetaling.
+Commission payout recorded as Paid.	Uitbetaling geregistreerd als Betaald.
+Commission reversed and balances updated.	Commissie teruggedraaid en saldi bijgewerkt.
+Default commission rate must be between 0% and 100%.	Het standaard commissiepercentage moet tussen 0% en 100% liggen.
+Affiliate program settings saved.	Instellingen van het partnerprogramma opgeslagen.
+copied!	gekopieerd!
+Referral QR Code	Verwijzings-QR-code
+Download QR	QR downloaden
+Bank Transfer	Bankoverschrijving
+Vodafone Cash	Vodafone Cash
+InstaPay	InstaPay
+PayPal	PayPal
+Wise	Wise
+Stripe	Stripe
+Marketing Agency	Marketingbureau
+SaaS & Content Creator	SaaS- & Contentcreator
+Media Buyer & Performance Marketer	Media Buyer & Performance Marketeer
+Business Consultant & Coach	Bedrijfsadviseur & Coach
+Educator & Academy Owner	Opleider & Academie-eigenaar
+Other Digital Business	Overige digitale onderneming
+Social Media (Instagram / LinkedIn / Facebook / X)	Social media (Instagram / LinkedIn / Facebook / X)
+YouTube / Video Review	YouTube / Videoreview
+Friend or Existing UpKlick Partner	Vriend of bestaande UpKlick-partner
+Google Search	Google Zoeken
+Agency Community or Event	Bureaucommunity of evenement
+I Already Use UpKlick	Ik gebruik UpKlick al
+Weak (min. 8 characters)	Zwak (min. 8 tekens)
+Fair password	Redelijk wachtwoord
+Good password	Goed wachtwoord
+Strong password	Sterk wachtwoord
+Partners	Partners
+Partner	Partner
+Partner Portal	Partnerportaal
+Partner Sign In	Partner inloggen
+Official UpKlick Affiliate Program	Officieel UpKlick Partnerprogramma
+Refer Agencies & Creators to UpKlick.	Verwijs bureaus & ondernemers naar UpKlick.
+Earn Recurring SaaS Revenue.	Verdien terugkerende SaaS-commissies.
+Partner with UpKlick to share an all-in-one AI, white-label CRM, funnel, and automation platform. Get your own branded referral signup page and earn transparent commissions on every paid subscription.	Werk samen met UpKlick en deel een compleet AI-, white-label CRM-, funnel- en automatiseringsplatform. Krijg je eigen aanmeldpagina en verdien transparante commissies op elk betaald abonnement.
+Estimated Partner Earnings	Geschatte partnerinkomsten
+referred paid agencies	doorverwezen betalende bureaus
+mo	mnd
+year	jaar
+Referred paid agencies	Doorverwezen betalende bureaus
+Transparent Commission Ledger	Transparant commissieoverzicht
+Track every click, trial Admin signup, and paid subscription commission in real time.	Volg elke klik, proefaanmelding en betaalde abonnementscommissie in realtime.
+Dedicated Partner Signup Page & QR Kit	Eigen partner-aanmeldpagina & QR-kit
+Share a clean client registration page attributed strictly to your partner code.	Deel een strakke registratiepagina voor klanten die direct aan jouw partnercode is gekoppeld.
+Flexible Local & Global Payouts	Flexibele lokale & internationale uitbetalingen
+Receive payouts via Bank Transfer, InstaPay, Vodafone Cash, PayPal, Wise, or Stripe.	Ontvang uitbetalingen via bankoverschrijving, InstaPay, Vodafone Cash, PayPal, Wise of Stripe.
+Apply to Become an UpKlick Partner	Meld je aan als UpKlick Partner
+Complete your partner profile below. Our team reviews applications promptly and unlocks your referral dashboard upon approval.	Vul hieronder je partnerprofiel in. Ons team beoordeelt aanvragen snel en activeert na goedkeuring je partnerdashboard.
+Full Name	Volledige naam
+Enter your full name	Vul je volledige naam in
+Work Email	Zakelijk e-mailadres
+At least 8 characters	Minimaal 8 tekens
+Phone / WhatsApp	Telefoon / WhatsApp
+What is your niche / industry?	Wat is je niche of branche?
+How did you hear about UpKlick?	Hoe heb je over UpKlick gehoord?
+Experience & Audience Reach	Ervaring & Bereik van doelgroep
+e.g. 4 years in agency consulting, 25K YouTube subscribers & active B2B newsletter	bijv. 4 jaar bureau-advies, 25K YouTube-abonnees en actieve B2B-nieuwsbrief
+Website, Social Profile, or Portfolio URL	Website, socialmedia-profiel of portfolio-URL
+Promotion Plan (How do you plan to promote UpKlick?)	Promotieplan (Hoe wil je UpKlick promoten?)
+Share your channels, tutorials, agency onboarding workshops, or content strategy for referring clients to UpKlick…	Deel je kanalen, tutorials, workshops of contentstrategie waarmee je klanten naar UpKlick verwijst…
+Preferred Payout Method	Gewenste uitbetalingsmethode
+Payout Account / Handle (Optional)	Uitbetalingsrekening / Gegevens (optioneel)
+IBAN, InstaPay @handle, wallet phone, or PayPal email	IBAN, InstaPay-gebruikersnaam, telefoonnummer of PayPal-e-mail
+I agree to the UpKlick Affiliate Partner Terms and ethical promotion guidelines.	Ik ga akkoord met de UpKlick Affiliate Partnervoorwaarden en richtlijnen voor eerlijke promotie.
+Submitting Application…	Aanvraag verzenden…
+Submit Partner Application	Partneraanvraag indienen
+Encrypted partner credentials & real-time attribution	Versleutelde partnergegevens & realtime attributie
+Already applied?	Al aangemeld?
+Sign in here	Log hier in
+Please enter your full name (at least 2 characters).	Vul je volledige naam in (minimaal 2 tekens).
+Please share your experience and audience size.	Deel je ervaring en het bereik van je doelgroep.
+Please describe how you plan to promote UpKlick.	Beschrijf hoe je UpKlick wilt promoten.
+Please agree to the Affiliate Partner Terms to submit your application.	Ga akkoord met de partnervoorwaarden om je aanvraag in te dienen.
+Your partner application has been submitted for review!	Je partneraanvraag is ingediend ter beoordeling!
+Invited by Official Partner	Uitgenodigd door officiële partner
+Launch Your Admin & White-Label Workspace	Start je Admin- & White-Label-werkruimte
+Build, Automate & Scale Your Business with	Bouw, automatiseer en schaal je bedrijf met
+Create your Admin account in seconds and unlock AI agents, high-converting funnels, CRM pipelines, unified inbox, booking pages, and full white-label client management.	Maak binnen enkele seconden je Admin-account aan en krijg toegang tot AI-agents, funnels, CRM, uniforme inbox, boekingspagina’s en volledig white-label klantbeheer.
+All 12 AI & Business Growth Tools Included	Alle 12 AI- & groeitools inbegrepen
+Funnels, websites, CRM, WhatsApp & email automation, booking, and digital products in one hub.	Funnels, websites, CRM, WhatsApp- & e-mailautomatisering, boekingen en digitale producten op één plek.
+Full White-Label Agency Capabilities	Volledige white-label mogelijkheden voor bureaus
+Customize branding, manage client sub-accounts, and launch tailored plans under your own brand.	Pas je huisstijl aan, beheer klantaccounts en bied eigen pakketten aan onder je eigen merk.
+Instant Provisioning & Starter AI Credits	Direct actief & gratis start-AI-tegoeden
+Your isolated Admin workspace and complimentary trial credits activate immediately after signup.	Je eigen Admin-werkruimte en gratis proeftegoed worden direct na registratie geactiveerd.
+Create Your UpKlick Admin Account	Maak je UpKlick Admin-account aan
+Start instantly with your full name, work email, and password.	Start direct met je volledige naam, zakelijke e-mail en wachtwoord.
+Company / Workspace Name	Bedrijfs- / Werkruimtenaam
+e.g. Growth Media Agency	bijv. Growth Media Bureau
+Partner Referral Code	Verwijzingscode partner
+Creating Your Workspace…	Je werkruimte wordt aangemaakt…
+Create Admin Account	Admin-account aanmaken
+By creating an account, you agree to our	Door een account aan te maken ga je akkoord met onze
+Instant Admin Workspace	Directe Admin-werkruimte
+Already have an account? Sign in	Heb je al een account? Log in
+Welcome to UpKlick! Your Admin workspace is ready.	Welkom bij UpKlick! Je Admin-werkruimte staat klaar.
+Application Under Review	Aanvraag in beoordeling
+Thank you for applying to UpKlick Partners!	Bedankt voor je aanmelding bij UpKlick Partners!
+Your partner application has been received and is currently under review by the UpKlick Super Admin team. As soon as your account is approved, this screen will automatically unlock your unique referral link, branded client signup page, and commission dashboard.	Je aanvraag is ontvangen en wordt momenteel beoordeeld door het UpKlick-team. Zodra je account is goedgekeurd, ontgrendelt dit scherm automatisch je unieke verwijzingslink, klantaanmeldpagina en commissiedashboard.
+1. Submitted	1. Ingediend
+2. Admin Review	2. Beoordeling
+In progress	Bezig
+3. Link Unlocked	3. Link actief
+Upon approval	Na goedkeuring
+Not Approved	Niet goedgekeurd
+Partner Application Update	Update over partneraanvraag
+Unfortunately, we could not approve your affiliate partner application at this time.	Helaas kunnen we je partneraanvraag op dit moment niet goedkeuren.
+Reviewer Note	Toelichting beoordelaar
+Account Suspended	Account gepauzeerd
+Your Partner Account is Currently Paused	Je partneraccount is momenteel gepauzeerd
+Referral tracking and partner dashboard access are paused on this account. Please reach out to UpKlick partner support if you have questions.	Verwijzingstracking en toegang tot het partnerdashboard zijn gepauzeerd voor dit account. Neem bij vragen contact op met UpKlick-support.
+My Referrals	Mijn verwijzingen
+Marketing Kit & Signup Page	Marketingkit & Aanmeldpagina
+Settings & Payout Info	Instellingen & Uitbetaling
+PARTNER CODE	PARTNERCODE
+Partner navigation	Partnernavigatie
+Log Out	Uitloggen
+Active UpKlick Partner	Actieve UpKlick-partner
+Recurring Commission	Terugkerende commissie
+Share Your Partner Link & Earn	Deel je partnerlink & verdien
+Every Admin who signs up through your referral link or dedicated signup page is permanently attributed to your account.	Elke Admin die zich registreert via jouw verwijzingslink of aanmeldpagina wordt blijvend aan jouw account gekoppeld.
+Copy Link	Link kopiëren
+Preview Branded Signup Page	Voorbeeld aanmeldpagina bekijken
+attribution window	attributieperiode
+Total Signups (Admins)	Totaal aanmeldingen (Admins)
+Attributed Admin workspaces	Gekoppelde Admin-werkruimtes
+Conversion rate	Conversiepercentage
+Total Earned Commission	Totaal verdiende commissie
+partner share	partneraandeel
+Pending Balance	Openstaand saldo
+Min payout	Min. uitbetaling
+Paid Out	Uitbetaald
+Completed payouts	Voltooide uitbetalingen
+Conversion Rate	Conversieratio
+Paid Admins vs. traffic	Betalende Admins t.o.v. verkeer
+Ready for Payout	Klaar voor uitbetaling
+Approved commissions	Goedgekeurde commissies
+Your Earnings & Referral Activity	Jouw inkomsten & verwijzingsactiviteit
+Track daily and monthly commissions, clicks, and referred Admin signups	Volg dagelijkse en maandelijkse commissies, kliks en doorverwezen Admin-aanmeldingen
+Search referred client or plan…	Zoek doorverwezen klant of pakket…
+Signup Date	Aanmelddatum
+Current Plan	Huidig pakket
+Total Revenue Generated	Totale gegenereerde omzet
+Your Commission Earned	Jouw verdiende commissie
+No referred Admin accounts yet	Nog geen doorverwezen Admin-accounts
+Share your referral link or dedicated signup page to start attributing new Admin accounts.	Deel je verwijzingslink of aanmeldpagina om nieuwe Admin-accounts te koppelen.
+Payout Balance & Threshold	Uitbetalingssaldo & Drempel
+Update Payout Info	Uitbetalingsgegevens bijwerken
+Unpaid Balance	Onbetaald saldo
+Referred Client	Doorverwezen klant
+Plan Price	Pakketprijs
+Your %	Jouw %
+Your Payout	Jouw uitbetaling
+Payout Reference	Betalingsreferentie
+No commission events recorded yet	Nog geen commissies geregistreerd
+When your referred Admins upgrade to a paid plan, your exact percentage commission appears here.	Wanneer doorverwezen Admins overstappen op een betaald pakket, verschijnt je commissie hier direct.
+Your Dedicated Client Signup Links	Jouw persoonlijke aanmeldlinks voor klanten
+Prospective clients enter their Full Name, Work Email, and Password to launch a real Admin workspace attributed permanently to you.	Nieuwe klanten vullen hun naam, zakelijke e-mail en wachtwoord in om een Admin-werkruimte te starten die blijvend aan jou is gekoppeld.
+Short Partner Referral Link	Korte partner-verwijzingslink
+Short referral link	Korte verwijzingslink
+Direct Client Signup Form URL	Directe URL naar klantaanmeldformulier
+Signup page URL	URL aanmeldpagina
+Test or Share Live Page	Test of deel livepagina
+Use the QR code on slides, workshops, or social media cards so clients scan straight into your attributed signup page.	Gebruik de QR-code in presentaties, workshops of social posts zodat klanten direct naar jouw aanmeldpagina scannen.
+Open Live Signup Page	Open live aanmeldpagina
+Client Signup Page Preview	Voorbeeld klantaanmeldpagina
+Attributed automatically to code	Automatisch gekoppeld aan code
+Password (8+ characters)	Wachtwoord (8+ tekens)
+Ready-to-Use Promotional Copy	Kant-en-klare promotieteksten
+One-click swipe copy with your unique referral URL already embedded.	Kopieer met één klik promotieteksten waarin jouw persoonlijke verwijzingslink al is verwerkt.
+English Pitch	Engelse promotietekst
+Copy English Copy	Kopieer Engelse tekst
+Arabic Pitch	Arabische promotietekst
+Copy Arabic Copy	Kopieer Arabische tekst
+Promotional copy	Promotietekst
+Partner Profile & Payout Settings	Partnerprofiel & Uitbetalingsinstellingen
+Keep your contact details and preferred payout destination up to date.	Houd je contactgegevens en gewenste uitbetalingsrekening actueel.
+Active Commission Tier	Actief commissieniveau
+Partner Code	Partnercode
+Account Email	Account-e-mailadres
+Partner Bio / Notes	Partnerbio / Notities
+Payout Account Details	Gegevens uitbetalingsrekening
+Save Partner Settings	Partnerinstellingen opslaan
+Partner profile and payout settings saved.	Partnerprofiel en uitbetalingsinstellingen opgeslagen.
+Affiliate applications are temporarily paused.	Partneraanvragen zijn tijdelijk gepauzeerd.
+Please share your experience and audience reach.	Deel je ervaring en het bereik van je doelgroep.
+Please agree to the Affiliate Partner Terms to apply.	Ga akkoord met de partnervoorwaarden om je aan te melden.

@@ -102,7 +102,7 @@ export function WorkspaceCustomization({
   const landingBrandActive = publicPage ? (isLandingBrandContext() && !!phoenix) : launchBrandPreview;
   const bootScopeUid = !uid && !publicPage && !isIsolatedPreviewRoute ? readActiveBootAuthScope().activeUid : '';
   const effectiveScopeUid = uid || bootScopeUid;
-  const allowTenantPhoenix = !publicPage && !isIsolatedPreviewRoute && !isPlatformView && role !== 'CUSTOMER' && Boolean(effectiveScopeUid);
+  const allowTenantPhoenix = !publicPage && !isIsolatedPreviewRoute && !isPlatformView && role !== 'CUSTOMER' && role !== 'AFFILIATE' && Boolean(effectiveScopeUid);
   const usePhoenixDefaults = landingBrandActive || (allowTenantPhoenix && !hasSavedWorkspace && Boolean(phoenix));
   // Deployed Launch Brand owners (both Admin and linked Agency User) get their
   // deployed brand merged into default appearance slots without touching the global site.

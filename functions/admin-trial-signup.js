@@ -2,6 +2,12 @@ import { createHash, randomUUID } from 'node:crypto';
 import { FieldValue } from 'firebase-admin/firestore';
 import { HttpsError } from 'firebase-functions/v2/https';
 import { agencyLandingWrites } from './agency-workspace.js';
+import {
+  maskEmailAddress,
+  maskPersonName,
+  normalizeRefCode,
+  resolveActiveAffiliateForSignup,
+} from './affiliate-service.js';
 import { assertEmailNotRegistered } from './email-uniqueness.js';
 import {
   addDays,
@@ -129,7 +135,14 @@ function resolveAdminTrialPlan(configuredTrial, opsSettings) {
 export async function registerTrialAdminRequest(request, { db, auth }) {
   const input = request?.data ?? {};
   const name = cleanText(input.name, 80);
-  const workspaceName = cleanText(input.workspaceName, 80);
+  const rawWorkspace = cleanText(input.workspaceName, 80);
+  const candidateRefCode = normalizeRefCode(input.refCode);
+  const workspaceName =
+    rawWorkspace.length >= 2
+      ? rawWorkspace
+      : candidateRefCode && name.length >= 2
+        ? `${name} Workspace`.slice(0, 80)
+        : rawWorkspace;
   const email = cleanText(input.email, 160).toLowerCase();
   const phone = cleanText(input.phone ?? '', 32);
   const password = input.password;
@@ -157,9 +170,10 @@ export async function registerTrialAdminRequest(request, { db, auth }) {
     throw new HttpsError('invalid-argument', 'A valid signup request token is required.');
   }
 
-  const [opsSnap, trialSnap] = await Promise.all([
+  const [opsSnap, trialSnap, attribution] = await Promise.all([
     db.doc('settings/platformOperations').get(),
     db.doc(`billingPlans/${PLATFORM}__trial`).get(),
+    resolveActiveAffiliateForSignup(db, candidateRefCode),
   ]);
   const ops = opsSnap.exists ? opsSnap.data() : null;
   if (ops && (ops.maintenance === true || ops.registrations === false)) {
@@ -173,7 +187,11 @@ export async function registerTrialAdminRequest(request, { db, auth }) {
   return withSignupLock(db, id, async () => {
     const existing = (await ref.get()).data();
     if (existing) {
-      if (existing.email !== email || existing.role !== 'ADMIN' || existing.signupSource !== 'landing_free_trial') {
+      if (
+        existing.email !== email ||
+        existing.role !== 'ADMIN' ||
+        !['landing_free_trial', 'affiliate_referral'].includes(existing.signupSource)
+      ) {
         throw new HttpsError('already-exists', 'This signup request token was already used.');
       }
       await auth.updateUser(`agency-${id}`, { disabled: false }).catch(() => null);
@@ -184,6 +202,7 @@ export async function registerTrialAdminRequest(request, { db, auth }) {
         trialDays: trialPlan.durationDays,
         credits: trialPlan.aiCredits,
         status: 'trialing',
+        ...(existing.referredByCode ? { referredByCode: existing.referredByCode } : {}),
       };
     }
 
@@ -223,8 +242,43 @@ export async function registerTrialAdminRequest(request, { db, auth }) {
         tenantName: workspaceName,
         defaultAgencyUserId: agencyId,
         supportParentId: PLATFORM,
-        signupSource: 'landing_free_trial',
+        signupSource: attribution ? 'affiliate_referral' : 'landing_free_trial',
+        ...(attribution
+          ? {
+              referredByAffiliateId: attribution.affiliateId,
+              referredByCode: attribution.refCode,
+              referredAt: now,
+            }
+          : {}),
       });
+
+      if (attribution) {
+        const trialPlanTitle =
+          typeof trialPlan.name === 'string'
+            ? trialPlan.name
+            : trialPlan.name?.en || 'Admin Free Trial';
+        batch.create(db.doc(`affiliateReferrals/${id}`), {
+          id,
+          adminId: id,
+          affiliateId: attribution.affiliateId,
+          refCode: attribution.refCode,
+          maskedName: maskPersonName(name),
+          maskedEmail: maskEmailAddress(email),
+          workspaceName,
+          status: 'trial',
+          currentPlanId: trialPlan.id,
+          currentPlanName: trialPlanTitle,
+          totalGrossUsd: 0,
+          totalCommissionUsd: 0,
+          paymentsCount: 0,
+          signupDate: now,
+          updatedAt: now,
+        });
+        batch.update(db.doc(`affiliates/${attribution.affiliateId}`), {
+          totalSignups: FieldValue.increment(1),
+          updatedAt: now,
+        });
+      }
 
       const agencyWorkspaceTitle = `${workspaceName} Agency`;
       batch.create(db.doc(`users/${agencyId}`), {
@@ -372,6 +426,7 @@ export async function registerTrialAdminRequest(request, { db, auth }) {
       trialDays: trialPlan.durationDays,
       credits: trialPlan.aiCredits,
       status: 'trialing',
+      ...(attribution ? { referredByCode: attribution.refCode } : {}),
     };
   });
 }

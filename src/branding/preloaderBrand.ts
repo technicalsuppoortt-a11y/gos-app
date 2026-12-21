@@ -42,7 +42,7 @@ export interface PreloaderBrandSnapshot {
 const WORKSPACE_LOADER_PATH_RE = /^\/(dashboard|admin|crm|contacts|funnels|websites|forms|domains|media-storage|onboarding|settings|auth\/phoenix|template-preview|asset-preview|book|product-preview|admin-preview|portal|s|p|site)(\/|$)/i;
 const PREVIEW_LOADER_PATH_RE = /^\/(book|template-preview|asset-preview|product-preview|admin-preview|s|p|site)(\/|$)/i;
 const SUPER_ADMIN_PATH_RE = /^\/super-admin(\/|$)/i;
-const PLATFORM_NON_TENANT_ROLE_RE = /^(SUPER_ADMIN|PLATFORM_SUPPORT|PLATFORM_FINANCE|CUSTOMER)$/i;
+const PLATFORM_NON_TENANT_ROLE_RE = /^(SUPER_ADMIN|PLATFORM_SUPPORT|PLATFORM_FINANCE|CUSTOMER|AFFILIATE)$/i;
 const WORKSPACE_THEME_NAMES = new Set([
   'violet',
   'slate',

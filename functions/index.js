@@ -55,6 +55,12 @@ import { domainProviderRequest, createDomainProviderApiHandler } from './domain-
 import { emailProviderRequest } from './email-provider.js';
 import { assertEmailNotRegistered } from './email-uniqueness.js';
 import { recordFirstLoginWelcomeRequest } from './welcome-email.js';
+import {
+  affiliatePublicRequest,
+  affiliateServiceRequest,
+  processAffiliateCommissionForRequest,
+  syncAffiliateReferralSubscription,
+} from './affiliate-service.js';
 
 // Allows deploying the remaining services while the owner provisions the AI secret.
 const openaiKey = process.env.DEPLOY_COPILOT === 'true' ? defineSecret('OPENAI_API_KEY') : null;
@@ -70,6 +76,18 @@ initializeApp();
 const db = getFirestore(), auth = getAuth();
 export const supportChat = createSupportCallable({ actor, db });
 export const superAdminOperations = onCall({ cors: true, invoker: 'public', timeoutSeconds: 60 }, request => superAdminRequest(request, { actor, db, auth, appOrigin: appOrigin.value() }));
+export const affiliatePublic = onCall({ cors: true, invoker: 'public', timeoutSeconds: 60 }, request => affiliatePublicRequest(request, { db, auth }));
+export const affiliateService = onCall({ cors: true, invoker: 'public', timeoutSeconds: 60 }, request => affiliateServiceRequest(request, { actor, db, auth, appOrigin: appOrigin.value() }));
+export const onBillingRequestAffiliateCommission = onDocumentWritten('billingRequests/{requestId}', async event => {
+  const after = event.data?.after?.data();
+  if (!after || after.status !== 'approved') return;
+  await processAffiliateCommissionForRequest(db, event.params.requestId);
+});
+export const onSubscriptionAffiliateSync = onDocumentWritten('billingSubscriptions/{subscriberId}', async event => {
+  const after = event.data?.after?.data();
+  if (!after) return;
+  await syncAffiliateReferralSubscription(db, event.params.subscriberId, after);
+});
 export const registerTrialAdmin = onCall({ cors: true, invoker: 'public', timeoutSeconds: 60 }, request => registerTrialAdminRequest(request, { db, auth }));
 export const registerFromAdminLink = onCall({ cors: true, invoker: 'public', timeoutSeconds: 60 }, request => registerFromAdminLinkRequest(request, { db, auth }));
 export const recordFirstLoginWelcome = onCall({ cors: true, invoker: 'public', timeoutSeconds: 60 }, request => recordFirstLoginWelcomeRequest(request, { db, auth, appOrigin: appOrigin.value() }));
@@ -216,7 +234,7 @@ async function actor(request) {
 }
 async function workspace(request, permission) {
   const user = await actor(request);
-  if (['PLATFORM_FINANCE', 'PLATFORM_SUPPORT', 'CUSTOMER'].includes(user.role || request.auth?.token?.role)) throw new HttpsError('permission-denied', 'This account does not have workspace access.');
+  if (['PLATFORM_FINANCE', 'PLATFORM_SUPPORT', 'CUSTOMER', 'AFFILIATE'].includes(user.role || request.auth?.token?.role)) throw new HttpsError('permission-denied', 'This account does not have workspace access.');
   const [tenantDoc, memberDoc, teamUidDoc] = await Promise.all([
     db.doc(`tenants/${user.tenantId}`).get(),
     db.doc(`tenants/${user.tenantId}/members/${user.uid}`).get(),

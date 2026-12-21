@@ -54,6 +54,10 @@ const ActivateAccountPage = lazy(() => import('../pages/onboarding/ActivateAccou
 
 const LoginPage = lazy(() => import('../pages/auth/LoginPage').then(module => ({ default: module.LoginPage })));
 const PublicRegistrationLinkPage = lazy(() => import('../pages/auth/PublicRegistrationLinkPage').then(module => ({ default: module.PublicRegistrationLinkPage })));
+const AffiliateApplyPage = lazy(() => import('../pages/affiliate/AffiliateApplyPage').then(module => ({ default: module.AffiliateApplyPage })));
+const AffiliateReferralSignupPage = lazy(() => import('../pages/affiliate/AffiliateReferralSignupPage').then(module => ({ default: module.AffiliateReferralSignupPage })));
+const AffiliatePartnerDashboard = lazy(() => import('../pages/affiliate/AffiliatePartnerDashboard').then(module => ({ default: module.AffiliatePartnerDashboard })));
+const SuperAdminAffiliatesPage = lazy(() => import('../pages/super-admin/SuperAdminAffiliatesPage').then(module => ({ default: module.SuperAdminAffiliatesPage })));
 const ForgotPasswordPage = lazy(() => import('../pages/auth/ForgotPasswordPage').then(module => ({ default: module.ForgotPasswordPage })));
 const LandingPage = lazy(() => import('../pages/landing/LandingPage').then(module => ({ default: module.LandingPage })));
 function controlToolRoute(route: RouteObject): RouteObject {
@@ -149,6 +153,13 @@ export const router = createBrowserRouter([
   { path: '/', element: new URLSearchParams(window.location.search).has('oobCode') ? <Suspended><EmailActionPage /></Suspended> : <Suspended><LandingPage /></Suspended> },
   { path: '/login', element: <Suspended><LoginPage /></Suspended> },
   { path: '/auth/login', element: <Suspended><LoginPage /></Suspended> },
+  { path: '/affiliate/apply', element: <Suspended><AffiliateApplyPage /></Suspended> },
+  { path: '/partners/apply', element: <Suspended><AffiliateApplyPage /></Suspended> },
+  { path: '/affiliate', element: <GuardedLayout roles={['AFFILIATE']}><AffiliatePartnerDashboard /></GuardedLayout> },
+  { path: '/partner/dashboard', element: <Navigate to="/affiliate" replace /> },
+  { path: '/ref/:code', element: <Suspended><AffiliateReferralSignupPage /></Suspended> },
+  { path: '/r/:code', element: <Suspended><AffiliateReferralSignupPage /></Suspended> },
+  { path: '/signup', element: <Suspended><AffiliateReferralSignupPage /></Suspended> },
   { path: '/register/:linkId', element: <Suspended><PublicRegistrationLinkPage /></Suspended> },
   { path: '/signup/:linkId', element: <Suspended><PublicRegistrationLinkPage /></Suspended> },
   { path: '/forgot-password', element: <Suspended><ForgotPasswordPage /></Suspended> },
@@ -254,6 +265,7 @@ export const router = createBrowserRouter([
       { path: 'support', element: <Suspended><SupportChat /></Suspended> },
       { path: 'clients', element: <Suspended><SuperAdminWorkspace /></Suspended> },
       { path: 'clients/:adminId/sub-users', element: <Suspended><SuperAdminWorkspace /></Suspended> },
+      { path: 'affiliates', element: <Suspended><SuperAdminAffiliatesPage /></Suspended> },
       { path: 'subscriptions', element: <Navigate to="/super-admin" replace /> },
       { path: 'plans', element: <Suspended><SuperAdminPlansPage /></Suspended> },
       { path: 'analytics', element: <Suspended><SuperAdminWorkspace /></Suspended> },
@@ -286,6 +298,18 @@ export async function preloadInitialRoute(pathname: string, search = '') {
   try {
     if (pathname === '/' && !new URLSearchParams(search).has('oobCode')) {
       await LandingPage.preload();
+      return;
+    }
+    if (/^\/(?:affiliate\/apply|partners\/apply)(?:\/|$)/i.test(pathname)) {
+      await AffiliateApplyPage.preload();
+      return;
+    }
+    if (/^\/(?:ref|r)\//i.test(pathname) || pathname === '/signup') {
+      await AffiliateReferralSignupPage.preload();
+      return;
+    }
+    if (/^\/affiliate(?:\/|$)/i.test(pathname)) {
+      await AffiliatePartnerDashboard.preload();
       return;
     }
     if (/^\/book(?:\/|$)/i.test(pathname)) {

@@ -21,5 +21,7 @@
   "dark_mode": "Dark Mode",
   "light_mode": "Light Mode",
   "orders": "Orders",
-  "requests": "Requests"
+  "requests": "Requests",
+  "affiliates": "Affiliate Management",
+  "partner_portal": "Partner Portal"
 }

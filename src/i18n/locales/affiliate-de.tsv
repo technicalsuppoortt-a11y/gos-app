@@ -1,0 +1,370 @@
+Affiliate Management	Affiliate-Verwaltung
+Pending affiliate applications	Ausstehende Partnerbewerbungen
+Become an UpKlick Affiliate Partner	UpKlick-Affiliate-Partner werden
+PARTNER & REVENUE ATTRIBUTION	PARTNER- & UMSATZZUORDNUNG
+Manage partner applications, custom commission tiers, referred Admin attribution, and auditable payouts.	Verwalten Sie Partnerbewerbungen, individuelle Provisionsstufen, empfohlene Admin-Konten und prüfbare Auszahlungen.
+Copy Partner Apply Link	Partner-Bewerbungslink kopieren
+Public Partner Application URL	Öffentlicher Partner-Bewerbungslink
+Open Apply Page	Bewerbungsseite öffnen
+Affiliate management sections	Bereiche der Affiliate-Verwaltung
+Overview & Analytics	Übersicht & Analysen
+Affiliates & Approvals	Partner & Freigaben
+Commissions & Payouts	Provisionen & Auszahlungen
+Program Settings	Programmeinstellungen
+Total Affiliates	Partner gesamt
+Active Affiliates	Aktive Partner
+Pending Applications	Offene Bewerbungen
+Total Referred Admins	Empfohlene Admins gesamt
+Gross Referred Revenue	Empfohlener Bruttoumsatz
+Total Commissions Earned	Verdiente Provisionen gesamt
+Commissions Paid Out	Ausgezahlte Provisionen
+Net UpKlick Revenue	UpKlick-Nettoumsatz
+Default rate	Standardsatz
+Awaiting Super Admin review	Wartet auf Super-Admin-Prüfung
+Approval queue is clear	Keine offenen Bewerbungen
+From referred Admin subscriptions	Aus Abonnements empfohlener Admins
+Pending payout	Ausstehende Auszahlung
+Completed partner payouts	Abgeschlossene Partnerauszahlungen
+Gross Referred − Affiliate Share	Bruttoumsatz abzüglich Partneranteil
+active	aktiv
+pending	ausstehend
+paid	bezahlt
+clicks	Klicks
+admins	Admins
+Revenue & Commissions Over Time	Umsatz & Provisionen im Zeitverlauf
+Real gross referred subscription revenue vs. partner commission share (USD)	Realer empfohlener Brutto-Aboumsatz im Vergleich zum Partnerprovisionsanteil (USD)
+Date range	Zeitraum
+7D	7T
+30D	30T
+90D	90T
+1Y	1J
+All	Alle
+Gross Revenue	Bruttoumsatz
+Commissions	Provisionen
+Link Clicks	Link-Klicks
+Signups	Anmeldungen
+No revenue or referral activity in this period yet	Noch keine Umsatz- oder Empfehlungsaktivität in diesem Zeitraum
+Real clicks, signups, and paid subscription commissions will plot here automatically.	Echte Klicks, Anmeldungen und bezahlte Abo-Provisionen werden hier automatisch dargestellt.
+Gross	Brutto
+Commission	Provision
+Clicks	Klicks
+Affiliate Leaderboard & Comparison	Partner-Rangliste & Vergleich
+Compare top-performing partners by revenue, conversions, and referred admins	Vergleichen Sie Top-Partner nach Umsatz, Conversions und empfohlenen Admins
+Comparison metric	Vergleichskennzahl
+Commission Earned	Verdiente Provision
+Referred Admins	Empfohlene Admins
+Paid Conversions	Bezahlte Conversions
+No active affiliates to compare yet	Noch keine aktiven Partner zum Vergleichen
+Once partners are approved and refer clients, their head-to-head performance appears here.	Sobald Partner freigeschaltet sind und Kunden empfehlen, erscheint ihr Leistungsvergleich hier.
+Conversion Funnel	Conversion-Trichter
+Clicks → Admin Signups → Paid Subscriptions	Klicks → Admin-Anmeldungen → Bezahlte Abonnements
+Click-to-Paid	Klick-zu-Kauf
+Referral Link Clicks	Klicks auf Empfehlungslinks
+Referred Admin Signups	Empfohlene Admin-Anmeldungen
+Active Paid Admins	Aktive zahlende Admins
+of clicks	der Klicks
+of signups	der Anmeldungen
+Signup-to-Paid Conversion Rate	Anmelde-zu-Kauf-Conversion-Rate
+Search name, email, or referral code…	Name, E-Mail oder Empfehlungscode suchen…
+Sort affiliates	Partner sortieren
+Sort: Newest First	Sortierung: Neueste zuerst
+Sort: Highest Revenue	Sortierung: Höchster Umsatz
+Sort: Most Conversions	Sortierung: Meiste Conversions
+Sort: Most Referred Admins	Sortierung: Meiste empfohlene Admins
+Affiliate Partner	Affiliate-Partner
+Referral Code	Empfehlungscode
+Commission %	Provision %
+Clicks / Admins	Klicks / Admins
+Earned / Pending	Verdient / Offen
+Joined	Beigetreten
+Generated on approval	Wird bei Freigabe erstellt
+Custom	Individuell
+Recurring	Wiederkehrend
+First payment	Nur erste Zahlung
+Approve	Freigeben
+Reject	Ablehnen
+Suspend	Pausieren
+Activate	Aktivieren
+Edit Commission %	Provision % bearbeiten
+Edit %	% ändern
+Details	Details
+No affiliate partners match the current filter	Keine Affiliate-Partner entsprechen dem aktuellen Filter
+Share /affiliate/apply to recruit partners and manage applications here.	Teilen Sie /affiliate/apply, um Partner zu gewinnen und Bewerbungen hier zu verwalten.
+Search affiliate, admin, plan, or reference…	Partner, Admin, Tarif oder Referenz suchen…
+Export CSV	CSV exportieren
+Affiliate	Partner
+Referred Admin	Empfohlener Admin
+Plan	Tarif
+Gross Amount	Bruttobetrag
+Affiliate Share	Partneranteil
+UpKlick Net Share	UpKlick-Nettoanteil
+Approved	Freigegeben
+Paid	Ausgezahlt
+Reversed	Storniert
+Active Paid	Aktiv bezahlt
+Trial	Testphase
+Churned	Gekündigt
+Rejected	Abgelehnt
+Suspended	Pausiert
+Renewal	Verlängerung
+Subscription	Abonnement
+Ref	Ref.
+Mark Paid	Als bezahlt markieren
+Reverse commission	Provision stornieren
+No commission ledger entries yet	Noch keine Provisionseinträge vorhanden
+Whenever a referred Admin pays for a subscription plan, an auditable commission entry is recorded automatically.	Sobald ein empfohlener Admin einen Tarif bezahlt, wird automatisch ein prüfbarer Provisionseintrag erstellt.
+Global Affiliate Program Settings	Globale Einstellungen des Partnerprogramms
+Configure default commission rates, attribution window, payout thresholds, and accepted payout methods.	Konfigurieren Sie Standardprovisionssätze, Attributionsfenster, Auszahlungsschwellen und Auszahlungsmethoden.
+Default Commission Rate (%)	Standard-Provisionssatz (%)
+Example: 10% on a $99.00 plan credits $9.90 to the affiliate and $89.10 net to UpKlick.	Beispiel: 10 % auf einen 99,00-$-Tarif schreiben dem Partner 9,90 $ gut und 89,10 $ netto für UpKlick.
+Default Commission Type	Standard-Provisionsart
+Recurring (Every Paid Subscription Renewal)	Wiederkehrend (jede bezahlte Abo-Verlängerung)
+First Paid Subscription Only	Nur erstes bezahltes Abonnement
+Attribution Cookie / Storage Window (Days)	Attributionsfenster (Tage)
+Minimum Payout Threshold (USD)	Mindestauszahlungsbetrag (USD)
+Enabled Partner Payout Methods	Aktivierte Auszahlungsmethoden für Partner
+Auto-approve generated commissions	Erzeugte Provisionen automatisch freigeben
+When enabled, new commissions start as Approved instead of Pending verification.	Wenn aktiviert, starten neue Provisionen direkt als Freigegeben statt Ausstehend.
+Accept new public affiliate applications	Neue öffentliche Partnerbewerbungen annehmen
+Allow prospective partners to submit applications at /affiliate/apply.	Erlauben Sie Interessenten, Bewerbungen unter /affiliate/apply einzureichen.
+Saving Settings…	Einstellungen werden gespeichert…
+Save Program Settings	Programmeinstellungen speichern
+Approve Partner	Partner freigeben
+Edit Commission	Provision bearbeiten
+Suspend Partner	Partner pausieren
+Activate Partner	Partner aktivieren
+Clicks → Referred Admins	Klicks → Empfohlene Admins
+Gross Revenue / Commission	Bruttoumsatz / Provision
+From	Aus
+gross	brutto
+Partner Performance Over Time	Partnerleistung im Zeitverlauf
+Individual referred revenue and commission history	Individueller empfohlener Umsatz und Provisionsverlauf
+Application & Payout Profile	Bewerbungs- & Auszahlungsprofil
+Niche / Industry	Nische / Branche
+Experience & Reach	Erfahrung & Reichweite
+Website / Social	Website / Social Media
+Heard About UpKlick	Aufmerksam geworden über
+Promotion Plan	Promotionsplan
+Payout Preference	Auszahlungsmethode
+No referred Admins yet.	Noch keine empfohlenen Admins.
+Comm	Prov.
+Edit Commission Rate	Provisionssatz bearbeiten
+Inherit platform default rate	Plattform-Standardsatz übernehmen
+Custom Commission Percentage (%)	Individueller Provisionssatz (%)
+Commission Recurrence Rule	Wiederholungsregel für Provisionen
+Inherit Platform Default	Plattformstandard übernehmen
+Recurring (Every Paid Plan Renewal)	Wiederkehrend (jede bezahlte Tarifverlängerung)
+First Paid Plan Only	Nur erster bezahlter Tarif
+Save Commission Rule	Provisionsregel speichern
+Reject Affiliate Application	Partnerbewerbung ablehnen
+Reason Note (Optional)	Begründung (optional)
+Optional feedback shown to the applicant…	Optionales Feedback, das dem Bewerber angezeigt wird…
+Confirm Reject	Ablehnung bestätigen
+Record Commission Payout	Provisionsauszahlung erfassen
+Mark	Markiere
+for	für
+as Paid.	als Ausgezahlt.
+Payout Reference / Transaction Note (Optional)	Auszahlungsreferenz / Transaktionsnotiz (optional)
+e.g. InstaPay #TX-98412 or Wise Transfer ID	z. B. InstaPay #TX-98412 oder Wise-Transaktions-ID
+Confirm Paid	Auszahlung bestätigen
+Reverse Commission Entry	Provisionseintrag stornieren
+Reversing	Das Stornieren von
+will deduct this amount from the affiliate balance.	zieht diesen Betrag vom Partnerguthaben ab.
+Reversal Reason (Optional)	Stornierungsgrund (optional)
+e.g. Subscription refunded or chargeback	z. B. Abonnement erstattet oder Rückbuchung
+Confirm Reversal	Stornierung bestätigen
+Partner approved! Referral code	Partner freigegeben! Empfehlungscode
+Affiliate application marked as rejected.	Partnerbewerbung als abgelehnt markiert.
+Partner account activated.	Partnerkonto aktiviert.
+Partner account suspended.	Partnerkonto pausiert.
+Enter a valid commission percentage between 0 and 100.	Geben Sie einen gültigen Provisionssatz zwischen 0 und 100 ein.
+Commission configuration updated.	Provisionskonfiguration aktualisiert.
+Commission marked as approved for payout.	Provision zur Auszahlung freigegeben.
+Commission payout recorded as Paid.	Provisionsauszahlung als bezahlt erfasst.
+Commission reversed and balances updated.	Provision storniert und Salden aktualisiert.
+Default commission rate must be between 0% and 100%.	Der Standard-Provisionssatz muss zwischen 0 % und 100 % liegen.
+Affiliate program settings saved.	Einstellungen des Partnerprogramms gespeichert.
+copied!	kopiert!
+Referral QR Code	Empfehlungs-QR-Code
+Download QR	QR herunterladen
+Bank Transfer	Banküberweisung
+Vodafone Cash	Vodafone Cash
+InstaPay	InstaPay
+PayPal	PayPal
+Wise	Wise
+Stripe	Stripe
+Marketing Agency	Marketingagentur
+SaaS & Content Creator	SaaS- & Content-Creator
+Media Buyer & Performance Marketer	Media Buyer & Performance-Marketer
+Business Consultant & Coach	Unternehmensberater & Coach
+Educator & Academy Owner	Trainer & Akademie-Inhaber
+Other Digital Business	Sonstiges Digitalunternehmen
+Social Media (Instagram / LinkedIn / Facebook / X)	Social Media (Instagram / LinkedIn / Facebook / X)
+YouTube / Video Review	YouTube / Video-Review
+Friend or Existing UpKlick Partner	Freund oder bestehender UpKlick-Partner
+Google Search	Google-Suche
+Agency Community or Event	Agentur-Community oder Event
+I Already Use UpKlick	Ich nutze UpKlick bereits
+Weak (min. 8 characters)	Schwach (mind. 8 Zeichen)
+Fair password	Ausreichendes Passwort
+Good password	Gutes Passwort
+Strong password	Starkes Passwort
+Partners	Partner
+Partner	Partner
+Partner Portal	Partnerportal
+Partner Sign In	Partner-Login
+Official UpKlick Affiliate Program	Offizielles UpKlick-Partnerprogramm
+Refer Agencies & Creators to UpKlick.	Empfehlen Sie Agenturen & Creator an UpKlick.
+Earn Recurring SaaS Revenue.	Verdienen Sie wiederkehrende SaaS-Provisionen.
+Partner with UpKlick to share an all-in-one AI, white-label CRM, funnel, and automation platform. Get your own branded referral signup page and earn transparent commissions on every paid subscription.	Werden Sie UpKlick-Partner und empfehlen Sie eine All-in-One-Plattform für KI, White-Label-CRM, Funnels und Automatisierung. Erhalten Sie Ihre eigene Anmeldeseite und verdienen Sie transparente Provisionen für jedes bezahlte Abo.
+Estimated Partner Earnings	Geschätzte Partnereinnahmen
+referred paid agencies	empfohlene zahlende Agenturen
+mo	Mon.
+year	Jahr
+Referred paid agencies	Empfohlene zahlende Agenturen
+Transparent Commission Ledger	Transparentes Provisionsbuch
+Track every click, trial Admin signup, and paid subscription commission in real time.	Verfolgen Sie jeden Klick, jede Testanmeldung und jede bezahlte Abo-Provision in Echtzeit.
+Dedicated Partner Signup Page & QR Kit	Eigene Partner-Anmeldeseite & QR-Kit
+Share a clean client registration page attributed strictly to your partner code.	Teilen Sie eine professionelle Kundenregistrierungsseite, die fest Ihrem Partnercode zugeordnet ist.
+Flexible Local & Global Payouts	Flexible lokale & globale Auszahlungen
+Receive payouts via Bank Transfer, InstaPay, Vodafone Cash, PayPal, Wise, or Stripe.	Erhalten Sie Auszahlungen per Banküberweisung, InstaPay, Vodafone Cash, PayPal, Wise oder Stripe.
+Apply to Become an UpKlick Partner	Als UpKlick-Partner bewerben
+Complete your partner profile below. Our team reviews applications promptly and unlocks your referral dashboard upon approval.	Vervollständigen Sie unten Ihr Partnerprofil. Unser Team prüft Bewerbungen zeitnah und schaltet Ihr Partner-Dashboard nach Freigabe frei.
+Full Name	Vollständiger Name
+Enter your full name	Vollständigen Namen eingeben
+Work Email	Geschäftliche E-Mail
+At least 8 characters	Mindestens 8 Zeichen
+Phone / WhatsApp	Telefon / WhatsApp
+What is your niche / industry?	Was ist Ihre Nische / Branche?
+How did you hear about UpKlick?	Wie haben Sie von UpKlick erfahren?
+Experience & Audience Reach	Erfahrung & Zielgruppenreichweite
+e.g. 4 years in agency consulting, 25K YouTube subscribers & active B2B newsletter	z. B. 4 Jahre Agenturberatung, 25.000 YouTube-Abonnenten & aktiver B2B-Newsletter
+Website, Social Profile, or Portfolio URL	Website-, Social-Media- oder Portfolio-URL
+Promotion Plan (How do you plan to promote UpKlick?)	Promotionsplan (Wie möchten Sie UpKlick bewerben?)
+Share your channels, tutorials, agency onboarding workshops, or content strategy for referring clients to UpKlick…	Beschreiben Sie Ihre Kanäle, Tutorials, Workshops oder Content-Strategie zur Empfehlung von UpKlick…
+Preferred Payout Method	Bevorzugte Auszahlungsmethode
+Payout Account / Handle (Optional)	Auszahlungskonto / Kennung (optional)
+IBAN, InstaPay @handle, wallet phone, or PayPal email	IBAN, InstaPay-Kennung, Wallet-Telefonnummer oder PayPal-E-Mail
+I agree to the UpKlick Affiliate Partner Terms and ethical promotion guidelines.	Ich stimme den UpKlick-Affiliate-Partnerbedingungen und den Richtlinien für faire Werbung zu.
+Submitting Application…	Bewerbung wird gesendet…
+Submit Partner Application	Partnerbewerbung absenden
+Encrypted partner credentials & real-time attribution	Verschlüsselte Partnerzugangsdaten & Echtzeit-Zuordnung
+Already applied?	Bereits beworben?
+Sign in here	Hier anmelden
+Please enter your full name (at least 2 characters).	Bitte geben Sie Ihren vollständigen Namen ein (mindestens 2 Zeichen).
+Please share your experience and audience size.	Bitte teilen Sie Ihre Erfahrung und Zielgruppengröße mit.
+Please describe how you plan to promote UpKlick.	Bitte beschreiben Sie, wie Sie UpKlick bewerben möchten.
+Please agree to the Affiliate Partner Terms to submit your application.	Bitte stimmen Sie den Partnerbedingungen zu, um Ihre Bewerbung abzusenden.
+Your partner application has been submitted for review!	Ihre Partnerbewerbung wurde zur Prüfung eingereicht!
+Invited by Official Partner	Eingeladen von offiziellem Partner
+Launch Your Admin & White-Label Workspace	Starten Sie Ihren Admin- & White-Label-Arbeitsbereich
+Build, Automate & Scale Your Business with	Bauen, automatisieren und skalieren Sie Ihr Unternehmen mit
+Create your Admin account in seconds and unlock AI agents, high-converting funnels, CRM pipelines, unified inbox, booking pages, and full white-label client management.	Erstellen Sie in Sekunden Ihr Admin-Konto und nutzen Sie KI-Agenten, Funnels, CRM-Pipelines, zentralen Posteingang, Buchungsseiten und vollständiges White-Label-Kundenmanagement.
+All 12 AI & Business Growth Tools Included	Alle 12 KI- & Wachstumstools enthalten
+Funnels, websites, CRM, WhatsApp & email automation, booking, and digital products in one hub.	Funnels, Websites, CRM, WhatsApp- & E-Mail-Automatisierung, Buchungen und digitale Produkte an einem Ort.
+Full White-Label Agency Capabilities	Vollständige White-Label-Funktionen für Agenturen
+Customize branding, manage client sub-accounts, and launch tailored plans under your own brand.	Passen Sie Ihr Branding an, verwalten Sie Kundenkonten und starten Sie eigene Tarife unter Ihrer Marke.
+Instant Provisioning & Starter AI Credits	Sofortige Bereitstellung & Start-KI-Guthaben
+Your isolated Admin workspace and complimentary trial credits activate immediately after signup.	Ihr eigener Admin-Arbeitsbereich und kostenloses Testguthaben werden sofort nach der Anmeldung aktiviert.
+Create Your UpKlick Admin Account	UpKlick-Admin-Konto erstellen
+Start instantly with your full name, work email, and password.	Starten Sie sofort mit Ihrem vollständigen Namen, Ihrer geschäftlichen E-Mail und Ihrem Passwort.
+Company / Workspace Name	Unternehmens- / Arbeitsbereichsname
+e.g. Growth Media Agency	z. B. Growth Media Agentur
+Partner Referral Code	Partner-Empfehlungscode
+Creating Your Workspace…	Ihr Arbeitsbereich wird erstellt…
+Create Admin Account	Admin-Konto erstellen
+By creating an account, you agree to our	Mit der Kontoerstellung stimmen Sie unseren Bedingungen zu:
+Instant Admin Workspace	Sofortiger Admin-Arbeitsbereich
+Already have an account? Sign in	Bereits ein Konto? Jetzt anmelden
+Welcome to UpKlick! Your Admin workspace is ready.	Willkommen bei UpKlick! Ihr Admin-Arbeitsbereich ist bereit.
+Application Under Review	Bewerbung wird geprüft
+Thank you for applying to UpKlick Partners!	Vielen Dank für Ihre Bewerbung bei UpKlick Partners!
+Your partner application has been received and is currently under review by the UpKlick Super Admin team. As soon as your account is approved, this screen will automatically unlock your unique referral link, branded client signup page, and commission dashboard.	Ihre Bewerbung ist eingegangen und wird derzeit vom UpKlick-Team geprüft. Sobald Ihr Konto freigegeben wird, schaltet diese Ansicht automatisch Ihren Empfehlungslink, Ihre Kunden-Anmeldeseite und Ihr Provisions-Dashboard frei.
+1. Submitted	1. Eingereicht
+2. Admin Review	2. Prüfung
+In progress	In Bearbeitung
+3. Link Unlocked	3. Link aktiv
+Upon approval	Nach Freigabe
+Not Approved	Nicht freigegeben
+Partner Application Update	Status Ihrer Partnerbewerbung
+Unfortunately, we could not approve your affiliate partner application at this time.	Leider konnten wir Ihre Partnerbewerbung derzeit nicht freigeben.
+Reviewer Note	Hinweis des Prüfers
+Account Suspended	Konto pausiert
+Your Partner Account is Currently Paused	Ihr Partnerkonto ist derzeit pausiert
+Referral tracking and partner dashboard access are paused on this account. Please reach out to UpKlick partner support if you have questions.	Empfehlungstracking und Zugriff auf das Partner-Dashboard sind für dieses Konto pausiert. Bei Fragen wenden Sie sich bitte an den UpKlick-Support.
+My Referrals	Meine Empfehlungen
+Marketing Kit & Signup Page	Marketing-Kit & Anmeldeseite
+Settings & Payout Info	Einstellungen & Auszahlung
+PARTNER CODE	PARTNERCODE
+Partner navigation	Partnernavigation
+Log Out	Abmelden
+Active UpKlick Partner	Aktiver UpKlick-Partner
+Recurring Commission	Wiederkehrende Provision
+Share Your Partner Link & Earn	Partnerlink teilen & verdienen
+Every Admin who signs up through your referral link or dedicated signup page is permanently attributed to your account.	Jeder Admin, der sich über Ihren Empfehlungslink oder Ihre Anmeldeseite registriert, wird dauerhaft Ihrem Konto zugeordnet.
+Copy Link	Link kopieren
+Preview Branded Signup Page	Vorschau der Anmeldeseite
+attribution window	Attributionsfenster
+Total Signups (Admins)	Anmeldungen gesamt (Admins)
+Attributed Admin workspaces	Zugeordnete Admin-Arbeitsbereiche
+Conversion rate	Conversion-Rate
+Total Earned Commission	Verdiente Gesamtprovision
+partner share	Partneranteil
+Pending Balance	Offenes Guthaben
+Min payout	Mindestauszahlung
+Paid Out	Ausgezahlt
+Completed payouts	Abgeschlossene Auszahlungen
+Conversion Rate	Conversion-Rate
+Paid Admins vs. traffic	Zahlende Admins im Verhältnis zum Traffic
+Ready for Payout	Bereit zur Auszahlung
+Approved commissions	Freigegebene Provisionen
+Your Earnings & Referral Activity	Ihre Einnahmen & Empfehlungsaktivität
+Track daily and monthly commissions, clicks, and referred Admin signups	Verfolgen Sie tägliche und monatliche Provisionen, Klicks und empfohlene Admin-Anmeldungen
+Search referred client or plan…	Empfohlenen Kunden oder Tarif suchen…
+Signup Date	Anmeldedatum
+Current Plan	Aktueller Tarif
+Total Revenue Generated	Generierter Gesamtumsatz
+Your Commission Earned	Ihre verdiente Provision
+No referred Admin accounts yet	Noch keine empfohlenen Admin-Konten
+Share your referral link or dedicated signup page to start attributing new Admin accounts.	Teilen Sie Ihren Empfehlungslink oder Ihre Anmeldeseite, um neue Admin-Konten zuzuordnen.
+Payout Balance & Threshold	Auszahlungsguthaben & Schwelle
+Update Payout Info	Auszahlungsdaten aktualisieren
+Unpaid Balance	Unbezahltes Guthaben
+Referred Client	Empfohlener Kunde
+Plan Price	Tarifpreis
+Your %	Ihr %
+Your Payout	Ihre Auszahlung
+Payout Reference	Auszahlungsreferenz
+No commission events recorded yet	Noch keine Provisionseinträge vorhanden
+When your referred Admins upgrade to a paid plan, your exact percentage commission appears here.	Sobald empfohlene Admins einen kostenpflichtigen Tarif buchen, erscheint Ihre genaue Provision sofort hier.
+Your Dedicated Client Signup Links	Ihre persönlichen Kunden-Anmeldelinks
+Prospective clients enter their Full Name, Work Email, and Password to launch a real Admin workspace attributed permanently to you.	Interessenten geben Namen, geschäftliche E-Mail und Passwort ein, um einen echten Admin-Arbeitsbereich zu starten, der dauerhaft Ihnen zugeordnet ist.
+Short Partner Referral Link	Kurzer Partner-Empfehlungslink
+Short referral link	Kurzer Empfehlungslink
+Direct Client Signup Form URL	Direkte URL zum Kunden-Anmeldeformular
+Signup page URL	URL der Anmeldeseite
+Test or Share Live Page	Live-Seite testen oder teilen
+Use the QR code on slides, workshops, or social media cards so clients scan straight into your attributed signup page.	Nutzen Sie den QR-Code auf Folien, in Workshops oder Social-Media-Posts, damit Kunden direkt auf Ihre Anmeldeseite gelangen.
+Open Live Signup Page	Live-Anmeldeseite öffnen
+Client Signup Page Preview	Vorschau der Kunden-Anmeldeseite
+Attributed automatically to code	Automatisch zugeordnet zu Code
+Password (8+ characters)	Passwort (8+ Zeichen)
+Ready-to-Use Promotional Copy	Sofort nutzbare Werbetexte
+One-click swipe copy with your unique referral URL already embedded.	Kopieren Sie mit einem Klick fertige Werbetexte, die Ihren persönlichen Empfehlungslink bereits enthalten.
+English Pitch	Englischer Werbetext
+Copy English Copy	Englischen Text kopieren
+Arabic Pitch	Arabischer Werbetext
+Copy Arabic Copy	Arabischen Text kopieren
+Promotional copy	Werbetext
+Partner Profile & Payout Settings	Partnerprofil & Auszahlungseinstellungen
+Keep your contact details and preferred payout destination up to date.	Halten Sie Ihre Kontaktdaten und Ihr bevorzugtes Auszahlungskonto aktuell.
+Active Commission Tier	Aktive Provisionsstufe
+Partner Code	Partnercode
+Account Email	Konto-E-Mail
+Partner Bio / Notes	Partner-Biografie / Notizen
+Payout Account Details	Auszahlungskontodaten
+Save Partner Settings	Partnereinstellungen speichern
+Partner profile and payout settings saved.	Partnerprofil und Auszahlungseinstellungen gespeichert.
+Affiliate applications are temporarily paused.	Partnerbewerbungen sind vorübergehend pausiert.
+Please share your experience and audience reach.	Bitte teilen Sie Ihre Erfahrung und Reichweite mit.
+Please agree to the Affiliate Partner Terms to apply.	Bitte stimmen Sie den Partnerbedingungen zu, um sich zu bewerben.

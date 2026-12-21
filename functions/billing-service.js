@@ -3,6 +3,7 @@ import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { getFirestore } from 'firebase-admin/firestore';
 import { randomUUID } from 'node:crypto';
 import { BillingError, executeBilling } from './billing-engine.js';
+import { processAffiliateCommissionForRequest } from './affiliate-service.js';
 
 /** Firestore rejects `undefined` values — drop them recursively before writing. */
 export function stripUndefined(value) {
@@ -65,7 +66,7 @@ export function toHttpsError(error) {
 
 export async function billingServiceRequest(request, { actor, db }) {
   const user = await actor(request);
-  if (['PLATFORM_FINANCE', 'PLATFORM_SUPPORT'].includes(user.role)) throw new HttpsError('permission-denied', 'This role has reporting access only.');
+  if (['PLATFORM_FINANCE', 'PLATFORM_SUPPORT', 'AFFILIATE'].includes(user.role)) throw new HttpsError('permission-denied', 'This role has reporting access only.');
   const operation = request.data?.operation;
   if (typeof operation !== 'string') throw new HttpsError('invalid-argument', 'Provide a billing operation.');
   if (operation === 'fulfillGatewayBilling') {
@@ -76,7 +77,20 @@ export async function billingServiceRequest(request, { actor, db }) {
       ? { ...request.data, gatewayPaid: false }
       : request.data;
   try {
-    return await db.runTransaction(tx => executeBilling(operation, safeData, user, transactionStore(db, tx)));
+    const result = await db.runTransaction(tx => executeBilling(operation, safeData, user, transactionStore(db, tx)));
+    const approvedRequestId =
+      operation === 'decideRequest' &&
+      ['approve', 'approved'].includes(String(safeData?.decision || '').toLowerCase().trim())
+        ? safeData?.requestId
+        : result?.request?.status === 'approved'
+          ? result.request.id
+          : null;
+    if (approvedRequestId) {
+      await processAffiliateCommissionForRequest(db, approvedRequestId).catch(err => {
+        console.error('processAffiliateCommissionForRequest failed:', approvedRequestId, err);
+      });
+    }
+    return result;
   } catch (error) {
     throw toHttpsError(error);
   }

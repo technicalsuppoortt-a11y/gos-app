@@ -149,7 +149,7 @@ export async function endActivation() {
 }
 
 const resolvedProfileSignatures = new WeakMap<User, string>();
-const profileSignature = (value: Record<string, unknown> | undefined) => JSON.stringify([value?.role, value?.tenantId, value?.name, value?.avatar, value?.accountType, value?.billingOwnerId, value?.supportParentId, value?.createdBy, value?.allowedTabs, value?.adminPermissions, value?.parentAdminId, value?.mustChangePassword, value?.portalPasswordChangeRequired]);
+const profileSignature = (value: Record<string, unknown> | undefined) => JSON.stringify([value?.role, value?.tenantId, value?.name, value?.avatar, value?.accountType, value?.billingOwnerId, value?.supportParentId, value?.createdBy, value?.allowedTabs, value?.adminPermissions, value?.parentAdminId, value?.mustChangePassword, value?.portalPasswordChangeRequired, value?.affiliateStatus, value?.affiliateCode]);
 const customerPwClearedKey = (uid: string) => `gos.portal.pw_changed:${uid}`;
 const suspendedStatus = (value: unknown) => ['deactivated', 'inactive', 'suspended', 'deleted'].includes(String(value).toLowerCase());
 const welcomeAttemptedEmails = new Set<string>();
@@ -161,7 +161,7 @@ function triggerFirstLoginWelcomeOnce(
   hasImpersonatedClaim: boolean,
 ) {
   if (hasImpersonatedClaim || store.getState().auth.impersonation) return;
-  if (data?.defaultAgencyFor) return;
+  if (data?.defaultAgencyFor || String(data?.role || '').toUpperCase() === 'AFFILIATE') return;
   if (data?.firstLoginAt || data?.welcomeEmailSentAt || data?.welcomeEmailClaimedAt) return;
   const cleanEmail = String(user.email || data?.email || '')
     .trim()
@@ -312,7 +312,7 @@ export async function resolveSession(user: User, forceRefreshToken = false): Pro
   }
 
   const rawClaimRole = typeof tokenResult.claims.role === 'string' ? tokenResult.claims.role.toUpperCase() : undefined;
-  const claimRole = isPlatformTeamRole(rawClaimRole) || rawClaimRole === 'ADMIN' || rawClaimRole === 'USER' || rawClaimRole === 'CUSTOMER' ? rawClaimRole : undefined;
+  const claimRole = isPlatformTeamRole(rawClaimRole) || rawClaimRole === 'ADMIN' || rawClaimRole === 'USER' || rawClaimRole === 'CUSTOMER' || rawClaimRole === 'AFFILIATE' ? rawClaimRole : undefined;
   const claimTenantId = typeof tokenResult.claims.tenantId === 'string' ? tokenResult.claims.tenantId : undefined;
 
   if (suspendedStatus(data?.status)) throw new SessionError('DEACTIVATED');
@@ -378,6 +378,8 @@ export async function resolveSession(user: User, forceRefreshToken = false): Pro
     ? 'ADMIN'
     : rawDataRole === 'CUSTOMER'
     ? 'CUSTOMER'
+    : rawDataRole === 'AFFILIATE'
+    ? 'AFFILIATE'
     : 'USER';
 
   // Cryptographically verified custom claims from the ID token take precedence; fall back to Firestore profile or USER.
@@ -429,7 +431,7 @@ export async function resolveSession(user: User, forceRefreshToken = false): Pro
     writeBootAuthScope({
       uid: user.uid,
       role,
-      tenantId: role === 'CUSTOMER' ? '' : tenantId,
+      tenantId: role === 'CUSTOMER' || role === 'AFFILIATE' ? '' : tenantId,
     });
   }
   resolvedProfileSignatures.set(user, profileSignature(data));
@@ -484,9 +486,15 @@ export async function resolveSession(user: User, forceRefreshToken = false): Pro
             ...(typeof data.ownerEmail === 'string' && data.ownerEmail ? { ownerEmail: data.ownerEmail } : {}),
           }
         : {}),
+      ...(role === 'AFFILIATE' && ['pending', 'active', 'rejected', 'suspended'].includes(String(data?.affiliateStatus || ''))
+        ? { affiliateStatus: String(data?.affiliateStatus) as 'pending' | 'active' | 'rejected' | 'suspended' }
+        : {}),
+      ...(role === 'AFFILIATE' && typeof data?.affiliateCode === 'string' && data.affiliateCode
+        ? { affiliateCode: data.affiliateCode }
+        : {}),
     },
     role,
-    tenant: role === 'CUSTOMER'
+    tenant: role === 'CUSTOMER' || role === 'AFFILIATE'
       ? null
       : { id: tenantId, name: phoenix?.brand.name || data?.tenantName || (isPlatformTeamRole(role) ? 'Platform Management' : 'Your workspace'), logo: phoenix?.logo },
     token: tokenResult.token,

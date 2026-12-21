@@ -21,5 +21,7 @@
   "dark_mode": "Donkere modus",
   "light_mode": "Lichte modus",
   "orders": "Bestellingen",
-  "requests": "Betaalverzoeken"
+  "requests": "Betaalverzoeken",
+  "affiliates": "Affiliatebeheer",
+  "partner_portal": "Partnerportaal"
 }

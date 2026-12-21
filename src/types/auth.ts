@@ -1,5 +1,6 @@
 export type PlatformTeamRole = 'SUPER_ADMIN' | 'PLATFORM_SUPPORT' | 'PLATFORM_FINANCE';
-export type Role = 'USER' | 'ADMIN' | 'CUSTOMER' | PlatformTeamRole;
+export type AffiliateAccountStatus = 'pending' | 'active' | 'rejected' | 'suspended';
+export type Role = 'USER' | 'ADMIN' | 'CUSTOMER' | 'AFFILIATE' | PlatformTeamRole;
 
 export interface User {
   id: string;
@@ -21,6 +22,8 @@ export interface User {
   ownerId?: string;
   ownerName?: string;
   ownerEmail?: string;
+  affiliateStatus?: AffiliateAccountStatus;
+  affiliateCode?: string;
 }
 
 export interface Tenant {

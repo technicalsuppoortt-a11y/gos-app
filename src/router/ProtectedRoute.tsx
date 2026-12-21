@@ -14,6 +14,7 @@ export function routeForRole(role: Role | null, allowedTabs?: readonly string[] 
   if (role === 'ADMIN') return '/admin';
   if (role === 'USER') return '/dashboard';
   if (role === 'CUSTOMER') return '/portal';
+  if (role === 'AFFILIATE') return '/affiliate';
   return '/auth/login';
 }
 
@@ -48,6 +49,6 @@ export const DefaultRedirect: React.FC = () => {
 
 export const RouteLoading: React.FC = () => {
   const { pathname } = useLocation();
-  const dashboard = /^\/(dashboard|admin|super-admin|crm|portal)(\/|$)/.test(pathname);
+  const dashboard = /^\/(dashboard|admin|super-admin|crm|portal|affiliate)(\/|$)/.test(pathname);
   return dashboard ? <WorkspaceLoading/> : <WorkspaceSkeleton variant="spinner" fullScreen/>;
 };

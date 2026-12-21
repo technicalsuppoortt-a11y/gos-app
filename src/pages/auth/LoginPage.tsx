@@ -347,6 +347,13 @@ export const LoginPage: React.FC = () => {
         )}
 
         <div className="login-trust mt-6 flex items-center justify-center gap-2 text-xs text-slate-500 dark:text-slate-300"><BadgeCheck size={15} className="text-emerald-500"/><span>{translateText(isPortalInvite ? "Encrypted access to your purchased library" : "Secure access to your workspace")}</span></div>
+        {!isPortalInvite && (
+          <div className="mt-3 text-center text-xs text-slate-500 dark:text-slate-400">
+            <Link to="/affiliate/apply" className="font-semibold text-violet-600 hover:underline dark:text-violet-400">
+              {translateText("Become an UpKlick Affiliate Partner")}
+            </Link>
+          </div>
+        )}
       </motion.div>
 
       <footer className="login-footer flex flex-wrap items-center justify-between gap-y-2 text-[11px] text-slate-400 dark:text-slate-400 mt-6">

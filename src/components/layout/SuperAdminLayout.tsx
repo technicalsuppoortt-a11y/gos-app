@@ -6,7 +6,8 @@ import { showToast as authToast } from '../../utils/toast';
 import { useUILanguage, translateText, translateTextForLanguage, localizeNode } from '../../i18n/display';
 import React, { useEffect, useRef, useState } from 'react';
 import { Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { Activity, ArrowLeft, BarChart3, Bell, CreditCard, Globe, Mail, PanelsTopLeft, Landmark, Layers, LayoutDashboard, LogOut, Puzzle, Search, Settings, Users, ShieldCheck, Menu, X, Grid2X2, MessageCircle, Workflow } from 'lucide-react';
+import { Activity, ArrowLeft, BarChart3, Bell, CreditCard, Globe, Handshake, Mail, PanelsTopLeft, Landmark, Layers, LayoutDashboard, LogOut, Puzzle, Search, Settings, Users, ShieldCheck, Menu, X, Grid2X2, MessageCircle, Workflow } from 'lucide-react';
+import { usePendingAffiliatesCount } from '../../backend/affiliates';
 import { matchesLocalizedSearch } from '../../utils/arabicSearch';
 import { useSelector } from 'react-redux';
 import type { RootState } from '../../store';
@@ -24,6 +25,7 @@ import './header-navigation.css';
 const navigation: { label: string; ar?: string; to: string; icon: typeof LayoutDashboard; end?: boolean }[] = [
   { label: 'Overview', to: '/super-admin', icon: LayoutDashboard, end: true },
   { label: 'All Admins', ar: 'جميع المسؤولين', to: '/super-admin/clients', icon: Users },
+  { label: 'Affiliate Management', ar: 'إدارة المسوقين بالعمولة', to: '/super-admin/affiliates', icon: Handshake },
   { label: 'Plans & Credits', ar: 'الباقات والرصيد', to: '/super-admin/plans', icon: Layers },
   { label: 'Templates', ar: 'القوالب', to: '/super-admin/dashboard-management', icon: Grid2X2 },
   { label: 'Automation templates', ar: 'قوالب الأتمتة', to: '/super-admin/automation-templates', icon: Workflow },
@@ -71,6 +73,7 @@ export const SuperAdminLayout: React.FC = () => {
   }, [user?.id]);
   const effectiveAllowedTabs = liveTabsOverride ?? user?.allowedTabs;
   const canOpen = (path: string) => canOpenPlatformPage(role, path, effectiveAllowedTabs);
+  const pendingAffiliatesCount = usePendingAffiliatesCount(canOpen('/super-admin/affiliates'));
   const home = isPlatformTeamRole(role) ? platformHome(role, effectiveAllowedTabs) : '/auth/login';
   const visibleNav = navigation.filter(item => canOpen(item.to));
   const name = user?.name || translateText('Platform team');
@@ -174,7 +177,7 @@ export const SuperAdminLayout: React.FC = () => {
       <div className="sa-nav-label">{translateText("PLATFORM")}</div>
       {role === 'SUPER_ADMIN' && <div className="adm-switcher-wrap" style={{ padding: '0 4px 12px' }}><PlatformAccountSwitcher/></div>}
       <nav className="sa-nav" aria-label={translateText("Super admin navigation")}>
-        {localizeNode(visibleNav.map(({ label, ar, to, icon: Icon, end }) => <NavLink key={label} to={to} end={end} className={({ isActive }) => `sa-nav-link${isActive ? ' active' : ''}`}><Icon size={15}/><span>{ar && language.startsWith('ar') ? ar : localizeNode(label)}</span></NavLink>))}
+        {localizeNode(visibleNav.map(({ label, ar, to, icon: Icon, end }) => <NavLink key={label} to={to} end={end} className={({ isActive }) => `sa-nav-link${isActive ? ' active' : ''}`}><Icon size={15}/><span>{ar && language.startsWith('ar') ? ar : localizeNode(label)}</span>{to === '/super-admin/affiliates' && pendingAffiliatesCount > 0 && <b className="sa-nav-badge" title={translateText('Pending affiliate applications')}>{pendingAffiliatesCount}</b>}</NavLink>))}
       </nav>
       <div className="sa-sidebar-footer">
         {canOpen('/super-admin/support') && <NavLink to="/super-admin/support" className={({ isActive }) => `sa-nav-link sa-support-link${isActive ? ' active' : ''}`} title={translateText("Support")}><MessageCircle size={17}/><span>{translateText("Support")}</span></NavLink>}

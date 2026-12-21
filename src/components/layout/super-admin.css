@@ -80,3 +80,5 @@ html.dark .sa-search { background: #151a33; border-color: rgba(167, 139, 250, 0.
 html.dark .sa-search input { color: #f6f7ff; }
 html.dark .sa-table-scroll th { color: #b2bcdd; }
 html.dark .sa-table-scroll td { color: #e8ecf9; border-top-color: rgba(167, 139, 250, 0.14); }
+.sa-nav-badge { margin-inline-start: auto; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: #f59e0b; color: #111827; font-size: 9.5px; font-weight: 800; display: inline-grid; place-items: center; line-height: 1; }
+.sa-nav-link.active .sa-nav-badge { background: #ffffff; color: #6d28d9; }

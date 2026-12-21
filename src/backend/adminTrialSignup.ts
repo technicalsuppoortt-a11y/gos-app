@@ -1,5 +1,6 @@
 import { isDemoAccount } from './demoContext';
 import { callBackend } from './firebase';
+import { clearPersistedReferralCode, normalizeReferralCode, readPersistedReferralCode } from './affiliates';
 
 export type RegisterTrialAdminInput = {
   name: string;
@@ -10,6 +11,7 @@ export type RegisterTrialAdminInput = {
   language: string;
   acceptTrialTerms: boolean;
   requestId: string;
+  refCode?: string;
 };
 
 export type RegisterTrialAdminResult = {
@@ -18,6 +20,7 @@ export type RegisterTrialAdminResult = {
   trialDays: number;
   credits: number;
   status: 'trialing';
+  referredByCode?: string;
   localTrialFallback?: boolean;
 };
 
@@ -71,8 +74,11 @@ function isReachabilityOrCorsFailure(error: unknown): boolean {
 }
 
 export async function registerTrialAdminAccount(
-  input: RegisterTrialAdminInput,
+  rawInput: RegisterTrialAdminInput,
 ): Promise<RegisterTrialAdminResult> {
+  const resolvedRef = normalizeReferralCode(rawInput.refCode || readPersistedReferralCode());
+  const input: RegisterTrialAdminInput = resolvedRef ? { ...rawInput, refCode: resolvedRef } : rawInput;
+
   // Inside the isolated Demo / Launch Brand module graph, use the in-memory demo adapter directly.
   if (isDemoAccount) {
     return callBackend<RegisterTrialAdminResult>('registerTrialAdmin', input, 60000);
@@ -110,6 +116,7 @@ export async function registerTrialAdminAccount(
         } | null;
 
         if (response.ok && (body?.result || body?.data)) {
+          if (resolvedRef) clearPersistedReferralCode();
           return { ...(body.result || body.data)!, localTrialFallback: false };
         }
 
@@ -142,6 +149,7 @@ export async function registerTrialAdminAccount(
 
   try {
     const result = await callBackend<RegisterTrialAdminResult>('registerTrialAdmin', input, 60000);
+    if (resolvedRef) clearPersistedReferralCode();
     return { ...result, localTrialFallback: false };
   } catch (error) {
     if (localHost && isReachabilityOrCorsFailure(error)) {
