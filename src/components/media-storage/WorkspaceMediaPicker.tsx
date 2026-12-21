@@ -40,7 +40,7 @@ import {
   ACCEPTED_ALL_MEDIA_INPUT,
   MediaUploadModal,
 } from '../../pages/media-storage/MediaUploadEditModal';
-import { renderMediaThumbVisual } from '../../pages/media-storage/MediaStoragePage';
+import { renderMediaThumbVisual } from '../../pages/media-storage/mediaThumbVisual';
 import '../../pages/media-storage/media-storage.css';
 
 export type MediaPickerAccept =

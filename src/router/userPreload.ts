@@ -136,7 +136,7 @@ export function warmUserDashboardRoutes() {
     }
   };
 
-  // Wave 1: High-traffic core operational tabs
+  // Wave 1: High-traffic core operational tabs (excluding heavy builder bundle)
   scheduleIdle(() => {
     void Promise.allSettled([
       LazyDashboardPage.preload(),
@@ -144,9 +144,8 @@ export function warmUserDashboardRoutes() {
       preloadSubpage('crm'),
       preloadSubpage('products'),
       preloadSubpage('analytics'),
-      LazyFunnelBuilder.preload(),
     ]);
-  }, 180);
+  }, 1500);
 
   // Wave 2: Secondary operational & settings tabs
   scheduleIdle(() => {
@@ -159,5 +158,10 @@ export function warmUserDashboardRoutes() {
       LazySettingsWorkspace.preload(),
       LazyUserSupportPage.preload(),
     ]);
-  }, 900);
+  }, 3500);
+
+  // Wave 3: Heavy Funnel/Website builder bundle warmed last once workspace is completely idle
+  scheduleIdle(() => {
+    void Promise.allSettled([LazyFunnelBuilder.preload()]);
+  }, 6500);
 }

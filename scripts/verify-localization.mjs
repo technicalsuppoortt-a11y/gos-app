@@ -11,26 +11,25 @@ const patternsDe = JSON.parse(fs.readFileSync('src/i18n/locales/patterns-de.json
 const landingGovernance = JSON.parse(fs.readFileSync('src/i18n/locales/landing-governance.json', 'utf8'));
 const builderFixes = JSON.parse(fs.readFileSync('src/i18n/locales/builder-fixes.json', 'utf8'));
 
-const rawTranslate = fs
-  .readFileSync('src/i18n/translate.ts', 'utf8')
-  .replace("import catalogAr from './locales/display-ar.json';", `const catalogAr = ${JSON.stringify(catalogAr)};`)
-  .replace("import patternsAr from './locales/patterns-ar.json';", `const patternsAr = ${JSON.stringify(patternsAr)};`)
-  .replace("import catalogNl from './locales/display-nl.json';", `const catalogNl = ${JSON.stringify(catalogNl)};`)
-  .replace("import patternsNl from './locales/patterns-nl.json';", `const patternsNl = ${JSON.stringify(patternsNl)};`)
-  .replace("import catalogDe from './locales/display-de.json';", `const catalogDe = ${JSON.stringify(catalogDe)};`)
-  .replace("import patternsDe from './locales/patterns-de.json';", `const patternsDe = ${JSON.stringify(patternsDe)};`)
-  .replace("import landingGovernance from './locales/landing-governance.json';", `const landingGovernance = ${JSON.stringify(landingGovernance)};`)
-  .replace("import builderFixes from './locales/builder-fixes.json';", `const builderFixes = ${JSON.stringify(builderFixes)};`);
+const rawTranslate = fs.readFileSync('src/i18n/translate.ts', 'utf8');
 
 const source = ts.transpile(rawTranslate, { target: ts.ScriptTarget.ES2023, module: ts.ModuleKind.ESNext });
-const { resolveDisplayTranslation: tr } = await import('data:text/javascript;base64,' + Buffer.from(source).toString('base64'));
+const translateMod = await import('data:text/javascript;base64,' + Buffer.from(source).toString('base64'));
+const registerAllLocales = (reg) => {
+  reg('ar', { ...catalogAr, ...landingGovernance.ar, ...builderFixes.ar }, patternsAr);
+  reg('nl', { ...catalogNl, ...landingGovernance.nl, ...builderFixes.nl }, patternsNl);
+  reg('de', { ...catalogDe, ...landingGovernance.de, ...builderFixes.de }, patternsDe);
+};
+registerAllLocales(translateMod.registerDisplayBundle);
+const { resolveDisplayTranslation: tr } = translateMod;
 
-const displaySource = fs.readFileSync('src/i18n/display.ts', 'utf8').replace(/^import .*;\r?\n/gm, '');
+const displaySource = fs.readFileSync('src/i18n/display.ts', 'utf8').replace(/^import [\s\S]*?;\r?\n/gm, '');
 const isolated = ts.transpile(
-  `const i18n={language:'en',resolvedLanguage:'en',on(){},off(){}}; const useSyncExternalStore=(_subscribe:any,read:any)=>read(); export const testLanguage=(language:string)=>{i18n.language=language; i18n.resolvedLanguage=language;};\n${source}\n${displaySource}`,
+  `const i18n={language:'en',resolvedLanguage:'en',on(){},off(){}}; const useEffect=()=>{}; const useSyncExternalStore=(_subscribe:any,read:any)=>read(); export const testLanguage=(language:string)=>{i18n.language=language; i18n.resolvedLanguage=language;};\n${source}\n${displaySource}`,
   { target: ts.ScriptTarget.ES2023, module: ts.ModuleKind.ESNext },
 );
 const display = await import('data:text/javascript;base64,' + Buffer.from(isolated).toString('base64'));
+registerAllLocales(display.registerDisplayBundle);
 
 // Direction checks across all 4 supported locales
 display.testLanguage('en');

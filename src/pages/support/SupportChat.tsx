@@ -1,5 +1,4 @@
-import { SupportAssignments } from './SupportAssignments';
-import { useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { useSelector } from 'react-redux';
 import { Timestamp, collection, limit, onSnapshot, orderBy, query, where } from 'firebase/firestore';
 import { ref, uploadBytes } from 'firebase/storage';
@@ -9,8 +8,11 @@ import { auth, db, storage, callBackend, backendError } from '../../backend/fire
 import { useUILanguage, translateText } from '../../i18n/display';
 import { SupportDialog } from './SupportDialog';
 import { SupportMedia } from './SupportMedia';
+import { fetchSupportContacts } from './supportPrefetch';
 import { formatDuration, inspectAudio, roleLabel, roomKey, tokenizeSupportLinks, type Contact, type Attachment, type Message, type Room } from './support-model';
 import './support.css';
+
+const SupportAssignments = lazy(() => import('./SupportAssignments').then(m => ({ default: m.SupportAssignments })));
 
 function SupportLinkedText({ text }: { text: string }) {
   const parts = tokenizeSupportLinks(text);
@@ -39,8 +41,6 @@ function SupportLinkedText({ text }: { text: string }) {
 }
 
 const request = <T,>(data: Record<string, unknown>, timeout?: number) => callBackend<T>('supportChat', data, timeout);
-// Fail fast instead of hanging on "Loading contacts…" (callable default is 70 s).
-const CONTACTS_TIMEOUT_MS = 20000;
 const CONTACTS_CACHE_PREFIX = 'gos-support-contacts:';
 const emojis = ['👍', '❤️', '😂', '🎉', '🙏', '👀'];
 export function SupportChat() {
@@ -56,7 +56,7 @@ export function SupportChat() {
     return dt.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
   };
   const [contacts, setContacts] = useState<Contact[]>([]), [selected, setSelected] = useState<Contact | null>(null);
-  const [roomId, setRoomId] = useState(''), [openedRoomId, setOpenedRoomId] = useState(''), [messages, setMessages] = useState<Message[]>([]), [optimisticMessages, setOptimisticMessages] = useState<Message[]>([]), [rooms, setRooms] = useState<Room[]>([]);
+  const [roomId, setRoomId] = useState(''), [openedRoomId, setOpenedRoomId] = useState(''), [messages, setMessages] = useState<Message[]>([]), [optimisticMessages, setOptimisticMessages] = useState<Message[]>([]), [rooms, setRooms] = useState<Room[]>([]), [roomsLoaded, setRoomsLoaded] = useState(false);
   const [pinnedMessages, setPinnedMessages] = useState<Message[]>([]);
   const [search, setSearch] = useState(''), [text, setText] = useState(''), [files, setFiles] = useState<File[]>([]), [reply, setReply] = useState<Message | null>(null);
   const [error, setError] = useState(''), [notice, setNotice] = useState(''), [loading, setLoading] = useState(true), [busy, setBusy] = useState(false);
@@ -72,7 +72,7 @@ export function SupportChat() {
   const recorder = useRef<MediaRecorder | null>(null), mounted = useRef(true), recordingTimer = useRef<ReturnType<typeof setInterval> | undefined>(undefined);
   const olderScroll = useRef<{ top: number; height: number } | null>(null), serial = useRef(0);
   useEffect(() => {
-    serial.current++; setSelected(null); setRoomId(''); setOpenedRoomId(''); setMessages([]); setRooms([]); setContacts([]); setBusy(false); setError(''); setNotice(''); setContactsError(''); contactsLoaded.current = false; pending.current = null;
+    serial.current++; setSelected(null); setRoomId(''); setOpenedRoomId(''); setMessages([]); setRooms([]); setRoomsLoaded(false); setContacts([]); setBusy(false); setError(''); setNotice(''); setContactsError(''); contactsLoaded.current = false; pending.current = null;
     if (recorder.current?.state === 'recording') recorder.current.stop();
     recorder.current?.stream.getTracks().forEach(track => track.stop());
     clearInterval(recordingTimer.current); setRecording(false);
@@ -118,9 +118,8 @@ export function SupportChat() {
       setContacts(cached); setLoading(false);
       if (role === 'USER' && cached.length === 1) setSelected(previous => previous ?? cached![0]);
     } else if (!contactsLoaded.current) setLoading(true);
-    void request<{ contacts: Contact[] }>({ operation: 'contacts' }, CONTACTS_TIMEOUT_MS).then(r => {
+    void fetchSupportContacts(user?.id ?? '', role ?? '', contactRevision > 0).then(next => {
       if (!active) return;
-      const next = Array.isArray(r?.contacts) ? r.contacts : [];
       contactsLoaded.current = true;
       setContacts(next); setContactsError('');
       if (cacheKey) { try { sessionStorage.setItem(cacheKey, JSON.stringify(next)); } catch { /* storage unavailable */ } }
@@ -135,25 +134,43 @@ export function SupportChat() {
     return () => { active = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.id, role, contactRevision]);
+  const selectedRoomId = selected && user?.id ? roomKey(user.id, selected.id) : '';
+  const singleUserRoomId = role === 'USER' && !selected && rooms.length === 1 ? rooms[0].id : '';
+  const activeRoomId = roomId || selectedRoomId || singleUserRoomId;
   const roomExists = Boolean(roomId && (openedRoomId === roomId || rooms.some(r => r.id === roomId)));
+  const activeRoomExists = Boolean(activeRoomId && (selectedRoomId ? (roomId ? roomExists : rooms.some(r => r.id === selectedRoomId)) : true));
+  const roomsLoadedRef = useRef(false);
+  roomsLoadedRef.current = roomsLoaded;
+  const roomsRef = useRef(rooms);
+  roomsRef.current = rooms;
+  const prevActiveRoomRef = useRef('');
   useEffect(() => {
     if (!user?.id) return;
     if (auth.currentUser && auth.currentUser.uid !== user.id) return;
     return onSnapshot(
       query(collection(db, 'supportRooms'), where('participants', 'array-contains', user.id)),
-      snap => setRooms(snap.docs.map(d => ({ ...d.data(), id: d.id } as Room))),
+      snap => {
+        setRooms(snap.docs.map(d => ({ ...d.data(), id: d.id } as Room)));
+        setRoomsLoaded(true);
+      },
       e => {
+        setRoomsLoaded(true);
         if ((e as { code?: string })?.code === 'permission-denied') return;
         setError(backendError(e));
       },
     );
   }, [user?.id]);
   useEffect(() => {
-    serial.current++; setRoomId(''); setOpenedRoomId(''); setMessages([]); setOptimisticMessages([]); setText(''); setFiles([]); setReply(null); setEditing(null); setMenu(null); setMessageLimit(100); setError(''); pending.current = null;
+    serial.current++; setRoomId(''); setOpenedRoomId(''); setOptimisticMessages([]); setText(''); setFiles([]); setReply(null); setEditing(null); setMenu(null); setMessageLimit(100); setError(''); pending.current = null;
     if (!selected || !user?.id) return;
     let active = true;
     const immediateRoomId = roomKey(user.id, selected.id);
     setRoomId(immediateRoomId);
+    // Avoid a redundant `open` callable transaction when the room document already exists.
+    if (roomsLoadedRef.current && roomsRef.current.some(r => r.id === immediateRoomId)) {
+      setOpenedRoomId(immediateRoomId);
+      return () => { active = false; };
+    }
     void request<{ roomId: string }>({ operation: 'open', recipientId: selected.id })
       .then(r => {
         if (!active) return;
@@ -165,31 +182,38 @@ export function SupportChat() {
     return () => { active = false; };
   }, [selected?.id, user?.id]);
   useEffect(() => {
-    if (!roomId || !selected || !roomExists) return;
+    if (prevActiveRoomRef.current !== activeRoomId) {
+      prevActiveRoomRef.current = activeRoomId;
+      setMessages([]);
+      setPinnedMessages([]);
+    }
+    if (!activeRoomId || !activeRoomExists) return;
     if (auth.currentUser && user?.id && auth.currentUser.uid !== user.id) return;
-    return onSnapshot(query(collection(db, 'supportRooms', roomId, 'messages'), orderBy('createdAt', 'desc'), limit(messageLimit)), snap => {
+    return onSnapshot(query(collection(db, 'supportRooms', activeRoomId, 'messages'), orderBy('createdAt', 'desc'), limit(messageLimit)), snap => {
       const nextMsgs = snap.docs.map(d => ({ ...d.data(), id: d.id } as Message)).reverse();
       const confirmedIds = new Set(nextMsgs.map(m => m.id));
       setMessages(nextMsgs);
       setOptimisticMessages(prev => prev.filter(m => !confirmedIds.has(m.id)));
-      const hasPeerMessages = nextMsgs.some(m => m.authorId && m.authorId !== user?.id);
-      if (hasPeerMessages && document.visibilityState === 'visible') {
-        void request({ operation: 'read', recipientId: selected.id }).catch(() => {});
-      }
     }, () => { /* room doc may not exist until first message is sent */ });
-  }, [roomId, roomExists, selected?.id, user?.id, messageLimit]);
+  }, [activeRoomId, activeRoomExists, user?.id, messageLimit]);
   useEffect(() => {
-    setPinnedMessages([]);
-    if (!roomId || !roomExists) return;
+    if (!selected || !roomId || !messages.length) return;
+    const hasPeerMessages = messages.some(m => m.authorId && m.authorId !== user?.id);
+    if (hasPeerMessages && document.visibilityState === 'visible') {
+      void request({ operation: 'read', recipientId: selected.id }).catch(() => {});
+    }
+  }, [selected?.id, roomId, messages, user?.id]);
+  useEffect(() => {
+    if (!activeRoomId || !activeRoomExists) { setPinnedMessages([]); return; }
     if (auth.currentUser && user?.id && auth.currentUser.uid !== user.id) return;
     // Independent of history pagination so older pinned attachments stay accessible.
-    return onSnapshot(query(collection(db, 'supportRooms', roomId, 'messages'), where('pinned', '==', true)), snap => {
+    return onSnapshot(query(collection(db, 'supportRooms', activeRoomId, 'messages'), where('pinned', '==', true)), snap => {
       setPinnedMessages(snap.docs.map(d => ({ ...d.data(), id: d.id } as Message)).sort((a, b) => (b.createdAt?.toMillis() ?? 0) - (a.createdAt?.toMillis() ?? 0)));
     }, e => {
       if ((e as { code?: string })?.code === 'permission-denied') return;
       setError(backendError(e));
     });
-  }, [roomId, roomExists, user?.id]);
+  }, [activeRoomId, activeRoomExists, user?.id]);
   useEffect(() => {
     if (olderScroll.current && list.current) { list.current.scrollTop = olderScroll.current.top + list.current.scrollHeight - olderScroll.current.height; olderScroll.current = null; }
     else if (!editing && !menu) end.current?.scrollIntoView({ block: 'nearest' });
@@ -303,7 +327,7 @@ export function SupportChat() {
   const room = rooms.find(r => r.id === roomId), peerRead = selected && room?.readAt?.[selected.id]?.toMillis();
   return <section className={`support-chat${selected ? ' has-thread' : ''}`} dir={ar ? 'rtl' : 'ltr'}>
     <aside className="support-contacts"><header><MessageCircle size={22}/><h1>{t('Support', 'الدعم')}</h1></header>
-      {role === 'SUPER_ADMIN' && <SupportAssignments onSaved={() => { setSelected(null); setContactRevision(n => n + 1); }}/>}
+      {role === 'SUPER_ADMIN' && <Suspense fallback={null}><SupportAssignments onSaved={() => { setSelected(null); setContactRevision(n => n + 1); }}/></Suspense>}
       {role === 'ADMIN' && <div className="support-role-tabs" role="tablist" aria-label={t('Conversation groups', 'مجموعات المحادثات')}>{(['USER', 'SUPER_ADMIN'] as const).map(value => <button type="button" role="tab" key={value} aria-selected={tab === value} disabled={busy || recording} onClick={() => changeTab(value)}>{value === 'USER' ? t('Users', 'المستخدمون') : t('Super Admin', 'المسؤول الأعلى')}<span>{contacts.filter(c => c.role === value).length}</span></button>)}</div>}
       <div className="support-search-row"><input aria-label={t('Search contacts', 'بحث جهات الاتصال')} placeholder={t('Search conversations…', 'بحث المحادثات…')} value={search} onChange={e => setSearch(e.target.value)}/><button type="button" className="support-new-chat" aria-label={t('New Chat', 'محادثة جديدة')} title={t('New Chat', 'محادثة جديدة')} disabled={busy || recording || loading} onClick={() => { setPickerSearch(''); setContactRevision(n => n + 1); setPicker('new'); }}><Plus size={20}/></button></div>
       {loading && !contactsError && <div className="support-contacts-loading" role="status" aria-live="polite"><span className="sr-only">{t('Loading contacts…', 'جار التحميل…')}</span>{[0, 1, 2].map(i => <div key={i} className="support-contact-skeleton" aria-hidden="true"><i/><span><b/><small/></span></div>)}</div>}

@@ -1,5 +1,6 @@
 import { logoutFirebase } from '../../backend/session';
 import { useUILanguage, translateText, translateTextForLanguage, localizeNode } from '../../i18n/display';
+import { ensureDisplayLocale } from '../../i18n/translate';
 import { LOCALE_OPTIONS, normalizeLocale } from '../../i18n/initialLocale';
 import { storageSet } from '../../utils/browserStorage';
 import { SUPPORTED_CURRENCIES, type CurrencyCode } from '../../utils/currency';
@@ -311,6 +312,11 @@ export const Header: React.FC<HeaderProps> = ({ title, onMenu, onToggleAskUpklic
   useEffect(() => {
     setActiveSearchIdx(0);
   }, [searchQuery]);
+
+  useEffect(() => {
+    if (!searchOpen && !searchQuery.trim()) return;
+    void Promise.all([ensureDisplayLocale('ar'), ensureDisplayLocale('nl'), ensureDisplayLocale('de')]);
+  }, [searchOpen, searchQuery]);
 
   const handleSearchSubmit = (targetPath?: string) => {
     const chosen = targetPath || displayedSearchItems[activeSearchIdx]?.path || displayedSearchItems[0]?.path;

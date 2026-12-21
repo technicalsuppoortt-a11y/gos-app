@@ -29,7 +29,7 @@ import {
   resolveMediaBlobForPreview,
   type WorkspaceMediaItem,
 } from '../../backend/mediaStorage';
-import { copyTextToClipboardReliable, dataUrlToBlob } from '../../backend/adminBusinessAssets';
+import { copyTextToClipboardReliable, dataUrlToBlob } from '../../utils/mediaClipboard';
 import { showToast } from '../../utils/toast';
 import { useMediaText } from './mediaStorageI18n';
 

@@ -3,9 +3,11 @@ import ts from 'typescript';
 import path from 'node:path';
 import './localization-inventory.mjs';
 const dictionary = JSON.parse(fs.readFileSync('src/i18n/locales/display-ar.json','utf8'));
-let source = fs.readFileSync('src/i18n/translate.ts','utf8').replace("import catalog from './locales/display-ar.json';",`const catalog = ${JSON.stringify(dictionary)};`).replace("import patterns from './locales/patterns-ar.json';",`const patterns=${fs.readFileSync('src/i18n/locales/patterns-ar.json','utf8')};`);
+const patterns = JSON.parse(fs.readFileSync('src/i18n/locales/patterns-ar.json','utf8'));
+let source = fs.readFileSync('src/i18n/translate.ts','utf8');
 source = ts.transpile(source,{target:ts.ScriptTarget.ES2023,module:ts.ModuleKind.ESNext});
-const {resolveDisplayTranslation} = await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
+const {registerDisplayBundle, resolveDisplayTranslation} = await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
+registerDisplayBundle('ar', dictionary, patterns);
 function files(dir) { return fs.readdirSync(dir,{withFileTypes:true}).flatMap(e=>e.isDirectory()?files(path.join(dir,e.name)):/\.tsx?$/.test(e.name)?[path.join(dir,e.name)]:[]); }
 const direct = new Map();
 const uiData = new Set();
