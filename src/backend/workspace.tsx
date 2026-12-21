@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 import { useSelector } from 'react-redux';
 import { useLocation } from 'react-router-dom';
-import { isAnalyticsRoute, isDashboardHomeRoute, isSupportRoute, isWithoutSavesRoute, workspaceBlockingResources, workspaceResources } from './workspaceResources';
+import { isAnalyticsRoute, isDashboardHomeRoute, isMediaStorageRoute, isSupportRoute, isWithoutSavesRoute, workspaceBlockingResources, workspaceResources } from './workspaceResources';
 import { collection, doc, getDocs, onSnapshot, query, runTransaction, setDoc, where, writeBatch, type FirestoreError, type QuerySnapshot } from 'firebase/firestore';
 import { db, backendError, callBackend } from './firebase';
 import { forceSignOut, SessionError } from './session';
@@ -1469,7 +1469,7 @@ export function WorkspaceData({ children }: { children: ReactNode }) {
       requestResources.current = (forceAll = false) => {
         if (!isCurrent()) return;
         const needed = forceAll ? allowed : required();
-        if ((forceAll || !isAnalyticsRoute(pathRef.current)) && !subscribed.has('__checkoutRequestsSync')) {
+        if ((forceAll || (!isAnalyticsRoute(pathRef.current) && !isSupportRoute(pathRef.current) && !isMediaStorageRoute(pathRef.current))) && !subscribed.has('__checkoutRequestsSync')) {
           subscribed.add('__checkoutRequestsSync');
           unsubscribers.push(
             onSnapshot(
@@ -1744,9 +1744,9 @@ export function WorkspaceData({ children }: { children: ReactNode }) {
   const canRenderImmediately =
     ready ||
     (isDashboardHomeRoute(pathname) && Boolean(scope && userId && hasToken)) ||
-    // Support shows nothing from workspace settings, so it does not wait for them. It still waits
-    // until this session's membership has been applied, so a removed member sees nothing early.
-    (isSupportRoute(pathname) && !error && status.sessionKey === sessionKey && allowedResources.current.length > 0) ||
+    // Support and Media Storage read nothing from workspaceState, so they do not wait for it.
+    // Both still wait until this session's membership has been applied, so a removed member sees nothing early.
+    ((isSupportRoute(pathname) || isMediaStorageRoute(pathname)) && !error && status.sessionKey === sessionKey && allowedResources.current.length > 0) ||
     (!error && everReadySession === sessionKey && initializedResources.has('workspaceState') && routeReady);
   if (canRenderImmediately && scope && userId && hasToken && everReadySession !== sessionKey) {
     setEverReadySession(sessionKey);

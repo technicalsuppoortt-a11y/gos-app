@@ -249,10 +249,15 @@ export const UserLayout: React.FC = () => {
   const isProductWorkspace = /^\/dashboard\/products-payments\/(?:products|course)\/[^/]+(?:\/(?:edit|pricing|orders|students))?$/.test(location.pathname);
   const isBuilder = /^\/(?:dashboard\/)?(funnels|websites|forms)\/[^/]+\/edit(?:\/|$)/.test(location.pathname);
 
-  // The dashboard home starts this itself once its figures are in, so the two do not compete.
+  // Defer background route warming on non-home routes so it never competes with the active route's chunks or data.
   useEffect(() => {
-    if (!isDashboardHomeRoute(location.pathname)) warmUserDashboardRoutes();
-  }, [location.pathname]);
+    if (isDashboardHomeRoute(location.pathname)) return;
+    if (location.pathname === '/dashboard/support' && user?.id && role) {
+      void import('../../pages/support/supportPrefetch').then(m => m.prefetchSupportContacts(user.id, role));
+    }
+    const timer = window.setTimeout(() => warmUserDashboardRoutes(), 7000);
+    return () => window.clearTimeout(timer);
+  }, [location.pathname, user?.id, role]);
 
   useEffect(() => {
     document.documentElement.classList.add('layout-locked');
