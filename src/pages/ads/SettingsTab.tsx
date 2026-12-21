@@ -123,6 +123,33 @@ function Accounts({ accounts, onChanged }: { accounts: Account[]; onChanged: () 
   )
 }
 
+function LeadSubscription({ page, onChanged }: { page: Page; onChanged: (page: Page) => void }) {
+  const [busy, setBusy] = React.useState(false)
+  const [error, setError] = React.useState('')
+  const subscribed = !!page.leads_subscribed_at
+  const toggle = async () => {
+    setBusy(true)
+    setError('')
+    try {
+      if (subscribed) onChanged(await adsApi.unsubscribeLeads(page.id))
+      else {
+        onChanged(await adsApi.subscribeLeads(page.id))
+        const imported = await adsApi.importLeads(page.id)
+        showToast.success(t('Leads connected. Imported {count} leads from the last 90 days.').replace('{count}', String(imported)))
+      }
+    } catch (e) { setError(errorText(e)) } finally { setBusy(false) }
+  }
+  return (
+    <div className="ad-stack-sm">
+      <div className="ad-row ad-wrap">
+        <span className={`ad-pill ${subscribed ? 'ad-pill-ok' : 'ad-pill-muted'}`}>{t(subscribed ? 'Leads flow to the CRM' : 'Leads not subscribed')}</span>
+        <button className="ad-btn ad-btn-sm" disabled={busy} onClick={toggle}>{t(subscribed ? 'Stop receiving leads' : 'Receive leads')}</button>
+      </div>
+      <ErrorNote error={error} />
+    </div>
+  )
+}
+
 function PagesPixels({ account }: { account: Account }) {
   const [pages, setPages] = React.useState<Page[] | null>(null)
   const [pixels, setPixels] = React.useState<Pixel[]>([])
@@ -150,7 +177,7 @@ function PagesPixels({ account }: { account: Account }) {
         {(pages ?? []).map(p => (
           <li key={p.id}>
             <span><b>{p.name || p.meta_id}</b> <span className="ad-muted ad-small">· {t('Facebook page')} · {p.meta_id}{p.instagram_username ? ` · IG @${String(p.instagram_username)}` : ''}</span></span>
-            <span className={`ad-pill ${p.leads_subscribed ? 'ad-pill-ok' : 'ad-pill-muted'}`}>{t(p.leads_subscribed ? 'Leads flow to the CRM' : 'Leads not subscribed')}</span>
+            <LeadSubscription page={p} onChanged={updated => setPages(rows => rows && rows.map(row => row.id === updated.id ? updated : row))} />
           </li>
         ))}
         {pixels.map(p => (

@@ -56,6 +56,61 @@ const PRESETS: ColumnPreset[] = [
 
 const v = (m: Record<string, MetricValue> | undefined, k: string) => m?.[k]?.value ?? null
 
+const signals = [
+  ['ads_get_opportunity_score', 'Opportunity score'],
+  ['ads_insights_advertiser_context', 'Account context'],
+  ['ads_insights_anomaly_signal', 'Anomalies'],
+  ['ads_insights_auction_ranking_benchmarks', 'Auction benchmarks'],
+  ['ads_insights_industry_benchmark', 'Industry benchmark'],
+  ['ads_insights_performance_trend', 'Performance trend'],
+]
+
+function MetaSignals({ accountId }: { accountId: number }) {
+  const [available, setAvailable] = React.useState<boolean | null>(null)
+  const [tool, setTool] = React.useState('')
+  const [text, setText] = React.useState('')
+  const [busy, setBusy] = React.useState(false)
+  const [error, setError] = React.useState('')
+
+  React.useEffect(() => {
+    // Accounts expose connection status only. Meta checks the account's own scopes on read.
+    adsApi.connections().then(cs => Promise.all(cs.map(c => adsApi.features(c.id))))
+      .then(features => setAvailable(features.some(f => f.meta_mcp?.available)))
+      .catch(e => setError(errorText(e)))
+  }, [])
+
+  const load = async (value: string) => {
+    setTool(value)
+    setBusy(true)
+    setText('')
+    setError('')
+    try { setText((await adsApi.metaSignal(accountId, value)).text) }
+    catch (e) { setError(errorText(e)); setTool('') }
+    finally { setBusy(false) }
+  }
+
+  if (available === false) return <p className="ad-signals ad-muted">{t('Grant Meta signals access by reconnecting Meta in Settings.')}</p>
+  if (available === null && !error) return null
+  return (
+    <section className="ad-card ad-stack-sm ad-signals">
+      <div className="ad-row ad-row-between ad-wrap">
+        <h3>{t('Signals from Meta')}</h3>
+        {available && (
+          <label className="ad-select">
+            <select aria-label={t('Signals from Meta')} value={tool} disabled={busy} onChange={e => void load(e.target.value)}>
+              <option value="" disabled>{t('Select a signal')}</option>
+              {signals.map(([id, label]) => <option key={id} value={id}>{t(label)}</option>)}
+            </select>
+          </label>
+        )}
+      </div>
+      <ErrorNote error={error} />
+      {busy && <p className="ad-muted">{t('Loading…')}</p>}
+      {text && <div className="ad-box ad-signal-text" dir="auto" tabIndex={0}>{text}</div>}
+    </section>
+  )
+}
+
 export function AnalyticsTab({ account, period }: { account: Account; period: PeriodState }) {
   const mobile = useIsMobile()
   const control = useColumns('analytics', COLUMNS, PRESETS)
@@ -101,6 +156,7 @@ export function AnalyticsTab({ account, period }: { account: Account; period: Pe
 
   return (
     <div className="ad-stack">
+      <MetaSignals key={account.id} accountId={account.id} />
       <ErrorNote error={error} />
 
       <KpiGrid items={[
