@@ -5,7 +5,6 @@ import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
   AlertTriangle,
   BadgeCheck,
-  Check,
   CheckCircle2,
   Clock,
   Copy,
@@ -57,6 +56,7 @@ import {
   formatUsd,
 } from './AffiliateCharts';
 import { AffiliateQrCode } from './AffiliateQrCode';
+import { AffiliateSelect } from './AffiliateSelect';
 import './affiliate.css';
 
 type PartnerSection = 'overview' | 'referrals' | 'commissions' | 'kit' | 'settings';
@@ -549,6 +549,7 @@ export const AffiliatePartnerDashboard: React.FC = () => {
           </div>
         )}
 
+        <div className="aff-portal-nav-heading">{t('PARTNER WORKSPACE')}</div>
         <nav className="aff-portal-nav" aria-label={t('Partner navigation')}>
           {navItems.map(item => {
             const Icon = item.icon;
@@ -557,18 +558,21 @@ export const AffiliatePartnerDashboard: React.FC = () => {
               <button
                 key={item.id}
                 type="button"
+                aria-current={active ? 'page' : undefined}
                 className={`aff-portal-nav-btn${active ? ' is-active' : ''}`}
                 onClick={() => setSection(item.id)}
               >
-                {active && (
+                {active && !reducedMotion && (
                   <motion.span
                     layoutId="aff-partner-sidebar-pill"
                     className="aff-portal-nav-pill"
                     transition={{ type: 'spring', stiffness: 420, damping: 34 }}
                   />
                 )}
-                <Icon size={16} />
-                <span>{t(item.label)}</span>
+                <span className="aff-portal-nav-icon">
+                  <Icon size={16} />
+                </span>
+                <span className="aff-portal-nav-label">{t(item.label)}</span>
               </button>
             );
           })}
@@ -928,7 +932,7 @@ export const AffiliatePartnerDashboard: React.FC = () => {
                                 </small>
                               </div>
                             </td>
-                            <td style={{ whiteSpace: 'nowrap', fontSize: 12.5, color: 'var(--aff-muted)' }}>
+                            <td className="aff-tabular" style={{ whiteSpace: 'nowrap', fontSize: 12.5, color: 'var(--aff-muted)' }}>
                               {formatShortDate(ref.signupDate)}
                             </td>
                             <td>
@@ -939,10 +943,10 @@ export const AffiliatePartnerDashboard: React.FC = () => {
                             <td>
                               <strong>{ref.currentPlanName}</strong>
                             </td>
-                            <td>
+                            <td className="aff-tabular">
                               <strong>{formatUsd(ref.totalGrossUsd)}</strong>
                             </td>
-                            <td>
+                            <td className="aff-tabular">
                               <strong style={{ color: '#10b981' }}>{formatUsd(ref.totalCommissionUsd)}</strong>
                             </td>
                           </tr>
@@ -1072,7 +1076,7 @@ export const AffiliatePartnerDashboard: React.FC = () => {
                       <tbody>
                         {filteredCommissions.map(c => (
                           <tr key={c.id}>
-                            <td style={{ whiteSpace: 'nowrap', fontSize: 12.5, color: 'var(--aff-muted)' }}>
+                            <td className="aff-tabular" style={{ whiteSpace: 'nowrap', fontSize: 12.5, color: 'var(--aff-muted)' }}>
                               {formatShortDate(c.createdAt)}
                             </td>
                             <td>
@@ -1080,11 +1084,11 @@ export const AffiliatePartnerDashboard: React.FC = () => {
                               <div style={{ fontSize: 11.5, color: 'var(--aff-muted)' }}>{c.adminMaskedEmail}</div>
                             </td>
                             <td>{c.planName}</td>
-                            <td>{formatUsd(c.grossAmount)}</td>
-                            <td>
+                            <td className="aff-tabular">{formatUsd(c.grossAmount)}</td>
+                            <td className="aff-tabular">
                               <strong>{c.commissionRate}%</strong>
                             </td>
-                            <td>
+                            <td className="aff-tabular">
                               <strong style={{ color: '#10b981' }}>{formatUsd(c.commissionAmount)}</strong>
                             </td>
                             <td>
@@ -1361,153 +1365,172 @@ export const AffiliatePartnerDashboard: React.FC = () => {
                   exit={reducedMotion ? undefined : { opacity: 0, y: -8 }}
                   transition={{ duration: 0.22 }}
                 >
-                  <form
-                    onSubmit={handleSaveProfile}
-                    className="aff-card"
-                    style={{ maxWidth: 820, display: 'flex', flexDirection: 'column', gap: 18 }}
-                  >
-                    <div>
-                      <h3 className="aff-card-title">{t('Partner Profile & Payout Settings')}</h3>
-                      <p className="aff-card-sub">
+                  <form onSubmit={handleSaveProfile} className="aff-settings-layout">
+                    <div className="aff-settings-top-grid">
+                      {/* Left Column: Partner Identity & Contact */}
+                      <section className="aff-card" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+                        <div>
+                          <h3 className="aff-card-title">{t('Partner Profile & Payout Settings')}</h3>
+                          <p className="aff-card-sub">
+                            {t('Keep your contact details and preferred payout destination up to date.')}
+                          </p>
+                        </div>
+
+                        <div className="aff-form-grid">
+                          <label className="aff-field">
+                            <span className="aff-label">{t('Full Name')} *</span>
+                            <input
+                              type="text"
+                              required
+                              maxLength={100}
+                              className="aff-input"
+                              value={profName}
+                              onChange={e => setProfName(e.target.value)}
+                              disabled={savingProfile}
+                            />
+                          </label>
+
+                          <label className="aff-field">
+                            <span className="aff-label">{t('Account Email')}</span>
+                            <input
+                              type="email"
+                              className="aff-input"
+                              value={profile.email}
+                              disabled
+                              style={{ opacity: 0.7 }}
+                            />
+                          </label>
+
+                          <label className="aff-field">
+                            <span className="aff-label">{t('Phone / WhatsApp')}</span>
+                            <input
+                              type="tel"
+                              maxLength={40}
+                              className="aff-input"
+                              value={profPhone}
+                              onChange={e => setProfPhone(e.target.value)}
+                              disabled={savingProfile}
+                            />
+                          </label>
+
+                          <div className="aff-field">
+                            <label htmlFor="aff-partner-niche" className="aff-label">
+                              {t('Niche / Industry')}
+                            </label>
+                            <AffiliateSelect
+                              id="aff-partner-niche"
+                              value={profNiche}
+                              onValueChange={setProfNiche}
+                              disabled={savingProfile}
+                              ariaLabel={t('Niche / Industry')}
+                              options={AFFILIATE_NICHES.map(item => ({
+                                value: item.id,
+                                label: item.label,
+                              }))}
+                            />
+                          </div>
+
+                          <label className="aff-field aff-field--full">
+                            <span className="aff-label">{t('Website, Social Profile, or Portfolio URL')}</span>
+                            <input
+                              type="url"
+                              maxLength={300}
+                              className="aff-input"
+                              value={profSocial}
+                              onChange={e => setProfSocial(e.target.value)}
+                              disabled={savingProfile}
+                            />
+                          </label>
+
+                          <label className="aff-field aff-field--full">
+                            <span className="aff-label">{t('Partner Bio / Notes')}</span>
+                            <textarea
+                              maxLength={600}
+                              className="aff-textarea"
+                              value={profBio}
+                              onChange={e => setProfBio(e.target.value)}
+                              disabled={savingProfile}
+                            />
+                          </label>
+                        </div>
+                      </section>
+
+                      {/* Right Column: Payout Destination & Contract Tier Summary */}
+                      <section className="aff-card" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+                        <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+                          <div>
+                            <h3 className="aff-card-title">{t('Payout Balance & Threshold')}</h3>
+                            <p className="aff-card-sub">
+                              {t('Minimum Payout Threshold')}: <b className="aff-tabular">{formatUsd(minThreshold)}</b>
+                            </p>
+                          </div>
+                          <span className="aff-status-badge aff-status--active">{t('Active')}</span>
+                        </div>
+
+                        {/* Read-only Contract Terms Summary */}
+                        <div className="aff-split-preview">
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                            <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--aff-text)' }}>
+                              {t('Active Commission Tier')}
+                            </span>
+                            <span className="aff-code-chip">
+                              <span>{profile.refCode}</span>
+                            </span>
+                          </div>
+                          <div className="aff-split-row">
+                            <div className="aff-split-metric">
+                              <small>{t('Commission Rate (%)')}</small>
+                              <strong className="aff-tabular" style={{ color: '#7c3aed' }}>
+                                {effRate}%
+                              </strong>
+                            </div>
+                            <div className="aff-split-metric">
+                              <small>{t('Commission Recurrence Rule')}</small>
+                              <strong style={{ fontSize: 13.5 }}>
+                                {effType === 'recurring' ? t('Recurring') : t('First payment')}
+                              </strong>
+                            </div>
+                          </div>
+                        </div>
+
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                          <div className="aff-field">
+                            <label htmlFor="aff-partner-payout-method" className="aff-label">
+                              {t('Preferred Payout Method')}
+                            </label>
+                            <AffiliateSelect
+                              id="aff-partner-payout-method"
+                              value={profPayoutMethod}
+                              onValueChange={val => setProfPayoutMethod(val as AffiliatePayoutMethod)}
+                              disabled={savingProfile}
+                              ariaLabel={t('Preferred Payout Method')}
+                              options={availablePayoutMethods.map(m => ({
+                                value: m.id,
+                                label: m.label,
+                              }))}
+                            />
+                          </div>
+
+                          <label className="aff-field">
+                            <span className="aff-label">{t('Payout Account Details')}</span>
+                            <input
+                              type="text"
+                              maxLength={500}
+                              className="aff-input"
+                              placeholder={t('IBAN, InstaPay @handle, wallet phone, or PayPal email')}
+                              value={profPayoutDetails}
+                              onChange={e => setProfPayoutDetails(e.target.value)}
+                              disabled={savingProfile}
+                            />
+                          </label>
+                        </div>
+                      </section>
+                    </div>
+
+                    <div className="aff-settings-footer-bar">
+                      <span style={{ fontSize: 12.5, color: 'var(--aff-muted)' }}>
                         {t('Keep your contact details and preferred payout destination up to date.')}
-                      </p>
-                    </div>
-
-                    {/* Read-only Contract Terms Summary */}
-                    <div
-                      style={{
-                        padding: '12px 16px',
-                        borderRadius: 12,
-                        background: 'var(--aff-accent-soft)',
-                        border: '1px solid rgba(124, 58, 237, 0.22)',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        flexWrap: 'wrap',
-                        gap: 12,
-                        fontSize: 12.5,
-                      }}
-                    >
-                      <div>
-                        <span style={{ color: 'var(--aff-muted)' }}>{t('Active Commission Tier')}: </span>
-                        <strong style={{ color: '#7c3aed' }}>
-                          {effRate}% ({effType === 'recurring' ? t('Recurring') : t('First payment')})
-                        </strong>
-                      </div>
-                      <div>
-                        <span style={{ color: 'var(--aff-muted)' }}>{t('Partner Code')}: </span>
-                        <strong>{profile.refCode}</strong>
-                      </div>
-                      <span className="aff-status-badge aff-status--active">{t('Active')}</span>
-                    </div>
-
-                    <div className="aff-form-grid">
-                      <label className="aff-field">
-                        <span className="aff-label">{t('Full Name')} *</span>
-                        <input
-                          type="text"
-                          required
-                          maxLength={100}
-                          className="aff-input"
-                          value={profName}
-                          onChange={e => setProfName(e.target.value)}
-                          disabled={savingProfile}
-                        />
-                      </label>
-
-                      <label className="aff-field">
-                        <span className="aff-label">{t('Account Email')}</span>
-                        <input
-                          type="email"
-                          className="aff-input"
-                          value={profile.email}
-                          disabled
-                          style={{ opacity: 0.7 }}
-                        />
-                      </label>
-
-                      <label className="aff-field">
-                        <span className="aff-label">{t('Phone / WhatsApp')}</span>
-                        <input
-                          type="tel"
-                          maxLength={40}
-                          className="aff-input"
-                          value={profPhone}
-                          onChange={e => setProfPhone(e.target.value)}
-                          disabled={savingProfile}
-                        />
-                      </label>
-
-                      <label className="aff-field">
-                        <span className="aff-label">{t('Niche / Industry')}</span>
-                        <select
-                          className="aff-select"
-                          value={profNiche}
-                          onChange={e => setProfNiche(e.target.value)}
-                          disabled={savingProfile}
-                        >
-                          {AFFILIATE_NICHES.map(item => (
-                            <option key={item.id} value={item.id}>
-                              {t(item.label)}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-
-                      <label className="aff-field aff-field--full">
-                        <span className="aff-label">{t('Website, Social Profile, or Portfolio URL')}</span>
-                        <input
-                          type="url"
-                          maxLength={300}
-                          className="aff-input"
-                          value={profSocial}
-                          onChange={e => setProfSocial(e.target.value)}
-                          disabled={savingProfile}
-                        />
-                      </label>
-
-                      <label className="aff-field aff-field--full">
-                        <span className="aff-label">{t('Partner Bio / Notes')}</span>
-                        <textarea
-                          maxLength={600}
-                          className="aff-textarea"
-                          value={profBio}
-                          onChange={e => setProfBio(e.target.value)}
-                          disabled={savingProfile}
-                        />
-                      </label>
-
-                      <label className="aff-field">
-                        <span className="aff-label">{t('Preferred Payout Method')}</span>
-                        <select
-                          className="aff-select"
-                          value={profPayoutMethod}
-                          onChange={e => setProfPayoutMethod(e.target.value as AffiliatePayoutMethod)}
-                          disabled={savingProfile}
-                        >
-                          {availablePayoutMethods.map(m => (
-                            <option key={m.id} value={m.id}>
-                              {t(m.label)}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-
-                      <label className="aff-field">
-                        <span className="aff-label">{t('Payout Account Details')}</span>
-                        <input
-                          type="text"
-                          maxLength={500}
-                          className="aff-input"
-                          placeholder={t('IBAN, InstaPay @handle, wallet phone, or PayPal email')}
-                          value={profPayoutDetails}
-                          onChange={e => setProfPayoutDetails(e.target.value)}
-                          disabled={savingProfile}
-                        />
-                      </label>
-                    </div>
-
-                    <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                      </span>
                       <button type="submit" className="aff-primary-btn" disabled={savingProfile}>
                         {savingProfile ? (
                           <LoaderCircle size={16} className="animate-spin" />

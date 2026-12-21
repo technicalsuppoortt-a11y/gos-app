@@ -1,10 +1,10 @@
 {
-  "scannedStylesheets": 149,
+  "scannedStylesheets": 150,
   "correctedDeclarations": 881,
   "correctedVariables": 14,
   "referenceSurface": "#ffffff",
   "minimumRatio": 4.5,
-  "utilityOccurrences": 239,
+  "utilityOccurrences": 240,
   "utilities": [
     {
       "file": "src/components/common/PagePlaceholder.tsx",
@@ -138,12 +138,12 @@
     },
     {
       "file": "src/components/layout/SuperAdminLayout.tsx",
-      "line": 231,
+      "line": 234,
       "utility": "text-slate-400"
     },
     {
       "file": "src/components/layout/SuperAdminLayout.tsx",
-      "line": 247,
+      "line": 250,
       "utility": "text-slate-400"
     },
     {
@@ -308,12 +308,17 @@
     },
     {
       "file": "src/pages/auth/LoginPage.tsx",
-      "line": 352,
+      "line": 351,
+      "utility": "text-slate-500"
+    },
+    {
+      "file": "src/pages/auth/LoginPage.tsx",
+      "line": 359,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/auth/LoginPage.tsx",
-      "line": 362,
+      "line": 369,
       "utility": "text-slate-100"
     },
     {

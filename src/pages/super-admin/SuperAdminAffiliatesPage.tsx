@@ -1,7 +1,8 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
   ArrowDownToLine,
+  ArrowUpDown,
   Ban,
   BarChart3,
   Check,
@@ -51,20 +52,33 @@ import {
   type AffiliateStatus,
 } from '../../backend/affiliates';
 import {
+  AffiliateActionMenu,
+  type AffiliateActionMenuItem,
+} from '../affiliate/AffiliateActionMenu';
+import {
   AffiliateConversionFunnel,
   AffiliateLeaderboardChart,
   AffiliateTimeSeriesChart,
   formatUsd,
 } from '../affiliate/AffiliateCharts';
+import { AffiliateSelect } from '../affiliate/AffiliateSelect';
 import '../affiliate/affiliate.css';
 
 type SuperAdminAffiliateTab = 'overview' | 'directory' | 'ledger' | 'settings';
+type DirectorySortKey = 'newest' | 'revenue' | 'conversions' | 'signups';
 
 function formatShortDate(iso?: string): string {
   if (!iso) return '—';
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso.slice(0, 10);
   return d.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
+}
+
+function initialsOf(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return 'UP';
+  if (parts.length === 1) return parts[0]!.slice(0, 2).toUpperCase();
+  return `${parts[0]![0] || ''}${parts[parts.length - 1]![0] || ''}`.toUpperCase();
 }
 
 function statusLabel(status: string): string {
@@ -102,6 +116,18 @@ function nicheLabel(id: string): string {
   return AFFILIATE_NICHES.find(n => n.id === id)?.label || id;
 }
 
+const DIRECTORY_SORT_OPTIONS = [
+  { value: 'newest', label: 'Sort: Newest First' },
+  { value: 'revenue', label: 'Sort: Highest Revenue' },
+  { value: 'conversions', label: 'Sort: Most Conversions' },
+  { value: 'signups', label: 'Sort: Most Referred Admins' },
+] as const;
+
+const COMMISSION_TYPE_OPTIONS = [
+  { value: 'recurring', label: 'Recurring (Every Paid Subscription Renewal)' },
+  { value: 'first_payment', label: 'First Paid Subscription Only' },
+] as const;
+
 export const SuperAdminAffiliatesPage: React.FC = () => {
   const reducedMotion = useReducedMotion();
   const { affiliates, referrals, commissions, clicks, settings, loading, error } =
@@ -113,7 +139,7 @@ export const SuperAdminAffiliatesPage: React.FC = () => {
   // Directory filters
   const [dirStatus, setDirStatus] = useState<'all' | AffiliateStatus>('all');
   const [dirSearch, setDirSearch] = useState('');
-  const [dirSort, setDirSort] = useState<'newest' | 'revenue' | 'conversions' | 'signups'>('newest');
+  const [dirSort, setDirSort] = useState<DirectorySortKey>('newest');
 
   // Ledger filters
   const [ledgerStatus, setLedgerStatus] = useState<'all' | 'pending' | 'approved' | 'paid' | 'reversed'>('all');
@@ -166,13 +192,16 @@ export const SuperAdminAffiliatesPage: React.FC = () => {
     return map;
   }, [platformAccounts.data]);
 
-  const resolveAdminDisplay = (adminId: string, fallbackName: string, fallbackEmail: string) => {
-    const real = adminAccountMap.get(adminId);
-    return {
-      name: real?.name || fallbackName,
-      email: real?.email || fallbackEmail,
-    };
-  };
+  const resolveAdminDisplay = useCallback(
+    (adminId: string, fallbackName: string, fallbackEmail: string) => {
+      const real = adminAccountMap.get(adminId);
+      return {
+        name: real?.name || fallbackName,
+        email: real?.email || fallbackEmail,
+      };
+    },
+    [adminAccountMap],
+  );
 
   // Real KPI Aggregates
   const kpis = useMemo(() => {
@@ -260,7 +289,7 @@ export const SuperAdminAffiliatesPage: React.FC = () => {
         (c.payoutReference || '').toLowerCase().includes(q)
       );
     });
-  }, [commissions, ledgerStatus, ledgerSearch, adminAccountMap]);
+  }, [commissions, ledgerStatus, ledgerSearch, resolveAdminDisplay]);
 
   // Actions
   const handleApproveAffiliate = async (aff: AffiliateRecord) => {
@@ -501,6 +530,34 @@ export const SuperAdminAffiliatesPage: React.FC = () => {
     { id: 'settings', label: 'Program Settings', icon: Settings },
   ];
 
+  // Live $99.00/mo revenue split math for Program Settings & Edit % Modal
+  const samplePlanUsd = 99;
+  const clampedDraftRate = Math.max(0, Math.min(100, Number.isFinite(draftRate) ? draftRate : 0));
+  const draftPartnerShare = Math.round(samplePlanUsd * clampedDraftRate) / 100;
+  const draftNetShare = Math.round((samplePlanUsd - draftPartnerShare) * 100) / 100;
+
+  const modalPreviewRate = useMemo(() => {
+    if (commInheritRate) return settings.defaultCommissionRate;
+    const parsed = Number(commRateInput);
+    return Number.isFinite(parsed) ? Math.max(0, Math.min(100, parsed)) : 0;
+  }, [commInheritRate, commRateInput, settings.defaultCommissionRate]);
+
+  const modalPartnerShare = Math.round(samplePlanUsd * modalPreviewRate) / 100;
+  const modalNetShare = Math.round((samplePlanUsd - modalPartnerShare) * 100) / 100;
+
+  const modalRecurrenceOptions = useMemo(
+    () => [
+      {
+        value: 'inherit',
+        label: `${t('Inherit Platform Default')} (${settings.commissionType === 'recurring' ? t('Recurring') : t('First payment')})`,
+        rawLabel: true,
+      },
+      { value: 'recurring', label: 'Recurring (Every Paid Plan Renewal)' },
+      { value: 'first_payment', label: 'First Paid Plan Only' },
+    ],
+    [settings.commissionType],
+  );
+
   return (
     <div className="sa-aff-wrap" style={{ width: '100%', maxWidth: 1460, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 20 }}>
       {/* Header */}
@@ -553,8 +610,8 @@ export const SuperAdminAffiliatesPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Animated Sub-Tabs */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
+      {/* Fix #1: Full-Width Executive Horizontal Tab Strip */}
+      <div className="aff-tabs-shell">
         <div className="aff-tabs-bar" role="tablist" aria-label={t('Affiliate management sections')}>
           {tabs.map(tab => {
             const Icon = tab.icon;
@@ -568,14 +625,14 @@ export const SuperAdminAffiliatesPage: React.FC = () => {
                 className={`aff-tab-btn${isActive ? ' is-active' : ''}`}
                 onClick={() => setActiveTab(tab.id)}
               >
-                {isActive && (
+                {isActive && !reducedMotion && (
                   <motion.span
                     layoutId="sa-affiliate-active-tab"
                     className="aff-tab-indicator"
-                    transition={{ type: 'spring', stiffness: 420, damping: 34 }}
+                    transition={{ type: 'spring', stiffness: 440, damping: 36 }}
                   />
                 )}
-                <Icon size={14} />
+                <Icon size={15} />
                 <span>{t(tab.label)}</span>
                 {tab.count !== undefined && tab.count > 0 && (
                   <span className="aff-tab-count">{tab.count}</span>
@@ -769,46 +826,46 @@ export const SuperAdminAffiliatesPage: React.FC = () => {
                       key={pill.id}
                       type="button"
                       className={dirStatus === pill.id ? 'aff-primary-btn' : 'aff-secondary-btn'}
-                      style={{ minHeight: 34, padding: '5px 12px', fontSize: 12 }}
+                      style={{ minHeight: 36, padding: '6px 13px', fontSize: 12 }}
                       onClick={() => setDirStatus(pill.id)}
                     >
                       <span>{t(pill.label)}</span>
-                      <span style={{ opacity: 0.82, fontSize: 11 }}>({pill.count})</span>
+                      <span className="aff-tabular" style={{ opacity: 0.85, fontSize: 11 }}>
+                        ({pill.count})
+                      </span>
                     </button>
                   ))}
                 </div>
 
-                {/* Search & Sort */}
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', flex: '1 1 320px', justifyContent: 'flex-end' }}>
-                  <div className="aff-input-wrap" style={{ minWidth: 220, flex: '1 1 220px', maxWidth: 320 }}>
+                {/* Search & Custom Sort Select */}
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', flex: '1 1 360px', justifyContent: 'flex-end' }}>
+                  <div className="aff-input-wrap" style={{ minWidth: 230, flex: '1 1 240px', maxWidth: 340 }}>
                     <span className="aff-input-icon">
                       <Search size={14} />
                     </span>
                     <input
                       type="search"
                       className="aff-input aff-input--with-icon"
-                      style={{ paddingBlock: 7, fontSize: 12.5 }}
+                      style={{ minHeight: 36, paddingBlock: 6, fontSize: 12.5, background: 'var(--aff-surface)' }}
                       placeholder={t('Search name, email, or referral code…')}
                       value={dirSearch}
                       onChange={e => setDirSearch(e.target.value)}
                     />
                   </div>
-                  <select
-                    className="aff-select"
-                    style={{ width: 'auto', paddingBlock: 7, fontSize: 12.5 }}
-                    value={dirSort}
-                    onChange={e => setDirSort(e.target.value as typeof dirSort)}
-                    aria-label={t('Sort affiliates')}
-                  >
-                    <option value="newest">{t('Sort: Newest First')}</option>
-                    <option value="revenue">{t('Sort: Highest Revenue')}</option>
-                    <option value="conversions">{t('Sort: Most Conversions')}</option>
-                    <option value="signups">{t('Sort: Most Referred Admins')}</option>
-                  </select>
+                  <div style={{ minWidth: 215 }}>
+                    <AffiliateSelect
+                      size="sm"
+                      value={dirSort}
+                      onValueChange={val => setDirSort(val as DirectorySortKey)}
+                      options={DIRECTORY_SORT_OPTIONS}
+                      ariaLabel="Sort affiliates"
+                      leadingIcon={<ArrowUpDown size={13} />}
+                    />
+                  </div>
                 </div>
               </div>
 
-              {/* Affiliates Table */}
+              {/* Fix #4: Refined Affiliates Table & Single-Row Action Cluster */}
               <div className="aff-table-wrap">
                 <table className="aff-table">
                   <thead>
@@ -818,10 +875,10 @@ export const SuperAdminAffiliatesPage: React.FC = () => {
                       <th>{t('Status')}</th>
                       <th>{t('Commission %')}</th>
                       <th>{t('Clicks / Admins')}</th>
-                      <th>{t('Gross Revenue')}</th>
-                      <th>{t('Earned / Pending')}</th>
+                      <th className="is-end">{t('Gross Revenue')}</th>
+                      <th className="is-end">{t('Earned / Pending')}</th>
                       <th>{t('Joined')}</th>
-                      <th>{t('Actions')}</th>
+                      <th className="is-end" style={{ width: 64 }}>{t('Actions')}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -829,29 +886,112 @@ export const SuperAdminAffiliatesPage: React.FC = () => {
                       const effRate = effectiveAffiliateRate(aff, settings);
                       const effType = effectiveAffiliateCommissionType(aff, settings);
                       const isBusy = busyActionId === aff.id;
+                      const rowMenuItems: AffiliateActionMenuItem[] = [];
+
+                      if (aff.status === 'pending') {
+                        rowMenuItems.push({
+                          id: 'approve',
+                          label: 'Approve Partner',
+                          icon: <Check size={14} strokeWidth={2.5} />,
+                          tone: 'approve',
+                          onSelect: () => void handleApproveAffiliate(aff),
+                        });
+                      }
+
+                      rowMenuItems.push(
+                        {
+                          id: 'details',
+                          label: 'View Partner Details',
+                          icon: <Eye size={14} />,
+                          onSelect: () => setSelectedAffiliateId(aff.id),
+                        },
+                        {
+                          id: 'edit-rate',
+                          label: 'Edit Commission %',
+                          icon: <Percent size={14} />,
+                          onSelect: () => openEditCommissionModal(aff),
+                        },
+                      );
+
+                      if (aff.refCode) {
+                        rowMenuItems.push({
+                          id: 'copy-link',
+                          label: 'Copy Referral Link',
+                          icon: <Copy size={14} />,
+                          onSelect: () =>
+                            copyToClipboard(buildReferralLink(aff.refCode), 'Referral link'),
+                        });
+                      }
+
+                      if (aff.status === 'suspended' || aff.status === 'rejected') {
+                        rowMenuItems.push({
+                          id: 'activate',
+                          label: 'Activate Partner',
+                          icon: <CheckCircle2 size={14} />,
+                          tone: 'approve',
+                          dividerBefore: true,
+                          onSelect: () => void handleToggleSuspend(aff),
+                        });
+                      } else if (aff.status === 'pending') {
+                        rowMenuItems.push({
+                          id: 'reject',
+                          label: 'Reject',
+                          icon: <XCircle size={14} />,
+                          tone: 'danger',
+                          dividerBefore: true,
+                          onSelect: () => {
+                            setRejectModalAff(aff);
+                            setRejectReason('');
+                          },
+                        });
+                      } else if (aff.status === 'active') {
+                        rowMenuItems.push({
+                          id: 'suspend',
+                          label: 'Suspend Partner',
+                          icon: <Ban size={14} />,
+                          tone: 'danger',
+                          dividerBefore: true,
+                          onSelect: () => void handleToggleSuspend(aff),
+                        });
+                      }
+
                       return (
                         <tr key={aff.id}>
                           <td>
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                              <strong style={{ fontSize: 13.5 }}>{aff.name}</strong>
-                              <span style={{ fontSize: 11.5, color: 'var(--aff-muted)' }}>{aff.email}</span>
-                              <span style={{ fontSize: 11, color: '#a78bfa' }}>{t(nicheLabel(aff.niche))}</span>
+                            <div
+                              className="aff-partner-cell"
+                              style={{ cursor: 'pointer' }}
+                              onClick={() => setSelectedAffiliateId(aff.id)}
+                            >
+                              <span className="aff-avatar-badge" aria-hidden="true">
+                                {initialsOf(aff.name)}
+                              </span>
+                              <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
+                                <strong style={{ fontSize: 13.5, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                  {aff.name}
+                                </strong>
+                                <span style={{ fontSize: 11.5, color: 'var(--aff-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                  {aff.email}
+                                </span>
+                                <span style={{ fontSize: 11, fontWeight: 600, color: '#7c3aed' }}>
+                                  {t(nicheLabel(aff.niche))}
+                                </span>
+                              </div>
                             </div>
                           </td>
                           <td>
                             {aff.refCode ? (
                               <button
                                 type="button"
-                                className="aff-secondary-btn"
-                                style={{ minHeight: 28, padding: '3px 9px', fontSize: 11.5 }}
+                                className="aff-code-chip"
                                 onClick={() => copyToClipboard(buildReferralLink(aff.refCode), 'Referral link')}
                                 title={t('Copy referral link')}
                               >
-                                <strong>{aff.refCode}</strong>
-                                <Copy size={12} />
+                                <span>{aff.refCode}</span>
+                                <Copy size={11} />
                               </button>
                             ) : (
-                              <span style={{ color: 'var(--aff-muted)', fontSize: 12 }}>
+                              <span style={{ color: 'var(--aff-muted)', fontSize: 12, whiteSpace: 'nowrap' }}>
                                 {t('Generated on approval')}
                               </span>
                             )}
@@ -862,11 +1002,13 @@ export const SuperAdminAffiliatesPage: React.FC = () => {
                             </span>
                           </td>
                           <td>
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                              <strong>
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: 2, whiteSpace: 'nowrap' }}>
+                              <strong style={{ fontSize: 13.5 }}>
                                 {effRate}%{' '}
                                 {aff.commissionRate !== null && (
-                                  <small style={{ color: '#a78bfa', fontWeight: 600 }}>({t('Custom')})</small>
+                                  <small style={{ color: '#7c3aed', fontWeight: 700, fontSize: 10.5 }}>
+                                    ({t('Custom')})
+                                  </small>
                                 )}
                               </strong>
                               <small style={{ fontSize: 11, color: 'var(--aff-muted)' }}>
@@ -875,17 +1017,17 @@ export const SuperAdminAffiliatesPage: React.FC = () => {
                             </div>
                           </td>
                           <td>
-                            <div style={{ fontSize: 12.5 }}>
+                            <div style={{ fontSize: 12.5, whiteSpace: 'nowrap' }}>
                               <b>{aff.totalClicks}</b> {t('clicks')} · <b>{aff.totalSignups}</b> {t('admins')}
-                              <div style={{ fontSize: 11, color: '#10b981' }}>
+                              <div style={{ fontSize: 11, color: '#10b981', fontWeight: 600 }}>
                                 {aff.activePaidAdmins} {t('paid')}
                               </div>
                             </div>
                           </td>
-                          <td>
+                          <td className="is-end" style={{ whiteSpace: 'nowrap' }}>
                             <strong>{formatUsd(aff.grossRevenueUsd)}</strong>
                           </td>
-                          <td>
+                          <td className="is-end" style={{ whiteSpace: 'nowrap' }}>
                             <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
                               <strong style={{ color: '#10b981' }}>{formatUsd(aff.totalCommissionUsd)}</strong>
                               <small style={{ fontSize: 11, color: 'var(--aff-muted)' }}>
@@ -896,67 +1038,14 @@ export const SuperAdminAffiliatesPage: React.FC = () => {
                           <td style={{ whiteSpace: 'nowrap', fontSize: 12, color: 'var(--aff-muted)' }}>
                             {formatShortDate(aff.createdAt)}
                           </td>
-                          <td>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                              {aff.status === 'pending' && (
-                                <>
-                                  <button
-                                    type="button"
-                                    className="aff-primary-btn"
-                                    style={{ minHeight: 30, padding: '4px 10px', fontSize: 11.5 }}
-                                    disabled={isBusy}
-                                    onClick={() => void handleApproveAffiliate(aff)}
-                                  >
-                                    {isBusy ? <LoaderCircle size={12} className="animate-spin" /> : <Check size={13} />}
-                                    <span>{t('Approve')}</span>
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className="aff-secondary-btn"
-                                    style={{ minHeight: 30, padding: '4px 10px', fontSize: 11.5 }}
-                                    disabled={isBusy}
-                                    onClick={() => {
-                                      setRejectModalAff(aff);
-                                      setRejectReason('');
-                                    }}
-                                  >
-                                    <XCircle size={13} />
-                                    <span>{t('Reject')}</span>
-                                  </button>
-                                </>
-                              )}
-                              {(aff.status === 'active' || aff.status === 'suspended' || aff.status === 'rejected') && (
-                                <button
-                                  type="button"
-                                  className="aff-secondary-btn"
-                                  style={{ minHeight: 30, padding: '4px 10px', fontSize: 11.5 }}
-                                  disabled={isBusy}
-                                  onClick={() => void handleToggleSuspend(aff)}
-                                >
-                                  {aff.status === 'active' ? <Ban size={12} /> : <CheckCircle2 size={12} />}
-                                  <span>{t(aff.status === 'active' ? 'Suspend' : 'Activate')}</span>
-                                </button>
-                              )}
-                              <button
-                                type="button"
-                                className="aff-secondary-btn"
-                                style={{ minHeight: 30, padding: '4px 10px', fontSize: 11.5 }}
-                                onClick={() => openEditCommissionModal(aff)}
-                                title={t('Edit Commission %')}
-                              >
-                                <Percent size={12} />
-                                <span>{t('Edit %')}</span>
-                              </button>
-                              <button
-                                type="button"
-                                className="aff-secondary-btn"
-                                style={{ minHeight: 30, padding: '4px 10px', fontSize: 11.5 }}
-                                onClick={() => setSelectedAffiliateId(aff.id)}
-                              >
-                                <Eye size={13} />
-                                <span>{t('Details')}</span>
-                              </button>
-                            </div>
+                          <td className="is-end" style={{ width: 64 }}>
+                            <AffiliateActionMenu
+                              items={rowMenuItems}
+                              headerTitle={aff.name}
+                              headerSubtitle={aff.refCode || aff.email}
+                              busy={isBusy}
+                              ariaLabel="Actions"
+                            />
                           </td>
                         </tr>
                       );
@@ -1019,7 +1108,7 @@ export const SuperAdminAffiliatesPage: React.FC = () => {
                       key={pill.id}
                       type="button"
                       className={ledgerStatus === pill.id ? 'aff-primary-btn' : 'aff-secondary-btn'}
-                      style={{ minHeight: 34, padding: '5px 12px', fontSize: 12 }}
+                      style={{ minHeight: 36, padding: '6px 13px', fontSize: 12 }}
                       onClick={() => setLedgerStatus(pill.id)}
                     >
                       <span>{t(pill.label)}</span>
@@ -1028,14 +1117,14 @@ export const SuperAdminAffiliatesPage: React.FC = () => {
                 </div>
 
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-                  <div className="aff-input-wrap" style={{ minWidth: 230 }}>
+                  <div className="aff-input-wrap" style={{ minWidth: 250 }}>
                     <span className="aff-input-icon">
                       <Search size={14} />
                     </span>
                     <input
                       type="search"
                       className="aff-input aff-input--with-icon"
-                      style={{ paddingBlock: 7, fontSize: 12.5 }}
+                      style={{ minHeight: 36, paddingBlock: 6, fontSize: 12.5, background: 'var(--aff-surface)' }}
                       placeholder={t('Search affiliate, admin, plan, or reference…')}
                       value={ledgerSearch}
                       onChange={e => setLedgerSearch(e.target.value)}
@@ -1044,6 +1133,7 @@ export const SuperAdminAffiliatesPage: React.FC = () => {
                   <button
                     type="button"
                     className="aff-secondary-btn"
+                    style={{ minHeight: 36 }}
                     onClick={handleExportLedgerCsv}
                     disabled={filteredCommissions.length === 0}
                   >
@@ -1060,13 +1150,13 @@ export const SuperAdminAffiliatesPage: React.FC = () => {
                       <th>{t('Affiliate')}</th>
                       <th>{t('Referred Admin')}</th>
                       <th>{t('Plan')}</th>
-                      <th>{t('Gross Amount')}</th>
-                      <th>{t('Commission %')}</th>
-                      <th>{t('Affiliate Share')}</th>
-                      <th>{t('UpKlick Net Share')}</th>
+                      <th className="is-end">{t('Gross Amount')}</th>
+                      <th className="is-end">{t('Commission %')}</th>
+                      <th className="is-end">{t('Affiliate Share')}</th>
+                      <th className="is-end">{t('UpKlick Net Share')}</th>
                       <th>{t('Status')}</th>
                       <th>{t('Date')}</th>
-                      <th>{t('Actions')}</th>
+                      <th className="is-end" style={{ width: 64 }}>{t('Actions')}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -1077,6 +1167,45 @@ export const SuperAdminAffiliatesPage: React.FC = () => {
                         comm.adminMaskedEmail,
                       );
                       const isBusy = busyActionId === comm.id;
+                      const commMenuItems: AffiliateActionMenuItem[] = [];
+
+                      if (comm.status === 'pending') {
+                        commMenuItems.push({
+                          id: 'approve-comm',
+                          label: 'Approve',
+                          icon: <Check size={14} strokeWidth={2.5} />,
+                          tone: 'approve',
+                          onSelect: () => void handleApproveCommission(comm),
+                        });
+                      }
+
+                      if (comm.status === 'pending' || comm.status === 'approved') {
+                        commMenuItems.push({
+                          id: 'mark-paid',
+                          label: 'Mark Paid',
+                          icon: <DollarSign size={14} />,
+                          tone: 'primary',
+                          onSelect: () => {
+                            setPayModalComm(comm);
+                            setPayoutRefNote('');
+                          },
+                        });
+                      }
+
+                      if (comm.status !== 'reversed') {
+                        commMenuItems.push({
+                          id: 'reverse',
+                          label: 'Reverse commission',
+                          icon: <RotateCcw size={14} />,
+                          tone: 'danger',
+                          dividerBefore: commMenuItems.length > 0,
+                          onSelect: () => {
+                            setReverseModalComm(comm);
+                            setReverseReason('');
+                          },
+                        });
+                      }
+
                       return (
                         <tr key={comm.id}>
                           <td>
@@ -1099,7 +1228,7 @@ export const SuperAdminAffiliatesPage: React.FC = () => {
                               </small>
                             </div>
                           </td>
-                          <td>
+                          <td className="is-end" style={{ whiteSpace: 'nowrap' }}>
                             <strong>{formatUsd(comm.grossAmount)}</strong>
                             {comm.currency !== 'USD' && (
                               <small style={{ display: 'block', fontSize: 11, color: 'var(--aff-muted)' }}>
@@ -1107,13 +1236,13 @@ export const SuperAdminAffiliatesPage: React.FC = () => {
                               </small>
                             )}
                           </td>
-                          <td>
+                          <td className="is-end" style={{ whiteSpace: 'nowrap' }}>
                             <strong>{comm.commissionRate}%</strong>
                           </td>
-                          <td>
+                          <td className="is-end" style={{ whiteSpace: 'nowrap' }}>
                             <strong style={{ color: '#10b981' }}>{formatUsd(comm.commissionAmount)}</strong>
                           </td>
-                          <td>
+                          <td className="is-end" style={{ whiteSpace: 'nowrap' }}>
                             <strong>{formatUsd(comm.platformNetAmount)}</strong>
                           </td>
                           <td>
@@ -1131,51 +1260,14 @@ export const SuperAdminAffiliatesPage: React.FC = () => {
                           <td style={{ whiteSpace: 'nowrap', fontSize: 12, color: 'var(--aff-muted)' }}>
                             {formatShortDate(comm.createdAt)}
                           </td>
-                          <td>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                              {comm.status === 'pending' && (
-                                <button
-                                  type="button"
-                                  className="aff-secondary-btn"
-                                  style={{ minHeight: 29, padding: '3px 9px', fontSize: 11.5 }}
-                                  disabled={isBusy}
-                                  onClick={() => void handleApproveCommission(comm)}
-                                >
-                                  <Check size={12} />
-                                  <span>{t('Approve')}</span>
-                                </button>
-                              )}
-                              {(comm.status === 'pending' || comm.status === 'approved') && (
-                                <button
-                                  type="button"
-                                  className="aff-primary-btn"
-                                  style={{ minHeight: 29, padding: '3px 10px', fontSize: 11.5 }}
-                                  disabled={isBusy}
-                                  onClick={() => {
-                                    setPayModalComm(comm);
-                                    setPayoutRefNote('');
-                                  }}
-                                >
-                                  <DollarSign size={12} />
-                                  <span>{t('Mark Paid')}</span>
-                                </button>
-                              )}
-                              {comm.status !== 'reversed' && (
-                                <button
-                                  type="button"
-                                  className="aff-secondary-btn"
-                                  style={{ minHeight: 29, padding: '3px 8px', fontSize: 11.5 }}
-                                  disabled={isBusy}
-                                  title={t('Reverse commission')}
-                                  onClick={() => {
-                                    setReverseModalComm(comm);
-                                    setReverseReason('');
-                                  }}
-                                >
-                                  <RotateCcw size={12} />
-                                </button>
-                              )}
-                            </div>
+                          <td className="is-end" style={{ width: 64 }}>
+                            <AffiliateActionMenu
+                              items={commMenuItems}
+                              headerTitle={comm.affiliateName || 'Partner'}
+                              headerSubtitle={`${formatUsd(comm.commissionAmount)} · ${t(statusLabel(comm.status))}`}
+                              busy={isBusy}
+                              ariaLabel="Actions"
+                            />
                           </td>
                         </tr>
                       );
@@ -1204,7 +1296,7 @@ export const SuperAdminAffiliatesPage: React.FC = () => {
           )}
 
           {/* ==============================================================
-              SUB-TAB 4: PROGRAM SETTINGS
+              SUB-TAB 4: FULL-WIDTH EXECUTIVE PROGRAM SETTINGS (Fix #2)
              ============================================================== */}
           {activeTab === 'settings' && (
             <motion.div
@@ -1213,145 +1305,294 @@ export const SuperAdminAffiliatesPage: React.FC = () => {
               animate={{ opacity: 1, y: 0 }}
               exit={reducedMotion ? undefined : { opacity: 0, y: -8 }}
               transition={{ duration: 0.22 }}
+              style={{ width: '100%' }}
             >
-              <form onSubmit={handleSaveProgramSettings} className="aff-card" style={{ maxWidth: 820, display: 'flex', flexDirection: 'column', gap: 20 }}>
-                <div>
-                  <h3 className="aff-card-title">{t('Global Affiliate Program Settings')}</h3>
-                  <p className="aff-card-sub">
-                    {t('Configure default commission rates, attribution window, payout thresholds, and accepted payout methods.')}
-                  </p>
-                </div>
+              <form onSubmit={handleSaveProgramSettings} className="aff-settings-layout">
+                {/* Top 2-Column Grid: Core Rules + Live Revenue Split Simulator */}
+                <div className="aff-settings-top-grid">
+                  <div className="aff-card" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+                    <div>
+                      <h3 className="aff-card-title">{t('Global Affiliate Program Settings')}</h3>
+                      <p className="aff-card-sub">
+                        {t('Configure default commission rates, attribution window, payout thresholds, and accepted payout methods.')}
+                      </p>
+                    </div>
 
-                <div className="aff-form-grid">
-                  <label className="aff-field">
-                    <span className="aff-label">{t('Default Commission Rate (%)')}</span>
-                    <input
-                      type="number"
-                      min={0}
-                      max={100}
-                      step={0.5}
-                      className="aff-input"
-                      value={draftRate}
-                      onChange={e => setDraftRate(Number(e.target.value))}
-                      required
-                    />
-                    <small style={{ fontSize: 11.5, color: 'var(--aff-muted)' }}>
-                      {t('Example: 10% on a $99.00 plan credits $9.90 to the affiliate and $89.10 net to UpKlick.')}
-                    </small>
-                  </label>
+                    <div className="aff-form-grid">
+                      <div className="aff-field">
+                        <label htmlFor="sa-default-comm-rate" className="aff-label">
+                          <span>{t('Default Commission Rate (%)')}</span>
+                        </label>
+                        <div className="aff-input-wrap">
+                          <input
+                            id="sa-default-comm-rate"
+                            type="number"
+                            min={0}
+                            max={100}
+                            step={0.5}
+                            className="aff-input aff-input--with-trail aff-tabular"
+                            value={draftRate}
+                            onChange={e => setDraftRate(Number(e.target.value))}
+                            required
+                          />
+                          <span className="aff-input-suffix">%</span>
+                        </div>
+                        <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap', marginTop: 2 }}>
+                          {[5, 10, 15, 20, 25].map(preset => (
+                            <button
+                              key={preset}
+                              type="button"
+                              className={`aff-preset-chip${draftRate === preset ? ' is-active' : ''}`}
+                              onClick={() => setDraftRate(preset)}
+                            >
+                              {preset}%
+                            </button>
+                          ))}
+                        </div>
+                      </div>
 
-                  <label className="aff-field">
-                    <span className="aff-label">{t('Default Commission Type')}</span>
-                    <select
-                      className="aff-select"
-                      value={draftType}
-                      onChange={e => setDraftType(e.target.value as 'recurring' | 'first_payment')}
+                      <div className="aff-field">
+                        <label htmlFor="sa-default-comm-type" className="aff-label">
+                          <span>{t('Default Commission Type')}</span>
+                        </label>
+                        <AffiliateSelect
+                          id="sa-default-comm-type"
+                          value={draftType}
+                          onValueChange={val => setDraftType(val as 'recurring' | 'first_payment')}
+                          options={COMMISSION_TYPE_OPTIONS}
+                        />
+                      </div>
+
+                      <div className="aff-field">
+                        <label htmlFor="sa-attr-window" className="aff-label">
+                          <span>{t('Attribution Cookie / Storage Window (Days)')}</span>
+                        </label>
+                        <input
+                          id="sa-attr-window"
+                          type="number"
+                          min={1}
+                          max={365}
+                          step={1}
+                          className="aff-input aff-tabular"
+                          value={draftWindow}
+                          onChange={e => setDraftWindow(Number(e.target.value))}
+                          required
+                        />
+                      </div>
+
+                      <div className="aff-field">
+                        <label htmlFor="sa-min-payout" className="aff-label">
+                          <span>{t('Minimum Payout Threshold (USD)')}</span>
+                        </label>
+                        <div className="aff-input-wrap">
+                          <span className="aff-input-icon" style={{ fontWeight: 700, fontSize: 13 }}>$</span>
+                          <input
+                            id="sa-min-payout"
+                            type="number"
+                            min={0}
+                            max={100000}
+                            step={1}
+                            className="aff-input aff-input--with-icon aff-tabular"
+                            value={draftMinPayout}
+                            onChange={e => setDraftMinPayout(Number(e.target.value))}
+                            required
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Live Revenue Split Simulator Panel */}
+                  <div
+                    className="aff-card"
+                    style={{
+                      display: 'flex',
+                      flexDirection: 'column',
+                      justifyContent: 'space-between',
+                      gap: 16,
+                      background:
+                        'radial-gradient(85% 95% at 100% 0%, rgba(16, 185, 129, 0.1), transparent 65%), linear-gradient(135deg, rgba(124, 58, 237, 0.08), transparent), var(--aff-surface)',
+                    }}
+                  >
+                    <div>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+                        <span className="aff-pill">
+                          <Sparkles size={13} />
+                          <span>{t('Live Revenue Split Preview')}</span>
+                        </span>
+                        <span className="aff-tabular" style={{ fontSize: 12, fontWeight: 700, color: 'var(--aff-muted)' }}>
+                          $99.00 / {t('mo')}
+                        </span>
+                      </div>
+
+                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginTop: 16 }}>
+                        <div style={{ padding: '14px 15px', borderRadius: 13, background: 'var(--aff-surface)', border: '1px solid var(--aff-border)' }}>
+                          <span style={{ fontSize: 11.5, color: 'var(--aff-muted)', fontWeight: 600 }}>
+                            {t('Affiliate Share')} ({clampedDraftRate}%)
+                          </span>
+                          <strong className="aff-tabular" style={{ display: 'block', fontSize: 22, fontWeight: 800, color: '#10b981', marginTop: 4 }}>
+                            {formatUsd(draftPartnerShare)}
+                          </strong>
+                        </div>
+                        <div style={{ padding: '14px 15px', borderRadius: 13, background: 'var(--aff-surface)', border: '1px solid var(--aff-border)' }}>
+                          <span style={{ fontSize: 11.5, color: 'var(--aff-muted)', fontWeight: 600 }}>
+                            {t('UpKlick Net Share')} ({Math.round((100 - clampedDraftRate) * 100) / 100}%)
+                          </span>
+                          <strong className="aff-tabular" style={{ display: 'block', fontSize: 22, fontWeight: 800, color: '#7c3aed', marginTop: 4 }}>
+                            {formatUsd(draftNetShare)}
+                          </strong>
+                        </div>
+                      </div>
+
+                      {/* Proportional Visual Bar */}
+                      <div style={{ marginTop: 14 }}>
+                        <div style={{ height: 10, borderRadius: 999, background: '#7c3aed', overflow: 'hidden', display: 'flex' }}>
+                          <div
+                            style={{
+                              width: `${clampedDraftRate}%`,
+                              background: '#10b981',
+                              transition: 'width 0.2s ease',
+                            }}
+                          />
+                        </div>
+                        <small style={{ display: 'block', marginTop: 8, fontSize: 11.5, color: 'var(--aff-muted)', lineHeight: 1.45 }}>
+                          {t('Example: 10% on a $99.00 plan credits $9.90 to the affiliate and $89.10 net to UpKlick.')}
+                        </small>
+                      </div>
+                    </div>
+
+                    <div
+                      style={{
+                        paddingTop: 12,
+                        borderTop: '1px solid var(--aff-border)',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        flexWrap: 'wrap',
+                        gap: 8,
+                        fontSize: 12,
+                        color: 'var(--aff-text-secondary)',
+                      }}
                     >
-                      <option value="recurring">{t('Recurring (Every Paid Subscription Renewal)')}</option>
-                      <option value="first_payment">{t('First Paid Subscription Only')}</option>
-                    </select>
-                  </label>
-
-                  <label className="aff-field">
-                    <span className="aff-label">{t('Attribution Cookie / Storage Window (Days)')}</span>
-                    <input
-                      type="number"
-                      min={1}
-                      max={365}
-                      step={1}
-                      className="aff-input"
-                      value={draftWindow}
-                      onChange={e => setDraftWindow(Number(e.target.value))}
-                      required
-                    />
-                  </label>
-
-                  <label className="aff-field">
-                    <span className="aff-label">{t('Minimum Payout Threshold (USD)')}</span>
-                    <input
-                      type="number"
-                      min={0}
-                      max={100000}
-                      step={1}
-                      className="aff-input"
-                      value={draftMinPayout}
-                      onChange={e => setDraftMinPayout(Number(e.target.value))}
-                      required
-                    />
-                  </label>
+                      <span>
+                        {t('Attribution')}: <b>{draftWindow}d</b>
+                      </span>
+                      <span>
+                        {t('Min payout')}: <b>{formatUsd(draftMinPayout)}</b>
+                      </span>
+                      <span>
+                        {t('Payout rails')}: <b>{draftMethods.length}</b>
+                      </span>
+                    </div>
+                  </div>
                 </div>
 
-                {/* Payout Methods */}
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  <span className="aff-label">{t('Enabled Partner Payout Methods')}</span>
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(190px, 1fr))', gap: 10 }}>
+                {/* Middle Full-Width Panel: Enabled Partner Payout Methods */}
+                <div className="aff-card" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+                    <div>
+                      <h3 className="aff-card-title">{t('Enabled Partner Payout Methods')}</h3>
+                      <p className="aff-card-sub">
+                        {t('Select which local and international payout rails partners can choose during onboarding and in settings.')}
+                      </p>
+                    </div>
+                    <span className="aff-brand-badge">
+                      {draftMethods.length} / {ALL_PAYOUT_METHODS.length} {t('Enabled')}
+                    </span>
+                  </div>
+
+                  <div className="aff-payout-grid">
                     {ALL_PAYOUT_METHODS.map(method => {
                       const checked = draftMethods.includes(method.id);
                       return (
-                        <label
+                        <button
                           key={method.id}
-                          style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: 9,
-                            padding: '10px 12px',
-                            borderRadius: 11,
-                            border: `1px solid ${checked ? '#7c3aed' : 'var(--aff-border)'}`,
-                            background: checked ? 'var(--aff-accent-soft)' : 'var(--aff-surface-alt)',
-                            cursor: 'pointer',
-                            fontSize: 12.5,
-                            fontWeight: 600,
-                          }}
+                          type="button"
+                          role="switch"
+                          aria-checked={checked}
+                          className={`aff-payout-tile${checked ? ' is-checked' : ''}`}
+                          onClick={() => handleTogglePayoutMethod(method.id)}
                         >
-                          <input
-                            type="checkbox"
-                            checked={checked}
-                            onChange={() => handleTogglePayoutMethod(method.id)}
-                            style={{ accentColor: '#7c3aed' }}
-                          />
-                          <span>{t(method.label)}</span>
-                        </label>
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 9 }}>
+                            <CreditCard size={16} style={{ color: checked ? '#7c3aed' : 'var(--aff-muted)' }} />
+                            <span>{t(method.label)}</span>
+                          </span>
+                          <span className="aff-payout-check" aria-hidden="true">
+                            <Check size={13} strokeWidth={2.8} />
+                          </span>
+                        </button>
                       );
                     })}
                   </div>
                 </div>
 
-                {/* Toggles */}
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 12, paddingTop: 6, borderTop: '1px solid var(--aff-border)' }}>
-                  <label className="aff-checkbox-row">
-                    <input
-                      type="checkbox"
-                      checked={draftAutoApprove}
-                      onChange={e => setDraftAutoApprove(e.target.checked)}
-                    />
+                {/* Bottom Full-Width Governance Switches */}
+                <div className="aff-governance-grid">
+                  <div
+                    className={`aff-switch-card${draftAutoApprove ? ' is-on' : ''}`}
+                    onClick={() => setDraftAutoApprove(v => !v)}
+                  >
                     <div>
-                      <strong style={{ display: 'block', color: 'var(--aff-text)' }}>
+                      <strong style={{ display: 'block', fontSize: 13.5, color: 'var(--aff-text)' }}>
                         {t('Auto-approve generated commissions')}
                       </strong>
-                      <small style={{ color: 'var(--aff-muted)' }}>
+                      <small style={{ color: 'var(--aff-muted)', fontSize: 12, lineHeight: 1.45 }}>
                         {t('When enabled, new commissions start as Approved instead of Pending verification.')}
                       </small>
                     </div>
-                  </label>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={draftAutoApprove}
+                      aria-label={t('Auto-approve generated commissions')}
+                      className={`aff-pill-switch${draftAutoApprove ? ' is-on' : ''}`}
+                      onClick={e => {
+                        e.stopPropagation();
+                        setDraftAutoApprove(v => !v);
+                      }}
+                    >
+                      <span className="aff-pill-switch-thumb" />
+                    </button>
+                  </div>
 
-                  <label className="aff-checkbox-row">
-                    <input
-                      type="checkbox"
-                      checked={draftProgramActive}
-                      onChange={e => setDraftProgramActive(e.target.checked)}
-                    />
+                  <div
+                    className={`aff-switch-card${draftProgramActive ? ' is-on' : ''}`}
+                    onClick={() => setDraftProgramActive(v => !v)}
+                  >
                     <div>
-                      <strong style={{ display: 'block', color: 'var(--aff-text)' }}>
+                      <strong style={{ display: 'block', fontSize: 13.5, color: 'var(--aff-text)' }}>
                         {t('Accept new public affiliate applications')}
                       </strong>
-                      <small style={{ color: 'var(--aff-muted)' }}>
+                      <small style={{ color: 'var(--aff-muted)', fontSize: 12, lineHeight: 1.45 }}>
                         {t('Allow prospective partners to submit applications at /affiliate/apply.')}
                       </small>
                     </div>
-                  </label>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={draftProgramActive}
+                      aria-label={t('Accept new public affiliate applications')}
+                      className={`aff-pill-switch${draftProgramActive ? ' is-on' : ''}`}
+                      onClick={e => {
+                        e.stopPropagation();
+                        setDraftProgramActive(v => !v);
+                      }}
+                    >
+                      <span className="aff-pill-switch-thumb" />
+                    </button>
+                  </div>
                 </div>
 
-                <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                {/* Full-Width Save Bar */}
+                <div className="aff-settings-footer-bar">
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                    <span className={`aff-status-badge ${draftProgramActive ? 'aff-status--active' : 'aff-status--suspended'}`}>
+                      {t(draftProgramActive ? 'Program Active' : 'Applications Paused')}
+                    </span>
+                    <small style={{ fontSize: 12, color: 'var(--aff-muted)' }}>
+                      {t('Changes apply immediately to new signups and future commission events.')}
+                    </small>
+                  </div>
                   <button type="submit" className="aff-primary-btn" disabled={savingSettings}>
                     {savingSettings && <LoaderCircle size={16} className="animate-spin" />}
                     <span>{t(savingSettings ? 'Saving Settings…' : 'Save Program Settings')}</span>
@@ -1482,7 +1723,7 @@ export const SuperAdminAffiliatesPage: React.FC = () => {
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 10 }}>
                   <div className="aff-card" style={{ padding: 14 }}>
                     <span className="aff-kpi-label">{t('Clicks → Referred Admins')}</span>
-                    <strong style={{ display: 'block', fontSize: 19, marginTop: 4 }}>
+                    <strong className="aff-tabular" style={{ display: 'block', fontSize: 19, marginTop: 4 }}>
                       {selectedAffiliate.totalClicks} → {selectedAffiliate.totalSignups}
                     </strong>
                     <small className="aff-kpi-sub">
@@ -1491,7 +1732,7 @@ export const SuperAdminAffiliatesPage: React.FC = () => {
                   </div>
                   <div className="aff-card" style={{ padding: 14 }}>
                     <span className="aff-kpi-label">{t('Gross Revenue / Commission')}</span>
-                    <strong style={{ display: 'block', fontSize: 19, marginTop: 4, color: '#10b981' }}>
+                    <strong className="aff-tabular" style={{ display: 'block', fontSize: 19, marginTop: 4, color: '#10b981' }}>
                       {formatUsd(selectedAffiliate.totalCommissionUsd)}
                     </strong>
                     <small className="aff-kpi-sub">
@@ -1595,7 +1836,7 @@ export const SuperAdminAffiliatesPage: React.FC = () => {
                                 <span className={`aff-status-badge aff-status--${ref.status}`}>
                                   {t(statusLabel(ref.status))}
                                 </span>
-                                <div style={{ fontSize: 11.5, marginTop: 3 }}>
+                                <div className="aff-tabular" style={{ fontSize: 11.5, marginTop: 3 }}>
                                   {formatUsd(ref.totalGrossUsd)} ({t('Comm')}: {formatUsd(ref.totalCommissionUsd)})
                                 </div>
                               </div>
@@ -1612,7 +1853,7 @@ export const SuperAdminAffiliatesPage: React.FC = () => {
       </AnimatePresence>
 
       {/* ====================================================================
-          MODAL: EDIT AFFILIATE COMMISSION % & TYPE
+          FIX #3: ALWAYS-EDITABLE COMMISSION % MODAL WITH LIVE PREVIEW
          ==================================================================== */}
       <AnimatePresence>
         {editCommissionAff && (
@@ -1628,91 +1869,160 @@ export const SuperAdminAffiliatesPage: React.FC = () => {
             <motion.form
               onSubmit={handleSaveCommissionOverride}
               className="aff-modal-card"
-              initial={reducedMotion ? false : { scale: 0.95, opacity: 0 }}
+              initial={reducedMotion ? false : { scale: 0.96, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
-              exit={reducedMotion ? undefined : { scale: 0.95, opacity: 0 }}
+              exit={reducedMotion ? undefined : { scale: 0.96, opacity: 0 }}
               style={{ display: 'flex', flexDirection: 'column', gap: 16 }}
             >
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <h3 style={{ margin: 0, fontSize: 17, fontWeight: 800 }}>
-                  {t('Edit Commission Rate')} — {editCommissionAff.name}
-                </h3>
+              <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
+                <div>
+                  <h3 style={{ margin: 0, fontSize: 17.5, fontWeight: 800 }}>
+                    {t('Edit Commission Rate')}
+                  </h3>
+                  <small style={{ color: 'var(--aff-muted)', fontSize: 12.5 }}>
+                    {editCommissionAff.name} · {editCommissionAff.email}
+                  </small>
+                </div>
                 <button
                   type="button"
                   className="aff-secondary-btn"
-                  style={{ width: 32, height: 32, padding: 0 }}
+                  style={{ width: 32, height: 32, minHeight: 32, padding: 0 }}
                   onClick={() => setEditCommissionAff(null)}
+                  aria-label={t('Close dialog')}
                 >
                   <X size={15} />
                 </button>
               </div>
 
-              <label className="aff-checkbox-row">
-                <input
-                  type="checkbox"
-                  checked={commInheritRate}
-                  onChange={e => setCommInheritRate(e.target.checked)}
-                />
-                <span>
-                  {t('Inherit platform default rate')} ({settings.defaultCommissionRate}%)
-                </span>
-              </label>
+              {/* Segmented Mode Switcher: Platform Default vs Custom Rate */}
+              <div className="aff-segmented-toggle" role="group" aria-label={t('Commission rate mode')}>
+                <button
+                  type="button"
+                  className={`aff-segmented-opt${commInheritRate ? ' is-active' : ''}`}
+                  onClick={() => {
+                    setCommInheritRate(true);
+                    setCommRateInput(String(settings.defaultCommissionRate));
+                  }}
+                >
+                  {t('Platform Default')} ({settings.defaultCommissionRate}%)
+                </button>
+                <button
+                  type="button"
+                  className={`aff-segmented-opt${!commInheritRate ? ' is-active' : ''}`}
+                  onClick={() => setCommInheritRate(false)}
+                >
+                  {t('Custom Partner Rate')}
+                </button>
+              </div>
 
-              {!commInheritRate && (
-                <div className="aff-field">
-                  <span className="aff-label">{t('Custom Commission Percentage (%)')}</span>
+              {/* Always-Visible Numeric Commission Rate (%) Input + Quick % Chips */}
+              <div className="aff-field">
+                <label htmlFor="aff-edit-comm-pct" className="aff-label">
+                  <span>{t('Commission Rate (%)')}</span>
+                  <small style={{ color: commInheritRate ? 'var(--aff-muted)' : '#7c3aed', fontWeight: 700 }}>
+                    {commInheritRate ? t('Using platform default') : t('Custom override active')}
+                  </small>
+                </label>
+                <div className="aff-input-wrap">
                   <input
+                    id="aff-edit-comm-pct"
                     type="number"
                     min={0}
                     max={100}
                     step={0.5}
-                    className="aff-input"
-                    value={commRateInput}
-                    onChange={e => setCommRateInput(e.target.value)}
-                    required
+                    className="aff-input aff-input--with-trail aff-tabular"
+                    style={{ fontSize: 16, fontWeight: 750 }}
+                    value={commInheritRate ? String(settings.defaultCommissionRate) : commRateInput}
+                    onFocus={() => {
+                      if (commInheritRate) {
+                        setCommInheritRate(false);
+                        setCommRateInput(String(settings.defaultCommissionRate));
+                      }
+                    }}
+                    onChange={e => {
+                      if (commInheritRate) setCommInheritRate(false);
+                      setCommRateInput(e.target.value);
+                    }}
+                    required={!commInheritRate}
                   />
-                  <div style={{ display: 'flex', gap: 6, marginTop: 4 }}>
-                    {[10, 15, 20, 25, 30].map(preset => (
+                  <span className="aff-input-suffix">%</span>
+                </div>
+
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginTop: 4 }}>
+                  {[5, 10, 15, 20, 25, 30].map(preset => {
+                    const isSelectedPreset = !commInheritRate && Number(commRateInput) === preset;
+                    return (
                       <button
                         key={preset}
                         type="button"
-                        className="aff-secondary-btn"
-                        style={{ minHeight: 28, padding: '2px 9px', fontSize: 11.5 }}
-                        onClick={() => setCommRateInput(String(preset))}
+                        className={`aff-preset-chip${isSelectedPreset ? ' is-active' : ''}`}
+                        onClick={() => {
+                          setCommInheritRate(false);
+                          setCommRateInput(String(preset));
+                        }}
                       >
                         {preset}%
                       </button>
-                    ))}
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Custom Select: Recurrence Rule */}
+              <div className="aff-field">
+                <label htmlFor="aff-edit-recurrence" className="aff-label">
+                  <span>{t('Commission Recurrence Rule')}</span>
+                </label>
+                <AffiliateSelect
+                  id="aff-edit-recurrence"
+                  value={commTypeInput}
+                  onValueChange={val => setCommTypeInput(val as AffiliateCommissionOverrideType)}
+                  options={modalRecurrenceOptions}
+                />
+              </div>
+
+              {/* Live Calculation Preview on a $99.00/mo Plan */}
+              <div className="aff-split-preview">
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: 12 }}>
+                  <span style={{ fontWeight: 700, color: 'var(--aff-text-secondary)' }}>
+                    {t('Live Split Preview ($99.00/mo plan)')}
+                  </span>
+                  <strong className="aff-tabular" style={{ color: '#7c3aed' }}>
+                    {modalPreviewRate}%
+                  </strong>
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                  <div style={{ padding: '9px 12px', borderRadius: 10, background: 'var(--aff-surface)', border: '1px solid var(--aff-border)' }}>
+                    <small style={{ display: 'block', fontSize: 11, color: 'var(--aff-muted)' }}>
+                      {t('Partner Earns')}
+                    </small>
+                    <strong className="aff-tabular" style={{ fontSize: 16, color: '#10b981' }}>
+                      {formatUsd(modalPartnerShare)}
+                    </strong>
+                  </div>
+                  <div style={{ padding: '9px 12px', borderRadius: 10, background: 'var(--aff-surface)', border: '1px solid var(--aff-border)' }}>
+                    <small style={{ display: 'block', fontSize: 11, color: 'var(--aff-muted)' }}>
+                      {t('UpKlick Net Share')}
+                    </small>
+                    <strong className="aff-tabular" style={{ fontSize: 16, color: 'var(--aff-text)' }}>
+                      {formatUsd(modalNetShare)}
+                    </strong>
                   </div>
                 </div>
-              )}
+              </div>
 
-              <label className="aff-field">
-                <span className="aff-label">{t('Commission Recurrence Rule')}</span>
-                <select
-                  className="aff-select"
-                  value={commTypeInput}
-                  onChange={e => setCommTypeInput(e.target.value as AffiliateCommissionOverrideType)}
-                >
-                  <option value="inherit">
-                    {t('Inherit Platform Default')} ({settings.commissionType === 'recurring' ? t('Recurring') : t('First payment')})
-                  </option>
-                  <option value="recurring">{t('Recurring (Every Paid Plan Renewal)')}</option>
-                  <option value="first_payment">{t('First Paid Plan Only')}</option>
-                </select>
-              </label>
-
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 4 }}>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 2 }}>
                 <button type="button" className="aff-secondary-btn" onClick={() => setEditCommissionAff(null)}>
                   {t('Cancel')}
                 </button>
                 <button
                   type="submit"
                   className="aff-primary-btn"
-                  style={{ minHeight: 38 }}
+                  style={{ minHeight: 40 }}
                   disabled={busyActionId === editCommissionAff.id}
                 >
-                  {t('Save Commission Rule')}
+                  {busyActionId === editCommissionAff.id && <LoaderCircle size={15} className="animate-spin" />}
+                  <span>{t('Save Commission Rule')}</span>
                 </button>
               </div>
             </motion.form>

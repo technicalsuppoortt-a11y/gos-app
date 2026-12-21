@@ -36,6 +36,7 @@ import {
   type AffiliatePayoutMethod,
 } from '../../backend/affiliates';
 import { LegalLinks } from '../legal/LegalLinks';
+import { AffiliateSelect } from './AffiliateSelect';
 import './affiliate.css';
 
 const HEARD_FROM_OPTIONS = [
@@ -437,38 +438,40 @@ export const AffiliateApplyPage: React.FC = () => {
             </label>
 
             {/* Niche / Industry */}
-            <label className="aff-field">
-              <span className="aff-label">{t('What is your niche / industry?')} *</span>
-              <select
-                className="aff-select"
+            <div className="aff-field">
+              <label htmlFor="aff-apply-niche" className="aff-label">
+                {t('What is your niche / industry?')} *
+              </label>
+              <AffiliateSelect
+                id="aff-apply-niche"
                 value={niche}
-                onChange={e => setNiche(e.target.value)}
+                onValueChange={setNiche}
                 disabled={busy}
-              >
-                {AFFILIATE_NICHES.map(item => (
-                  <option key={item.id} value={item.id}>
-                    {t(item.label)}
-                  </option>
-                ))}
-              </select>
-            </label>
+                ariaLabel={t('What is your niche / industry?')}
+                options={AFFILIATE_NICHES.map(item => ({
+                  value: item.id,
+                  label: item.label,
+                }))}
+              />
+            </div>
 
             {/* How did you hear about UpKlick? */}
-            <label className="aff-field">
-              <span className="aff-label">{t('How did you hear about UpKlick?')}</span>
-              <select
-                className="aff-select"
+            <div className="aff-field">
+              <label htmlFor="aff-apply-heard" className="aff-label">
+                {t('How did you hear about UpKlick?')}
+              </label>
+              <AffiliateSelect
+                id="aff-apply-heard"
                 value={heardFrom}
-                onChange={e => setHeardFrom(e.target.value)}
+                onValueChange={setHeardFrom}
                 disabled={busy}
-              >
-                {HEARD_FROM_OPTIONS.map(item => (
-                  <option key={item.id} value={item.id}>
-                    {t(item.label)}
-                  </option>
-                ))}
-              </select>
-            </label>
+                ariaLabel={t('How did you hear about UpKlick?')}
+                options={HEARD_FROM_OPTIONS.map(item => ({
+                  value: item.id,
+                  label: item.label,
+                }))}
+              />
+            </div>
 
             {/* Experience & Audience Size */}
             <label className="aff-field aff-field--full">
@@ -521,21 +524,22 @@ export const AffiliateApplyPage: React.FC = () => {
             </label>
 
             {/* Payout Method Preference */}
-            <label className="aff-field">
-              <span className="aff-label">{t('Preferred Payout Method')} *</span>
-              <select
-                className="aff-select"
+            <div className="aff-field">
+              <label htmlFor="aff-apply-payout" className="aff-label">
+                {t('Preferred Payout Method')} *
+              </label>
+              <AffiliateSelect
+                id="aff-apply-payout"
                 value={payoutMethod}
-                onChange={e => setPayoutMethod(e.target.value as AffiliatePayoutMethod)}
+                onValueChange={val => setPayoutMethod(val as AffiliatePayoutMethod)}
                 disabled={busy}
-              >
-                {availablePayoutMethods.map(method => (
-                  <option key={method.id} value={method.id}>
-                    {t(method.label)}
-                  </option>
-                ))}
-              </select>
-            </label>
+                ariaLabel={t('Preferred Payout Method')}
+                options={availablePayoutMethods.map(method => ({
+                  value: method.id,
+                  label: method.label,
+                }))}
+              />
+            </div>
 
             {/* Payout Account / Handle (Optional at application, editable later) */}
             <label className="aff-field">
