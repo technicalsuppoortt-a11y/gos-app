@@ -47,6 +47,7 @@ import {
   effectiveAffiliateCommissionType,
   effectiveAffiliateQualificationDays,
   effectiveAffiliateRate,
+  getAffiliatePayoutMethodLabel,
   rejectAffiliateApplication,
   saveAffiliateProgramSettings,
   setAffiliateAccountStatus,
@@ -121,7 +122,7 @@ function statusLabel(status: string): string {
 }
 
 function payoutMethodLabel(id: string): string {
-  return ALL_PAYOUT_METHODS.find(m => m.id === id)?.label || id;
+  return getAffiliatePayoutMethodLabel(id);
 }
 
 function nicheLabel(id: string): string {

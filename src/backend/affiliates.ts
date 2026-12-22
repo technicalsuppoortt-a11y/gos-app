@@ -17,17 +17,27 @@ export type AffiliateCommissionOverrideType = 'inherit' | AffiliateCommissionTyp
 export type AffiliateCommissionStatus = 'maturing' | 'pending' | 'approved' | 'paid' | 'reversed';
 export type AffiliateReferralStatus = 'trial' | 'active_paid' | 'churned' | 'pending';
 
-export type AffiliatePayoutMethod =
-  | 'bank_transfer'
+export type AffiliateManualPayoutMethod =
   | 'vodafone_cash'
   | 'instapay'
-  | 'paypal'
-  | 'wise'
-  | 'stripe';
+  | 'etisalat_cash'
+  | 'orange_cash'
+  | 'bank_transfer'
+  | 'stc_pay';
+
+export type LegacyAffiliatePayoutMethod = 'paymob' | 'paypal' | 'wise' | 'stripe';
+
+export type AffiliatePayoutMethod =
+  | AffiliateManualPayoutMethod
+  | LegacyAffiliatePayoutMethod;
 
 export interface AffiliatePayoutMethodConfig {
   enabled: boolean;
   details: string;
+  instructions?: string;
+  bankName?: string;
+  accountHolder?: string;
+  iban?: string;
   updatedAt?: string;
 }
 
@@ -50,22 +60,69 @@ export interface AffiliateProgramSettings {
   autoApproveCommissions: boolean;
   maturityNotificationsEnabled: boolean;
   payoutMethods: AffiliatePayoutMethod[];
+  payoutRailsCatalogVersion?: number;
   programActive: boolean;
   updatedAt?: string;
   updatedBy?: string;
 }
 
 export const ALL_PAYOUT_METHODS: readonly {
-  id: AffiliatePayoutMethod;
+  id: AffiliateManualPayoutMethod;
+  label: string;
+  providerKey: 'vodafone' | 'instapay' | 'etisalat' | 'orange' | 'bank' | 'stc';
+}[] = [
+  { id: 'vodafone_cash', label: 'Vodafone Cash', providerKey: 'vodafone' },
+  { id: 'instapay', label: 'InstaPay', providerKey: 'instapay' },
+  { id: 'etisalat_cash', label: 'Etisalat Cash', providerKey: 'etisalat' },
+  { id: 'orange_cash', label: 'Orange Cash', providerKey: 'orange' },
+  { id: 'bank_transfer', label: 'Bank Transfer', providerKey: 'bank' },
+  { id: 'stc_pay', label: 'STC Pay', providerKey: 'stc' },
+] as const;
+
+export const LEGACY_PAYOUT_METHODS: readonly {
+  id: LegacyAffiliatePayoutMethod;
   label: string;
 }[] = [
-  { id: 'bank_transfer', label: 'Bank Transfer' },
-  { id: 'vodafone_cash', label: 'Vodafone Cash' },
-  { id: 'instapay', label: 'InstaPay' },
+  { id: 'paymob', label: 'Paymob' },
   { id: 'paypal', label: 'PayPal' },
   { id: 'wise', label: 'Wise' },
   { id: 'stripe', label: 'Stripe' },
 ] as const;
+
+const PAYOUT_METHOD_ALIASES: Record<string, AffiliatePayoutMethod> = {
+  vodafone: 'vodafone_cash',
+  vodafone_cash: 'vodafone_cash',
+  instapay: 'instapay',
+  etisalat: 'etisalat_cash',
+  etisalat_cash: 'etisalat_cash',
+  orange: 'orange_cash',
+  orange_cash: 'orange_cash',
+  bank: 'bank_transfer',
+  bank_transfer: 'bank_transfer',
+  stc: 'stc_pay',
+  stc_pay: 'stc_pay',
+  paymob: 'paymob',
+  paypal: 'paypal',
+  wise: 'wise',
+  stripe: 'stripe',
+};
+
+export function normalizeAffiliatePayoutMethodId(raw: unknown): AffiliatePayoutMethod | null {
+  if (typeof raw !== 'string') return null;
+  const key = raw.trim().toLowerCase();
+  return PAYOUT_METHOD_ALIASES[key] ?? null;
+}
+
+export function getAffiliatePayoutMethodLabel(id: string): string {
+  const normalized = normalizeAffiliatePayoutMethodId(id);
+  if (normalized) {
+    const manual = ALL_PAYOUT_METHODS.find(m => m.id === normalized);
+    if (manual) return manual.label;
+    const legacy = LEGACY_PAYOUT_METHODS.find(m => m.id === normalized);
+    if (legacy) return legacy.label;
+  }
+  return id;
+}
 
 export const AFFILIATE_NICHES: readonly {
   id: AffiliateNiche;
@@ -88,13 +145,14 @@ export const DEFAULT_AFFILIATE_SETTINGS: AffiliateProgramSettings = {
   autoApproveCommissions: false,
   maturityNotificationsEnabled: true,
   payoutMethods: [
-    'bank_transfer',
     'vodafone_cash',
     'instapay',
-    'paypal',
-    'wise',
-    'stripe',
+    'etisalat_cash',
+    'orange_cash',
+    'bank_transfer',
+    'stc_pay',
   ],
+  payoutRailsCatalogVersion: 2,
   programActive: true,
 };
 
@@ -566,10 +624,26 @@ export function computeMaturityInfo(input: {
 
 export function normalizeProgramSettings(raw?: Record<string, unknown> | null): AffiliateProgramSettings {
   if (!raw || typeof raw !== 'object') return { ...DEFAULT_AFFILIATE_SETTINGS };
-  const validMethods = new Set<string>(ALL_PAYOUT_METHODS.map(m => m.id));
-  const rawMethods = Array.isArray(raw.payoutMethods)
-    ? raw.payoutMethods.filter((m): m is AffiliatePayoutMethod => typeof m === 'string' && validMethods.has(m))
-    : [];
+  const manualIds = new Set<string>(ALL_PAYOUT_METHODS.map(m => m.id));
+  const legacyIds = new Set<string>(LEGACY_PAYOUT_METHODS.map(m => m.id));
+  const rawArr = Array.isArray(raw.payoutMethods) ? raw.payoutMethods : [];
+  const hasLegacyIds = rawArr.some(m => typeof m === 'string' && legacyIds.has(m.trim().toLowerCase()));
+  const catalogVersion = Number(raw.payoutRailsCatalogVersion) || 0;
+
+  let normalizedMethods: AffiliatePayoutMethod[] = [];
+  if (catalogVersion < 2 && hasLegacyIds) {
+    normalizedMethods = [...DEFAULT_AFFILIATE_SETTINGS.payoutMethods];
+  } else {
+    const seen = new Set<AffiliatePayoutMethod>();
+    for (const item of rawArr) {
+      const norm = normalizeAffiliatePayoutMethodId(item);
+      if (norm && manualIds.has(norm) && !seen.has(norm)) {
+        seen.add(norm);
+        normalizedMethods.push(norm);
+      }
+    }
+  }
+
   const rate = Number(raw.defaultCommissionRate);
   const days = Number(raw.attributionWindowDays);
   const qualDays = Number(raw.qualificationDays);
@@ -596,7 +670,8 @@ export function normalizeProgramSettings(raw?: Record<string, unknown> | null): 
     autoApproveCommissions: Boolean(raw.autoApproveCommissions),
     maturityNotificationsEnabled: raw.maturityNotificationsEnabled !== false,
     payoutMethods:
-      rawMethods.length > 0 ? rawMethods : [...DEFAULT_AFFILIATE_SETTINGS.payoutMethods],
+      normalizedMethods.length > 0 ? normalizedMethods : [...DEFAULT_AFFILIATE_SETTINGS.payoutMethods],
+    payoutRailsCatalogVersion: 2,
     programActive: raw.programActive !== false,
     ...(typeof raw.updatedAt === 'string' ? { updatedAt: raw.updatedAt } : {}),
     ...(typeof raw.updatedBy === 'string' ? { updatedBy: raw.updatedBy } : {}),
@@ -616,10 +691,8 @@ function normalizeAffiliateDoc(id: string, raw: Record<string, unknown>): Affili
   const status: AffiliateStatus = ['pending', 'active', 'rejected', 'suspended'].includes(statusRaw)
     ? (statusRaw as AffiliateStatus)
     : 'pending';
-  const payoutRaw = String(raw.payoutMethod || 'bank_transfer');
-  const payoutMethod: AffiliatePayoutMethod = ALL_PAYOUT_METHODS.some(m => m.id === payoutRaw)
-    ? (payoutRaw as AffiliatePayoutMethod)
-    : 'bank_transfer';
+  const payoutMethod: AffiliatePayoutMethod =
+    normalizeAffiliatePayoutMethodId(raw.payoutMethod) ?? 'bank_transfer';
   const customRate =
     raw.commissionRate === null || raw.commissionRate === undefined || raw.commissionRate === ''
       ? null
@@ -639,16 +712,19 @@ function normalizeAffiliateDoc(id: string, raw: Record<string, unknown>): Affili
   const payoutMethodsConfig: AffiliatePayoutMethodsConfigMap = {};
   if (raw.payoutMethodsConfig && typeof raw.payoutMethodsConfig === 'object') {
     const rawMap = raw.payoutMethodsConfig as Record<string, unknown>;
-    for (const m of ALL_PAYOUT_METHODS) {
-      const entry = rawMap[m.id];
-      if (entry && typeof entry === 'object') {
-        const e = entry as Record<string, unknown>;
-        payoutMethodsConfig[m.id] = {
-          enabled: Boolean(e.enabled),
-          details: typeof e.details === 'string' ? e.details : '',
-          ...(typeof e.updatedAt === 'string' ? { updatedAt: e.updatedAt } : {}),
-        };
-      }
+    for (const [rawKey, entry] of Object.entries(rawMap)) {
+      const normalizedKey = normalizeAffiliatePayoutMethodId(rawKey);
+      if (!normalizedKey || !entry || typeof entry !== 'object') continue;
+      const e = entry as Record<string, unknown>;
+      payoutMethodsConfig[normalizedKey] = {
+        enabled: Boolean(e.enabled),
+        details: typeof e.details === 'string' ? e.details : '',
+        ...(typeof e.instructions === 'string' && e.instructions ? { instructions: e.instructions } : {}),
+        ...(typeof e.bankName === 'string' && e.bankName ? { bankName: e.bankName } : {}),
+        ...(typeof e.accountHolder === 'string' && e.accountHolder ? { accountHolder: e.accountHolder } : {}),
+        ...(typeof e.iban === 'string' && e.iban ? { iban: e.iban } : {}),
+        ...(typeof e.updatedAt === 'string' ? { updatedAt: e.updatedAt } : {}),
+      };
     }
   }
 
@@ -872,10 +948,8 @@ export function usePendingAffiliatesCount(enabled: boolean): number {
 }
 
 function normalizePayoutDoc(id: string, raw: Record<string, unknown>): AffiliatePayoutRecord {
-  const methodRaw = String(raw.payoutMethod || 'bank_transfer');
-  const payoutMethod: AffiliatePayoutMethod = ALL_PAYOUT_METHODS.some(m => m.id === methodRaw)
-    ? (methodRaw as AffiliatePayoutMethod)
-    : 'bank_transfer';
+  const payoutMethod: AffiliatePayoutMethod =
+    normalizeAffiliatePayoutMethodId(raw.payoutMethod) ?? 'bank_transfer';
   const amount = Number(raw.amountUsd);
   return {
     id,

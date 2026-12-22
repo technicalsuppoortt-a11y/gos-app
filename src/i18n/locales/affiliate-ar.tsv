@@ -390,3 +390,38 @@ Partner Earns	يربح الشريك
 PARTNER WORKSPACE	مساحة عمل الشريك
 View Partner Details	عرض تفاصيل الشريك
 Copy Referral Link	نسخ رابط الإحالة
+Etisalat Cash	اتصالات كاش
+Orange Cash	أورانج كاش
+STC Pay	محفظة STC Pay
+Bank name	اسم البنك
+Account holder name	اسم صاحب الحساب
+IBAN	رقم الآيبان (IBAN)
+Vodafone Cash wallet number	رقم محفظة فودافون كاش
+InstaPay @handle or mobile number	عنوان إنستاباي (@handle) أو رقم الهاتف
+Etisalat Cash wallet number	رقم محفظة اتصالات كاش
+Orange Cash wallet number	رقم محفظة أورانج كاش
+STC Pay wallet number	رقم محفظة STC Pay
+Configure your payout accounts so UpKlick Super Admin can settle matured commissions directly to your preferred methods.	أضف واضبط حسابات استلام الأرباح الخاصة بك ليتمكن فريق إدارة UpKlick من تحويل عمولاتك المستحقة مباشرة إلى طرق الدفع المفضلة لديك.
+Payout methods currently saved on your partner account and visible to Super Admin during manual payout checkout.	طرق استلام الأرباح المحفوظة حاليًا في حساب الشريك الخاص بك والظاهرة للإدارة العليا عند تنفيذ التحويل اليدوي.
+No payout methods added yet. Select a transfer method below to enter your account details.	لم تتم إضافة أي طرق استلام بعد. اختر طريقة تحويل بالأسفل لإدخال بيانات حسابك.
+Configure wallet or bank transfer details for your commission payouts.	اضبط بيانات المحفظة الإلكترونية أو التحويل البنكي لاستلام عمولاتك.
+Super Admin will use these details when settling your matured commissions.	ستعتمد الإدارة العليا على هذه البيانات عند تحويل عمولاتك المستحقة.
+Payout instructions (optional)	ملاحظات التحويل (اختياري)
+Optional note for Super Admin (e.g. account nickname or transfer window)…	ملاحظة اختيارية للإدارة العليا (مثل الاسم المسجل على الحساب أو أوقات التحويل)…
+Set as default payout method	تعيين كطريقة استلام افتراضية
+Please enter valid account details.	يرجى إدخال بيانات حساب صحيحة.
+Payment method removed	تمت إزالة طريقة الدفع
+Could not save payment methods.	تعذر حفظ طرق الدفع.
+Receive payouts via Vodafone Cash, InstaPay, Etisalat Cash, Orange Cash, Bank Transfer, or STC Pay.	استلم أرباحك عبر فودافون كاش أو إنستاباي أو اتصالات كاش أو أورانج كاش أو التحويل البنكي أو STC Pay.
+Transfer Destination	حساب الاستلام
+Live Pulse	النبض المباشر
+Back to Ask Upklick	العودة إلى اسأل Upklick
+Live workspace records connected to Ask Upklick	سجلات مساحة العمل الحية متصلة بـ اسأل Upklick
+Ask Upklick knows your business and can help you create,	يعرف اسأل Upklick نشاطك التجاري ويساعدك في إنشاء المحتوى،
+Ask Upklick is working…	اسأل Upklick يعمل الآن…
+Optional: What should Ask Upklick look for in this recording?	اختياري: ما الذي تريد من اسأل Upklick البحث عنه في هذا التسجيل؟
+Ask Upklick options	خيارات اسأل Upklick
+Choose how deeply Ask Upklick reasons before answering	اختر مستوى عمق تفكير اسأل Upklick قبل الإجابة
+Choose how Ask Upklick talks to you	اختر أسلوب حديث اسأل Upklick معك
+Ask Upklick can make mistakes. Review drafts before confirming.	قد يخطئ اسأل Upklick أحيانًا. راجع المسودات قبل التأكيد.
+Subscriptions and global payments	الاشتراكات والمدفوعات العالمية

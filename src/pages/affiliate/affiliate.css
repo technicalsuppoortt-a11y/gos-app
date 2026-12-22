@@ -2143,3 +2143,200 @@ html.dark .aff-dots-item--danger .aff-dots-item-icon {
   min-width: 0;
   white-space: nowrap;
 }
+
+/* --------------------------------------------------------------------------
+   Affiliate Payment Methods Tab — Exact Admin Payment Methods Parity
+   Supports RTL/LTR (zero BiDi punctuation flips) & Light/Dark Contrast
+   -------------------------------------------------------------------------- */
+.aff-pm-panel.st-workspace {
+  --st-accent: var(--aff-accent, #7c3aed);
+  --st-ink: var(--aff-text, #0f172a);
+  --st-muted: var(--aff-muted, #64748b);
+  --st-border: var(--aff-border, #e2e7f1);
+  --st-surface: var(--aff-surface, #ffffff);
+  --st-soft: var(--aff-accent-soft, rgba(124, 58, 237, 0.1));
+  color: var(--st-ink);
+  text-align: start;
+}
+
+html.dark .aff-pm-panel.st-workspace,
+.dark .aff-pm-panel.st-workspace {
+  --st-ink: var(--aff-text, #f3f5fc);
+  --st-muted: var(--aff-muted, #94a3b8);
+  --st-border: var(--aff-border, #232b40);
+  --st-surface: var(--aff-surface, #121726);
+  --st-soft: var(--aff-accent-soft, rgba(167, 139, 250, 0.16));
+}
+
+.aff-pm-panel .st-panel-heading h2,
+.aff-pm-panel .pm-section > h3,
+.aff-pm-panel .pm-manual-container h4 {
+  color: var(--st-ink);
+  text-align: start;
+  unicode-bidi: plaintext;
+}
+
+.aff-pm-panel .st-panel-heading p,
+.aff-pm-panel .pm-description,
+.aff-pm-panel .st-note {
+  color: var(--st-muted);
+  text-align: start;
+  unicode-bidi: plaintext;
+}
+
+.aff-pm-panel .st-card.pm-manual-container {
+  padding: 18px 20px;
+  border-radius: 10px;
+  border: 1px solid var(--st-border);
+  background: var(--st-surface);
+}
+
+.aff-pm-panel .pm-added-list > .st-note {
+  margin: 0 !important;
+  font-size: 12px !important;
+  line-height: 1.55;
+}
+
+.aff-pm-panel .pm-added-row {
+  background: var(--aff-surface-alt, #f8f9fd);
+  border-color: var(--st-border);
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.aff-pm-panel .aff-pm-row-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.aff-pm-panel .aff-pm-row-head b {
+  color: var(--st-ink);
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.aff-pm-panel .aff-pm-account-ref {
+  display: inline-block;
+  width: fit-content;
+  max-width: 100%;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 11.5px !important;
+  color: var(--aff-text-secondary, #334155) !important;
+}
+
+html.dark .aff-pm-panel .aff-pm-account-ref,
+.dark .aff-pm-panel .aff-pm-account-ref {
+  color: #cbd5e1 !important;
+}
+
+.aff-pm-panel .pm-manual-choice {
+  min-height: 78px;
+  border-radius: 8px;
+  border: 1px solid var(--st-border);
+  background: var(--st-surface);
+  color: var(--st-ink);
+  font-size: 11px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.aff-pm-panel .pm-manual-choice span:not(.pm-brand-frame) {
+  unicode-bidi: plaintext;
+}
+
+.aff-pm-panel .pm-brand-frame {
+  border: 1px solid rgba(15, 23, 42, 0.06);
+}
+
+html.dark .aff-pm-panel .pm-brand-frame,
+.dark .aff-pm-panel .pm-brand-frame {
+  background: #ffffff;
+  border-color: rgba(255, 255, 255, 0.14);
+}
+
+.aff-pm-panel .st-badge.green {
+  background: rgba(16, 185, 129, 0.14);
+  color: #059669;
+}
+
+html.dark .aff-pm-panel .st-badge.green,
+.dark .aff-pm-panel .st-badge.green {
+  background: rgba(16, 185, 129, 0.2);
+  color: #6ee7b7;
+}
+
+.aff-pm-panel .st-badge.neutral {
+  background: #f1f5f9;
+  color: #475569;
+}
+
+html.dark .aff-pm-panel .st-badge.neutral,
+.dark .aff-pm-panel .st-badge.neutral {
+  background: rgba(148, 163, 184, 0.18);
+  color: #cbd5e1;
+}
+
+.aff-pm-panel .st-badge.purple {
+  background: rgba(124, 58, 237, 0.12);
+  color: #6d28d9;
+}
+
+html.dark .aff-pm-panel .st-badge.purple,
+.dark .aff-pm-panel .st-badge.purple {
+  background: rgba(167, 139, 250, 0.2);
+  color: #ddd6fe;
+}
+
+.aff-pm-panel .st-icon-button {
+  color: var(--aff-text-secondary, #475569);
+  background: var(--st-surface);
+  border: 1px solid var(--st-border);
+  transition: border-color 0.14s ease, color 0.14s ease, background 0.14s ease;
+}
+
+.aff-pm-panel .st-icon-button:hover:not(:disabled) {
+  border-color: var(--st-accent);
+  color: var(--st-accent);
+  background: var(--st-soft);
+}
+
+html.dark .aff-pm-panel .st-secondary,
+.dark .aff-pm-panel .st-secondary {
+  border-color: rgba(167, 139, 250, 0.3);
+  color: #ddd6fe;
+  background: var(--st-surface);
+}
+
+html.dark .aff-pm-panel .st-secondary:hover:not(:disabled),
+.dark .aff-pm-panel .st-secondary:hover:not(:disabled) {
+  background: rgba(124, 58, 237, 0.18);
+}
+
+.aff-pm-modal-banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--aff-surface-alt, #f8fafc);
+  border: 1px solid var(--st-border);
+  text-align: start;
+}
+
+.aff-pm-modal-banner b {
+  display: block;
+  font-size: 13px;
+  color: var(--st-ink);
+  unicode-bidi: plaintext;
+}
+
+.aff-pm-modal-banner small {
+  display: block;
+  color: var(--st-muted);
+  font-size: 11px;
+  line-height: 1.45;
+  margin-top: 2px;
+  unicode-bidi: plaintext;
+}

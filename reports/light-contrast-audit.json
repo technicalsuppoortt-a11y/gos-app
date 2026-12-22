@@ -4,7 +4,7 @@
   "correctedVariables": 14,
   "referenceSurface": "#ffffff",
   "minimumRatio": 4.5,
-  "utilityOccurrences": 240,
+  "utilityOccurrences": 239,
   "utilities": [
     {
       "file": "src/components/common/PagePlaceholder.tsx",
@@ -308,17 +308,12 @@
     },
     {
       "file": "src/pages/auth/LoginPage.tsx",
-      "line": 351,
-      "utility": "text-slate-500"
-    },
-    {
-      "file": "src/pages/auth/LoginPage.tsx",
-      "line": 359,
+      "line": 352,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/auth/LoginPage.tsx",
-      "line": 369,
+      "line": 362,
       "utility": "text-slate-100"
     },
     {
@@ -1274,7 +1269,7 @@
     {
       "file": "src/pages/follow-up/follow-up-overview.css",
       "line": 19,
-      "selector": ".fu-shell,\n.fu-emp-modal-backdrop,\n.fu-emp-fullscreen-backdrop,\n.fu-kt-modal-backdrop",
+      "selector": ".fu-shell,\r\n.fu-emp-modal-backdrop,\r\n.fu-emp-fullscreen-backdrop,\r\n.fu-kt-modal-backdrop",
       "property": "--fu-muted-light",
       "before": "#9ca3af",
       "after": "#475569",
@@ -4939,7 +4934,7 @@
     {
       "file": "src/pages/booking/booking-editor-reference.css",
       "line": 83,
-      "selector": ".bk-configurator-heading svg:first-child,\r\n.bk-reference-editor .bk-configurator-heading svg:first-child",
+      "selector": ".bk-configurator-heading svg:first-child,\n.bk-reference-editor .bk-configurator-heading svg:first-child",
       "before": "#979bb0",
       "after": "#334155",
       "contrastOnWhite": 2.75
@@ -5091,7 +5086,7 @@
     {
       "file": "src/pages/commerce/checkout-requests.css",
       "line": 409,
-      "selector": ".cr-ref-code,\r\n.cr-ref-tag",
+      "selector": ".cr-ref-code,\n.cr-ref-tag",
       "before": "#94a3b8",
       "after": "#334155",
       "contrastOnWhite": 2.56
@@ -5259,7 +5254,7 @@
     {
       "file": "src/pages/commerce/customer-portal.css",
       "line": 1904,
-      "selector": ".cportal-password-input-wrap button.cportal-password-toggle,\r\n.cportal-password-toggle",
+      "selector": ".cportal-password-input-wrap button.cportal-password-toggle,\n.cportal-password-toggle",
       "before": "#94a3b8",
       "after": "#334155",
       "contrastOnWhite": 2.56

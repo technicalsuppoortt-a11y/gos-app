@@ -46,12 +46,11 @@ import {
   effectiveAffiliateCommissionType,
   effectiveAffiliateQualificationDays,
   effectiveAffiliateRate,
-  updateOwnAffiliatePaymentMethods,
+  getAffiliatePayoutMethodLabel,
   updateOwnAffiliateProfile,
   useAffiliateProgramSettings,
   useOwnAffiliateData,
   type AffiliatePayoutMethod,
-  type AffiliatePayoutMethodsConfigMap,
   type AffiliateReferralStatus,
 } from '../../backend/affiliates';
 import {
@@ -59,6 +58,7 @@ import {
   AffiliateTimeSeriesChart,
   formatUsd,
 } from './AffiliateCharts';
+import { AffiliatePaymentMethodsPanel } from './AffiliatePaymentMethodsPanel';
 import { AffiliateQrCode } from './AffiliateQrCode';
 import { AffiliateSelect } from './AffiliateSelect';
 import './affiliate.css';
@@ -145,11 +145,6 @@ export const AffiliatePartnerDashboard: React.FC = () => {
   const [profPayoutDetails, setProfPayoutDetails] = useState('');
   const [savingProfile, setSavingProfile] = useState(false);
 
-  // Payment methods config state
-  const [methodsDraft, setMethodsDraft] = useState<AffiliatePayoutMethodsConfigMap>({});
-  const [primaryMethodDraft, setPrimaryMethodDraft] = useState<AffiliatePayoutMethod>('bank_transfer');
-  const [savingMethods, setSavingMethods] = useState(false);
-
   useEffect(() => {
     if (!profile) return;
     setProfName(profile.name);
@@ -159,16 +154,6 @@ export const AffiliatePartnerDashboard: React.FC = () => {
     setProfBio(profile.bio || '');
     setProfPayoutMethod(profile.payoutMethod);
     setProfPayoutDetails(profile.payoutDetails);
-    setPrimaryMethodDraft(profile.payoutMethod);
-    const initialMap: AffiliatePayoutMethodsConfigMap = {};
-    for (const m of ALL_PAYOUT_METHODS) {
-      const existing = profile.payoutMethodsConfig?.[m.id];
-      initialMap[m.id] = {
-        enabled: existing ? Boolean(existing.enabled) : m.id === profile.payoutMethod,
-        details: existing?.details ?? (m.id === profile.payoutMethod ? profile.payoutDetails : ''),
-      };
-    }
-    setMethodsDraft(initialMap);
   }, [profile]);
 
   const handleSignOut = async () => {
@@ -260,49 +245,16 @@ export const AffiliatePartnerDashboard: React.FC = () => {
   }, [commissions, commFilter]);
 
   const availablePayoutMethods = useMemo(() => {
-    const enabled = new Set(programSettings.payoutMethods);
-    const list = ALL_PAYOUT_METHODS.filter(m => enabled.has(m.id) || m.id === profPayoutMethod);
-    return list.length > 0 ? list : ALL_PAYOUT_METHODS;
+    const enabled = new Set<string>(programSettings.payoutMethods);
+    const base = ALL_PAYOUT_METHODS.filter(m => enabled.has(m.id));
+    const list: { id: AffiliatePayoutMethod; label: string }[] = (
+      base.length > 0 ? base : ALL_PAYOUT_METHODS
+    ).map(m => ({ id: m.id, label: m.label }));
+    if (profPayoutMethod && !list.some(m => m.id === profPayoutMethod)) {
+      list.push({ id: profPayoutMethod, label: getAffiliatePayoutMethodLabel(profPayoutMethod) });
+    }
+    return list;
   }, [programSettings.payoutMethods, profPayoutMethod]);
-
-  const handleSavePaymentMethods = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!uid || !profile || savingMethods) return;
-    const allowedSet = new Set(programSettings.payoutMethods);
-    const filteredConfig: AffiliatePayoutMethodsConfigMap = {};
-    const enabledList: AffiliatePayoutMethod[] = [];
-    for (const m of ALL_PAYOUT_METHODS) {
-      if (!allowedSet.has(m.id)) continue;
-      const entry = methodsDraft[m.id];
-      const enabled = Boolean(entry?.enabled);
-      const details = (entry?.details || '').trim();
-      filteredConfig[m.id] = { enabled, details };
-      if (enabled) enabledList.push(m.id);
-    }
-    if (enabledList.length === 0) {
-      showToast.error(t('Activate at least one payout method.'));
-      return;
-    }
-    const primary = enabledList.includes(primaryMethodDraft) ? primaryMethodDraft : enabledList[0]!;
-    const primaryDetails = filteredConfig[primary]?.details || '';
-    if (!primaryDetails) {
-      showToast.error(t('Enter your account details for the default payout method.'));
-      return;
-    }
-    setSavingMethods(true);
-    try {
-      await updateOwnAffiliatePaymentMethods(uid, {
-        payoutMethod: primary,
-        payoutDetails: primaryDetails,
-        payoutMethodsConfig: filteredConfig,
-      });
-      showToast.success(t('Payment methods saved successfully.'));
-    } catch (err) {
-      showToast.error(backendError(err));
-    } finally {
-      setSavingMethods(false);
-    }
-  };
 
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -1079,10 +1031,7 @@ export const AffiliatePartnerDashboard: React.FC = () => {
                         <p className="aff-card-sub">
                           {t('Preferred Payout Method')}:{' '}
                           <b>
-                            {t(
-                              ALL_PAYOUT_METHODS.find(m => m.id === profile.payoutMethod)?.label ||
-                                profile.payoutMethod,
-                            )}
+                            {t(getAffiliatePayoutMethodLabel(profile.payoutMethod))}
                           </b>
                           {profile.payoutDetails ? ` (${profile.payoutDetails})` : ''}
                         </p>
@@ -1229,7 +1178,7 @@ export const AffiliatePartnerDashboard: React.FC = () => {
               )}
 
               {/* ============================================================
-                  4. PAYMENT METHODS (ACTIVATION & ACCOUNT DETAILS)
+                  4. PAYMENT METHODS (EXACT SUPER ADMIN PARITY)
                  ============================================================ */}
               {activeSection === 'payment_methods' && (
                 <motion.div
@@ -1239,147 +1188,11 @@ export const AffiliatePartnerDashboard: React.FC = () => {
                   exit={reducedMotion ? undefined : { opacity: 0, y: -8 }}
                   transition={{ duration: 0.22 }}
                 >
-                  <form onSubmit={handleSavePaymentMethods} className="aff-settings-layout">
-                    <section className="aff-card" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-                      <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
-                        <div>
-                          <h3 className="aff-card-title">{t('Payment Methods')}</h3>
-                          <p className="aff-card-sub">
-                            {t('Activate your preferred payout methods and save your account details so Super Admin can settle matured commissions quickly.')}
-                          </p>
-                        </div>
-                        <span className="aff-brand-badge">
-                          {ALL_PAYOUT_METHODS.filter(m => programSettings.payoutMethods.includes(m.id) && methodsDraft[m.id]?.enabled).length}{' '}
-                          / {programSettings.payoutMethods.length} {t('Enabled')}
-                        </span>
-                      </div>
-
-                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: 14 }}>
-                        {ALL_PAYOUT_METHODS.filter(m => programSettings.payoutMethods.includes(m.id)).map(method => {
-                          const entry = methodsDraft[method.id] || { enabled: false, details: '' };
-                          const isPrimary = primaryMethodDraft === method.id && entry.enabled;
-                          const placeholder =
-                            method.id === 'bank_transfer'
-                              ? t('Bank name, account holder & IBAN')
-                              : method.id === 'vodafone_cash'
-                                ? t('Vodafone Cash mobile number (e.g. 010...)')
-                                : method.id === 'instapay'
-                                  ? t('InstaPay @handle or mobile number')
-                                  : method.id === 'paypal'
-                                    ? t('PayPal email address')
-                                    : method.id === 'wise'
-                                      ? t('Wise email or account tag')
-                                      : t('Stripe Express email / account ID');
-
-                          return (
-                            <div
-                              key={method.id}
-                              style={{
-                                padding: 16,
-                                borderRadius: 14,
-                                background: entry.enabled ? 'var(--aff-surface)' : 'var(--aff-surface-alt)',
-                                border: isPrimary
-                                  ? '1.5px solid #7c3aed'
-                                  : entry.enabled
-                                    ? '1px solid rgba(124, 58, 237, 0.3)'
-                                    : '1px solid var(--aff-border)',
-                                display: 'flex',
-                                flexDirection: 'column',
-                                gap: 12,
-                                transition: 'all 0.16s ease',
-                              }}
-                            >
-                              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
-                                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                                  <span
-                                    style={{
-                                      width: 36,
-                                      height: 36,
-                                      borderRadius: 10,
-                                      background: entry.enabled ? 'var(--aff-accent-soft)' : 'var(--aff-surface-sunken)',
-                                      color: entry.enabled ? '#7c3aed' : 'var(--aff-muted)',
-                                      display: 'grid',
-                                      placeItems: 'center',
-                                    }}
-                                  >
-                                    <CreditCard size={17} />
-                                  </span>
-                                  <div>
-                                    <strong style={{ display: 'block', fontSize: 13.5 }}>{t(method.label)}</strong>
-                                    <small style={{ fontSize: 11, color: entry.enabled ? '#10b981' : 'var(--aff-muted)', fontWeight: 600 }}>
-                                      {entry.enabled ? (isPrimary ? t('Active · Default') : t('Active')) : t('Disabled')}
-                                    </small>
-                                  </div>
-                                </div>
-
-                                <button
-                                  type="button"
-                                  role="switch"
-                                  aria-checked={entry.enabled}
-                                  aria-label={t(method.label)}
-                                  className={`aff-pill-switch${entry.enabled ? ' is-on' : ''}`}
-                                  onClick={() => {
-                                    const nextEnabled = !entry.enabled;
-                                    setMethodsDraft(prev => ({
-                                      ...prev,
-                                      [method.id]: { ...entry, enabled: nextEnabled },
-                                    }));
-                                    if (nextEnabled && !methodsDraft[primaryMethodDraft]?.enabled) {
-                                      setPrimaryMethodDraft(method.id);
-                                    }
-                                  }}
-                                >
-                                  <span className="aff-pill-switch-thumb" />
-                                </button>
-                              </div>
-
-                              <label className="aff-field">
-                                <span className="aff-label" style={{ fontSize: 11.5 }}>
-                                  {t('Account Details')}
-                                </span>
-                                <input
-                                  type="text"
-                                  maxLength={500}
-                                  className="aff-input"
-                                  style={{ minHeight: 38, fontSize: 12.5 }}
-                                  placeholder={placeholder}
-                                  value={entry.details}
-                                  disabled={!entry.enabled || savingMethods}
-                                  onChange={e =>
-                                    setMethodsDraft(prev => ({
-                                      ...prev,
-                                      [method.id]: { ...entry, details: e.target.value },
-                                    }))
-                                  }
-                                />
-                              </label>
-
-                              {entry.enabled && !isPrimary && (
-                                <button
-                                  type="button"
-                                  className="aff-secondary-btn"
-                                  style={{ minHeight: 30, fontSize: 11.5, width: 'fit-content' }}
-                                  onClick={() => setPrimaryMethodDraft(method.id)}
-                                >
-                                  <span>{t('Set as Default')}</span>
-                                </button>
-                              )}
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </section>
-
-                    <div className="aff-settings-footer-bar">
-                      <span style={{ fontSize: 12.5, color: 'var(--aff-muted)' }}>
-                        {t('Only payout methods enabled by UpKlick Super Admin are available here.')}
-                      </span>
-                      <button type="submit" className="aff-primary-btn" disabled={savingMethods}>
-                        {savingMethods ? <LoaderCircle size={16} className="animate-spin" /> : <CreditCard size={16} />}
-                        <span>{t(savingMethods ? 'Saving…' : 'Save Payment Methods')}</span>
-                      </button>
-                    </div>
-                  </form>
+                  <AffiliatePaymentMethodsPanel
+                    uid={uid}
+                    profile={profile}
+                    programSettings={programSettings}
+                  />
                 </motion.div>
               )}
 

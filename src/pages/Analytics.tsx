@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { CalendarDays, ChevronDown, Download, FileSpreadsheet, FileText } from 'lucide-react';
 import { motion } from 'framer-motion';
 import {
@@ -20,12 +21,14 @@ import './analytics/live-pulse.css';
 import './specialized-compact.css';
 
 const TABS: { id: AnalyticsTabId; label: string }[] = [
+  { id: 'LivePulse', label: 'Live Pulse' },
   { id: 'Overview', label: 'Overview' },
   { id: 'SalesProducts', label: 'Sales & Products' },
   { id: 'FunnelsLeads', label: 'Funnels & Leads' },
   { id: 'ConversationsAI', label: 'Conversations & AI' },
-  { id: 'LivePulse', label: 'Live Pulse' },
 ];
+
+const VALID_ANALYTICS_TABS = new Set<AnalyticsTabId>(TABS.map(item => item.id));
 
 const PRESETS: { days: 7 | 30 | 90; label: string }[] = [
   { days: 7, label: '7 Days' },
@@ -61,8 +64,28 @@ export const Analytics = (props: { notify: (message: string) => void }) => {
   const ar = uiLang.startsWith('ar');
   const locale = ar ? 'ar-EG-u-nu-latn' : 'en-US';
   const { currency: preferredCurrency, convertAmount } = useCurrency();
+  const [searchParams, setSearchParams] = useSearchParams();
 
-  const [tab, setTab] = useState<AnalyticsTabId>('Overview');
+  const rawQueryTab = searchParams.get('tab');
+  const queryTab: AnalyticsTabId | null =
+    rawQueryTab && VALID_ANALYTICS_TABS.has(rawQueryTab as AnalyticsTabId)
+      ? (rawQueryTab as AnalyticsTabId)
+      : null;
+  const [localTab, setLocalTab] = useState<AnalyticsTabId>(() => queryTab ?? 'LivePulse');
+  const tab: AnalyticsTabId = queryTab ?? localTab;
+
+  const handleSelectTab = (nextId: AnalyticsTabId) => {
+    setLocalTab(nextId);
+    const nextParams = new URLSearchParams(searchParams);
+    if (nextId === 'LivePulse') {
+      nextParams.delete('tab');
+    } else {
+      nextParams.set('tab', nextId);
+    }
+    if (nextParams.toString() !== searchParams.toString()) {
+      setSearchParams(nextParams, { replace: true });
+    }
+  };
   const [range, setRange] = useState<DateRange>(() => buildPresetRange(30));
   const [selection, setSelection] = useState<number>(30);
   const [draft, setDraft] = useState<DateRange>(range);
@@ -330,7 +353,7 @@ export const Analytics = (props: { notify: (message: string) => void }) => {
                 aria-selected={isActive}
                 tabIndex={isActive ? 0 : -1}
                 className={`an2-tab-btn ${isActive ? 'active' : ''}`}
-                onClick={() => setTab(item.id)}
+                onClick={() => handleSelectTab(item.id)}
                 onKeyDown={event => {
                   const offset =
                     event.key === 'ArrowRight'
@@ -351,7 +374,7 @@ export const Analytics = (props: { notify: (message: string) => void }) => {
                         ? TABS.length - 1
                         : (idx + offset + TABS.length) % TABS.length;
                   const nextId = TABS[nextIndex].id;
-                  setTab(nextId);
+                  handleSelectTab(nextId);
                   document.getElementById(`analytics-tab-${nextId}`)?.focus();
                 }}
               >

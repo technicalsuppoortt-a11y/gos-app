@@ -16,6 +16,8 @@ import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { auth, backendError, storage } from '../../backend/firebase';
 import {
   ALL_PAYOUT_METHODS,
+  LEGACY_PAYOUT_METHODS,
+  getAffiliatePayoutMethodLabel,
   recordManualAffiliatePayout,
   type AffiliateCommissionRecord,
   type AffiliatePayoutMethod,
@@ -36,14 +38,18 @@ interface AffiliatePayoutCheckoutModalProps {
 const brandAssets: Partial<Record<AffiliatePayoutMethod, string>> = {
   vodafone_cash: 'vodafone.svg',
   instapay: 'instapay.png',
+  etisalat_cash: 'etisalat.ico',
+  orange_cash: 'orange.svg',
+  stc_pay: 'stc.svg',
+  paymob: 'paymob.svg',
 };
 
 function PayoutMethodBrandIcon({ method }: { method: AffiliatePayoutMethod }) {
   const asset = brandAssets[method];
   if (asset) {
     return (
-      <span className="bl-brand-frame">
-        <img className="bl-brand-logo" src={`/payment-brands/${asset}`} alt={method} />
+      <span className="bl-brand-frame" style={{ background: '#ffffff', padding: 2 }}>
+        <img className="bl-brand-logo" src={`/payment-brands/${asset}`} alt="" aria-hidden="true" />
       </span>
     );
   }
@@ -76,7 +82,7 @@ function PayoutMethodBrandIcon({ method }: { method: AffiliatePayoutMethod }) {
 }
 
 function methodLabel(id: AffiliatePayoutMethod): string {
-  return ALL_PAYOUT_METHODS.find(m => m.id === id)?.label || id;
+  return getAffiliatePayoutMethodLabel(id);
 }
 
 export const AffiliatePayoutCheckoutModal: React.FC<AffiliatePayoutCheckoutModalProps> = ({
@@ -87,20 +93,36 @@ export const AffiliatePayoutCheckoutModal: React.FC<AffiliatePayoutCheckoutModal
 }) => {
   const configuredMethods = useMemo(() => {
     const cfg = affiliate.payoutMethodsConfig || {};
-    const active = ALL_PAYOUT_METHODS.filter(m => cfg[m.id]?.enabled).map(m => ({
-      id: m.id,
-      label: m.label,
-      details: cfg[m.id]?.details || (m.id === affiliate.payoutMethod ? affiliate.payoutDetails : ''),
-      isPrimary: m.id === affiliate.payoutMethod,
-    }));
+    const allKnown = [
+      ...ALL_PAYOUT_METHODS.map(m => ({ id: m.id as AffiliatePayoutMethod, label: m.label })),
+      ...LEGACY_PAYOUT_METHODS.map(m => ({ id: m.id as AffiliatePayoutMethod, label: m.label })),
+    ];
+    const active = allKnown
+      .filter(m => cfg[m.id]?.enabled)
+      .map(m => {
+        const entry = cfg[m.id];
+        return {
+          id: m.id,
+          label: m.label,
+          details: entry?.iban || entry?.details || (m.id === affiliate.payoutMethod ? affiliate.payoutDetails : ''),
+          bankName: entry?.bankName || '',
+          accountHolder: entry?.accountHolder || '',
+          instructions: entry?.instructions || '',
+          isPrimary: m.id === affiliate.payoutMethod,
+        };
+      });
     if (active.length > 0) {
       return active.sort((a, b) => Number(b.isPrimary) - Number(a.isPrimary));
     }
+    const fallbackEntry = cfg[affiliate.payoutMethod];
     return [
       {
         id: affiliate.payoutMethod,
         label: methodLabel(affiliate.payoutMethod),
-        details: affiliate.payoutDetails || '',
+        details: fallbackEntry?.iban || fallbackEntry?.details || affiliate.payoutDetails || '',
+        bankName: fallbackEntry?.bankName || '',
+        accountHolder: fallbackEntry?.accountHolder || '',
+        instructions: fallbackEntry?.instructions || '',
         isPrimary: true,
       },
     ];
@@ -479,7 +501,19 @@ export const AffiliatePayoutCheckoutModal: React.FC<AffiliatePayoutCheckoutModal
                     <small style={{ color: 'var(--bl-muted)', display: 'block', fontSize: 11 }}>
                       {t('Transfer Destination')}
                     </small>
-                    <strong style={{ wordBreak: 'break-all' }}>{selectedEntry.details}</strong>
+                    <strong dir="ltr" style={{ wordBreak: 'break-all', display: 'inline-block' }}>
+                      {selectedEntry.details}
+                    </strong>
+                    {(selectedEntry.bankName || selectedEntry.accountHolder) && (
+                      <small style={{ color: 'var(--bl-muted)', display: 'block', fontSize: 11, marginTop: 2 }}>
+                        {[selectedEntry.bankName, selectedEntry.accountHolder].filter(Boolean).join(' · ')}
+                      </small>
+                    )}
+                    {selectedEntry.instructions && (
+                      <small style={{ color: 'var(--bl-muted)', display: 'block', fontSize: 11, marginTop: 2 }}>
+                        {selectedEntry.instructions}
+                      </small>
+                    )}
                   </div>
                   <button
                     type="button"

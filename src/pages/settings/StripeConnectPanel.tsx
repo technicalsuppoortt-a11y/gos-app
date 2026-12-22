@@ -4,11 +4,11 @@ import { GatewayBrandIcon } from '../../components/payments/GatewayBrandIcon';
 import { useEffect, useId, useRef, useState } from 'react';
 import { auth, backendError, callBackend, firebaseConfig } from '../../backend/firebase';
 import type { PaymentScope } from '../../backend/paymentMethods';
-import { useUILanguage } from '../../i18n/display';
+import { translateText, useUILanguage } from '../../i18n/display';
 
 type Mode = 'sandbox' | 'live';
 type ConfirmAction = 'enable' | 'disable' | 'disconnect';
-type Owner = { scope: PaymentScope; ownerId: string };
+type Owner = { scope: PaymentScope; ownerId: string; partnerPayoutMode?: boolean };
 type Status = {
   enabled: boolean; mode: Mode; ready?: Record<Mode, boolean>; count?: number; attention?: number;
   health?: { lastEvent?: string; lastAt?: string; lastError?: string; errorAt?: string };
@@ -19,11 +19,13 @@ const storageKey = 'upklick.stripe.connect';
 const app = 'https://app.upklick.net';
 const endpoint = 'https://' + (import.meta.env.VITE_FIREBASE_FUNCTIONS_REGION || 'us-central1') + '-' + firebaseConfig.projectId + '.cloudfunctions.net/stripeConnectWebhook';
 
-export function StripeConnectPanel({ scope, ownerId, onManaged }: Owner & { onManaged: (managed: boolean) => void }) {
+export function StripeConnectPanel({ scope, ownerId, partnerPayoutMode = false, onManaged }: Owner & { onManaged: (managed: boolean) => void }) {
   const ar = useUILanguage().startsWith('ar');
-  const t = (en: string, arabic: string) => ar ? arabic : en;
-  const platform = scope === 'super_admin';
-  const [info, setInfo] = useState<Status>();
+  const t = (en: string, arabic: string) => ar ? arabic : translateText(en);
+  const platform = !partnerPayoutMode && scope === 'super_admin';
+  const [info, setInfo] = useState<Status | undefined>(() =>
+    partnerPayoutMode ? { enabled: false, mode: 'sandbox' } : undefined,
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [mode, setMode] = useState<Mode>('sandbox');
@@ -31,6 +33,10 @@ export function StripeConnectPanel({ scope, ownerId, onManaged }: Owner & { onMa
   const link = info?.link;
 
   useEffect(() => {
+    if (partnerPayoutMode) {
+      onManaged(false);
+      return;
+    }
     let active = true;
     void callBackend<Status>('stripeConnect', { scope, ownerId, action: 'status' }).then(result => {
       if (!active) return;
@@ -39,9 +45,14 @@ export function StripeConnectPanel({ scope, ownerId, onManaged }: Owner & { onMa
       onManaged(!platform && result.enabled && !result.link?.legacy);
     }).catch(err => { if (active) setError(backendError(err)); });
     return () => { active = false; };
-  }, [scope, ownerId, platform, onManaged]);
+  }, [scope, ownerId, platform, partnerPayoutMode, onManaged]);
 
   async function run(action: string, enabled?: boolean) {
+    if (partnerPayoutMode) {
+      setInfo({ enabled: false, mode: 'sandbox' });
+      setError('');
+      return;
+    }
     setBusy(true);
     setError('');
     try {

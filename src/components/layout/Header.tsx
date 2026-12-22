@@ -44,7 +44,7 @@ const pageCopy: Record<string, { title: string; description: string }> = {
   '/dashboard/websites': { title: 'Websites', description: 'Build and manage your websites.' },
   '/dashboard/websites/ai': { title: 'Create Website with AI', description: 'Generate a personalized multi-section website from your business brief.' },
   '/dashboard/forms': { title: 'Forms', description: 'Build forms and manage submissions.' },
-  '/dashboard/copilot': { title: 'AI Copilot', description: 'Work with your business assistant.' },
+  '/dashboard/copilot': { title: 'Ask Upklick', description: 'Work with your business assistant.' },
   '/dashboard/integrations': { title: 'Integrations', description: 'Connect the tools that keep your business in sync.' },
   '/dashboard/inbox': { title: 'Inbox', description: 'Manage all your customer conversations in one place.' },
   '/dashboard/crm': { title: 'CRM & Leads', description: 'Build relationships and keep your pipeline moving.' },
@@ -87,7 +87,7 @@ const ADMIN_SEARCH_ITEMS = [
 
 const USER_SEARCH_ITEMS = [
   { title: 'Dashboard', path: '/dashboard', category: 'Navigation' },
-  { title: 'AI Copilot', path: '/dashboard/copilot', category: 'Navigation' },
+  { title: 'Ask Upklick', path: '/dashboard/copilot', category: 'Navigation' },
   { title: 'Funnel & Website', path: '/dashboard/funnels', category: 'Navigation' },
   { title: 'Inbox', path: '/dashboard/inbox', category: 'Navigation' },
   { title: 'CRM & Leads', path: '/dashboard/crm', category: 'Navigation' },

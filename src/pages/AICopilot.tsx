@@ -1597,7 +1597,7 @@ export const AICopilot: React.FC = () => {
     return (
       <>
         <div className="native-template-nav">
-          <button onClick={() => navigate('/dashboard/copilot')}>{translateText('Back to AI Copilot')}</button>
+          <button onClick={() => navigate('/dashboard/copilot')}>{translateText('Back to Ask Upklick')}</button>
         </div>
         <TemplatesWorkspace scope="copilot" onInstall={template => setPrompt(template.content.headline)} />
       </>
@@ -1612,7 +1612,7 @@ export const AICopilot: React.FC = () => {
             <Sparkles size={14} />
             {translateText('Assistant templates')}
           </button>
-          <div className="ai-live-context-pill" title={translateText('Live workspace records connected to Copilot')}>
+          <div className="ai-live-context-pill" title={translateText('Live workspace records connected to Ask Upklick')}>
             <span className="ai-status-dot" />
             {isUiArabic
               ? `مساحة العمل متصلة · ${crmState.leads.length} عميل · ${assetWorkspace.assets.filter(a => !a.archived).length} فانل · ${workspaceProducts.length} منتج`
@@ -1653,14 +1653,14 @@ export const AICopilot: React.FC = () => {
               <div className="ai-copilot-welcome">
                 <div className="ai-copilot-badge">
                   <Sparkles size={16} />
-                  {translateText(' AI Business Copilot')}
+                  {translateText(' Ask Upklick')}
                 </div>
                 <h1>
                   {translateText('How can I help you grow')}
                   <br className="ai-heading-break" /> <span>{translateText('your business today?')}</span>
                 </h1>
                 <p>
-                  {translateText('Your AI Business Copilot knows your business and can help you create,')}
+                  {translateText('Ask Upklick knows your business and can help you create,')}
                   <br className="ai-subtitle-break" />
                   {translateText(' analyze, and take action across your entire system.')}
                 </p>
@@ -1917,7 +1917,7 @@ export const AICopilot: React.FC = () => {
                       </span>
                       <div>
                         <LoaderCircle size={14} className="ai-spinner" />
-                        {localizeNode(statusText || 'Copilot is working…')}
+                        {localizeNode(statusText || 'Ask Upklick is working…')}
                       </div>
                     </div>
                   ),
@@ -1965,10 +1965,10 @@ export const AICopilot: React.FC = () => {
               }}
               placeholder={translateText(
                 pendingMedia?.kind === 'audio'
-                  ? 'Optional: What should Copilot look for in this recording?'
+                  ? 'Optional: What should Ask Upklick look for in this recording?'
                   : 'Ask me anything about your business...',
               )}
-              aria-label={translateText('Ask the AI Copilot')}
+              aria-label={translateText('Ask Upklick')}
             />
             {voiceError && (
               <p className="ai-voice-error" role="alert">
@@ -1989,7 +1989,7 @@ export const AICopilot: React.FC = () => {
               ),
             )}
             <div className="ai-composer-tools">
-              <div className="ai-tool-group" role="group" aria-label={translateText('Copilot options')}>
+              <div className="ai-tool-group" role="group" aria-label={translateText('Ask Upklick options')}>
                 <input
                   ref={fileRef}
                   type="file"
@@ -2048,7 +2048,7 @@ export const AICopilot: React.FC = () => {
                             <BrainCircuit size={13} />
                             <b>{translateText('Thinking level')}</b>
                           </div>
-                          <small>{translateText('Choose how deeply Copilot reasons before answering')}</small>
+                          <small>{translateText('Choose how deeply Ask Upklick reasons before answering')}</small>
                         </div>
                         <div className="ai-thinking-options">
                           {THINKING_LEVEL_OPTIONS.map(option => {
@@ -2134,7 +2134,7 @@ export const AICopilot: React.FC = () => {
                             <Smile size={13} />
                             <b>{translateText('Reply style')}</b>
                           </div>
-                          <small>{translateText('Choose how Copilot talks to you')}</small>
+                          <small>{translateText('Choose how Ask Upklick talks to you')}</small>
                         </div>
                         <div className="ai-thinking-options">
                           {REPLY_STYLE_OPTIONS.map(option => {
@@ -2229,7 +2229,7 @@ export const AICopilot: React.FC = () => {
             {translateText(`${activeThinking.label} thinking`)} · {translateText(activeReplyStyle.label)} ·{' '}
             {translateText(useEmojis ? 'Emojis On' : 'No Emojis')} · {webSearch && <>{translateText('Web search enabled')} · </>}
             {deepResearch && <>{translateText('Deep research enabled')} · </>}
-            {translateText('Copilot can make mistakes. Review drafts before confirming.')}
+            {translateText('Ask Upklick can make mistakes. Review drafts before confirming.')}
           </div>
         </div>
       </section>

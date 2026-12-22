@@ -25,6 +25,7 @@ export interface UsePaymentMethodsOptions {
   scope?: PaymentScope;
   targetId?: string | null;
   tenantId?: string | null;
+  skip?: boolean;
 }
 
 export const paymentProviders = [
@@ -262,6 +263,20 @@ function buildScopeDescriptor(
   userTenantId: string | undefined,
   options?: UsePaymentMethodsOptions
 ) {
+  if (options?.skip) {
+    return {
+      scope: (options.scope ?? 'admin') as PaymentScope,
+      primaryId: '',
+      secondaryId: '',
+      backendTargetId: '',
+      canManage: false,
+      paths: [] as string[][],
+      clientPaths: [] as string[][],
+      workspacePrivatePath: () => null,
+      privateGatewayPath: (provider: GatewayProvider) => ['workspaces', 'skipped', 'privateIntegrations', `paymentGateway_${provider}`],
+      privateGatewayPaths: () => [] as string[][],
+    };
+  }
   const effectiveScope: PaymentScope =
     options?.scope ??
     (isPlatformTeamRole(role) || role === 'SUPER_ADMIN'

@@ -98,7 +98,7 @@ export const AffiliateApplyPage: React.FC = () => {
   const [error, setError] = useState('');
 
   const availablePayoutMethods = useMemo(() => {
-    const enabled = new Set(settings.payoutMethods);
+    const enabled = new Set<string>(settings.payoutMethods);
     const filtered = ALL_PAYOUT_METHODS.filter(m => enabled.has(m.id));
     return filtered.length > 0 ? filtered : ALL_PAYOUT_METHODS;
   }, [settings.payoutMethods]);
@@ -296,7 +296,7 @@ export const AffiliateApplyPage: React.FC = () => {
               <div>
                 <b>{t('Flexible Local & Global Payouts')}</b>
                 <small>
-                  {t('Receive payouts via Bank Transfer, InstaPay, Vodafone Cash, PayPal, Wise, or Stripe.')}
+                  {t('Receive payouts via Vodafone Cash, InstaPay, Etisalat Cash, Orange Cash, Bank Transfer, or STC Pay.')}
                 </small>
               </div>
             </div>

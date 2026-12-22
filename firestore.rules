@@ -753,9 +753,9 @@ service cloud.firestore {
         && request.resource.data.get('niche', '') is string && request.resource.data.get('niche', '').size() <= 80
         && request.resource.data.get('socialUrl', '') is string && request.resource.data.get('socialUrl', '').size() <= 300
         && request.resource.data.get('bio', '') is string && request.resource.data.get('bio', '').size() <= 600
-        && request.resource.data.get('payoutMethod', '') in ['bank_transfer', 'vodafone_cash', 'instapay', 'paypal', 'wise', 'stripe']
+        && request.resource.data.get('payoutMethod', '') in ['vodafone_cash', 'instapay', 'etisalat_cash', 'orange_cash', 'bank_transfer', 'stc_pay', 'paymob', 'paypal', 'wise', 'stripe']
         && request.resource.data.get('payoutDetails', '') is string && request.resource.data.get('payoutDetails', '').size() <= 500
-        && (!('payoutMethodsConfig' in request.resource.data) || (request.resource.data.payoutMethodsConfig is map && request.resource.data.payoutMethodsConfig.size() <= 6))
+        && (!('payoutMethodsConfig' in request.resource.data) || (request.resource.data.payoutMethodsConfig is map && request.resource.data.payoutMethodsConfig.size() <= 10))
         && request.resource.data.get('language', 'en') in ['en', 'ar', 'nl', 'de'];
     }
     match /affiliateReferrals/{referralId} {

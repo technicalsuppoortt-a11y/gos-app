@@ -259,11 +259,37 @@ function defaultGatewayConfiguration(provider: GatewayProvider): GatewayConfigur
   };
 }
 
-export function PaymentMethodsPanel({ scope }: { scope?: PaymentScope } = {}) {
+export interface AffiliatePayoutMethodsAdapter {
+  ownerId: string;
+  methods: PaymentMethod[];
+  loading?: boolean;
+  error?: string;
+  save: (next: PaymentMethod[]) => Promise<void>;
+}
+
+export interface PaymentMethodsPanelProps {
+  scope?: PaymentScope;
+  mode?: 'standard' | 'affiliate-payout';
+  affiliateAdapter?: AffiliatePayoutMethodsAdapter;
+}
+
+export function PaymentMethodsPanel({
+  scope,
+  mode = 'standard',
+  affiliateAdapter,
+}: PaymentMethodsPanelProps = {}) {
   useUILanguage();
-  const source = usePaymentMethods(scope ? { scope } : undefined);
-  const { methods, loading, error, save, canManage: admin } = source;
-  const userId = useSelector((state: RootState) => state.auth.user?.id);
+  const isAffiliatePayout = mode === 'affiliate-payout';
+  const source = usePaymentMethods(
+    isAffiliatePayout ? { scope: 'admin', skip: true } : scope ? { scope } : undefined,
+  );
+  const methods = isAffiliatePayout ? (affiliateAdapter?.methods ?? []) : source.methods;
+  const loading = isAffiliatePayout ? Boolean(affiliateAdapter?.loading) : source.loading;
+  const error = isAffiliatePayout ? (affiliateAdapter?.error ?? '') : source.error;
+  const save = isAffiliatePayout && affiliateAdapter ? affiliateAdapter.save : source.save;
+  const admin = isAffiliatePayout ? true : source.canManage;
+  const authUserId = useSelector((state: RootState) => state.auth.user?.id);
+  const userId = isAffiliatePayout ? (affiliateAdapter?.ownerId || authUserId) : authUserId;
   const ar = useUILanguage().startsWith('ar');
   const [draft, setDraft] = useState<PaymentMethod | null>(null), [selected, setSelected] = useState('');
   const [busy, setBusy] = useState(false), [failure, setFailure] = useState('');
@@ -275,11 +301,11 @@ export function PaymentMethodsPanel({ scope }: { scope?: PaymentScope } = {}) {
   const [testing, setTesting] = useState(false), [testResult, setTestResult] = useState<{ ok: boolean; message: string } | null>(null);
   const [webhookCopied, setWebhookCopied] = useState(false);
   const close = useCallback(() => { if (!busy && !testing) { dirtyFieldsRef.current.clear(); setDraft(null); setCredentials({}); setGateway(null); setVisibleSecrets({}); setTestResult(null); } }, [busy, testing]);
-  const gatewayProvider = draft?.type === 'gateway' ? draft.provider as GatewayProvider : null;
+  const gatewayProvider = !isAffiliatePayout && draft?.type === 'gateway' ? draft.provider as GatewayProvider : null;
   const { getGateway } = source;
   const gatewayCacheKey = useCallback((provider: GatewayProvider) => `${source.scope}:${source.tenantId}:${provider}`, [source.scope, source.tenantId]);
   useEffect(() => {
-    if (!admin || loading || isMockPaymentsTransport()) return;
+    if (isAffiliatePayout || !admin || loading || isMockPaymentsTransport()) return;
     let active = true;
     (['stripe', 'paymob'] as GatewayProvider[]).forEach(provider => {
       const key = gatewayCacheKey(provider);
@@ -289,9 +315,9 @@ export function PaymentMethodsPanel({ scope }: { scope?: PaymentScope } = {}) {
       }).catch(() => {});
     });
     return () => { active = false; };
-  }, [admin, loading, getGateway, gatewayCacheKey]);
+  }, [isAffiliatePayout, admin, loading, getGateway, gatewayCacheKey]);
   useEffect(() => {
-    if (!gatewayProvider) return;
+    if (isAffiliatePayout || !gatewayProvider) return;
     let active = true;
     void getGateway(gatewayProvider).then(config => {
       if (!active) return;
@@ -308,10 +334,10 @@ export function PaymentMethodsPanel({ scope }: { scope?: PaymentScope } = {}) {
     }).catch(error => { if (active) setFailure(error instanceof Error ? error.message : 'Could not load gateway configuration.'); })
       .finally(() => { if (active) setGatewayLoading(false); });
     return () => { active = false; };
-  }, [gatewayProvider, getGateway, gatewayCacheKey]);
+  }, [isAffiliatePayout, gatewayProvider, getGateway, gatewayCacheKey]);
   const identityChanged = !!gatewayProvider && !!gateway && (credentials.mode !== gateway.mode || gatewayProvider === 'paytabs' && credentials.region !== gateway.region || gatewayFields[gatewayProvider].some(field => !field.secret && !field.link && (credentials[field.key]?.trim() ?? '') !== (gateway.fields[field.key] ?? '')));
   const [managed, setManaged] = useState(false);
-  const hideLegacyStripeCard = managed || source.scope === 'admin' || source.scope === 'super_admin';
+  const hideLegacyStripeCard = isAffiliatePayout || managed || source.scope === 'admin' || source.scope === 'super_admin';
   const added = managed ? methods.filter(m => m.provider !== 'stripe') : methods;
   const enabledCount = added.filter(method => method.enabled).length;
   const disabled = busy || loading || !admin || !!error;
@@ -334,7 +360,7 @@ export function PaymentMethodsPanel({ scope }: { scope?: PaymentScope } = {}) {
     dirtyFieldsRef.current.clear();
     setSelected(id); setFailure(''); setTestResult(null); setWebhookCopied(false);
     setVisibleSecrets({});
-    if (provider[2] === 'gateway') {
+    if (!isAffiliatePayout && provider[2] === 'gateway') {
       const gProvider = id as GatewayProvider;
       const cached = !isMockPaymentsTransport() ? gatewayConfigCache.get(gatewayCacheKey(gProvider)) : undefined;
       const seed = cached ?? defaultGatewayConfiguration(gProvider);
@@ -444,9 +470,9 @@ export function PaymentMethodsPanel({ scope }: { scope?: PaymentScope } = {}) {
     } catch (error) { setFailure(error instanceof Error ? error.message : 'Could not save payment methods.'); }
     finally { setBusy(false); }
   }
-  return <div className="st-workspace pm-methods">
+  return <div className={`st-workspace pm-methods${isAffiliatePayout ? ' aff-pm-panel' : ''}`}>
     <PanelHeading title={t('Payment Methods')} description={t("Accept payments through manual transfers or payment gateways. Methods are synchronized across products and checkout.")}/>
-    {(error || failure) && <div className="st-error" role="alert">{error || failure}{error && <button className="st-link" onClick={source.refresh}>{t('Try again')}</button>}</div>}
+    {(error || failure) && <div className="st-error" role="alert">{error || failure}{error && !isAffiliatePayout && <button className="st-link" onClick={source.refresh}>{t('Try again')}</button>}</div>}
     {loading && (
       <div className="pm-loading-card" role="status" aria-live="polite">
         <div className="pm-loading-spinner" aria-hidden="true">
@@ -460,7 +486,7 @@ export function PaymentMethodsPanel({ scope }: { scope?: PaymentScope } = {}) {
       </div>
     )}
     {!loading && !admin && <p className="st-note">{t('Contact your administrator to configure payment methods.')}</p>}
-    {admin && userId && <StripeConnectPanel key={source.scope + userId} scope={source.scope} ownerId={userId} onManaged={setManaged}/>}
+    {admin && userId && <StripeConnectPanel key={(isAffiliatePayout ? 'affiliate:' : source.scope) + userId} scope={isAffiliatePayout ? 'admin' : source.scope} ownerId={userId} partnerPayoutMode={isAffiliatePayout} onManaged={setManaged}/>}
     <section aria-labelledby="pm-active-title" className="pm-section">
       <h3 id="pm-active-title">{t('Active Methods')}</h3>
       <p className="pm-description">{t('Payment methods currently available to your customers at checkout.')}{added.length > 0 && ` · ${enabledCount}/${added.length} ${t('enabled')}`}</p>
@@ -470,7 +496,7 @@ export function PaymentMethodsPanel({ scope }: { scope?: PaymentScope } = {}) {
             const soon = comingSoonProviders.has(method.provider);
             return <div className="pm-added-row" key={method.id}>
               <span className="st-service-icon purple">{method.type === 'gateway' ? <GatewayBrandIcon provider={method.provider}/> : <ManualIcon provider={method.provider}/>}</span>
-              <div className="pm-account"><b>{t(method.name)}</b><span>{method.account}</span><BankTransferDetails method={method} />{method.instructions && <small>{method.instructions}</small>}{method.type === 'gateway' && <small>{t(soon ? 'Coming Soon' : method.status === 'Connected' ? 'Connected · verified with provider' : 'Configured · verification pending')}</small>}</div>
+              <div className="pm-account"><b>{t(method.name)}</b><span>{method.account}</span><BankTransferDetails method={method} />{method.instructions && <small>{method.instructions}</small>}{method.type === 'gateway' && <small>{t(soon ? 'Coming Soon' : isAffiliatePayout ? 'Configured' : method.status === 'Connected' ? 'Connected · verified with provider' : 'Configured · verification pending')}</small>}</div>
               <Badge tone={method.enabled ? 'green' : 'neutral'}>{t(method.enabled ? 'Enabled' : 'Disabled')}</Badge>
               {admin && <div className="pm-row-actions"><button type="button" className="st-icon-button" title={t(method.enabled ? `Disable ${method.name}` : `Enable ${method.name}`)} aria-label={t(method.enabled ? `Disable ${method.name}` : `Enable ${method.name}`)} disabled={disabled} onClick={() => void persist(methods.map(item => item.id === method.id ? { ...item, enabled: !item.enabled } : item))}><Power size={14}/></button>{!soon && <button type="button" className="st-icon-button" aria-label={t(`Edit ${method.name}`)} disabled={disabled} onClick={() => configure(method.provider)}><Pencil size={14}/></button>}<button type="button" className="st-icon-button" aria-label={t(`Remove ${method.name}`)} disabled={disabled} onClick={() => void persist(methods.filter(item => item.id !== method.id))}><Trash2 size={14}/></button></div>}
             </div>;
@@ -511,16 +537,16 @@ export function PaymentMethodsPanel({ scope }: { scope?: PaymentScope } = {}) {
       </Card>
     </section>
     {draft && <Modal title={t(`Configure ${draft.name}`)} close={close} disableBackdropClose={busy || testing} disableEscapeClose={busy || testing}>
-      <form autoComplete="off" onSubmit={event => { event.preventDefault(); if (draft.type === 'gateway') void persistGateway(); else void persist([...methods.filter(method => method.id !== draft.id), draft]); }}>
+      <form autoComplete="off" onSubmit={event => { event.preventDefault(); if (!isAffiliatePayout && draft.type === 'gateway') void persistGateway(); else void persist([...methods.filter(method => method.id !== draft.id), draft]); }}>
         <fieldset disabled={busy}>
           {['fawry', 'kashier'].includes(draft.provider) && <Field label={t("Provider")}><DashboardSelect aria-label={t('Provider')} value={draft.provider} onChange={event => configure(event.target.value)}><option value="fawry">{t("Fawry")}</option><option value="kashier">{t("Kashier")}</option></DashboardSelect></Field>}
-          {draft.type === 'manual' ? <>
+          {draft.type === 'manual' || isAffiliatePayout ? <>
             {draft.provider === 'bank' ? <>
               <Field label={t('Bank name')}><input required maxLength={120} pattern={'.*\\S.*'} value={draft.bankName ?? ''} onChange={event => setDraft({ ...draft, bankName: event.target.value })}/></Field>
               <Field label={t('Account holder name')}><input required maxLength={120} pattern={'.*\\S.*'} value={draft.accountHolder ?? ''} onChange={event => setDraft({ ...draft, accountHolder: event.target.value })}/></Field>
               <Field label={t('IBAN')}><input required dir="ltr" autoCapitalize="characters" spellCheck={false} maxLength={50} value={draft.iban ?? ''} onChange={event => setDraft({ ...draft, iban: event.target.value, account: event.target.value.replace(/\s/g, '').toUpperCase() })}/></Field>
             </> : <Field label={t("Transfer account / wallet number")}><input required maxLength={150} value={draft.account} onChange={event => setDraft({ ...draft, account: event.target.value })}/></Field>}
-            <Field label={t("Customer instructions")}><textarea maxLength={500} value={draft.instructions} onChange={event => setDraft({ ...draft, instructions: event.target.value })}/></Field>
+            <Field label={t(isAffiliatePayout ? "Payout instructions (optional)" : "Customer instructions")}><textarea maxLength={500} value={draft.instructions} onChange={event => setDraft({ ...draft, instructions: event.target.value })}/></Field>
           </> : <>
             <Field label={t("Account label")}><input required maxLength={150} value={draft.account} onChange={event => setDraft({ ...draft, account: event.target.value })}/></Field>
             {gatewayProvider && <GatewaySetupGuide provider={gatewayProvider} />}
@@ -599,7 +625,7 @@ export function PaymentMethodsPanel({ scope }: { scope?: PaymentScope } = {}) {
           </>}
           <div className="st-preference"><span>{t('Enable payment method')}</span><Toggle label="Enable payment method" checked={draft.enabled} onChange={enabled => setDraft({ ...draft, enabled })}/></div>
           {failure && <p role="alert" className="st-error">{failure}</p>}
-          <div className="st-modal-actions"><button type="button" className="st-secondary" disabled={busy} onClick={close}>{t('Cancel')}</button><button className="st-primary" disabled={busy || (draft.type === 'gateway' && !gateway)}>{t(busy ? 'Saving…' : 'Save Changes')}</button></div>
+          <div className="st-modal-actions"><button type="button" className="st-secondary" disabled={busy} onClick={close}>{t('Cancel')}</button><button className="st-primary" disabled={busy || (!isAffiliatePayout && draft.type === 'gateway' && !gateway)}>{t(busy ? 'Saving…' : 'Save Changes')}</button></div>
         </fieldset>
       </form>
     </Modal>}

@@ -6,14 +6,39 @@ import { readPlatformConfig } from './email-provider.js';
 import { sendWithProvider } from './email/ses.js';
 import { assertEmailNotRegistered } from './email-uniqueness.js';
 
-const VALID_PAYOUT_METHODS = [
-  'bank_transfer',
+const ADMIN_MANUAL_PAYOUT_METHODS = [
   'vodafone_cash',
   'instapay',
-  'paypal',
-  'wise',
-  'stripe',
+  'etisalat_cash',
+  'orange_cash',
+  'bank_transfer',
+  'stc_pay',
 ];
+
+const LEGACY_PAYOUT_METHODS = ['paymob', 'paypal', 'wise', 'stripe'];
+
+const PAYOUT_METHOD_ALIASES = {
+  vodafone: 'vodafone_cash',
+  vodafone_cash: 'vodafone_cash',
+  instapay: 'instapay',
+  etisalat: 'etisalat_cash',
+  etisalat_cash: 'etisalat_cash',
+  orange: 'orange_cash',
+  orange_cash: 'orange_cash',
+  bank: 'bank_transfer',
+  bank_transfer: 'bank_transfer',
+  stc: 'stc_pay',
+  stc_pay: 'stc_pay',
+  paymob: 'paymob',
+  paypal: 'paypal',
+  wise: 'wise',
+  stripe: 'stripe',
+};
+
+function normalizePayoutMethodId(raw) {
+  if (typeof raw !== 'string') return '';
+  return PAYOUT_METHOD_ALIASES[raw.trim().toLowerCase()] || '';
+}
 
 const DEFAULT_PROGRAM_SETTINGS = {
   defaultCommissionRate: 10,
@@ -23,7 +48,8 @@ const DEFAULT_PROGRAM_SETTINGS = {
   minPayoutThreshold: 50,
   autoApproveCommissions: false,
   maturityNotificationsEnabled: true,
-  payoutMethods: [...VALID_PAYOUT_METHODS],
+  payoutMethods: [...ADMIN_MANUAL_PAYOUT_METHODS],
+  payoutRailsCatalogVersion: 2,
   programActive: true,
 };
 
@@ -68,17 +94,34 @@ function isCommissionMatured(comm, nowMs = Date.now(), fallbackDays = DEFAULT_PR
   return Date.parse(maturesAt) <= nowMs;
 }
 
-function sanitizePayoutMethodsConfig(rawConfig, allowedMethods) {
-  const allowed = new Set(Array.isArray(allowedMethods) ? allowedMethods : VALID_PAYOUT_METHODS);
+function sanitizePayoutMethodsConfig(rawConfig, allowedMethods, existingConfig = null) {
+  const allowed = new Set(Array.isArray(allowedMethods) ? allowedMethods : ADMIN_MANUAL_PAYOUT_METHODS);
+  allowed.add('paymob');
+  if (existingConfig && typeof existingConfig === 'object') {
+    for (const key of Object.keys(existingConfig)) {
+      const normExisting = normalizePayoutMethodId(key);
+      if (normExisting && LEGACY_PAYOUT_METHODS.includes(normExisting)) {
+        allowed.add(normExisting);
+      }
+    }
+  }
   const result = {};
   if (!rawConfig || typeof rawConfig !== 'object') return result;
-  for (const methodId of VALID_PAYOUT_METHODS) {
-    if (!allowed.has(methodId)) continue;
-    const entry = rawConfig[methodId];
+  for (const [rawKey, entry] of Object.entries(rawConfig)) {
+    const methodId = normalizePayoutMethodId(rawKey);
+    if (!methodId || !allowed.has(methodId)) continue;
     if (!entry || typeof entry !== 'object') continue;
+    const instructions = cleanText(entry.instructions, 500);
+    const bankName = cleanText(entry.bankName, 120);
+    const accountHolder = cleanText(entry.accountHolder, 120);
+    const iban = cleanText(entry.iban, 50);
     result[methodId] = {
       enabled: Boolean(entry.enabled),
       details: cleanText(entry.details, 500),
+      ...(instructions ? { instructions } : {}),
+      ...(bankName ? { bankName } : {}),
+      ...(accountHolder ? { accountHolder } : {}),
+      ...(iban ? { iban } : {}),
       updatedAt: new Date().toISOString(),
     };
   }
@@ -134,9 +177,26 @@ function normalizeProgramSettings(raw) {
   const days = Number(raw.attributionWindowDays);
   const qualDays = Number(raw.qualificationDays);
   const minPayout = Number(raw.minPayoutThreshold);
-  const methods = Array.isArray(raw.payoutMethods)
-    ? raw.payoutMethods.filter(m => VALID_PAYOUT_METHODS.includes(m))
-    : [];
+  const rawArr = Array.isArray(raw.payoutMethods) ? raw.payoutMethods : [];
+  const catalogVersion = Number(raw.payoutRailsCatalogVersion) || 0;
+  const hasLegacyIds = rawArr.some(
+    m => typeof m === 'string' && LEGACY_PAYOUT_METHODS.includes(m.trim().toLowerCase()),
+  );
+
+  let methods = [];
+  if (catalogVersion < 2 && hasLegacyIds) {
+    methods = [...ADMIN_MANUAL_PAYOUT_METHODS];
+  } else {
+    const seen = new Set();
+    for (const item of rawArr) {
+      const norm = normalizePayoutMethodId(item);
+      if (norm && ADMIN_MANUAL_PAYOUT_METHODS.includes(norm) && !seen.has(norm)) {
+        seen.add(norm);
+        methods.push(norm);
+      }
+    }
+  }
+
   return {
     defaultCommissionRate:
       Number.isFinite(rate) && rate >= 0 && rate <= 100
@@ -158,7 +218,8 @@ function normalizeProgramSettings(raw) {
         : DEFAULT_PROGRAM_SETTINGS.minPayoutThreshold,
     autoApproveCommissions: Boolean(raw.autoApproveCommissions),
     maturityNotificationsEnabled: raw.maturityNotificationsEnabled !== false,
-    payoutMethods: methods.length > 0 ? methods : [...VALID_PAYOUT_METHODS],
+    payoutMethods: methods.length > 0 ? methods : [...ADMIN_MANUAL_PAYOUT_METHODS],
+    payoutRailsCatalogVersion: 2,
     programActive: raw.programActive !== false,
   };
 }
@@ -372,9 +433,7 @@ export async function affiliatePublicRequest(request, { db, auth }) {
     const socialUrl = cleanText(input.socialUrl, 300);
     const heardFrom = cleanText(input.heardFrom, 160);
     const promotionPlan = cleanText(input.promotionPlan, 1200);
-    const payoutMethod = VALID_PAYOUT_METHODS.includes(input.payoutMethod)
-      ? input.payoutMethod
-      : 'bank_transfer';
+    const payoutMethod = normalizePayoutMethodId(input.payoutMethod) || 'bank_transfer';
     const payoutDetails = cleanText(input.payoutDetails, 500);
     const agreedToTerms = input.agreedToTerms === true;
     const rawLang = cleanText(input.language, 10).toLowerCase();
@@ -569,9 +628,10 @@ export async function affiliateServiceRequest(
     const niche = cleanText(input.niche, 80) || current.niche || 'other';
     const socialUrl = cleanText(input.socialUrl, 300);
     const bio = cleanText(input.bio, 600);
-    const payoutMethod = VALID_PAYOUT_METHODS.includes(input.payoutMethod)
-      ? input.payoutMethod
-      : current.payoutMethod || 'bank_transfer';
+    const payoutMethod =
+      normalizePayoutMethodId(input.payoutMethod) ||
+      normalizePayoutMethodId(current.payoutMethod) ||
+      'bank_transfer';
     const payoutDetails = cleanText(input.payoutDetails, 500);
     const rawLang = cleanText(input.language, 10).toLowerCase();
     const language = ['ar', 'en', 'nl', 'de'].includes(rawLang)
@@ -623,15 +683,22 @@ export async function affiliateServiceRequest(
     }
 
     const prog = normalizeProgramSettings(progSnap.exists ? progSnap.data() : null);
-    const sanitized = sanitizePayoutMethodsConfig(input.payoutMethodsConfig, prog.payoutMethods);
+    const sanitized = sanitizePayoutMethodsConfig(
+      input.payoutMethodsConfig,
+      prog.payoutMethods,
+      current.payoutMethodsConfig,
+    );
 
     const enabledIds = Object.entries(sanitized)
       .filter(([, cfg]) => cfg.enabled)
       .map(([id]) => id);
 
-    let nextPrimary = VALID_PAYOUT_METHODS.includes(input.payoutMethod) && prog.payoutMethods.includes(input.payoutMethod)
-      ? input.payoutMethod
-      : current.payoutMethod || enabledIds[0] || prog.payoutMethods[0] || 'bank_transfer';
+    const requestedPrimary = normalizePayoutMethodId(input.payoutMethod);
+    const currentPrimary = normalizePayoutMethodId(current.payoutMethod);
+    let nextPrimary =
+      requestedPrimary && (prog.payoutMethods.includes(requestedPrimary) || sanitized[requestedPrimary])
+        ? requestedPrimary
+        : currentPrimary || enabledIds[0] || prog.payoutMethods[0] || 'bank_transfer';
 
     if (enabledIds.length > 0 && !enabledIds.includes(nextPrimary)) {
       nextPrimary = enabledIds[0];
@@ -1032,7 +1099,7 @@ export async function affiliateServiceRequest(
     const affiliateId = cleanText(input.affiliateId, 128);
     const rawIds = Array.isArray(input.commissionIds) ? input.commissionIds : [];
     const commissionIds = [...new Set(rawIds.map(id => cleanText(id, 160)).filter(Boolean))];
-    const payoutMethod = VALID_PAYOUT_METHODS.includes(input.payoutMethod) ? input.payoutMethod : '';
+    const payoutMethod = normalizePayoutMethodId(input.payoutMethod);
     const payoutDestination = cleanText(input.payoutDestination, 500);
     const referenceNumber = cleanText(input.referenceNumber, 200);
     const note = cleanText(input.note, 600);
