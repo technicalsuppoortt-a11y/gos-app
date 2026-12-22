@@ -19739,6 +19739,26 @@
 }
 :scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .sc-panel :is(button,a).sc-main { color: var(--gp-on-action, #ffffff) !important; background: var(--gp-action-bg, var(--gp-primary, #6043dc)) !important; }
 :scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .sc-panel .sc-main:not(:disabled):hover { background: var(--gp-action-bg, var(--gp-primary, #4933bd)) !important; }
+:scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .sc-dialog::backdrop { background: color-mix(in srgb, var(--gp-surface, #11152b99) 60%, transparent) !important; }
+
+:scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .sc-return {
+  --return-ink: var(--gp-text, #161a33) !important;
+  --return-muted: var(--gp-muted-text, #515972) !important;
+  --return-line: var(--gp-border, #e4e6f0) !important;
+  --return-accent: var(--gp-primary, #6340dc) !important;
+  --return-soft: var(--gp-soft, color-mix(in srgb, var(--gp-primary) 10%, var(--gp-surface))) !important;
+  --return-warning-bg: var(--gp-background, #fff1dd) !important;
+  background: radial-gradient(ellipse at 50% 22%, var(--return-soft), transparent 58%), var(--gp-surface, #f5f6fb) !important;
+}
+:scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand].dark .sc-return {
+  --return-ink: var(--gp-text, #f8f7ff) !important;
+  --return-muted: var(--gp-muted-text, #c1c8e3) !important;
+  --return-line: var(--gp-border, #343a57) !important;
+  --return-soft: var(--gp-soft, color-mix(in srgb, var(--gp-primary) 10%, var(--gp-surface))) !important;
+  --return-warning-bg: var(--gp-background, #3b2d22) !important;
+  background: radial-gradient(ellipse at 50% 22%, var(--return-soft), transparent 58%), var(--gp-surface, #101326) !important;
+}
+:scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .sc-return-link:hover { color: var(--gp-on-action, #ffffff) !important; background: var(--gp-action-bg, var(--gp-primary, #5132bb)) !important; }
 }
 @scope (html[data-gp-brand="true"]) to (.aw-live-preview, .aw-thumbnail, .fb-live-preview-frame, .fn-focused-canvas, .pf-page, .pf-thumb, .pf-renderer, .pf-canvas, .bk-public, .bk-preview-frame, .bk-live-preview, .lp-page, .product-live-preview, .pp-live-preview, .cw-live-preview, .checkout-screen, .landing-page, .lp, [data-form-theme], [data-public-asset]) {
 :scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .st-shift-pill.is-on {

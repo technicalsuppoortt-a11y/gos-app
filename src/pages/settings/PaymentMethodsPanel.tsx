@@ -311,6 +311,7 @@ export function PaymentMethodsPanel({ scope }: { scope?: PaymentScope } = {}) {
   }, [gatewayProvider, getGateway, gatewayCacheKey]);
   const identityChanged = !!gatewayProvider && !!gateway && (credentials.mode !== gateway.mode || gatewayProvider === 'paytabs' && credentials.region !== gateway.region || gatewayFields[gatewayProvider].some(field => !field.secret && !field.link && (credentials[field.key]?.trim() ?? '') !== (gateway.fields[field.key] ?? '')));
   const [managed, setManaged] = useState(false);
+  const hideLegacyStripeCard = managed || source.scope === 'admin' || source.scope === 'super_admin';
   const added = managed ? methods.filter(m => m.provider !== 'stripe') : methods;
   const enabledCount = added.filter(method => method.enabled).length;
   const disabled = busy || loading || !admin || !!error;
@@ -481,8 +482,9 @@ export function PaymentMethodsPanel({ scope }: { scope?: PaymentScope } = {}) {
     <section aria-labelledby="pm-gateway-title" className="pm-section">
       <h3 id="pm-gateway-title">{t('Professional Payment Gateways')}</h3>
       <p className="pm-description">{t('Connect a payment gateway for local or international card payments.')}</p>
-      <div className="pm-gateway-grid">{gateways.map(gateway => {
-        if (managed && gateway.ids[0] === 'stripe') return null;
+      <div className="pm-gateway-grid">{gateways.filter(gateway =>
+        !hideLegacyStripeCard || !gateway.ids.includes('stripe')
+      ).map(gateway => {
         const configured = methods.filter(method => gateway.ids.includes(method.provider));
         const connected = configured.some(method => method.enabled && method.status === 'Connected');
         return <Card key={gateway.name} className="pm-gateway-card">

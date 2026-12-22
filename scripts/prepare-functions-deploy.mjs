@@ -5,7 +5,8 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
 const root = path.resolve(import.meta.dirname, '..');
-const featureNames = ['DEPLOY_COPILOT', 'ENABLE_GOS_METERING_BRIDGE', 'ENABLE_OUTBOX', 'ENABLE_META_WEBHOOK'];
+const featureNames = ['DEPLOY_COPILOT', 'ENABLE_GOS_METERING_BRIDGE', 'ENABLE_OUTBOX', 'ENABLE_META_WEBHOOK',
+  'ENABLE_STRIPE_TEST', 'ENABLE_STRIPE_LIVE'];
 
 export function deploymentFeatures(...sources) {
   const env = Object.assign({}, ...sources);

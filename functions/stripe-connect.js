@@ -22,7 +22,8 @@ export function connectKeys(mode) {
   const key = process.env['UPKLICK_STRIPE_' + prefix + '_KEY'];
   const clientId = process.env['UPKLICK_STRIPE_' + prefix + '_CLIENT_ID'];
   const signing = process.env['UPKLICK_STRIPE_' + prefix + '_WEBHOOK'];
-  const ready = Boolean(key?.startsWith(mode === 'live' ? 'sk_live_' : 'sk_test_') &&
+  const keyPattern = mode === 'live' ? /^sk_live_[a-zA-Z0-9]+$/ : /^sk_test_[a-zA-Z0-9]+$/;
+  const ready = Boolean(keyPattern.test(key || '') &&
     /^ca_\w+$/.test(clientId || '') && signing?.startsWith('whsec_'));
   return { key, clientId, signing, ready };
 }
@@ -42,10 +43,30 @@ async function stripeCall(fetcher, mode, endpoint, form) {
   const url = form ? 'https://connect.stripe.com/oauth/' + endpoint : 'https://api.stripe.com/v1/accounts/' + endpoint;
   const response = await fetcher(url, {
     method: form ? 'POST' : 'GET', redirect: 'error', signal: AbortSignal.timeout(15000),
-    headers: { Authorization: 'Bearer ' + key },
-    ...(form ? { body: new URLSearchParams(endpoint === 'token' ? { ...form, client_secret: key } : form) } : {}),
+    headers: { Authorization: form ? 'Basic ' + Buffer.from(key + ':').toString('base64') : 'Bearer ' + key },
+    ...(form ? { body: new URLSearchParams(form) } : {}),
   });
-  if (!response.ok) fail('Stripe could not confirm this account. Check permissions and retry.');
+  if (!response.ok) {
+    const payload = await response.json().catch(() => null);
+    const code = typeof payload?.error === 'string' ? payload.error : payload?.error?.code;
+    const requestId = response.headers?.get('request-id');
+    console.warn('Stripe Connect request rejected', {
+      mode,
+      operation: form ? endpoint : 'retrieve_account',
+      status: response.status,
+      code: typeof code === 'string' && /^[a-z_]{1,64}$/.test(code) ? code : 'unknown',
+      ...(requestId && /^req_[a-zA-Z0-9]+$/.test(requestId) ? { requestId } : {}),
+    });
+    if (endpoint === 'token' && code === 'invalid_grant') {
+      fail('Stripe rejected this authorization. Start again from Payment Methods. If it repeats, ask the platform administrator to verify that the Stripe key and OAuth client ID are from the same account and environment.');
+    }
+    if (endpoint === 'token' && code === 'invalid_client') {
+      fail('Stripe rejected the platform credentials. Ask your platform administrator to check the secret API key and try again.');
+    }
+    if (endpoint === 'token') fail('Stripe could not complete authorization. Return to Payment Methods and try again.');
+    if (form) fail('Stripe could not disconnect this account. Try again from Payment Methods.');
+    fail('Stripe could not read the connected account. Ask your platform administrator to check the connection.');
+  }
   return response.json();
 }
 function summary(account) {

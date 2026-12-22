@@ -21,6 +21,7 @@ async function fixture(run) {
 test('optional provider and outbound switches fail closed and exclude secrets', () => {
   assert.deepEqual(deploymentFeatures({ OPENAI_API_KEY: 'never-copy', RESEND_API_KEY: 'never-copy' }), {
     DEPLOY_COPILOT: 'false', ENABLE_GOS_METERING_BRIDGE: 'false', ENABLE_OUTBOX: 'false', ENABLE_META_WEBHOOK: 'false',
+    ENABLE_STRIPE_TEST: 'false', ENABLE_STRIPE_LIVE: 'false',
   });
   assert.equal(deploymentFeatures({ DEPLOY_COPILOT: 'true' }, { DEPLOY_COPILOT: 'false' }).DEPLOY_COPILOT, 'false');
   assert.throws(() => deploymentFeatures({ DEPLOY_COPILOT: 'not-a-valid-flag' }), error => error.message.includes('DEPLOY_COPILOT') && !error.message.includes('not-a-valid-flag'));
@@ -28,15 +29,16 @@ test('optional provider and outbound switches fail closed and exclude secrets', 
 
 test('production discovery uses the selected project dotenv, excluding emulator overrides', async () => fixture(async directory => {
   await writeFile(path.join(directory, '.env'), 'DEPLOY_COPILOT=true\nENABLE_OUTBOX=true\nOPENAI_API_KEY=never-copy\n');
-  await writeFile(path.join(directory, '.env.demo-gos-check'), 'DEPLOY_COPILOT="false"\nENABLE_OUTBOX=false\nENABLE_META_WEBHOOK=true\n');
+  await writeFile(path.join(directory, '.env.demo-gos-check'), 'DEPLOY_COPILOT="false"\nENABLE_OUTBOX=false\nENABLE_META_WEBHOOK=true\nENABLE_STRIPE_TEST=true\n');
   await writeFile(path.join(directory, '.env.local'), 'DEPLOY_COPILOT=true\nENABLE_OUTBOX=true\n');
   assert.deepEqual(await readDeploymentFeatures(directory, 'demo-gos-check'), {
     DEPLOY_COPILOT: 'false', ENABLE_GOS_METERING_BRIDGE: 'false', ENABLE_OUTBOX: 'false', ENABLE_META_WEBHOOK: 'true',
+    ENABLE_STRIPE_TEST: 'true', ENABLE_STRIPE_LIVE: 'false',
   });
   await assert.rejects(readDeploymentFeatures(directory, '../outside'), /project ID/);
 }));
 
-async function discover(directory, copilot) {
+async function discover(directory, copilot, stripeTest = 'false') {
   const source = path.join(root, 'functions');
   const sdkRoot = path.join(source, 'node_modules/firebase-functions');
   const sdk = JSON.parse(await readFile(path.join(sdkRoot, 'package.json'), 'utf8'));
@@ -45,9 +47,10 @@ async function discover(directory, copilot) {
   await new Promise((resolve, reject) => {
     const child = spawn(process.execPath, ['--import', guard, path.resolve(sdkRoot, sdk.bin['firebase-functions']), source], {
       cwd: source, timeout: 180_000, stdio: ['ignore', 'ignore', 'pipe'],
-      env: { ...process.env, ...deploymentFeatures({ DEPLOY_COPILOT: copilot }), GCLOUD_PROJECT: 'demo-gos-check',
+      env: { ...process.env, ...deploymentFeatures({ DEPLOY_COPILOT: copilot, ENABLE_STRIPE_TEST: stripeTest }), GCLOUD_PROJECT: 'demo-gos-check',
         FIREBASE_CONFIG: JSON.stringify({ projectId: 'demo-gos-check' }), FUNCTIONS_CONTROL_API: 'true', FUNCTIONS_MANIFEST_OUTPUT_PATH: output },
     });
+
     let stderr = '';
     child.stderr.on('data', data => { stderr += data; });
     child.once('error', reject);
@@ -67,10 +70,15 @@ test('real SDK discovery preserves core functions without OpenAI, network calls 
 }));
 
 test('explicit Copilot activation still declares and binds its required secret', async () => fixture(async directory => {
-  const manifest = await discover(directory, 'true');
+  const manifest = await discover(directory, 'true', 'true');
   assert.ok(manifest.params.some(param => param.name === 'OPENAI_API_KEY' && param.type === 'secret'));
   for (const name of ['copilot', 'generateFollowUp', 'extractCopilotVoice', 'transcribeCopilotVoice']) {
     assert.ok(manifest.endpoints[name].secretEnvironmentVariables.some(secret => secret.key === 'OPENAI_API_KEY'), name);
   }
   assert.equal(manifest.endpoints.dispatchOutbox, undefined);
+  for (const name of ['stripeConnect', 'stripeConnectWebhook', 'stripeGateway']) {
+    assert.deepEqual(manifest.endpoints[name].secretEnvironmentVariables, [
+      { key: 'UPKLICK_STRIPE_TEST_KEY' }, { key: 'UPKLICK_STRIPE_TEST_WEBHOOK' },
+    ]);
+  }
 }));

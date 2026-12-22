@@ -11,8 +11,14 @@ const config = 'stripeConnectConfig/platform';
 const owner = { scope: 'user', ownerId: 'merchant' };
 const account = { id: 'acct_123', charges_enabled: true, payouts_enabled: true };
 const ok = value => ({ ok: true, json: async () => value });
-const stripe = async url => ok(url.endsWith('/token')
-  ? { stripe_user_id: account.id, livemode: false, scope: 'read_write', access_token: 'discard' } : account);
+const stripe = async (url, { headers, body }) => {
+  if (url.includes('/oauth/')) {
+    assert.equal(headers.Authorization, 'Basic ' + Buffer.from(process.env.UPKLICK_STRIPE_TEST_KEY + ':').toString('base64'));
+    assert.equal(body.has('client_secret'), false);
+  }
+  return ok(url.endsWith('/token')
+    ? { stripe_user_id: account.id, livemode: false, scope: 'read_write', access_token: 'discard' } : account);
+};
 const actor = async () => ({ role: 'USER', uid: 'merchant', supportParentId: 'agency' });
 
 function database(seed = {}) {
