@@ -15,6 +15,7 @@
  */
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import { validateTemplateGateway, templateGatewayWrites } from './template-orders.js';
+import { resolveAllowedPaymobOption } from './product-payment-methods.js';
 import { createHash, createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import { EXCHANGE_RATES, executeBilling } from './billing-engine.js';
 import { createBillingStore, stripUndefined, toHttpsError } from './billing-service.js';
@@ -943,7 +944,23 @@ export async function paymobGatewayRequest(request, { actor, db, fetcher = fetch
       throw new HttpsError('failed-precondition', 'Paymob is not configured for this account. Add it in Payment Methods → Professional Payment Gateways.');
     }
 
-    const paymentOption = data.paymentOption === 'card' || data.paymentOption === 'wallet' ? data.paymentOption : 'any';
+    let effectivePaymentOption = data.paymentOption === 'card' || data.paymentOption === 'wallet' ? data.paymentOption : 'any';
+    if (
+      data.kind === 'product' &&
+      typeof data.planId === 'string' && /^[\w-]{1,150}$/.test(data.planId.trim()) &&
+      typeof data.tenantId === 'string' && /^[\w-]{1,150}$/.test(data.tenantId.trim())
+    ) {
+      const productSnap = await db.doc(`tenants/${data.tenantId.trim()}/products/${data.planId.trim()}`).get().catch(() => null);
+      const experience = productSnap?.data?.()?.config?.experience;
+      if (experience) {
+        const resolved = resolveAllowedPaymobOption(effectivePaymentOption, experience);
+        if (!resolved.allowed) {
+          throw new HttpsError('failed-precondition', 'This Paymob payment method is not enabled for this product.');
+        }
+        effectivePaymentOption = resolved.paymentOption;
+      }
+    }
+    const paymentOption = effectivePaymentOption;
     const integrationIds = resolvePaymobIntegrationIds(credentials, paymentOption);
     if (!integrationIds.length) {
       throw new HttpsError('failed-precondition', 'No active Paymob Integration ID is configured for this payment method.');

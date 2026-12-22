@@ -1,12 +1,13 @@
-import { AlertCircle, Building2, Check, Copy, CreditCard, ExternalLink, FlaskConical, Landmark, Link2, Power, Radio, RefreshCw, ShieldAlert, ShieldCheck, Users, Webhook } from 'lucide-react';
+import { AlertCircle, ArrowLeft, Building2, Check, Copy, CreditCard, ExternalLink, FlaskConical, Landmark, Link2, LoaderCircle, Power, Radio, RefreshCw, ShieldAlert, ShieldCheck, Users, Webhook } from 'lucide-react';
 import './stripe-connect.css';
 import { GatewayBrandIcon } from '../../components/payments/GatewayBrandIcon';
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { auth, backendError, callBackend, firebaseConfig } from '../../backend/firebase';
 import type { PaymentScope } from '../../backend/paymentMethods';
 import { useUILanguage } from '../../i18n/display';
 
 type Mode = 'sandbox' | 'live';
+type ConfirmAction = 'enable' | 'disable' | 'disconnect';
 type Owner = { scope: PaymentScope; ownerId: string };
 type Status = {
   enabled: boolean; mode: Mode; ready?: Record<Mode, boolean>; count?: number; attention?: number;
@@ -26,6 +27,7 @@ export function StripeConnectPanel({ scope, ownerId, onManaged }: Owner & { onMa
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [mode, setMode] = useState<Mode>('sandbox');
+  const [confirmation, setConfirmation] = useState<ConfirmAction>();
   const link = info?.link;
 
   useEffect(() => {
@@ -40,10 +42,6 @@ export function StripeConnectPanel({ scope, ownerId, onManaged }: Owner & { onMa
   }, [scope, ownerId, platform, onManaged]);
 
   async function run(action: string, enabled?: boolean) {
-    if (action === 'disconnect' && !window.confirm(t('Disconnect Stripe and stop new card payments?', 'فصل Stripe وإيقاف مدفوعات البطاقات الجديدة؟'))) return;
-    if (action === 'configure' && !window.confirm(enabled
-      ? t('Enable Stripe Connect in ' + mode + ' for this platform?', 'تفعيل Stripe Connect للمنصة بوضع ' + mode + '؟')
-      : t('Disable Connect? Saved legacy gateways may resume.', 'إيقاف Connect؟ قد تعود بوابات الدفع القديمة للعمل.'))) return;
     setBusy(true);
     setError('');
     try {
@@ -109,6 +107,11 @@ export function StripeConnectPanel({ scope, ownerId, onManaged }: Owner & { onMa
         {metric(<ShieldAlert size={18}/>, t('Restricted accounts','حسابات مقيّدة'), info.attention)}
         {metric(<Webhook size={18}/>, t('Last webhook','آخر إشعار'), last ? date(last) : t('No events yet','لا توجد إشعارات بعد'))}
       </div>}
+      {platform && info.enabled && info.count === 0 && <p className="sc-next" role="status">
+        <Link2 size={16}/>{sandbox
+          ? t('Test is enabled. Open Payment Methods in a test merchant account to connect it.', 'وضع الاختبار مفعّل. افتح طرق الدفع من حساب تاجر تجريبي واربطه بـ Stripe.')
+          : t('Live is enabled. Merchants can now connect their own Stripe accounts from Payment Methods.', 'الوضع الفعلي مفعّل. كل تاجر يقدر يربط حساب Stripe من طرق الدفع.')}
+      </p>}
       {platform && mode === info.mode && info.health?.errorAt && <div className="sc-notice sc-warn"><AlertCircle size={18}/><div>
         {t('Last webhook error','آخر خطأ في الإشعارات')} · <bdi>{info.health.lastError}</bdi> · {date(info.health.errorAt)}
       </div></div>}
@@ -143,10 +146,10 @@ export function StripeConnectPanel({ scope, ownerId, onManaged }: Owner & { onMa
       <div className="sc-actions">
         {refreshButton}
         {info && (platform ? <button type="button" className={'sc-btn ' + (info.enabled ? 'sc-danger' : 'sc-main')}
-          disabled={busy || (!info.enabled && !ready)} onClick={() => void run('configure', !info.enabled)}>
+          disabled={busy || (!info.enabled && !ready)} onClick={() => setConfirmation(info.enabled ? 'disable' : 'enable')}>
           <Power size={15}/>{info.enabled ? t('Disable Connect','إيقاف الربط') : t('Enable Connect','تفعيل الربط')}
         </button> : info.enabled && link?.active ? <>
-          <button type="button" className="sc-btn sc-danger" disabled={busy} onClick={() => void run('disconnect')}>{t('Disconnect','فصل الحساب')}</button>
+          <button type="button" className="sc-btn sc-danger" disabled={busy} onClick={() => setConfirmation('disconnect')}>{t('Disconnect','فصل الحساب')}</button>
           <a className="sc-btn sc-main" target="_blank" rel="noreferrer" href={'https://dashboard.stripe.com/' + link.account}>
             {t('Manage account','إدارة الحساب')}<ExternalLink size={15}/></a>
         </> : <>
@@ -156,7 +159,73 @@ export function StripeConnectPanel({ scope, ownerId, onManaged }: Owner & { onMa
         </>)}
       </div>
     </div>}
+    {confirmation && <StripeConnectConfirmation action={confirmation} mode={mode} ar={ar}
+      onCancel={() => setConfirmation(undefined)}
+      onConfirm={() => {
+        setConfirmation(undefined);
+        if (confirmation === 'disconnect') void run('disconnect');
+        else void run('configure', confirmation === 'enable');
+      }}/>}
   </section>;
+}
+
+function StripeConnectConfirmation({ action, mode, ar, onCancel, onConfirm }: {
+  action: ConfirmAction; mode: Mode; ar: boolean; onCancel: () => void; onConfirm: () => void;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const cancel = useRef<HTMLButtonElement>(null);
+  const id = useId();
+  const t = (en: string, arabic: string) => ar ? arabic : en;
+  const test = mode === 'sandbox';
+  const enabling = action === 'enable';
+  const copy = {
+    enable: test ? {
+      title: t('Enable Stripe Connect in Test?', 'تفعيل Stripe Connect في وضع الاختبار؟'),
+      body: t('Test mode applies across the platform. Test merchants can link their accounts and try payments without moving real money.', 'وضع الاختبار ينطبق على المنصة كلها. حسابات التجار التجريبية تقدر تربط Stripe وتجرّب الدفع من غير تحويل فلوس حقيقية.'),
+      button: t('Enable Test', 'تفعيل الاختبار'),
+    } : {
+      title: t('Enable Stripe Connect in Live?', 'تفعيل Stripe Connect في الوضع الفعلي؟'),
+      body: t('Merchants can connect their live accounts. Once connected and approved by Stripe, they can accept real customer payments.', 'التجار هيقدروا يربطوا حساباتهم الفعلية. بعد الربط وموافقة Stripe، يقدروا يستقبلوا مدفوعات حقيقية من العملاء.'),
+      button: t('Enable Live', 'تفعيل الوضع الفعلي'),
+    },
+    disable: {
+      title: t('Disable Stripe Connect?', 'إيقاف Stripe Connect؟'),
+      body: t('Merchants using Connect will stop receiving new payments through it. Previously configured manual Stripe gateways may resume.', 'التجار اللي بيستخدموا Connect هيتوقف عندهم استقبال مدفوعات جديدة من خلاله. إعدادات Stripe اليدوية المحفوظة ممكن ترجع تشتغل.'),
+      button: t('Disable Connect', 'إيقاف الربط'),
+    },
+    disconnect: {
+      title: t('Disconnect your Stripe account?', 'فصل حساب Stripe؟'),
+      body: t('New Stripe payments for this account will stop in Upklick. You can link your account again from Payment Methods.', 'استقبال مدفوعات Stripe الجديدة للحساب ده هيتوقف في Upklick. تقدر تربط حسابك تاني من طرق الدفع.'),
+      button: t('Disconnect account', 'فصل الحساب'),
+    },
+  }[action];
+  const Icon = enabling && test ? FlaskConical : ShieldAlert;
+
+  useEffect(() => {
+    const element = dialog.current;
+    const trigger = document.activeElement;
+    element?.showModal();
+    cancel.current?.focus();
+    return () => {
+      element?.close();
+      if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus();
+    };
+  }, []);
+
+  return <dialog className="sc-dialog" ref={dialog} aria-labelledby={id + '-title'} aria-describedby={id + '-body'}
+    onCancel={event => { event.preventDefault(); onCancel(); }}>
+    <div className="sc-dialog-body">
+      <div className={'sc-dialog-icon' + (enabling && test ? '' : ' sc-dialog-icon-warning')}><Icon size={23} aria-hidden="true"/></div>
+      <h2 id={id + '-title'}>{copy.title}</h2>
+      <p id={id + '-body'}>{copy.body}</p>
+    </div>
+    <div className="sc-dialog-actions">
+      <button type="button" className="sc-btn" ref={cancel} onClick={onCancel}>{t('Cancel', 'إلغاء')}</button>
+      <button type="button" className={'sc-btn ' + (enabling ? 'sc-main' : 'sc-dialog-destructive')} onClick={onConfirm}>
+        {copy.button}
+      </button>
+    </div>
+  </dialog>;
 }
 
 function CopyAddress({ label, url, ar }: { label: string; url: string; ar: boolean }) {
@@ -179,30 +248,72 @@ function CopyAddress({ label, url, ar }: { label: string; url: string; ar: boole
 }
 
 // Reuse the same promise across React StrictMode effect replays. OAuth codes are single-use.
-let completion: Promise<string> | undefined;
-async function finish() {
+type ReturnResult = { status: 'complete' | 'failed' | 'expired'; back: string };
+let completion: Promise<ReturnResult> | undefined;
+
+async function finish(): Promise<ReturnResult> {
   const params = new URLSearchParams(location.search);
   history.replaceState(null, '', location.pathname);
-  const saved = JSON.parse(sessionStorage.getItem(storageKey) || 'null');
-  if (!saved?.state || params.get('state') !== saved.state || new URL(saved.back).origin !== location.origin)
-    throw new Error('Invalid connection. Return to Payment Methods and start again.');
-  sessionStorage.removeItem(storageKey);
-  if (params.get('error') === 'access_denied') return saved.back;
-  await auth.authStateReady();
-  await callBackend('stripeConnect', { action: 'finish', scope: saved.scope, ownerId: saved.ownerId,
-    state: saved.state, code: params.get('code') });
-  return saved.back;
+  let back = '/dashboard/settings/payment-methods';
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(storageKey) || 'null');
+    if (typeof saved?.back === 'string') {
+      const target = new URL(saved.back, location.origin);
+      if (target.origin === location.origin && target.pathname !== location.pathname) back = target.href;
+    }
+    if (!saved?.state || params.get('state') !== saved.state) return { status: 'expired', back };
+    sessionStorage.removeItem(storageKey);
+    if (params.get('error') === 'access_denied') return { status: 'complete', back };
+    const code = params.get('code');
+    if (params.has('error') || !code) return { status: 'failed', back };
+    await auth.authStateReady();
+    await callBackend('stripeConnect', { action: 'finish', scope: saved.scope, ownerId: saved.ownerId, state: saved.state, code });
+    return { status: 'complete', back };
+  } catch {
+    return { status: 'failed', back };
+  }
 }
+
 export function StripeConnectReturn() {
-  const [error, setError] = useState('');
+  const [result, setResult] = useState<ReturnResult>();
   const ar = useUILanguage().startsWith('ar');
+  const t = (en: string, arabic: string) => ar ? arabic : en;
+
   useEffect(() => {
+    let active = true;
     completion ||= finish();
-    void completion.then(back => location.replace(back)).catch(err => setError(backendError(err)));
+    void completion.then(next => {
+      if (!active) return;
+      if (next.status === 'complete') location.replace(next.back);
+      else setResult(next);
+    });
+    return () => { active = false; };
   }, []);
-  return <main style={{ maxWidth: 560, margin: '12vh auto', padding: 24 }} dir={ar ? 'rtl' : 'ltr'}>
-    <h1>Stripe Connect</h1>
-    {error ? <><p role="alert">{error}</p><a href="/">{ar ? 'العودة إلى Upklick' : 'Return to Upklick'}</a></> :
-      <p role="status">{ar ? 'جارٍ تأكيد الربط مع Stripe…' : 'Confirming your Stripe connection…'}</p>}
+
+  const expired = result?.status === 'expired';
+  return <main className="sc-return" dir={ar ? 'rtl' : 'ltr'}>
+    <section className="sc-return-card" aria-labelledby="stripe-return-title">
+      <header className="sc-return-header">
+        <span className="sc-return-brand">Upklick</span>
+        <span className="sc-return-divider" aria-hidden="true"/>
+        <GatewayBrandIcon provider="stripe"/>
+      </header>
+      <div className="sc-return-body" role={result ? 'alert' : 'status'}>
+        <span className={'sc-return-icon' + (result ? ' sc-return-icon-warning' : '')} aria-hidden="true">
+          {result ? <AlertCircle size={25}/> : <LoaderCircle className="sc-return-spinner" size={25}/>}
+        </span>
+        <h1 id="stripe-return-title">{expired ? t('This connection link has expired', 'رابط الربط انتهت صلاحيته')
+          : result ? t('Stripe connection couldn’t be completed', 'ربط حساب Stripe ما اكتملش')
+          : t('Confirming your Stripe connection', 'جارٍ تأكيد ربط حساب Stripe')}</h1>
+        <p>{result
+          ? t('Go back to Payment Methods and select Connect with Stripe to start a new attempt.', 'ارجع لطرق الدفع واضغط «ربط حساب Stripe» عشان تبدأ محاولة جديدة.')
+          : t('Keep this page open. You’ll return to Upklick when Stripe confirms the connection.', 'سيب الصفحة مفتوحة. هترجع لـ Upklick تلقائيًا لما Stripe يأكّد الربط.')}</p>
+      </div>
+      {result && <footer className="sc-return-footer">
+        <a href={result.back} className="sc-return-link">
+          <ArrowLeft size={17} aria-hidden="true"/>{t('Back to Payment Methods', 'الرجوع لطرق الدفع')}
+        </a>
+      </footer>}
+    </section>
   </main>;
 }

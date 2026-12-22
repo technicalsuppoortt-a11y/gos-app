@@ -61,7 +61,7 @@ export function ServiceGallery({ product: p, experience: e, editing, update, cus
 }
 
 export function ServiceCustomerPreview({ product: p, config: c, experience: e, onBook }: FormProps & { onBook: () => void }) {
-  const paymentLabels = useCheckoutMethods(e.paymentMethods);
+  const paymentLabels = useCheckoutMethods(e.paymentMethods, undefined, e);
   useUILanguage();
   const [index, setIndex] = React.useState(0);
   const images = [p.image, ...e.gallery].filter((value): value is string => !!value);

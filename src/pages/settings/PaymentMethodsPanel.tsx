@@ -83,12 +83,12 @@ const gatewayGuides: Record<string, GatewayGuideInfo> = {
         ar: 'سجّل الدخول إلى لوحة Paymob وانتقل إلى Settings > Account Info لنسخ المفتاح العام Public Key والمفتاح السري Secret Key.',
       },
       {
-        en: 'Open Developers > Payment Integrations and enter your Card Integration ID, Mobile Wallet Integration ID, or comma-separated Integration IDs.',
-        ar: 'افتح Developers > Payment Integrations وأدخل معرف تكامل البطاقات Card Integration ID أو المحافظ الإلكترونية Mobile Wallet Integration ID.',
+        en: 'Open Developers > Payment Integrations and choose an Online Card (3DS / MIGS) or Mobile Wallet integration — do NOT use TAP ON PHONE / POS. Enter its numeric ID.',
+        ar: 'افتح Developers > Payment Integrations واختر تكامل الدفع أونلاين Online Card (3DS / MIGS) أو المحافظ الإلكترونية Mobile Wallet — ولا تستخدم TAP ON PHONE / POS. أدخل الرقم التعريفي (Integration ID) الخاص به.',
       },
       {
-        en: 'Add the Transaction Callback URL shown below to your integration callbacks, and copy your HMAC Secret from Settings > Account Info.',
-        ar: 'أضف رابط إشعارات المعاملات الموضح بالأسفل في إعدادات التكامل، وانسخ مفتاح HMAC Secret من صفحة الإعدادات.',
+        en: 'Paste the Webhook URL shown below into the Webhook URL (Transaction Processed Callback) field only — do NOT put it in Redirect URL (customers return automatically). Copy your HMAC Secret from Settings > Account Info.',
+        ar: 'ضع رابط الـ Webhook الموضح بالأسفل في خانة Webhook URL (Transaction Processed Callback) فقط — لا تضعه في Redirect URL (يتم إرجاع العميل لصفحة المنتج تلقائياً). وانسخ مفتاح HMAC Secret من Settings > Account Info.',
       },
       {
         en: 'Select Sandbox for test keys or Live for production keys, then click "Test Connection" to verify.',
@@ -264,6 +264,7 @@ export function PaymentMethodsPanel({ scope }: { scope?: PaymentScope } = {}) {
   const source = usePaymentMethods(scope ? { scope } : undefined);
   const { methods, loading, error, save, canManage: admin } = source;
   const userId = useSelector((state: RootState) => state.auth.user?.id);
+  const ar = useUILanguage().startsWith('ar');
   const [draft, setDraft] = useState<PaymentMethod | null>(null), [selected, setSelected] = useState('');
   const [busy, setBusy] = useState(false), [failure, setFailure] = useState('');
   const [gateway, setGateway] = useState<GatewayConfiguration | null>(null);
@@ -310,6 +311,7 @@ export function PaymentMethodsPanel({ scope }: { scope?: PaymentScope } = {}) {
   }, [gatewayProvider, getGateway, gatewayCacheKey]);
   const identityChanged = !!gatewayProvider && !!gateway && (credentials.mode !== gateway.mode || gatewayProvider === 'paytabs' && credentials.region !== gateway.region || gatewayFields[gatewayProvider].some(field => !field.secret && !field.link && (credentials[field.key]?.trim() ?? '') !== (gateway.fields[field.key] ?? '')));
   const [managed, setManaged] = useState(false);
+  const hideLegacyStripeCard = managed || source.scope === 'admin' || source.scope === 'super_admin';
   const added = managed ? methods.filter(m => m.provider !== 'stripe') : methods;
   const enabledCount = added.filter(method => method.enabled).length;
   const disabled = busy || loading || !admin || !!error;
@@ -480,8 +482,9 @@ export function PaymentMethodsPanel({ scope }: { scope?: PaymentScope } = {}) {
     <section aria-labelledby="pm-gateway-title" className="pm-section">
       <h3 id="pm-gateway-title">{t('Professional Payment Gateways')}</h3>
       <p className="pm-description">{t('Connect a payment gateway for local or international card payments.')}</p>
-      <div className="pm-gateway-grid">{gateways.map(gateway => {
-        if (managed && gateway.ids[0] === 'stripe') return null;
+      <div className="pm-gateway-grid">{gateways.filter(gateway =>
+        !hideLegacyStripeCard || !gateway.ids.includes('stripe')
+      ).map(gateway => {
         const configured = methods.filter(method => gateway.ids.includes(method.provider));
         const connected = configured.some(method => method.enabled && method.status === 'Connected');
         return <Card key={gateway.name} className="pm-gateway-card">
@@ -521,7 +524,7 @@ export function PaymentMethodsPanel({ scope }: { scope?: PaymentScope } = {}) {
           </> : <>
             <Field label={t("Account label")}><input required maxLength={150} value={draft.account} onChange={event => setDraft({ ...draft, account: event.target.value })}/></Field>
             {gatewayProvider && <GatewaySetupGuide provider={gatewayProvider} />}
-            {(gatewayProvider === 'stripe' || gatewayProvider === 'paymob') && <Field label={t(gatewayProvider === 'paymob' ? "Transaction callback URL (Processed & Response)" : "Webhook endpoint (checkout.session.completed)")}>
+            {(gatewayProvider === 'stripe' || gatewayProvider === 'paymob') && <Field label={gatewayProvider === 'paymob' ? (ar ? 'رابط الـ Webhook (Transaction Processed Callback فقط)' : 'Webhook URL (Transaction Processed Callback only)') : t("Webhook endpoint (checkout.session.completed)")}>
               <div className="st-password-wrap">
                 <input type="text" readOnly spellCheck={false} value={gatewayProvider === 'paymob' ? paymobCallbackUrl : webhookUrl} onFocus={event => event.currentTarget.select()}/>
                 <button
@@ -534,6 +537,13 @@ export function PaymentMethodsPanel({ scope }: { scope?: PaymentScope } = {}) {
                   {webhookCopied ? <Check size={15} /> : <Copy size={15} />}
                 </button>
               </div>
+              {gatewayProvider === 'paymob' && (
+                <small className="st-note" style={{ display: 'block', marginTop: 6 }}>
+                  {ar
+                    ? 'ضع هذا الرابط في خانة Webhook URL (Processed Callback) فقط في لوحة Paymob. لا تضعه في Redirect URL — يتم إرجاع العميل لصفحة المنتج تلقائياً.'
+                    : 'Paste this in Paymob Dashboard → Webhook URL (Processed Callback) only. Do not put it in Redirect URL — customers are redirected back to your product page automatically.'}
+                </small>
+              )}
             </Field>}
             {gatewayLoading && <p className="st-note" role="status" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><Loader2 size={13} className="animate-spin" />{t('Syncing saved gateway keys…')}</p>}
             {gateway && gatewayProvider && <>

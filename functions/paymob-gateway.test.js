@@ -743,3 +743,72 @@ test('SaaS gateway checkout creates zero pending requests before payment and aut
     ).length <= 8
   );
 });
+
+test('createCheckout rejects disallowed Paymob options based on product allowedPaymentMethods', async () => {
+  const db = database({
+    'paymentGatewayConfigurations/user_merchant-1_paymob': { credentials: intentionCredentials },
+    'tenants/workspace-merchant-1/products/course-restricted': {
+      name: 'Restricted Course',
+      config: {
+        amount: 250,
+        currency: 'EGP',
+        experience: { paymentMethodsMode: 'selected', allowedPaymentMethods: ['paymob_card'] },
+      },
+    },
+  });
+  const unauthActor = async () => {
+    const err = new Error('Sign in to continue.');
+    err.code = 'unauthenticated';
+    throw err;
+  };
+  const fetcher = makePaymobFetcher({ intentionOrderId: 554499 });
+  const rawRequest = { headers: { origin: 'https://app.upklick.net' } };
+
+  await assert.rejects(
+    paymobGatewayRequest(
+      {
+        data: {
+          operation: 'createCheckout',
+          scope: 'user',
+          ownerId: 'merchant-1',
+          kind: 'product',
+          paymentOption: 'wallet',
+          productOrderId: 'order-wallet-denied',
+          tenantId: 'workspace-merchant-1',
+          planId: 'course-restricted',
+          planName: 'Restricted Course',
+          amount: 250,
+          currency: 'EGP',
+          successUrl: 'https://app.upklick.net/p/restricted',
+        },
+        rawRequest,
+      },
+      { actor: unauthActor, db, fetcher }
+    ),
+    e => e.code === 'failed-precondition'
+  );
+
+  // 'any' narrows to card integration ID only (451001)
+  const created = await paymobGatewayRequest(
+    {
+      data: {
+        operation: 'createCheckout',
+        scope: 'user',
+        ownerId: 'merchant-1',
+        kind: 'product',
+        paymentOption: 'any',
+        productOrderId: 'order-card-ok',
+        tenantId: 'workspace-merchant-1',
+        planId: 'course-restricted',
+        planName: 'Restricted Course',
+        amount: 250,
+        currency: 'EGP',
+        successUrl: 'https://app.upklick.net/p/restricted',
+      },
+      rawRequest,
+    },
+    { actor: unauthActor, db, fetcher }
+  );
+  assert.deepEqual(fetcher.calls.at(-1).body.payment_methods, [451001]);
+  assert.equal(db.documents.get(`paymobCheckoutSessions/${created.sessionId}`).paymentOption, 'card');
+});

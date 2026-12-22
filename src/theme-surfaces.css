@@ -101,6 +101,7 @@ html.dark :is(
   .dw-tag-form>button,
   .cx-thankyou a,
   .cx-terms a,
+  .pricing-pm-empty a,
   .pt-results button,
   .pt-resources a,
   .cw-mini-preview>span,
@@ -679,6 +680,8 @@ html.dark :is(
   .cr-decision-summary.rejected,
   .course-page .course-danger,
   .dw-page .tw-media-cover,
+  .pricing-pm-item.checked,
+  .pricing-pm-item.missing,
   .pd-content .pd-error,
   .pt-badge.digital-product,
   .cw-button:hover,
@@ -891,6 +894,7 @@ html.dark :is(
   .course-view-placeholder,
   .course-paid,
   .cportal-password-error,
+  .pricing-pm-icon,
   .pt-cover,
   .pt-error,
   .cw-page,
@@ -1146,6 +1150,7 @@ html.dark :is(
   .ce-chart-legend,
   .pricing-extra,
   .pricing-coupon-limits,
+  .pricing-pm-empty,
   .pt-curated,
   .cw-description,
   .cw-publish-status,
@@ -1375,6 +1380,8 @@ html.dark :is(
   .pricing-payment-badges>span,
   .pricing-offer-row strong,
   .pricing-access-rules label,
+  .pricing-pm-head b,
+  .pricing-pm-copy b,
   .cw-metadata-row b,
   .cw-content-item b,
   .cw-workflows b,
@@ -1879,6 +1886,8 @@ html.dark :is(
   .pricing-payment-badges>small,
   .pricing-offer>small,
   .pricing-money-field>i,
+  .pricing-pm-head small,
+  .pricing-pm-copy small,
   .pt-heading p,
   .cw-tabs button,
   .cw-metrics small,
@@ -2095,6 +2104,7 @@ html.dark :is(
   .bk-copy-dropdown-list,
   .bk-copy-checkbox,
   .cr-detail-card,
+  .pricing-pm-item,
   .cw-card,
   .cw-module,
   .pdd-section,
@@ -2643,6 +2653,7 @@ html.dark :is(
   .bk-tip,
   .cr-receipt-frame,
   .cp-wallet-preview,
+  .pricing-pm-box,
   .pd-warning,
   .pdd-field,
   .cw-pipeline-step-btn,
@@ -3154,6 +3165,7 @@ html.dark :is(
   .ce-students-tabs button:hover,
   .course-row-options button:hover,
   .dw-tools em.connected,
+  .pricing-pm-modes>button.selected,
   .cw-type-options button.selected,
   .tw-top-metrics .metric-2>span,
   .tw-top-metrics .metric-3>span,
@@ -3442,6 +3454,7 @@ html.dark :is(
   .ba-status-pill.draft,
   .ai-emoji-toggle.is-off,
   .ai-funnel-dna-pill.muted,
+  .pricing-pm-icon.fallback,
   .crm-pipeline-workspace .crm2-subnav-btn,
   .aw-domain-link .fn-domain-badge,
   .sys-step-icon.is-inactive,
@@ -3795,6 +3808,7 @@ html.dark :is(
   .ai-message-content>p,
   .cr-page-size select,
   .request-review textarea,
+  .pricing-pm-modes>button,
   .discount-header-buttons>button,
   .dc-pagination button,
   .fb-booking-date select,
@@ -7039,6 +7053,11 @@ html.dark :is(
   .st-action-toggle:hover:not(:disabled)
 ):not([data-form-theme]):not([data-form-theme] *):not([data-public-asset]):not([data-public-asset] *):not(:where(.tb-block,.tb-form-showcase,.aw-live-preview,.aw-asset-image,.aw-step-image,.fb-site-window,.fb-live-preview-frame,.fn-focused-canvas,.pf-page,.pf-thumb,.pf-renderer,.pf-canvas,.bk-public,.bk-preview-frame,.bk-live-preview,.lp-page,.product-live-preview,.pp-live-preview,.cw-live-preview,.checkout-screen,.landing-page,[role=switch],.af-switch,.aw-default,.bk-switch-track,.aw-primary,.aw-primary-split,.button-primary,.bk-button.primary,.cw-button.primary,.st-button.primary,.crm-button.primary)):not(:where(.tb-block,.tb-form-showcase,.aw-live-preview,.aw-asset-image,.aw-step-image,.fb-site-window,.fb-live-preview-frame,.fn-focused-canvas,.pf-page,.pf-thumb,.pf-renderer,.pf-canvas,.bk-public,.bk-preview-frame,.bk-live-preview,.lp-page,.product-live-preview,.pp-live-preview,.cw-live-preview,.checkout-screen,.landing-page,[role=switch],.af-switch,.aw-default,.bk-switch-track,.aw-primary,.aw-primary-split,.button-primary,.bk-button.primary,.cw-button.primary,.st-button.primary,.crm-button.primary) *) {
     border-color: var(--ui-border)
+}
+html.dark :is(
+  .sc-return
+):not([data-form-theme]):not([data-form-theme] *):not([data-public-asset]):not([data-public-asset] *):not(:where(.tb-block,.tb-form-showcase,.aw-live-preview,.aw-asset-image,.aw-step-image,.fb-site-window,.fb-live-preview-frame,.fn-focused-canvas,.pf-page,.pf-thumb,.pf-renderer,.pf-canvas,.bk-public,.bk-preview-frame,.bk-live-preview,.lp-page,.product-live-preview,.pp-live-preview,.cw-live-preview,.checkout-screen,.landing-page,[role=switch],.af-switch,.aw-default,.bk-switch-track,.aw-primary,.aw-primary-split,.button-primary,.bk-button.primary,.cw-button.primary,.st-button.primary,.crm-button.primary)):not(:where(.tb-block,.tb-form-showcase,.aw-live-preview,.aw-asset-image,.aw-step-image,.fb-site-window,.fb-live-preview-frame,.fn-focused-canvas,.pf-page,.pf-thumb,.pf-renderer,.pf-canvas,.bk-public,.bk-preview-frame,.bk-live-preview,.lp-page,.product-live-preview,.pp-live-preview,.cw-live-preview,.checkout-screen,.landing-page,[role=switch],.af-switch,.aw-default,.bk-switch-track,.aw-primary,.aw-primary-split,.button-primary,.bk-button.primary,.cw-button.primary,.st-button.primary,.crm-button.primary) *) {
+    background: radial-gradient(ellipse at 50% 22%, var(--return-soft), transparent 58%), var(--ui-surface-raised)
 }
 html.dark :is(
   .st-support-config-box

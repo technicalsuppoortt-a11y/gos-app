@@ -1274,7 +1274,7 @@
     {
       "file": "src/pages/follow-up/follow-up-overview.css",
       "line": 19,
-      "selector": ".fu-shell,\r\n.fu-emp-modal-backdrop,\r\n.fu-emp-fullscreen-backdrop,\r\n.fu-kt-modal-backdrop",
+      "selector": ".fu-shell,\n.fu-emp-modal-backdrop,\n.fu-emp-fullscreen-backdrop,\n.fu-kt-modal-backdrop",
       "property": "--fu-muted-light",
       "before": "#9ca3af",
       "after": "#475569",

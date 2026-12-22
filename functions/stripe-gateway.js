@@ -16,6 +16,7 @@ import { HttpsError } from 'firebase-functions/v2/https';
 import { validateTemplateGateway, templateGatewayWrites } from './template-orders.js';
 import { connectKeys, connectRoute } from './stripe-connect.js';
 import { productCheckoutRequest } from './product-checkout.js';
+import { isCheckoutMethodAllowed } from './product-payment-methods.js';
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { executeBilling, convertMoney } from './billing-engine.js';
 import { createBillingStore, stripUndefined, toHttpsError } from './billing-service.js';
@@ -419,6 +420,12 @@ export async function stripeGatewayRequest(request, { actor, db, fetcher = fetch
         if (!quote.methods.some(m => m.provider === 'stripe') || expected !== productOrderId ||
             Number(data.amount) !== quote.totals.dueToday || quote.totals.currency.toLowerCase() !== currency) {
           throw new HttpsError('failed-precondition', 'Product quote changed. Refresh checkout.');
+        }
+      } else if (planId && /^[\w-]{1,150}$/.test(planId)) {
+        const productSnap = await db.doc(`tenants/${productTenantId}/products/${planId}`).get().catch(() => null);
+        const experience = productSnap?.data?.()?.config?.experience;
+        if (experience && !isCheckoutMethodAllowed({ id: 'stripe', provider: 'stripe' }, experience)) {
+          throw new HttpsError('failed-precondition', 'Stripe is not enabled for this product.');
         }
       }
     } else if (link && (owner.scope !== 'admin' || !billingOrder || !['plan','addon','wallet_topup'].includes(kind))) {

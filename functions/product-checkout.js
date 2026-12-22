@@ -1,4 +1,5 @@
 import { connectRoute } from './stripe-connect.js';
+import { filterProductCheckoutMethods } from './product-payment-methods.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { HttpsError } from 'firebase-functions/v2/https';
 import { isPublicProduct } from './product-reviews.js';
@@ -161,6 +162,7 @@ async function buildQuote(read, db, root, data, now, verifiedEmail) {
     }
     return [];
   });
+  const filteredMethods = filterProductCheckoutMethods(methods, c.experience);
   const addOnId = checkout.bumpEnabled && checkout.bumpProductId;
   const addOn = validId(addOnId) && addOnId !== data.productId ? (await read(root.collection('products').doc(addOnId))).data() : null;
   const bump = addOn?.status === 'Active' && addOn.config?.currency === c.currency && addOn.config?.billing === 'One-time'
@@ -172,7 +174,7 @@ async function buildQuote(read, db, root, data, now, verifiedEmail) {
   const terms = { termsUrl: text(checkout.termsUrl, 2000), privacyUrl: text(checkout.privacyUrl, 2000), termsMode: checkout.termsMode || null, privacyMode: checkout.privacyMode || null };
   const guestAllowed = checkout.guest !== false;
   const frequency = totals.selected === 'Payment plan' ? c.experience?.paymentInterval || 'Monthly' : c.frequency || 'Monthly';
-  const quote = { totals, methods, bump, fields, requiresTerms, guestAllowed, terms, installments: c.installments || 3, frequency, trialDays: c.trialDays || 0 };
+  const quote = { totals, methods: filteredMethods, bump, fields, requiresTerms, guestAllowed, terms, installments: c.installments || 3, frequency, trialDays: c.trialDays || 0 };
   return { product, promo, quote: { ...quote, revision: hash(JSON.stringify(quote)) } };
 }
 
@@ -206,9 +208,15 @@ export async function productCheckoutRequest(request, { db, workspace, bucket, f
     if (existing.status === 'Approved' && existing.customerEmail === customer.email) await fulfillPaidCheckout?.(root, id);
     return { id };
   }
-  const findQuoteMethod = (list, methodId) =>
-    list.find(item => item.id === methodId) ||
-    (String(methodId || '').startsWith('paymob') ? list.find(item => item.provider === 'paymob') : undefined);
+  const findQuoteMethod = (list, methodId) => {
+    const exact = list.find(item => item.id === methodId);
+    if (exact) return exact;
+    if (methodId === 'paymob') return list.find(item => item.provider === 'paymob');
+    if (methodId === 'paymob_card' || methodId === 'paymob_wallet') {
+      return list.find(item => item.provider === 'paymob' && item.paymentOption === 'any');
+    }
+    return undefined;
+  };
   const checkQuote = ({ quote }) => {
     if (data.revision !== quote.revision) throw new HttpsError('aborted', 'Checkout details changed. Review the latest total and payment instructions.');
     if (!quote.guestAllowed && customer.email !== authEmail) throw new HttpsError('failed-precondition', 'Sign in with the email address used at checkout.');
