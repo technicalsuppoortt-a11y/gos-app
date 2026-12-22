@@ -138,7 +138,8 @@ html.dark .ad-root {
 .ad-leads, .ad-lead-details { overflow-wrap: anywhere; min-width: 0; }
 .ad-leads .ad-table td { white-space: normal; }
 .ad-leads tbody tr, .ad-leads .ad-mcard { cursor: pointer; }
-.ad-signals { min-width: 0; margin: 0; }
+/* The row applies on wide screens, where the analytics tab is a grid: full width, below the panels. */
+.ad-signals { grid-column: 1 / -1; grid-row: 5; min-width: 0; margin: 0; }
 .ad-signal-text { max-height: min(28vh, 300px); overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
 .ad-table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .ad-table th, .ad-table td { padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: top; text-align: start; }

@@ -1134,11 +1134,12 @@ function adsDemo(parts: string[], method: string, body: ApiRecord, url: URL): Ap
     if (method === 'DELETE') return { disconnected: true };
   }
   if (parts[1] === 'accounts' && parts[3] === 'meta-signals') {
-    const texts: Record<string, string> = {
-      ads_get_opportunity_score: 'Opportunity score: 74/100\n\n- Turn on Advantage+ placements for 2 ad sets (+6 points)\n- Add a second creative to "Leads — Consultation form" (+5 points)',
-      ads_insights_anomaly_signal: 'No unusual changes in the last 7 days.\nCost per result rose 12% on Dec 5, within the normal range for this account.',
+    if (parts[4] === 'ads_insights_industry_benchmark') throw new Error(JSON.stringify({ error_category: 'TOOL_UNAVAILABLE', is_retryable: false }));
+    const answers: Record<string, unknown> = {
+      ads_get_opportunity_score: { recommendations: ['Turn on Advantage+ placements for 2 ad sets', 'Add a second creative to "Leads — Consultation form"'], opportunity_score: 74 },
+      ads_insights_advertiser_context: { result: 'Vertical: Education\nSub-Vertical: Online courses' },
     };
-    return { signal: { tool: parts[4], text: texts[parts[4]] ?? `Demo answer for ${parts[4]}.\nThe real text comes from Meta's ads MCP server.` } };
+    return { signal: { tool: parts[4], text: JSON.stringify({ ...(answers[parts[4]] ?? { result: 'No issues found in the analyzed ad sets.' }), client_conversation_id: 'demo' }) } };
   }
   if (parts[1] === 'accounts') {
     if (!parts[2]) return { accounts: [adsAccount()] };

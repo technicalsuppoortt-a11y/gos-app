@@ -66,6 +66,46 @@ const signals = [
   ['ads_insights_performance_trend', 'Performance trend'],
 ]
 
+const parseJson = (text: string): unknown => { try { return JSON.parse(text) } catch { return null } }
+const isRecord = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value)
+
+/** Plain lines from any JSON value: nested names are indented, empty values are skipped. */
+function plainLines(value: unknown, indent = ''): string[] {
+  if (value === null || value === undefined || value === '') return []
+  if (Array.isArray(value)) {
+    return value.flatMap(item => {
+      const [first, ...rest] = plainLines(item)
+      return first === undefined ? [] : [`${indent}• ${first}`, ...rest.map(line => `${indent}  ${line}`)]
+    })
+  }
+  if (!isRecord(value)) return [`${indent}${String(value)}`]
+  return Object.entries(value).flatMap(([key, item]) => {
+    const lines = plainLines(item, item && typeof item === 'object' ? `${indent}  ` : '')
+    if (!lines.length) return []
+    const name = key.replaceAll('_', ' ')
+    return item && typeof item === 'object' ? [`${indent}${name}:`, ...lines] : [`${indent}${name}: ${lines[0]}`]
+  })
+}
+
+/** Meta answers with JSON text, usually {result: "..."}; show what a person can read. */
+function signalText(text: string) {
+  const data = parseJson(text)
+  if (!isRecord(data)) return text
+  const { client_conversation_id: _id, result, opportunity_score: score, recommendations, ...rest } = data
+  const lines = typeof result === 'string' ? [result] : plainLines(result)
+  if (typeof score === 'number') lines.push(`${t('Opportunity score')}: ${formatNumber(score)}/100`)
+  if (Array.isArray(recommendations)) lines.push(...(recommendations.length ? plainLines(recommendations) : [t('No recommendations from Meta right now.')]))
+  lines.push(...plainLines(rest))
+  return lines.join('\n') || text
+}
+
+/** Meta's tool errors are JSON written for software, so they are never shown as they are. */
+function signalError(e: unknown) {
+  const data = parseJson(errorText(e))
+  if (!isRecord(data)) return errorText(e)
+  return t(data.error_category === 'TOOL_UNAVAILABLE' ? 'This signal is not available for this ad account.' : 'Meta could not load this signal. Try again later.')
+}
+
 function MetaSignals({ accountId }: { accountId: number }) {
   // The API checks the permission on this account's own Meta connection, so its answer decides.
   const [noAccess, setNoAccess] = React.useState(false)
@@ -79,10 +119,10 @@ function MetaSignals({ accountId }: { accountId: number }) {
     setBusy(true)
     setText('')
     setError('')
-    try { setText((await adsApi.metaSignal(accountId, value)).text) }
+    try { setText(signalText((await adsApi.metaSignal(accountId, value)).text)) }
     catch (e) {
       if (e instanceof GosApiError && e.code === 'ads_missing_permission') setNoAccess(true)
-      else setError(errorText(e))
+      else setError(signalError(e))
       setTool('')
     }
     finally { setBusy(false) }
