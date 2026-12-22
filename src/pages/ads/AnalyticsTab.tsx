@@ -1,6 +1,7 @@
 import React from 'react'
 import { BadgeCheck, BarChart3, CalendarCheck, ChevronLeft, ChevronRight, Coins, ExternalLink, Image as ImageIcon, Layers, LayoutGrid, Megaphone, Search, ShoppingCart, Users, X, type LucideIcon } from 'lucide-react'
 import { translateText as t } from '../../i18n/display'
+import { GosApiError } from '../../backend/gosTransport'
 import { adsApi, type Account, type AnalyticsSummary, type Breakdown, type Level, type MetricValue } from './api'
 import { Legend, TrendChart } from './charts'
 import { ColumnsButton, useColumns, type ColumnInfo, type ColumnPreset } from './columns'
@@ -56,6 +57,56 @@ const PRESETS: ColumnPreset[] = [
 
 const v = (m: Record<string, MetricValue> | undefined, k: string) => m?.[k]?.value ?? null
 
+const signals = [
+  ['ads_get_opportunity_score', 'Opportunity score'],
+  ['ads_insights_advertiser_context', 'Account context'],
+  ['ads_insights_anomaly_signal', 'Anomalies'],
+  ['ads_insights_auction_ranking_benchmarks', 'Auction benchmarks'],
+  ['ads_insights_industry_benchmark', 'Industry benchmark'],
+  ['ads_insights_performance_trend', 'Performance trend'],
+]
+
+function MetaSignals({ accountId }: { accountId: number }) {
+  // The API checks the permission on this account's own Meta connection, so its answer decides.
+  const [noAccess, setNoAccess] = React.useState(false)
+  const [tool, setTool] = React.useState('')
+  const [text, setText] = React.useState('')
+  const [busy, setBusy] = React.useState(false)
+  const [error, setError] = React.useState('')
+
+  const load = async (value: string) => {
+    setTool(value)
+    setBusy(true)
+    setText('')
+    setError('')
+    try { setText((await adsApi.metaSignal(accountId, value)).text) }
+    catch (e) {
+      if (e instanceof GosApiError && e.code === 'ads_missing_permission') setNoAccess(true)
+      else setError(errorText(e))
+      setTool('')
+    }
+    finally { setBusy(false) }
+  }
+
+  if (noAccess) return <p className="ad-signals ad-muted">{t('Grant Meta signals access by reconnecting Meta in Settings.')}</p>
+  return (
+    <section className="ad-card ad-stack-sm ad-signals">
+      <div className="ad-row ad-row-between ad-wrap">
+        <h3>{t('Signals from Meta')}</h3>
+        <label className="ad-select">
+          <select aria-label={t('Signals from Meta')} value={tool} disabled={busy} onChange={e => void load(e.target.value)}>
+            <option value="" disabled>{t('Select a signal')}</option>
+            {signals.map(([id, label]) => <option key={id} value={id}>{t(label)}</option>)}
+          </select>
+        </label>
+      </div>
+      <ErrorNote error={error} />
+      {busy && <p className="ad-muted">{t('Loading…')}</p>}
+      {text && <div className="ad-box ad-signal-text" dir="auto" tabIndex={0}>{text}</div>}
+    </section>
+  )
+}
+
 export function AnalyticsTab({ account, period }: { account: Account; period: PeriodState }) {
   const mobile = useIsMobile()
   const control = useColumns('analytics', COLUMNS, PRESETS)
@@ -101,6 +152,7 @@ export function AnalyticsTab({ account, period }: { account: Account; period: Pe
 
   return (
     <div className="ad-stack">
+      <MetaSignals key={account.id} accountId={account.id} />
       <ErrorNote error={error} />
 
       <KpiGrid items={[

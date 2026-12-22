@@ -186,7 +186,20 @@ export type Rules = {
 
 export type AskAnswer = { run_id: number; answer: string; recommendations: Recommendation[] }
 export type Pixel = { meta_id: string; name: string | null; last_fired_at: string | null }
-export type Page = { id: number; meta_id: string; name: string | null; leads_subscribed?: boolean; [key: string]: unknown }
+export type Page = { id: number; meta_id: string; name: string | null; leads_subscribed_at: string | null; [key: string]: unknown }
+export type AdLead = {
+  id: number
+  meta_id: string
+  page_meta_id: string
+  form_meta_id: string | null
+  ad_meta_id: string | null
+  ad_set_meta_id: string | null
+  campaign_meta_id: string | null
+  platform: string | null
+  is_organic: boolean
+  fields: Record<string, string>
+  meta_created_at: string | null
+}
 
 export type MetricValue = { value: number | null; source: 'meta' | 'crm' | 'derived' }
 export type AnalyticsSummary = {
@@ -372,6 +385,16 @@ export const adsApi = {
   features: (connectionId: number) => gosRequest<{ features: Features }>(`/ads/connections/${connectionId}/features`).then(r => r.features),
 
   pages: () => gosRequest<{ pages: Page[] }>('/ads/pages').then(r => r.pages),
+  subscribeLeads: (pageId: number) =>
+    gosRequest<{ page: Page }>(`/ads/pages/${pageId}/leads/subscription`, { method: 'POST', body: {} }).then(r => r.page),
+  unsubscribeLeads: (pageId: number) =>
+    gosRequest<{ page: Page }>(`/ads/pages/${pageId}/leads/subscription`, { method: 'DELETE' }).then(r => r.page),
+  importLeads: (pageId: number, days = 90) =>
+    gosRequest<{ imported: number }>(`/ads/pages/${pageId}/leads/import`, { method: 'POST', body: { days } }).then(r => r.imported),
+  leads: (filters: { page_id?: string; form_id?: string; campaign_id?: string; page?: number } = {}) =>
+    gosRequest<{ leads: AdLead[]; page: number; last_page: number; total: number }>(`/ads/leads${query(filters)}`),
+  metaSignal: (accountId: number, tool: string) =>
+    gosRequest<{ signal: { tool: string; text: string } }>(`/ads/accounts/${accountId}/meta-signals/${tool}`).then(r => r.signal),
   syncPages: (connectionId: number) => gosRequest(`/ads/connections/${connectionId}/pages/sync`, { method: 'POST', body: {} }),
 }
 
