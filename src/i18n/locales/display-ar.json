@@ -9053,5 +9053,15 @@
   "Free-text messaging is unavailable outside a verified 24-hour window. Wait for a new customer message.": "انتهت مهلة الرد خلال 24 ساعة. انتظر رسالة جديدة من العميل.",
   "Meta lets a team member reply for 7 days after the customer's last message. AI replies stop after 24 hours.": "تسمح Meta لعضو الفريق بالرد خلال 7 أيام من آخر رسالة للعميل. ردود الذكاء الاصطناعي تتوقف بعد 24 ساعة.",
   "More than 7 days have passed since the customer's last message.": "مرّ أكثر من 7 أيام على آخر رسالة من العميل.",
-  "The 7-day reply window is over. Wait for a new customer message.": "انتهت مهلة الرد خلال 7 أيام. انتظر رسالة جديدة من العميل."
+  "The 7-day reply window is over. Wait for a new customer message.": "انتهت مهلة الرد خلال 7 أيام. انتظر رسالة جديدة من العميل.",
+  "Registration completed": "اكتمال التسجيل",
+  "Appointment booked": "حجز موعد",
+  "Application sent": "إرسال طلب",
+  "Checkout started": "بدء الدفع",
+  "Purchase": "شراء",
+  "Event to count": "الحدث المطلوب احتسابه",
+  "Who benefits from this ad": "الجهة المستفيدة من الإعلان",
+  "Who pays for this ad": "الجهة التي تدفع ثمن الإعلان",
+  "Business or person name": "اسم النشاط أو الشخص",
+  "Meta requires both names for ads shown in the European Union.": "تطلب ميتا الاسمين للإعلانات المعروضة في الاتحاد الأوروبي."
 }

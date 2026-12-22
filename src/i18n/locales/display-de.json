@@ -12426,5 +12426,15 @@
   "Free-text messaging is unavailable outside a verified 24-hour window. Wait for a new customer message.": "Freitext ist nur innerhalb von 24 Stunden nach der letzten Kundennachricht möglich. Warten Sie auf eine neue Nachricht.",
   "Meta lets a team member reply for 7 days after the customer's last message. AI replies stop after 24 hours.": "Meta erlaubt Teammitgliedern Antworten bis 7 Tage nach der letzten Nachricht des Kunden. KI-Antworten enden nach 24 Stunden.",
   "More than 7 days have passed since the customer's last message.": "Die letzte Nachricht des Kunden ist mehr als 7 Tage her.",
-  "The 7-day reply window is over. Wait for a new customer message.": "Die Antwortfrist von 7 Tagen ist abgelaufen. Warten Sie auf eine neue Nachricht."
+  "The 7-day reply window is over. Wait for a new customer message.": "Die Antwortfrist von 7 Tagen ist abgelaufen. Warten Sie auf eine neue Nachricht.",
+  "Registration completed": "Registrierung abgeschlossen",
+  "Appointment booked": "Termin gebucht",
+  "Application sent": "Bewerbung gesendet",
+  "Checkout started": "Bezahlvorgang gestartet",
+  "Purchase": "Kauf",
+  "Event to count": "Zu zählendes Ereignis",
+  "Who benefits from this ad": "Wer von dieser Anzeige profitiert",
+  "Who pays for this ad": "Wer für diese Anzeige bezahlt",
+  "Business or person name": "Name des Unternehmens oder der Person",
+  "Meta requires both names for ads shown in the European Union.": "Meta verlangt beide Namen für Anzeigen in der Europäischen Union."
 }
