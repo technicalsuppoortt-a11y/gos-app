@@ -42,12 +42,16 @@ import {
   AFFILIATE_NICHES,
   ALL_PAYOUT_METHODS,
   buildReferralLink,
+  computeMaturityInfo,
   effectiveAffiliateCommissionType,
+  effectiveAffiliateQualificationDays,
   effectiveAffiliateRate,
+  updateOwnAffiliatePaymentMethods,
   updateOwnAffiliateProfile,
   useAffiliateProgramSettings,
   useOwnAffiliateData,
   type AffiliatePayoutMethod,
+  type AffiliatePayoutMethodsConfigMap,
   type AffiliateReferralStatus,
 } from '../../backend/affiliates';
 import {
@@ -59,7 +63,7 @@ import { AffiliateQrCode } from './AffiliateQrCode';
 import { AffiliateSelect } from './AffiliateSelect';
 import './affiliate.css';
 
-type PartnerSection = 'overview' | 'referrals' | 'commissions' | 'kit' | 'settings';
+type PartnerSection = 'overview' | 'referrals' | 'commissions' | 'payment_methods' | 'kit' | 'settings';
 
 function formatShortDate(iso?: string): string {
   if (!iso) return '—';
@@ -85,10 +89,12 @@ function referralStatusLabel(status: AffiliateReferralStatus): string {
 
 function commissionStatusLabel(status: string): string {
   switch (status) {
+    case 'maturing':
+      return 'Maturing';
     case 'pending':
       return 'Pending';
     case 'approved':
-      return 'Approved';
+      return 'Eligible';
     case 'paid':
       return 'Paid';
     case 'reversed':
@@ -111,7 +117,7 @@ export const AffiliatePartnerDashboard: React.FC = () => {
 
   const rawTab = searchParams.get('tab') as PartnerSection | null;
   const activeSection: PartnerSection =
-    rawTab && ['overview', 'referrals', 'commissions', 'kit', 'settings'].includes(rawTab)
+    rawTab && ['overview', 'referrals', 'commissions', 'payment_methods', 'kit', 'settings'].includes(rawTab)
       ? rawTab
       : 'overview';
 
@@ -127,7 +133,7 @@ export const AffiliatePartnerDashboard: React.FC = () => {
   const [refSearch, setRefSearch] = useState('');
 
   // Commissions filter
-  const [commFilter, setCommFilter] = useState<'all' | 'pending' | 'approved' | 'paid' | 'reversed'>('all');
+  const [commFilter, setCommFilter] = useState<'all' | 'maturing' | 'pending' | 'approved' | 'paid' | 'reversed'>('all');
 
   // Settings form state
   const [profName, setProfName] = useState('');
@@ -139,6 +145,11 @@ export const AffiliatePartnerDashboard: React.FC = () => {
   const [profPayoutDetails, setProfPayoutDetails] = useState('');
   const [savingProfile, setSavingProfile] = useState(false);
 
+  // Payment methods config state
+  const [methodsDraft, setMethodsDraft] = useState<AffiliatePayoutMethodsConfigMap>({});
+  const [primaryMethodDraft, setPrimaryMethodDraft] = useState<AffiliatePayoutMethod>('bank_transfer');
+  const [savingMethods, setSavingMethods] = useState(false);
+
   useEffect(() => {
     if (!profile) return;
     setProfName(profile.name);
@@ -148,6 +159,16 @@ export const AffiliatePartnerDashboard: React.FC = () => {
     setProfBio(profile.bio || '');
     setProfPayoutMethod(profile.payoutMethod);
     setProfPayoutDetails(profile.payoutDetails);
+    setPrimaryMethodDraft(profile.payoutMethod);
+    const initialMap: AffiliatePayoutMethodsConfigMap = {};
+    for (const m of ALL_PAYOUT_METHODS) {
+      const existing = profile.payoutMethodsConfig?.[m.id];
+      initialMap[m.id] = {
+        enabled: existing ? Boolean(existing.enabled) : m.id === profile.payoutMethod,
+        details: existing?.details ?? (m.id === profile.payoutMethod ? profile.payoutDetails : ''),
+      };
+    }
+    setMethodsDraft(initialMap);
   }, [profile]);
 
   const handleSignOut = async () => {
@@ -243,6 +264,45 @@ export const AffiliatePartnerDashboard: React.FC = () => {
     const list = ALL_PAYOUT_METHODS.filter(m => enabled.has(m.id) || m.id === profPayoutMethod);
     return list.length > 0 ? list : ALL_PAYOUT_METHODS;
   }, [programSettings.payoutMethods, profPayoutMethod]);
+
+  const handleSavePaymentMethods = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!uid || !profile || savingMethods) return;
+    const allowedSet = new Set(programSettings.payoutMethods);
+    const filteredConfig: AffiliatePayoutMethodsConfigMap = {};
+    const enabledList: AffiliatePayoutMethod[] = [];
+    for (const m of ALL_PAYOUT_METHODS) {
+      if (!allowedSet.has(m.id)) continue;
+      const entry = methodsDraft[m.id];
+      const enabled = Boolean(entry?.enabled);
+      const details = (entry?.details || '').trim();
+      filteredConfig[m.id] = { enabled, details };
+      if (enabled) enabledList.push(m.id);
+    }
+    if (enabledList.length === 0) {
+      showToast.error(t('Activate at least one payout method.'));
+      return;
+    }
+    const primary = enabledList.includes(primaryMethodDraft) ? primaryMethodDraft : enabledList[0]!;
+    const primaryDetails = filteredConfig[primary]?.details || '';
+    if (!primaryDetails) {
+      showToast.error(t('Enter your account details for the default payout method.'));
+      return;
+    }
+    setSavingMethods(true);
+    try {
+      await updateOwnAffiliatePaymentMethods(uid, {
+        payoutMethod: primary,
+        payoutDetails: primaryDetails,
+        payoutMethodsConfig: filteredConfig,
+      });
+      showToast.success(t('Payment methods saved successfully.'));
+    } catch (err) {
+      showToast.error(backendError(err));
+    } finally {
+      setSavingMethods(false);
+    }
+  };
 
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -465,6 +525,7 @@ export const AffiliatePartnerDashboard: React.FC = () => {
     { id: 'overview', label: 'Overview', icon: LayoutDashboard },
     { id: 'referrals', label: 'My Referrals', icon: Users },
     { id: 'commissions', label: 'Commissions & Payouts', icon: Wallet },
+    { id: 'payment_methods', label: 'Payment Methods', icon: CreditCard },
     { id: 'kit', label: 'Marketing Kit & Signup Page', icon: Megaphone },
     { id: 'settings', label: 'Settings & Payout Info', icon: Settings },
   ];
@@ -916,13 +977,22 @@ export const AffiliatePartnerDashboard: React.FC = () => {
                           <th>{t('Referred Admin')}</th>
                           <th>{t('Signup Date')}</th>
                           <th>{t('Status')}</th>
+                          <th>{t('Maturity')}</th>
                           <th>{t('Current Plan')}</th>
                           <th>{t('Total Revenue Generated')}</th>
                           <th>{t('Your Commission Earned')}</th>
                         </tr>
                       </thead>
                       <tbody>
-                        {filteredReferrals.map(ref => (
+                        {filteredReferrals.map(ref => {
+                          const maturity = computeMaturityInfo({
+                            activatedAt: ref.activatedAt || ref.lastPaymentAt || ref.signupDate,
+                            maturesAt: ref.maturesAt,
+                            qualificationDays: ref.qualificationDays,
+                            fallbackDays: effectiveAffiliateQualificationDays(profile, programSettings),
+                          });
+                          const isPaidRef = ref.paymentsCount > 0 || ref.status === 'active_paid';
+                          return (
                           <tr key={ref.id}>
                             <td>
                               <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
@@ -941,6 +1011,20 @@ export const AffiliatePartnerDashboard: React.FC = () => {
                               </span>
                             </td>
                             <td>
+                              {isPaidRef ? (
+                                <span
+                                  className={`aff-status-badge ${maturity.matured ? 'aff-status--approved' : 'aff-status--pending'}`}
+                                  style={{ fontSize: 10.5 }}
+                                >
+                                  {maturity.matured
+                                    ? t('Matured / Eligible')
+                                    : `${maturity.remainingDays} ${t('days left')}`}
+                                </span>
+                              ) : (
+                                <span style={{ fontSize: 11.5, color: 'var(--aff-muted)' }}>—</span>
+                              )}
+                            </td>
+                            <td>
                               <strong>{ref.currentPlanName}</strong>
                             </td>
                             <td className="aff-tabular">
@@ -950,10 +1034,11 @@ export const AffiliatePartnerDashboard: React.FC = () => {
                               <strong style={{ color: '#10b981' }}>{formatUsd(ref.totalCommissionUsd)}</strong>
                             </td>
                           </tr>
-                        ))}
+                          );
+                        })}
                         {filteredReferrals.length === 0 && (
                           <tr>
-                            <td colSpan={6}>
+                            <td colSpan={7}>
                               <div className="aff-empty-state">
                                 <Users size={26} style={{ color: '#a78bfa' }} />
                                 <strong style={{ color: 'var(--aff-text)' }}>
@@ -1040,8 +1125,9 @@ export const AffiliatePartnerDashboard: React.FC = () => {
                     {(
                       [
                         { id: 'all', label: 'All' },
+                        { id: 'maturing', label: 'Maturing' },
                         { id: 'pending', label: 'Pending' },
-                        { id: 'approved', label: 'Approved' },
+                        { id: 'approved', label: 'Eligible' },
                         { id: 'paid', label: 'Paid' },
                         { id: 'reversed', label: 'Reversed' },
                       ] as const
@@ -1074,7 +1160,15 @@ export const AffiliatePartnerDashboard: React.FC = () => {
                         </tr>
                       </thead>
                       <tbody>
-                        {filteredCommissions.map(c => (
+                        {filteredCommissions.map(c => {
+                          const maturity = computeMaturityInfo({
+                            activatedAt: c.activatedAt || c.createdAt,
+                            maturesAt: c.maturesAt,
+                            qualificationDays: c.qualificationDays,
+                            fallbackDays: effectiveAffiliateQualificationDays(profile, programSettings),
+                            status: c.status,
+                          });
+                          return (
                           <tr key={c.id}>
                             <td className="aff-tabular" style={{ whiteSpace: 'nowrap', fontSize: 12.5, color: 'var(--aff-muted)' }}>
                               {formatShortDate(c.createdAt)}
@@ -1092,15 +1186,25 @@ export const AffiliatePartnerDashboard: React.FC = () => {
                               <strong style={{ color: '#10b981' }}>{formatUsd(c.commissionAmount)}</strong>
                             </td>
                             <td>
-                              <span className={`aff-status-badge aff-status--${c.status}`}>
-                                {t(commissionStatusLabel(c.status))}
-                              </span>
+                              <div style={{ display: 'flex', flexDirection: 'column', gap: 3, alignItems: 'flex-start' }}>
+                                <span className={`aff-status-badge aff-status--${c.status === 'maturing' ? 'pending' : c.status}`}>
+                                  {t(commissionStatusLabel(c.status))}
+                                </span>
+                                {(c.status === 'maturing' || c.status === 'pending') && (
+                                  <small style={{ fontSize: 10.5, color: maturity.matured ? '#10b981' : '#f59e0b', fontWeight: 700 }}>
+                                    {maturity.matured
+                                      ? t('Matured / Eligible')
+                                      : `${maturity.remainingDays} ${t('days left')}`}
+                                  </small>
+                                )}
+                              </div>
                             </td>
                             <td style={{ fontSize: 12, color: 'var(--aff-muted)' }}>
                               {c.payoutReference || '—'}
                             </td>
                           </tr>
-                        ))}
+                          );
+                        })}
                         {filteredCommissions.length === 0 && (
                           <tr>
                             <td colSpan={8}>
@@ -1125,7 +1229,162 @@ export const AffiliatePartnerDashboard: React.FC = () => {
               )}
 
               {/* ============================================================
-                  4. MARKETING KIT & BRANDED SIGNUP PAGE
+                  4. PAYMENT METHODS (ACTIVATION & ACCOUNT DETAILS)
+                 ============================================================ */}
+              {activeSection === 'payment_methods' && (
+                <motion.div
+                  key="payment_methods"
+                  initial={reducedMotion ? false : { opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={reducedMotion ? undefined : { opacity: 0, y: -8 }}
+                  transition={{ duration: 0.22 }}
+                >
+                  <form onSubmit={handleSavePaymentMethods} className="aff-settings-layout">
+                    <section className="aff-card" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+                      <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
+                        <div>
+                          <h3 className="aff-card-title">{t('Payment Methods')}</h3>
+                          <p className="aff-card-sub">
+                            {t('Activate your preferred payout methods and save your account details so Super Admin can settle matured commissions quickly.')}
+                          </p>
+                        </div>
+                        <span className="aff-brand-badge">
+                          {ALL_PAYOUT_METHODS.filter(m => programSettings.payoutMethods.includes(m.id) && methodsDraft[m.id]?.enabled).length}{' '}
+                          / {programSettings.payoutMethods.length} {t('Enabled')}
+                        </span>
+                      </div>
+
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: 14 }}>
+                        {ALL_PAYOUT_METHODS.filter(m => programSettings.payoutMethods.includes(m.id)).map(method => {
+                          const entry = methodsDraft[method.id] || { enabled: false, details: '' };
+                          const isPrimary = primaryMethodDraft === method.id && entry.enabled;
+                          const placeholder =
+                            method.id === 'bank_transfer'
+                              ? t('Bank name, account holder & IBAN')
+                              : method.id === 'vodafone_cash'
+                                ? t('Vodafone Cash mobile number (e.g. 010...)')
+                                : method.id === 'instapay'
+                                  ? t('InstaPay @handle or mobile number')
+                                  : method.id === 'paypal'
+                                    ? t('PayPal email address')
+                                    : method.id === 'wise'
+                                      ? t('Wise email or account tag')
+                                      : t('Stripe Express email / account ID');
+
+                          return (
+                            <div
+                              key={method.id}
+                              style={{
+                                padding: 16,
+                                borderRadius: 14,
+                                background: entry.enabled ? 'var(--aff-surface)' : 'var(--aff-surface-alt)',
+                                border: isPrimary
+                                  ? '1.5px solid #7c3aed'
+                                  : entry.enabled
+                                    ? '1px solid rgba(124, 58, 237, 0.3)'
+                                    : '1px solid var(--aff-border)',
+                                display: 'flex',
+                                flexDirection: 'column',
+                                gap: 12,
+                                transition: 'all 0.16s ease',
+                              }}
+                            >
+                              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                                  <span
+                                    style={{
+                                      width: 36,
+                                      height: 36,
+                                      borderRadius: 10,
+                                      background: entry.enabled ? 'var(--aff-accent-soft)' : 'var(--aff-surface-sunken)',
+                                      color: entry.enabled ? '#7c3aed' : 'var(--aff-muted)',
+                                      display: 'grid',
+                                      placeItems: 'center',
+                                    }}
+                                  >
+                                    <CreditCard size={17} />
+                                  </span>
+                                  <div>
+                                    <strong style={{ display: 'block', fontSize: 13.5 }}>{t(method.label)}</strong>
+                                    <small style={{ fontSize: 11, color: entry.enabled ? '#10b981' : 'var(--aff-muted)', fontWeight: 600 }}>
+                                      {entry.enabled ? (isPrimary ? t('Active · Default') : t('Active')) : t('Disabled')}
+                                    </small>
+                                  </div>
+                                </div>
+
+                                <button
+                                  type="button"
+                                  role="switch"
+                                  aria-checked={entry.enabled}
+                                  aria-label={t(method.label)}
+                                  className={`aff-pill-switch${entry.enabled ? ' is-on' : ''}`}
+                                  onClick={() => {
+                                    const nextEnabled = !entry.enabled;
+                                    setMethodsDraft(prev => ({
+                                      ...prev,
+                                      [method.id]: { ...entry, enabled: nextEnabled },
+                                    }));
+                                    if (nextEnabled && !methodsDraft[primaryMethodDraft]?.enabled) {
+                                      setPrimaryMethodDraft(method.id);
+                                    }
+                                  }}
+                                >
+                                  <span className="aff-pill-switch-thumb" />
+                                </button>
+                              </div>
+
+                              <label className="aff-field">
+                                <span className="aff-label" style={{ fontSize: 11.5 }}>
+                                  {t('Account Details')}
+                                </span>
+                                <input
+                                  type="text"
+                                  maxLength={500}
+                                  className="aff-input"
+                                  style={{ minHeight: 38, fontSize: 12.5 }}
+                                  placeholder={placeholder}
+                                  value={entry.details}
+                                  disabled={!entry.enabled || savingMethods}
+                                  onChange={e =>
+                                    setMethodsDraft(prev => ({
+                                      ...prev,
+                                      [method.id]: { ...entry, details: e.target.value },
+                                    }))
+                                  }
+                                />
+                              </label>
+
+                              {entry.enabled && !isPrimary && (
+                                <button
+                                  type="button"
+                                  className="aff-secondary-btn"
+                                  style={{ minHeight: 30, fontSize: 11.5, width: 'fit-content' }}
+                                  onClick={() => setPrimaryMethodDraft(method.id)}
+                                >
+                                  <span>{t('Set as Default')}</span>
+                                </button>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </section>
+
+                    <div className="aff-settings-footer-bar">
+                      <span style={{ fontSize: 12.5, color: 'var(--aff-muted)' }}>
+                        {t('Only payout methods enabled by UpKlick Super Admin are available here.')}
+                      </span>
+                      <button type="submit" className="aff-primary-btn" disabled={savingMethods}>
+                        {savingMethods ? <LoaderCircle size={16} className="animate-spin" /> : <CreditCard size={16} />}
+                        <span>{t(savingMethods ? 'Saving…' : 'Save Payment Methods')}</span>
+                      </button>
+                    </div>
+                  </form>
+                </motion.div>
+              )}
+
+              {/* ============================================================
+                  5. MARKETING KIT & BRANDED SIGNUP PAGE
                  ============================================================ */}
               {activeSection === 'kit' && (
                 <motion.div

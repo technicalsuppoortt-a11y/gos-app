@@ -14,7 +14,7 @@ import { browserStorage, sessionStorageFallback } from '../utils/browserStorage'
 export type AffiliateStatus = 'pending' | 'active' | 'rejected' | 'suspended';
 export type AffiliateCommissionType = 'recurring' | 'first_payment';
 export type AffiliateCommissionOverrideType = 'inherit' | AffiliateCommissionType;
-export type AffiliateCommissionStatus = 'pending' | 'approved' | 'paid' | 'reversed';
+export type AffiliateCommissionStatus = 'maturing' | 'pending' | 'approved' | 'paid' | 'reversed';
 export type AffiliateReferralStatus = 'trial' | 'active_paid' | 'churned' | 'pending';
 
 export type AffiliatePayoutMethod =
@@ -24,6 +24,14 @@ export type AffiliatePayoutMethod =
   | 'paypal'
   | 'wise'
   | 'stripe';
+
+export interface AffiliatePayoutMethodConfig {
+  enabled: boolean;
+  details: string;
+  updatedAt?: string;
+}
+
+export type AffiliatePayoutMethodsConfigMap = Partial<Record<AffiliatePayoutMethod, AffiliatePayoutMethodConfig>>;
 
 export type AffiliateNiche =
   | 'marketing_agency'
@@ -37,8 +45,10 @@ export interface AffiliateProgramSettings {
   defaultCommissionRate: number;
   commissionType: AffiliateCommissionType;
   attributionWindowDays: number;
+  qualificationDays: number;
   minPayoutThreshold: number;
   autoApproveCommissions: boolean;
+  maturityNotificationsEnabled: boolean;
   payoutMethods: AffiliatePayoutMethod[];
   programActive: boolean;
   updatedAt?: string;
@@ -73,8 +83,10 @@ export const DEFAULT_AFFILIATE_SETTINGS: AffiliateProgramSettings = {
   defaultCommissionRate: 10,
   commissionType: 'recurring',
   attributionWindowDays: 30,
+  qualificationDays: 30,
   minPayoutThreshold: 50,
   autoApproveCommissions: false,
+  maturityNotificationsEnabled: true,
   payoutMethods: [
     'bank_transfer',
     'vodafone_cash',
@@ -100,6 +112,7 @@ export interface AffiliateRecord {
   bio?: string;
   payoutMethod: AffiliatePayoutMethod;
   payoutDetails: string;
+  payoutMethodsConfig?: AffiliatePayoutMethodsConfigMap;
   agreedToTerms: boolean;
   agreedAt: string;
   status: AffiliateStatus;
@@ -108,6 +121,8 @@ export interface AffiliateRecord {
   refCode: string;
   commissionRate: number | null;
   commissionType: AffiliateCommissionOverrideType;
+  qualificationDays: number | null;
+  notificationsEnabled: boolean;
   totalClicks: number;
   totalSignups: number;
   activePaidAdmins: number;
@@ -147,6 +162,9 @@ export interface AffiliateReferralRecord {
   totalGrossUsd: number;
   totalCommissionUsd: number;
   paymentsCount: number;
+  qualificationDays?: number;
+  activatedAt?: string;
+  maturesAt?: string;
   signupDate: string;
   lastPaymentAt?: string;
   updatedAt: string;
@@ -173,9 +191,16 @@ export interface AffiliateCommissionRecord {
   commissionType: AffiliateCommissionType;
   commissionAmount: number;
   platformNetAmount: number;
+  qualificationDays?: number;
+  activatedAt?: string;
+  maturesAt?: string;
+  maturedAt?: string;
   status: AffiliateCommissionStatus;
+  payoutId?: string;
   payoutReference?: string;
   payoutMethod?: string;
+  payoutReceiptUrl?: string;
+  payoutNote?: string;
   reversalReason?: string;
   approvedAt?: string;
   approvedBy?: string;
@@ -186,6 +211,27 @@ export interface AffiliateCommissionRecord {
   day: string;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface AffiliatePayoutRecord {
+  id: string;
+  affiliateId: string;
+  affiliateName: string;
+  affiliateEmail: string;
+  refCode: string;
+  commissionIds: string[];
+  amountUsd: number;
+  currency: string;
+  payoutMethod: AffiliatePayoutMethod;
+  payoutDestination: string;
+  referenceNumber: string;
+  note?: string;
+  receiptUrl?: string;
+  receiptName?: string;
+  status: 'completed';
+  paidBy: string;
+  paidAt: string;
+  createdAt: string;
 }
 
 export interface AffiliateClickRecord {
@@ -439,6 +485,85 @@ export async function trackReferralVisit(rawCode: string, landingPath?: string):
 /* Normalization Helpers                                               */
 /* ------------------------------------------------------------------ */
 
+export function effectiveAffiliateQualificationDays(
+  affiliate: Pick<AffiliateRecord, 'qualificationDays'> | null | undefined,
+  settings: Pick<AffiliateProgramSettings, 'qualificationDays'> = DEFAULT_AFFILIATE_SETTINGS,
+): number {
+  const custom = affiliate?.qualificationDays;
+  if (typeof custom === 'number' && Number.isFinite(custom) && custom >= 0 && custom <= 365) {
+    return Math.round(custom);
+  }
+  const fallback = settings.qualificationDays;
+  return Number.isFinite(fallback) && fallback >= 0 && fallback <= 365
+    ? Math.round(fallback)
+    : DEFAULT_AFFILIATE_SETTINGS.qualificationDays;
+}
+
+export interface MaturityInfo {
+  matured: boolean;
+  remainingDays: number;
+  totalDays: number;
+  elapsedDays: number;
+  maturesAt: string;
+  progressPct: number;
+}
+
+export function computeMaturityInfo(input: {
+  activatedAt?: string;
+  maturesAt?: string;
+  qualificationDays?: number;
+  fallbackDays?: number;
+  status?: string;
+  nowMs?: number;
+}): MaturityInfo {
+  const nowMs = input.nowMs ?? Date.now();
+  const totalDays = Math.max(
+    0,
+    Math.round(
+      Number.isFinite(Number(input.qualificationDays))
+        ? Number(input.qualificationDays)
+        : Number(input.fallbackDays ?? DEFAULT_AFFILIATE_SETTINGS.qualificationDays),
+    ),
+  );
+  if (input.status === 'paid' || input.status === 'approved') {
+    return {
+      matured: true,
+      remainingDays: 0,
+      totalDays,
+      elapsedDays: totalDays,
+      maturesAt: input.maturesAt || '',
+      progressPct: 100,
+    };
+  }
+  let maturesMs = input.maturesAt ? Date.parse(input.maturesAt) : NaN;
+  const startMs = input.activatedAt ? Date.parse(input.activatedAt) : NaN;
+  if (Number.isNaN(maturesMs) && !Number.isNaN(startMs)) {
+    maturesMs = startMs + totalDays * 86_400_000;
+  }
+  if (Number.isNaN(maturesMs)) {
+    return {
+      matured: false,
+      remainingDays: totalDays,
+      totalDays,
+      elapsedDays: 0,
+      maturesAt: '',
+      progressPct: 0,
+    };
+  }
+  const remainingMs = Math.max(0, maturesMs - nowMs);
+  const remainingDays = remainingMs <= 0 ? 0 : Math.ceil(remainingMs / 86_400_000);
+  const elapsedDays = Math.max(0, totalDays - remainingDays);
+  const progressPct = totalDays <= 0 ? 100 : Math.min(100, Math.round((elapsedDays / totalDays) * 100));
+  return {
+    matured: remainingMs <= 0,
+    remainingDays,
+    totalDays,
+    elapsedDays,
+    maturesAt: new Date(maturesMs).toISOString(),
+    progressPct,
+  };
+}
+
 export function normalizeProgramSettings(raw?: Record<string, unknown> | null): AffiliateProgramSettings {
   if (!raw || typeof raw !== 'object') return { ...DEFAULT_AFFILIATE_SETTINGS };
   const validMethods = new Set<string>(ALL_PAYOUT_METHODS.map(m => m.id));
@@ -447,6 +572,7 @@ export function normalizeProgramSettings(raw?: Record<string, unknown> | null): 
     : [];
   const rate = Number(raw.defaultCommissionRate);
   const days = Number(raw.attributionWindowDays);
+  const qualDays = Number(raw.qualificationDays);
   const threshold = Number(raw.minPayoutThreshold);
   return {
     defaultCommissionRate:
@@ -459,11 +585,16 @@ export function normalizeProgramSettings(raw?: Record<string, unknown> | null): 
       Number.isFinite(days) && days >= 1 && days <= 365
         ? Math.round(days)
         : DEFAULT_AFFILIATE_SETTINGS.attributionWindowDays,
+    qualificationDays:
+      Number.isFinite(qualDays) && qualDays >= 0 && qualDays <= 365
+        ? Math.round(qualDays)
+        : DEFAULT_AFFILIATE_SETTINGS.qualificationDays,
     minPayoutThreshold:
       Number.isFinite(threshold) && threshold >= 0 && threshold <= 100000
         ? Math.round(threshold * 100) / 100
         : DEFAULT_AFFILIATE_SETTINGS.minPayoutThreshold,
     autoApproveCommissions: Boolean(raw.autoApproveCommissions),
+    maturityNotificationsEnabled: raw.maturityNotificationsEnabled !== false,
     payoutMethods:
       rawMethods.length > 0 ? rawMethods : [...DEFAULT_AFFILIATE_SETTINGS.payoutMethods],
     programActive: raw.programActive !== false,
@@ -499,6 +630,28 @@ function normalizeAffiliateDoc(id: string, raw: Record<string, unknown>): Affili
   const commissionType: AffiliateCommissionOverrideType =
     cTypeRaw === 'recurring' || cTypeRaw === 'first_payment' ? cTypeRaw : 'inherit';
 
+  const customQualDays =
+    raw.qualificationDays === null || raw.qualificationDays === undefined || raw.qualificationDays === ''
+      ? null
+      : Number.isFinite(Number(raw.qualificationDays))
+        ? Math.max(0, Math.min(365, Math.round(Number(raw.qualificationDays))))
+        : null;
+  const payoutMethodsConfig: AffiliatePayoutMethodsConfigMap = {};
+  if (raw.payoutMethodsConfig && typeof raw.payoutMethodsConfig === 'object') {
+    const rawMap = raw.payoutMethodsConfig as Record<string, unknown>;
+    for (const m of ALL_PAYOUT_METHODS) {
+      const entry = rawMap[m.id];
+      if (entry && typeof entry === 'object') {
+        const e = entry as Record<string, unknown>;
+        payoutMethodsConfig[m.id] = {
+          enabled: Boolean(e.enabled),
+          details: typeof e.details === 'string' ? e.details : '',
+          ...(typeof e.updatedAt === 'string' ? { updatedAt: e.updatedAt } : {}),
+        };
+      }
+    }
+  }
+
   return {
     id,
     uid: String(raw.uid || id),
@@ -513,6 +666,7 @@ function normalizeAffiliateDoc(id: string, raw: Record<string, unknown>): Affili
     bio: typeof raw.bio === 'string' ? raw.bio : '',
     payoutMethod,
     payoutDetails: String(raw.payoutDetails || ''),
+    payoutMethodsConfig,
     agreedToTerms: raw.agreedToTerms !== false,
     agreedAt: String(raw.agreedAt || raw.createdAt || ''),
     status,
@@ -525,6 +679,8 @@ function normalizeAffiliateDoc(id: string, raw: Record<string, unknown>): Affili
     refCode: normalizeReferralCode(raw.refCode),
     commissionRate: customRate,
     commissionType,
+    qualificationDays: customQualDays,
+    notificationsEnabled: raw.notificationsEnabled !== false,
     totalClicks: int(raw.totalClicks),
     totalSignups: int(raw.totalSignups),
     activePaidAdmins: int(raw.activePaidAdmins),
@@ -562,6 +718,9 @@ function normalizeReferralDoc(id: string, raw: Record<string, unknown>): Affilia
     totalGrossUsd: num(raw.totalGrossUsd),
     totalCommissionUsd: num(raw.totalCommissionUsd),
     paymentsCount: Math.max(0, Math.trunc(Number(raw.paymentsCount) || 0)),
+    ...(Number.isFinite(Number(raw.qualificationDays)) ? { qualificationDays: Math.round(Number(raw.qualificationDays)) } : {}),
+    ...(typeof raw.activatedAt === 'string' && raw.activatedAt ? { activatedAt: raw.activatedAt } : {}),
+    ...(typeof raw.maturesAt === 'string' && raw.maturesAt ? { maturesAt: raw.maturesAt } : {}),
     signupDate: String(raw.signupDate || raw.createdAt || ''),
     ...(typeof raw.lastPaymentAt === 'string' && raw.lastPaymentAt ? { lastPaymentAt: raw.lastPaymentAt } : {}),
     updatedAt: String(raw.updatedAt || raw.signupDate || ''),
@@ -571,7 +730,7 @@ function normalizeReferralDoc(id: string, raw: Record<string, unknown>): Affilia
 function normalizeCommissionDoc(id: string, raw: Record<string, unknown>): AffiliateCommissionRecord {
   const num = (v: unknown) => (Number.isFinite(Number(v)) ? Math.round(Number(v) * 100) / 100 : 0);
   const statusRaw = String(raw.status || 'pending').toLowerCase();
-  const status: AffiliateCommissionStatus = ['pending', 'approved', 'paid', 'reversed'].includes(statusRaw)
+  const status: AffiliateCommissionStatus = ['maturing', 'pending', 'approved', 'paid', 'reversed'].includes(statusRaw)
     ? (statusRaw as AffiliateCommissionStatus)
     : 'pending';
   const createdAt = String(raw.createdAt || '');
@@ -596,9 +755,16 @@ function normalizeCommissionDoc(id: string, raw: Record<string, unknown>): Affil
     commissionType: raw.commissionType === 'first_payment' ? 'first_payment' : 'recurring',
     commissionAmount: num(raw.commissionAmount),
     platformNetAmount: num(raw.platformNetAmount),
+    ...(Number.isFinite(Number(raw.qualificationDays)) ? { qualificationDays: Math.round(Number(raw.qualificationDays)) } : {}),
+    ...(typeof raw.activatedAt === 'string' && raw.activatedAt ? { activatedAt: raw.activatedAt } : {}),
+    ...(typeof raw.maturesAt === 'string' && raw.maturesAt ? { maturesAt: raw.maturesAt } : {}),
+    ...(typeof raw.maturedAt === 'string' && raw.maturedAt ? { maturedAt: raw.maturedAt } : {}),
     status,
+    ...(typeof raw.payoutId === 'string' && raw.payoutId ? { payoutId: raw.payoutId } : {}),
     ...(typeof raw.payoutReference === 'string' && raw.payoutReference ? { payoutReference: raw.payoutReference } : {}),
     ...(typeof raw.payoutMethod === 'string' && raw.payoutMethod ? { payoutMethod: raw.payoutMethod } : {}),
+    ...(typeof raw.payoutReceiptUrl === 'string' && raw.payoutReceiptUrl ? { payoutReceiptUrl: raw.payoutReceiptUrl } : {}),
+    ...(typeof raw.payoutNote === 'string' && raw.payoutNote ? { payoutNote: raw.payoutNote } : {}),
     ...(typeof raw.reversalReason === 'string' && raw.reversalReason ? { reversalReason: raw.reversalReason } : {}),
     ...(typeof raw.approvedAt === 'string' ? { approvedAt: raw.approvedAt } : {}),
     ...(typeof raw.approvedBy === 'string' ? { approvedBy: raw.approvedBy } : {}),
@@ -705,10 +871,39 @@ export function usePendingAffiliatesCount(enabled: boolean): number {
   return count;
 }
 
+function normalizePayoutDoc(id: string, raw: Record<string, unknown>): AffiliatePayoutRecord {
+  const methodRaw = String(raw.payoutMethod || 'bank_transfer');
+  const payoutMethod: AffiliatePayoutMethod = ALL_PAYOUT_METHODS.some(m => m.id === methodRaw)
+    ? (methodRaw as AffiliatePayoutMethod)
+    : 'bank_transfer';
+  const amount = Number(raw.amountUsd);
+  return {
+    id,
+    affiliateId: String(raw.affiliateId || ''),
+    affiliateName: String(raw.affiliateName || ''),
+    affiliateEmail: String(raw.affiliateEmail || ''),
+    refCode: normalizeReferralCode(raw.refCode),
+    commissionIds: Array.isArray(raw.commissionIds) ? raw.commissionIds.map(String) : [],
+    amountUsd: Number.isFinite(amount) ? Math.round(amount * 100) / 100 : 0,
+    currency: String(raw.currency || 'USD'),
+    payoutMethod,
+    payoutDestination: String(raw.payoutDestination || ''),
+    referenceNumber: String(raw.referenceNumber || ''),
+    ...(typeof raw.note === 'string' && raw.note ? { note: raw.note } : {}),
+    ...(typeof raw.receiptUrl === 'string' && raw.receiptUrl ? { receiptUrl: raw.receiptUrl } : {}),
+    ...(typeof raw.receiptName === 'string' && raw.receiptName ? { receiptName: raw.receiptName } : {}),
+    status: 'completed',
+    paidBy: String(raw.paidBy || ''),
+    paidAt: String(raw.paidAt || raw.createdAt || ''),
+    createdAt: String(raw.createdAt || ''),
+  };
+}
+
 export function useOwnAffiliateData(uid: string) {
   const [profile, setProfile] = useState<AffiliateRecord | null>(null);
   const [referrals, setReferrals] = useState<AffiliateReferralRecord[]>([]);
   const [commissions, setCommissions] = useState<AffiliateCommissionRecord[]>([]);
+  const [payouts, setPayouts] = useState<AffiliatePayoutRecord[]>([]);
   const [clicks, setClicks] = useState<AffiliateClickRecord[]>([]);
   const [loading, setLoading] = useState<boolean>(Boolean(uid));
   const [error, setError] = useState('');
@@ -718,6 +913,7 @@ export function useOwnAffiliateData(uid: string) {
       setProfile(null);
       setReferrals([]);
       setCommissions([]);
+      setPayouts([]);
       setClicks([]);
       setLoading(false);
       return;
@@ -793,20 +989,32 @@ export function useOwnAffiliateData(uid: string) {
       },
       () => {},
     );
+    const unsubPayouts = onSnapshot(
+      query(collection(primaryDb, 'affiliatePayouts'), where('affiliateId', '==', uid)),
+      snap => {
+        const items = snap.docs
+          .map(d => normalizePayoutDoc(d.id, d.data() as Record<string, unknown>))
+          .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+        setPayouts(items);
+      },
+      () => {},
+    );
     return () => {
       unsubReferrals();
       unsubCommissions();
       unsubClicks();
+      unsubPayouts();
     };
   }, [uid, isActive]);
 
-  return { profile, referrals, commissions, clicks, loading, error };
+  return { profile, referrals, commissions, payouts, clicks, loading, error };
 }
 
 export function useSuperAdminAffiliatesData(enabled = true) {
   const [affiliates, setAffiliates] = useState<AffiliateRecord[]>([]);
   const [referrals, setReferrals] = useState<AffiliateReferralRecord[]>([]);
   const [commissions, setCommissions] = useState<AffiliateCommissionRecord[]>([]);
+  const [payouts, setPayouts] = useState<AffiliatePayoutRecord[]>([]);
   const [clicks, setClicks] = useState<AffiliateClickRecord[]>([]);
   const [loading, setLoading] = useState(enabled);
   const [error, setError] = useState('');
@@ -889,11 +1097,23 @@ export function useSuperAdminAffiliatesData(enabled = true) {
       () => {},
     );
 
+    const unsubPayouts = onSnapshot(
+      collection(primaryDb, 'affiliatePayouts'),
+      snap => {
+        const list = snap.docs
+          .map(d => normalizePayoutDoc(d.id, d.data() as Record<string, unknown>))
+          .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+        setPayouts(list);
+      },
+      () => {},
+    );
+
     return () => {
       unsubAff();
       unsubRef();
       unsubComm();
       unsubClicks();
+      unsubPayouts();
     };
   }, [enabled]);
 
@@ -901,6 +1121,7 @@ export function useSuperAdminAffiliatesData(enabled = true) {
     affiliates,
     referrals,
     commissions,
+    payouts,
     clicks,
     settings,
     loading: loading || settingsLoading,
@@ -966,8 +1187,66 @@ export async function updateAffiliateCommissionConfig(input: {
   affiliateId: string;
   commissionRate: number | null;
   commissionType: AffiliateCommissionOverrideType;
-}): Promise<{ affiliateId: string; commissionRate: number | null; commissionType: AffiliateCommissionOverrideType }> {
+  qualificationDays?: number | null;
+  notificationsEnabled?: boolean;
+}): Promise<{
+  affiliateId: string;
+  commissionRate: number | null;
+  commissionType: AffiliateCommissionOverrideType;
+  qualificationDays?: number | null;
+  notificationsEnabled?: boolean;
+}> {
   return callBackend('affiliateService', { operation: 'updateCommissionConfig', ...input }, 30000);
+}
+
+export async function setAffiliateNotifications(input: {
+  affiliateId: string;
+  notificationsEnabled: boolean;
+}): Promise<{ affiliateId: string; notificationsEnabled: boolean }> {
+  return callBackend('affiliateService', { operation: 'setAffiliateNotifications', ...input }, 30000);
+}
+
+export async function syncMaturedAffiliateCommissions(): Promise<{
+  transitionedCount: number;
+  skippedChurnedCount: number;
+  skippedLockedCount: number;
+  checkedCount: number;
+}> {
+  return callBackend('affiliateService', { operation: 'syncMaturedCommissions' }, 45000);
+}
+
+export async function recordManualAffiliatePayout(input: {
+  affiliateId: string;
+  commissionIds: string[];
+  payoutMethod: AffiliatePayoutMethod;
+  payoutDestination?: string;
+  referenceNumber?: string;
+  note?: string;
+  receiptUrl?: string;
+  receiptName?: string;
+  idempotencyKey?: string;
+}): Promise<{ duplicate: boolean; payout: AffiliatePayoutRecord }> {
+  return callBackend('affiliateService', { operation: 'recordManualPayout', ...input }, 45000);
+}
+
+export async function updateOwnAffiliatePaymentMethods(
+  uid: string,
+  input: {
+    payoutMethod: AffiliatePayoutMethod;
+    payoutDetails: string;
+    payoutMethodsConfig: AffiliatePayoutMethodsConfigMap;
+  },
+): Promise<void> {
+  try {
+    await callBackend('affiliateService', { operation: 'updateOwnPaymentMethods', ...input }, 30000);
+  } catch {
+    await updateDoc(doc(primaryDb, 'affiliates', uid), {
+      payoutMethod: input.payoutMethod,
+      payoutDetails: input.payoutDetails.trim(),
+      payoutMethodsConfig: input.payoutMethodsConfig,
+      updatedAt: new Date().toISOString(),
+    });
+  }
 }
 
 export async function decideAffiliateCommission(input: {

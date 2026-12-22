@@ -5,8 +5,12 @@ import {
   ArrowUpDown,
   Ban,
   BarChart3,
+  Bell,
+  BellOff,
   Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Clock,
   Copy,
   CreditCard,
@@ -16,6 +20,7 @@ import {
   Handshake,
   LoaderCircle,
   Percent,
+  RefreshCw,
   RotateCcw,
   Search,
   Settings,
@@ -37,12 +42,16 @@ import {
   ALL_PAYOUT_METHODS,
   approveAffiliateApplication,
   buildReferralLink,
+  computeMaturityInfo,
   decideAffiliateCommission,
   effectiveAffiliateCommissionType,
+  effectiveAffiliateQualificationDays,
   effectiveAffiliateRate,
   rejectAffiliateApplication,
   saveAffiliateProgramSettings,
   setAffiliateAccountStatus,
+  setAffiliateNotifications,
+  syncMaturedAffiliateCommissions,
   updateAffiliateCommissionConfig,
   useSuperAdminAffiliatesData,
   type AffiliateCommissionOverrideType,
@@ -61,6 +70,7 @@ import {
   AffiliateTimeSeriesChart,
   formatUsd,
 } from '../affiliate/AffiliateCharts';
+import { AffiliatePayoutCheckoutModal } from '../affiliate/AffiliatePayoutCheckoutModal';
 import { AffiliateSelect } from '../affiliate/AffiliateSelect';
 import '../affiliate/affiliate.css';
 
@@ -85,6 +95,8 @@ function statusLabel(status: string): string {
   switch (status) {
     case 'active':
       return 'Active';
+    case 'maturing':
+      return 'Maturing';
     case 'pending':
       return 'Pending';
     case 'rejected':
@@ -92,7 +104,7 @@ function statusLabel(status: string): string {
     case 'suspended':
       return 'Suspended';
     case 'approved':
-      return 'Approved';
+      return 'Eligible';
     case 'paid':
       return 'Paid';
     case 'reversed':
@@ -130,7 +142,7 @@ const COMMISSION_TYPE_OPTIONS = [
 
 export const SuperAdminAffiliatesPage: React.FC = () => {
   const reducedMotion = useReducedMotion();
-  const { affiliates, referrals, commissions, clicks, settings, loading, error } =
+  const { affiliates, referrals, commissions, payouts, clicks, settings, loading, error } =
     useSuperAdminAffiliatesData(true);
   const platformAccounts = usePlatformAccounts();
 
@@ -140,10 +152,12 @@ export const SuperAdminAffiliatesPage: React.FC = () => {
   const [dirStatus, setDirStatus] = useState<'all' | AffiliateStatus>('all');
   const [dirSearch, setDirSearch] = useState('');
   const [dirSort, setDirSort] = useState<DirectorySortKey>('newest');
+  const [expandedAffIds, setExpandedAffIds] = useState<Record<string, boolean>>({});
 
   // Ledger filters
-  const [ledgerStatus, setLedgerStatus] = useState<'all' | 'pending' | 'approved' | 'paid' | 'reversed'>('all');
+  const [ledgerStatus, setLedgerStatus] = useState<'all' | 'maturing' | 'pending' | 'approved' | 'paid' | 'reversed'>('all');
   const [ledgerSearch, setLedgerSearch] = useState('');
+  const [syncingMatured, setSyncingMatured] = useState(false);
 
   // Active modals / slide-over drawer
   const [selectedAffiliateId, setSelectedAffiliateId] = useState<string | null>(null);
@@ -151,12 +165,16 @@ export const SuperAdminAffiliatesPage: React.FC = () => {
   const [commRateInput, setCommRateInput] = useState<string>('');
   const [commInheritRate, setCommInheritRate] = useState<boolean>(true);
   const [commTypeInput, setCommTypeInput] = useState<AffiliateCommissionOverrideType>('inherit');
+  const [commQualDaysInput, setCommQualDaysInput] = useState<string>('');
+  const [commInheritQualDays, setCommInheritQualDays] = useState<boolean>(true);
 
   const [rejectModalAff, setRejectModalAff] = useState<AffiliateRecord | null>(null);
   const [rejectReason, setRejectReason] = useState('');
 
-  const [payModalComm, setPayModalComm] = useState<AffiliateCommissionRecord | null>(null);
-  const [payoutRefNote, setPayoutRefNote] = useState('');
+  const [checkoutPayoutState, setCheckoutPayoutState] = useState<{
+    affiliate: AffiliateRecord;
+    commissions: AffiliateCommissionRecord[];
+  } | null>(null);
 
   const [reverseModalComm, setReverseModalComm] = useState<AffiliateCommissionRecord | null>(null);
   const [reverseReason, setReverseReason] = useState('');
@@ -167,8 +185,10 @@ export const SuperAdminAffiliatesPage: React.FC = () => {
   const [draftRate, setDraftRate] = useState<number>(settings.defaultCommissionRate);
   const [draftType, setDraftType] = useState<'recurring' | 'first_payment'>(settings.commissionType);
   const [draftWindow, setDraftWindow] = useState<number>(settings.attributionWindowDays);
+  const [draftQualDays, setDraftQualDays] = useState<number>(settings.qualificationDays);
   const [draftMinPayout, setDraftMinPayout] = useState<number>(settings.minPayoutThreshold);
   const [draftAutoApprove, setDraftAutoApprove] = useState<boolean>(settings.autoApproveCommissions);
+  const [draftMaturityNotifications, setDraftMaturityNotifications] = useState<boolean>(settings.maturityNotificationsEnabled);
   const [draftMethods, setDraftMethods] = useState<AffiliatePayoutMethod[]>(settings.payoutMethods);
   const [draftProgramActive, setDraftProgramActive] = useState<boolean>(settings.programActive);
   const [savingSettings, setSavingSettings] = useState(false);
@@ -177,8 +197,10 @@ export const SuperAdminAffiliatesPage: React.FC = () => {
     setDraftRate(settings.defaultCommissionRate);
     setDraftType(settings.commissionType);
     setDraftWindow(settings.attributionWindowDays);
+    setDraftQualDays(settings.qualificationDays);
     setDraftMinPayout(settings.minPayoutThreshold);
     setDraftAutoApprove(settings.autoApproveCommissions);
+    setDraftMaturityNotifications(settings.maturityNotificationsEnabled);
     setDraftMethods(settings.payoutMethods);
     setDraftProgramActive(settings.programActive);
   }, [settings]);
@@ -351,6 +373,12 @@ export const SuperAdminAffiliatesPage: React.FC = () => {
         : String(settings.defaultCommissionRate),
     );
     setCommTypeInput(aff.commissionType || 'inherit');
+    setCommInheritQualDays(aff.qualificationDays === null);
+    setCommQualDaysInput(
+      aff.qualificationDays !== null
+        ? String(aff.qualificationDays)
+        : String(settings.qualificationDays),
+    );
   };
 
   const handleSaveCommissionOverride = async (e: React.FormEvent) => {
@@ -361,12 +389,18 @@ export const SuperAdminAffiliatesPage: React.FC = () => {
       showToast.error(t('Enter a valid commission percentage between 0 and 100.'));
       return;
     }
+    const parsedQualDays = commInheritQualDays ? null : Number(commQualDaysInput);
+    if (!commInheritQualDays && (!Number.isFinite(parsedQualDays) || parsedQualDays! < 0 || parsedQualDays! > 365)) {
+      showToast.error(t('Enter a valid maturity window between 0 and 365 days.'));
+      return;
+    }
     setBusyActionId(editCommissionAff.id);
     try {
       await updateAffiliateCommissionConfig({
         affiliateId: editCommissionAff.id,
         commissionRate: parsedRate,
         commissionType: commTypeInput,
+        qualificationDays: parsedQualDays === null ? null : Math.round(parsedQualDays),
       });
       showToast.success(t('Commission configuration updated.'));
       setEditCommissionAff(null);
@@ -377,12 +411,15 @@ export const SuperAdminAffiliatesPage: React.FC = () => {
     }
   };
 
-  const handleApproveCommission = async (comm: AffiliateCommissionRecord) => {
+  const handleToggleNotifications = async (aff: AffiliateRecord) => {
     if (busyActionId) return;
-    setBusyActionId(comm.id);
+    const next = !aff.notificationsEnabled;
+    setBusyActionId(aff.id);
     try {
-      await decideAffiliateCommission({ commissionId: comm.id, decision: 'approved' });
-      showToast.success(t('Commission marked as approved for payout.'));
+      await setAffiliateNotifications({ affiliateId: aff.id, notificationsEnabled: next });
+      showToast.success(
+        next ? t('Maturity & payout notifications enabled.') : t('Notifications muted for this partner.'),
+      );
     } catch (err) {
       showToast.error(backendError(err));
     } finally {
@@ -390,19 +427,78 @@ export const SuperAdminAffiliatesPage: React.FC = () => {
     }
   };
 
-  const handleConfirmMarkPaid = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!payModalComm || busyActionId) return;
-    setBusyActionId(payModalComm.id);
+  const handleSyncMatured = async () => {
+    if (syncingMatured) return;
+    setSyncingMatured(true);
     try {
-      await decideAffiliateCommission({
-        commissionId: payModalComm.id,
-        decision: 'paid',
-        payoutReference: payoutRefNote.trim(),
+      const res = await syncMaturedAffiliateCommissions();
+      showToast.success(
+        res.transitionedCount > 0
+          ? `${res.transitionedCount} ${t('matured commission(s) marked Eligible for payout.')}`
+          : t('Maturity check complete. No new commissions ready yet.'),
+      );
+    } catch (err) {
+      showToast.error(backendError(err));
+    } finally {
+      setSyncingMatured(false);
+    }
+  };
+
+  const getEligibleCommissionsForAffiliate = useCallback(
+    (affId: string) => {
+      const aff = affiliates.find(a => a.id === affId);
+      const fallbackDays = effectiveAffiliateQualificationDays(aff, settings);
+      return commissions.filter(c => {
+        if (c.affiliateId !== affId) return false;
+        if (c.status === 'paid' || c.status === 'reversed') return false;
+        if (c.status === 'approved') return true;
+        return computeMaturityInfo({
+          activatedAt: c.activatedAt || c.createdAt,
+          maturesAt: c.maturesAt,
+          qualificationDays: c.qualificationDays,
+          fallbackDays,
+          status: c.status,
+        }).matured;
       });
-      showToast.success(t('Commission payout recorded as Paid.'));
-      setPayModalComm(null);
-      setPayoutRefNote('');
+    },
+    [affiliates, commissions, settings],
+  );
+
+  const openPayoutCheckoutForAffiliate = (aff: AffiliateRecord) => {
+    const eligible = getEligibleCommissionsForAffiliate(aff.id);
+    if (eligible.length === 0) {
+      showToast.error(t('No matured commissions eligible for payout yet.'));
+      return;
+    }
+    setCheckoutPayoutState({ affiliate: aff, commissions: eligible });
+  };
+
+  const openPayoutCheckoutForCommission = (comm: AffiliateCommissionRecord) => {
+    const aff = affiliates.find(a => a.id === comm.affiliateId);
+    if (!aff) {
+      showToast.error(t('Affiliate partner record not found.'));
+      return;
+    }
+    const maturity = computeMaturityInfo({
+      activatedAt: comm.activatedAt || comm.createdAt,
+      maturesAt: comm.maturesAt,
+      qualificationDays: comm.qualificationDays,
+      fallbackDays: effectiveAffiliateQualificationDays(aff, settings),
+      status: comm.status,
+    });
+    if (comm.status !== 'approved' && !maturity.matured) {
+      showToast.error(`${t('Still maturing')} (${maturity.remainingDays} ${t('days left')}).`);
+      return;
+    }
+    setCheckoutPayoutState({ affiliate: aff, commissions: [comm] });
+  };
+
+  const handleApproveCommission = async (comm: AffiliateCommissionRecord) => {
+    if (busyActionId) return;
+    setBusyActionId(comm.id);
+    try {
+      await decideAffiliateCommission({ commissionId: comm.id, decision: 'approved' });
+      showToast.success(t('Commission marked as eligible for payout.'));
     } catch (err) {
       showToast.error(backendError(err));
     } finally {
@@ -491,8 +587,10 @@ export const SuperAdminAffiliatesPage: React.FC = () => {
         defaultCommissionRate: draftRate,
         commissionType: draftType,
         attributionWindowDays: Math.max(1, Math.min(365, Math.round(draftWindow))),
+        qualificationDays: Math.max(0, Math.min(365, Math.round(draftQualDays))),
         minPayoutThreshold: Math.max(0, draftMinPayout),
         autoApproveCommissions: draftAutoApprove,
+        maturityNotificationsEnabled: draftMaturityNotifications,
         payoutMethods: draftMethods,
         programActive: draftProgramActive,
       });
@@ -870,6 +968,7 @@ export const SuperAdminAffiliatesPage: React.FC = () => {
                 <table className="aff-table">
                   <thead>
                     <tr>
+                      <th style={{ width: 38 }} />
                       <th>{t('Affiliate Partner')}</th>
                       <th>{t('Referral Code')}</th>
                       <th>{t('Status')}</th>
@@ -885,6 +984,11 @@ export const SuperAdminAffiliatesPage: React.FC = () => {
                     {filteredAffiliates.map(aff => {
                       const effRate = effectiveAffiliateRate(aff, settings);
                       const effType = effectiveAffiliateCommissionType(aff, settings);
+                      const effQualDays = effectiveAffiliateQualificationDays(aff, settings);
+                      const affReferrals = referrals.filter(r => r.affiliateId === aff.id);
+                      const eligibleComms = getEligibleCommissionsForAffiliate(aff.id);
+                      const eligibleTotal = Math.round(eligibleComms.reduce((s, c) => s + c.commissionAmount, 0) * 100) / 100;
+                      const isExpanded = Boolean(expandedAffIds[aff.id]);
                       const isBusy = busyActionId === aff.id;
                       const rowMenuItems: AffiliateActionMenuItem[] = [];
 
@@ -898,6 +1002,16 @@ export const SuperAdminAffiliatesPage: React.FC = () => {
                         });
                       }
 
+                      if (eligibleComms.length > 0) {
+                        rowMenuItems.push({
+                          id: 'payout-checkout',
+                          label: `${t('Pay Out')} (${formatUsd(eligibleTotal)})`,
+                          icon: <Wallet size={14} />,
+                          tone: 'primary',
+                          onSelect: () => openPayoutCheckoutForAffiliate(aff),
+                        });
+                      }
+
                       rowMenuItems.push(
                         {
                           id: 'details',
@@ -907,9 +1021,15 @@ export const SuperAdminAffiliatesPage: React.FC = () => {
                         },
                         {
                           id: 'edit-rate',
-                          label: 'Edit Commission %',
+                          label: 'Edit Commission & Maturity',
                           icon: <Percent size={14} />,
                           onSelect: () => openEditCommissionModal(aff),
+                        },
+                        {
+                          id: 'toggle-notif',
+                          label: aff.notificationsEnabled ? 'Mute Notifications' : 'Enable Notifications',
+                          icon: aff.notificationsEnabled ? <BellOff size={14} /> : <Bell size={14} />,
+                          onSelect: () => void handleToggleNotifications(aff),
                         },
                       );
 
@@ -956,8 +1076,21 @@ export const SuperAdminAffiliatesPage: React.FC = () => {
                       }
 
                       return (
-                        <tr key={aff.id}>
-                          <td>
+                        <React.Fragment key={aff.id}>
+                          <tr>
+                            <td style={{ width: 38, paddingInlineEnd: 0 }}>
+                              <button
+                                type="button"
+                                className="aff-secondary-btn"
+                                style={{ width: 28, height: 28, minHeight: 28, padding: 0, borderRadius: 8 }}
+                                aria-expanded={isExpanded}
+                                aria-label={t('Toggle referred Admins')}
+                                onClick={() => setExpandedAffIds(prev => ({ ...prev, [aff.id]: !prev[aff.id] }))}
+                              >
+                                {isExpanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                              </button>
+                            </td>
+                            <td>
                             <div
                               className="aff-partner-cell"
                               style={{ cursor: 'pointer' }}
@@ -1048,11 +1181,124 @@ export const SuperAdminAffiliatesPage: React.FC = () => {
                             />
                           </td>
                         </tr>
+                        {isExpanded && (
+                          <tr>
+                            <td colSpan={10} style={{ background: 'var(--aff-surface-alt)', padding: '14px 18px' }}>
+                              <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
+                                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                                    <strong style={{ fontSize: 13 }}>
+                                      {t('Referred Admins')} ({affReferrals.length})
+                                    </strong>
+                                    <span className="aff-brand-badge">
+                                      {effQualDays}d {t('maturity window')}
+                                    </span>
+                                    <button
+                                      type="button"
+                                      className="aff-secondary-btn"
+                                      style={{ minHeight: 30, padding: '3px 10px', fontSize: 11.5 }}
+                                      onClick={() => void handleToggleNotifications(aff)}
+                                    >
+                                      {aff.notificationsEnabled ? <Bell size={12} /> : <BellOff size={12} />}
+                                      <span>
+                                        {aff.notificationsEnabled ? t('Notifications On') : t('Notifications Muted')}
+                                      </span>
+                                    </button>
+                                  </div>
+                                  {eligibleComms.length > 0 && (
+                                    <button
+                                      type="button"
+                                      className="aff-primary-btn"
+                                      style={{ minHeight: 32, padding: '5px 12px', fontSize: 12 }}
+                                      onClick={() => openPayoutCheckoutForAffiliate(aff)}
+                                    >
+                                      <Wallet size={13} />
+                                      <span>
+                                        {t('Pay Out Eligible Balance')} ({formatUsd(eligibleTotal)})
+                                      </span>
+                                    </button>
+                                  )}
+                                </div>
+
+                                {affReferrals.length === 0 ? (
+                                  <small style={{ color: 'var(--aff-muted)' }}>
+                                    {t('No referred Admins yet for this partner.')}
+                                  </small>
+                                ) : (
+                                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 10 }}>
+                                    {affReferrals.map(ref => {
+                                      const adm = resolveAdminDisplay(ref.adminId, ref.maskedName, ref.maskedEmail);
+                                      const maturity = computeMaturityInfo({
+                                        activatedAt: ref.activatedAt || ref.lastPaymentAt || ref.signupDate,
+                                        maturesAt: ref.maturesAt,
+                                        qualificationDays: ref.qualificationDays,
+                                        fallbackDays: effQualDays,
+                                      });
+                                      const isPaidRef = ref.paymentsCount > 0 || ref.status === 'active_paid';
+                                      return (
+                                        <div
+                                          key={ref.id}
+                                          style={{
+                                            padding: '10px 12px',
+                                            borderRadius: 11,
+                                            background: 'var(--aff-surface)',
+                                            border: '1px solid var(--aff-border)',
+                                            display: 'flex',
+                                            flexDirection: 'column',
+                                            gap: 6,
+                                            fontSize: 12,
+                                          }}
+                                        >
+                                          <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 }}>
+                                            <div style={{ minWidth: 0 }}>
+                                              <strong style={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                                {adm.name}
+                                              </strong>
+                                              <small style={{ color: 'var(--aff-muted)' }}>{adm.email}</small>
+                                            </div>
+                                            <span className={`aff-status-badge aff-status--${ref.status}`}>
+                                              {t(statusLabel(ref.status))}
+                                            </span>
+                                          </div>
+                                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', color: 'var(--aff-text-secondary)' }}>
+                                            <span>{ref.currentPlanName}</span>
+                                            <span>{formatShortDate(ref.activatedAt || ref.signupDate)}</span>
+                                          </div>
+                                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingTop: 5, borderTop: '1px solid var(--aff-border)' }}>
+                                            {isPaidRef ? (
+                                              maturity.matured ? (
+                                                <span className="aff-status-badge aff-status--approved" style={{ fontSize: 10.5 }}>
+                                                  {t('Matured / Eligible')}
+                                                </span>
+                                              ) : (
+                                                <span className="aff-status-badge aff-status--pending" style={{ fontSize: 10.5 }}>
+                                                  {maturity.remainingDays} {t('days left')}
+                                                </span>
+                                              )
+                                            ) : (
+                                              <span style={{ fontSize: 11, color: 'var(--aff-muted)' }}>
+                                                {t('Awaiting first payment')}
+                                              </span>
+                                            )}
+                                            <strong className="aff-tabular" style={{ color: '#10b981' }}>
+                                              {formatUsd(ref.totalCommissionUsd)}
+                                            </strong>
+                                          </div>
+                                        </div>
+                                      );
+                                    })}
+                                  </div>
+                                )}
+                              </div>
+                            </td>
+                          </tr>
+                        )}
+                      </React.Fragment>
                       );
                     })}
                     {filteredAffiliates.length === 0 && (
                       <tr>
-                        <td colSpan={9}>
+                        <td colSpan={10}>
                           <div className="aff-empty-state">
                             <Users size={26} style={{ color: '#a78bfa' }} />
                             <strong style={{ color: 'var(--aff-text)' }}>
@@ -1098,8 +1344,9 @@ export const SuperAdminAffiliatesPage: React.FC = () => {
                   {(
                     [
                       { id: 'all', label: 'All' },
+                      { id: 'maturing', label: 'Maturing' },
                       { id: 'pending', label: 'Pending' },
-                      { id: 'approved', label: 'Approved' },
+                      { id: 'approved', label: 'Eligible' },
                       { id: 'paid', label: 'Paid' },
                       { id: 'reversed', label: 'Reversed' },
                     ] as const
@@ -1130,6 +1377,16 @@ export const SuperAdminAffiliatesPage: React.FC = () => {
                       onChange={e => setLedgerSearch(e.target.value)}
                     />
                   </div>
+                  <button
+                    type="button"
+                    className="aff-secondary-btn"
+                    style={{ minHeight: 36 }}
+                    onClick={() => void handleSyncMatured()}
+                    disabled={syncingMatured}
+                  >
+                    <RefreshCw size={14} className={syncingMatured ? 'animate-spin' : undefined} />
+                    <span>{t('Sync Matured')}</span>
+                  </button>
                   <button
                     type="button"
                     className="aff-secondary-btn"
@@ -1167,28 +1424,33 @@ export const SuperAdminAffiliatesPage: React.FC = () => {
                         comm.adminMaskedEmail,
                       );
                       const isBusy = busyActionId === comm.id;
+                      const commAff = affiliates.find(a => a.id === comm.affiliateId);
+                      const maturity = computeMaturityInfo({
+                        activatedAt: comm.activatedAt || comm.createdAt,
+                        maturesAt: comm.maturesAt,
+                        qualificationDays: comm.qualificationDays,
+                        fallbackDays: effectiveAffiliateQualificationDays(commAff, settings),
+                        status: comm.status,
+                      });
                       const commMenuItems: AffiliateActionMenuItem[] = [];
 
-                      if (comm.status === 'pending') {
+                      if ((comm.status === 'pending' || comm.status === 'maturing') && maturity.matured) {
                         commMenuItems.push({
                           id: 'approve-comm',
-                          label: 'Approve',
+                          label: 'Mark Eligible',
                           icon: <Check size={14} strokeWidth={2.5} />,
                           tone: 'approve',
                           onSelect: () => void handleApproveCommission(comm),
                         });
                       }
 
-                      if (comm.status === 'pending' || comm.status === 'approved') {
+                      if (comm.status === 'approved' || ((comm.status === 'pending' || comm.status === 'maturing') && maturity.matured)) {
                         commMenuItems.push({
                           id: 'mark-paid',
-                          label: 'Mark Paid',
+                          label: 'Pay Out (Checkout)',
                           icon: <DollarSign size={14} />,
                           tone: 'primary',
-                          onSelect: () => {
-                            setPayModalComm(comm);
-                            setPayoutRefNote('');
-                          },
+                          onSelect: () => openPayoutCheckoutForCommission(comm),
                         });
                       }
 
@@ -1247,9 +1509,16 @@ export const SuperAdminAffiliatesPage: React.FC = () => {
                           </td>
                           <td>
                             <div style={{ display: 'flex', flexDirection: 'column', gap: 3, alignItems: 'flex-start' }}>
-                              <span className={`aff-status-badge aff-status--${comm.status}`}>
+                              <span className={`aff-status-badge aff-status--${comm.status === 'maturing' ? 'pending' : comm.status}`}>
                                 {t(statusLabel(comm.status))}
                               </span>
+                              {(comm.status === 'maturing' || comm.status === 'pending') && (
+                                <small style={{ fontSize: 10.5, color: maturity.matured ? '#10b981' : '#f59e0b', fontWeight: 700 }}>
+                                  {maturity.matured
+                                    ? t('Matured / Eligible')
+                                    : `${maturity.remainingDays} ${t('days left')}`}
+                                </small>
+                              )}
                               {comm.payoutReference && (
                                 <small style={{ fontSize: 10.5, color: 'var(--aff-muted)' }}>
                                   {t('Ref')}: {comm.payoutReference}
@@ -1292,6 +1561,61 @@ export const SuperAdminAffiliatesPage: React.FC = () => {
                   </tbody>
                 </table>
               </div>
+
+              {/* Recorded Manual Payouts History */}
+              {payouts.length > 0 && (
+                <div className="aff-card" style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+                    <h3 className="aff-card-title">{t('Manual Payout History')}</h3>
+                    <span className="aff-brand-badge">{payouts.length}</span>
+                  </div>
+                  <div className="aff-table-wrap">
+                    <table className="aff-table">
+                      <thead>
+                        <tr>
+                          <th>{t('Date')}</th>
+                          <th>{t('Affiliate')}</th>
+                          <th>{t('Method')}</th>
+                          <th>{t('Reference')}</th>
+                          <th className="is-end">{t('Amount Paid')}</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {payouts.map(p => (
+                          <tr key={p.id}>
+                            <td style={{ whiteSpace: 'nowrap', fontSize: 12, color: 'var(--aff-muted)' }}>
+                              {formatShortDate(p.paidAt)}
+                            </td>
+                            <td>
+                              <strong>{p.affiliateName || 'Partner'}</strong>
+                              <small style={{ display: 'block', fontSize: 11, color: 'var(--aff-muted)' }}>{p.refCode}</small>
+                            </td>
+                            <td>{t(payoutMethodLabel(p.payoutMethod))}</td>
+                            <td style={{ fontSize: 12, color: 'var(--aff-muted)' }}>
+                              {p.referenceNumber || '—'}
+                              {p.receiptUrl && (
+                                <a
+                                  href={p.receiptUrl}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  style={{ marginInlineStart: 8, color: '#7c3aed', fontWeight: 600 }}
+                                >
+                                  {t('Receipt')}
+                                </a>
+                              )}
+                            </td>
+                            <td className="is-end">
+                              <strong className="aff-tabular" style={{ color: '#10b981' }}>
+                                {formatUsd(p.amountUsd)}
+                              </strong>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
             </motion.div>
           )}
 
@@ -1397,6 +1721,38 @@ export const SuperAdminAffiliatesPage: React.FC = () => {
                             onChange={e => setDraftMinPayout(Number(e.target.value))}
                             required
                           />
+                        </div>
+                      </div>
+
+                      <div className="aff-field aff-field--full">
+                        <label htmlFor="sa-qual-days" className="aff-label">
+                          <span>{t('Commission Maturity / Qualification Countdown (Days)')}</span>
+                          <small style={{ color: 'var(--aff-muted)' }}>
+                            {t('100% of plan payments go to UpKlick first')}
+                          </small>
+                        </label>
+                        <input
+                          id="sa-qual-days"
+                          type="number"
+                          min={0}
+                          max={365}
+                          step={1}
+                          className="aff-input aff-tabular"
+                          value={draftQualDays}
+                          onChange={e => setDraftQualDays(Number(e.target.value))}
+                          required
+                        />
+                        <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap', marginTop: 2 }}>
+                          {[0, 7, 14, 30, 60, 90].map(preset => (
+                            <button
+                              key={preset}
+                              type="button"
+                              className={`aff-preset-chip${draftQualDays === preset ? ' is-active' : ''}`}
+                              onClick={() => setDraftQualDays(preset)}
+                            >
+                              {preset}d
+                            </button>
+                          ))}
                         </div>
                       </div>
                     </div>
@@ -1556,6 +1912,33 @@ export const SuperAdminAffiliatesPage: React.FC = () => {
                   </div>
 
                   <div
+                    className={`aff-switch-card${draftMaturityNotifications ? ' is-on' : ''}`}
+                    onClick={() => setDraftMaturityNotifications(v => !v)}
+                  >
+                    <div>
+                      <strong style={{ display: 'block', fontSize: 13.5, color: 'var(--aff-text)' }}>
+                        {t('Maturity & payout notifications')}
+                      </strong>
+                      <small style={{ color: 'var(--aff-muted)', fontSize: 12, lineHeight: 1.45 }}>
+                        {t('Log and send alerts when commissions finish their countdown and become eligible for payout.')}
+                      </small>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={draftMaturityNotifications}
+                      aria-label={t('Maturity & payout notifications')}
+                      className={`aff-pill-switch${draftMaturityNotifications ? ' is-on' : ''}`}
+                      onClick={e => {
+                        e.stopPropagation();
+                        setDraftMaturityNotifications(v => !v);
+                      }}
+                    >
+                      <span className="aff-pill-switch-thumb" />
+                    </button>
+                  </div>
+
+                  <div
                     className={`aff-switch-card${draftProgramActive ? ' is-on' : ''}`}
                     onClick={() => setDraftProgramActive(v => !v)}
                   >
@@ -1689,6 +2072,28 @@ export const SuperAdminAffiliatesPage: React.FC = () => {
                       {t('Edit Commission')} ({effectiveAffiliateRate(selectedAffiliate, settings)}%)
                     </span>
                   </button>
+                  <button
+                    type="button"
+                    className="aff-secondary-btn"
+                    disabled={busyActionId === selectedAffiliate.id}
+                    onClick={() => void handleToggleNotifications(selectedAffiliate)}
+                  >
+                    {selectedAffiliate.notificationsEnabled ? <Bell size={14} /> : <BellOff size={14} />}
+                    <span>
+                      {selectedAffiliate.notificationsEnabled ? t('Notifications On') : t('Notifications Muted')}
+                    </span>
+                  </button>
+                  {getEligibleCommissionsForAffiliate(selectedAffiliate.id).length > 0 && (
+                    <button
+                      type="button"
+                      className="aff-primary-btn"
+                      style={{ minHeight: 36, fontSize: 12.5 }}
+                      onClick={() => openPayoutCheckoutForAffiliate(selectedAffiliate)}
+                    >
+                      <Wallet size={14} />
+                      <span>{t('Pay Out Eligible')}</span>
+                    </button>
+                  )}
                   {selectedAffiliate.status !== 'pending' && (
                     <button
                       type="button"
@@ -1811,6 +2216,13 @@ export const SuperAdminAffiliatesPage: React.FC = () => {
                         .filter(r => r.affiliateId === selectedAffiliate.id)
                         .map(ref => {
                           const adm = resolveAdminDisplay(ref.adminId, ref.maskedName, ref.maskedEmail);
+                          const maturity = computeMaturityInfo({
+                            activatedAt: ref.activatedAt || ref.lastPaymentAt || ref.signupDate,
+                            maturesAt: ref.maturesAt,
+                            qualificationDays: ref.qualificationDays,
+                            fallbackDays: effectiveAffiliateQualificationDays(selectedAffiliate, settings),
+                          });
+                          const isPaidRef = ref.paymentsCount > 0 || ref.status === 'active_paid';
                           return (
                             <div
                               key={ref.id}
@@ -1829,8 +2241,20 @@ export const SuperAdminAffiliatesPage: React.FC = () => {
                               <div>
                                 <strong>{adm.name}</strong>
                                 <div style={{ fontSize: 11.5, color: 'var(--aff-muted)' }}>
-                                  {adm.email} · {ref.currentPlanName}
+                                  {adm.email} · {ref.currentPlanName} · {formatShortDate(ref.activatedAt || ref.signupDate)}
                                 </div>
+                                {isPaidRef && (
+                                  <div style={{ marginTop: 4 }}>
+                                    <span
+                                      className={`aff-status-badge ${maturity.matured ? 'aff-status--approved' : 'aff-status--pending'}`}
+                                      style={{ fontSize: 10.5 }}
+                                    >
+                                      {maturity.matured
+                                        ? t('Matured / Eligible')
+                                        : `${maturity.remainingDays} ${t('days left')}`}
+                                    </span>
+                                  </div>
+                                )}
                               </div>
                               <div style={{ textAlign: 'end' }}>
                                 <span className={`aff-status-badge aff-status--${ref.status}`}>
@@ -1981,6 +2405,35 @@ export const SuperAdminAffiliatesPage: React.FC = () => {
                 />
               </div>
 
+              {/* Optional Per-Affiliate Maturity Countdown Override */}
+              <div className="aff-field">
+                <label htmlFor="aff-edit-qual-days" className="aff-label">
+                  <span>{t('Maturity Countdown (Days)')}</span>
+                  <button
+                    type="button"
+                    style={{ border: 0, background: 'transparent', color: '#7c3aed', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
+                    onClick={() => {
+                      const next = !commInheritQualDays;
+                      setCommInheritQualDays(next);
+                      setCommQualDaysInput(String(settings.qualificationDays));
+                    }}
+                  >
+                    {commInheritQualDays ? t('Set Custom Days') : `${t('Use Global')} (${settings.qualificationDays}d)`}
+                  </button>
+                </label>
+                <input
+                  id="aff-edit-qual-days"
+                  type="number"
+                  min={0}
+                  max={365}
+                  step={1}
+                  className="aff-input aff-tabular"
+                  value={commInheritQualDays ? String(settings.qualificationDays) : commQualDaysInput}
+                  disabled={commInheritQualDays}
+                  onChange={e => setCommQualDaysInput(e.target.value)}
+                />
+              </div>
+
               {/* Live Calculation Preview on a $99.00/mo Plan */}
               <div className="aff-split-preview">
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: 12 }}>
@@ -2084,62 +2537,18 @@ export const SuperAdminAffiliatesPage: React.FC = () => {
       </AnimatePresence>
 
       {/* ====================================================================
-          MODAL: MARK COMMISSION PAID
+          MODAL: PAYOUT CHECKOUT MODAL (MATCHES WORKSPACE CHECKOUT UX)
          ==================================================================== */}
-      <AnimatePresence>
-        {payModalComm && (
-          <motion.div
-            className="aff-overlay aff-overlay--center"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={e => {
-              if (e.target === e.currentTarget) setPayModalComm(null);
-            }}
-          >
-            <motion.form
-              onSubmit={handleConfirmMarkPaid}
-              className="aff-modal-card"
-              initial={reducedMotion ? false : { scale: 0.95, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={reducedMotion ? undefined : { scale: 0.95, opacity: 0 }}
-              style={{ display: 'flex', flexDirection: 'column', gap: 14 }}
-            >
-              <h3 style={{ margin: 0, fontSize: 17, fontWeight: 800 }}>
-                {t('Record Commission Payout')}
-              </h3>
-              <p style={{ margin: 0, fontSize: 13, color: 'var(--aff-text-secondary)' }}>
-                {t('Mark')} <b>{formatUsd(payModalComm.commissionAmount)}</b> {t('for')}{' '}
-                <b>{payModalComm.affiliateName}</b> {t('as Paid.')}
-              </p>
-              <label className="aff-field">
-                <span className="aff-label">{t('Payout Reference / Transaction Note (Optional)')}</span>
-                <input
-                  type="text"
-                  maxLength={200}
-                  className="aff-input"
-                  placeholder={t('e.g. InstaPay #TX-98412 or Wise Transfer ID')}
-                  value={payoutRefNote}
-                  onChange={e => setPayoutRefNote(e.target.value)}
-                />
-              </label>
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-                <button type="button" className="aff-secondary-btn" onClick={() => setPayModalComm(null)}>
-                  {t('Cancel')}
-                </button>
-                <button
-                  type="submit"
-                  className="aff-primary-btn"
-                  style={{ minHeight: 38 }}
-                  disabled={busyActionId === payModalComm.id}
-                >
-                  {t('Confirm Paid')}
-                </button>
-              </div>
-            </motion.form>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {checkoutPayoutState && (
+        <AffiliatePayoutCheckoutModal
+          affiliate={checkoutPayoutState.affiliate}
+          commissions={checkoutPayoutState.commissions}
+          onClose={() => setCheckoutPayoutState(null)}
+          onSuccess={() => {
+            // Live Firestore listener updates balances, commissions & payout history automatically
+          }}
+        />
+      )}
 
       {/* ====================================================================
           MODAL: REVERSE COMMISSION

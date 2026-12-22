@@ -19,11 +19,71 @@ const DEFAULT_PROGRAM_SETTINGS = {
   defaultCommissionRate: 10,
   commissionType: 'recurring',
   attributionWindowDays: 30,
+  qualificationDays: 30,
   minPayoutThreshold: 50,
   autoApproveCommissions: false,
+  maturityNotificationsEnabled: true,
   payoutMethods: [...VALID_PAYOUT_METHODS],
   programActive: true,
 };
+
+const DAY_MS = 86_400_000;
+
+function resolveQualificationDays(aff, prog) {
+  if (
+    typeof aff?.qualificationDays === 'number' &&
+    Number.isFinite(aff.qualificationDays) &&
+    aff.qualificationDays >= 0 &&
+    aff.qualificationDays <= 365
+  ) {
+    return Math.round(aff.qualificationDays);
+  }
+  const progDays = Number(prog?.qualificationDays);
+  if (Number.isFinite(progDays) && progDays >= 0 && progDays <= 365) {
+    return Math.round(progDays);
+  }
+  return DEFAULT_PROGRAM_SETTINGS.qualificationDays;
+}
+
+function resolveCommissionMaturesAt(comm, fallbackDays = DEFAULT_PROGRAM_SETTINGS.qualificationDays) {
+  if (typeof comm?.maturesAt === 'string' && comm.maturesAt) {
+    const parsed = Date.parse(comm.maturesAt);
+    if (!Number.isNaN(parsed)) return new Date(parsed).toISOString();
+  }
+  const baseIso = comm?.activatedAt || comm?.createdAt || '';
+  const baseMs = Date.parse(baseIso);
+  if (Number.isNaN(baseMs)) return '';
+  const days =
+    typeof comm?.qualificationDays === 'number' &&
+    Number.isFinite(comm.qualificationDays) &&
+    comm.qualificationDays >= 0
+      ? Math.round(comm.qualificationDays)
+      : Math.max(0, Math.round(Number(fallbackDays) || 0));
+  return new Date(baseMs + days * DAY_MS).toISOString();
+}
+
+function isCommissionMatured(comm, nowMs = Date.now(), fallbackDays = DEFAULT_PROGRAM_SETTINGS.qualificationDays) {
+  const maturesAt = resolveCommissionMaturesAt(comm, fallbackDays);
+  if (!maturesAt) return false;
+  return Date.parse(maturesAt) <= nowMs;
+}
+
+function sanitizePayoutMethodsConfig(rawConfig, allowedMethods) {
+  const allowed = new Set(Array.isArray(allowedMethods) ? allowedMethods : VALID_PAYOUT_METHODS);
+  const result = {};
+  if (!rawConfig || typeof rawConfig !== 'object') return result;
+  for (const methodId of VALID_PAYOUT_METHODS) {
+    if (!allowed.has(methodId)) continue;
+    const entry = rawConfig[methodId];
+    if (!entry || typeof entry !== 'object') continue;
+    result[methodId] = {
+      enabled: Boolean(entry.enabled),
+      details: cleanText(entry.details, 500),
+      updatedAt: new Date().toISOString(),
+    };
+  }
+  return result;
+}
 
 const round2 = value => Math.round((Number(value) || 0) * 100) / 100;
 
@@ -72,6 +132,7 @@ function normalizeProgramSettings(raw) {
   if (!raw || typeof raw !== 'object') return { ...DEFAULT_PROGRAM_SETTINGS };
   const rate = Number(raw.defaultCommissionRate);
   const days = Number(raw.attributionWindowDays);
+  const qualDays = Number(raw.qualificationDays);
   const minPayout = Number(raw.minPayoutThreshold);
   const methods = Array.isArray(raw.payoutMethods)
     ? raw.payoutMethods.filter(m => VALID_PAYOUT_METHODS.includes(m))
@@ -87,11 +148,16 @@ function normalizeProgramSettings(raw) {
       Number.isFinite(days) && days >= 1 && days <= 365
         ? Math.round(days)
         : DEFAULT_PROGRAM_SETTINGS.attributionWindowDays,
+    qualificationDays:
+      Number.isFinite(qualDays) && qualDays >= 0 && qualDays <= 365
+        ? Math.round(qualDays)
+        : DEFAULT_PROGRAM_SETTINGS.qualificationDays,
     minPayoutThreshold:
       Number.isFinite(minPayout) && minPayout >= 0 && minPayout <= 100000
         ? round2(minPayout)
         : DEFAULT_PROGRAM_SETTINGS.minPayoutThreshold,
     autoApproveCommissions: Boolean(raw.autoApproveCommissions),
+    maturityNotificationsEnabled: raw.maturityNotificationsEnabled !== false,
     payoutMethods: methods.length > 0 ? methods : [...VALID_PAYOUT_METHODS],
     programActive: raw.programActive !== false,
   };
@@ -543,6 +609,62 @@ export async function affiliateServiceRequest(
     return { success: true };
   }
 
+  if (operation === 'updateOwnPaymentMethods') {
+    const uid = user.uid;
+    const affRef = db.doc(`affiliates/${uid}`);
+    const progRef = db.doc('settings/affiliateProgram');
+    const [snap, progSnap] = await Promise.all([affRef.get(), progRef.get()]);
+    if (!snap.exists) {
+      throw new HttpsError('not-found', 'Affiliate partner profile not found.');
+    }
+    const current = snap.data() || {};
+    if (current.status !== 'active') {
+      throw new HttpsError('failed-precondition', 'Only active partner accounts can configure payout methods.');
+    }
+
+    const prog = normalizeProgramSettings(progSnap.exists ? progSnap.data() : null);
+    const sanitized = sanitizePayoutMethodsConfig(input.payoutMethodsConfig, prog.payoutMethods);
+
+    const enabledIds = Object.entries(sanitized)
+      .filter(([, cfg]) => cfg.enabled)
+      .map(([id]) => id);
+
+    let nextPrimary = VALID_PAYOUT_METHODS.includes(input.payoutMethod) && prog.payoutMethods.includes(input.payoutMethod)
+      ? input.payoutMethod
+      : current.payoutMethod || enabledIds[0] || prog.payoutMethods[0] || 'bank_transfer';
+
+    if (enabledIds.length > 0 && !enabledIds.includes(nextPrimary)) {
+      nextPrimary = enabledIds[0];
+    }
+
+    const nextDetails =
+      sanitized[nextPrimary]?.details ?? cleanText(input.payoutDetails, 500) ?? current.payoutDetails ?? '';
+
+    await affRef.update({
+      payoutMethodsConfig: sanitized,
+      payoutMethod: nextPrimary,
+      payoutDetails: nextDetails,
+      updatedAt: now,
+    });
+
+    await db.collection('userManagementAudit').add({
+      actorId: uid,
+      userId: uid,
+      role: 'AFFILIATE',
+      type: 'affiliate.payout_methods_updated',
+      enabledMethods: enabledIds,
+      primaryMethod: nextPrimary,
+      createdAt: FieldValue.serverTimestamp(),
+    });
+
+    return {
+      success: true,
+      payoutMethod: nextPrimary,
+      payoutDetails: nextDetails,
+      payoutMethodsConfig: sanitized,
+    };
+  }
+
   // All remaining operations require Super Admin / authorized platform team
   assertSuperAdminAffiliateAccess(user);
 
@@ -770,15 +892,33 @@ export async function affiliateServiceRequest(
       ? input.commissionType
       : 'inherit';
 
+    const updatePayload = {
+      commissionRate,
+      commissionType,
+      updatedAt: now,
+    };
+
+    if (input.qualificationDays !== undefined) {
+      if (input.qualificationDays === null || input.qualificationDays === '') {
+        updatePayload.qualificationDays = null;
+      } else {
+        const parsedDays = Number(input.qualificationDays);
+        if (!Number.isFinite(parsedDays) || parsedDays < 0 || parsedDays > 365) {
+          throw new HttpsError('invalid-argument', 'Qualification days must be between 0 and 365.');
+        }
+        updatePayload.qualificationDays = Math.round(parsedDays);
+      }
+    }
+
+    if (typeof input.notificationsEnabled === 'boolean') {
+      updatePayload.notificationsEnabled = input.notificationsEnabled;
+    }
+
     const affRef = db.doc(`affiliates/${affiliateId}`);
     const snap = await affRef.get();
     if (!snap.exists) throw new HttpsError('not-found', 'Affiliate not found.');
 
-    await affRef.update({
-      commissionRate,
-      commissionType,
-      updatedAt: now,
-    });
+    await affRef.update(updatePayload);
 
     await db.collection('userManagementAudit').add({
       actorId: user.uid,
@@ -787,10 +927,236 @@ export async function affiliateServiceRequest(
       type: 'affiliate.commission_updated',
       commissionRate,
       commissionType,
+      ...(updatePayload.qualificationDays !== undefined ? { qualificationDays: updatePayload.qualificationDays } : {}),
+      ...(updatePayload.notificationsEnabled !== undefined ? { notificationsEnabled: updatePayload.notificationsEnabled } : {}),
       createdAt: FieldValue.serverTimestamp(),
     });
 
-    return { affiliateId, commissionRate, commissionType };
+    return {
+      affiliateId,
+      commissionRate,
+      commissionType,
+      ...(updatePayload.qualificationDays !== undefined ? { qualificationDays: updatePayload.qualificationDays } : {}),
+      ...(updatePayload.notificationsEnabled !== undefined ? { notificationsEnabled: updatePayload.notificationsEnabled } : {}),
+    };
+  }
+
+  if (operation === 'setAffiliateNotifications') {
+    const affiliateId = cleanText(input.affiliateId, 128);
+    if (!affiliateId || typeof input.notificationsEnabled !== 'boolean') {
+      throw new HttpsError('invalid-argument', 'Provide affiliateId and notificationsEnabled boolean.');
+    }
+    const affRef = db.doc(`affiliates/${affiliateId}`);
+    const snap = await affRef.get();
+    if (!snap.exists) throw new HttpsError('not-found', 'Affiliate not found.');
+    await affRef.update({
+      notificationsEnabled: input.notificationsEnabled,
+      updatedAt: now,
+    });
+    return { affiliateId, notificationsEnabled: input.notificationsEnabled };
+  }
+
+  if (operation === 'syncMaturedCommissions') {
+    const progSnap = await db.doc('settings/affiliateProgram').get();
+    const prog = normalizeProgramSettings(progSnap.exists ? progSnap.data() : null);
+    const nowMs = Date.now();
+    const [maturingSnap, pendingSnap] = await Promise.all([
+      db.collection('affiliateCommissions').where('status', '==', 'maturing').get(),
+      db.collection('affiliateCommissions').where('status', '==', 'pending').get(),
+    ]);
+    const candidates = [...maturingSnap.docs, ...pendingSnap.docs];
+    let transitionedCount = 0;
+    let skippedChurnedCount = 0;
+    let skippedLockedCount = 0;
+
+    for (const commDoc of candidates) {
+      const comm = commDoc.data() || {};
+      if (!isCommissionMatured(comm, nowMs, prog.qualificationDays)) {
+        skippedLockedCount += 1;
+        continue;
+      }
+
+      const result = await db.runTransaction(async tx => {
+        const freshSnap = await tx.get(commDoc.ref);
+        if (!freshSnap.exists) return 'missing';
+        const fresh = freshSnap.data() || {};
+        const st = String(fresh.status || '').toLowerCase();
+        if (st !== 'maturing' && st !== 'pending') return 'already_moved';
+
+        const refDocRef = fresh.adminId ? db.doc(`affiliateReferrals/${fresh.adminId}`) : null;
+        const affRef = fresh.affiliateId ? db.doc(`affiliates/${fresh.affiliateId}`) : null;
+        const [refSnap, affSnap] = await Promise.all([
+          refDocRef ? tx.get(refDocRef) : Promise.resolve(null),
+          affRef ? tx.get(affRef) : Promise.resolve(null),
+        ]);
+        const refData = refSnap?.exists ? refSnap.data() || {} : null;
+        if (refData && String(refData.status || '').toLowerCase() === 'churned') {
+          return 'churned';
+        }
+
+        const affData = affSnap?.exists ? affSnap.data() || {} : {};
+        tx.update(commDoc.ref, {
+          status: 'approved',
+          maturedAt: now,
+          approvedAt: now,
+          approvedBy: 'system:maturity',
+          updatedAt: now,
+        });
+        if (prog.maturityNotificationsEnabled && affData.notificationsEnabled !== false) {
+          tx.create(db.collection('userManagementAudit').doc(), {
+            actorId: user.uid,
+            userId: fresh.affiliateId,
+            role: 'AFFILIATE',
+            type: 'affiliate.commission_matured',
+            commissionId: commDoc.id,
+            commissionAmount: round2(fresh.commissionAmount || 0),
+            createdAt: FieldValue.serverTimestamp(),
+          });
+        }
+        return 'transitioned';
+      });
+
+      if (result === 'transitioned') transitionedCount += 1;
+      else if (result === 'churned') skippedChurnedCount += 1;
+    }
+
+    return {
+      transitionedCount,
+      skippedChurnedCount,
+      skippedLockedCount,
+      checkedCount: candidates.length,
+    };
+  }
+
+  if (operation === 'recordManualPayout') {
+    const affiliateId = cleanText(input.affiliateId, 128);
+    const rawIds = Array.isArray(input.commissionIds) ? input.commissionIds : [];
+    const commissionIds = [...new Set(rawIds.map(id => cleanText(id, 160)).filter(Boolean))];
+    const payoutMethod = VALID_PAYOUT_METHODS.includes(input.payoutMethod) ? input.payoutMethod : '';
+    const payoutDestination = cleanText(input.payoutDestination, 500);
+    const referenceNumber = cleanText(input.referenceNumber, 200);
+    const note = cleanText(input.note, 600);
+    const receiptUrl = cleanText(input.receiptUrl, 200000);
+    const receiptName = cleanText(input.receiptName, 200);
+    const idempotencyKey = cleanText(input.idempotencyKey, 120);
+
+    if (!affiliateId || commissionIds.length === 0) {
+      throw new HttpsError('invalid-argument', 'Select an affiliate and at least one eligible commission.');
+    }
+    if (!payoutMethod) {
+      throw new HttpsError('invalid-argument', 'Select a valid payout method.');
+    }
+
+    const payoutId = idempotencyKey
+      ? `pay_${createHash('sha256').update(`${affiliateId}:${idempotencyKey}`).digest('hex').slice(0, 24)}`
+      : `pay_${randomUUID().replace(/-/g, '').slice(0, 20)}`;
+    const payoutRef = db.doc(`affiliatePayouts/${payoutId}`);
+    const progSnap = await db.doc('settings/affiliateProgram').get();
+    const prog = normalizeProgramSettings(progSnap.exists ? progSnap.data() : null);
+    const nowMs = Date.now();
+
+    const result = await db.runTransaction(async tx => {
+      const existingPayout = await tx.get(payoutRef);
+      if (existingPayout.exists) {
+        return { duplicate: true, payout: existingPayout.data() };
+      }
+
+      const affRef = db.doc(`affiliates/${affiliateId}`);
+      const affSnap = await tx.get(affRef);
+      if (!affSnap.exists) throw new HttpsError('not-found', 'Affiliate partner not found.');
+      const aff = affSnap.data() || {};
+
+      const commRefs = commissionIds.map(id => db.doc(`affiliateCommissions/${id}`));
+      const commSnaps = await Promise.all(commRefs.map(r => tx.get(r)));
+
+      let totalAmount = 0;
+      const validRefs = [];
+
+      for (let i = 0; i < commSnaps.length; i++) {
+        const snap = commSnaps[i];
+        if (!snap.exists) {
+          throw new HttpsError('not-found', `Commission ${commissionIds[i]} was not found.`);
+        }
+        const comm = snap.data() || {};
+        if (comm.affiliateId !== affiliateId) {
+          throw new HttpsError('permission-denied', 'All commissions in a payout must belong to the same affiliate.');
+        }
+        const st = String(comm.status || 'pending').toLowerCase();
+        if (st === 'paid' || st === 'reversed') {
+          throw new HttpsError('failed-precondition', `Commission ${snap.id} is already ${st}.`);
+        }
+        if (st !== 'approved' && !isCommissionMatured(comm, nowMs, prog.qualificationDays)) {
+          throw new HttpsError(
+            'failed-precondition',
+            'Cannot pay out a commission before its maturity countdown completes.',
+          );
+        }
+        totalAmount = round2(totalAmount + round2(comm.commissionAmount || 0));
+        validRefs.push(snap.ref);
+      }
+
+      const payoutRecord = {
+        id: payoutId,
+        affiliateId,
+        affiliateName: aff.name || '',
+        affiliateEmail: aff.email || '',
+        refCode: normalizeRefCode(aff.refCode || ''),
+        commissionIds,
+        amountUsd: totalAmount,
+        currency: 'USD',
+        payoutMethod,
+        payoutDestination: payoutDestination || aff.payoutMethodsConfig?.[payoutMethod]?.details || aff.payoutDetails || '',
+        referenceNumber,
+        ...(note ? { note } : {}),
+        ...(receiptUrl ? { receiptUrl } : {}),
+        ...(receiptName ? { receiptName } : {}),
+        status: 'completed',
+        paidBy: user.uid,
+        paidAt: now,
+        createdAt: now,
+      };
+
+      tx.create(payoutRef, payoutRecord);
+
+      for (const cRef of validRefs) {
+        tx.update(cRef, {
+          status: 'paid',
+          paidAt: now,
+          paidBy: user.uid,
+          payoutId,
+          payoutMethod,
+          ...(referenceNumber ? { payoutReference: referenceNumber } : {}),
+          ...(receiptUrl ? { payoutReceiptUrl: receiptUrl } : {}),
+          ...(note ? { payoutNote: note } : {}),
+          updatedAt: now,
+        });
+      }
+
+      const nextPending = Math.max(0, round2((aff.pendingCommissionUsd || 0) - totalAmount));
+      const nextPaid = round2((aff.paidCommissionUsd || 0) + totalAmount);
+      tx.update(affRef, {
+        pendingCommissionUsd: nextPending,
+        paidCommissionUsd: nextPaid,
+        updatedAt: now,
+      });
+
+      tx.create(db.collection('userManagementAudit').doc(), {
+        actorId: user.uid,
+        userId: affiliateId,
+        role: 'AFFILIATE',
+        type: 'affiliate.manual_payout_completed',
+        payoutId,
+        payoutMethod,
+        amountUsd: totalAmount,
+        commissionCount: commissionIds.length,
+        ...(referenceNumber ? { payoutReference: referenceNumber } : {}),
+        createdAt: FieldValue.serverTimestamp(),
+      });
+
+      return { duplicate: false, payout: payoutRecord };
+    });
+
+    return result;
   }
 
   if (operation === 'decideCommission') {
@@ -803,6 +1169,10 @@ export async function affiliateServiceRequest(
       throw new HttpsError('invalid-argument', 'Provide commissionId and a valid decision (approved, paid, reversed).');
     }
 
+    const progSnap = await db.doc('settings/affiliateProgram').get();
+    const prog = normalizeProgramSettings(progSnap.exists ? progSnap.data() : null);
+    const nowMs = Date.now();
+
     const commRef = db.doc(`affiliateCommissions/${commissionId}`);
     await db.runTransaction(async tx => {
       const commSnap = await tx.get(commRef);
@@ -812,6 +1182,18 @@ export async function affiliateServiceRequest(
       if (prevStatus === decision) return;
       if (prevStatus === 'reversed') {
         throw new HttpsError('failed-precondition', 'Reversed commissions cannot be modified.');
+      }
+
+      if (
+        (decision === 'approved' || decision === 'paid') &&
+        prevStatus !== 'approved' &&
+        !isCommissionMatured(comm, nowMs, prog.qualificationDays) &&
+        input.forceOverride !== true
+      ) {
+        throw new HttpsError(
+          'failed-precondition',
+          'Commission is still in its maturity countdown and cannot be approved or paid out yet.',
+        );
       }
 
       const affRef = db.doc(`affiliates/${comm.affiliateId}`);
@@ -836,14 +1218,14 @@ export async function affiliateServiceRequest(
         if (prevStatus === 'paid') {
           throw new HttpsError('failed-precondition', 'Paid commissions cannot be moved back to approved.');
         }
-        // Pending -> Approved: stays in pendingCommissionUsd (unpaid balance), status updates to approved
+        // Maturing/Pending -> Approved: stays in pendingCommissionUsd (unpaid balance), status updates to approved
       } else if (decision === 'paid') {
-        if (prevStatus === 'pending' || prevStatus === 'approved') {
+        if (prevStatus === 'maturing' || prevStatus === 'pending' || prevStatus === 'approved') {
           nextPending = Math.max(0, round2(nextPending - amount));
           nextPaid = round2(nextPaid + amount);
         }
       } else if (decision === 'reversed') {
-        if (prevStatus === 'pending' || prevStatus === 'approved') {
+        if (prevStatus === 'maturing' || prevStatus === 'pending' || prevStatus === 'approved') {
           nextPending = Math.max(0, round2(nextPending - amount));
         } else if (prevStatus === 'paid') {
           nextPaid = Math.max(0, round2(nextPaid - amount));
@@ -855,7 +1237,7 @@ export async function affiliateServiceRequest(
 
       tx.update(commRef, {
         status: decision,
-        ...(decision === 'approved' ? { approvedAt: now, approvedBy: user.uid } : {}),
+        ...(decision === 'approved' ? { approvedAt: now, approvedBy: user.uid, maturedAt: comm.maturedAt || now } : {}),
         ...(decision === 'paid'
           ? {
               paidAt: now,
@@ -921,7 +1303,9 @@ export async function affiliateServiceRequest(
       defaultCommissionRate: normalized.defaultCommissionRate,
       commissionType: normalized.commissionType,
       attributionWindowDays: normalized.attributionWindowDays,
+      qualificationDays: normalized.qualificationDays,
       minPayoutThreshold: normalized.minPayoutThreshold,
+      maturityNotificationsEnabled: normalized.maturityNotificationsEnabled,
       createdAt: FieldValue.serverTimestamp(),
     });
     return { settings: payload };
@@ -1098,7 +1482,18 @@ export async function processAffiliateCommissionForRequest(db, requestId) {
 
     const commissionAmount = round2((grossAmount * effectiveRate) / 100);
     const platformNetAmount = round2(grossAmount - commissionAmount);
-    const initialStatus = prog.autoApproveCommissions ? 'approved' : 'pending';
+    const qualificationDays = resolveQualificationDays(aff, prog);
+    const activatedAt = req.decidedAt || now;
+    const activatedMs = Date.parse(activatedAt);
+    const safeActivatedMs = Number.isNaN(activatedMs) ? Date.now() : activatedMs;
+    const maturesAt = new Date(safeActivatedMs + qualificationDays * DAY_MS).toISOString();
+    // 100% of plan revenue settles to Super Admin/UpKlick first; no instant transfer/approval before maturity.
+    const initialStatus =
+      qualificationDays > 0
+        ? 'maturing'
+        : prog.autoApproveCommissions
+          ? 'approved'
+          : 'pending';
 
     tx.create(commRef, {
       id: commissionId,
@@ -1121,10 +1516,13 @@ export async function processAffiliateCommissionForRequest(db, requestId) {
       commissionType: effectiveType,
       commissionAmount,
       platformNetAmount,
+      qualificationDays,
+      activatedAt,
+      maturesAt,
       status: initialStatus,
-      ...(initialStatus === 'approved' ? { approvedAt: now, approvedBy: 'system' } : {}),
+      ...(initialStatus === 'approved' ? { approvedAt: now, approvedBy: 'system', maturedAt: now } : {}),
       day,
-      createdAt: req.decidedAt || now,
+      createdAt: activatedAt,
       updatedAt: now,
     });
 
@@ -1144,6 +1542,9 @@ export async function processAffiliateCommissionForRequest(db, requestId) {
         paymentsCount: prevPaymentsCount + 1,
         totalGrossUsd: round2((referralData?.totalGrossUsd || 0) + grossAmount),
         totalCommissionUsd: round2((referralData?.totalCommissionUsd || 0) + commissionAmount),
+        qualificationDays: referralData?.qualificationDays ?? qualificationDays,
+        activatedAt: referralData?.activatedAt || activatedAt,
+        maturesAt: referralData?.maturesAt || maturesAt,
         signupDate: referralData?.signupDate || adminData.created || now,
         lastPaymentAt: now,
         updatedAt: now,

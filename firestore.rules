@@ -747,7 +747,7 @@ service cloud.firestore {
       allow create, delete: if false;
       allow update: if accountAvailable() && request.auth.uid == affiliateId
         && resource.data.status == 'active'
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'phone', 'niche', 'socialUrl', 'bio', 'payoutMethod', 'payoutDetails', 'language', 'updatedAt'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'phone', 'niche', 'socialUrl', 'bio', 'payoutMethod', 'payoutDetails', 'payoutMethodsConfig', 'language', 'updatedAt'])
         && request.resource.data.name is string && request.resource.data.name.size() >= 2 && request.resource.data.name.size() <= 100
         && request.resource.data.get('phone', '') is string && request.resource.data.get('phone', '').size() <= 40
         && request.resource.data.get('niche', '') is string && request.resource.data.get('niche', '').size() <= 80
@@ -755,6 +755,7 @@ service cloud.firestore {
         && request.resource.data.get('bio', '') is string && request.resource.data.get('bio', '').size() <= 600
         && request.resource.data.get('payoutMethod', '') in ['bank_transfer', 'vodafone_cash', 'instapay', 'paypal', 'wise', 'stripe']
         && request.resource.data.get('payoutDetails', '') is string && request.resource.data.get('payoutDetails', '').size() <= 500
+        && (!('payoutMethodsConfig' in request.resource.data) || (request.resource.data.payoutMethodsConfig is map && request.resource.data.payoutMethodsConfig.size() <= 6))
         && request.resource.data.get('language', 'en') in ['en', 'ar', 'nl', 'de'];
     }
     match /affiliateReferrals/{referralId} {
@@ -762,6 +763,10 @@ service cloud.firestore {
       allow write: if false;
     }
     match /affiliateCommissions/{commissionId} {
+      allow read: if affiliateSuperAdmin() || platformFinance() || (activeAffiliate() && resource.data.affiliateId == request.auth.uid);
+      allow write: if false;
+    }
+    match /affiliatePayouts/{payoutId} {
       allow read: if affiliateSuperAdmin() || platformFinance() || (activeAffiliate() && resource.data.affiliateId == request.auth.uid);
       allow write: if false;
     }
