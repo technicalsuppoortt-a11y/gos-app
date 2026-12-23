@@ -4,7 +4,7 @@
   "correctedVariables": 14,
   "referenceSurface": "#ffffff",
   "minimumRatio": 4.5,
-  "utilityOccurrences": 239,
+  "utilityOccurrences": 240,
   "utilities": [
     {
       "file": "src/components/common/PagePlaceholder.tsx",
@@ -283,37 +283,42 @@
     },
     {
       "file": "src/pages/auth/LoginPage.tsx",
-      "line": 296,
+      "line": 348,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/auth/LoginPage.tsx",
-      "line": 321,
+      "line": 381,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/auth/LoginPage.tsx",
-      "line": 325,
+      "line": 407,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/auth/LoginPage.tsx",
-      "line": 325,
+      "line": 411,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/auth/LoginPage.tsx",
-      "line": 349,
+      "line": 411,
+      "utility": "text-slate-400"
+    },
+    {
+      "file": "src/pages/auth/LoginPage.tsx",
+      "line": 436,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/auth/LoginPage.tsx",
-      "line": 352,
+      "line": 439,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/auth/LoginPage.tsx",
-      "line": 362,
+      "line": 449,
       "utility": "text-slate-100"
     },
     {
@@ -588,122 +593,122 @@
     },
     {
       "file": "src/pages/BuilderWorkspace.tsx",
-      "line": 950,
+      "line": 979,
       "utility": "text-gray-500"
     },
     {
       "file": "src/pages/BuilderWorkspace.tsx",
-      "line": 953,
+      "line": 982,
       "utility": "text-gray-500"
     },
     {
       "file": "src/pages/BuilderWorkspace.tsx",
-      "line": 977,
+      "line": 1006,
       "utility": "text-gray-500"
     },
     {
       "file": "src/pages/BuilderWorkspace.tsx",
-      "line": 1055,
+      "line": 1084,
       "utility": "text-slate-100"
     },
     {
       "file": "src/pages/BuilderWorkspace.tsx",
-      "line": 1055,
+      "line": 1084,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/BuilderWorkspace.tsx",
-      "line": 1055,
+      "line": 1084,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/commerce/ProductWorkspace.tsx",
-      "line": 406,
+      "line": 411,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/crm/CRMRecord.tsx",
-      "line": 222,
+      "line": 224,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/crm/CRMRecord.tsx",
-      "line": 223,
+      "line": 225,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/crm/CRMRecord.tsx",
-      "line": 223,
+      "line": 225,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/dashboard/HomeDashboard.tsx",
-      "line": 34,
+      "line": 35,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/dashboard/HomeDashboard.tsx",
-      "line": 87,
+      "line": 88,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/dashboard/HomeDashboard.tsx",
-      "line": 721,
+      "line": 728,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/dashboard/HomeDashboard.tsx",
-      "line": 864,
+      "line": 871,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/dashboard/HomeDashboard.tsx",
-      "line": 993,
+      "line": 1003,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/dashboard/HomeDashboard.tsx",
-      "line": 1108,
+      "line": 1118,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/dashboard/HomeDashboard.tsx",
-      "line": 1183,
+      "line": 1193,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/dashboard/HomeDashboard.tsx",
-      "line": 1195,
+      "line": 1205,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/dashboard/HomeDashboard.tsx",
-      "line": 1241,
+      "line": 1251,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/dashboard/HomeDashboard.tsx",
-      "line": 1247,
+      "line": 1257,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/dashboard/HomeDashboard.tsx",
-      "line": 1261,
+      "line": 1271,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/dashboard/HomeDashboard.tsx",
-      "line": 1298,
+      "line": 1308,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/dashboard/HomeDashboard.tsx",
-      "line": 1324,
+      "line": 1334,
       "utility": "text-slate-300"
     },
     {
       "file": "src/pages/dashboard/HomeDashboard.tsx",
-      "line": 1376,
+      "line": 1386,
       "utility": "text-slate-500"
     },
     {
@@ -933,82 +938,82 @@
     },
     {
       "file": "src/pages/Inbox.tsx",
-      "line": 1200,
+      "line": 1208,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/Inbox.tsx",
-      "line": 1345,
+      "line": 1353,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/Inbox.tsx",
-      "line": 1409,
+      "line": 1417,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/Inbox.tsx",
-      "line": 1581,
+      "line": 1589,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/Inbox.tsx",
-      "line": 1711,
+      "line": 1719,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/Inbox.tsx",
-      "line": 1746,
+      "line": 1754,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/Inbox.tsx",
-      "line": 1779,
+      "line": 1787,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/Inbox.tsx",
-      "line": 2029,
+      "line": 2037,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/Inbox.tsx",
-      "line": 2034,
+      "line": 2042,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/Inbox.tsx",
-      "line": 2071,
+      "line": 2079,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/Inbox.tsx",
-      "line": 2102,
+      "line": 2110,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/Inbox.tsx",
-      "line": 2134,
+      "line": 2142,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/Inbox.tsx",
-      "line": 2213,
+      "line": 2221,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/Inbox.tsx",
-      "line": 2393,
+      "line": 2401,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/Inbox.tsx",
-      "line": 2422,
+      "line": 2430,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/Inbox.tsx",
-      "line": 2461,
+      "line": 2469,
       "utility": "text-slate-300"
     },
     {
@@ -6749,7 +6754,7 @@
     },
     {
       "file": "src/pages/funnel-builder.css",
-      "line": 161,
+      "line": 166,
       "selector": ".fb-mobile-site-menu button,.fb-preview-mobile-menu button",
       "before": "#f5f5f9",
       "after": "#334155",
@@ -6757,7 +6762,7 @@
     },
     {
       "file": "src/pages/funnel-builder.css",
-      "line": 216,
+      "line": 221,
       "selector": ".fb-mode-heading small",
       "before": "#9297a8",
       "after": "#475569",
@@ -6765,7 +6770,7 @@
     },
     {
       "file": "src/pages/funnel-builder.css",
-      "line": 218,
+      "line": 223,
       "selector": ".fb-step-arrow",
       "before": "#a2a6b5",
       "after": "#334155",
@@ -6773,7 +6778,7 @@
     },
     {
       "file": "src/pages/funnel-builder.css",
-      "line": 219,
+      "line": 224,
       "selector": ".fb-responsive-visibility>span",
       "before": "#777d91",
       "after": "#334155",
@@ -6781,7 +6786,7 @@
     },
     {
       "file": "src/pages/funnel-builder.css",
-      "line": 223,
+      "line": 228,
       "selector": ".fb-add-step-modal p",
       "before": "#82879a",
       "after": "#334155",
@@ -6789,7 +6794,7 @@
     },
     {
       "file": "src/pages/funnel-builder.css",
-      "line": 224,
+      "line": 229,
       "selector": ".fb-lead-social small",
       "before": "#7c8193",
       "after": "#475569",
@@ -6797,7 +6802,7 @@
     },
     {
       "file": "src/pages/funnel-builder.css",
-      "line": 224,
+      "line": 229,
       "selector": ".fb-lead-form-card>small",
       "before": "#9297a6",
       "after": "#475569",
@@ -6805,7 +6810,7 @@
     },
     {
       "file": "src/pages/funnel-builder.css",
-      "line": 224,
+      "line": 229,
       "selector": ".fb-lead-success>span",
       "before": "#747a8e",
       "after": "#334155",
@@ -6813,7 +6818,7 @@
     },
     {
       "file": "src/pages/funnel-builder.css",
-      "line": 224,
+      "line": 229,
       "selector": ".fb-booking-coach>p",
       "before": "#c7c8d9",
       "after": "#334155",
@@ -6821,7 +6826,7 @@
     },
     {
       "file": "src/pages/funnel-builder.css",
-      "line": 224,
+      "line": 229,
       "selector": ".fb-booking-service small,.fb-coach-profile small",
       "before": "#bdc0d4",
       "after": "#475569",
@@ -6829,7 +6834,7 @@
     },
     {
       "file": "src/pages/funnel-builder.css",
-      "line": 224,
+      "line": 229,
       "selector": ".fb-booking-secure",
       "before": "#bdc0d4",
       "after": "#334155",
@@ -6837,7 +6842,7 @@
     },
     {
       "file": "src/pages/funnel-builder.css",
-      "line": 224,
+      "line": 229,
       "selector": ".fb-booking-days>*",
       "before": "#858a9a",
       "after": "#334155",
@@ -6845,7 +6850,7 @@
     },
     {
       "file": "src/pages/funnel-builder.css",
-      "line": 224,
+      "line": 229,
       "selector": ".fb-confirm-location small",
       "before": "#777d90",
       "after": "#475569",
@@ -6853,7 +6858,7 @@
     },
     {
       "file": "src/pages/funnel-builder.css",
-      "line": 226,
+      "line": 231,
       "selector": ".fb-mini-site-nav",
       "before": "#72788b",
       "after": "#334155",
@@ -6861,7 +6866,7 @@
     },
     {
       "file": "src/pages/funnel-builder.css",
-      "line": 246,
+      "line": 251,
       "selector": ".fb-delete-step-dialog p",
       "before": "#73788b",
       "after": "#334155",
