@@ -4,6 +4,7 @@ import { translateText as t } from '../../i18n/display'
 import { FacebookMark, InstagramMark, TargetArt } from './art'
 import { showToast } from '../../utils/toast'
 import { adsApi, type Account, type Blueprint, type BlueprintCheck, type Draft, type LeadForm, type Media, type Page, type Pixel } from './api'
+import { fromLocalInput, toLocalInput } from './scheduleTime'
 import { ErrorNote, Modal, OBJECTIVES, Switch, errorText, formatMoney, formatNumber, locale, objectiveIcon, objectiveLabel } from './shared'
 
 const STEPS = ['Objective', 'Campaign details', 'Ad set', 'Ad', 'Review and publish'] as const
@@ -119,8 +120,8 @@ function toBlueprint(f: Form): Blueprint {
       ...(usesPixel(f) && f.pixelId ? { promoted_object: { pixel_id: f.pixelId, custom_event_type: eventOf(f) } } : {}),
       ...(eu ? { dsa_beneficiary: f.beneficiary.trim() || undefined, dsa_payor: f.payor.trim() || undefined } : {}),
       ...(f.budgetOn === 'adset' && budget ? { daily_budget: budget } : {}),
-      ...(f.startTime ? { start_time: new Date(f.startTime).toISOString() } : {}),
-      ...(f.endTime ? { end_time: new Date(f.endTime).toISOString() } : {}),
+      ...(f.startTime ? { start_time: fromLocalInput(f.startTime) } : {}),
+      ...(f.endTime ? { end_time: fromLocalInput(f.endTime) } : {}),
       ...(f.pageId ? { page_id: f.pageId } : {}),
     },
     ad: {
@@ -146,7 +147,6 @@ function fromBlueprint(bp: Partial<Blueprint> | null | undefined): Form {
   if (!bp) return f
   const c = bp.campaign ?? {}, s = bp.ad_set ?? {}, a = bp.ad ?? { creative: {} }, cr = a.creative ?? {}
   const dest = toDestination(s.destinations?.[0] ?? cr.destinations?.[0])
-  const local = (iso?: string) => (iso ? new Date(iso).toISOString().slice(0, 16) : '')
   return {
     ...f,
     objective: c.objective ?? f.objective,
@@ -164,7 +164,7 @@ function fromBlueprint(bp: Partial<Blueprint> | null | undefined): Form {
     leadAd: s.lead_ad ?? (c.objective === 'OUTCOME_LEADS' && !dest),
     pixelId: s.promoted_object?.pixel_id ?? '', pixelEvent: s.promoted_object?.custom_event_type ?? '',
     beneficiary: s.dsa_beneficiary ?? '', payor: s.dsa_payor ?? '',
-    startTime: local(s.start_time), endTime: local(s.end_time),
+    startTime: toLocalInput(s.start_time), endTime: toLocalInput(s.end_time),
     adName: a.name ?? '',
     pageId: cr.page_id ?? s.page_id ?? '',
     mediaId: cr.media_id ?? null, coverId: cr.cover_media_id ?? null,
