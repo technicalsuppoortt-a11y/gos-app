@@ -4,11 +4,12 @@ import { translateText as t } from '../../i18n/display'
 import { FacebookMark, InstagramMark, TargetArt } from './art'
 import { showToast } from '../../utils/toast'
 import { adsApi, type Account, type Blueprint, type BlueprintCheck, type Draft, type LeadForm, type Media, type Page, type Pixel } from './api'
+import { fromLocalInput, toLocalInput } from './scheduleTime'
 import { ErrorNote, Modal, OBJECTIVES, Switch, errorText, formatMoney, formatNumber, locale, objectiveIcon, objectiveLabel } from './shared'
 
 const STEPS = ['Objective', 'Campaign details', 'Ad set', 'Ad', 'Review and publish'] as const
 const GOALS: Record<string, string[]> = {
-  OUTCOME_LEADS: ['LEAD_GENERATION', 'QUALITY_LEAD', 'OFFSITE_CONVERSIONS'],
+  OUTCOME_LEADS: ['LEAD_GENERATION', 'OFFSITE_CONVERSIONS'],
   OUTCOME_ENGAGEMENT: ['POST_ENGAGEMENT', 'THRUPLAY'],
   OUTCOME_TRAFFIC: ['LINK_CLICKS', 'LANDING_PAGE_VIEWS'],
   OUTCOME_SALES: ['OFFSITE_CONVERSIONS', 'VALUE'],
@@ -44,7 +45,7 @@ const CTA_LABEL: Record<string, string> = {
   ORDER_NOW: 'Order now', GET_OFFER: 'Get offer', SUBSCRIBE: 'Subscribe', DOWNLOAD: 'Download',
 }
 const GOAL_LABEL: Record<string, string> = {
-  LEAD_GENERATION: 'More leads', QUALITY_LEAD: 'Higher quality leads', OFFSITE_CONVERSIONS: 'Website conversions', CONVERSATIONS: 'More conversations', POST_ENGAGEMENT: 'Post engagement',
+  LEAD_GENERATION: 'More leads', OFFSITE_CONVERSIONS: 'Website conversions', CONVERSATIONS: 'More conversations', POST_ENGAGEMENT: 'Post engagement',
   THRUPLAY: 'Full video views', LINK_CLICKS: 'Link clicks', LANDING_PAGE_VIEWS: 'Landing page views', VALUE: 'Highest purchase value', REACH: 'Reach', IMPRESSIONS: 'Impressions', APP_INSTALLS: 'App installs',
 }
 const CATEGORIES = [
@@ -119,8 +120,8 @@ function toBlueprint(f: Form): Blueprint {
       ...(usesPixel(f) && f.pixelId ? { promoted_object: { pixel_id: f.pixelId, custom_event_type: eventOf(f) } } : {}),
       ...(eu ? { dsa_beneficiary: f.beneficiary.trim() || undefined, dsa_payor: f.payor.trim() || undefined } : {}),
       ...(f.budgetOn === 'adset' && budget ? { daily_budget: budget } : {}),
-      ...(f.startTime ? { start_time: new Date(f.startTime).toISOString() } : {}),
-      ...(f.endTime ? { end_time: new Date(f.endTime).toISOString() } : {}),
+      ...(f.startTime ? { start_time: fromLocalInput(f.startTime) } : {}),
+      ...(f.endTime ? { end_time: fromLocalInput(f.endTime) } : {}),
       ...(f.pageId ? { page_id: f.pageId } : {}),
     },
     ad: {
@@ -146,7 +147,6 @@ function fromBlueprint(bp: Partial<Blueprint> | null | undefined): Form {
   if (!bp) return f
   const c = bp.campaign ?? {}, s = bp.ad_set ?? {}, a = bp.ad ?? { creative: {} }, cr = a.creative ?? {}
   const dest = toDestination(s.destinations?.[0] ?? cr.destinations?.[0])
-  const local = (iso?: string) => (iso ? new Date(iso).toISOString().slice(0, 16) : '')
   return {
     ...f,
     objective: c.objective ?? f.objective,
@@ -164,7 +164,7 @@ function fromBlueprint(bp: Partial<Blueprint> | null | undefined): Form {
     leadAd: s.lead_ad ?? (c.objective === 'OUTCOME_LEADS' && !dest),
     pixelId: s.promoted_object?.pixel_id ?? '', pixelEvent: s.promoted_object?.custom_event_type ?? '',
     beneficiary: s.dsa_beneficiary ?? '', payor: s.dsa_payor ?? '',
-    startTime: local(s.start_time), endTime: local(s.end_time),
+    startTime: toLocalInput(s.start_time), endTime: toLocalInput(s.end_time),
     adName: a.name ?? '',
     pageId: cr.page_id ?? s.page_id ?? '',
     mediaId: cr.media_id ?? null, coverId: cr.cover_media_id ?? null,
@@ -380,7 +380,9 @@ export function ManualWizard({ account, draft, onClose, onPublished, onDraftSave
                     <label className="ad-field">
                       <span>{t('Conversation destination')}</span>
                       <select value={form.destination} onChange={e => set('destination', e.target.value as Form['destination'])}>
-                        <option value="">{t('None (form or website)')}</option><option value="whatsapp">WhatsApp</option><option value="messenger">Messenger</option><option value="instagram">Instagram Direct</option>
+                        <option value="">{t('None (form or website)')}</option><option value="whatsapp">WhatsApp</option>
+                        {/* Meta no longer lets apps create Messenger or Instagram lead chats. */}
+                        {form.objective !== 'OUTCOME_LEADS' && <><option value="messenger">Messenger</option><option value="instagram">Instagram Direct</option></>}
                       </select>
                     </label>
                   )}
