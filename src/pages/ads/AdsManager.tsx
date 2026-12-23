@@ -1,10 +1,11 @@
 import React from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { BarChart3, Layers, RefreshCw, Settings, Sparkles, Zap } from 'lucide-react'
+import { BarChart3, Layers, Users, RefreshCw, Settings, Sparkles, Zap } from 'lucide-react'
 import { useUILanguage, translateText as t } from '../../i18n/display'
 import { adsApi, type Account } from './api'
 import { MetaLogo } from './art'
 import { AgentTab } from './AgentTab'
+import { LeadsTab } from './LeadsTab'
 import { AnalyticsTab } from './AnalyticsTab'
 import { CampaignsTab } from './CampaignsTab'
 import { ConnectPanel } from './Connect'
@@ -15,6 +16,7 @@ import './ads.css'
 
 const TABS = [
   { id: 'campaigns', icon: Layers, label: 'Campaigns', subtitle: 'Run your Meta campaigns and improve their results with AI' },
+  { id: 'leads', icon: Users, label: 'Leads', subtitle: 'Review leads from your Facebook Pages' },
   { id: 'analytics', icon: BarChart3, label: 'Analytics', subtitle: 'Analyse your campaigns and ads and tie them to real results in the CRM' },
   { id: 'agent', icon: Sparkles, label: 'Marketing agent', subtitle: 'Your AI media buyer to create and improve your ad campaigns' },
   { id: 'rules', icon: Zap, label: 'Rules and automation', subtitle: 'Decide how the agent makes decisions, its limits and when it steps in' },
@@ -115,6 +117,7 @@ export function AdsManager() {
               </div>
             )}
             {tab === 'campaigns' && <CampaignsTab account={account} period={period} onAskAgent={askAgent} />}
+            {tab === 'leads' && <LeadsTab account={account} />}
             {tab === 'analytics' && <AnalyticsTab account={account} period={period} />}
             {tab === 'agent' && <AgentTab account={account} period={period} seed={seed} onSeedUsed={clearSeed} />}
             {tab === 'rules' && <RulesTab account={account} />}

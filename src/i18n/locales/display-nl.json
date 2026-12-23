@@ -12426,5 +12426,15 @@
   "Free-text messaging is unavailable outside a verified 24-hour window. Wait for a new customer message.": "Vrije tekst kan alleen binnen 24 uur na het laatste klantbericht. Wacht op een nieuw bericht.",
   "Meta lets a team member reply for 7 days after the customer's last message. AI replies stop after 24 hours.": "Meta staat teamleden toe tot 7 dagen na het laatste bericht van de klant te antwoorden. AI-antwoorden stoppen na 24 uur.",
   "More than 7 days have passed since the customer's last message.": "Het laatste bericht van de klant is meer dan 7 dagen geleden.",
-  "The 7-day reply window is over. Wait for a new customer message.": "De antwoordtermijn van 7 dagen is verlopen. Wacht op een nieuw bericht."
+  "The 7-day reply window is over. Wait for a new customer message.": "De antwoordtermijn van 7 dagen is verlopen. Wacht op een nieuw bericht.",
+  "Registration completed": "Registratie voltooid",
+  "Appointment booked": "Afspraak geboekt",
+  "Application sent": "Aanvraag verzonden",
+  "Checkout started": "Afrekenen gestart",
+  "Purchase": "Aankoop",
+  "Event to count": "Te tellen gebeurtenis",
+  "Who benefits from this ad": "Wie profiteert van deze advertentie",
+  "Who pays for this ad": "Wie betaalt voor deze advertentie",
+  "Business or person name": "Naam van bedrijf of persoon",
+  "Meta requires both names for ads shown in the European Union.": "Meta vereist beide namen voor advertenties in de Europese Unie."
 }

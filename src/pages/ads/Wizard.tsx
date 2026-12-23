@@ -8,18 +8,40 @@ import { ErrorNote, Modal, OBJECTIVES, Switch, errorText, formatMoney, formatNum
 
 const STEPS = ['Objective', 'Campaign details', 'Ad set', 'Ad', 'Review and publish'] as const
 const GOALS: Record<string, string[]> = {
-  OUTCOME_LEADS: ['LEAD_GENERATION', 'QUALITY_LEAD', 'OFFSITE_CONVERSIONS', 'CONVERSATIONS'],
-  OUTCOME_ENGAGEMENT: ['CONVERSATIONS', 'POST_ENGAGEMENT', 'THRUPLAY'],
+  OUTCOME_LEADS: ['LEAD_GENERATION', 'QUALITY_LEAD', 'OFFSITE_CONVERSIONS'],
+  OUTCOME_ENGAGEMENT: ['POST_ENGAGEMENT', 'THRUPLAY'],
   OUTCOME_TRAFFIC: ['LINK_CLICKS', 'LANDING_PAGE_VIEWS'],
-  OUTCOME_SALES: ['OFFSITE_CONVERSIONS', 'VALUE', 'CONVERSATIONS'],
+  OUTCOME_SALES: ['OFFSITE_CONVERSIONS', 'VALUE'],
   OUTCOME_AWARENESS: ['REACH', 'IMPRESSIONS', 'THRUPLAY'],
-  OUTCOME_APP_PROMOTION: ['APP_INSTALLS'],
 }
-const CTAS = ['LEARN_MORE', 'SIGN_UP', 'BOOK_NOW', 'CONTACT_US', 'GET_QUOTE', 'APPLY_NOW', 'SHOP_NOW', 'ORDER_NOW', 'GET_OFFER', 'SUBSCRIBE', 'DOWNLOAD', 'MESSAGE_PAGE', 'WHATSAPP_MESSAGE', 'CALL_NOW']
+/** App promotion needs the app id and store link, which this wizard does not collect yet. */
+const WIZARD_OBJECTIVES = OBJECTIVES.filter(o => GOALS[o.value])
+/** Goals counted on the website: Meta needs the pixel and the event. */
+const PIXEL_GOALS = ['OFFSITE_CONVERSIONS', 'VALUE']
+const EVENTS: Record<string, string[]> = {
+  OUTCOME_LEADS: ['LEAD', 'COMPLETE_REGISTRATION', 'CONTACT', 'SCHEDULE', 'SUBMIT_APPLICATION'],
+  OUTCOME_SALES: ['PURCHASE', 'ADD_TO_CART', 'INITIATED_CHECKOUT', 'COMPLETE_REGISTRATION', 'SUBSCRIBE'],
+}
+const EVENT_LABEL: Record<string, string> = {
+  LEAD: 'Lead', COMPLETE_REGISTRATION: 'Registration completed', CONTACT: 'Contact', SCHEDULE: 'Appointment booked', SUBMIT_APPLICATION: 'Application sent',
+  PURCHASE: 'Purchase', ADD_TO_CART: 'Add to cart', INITIATED_CHECKOUT: 'Checkout started', SUBSCRIBE: 'Subscribe',
+}
+/** Ads shown here must name who benefits and who pays (Digital Services Act). */
+const EU = ['AT', 'BE', 'BG', 'HR', 'CY', 'CZ', 'DK', 'EE', 'FI', 'FR', 'DE', 'GR', 'HU', 'IE', 'IT', 'LV', 'LT', 'LU', 'MT', 'NL', 'PL', 'PT', 'RO', 'SK', 'SI', 'ES', 'SE']
+const parseCountries = (v: string) => v.split(/[\s,]+/).map(c => c.trim().toUpperCase()).filter(Boolean)
+const usesForm = (f: Form) => f.objective === 'OUTCOME_LEADS' && f.leadAd && !f.destination
+/** The goals that fit the form's current choices; the first one is the default. */
+const goalsFor = (f: Form) => (GOALS[f.objective] ?? []).filter(g => f.objective !== 'OUTCOME_LEADS' || PIXEL_GOALS.includes(g) !== f.leadAd)
+const goalOf = (f: Form) => { const list = goalsFor(f); return list.includes(f.goal) ? f.goal : list[0] }
+const usesPixel = (f: Form) => !f.destination && PIXEL_GOALS.includes(goalOf(f))
+const eventOf = (f: Form) => { const list = goalOf(f) === 'VALUE' ? ['PURCHASE'] : EVENTS[f.objective] ?? []; return list.includes(f.pixelEvent) ? f.pixelEvent : list[0] }
+const CTAS = ['LEARN_MORE', 'SIGN_UP', 'BOOK_NOW', 'CONTACT_US', 'GET_QUOTE', 'APPLY_NOW', 'SHOP_NOW', 'ORDER_NOW', 'GET_OFFER', 'SUBSCRIBE', 'DOWNLOAD']
+/** Buttons Meta accepts on an instant form. */
+const FORM_CTAS = ['SIGN_UP', 'LEARN_MORE', 'APPLY_NOW', 'GET_QUOTE', 'SUBSCRIBE', 'DOWNLOAD', 'GET_OFFER', 'BOOK_NOW']
 
 const CTA_LABEL: Record<string, string> = {
   LEARN_MORE: 'Learn more', SIGN_UP: 'Sign up', BOOK_NOW: 'Book now', CONTACT_US: 'Contact us', GET_QUOTE: 'Get quote', APPLY_NOW: 'Apply now', SHOP_NOW: 'Shop now',
-  ORDER_NOW: 'Order now', GET_OFFER: 'Get offer', SUBSCRIBE: 'Subscribe', DOWNLOAD: 'Download', MESSAGE_PAGE: 'Send message', WHATSAPP_MESSAGE: 'WhatsApp message', CALL_NOW: 'Call now',
+  ORDER_NOW: 'Order now', GET_OFFER: 'Get offer', SUBSCRIBE: 'Subscribe', DOWNLOAD: 'Download',
 }
 const GOAL_LABEL: Record<string, string> = {
   LEAD_GENERATION: 'More leads', QUALITY_LEAD: 'Higher quality leads', OFFSITE_CONVERSIONS: 'Website conversions', CONVERSATIONS: 'More conversations', POST_ENGAGEMENT: 'Post engagement',
@@ -55,6 +77,9 @@ type Form = {
   platforms: string[]
   leadAd: boolean
   pixelId: string
+  pixelEvent: string
+  beneficiary: string
+  payor: string
   startTime: string
   endTime: string
   adName: string
@@ -70,14 +95,15 @@ type Form = {
 
 const initial = (): Form => ({
   objective: 'OUTCOME_LEADS', campaignName: '', budgetOn: 'campaign', dailyBudget: '', adSetName: '', countries: 'EG', ageMin: '18', ageMax: '65',
-  goal: 'LEAD_GENERATION', destination: '', category: '', gender: 'all', autoPlacements: true, platforms: ['facebook', 'instagram'], leadAd: true, pixelId: '', startTime: '', endTime: '', adName: '', pageId: '', mediaId: null, coverId: null,
+  goal: 'LEAD_GENERATION', destination: '', category: '', gender: 'all', autoPlacements: true, platforms: ['facebook', 'instagram'], leadAd: true, pixelId: '', pixelEvent: '', beneficiary: '', payor: '', startTime: '', endTime: '', adName: '', pageId: '', mediaId: null, coverId: null,
   message: '', headline: '', link: '', cta: 'LEARN_MORE', leadFormId: '',
 })
 
 /** The form, as the blueprint the API validates and publishes (CampaignBlueprint). */
 function toBlueprint(f: Form): Blueprint {
   const budget = f.dailyBudget ? Number(f.dailyBudget) : undefined
-  const countries = f.countries.split(/[\s,]+/).map(c => c.trim().toUpperCase()).filter(Boolean)
+  const countries = parseCountries(f.countries)
+  const eu = countries.some(c => EU.includes(c))
   const conversational = !!f.destination
   return {
     campaign: { name: f.campaignName.trim(), objective: f.objective, ...(f.category ? { special_ad_categories: [f.category] } : {}), ...(f.budgetOn === 'campaign' && budget ? { daily_budget: budget } : {}) },
@@ -88,9 +114,10 @@ function toBlueprint(f: Form): Blueprint {
       age_max: Number(f.ageMax) || undefined,
       ...(f.gender === 'all' ? {} : { genders: [f.gender === 'male' ? 1 : 2] }),
       ...(f.autoPlacements || !f.platforms.length ? {} : { placements: { publisher_platforms: f.platforms } }),
-      ...(conversational ? { destinations: [f.destination] } : { optimization_goal: f.goal }),
-      ...(f.objective === 'OUTCOME_LEADS' && f.leadAd && !conversational ? { lead_ad: true } : {}),
-      ...(f.pixelId ? { promoted_object: { pixel_id: f.pixelId } } : {}),
+      ...(conversational ? { destinations: [f.destination] } : { optimization_goal: goalOf(f) }),
+      ...(usesForm(f) ? { lead_ad: true } : {}),
+      ...(usesPixel(f) && f.pixelId ? { promoted_object: { pixel_id: f.pixelId, custom_event_type: eventOf(f) } } : {}),
+      ...(eu ? { dsa_beneficiary: f.beneficiary.trim() || undefined, dsa_payor: f.payor.trim() || undefined } : {}),
       ...(f.budgetOn === 'adset' && budget ? { daily_budget: budget } : {}),
       ...(f.startTime ? { start_time: new Date(f.startTime).toISOString() } : {}),
       ...(f.endTime ? { end_time: new Date(f.endTime).toISOString() } : {}),
@@ -103,10 +130,10 @@ function toBlueprint(f: Form): Blueprint {
         message: f.message,
         headline: f.headline || undefined,
         link: f.link || undefined,
-        call_to_action: f.cta,
+        call_to_action: usesForm(f) && !FORM_CTAS.includes(f.cta) ? FORM_CTAS[0] : f.cta,
         ...(f.mediaId ? { media_id: f.mediaId } : {}),
         ...(f.coverId ? { cover_media_id: f.coverId } : {}),
-        ...(f.leadFormId ? { lead_form_id: f.leadFormId } : {}),
+        ...(usesForm(f) && f.leadFormId ? { lead_form_id: f.leadFormId } : {}),
         ...(conversational ? { destinations: [f.destination] } : {}),
       },
     },
@@ -135,7 +162,8 @@ function fromBlueprint(bp: Partial<Blueprint> | null | undefined): Form {
     gender: s.genders?.[0] === 1 ? 'male' : s.genders?.[0] === 2 ? 'female' : 'all',
     autoPlacements: !s.placements, platforms: s.placements?.publisher_platforms ?? f.platforms,
     leadAd: s.lead_ad ?? (c.objective === 'OUTCOME_LEADS' && !dest),
-    pixelId: s.promoted_object?.pixel_id ?? '',
+    pixelId: s.promoted_object?.pixel_id ?? '', pixelEvent: s.promoted_object?.custom_event_type ?? '',
+    beneficiary: s.dsa_beneficiary ?? '', payor: s.dsa_payor ?? '',
     startTime: local(s.start_time), endTime: local(s.end_time),
     adName: a.name ?? '',
     pageId: cr.page_id ?? s.page_id ?? '',
@@ -179,7 +207,7 @@ export function ManualWizard({ account, draft, onClose, onPublished, onDraftSave
   }
 
   const pageDbId = pages.find(p => p.meta_id === form.pageId)?.id
-  const wantsForm = form.leadAd && form.objective === 'OUTCOME_LEADS' && !form.destination
+  const wantsForm = usesForm(form)
   React.useEffect(() => {
     if (!wantsForm || !pageDbId) { setForms(null); return }
     let live = true
@@ -203,10 +231,12 @@ export function ManualWizard({ account, draft, onClose, onPublished, onDraftSave
     try { await saveDraft() } catch (e) { setError(errorText(e)) } finally { setBusy(false) }
   }
 
+  const countries = parseCountries(form.countries)
+  const inEu = countries.some(c => EU.includes(c))
   const canNext = [
     !!form.objective,
     !!form.campaignName.trim() && !!form.dailyBudget,
-    !!form.countries.trim() && Number(form.ageMin) <= Number(form.ageMax) && (form.autoPlacements || form.platforms.length > 0),
+    !!form.countries.trim() && Number(form.ageMin) <= Number(form.ageMax) && (form.autoPlacements || form.platforms.length > 0) && (!inEu || (!!form.beneficiary.trim() && !!form.payor.trim())),
     !!form.message.trim(),
     true,
   ][step]
@@ -233,7 +263,8 @@ export function ManualWizard({ account, draft, onClose, onPublished, onDraftSave
   const kind = format ?? selectedMedia?.kind ?? 'image'
   const picture = previews[form.coverId ?? -1] ?? (selectedMedia?.kind === 'image' ? previews[selectedMedia.id] : undefined)
   const clip = selectedMedia?.kind === 'video' ? previews[selectedMedia.id] : undefined
-  const countries = form.countries.split(/[\s,]+/).map(c => c.trim().toUpperCase()).filter(Boolean)
+  const ctas = wantsForm ? FORM_CTAS : CTAS
+  const cta = ctas.includes(form.cta) ? form.cta : ctas[0]
   const page = pages.find(p => p.meta_id === form.pageId)
   const preview = clip
     ? <video className="ad-wiz-media" src={clip} poster={picture} controls muted playsInline />
@@ -262,11 +293,11 @@ export function ManualWizard({ account, draft, onClose, onPublished, onDraftSave
               <p className="ad-muted ad-small">{t('Pick the goal you want your ads to achieve.')}</p>
               <div className="ad-wiz-goal">
                 <div className="ad-opts" role="radiogroup" aria-label={t('Campaign objective')}>
-                  {OBJECTIVES.map(o => {
+                  {WIZARD_OBJECTIVES.map(o => {
                     const Icon = objectiveIcon(o.value)
                     const on = form.objective === o.value
                     return (
-                      <button key={o.value} type="button" role="radio" aria-checked={on} className={`ad-opt ${on ? 'is-active' : ''}`} onClick={() => { set('objective', o.value); set('goal', GOALS[o.value][0]) }}>
+                      <button key={o.value} type="button" role="radio" aria-checked={on} className={`ad-opt ${on ? 'is-active' : ''}`} onClick={() => { setForm(f => ({ ...f, objective: o.value, goal: '', pixelEvent: '', destination: o.value === 'OUTCOME_ENGAGEMENT' ? 'messenger' : '' })); setCheck(null) }}>
                         <Icon size={24} aria-hidden="true" /><span><b>{t(o.label)}</b><small>{t(o.text)}</small></span><i className="ad-radio" />
                       </button>
                     )
@@ -307,6 +338,15 @@ export function ManualWizard({ account, draft, onClose, onPublished, onDraftSave
                   </select>
                 </div>
               </div>
+              {inEu && (
+                <>
+                  <div className="ad-wiz-2">
+                    <label className="ad-field"><span>{t('Who benefits from this ad')}</span><input value={form.beneficiary} maxLength={512} onChange={e => set('beneficiary', e.target.value)} placeholder={t('Business or person name')} /></label>
+                    <label className="ad-field"><span>{t('Who pays for this ad')}</span><input value={form.payor} maxLength={512} onChange={e => set('payor', e.target.value)} placeholder={t('Business or person name')} /></label>
+                  </div>
+                  <small className="ad-muted">{t('Meta requires both names for ads shown in the European Union.')}</small>
+                </>
+              )}
               <div className="ad-wiz-2">
                 <div className="ad-field">
                   <span>{t('Age')}</span>
@@ -336,22 +376,32 @@ export function ManualWizard({ account, draft, onClose, onPublished, onDraftSave
               <details className="ad-wiz-more" open>
                 <summary>{t('Results and destination')} <ChevronDown size={16} /></summary>
                 <div className="ad-wiz-2">
-                  <label className="ad-field">
-                    <span>{t('Conversation destination')}</span>
-                    <select value={form.destination} onChange={e => set('destination', e.target.value as Form['destination'])}>
-                      <option value="">{t('None (form or website)')}</option><option value="whatsapp">WhatsApp</option><option value="messenger">Messenger</option><option value="instagram">Instagram Direct</option>
-                    </select>
-                  </label>
+                  {form.objective !== 'OUTCOME_AWARENESS' && (
+                    <label className="ad-field">
+                      <span>{t('Conversation destination')}</span>
+                      <select value={form.destination} onChange={e => set('destination', e.target.value as Form['destination'])}>
+                        <option value="">{t('None (form or website)')}</option><option value="whatsapp">WhatsApp</option><option value="messenger">Messenger</option><option value="instagram">Instagram Direct</option>
+                      </select>
+                    </label>
+                  )}
                   {!form.destination && (
                     <label className="ad-field">
                       <span>{t('Optimization goal')}</span>
-                      <select value={form.goal} onChange={e => set('goal', e.target.value)}>{(GOALS[form.objective] ?? []).map(g => <option key={g} value={g}>{t(GOAL_LABEL[g] ?? g)}</option>)}</select>
+                      <select value={goalOf(form)} onChange={e => set('goal', e.target.value)}>{goalsFor(form).map(g => <option key={g} value={g}>{t(GOAL_LABEL[g] ?? g)}</option>)}</select>
                     </label>
                   )}
-                  <label className="ad-field">
-                    <span>{t('Pixel')}</span>
-                    <select value={form.pixelId} onChange={e => set('pixelId', e.target.value)}><option value="">{t('No pixel')}</option>{pixels.map(p => <option key={p.meta_id} value={p.meta_id}>{p.name || p.meta_id}</option>)}</select>
-                  </label>
+                  {usesPixel(form) && (
+                    <>
+                      <label className="ad-field">
+                        <span>{t('Pixel')}</span>
+                        <select value={form.pixelId} onChange={e => set('pixelId', e.target.value)}><option value="">{t('No pixel')}</option>{pixels.map(p => <option key={p.meta_id} value={p.meta_id}>{p.name || p.meta_id}</option>)}</select>
+                      </label>
+                      <label className="ad-field">
+                        <span>{t('Event to count')}</span>
+                        <select value={eventOf(form)} onChange={e => set('pixelEvent', e.target.value)}>{(goalOf(form) === 'VALUE' ? ['PURCHASE'] : EVENTS[form.objective] ?? []).map(v => <option key={v} value={v}>{t(EVENT_LABEL[v])}</option>)}</select>
+                      </label>
+                    </>
+                  )}
                   {form.objective === 'OUTCOME_LEADS' && !form.destination && (
                     <div className="ad-toggle-row"><b>{t('Instant form (lead ad)')}</b><Switch checked={form.leadAd} onChange={v => set('leadAd', v)} label={t('Instant form (lead ad)')} /></div>
                   )}
@@ -408,7 +458,7 @@ export function ManualWizard({ account, draft, onClose, onPublished, onDraftSave
               <label className="ad-field"><span>{t('Primary text')}</span><textarea rows={3} maxLength={2200} value={form.message} onChange={e => set('message', e.target.value)} /><Counter value={form.message} ideal={125} /></label>
               <label className="ad-field"><span>{t('Headline')}</span><input maxLength={255} value={form.headline} onChange={e => set('headline', e.target.value)} /><Counter value={form.headline} ideal={40} /></label>
               <div className="ad-wiz-2">
-                <label className="ad-field"><span>{t('Call to action')}</span><select value={form.cta} onChange={e => set('cta', e.target.value)}>{CTAS.map(c => <option key={c} value={c}>{t(CTA_LABEL[c])}</option>)}</select></label>
+                {!form.destination && <label className="ad-field"><span>{t('Call to action')}</span><select value={cta} onChange={e => set('cta', e.target.value)}>{ctas.map(c => <option key={c} value={c}>{t(CTA_LABEL[c])}</option>)}</select></label>}
                 {wantsForm && (
                   <label className="ad-field">
                     <span>{t('Instant form')}</span>
@@ -419,7 +469,7 @@ export function ManualWizard({ account, draft, onClose, onPublished, onDraftSave
                     </select>
                   </label>
                 )}
-                <label className="ad-field"><span>{t('Website link')}</span><input type="url" dir="ltr" value={form.link} onChange={e => set('link', e.target.value)} placeholder="https://" /></label>
+                {!wantsForm && !form.destination && <label className="ad-field"><span>{t('Website link')}</span><input type="url" dir="ltr" value={form.link} onChange={e => set('link', e.target.value)} placeholder="https://" /></label>}
                 <label className="ad-field"><span>{t('Ad name')}</span><input value={form.adName} onChange={e => set('adName', e.target.value)} placeholder={`${form.campaignName} — Ad`} /></label>
               </div>
             </>
@@ -432,7 +482,7 @@ export function ManualWizard({ account, draft, onClose, onPublished, onDraftSave
                 <li><span>{t('Campaign name')}</span><b>{form.campaignName}</b></li>
                 <li><span>{t('Daily budget')}</span><b><bdi>{formatMoney(Number(form.dailyBudget), account.currency)}</bdi></b></li>
                 <li><span>{t('Ad set')}</span><b>{countries.map(countryName).join('، ')} | <bdi dir="ltr">{form.ageMin}–{form.ageMax === '65' ? '65+' : form.ageMax}</bdi> | {t(form.gender === 'all' ? 'All' : form.gender === 'male' ? 'Men' : 'Women')}</b></li>
-                <li><span>{t('Ad')}</span><b>{t(kind === 'video' ? 'Video' : 'Single image')} | {t('Button')}: {t(CTA_LABEL[form.cta] ?? form.cta)}</b></li>
+                <li><span>{t('Ad')}</span><b>{t(kind === 'video' ? 'Video' : 'Single image')} | {t('Button')}: {t(form.destination ? 'Send message' : CTA_LABEL[cta])}</b></li>
               </ul>
               <div className="ad-review-ad">
                 {preview}

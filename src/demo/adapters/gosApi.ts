@@ -1133,6 +1133,14 @@ function adsDemo(parts: string[], method: string, body: ApiRecord, url: URL): Ap
     if (parts[3] === 'pages') return { synced: 2 };
     if (method === 'DELETE') return { disconnected: true };
   }
+  if (parts[1] === 'accounts' && parts[3] === 'meta-signals') {
+    if (parts[4] === 'ads_insights_industry_benchmark') throw new Error(JSON.stringify({ error_category: 'TOOL_UNAVAILABLE', is_retryable: false }));
+    const answers: Record<string, unknown> = {
+      ads_get_opportunity_score: { recommendations: ['Turn on Advantage+ placements for 2 ad sets', 'Add a second creative to "Leads — Consultation form"'], opportunity_score: 74 },
+      ads_insights_advertiser_context: { result: 'Vertical: Education\nSub-Vertical: Online courses' },
+    };
+    return { signal: { tool: parts[4], text: JSON.stringify({ ...(answers[parts[4]] ?? { result: 'No issues found in the analyzed ad sets.' }), client_conversation_id: 'demo' }) } };
+  }
   if (parts[1] === 'accounts') {
     if (!parts[2]) return { accounts: [adsAccount()] };
     if (parts[3] === 'sync') return { synced_at: now, insights_synced_at: now };
@@ -1215,8 +1223,32 @@ function adsDemo(parts: string[], method: string, body: ApiRecord, url: URL): Ap
   if (parts[1] === 'logs') return { logs: logs() };
   const more = adsDemoMore(parts, method, body, url, now, rowsOf, addLog);
   if (more) return more;
-  if (parts[1] === 'pages') return { pages: [{ id: 1, meta_id: '102938475610', name: 'Mohamed Joe Academy', leads_subscribed: true }] };
+  const demoPages = (subscribed = read<Record<string, string | null>>('ads.leadSubscriptions', { '1': now })) => [
+    { id: 1, meta_id: '102938475610', name: 'Mohamed Joe Academy', instagram_username: 'mohamedjoe.academy', leads_subscribed_at: subscribed['1'] ?? null },
+    { id: 2, meta_id: '102938475611', name: 'upklick Growth', instagram_username: null, leads_subscribed_at: subscribed['2'] ?? null },
+  ];
+  if (parts[1] === 'pages' && parts[3] === 'leads' && parts[4] === 'subscription') {
+    write('ads.leadSubscriptions', { ...read<Record<string, string | null>>('ads.leadSubscriptions', { '1': now }), [parts[2]]: method === 'DELETE' ? null : now });
+    return { page: demoPages().find(page => String(page.id) === parts[2]) ?? demoPages()[0] };
+  }
+  if (parts[1] === 'pages' && parts[3] === 'leads' && parts[4] === 'import') return { imported: 3 };
+  if (parts[1] === 'pages') return { pages: demoPages() };
   if (parts[1] === 'catalogs') return { catalogs: [{ id: 1, meta_id: '884412003', name: 'Academy bundles' }] };
-  if (parts[1] === 'leads') return { leads: [] };
+  if (parts[1] === 'leads') {
+    const campaign = rowsOf()[0];
+    const all = [
+      ['Mona Adel', 'mona.adel@example.com', '+20 100 000 0001', 'ig', '102938475610'],
+      ['Karim Hassan', 'karim.h@example.com', '+20 100 000 0002', 'fb', '102938475610'],
+      ['Sara Nabil', 'sara.nabil@example.com', '+20 100 000 0003', 'ig', '102938475611'],
+    ].map(([full_name, email, phone_number, platform, page], i) => ({
+      id: i + 1, meta_id: String(7001 + i), page_meta_id: page, form_meta_id: '9001', ad_meta_id: campaign?.id ?? null, ad_set_meta_id: campaign?.id ?? null,
+      campaign_meta_id: campaign?.id ?? null, platform, is_organic: false,
+      fields: { full_name, email, phone_number, preferred_time: i % 2 ? 'Evening' : 'Morning' },
+      meta_created_at: new Date(Date.now() - i * 86400000).toISOString(),
+    }));
+    const pageId = url.searchParams.get('page_id');
+    const leads = pageId ? all.filter(lead => lead.page_meta_id === pageId) : all;
+    return { leads, page: 1, last_page: 1, total: leads.length };
+  }
   throw new Error('Unknown demo API action: /ads/' + parts.slice(1).join('/'));
 }

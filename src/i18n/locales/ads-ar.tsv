@@ -634,3 +634,38 @@ Save as preset	حفظ كمجموعة
 Preset saved.	تم حفظ المجموعة.
 Delete this preset?	حذف هذه المجموعة؟
 Ad delivery	عرض الإعلانات
+Receive leads	استقبال العملاء المحتملين
+Stop receiving leads	إيقاف استقبال العملاء المحتملين
+Leads connected. Imported {count} leads from the last 90 days.	تم ربط العملاء المحتملين. تم استيراد {count} من العملاء المحتملين من آخر 90 يومًا.
+Leads	العملاء المحتملون
+Review leads from your Facebook Pages	راجع العملاء المحتملين من صفحاتك على فيسبوك
+Date	التاريخ
+Contact	بيانات التواصل
+Page	الصفحة
+Form ID	معرّف النموذج
+Campaign	الحملة
+Platform	المنصة
+View details	عرض التفاصيل
+All Pages	كل الصفحات
+No leads yet. Turn on Receive leads for a Page in Settings.	لا يوجد عملاء محتملون بعد. فعّل «استقبال العملاء المحتملين» لإحدى الصفحات في الإعدادات.
+Lead details	تفاصيل العميل المحتمل
+Lead ID	معرّف العميل المحتمل
+Page ID	معرّف الصفحة
+Ad set ID	معرّف المجموعة الإعلانية
+Ad ID	معرّف الإعلان
+Organic	عضوي
+Yes	نعم
+No	لا
+Form answers	إجابات النموذج
+Opportunity score	نقاط الفرص
+Account context	سياق الحساب
+Anomalies	حالات غير معتادة
+Auction benchmarks	معايير المزادات
+Industry benchmark	معيار القطاع
+Performance trend	اتجاه الأداء
+Signals from Meta	إشارات من Meta
+Select a signal	اختر إشارة
+Grant Meta signals access by reconnecting Meta in Settings.	أعد ربط Meta في الإعدادات لمنح إذن الوصول إلى إشارات Meta.
+No recommendations from Meta right now.	لا توجد توصيات من ميتا الآن.
+This signal is not available for this ad account.	هذه الإشارة غير متاحة لهذا الحساب الإعلاني.
+Meta could not load this signal. Try again later.	تعذّر على ميتا تحميل هذه الإشارة. حاول لاحقًا.
