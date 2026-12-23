@@ -21,7 +21,8 @@ const SERIES: { key: string; label: string; money?: boolean }[] = [
 type MetricColumn = ColumnInfo & { source: MetricValue['source']; format?: 'money' | 'percent' | 'roas' | 'decimal' }
 const COLUMNS: MetricColumn[] = [
   { key: 'spend', label: 'Spend', group: 'Performance', source: 'meta', format: 'money' },
-  { key: 'results', label: 'Leads', group: 'Performance', source: 'meta' },
+  { key: 'results', label: 'Results', group: 'Performance', source: 'meta' },
+  { key: 'leads', label: 'Leads', group: 'Performance', source: 'meta' },
   { key: 'cost_per_result', label: 'Cost per result', group: 'Performance', source: 'meta', format: 'money' },
   { key: 'crm_leads', label: 'CRM leads', group: 'CRM', source: 'crm' },
   { key: 'qualified_leads', label: 'Qualified', group: 'CRM', source: 'crm' },
@@ -48,7 +49,7 @@ const COLUMNS: MetricColumn[] = [
 const COLUMN = new Map(COLUMNS.map(c => [c.key, c]))
 /** No "Setup" here: this table has numbers only, budgets and end dates are in Campaigns. */
 const PRESETS: ColumnPreset[] = [
-  { id: 'performance', name: 'Performance', columns: ['spend', 'results', 'qualified_leads', 'bookings', 'customers', 'actual_roas'] },
+  { id: 'performance', name: 'Performance', columns: ['spend', 'results', 'leads', 'qualified_leads', 'bookings', 'customers', 'actual_roas'] },
   { id: 'clicks', name: 'Performance and clicks', columns: ['spend', 'results', 'cost_per_result', 'reach', 'frequency', 'impressions', 'cpm', 'link_clicks', 'cost_per_link_click', 'link_ctr', 'clicks', 'ctr', 'cpc', 'landing_page_views', 'cost_per_landing_page_view', 'actual_roas'] },
   { id: 'engagement', name: 'Engagement', columns: ['spend', 'reach', 'impressions', 'clicks', 'ctr', 'link_clicks', 'link_ctr', 'landing_page_views'] },
   { id: 'delivery', name: 'Ad delivery', columns: ['spend', 'reach', 'frequency', 'impressions', 'cpm'] },
@@ -197,7 +198,7 @@ export function AnalyticsTab({ account, period }: { account: Account; period: Pe
 
       <KpiGrid items={[
         kpi('Spend', Megaphone, 'spend', true, false),
-        kpi('Leads', Users, 'results'),
+        kpi('Leads', Users, 'leads'),
         { ...kpi('Bookings', CalendarCheck, 'bookings'), tone: 'ok' },
         kpi('Qualified', BadgeCheck, 'qualified_leads'),
         kpi('Customers', ShoppingCart, 'customers'),
@@ -364,7 +365,7 @@ function DetailPanel({ account, period, level, item, onClose }: { account: Accou
         <>
           <ul className="ad-kv ad-kv-1">
             {row('Spend', 'spend', 'money')}{row('Impressions', 'impressions')}{row('CTR', 'ctr', 'pct')}{row('Cost per result', 'cost_per_result', 'money')}
-            {row('Leads', 'results')}{row('CRM leads', 'crm_leads')}{row('Qualified', 'qualified_leads')}{row('Qualified rate', 'qualified_rate', 'pct')}
+            {row('Results', 'results')}{row('Leads', 'leads')}{row('CRM leads', 'crm_leads')}{row('Qualified', 'qualified_leads')}{row('Qualified rate', 'qualified_rate', 'pct')}
             {row('Bookings', 'bookings')}{row('Cost per booking', 'cost_per_booking', 'money')}{row('Customers', 'customers')}{row('Revenue', 'revenue', 'money')}{row('Real ROAS', 'actual_roas', 'roas')}
           </ul>
           <b>{t('CRM leads')}</b>
