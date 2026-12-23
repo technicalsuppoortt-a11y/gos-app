@@ -9063,5 +9063,16 @@
   "Who benefits from this ad": "الجهة المستفيدة من الإعلان",
   "Who pays for this ad": "الجهة التي تدفع ثمن الإعلان",
   "Business or person name": "اسم النشاط أو الشخص",
-  "Meta requires both names for ads shown in the European Union.": "تطلب ميتا الاسمين للإعلانات المعروضة في الاتحاد الأوروبي."
+  "Meta requires both names for ads shown in the European Union.": "تطلب ميتا الاسمين للإعلانات المعروضة في الاتحاد الأوروبي.",
+  "Existing post": "بوست موجود",
+  "Use an existing post": "استخدم بوست موجود",
+  "Page posts": "بوستات الصفحة",
+  "No posts on this page yet.": "لا توجد بوستات على هذه الصفحة بعد.",
+  "No video posts found on this page.": "لا توجد بوستات فيديو على هذه الصفحة.",
+  "Post without text": "بوست بدون نص",
+  "Meta does not allow this post as an ad": "ميتا لا تسمح باستخدام هذا البوست كإعلان",
+  "Comments on this post": "التعليقات على هذا البوست",
+  "View on Facebook": "عرض على فيسبوك",
+  "Facebook user": "مستخدم فيسبوك",
+  "Comment without text": "تعليق بدون نص"
 }

@@ -1,9 +1,10 @@
 import React from 'react'
-import { Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Image as ImageIcon, Rocket, Save, ShieldCheck, Upload, Video, X } from 'lucide-react'
+import { Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, FileText, Image as ImageIcon, Rocket, Save, ShieldCheck, Upload, Video, X } from 'lucide-react'
 import { translateText as t } from '../../i18n/display'
 import { FacebookMark, InstagramMark, TargetArt } from './art'
 import { showToast } from '../../utils/toast'
-import { adsApi, type Account, type Blueprint, type BlueprintCheck, type Draft, type LeadForm, type Media, type Page, type Pixel } from './api'
+import { adsApi, type Account, type Blueprint, type BlueprintCheck, type Draft, type LeadForm, type Media, type Page, type PagePost, type Pixel } from './api'
+import { PostPicker } from './PostPicker'
 import { fromLocalInput, toLocalInput } from './scheduleTime'
 import { ErrorNote, Modal, OBJECTIVES, Switch, errorText, formatMoney, formatNumber, locale, objectiveIcon, objectiveLabel } from './shared'
 
@@ -34,6 +35,10 @@ const usesForm = (f: Form) => f.objective === 'OUTCOME_LEADS' && f.leadAd && !f.
 /** The goals that fit the form's current choices; the first one is the default. */
 const goalsFor = (f: Form) => (GOALS[f.objective] ?? []).filter(g => f.objective !== 'OUTCOME_LEADS' || PIXEL_GOALS.includes(g) !== f.leadAd)
 const goalOf = (f: Form) => { const list = goalsFor(f); return list.includes(f.goal) ? f.goal : list[0] }
+/** A Page post runs as it is, so it only fits goals that need no link, form or chat. */
+const POST_GOALS = ['POST_ENGAGEMENT', 'THRUPLAY', 'REACH', 'IMPRESSIONS']
+const canUsePost = (f: Form) => !f.destination && POST_GOALS.includes(goalOf(f))
+const usesPost = (f: Form) => f.fromPost && canUsePost(f)
 const usesPixel = (f: Form) => !f.destination && PIXEL_GOALS.includes(goalOf(f))
 const eventOf = (f: Form) => { const list = goalOf(f) === 'VALUE' ? ['PURCHASE'] : EVENTS[f.objective] ?? []; return list.includes(f.pixelEvent) ? f.pixelEvent : list[0] }
 const CTAS = ['LEARN_MORE', 'SIGN_UP', 'BOOK_NOW', 'CONTACT_US', 'GET_QUOTE', 'APPLY_NOW', 'SHOP_NOW', 'ORDER_NOW', 'GET_OFFER', 'SUBSCRIBE', 'DOWNLOAD']
@@ -92,12 +97,14 @@ type Form = {
   link: string
   cta: string
   leadFormId: string
+  fromPost: boolean
+  postId: string
 }
 
 const initial = (): Form => ({
   objective: 'OUTCOME_LEADS', campaignName: '', budgetOn: 'campaign', dailyBudget: '', adSetName: '', countries: 'EG', ageMin: '18', ageMax: '65',
   goal: 'LEAD_GENERATION', destination: '', category: '', gender: 'all', autoPlacements: true, platforms: ['facebook', 'instagram'], leadAd: true, pixelId: '', pixelEvent: '', beneficiary: '', payor: '', startTime: '', endTime: '', adName: '', pageId: '', mediaId: null, coverId: null,
-  message: '', headline: '', link: '', cta: 'LEARN_MORE', leadFormId: '',
+  message: '', headline: '', link: '', cta: 'LEARN_MORE', leadFormId: '', fromPost: false, postId: '',
 })
 
 /** The form, as the blueprint the API validates and publishes (CampaignBlueprint). */
@@ -126,7 +133,7 @@ function toBlueprint(f: Form): Blueprint {
     },
     ad: {
       name: f.adName.trim() || `${f.campaignName.trim()} — Ad`,
-      creative: {
+      creative: usesPost(f) ? { page_id: f.pageId || undefined, object_story_id: f.postId || undefined } : {
         page_id: f.pageId || undefined,
         message: f.message,
         headline: f.headline || undefined,
@@ -169,6 +176,7 @@ function fromBlueprint(bp: Partial<Blueprint> | null | undefined): Form {
     pageId: cr.page_id ?? s.page_id ?? '',
     mediaId: cr.media_id ?? null, coverId: cr.cover_media_id ?? null,
     message: cr.message ?? '', headline: cr.headline ?? '', link: cr.link ?? '', cta: cr.call_to_action ?? f.cta, leadFormId: cr.lead_form_id ?? '',
+    fromPost: !!cr.object_story_id, postId: cr.object_story_id ?? '',
   }
 }
 
@@ -184,6 +192,7 @@ export function ManualWizard({ account, draft, onClose, onPublished, onDraftSave
   const [busy, setBusy] = React.useState(false)
   const [format, setFormat] = React.useState<Media['kind'] | null>(null)
   const [previews, setPreviews] = React.useState<Record<number, string>>({})
+  const [post, setPost] = React.useState<PagePost | null>(null)
   const [error, setError] = React.useState('')
   const set = <K extends keyof Form>(key: K, value: Form[K]) => { setForm(f => ({ ...f, [key]: value })); setCheck(null) }
 
@@ -237,7 +246,7 @@ export function ManualWizard({ account, draft, onClose, onPublished, onDraftSave
     !!form.objective,
     !!form.campaignName.trim() && !!form.dailyBudget,
     !!form.countries.trim() && Number(form.ageMin) <= Number(form.ageMax) && (form.autoPlacements || form.platforms.length > 0) && (!inEu || (!!form.beneficiary.trim() && !!form.payor.trim())),
-    !!form.message.trim(),
+    usesPost(form) ? !!form.postId : !!form.message.trim(),
     true,
   ][step]
 
@@ -266,7 +275,11 @@ export function ManualWizard({ account, draft, onClose, onPublished, onDraftSave
   const ctas = wantsForm ? FORM_CTAS : CTAS
   const cta = ctas.includes(form.cta) ? form.cta : ctas[0]
   const page = pages.find(p => p.meta_id === form.pageId)
-  const preview = clip
+  const fromPost = usesPost(form)
+  const chosenPost = post?.id === form.postId ? post : null
+  const preview = fromPost
+    ? chosenPost?.picture ? <img className="ad-wiz-media" src={chosenPost.picture} alt="" /> : <span className="ad-wiz-media is-empty"><FileText size={30} /><small>{t('Existing post')}</small></span>
+    : clip
     ? <video className="ad-wiz-media" src={clip} poster={picture} controls muted playsInline />
     : picture ? <img className="ad-wiz-media" src={picture} alt={selectedMedia?.original_name ?? ''} />
       : <span className="ad-wiz-media is-empty">{kind === 'video' ? <Video size={30} /> : <ImageIcon size={30} />}<small>{selectedMedia?.original_name ?? t('No file yet')}</small></span>
@@ -425,17 +438,26 @@ export function ManualWizard({ account, draft, onClose, onPublished, onDraftSave
               <div className="ad-wiz-2">
                 <label className="ad-field">
                   <span>{t('Ad identity')}</span>
-                  <select value={form.pageId} onChange={e => set('pageId', e.target.value)}><option value="">{t('Choose a page')}</option>{pages.map(p => <option key={p.meta_id} value={p.meta_id}>{p.name || p.meta_id}</option>)}</select>
+                  <select value={form.pageId} onChange={e => { set('pageId', e.target.value); set('postId', '') }}><option value="">{t('Choose a page')}</option>{pages.map(p => <option key={p.meta_id} value={p.meta_id}>{p.name || p.meta_id}</option>)}</select>
                 </label>
                 <div className="ad-field">
                   <span>{t('Format')}</span>
                   <div className="ad-pillset" role="radiogroup" aria-label={t('Format')}>
                     {([['video', 'Video', Video], ['image', 'Single image', ImageIcon]] as const).map(([v, l, Icon]) => (
-                      <button key={v} type="button" role="radio" aria-checked={kind === v} onClick={() => { setFormat(v); if (selectedMedia && selectedMedia.kind !== v) { set('mediaId', null); set('coverId', null) } }}><Icon size={17} />{t(l)}</button>
+                      <button key={v} type="button" role="radio" aria-checked={!fromPost && kind === v} onClick={() => { set('fromPost', false); setFormat(v); if (selectedMedia && selectedMedia.kind !== v) { set('mediaId', null); set('coverId', null) } }}><Icon size={17} />{t(l)}</button>
                     ))}
+                    {canUsePost(form) && <button type="button" role="radio" aria-checked={fromPost} onClick={() => set('fromPost', true)}><FileText size={17} />{t('Existing post')}</button>}
                   </div>
                 </div>
               </div>
+              {fromPost && (
+                <>
+                  <h4>{t('Use an existing post')}</h4>
+                  <PostPicker key={pageDbId ?? 'none'} pageId={pageDbId} value={form.postId} videoOnly={goalOf(form) === 'THRUPLAY'} onPick={p => { setPost(p); set('postId', p.id) }} />
+                  <label className="ad-field"><span>{t('Ad name')}</span><input value={form.adName} onChange={e => set('adName', e.target.value)} placeholder={`${form.campaignName} — Ad`} /></label>
+                </>
+              )}
+              {!fromPost && <>
               <h4>{t('Creative')}</h4>
               <div className="ad-wiz-creative">
                 {preview}
@@ -474,6 +496,7 @@ export function ManualWizard({ account, draft, onClose, onPublished, onDraftSave
                 {!wantsForm && !form.destination && <label className="ad-field"><span>{t('Website link')}</span><input type="url" dir="ltr" value={form.link} onChange={e => set('link', e.target.value)} placeholder="https://" /></label>}
                 <label className="ad-field"><span>{t('Ad name')}</span><input value={form.adName} onChange={e => set('adName', e.target.value)} placeholder={`${form.campaignName} — Ad`} /></label>
               </div>
+              </>}
             </>
           )}
 
@@ -484,11 +507,11 @@ export function ManualWizard({ account, draft, onClose, onPublished, onDraftSave
                 <li><span>{t('Campaign name')}</span><b>{form.campaignName}</b></li>
                 <li><span>{t('Daily budget')}</span><b><bdi>{formatMoney(Number(form.dailyBudget), account.currency)}</bdi></b></li>
                 <li><span>{t('Ad set')}</span><b>{countries.map(countryName).join('، ')} | <bdi dir="ltr">{form.ageMin}–{form.ageMax === '65' ? '65+' : form.ageMax}</bdi> | {t(form.gender === 'all' ? 'All' : form.gender === 'male' ? 'Men' : 'Women')}</b></li>
-                <li><span>{t('Ad')}</span><b>{t(kind === 'video' ? 'Video' : 'Single image')} | {t('Button')}: {t(form.destination ? 'Send message' : CTA_LABEL[cta])}</b></li>
+                <li><span>{t('Ad')}</span><b>{fromPost ? t('Existing post') : <>{t(kind === 'video' ? 'Video' : 'Single image')} | {t('Button')}: {t(form.destination ? 'Send message' : CTA_LABEL[cta])}</>}</b></li>
               </ul>
               <div className="ad-review-ad">
                 {preview}
-                <div><b>{page?.name ?? t('Choose a page')}</b>{form.headline && <p>{form.headline}</p>}<p className="ad-muted ad-small">{form.message}</p>
+                <div><b>{page?.name ?? t('Choose a page')}</b>{!fromPost && form.headline && <p>{form.headline}</p>}<p className="ad-muted ad-small" dir="auto">{fromPost ? chosenPost?.message ?? form.postId : form.message}</p>
                   <span className="ad-row">{platforms.includes('facebook') && <FacebookMark size={26} />}{platforms.includes('instagram') && <InstagramMark size={26} />}</span></div>
               </div>
               {busy && !check && <p className="ad-muted ad-small ad-row"><ShieldCheck size={16} /> {t('Checking…')}</p>}

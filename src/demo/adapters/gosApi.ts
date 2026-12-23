@@ -954,6 +954,18 @@ function adsDemoGaps2(parts: string[], method: string, body: ApiRecord, url: URL
       definitions: { spend_saved: 'Pause: average daily spend in the 7 days before × days paused. Budget cut: (old − new daily budget) × days in effect.', extra_spend: 'Budget raises are counted as extra spend.', note: 'Estimates, not measured spend.' },
     } };
   }
+  // Page posts and their comments.
+  if (parts[1] === 'pages' && parts[3] === 'posts') {
+    if (parts[5] === 'comments') return { comments: parts[4]?.endsWith('_1') ? [
+      { id: 'c1', author: 'Sara Adel', message: 'How much is the course?', created_at: '2026-12-21T10:00:00Z' },
+      { id: 'c2', author: null, message: 'When does it start?', created_at: '2026-12-20T16:30:00Z' },
+    ] : [], after: null };
+    return { posts: [
+      { id: '100_1', message: 'Our January course is open for registration.', picture: '/favicon.svg', permalink: 'https://www.facebook.com/', created_at: '2026-12-20T10:00:00Z', is_video: false, can_promote: true },
+      { id: '100_2', message: 'A short look inside the classroom.', picture: null, permalink: 'https://www.facebook.com/', created_at: '2026-12-18T10:00:00Z', is_video: true, can_promote: true },
+      { id: '100_3', message: null, picture: null, permalink: null, created_at: '2026-12-15T10:00:00Z', is_video: false, can_promote: false },
+    ], after: null };
+  }
   // Lead forms.
   if (parts[1] === 'pages' && parts[3] === 'lead-forms') {
     return { forms: [
@@ -1038,7 +1050,7 @@ function adsDemoMore(parts: string[], method: string, body: ApiRecord, url: URL,
   if (parts[1] === 'accounts' && parts[3] === 'blueprints') {
     const missing: ApiRecord[] = [];
     if (!body.campaign?.name) missing.push({ field: 'campaign.name', message: 'Name the campaign.' });
-    if (!body.ad?.creative?.media_id && !body.ad?.creative?.image_hash) missing.push({ field: 'ad.creative', message: 'Add an image or a video.' });
+    if (!body.ad?.creative?.media_id && !body.ad?.creative?.image_hash && !body.ad?.creative?.object_story_id) missing.push({ field: 'ad.creative', message: 'Add an image or a video.' });
     const check = { ready: missing.length === 0, missing, permissions: { required: ['ads_management'], missing: [] }, warnings: [inUiLanguage('حساب تجريبي: لا يتم إرسال أي شيء إلى ميتا.', 'Demo account: nothing is sent to Meta.')] };
     if (parts[4] === 'validate') return { check };
     if (!check.ready) throw new Error('The blueprint is not ready: ' + missing.map(m => m.message).join(' '));

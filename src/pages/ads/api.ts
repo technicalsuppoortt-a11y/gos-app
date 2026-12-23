@@ -253,6 +253,8 @@ export const idempotencyKey = () =>
 
 export type RevertPreview = { revertible: boolean; reason: string | null; action: { action: string; level: string; target_id: string; params: Record<string, any> } | null; skipped: string[] }
 export type LeadForm = { id: string; name: string; status: string; locale: string | null; leads_count: number | null; created_time: string | null }
+export type PagePost = { id: string; message: string | null; picture: string | null; permalink: string | null; created_at: string | null; is_video: boolean; can_promote: boolean }
+export type PostComment = { id: string; author: string | null; message: string | null; created_at: string | null }
 export type ImpactWindow = { since: string; until: string } & Record<string, any>
 export type ImpactAction = {
   execution_id: number; date: string; source: 'approval' | 'auto'; action: string; level: string; target_id: string | null; params: Record<string, any> | null
@@ -350,6 +352,10 @@ export const adsApi = {
   revertPreview: (logId: number) => gosRequest<{ revert: RevertPreview }>(`/ads/logs/${logId}/revert`).then(r => r.revert),
   revert: (logId: number, force = false) => gosRequest<{ undo: ExecutionLog; original: ExecutionLog }>(`/ads/logs/${logId}/revert`, { method: 'POST', body: { force } }),
   agentImpact: (accountId: number, q: PeriodQuery) => gosRequest<{ impact: AgentImpact }>(`/ads/accounts/${accountId}/agent-impact${query(q)}`).then(r => r.impact),
+  pagePosts: (pageId: number, after?: string) =>
+    gosRequest<{ posts: PagePost[]; after: string | null }>(`/ads/pages/${pageId}/posts${after ? `?after=${encodeURIComponent(after)}` : ''}`),
+  postComments: (pageId: number, postId: string) =>
+    gosRequest<{ comments: PostComment[]; after: string | null }>(`/ads/pages/${pageId}/posts/${encodeURIComponent(postId)}/comments`),
   leadForms: (pageId: number) => gosRequest<{ forms: LeadForm[] }>(`/ads/pages/${pageId}/lead-forms`).then(r => r.forms),
   summary: (q: PeriodQuery) => gosRequest<{ summary: MarketingSummary }>(`/ads/summary${query(q)}`).then(r => r.summary),
   roles: () => gosRequest<RolesInfo>('/ads/settings/roles'),
