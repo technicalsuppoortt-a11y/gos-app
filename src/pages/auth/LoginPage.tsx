@@ -8,7 +8,8 @@ import { Activity, ArrowRight, ArrowUpRight, BadgeCheck, CalendarDays, Check, Ey
 import { motion } from 'framer-motion';
 import { consumeAuthNotice, login, logoutFirebase, SessionError, sessionErrorMessage, type SessionErrorCode } from '../../backend/session';
 import { resolveCustomerPrimaryPortalPath } from '../../backend/customerPortal';
-import { backendError } from '../../backend/firebase';
+import { backendError, callBackend } from '../../backend/firebase';
+import type { StoredAuth } from '../../types/auth';
 import { loginSuccess } from '../../store/slices/authSlice';
 import { customerPasswordChangePath, routeForRole } from '../../router/ProtectedRoute';
 import { canOpenPlatformPage, isPlatformTeamRole } from '../../router/platformAccess';
@@ -38,6 +39,8 @@ export const LoginPage: React.FC = () => {
   const [showPassword, setShowPassword] = React.useState(false);
   const [errorCode, setErrorCode] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
+  const [pendingMfaSession, setPendingMfaSession] = React.useState<StoredAuth | null>(null);
+  const [mfaCode, setMfaCode] = React.useState('');
 
   React.useEffect(() => {
     if (prefilledEmail && !email) setEmail(prefilledEmail);
@@ -123,7 +126,7 @@ export const LoginPage: React.FC = () => {
   );
 
   React.useEffect(() => {
-    if (busy) return;
+    if (busy || pendingMfaSession) return;
     if (hasSessionConflict) {
       void logoutFirebase();
       return;
@@ -151,6 +154,7 @@ export const LoginPage: React.FC = () => {
     }
   }, [
     busy,
+    pendingMfaSession,
     hasSessionConflict,
     auth.isAuthenticated,
     auth.role,
@@ -172,6 +176,70 @@ export const LoginPage: React.FC = () => {
     setErrorCode(`session:${notice}`);
     showToast.error(sessionErrorMessage(notice));
   }, []);
+
+  const finishSignIn = React.useCallback(async (session: StoredAuth) => {
+    showToast.success(formatDisplayMessage('Welcome back, {{0}}!', session.user.name));
+    dispatch(loginSuccess(session));
+    const requestedPath =
+      (requestedReturnTo.startsWith('/portal') ? requestedReturnTo : undefined) ||
+      (location.state as { from?: { pathname?: string } } | null)?.from?.pathname;
+    if (session.role === 'CUSTOMER' || isPortalInvite) {
+      const portalTarget = await resolveCustomerPrimaryPortalPath(session.user.id, session.user.email, requestedPath);
+      navigate(
+        session.user.requiresPasswordChange || session.user.mustChangePassword
+          ? customerPasswordChangePath(portalTarget)
+          : portalTarget,
+        { replace: true },
+      );
+      return;
+    }
+    const canOpenRequestedPath = isPlatformTeamRole(session.role)
+      ? requestedPath && (canOpenPlatformPage(session.role, requestedPath, session.user.allowedTabs) || requestedPath.startsWith('/portal'))
+      : session.role === 'ADMIN'
+        ? requestedPath?.startsWith('/admin') || requestedPath?.startsWith('/portal')
+        : requestedPath?.startsWith('/dashboard') || requestedPath?.startsWith('/portal');
+    const fallbackRoute = isPortalInvite && !requestedPath
+      ? '/portal'
+      : routeForRole(session.role, session.user.allowedTabs);
+    navigate(session.user.requiresPasswordChange || session.user.mustChangePassword ? customerPasswordChangePath(requestedPath || '/portal') : canOpenRequestedPath ? requestedPath! : fallbackRoute, { replace: true });
+  }, [dispatch, isPortalInvite, location.state, navigate, requestedReturnTo]);
+
+  const submitMfa = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!pendingMfaSession || busy) return;
+    if (!mfaCode.trim()) {
+      setErrorCode(currentLang === 'ar' ? 'أدخل رمز التحقق المكوّن من 6 أرقام أو رمز الاسترداد.' : 'Enter your 6-digit authenticator code or backup code.');
+      return;
+    }
+    setBusy(true);
+    setErrorCode(null);
+    try {
+      const res = await callBackend<{ verified?: boolean; usedBackupCode?: boolean }>('mfaService', {
+        operation: 'verifyChallenge',
+        code: mfaCode.trim(),
+      });
+      if (res?.usedBackupCode) {
+        showToast.info(currentLang === 'ar' ? 'تم استخدام رمز الاسترداد بنجاح.' : translateText('Backup code accepted and consumed.'));
+      }
+      const verifiedSession = pendingMfaSession;
+      setPendingMfaSession(null);
+      setMfaCode('');
+      await finishSignIn(verifiedSession);
+    } catch (error) {
+      setBusy(false);
+      const msg = backendError(error);
+      setErrorCode(msg);
+      showToast.error(translateText(msg));
+    }
+  };
+
+  const cancelMfa = async () => {
+    setPendingMfaSession(null);
+    setMfaCode('');
+    setErrorCode(null);
+    setBusy(false);
+    await logoutFirebase().catch(() => {});
+  };
 
   const submit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -227,30 +295,14 @@ export const LoginPage: React.FC = () => {
         showToast.error(currentLang === 'ar' ? 'البريد الإلكتروني أو كلمة المرور غير صحيحة.' : translateText('The email or password is incorrect.'));
         return;
       }
-      showToast.success(formatDisplayMessage('Welcome back, {{0}}!', session.user.name));
-      dispatch(loginSuccess(session));
-      const requestedPath =
-        (requestedReturnTo.startsWith('/portal') ? requestedReturnTo : undefined) ||
-        (location.state as { from?: { pathname?: string } } | null)?.from?.pathname;
-      if (session.role === 'CUSTOMER' || isPortalInvite) {
-        const portalTarget = await resolveCustomerPrimaryPortalPath(session.user.id, session.user.email, requestedPath);
-        navigate(
-          session.user.requiresPasswordChange || session.user.mustChangePassword
-            ? customerPasswordChangePath(portalTarget)
-            : portalTarget,
-          { replace: true },
-        );
+      if (session.user.mfaEnabled && !auth.impersonation) {
+        setBusy(false);
+        setPendingMfaSession(session);
+        setMfaCode('');
+        setErrorCode(null);
         return;
       }
-      const canOpenRequestedPath = isPlatformTeamRole(session.role)
-        ? requestedPath && (canOpenPlatformPage(session.role, requestedPath, session.user.allowedTabs) || requestedPath.startsWith('/portal'))
-        : session.role === 'ADMIN'
-          ? requestedPath?.startsWith('/admin') || requestedPath?.startsWith('/portal')
-          : requestedPath?.startsWith('/dashboard') || requestedPath?.startsWith('/portal');
-      const fallbackRoute = isPortalInvite && !requestedPath
-        ? '/portal'
-        : routeForRole(session.role, session.user.allowedTabs);
-      navigate(session.user.requiresPasswordChange || session.user.mustChangePassword ? customerPasswordChangePath(requestedPath || '/portal') : canOpenRequestedPath ? requestedPath! : fallbackRoute, { replace: true });
+      await finishSignIn(session);
     })();
   };
 
@@ -316,6 +368,40 @@ export const LoginPage: React.FC = () => {
           </motion.div>
         )}
 
+        {pendingMfaSession ? (
+          <form onSubmit={e => void submitMfa(e)} className="login-fields space-y-4">
+            <div className="rounded-xl border border-indigo-200 bg-indigo-50/70 px-3.5 py-3 text-xs leading-5 text-indigo-900 dark:border-indigo-500/30 dark:bg-indigo-500/10 dark:text-indigo-200">
+              {currentLang === 'ar'
+                ? 'تم تفعيل المصادقة الثنائية لهذا الحساب. أدخل الرمز المكوّن من 6 أرقام من تطبيق المصادقة أو رمز الاسترداد.'
+                : translateText('Two-factor authentication is enabled on this account. Enter your 6-digit authenticator code or a backup code.')}
+            </div>
+            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200">
+              {translateText('Verification code')}
+              <span className="login-input-wrap mt-1.5 flex h-12 items-center gap-3 rounded-xl border border-slate-200 bg-white px-3.5 transition dark:border-slate-700 dark:bg-[#191a27]">
+                <Shield size={17} className="shrink-0 text-slate-400" />
+                <input
+                  className="w-full border-0 bg-transparent text-sm font-normal tracking-widest text-slate-900 outline-none placeholder:text-slate-400 dark:text-white"
+                  type="text"
+                  required
+                  autoFocus
+                  autoComplete="one-time-code"
+                  placeholder={translateText('123456 or XXXX-XXXX')}
+                  value={mfaCode}
+                  onChange={event => {
+                    setMfaCode(event.target.value);
+                    if (errorCode) setErrorCode(null);
+                  }}
+                />
+              </span>
+            </label>
+            <button className="login-submit flex h-12 w-full items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold text-white transition active:scale-[0.99] disabled:cursor-wait disabled:opacity-80" type="submit" disabled={busy || !mfaCode.trim()}>
+              {busy ? <><LoaderCircle size={17} className="animate-spin" />{translateText('Verifying…')}</> : translateText('Verify & continue')}
+            </button>
+            <button type="button" className="login-demo-btn flex h-11 w-full items-center justify-center rounded-xl border px-4 text-xs font-semibold transition" onClick={() => void cancelMfa()}>
+              {translateText('Use a different account')}
+            </button>
+          </form>
+        ) : (
         <form onSubmit={submit} className="login-fields space-y-4">
           <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200">{translateText(isPortalInvite ? "Email address" : "Work email")}<span className="login-input-wrap mt-1.5 flex h-12 items-center gap-3 rounded-xl border border-slate-200 bg-white px-3.5 transition dark:border-slate-700 dark:bg-[#191a27]">
               <Mail size={17} className="shrink-0 text-slate-400"/><input className="w-full border-0 bg-transparent text-sm font-normal text-slate-900 outline-none placeholder:text-slate-400 dark:text-white" type="email" required autoComplete="username" placeholder={translateText("you@yourbusiness.com")} value={email} onInvalid={handleEmailInvalid} onChange={event => { event.currentTarget.setCustomValidity(''); setEmail(event.target.value); if (errorCode) setErrorCode(null); }}/>
@@ -339,6 +425,7 @@ export const LoginPage: React.FC = () => {
             {localizeNode(busy ? <><LoaderCircle size={17} className="animate-spin"/>{translateText(" Signing you in…")}</> : <>{translateText(isPortalInvite ? "Sign in to Customer Portal " : "Sign in to your workspace ")}<ArrowRight size={16} className={currentLang === 'ar' ? 'rotate-180' : undefined}/></>)}
           </button>
         </form>
+        )}
 
         {!isPortalInvite && (
           <button type="button" disabled={busy} onClick={() => startDemoSession('/dashboard')} className="login-demo-btn mt-3 flex h-12 w-full items-center justify-center gap-2 rounded-xl border px-4 text-sm font-semibold transition disabled:opacity-80">

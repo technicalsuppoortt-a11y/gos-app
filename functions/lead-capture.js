@@ -4,11 +4,18 @@ import { HttpsError } from 'firebase-functions/v2/https';
 
 const validId = value => typeof value === 'string' && /^[\w-]{1,150}$/.test(value);
 const hash = value => createHash('sha256').update(value).digest('hex');
+
 export function captureForms(document) {
   const forms = [];
   const visit = (items, page) => {
     for (const item of items ?? []) {
-      if (['Form', 'Contact Form'].includes(item.type) && !item.content?.publishedFormUrl) {
+      const isPopupForm =
+        item.type === 'Popup' ||
+        item.content?.popupEnabled === true ||
+        item.content?.popupEnabled === 'true' ||
+        item.content?.popupMode === 'form' ||
+        item.content?.action === 'popup';
+      if ((['Form', 'Contact Form'].includes(item.type) && !item.content?.publishedFormUrl) || isPopupForm) {
         const elementRoute = item.content?.crmPipelineId || item.content?.crmStageId
           ? { pipelineId: item.content.crmPipelineId || 'main', ...(item.content.crmStageId ? { stageId: item.content.crmStageId } : {}) }
           : page.crmRouting?.pipelineId || page.crmRouting?.stageId
@@ -57,25 +64,61 @@ export async function captureAssetLeadRequest(request, { db, workspace, now = ()
   }
   const preview = input.preview === true;
   let root, actorId = 'visitor';
-  if (preview) { const scope = await workspace(request, 'funnels'); root = scope.root; actorId = scope.user.uid; }
-  else {
-    if (!validId(input.tenantId) || typeof input.captureToken !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(input.captureToken)) throw new HttpsError('permission-denied', 'This form is not available. Refresh the page and try again.');
+  if (preview) {
+    const scope = await workspace(request, 'funnels');
+    root = scope.root;
+    actorId = scope.user.uid;
+  } else {
+    if (!validId(input.tenantId)) throw new HttpsError('permission-denied', 'This form is not available. Refresh the page and try again.');
+    if (input.captureToken !== undefined && input.captureToken !== '' && (typeof input.captureToken !== 'string' || !/^[A-Za-z0-9_-]{32,128}$/.test(input.captureToken))) {
+      throw new HttpsError('permission-denied', 'This form is not available. Refresh the page and try again.');
+    }
     root = db.doc(`tenants/${input.tenantId}`);
   }
   const leadId = hash(`${assetId}/${requestId}`).slice(0, 32);
-  const leadRef = root.collection('leads').doc(leadId), eventRef = root.collection('events').doc(`capture-${leadId}`);
-  const stateRef = root.collection('hosting').doc(assetId), assetRef = root.collection('assets').doc(assetId);
+  const leadRef = root.collection('leads').doc(leadId);
+  const contactRef = root.collection('contacts').doc(leadId);
+  const eventRef = root.collection('events').doc(`capture-${leadId}`);
+  const stateRef = root.collection('hosting').doc(assetId);
+  const assetRef = root.collection('assets').doc(assetId);
+  const pubSiteRef = db.collection('published_sites').doc(assetId);
   const rateRef = root.collection('captureLimits').doc(hash(`${assetId}/${request.rawRequest?.ip ?? actorId}`));
   const fingerprint = hash(JSON.stringify([pageId, formId, name, email, message, phone, preview, ...(Object.keys(customFields).length ? [customFields] : [])]));
   return db.runTransaction(async tx => {
-    const [state, asset, existing, limit] = await Promise.all([tx.get(stateRef), tx.get(assetRef), tx.get(leadRef), tx.get(rateRef)]);
+    const [state, asset, pubSite, existing, limit] = await Promise.all([
+      tx.get(stateRef),
+      tx.get(assetRef),
+      tx.get(pubSiteRef),
+      tx.get(leadRef),
+      tx.get(rateRef),
+    ]);
     if (!asset.exists || asset.data().archived) throw new HttpsError('not-found', 'This form is no longer available.');
+    let verifiedViaPublishedSite = false;
     if (!preview) {
-      const expected = state.data()?.captureTokenHash, actual = hash(input.captureToken);
-      if (typeof expected !== 'string' || expected.length !== actual.length || !timingSafeEqual(Buffer.from(expected), Buffer.from(actual))) throw new HttpsError('permission-denied', 'This form has changed. Refresh the page and try again.');
+      const expected = state.data()?.captureTokenHash;
+      if (typeof expected === 'string' && expected.length > 0 && typeof input.captureToken === 'string' && input.captureToken.length > 0) {
+        const actual = hash(input.captureToken);
+        if (expected.length !== actual.length || !timingSafeEqual(Buffer.from(expected), Buffer.from(actual))) {
+          throw new HttpsError('permission-denied', 'This form has changed. Refresh the page and try again.');
+        }
+      } else if (pubSite.exists && pubSite.data().tenantId === input.tenantId && pubSite.data().funnel?.status === 'Published') {
+        const pubToken = pubSite.data()?.capture?.captureToken;
+        if (typeof pubToken === 'string' && pubToken.length > 0 && typeof input.captureToken === 'string' && input.captureToken.length > 0) {
+          const pubExpected = Buffer.from(hash(pubToken));
+          const pubActual = Buffer.from(hash(input.captureToken));
+          if (pubExpected.length !== pubActual.length || !timingSafeEqual(pubExpected, pubActual)) {
+            throw new HttpsError('permission-denied', 'This form has changed. Refresh the page and try again.');
+          }
+        }
+        verifiedViaPublishedSite = true;
+      } else {
+        throw new HttpsError('permission-denied', 'This form has changed. Refresh the page and try again.');
+      }
     }
-    const allowed = preview ? captureForms(asset.data().document) : state.data()?.captureForms ?? [];
-    const form = allowed.find(item => item.pageId === pageId && item.formId === formId);
+    const docForms = captureForms(asset.data().document);
+    const allowed = preview || verifiedViaPublishedSite ? docForms : state.data()?.captureForms ?? [];
+    const form = allowed.find(item => item.pageId === pageId && item.formId === formId)
+      ?? (verifiedViaPublishedSite ? docForms.find(item => item.formId === formId) : undefined);
     if (!form) throw new HttpsError('not-found', 'This form is no longer available.');
     let schema = [];
     try { schema = JSON.parse(form.fieldSchema || '[]'); } catch { throw new HttpsError('failed-precondition', 'Republish this form to receive submissions.'); }
@@ -96,22 +139,37 @@ export async function captureAssetLeadRequest(request, { db, workspace, now = ()
     const timestamp = now(), previous = limit.data();
     const recent = previous && timestamp - previous.windowStart < 60000;
     if (recent && previous.count >= 20) throw new HttpsError('resource-exhausted', 'Too many submissions. Please wait a minute and try again.');
-    const configuredRoute = form.crmRouting ?? (preview ? asset.data().crmRouting : state.data()?.crmRouting);
+    const configuredRoute = form.crmRouting ?? (preview || verifiedViaPublishedSite ? asset.data().crmRouting : state.data()?.crmRouting);
     const routing = await resolveCRMRoute(tx, root, configuredRoute);
-    const createdAt = new Date(timestamp).toISOString(), source = asset.data().formAsset ? 'Forms' : asset.data().kind === 'funnel' ? 'Funnel' : 'Website';
+    const createdAt = new Date(timestamp).toISOString();
+    const source = asset.data().formAsset ? 'Forms' : asset.data().kind === 'funnel' ? 'Funnel' : 'Website';
+    const resolvedName = name || email || phone || 'Website visitor';
     tx.set(rateRef, { windowStart: recent ? previous.windowStart : timestamp, count: recent ? previous.count + 1 : 1 });
     tx.set(leadRef, {
       id: leadId, sourceAssetId: assetId, sourcePageId: pageId, sourceFormId: formId,
       sourceAssetName: String(asset.data().name || '').slice(0, 160), sourceStep: String(form.step || '').slice(0, 160),
-      name: name || email || phone || 'Website visitor', email, message, phone, source, preview,
+      name: resolvedName, email, message, phone, source, preview,
       ...routing, customFields, customFieldLabels: labels,
-      owner: 'Unassigned', company: '', value: 0, interest: message, avatar: (name || email || 'V').slice(0, 2).toUpperCase(), color: 'lilac',
+      owner: 'Unassigned', company: '', value: 0, interest: message, avatar: (resolvedName || 'V').slice(0, 2).toUpperCase(), color: 'lilac',
       bookingStatus: 'Not Scheduled', qualificationStatus: 'Pending', followUpState: 'NEW',
       hasWhatsAppConsent: false, hasMessagingConsent: false, hasEmailConsent: false,
       tags: preview ? ['Preview'] : [], notes: message ? [message] : [],
       activities: [{ id: `capture-${leadId}`, type: 'capture', title: 'Form submitted', detail: `${asset.data().name} · ${form.step}`, at: createdAt }],
       createdAt, lastActivity: createdAt, captureFingerprint: fingerprint,
     });
+    tx.set(contactRef, {
+      id: leadId,
+      leadId,
+      sourceAssetId: assetId,
+      name: resolvedName,
+      email,
+      phone,
+      company: '',
+      source,
+      status: 'Active',
+      createdAt,
+      updatedAt: createdAt,
+    }, { merge: true });
     tx.set(eventRef, { id: eventRef.id, type: 'lead.captured', resource: 'assets', resourceId: assetId, sourceAssetId: assetId, leadId, pageId, formId, step: form.step, source, actorId, preview, device: ['desktop', 'tablet', 'mobile'].includes(input.device) ? input.device : 'desktop', createdAt });
     return { accepted: true, leadId };
   });

@@ -14,7 +14,7 @@ import { makeLead } from './crm/model';
 import { useAgentConfiguration } from '../backend/useAgentConfiguration';
 import { GosPlayground } from './GosPlayground';
 import { KnowledgeWorkflow } from './KnowledgeWorkflow';
-import { api as channelApi, type Channel as LiveChannel, type MetaPage } from './flow-builder/api';
+import { api as channelApi, isChannelLinked, type Channel as LiveChannel, type MetaPage } from './flow-builder/api';
 import { metaConnectWindow } from './flow-builder/metaSdk';
 import { createPortal } from "react-dom";
 import { useDispatch, useSelector } from "react-redux";
@@ -674,6 +674,7 @@ export const AIFollowUp: React.FC<Props> = ({ notify: notifyParent, section = "f
   const [overviewRemote, setOverviewRemote] = React.useState<FollowUpOverviewData | null>(() => warmOverviewCache.get(overviewScopeKey) ?? null);
   const [overviewLoading, setOverviewLoading] = React.useState<boolean>(() => !isAutomation && !warmOverviewCache.get(overviewScopeKey));
   const [overviewError, setOverviewError] = React.useState('');
+  const [liveChannels, setLiveChannels] = React.useState<LiveChannel[]>([]);
   const lang = useUILanguage();
   const isAr = lang.startsWith('ar');
   // The header shows "Workspace / Automation / <section>" on the Automation page.
@@ -700,17 +701,67 @@ export const AIFollowUp: React.FC<Props> = ({ notify: notifyParent, section = "f
   const [modal, setModal] = React.useState("");
 
   const assistantEnabled = api.assistant.live_enabled;
-  const setAssistantEnabled = (live_enabled: boolean) => api.updateAssistant({ live_enabled });
   const readySourcesCount = React.useMemo(
-    () => api.sources.filter(s => s.status === 'ready').length,
+    () => api.sources.filter(s => s.status === 'ready' && s.type !== 'instructions').length,
     [api.sources],
   );
+  const liveChannelByKey = React.useMemo(() => {
+    const map = new Map<string, LiveChannel>();
+    for (const c of liveChannels) {
+      map.set(String(c.channel || '').toLowerCase(), c);
+    }
+    return map;
+  }, [liveChannels]);
+  const hasAnyLinkedChannel = React.useMemo(
+    () => liveChannels.some(c => isChannelLinked(c)),
+    [liveChannels],
+  );
+  const setAssistantEnabled = async (live_enabled: boolean) => {
+    if (live_enabled && readySourcesCount === 0) {
+      showToast.error(
+        isAr
+          ? 'أضف مصدر معرفة جاهز (مثل FAQ أو ملف أو موقع) قبل تفعيل الرد التلقائي.'
+          : translateText('Add a ready knowledge source before turning on live replies.'),
+      );
+      setTab('Knowledge');
+      return false;
+    }
+    if (live_enabled && !hasAnyLinkedChannel) {
+      showToast.info(
+        isAr
+          ? 'تم تفعيل المساعد، ولكن لا توجد قناة تواصل مربوطة بعد. اربط قناة من الإعدادات ← التكاملات.'
+          : translateText('Assistant enabled, but no messaging channel is linked yet. Connect one in Settings → Integrations.'),
+      );
+    }
+    return api.updateAssistant({ live_enabled });
+  };
   const masterFollowUpEnabled = React.useMemo(
     () =>
       Boolean(api.assistant.live_enabled) &&
-      ['instagram', 'whatsapp', 'messenger', 'webchat'].some(ch => Boolean(api.assistant.channels?.[ch])),
-    [api.assistant.live_enabled, api.assistant.channels],
+      ['instagram', 'whatsapp', 'messenger', 'webchat'].some(ch => {
+        if (!api.assistant.channels?.[ch]) return false;
+        if (ch === 'webchat') return true;
+        const live = liveChannelByKey.get(ch);
+        return Boolean(live && isChannelLinked(live));
+      }),
+    [api.assistant.live_enabled, api.assistant.channels, liveChannelByKey],
   );
+
+  React.useEffect(() => {
+    if (explicitDemoMode) return;
+    let active = true;
+    channelApi
+      .channels()
+      .then(list => {
+        if (active && Array.isArray(list)) setLiveChannels(list);
+      })
+      .catch(() => {
+        if (active) setLiveChannels([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [explicitDemoMode, overviewScopeKey, overviewRefreshSeq]);
 
   React.useEffect(() => {
     if (isAutomation || explicitDemoMode) {
@@ -750,6 +801,18 @@ export const AIFollowUp: React.FC<Props> = ({ notify: notifyParent, section = "f
 
   const handleToggleChannelTopBar = async (channelId: TopBarChannelItem['id'], next: boolean) => {
     const apiKey = channelId === 'website' ? 'webchat' : channelId;
+    if (next && channelId !== 'website') {
+      const live = liveChannelByKey.get(channelId);
+      if (!live || !isChannelLinked(live)) {
+        showToast.error(
+          isAr
+            ? `قناة ${channelId} غير مربوطة بعد. اربطها من الإعدادات ← التكاملات أولاً.`
+            : translateText(`Connect ${channelId === 'whatsapp' ? 'WhatsApp' : channelId === 'instagram' ? 'Instagram' : 'Messenger'} in Settings → Integrations first.`),
+        );
+        navigate('/dashboard/settings/integrations');
+        return;
+      }
+    }
     const nextChannels = { ...api.assistant.channels, [apiKey]: next };
     const shouldTurnLive = next && !api.assistant.live_enabled && readySourcesCount > 0;
     const ok = await api.updateAssistant({
@@ -1408,13 +1471,17 @@ export const AIFollowUp: React.FC<Props> = ({ notify: notifyParent, section = "f
       tone: assistantTone,
       use_emojis: assistantUseEmojis,
     })) return;
-    if (!api.assistant.live_enabled) {
+    if (!api.assistant.live_enabled && readySourcesCount > 0 && hasAnyLinkedChannel) {
       if (!await api.updateAssistant({ live_enabled: true })) return;
     }
 
     setAssistantStep(1);
     setModal("");
-    tell(`${next.name} is active and saved to your workspace.`);
+    tell(
+      readySourcesCount > 0 && hasAnyLinkedChannel
+        ? `${next.name} is active and saved to your workspace.`
+        : `${next.name} is saved to your workspace. Add a ready knowledge source and link a channel before turning on live replies.`,
+    );
   };
   const openTemplateEditor = (item?: TemplateItem) => {
     setEditingTemplateId(item?.custom ? item.id : null);
@@ -2520,15 +2587,19 @@ export const AIFollowUp: React.FC<Props> = ({ notify: notifyParent, section = "f
       email: r.lead.email && r.lead.email !== '—' ? r.lead.email : null,
       ai_paused: Boolean(r.takenOver),
     }));
-    const chItems = (['instagram', 'whatsapp', 'messenger', 'webchat'] as const).map(ch => ({
-      channel: ch,
-      enabled: Boolean(api.assistant.channels?.[ch]),
-      linked: ch === 'webchat' || Boolean(api.assistant.channels?.[ch]),
-      connected: Boolean(api.assistant.channels?.[ch]),
-      external_id: null,
-      name: null,
-      conversations: rows.filter(r => r.channel === (ch === 'webchat' ? 'website' : ch)).length,
-    }));
+    const chItems = (['instagram', 'whatsapp', 'messenger', 'webchat'] as const).map(ch => {
+      const live = ch === 'webchat' ? undefined : liveChannelByKey.get(ch);
+      const linked = ch === 'webchat' ? true : Boolean(live && isChannelLinked(live));
+      return {
+        channel: ch,
+        enabled: Boolean(api.assistant.channels?.[ch]),
+        linked,
+        connected: linked && Boolean(api.assistant.channels?.[ch]),
+        external_id: live?.external_id ?? null,
+        name: live?.name ?? null,
+        conversations: rows.filter(r => r.channel === (ch === 'webchat' ? 'website' : ch)).length,
+      };
+    });
     return {
       days: overviewDays,
       live_enabled: Boolean(api.assistant.live_enabled),
@@ -2575,18 +2646,30 @@ export const AIFollowUp: React.FC<Props> = ({ notify: notifyParent, section = "f
       ],
       recent_conversations: recentConvs,
     };
-  }, [overviewDays, metrics, rows, api.assistant.channels, api.assistant.live_enabled, masterFollowUpEnabled, readySourcesCount]);
+  }, [overviewDays, metrics, rows, api.assistant.channels, api.assistant.live_enabled, masterFollowUpEnabled, readySourcesCount, liveChannelByKey]);
 
-  const effectiveOverview = overviewRemote ?? overviewFallback;
+  const effectiveOverview = React.useMemo(() => {
+    if (!overviewRemote) return overviewFallback;
+    const workspaceLeadsCount = metrics.leads.length;
+    if (overviewRemote.kpis.leads === workspaceLeadsCount) return overviewRemote;
+    return {
+      ...overviewRemote,
+      kpis: {
+        ...overviewRemote.kpis,
+        leads: workspaceLeadsCount,
+      },
+    };
+  }, [overviewRemote, overviewFallback, metrics.leads.length]);
 
   const topBarChannels: TopBarChannelItem[] = React.useMemo(() => {
     const mapId = (apiCh: string): TopBarChannelItem['id'] => (apiCh === 'webchat' ? 'website' : apiCh as TopBarChannelItem['id']);
     const remoteByCh = new Map(effectiveOverview.channels.map(c => [mapId(c.channel), c]));
     return (['instagram', 'whatsapp', 'messenger', 'website'] as const).map(chId => {
       const remote = remoteByCh.get(chId);
+      const live = chId === 'website' ? undefined : liveChannelByKey.get(chId);
       const localCount = rows.filter(r => r.channel === chId).length;
       const enabled = Boolean(channelsOn[chId]);
-      const linked = remote ? remote.linked : (chId === 'website' || enabled);
+      const linked = chId === 'website' ? true : live ? isChannelLinked(live) : false;
       return {
         id: chId,
         name: chId === 'website' ? 'Website Chat' : chId === 'whatsapp' ? 'WhatsApp' : chId === 'instagram' ? 'Instagram' : 'Messenger',
@@ -2595,7 +2678,7 @@ export const AIFollowUp: React.FC<Props> = ({ notify: notifyParent, section = "f
         conversations: remote ? Math.max(remote.conversations, localCount) : localCount,
       };
     });
-  }, [effectiveOverview.channels, channelsOn, rows]);
+  }, [effectiveOverview.channels, channelsOn, rows, liveChannelByKey]);
 
   const activeMainTab: FollowUpMainTab =
     tab === 'AI Assistants' || tab === 'Knowledge' || tab === 'Settings' ? tab : 'Overview';

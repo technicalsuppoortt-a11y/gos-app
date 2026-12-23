@@ -422,6 +422,11 @@ function buildScopeDescriptor(
     clientPaths.push(['settings', `paymentMethods_user_${secondaryId}`]);
   }
   const barePrimary = primaryId.replace(/^workspace-/, '');
+  if (barePrimary && barePrimary !== primaryId && barePrimary !== secondaryId) {
+    paths.push(['settings', `paymentMethods_user_${barePrimary}`]);
+    paths.push(['tenants', barePrimary, 'paymentMethods', 'config']);
+    clientPaths.push(['settings', `paymentMethods_user_${barePrimary}`]);
+  }
   const backendTargetId = isSelf && userId ? userId : barePrimary || primaryId || 'user';
   const workspaceOwnerId = isSelf && userId ? userId : barePrimary;
   return {

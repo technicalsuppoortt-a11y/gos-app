@@ -10,11 +10,12 @@ export const BuilderFormCaptureContext = createContext<((submission: Submission)
 
 export async function sendBuilderLead(assetId: string, pageId: string, device: string, submission: Submission, capture?: PublicCaptureConfig) {
   const data = { ...submission, assetId, pageId, device };
-  if (!capture) return callBackend('captureAssetLead', { ...data, preview: true });
+  if (!capture || !capture.tenantId) return callBackend('captureAssetLead', { ...data, preview: true });
+  if (!capture.endpoint) return callBackend('captureAssetLead', { ...data, tenantId: capture.tenantId, captureToken: capture.captureToken || '' });
   const endpoint = new URL(capture.endpoint);
   if (endpoint.protocol !== 'https:' || !/^us-central1-[a-z0-9-]+\.cloudfunctions\.net$/.test(endpoint.hostname) || endpoint.pathname !== '/captureAssetLead') throw new Error('This form needs to be republished before receiving submissions.');
   try {
-    const response = await fetch(endpoint.href, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ data: { ...data, tenantId: capture.tenantId, captureToken: capture.captureToken } }), signal: AbortSignal.timeout(30000) });
+    const response = await fetch(endpoint.href, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ data: { ...data, tenantId: capture.tenantId, captureToken: capture.captureToken || '' } }), signal: AbortSignal.timeout(30000) });
     const result = await response.json().catch(() => ({}));
     if (!response.ok || result.error || result.result?.accepted !== true) throw new Error(result.error?.message || 'Could not send this form. Your details are still here; please try again.');
     Tracking.lead({ assetId, pageId, source: 'published_form' });

@@ -46,16 +46,20 @@ export interface AIWebsiteBrief {
 
 const WEBSITE_HERO_IMAGES: { match: RegExp; url: string }[] = [
   {
+    match: /laser|hair removal|ipl|skincare|skin care|dermatolog|aesthetic|beauty|salon|spa|cosmetic|hair|facial|ليزر|إزالة الشعر|ازالة الشعر|تجميل|صالون|بشرة|عناية بالبشرة|جلدية/i,
+    url: 'https://images.unsplash.com/photo-1570172619644-dfd03ed5d881?auto=format&fit=crop&w=1400&q=80',
+  },
+  {
+    match: /dental|dentist|orthodont|teeth|أسنان|اسنان|تقويم الأسنان/i,
+    url: 'https://images.unsplash.com/photo-1629909613654-28e377c37b09?auto=format&fit=crop&w=1400&q=80',
+  },
+  {
     match: /fitness|gym|workout|athlet|personal train|fitness coach|wellness|yoga|pilates|nutrition|weight|strength|sport|رياض|لياق|نادي|تغذية|صحة|مدرب رياضي/i,
     url: 'https://images.unsplash.com/photo-1571019614242-c5c5dee9f50b?auto=format&fit=crop&w=1400&q=80',
   },
   {
-    match: /clinic|medical|dental|doctor|hospital|therap|physio|عياد|طب|مستشفى|أسنان|علاج/i,
-    url: 'https://images.unsplash.com/photo-1629909613654-28e377c37b09?auto=format&fit=crop&w=1400&q=80',
-  },
-  {
-    match: /beauty|salon|spa|skin|cosmetic|hair|aesthetic|تجميل|صالون|بشرة|عناية/i,
-    url: 'https://images.unsplash.com/photo-1560066984-138dadb4c035?auto=format&fit=crop&w=1400&q=80',
+    match: /clinic|medical|doctor|hospital|therap|physio|عياد|طب|مستشفى|علاج/i,
+    url: 'https://images.unsplash.com/photo-1519494026892-80bbd2d6fd0d?auto=format&fit=crop&w=1400&q=80',
   },
   {
     match: /real estate|property|interior|architecture|decor|home|villa|عقار|ديكور|تصميم داخلي|معمار|منازل/i,
@@ -171,16 +175,16 @@ function mergeWebsiteDraft(
       : base.benefits;
 
   const testimonials =
-    Array.isArray(partial.testimonials) && partial.testimonials.length >= 1
+    Array.isArray(partial.testimonials)
       ? partial.testimonials
-          .filter(t => t && typeof t.quote === 'string' && t.quote.trim())
+          .filter(t => t && typeof t.quote === 'string' && t.quote.trim() && typeof t.author === 'string' && t.author.trim())
           .slice(0, 3)
-          .map((t, idx) => ({
-            author: w(t.author, base.testimonials[idx]?.author || 'Client'),
-            role: w(t.role, base.testimonials[idx]?.role || ''),
-            quote: w(t.quote, base.testimonials[idx]?.quote || ''),
+          .map(t => ({
+            author: w(t.author),
+            role: w(t.role, ''),
+            quote: w(t.quote),
           }))
-      : base.testimonials;
+      : [];
 
   const faq =
     Array.isArray(partial.faq) && partial.faq.length >= 2
@@ -386,7 +390,7 @@ export function buildAIWebsiteAsset(
         { backgroundColor: surfaceTint, padding: '40', textAlign: align },
         makeBenefitColumns(),
       ),
-      makeTestimonials(),
+      ...(draft.testimonials.length ? [makeTestimonials()] : []),
       makeFaq(),
       homeContactSection,
     ],
@@ -537,7 +541,7 @@ export function buildAIWebsiteAsset(
           { backgroundColor: surfaceTint, padding: '40', textAlign: align },
           aboutValuesCols,
         ),
-        makeTestimonials(),
+        ...(draft.testimonials.length ? [makeTestimonials()] : []),
       ],
     };
 
@@ -598,6 +602,7 @@ export function buildAIWebsiteAsset(
       font: ar ? 'Cairo' : 'Manrope',
       corners: 'Rounded',
     },
+    language: brief.language,
   };
 
   return {
@@ -660,7 +665,7 @@ export async function generateAIWebsiteAsset(
     `Primary Website Goal: ${brief.goal}`,
     `Website Structure: ${brief.structure === 'multipage' ? 'Multi-page website (Home, Services, About, Contact)' : 'Single-page conversion landing website'}`,
     `Tone of Voice: ${brief.tone}`,
-    `Required JSON keys: headline, subheadline, cta, benefits (array of 3 {title, description}), testimonials (array of 2 {author, role, quote}), formTitle, formSubheadline, formCta, formFields (array of 3-4 {label, type, required, placeholder}), faq (array of 3 {question, answer}), orderHeadline, orderSummary, thankYouHeadline, thankYouBody, nextActionCta.`,
+    `Required JSON keys: headline, subheadline, cta, benefits (array of 3 {title, description}), testimonials (EMPTY array [] unless the brief explicitly supplies real quotes — NEVER invent fake customer names, ratings, or statistics), formTitle, formSubheadline, formCta, formFields (array of 3-4 {label, type, required, placeholder}), faq (array of 3 {question, answer}), orderHeadline, orderSummary, thankYouHeadline, thankYouBody, nextActionCta.`,
   ].join('\n');
 
   if (!isDemo) {

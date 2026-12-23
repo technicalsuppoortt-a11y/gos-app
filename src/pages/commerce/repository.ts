@@ -60,9 +60,10 @@ function commit<T>(change: (current: Product[]) => { next: Product[]; result: T 
   const operation = pendingWrite.catch(() => {}).then(async () => {
     if (storageKey() !== scope) throw new Error('Your workspace changed. Open the product again before saving.');
     const { next, result } = change(read(scope));
-    await cloudStorage.setItem(scope, JSON.stringify(next));
+    const serialized = JSON.stringify(next);
+    await cloudStorage.setItem(scope, serialized);
     if (storageKey() !== scope) throw new Error('Your workspace changed while saving.');
-    if (storageKey() === scope) { products = next; listeners.forEach(fn => fn()); }
+    if (storageKey() === scope) { rawProducts = serialized; products = next; listeners.forEach(fn => fn()); }
     return result;
   });
   pendingWrite = operation;

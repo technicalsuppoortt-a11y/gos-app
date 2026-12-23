@@ -36,32 +36,64 @@ service firebase.storage {
       allow delete: if request.auth != null && request.auth.uid == userId;
     }
     match /tenants/{tenantId}/commerce/{allPaths=**} {
-      function workspaceAccount() {
-        let profileRef = /databases/(default)/documents/users/$(request.auth.uid);
-        let memberRef = /databases/(default)/documents/tenants/$(tenantId)/members/$(request.auth.uid);
-        let profile = firestore.get(profileRef).data;
-        return request.auth.token.get('role', '') != 'CUSTOMER'
-          && !(profile.get('role', '') in ['PLATFORM_SUPPORT', 'PLATFORM_FINANCE', 'CUSTOMER'])
-          && !(profile.get('status', '') in ['Deactivated', 'Inactive', 'Suspended', 'Deleted'])
-          && (request.auth.uid == tenantId || profile.get('tenantId', '') == tenantId
-            || request.auth.token.get('tenantId', '') == tenantId || profile.get('role', '') in ['ADMIN', 'SUPER_ADMIN']
-            || firestore.get(memberRef).data.get('active', false));
+      function workspaceMemberRole(scope) {
+        let mRef = /databases/(default)/documents/tenants/$(scope)/members/$(request.auth.uid);
+        let sRef = /databases/(default)/documents/settings/team_$(scope)/members/$(request.auth.uid);
+        return firestore.exists(sRef) && firestore.get(sRef).data.get('deleted', false) != true && firestore.get(sRef).data.get('active', true) != false
+          ? firestore.get(sRef).data.get('role', '')
+          : firestore.exists(mRef) && firestore.get(mRef).data.get('active', false)
+            ? firestore.get(mRef).data.get('role', '')
+            : '';
       }
-      allow read, write: if request.auth != null && workspaceAccount();
+      function workspaceAccount(requireWrite) {
+        let profileRef = /databases/(default)/documents/users/$(request.auth.uid);
+        let hasProfile = firestore.exists(profileRef);
+        let profile = hasProfile ? firestore.get(profileRef).data : {};
+        let isOwner = request.auth.uid == tenantId || tenantId == 'workspace-' + request.auth.uid;
+        let isAdmin = hasProfile && profile.get('role', '') in ['ADMIN', 'SUPER_ADMIN'];
+        let mRole = workspaceMemberRole(tenantId);
+        let isMember = mRole != '';
+        let isViewer = !isOwner && !isAdmin && (mRole in ['Viewer', 'viewer']);
+        return request.auth.token.get('role', '') != 'CUSTOMER'
+          && !(hasProfile && profile.get('role', '') in ['PLATFORM_SUPPORT', 'PLATFORM_FINANCE', 'CUSTOMER'])
+          && !(hasProfile && profile.get('status', '') in ['Deactivated', 'Inactive', 'Suspended', 'Deleted'])
+          && (!requireWrite || !isViewer)
+          && (isOwner || isAdmin || (hasProfile && profile.get('tenantId', '') == tenantId)
+            || request.auth.token.get('tenantId', '') == tenantId
+            || isMember);
+      }
+      allow read: if request.auth != null && workspaceAccount(false);
+      allow write: if request.auth != null && workspaceAccount(true);
     }
     match /tenants/{tenantId}/media/{allPaths=**} {
-      function workspaceMediaAccount() {
-        let profileRef = /databases/(default)/documents/users/$(request.auth.uid);
-        let memberRef = /databases/(default)/documents/tenants/$(tenantId)/members/$(request.auth.uid);
-        let profile = firestore.get(profileRef).data;
-        return request.auth.token.get('role', '') != 'CUSTOMER'
-          && !(profile.get('role', '') in ['PLATFORM_SUPPORT', 'PLATFORM_FINANCE', 'CUSTOMER'])
-          && !(profile.get('status', '') in ['Deactivated', 'Inactive', 'Suspended', 'Deleted'])
-          && (request.auth.uid == tenantId || profile.get('tenantId', '') == tenantId
-            || request.auth.token.get('tenantId', '') == tenantId || profile.get('role', '') in ['ADMIN', 'SUPER_ADMIN']
-            || firestore.get(memberRef).data.get('active', false));
+      function workspaceMediaMemberRole(scope) {
+        let mRef = /databases/(default)/documents/tenants/$(scope)/members/$(request.auth.uid);
+        let sRef = /databases/(default)/documents/settings/team_$(scope)/members/$(request.auth.uid);
+        return firestore.exists(sRef) && firestore.get(sRef).data.get('deleted', false) != true && firestore.get(sRef).data.get('active', true) != false
+          ? firestore.get(sRef).data.get('role', '')
+          : firestore.exists(mRef) && firestore.get(mRef).data.get('active', false)
+            ? firestore.get(mRef).data.get('role', '')
+            : '';
       }
-      allow read, write: if request.auth != null && workspaceMediaAccount();
+      function workspaceMediaAccount(requireWrite) {
+        let profileRef = /databases/(default)/documents/users/$(request.auth.uid);
+        let hasProfile = firestore.exists(profileRef);
+        let profile = hasProfile ? firestore.get(profileRef).data : {};
+        let isOwner = request.auth.uid == tenantId || tenantId == 'workspace-' + request.auth.uid;
+        let isAdmin = hasProfile && profile.get('role', '') in ['ADMIN', 'SUPER_ADMIN'];
+        let mRole = workspaceMediaMemberRole(tenantId);
+        let isMember = mRole != '';
+        let isViewer = !isOwner && !isAdmin && (mRole in ['Viewer', 'viewer']);
+        return request.auth.token.get('role', '') != 'CUSTOMER'
+          && !(hasProfile && profile.get('role', '') in ['PLATFORM_SUPPORT', 'PLATFORM_FINANCE', 'CUSTOMER'])
+          && !(hasProfile && profile.get('status', '') in ['Deactivated', 'Inactive', 'Suspended', 'Deleted'])
+          && (!requireWrite || !isViewer)
+          && (isOwner || isAdmin || (hasProfile && profile.get('tenantId', '') == tenantId)
+            || request.auth.token.get('tenantId', '') == tenantId
+            || isMember);
+      }
+      allow read: if request.auth != null && workspaceMediaAccount(false);
+      allow write: if request.auth != null && workspaceMediaAccount(true);
     }
     // Template gallery images. System templates (super admin library) and each admin's own templates.
     function templateRole() {

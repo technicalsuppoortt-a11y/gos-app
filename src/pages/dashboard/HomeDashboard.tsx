@@ -24,6 +24,7 @@ import "./welcome-art.css";
 import { useSelector } from 'react-redux';
 import type { RootState } from '../../store';
 import { usePhoenixBrand } from '../../backend/phoenixBrand';
+import { useWorkspaceAccess } from '../settings/useModuleAccess';
 
 /* ------------------------------------------------------------------ */
 /* Design tokens                                                       */
@@ -343,40 +344,46 @@ const KPIS: {
   points: number[];
 }[] = [];
 
-const QUICK_ACTIONS: { label: string; icon: IconC; tone: Tone; to: string }[] =
+const QUICK_ACTIONS: { label: string; module: string; icon: IconC; tone: Tone; to: string }[] =
   [
     {
       label: "Create Funnel",
+      module: "funnels",
       icon: IcFunnel,
       tone: "purple",
       to: "/dashboard/funnels/new",
     },
     {
       label: "Create Website",
+      module: "funnels",
       icon: IcWebsite,
       tone: "blue",
       to: "/dashboard/websites?action=new",
     },
     {
       label: "Add Product",
+      module: "products",
       icon: IcBagPlus,
       tone: "green",
       to: "/dashboard/products-payments/products/new",
     },
     {
       label: "New Campaign",
+      module: "follow-up",
       icon: IcSend,
       tone: "orange",
       to: "/dashboard/automation?tab=campaigns&action=new",
     },
     {
       label: "Add Contact",
+      module: "contacts",
       icon: IcUserPlus,
       tone: "sky",
       to: "/dashboard/contacts?action=new",
     },
     {
       label: "Book Appointment",
+      module: "booking",
       icon: IcCalendarPlus,
       tone: "indigo",
       to: "/dashboard/booking/appointments/new?returnTo=bookings",
@@ -922,6 +929,9 @@ function KpiRow() {
 function QuickActions() {
   useUILanguage();
   const navigate = useNavigate();
+  const { isViewer, canWrite } = useWorkspaceAccess();
+  const visibleActions = isViewer ? [] : QUICK_ACTIONS.filter(a => canWrite(a.module));
+  if (!visibleActions.length) return null;
   return (
     <section
       data-dashboard-section="quick-actions"
@@ -937,7 +947,7 @@ function QuickActions() {
           <span className="gos-qa-divider" aria-hidden="true" />
         </div>
         <div className="grid grid-cols-2 gap-1.5 flex-1 sm:grid-cols-3 lg:grid-cols-6">
-          {localizeNode(QUICK_ACTIONS.map((a) => {
+          {localizeNode(visibleActions.map((a) => {
             const t = TONES[a.tone];
             return (
               <button

@@ -191,9 +191,6 @@ export function BuilderEnhancedPreview({
   });
   const [selectedPayMethodId, setSelectedPayMethodId] = useState('');
 
-  const { activeMethods, methods, products, loading: gatewaysLoading, settingsRoute } =
-    useBuilderPaymentGateways();
-
   const surfaceBg = isDark ? 'rgba(15, 23, 42, 0.85)' : '#ffffff';
   const surfaceBorder = isDark ? 'rgba(148, 163, 184, 0.22)' : '#e2e8f0';
   const headingColor = isDark ? '#f8fafc' : '#0f172a';
@@ -764,15 +761,16 @@ export function BuilderEnhancedPreview({
             value={splitPct}
             aria-label={t('Compare before and after images')}
             onChange={e => setSplitPct(Number(e.target.value))}
-            onClick={e => e.stopPropagation()}
+            onClick={editorMode ? undefined : e => e.stopPropagation()}
             style={{
               position: 'absolute',
               inset: 0,
               width: '100%',
               height: '100%',
               opacity: 0,
-              cursor: 'ew-resize',
+              cursor: editorMode ? 'pointer' : 'ew-resize',
               margin: 0,
+              pointerEvents: editorMode ? 'none' : 'auto',
             }}
           />
         </div>
@@ -865,7 +863,53 @@ export function BuilderEnhancedPreview({
     );
   }
 
-  // 7. PAYMENT (Wired to Active Gateways for User / Admin / Super Admin)
+  // 7. PAYMENT (Isolated hook so other enhanced elements never subscribe to payment methods)
+  return (
+    <PaymentElementPreview
+      item={item}
+      isDark={isDark}
+      editorMode={editorMode}
+      language={language}
+      onAction={onAction}
+      selectedPayMethodId={selectedPayMethodId}
+      setSelectedPayMethodId={setSelectedPayMethodId}
+      surfaceBg={surfaceBg}
+      surfaceBorder={surfaceBorder}
+      headingColor={headingColor}
+      mutedColor={mutedColor}
+    />
+  );
+}
+
+function PaymentElementPreview({
+  item,
+  isDark,
+  editorMode,
+  language,
+  onAction,
+  selectedPayMethodId,
+  setSelectedPayMethodId,
+  surfaceBg,
+  surfaceBorder,
+  headingColor,
+  mutedColor,
+}: {
+  item: BuilderSection;
+  isDark: boolean;
+  editorMode: boolean;
+  language?: string;
+  onAction: (section: BuilderSection) => void;
+  selectedPayMethodId: string;
+  setSelectedPayMethodId: (id: string) => void;
+  surfaceBg: string;
+  surfaceBorder: string;
+  headingColor: string;
+  mutedColor: string;
+}) {
+  const { translateText: t, localizeNode: loc } = useDisplayLanguage(language);
+  const { activeMethods, methods, products, loading: gatewaysLoading, settingsRoute } =
+    useBuilderPaymentGateways();
+
   const linkedProduct = products.find(
     p => p.id === item.content.productId || p.name === item.content.productId,
   );

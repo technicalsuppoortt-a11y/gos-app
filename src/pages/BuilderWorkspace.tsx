@@ -45,6 +45,7 @@ import { backendError } from '../backend/firebase';
 import { useSelector } from 'react-redux';
 import type { RootState } from '../store';
 import { useUILanguage, translateText, localizeNode, useDisplayLanguage } from '../i18n/display';
+import { defaultFormThankYou, type AssetLanguage } from './asset-language';
 import {OrderedElementParts,orderedCompositeOutput} from './element-reordering';
 import {PageFlyInspector} from './PageFlyInspector';
 import {EditableElementPart, ElementSelectionContext} from './EditableElementPart';
@@ -80,7 +81,7 @@ export type BuilderSection = { children?: BuilderSection[][]; id: string; type: 
 type GalleryImage = { id: string; src: string; alt: string };
 type Testimonial = { id: string; author: string; role: string; quote: string; rating: number; avatar: string };
 type PricePlan = { id: string; name: string; price: string; period: string; features: string[]; button: string; highlighted: boolean };
-export type BuilderPage = { staticPageKind?: StaticPageKind; hideFromNavigation?: boolean; id: string; name: string; status?: 'Draft' | 'Published'; path: string; seoTitle: string; seoDescription: string; headline: string; subheadline: string; cta: string; showHeader: boolean; header: string; showFooter: boolean; footer: string; featuredImage: string; customCode?: string; backgroundColor?: string; hideOnMobile?: boolean; noIndex?: boolean; sections: BuilderSection[]; isFunnelStep?: boolean; templateSelected?: boolean; stepType?: string; stepCategory?: string; crmRouting?: { pipelineId?: string; stageId?: string }; stepConfig?: import('./funnel-systeme-model').FunnelStepConfiguration };
+export type BuilderPage = { staticPageKind?: StaticPageKind; hideFromNavigation?: boolean; id: string; name: string; status?: 'Draft' | 'Published'; language?: 'en' | 'ar' | 'nl' | 'de'; path: string; seoTitle: string; seoDescription: string; headline: string; subheadline: string; cta: string; showHeader: boolean; header: string; showFooter: boolean; footer: string; featuredImage: string; customCode?: string; backgroundColor?: string; hideOnMobile?: boolean; noIndex?: boolean; sections: BuilderSection[]; isFunnelStep?: boolean; templateSelected?: boolean; stepType?: string; stepCategory?: string; crmRouting?: { pipelineId?: string; stageId?: string }; stepConfig?: import('./funnel-systeme-model').FunnelStepConfiguration };
 export type FunnelModel = { name: string; goal: string; audience: string; offer: string; pagesFlow: string[]; events: string[]; status: 'Draft' | 'Published'; goalType?: 'audience' | 'sell' | 'custom' | 'ai'; currency?: string; funnelActive?: boolean; deadlineSettings?: import('./funnel-systeme-model').FunnelDeadlineSettings };
 const fitnessHero = 'https://images.unsplash.com/photo-1517836357463-d25dfeac3438?auto=format&fit=crop&w=1800&h=760&q=90&crop=faces';
 const coachingTeamImage = 'https://images.unsplash.com/photo-1571019613454-1cb2f99b2d8b?auto=format&fit=crop&w=1200&h=800&q=90';
@@ -176,7 +177,7 @@ function createFunnelStepPage(step: FunnelStep): BuilderPage {
 }
 
 export type BuilderVersionEntry = { id: string; version: string; status: 'Draft' | 'Published'; savedAt: string };
-export type BuilderDocument = { brandKit?: import('../branding/activeBrandKit').ActiveBrandKit; appBlocks?: string[]; pages: BuilderPage[]; funnel: FunnelModel; steps: FunnelStep[]; inactivePage?: BuilderPage; versions?: BuilderVersionEntry[]; theme?: { color: string; font: string; corners: string } };
+export type BuilderDocument = { language?: 'en' | 'ar' | 'nl' | 'de'; brandKit?: import('../branding/activeBrandKit').ActiveBrandKit; appBlocks?: string[]; pages: BuilderPage[]; funnel: FunnelModel; steps: FunnelStep[]; inactivePage?: BuilderPage; versions?: BuilderVersionEntry[]; theme?: { color: string; font: string; corners: string } };
 export function createBuilderDocument(mode: BuilderMode, name: string, image: string, count?: number, template?: string): BuilderDocument {
   const steps = mode === 'funnel' ? defaultFunnelSteps.slice(0, count ?? 5).map(step => ({...step})) : [];
   const websiteTemplates = structuredClone(initialPages).filter(page => !page.isFunnelStep);
@@ -288,6 +289,7 @@ export const BuilderWorkspace: React.FC<{
   const brandSignature = JSON.stringify(assetDocument?.brandKit);
   useEffect(() => {
     const kit = assetDocument?.brandKit as (typeof assetDocument extends { brandKit?: infer B } ? B : any) & { aiGenerated?: boolean; primaryColor?: string };
+    if (publishing.current) return;
     if (!kit || JSON.stringify(previousBrand.current) === brandSignature) return;
     if (kit.aiGenerated || (funnel as { goalType?: string })?.goalType === 'ai') {
       previousBrand.current = kit;
@@ -301,6 +303,9 @@ export const BuilderWorkspace: React.FC<{
   }, [brandSignature, assetDocument?.brandKit, funnel, funnelSteps, themeColor, headingFont]);
   const didMountSyncRef = useRef(false);
   const suppressNextDirtySyncRef = useRef(false);
+  const publishing = useRef(false);
+  const draggingBlockRef = useRef<string | null>(null);
+  const [hasDraggingBlock, setHasDraggingBlock] = useState(false);
   useEffect(() => { if (Array.isArray(assetDocument?.versions)) setVersions(assetDocument.versions); }, [assetDocument?.versions]);
   const theme = useSelector((state: RootState) => state.ui.theme);
   const isDark = theme === 'dark';
@@ -556,7 +561,7 @@ export const BuilderWorkspace: React.FC<{
   };
   useEffect(() => {
     try {
-      if (!didMountSyncRef.current) { didMountSyncRef.current = true; return; } if (suppressNextDirtySyncRef.current) { suppressNextDirtySyncRef.current = false; return; } if(initialAsset.current) { const pending = onChangeRef.current?.({ ...(assetDocument?.inactivePage ? { inactivePage: assetDocument.inactivePage } : {}), ...(versions.length ? { versions } : {}), appBlocks:enabledApps,pages:pagesData, funnel, steps:funnelSteps, theme:{color:themeColor,font:headingFont,corners:cornerStyle}}); if (pending) void pending.catch(() => {}); return; }
+      if (!didMountSyncRef.current) { didMountSyncRef.current = true; return; } if (publishing.current) return; if (suppressNextDirtySyncRef.current) { suppressNextDirtySyncRef.current = false; return; } if(initialAsset.current) { const pending = onChangeRef.current?.({ ...(assetDocument?.inactivePage ? { inactivePage: assetDocument.inactivePage } : {}), ...(versions.length ? { versions } : {}), appBlocks:enabledApps,pages:pagesData, funnel, steps:funnelSteps, theme:{color:themeColor,font:headingFont,corners:cornerStyle}}); if (pending) void pending.catch(() => {}); return; }
       cloudStorage.setItem('gos.funnel-builder.demo', JSON.stringify({ pages: pagesData, funnel }));
       cloudStorage.setItem('gos.funnel-steps', JSON.stringify(funnelSteps));
     } catch { /* The editor remains usable when browser storage is unavailable. */ }
@@ -584,18 +589,18 @@ export const BuilderWorkspace: React.FC<{
       : kind === 'Slideshow' ? { slides:JSON.stringify(DEFAULT_SLIDESHOW_SLIDES), destinationType:'Next Step' }
       : kind === 'Content List' ? { listItems:JSON.stringify(DEFAULT_CONTENT_LIST_ITEMS), listLayout:'Stacked' }
       : kind === 'SoundCloud' ? { trackUrl:DEFAULT_SOUNDCLOUD_URL, visualPlayer:'false', autoPlay:'false', accentColor:'#ff5500' }
-      : kind === 'Image Comparison' ? { beforeImage:DEFAULT_BEFORE_IMAGE, afterImage:DEFAULT_AFTER_IMAGE, beforeLabel:'Before', afterLabel:'After', initialSplit:'50' }
+      : kind === 'Image Comparison' ? { beforeImage:DEFAULT_BEFORE_IMAGE, afterImage:DEFAULT_AFTER_IMAGE, beforeLabel:'Before', afterLabel:'After', initialSplit:'50', title:'Before & After Comparison', body:'Drag the slider to compare results.' }
       : kind === 'List' ? { listStyle:'Checkmarks', iconColor:'#7c3aed', items:DEFAULT_LIST_ITEMS }
       : kind === 'Booking' ? (() => { const firstCal = readBookingPages().find(p => p.active) ?? readBookingPages()[0]; return { calendar: firstCal?.name || 'Fitness consultation', calendarId: firstCal?.id || '', calendarSlug: firstCal?.slug || '', serviceType: firstCal ? `${firstCal.name} · ${firstCal.duration} minutes` : 'Free consultation · 30 minutes', bookingThemeMode: 'page', button: 'Confirm booking' }; })()
-      : kind === 'Payment' ? { productId:'Featured Offer', productName:'Featured Offer', gateway:'auto', price:'49', currency:'$', button:'Complete Checkout', destinationType:'Next Step' } : {};
+      : kind === 'Payment' ? { productId:'Featured Offer', productName:'Featured Offer', title:'Featured Offer', body:'Secure online checkout powered by your connected payment methods.', gateway:'auto', price:'49', currency:'$', button:'Complete Checkout', destinationType:'Next Step' } : {};
     const actualKind = kind === 'Layouts' ? (variant === 'Blank section' ? 'Section' : 'Columns') : kind;
     if (kind === 'Tabs' || kind === 'Accordion') {
       extras.items = JSON.stringify(Array.from({length:variant.startsWith('3') ? 3 : 2}, (_,index) => ({id:crypto.randomUUID(),title:(kind === 'Tabs' ? 'Tab ' : 'Item ') + (index+1),body:'Add useful information about your product or service here.'})));
       extras.activeItem = JSON.parse(extras.items)[0].id;
     }
-    const cleanTitle = ['Paragraph','Text','Popup','Slideshow','SoundCloud','Image Comparison','List','Payment'].includes(kind);
-    const cleanBody = ['Heading','Popup','Slideshow','SoundCloud','Image Comparison','List','Payment'].includes(kind);
-    const block = section(actualKind, kind === 'Heading' ? 'Your heading goes here' : cleanTitle ? '' : label, cleanBody ? '' : 'Tell your visitors what makes your offer special.', extras);
+    const cleanTitle = ['Paragraph','Text','Popup','Slideshow','SoundCloud','List'].includes(kind);
+    const cleanBody = ['Heading','Popup','Slideshow','SoundCloud','List'].includes(kind);
+    const block = section(actualKind, kind === 'Heading' ? 'Your heading goes here' : cleanTitle ? '' : (extras.title || label), cleanBody ? '' : (extras.body || 'Tell your visitors what makes your offer special.'), extras);
     if (actualKind === 'Section' || actualKind === 'Columns') {
       block.content.title = ''; block.content.body = '';
       block.content.columnLayout = variant === 'Blank section' || variant === 'Blank block' ? '1 Col' : variant.startsWith('1/4') ? '4 Col (25/25/25/25)' : variant.startsWith('1/3 + 1/3') ? '3 Col (33/33/33)' : variant === '1/3 + 2/3' ? '2 Col (33/67)' : '2 Col (50/50)';
@@ -688,13 +693,13 @@ export const BuilderWorkspace: React.FC<{
     } catch (error) { showToast.error(backendError(error)); }
     finally { publishing.current = false; setActionBusy(false); setShowPublishMenu(false); }
   };
-  const publishing = useRef(false);
   const publish = async () => {
     if (publishing.current) return;
     if (!onPublish) { showToast.info('Save this page to a workspace asset before publishing.'); return; }
     publishing.current = true; setActionBusy(true);
     try {
       await onChangeRef.current?.({ ...(assetDocument?.inactivePage ? { inactivePage: assetDocument.inactivePage } : {}), appBlocks: enabledApps, pages: pagesData, funnel, steps: funnelSteps, theme: { color: themeColor, font: headingFont, corners: cornerStyle } });
+      await flushAssetWrites();
       const result = await onPublish();
       if (!result.draftChanged) { suppressNextDirtySyncRef.current = true; setIsDirty(false); setVersions(prev => [{ id: `ver-${Date.now()}`, version: `v1.${prev.length + 1}`, status: 'Published' as const, savedAt: new Date().toISOString() }, ...prev].slice(0, 15)); setFunnel(value => ({ ...value, status: 'Published' })); setPagesData(pages => pages.map(page => ({ ...page, status: 'Published' }))); }
       notify(result.draftChanged ? `Published ${result.url}. Newer edits remain a draft.` : `Published ${result.url}`);
@@ -706,7 +711,14 @@ export const BuilderWorkspace: React.FC<{
   const updateSelectedContent=(key:string,value:string)=>{if(selectedBlock)editElementContent(selectedBlock.id,key,value);};
   const deleteElement=(id:string)=>{updatePage({sections:changeSection(currentPage.sections,id,()=>[])});setSelectedBlockId(null);};
   const duplicateElement=(id:string)=>{const element=findSection(currentPage.sections,id);if(!element)return;const clone=(item:BuilderSection):BuilderSection=>({...structuredClone(item),id:crypto.randomUUID(),...(item.children?{children:item.children.map(column=>column.map(clone))}:{})});const copy=clone(element);updatePage({sections:changeSection(currentPage.sections,id.split('::')[0],item=>[item,copy])});setSelectedBlockId(copy.id);setScrollTargetId(copy.id);setInspectorTab('Content');requestAnimationFrame(()=>document.querySelector<HTMLElement>(`[data-section-id="${copy.id}"]`)?.focus({preventScroll:true}));notify('Element duplicated');};
-  const dropElement=(event:React.DragEvent,target:DropTarget)=>{const source=event.dataTransfer.getData('text/gos-section'),kind=event.dataTransfer.getData('text/gos-block') as BlockKind;if(source){updatePage({sections:moveSection(currentPage.sections,source,target)});setSelectedBlockId(source);}else if(blockGroups.some(group=>group.items.some(item=>item.name===kind)))addBlock(kind,target.beforeId,target,event.dataTransfer.getData('text/gos-variant'));};
+  const resolveDraggedBlock = (event: React.DragEvent): BlockKind => {
+    const direct = event.dataTransfer.getData('text/gos-block');
+    if (direct) return direct as BlockKind;
+    const plain = event.dataTransfer.getData('text/plain');
+    if (plain.startsWith('gos-block:')) return plain.slice(10) as BlockKind;
+    return (draggingBlockRef.current || '') as BlockKind;
+  };
+  const dropElement=(event:React.DragEvent,target:DropTarget)=>{const source=event.dataTransfer.getData('text/gos-section'),kind=resolveDraggedBlock(event);draggingBlockRef.current=null;setHasDraggingBlock(false);if(source){updatePage({sections:moveSection(currentPage.sections,source,target)});setSelectedBlockId(source);}else if(blockGroups.some(group=>group.items.some(item=>item.name===kind)))addBlock(kind,target.beforeId,target,event.dataTransfer.getData('text/gos-variant'));};
   const selectedImageRef = useRef<HTMLInputElement>(null);
   const chooseImageForSection = (sectionId: string) => { setPendingImageSectionId(sectionId); window.setTimeout(() => selectedImageRef.current?.click(), 0); };
   const updateSectionImage = (sectionId: string, file?: File) => {
@@ -743,7 +755,7 @@ export const BuilderWorkspace: React.FC<{
     void readCompactImageDataUrl(file).then(featuredImage => updatePage({ featuredImage })).catch(() => {});
   };
   const reorderSection = (from: string, to: string) => { if(from===to) return; const sections=[...currentPage.sections], source=sections.findIndex(item=>item.id===from), target=sections.findIndex(item=>item.id===to); if(source<0||target<0) return; sections.splice(target,0,sections.splice(source,1)[0]); updatePage({sections}); };
-  const handleDrop = (event: React.DragEvent) => { event.preventDefault(); const kind = event.dataTransfer.getData('text/gos-block') as BlockKind; if (kind) addBlock(kind,undefined,undefined,event.dataTransfer.getData('text/gos-variant')); };
+  const handleDrop = (event: React.DragEvent) => { event.preventDefault(); const kind = resolveDraggedBlock(event); draggingBlockRef.current = null; setHasDraggingBlock(false); if (kind && blockGroups.some(group => group.items.some(item => item.name === kind))) addBlock(kind,undefined,undefined,event.dataTransfer.getData('text/gos-variant')); };
   const applyAIAction = (action: string) => {
     if (action === 'Rewrite headline in brand voice') {
       const headline = 'Build strength. Find your edge. Feel unstoppable.';
@@ -820,12 +832,29 @@ export const BuilderWorkspace: React.FC<{
                       <div className="fb-block-grid">
                         {group.items.map(item => (
                           <button
+                            type="button"
                             className="fb-block-button"
                             key={item.name}
                             draggable
-                            onDragStart={event => event.dataTransfer.setData('text/gos-block', item.name)}
+                            onDragStart={event => {
+                              event.dataTransfer.effectAllowed = 'copy';
+                              event.dataTransfer.setData('text/gos-block', item.name);
+                              event.dataTransfer.setData('text/plain', `gos-block:${item.name}`);
+                              draggingBlockRef.current = item.name;
+                              setHasDraggingBlock(true);
+                            }}
+                            onDragEnd={() => {
+                              draggingBlockRef.current = null;
+                              setHasDraggingBlock(false);
+                            }}
                             aria-pressed={variantKind === item.name}
-                            onClick={() => setVariantKind(item.name)}
+                            onClick={() => {
+                              if (['Layouts', 'Tabs', 'Accordion', 'Button'].includes(item.name)) {
+                                setVariantKind(item.name);
+                              } else {
+                                addBlock(item.name);
+                              }
+                            }}
                           >
                             <item.icon size={16}/>
                             <span>{localizeNode(item.name)}</span>
@@ -919,7 +948,7 @@ export const BuilderWorkspace: React.FC<{
             </div>
           </aside>
         )}
-        {localizeNode(leftTab === 'Elements' && leftInspectorMode === 'elements' && variantKind && <aside className="pf-variant-panel" aria-label={translateText(variantKind + ' variants')}><header><b>{localizeNode(variantKind)}</b><button aria-label={translateText("Close variants")} onClick={()=>setVariantKind(null)}><X size={13}/></button></header>{localizeNode((variantKind === 'Layouts' ? layoutVariants : variantKind === 'Tabs' || variantKind === 'Accordion' ? ['2 items','3 items'] : variantKind === 'Button' ? ['Default','Outline'] : ['Default']).map(variant=><button className="pf-variant-card" key={variant} draggable onDragStart={event=>{event.dataTransfer.setData('text/gos-block',variantKind);event.dataTransfer.setData('text/gos-variant',variant);}} onClick={()=>addBlock(variantKind,undefined,undefined,variant)}><div className="pf-variant-thumbnail">{localizeNode(variantKind === 'Layouts' ? <div style={{display:'grid',gridTemplateColumns:variant==='1/3 + 2/3'?'1fr 2fr':`repeat(${variant.startsWith('1/4')?4:variant.startsWith('1/3 + 1/3')?3:variant==='1/2 + 1/2'?2:1},1fr)`,gap:3}}>{localizeNode(Array.from({length:variant.startsWith('1/4')?4:variant.startsWith('1/3 + 1/3')?3:variant.includes('+')?2:1},(_,i)=><span key={i}>{localizeNode(variant.startsWith('Blank')?variant:'')}</span>))}</div> : variantKind === 'Tabs' || variantKind === 'Accordion' ? <div className={'pf-mini-'+variantKind.toLowerCase()}>{localizeNode(Array.from({length:variant.startsWith('3')?3:2},(_,i)=><span key={i}>{localizeNode(variantKind==='Tabs'?'Tab':'Item')} {localizeNode(i+1)}</span>))}</div> : <span>{localizeNode(variantKind === 'Heading' ? 'Your heading' : variantKind === 'Button' ? 'Get started' : variantKind)}</span>)}</div><small>{localizeNode(variant)}</small></button>))}</aside>)}
+        {localizeNode(leftTab === 'Elements' && leftInspectorMode === 'elements' && variantKind && <aside className="pf-variant-panel" aria-label={translateText(variantKind + ' variants')}><header><b>{localizeNode(variantKind)}</b><button type="button" aria-label={translateText("Close variants")} onClick={()=>setVariantKind(null)}><X size={13}/></button></header>{localizeNode((variantKind === 'Layouts' ? layoutVariants : variantKind === 'Tabs' || variantKind === 'Accordion' ? ['2 items','3 items'] : variantKind === 'Button' ? ['Default','Outline'] : ['Default']).map(variant=><button type="button" className="pf-variant-card" key={variant} draggable onDragStart={event=>{event.dataTransfer.effectAllowed='copy';event.dataTransfer.setData('text/gos-block',variantKind);event.dataTransfer.setData('text/plain',`gos-block:${variantKind}`);event.dataTransfer.setData('text/gos-variant',variant);draggingBlockRef.current=variantKind;setHasDraggingBlock(true);}} onDragEnd={()=>{draggingBlockRef.current=null;setHasDraggingBlock(false);}} onClick={()=>addBlock(variantKind,undefined,undefined,variant)}><div className="pf-variant-thumbnail">{localizeNode(variantKind === 'Layouts' ? <div style={{display:'grid',gridTemplateColumns:variant==='1/3 + 2/3'?'1fr 2fr':`repeat(${variant.startsWith('1/4')?4:variant.startsWith('1/3 + 1/3')?3:variant==='1/2 + 1/2'?2:1},1fr)`,gap:3}}>{localizeNode(Array.from({length:variant.startsWith('1/4')?4:variant.startsWith('1/3 + 1/3')?3:variant.includes('+')?2:1},(_,i)=><span key={i}>{localizeNode(variant.startsWith('Blank')?variant:'')}</span>))}</div> : variantKind === 'Tabs' || variantKind === 'Accordion' ? <div className={'pf-mini-'+variantKind.toLowerCase()}>{localizeNode(Array.from({length:variant.startsWith('3')?3:2},(_,i)=><span key={i}>{localizeNode(variantKind==='Tabs'?'Tab':'Item')} {localizeNode(i+1)}</span>))}</div> : <span>{localizeNode(variantKind === 'Heading' ? 'Your heading' : variantKind === 'Button' ? 'Get started' : variantKind)}</span>)}</div><small>{localizeNode(variant)}</small></button>))}</aside>)}
       </aside>
       <main className="fb-center-panel">
         
@@ -928,7 +957,7 @@ export const BuilderWorkspace: React.FC<{
         <div className="sp-builder-settings-access"><button type="button" className="sp-button" onClick={() => setPageSettingsId(currentPage.id)}><FileText size={15}/>{translateText('Page Settings')}</button></div>
         <div data-form-theme={formEditor ? (resolveFormTheme(currentPage, findFormSection(currentPage.sections)).dark ? 'dark' : 'light') : undefined} style={formEditor ? resolveFormTheme(currentPage, findFormSection(currentPage.sections)).variables : undefined} className={`fb-site-frame ${device} ${isDark ? 'dark' : ''}`} onDragOver={event => event.preventDefault()} onDrop={handleDrop}>
           <ElementSelectionContext.Provider value={{selected:selectedBlockId,device,select:id=>{setSelectedBlockId(id);setInspectorTab('Content');}}}><div className={`fb-site-window ${currentPage.backgroundColor && isColorDarkHex(currentPage.backgroundColor) ? 'dark' : ''}`} style={{backgroundColor:currentPage.backgroundColor || '#ffffff'}}>{localizeNode(currentPage.showHeader && <div className="fb-site-topline"><span>● {localizeNode((assetDocument?.brandKit?.name || funnel.name).split(' ')[0].toUpperCase())}</span>{localizeNode(currentPage.showHeader && <><nav className="fb-desktop-site-nav">{localizeNode(websitePages.filter(page => !page.hideFromNavigation).map(page => <button key={page.id} onClick={() => { setActivePageId(page.id); setSelectedBlockId(null); }}>{page.name}</button>))}</nav><button className="fb-mobile-nav-toggle" aria-label={translateText(mobileNavOpen ? 'Close navigation menu' : 'Open navigation menu')} aria-expanded={mobileNavOpen} onClick={() => setMobileNavOpen(value => !value)}>{localizeNode(mobileNavOpen ? <X size={16}/> : <Menu size={16}/>)}</button>{localizeNode(mobileNavOpen && <nav className="fb-mobile-site-menu">{localizeNode(websitePages.filter(page => !page.hideFromNavigation).map(page => <button key={page.id} onClick={() => { setActivePageId(page.id); setSelectedBlockId(null); setMobileNavOpen(false); }}>{page.name}<ArrowRight size={12}/></button>))}</nav>)}</>)}<button className="fb-site-header-cta" onClick={() => setShowJourney(true)}>{currentPage.cta || translateText('Get started')}</button></div>)}
-{localizeNode(<FunnelCanvas page={currentPage} selected={selectedBlockId} device={device} isDark={isDark} select={id=>{setSelectedBlockId(id);setInspectorTab('Content');}} drop={dropElement} content={editElementContent} duplicate={duplicateElement} remove={deleteElement} move={(id,target)=>updatePage({sections:moveSection(currentPage.sections,id,target)})} settings={id=>{setSelectedBlockId(id);setInspectorTab('Content');setMobileEditorPane('inspector');requestAnimationFrame(()=>document.querySelector<HTMLButtonElement>('.fb-inspector-tabs button')?.focus());}}/>)}
+{localizeNode(<FunnelCanvas page={currentPage} selected={selectedBlockId} device={device} isDark={isDark} hasDraggingBlock={hasDraggingBlock} select={id=>{setSelectedBlockId(id);setInspectorTab('Content');}} drop={dropElement} content={editElementContent} duplicate={duplicateElement} remove={deleteElement} move={(id,target)=>updatePage({sections:moveSection(currentPage.sections,id,target)})} settings={id=>{setSelectedBlockId(id);setInspectorTab('Content');setMobileEditorPane('inspector');requestAnimationFrame(()=>document.querySelector<HTMLButtonElement>('.fb-inspector-tabs button')?.focus());}}/>)}
             {localizeNode(currentPage.showFooter && <footer className="fb-site-footer">{assetDocument?.brandKit?.name || funnel.name} <span>{translateText("Built for growth.")}</span><small>© {localizeNode(new Date().getFullYear())} {funnel.name}</small></footer>)}
           </div></ElementSelectionContext.Provider>
         </div>
@@ -1009,7 +1038,7 @@ export const BuilderWorkspace: React.FC<{
           const heroTitle = item.content.title ?? previewPage.headline;
           const heroBody = item.content.body ?? previewPage.subheadline;
           return <section key={item.id} data-section-id={item.id} data-section-dark={sectionDark ? 'true' : 'false'} className={`fb-canvas-section ${item.type === 'Hero' && !hasTemplateLayout ? 'fb-hero-section' : ''} ${hasTemplateLayout ? 'has-template-layout' : ''} ${hasFormShowcase ? 'has-form-showcase' : ''} typography-${item.styles.typography.toLowerCase().replace(/\s+/g,'-')} ${item.styles.animation !== 'None' ? `anim-${item.styles.animation.toLowerCase()}` : ''}`} style={{...styles,...elementStyle(item,device),display:elementHidden(item,device)?'none':undefined}} id={item.content.trackingId || undefined}>
-            {item.type === 'Hero' && !hasTemplateLayout ? <><EditableElementPart device={device} item={item} part="src" tag="img" className="fb-hero-image" src={item.content.src || previewPage.featuredImage || fitnessHero} alt={translateText("")}/><span className="fb-hero-overlay" style={{background:`rgba(3,7,18,${Math.min(100,Number(item.content.overlayOpacity)||0)/100})`}}/><OrderedElementParts item={item}><div className="fb-hero-copy">{localizeNode((heroTitle || heroBody) && <span className="fb-hero-kicker"><Sparkles size={10}/> {localizeNode(previewPage.name.toUpperCase())}</span>)}{localizeNode(heroTitle && <EditableElementPart device={device} item={item} part="title" tag="h1">{localizeNode(heroTitle)}</EditableElementPart>)}{localizeNode(heroBody && <EditableElementPart device={device} item={item} part="body" tag="p">{localizeNode(heroBody)}</EditableElementPart>)}{item.content.button && <div className="fb-hero-actions"><EditableElementPart device={device} item={item} part="button" tag="button" className="fb-site-primary" onClick={() => openPreviewSectionAction(findSection([item],item.id+'::button')!)}>{item.content.button}<ArrowRight size={14}/></EditableElementPart></div>}</div></OrderedElementParts></> : <SectionPreview device={device} item={item} isDark={sectionDark} onAction={openPreviewSectionAction} onImagePick={() => {}} onImageDrop={event => event.preventDefault()} onNotify={notify}/>}
+            {item.type === 'Hero' && !hasTemplateLayout ? <>{item.content.hideImage !== 'true' && (item.content.src || previewPage.featuredImage || fitnessHero) && <EditableElementPart device={device} item={item} part="src" tag="img" className="fb-hero-image" src={item.content.src || previewPage.featuredImage || fitnessHero} alt={translateText("")}/>}<span className="fb-hero-overlay" style={{background:`rgba(3,7,18,${Math.min(100,Number(item.content.overlayOpacity)||0)/100})`}}/><OrderedElementParts item={item}><div className="fb-hero-copy">{localizeNode((heroTitle || heroBody) && <span className="fb-hero-kicker"><Sparkles size={10}/> {localizeNode(previewPage.name.toUpperCase())}</span>)}{localizeNode(heroTitle && <EditableElementPart device={device} item={item} part="title" tag="h1">{localizeNode(heroTitle)}</EditableElementPart>)}{localizeNode(heroBody && <EditableElementPart device={device} item={item} part="body" tag="p">{localizeNode(heroBody)}</EditableElementPart>)}{item.content.button && <div className="fb-hero-actions"><EditableElementPart device={device} item={item} part="button" tag="button" className="fb-site-primary" onClick={() => openPreviewSectionAction(findSection([item],item.id+'::button')!)}>{item.content.button}<ArrowRight size={14}/></EditableElementPart></div>}</div></OrderedElementParts></> : <SectionPreview device={device} item={item} isDark={sectionDark} onAction={openPreviewSectionAction} onImagePick={() => {}} onImageDrop={event => event.preventDefault()} onNotify={notify}/>}
             {localizeNode(item.styles.customCss && <style>{`[data-section-id="${item.id}"]{${item.styles.customCss}}`}</style>)}
           </section>;
         })}
@@ -1066,7 +1095,7 @@ export function SectionPreview({ item:source, onAction, onImagePick, onImageDrop
 
     if (item.content.formLayout && item.content.customFields) return orderedCompositeOutput(item, <TemplateFormShowcase item={item} device={device} language={language} onAction={onAction} onNotify={onNotify}/>);
     const customFields = parseContentArray<FormField>(item.content.customFields);
-    if (customFields.length) return orderedCompositeOutput(item, <><h2>{title}</h2>{body && <p>{body}</p>}{leadSent && <p role="status">{item.content.successMessage || translateText("Thank you. Your response was received.")}</p>}<form className="fb-demo-form fb-custom-form" onSubmit={event => formCapture.submit(event, () => { setLeadSent(true); })}>{customFields.map(field => {
+    if (customFields.length) return orderedCompositeOutput(item, <><h2>{title}</h2>{body && <p>{body}</p>}{leadSent && <p role="status">{item.content.successMessage || defaultFormThankYou((language as AssetLanguage) || 'en', title)}</p>}<form className="fb-demo-form fb-custom-form" onSubmit={event => formCapture.submit(event, () => { setLeadSent(true); })}>{customFields.map(field => {
       if (field.type === 'checkbox') {
         return <label className="fb-custom-field is-checkbox" key={field.id}><input name={field.id} type="checkbox" required={field.required} defaultChecked={field.defaultValue === 'true'} /><span>{field.label}{field.required ? ' *' : ''}</span>{field.helperText && <small className="fb-field-helper">{field.helperText}</small>}</label>;
       }

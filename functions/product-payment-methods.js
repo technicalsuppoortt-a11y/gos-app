@@ -32,6 +32,8 @@ export function isCheckoutMethodAllowed(method, experience) {
     const hasCard = allowed.includes('paymob_card');
     const hasWallet = allowed.includes('paymob_wallet');
     if (id && allowed.includes(id)) return true;
+    if (id === 'paymob_card') return hasCard || hasGeneric;
+    if (id === 'paymob_wallet') return hasWallet || hasGeneric;
     if (option === 'card') return hasCard || (hasGeneric && !hasWallet);
     if (option === 'wallet') return hasWallet || (hasGeneric && !hasCard);
     if (id === 'paymob' || option === 'any') return hasGeneric || hasCard || hasWallet;

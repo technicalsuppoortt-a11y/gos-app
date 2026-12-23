@@ -17,7 +17,7 @@ import { BookingBrandingFooter } from './BookingBrandingFooter';
 import { useBookingBrand } from './BookingBrandHeader';
 import { applyWorkspaceFavicon, resetWorkspaceFavicon } from '../../branding/workspaceFavicon';
 import { readPreloaderBrand } from '../../branding/preloaderBrand';
-import { callBackend } from '../../backend/firebase';
+import { auth, callBackend } from '../../backend/firebase';
 import type { BookingPage, Appointment } from './model';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
@@ -305,11 +305,16 @@ function PublicBookingFlow({
   const readAppointments = () => bookings;
   const managementToken = (id: string) => {
     const key = 'gos.booking.token.' + id;
-    let token = sessionStorage.getItem(key);
+    let token = '';
+    try { token = localStorage.getItem(key) || ''; } catch { /* noop */ }
+    if (!token) {
+      try { token = sessionStorage.getItem(key) || ''; } catch { /* noop */ }
+    }
     if (!token) {
       token = crypto.randomUUID();
-      sessionStorage.setItem(key, token);
     }
+    try { localStorage.setItem(key, token); } catch { /* noop */ }
+    try { sessionStorage.setItem(key, token); } catch { /* noop */ }
     return token;
   };
   const page = pages.find(p => p.slug === slug) || pages[0];
@@ -384,6 +389,8 @@ function PublicBookingFlow({
   const [disqualified, setDisqualified] = useState(false);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+  const [confirmCancelOpen, setConfirmCancelOpen] = useState(false);
+  const [canceling, setCanceling] = useState(false);
   const [showTroubleshoot, setShowTroubleshoot] = useState(false);
   const displayTimezone = page?.timezoneDisplay === 'locked' ? page.hostTimezone : timezone;
   const success = bookings.find(
@@ -653,7 +660,9 @@ function PublicBookingFlow({
   };
 
   const cancel = async () => {
-    if (!success) return;
+    if (!success || canceling) return;
+    setCanceling(true);
+    setError('');
     try {
       const result = await callBackend<{ booking: Appointment }>('publicBooking', {
         slug,
@@ -663,8 +672,11 @@ function PublicBookingFlow({
         token: managementToken(success.id),
       });
       setBookings(current => current.map(b => (b.id === success.id ? result.booking : b)));
+      setConfirmCancelOpen(false);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not cancel your appointment.');
+    } finally {
+      setCanceling(false);
     }
   };
 
@@ -707,9 +719,29 @@ function PublicBookingFlow({
               >
                 {translateText('Reschedule')}
               </button>
-              <button className="bk-button danger" onClick={cancel}>
+              <button className="bk-button danger" onClick={() => setConfirmCancelOpen(true)}>
                 {translateText('Cancel appointment')}
               </button>
+              {confirmCancelOpen && (
+                <div className="bk-cancel-confirm-backdrop" role="dialog" aria-modal="true" aria-labelledby="bk-cancel-confirm-title" style={{ position: 'fixed', inset: 0, zIndex: 90, background: 'rgba(15, 23, 42, 0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
+                  <div style={{ background: 'var(--bg-elevated, #fff)', color: 'var(--text-primary, #0f172a)', borderRadius: 16, padding: 24, maxWidth: 420, width: '100%', boxShadow: '0 20px 50px rgba(15,23,42,0.2)', border: '1px solid var(--border-subtle, #e2e8f0)' }}>
+                    <h3 id="bk-cancel-confirm-title" style={{ margin: '0 0 8px', fontSize: 18, fontWeight: 700 }}>{translateText('Cancel this appointment?')}</h3>
+                    <p style={{ margin: '0 0 18px', fontSize: 14, opacity: 0.85, lineHeight: 1.5 }}>
+                      {translateText('Are you sure you want to cancel your appointment on ')}
+                      <strong>{success.date} {success.time}</strong>
+                      {translateText('? This time slot will be released.')}
+                    </p>
+                    <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+                      <button type="button" className="bk-button" disabled={canceling} onClick={() => setConfirmCancelOpen(false)}>
+                        {translateText('Keep appointment')}
+                      </button>
+                      <button type="button" className="bk-button danger" disabled={canceling} onClick={() => void cancel()}>
+                        {canceling ? translateText('Canceling…') : translateText('Yes, cancel appointment')}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
             </>
           )}
           {page.afterBooking.scheduleAnother && (
@@ -721,9 +753,11 @@ function PublicBookingFlow({
               {translateText('Book another appointment')}
             </Link>
           )}
-          <Link className="bk-button" to="/dashboard/booking?tab=bookings">
-            {translateText('Go to Dashboard')}
-          </Link>
+          {auth.currentUser && (
+            <Link className="bk-button" to="/dashboard/booking?tab=bookings">
+              {translateText('Go to Dashboard')}
+            </Link>
+          )}
         </BookingConfirmationView>
       ) : !page.active ? (
         <Empty
@@ -738,6 +772,7 @@ function PublicBookingFlow({
           bookings={bookings}
           showTroubleshoot={showTroubleshoot}
           setShowTroubleshoot={setShowTroubleshoot}
+          hideTroubleshoot={true}
           duration={duration}
           setDuration={setDuration}
           setSlot={setSlot}

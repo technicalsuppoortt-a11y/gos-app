@@ -48,7 +48,9 @@ let tenantId = '';
 let workspaceUserId = '';
 let loaded = false;
 const initializedResources = new Set<string>();
+const liveServerInitializedResources = new Set<string>();
 const revisions = new Map<string, number>();
+let requestSwrSave: () => void = () => {};
 // True while the events listener leaves out automatic save records (dashboard home and Activity).
 let eventsWithoutSaves = false;
 
@@ -1142,6 +1144,7 @@ const assetPersistence = createAssetPersistence({
   publish: value => {
     cache.set('entity:assets', JSON.stringify(value.assets));
     cache.set('entity:domains', JSON.stringify(value.domains));
+    requestSwrSave();
     notify('gos.assets.workspace.v1');
   },
   commit: async (scope, writes) => {
@@ -1166,6 +1169,7 @@ export const flushAssetWrites = () => assetPersistence.flush();
 export function reflectAssetPublication(published: import('../pages/asset-model').Asset, result: { url: string; draftChanged: boolean }) {
   const assets = JSON.parse(cache.get('entity:assets') ?? '[]');
   cache.set('entity:assets', JSON.stringify(assets.map((asset: import('../pages/asset-model').Asset) => applyAssetPublication(asset, published, result))));
+  requestSwrSave();
   notify('gos.assets.workspace.v1');
 }
 
@@ -1189,10 +1193,17 @@ export function reflectAssetUnpublication(assetId: string) {
       )
     )
   );
+  requestSwrSave();
   notify('gos.assets.workspace.v1');
 }
 /** True once the current tenant workspace has loaded every listed resource. */
 export function workspaceResourcesReady(resources: readonly string[]) { return !!tenantId && tenantId === store.getState().auth.tenant?.id && workspaceUserId === store.getState().auth.user?.id && loaded && resources.every(resource => initializedResources.has(resource)); }
+/** True once a live server snapshot (not just SWR cache) has initialized this resource. */
+export function resourceServerReady(resource: string) { return !!tenantId && tenantId === store.getState().auth.tenant?.id && workspaceUserId === store.getState().auth.user?.id && liveServerInitializedResources.has(resource); }
+/** Reactive variant used to avoid flashing "not found" before the first live Firestore snapshot returns. */
+export function useResourceServerReady(resource: string): boolean {
+  return useSyncExternalStore(subscribe, () => resourceServerReady(resource));
+}
 /** Reactive variant used by streaming dashboard cards; re-evaluates on every workspace notify. */
 export function useWorkspaceResourcesReady(resources: readonly string[]): boolean {
   const signature = resources.join('|');
@@ -1205,13 +1216,17 @@ export const cloudStorage = {
     return cache.get(cacheKey(key)) ?? null;
   },
   setItem(key: string, value: string, options?: { silent?: boolean }): Promise<unknown> {
-    const required = key === 'gos.assets.workspace.v1' ? ['assets', 'domains'] : [entityFor(key) || 'workspaceState'];
+    const required = key === 'gos.assets.workspace.v1' ? ['assets'] : [entityFor(key) || 'workspaceState'];
     if (!tenantId || tenantId !== store.getState().auth.tenant?.id || workspaceUserId !== store.getState().auth.user?.id || !loaded || required.some(resource => !initializedResources.has(resource))) {
       if (key === 'gos.assets.workspace.v1') return Promise.resolve();
       throw new Error('Your workspace is still loading. Please try again.');
     }
     if (key === 'gos.assets.workspace.v1') {
-      return assetPersistence.save(JSON.parse(value));
+      const nextWorkspace = JSON.parse(value);
+      if (!initializedResources.has('domains')) {
+        nextWorkspace.domains = JSON.parse(cache.get('entity:domains') ?? '[]');
+      }
+      return assetPersistence.save(nextWorkspace);
     }
     const resource = entityFor(key);
     key = cacheKey(key);
@@ -1269,7 +1284,7 @@ export const cloudStorage = {
     }
     notify();
     const finishWrite = beginWrite();
-    const pending = batch.commit().then(() => { finishWrite(); if (!options?.silent) showToast.success('Changes saved'); }).catch(error => {
+    const pending = batch.commit().then(() => { finishWrite(); requestSwrSave(); if (!options?.silent) showToast.success('Changes saved'); }).catch(error => {
       finishWrite();
       if (!resource && isAuthFailure(error)) {
         // Keep local cache intact for workspaceState preferences if tenant workspaceState rules reject direct client write
@@ -1335,7 +1350,7 @@ export function WorkspaceData({ children }: { children: ReactNode }) {
   const [timedOut, setTimedOut] = useState(false);
   useEffect(() => {
     assetPersistence.reset();
-    cache.clear(); parsedEntityCache.clear(); resetRawCommerceCache(); initializedResources.clear(); revisions.clear(); tenantId = ''; loaded = false;
+    cache.clear(); parsedEntityCache.clear(); resetRawCommerceCache(); initializedResources.clear(); liveServerInitializedResources.clear(); revisions.clear(); tenantId = ''; loaded = false;
     notify();
     if (!scope || !userId || !hasToken) return;
     tenantId = scope;
@@ -1360,6 +1375,7 @@ export function WorkspaceData({ children }: { children: ReactNode }) {
         } else write();
       }, 1500);
     };
+    requestSwrSave = scheduleSwrSave;
     let crmState = store.getState().crm;
     let hydrating = false;
     const unsubscribeCrm = store.subscribe(() => {
@@ -1409,9 +1425,20 @@ export function WorkspaceData({ children }: { children: ReactNode }) {
         void forceSignOut(new SessionError('DEACTIVATED'));
         return;
       }
-      const permissions = Array.isArray(member?.permissions) && member.permissions.length > 0
+      const authState = store.getState().auth;
+      const isOwnerScope = scope === userId || scope === `workspace-${userId}`;
+      const isPrivilegedOwner =
+        isOwnerScope ||
+        authState.role === 'ADMIN' ||
+        authState.role === 'SUPER_ADMIN' ||
+        Boolean(member?.isOwner) ||
+        /^owner$/i.test(String(member?.role || ''));
+      const rawPermissions = Array.isArray(member?.permissions) && member.permissions.length > 0
         ? (member.permissions as string[])
-        : ['*'];
+        : Array.isArray(member?.allowedModules) && member.allowedModules.length > 0
+          ? (member.allowedModules as string[])
+          : ['*'];
+      const permissions = isPrivilegedOwner ? ['*'] : rawPermissions;
       activePermissions = permissions;
       const resources = entityCollections.filter(resource => resource === 'members' || permissions.includes('*') || permissions.includes('analytics') || permissions.includes(resourcePermissions[resource]));
       const allowed = ['workspaceState', ...resources];
@@ -1422,7 +1449,7 @@ export function WorkspaceData({ children }: { children: ReactNode }) {
       unsubscribers.forEach(unsubscribe => unsubscribe());
       unsubscribers = [];
       assetPersistence.reset();
-      cache.clear(); parsedEntityCache.clear(); resetRawCommerceCache(); initializedResources.clear(); loaded = false;
+      cache.clear(); parsedEntityCache.clear(); resetRawCommerceCache(); initializedResources.clear(); liveServerInitializedResources.clear(); loaded = false;
       eventsWithoutSaves = false;
       let stopEvents: (() => void) | null = null;
       // Set after that swap: Firestore would first answer from its cache with the partial list.
@@ -1565,6 +1592,7 @@ export function WorkspaceData({ children }: { children: ReactNode }) {
                 }
               }
               initializedResources.add(resource);
+              liveServerInitializedResources.add(resource);
               failures.delete(resource);
               const changed = previous.size !== cache.size || [...cache].some(([key, value]) => previous.get(key) !== value);
               const crmEntitiesChanged = previous.get('entity:leads') !== cache.get('entity:leads') || previous.get('entity:pipelines') !== cache.get('entity:pipelines');
@@ -1591,6 +1619,7 @@ export function WorkspaceData({ children }: { children: ReactNode }) {
                 }
               }
               initializedResources.add(resource);
+              liveServerInitializedResources.add(resource);
               failures.delete(resource);
               if ((resource === 'leads' || resource === 'pipelines') && initializedResources.has('leads') && initializedResources.has('pipelines')) hydrate();
               updateStatus();
@@ -1642,6 +1671,7 @@ export function WorkspaceData({ children }: { children: ReactNode }) {
                 if (commerceResources.has(resource)) reconcileCommerceFromRequests();
               }
               initializedResources.add(resource);
+              liveServerInitializedResources.add(resource);
               failures.delete(resource);
               if (
                 (resource === 'leads' || resource === 'pipelines') &&
@@ -1663,6 +1693,7 @@ export function WorkspaceData({ children }: { children: ReactNode }) {
                   if (commerceResources.has(resource)) reconcileCommerceFromRequests();
                 }
                 initializedResources.add(resource);
+                liveServerInitializedResources.add(resource);
                 failures.delete(resource);
                 if (
                   (resource === 'leads' || resource === 'pipelines') &&
@@ -1721,6 +1752,7 @@ export function WorkspaceData({ children }: { children: ReactNode }) {
       cancelScheduledNotify();
       requestResources.current = () => {};
       recoverBlocking.current = () => {};
+      requestSwrSave = () => {};
       window.removeEventListener('storage', onPendingBookingLeadEvent);
       assetPersistence.reset();
       unsubscribeCrm();
@@ -1731,6 +1763,7 @@ export function WorkspaceData({ children }: { children: ReactNode }) {
       parsedEntityCache.clear();
       resetRawCommerceCache();
       initializedResources.clear();
+      liveServerInitializedResources.clear();
       loaded = false;
       tenantId = '';
       workspaceUserId = '';

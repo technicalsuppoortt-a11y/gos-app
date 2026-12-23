@@ -315,7 +315,15 @@ export function MySubscription({ audience, section, onSectionChange }: {
             <div className="bl-meter" aria-label={c.t('Remaining credits', 'الرصيد المتبقي')}><b style={{ width: `${usedPct}%` }} /></div>
             <div className="bl-kv">
               <div><span>{c.t('Wallet balance', 'رصيد المحفظة')}</span><b>{c.money(commAvailable, commCurrency)}</b></div>
-              <div><span>{c.t('Email credit balance', 'رصيد البريد الإلكتروني')}</span><b>{c.num(wallet?.emailCredits ?? 0)} / {c.num(sub?.plan?.emailCredits ?? 0)}</b></div>
+              <div>
+                <span>{c.t('Email credit balance', 'رصيد البريد الإلكتروني')}</span>
+                <b>{c.num(wallet?.emailCredits ?? 0)} / {c.num(sub?.plan?.emailCredits ?? 0)}</b>
+                {(wallet?.emailCredits ?? 0) === 0 && (sub?.plan?.emailCredits ?? 0) === 0 && balance > 0 && (
+                  <small style={{ color: 'var(--bl-muted)', display: 'block', marginTop: 2 }}>
+                    {c.t('Emails draw from your workspace credits.', 'يتم خصم رسائل البريد من رصيد مساحة العمل.')}
+                  </small>
+                )}
+              </div>
               <div><span>{c.t('Cycle resets', 'تجديد الدورة')}</span><b>{live && sub?.creditCycleEnd ? c.date(sub.creditCycleEnd) : '—'}</b></div>
               <div style={{ alignItems: 'center' }}>
                 <span>{c.t('Auto-renew via Wallet', 'تجديد تلقائي من المحفظة')}</span>

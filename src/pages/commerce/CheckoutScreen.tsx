@@ -1,5 +1,7 @@
 import { useCurrency } from '../../context/CurrencyContext';
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { useSelector } from 'react-redux';
+import type { RootState } from '../../store';
 import { Check, Copy, CreditCard, Landmark, Loader2, LockKeyhole, Tag, UploadCloud } from 'lucide-react';
 import { doc, getDoc, setDoc } from 'firebase/firestore';
 import { useCloudState } from '../../backend/workspace';
@@ -145,46 +147,122 @@ function PreviewCheckout({
   billing?: Billing;
   submissionScope?: CheckoutSubmissionScope;
 }) {
+  const authState = useSelector((state: RootState) => state.auth);
+  const roleUpper = String(authState.role || '').toUpperCase();
+  const effectiveScope: 'super_admin' | 'admin' | 'user' =
+    submissionScope?.tenantId
+      ? 'user'
+      : roleUpper === 'SUPER_ADMIN'
+        ? 'super_admin'
+        : roleUpper === 'ADMIN'
+          ? 'admin'
+          : 'user';
+  const effectiveTargetId =
+    submissionScope?.tenantId || authState.tenant?.id || authState.user?.id || undefined;
   const config = product.config!, experience = config.experience ?? defaultExperience();
-  const payments = usePaymentMethods({ scope: 'user' }), products = useProducts();
+  const payments = usePaymentMethods({ scope: effectiveScope, targetId: effectiveTargetId }), products = useProducts();
   const [paymobPublic, setPaymobPublic] = useState<PaymobPublicConfig | null>(null);
+  const [fallbackMethods, setFallbackMethods] = useState<Method[]>([]);
+  const [stripeConnected, setStripeConnected] = useState(false);
+
   useEffect(() => {
     let active = true;
-    if (!payments.tenantId) return;
-    void readPaymobPublicConfig('user', payments.tenantId).then(cfg => {
+    const tid = payments.tenantId || effectiveTargetId;
+    if (!tid) return;
+    void readPaymobPublicConfig(effectiveScope, tid).then(cfg => {
       if (active) setPaymobPublic(cfg);
     });
+    const bareId = tid.replace(/^workspace-/, '');
+    const candidateDocs = [
+      doc(db, 'tenants', tid, 'integrations', 'stripeConnect'),
+      ...(bareId && bareId !== tid ? [doc(db, 'tenants', bareId, 'integrations', 'stripeConnect')] : []),
+    ];
+    void Promise.all(candidateDocs.map(ref => getDoc(ref).catch(() => null))).then(snaps => {
+      if (!active) return;
+      setStripeConnected(snaps.some(s => s?.exists() && Boolean(s.data()?.chargesEnabled || s.data()?.connected || s.data()?.status === 'Connected')));
+    });
     return () => { active = false; };
-  }, [payments.tenantId]);
+  }, [effectiveScope, payments.tenantId, effectiveTargetId]);
+
+  useEffect(() => {
+    if (payments.loading || payments.methods.some(m => m.enabled)) {
+      setFallbackMethods([]);
+      return;
+    }
+    let active = true;
+    const tid = payments.tenantId || effectiveTargetId || '';
+    const bareId = tid.replace(/^workspace-/, '');
+    const refs = [
+      doc(db, 'settings', 'paymentMethods'),
+      ...(bareId ? [doc(db, 'tenants', bareId, 'paymentMethods', 'config'), doc(db, 'settings', `paymentMethods_user_${bareId}`)] : []),
+    ];
+    void Promise.all(refs.map(ref => getDoc(ref).catch(() => null))).then(snaps => {
+      if (!active) return;
+      for (const snap of snaps) {
+        if (!snap?.exists()) continue;
+        const raw = snap.data()?.methods ?? snap.data()?.items;
+        if (!Array.isArray(raw) || !raw.length) continue;
+        const parsed = raw
+          .filter((item: Record<string, unknown>) => item && item.enabled !== false)
+          .map((item: Record<string, unknown>): Method => {
+            const name = String(item.name || item.provider || 'Payment');
+            const provider = resolvePaymentProviderKey(String(item.provider || ''), String(item.id || ''), name);
+            return {
+              id: String(item.id || provider || name),
+              provider,
+              type: item.type === 'manual' ? 'manual' : 'gateway',
+              name,
+              ...(item.account ? { account: String(item.account) } : {}),
+              ...(item.bankName ? { bankName: String(item.bankName) } : {}),
+              ...(item.accountHolder ? { accountHolder: String(item.accountHolder) } : {}),
+              ...(item.iban ? { iban: String(item.iban) } : {}),
+              ...(item.instructions ? { instructions: String(item.instructions) } : {}),
+            };
+          });
+        if (parsed.length) {
+          setFallbackMethods(parsed);
+          return;
+        }
+      }
+      setFallbackMethods([]);
+    });
+    return () => { active = false; };
+  }, [payments.loading, payments.methods, payments.tenantId, effectiveTargetId]);
+
   const [discounts] = useCloudState<Discount[]>('gos-discounts-v1', []);
   const addOn = experience.checkout.bumpEnabled && products.find(item => item.id === experience.checkout.bumpProductId && item.id !== product.id && item.status === 'Active' && item.config?.currency === config.currency && item.config.billing === 'One-time');
   const bump = addOn ? { id: addOn.id, name: addOn.name, amount: addOn.config!.amount } : null;
-  const methods: Method[] = filterProductCheckoutMethods(
-    payments.methods
-      .filter(item => item.enabled && (item.type === 'manual' || item.status === 'Connected' || item.status === 'Configured'))
-      .flatMap((item): Method[] => {
-        const providerKey = resolvePaymentProviderKey(item.provider, item.id, item.name);
-        if (item.type === 'manual') {
-          return [{
-            id: item.id || providerKey || item.name,
-            provider: providerKey,
-            type: 'manual',
-            name: item.name,
-            account: item.account,
-            bankName: item.bankName, accountHolder: item.accountHolder, iban: item.iban,
-            instructions: item.instructions,
-          }];
-        }
-        if (providerKey === 'paymob') {
-          return expandPaymobCheckoutOptions(item.name, paymobPublic);
-        }
+  const primaryMethods: Method[] = payments.methods
+    .filter(item => item.enabled && (item.type === 'manual' || item.status === 'Connected' || item.status === 'Configured'))
+    .flatMap((item): Method[] => {
+      const providerKey = resolvePaymentProviderKey(item.provider, item.id, item.name);
+      if (item.type === 'manual') {
         return [{
           id: item.id || providerKey || item.name,
           provider: providerKey,
-          type: 'gateway',
+          type: 'manual',
           name: item.name,
+          account: item.account,
+          bankName: item.bankName, accountHolder: item.accountHolder, iban: item.iban,
+          instructions: item.instructions,
         }];
-      }),
+      }
+      if (providerKey === 'paymob') {
+        return expandPaymobCheckoutOptions(item.name, paymobPublic);
+      }
+      return [{
+        id: item.id || providerKey || item.name,
+        provider: providerKey,
+        type: 'gateway',
+        name: item.name,
+      }];
+    });
+  const baseMethods = primaryMethods.length ? primaryMethods : fallbackMethods;
+  const withStripe = stripeConnected && !baseMethods.some(m => m.provider === 'stripe')
+    ? [{ id: 'stripe', provider: 'stripe', type: 'gateway' as const, name: 'Card (Stripe)' }, ...baseMethods]
+    : baseMethods;
+  const methods: Method[] = filterProductCheckoutMethods(
+    withStripe,
     experience
   ).flatMap((item): Method[] => {
     if (item.type === 'gateway' && item.provider === 'stripe') {

@@ -18,6 +18,9 @@ import { BuilderWorkspace } from './BuilderWorkspace';
 import type { BuilderDocument, BuilderPage } from './BuilderWorkspace';
 import { AssetOptionsMenu as OptionsMenu } from './AssetOptionsMenu';
 import { showToast } from '../utils/toast';
+import { flushAssetWrites, useResourceServerReady } from '../backend/workspace';
+import { readWorkspace } from './asset-model';
+import { useWorkspaceAccess } from './settings/useModuleAccess';
 import { publishWorkspaceAsset, unpublishWorkspaceAsset } from '../backend/hosting';
 import { backendError } from '../backend/firebase';
 import { duplicateBuilderPage } from './builder-integrity';
@@ -159,24 +162,14 @@ export function FunnelBuilder() {
   const go = (target: string) =>
     navigate(`${/^(funnels|websites|forms|domains)(?:\/|$|\?)/.test(target) ? base : '/dashboard'}/${target}`);
 
+  const { isViewer } = useWorkspaceAccess();
+  const assetsServerReady = useResourceServerReady('assets');
   const installAsset = async (created: Asset, openOverview = false) => {
-    const pendingPersist = setWorkspace(current => ({
+    const branded = applyFunnelBrand(created, brandKit);
+    await setWorkspace(current => ({
       ...current,
-      assets: [applyFunnelBrand(created, brandKit), ...current.assets],
+      assets: [branded, ...current.assets.filter(item => item.id !== branded.id)],
     }));
-    let settledOrTimedOut = false;
-    await Promise.race([
-      pendingPersist.then(() => {
-        settledOrTimedOut = true;
-      }),
-      new Promise<void>(resolve => {
-        window.setTimeout(() => {
-          settledOrTimedOut = true;
-          resolve();
-        }, 2200);
-      }),
-    ]);
-    void settledOrTimedOut;
     setDialog(null);
     setDialogKindOverride(null);
     if (created.formAsset) {
@@ -245,8 +238,13 @@ export function FunnelBuilder() {
     go(`${section}/${asset.id}/edit/${page.id}`);
   };
 
-  const ensurePublishReadyAsset = async (target: Asset) => {
-    await updateAsset(target.id, current => applyFunnelBrand(current, brandKit));
+  const ensurePublishReadyAsset = async (targetInput: Asset) => {
+    const target = readWorkspace().assets.find(item => item.id === targetInput.id) ?? targetInput;
+    const isAi = (target.document?.funnel as { goalType?: string } | undefined)?.goalType === 'ai'
+      || Boolean((target.document?.brandKit as { aiGenerated?: boolean } | undefined)?.aiGenerated);
+    if (!isAi) {
+      await updateAsset(target.id, current => applyFunnelBrand(current, brandKit));
+    }
     for (const page of target.document.pages) {
       const test = page.stepConfig?.abTest;
       if (!test?.enabled) continue;
@@ -281,7 +279,7 @@ export function FunnelBuilder() {
         : rawFlow.filter(id => validIds.has(id));
     if (
       filteredSteps.length !== (target.document.steps ?? []).length ||
-      repairedFlow.join('|') !== rawFlow.join('|')
+      (target.kind === 'funnel' && repairedFlow.join('|') !== rawFlow.join('|'))
     ) {
       changed = true;
     }
@@ -295,11 +293,12 @@ export function FunnelBuilder() {
           steps: filteredSteps,
           funnel: {
             ...cur.document.funnel,
-            pagesFlow: repairedFlow,
+            pagesFlow: target.kind === 'funnel' ? repairedFlow : (cur.document.funnel.pagesFlow ?? []),
           },
         },
       }));
     }
+    await flushAssetWrites();
   };
 
   const publishLock = useRef(false);
@@ -707,8 +706,10 @@ export function FunnelBuilder() {
             }))
           }
           onPublish={async () => {
-            await ensurePublishReadyAsset(asset);
-            return publishWorkspaceAsset(asset.id);
+            const latest = readWorkspace().assets.find(item => item.id === asset.id) ?? asset;
+            await ensurePublishReadyAsset(latest);
+            await flushAssetWrites();
+            return publishWorkspaceAsset(latest.id);
           }}
           onBack={() => go(`${section}/${asset.id}`)}
         />
@@ -746,8 +747,10 @@ export function FunnelBuilder() {
           onStepChange={next => go(`${section}/${asset.id}/edit/${next}`)}
           onDocumentChange={updateDocument}
           onPublish={async () => {
-            await ensurePublishReadyAsset(asset);
-            return publishWorkspaceAsset(asset.id);
+            const latest = readWorkspace().assets.find(item => item.id === asset.id) ?? asset;
+            await ensurePublishReadyAsset(latest);
+            await flushAssetWrites();
+            return publishWorkspaceAsset(latest.id);
           }}
           onBack={() => go(asset.formAsset ? 'forms' : `${section}/${asset.id}`)}
         />
@@ -846,7 +849,7 @@ export function FunnelBuilder() {
         </nav>
 
         {localizeNode(
-          showTopbarCreate && (
+          showTopbarCreate && !isViewer && (
             <div className="aw-actions">
               <button
                 className="aw-secondary"
@@ -872,7 +875,24 @@ export function FunnelBuilder() {
       </div>
 
       {localizeNode(
-        assetId && !asset && !createFunnelOpen ? (
+        isViewer && (isCreatorRoute || editing) ? (
+          <Empty
+            title={translateText('Read-only access')}
+            description={translateText('Viewers cannot create or edit funnels, websites, or forms. Contact your workspace owner to upgrade your role.')}
+            action={
+              <button className="aw-primary" onClick={() => go(section)}>
+                {translateText('Back to ')}
+                {localizeNode(section)}
+                <ArrowRight size={14} />
+              </button>
+            }
+          />
+        ) : assetId && !asset && !createFunnelOpen && !assetsServerReady ? (
+          <Empty
+            title={translateText('Loading asset...')}
+            description={translateText('Syncing the latest workspace data.')}
+          />
+        ) : assetId && !asset && !createFunnelOpen ? (
           <Empty
             title={translateText('Asset not found')}
             description={translateText(

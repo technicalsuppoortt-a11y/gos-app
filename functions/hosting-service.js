@@ -6,6 +6,16 @@ import { buildPublicationFiles, domainVerification, domainIssueGuidance, hosting
 
 const validId = value => typeof value === 'string' && /^[\w-]{1,150}$/.test(value);
 const digest = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
+const substantiveDocumentDigest = doc => digest({
+  name: doc?.funnel?.name || '',
+  slug: doc?.settings?.slug || '',
+  pages: Array.isArray(doc?.pages)
+    ? doc.pages.map(p => ({ id: p?.id || '', name: p?.name || '', path: p?.path || '', sections: p?.sections || [] }))
+    : [],
+  steps: Array.isArray(doc?.steps)
+    ? doc.steps.map(s => ({ id: s?.id || '', pageId: s?.pageId || '', label: s?.label || '', type: s?.type || '' }))
+    : [],
+});
 // Readable public link (QA P9): "my-funnel-1a2b3c4d" instead of a bare UUID. Keep in sync with src/backend/publicSlug.ts.
 const publicSlug = (name, assetId) => {
   const base = String(name || '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60);
@@ -108,7 +118,7 @@ export async function publishAssetRequest(request, { workspace, db, hosting, app
     return await db.runTransaction(async tx => {
       const [latest, state] = await Promise.all([tx.get(ref), tx.get(stateRef)]);
       if (state.data()?.lease !== lease) throw new HttpsError('aborted', 'The publishing operation changed. Refresh the asset.');
-      const draftChanged = !latest.exists || digest(latest.data().document) !== digest(saved.document) || digest(latest.data().crmRouting ?? {}) !== digest(saved.crmRouting ?? {});
+      const draftChanged = !latest.exists || substantiveDocumentDigest(latest.data().document) !== substantiveDocumentDigest(saved.document) || digest(latest.data().crmRouting ?? {}) !== digest(saved.crmRouting ?? {});
       tx.set(stateRef, { ...release, siteId, captureTokenHash: createHash('sha256').update(captureToken).digest('hex'), captureForms: captureForms(asset.document), analyticsTokenHash: createHash('sha256').update(analyticsToken).digest('hex'), analyticsPages: asset.document.pages.map(page => page.id), crmRouting: asset.crmRouting ?? {}, lease: null, publishedBy: user.uid, publishedAt: publishedAtIso, publishedHash: digest(saved.document), draftChanged }, { merge: true });
       if (latest.exists) tx.update(ref, { publishedUrl: release.url });
       // A newer edit remains a draft; it cannot be labelled as the deployed copy.

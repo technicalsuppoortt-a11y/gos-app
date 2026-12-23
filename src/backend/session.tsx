@@ -492,6 +492,7 @@ export async function resolveSession(user: User, forceRefreshToken = false): Pro
       ...(role === 'AFFILIATE' && typeof data?.affiliateCode === 'string' && data.affiliateCode
         ? { affiliateCode: data.affiliateCode }
         : {}),
+      ...(data?.mfa === true ? { mfaEnabled: true } : {}),
     },
     role,
     tenant: role === 'CUSTOMER' || role === 'AFFILIATE'

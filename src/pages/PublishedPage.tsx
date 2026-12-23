@@ -25,6 +25,7 @@ import { OrderedElementParts } from './element-reordering';
 import { EditableElementPart } from './EditableElementPart';
 import { findSection } from './funnel-tree';
 import { resolveFormTheme } from './form-theme';
+import { resolveAssetLanguage } from './asset-language';
 
 export function PublishedPage({ asset, pageId, onNavigate, capture, analytics = capture, viewportWidth, viewportDevice, productSection, readOnly = false, language, thumbnail = false, templateDesign = false }: { readOnly?: boolean; productSection?: React.ReactNode; asset: Asset; pageId: string; onNavigate?: (id: string) => void; capture?: PublicCaptureConfig; analytics?: PublicCaptureConfig; viewportWidth?: number; viewportDevice?: 'desktop' | 'tablet' | 'mobile'; language?: string; thumbnail?: boolean; templateDesign?: boolean }) {
   if (!templateDesign) asset = hydrateBuilderAsset(asset);
@@ -35,7 +36,6 @@ export function PublishedPage({ asset, pageId, onNavigate, capture, analytics = 
     window.addEventListener('resize', resize);
     return () => window.removeEventListener('resize', resize);
   }, [viewportWidth]);
-  const t = (en: string, ar: string) => language?.startsWith('ar') ? ar : translateTextForLanguage(en, language || 'en');
   const visibleWidth = viewportWidth ?? width;
   const device = viewportDevice ?? (visibleWidth < 640 ? 'mobile' : visibleWidth < 1024 ? 'tablet' : 'desktop');
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
@@ -50,6 +50,8 @@ export function PublishedPage({ asset, pageId, onNavigate, capture, analytics = 
     : deadlineExpired && asset.document.funnel?.deadlineSettings?.redirectStepId === '__inactive__' && asset.document.inactivePage
       ? asset.document.inactivePage
       : requestedPage;
+  const resolvedLanguage = language || resolveAssetLanguage(asset, page);
+  const t = (en: string, ar: string) => resolvedLanguage.startsWith('ar') ? ar : translateTextForLanguage(en, resolvedLanguage);
 
   useEffect(() => {
     if (readOnly || thumbnail || templateDesign || asset.kind !== 'funnel') return;
@@ -185,8 +187,8 @@ export function PublishedPage({ asset, pageId, onNavigate, capture, analytics = 
     if (sectionTheme) { delete style.borderColor; delete style.borderWidth; delete style.borderStyle; }
     return <section key={item.id} id={thumbnail ? undefined : item.content.trackingId || item.id} data-section-id={item.id} data-element-type={item.type} data-section-dark={sectionDark ? 'true' : 'false'} className={`fb-canvas-section ${item.type === 'Hero' && !hasTemplateLayout ? 'fb-hero-section' : ''} ${hasTemplateLayout ? 'has-template-layout' : ''} ${hasFormShowcase ? 'has-form-showcase' : ''} ${isFullBleedHtml ? 'has-full-bleed-html' : ''} ${item.content.htmlClass || ''}`} style={style}>
       {['Columns', 'Section'].includes(item.type) ? <div className="fn-column-layout" style={{ display: 'grid', gridTemplateColumns: columnGrid(item), gap: `${item.content.gap || 16}px` }}>{Array.from({ length: columnCount(item) }, (_, col) => <div className="fn-column" key={col}>{render(item.children?.[col] ?? [], sectionDark)}</div>)}</div>
-        : item.type === 'Hero' && !hasTemplateLayout ? <><EditableElementPart device={device} item={item} part="src" tag="img" className="fb-hero-image" src={item.content.src || page.featuredImage || asset.image} alt={item.content.alt || ''}/><span className="fb-hero-overlay"/><OrderedElementParts item={item}><div className="fb-hero-copy"><EditableElementPart device={device} item={item} part="title" tag="h1">{item.content.title}</EditableElementPart><EditableElementPart device={device} item={item} part="body" tag="p">{item.content.body}</EditableElementPart>{item.content.button && <EditableElementPart device={device} item={item} part="button" tag="button" className="fb-site-primary" onClick={() => action(findSection([item], item.id + '::button') ?? item)}>{item.content.button}</EditableElementPart>}</div></OrderedElementParts></>
-          : <SectionPreview isDark={sectionDark} item={item} device={device} language={language} templateDesign={templateDesign} onAction={action} onImagePick={() => {}} onImageDrop={event => event.preventDefault()} onNotify={message => showToast.info(message)}/>}
+        : item.type === 'Hero' && !hasTemplateLayout ? <>{item.content.hideImage !== 'true' && (item.content.src || page.featuredImage || asset.image) && <EditableElementPart device={device} item={item} part="src" tag="img" className="fb-hero-image" src={item.content.src || page.featuredImage || asset.image} alt={item.content.alt || ''}/>}<span className="fb-hero-overlay"/><OrderedElementParts item={item}><div className="fb-hero-copy"><EditableElementPart device={device} item={item} part="title" tag="h1">{item.content.title}</EditableElementPart><EditableElementPart device={device} item={item} part="body" tag="p">{item.content.body}</EditableElementPart>{item.content.button && <EditableElementPart device={device} item={item} part="button" tag="button" className="fb-site-primary" onClick={() => action(findSection([item], item.id + '::button') ?? item)}>{item.content.button}</EditableElementPart>}</div></OrderedElementParts></>
+          : <SectionPreview isDark={sectionDark} item={item} device={device} language={resolvedLanguage} templateDesign={templateDesign} onAction={action} onImagePick={() => {}} onImageDrop={event => event.preventDefault()} onNotify={message => showToast.info(message)}/>}
     </section>;
   });
 
@@ -200,8 +202,8 @@ export function PublishedPage({ asset, pageId, onNavigate, capture, analytics = 
         data-asset-id={asset.id}
         data-page-id={page.id}
         data-funnel-step={asset.kind === 'funnel' ? (asset.document.steps.find(step => step.pageId === page.id)?.type || page.stepType || page.stepCategory) : undefined}
-        lang={language}
-        dir={language ? (language.startsWith('ar') ? 'rtl' : 'ltr') : undefined}
+        lang={resolvedLanguage}
+        dir={resolvedLanguage.startsWith('ar') ? 'rtl' : 'ltr'}
         onClickCapture={readOnly ? event => {
           if ((event.target as Element).closest('a[href]')) { event.preventDefault(); event.stopPropagation(); }
         } : undefined}
@@ -344,20 +346,25 @@ export function PublishedPage({ asset, pageId, onNavigate, capture, analytics = 
             onClose={() => setPopupTrigger(null)}
             onSubmitLead={async data => {
               if (!readOnly) {
-                await sendBuilderLead(
-                  asset.id,
-                  page.id,
-                  device,
-                  {
-                    formId: popupTrigger.id,
-                    requestId: crypto.randomUUID(),
-                    name: data.name,
-                    email: data.email,
-                    phone: data.phone,
-                    message: 'Popup opt-in',
-                  },
-                  capture
-                ).catch(() => {});
+                try {
+                  await sendBuilderLead(
+                    asset.id,
+                    page.id,
+                    device,
+                    {
+                      formId: popupTrigger.id,
+                      requestId: crypto.randomUUID(),
+                      name: data.name,
+                      email: data.email,
+                      phone: data.phone,
+                      message: 'Popup opt-in',
+                    },
+                    capture
+                  );
+                } catch (err) {
+                  showToast.error(err instanceof Error ? err.message : t('Could not submit your details. Please try again.', 'تعذر إرسال بياناتك. يرجى المحاولة مرة أخرى.'));
+                  throw err;
+                }
               }
             }}
             onNextStep={() => {

@@ -7,7 +7,7 @@ import { gosApi } from '../../backend/gosApi'
 import { useUILanguage, translateText as t } from '../../i18n/display'
 import i18n from '../../i18n/i18n'
 import { showToast } from '../../utils/toast'
-import { api as channelApi, type Channel } from '../flow-builder/api'
+import { api as channelApi, isChannelLinked, type Channel } from '../flow-builder/api'
 import {
   campaignsApi, fillTemplate,
   type AudienceInput, type AudiencePreview, type Campaign, type CampaignInput, type CampaignStatus,
@@ -290,7 +290,7 @@ export function CampaignWizard({ initial, onDone, contacts, onBusyChange }: { in
 
   React.useEffect(() => {
     loadTemplates()
-    channelApi.channels().then(list => setChannel(list.find(c => c.channel === 'whatsapp' && c.status === 'connected') ?? null)).catch(() => setChannel(null))
+    channelApi.channels().then(list => setChannel(list.find(c => c.channel === 'whatsapp' && isChannelLinked(c)) ?? null)).catch(() => setChannel(null))
     gosApi.leads().then(r => setLeads(r.leads as Lead[])).catch(() => setLeads([]))
     gosApi.pipelines().then(r => {
       const seen = new Map<string, Stage>()

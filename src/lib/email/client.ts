@@ -96,7 +96,7 @@ async function emailCall<T>(operation: string, payload: Record<string, unknown> 
 }
 
 export const EmailClient = {
-  getSettings: () => emailCall<{ settings: EmailProviderSettings; identity: EmailSenderIdentity; sesConfigured: boolean; awsIamConfigured: boolean }>('getSettings'),
+  getSettings: () => emailCall<{ settings: EmailProviderSettings; identity: EmailSenderIdentity; sesConfigured: boolean; awsIamConfigured: boolean; creditSummary?: { emailCredits: number; workspaceCredits: number } }>('getSettings'),
   saveSettings: (settings: Partial<EmailProviderSettings>) => emailCall<{ settings: EmailProviderSettings; identity: EmailSenderIdentity }>('saveSettings', { settings }),
   verifyIdentity: (payload: { type: 'email' | 'domain'; email?: string; domain?: string; customFromLocal?: string; autoConfigureDns?: boolean }) =>
     emailCall<{ settings: EmailProviderSettings; identity: EmailSenderIdentity; records?: EmailDnsRecord[]; emailVerified?: boolean; verificationEmailSent?: boolean; domainVerified?: boolean; autoConfigured?: boolean; autoConfigureError?: string | null; ownedInWorkspace?: boolean; dkimStatus?: string }>('verifyIdentity', payload),

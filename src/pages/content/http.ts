@@ -86,7 +86,17 @@ export const httpApi: ContentApi = {
   },
 
   async posts() {
-    return (await call<{ posts: ApiPost[] }>('/content/posts?per_page=100')).posts.map(toPost)
+    const remote = (await call<{ posts: ApiPost[] }>('/content/posts?per_page=100')).posts.map(toPost)
+    try {
+      const raw = window.localStorage.getItem('gos.content.local-drafts.v1')
+      const localDrafts = raw ? (JSON.parse(raw) as import('./types').Post[]) : []
+      if (Array.isArray(localDrafts) && localDrafts.length) {
+        const remoteIds = new Set(remote.map(p => p.id))
+        const missing = localDrafts.filter(d => d && d.id && !remoteIds.has(d.id))
+        if (missing.length) return [...missing, ...remote]
+      }
+    } catch { /* ignore storage errors */ }
+    return remote
   },
   async savePost(draft: PostDraft, as) {
     const when = as === 'now' ? new Date().toISOString() : draft.scheduled_at
@@ -98,7 +108,25 @@ export const httpApi: ContentApi = {
       targets: draft.accounts.map(id => ({ account_id: num(id), text: draft.captions[id] ?? null, hashtags: hashtags.length ? hashtags : null, scheduled_at: when })),
     }
     const saved = (await call<{ post: ApiPost }>(draft.id ? `/content/posts/${num(draft.id)}` : '/content/posts', { method: draft.id ? 'PATCH' : 'POST', body })).post
-    if (as === 'draft') return toPost(saved)
+    if (as === 'draft') {
+      const mapped = { ...toPost(saved), stage: 'draft' as const }
+      try {
+        const raw = window.localStorage.getItem('gos.content.local-drafts.v1')
+        const prev = raw ? (JSON.parse(raw) as import('./types').Post[]) : []
+        const next = [mapped, ...(Array.isArray(prev) ? prev.filter(p => p.id !== mapped.id) : [])].slice(0, 50)
+        window.localStorage.setItem('gos.content.local-drafts.v1', JSON.stringify(next))
+      } catch { /* ignore storage errors */ }
+      return mapped
+    }
+    try {
+      const raw = window.localStorage.getItem('gos.content.local-drafts.v1')
+      if (raw) {
+        const prev = JSON.parse(raw) as import('./types').Post[]
+        if (Array.isArray(prev)) {
+          window.localStorage.setItem('gos.content.local-drafts.v1', JSON.stringify(prev.filter(p => p.id !== String(saved.id))))
+        }
+      }
+    } catch { /* ignore */ }
     return act(String(saved.id), as === 'now' ? 'publish_now' : 'schedule')
   },
   async reschedule(postId, at) {
@@ -112,6 +140,15 @@ export const httpApi: ContentApi = {
   retry: (postId, accountId) => act(postId, 'retry', [accountId]),
   async deletePost(postId, published) {
     await call(`/content/posts/${num(postId)}${published ? `?published=${published}` : ''}`, { method: 'DELETE' })
+    try {
+      const raw = window.localStorage.getItem('gos.content.local-drafts.v1')
+      if (raw) {
+        const prev = JSON.parse(raw) as import('./types').Post[]
+        if (Array.isArray(prev)) {
+          window.localStorage.setItem('gos.content.local-drafts.v1', JSON.stringify(prev.filter(p => p.id !== String(postId))))
+        }
+      }
+    } catch { /* ignore storage errors */ }
   },
 
   async library() {

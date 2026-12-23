@@ -13,7 +13,14 @@ import { settingsAliases, settingsTabs } from './navigation';
 import { collection, doc, onSnapshot } from 'firebase/firestore';
 import { db } from '../../backend/firebase';
 
-export function useModuleAccess() {
+const EDITOR_RESTRICTED_SETTINGS = new Set([
+  'settings:payment-methods',
+  'settings:billing',
+  'settings:team',
+  'settings:integrations',
+]);
+
+export function useWorkspaceAccess() {
   const auth = useSelector((state: RootState) => state.auth);
   const [tenantMember, setTenantMember] = useState<Member | null>(null);
   const [settingsMembers, setSettingsMembers] = useState<Member[]>(() =>
@@ -132,6 +139,14 @@ export function useModuleAccess() {
     return !scope || scope === auth.user.id || scope === `workspace-${auth.user.id}`;
   }, [auth.role, auth.tenant?.id, auth.user, matchedMember]);
 
+  const teamRole = useMemo(() => {
+    if (isOwner) return 'Owner';
+    return String(matchedMember?.role || auth.user?.teamRole || '').trim();
+  }, [auth.user?.teamRole, isOwner, matchedMember?.role]);
+
+  const isViewer = !isOwner && /^viewer$/i.test(teamRole);
+  const isEditor = !isOwner && /^editor$/i.test(teamRole);
+
   const canAccess = useCallback(
     (key: string): boolean => {
       // Workspace Owner bypass: 100% full access always
@@ -143,14 +158,22 @@ export function useModuleAccess() {
       const allowed = matchedMember.allowedModules ?? matchedMember.permissions ?? [];
       const tabMap = matchedMember.tabPermissions ?? {};
 
+      // Editors never see sensitive payment/billing/team/integration settings unless explicitly granted via a custom preset
+      if (isEditor && EDITOR_RESTRICTED_SETTINGS.has(key)) {
+        if (matchedMember.preset === 'custom' && (tabMap[key] === true || allowed.includes(key))) {
+          return true;
+        }
+        return false;
+      }
+
       if (allowed.includes('*')) return true;
 
       // Top-level 'settings' sidebar link: accessible if any settings tab is allowed
       if (key === 'settings') {
         return (
           allowed.includes('settings') ||
-          allowed.some(k => k.startsWith('settings:')) ||
-          Object.entries(tabMap).some(([k, v]) => k.startsWith('settings:') && Boolean(v))
+          allowed.some(k => k.startsWith('settings:') && (!isEditor || !EDITOR_RESTRICTED_SETTINGS.has(k) || matchedMember.preset === 'custom')) ||
+          Object.entries(tabMap).some(([k, v]) => k.startsWith('settings:') && Boolean(v) && (!isEditor || !EDITOR_RESTRICTED_SETTINGS.has(k) || matchedMember.preset === 'custom'))
         );
       }
 
@@ -187,10 +210,22 @@ export function useModuleAccess() {
       if (tabMap[key] === true || allowed.includes(key)) return true;
       return false;
     },
-    [isOwner, matchedMember],
+    [isEditor, isOwner, matchedMember],
   );
 
-  return canAccess;
+  const canWrite = useCallback(
+    (key: string): boolean => {
+      if (isViewer) return false;
+      return canAccess(key);
+    },
+    [canAccess, isViewer],
+  );
+
+  return { canAccess, canWrite, isOwner, isViewer, isEditor, teamRole };
+}
+
+export function useModuleAccess() {
+  return useWorkspaceAccess().canAccess;
 }
 
 export function moduleForPath(path: string): string {

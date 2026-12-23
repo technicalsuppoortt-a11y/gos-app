@@ -46,6 +46,7 @@ export function EmailProviderPage({ scope = 'user' }: { scope?: 'user' | 'super_
   const [identity, setIdentity] = useState<EmailSenderIdentity | null>(null);
   const [sesConfigured, setSesConfigured] = useState(false);
   const [awsConfigured, setAwsConfigured] = useState(false);
+  const [creditSummary, setCreditSummary] = useState<{ emailCredits: number; workspaceCredits: number } | null>(null);
   const [autoDns, setAutoDns] = useState(true);
   const [campaigns, setCampaigns] = useState<EmailCampaignSummary[]>([]);
   const [compose, setCompose] = useState({ campaignName: '', subject: '', htmlBody: '<p>Hello {{name}},</p>', textBody: '', recipients: '' });
@@ -79,6 +80,7 @@ export function EmailProviderPage({ scope = 'user' }: { scope?: 'user' | 'super_
         setIdentity(settingsRes.identity);
         setSesConfigured(settingsRes.sesConfigured);
         setAwsConfigured(settingsRes.awsIamConfigured);
+        setCreditSummary(settingsRes.creditSummary ?? null);
         setCampaigns(history.campaigns || []);
       }
     } catch (err) {
@@ -130,6 +132,15 @@ export function EmailProviderPage({ scope = 'user' }: { scope?: 'user' | 'super_
             {awsConfigured || platform?.awsConfigured ? t('SES API connected') : t('SES API not connected')}
           </span>
           {!isSuper && identity?.fromEmail && <span className="dp-pill dp-pill-blue">{identity.displayFrom}</span>}
+          {!isSuper && creditSummary && (
+            <span
+              className={`dp-pill ${creditSummary.emailCredits + creditSummary.workspaceCredits > 0 ? 'dp-pill-emerald' : 'dp-pill-amber'}`}
+              title={creditSummary.emailCredits === 0 && creditSummary.workspaceCredits > 0 ? t('Emails draw from your workspace credits when email credits are 0.') : undefined}
+            >
+              {t('Email credits')}: {creditSummary.emailCredits} · {t('Workspace credits')}: {creditSummary.workspaceCredits}
+              {creditSummary.emailCredits === 0 && creditSummary.workspaceCredits > 0 ? ` (${t('fallback active')})` : ''}
+            </span>
+          )}
         </div>
       </section>
 

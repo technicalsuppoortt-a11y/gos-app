@@ -68,7 +68,7 @@ export function blankPage(): BookingPage {
     questions: [
       { id: 'name', label: 'Name', type: 'text', required: true, options: [] },
       { id: 'email', label: 'Email', type: 'email', required: true, options: [] },
-      { id: 'whatsapp', label: 'Phone / WhatsApp', type: 'tel', required: true, options: [] },
+      { id: 'whatsapp', label: 'Phone / WhatsApp', type: 'tel', required: false, options: [] },
     ],
     afterBooking: { confirmationBody: 'Your booking is confirmed. We look forward to meeting you.', allowCancelReschedule: true, scheduleAnother: false, prefill: true, redirectEnabled: false, redirectUrl: '', webhookEnabled: false, webhookUrl: '' },
   };

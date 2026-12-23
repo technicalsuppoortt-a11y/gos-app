@@ -53,7 +53,7 @@ export const modulePermissions: PermissionItem[] = [
   ...settingsTabPermissions,
 ];
 
-export type RolePresetKey = 'full' | 'commerce' | 'support' | 'custom';
+export type RolePresetKey = 'full' | 'commerce' | 'support' | 'viewer' | 'custom';
 
 export const ROLE_PRESETS: Record<
   RolePresetKey,
@@ -66,7 +66,7 @@ export const ROLE_PRESETS: Record<
   },
   commerce: {
     label: 'Commerce & Funnels Only',
-    description: 'Products & Payments, Funnels, Booking, Contacts, Analytics & Commerce settings',
+    description: 'Products & Payments, Funnels, Booking, Contacts, Analytics & personal settings',
     permissions: [
       'home',
       'funnels',
@@ -76,10 +76,7 @@ export const ROLE_PRESETS: Record<
       'media-storage',
       'analytics',
       'settings:profile',
-      'settings:domains',
-      'settings:email',
-      'settings:payment-methods',
-      'settings:pixel',
+      'settings:security',
     ],
   },
   support: {
@@ -92,6 +89,20 @@ export const ROLE_PRESETS: Record<
       'contacts',
       'follow-up',
       'booking',
+      'settings:profile',
+      'settings:security',
+    ],
+  },
+  viewer: {
+    label: 'Viewer (Read-Only)',
+    description: 'Read-only access to workspace dashboards, CRM, contacts, bookings, analytics & media',
+    permissions: [
+      'home',
+      'crm',
+      'contacts',
+      'booking',
+      'analytics',
+      'media-storage',
       'settings:profile',
       'settings:security',
     ],
@@ -111,7 +122,10 @@ export function permissionsForRole(role: string): { preset: RolePresetKey; permi
   if (norm === 'editor' || norm === 'sales') {
     return { preset: 'commerce', permissions: [...ROLE_PRESETS.commerce.permissions] };
   }
-  if (norm === 'viewer' || norm === 'support' || norm === 'member') {
+  if (norm === 'viewer') {
+    return { preset: 'viewer', permissions: [...ROLE_PRESETS.viewer.permissions] };
+  }
+  if (norm === 'support' || norm === 'member') {
     return { preset: 'support', permissions: [...ROLE_PRESETS.support.permissions] };
   }
   return { preset: 'custom', permissions: ['home', 'settings:profile'] };

@@ -261,19 +261,19 @@ export function CustomDatePicker({ value, onChange, placeholder = "Select date..
   const busy = useCRMBusy();
   const ref = useRef<HTMLInputElement>(null);
   return (
-    <div className={`crm-custom-select crm-custom-date ${className}`} onClick={() => { try { if (!busy) ref.current?.showPicker?.() } catch { /* Native picker may be unavailable in this browser. */ } }}>
-      <button disabled={busy} type="button" className="crm-custom-select-trigger" aria-label={translateText(ariaLabel || placeholder)} onClick={e => e.preventDefault()}>
-        <Calendar size={14} className="crm-custom-select-icon"/>
-        <span>{localizeNode(value || placeholder)}</span>
-      </button>
-      <input 
+    <div className={`crm-custom-select crm-custom-date ${className}`} style={{ position: 'relative', display: 'inline-flex', alignItems: 'center' }}>
+      <Calendar size={14} className="crm-custom-select-icon" style={{ position: 'absolute', insetInlineStart: 10, pointerEvents: 'none', zIndex: 1 }} />
+      <input
         ref={ref}
+        disabled={busy}
         aria-label={translateText(ariaLabel || placeholder)}
-        type={type} 
+        placeholder={translateText(placeholder)}
+        type={type}
         name={name}
-        value={value} 
-        onChange={e => onChange(e.target.value)} 
-        style={{ position: 'absolute', opacity: 0, pointerEvents: 'none', width: '10px', height: '10px', bottom: 0, left: 0 }}
+        value={value}
+        onChange={e => onChange(e.target.value)}
+        className="crm-custom-select-trigger"
+        style={{ paddingInlineStart: 32, paddingInlineEnd: 10, width: '100%', cursor: busy ? 'not-allowed' : 'pointer', colorScheme: 'auto' }}
       />
     </div>
   );

@@ -22,7 +22,7 @@ const TEMPLATES: { name: string; lines: string[] }[] = [
 const EMPTY: PostDraft = { caption: '', hashtags: [], format: null, media: [], accounts: [], captions: {}, scheduled_at: null }
 
 export function Composer({ initial, onClose }: { initial: Partial<PostDraft>; onClose: () => void }) {
-  const { accounts, timeZone, reloadPosts, openPost } = useContent()
+  const { accounts, timeZone, reloadPosts, upsertPost, openPost } = useContent()
   const mobile = useIsMobile()
   const [draft, setDraft] = React.useState<PostDraft>(() => ({ ...EMPTY, ...initial }))
   const [later, setLater] = React.useState(initial.id ? !!initial.scheduled_at : true)
@@ -53,7 +53,8 @@ export function Composer({ initial, onClose }: { initial: Partial<PostDraft>; on
   const close = () => { if (draft === first.current) onClose(); else setLeaving(true) }
   const save = (as: 'draft' | 'schedule' | 'now') => void run(async () => {
     const saved = await contentApi.savePost(draft, as)
-    reloadPosts()
+    upsertPost?.(saved)
+    await Promise.resolve(reloadPosts())
     onClose()
     if (as === 'now') openPost(saved.id)
   }, as === 'draft' ? 'Saved as a draft.' : as === 'schedule' ? 'Scheduled. It will be published at its time.' : undefined)

@@ -395,7 +395,7 @@ function Builder({ target, onBack, onSaved }: { target: Target; onBack: () => vo
       </div>
 
       {tab === 'builder'
-        ? <FlowCanvas graph={graph} onChange={edit} stats={stats} side={testing && id ? <Simulator flowId={id} onClose={() => setTesting(false)} /> : undefined} />
+        ? <FlowCanvas graph={graph} onChange={edit} stats={stats} side={testing && id ? <Simulator flowId={id} graph={graph} onClose={() => setTesting(false)} /> : undefined} />
         : (
           <div className="fbp-settings">
             {!isNew && (

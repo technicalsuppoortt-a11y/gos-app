@@ -34,6 +34,7 @@ import {
 import { matchesLocalizedSearch } from '../../utils/arabicSearch';
 import { showToast } from '../../utils/toast';
 import { useMediaText } from '../../pages/media-storage/mediaStorageI18n';
+import { useWorkspaceAccess } from '../../pages/settings/useModuleAccess';
 import { MediaSelect } from '../../pages/media-storage/MediaSelect';
 import { MediaPreviewModal } from '../../pages/media-storage/MediaPreviewModal';
 import {
@@ -99,6 +100,7 @@ export function WorkspaceMediaPickerModal({
   onSelect,
 }: WorkspaceMediaPickerModalProps) {
   const { dir, isRtl, locale, tr } = useMediaText();
+  const { isViewer } = useWorkspaceAccess();
   const isDark = useSelector((s: RootState) => s.ui.theme === 'dark');
   const { activeItems, loading } = useWorkspaceMediaStorage();
 
@@ -319,24 +321,28 @@ export function WorkspaceMediaPickerModal({
             </div>
 
             <div style={{ display: 'flex', alignItems: 'center', gap: 7, flexWrap: 'wrap' }}>
-              <button
-                type="button"
-                className="ms-btn"
-                style={{ height: 31, fontSize: 12 }}
-                onClick={() => setUploadMode('url')}
-              >
-                <Link2 size={13} />
-                <span>{tr('Add URL', 'إضافة رابط', 'URL toevoegen', 'URL hinzufügen')}</span>
-              </button>
-              <button
-                type="button"
-                className="ms-btn is-primary"
-                style={{ height: 31, fontSize: 12 }}
-                onClick={() => setUploadMode('file')}
-              >
-                <Plus size={14} />
-                <span>{tr('Upload New', 'رفع ملف جديد', 'Nieuw uploaden', 'Neu hochladen')}</span>
-              </button>
+              {!isViewer && (
+                <>
+                  <button
+                    type="button"
+                    className="ms-btn"
+                    style={{ height: 31, fontSize: 12 }}
+                    onClick={() => setUploadMode('url')}
+                  >
+                    <Link2 size={13} />
+                    <span>{tr('Add URL', 'إضافة رابط', 'URL toevoegen', 'URL hinzufügen')}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="ms-btn is-primary"
+                    style={{ height: 31, fontSize: 12 }}
+                    onClick={() => setUploadMode('file')}
+                  >
+                    <Plus size={14} />
+                    <span>{tr('Upload New', 'رفع ملف جديد', 'Nieuw uploaden', 'Neu hochladen')}</span>
+                  </button>
+                </>
+              )}
               <button
                 type="button"
                 className="ms-icon-btn"
@@ -459,24 +465,26 @@ export function WorkspaceMediaPickerModal({
                     'ارفع ملفك مباشرة من هنا — سيتم حفظه تلقائياً في تخزين الوسائط وإدراجه فوراً.',
                   )}
                 </p>
-                <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
-                  <button
-                    type="button"
-                    className="ms-btn is-primary"
-                    onClick={() => setUploadMode('file')}
-                  >
-                    <UploadCloud size={14} />
-                    <span>{tr('Upload & Insert', 'رفع وإدراج الآن', 'Uploaden & invoegen', 'Hochladen & einfügen')}</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="ms-btn"
-                    onClick={() => setUploadMode('url')}
-                  >
-                    <Link2 size={14} />
-                    <span>{tr('Add URL', 'إضافة رابط')}</span>
-                  </button>
-                </div>
+                {!isViewer && (
+                  <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+                    <button
+                      type="button"
+                      className="ms-btn is-primary"
+                      onClick={() => setUploadMode('file')}
+                    >
+                      <UploadCloud size={14} />
+                      <span>{tr('Upload & Insert', 'رفع وإدراج الآن', 'Uploaden & invoegen', 'Hochladen & einfügen')}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="ms-btn"
+                      onClick={() => setUploadMode('url')}
+                    >
+                      <Link2 size={14} />
+                      <span>{tr('Add URL', 'إضافة رابط')}</span>
+                    </button>
+                  </div>
+                )}
               </div>
             ) : (
               <div

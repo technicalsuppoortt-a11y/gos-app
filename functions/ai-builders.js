@@ -32,11 +32,11 @@ const builders = {
       thankYouBody: 'string',
       nextActionCta: 'string',
     },
-    instruction: 'Architect a high-converting multi-step marketing funnel tailored to the business brief, goal, target audience pain points, offer, output language, and tone of voice. Return standard Western digits (0-9) for all numbers, prices, and percentages. Include 3 concrete benefit pillars, 2 illustrative customer perspective quotes, 2 to 5 relevant form fields, up to 4 FAQs, checkout/booking step copy, and thank-you confirmation copy.',
+    instruction: 'Architect a high-converting multi-step marketing funnel tailored to the business brief, goal, target audience pain points, offer, output language, and tone of voice. Return standard Western digits (0-9) for all numbers, prices, and percentages. Include 3 concrete benefit pillars, 2 to 5 relevant form fields, up to 4 FAQs, checkout/booking step copy, and thank-you confirmation copy. Return testimonials as an EMPTY array [] unless the user brief explicitly provides real customer quotes.',
   },
   form: { action: 'form_ai_generate', permission: 'forms', tool: 'funnel-builder', schema: {
-    name: 'string', description: 'string', fields: [{ label: 'string', type: { enum: ['text', 'email', 'tel', 'number', 'textarea', 'select', 'radio', 'checkbox'] }, required: 'boolean', placeholder: 'string', options: ['string'] }],
-  }, instruction: 'Design an editable form with 2 to 12 fields, using choices for dropdown and radio fields and empty choices for other fields. Ask only for data needed for the stated purpose.' },
+    name: 'string', description: 'string', submitLabel: 'string', thankYouMessage: 'string', fields: [{ label: 'string', type: { enum: ['text', 'email', 'tel', 'number', 'textarea', 'select', 'radio', 'checkbox'] }, required: 'boolean', placeholder: 'string', options: ['string'] }],
+  }, instruction: 'Design an editable form with 2 to 12 fields, using choices for dropdown and radio fields and empty choices for other fields. Ask only for data needed for the stated purpose. Provide submitLabel and thankYouMessage in the EXACT same language as the form.' },
   booking: { action: 'booking_ai_setup', permission: 'booking', tool: 'booking-engine', schema: { name: 'string', description: 'string', duration: 'integer' },
     instruction: 'Draft a booking page title, concise description, and suggested appointment duration in minutes from 5 to 480. Never claim a booking exists or promise dates or availability.' },
 };
@@ -61,12 +61,14 @@ function isArabicText(text) {
   return /[\u0600-\u06FF]/.test(String(text || ''));
 }
 
-/** Output language a builder brief asks for: explicit "Dutch/Nederlands/German" wins, then Arabic script. */
+/** Output language a builder brief asks for: explicit "Dutch/Nederlands/German" wins, then Arabic script, then NL/DE keywords. */
 function briefLanguage(text) {
   const value = String(text || '');
   if (/\b(Dutch|Nederlands)\b|"language"\s*:\s*"nl"/i.test(value)) return 'nl';
   if (/\b(German|Deutsch)\b|"language"\s*:\s*"de"/i.test(value)) return 'de';
   if (isArabicText(value)) return 'ar';
+  if (/\b(formulier|aanvraag|bedankt|verzenden|afspraak|gegevens|uw)\b/i.test(value)) return 'nl';
+  if (/\b(formular|anfrage|danke|absenden|termin|ihre)\b/i.test(value)) return 'de';
   return 'en';
 }
 
@@ -122,10 +124,11 @@ function fallbackDraftForKind(kind, rawBrief) {
   }
 
   if (kind === 'form') {
+    const lang = briefLanguage(info.raw);
     const raw = info.raw.toLowerCase();
-    const wantsBudget = /budget|price|quote|estimate|ميزانية|سعر|عرض سعر/i.test(info.raw);
-    const wantsDate = /date|appointment|book|schedule|موعد|تاريخ|حجز/i.test(info.raw);
-    const fields = ar
+    const wantsBudget = /budget|price|quote|estimate|ميزانية|سعر|عرض سعر|prijs|offerte/i.test(info.raw);
+    const wantsDate = /date|appointment|book|schedule|موعد|تاريخ|حجز|afspraak|termin/i.test(info.raw);
+    const fields = lang === 'ar'
       ? [
           { label: 'الاسم الكامل', type: 'text', required: true, placeholder: 'أدخل اسمك الكامل', options: [] },
           { label: 'البريد الإلكتروني', type: 'email', required: true, placeholder: 'name@example.com', options: [] },
@@ -138,25 +141,56 @@ function fallbackDraftForKind(kind, rawBrief) {
             : []),
           { label: 'تفاصيل إضافية أو ملاحظات', type: 'textarea', required: false, placeholder: 'اشرح احتياجك باختصار لنخدمك بشكل أفضل...', options: [] },
         ]
-      : [
-          { label: 'Full Name', type: 'text', required: true, placeholder: 'Enter your full name', options: [] },
-          { label: 'Email Address', type: 'email', required: true, placeholder: 'you@company.com', options: [] },
-          { label: 'Phone / WhatsApp Number', type: 'tel', required: !raw.includes('newsletter'), placeholder: '+1 (555) 000-0000', options: [] },
-          ...(wantsBudget
-            ? [{ label: 'Estimated Budget', type: 'select', required: false, placeholder: 'Select a range', options: ['Under $1,000', '$1,000 - $5,000', '$5,000+'] }]
-            : [{ label: 'How can we help you?', type: 'select', required: false, placeholder: 'Choose a topic', options: ['Consultation & Strategy', 'Pricing & Packages', 'Custom Request'] }]),
-          ...(wantsDate
-            ? [{ label: 'Preferred Timeframe', type: 'radio', required: false, placeholder: '', options: ['This week', 'Within 30 days', 'Exploring options'] }]
-            : []),
-          { label: 'Project Details or Questions', type: 'textarea', required: false, placeholder: 'Tell us briefly about your goals...', options: [] },
-        ];
+      : lang === 'nl'
+        ? [
+            { label: 'Volledige naam', type: 'text', required: true, placeholder: 'Vul uw volledige naam in', options: [] },
+            { label: 'E-mailadres', type: 'email', required: true, placeholder: 'naam@bedrijf.nl', options: [] },
+            { label: 'Telefoon / WhatsApp', type: 'tel', required: false, placeholder: '+31 6 0000 0000', options: [] },
+            { label: 'Uw bericht of vraag', type: 'textarea', required: false, placeholder: 'Vertel ons kort hoe wij u kunnen helpen...', options: [] },
+          ]
+        : lang === 'de'
+          ? [
+              { label: 'Vollständiger Name', type: 'text', required: true, placeholder: 'Geben Sie Ihren Namen ein', options: [] },
+              { label: 'E-Mail-Adresse', type: 'email', required: true, placeholder: 'name@firma.de', options: [] },
+              { label: 'Telefon / WhatsApp', type: 'tel', required: false, placeholder: '+49 151 00000000', options: [] },
+              { label: 'Ihre Nachricht oder Anfrage', type: 'textarea', required: false, placeholder: 'Beschreiben Sie kurz Ihr Anliegen...', options: [] },
+            ]
+          : [
+              { label: 'Full Name', type: 'text', required: true, placeholder: 'Enter your full name', options: [] },
+              { label: 'Email Address', type: 'email', required: true, placeholder: 'you@company.com', options: [] },
+              { label: 'Phone / WhatsApp Number', type: 'tel', required: !raw.includes('newsletter'), placeholder: '+1 (555) 000-0000', options: [] },
+              ...(wantsBudget
+                ? [{ label: 'Estimated Budget', type: 'select', required: false, placeholder: 'Select a range', options: ['Under $1,000', '$1,000 - $5,000', '$5,000+'] }]
+                : [{ label: 'How can we help you?', type: 'select', required: false, placeholder: 'Choose a topic', options: ['Consultation & Strategy', 'Pricing & Packages', 'Custom Request'] }]),
+              ...(wantsDate
+                ? [{ label: 'Preferred Timeframe', type: 'radio', required: false, placeholder: '', options: ['This week', 'Within 30 days', 'Exploring options'] }]
+                : []),
+              { label: 'Project Details or Questions', type: 'textarea', required: false, placeholder: 'Tell us briefly about your goals...', options: [] },
+            ];
+    const formName = lang === 'ar'
+      ? (info.businessName && info.businessName.length <= 60 ? `نموذج تواصل — ${biz.slice(0, 48)}` : 'نموذج طلب تواصل واستشارة')
+      : lang === 'nl'
+        ? (info.businessName && info.businessName.length <= 60 ? `${biz.slice(0, 48)} Aanvraagformulier` : 'Contact- en aanvraagformulier')
+        : lang === 'de'
+          ? (info.businessName && info.businessName.length <= 60 ? `${biz.slice(0, 48)} Anfrageformular` : 'Kontakt- und Anfrageformular')
+          : (info.businessName && info.businessName.length <= 60 ? `${biz.slice(0, 48)} Intake Form` : 'Client Inquiry & Lead Capture Form');
     return {
-      name: ar
-        ? (info.businessName && info.businessName.length <= 60 ? `نموذج تواصل — ${biz.slice(0, 48)}` : 'نموذج طلب تواصل واستشارة')
-        : (info.businessName && info.businessName.length <= 60 ? `${biz.slice(0, 48)} Intake Form` : 'Client Inquiry & Lead Capture Form'),
-      description: ar
+      name: formName,
+      description: lang === 'ar'
         ? 'أكمل البيانات التالية وسيتواصل معك فريقنا المختص في أقرب وقت.'
-        : 'Complete the short form below and our team will follow up with tailored next steps.',
+        : lang === 'nl'
+          ? 'Vul het korte formulier hieronder in en ons team neemt spoedig contact met u op.'
+          : lang === 'de'
+            ? 'Füllen Sie das kurze Formular aus und unser Team meldet sich zeitnah bei Ihnen.'
+            : 'Complete the short form below and our team will follow up with tailored next steps.',
+      submitLabel: lang === 'ar' ? 'إرسال البيانات الآن' : lang === 'nl' ? 'Gegevens verzenden' : lang === 'de' ? 'Anfrage absenden' : 'Submit Details',
+      thankYouMessage: lang === 'ar'
+        ? `تم استلام بياناتك في "${formName}" بنجاح! سيتواصل معك فريقنا قريباً.`
+        : lang === 'nl'
+          ? `Bedankt! Uw inzending voor "${formName}" is ontvangen. Ons team neemt spoedig contact met u op.`
+          : lang === 'de'
+            ? `Vielen Dank! Ihre Anfrage für "${formName}" ist eingegangen. Unser Team meldet sich in Kürze.`
+            : `Thank you! Your submission for "${formName}" has been received and our team will reach out shortly.`,
       fields,
     };
   }
@@ -223,15 +257,7 @@ function fallbackDraftForKind(kind, rawBrief) {
       title,
       description: basePage.description,
     })),
-    testimonials: ar
-      ? [
-          { author: 'أحمد المنصوري', role: 'مدير تنفيذي', quote: `تجربة احترافية ومنظمة مع ${biz} ساعدتنا على اختصار الوقت وتحقيق نتائج واضحة.` },
-          { author: 'سارة العتيبي', role: 'رائدة أعمال', quote: 'وضوح عالٍ في الخطوات واهتمام حقيقي بالتفاصيل من اليوم الأول.' },
-        ]
-      : [
-          { author: 'Alex Morgan', role: 'Founder', quote: `Working with ${biz} gave our team immediate clarity and a structured path forward.` },
-          { author: 'Sara Haddad', role: 'Operations Lead', quote: 'Clear communication, practical execution, and measurable momentum right from week one.' },
-        ],
+    testimonials: [],
     formTitle: ar ? `ابدأ خطوتك الأولى مع ${biz}` : `Take Your Next Step with ${biz}`,
     formSubheadline: ar ? 'أدخل بياناتك بالأسفل للمتابعة فوراً.' : 'Enter your details below to continue immediately.',
     formCta: basePage.cta,
@@ -305,6 +331,8 @@ function coerceDraftToSchema(kind, candidate, fallback) {
     return {
       name: typeof candidate.name === 'string' && candidate.name.trim() ? candidate.name.trim().slice(0, 120) : fallback.name,
       description: typeof candidate.description === 'string' && candidate.description.trim() ? candidate.description.trim().slice(0, 500) : fallback.description,
+      submitLabel: typeof candidate.submitLabel === 'string' && candidate.submitLabel.trim() ? candidate.submitLabel.trim().slice(0, 80) : fallback.submitLabel,
+      thankYouMessage: typeof candidate.thankYouMessage === 'string' && candidate.thankYouMessage.trim() ? candidate.thankYouMessage.trim().slice(0, 400) : fallback.thankYouMessage,
       fields: normalizedFields.length >= 2 ? normalizedFields : fallback.fields,
     };
   }
@@ -320,13 +348,16 @@ function coerceDraftToSchema(kind, candidate, fallback) {
             description: typeof b?.description === 'string' && b.description.trim() ? b.description.trim().slice(0, 320) : fallback.benefits[i % fallback.benefits.length].description,
           }))
         : fallback.benefits,
-      testimonials: Array.isArray(candidate.testimonials) && candidate.testimonials.length >= 1
-        ? candidate.testimonials.slice(0, 3).map((t, i) => ({
-            author: typeof t?.author === 'string' && t.author.trim() ? t.author.trim().slice(0, 80) : fallback.testimonials[i % fallback.testimonials.length].author,
-            role: typeof t?.role === 'string' && t.role.trim() ? t.role.trim().slice(0, 80) : fallback.testimonials[i % fallback.testimonials.length].role,
-            quote: typeof t?.quote === 'string' && t.quote.trim() ? t.quote.trim().slice(0, 360) : fallback.testimonials[i % fallback.testimonials.length].quote,
-          }))
-        : fallback.testimonials,
+      testimonials: Array.isArray(candidate.testimonials)
+        ? candidate.testimonials
+            .filter(t => t && typeof t.quote === 'string' && t.quote.trim() && typeof t.author === 'string' && t.author.trim())
+            .slice(0, 3)
+            .map(t => ({
+              author: t.author.trim().slice(0, 80),
+              role: typeof t.role === 'string' ? t.role.trim().slice(0, 80) : '',
+              quote: t.quote.trim().slice(0, 360),
+            }))
+        : [],
       formTitle: typeof candidate.formTitle === 'string' && candidate.formTitle.trim() ? candidate.formTitle.trim().slice(0, 160) : fallback.formTitle,
       formSubheadline: typeof candidate.formSubheadline === 'string' && candidate.formSubheadline.trim() ? candidate.formSubheadline.trim().slice(0, 300) : fallback.formSubheadline,
       formCta: typeof candidate.formCta === 'string' && candidate.formCta.trim() ? candidate.formCta.trim().slice(0, 100) : fallback.formCta,

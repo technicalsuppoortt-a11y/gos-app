@@ -41,7 +41,7 @@ export type Drafts = {
   website: PageDraft;
   funnel: PageDraft & { nextStep: string; confirmation: string };
   funnel_architect: FunnelArchitectDraft;
-  form: { name: string; description: string; fields: Omit<FormField, 'id'>[] };
+  form: { name: string; description: string; submitLabel?: string; thankYouMessage?: string; fields: Omit<FormField, 'id'>[] };
   booking: { name: string; description: string; duration: number };
 };
 

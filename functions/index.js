@@ -53,6 +53,7 @@ import { verifyAndProvisionDomain, disconnectSiteDomain, deleteSiteDomain, verif
 import { handleDomainProxy } from './domain-proxy.js';
 import { domainProviderRequest, createDomainProviderApiHandler } from './domain-provider.js';
 import { emailProviderRequest } from './email-provider.js';
+import { createMfaService } from './mfa.js';
 import { assertEmailNotRegistered } from './email-uniqueness.js';
 import { recordFirstLoginWelcomeRequest } from './welcome-email.js';
 import {
@@ -222,45 +223,63 @@ async function actor(request) {
     }
   }
   if (!tenantId) {
-    const wsSnap = await db.doc(`tenants/workspace-${request.auth.uid}`).get().catch(() => null);
-    if (wsSnap?.exists) tenantId = `workspace-${request.auth.uid}`;
+    const [wsPref, legacySnap] = await Promise.all([
+      db.doc(`tenants/workspace-${request.auth.uid}`).get().catch(() => null),
+      db.doc(`tenants/${request.auth.uid}`).get().catch(() => null),
+    ]);
+    if (wsPref?.exists) tenantId = `workspace-${request.auth.uid}`;
+    else if (legacySnap?.exists) tenantId = request.auth.uid;
+    else tenantId = `workspace-${request.auth.uid}`;
   }
   return {
     ...profile,
     uid: request.auth.uid,
     email: profile?.email || request.auth.token?.email || '',
-    tenantId: tenantId || request.auth.uid,
+    tenantId,
   };
 }
-async function workspace(request, permission) {
+async function workspace(request, permission, options = {}) {
   const user = await actor(request);
   if (['PLATFORM_FINANCE', 'PLATFORM_SUPPORT', 'CUSTOMER', 'AFFILIATE'].includes(user.role || request.auth?.token?.role)) throw new HttpsError('permission-denied', 'This account does not have workspace access.');
-  const [tenantDoc, memberDoc, teamUidDoc] = await Promise.all([
+  const [tenantDoc, memberDoc, settingsMemberDoc, teamUidDoc] = await Promise.all([
     db.doc(`tenants/${user.tenantId}`).get(),
     db.doc(`tenants/${user.tenantId}/members/${user.uid}`).get(),
+    db.doc(`settings/team_${user.tenantId}/members/${user.uid}`).get().catch(() => null),
     db.doc(`settings/teamMemberUid_${user.uid}`).get().catch(() => null),
   ]);
   const tenant = tenantDoc.data() ?? {};
   const teamUidData = teamUidDoc?.exists && teamUidDoc.data()?.tenantId === user.tenantId && !teamUidDoc.data()?.deleted ? teamUidDoc.data() : null;
-  const member = memberDoc.data() ?? (teamUidData ? {
-    role: teamUidData.role || user.teamRole || 'Viewer',
-    active: teamUidData.active !== false && teamUidData.status !== 'Suspended',
-    status: teamUidData.status || 'Active',
-    permissions: Array.isArray(teamUidData.permissions) ? teamUidData.permissions : Array.isArray(teamUidData.allowedModules) ? teamUidData.allowedModules : [],
-  } : undefined);
+  const settingsMemberData = settingsMemberDoc?.exists && !settingsMemberDoc.data()?.deleted ? settingsMemberDoc.data() : null;
+  const rawMember = settingsMemberData ?? memberDoc.data() ?? teamUidData;
+  const member = rawMember ? {
+    role: rawMember.role || user.teamRole || 'Viewer',
+    active: rawMember.active !== false && rawMember.status !== 'Suspended' && rawMember.status !== 'Deactivated',
+    status: rawMember.status || 'Active',
+    permissions: Array.isArray(rawMember.permissions) && rawMember.permissions.length > 0
+      ? rawMember.permissions
+      : Array.isArray(rawMember.allowedModules)
+        ? rawMember.allowedModules
+        : [],
+  } : undefined;
 
   const isAdmin = ['ADMIN', 'SUPER_ADMIN', 'admin', 'super_admin'].includes(user.role);
-  const isOwner = user.role === 'Owner' || member?.role === 'Owner' || tenant.ownerId === user.uid || tenant.ownerUid === user.uid || user.tenantId === user.uid || user.tenantId === `workspace-${user.uid}`;
+  const isOwner = user.role === 'Owner' || /^owner$/i.test(String(member?.role || '')) || tenant.ownerId === user.uid || tenant.ownerUid === user.uid || user.tenantId === user.uid || user.tenantId === `workspace-${user.uid}`;
+  const isViewer = !isAdmin && !isOwner && /^viewer$/i.test(String(member?.role || ''));
   const isMemberActive = member ? member.active !== false && member.status !== 'Deactivated' : false;
   const hasPermission = Boolean(
     member?.permissions?.includes('*') ||
     member?.permissions?.includes(permission) ||
     (permission === 'funnels' && (member?.permissions?.includes('forms') || member?.permissions?.includes('websites'))) ||
-    (permission === 'forms' && member?.permissions?.includes('funnels'))
+    (permission === 'forms' && member?.permissions?.includes('funnels')) ||
+    (permission === 'contacts' && member?.permissions?.includes('crm')) ||
+    (permission === 'media-storage' && (member?.permissions?.includes('funnels') || member?.permissions?.includes('products') || member?.permissions?.includes('booking')))
   );
 
   if (!isAdmin && !isOwner && (!isMemberActive || !hasPermission)) {
     throw new HttpsError('permission-denied', 'Your role cannot perform this action.');
+  }
+  if (options.mode !== 'read' && isViewer) {
+    throw new HttpsError('permission-denied', 'Viewers have read-only access and cannot modify workspace data.');
   }
 
   try {
@@ -975,6 +994,7 @@ export const pauseFollowUpOnConversationChange = onDocumentWritten('tenants/{ten
 // Keep the Phoenix bridge alongside the workspace callable services.
 export { phoenixPlatform } from './phoenix.js';
 export { publicBooking } from './public-booking.js';
+export const mfaService = createMfaService({ db });
 export { processScheduledActions } from './workers.js';
 export { billingSweep } from './billing-service.js';
 export { processCommerceDeliveries } from './commerce-delivery.js';

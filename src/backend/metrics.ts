@@ -30,7 +30,15 @@ export interface MetricsFilter {
 
 export function useBusinessMetrics(filter: number | MetricsFilter = 30) {
   const { currency: activeCurrency, formatPrice, formatCompactPrice } = useCurrency();
-  const leads = useEntities<CanonicalLead>('leads');
+  const rawLeads = useEntities<CanonicalLead>('leads');
+  const leads = useMemo(
+    () =>
+      rawLeads.filter(lead => {
+        const rec = lead as unknown as Record<string, unknown>;
+        return rec.archived !== true && rec.preview !== true && rec.sample !== true && rec.sampleData !== true;
+      }),
+    [rawLeads],
+  );
   const bookings = useEntities<Appointment>('bookings');
   const calendars = useEntities<BookingPage>('calendars');
   const products = useEntities<Product>('products');

@@ -1866,7 +1866,13 @@ export async function executeBilling(operation, data, actor, base, now = new Dat
       const { sub, wallet } = await freshen(payer.uid);
       if (!isLive(sub, now) && !(payer.role === 'SUPER_ADMIN' && !sub)) fail('failed-precondition', 'No active subscription. Renew to continue using this feature.');
       if (agency && sub && data.tool && sub.plan?.tools?.length && !entitledTools(sub, now).includes(data.tool)) fail('failed-precondition', 'The Platform Admin plan does not include this tool.');
-      if (sub?.plan?.channels?.length && (action || agency && data.usageType === 'ai') && !sub.plan.channels.includes(bucket)) fail('failed-precondition', `Your plan does not include ${bucket === 'ai' ? 'AI' : 'email'} usage. Upgrade to continue.`);
+      const preWalletBalance = Math.max(0, Number(wallet?.balance || 0));
+      const emailEntitled = bucket !== 'email'
+        || !sub?.plan?.channels?.length
+        || sub.plan.channels.includes('email')
+        || sub.plan.channels.includes('email-sms')
+        || preWalletBalance > 0;
+      if (sub?.plan?.channels?.length && (action || agency && data.usageType === 'ai') && !emailEntitled) fail('failed-precondition', `Your plan does not include ${bucket === 'ai' ? 'AI' : 'email'} usage. Upgrade to continue.`);
       const providerId = agency ? payer.role === 'SUPER_ADMIN' ? PLATFORM : payer.uid : sub?.providerId ?? providerOf(account ?? {});
       const settings = action ? await store.get(creditSettingsPath(providerId)) : null;
       const rule = action ? creditRule(action, settings?.rules) : null;
@@ -1874,6 +1880,9 @@ export async function executeBilling(operation, data, actor, base, now = new Dat
       const credits = rule ? rule.weight * int(data.quantity ?? 1, 'Usage quantity', 1, 10000) : int(data.amount, 'Credits', 1, 1000000);
       let activeWallet = wallet;
       let available = creditBalance(activeWallet, bucket);
+      const emailAvail = bucket === 'email' ? Math.max(0, Number(activeWallet?.emailCredits || 0)) : 0;
+      const generalAvail = bucket === 'email' ? Math.max(0, Number(activeWallet?.balance || 0)) : 0;
+      const effectiveAvailable = bucket === 'email' ? emailAvail + generalAvail : available;
       if (bucket === 'ai' && available < credits && !checkOnly && isLive(sub, now)) {
         const recharged = await tryAutoRechargeCredits(payer.uid, sub, activeWallet, credits);
         if (recharged.recharged) {
@@ -1881,21 +1890,31 @@ export async function executeBilling(operation, data, actor, base, now = new Dat
           available = creditBalance(activeWallet, bucket);
         }
       }
-      if (available < credits) fail('resource-exhausted', action
-        ? `Not enough ${bucket === 'email' ? 'email' : 'AI'} credits. ${agency ? 'Ask your billing administrator to top up or upgrade.' : 'Upgrade your plan or request a credit add-on to continue.'}`
+      if (effectiveAvailable < credits) fail('resource-exhausted', action
+        ? bucket === 'email'
+          ? `Not enough credits to send email (email credits: ${emailAvail}, workspace credits: ${generalAvail}, required: ${credits}). ${agency ? 'Ask your billing administrator to top up or upgrade.' : 'Upgrade your plan or request a credit add-on to continue.'}`
+          : `Not enough AI credits. ${agency ? 'Ask your billing administrator to top up or upgrade.' : 'Upgrade your plan or request a credit add-on to continue.'}`
         : 'Not enough credits. Request a credit add-on to continue.', action ? { creditBucket: bucket, shared: agency, accountRole: account.role } : undefined);
-      if (checkOnly) return { balance: available };
+      if (checkOnly) return { balance: effectiveAvailable };
       const chargedWallet = activeWallet ?? newWallet(payer.uid, payer.role, sub?.providerId ?? PLATFORM);
-      chargedWallet[creditField(bucket)] = available - credits;
-      const description = action ? CREDIT_ACTIONS[action][2] : text(data.description, 200, 'Description') || 'Service usage';
-      entry(chargedWallet, 'usage', -credits, description, { entryId, refType: 'usage', refId: eventId, usageType: action ? bucket : text(data.usageType, 40, 'Usage type'), ...(action ? { action, bucket, pricingProviderId: providerId, cycleStart: sub?.creditCycleStart ?? null } : {}), ...(agency ? { subscriberId, workspaceId: account.tenantId ?? null } : {}) });
-      saveWallet(chargedWallet);
+      let fallbackFromAiCredits = 0;
       let finalBalance = available - credits;
+      if (bucket === 'email' && emailAvail < credits) {
+        fallbackFromAiCredits = credits - emailAvail;
+        chargedWallet.emailCredits = 0;
+        chargedWallet.balance = Math.max(0, generalAvail - fallbackFromAiCredits);
+        finalBalance = 0;
+      } else {
+        chargedWallet[creditField(bucket)] = available - credits;
+      }
+      const description = action ? CREDIT_ACTIONS[action][2] : text(data.description, 200, 'Description') || 'Service usage';
+      entry(chargedWallet, 'usage', -credits, description, { entryId, refType: 'usage', refId: eventId, usageType: action ? bucket : text(data.usageType, 40, 'Usage type'), ...(action ? { action, bucket, pricingProviderId: providerId, cycleStart: sub?.creditCycleStart ?? null } : {}), ...(fallbackFromAiCredits > 0 ? { fallbackFromAiCredits } : {}), ...(agency ? { subscriberId, workspaceId: account.tenantId ?? null } : {}) });
+      saveWallet(chargedWallet);
       if (bucket === 'ai' && isLive(sub, now)) {
         const postRecharge = await tryAutoRechargeCredits(payer.uid, sub, chargedWallet, null);
         if (postRecharge.recharged) finalBalance = creditBalance(postRecharge.wallet, bucket);
       }
-      return action ? { balance: finalBalance, entryId } : { balance: finalBalance };
+      return action ? { balance: finalBalance, entryId, ...(fallbackFromAiCredits > 0 ? { fallbackFromAiCredits, workspaceBalance: chargedWallet.balance } : {}) } : { balance: finalBalance };
     },
 
     async refundEmailUsage() {
@@ -1907,8 +1926,11 @@ export async function executeBilling(operation, data, actor, base, now = new Dat
       if (await store.get(`billingLedger/${entryId}`)) return { refunded: false };
       const { sub, wallet } = await freshen(debit.walletId);
       if (!wallet || (sub?.creditCycleStart ?? null) !== debit.cycleStart || sub && !isLive(sub, now)) return { refunded: false };
-      wallet.emailCredits = creditBalance(wallet, 'email') - debit.amount;
-      entry(wallet, 'refund', -debit.amount, 'Email delivery rejected', { entryId, bucket: 'email', action: debit.action, refType: 'usage', refId: debitId });
+      const fallbackRefund = Math.max(0, Number(debit.fallbackFromAiCredits || 0));
+      const emailRefund = Math.max(0, -debit.amount - fallbackRefund);
+      wallet.emailCredits = creditBalance(wallet, 'email') + emailRefund;
+      if (fallbackRefund > 0) wallet.balance = creditBalance(wallet, 'ai') + fallbackRefund;
+      entry(wallet, 'refund', -debit.amount, 'Email delivery rejected', { entryId, bucket: 'email', action: debit.action, refType: 'usage', refId: debitId, ...(fallbackRefund > 0 ? { fallbackFromAiCredits: fallbackRefund } : {}) });
       saveWallet(wallet);
       return { refunded: true };
     },

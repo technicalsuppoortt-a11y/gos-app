@@ -7,7 +7,7 @@ import { PageSelector } from './DynamicCheckoutControls';
 import { ProductDeleteDialog } from './ProductDeleteDialog';
 import { ProductAdvancedAction } from './ProductAdvancedAction';
 import { useUILanguage, translateText, localizeNode } from '../../i18n/display';
-import { useEntities } from '../../backend/workspace';
+import { useEntities, useResourceServerReady } from '../../backend/workspace';
 import { useCoursePurchaseProgress } from '../../backend/customerPortal';
 import { configureProduct, customizeProduct, withLiveProductData } from './workspaceLogic';
 import { readWorkspacePreferences } from './workspacePreferences';
@@ -41,6 +41,7 @@ import { ProductPresetPicker } from './ProductPresetPicker';
 import { CourseMetrics, CourseOverview, CourseViewHeader } from './CourseWorkspace';
 
 import { useProductPreview } from './previewSnapshot';
+import { useWorkspaceAccess } from '../settings/useModuleAccess';
 import { withReviews } from './model';
 import { mergeReviewHistory, useLiveReviews, useMerchantReviewHistory } from './reviewRepository';
 import { MerchantProductReviews, RatingBadge } from './ProductReviews';
@@ -302,7 +303,11 @@ function ProductWorkspaceView({ mode, defaultTab, templateEditor }: {
   function salesPage() { if (c.salesTemplate === 'external' && /^https?:\/\//i.test(c.salesUrl)) window.open(c.salesUrl, '_blank', 'noopener,noreferrer'); else if (productPreview.prepare()) window.open(productPreview.href, '_blank', 'noopener,noreferrer'); }
   function book() { if (/^https?:\/\//i.test(c.bookingUrl)) window.open(c.bookingUrl, '_blank', 'noopener,noreferrer'); else { tab('booking'); if (!editing) showToast.error('A booking calendar has not been connected yet.'); } }
   const props: FormProps = { templateEditor: !!templateEditor, uploadFile: templateEditor?.uploadFile, product: { ...p, price: formatPrice(c, money), config: viewConfig, sales: String(viewConfig.orders?.filter(order => order.status === 'Paid').length || 0), revenue: money(viewConfig.orders?.filter(order => order.status === 'Paid' && order.currency === c.currency).reduce((sum, order) => sum + order.amount, 0) || 0, c.currency) }, products, config: viewConfig, experience: { ...e, activeStudents: viewConfig.students?.filter(student => student.status === 'Active').length || 0 }, editing, update, configure, customize, error, busy: value => setPendingUploads(count => Math.max(0, count + (value ? 1 : -1))) };
+  const { isViewer } = useWorkspaceAccess();
+  const productsServerReady = useResourceServerReady('products');
   const productPreview = useProductPreview(p, error);
+  if (mode === 'create' && isViewer) return <div className="cw-page cw-not-found"><Package size={40}/><h1>{translateText("Read-only access")}</h1><p>{translateText("Viewers cannot create or modify products.")}</p><Link className="cw-button primary" to={base}><ArrowLeft size={16}/>{translateText(" Back to Products")}</Link></div>;
+  if (mode !== 'create' && !existing && !productsServerReady) return <div className="cw-page cw-not-found"><Package size={40}/><h1>{translateText("Loading product...")}</h1></div>;
   if (mode !== 'create' && !existing) return <div className="cw-page cw-not-found"><Package size={40}/><h1>{translateText("Product not found")}</h1><p>{translateText("This product is unavailable in your catalog.")}</p><Link className="cw-button primary" to={base}><ArrowLeft size={16}/>{translateText(" Back to Products")}</Link></div>;
   const disabled = saving || pendingUploads > 0;
   // Legacy Course / Membership catalog entries are courses; standalone memberships keep their existing workspace.

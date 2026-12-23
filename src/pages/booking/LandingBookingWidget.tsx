@@ -361,8 +361,13 @@ export function LandingBookingWidget({
         }
       }
 
+      if (isPublicAsset && (!effectiveSlug || page.id === 'landing-demo-calendar')) {
+        throw new Error('This booking calendar is not linked or published yet. Please contact the host.');
+      }
+
       if (isPublicAsset && effectiveSlug && page.id !== 'landing-demo-calendar') {
         const token = crypto.randomUUID();
+        try { localStorage.setItem('gos.booking.token.' + draftBooking.id, token); } catch { /* noop */ }
         sessionStorage.setItem('gos.booking.token.' + draftBooking.id, token);
         const hostMain = rootRef.current?.closest('[data-asset-id]') as HTMLElement | null;
         const result = await callBackend<BookingSubmission>('publicBooking', {

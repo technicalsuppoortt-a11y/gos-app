@@ -71,14 +71,20 @@ function findBookingElementRoute(document, pageId, elementId) {
 }
 
 // Public callers get calendar presentation and anonymous busy intervals only.
-export const publicBooking = onCall({ region: 'us-central1', serviceAccount: 'gos-app-3c7fb@appspot.gserviceaccount.com', maxInstances: 5 }, async request => {
+export const publicBooking = onCall({ region: 'us-central1', cors: true, invoker: 'public', serviceAccount: 'gos-app-3c7fb@appspot.gserviceaccount.com', maxInstances: 5 }, async request => {
   const db = getFirestore();
-  const { slug, password = '', operation = 'availability', booking, token, bookingId, screeningAnswers, sourceContext } = request.data ?? {};
+  const { slug, password = '', operation = 'availability', booking, token, bookingId, screeningAnswers, sourceContext, tenantId: requestedTenantId } = request.data ?? {};
   if (typeof slug !== 'string' || !/^[\p{L}\p{N}_-]{1,150}$/u.test(slug)) throw new HttpsError('invalid-argument', 'Invalid booking link.');
-  const matches = await db.collectionGroup('calendars').where('slug', '==', slug).limit(2).get();
-  if (matches.size !== 1 || !matches.docs[0].data().active) throw new HttpsError('not-found', 'Booking page not found.');
-  const calendarRef = matches.docs[0].ref, root = calendarRef.parent.parent;
-  const initial = matches.docs[0].data();
+  const matches = await db.collectionGroup('calendars').where('slug', '==', slug).limit(10).get();
+  const activeMatches = matches.docs.filter(doc => doc.data()?.active);
+  const matchedDoc = requestedTenantId
+    ? activeMatches.find(doc => doc.ref.parent.parent?.id === requestedTenantId) ?? null
+    : activeMatches.length === 1
+      ? activeMatches[0]
+      : activeMatches[0] ?? null;
+  if (!matchedDoc) throw new HttpsError('not-found', 'Booking page not found.');
+  const calendarRef = matchedDoc.ref, root = calendarRef.parent.parent;
+  const initial = matchedDoc.data();
   if (initial.passwordProtect && password !== initial.password) throw new HttpsError('permission-denied', 'Enter the page password.');
   if (operation === 'qualify') {
     const questions = screeningRules(initial);
@@ -215,6 +221,23 @@ export const publicBooking = onCall({ region: 'us-central1', serviceAccount: 'go
         lastActivity: now,
         updatedAt: now,
       });
+    } else if (lead) {
+      const now = new Date().toISOString();
+      const cancelActivity = {
+        id: `act-cancel-${Date.now().toString(36)}`,
+        type: 'booking',
+        title: 'Appointment canceled',
+        detail: `${calendar.name || 'Booking page'}${saved.date ? ` · ${saved.date}${saved.time ? ` ${saved.time}` : ''}` : ''}`,
+        at: now,
+      };
+      tx.set(leadRef, {
+        ...lead,
+        bookingStatus: 'Canceled',
+        followUpState: 'NEW',
+        activities: [cancelActivity, ...(Array.isArray(lead.activities) ? lead.activities : [])].slice(0, 50),
+        lastActivity: now,
+        updatedAt: now,
+      }, { merge: true });
     }
     tx.set(lock, { version: (lockDoc.data()?.version ?? 0) + 1 });
     tx.set(ref, { ...saved, managementTokenHash: digest });

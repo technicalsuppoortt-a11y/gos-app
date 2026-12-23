@@ -133,7 +133,7 @@ export const FollowUpTopBar: React.FC<Props> = ({
 
       <div className="fu-controls-grid" role="region" aria-label={t('Connected channels and master control', 'القنوات المتصلة والتحكم الرئيسي')}>
         {channels.map(ch => {
-          const isConnected = ch.enabled && ch.linked;
+          const isConnected = masterEnabled && ch.enabled && ch.linked;
           const statusClass = isConnected ? '' : !ch.linked ? 'is-unlinked' : 'is-paused';
           const statusLabel = isConnected
             ? t('Connected', 'متصل')

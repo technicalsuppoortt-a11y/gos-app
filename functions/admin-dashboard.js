@@ -347,7 +347,7 @@ async function collectAdminConnections({ request, db, user, apiBase, fetcher }) 
       savedIntMap[spec.savedKey] ?? (spec.channel === 'instagram' ? savedIntMap.meta : undefined);
 
     if (live) {
-      const connected = live.status === 'connected' || live.enabled === true;
+      const connected = live.status === 'connected' && Boolean(live.external_id || live.name || (Array.isArray(live.pages) && live.pages.length > 0));
       const pageCount = Array.isArray(live.pages) ? live.pages.length : 0;
       connections.push({
         id: spec.id,

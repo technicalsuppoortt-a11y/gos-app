@@ -473,6 +473,13 @@ function sanitizeStorageFileName(fileName: string): string {
   return clean.slice(-72) || 'asset';
 }
 
+function assertCanWriteMedia() {
+  const authState = store.getState().auth;
+  if (authState.user?.isTeamMember && /^viewer$/i.test(String(authState.user.teamRole || ''))) {
+    throw new Error('Viewers have read-only access and cannot modify Media Storage.');
+  }
+}
+
 export async function uploadWorkspaceMediaFile(
   file: File,
   options: {
@@ -485,6 +492,7 @@ export async function uploadWorkspaceMediaFile(
     onProgress?: (percent: number) => void;
   } = {},
 ): Promise<WorkspaceMediaItem> {
+  assertCanWriteMedia();
   if (!file || file.size <= 0) {
     throw new Error('Please choose a valid non-empty file.');
   }
@@ -613,15 +621,10 @@ export async function uploadWorkspaceMediaFile(
     });
     removeFallbackItem(tenantId, id);
   } catch (err) {
-    const code = (err as { code?: string })?.code || '';
-    if (code === 'permission-denied') {
-      upsertFallbackItem(tenantId, record);
-    } else {
-      if (persistedInCloudStorage) {
-        await deleteObject(target).catch(() => {});
-      }
-      throw new Error(sanitizeCloudMessage(backendError(err)));
+    if (persistedInCloudStorage) {
+      await deleteObject(target).catch(() => {});
     }
+    throw new Error(sanitizeCloudMessage(backendError(err)));
   }
 
   return record;
@@ -637,6 +640,7 @@ export async function createWorkspaceMediaFromUrl(params: {
   description?: string;
   active?: boolean;
 }): Promise<WorkspaceMediaItem> {
+  assertCanWriteMedia();
   const rawUrl = (params.url || '').trim();
   let parsed: URL;
   try {
@@ -702,12 +706,7 @@ export async function createWorkspaceMediaFromUrl(params: {
     });
     removeFallbackItem(tenantId, id);
   } catch (err) {
-    const code = (err as { code?: string })?.code || '';
-    if (code === 'permission-denied') {
-      upsertFallbackItem(tenantId, record);
-    } else {
-      throw new Error(sanitizeCloudMessage(backendError(err)));
-    }
+    throw new Error(sanitizeCloudMessage(backendError(err)));
   }
 
   return record;
@@ -725,6 +724,7 @@ export async function updateWorkspaceMediaItem(
     mediaType?: WorkspaceMediaKind;
   },
 ): Promise<void> {
+  assertCanWriteMedia();
   await auth.authStateReady();
   const { tenantId } = resolveActiveScope();
 
@@ -813,10 +813,12 @@ export async function toggleWorkspaceMediaActive(
   item: WorkspaceMediaItem,
   nextActive = !item.active,
 ): Promise<void> {
+  assertCanWriteMedia();
   await updateWorkspaceMediaItem(item.id, { active: nextActive });
 }
 
 export async function deleteWorkspaceMediaItem(item: WorkspaceMediaItem): Promise<void> {
+  assertCanWriteMedia();
   await auth.authStateReady();
   const { tenantId } = resolveActiveScope();
 
@@ -975,14 +977,6 @@ export function useWorkspaceMediaStorage() {
       err => {
         if (!active) return;
         settled = true;
-        const code = (err as { code?: string })?.code || '';
-        if (code === 'permission-denied') {
-          warmMediaCloudCache.set(cacheScope, []);
-          setCloudItems([]);
-          setLoading(false);
-          setError('');
-          return;
-        }
         setError(sanitizeCloudMessage(backendError(err)));
         setLoading(false);
       },

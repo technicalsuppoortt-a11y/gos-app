@@ -25,6 +25,18 @@ async function publishViaCloudSitesFallback(asset: Asset, scope: string, userId:
   const origin = typeof window !== 'undefined' ? window.location.origin : 'https://app.upklick.net';
   const slug = publicSlug(compacted.name, compacted.id);
   const liveUrl = compacted.domain ? `https://${compacted.domain}` : `${origin}/site/${slug}`;
+  const randomBytes = new Uint8Array(32);
+  crypto.getRandomValues(randomBytes);
+  const captureToken = btoa(String.fromCharCode(...randomBytes))
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/, '');
+  const projectId = (db as { app?: { options?: { projectId?: string } } })?.app?.options?.projectId || 'gos-app-3c7fb';
+  const capture = {
+    tenantId: scope,
+    captureToken,
+    endpoint: `https://us-central1-${projectId}.cloudfunctions.net/captureAssetLead`,
+  };
 
   const publishedPages = (compacted.document?.pages || []).map(page => ({
     ...page,
@@ -55,6 +67,7 @@ async function publishViaCloudSitesFallback(asset: Asset, scope: string, userId:
     encodeFirestoreValue({
       ownerUid: userId,
       tenantId: scope,
+      capture,
       kind: compacted.kind || 'funnel',
       formAsset: compacted.formAsset === true,
       funnelId: compacted.id,
@@ -88,6 +101,16 @@ async function publishViaCloudSitesFallback(asset: Asset, scope: string, userId:
   await setDoc(
     doc(db, 'tenants', scope, 'assets', compacted.id),
     encodeFirestoreValue({
+      id: compacted.id,
+      kind: compacted.kind || 'funnel',
+      name: compacted.name || '',
+      formAsset: compacted.formAsset === true,
+      image: compacted.image || '',
+      description: compacted.description || '',
+      currency: compacted.currency || '',
+      domain: compacted.domain || '',
+      settings: compacted.settings || {},
+      ...(compacted.crmRouting ? { crmRouting: compacted.crmRouting } : {}),
       publishedUrl: liveUrl,
       updated: nowIso,
       document: updatedDoc,

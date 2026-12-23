@@ -16,11 +16,16 @@ export function number(value: unknown) {
 
 export function isNonSample(row: AnalyticsRow | undefined | null): row is AnalyticsRow {
   if (!row || typeof row !== 'object') return false;
-  return row.preview !== true && row.sample !== true && row.sampleData !== true;
+  return row.archived !== true && row.preview !== true && row.sample !== true && row.sampleData !== true;
 }
 
 export function dated(rows: AnalyticsRow[] = [], range: DateRange, time = rowTime) {
-  return rows.filter(row => isNonSample(row) && inRange(time(row), range));
+  return rows.filter(row => {
+    if (!isNonSample(row)) return false;
+    const t = time(row);
+    if (t <= 0) return false;
+    return inRange(t, range);
+  });
 }
 
 export function sum(rows: AnalyticsRow[], value: (row: AnalyticsRow) => number) {
@@ -39,7 +44,7 @@ export const bookingTime = (row: AnalyticsRow) =>
   rowTime(row, 'createdAt', 'bookedAt', 'start', 'date', 'updatedAt');
 
 export const leadTime = (row: AnalyticsRow) =>
-  rowTime(row, 'createdAt', 'created_at', 'lastActivity', 'updatedAt');
+  rowTime(row, 'createdAt', 'created_at', 'created', 'joined', 'date', 'lastActivity', 'updatedAt');
 
 export const chatTime = (row: AnalyticsRow) =>
   rowTime(row, 'createdAt', 'created_at', 'updated_at', 'lastInboundAt', 'time');

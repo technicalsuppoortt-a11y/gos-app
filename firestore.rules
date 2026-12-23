@@ -19,48 +19,102 @@ service cloud.firestore {
         || exists(/databases/$(database)/documents/users/$(request.auth.uid)) && profile().get('role', '') == 'AFFILIATE');
     }
     function signedIn() {
-      return accountAvailable() && !platformStaff() && !affiliateAccount() && (
-        !exists(/databases/$(database)/documents/users/$(request.auth.uid)) ||
-        profile().get('status', 'Active') in ['Active', 'active', 'Activated', 'activated'] ||
-        profile().get('role', '') in ['ADMIN', 'SUPER_ADMIN', 'admin', 'super_admin', 'platform_admin']
-      );
+      return accountAvailable() && !platformStaff() && !affiliateAccount();
     }
     function member(tenantId) { return get(/databases/$(database)/documents/tenants/$(tenantId)/members/$(request.auth.uid)).data; }
+    function hasTenantMember(tenantId) {
+      return exists(/databases/$(database)/documents/tenants/$(tenantId)/members/$(request.auth.uid))
+        && member(tenantId).get('deleted', false) != true
+        && member(tenantId).get('active', false) == true
+        && !(member(tenantId).get('status', 'Active') in ['Deactivated', 'deactivated', 'Inactive', 'inactive', 'Suspended', 'suspended', 'Deleted', 'deleted']);
+    }
+    function settingsMember(tenantId) {
+      return get(/databases/$(database)/documents/settings/team_$(tenantId)/members/$(request.auth.uid)).data;
+    }
+    function hasSettingsMember(tenantId) {
+      return exists(/databases/$(database)/documents/settings/team_$(tenantId)/members/$(request.auth.uid))
+        && settingsMember(tenantId).get('deleted', false) != true
+        && settingsMember(tenantId).get('active', true) != false
+        && !(settingsMember(tenantId).get('status', 'Active') in ['Deactivated', 'deactivated', 'Inactive', 'inactive', 'Suspended', 'suspended', 'Deleted', 'deleted']);
+    }
+    function isWorkspaceOwner(tenantId) {
+      return signedIn() && (
+        request.auth.uid == tenantId ||
+        tenantId == 'workspace-' + request.auth.uid ||
+        (exists(/databases/$(database)/documents/tenants/$(tenantId)) && (
+          get(/databases/$(database)/documents/tenants/$(tenantId)).data.get('ownerUid', '') == request.auth.uid ||
+          get(/databases/$(database)/documents/tenants/$(tenantId)).data.get('ownerId', '') == request.auth.uid
+        )) ||
+        (exists(/databases/$(database)/documents/tenants/$(tenantId)/members/$(request.auth.uid)) && member(tenantId).get('role', '') in ['Owner', 'owner', 'Admin', 'admin']) ||
+        (hasSettingsMember(tenantId) && (settingsMember(tenantId).get('isOwner', false) == true || settingsMember(tenantId).get('role', '') in ['Owner', 'owner', 'Admin', 'admin']))
+      );
+    }
+    function isViewerRole(role) {
+      return role in ['Viewer', 'viewer'];
+    }
+    function isGlobalViewer() {
+      return request.auth != null
+        && exists(/databases/$(database)/documents/settings/teamMemberUid_$(request.auth.uid))
+        && get(/databases/$(database)/documents/settings/teamMemberUid_$(request.auth.uid)).data.get('deleted', false) != true
+        && isViewerRole(get(/databases/$(database)/documents/settings/teamMemberUid_$(request.auth.uid)).data.get('role', ''));
+    }
+    function isViewer(tenantId) {
+      return !featureAdmin() && !superAdmin() && !isWorkspaceOwner(tenantId) && (
+        (hasTenantMember(tenantId) && isViewerRole(member(tenantId).get('role', ''))) ||
+        (hasSettingsMember(tenantId) && isViewerRole(settingsMember(tenantId).get('role', ''))) ||
+        (exists(/databases/$(database)/documents/settings/teamMemberUid_$(request.auth.uid))
+          && get(/databases/$(database)/documents/settings/teamMemberUid_$(request.auth.uid)).data.get('deleted', false) != true
+          && get(/databases/$(database)/documents/settings/teamMemberUid_$(request.auth.uid)).data.get('tenantId', '') == tenantId
+          && isViewerRole(get(/databases/$(database)/documents/settings/teamMemberUid_$(request.auth.uid)).data.get('role', '')))
+      );
+    }
     function customerAccount() {
       return request.auth != null && (request.auth.token.get('role', '') == 'CUSTOMER'
         || exists(/databases/$(database)/documents/users/$(request.auth.uid)) && profile().get('role', '') == 'CUSTOMER');
     }
     function tenant(tenantId) {
       return featureAdmin() || (signedIn() && !customerAccount() && (
-        request.auth.uid == tenantId ||
-        tenantId == 'workspace-' + request.auth.uid ||
+        isWorkspaceOwner(tenantId) ||
         request.auth.token.get('tenantId', '') == tenantId ||
         (exists(/databases/$(database)/documents/users/$(request.auth.uid)) && profile().get('tenantId', '') == tenantId) ||
         (exists(/databases/$(database)/documents/users/$(request.auth.uid)) && profile().get('role', '') in ['ADMIN', 'SUPER_ADMIN', 'admin', 'super_admin', 'platform_admin']) ||
-        (exists(/databases/$(database)/documents/tenants/$(tenantId)/members/$(request.auth.uid)) && member(tenantId).get('active', false) == true) ||
-        (exists(/databases/$(database)/documents/tenants/$(tenantId)/members/$(request.auth.uid)) && member(tenantId).get('role', '') in ['Owner', 'owner', 'Admin', 'admin']) ||
-        (exists(/databases/$(database)/documents/tenants/$(tenantId)) && get(/databases/$(database)/documents/tenants/$(tenantId)).data.get('ownerUid', '') == request.auth.uid) ||
-        (exists(/databases/$(database)/documents/tenants/$(tenantId)) && get(/databases/$(database)/documents/tenants/$(tenantId)).data.get('ownerId', '') == request.auth.uid)
+        hasTenantMember(tenantId) ||
+        hasSettingsMember(tenantId)
       ));
     }
+    function memberHasPermission(data, permission) {
+      let perms = data.get('permissions', []);
+      let mods = data.get('allowedModules', []);
+      return perms.hasAny(['*', permission]) || mods.hasAny(['*', permission])
+        || (permission == 'funnels' && (perms.hasAny(['forms', 'websites']) || mods.hasAny(['forms', 'websites'])))
+        || (permission == 'contacts' && (perms.hasAny(['crm']) || mods.hasAny(['crm'])))
+        || (permission == 'media-storage' && (perms.hasAny(['funnels', 'products', 'booking']) || mods.hasAny(['funnels', 'products', 'booking'])));
+    }
     function permit(tenantId, permission) {
-      return featureAdmin() || (tenant(tenantId) && (
+      return featureAdmin() || superAdmin() || (tenant(tenantId) && (
+        isWorkspaceOwner(tenantId) ||
         (exists(/databases/$(database)/documents/users/$(request.auth.uid)) && profile().get('role', '') in ['ADMIN', 'SUPER_ADMIN', 'admin', 'super_admin', 'platform_admin']) ||
-        (exists(/databases/$(database)/documents/tenants/$(tenantId)/members/$(request.auth.uid)) && member(tenantId).get('role', '') in ['Owner', 'owner', 'Admin', 'admin']) ||
-        (exists(/databases/$(database)/documents/tenants/$(tenantId)) && get(/databases/$(database)/documents/tenants/$(tenantId)).data.get('ownerUid', '') == request.auth.uid) ||
-        (exists(/databases/$(database)/documents/tenants/$(tenantId)) && get(/databases/$(database)/documents/tenants/$(tenantId)).data.get('ownerId', '') == request.auth.uid) ||
-        (exists(/databases/$(database)/documents/tenants/$(tenantId)/members/$(request.auth.uid)) && member(tenantId).get('permissions', []).hasAny(['*', permission])) ||
-        (permission == 'funnels' && exists(/databases/$(database)/documents/tenants/$(tenantId)/members/$(request.auth.uid)) && member(tenantId).get('permissions', []).hasAny(['forms', 'websites']))
+        (hasTenantMember(tenantId) && memberHasPermission(member(tenantId), permission)) ||
+        (hasSettingsMember(tenantId) && memberHasPermission(settingsMember(tenantId), permission))
       ));
+    }
+    function permitWrite(tenantId, permission) {
+      return permit(tenantId, permission) && !isViewer(tenantId);
+    }
+    function permitSensitiveSettingsWrite(tenantId, tabPerm) {
+      return featureAdmin() || superAdmin() || isWorkspaceOwner(tenantId) || (
+        permitWrite(tenantId, tabPerm)
+        && !(hasSettingsMember(tenantId) && settingsMember(tenantId).get('role', '') in ['Editor', 'editor'] && settingsMember(tenantId).get('preset', '') != 'custom')
+      );
     }
     function canRead(tenantId, collectionName) {
       return featureAdmin() || permit(tenantId, 'analytics') ||
         collectionName in ['products', 'discounts', 'transactions', 'orders', 'checkoutRequests'] && permit(tenantId, 'products') ||
         collectionName in ['calendars', 'bookings'] && permit(tenantId, 'booking') ||
-        collectionName in ['leads', 'contacts', 'pipelines'] && permit(tenantId, 'crm') ||
+        collectionName in ['leads', 'contacts', 'pipelines'] && (permit(tenantId, 'crm') || permit(tenantId, 'contacts')) ||
         collectionName in ['conversations', 'messages'] && permit(tenantId, 'inbox') ||
         collectionName in ['workflows', 'templates', 'workflowRuns', 'scheduledActions'] && permit(tenantId, 'follow-up') ||
-        collectionName in ['knowledge', 'integrations', 'auditLogs'] && permit(tenantId, 'settings') ||
+        collectionName in ['knowledge', 'integrations', 'auditLogs'] && (permit(tenantId, 'settings') || permit(tenantId, 'follow-up')) ||
         collectionName in ['assets', 'domains'] && permit(tenantId, 'funnels') ||
         collectionName == 'copilotConversations' && permit(tenantId, 'copilot') ||
         collectionName in ['events', 'userTemplates'] && permit(tenantId, 'home') ||
@@ -431,12 +485,12 @@ service cloud.firestore {
     // Published funnel websites (public live pages + custom domains)
     match /published_sites/{funnelId} {
       allow read: if true;
-      allow write: if accountAvailable() && !platformStaff() && !customerAccount() && !affiliateAccount();
+      allow write: if accountAvailable() && !platformStaff() && !customerAccount() && !affiliateAccount() && !isGlobalViewer();
     }
 
     match /site_domains/{host} {
       allow read: if true;
-      allow write: if accountAvailable() && !platformStaff() && !customerAccount() && !affiliateAccount();
+      allow write: if accountAvailable() && !platformStaff() && !customerAccount() && !affiliateAccount() && !isGlobalViewer();
     }
 
     // Multi-tier Domain Provider & Registrar Collections (managed server-side via domainProvider callable)
@@ -544,33 +598,34 @@ service cloud.firestore {
       }
       match /preferences/general {
         allow get: if tenant(tenantId) || superAdmin();
-        allow create, update: if (permit(tenantId, 'settings') || superAdmin())
+        allow create, update: if (permitWrite(tenantId, 'settings') || superAdmin())
           && request.resource.data.updatedBy == request.auth.uid
           && validDashboardBrand();
-        allow delete: if signedIn() && (permit(tenantId, 'settings') || featureAdmin() || superAdmin());
+        allow delete: if signedIn() && (permitWrite(tenantId, 'settings') || featureAdmin() || superAdmin());
       }
       match /businessAssets/{assetId} {
         allow read: if tenant(tenantId) || (signedIn() && !agencyWorkspace(tenantId) && !agencyUser());
-        allow create, update: if (permit(tenantId, 'settings') || featureAdmin() || superAdmin())
+        allow create, update: if (permitWrite(tenantId, 'settings') || featureAdmin() || superAdmin())
           && request.resource.data.keys().hasOnly(['name', 'category', 'url', 'path', 'createdAt', 'createdBy'])
           && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 180
           && request.resource.data.category in ['Brand asset', 'Media kit', 'Knowledge resource']
           && request.resource.data.url is string && request.resource.data.url.size() <= 2000 && request.resource.data.url.matches('https://.*')
           && request.resource.data.createdBy == request.auth.uid
           && (!('path' in request.resource.data) || request.resource.data.path.matches('tenants/' + tenantId + '/branding/[^/]+'));
-        allow delete: if permit(tenantId, 'settings') || featureAdmin() || superAdmin();
+        allow delete: if permitWrite(tenantId, 'settings') || featureAdmin() || superAdmin();
       }
       match /{resource}/{recordId} {
         allow read: if resource in ['handoffLogs', 'aiUsage', 'modelAllocations', 'auditLogs', 'transactions'] && (featureAdmin() || superAdmin() || permit(tenantId, 'analytics') || permit(tenantId, 'settings') || tenant(tenantId) || (resource == 'handoffLogs' && permit(tenantId, 'inbox')));
         allow write: if false;
       }
       match /integrations/{integrationId} {
-        allow read, create, update, delete: if featureAdmin() || superAdmin() || permit(tenantId, 'settings') || permit(tenantId, 'products') || tenant(tenantId);
+        allow read: if featureAdmin() || superAdmin() || permit(tenantId, 'settings') || permit(tenantId, 'follow-up') || tenant(tenantId);
+        allow create, update, delete: if permitSensitiveSettingsWrite(tenantId, 'settings:integrations') || permitSensitiveSettingsWrite(tenantId, 'settings');
       }
       match /preferences/marketingTracking {
         allow read: if featureAdmin() || trackingWorkspaceMember(tenantId);
-        allow create, update: if trackingWorkspaceManager(tenantId) && validTracking();
-        allow delete: if trackingWorkspaceManager(tenantId);
+        allow create, update: if trackingWorkspaceManager(tenantId) && !isViewer(tenantId) && validTracking();
+        allow delete: if trackingWorkspaceManager(tenantId) && !isViewer(tenantId);
       }
       allow read: if request.auth != null && request.auth.token.tenantId == tenantId
         && platformOwner(resource.data.ownerUid);
@@ -606,9 +661,9 @@ service cloud.firestore {
           && request.resource.data.updatedBy == request.auth.uid
           && request.resource.data.value is map;
         // Transitional editor preferences. Canonical financial/access records are never writable here.
-        allow create, update: if stateId != 'gos.agency.landing-seed.v1' && request.resource.data.key != 'gos.agency.landing-seed.v1'
-          && !isProfileSettings() && (permit(tenantId, 'settings') || tenant(tenantId) && request.resource.data.key == 'gos.notifications.v1:' + request.auth.uid || permit(tenantId, 'products') && request.resource.data.key.matches('gos-commerce-products-v1:.*:preview:.*')) && request.resource.data.keys().hasOnly(['key', 'value', 'updatedAt', 'updatedBy']) && request.resource.data.updatedBy == request.auth.uid && request.resource.data.key.matches('gos[-._].*') && !request.resource.data.key.matches('.*(transactions|purchased|security|billing).*');
-        allow delete: if stateId != 'gos.agency.landing-seed.v1' && !isProfileSettings() && permit(tenantId, 'settings');
+        allow create, update: if !isViewer(tenantId) && stateId != 'gos.agency.landing-seed.v1' && request.resource.data.key != 'gos.agency.landing-seed.v1'
+          && !isProfileSettings() && (permitWrite(tenantId, 'settings') || tenant(tenantId) && request.resource.data.key == 'gos.notifications.v1:' + request.auth.uid || permitWrite(tenantId, 'products') && request.resource.data.key.matches('gos-commerce-products-v1:.*:preview:.*') || permitWrite(tenantId, 'crm') && request.resource.data.key.matches('gos-crm-.*')) && request.resource.data.keys().hasOnly(['key', 'value', 'updatedAt', 'updatedBy']) && request.resource.data.updatedBy == request.auth.uid && request.resource.data.key.matches('gos[-._].*') && !request.resource.data.key.matches('.*(transactions|purchased|security|billing).*');
+        allow delete: if !isViewer(tenantId) && stateId != 'gos.agency.landing-seed.v1' && !isProfileSettings() && permitWrite(tenantId, 'settings');
       }
       match /products/{productId}/reviews/{reviewId} {
         allow read: if permit(tenantId, 'products') || permit(tenantId, 'analytics');
@@ -622,22 +677,22 @@ service cloud.firestore {
         allow write: if false;
       }
       match /products/{productId} {
-        allow create: if permit(tenantId, 'products') && !request.resource.data.keys().hasAny(['reviews', 'ratingAverage', 'reviewsCount', 'ratingTotal']);
-        allow update: if permit(tenantId, 'products') && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['reviews', 'ratingAverage', 'reviewsCount', 'ratingTotal']);
-        allow delete: if permit(tenantId, 'products');
+        allow create: if permitWrite(tenantId, 'products') && !request.resource.data.keys().hasAny(['reviews', 'ratingAverage', 'reviewsCount', 'ratingTotal']);
+        allow update: if permitWrite(tenantId, 'products') && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['reviews', 'ratingAverage', 'reviewsCount', 'ratingTotal']);
+        allow delete: if permitWrite(tenantId, 'products');
       }
       match /domains/{domainId} {
         // Provider verification and domain assignments are server-owned.
-        allow update: if permit(tenantId, 'funnels')
+        allow update: if permitWrite(tenantId, 'funnels')
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['default'])
           && request.resource.data.default is bool
           && (!request.resource.data.default || resource.data.status == 'Connected' && resource.data.ssl == 'Active');
-        allow delete: if permit(tenantId, 'funnels');
+        allow delete: if permitWrite(tenantId, 'funnels');
       }
       match /assets/{assetId} {
-        allow create: if permit(tenantId, 'funnels');
-        allow update: if permit(tenantId, 'funnels');
-        allow delete: if permit(tenantId, 'funnels');
+        allow create: if permitWrite(tenantId, 'funnels');
+        allow update: if permitWrite(tenantId, 'funnels');
+        allow delete: if permitWrite(tenantId, 'funnels');
       }
       match /checkoutRequests/{requestId} {
         allow read: if featureAdmin() || superAdmin() || permit(tenantId, 'products') || tenant(tenantId);
@@ -649,17 +704,18 @@ service cloud.firestore {
       }
       match /{collectionName}/{id} {
         allow read: if (featureAdmin() || superAdmin() || (tenant(tenantId) && canRead(tenantId, collectionName))) && (collectionName != 'copilotConversations' || resource.data.actorId == request.auth.uid) && collectionName in ['products', 'calendars', 'bookings', 'contacts', 'leads', 'pipelines', 'conversations', 'messages', 'workflows', 'workflowRuns', 'scheduledActions', 'knowledge', 'templates', 'discounts', 'transactions', 'orders', 'checkoutRequests', 'events', 'integrations', 'auditLogs', 'assets', 'domains', 'copilotConversations', 'userTemplates', 'files', 'mediaStorage', 'handoffLogs', 'aiUsage', 'modelAllocations'];
-        allow create, update, delete: if (
-          collectionName in ['knowledge', 'integrations', 'auditLogs'] && id != 'emailProvider' && (featureAdmin() || superAdmin() || permit(tenantId, 'settings') || permit(tenantId, 'products') || tenant(tenantId)) ||
-          collectionName == 'calendars' && permit(tenantId, 'booking') ||
-          collectionName in ['leads', 'contacts', 'pipelines'] && permit(tenantId, 'crm') ||
-          collectionName == 'conversations' && permit(tenantId, 'inbox') ||
-          collectionName in ['workflows', 'templates'] && permit(tenantId, 'follow-up') ||
-          collectionName == 'userTemplates' && permit(tenantId, 'home') ||
-          collectionName == 'files' && permit(tenantId, 'products') ||
-          collectionName == 'mediaStorage' && (permit(tenantId, 'media-storage') || permit(tenantId, 'funnels') || permit(tenantId, 'products') || permit(tenantId, 'booking'))
+        allow create, update, delete: if !isViewer(tenantId) && (
+          collectionName in ['knowledge', 'auditLogs'] && id != 'emailProvider' && (permitWrite(tenantId, 'settings') || permitWrite(tenantId, 'follow-up')) ||
+          collectionName == 'integrations' && id != 'emailProvider' && (permitSensitiveSettingsWrite(tenantId, 'settings:integrations') || permitSensitiveSettingsWrite(tenantId, 'settings')) ||
+          collectionName == 'calendars' && permitWrite(tenantId, 'booking') ||
+          collectionName in ['leads', 'contacts', 'pipelines'] && (permitWrite(tenantId, 'crm') || (collectionName == 'contacts' && permitWrite(tenantId, 'contacts'))) ||
+          collectionName == 'conversations' && permitWrite(tenantId, 'inbox') ||
+          collectionName in ['workflows', 'templates'] && permitWrite(tenantId, 'follow-up') ||
+          collectionName == 'userTemplates' && permitWrite(tenantId, 'home') ||
+          collectionName == 'files' && permitWrite(tenantId, 'products') ||
+          collectionName == 'mediaStorage' && (permitWrite(tenantId, 'media-storage') || permitWrite(tenantId, 'funnels') || permitWrite(tenantId, 'products') || permitWrite(tenantId, 'booking'))
         );
-        allow create: if collectionName == 'events' && (tenant(tenantId) || featureAdmin() || superAdmin()) && request.resource.data.actorId == request.auth.uid && request.resource.data.type == 'workspace.updated';
+        allow create: if collectionName == 'events' && !isViewer(tenantId) && (tenant(tenantId) || featureAdmin() || superAdmin()) && request.resource.data.actorId == request.auth.uid && request.resource.data.type == 'workspace.updated';
       }
       match /customerPurchases/{purchaseId} {
         allow read: if permit(tenantId, 'products') || permit(tenantId, 'analytics') || superAdmin();
@@ -667,19 +723,20 @@ service cloud.firestore {
       }
       match /paymentMethods/{docId} {
         allow read: if true;
-        allow create, update, delete: if featureAdmin() || superAdmin() || permit(tenantId, 'settings') || permit(tenantId, 'products') || tenant(tenantId);
+        allow create, update, delete: if permitSensitiveSettingsWrite(tenantId, 'settings:payment-methods');
       }
       match /discounts/{discountId} {
-        allow create: if permit(tenantId, 'products') && request.resource.data.get('uses', 0) == 0;
-        allow update: if permit(tenantId, 'products') && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['uses']);
-        allow delete: if permit(tenantId, 'products');
+        allow create: if permitWrite(tenantId, 'products') && request.resource.data.get('uses', 0) == 0;
+        allow update: if permitWrite(tenantId, 'products') && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['uses']);
+        allow delete: if permitWrite(tenantId, 'products');
       }
     }
     match /workspaces/{workspaceId} {
       allow read: if signedIn() || platformTeamCan(['templates']);
-      allow write: if featureAdmin() || superAdmin() || (signedIn() && !customerAccount() && (request.auth.uid == workspaceId || tenant(workspaceId)));
+      allow write: if !isViewer(workspaceId) && !isGlobalViewer() && (featureAdmin() || superAdmin() || (signedIn() && !customerAccount() && (request.auth.uid == workspaceId || tenant(workspaceId))));
       match /privateIntegrations/{integrationId} {
-        allow read, write: if featureAdmin() || superAdmin() || (signedIn() && !customerAccount() && (request.auth.uid == workspaceId || tenant(workspaceId)));
+        allow read: if featureAdmin() || superAdmin() || (signedIn() && !customerAccount() && (request.auth.uid == workspaceId || tenant(workspaceId)));
+        allow write: if !isViewer(workspaceId) && !isGlobalViewer() && (featureAdmin() || superAdmin() || (signedIn() && !customerAccount() && (request.auth.uid == workspaceId || tenant(workspaceId))));
       }
       match /business_assets/{assetId} {
         function isOwnerAdmin() {
@@ -697,7 +754,7 @@ service cloud.firestore {
       }
       match /{childCollection}/{allChildren=**} {
         allow read: if !(childCollection in ['privateIntegrations', 'business_assets']) && (signedIn() || platformTeamCan(['templates']));
-        allow write: if !(childCollection in ['privateIntegrations', 'business_assets']) && (featureAdmin() || superAdmin() || (signedIn() && !customerAccount() && (request.auth.uid == workspaceId || tenant(workspaceId))));
+        allow write: if !(childCollection in ['privateIntegrations', 'business_assets']) && !isViewer(workspaceId) && !isGlobalViewer() && (featureAdmin() || superAdmin() || (signedIn() && !customerAccount() && (request.auth.uid == workspaceId || tenant(workspaceId))));
       }
     }
     function customerPasswordReady() {
@@ -809,6 +866,7 @@ service cloud.firestore {
         allow write: if !isLandingSetting(settingId) && !isLegacyCustomerPortalSetting(settingId) && !isRegistrationLinksSetting(settingId) && !isAffiliateSetting(settingId) && (featureAdmin() || superAdmin() || signedIn() && !customerAccount() || platformRole(['SUPER_ADMIN', 'PLATFORM_SUPPORT', 'PLATFORM_FINANCE']));
       }
     }
+    match /userMfaSecrets/{uid} { allow read, write: if false; }
     match /{document=**} { allow read, write: if false; }
   }
 }

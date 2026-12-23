@@ -691,6 +691,14 @@ export const Inbox: React.FC<Props> = ({ aiMode, setAiMode, setSent }) => {
 
   const enableActiveChannelAi = async () => {
     if (demoInbox) return;
+    if (readyKnowledgeCount === 0) {
+      showToast.error(
+        isAr
+          ? 'أضف مصدر معرفة جاهز في المتابعة الذكية أولاً قبل تفعيل الرد التلقائي.'
+          : translateText('Add a ready knowledge source in AI Follow-Up before turning on live AI replies.'),
+      );
+      return;
+    }
     try {
       await gosApi.updateChannel(activeChannelKey, true);
       const ok = await gosAI.updateAssistant({

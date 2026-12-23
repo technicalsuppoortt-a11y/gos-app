@@ -3,6 +3,7 @@ import type { RootState } from '../../store';
 import { cloudStorage } from '../../backend/workspace';
 import { useUILanguage, localizeNode, translateText } from '../../i18n/display';
 import { BookingEmbedModal } from './BookingEmbedModal';
+import { useWorkspaceAccess } from '../settings/useModuleAccess';
 import { readPendingScreeningLeads } from './pendingLeadSync';
 import { TablePagination } from './TablePagination';
 import { useTablePagination } from './useTablePagination';
@@ -61,6 +62,7 @@ type PageAction = { kind: 'Share' | 'Note' | 'Color' | 'Delete'; page: BookingPa
 
 export function BookingWorkspace({ notify, createRequested = false, clearCreateRequest }: Props) {
   useUILanguage();
+  const { isViewer } = useWorkspaceAccess();
   const workspaceName = useSelector((state: RootState) => state.auth.tenant?.name || 'Your workspace');
   const currentUser = useSelector((state: RootState) => state.auth.user);
   const [params, setParams] = useSearchParams();
@@ -71,11 +73,14 @@ export function BookingWorkspace({ notify, createRequested = false, clearCreateR
   const [members, saveMembers] = useStored(KEYS.members, readMembers);
   const [query, setQuery] = useState('');
   const navigate = useNavigate();
-  const setBuilder = (page: BookingPage | 'new') =>
+  const setBuilder = (page: BookingPage | 'new') => {
+    if (isViewer) { notify('Viewers have read-only access and cannot edit booking pages.'); return; }
     navigate(page === 'new' ? '/dashboard/booking/new' : '/dashboard/booking/' + encodeURIComponent(page.id) + '/edit');
+  };
   const [embedPage, setEmbedPage] = useState<BookingPage | null>(null);
   const [pageAction, setPageAction] = useState<PageAction | null>(null);
   const openAppointment = (appointment?: Appointment, date?: string, time?: string) => {
+    if (isViewer) { notify('Viewers have read-only access and cannot modify appointments.'); return; }
     const q = new URLSearchParams({ returnTo: tab === 'bookings' ? 'bookings' : 'calendar' });
     if (date) q.set('date', date);
     if (time) q.set('time', time);
@@ -94,9 +99,10 @@ export function BookingWorkspace({ notify, createRequested = false, clearCreateR
   useEffect(() => {
     if (createRequested || queryCreate) {
       clearCreateRequest?.();
+      if (isViewer) { notify('Viewers have read-only access and cannot create booking pages.'); return; }
       navigate('/dashboard/booking/new', { replace: queryCreate });
     }
-  }, [createRequested, queryCreate, clearCreateRequest, navigate]);
+  }, [createRequested, queryCreate, clearCreateRequest, isViewer, navigate, notify]);
 
   const safely = (work: () => void) => {
     try {
@@ -106,7 +112,7 @@ export function BookingWorkspace({ notify, createRequested = false, clearCreateR
     }
   };
   const updatePage = (page: BookingPage) => savePages(pages.map(p => (p.id === page.id ? page : p)));
-  const upcoming = bookings.filter(b => b.status !== 'Canceled' && Date.parse(b.start) > Date.now());
+  const upcoming = bookings.filter(b => isUpcomingAppointment(b));
   const visiblePages = pages.filter(p => `${p.name} ${p.slug}`.toLowerCase().includes(query.toLowerCase()));
   const filteredContacts = contacts.filter(c => `${c.name} ${c.email} ${c.phone}`.toLowerCase().includes(query.toLowerCase()));
   const filteredMembers = members.filter(

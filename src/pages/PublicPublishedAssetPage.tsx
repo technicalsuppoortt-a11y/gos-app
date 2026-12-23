@@ -6,6 +6,7 @@ import { db } from '../backend/firebase';
 import { decodeFirestoreValue } from '../backend/firestoreCodec';
 import { PUBLISHED_SITES } from '../backend/siteDomains';
 import { PublishedPage } from './PublishedPage';
+import { resolveAssetLanguage } from './asset-language';
 import type { Asset } from './asset-model';
 import type { PublicCaptureConfig } from './builder-form-capture';
 import { translateText, useUILanguage } from '../i18n/display';
@@ -147,8 +148,18 @@ export function PublicPublishedAssetPage() {
         };
 
         setAsset(resolvedAsset);
-        setCapture(siteData.capture || siteData.analytics);
-        setAnalytics(siteData.analytics || siteData.capture);
+        const projectId = (db as { app?: { options?: { projectId?: string } } })?.app?.options?.projectId || 'gos-app-3c7fb';
+        const resolvedCapture = siteData.capture?.tenantId && siteData.capture?.endpoint
+          ? siteData.capture
+          : siteData.tenantId
+            ? {
+                tenantId: siteData.tenantId,
+                captureToken: siteData.capture?.captureToken || '',
+                endpoint: `https://us-central1-${projectId}.cloudfunctions.net/captureAssetLead`,
+              }
+            : undefined;
+        setCapture(resolvedCapture);
+        setAnalytics(siteData.analytics);
       } catch (err) {
         if (!cancelled) {
           setError(err instanceof Error ? err.message : translateText('Could not load published page.'));
@@ -232,10 +243,13 @@ export function PublicPublishedAssetPage() {
 
   const prefix = slug ? `/site/${slug}` : location.pathname.startsWith('/p/') ? `/p/${assetId}` : `/s/${assetId}`;
 
+  const activePage = asset.document.pages.find(p => p.id === pageId) ?? asset.document.pages[0];
+  const resolvedLang = resolveAssetLanguage(asset, activePage);
   return (
     <PublishedPage
       asset={asset}
       pageId={pageId}
+      language={resolvedLang}
       capture={capture}
       analytics={analytics}
       onNavigate={nextId => {

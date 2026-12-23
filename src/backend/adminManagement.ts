@@ -185,7 +185,7 @@ export function useAdminManagement(resources: readonly ManagementResource[], tem
   );
   useEffect(() => {
     if (!enabled) return;
-    if (reload > 0 && sessionKey && !dashboard) {
+    if (reload > 0 && sessionKey) {
       sessionCaches.get(sessionKey)?.hydrated.clear();
     }
     const initial = snapshotFromCache(sessionKey, scope, resources, templates, serverOnly);

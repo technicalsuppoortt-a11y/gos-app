@@ -67,7 +67,12 @@ export async function refreshGosCRM(signal?: AbortSignal) {
     return existing?.archived ? { ...pipeline, archived: true, archivedAt: existing.archivedAt } : pipeline;
   });
   const apiPipelineIds = new Set(apiPipelines.map(p => p.id));
-  hydrateAPILeadList(leads.leads, scope, [...current.pipelines.filter(p => !apiPipelineIds.has(p.id)), ...apiPipelines]);
+  const mergedPipelines = [...apiPipelines, ...current.pipelines.filter(p => !apiPipelineIds.has(p.id))].sort((a, b) => {
+    if (a.id === 'main') return -1;
+    if (b.id === 'main') return 1;
+    return 0;
+  });
+  hydrateAPILeadList(leads.leads, scope, mergedPipelines);
 }
 async function updateWorkspaceLead(id: string, changes: Partial<CanonicalLead>) {
   const scope = store.getState().auth.tenant?.id;
@@ -215,9 +220,10 @@ export function useGosLead(leadId?: string) {
   useEffect(() => {
     if (!leadId) { setLoading(false); return; }
     const controller = new AbortController(); const scope = store.getState().auth.tenant?.id;
-    let timer: ReturnType<typeof setTimeout>; let workspaceOnly = false;
+    let timer: ReturnType<typeof setTimeout>; let workspaceOnly = false; let isInitial = true;
     async function load() {
-      setLoading(true); setError('');
+      if (isInitial) setLoading(true);
+      setError('');
       try {
         const result = await resolveGosLead(leadId!, controller.signal, workspaceOnly);
         if (!result || controller.signal.aborted || store.getState().auth.tenant?.id !== scope) return;
@@ -225,7 +231,12 @@ export function useGosLead(leadId?: string) {
         store.dispatch(store.getState().crm.leads.some(lead => lead.id === result.lead.id)
           ? updateLead({ id: result.lead.id, changes: result.lead }) : addLead(result.lead));
       } catch (err) { if (!controller.signal.aborted) setError((err as Error).message); }
-      finally { if (!controller.signal.aborted) { setLoading(false); timer = setTimeout(load, 10000); } }
+      finally {
+        if (!controller.signal.aborted) {
+          if (isInitial) { isInitial = false; setLoading(false); }
+          timer = setTimeout(load, 10000);
+        }
+      }
     }
     void load(); return () => { controller.abort(); clearTimeout(timer); };
   }, [leadId, revision]);
@@ -233,6 +244,10 @@ export function useGosLead(leadId?: string) {
 }
 // Server responses supply IDs. Only commit canonical CRM fields after API success.
 export async function dispatchGosCRM(action: { type: string; payload?: any }): Promise<any> {
+  const authState = store.getState().auth;
+  if (authState.user?.isTeamMember && /^viewer$/i.test(String(authState.user.teamRole || ''))) {
+    throw new Error('Viewers have read-only access and cannot modify CRM records.');
+  }
   const p = action.payload;
   if (action.type === addLead.type) {
     const data = await gosApi.createLead(leadPayload(p)) as { lead: ApiRecord };

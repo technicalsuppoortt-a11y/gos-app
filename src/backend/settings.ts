@@ -1,6 +1,6 @@
 import { EmailAuthProvider, multiFactor, reauthenticateWithCredential, updatePassword, updateProfile, verifyBeforeUpdateEmail } from 'firebase/auth';
 import { collection, deleteDoc, doc, getDoc, getDocs, limit, orderBy, query, setDoc, where } from 'firebase/firestore';
-import { auth, backendError, db, provisionTeamMemberAuth } from './firebase';
+import { auth, backendError, callBackend, db, provisionTeamMemberAuth } from './firebase';
 import { store } from '../store';
 import { updateTenantProfile, updateUserProfile } from '../store/slices/authSlice';
 import { personalPreferencesRef, profileSettingsRef, type PersonalPreferences } from './workspacePreferences';
@@ -20,10 +20,28 @@ export async function firebaseSettingsRequest<T>(path: string, body?: unknown, m
   const user = auth.currentUser;
   if (!user) throw new Error('Sign in to continue.');
   try {
-    if (path === '/security' && method === 'GET') return {
-      sessions: [{ id: 'current', device: 'This browser', lastActive: user.metadata.lastSignInTime ?? 'Active now', current: true }],
-      history: user.metadata.lastSignInTime ? [`${user.metadata.lastSignInTime} · Last cloud sign-in`] : [], mfa: multiFactor(user).enrolledFactors.length > 0,
-    } as T;
+    if (path === '/security' && method === 'GET') {
+      let mfaEnabled = multiFactor(user).enrolledFactors.length > 0;
+      let backupCodesRemaining = 0;
+      try {
+        const mfaStatus = await callBackend<{ enabled?: boolean; backupCodesRemaining?: number }>('mfaService', { operation: 'status' });
+        mfaEnabled = mfaEnabled || Boolean(mfaStatus?.enabled);
+        backupCodesRemaining = Number(mfaStatus?.backupCodesRemaining || 0);
+      } catch {
+        try {
+          const userSnap = await getDoc(doc(db, 'users', user.uid));
+          if (userSnap.exists() && userSnap.data()?.mfa === true) mfaEnabled = true;
+        } catch {
+          /* ignore */
+        }
+      }
+      return {
+        sessions: [{ id: 'current', device: 'This browser', lastActive: user.metadata.lastSignInTime ?? 'Active now', current: true }],
+        history: user.metadata.lastSignInTime ? [`${user.metadata.lastSignInTime} · Last cloud sign-in`] : [],
+        mfa: mfaEnabled,
+        backupCodesRemaining,
+      } as T;
+    }
     if (path === '/security/password' && method === 'POST') {
       if (store.getState().auth.impersonation) throw new Error('Return to your own account to change your password.');
       const data = body as { currentPassword: string; newPassword: string };

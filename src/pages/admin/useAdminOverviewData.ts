@@ -551,7 +551,7 @@ export function useAdminOverviewData(
     const rawUserEntries = Object.entries(management.users);
     const userEntries = superAdmin
       ? rawUserEntries
-      : rawUserEntries.filter(([id, u]) => id !== uid && u.defaultAgencyFor !== uid);
+      : rawUserEntries.filter(([id, u]) => id !== uid && (!u.defaultAgencyFor || u.defaultAgencyFor === uid));
 
     const allTimeClientAccounts =
       workspaceScope === 'all'

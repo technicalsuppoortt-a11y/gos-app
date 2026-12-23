@@ -2,7 +2,8 @@ import { HttpsError } from 'firebase-functions/v2/https';
 import { isStrictSuperAdmin } from './domain-provider.js';
 import { NamecheapService } from './domains/namecheap.js';
 import { BillingError } from './billing-engine.js';
-import { chargeEmail } from './email-metering.js';
+import { chargeEmail, refundRejectedEmail } from './email-metering.js';
+import { DeliveryError } from './delivery.js';
 import { regionFromSmtpHost, sendWithProvider, verifySmtp } from './email/ses.js';
 import { contactFirstName, ensureUnsubscribeText, normalizeEmailLocale } from './email/locale-copy.js';
 import { FALLBACK_UNSUBSCRIBE_SECRET, newUnsubscribeSecret, readUnsubscribeToken, signUnsubscribeToken } from './email/tokens.js';
@@ -231,12 +232,27 @@ export async function emailProviderRequest(request, deps) {
   if (operation === 'getSettings') {
     const loaded = await loadSettings(db, user);
     const config = await readPlatformConfig(db);
+    let creditSummary = { emailCredits: 0, workspaceCredits: 0 };
+    try {
+      const tenantSnap = await db.doc(`tenants/${loaded.tenantId}`).get();
+      const tenantData = tenantSnap.exists ? tenantSnap.data() || {} : {};
+      const ownerUid = String(tenantData.ownerId || tenantData.ownerUid || user.uid).trim();
+      const walletSnap = ownerUid ? await db.doc(`billingWallets/${ownerUid}`).get() : null;
+      const walletData = walletSnap?.exists ? walletSnap.data() || {} : {};
+      creditSummary = {
+        emailCredits: Math.max(0, Number(walletData.emailCredits || 0)),
+        workspaceCredits: Math.max(0, Number(walletData.balance ?? walletData.aiCredits ?? 0)),
+      };
+    } catch {
+      /* non-fatal credit summary lookup */
+    }
     return {
       success: true,
       settings: loaded.settings,
       identity: loaded.identity,
       sesConfigured: Boolean(config.smtpUser && config.smtpPassword),
       awsIamConfigured: hasAwsSesApiCredentials(config),
+      creditSummary,
     };
   }
 
@@ -429,10 +445,16 @@ export async function emailProviderRequest(request, deps) {
         sent += 1;
         results.push({ email: recipient.email, status: 'sent', messageId: result.data?.messageId || '' });
       } else if (result.simulated) {
+        if (meter.metered && meter.entryId && typeof db.runTransaction === 'function') {
+          await db.runTransaction(tx => refundRejectedEmail(db, tx, meter.entryId, new DeliveryError(result.error || 'Email delivery simulated', true), new Date().toISOString())).catch(() => {});
+        }
         simulated += 1;
         sent += 1;
         results.push({ email: recipient.email, status: 'simulated', error: result.error });
       } else {
+        if (meter.metered && meter.entryId && typeof db.runTransaction === 'function') {
+          await db.runTransaction(tx => refundRejectedEmail(db, tx, meter.entryId, new DeliveryError(result.error || 'Send failed', true), new Date().toISOString())).catch(() => {});
+        }
         failed += 1;
         results.push({ email: recipient.email, status: 'failed', error: result.error || 'Send failed' });
       }

@@ -24,6 +24,7 @@ import { backendError, db } from '../backend/firebase';
 import { PUBLISHED_SITES } from '../backend/siteDomains';
 import type { RootState } from '../store';
 import { generateBuilderDraft } from '../backend/aiBuilders';
+import { defaultFormSubmitLabel, defaultFormThankYou, detectTextLanguage } from './asset-language';
 import { BuilderBriefDialog } from './BuilderBriefDialog';
 import { TemplateSelectionModal } from './TemplateSelectionModal';
 import { openExternalAssetPreview } from './externalPreview';
@@ -386,7 +387,7 @@ export function FormsWorkspace({ workspace, save, go, initialSelected, onComplet
         const byAsset = new Map<string, number>();
         snap.docs.forEach(docSnap => {
           const d = docSnap.data();
-          const assetRefId = String(d.assetId || d.formAssetId || d.funnelId || '');
+          const assetRefId = String(d.sourceAssetId || d.assetId || d.formAssetId || d.funnelId || '');
           const isFormLead =
             Boolean(assetRefId) ||
             /form|funnel|website|landing/i.test(String(d.source || d.channel || ''));
@@ -729,26 +730,19 @@ export function FormsWorkspace({ workspace, save, go, initialSelected, onComplet
 
   const createAiForm = async (brief: string) => {
     const generated = await generateBuilderDraft('form', brief);
-    const isArabicForm = /[\u0600-\u06FF]/.test(`${generated.name} ${generated.description} ${brief}`);
+    const detectedLang = detectTextLanguage(`${brief} ${generated.name} ${generated.description}`);
     const asset = createPageAsset('form', generated.name.slice(0, 120));
     const page = asset.document.pages[0];
     const form = findFormSection(page.sections);
     const fields: FormField[] = generated.fields.map(field => ({ ...field, id: crypto.randomUUID() }));
-    const isBookingOrQuote = /book|consult|appointment|quote|audit|demo|استشار|موعد|عرض سعر|حجز/i.test(`${brief} ${generated.name}`);
-    const submitLabel = isArabicForm
-      ? isBookingOrQuote
-        ? 'تأكيد وإرسال الطلب'
-        : 'إرسال البيانات الآن'
-      : isBookingOrQuote
-        ? 'Request Consultation'
-        : 'Submit Details';
-    const successCopy = isArabicForm
-      ? `تم استلام بياناتك في "${generated.name}" بنجاح! سيتواصل معك فريقنا قريباً.`
-      : `Thank you! Your submission for "${generated.name}" has been received and our team will reach out shortly.`;
+    const isBookingOrQuote = /book|consult|appointment|quote|audit|demo|استشار|موعد|عرض سعر|حجز|afspraak|offerte|termin|angebot/i.test(`${brief} ${generated.name}`);
+    const submitLabel = (generated.submitLabel || '').trim() || defaultFormSubmitLabel(detectedLang, isBookingOrQuote);
+    const successCopy = (generated.thankYouMessage || '').trim() || defaultFormThankYou(detectedLang, generated.name);
     const preset = FORM_BACKGROUND_PRESETS[0];
     if (form) {
       form.content.title = generated.name;
       form.content.body = generated.description;
+      form.content.button = submitLabel;
       form.content.cta = submitLabel;
       form.content.buttonText = submitLabel;
       form.content.successMessage = successCopy;
@@ -763,6 +757,9 @@ export function FormsWorkspace({ workspace, save, go, initialSelected, onComplet
     }
     page.headline = generated.name;
     page.subheadline = generated.description;
+    page.seoTitle = generated.name;
+    page.language = detectedLang;
+    (asset.document as { language?: string }).language = detectedLang;
     if (preset) page.backgroundColor = preset.background;
     asset.description = generated.description;
     await save(current => ({ ...current, assets: [asset, ...current.assets] }));

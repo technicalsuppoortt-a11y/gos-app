@@ -1,5 +1,6 @@
 import { doc, getDoc } from 'firebase/firestore';
 import { auth, db } from './firebase';
+import { store } from '../store';
 import { toolPolicyAllows, unavailableToolPolicy } from './toolPolicy';
 
 /** Enforce Firebase operational policy before an existing external API mutation. */
@@ -39,20 +40,24 @@ export async function checkGosToolPolicy(path: string, method = 'GET') {
         config = { ...(globalConfig ?? {}), ...adminConfig };
       }
     }
+    if (!config) return;
+    if (!toolPolicyAllows({ ...config, accessTier: 'all' })) throw new Error(config.maintenanceNotice || 'This tool is currently unavailable. Contact your administrator.');
+    if (config.accessTier && config.accessTier !== 'all') {
+      const resolvedTenantId =
+        (typeof profileData?.tenantId === 'string' && profileData.tenantId.trim()) ||
+        store.getState().auth.tenant?.id ||
+        '';
+      if (resolvedTenantId) {
+        const tenant = (await getDoc(doc(db, 'tenants', resolvedTenantId))).data();
+        const plan = String(typeof tenant?.plan === 'string' ? tenant.plan : tenant?.planId ?? tenant?.subscription?.plan ?? '').toLowerCase();
+        if (!toolPolicyAllows(config, plan)) throw new Error('This tool is unavailable on your workspace plan.');
+      }
+    }
   }
   catch (error) {
     // The external API still authenticates the caller and enforces its own
     // tenant permissions. An optional policy rollout must not disable it.
     if (unavailableToolPolicy(error)) return;
     throw error;
-  }
-  if (!config) return;
-  if (!toolPolicyAllows({ ...config, accessTier: 'all' })) throw new Error(config.maintenanceNotice || 'This tool is currently unavailable. Contact your administrator.');
-  if (config.accessTier && config.accessTier !== 'all') {
-    const profile = (await getDoc(doc(db, 'users', auth.currentUser.uid))).data();
-    if (!profile?.tenantId) throw new Error('Your workspace access could not be verified.');
-    const tenant = (await getDoc(doc(db, 'tenants', profile.tenantId))).data();
-    const plan = String(typeof tenant?.plan === 'string' ? tenant.plan : tenant?.planId ?? tenant?.subscription?.plan ?? '').toLowerCase();
-    if (!toolPolicyAllows(config, plan)) throw new Error('This tool is unavailable on your workspace plan.');
   }
 }

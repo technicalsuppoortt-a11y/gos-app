@@ -9,7 +9,8 @@ export type ContentState = {
   agent: AgentState
   accountOf: (id: string) => Account | undefined
   reloadAccounts: () => void
-  reloadPosts: () => void
+  reloadPosts: () => void | Promise<void>
+  upsertPost?: (post: Post) => void
   setAgent: (next: AgentState) => void
   openPost: (id: string) => void
   compose: (draft?: Partial<PostDraft>) => void

@@ -24,6 +24,7 @@ export interface User {
   ownerEmail?: string;
   affiliateStatus?: AffiliateAccountStatus;
   affiliateCode?: string;
+  mfaEnabled?: boolean;
 }
 
 export interface Tenant {

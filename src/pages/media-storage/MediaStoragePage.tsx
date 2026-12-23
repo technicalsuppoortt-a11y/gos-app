@@ -55,6 +55,7 @@ import {
   MediaUploadModal,
 } from './MediaUploadEditModal';
 import { renderMediaThumbVisual } from './mediaThumbVisual';
+import { useWorkspaceAccess } from '../settings/useModuleAccess';
 import './media-storage.css';
 
 type TypeFilterValue = 'all' | WorkspaceMediaKind;
@@ -64,6 +65,7 @@ type ViewMode = 'grid' | 'table';
 
 export const MediaStoragePage: React.FC = () => {
   const { dir, isRtl, locale, tr } = useMediaText();
+  const { isViewer } = useWorkspaceAccess();
   const { items, stats, loading, error } = useWorkspaceMediaStorage();
 
   // Search (debounced) & Filters
@@ -275,7 +277,7 @@ export const MediaStoragePage: React.FC = () => {
       }}
       onDrop={e => {
         // A drop already handled by the upload dialog's own drop zone must not upload again here.
-        if (uploadOpen || e.defaultPrevented) return;
+        if (isViewer || uploadOpen || e.defaultPrevented) return;
         e.preventDefault();
         dragDepthRef.current = 0;
         setPageDragging(false);
@@ -324,24 +326,26 @@ export const MediaStoragePage: React.FC = () => {
           </div>
         </div>
 
-        <div className="ms-header-actions">
-          <button
-            type="button"
-            className="ms-btn"
-            onClick={() => setUploadOpen('url')}
-          >
-            <Link2 size={14} />
-            <span>{tr('Add URL', 'إضافة رابط', 'URL toevoegen', 'URL hinzufügen')}</span>
-          </button>
-          <button
-            type="button"
-            className="ms-btn is-primary"
-            onClick={() => setUploadOpen('file')}
-          >
-            <Plus size={15} strokeWidth={2.4} />
-            <span>{tr('Upload Media', 'رفع وسائط', 'Media uploaden', 'Medien hochladen')}</span>
-          </button>
-        </div>
+        {!isViewer && (
+          <div className="ms-header-actions">
+            <button
+              type="button"
+              className="ms-btn"
+              onClick={() => setUploadOpen('url')}
+            >
+              <Link2 size={14} />
+              <span>{tr('Add URL', 'إضافة رابط', 'URL toevoegen', 'URL hinzufügen')}</span>
+            </button>
+            <button
+              type="button"
+              className="ms-btn is-primary"
+              onClick={() => setUploadOpen('file')}
+            >
+              <Plus size={15} strokeWidth={2.4} />
+              <span>{tr('Upload Media', 'رفع وسائط', 'Media uploaden', 'Medien hochladen')}</span>
+            </button>
+          </div>
+        )}
       </header>
 
       {/* 2. Compact KPI & Storage Strip */}

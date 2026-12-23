@@ -33,12 +33,20 @@ export type AIFunnelGenerationPhase = 'analyzing' | 'generating' | 'assembling';
 
 const NICHE_HERO_IMAGES: { match: RegExp; url: string }[] = [
   {
+    match: /laser|hair removal|ipl|skincare|skin care|dermatolog|aesthetic|beauty|salon|spa|cosmetic|facial|ليزر|إزالة الشعر|ازالة الشعر|بشرة|عناية بالبشرة|تجميل|صالون|جلدية/i,
+    url: 'https://images.unsplash.com/photo-1570172619644-dfd03ed5d881?auto=format&fit=crop&w=1400&q=80',
+  },
+  {
+    match: /dental|dentist|orthodont|teeth|أسنان|اسنان|تقويم الأسنان/i,
+    url: 'https://images.unsplash.com/photo-1629909613654-28e377c37b09?auto=format&fit=crop&w=1400&q=80',
+  },
+  {
     match: /fitness|gym|personal train|fitness coach|health|wellness|nutrition|رياض|لياق|تغذية|صحة/i,
     url: 'https://images.unsplash.com/photo-1571019614242-c5c5dee9f50b?auto=format&fit=crop&w=1400&q=80',
   },
   {
-    match: /clinic|medical|dental|doctor|beauty|skin|عياد|طب|تجميل|أسنان/i,
-    url: 'https://images.unsplash.com/photo-1629909613654-28e377c37b09?auto=format&fit=crop&w=1400&q=80',
+    match: /clinic|medical|doctor|hospital|therap|physio|عياد|طب|دكتور|مستشفى|علاج/i,
+    url: 'https://images.unsplash.com/photo-1519494026892-80bbd2d6fd0d?auto=format&fit=crop&w=1400&q=80',
   },
   {
     match: /real estate|property|mortgage|home|عقار|تمويل|منازل|استثمار عقاري/i,
@@ -162,18 +170,7 @@ export function synthesizeTailoredDraft(brief: AIFunnelBrief): FunnelArchitectDr
           description: w(`احصل على كل القوالب والملفات التطبيقية المرافقة لـ ${offer} فور إتمام خطوتك.`),
         },
       ],
-      testimonials: [
-        {
-          author: 'أحمد المنصوري',
-          role: w(`عميل في قطاع ${niche}`),
-          quote: w(`تجربتنا مع ${biz} اختصرت علينا أشهراً من البحث؛ الخطوات واضحة والعائد ظهر من الأسبوع الأول.`),
-        },
-        {
-          author: 'سارة العتيبي',
-          role: 'مؤسسة مشروع ومديرة تنفيذية',
-          quote: w(`أفضل استثمار قمنا به هذا العام. العرض (${offer}) عملي جداً ومصمم بتركيز حقيقي على النتائج.`),
-        },
-      ],
+      testimonials: [],
       formTitle:
         brief.goal === 'audience'
           ? w(`أدخل بياناتك لاستلام ${offer} فوراً`)
@@ -302,18 +299,7 @@ export function synthesizeTailoredDraft(brief: AIFunnelBrief): FunnelArchitectDr
         description: w(`Plug in our battle-tested assets inside ${offer} and start seeing traction in hours, not months.`),
       },
     ],
-    testimonials: [
-      {
-        author: 'Daniel M.',
-        role: w(`${niche} Founder`),
-        quote: w(`Working with ${biz} gave us an immediate roadmap. We implemented the steps in 48 hours and saw instant momentum.`),
-      },
-      {
-        author: 'Nadia K.',
-        role: 'Operations & Growth Lead',
-        quote: w(`${offer} paid for itself right away — crisp structure, zero fluff, and genuinely actionable guidance.`),
-      },
-    ],
+    testimonials: [],
     formTitle:
       brief.goal === 'audience'
         ? w(`Where Should We Send Your ${offer}?`)
@@ -408,13 +394,16 @@ function mergeDraft(base: FunnelArchitectDraft, partial?: Partial<FunnelArchitec
           }))
         : base.benefits,
     testimonials:
-      Array.isArray(partial.testimonials) && partial.testimonials.length >= 1
-        ? partial.testimonials.slice(0, 3).map((t, idx) => ({
-            author: w(t?.author, base.testimonials[idx]?.author || base.testimonials[0].author),
-            role: w(t?.role, base.testimonials[idx]?.role || base.testimonials[0].role),
-            quote: w(t?.quote, base.testimonials[idx]?.quote || base.testimonials[0].quote),
-          }))
-        : base.testimonials,
+      Array.isArray(partial.testimonials)
+        ? partial.testimonials
+            .filter(t => t && typeof t.quote === 'string' && t.quote.trim() && typeof t.author === 'string' && t.author.trim())
+            .slice(0, 3)
+            .map(t => ({
+              author: w(t.author),
+              role: w(t.role, ''),
+              quote: w(t.quote),
+            }))
+        : [],
     formTitle: w(partial.formTitle, base.formTitle),
     formSubheadline: w(partial.formSubheadline, base.formSubheadline),
     formCta: w(partial.formCta, base.formCta),
@@ -654,25 +643,12 @@ export function buildAIFunnelAsset(brief: AIFunnelBrief, draft: FunnelArchitectD
           draft.subheadline,
           {
             button: draft.cta,
+            src: heroImg,
             image: heroImg,
             destinationType: 'Scroll to Section',
             destination: formSection.id,
           },
           { backgroundColor: '#0f172a', customCss: 'color:#ffffff;', padding: '48', textAlign: align }
-        ),
-        makeSection(
-          'Stats',
-          '',
-          '',
-          {
-            items: JSON.stringify([
-              { value: '00 : 14 : 59', label: ar ? 'إتاحة العرض المجاني' : 'Bonus Access Timer' },
-              { value: '100%', label: ar ? 'مجاني بالكامل' : '100% Free Instant Access' },
-              { value: '4.9 / 5', label: ar ? 'تقييم المستفيدين' : 'Average Rating' },
-              { value: '< 60s', label: ar ? 'تسليم فوري للبريد' : 'Instant Inbox Delivery' },
-            ]),
-          },
-          { backgroundColor: '#ecfdf5', padding: '24', textAlign: 'Center' }
         ),
         makeSection(
           'Columns',
@@ -683,7 +659,7 @@ export function buildAIFunnelAsset(brief: AIFunnelBrief, draft: FunnelArchitectD
           benefitCols
         ),
         formSection,
-        testimonialsSection,
+        ...(draft.testimonials.length ? [testimonialsSection] : []),
         faqSection,
       ],
     };
@@ -777,6 +753,7 @@ export function buildAIFunnelAsset(brief: AIFunnelBrief, draft: FunnelArchitectD
           draft.subheadline,
           {
             button: draft.cta,
+            src: heroImg,
             image: heroImg,
             destinationType: 'Next Step',
             destination: bookingStepId,
@@ -791,8 +768,6 @@ export function buildAIFunnelAsset(brief: AIFunnelBrief, draft: FunnelArchitectD
             items: JSON.stringify([
               { value: '30 Min', label: ar ? 'مدة الجلسة المركزة' : 'Focused 1-on-1 Session' },
               { value: priceDisplay, label: ar ? 'رسوم الجلسة' : 'Session Investment' },
-              { value: '4.9 / 5', label: ar ? 'تقييم العملاء' : 'Client Satisfaction' },
-              { value: '90 Days', label: ar ? 'خطة عمل واضحة' : 'Actionable Growth Plan' },
             ]),
           },
           { backgroundColor: '#f0f9ff', padding: '24', textAlign: 'Center' }
@@ -970,6 +945,7 @@ export function buildAIFunnelAsset(brief: AIFunnelBrief, draft: FunnelArchitectD
           draft.subheadline,
           {
             button: draft.cta,
+            src: heroImg,
             image: heroImg,
             destinationType: 'Next Step',
             destination: orderId,
@@ -982,10 +958,7 @@ export function buildAIFunnelAsset(brief: AIFunnelBrief, draft: FunnelArchitectD
           '',
           {
             items: JSON.stringify([
-              { value: '00 : 19 : 59', label: ar ? 'عرض الإطلاق المحدود' : 'Limited Offer Timer' },
-              { value: `${checkoutPrice} ${brief.currency}`, label: ar ? 'استثمار لمرة واحدة' : 'Special Offer Price' },
-              { value: '30-Day', label: ar ? 'ضمان استرجاع كامل' : 'Money-Back Guarantee' },
-              { value: '4.9 / 5', label: ar ? 'تقييم المشتركين' : 'Verified Buyer Rating' },
+              { value: `${checkoutPrice} ${brief.currency}`, label: ar ? 'استثمار لمرة واحدة' : 'Offer Price' },
             ]),
           },
           { backgroundColor: '#eef2ff', padding: '24', textAlign: 'Center' }
@@ -1019,7 +992,7 @@ export function buildAIFunnelAsset(brief: AIFunnelBrief, draft: FunnelArchitectD
           },
           { backgroundColor: '#ffffff', padding: '36', textAlign: align }
         ),
-        testimonialsSection,
+        ...(draft.testimonials.length ? [testimonialsSection] : []),
         faqSection,
         makeSection(
           'Hero',
@@ -1083,7 +1056,6 @@ export function buildAIFunnelAsset(brief: AIFunnelBrief, draft: FunnelArchitectD
             items: JSON.stringify([
               { value: '256-Bit', label: ar ? 'تشفير دفع آمن SSL' : 'SSL Encrypted Checkout' },
               { value: `${checkoutPrice} ${brief.currency}`, label: ar ? 'الإجمالي المستحق' : 'Order Total' },
-              { value: '30-Day', label: ar ? 'ضمان استرداد الأموال' : 'Satisfaction Guarantee' },
             ]),
           },
           { backgroundColor: '#eef2ff', padding: '20', textAlign: 'Center' }
@@ -1136,7 +1108,7 @@ export function buildAIFunnelAsset(brief: AIFunnelBrief, draft: FunnelArchitectD
       headline: draft.thankYouHeadline,
       subheadline: draft.thankYouBody,
       cta: draft.nextActionCta,
-      featuredImage: heroImg,
+      featuredImage: '',
       seoTitle: `${draft.thankYouHeadline} | ${brief.businessName}`,
       seoDescription: draft.thankYouBody,
       backgroundColor: '#f8fafc',
@@ -1146,6 +1118,7 @@ export function buildAIFunnelAsset(brief: AIFunnelBrief, draft: FunnelArchitectD
           draft.thankYouHeadline,
           draft.thankYouBody,
           {
+            hideImage: 'true',
             button: draft.nextActionCta,
             destinationType: 'External URL',
             destination: '#member-access',
@@ -1158,9 +1131,7 @@ export function buildAIFunnelAsset(brief: AIFunnelBrief, draft: FunnelArchitectD
           '',
           {
             items: JSON.stringify([
-              { value: '#10482', label: ar ? 'رقم تأكيد الطلب' : 'Order Reference' },
-              { value: `${checkoutPrice} ${brief.currency}`, label: ar ? 'تم تأكيد الدفع' : 'Payment Verified' },
-              { value: '24/7', label: ar ? 'الوصول مفعّل الآن' : 'Instant Portal Access' },
+              { value: `${checkoutPrice} ${brief.currency}`, label: ar ? 'إجمالي الطلب' : 'Order Total' },
             ]),
           },
           { backgroundColor: '#ffffff', padding: '24', textAlign: 'Center' }
@@ -1205,6 +1176,7 @@ export function buildAIFunnelAsset(brief: AIFunnelBrief, draft: FunnelArchitectD
       font: ar ? 'Cairo' : 'Inter',
       corners: 'Rounded',
     },
+    language: brief.language,
   };
 
   return {
@@ -1259,7 +1231,7 @@ export async function generateAIFunnelAsset(
     `Key Offer / Value Proposition: ${brief.offer}`,
     `Price: ${brief.price ? `${toWesternDigits(brief.price)} ${brief.currency}` : 'Free / Consultation'}`,
     `Tone of Voice: ${brief.tone}`,
-    `Required JSON keys: headline, subheadline, cta, benefits (array of 3 {title, description}), testimonials (array of 2 {author, role, quote}), formTitle, formSubheadline, formCta, formFields (array of 3 {label, type, required, placeholder}), faq (array of 3 {question, answer}), orderHeadline, orderSummary, thankYouHeadline, thankYouBody, nextActionCta.`,
+    `Required JSON keys: headline, subheadline, cta, benefits (array of 3 {title, description}), testimonials (EMPTY array [] unless the brief explicitly supplies real quotes — NEVER invent fake customer names, ratings, or statistics), formTitle, formSubheadline, formCta, formFields (array of 3 {label, type, required, placeholder}), faq (array of 3 {question, answer}), orderHeadline, orderSummary, thankYouHeadline, thankYouBody, nextActionCta.`,
   ].join('\n');
 
   if (!isDemo) {

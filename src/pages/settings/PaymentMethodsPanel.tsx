@@ -13,6 +13,7 @@ import { gatewayFields, paytabsRegions, type GatewayProvider } from '../../../fu
 import type { RootState } from '../../store';
 import { translateText as t, useUILanguage } from '../../i18n/display';
 import { Card, Field, Modal, PanelHeading, Toggle, Badge } from './kit';
+import { useWorkspaceAccess } from './useModuleAccess';
 import { showToast } from '../../utils/toast';
 import './settings.css';
 import './payment-methods.css';
@@ -280,8 +281,10 @@ export function PaymentMethodsPanel({
 }: PaymentMethodsPanelProps = {}) {
   useUILanguage();
   const isAffiliatePayout = mode === 'affiliate-payout';
+  const access = useWorkspaceAccess();
+  const isRestrictedRole = !isAffiliatePayout && (access.isViewer || !access.canAccess('settings:payment-methods'));
   const source = usePaymentMethods(
-    isAffiliatePayout ? { scope: 'admin', skip: true } : scope ? { scope } : undefined,
+    isAffiliatePayout ? { scope: 'admin', skip: true } : scope ? { scope, skip: isRestrictedRole } : { skip: isRestrictedRole },
   );
   const methods = isAffiliatePayout ? (affiliateAdapter?.methods ?? []) : source.methods;
   const loading = isAffiliatePayout ? Boolean(affiliateAdapter?.loading) : source.loading;
@@ -340,7 +343,20 @@ export function PaymentMethodsPanel({
   const hideLegacyStripeCard = isAffiliatePayout || managed || source.scope === 'admin' || source.scope === 'super_admin';
   const added = managed ? methods.filter(m => m.provider !== 'stripe') : methods;
   const enabledCount = added.filter(method => method.enabled).length;
-  const disabled = busy || loading || !admin || !!error;
+  const disabled = busy || loading || !admin || !!error || isRestrictedRole;
+  if (isRestrictedRole) {
+    return (
+      <div className="st-panel">
+        <PanelHeading
+          title={t('Payment Methods')}
+          description={t('Payment gateway and transfer settings are restricted to workspace owners and administrators.')}
+        />
+        <Card title={t('Restricted access')} description={t('Your current role does not have permission to view or modify payment methods.')}>
+          <p className="st-note">{t('Ask your workspace owner to manage payment gateways or grant explicit access if needed.')}</p>
+        </Card>
+      </div>
+    );
+  }
   const webhookUrl = stripeWebhookUrl(source.scope, source.tenantId);
   const paymobCallbackUrl = paymobWebhookUrl(source.scope, source.tenantId);
   function gatewayFieldPlaceholder(provider: GatewayProvider, key: string, link?: boolean) {

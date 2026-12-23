@@ -84,7 +84,16 @@ export function toTarget(t: ApiTarget): Target {
   return { account_id: accountId, caption: t.text ?? undefined, status: t.status === 'publishing' ? 'publishing' : 'waiting' }
 }
 
-export function stageOf(statuses: string[]): Stage {
+export function stageOf(statuses: string[], fallbackStatus?: string): Stage {
+  if (!statuses.length && fallbackStatus) {
+    const norm = fallbackStatus.trim().toLowerCase();
+    if (norm === 'draft') return 'draft';
+    if (norm === 'needs_approval' || norm === 'pending_approval') return 'needs_approval';
+    if (norm === 'scheduled') return 'scheduled';
+    if (norm === 'paused' || norm === 'on_hold') return 'on_hold';
+    if (['published', 'partial', 'sent', 'completed'].includes(norm)) return 'sent';
+    return 'draft';
+  }
   if (statuses.some(s => !WAITING.includes(s))) return 'sent'
   if (statuses.includes('needs_approval')) return 'needs_approval'
   if (statuses.includes('scheduled')) return 'scheduled'
@@ -99,7 +108,7 @@ export function toPost(p: ApiPost): Post {
   const format: Format | null = p.type === 'reel' ? 'reel' : p.media.some(m => m.kind === 'video') ? 'video' : p.media.length ? 'image' : 'text'
   return {
     id, caption: p.text ?? '', hashtags: (p.targets[0]?.hashtags ?? []).map(h => `#${h}`), format,
-    media: p.media.map(toMedia), targets: p.targets.map(toTarget), stage: stageOf(p.targets.map(t => t.status)),
+    media: p.media.map(toMedia), targets: p.targets.map(toTarget), stage: stageOf(p.targets.map(t => t.status), p.status),
     scheduled_at: times[0] ?? null, created_by: p.source === 'agent' ? 'agent' : 'person',
   }
 }

@@ -13,6 +13,7 @@ import { selectUnifiedCRMLeads } from '../store/crmSelectors';
 import { CRMActionBoundary } from './crm/CRMActions';
 import { useCRMActions } from './crm/useCRMActions';
 import { APIQADialog } from './crm/APIQADialog';
+import { useWorkspaceAccess } from './settings/useModuleAccess';
 import { formatDisplayMessage, useUILanguage, localizeNode, translateText } from '../i18n/display';
 import { showToast } from '../utils/toast';
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
@@ -117,6 +118,7 @@ export function CRMLeads({ notify, isContactsPage }: { notify: (message: string)
   const navigate = useNavigate();
   const location = useLocation();
   const [params, setParams] = useSearchParams();
+  const { isViewer } = useWorkspaceAccess();
   const isContactsOnly = Boolean(isContactsPage || /^\/(?:dashboard\/)?contacts(?:\/|$)/.test(location.pathname));
   const { pipelines: storedPipelines } = useSelector((s: RootState) => s.crm);
   const rawLeads = useSelector(selectUnifiedCRMLeads);
@@ -171,9 +173,21 @@ export function CRMLeads({ notify, isContactsPage }: { notify: (message: string)
       }
     }
   }, [bookingSyncTick]);
-  const pipelines = storedPipelines.filter(p => !p.archived);
+  const pipelines = storedPipelines
+    .filter(p => !p.archived)
+    .slice()
+    .sort((a, b) => {
+      if (a.id === 'main') return -1;
+      if (b.id === 'main') return 1;
+      const aTime = String((a as { createdAt?: string }).createdAt || '');
+      const bTime = String((b as { createdAt?: string }).createdAt || '');
+      if (aTime && bTime && aTime !== bTime) return aTime.localeCompare(bTime);
+      return String(a.name || '').localeCompare(String(b.name || ''));
+    });
   const pipeline =
-    pipelines.find((p) => p.id === params.get("pipeline")) ?? pipelines[0];
+    pipelines.find((p) => p.id === params.get("pipeline")) ??
+    pipelines.find((p) => p.id === "main") ??
+    pipelines[0];
   const exportCSV = (rows: typeof leads) => actions.run(() => exportGosCRM(rows, pipeline.id));
   const tab = isContactsOnly
     ? "contacts"
@@ -487,15 +501,17 @@ export function CRMLeads({ notify, isContactsPage }: { notify: (message: string)
             >
               <Workflow size={14} />{translateText("Track Leads")}</button>
           )}
-          {!isContactsOnly && (
+          {!isContactsOnly && !isViewer && (
             <button
               className="crm2-btn-secondary"
               onClick={() => setDialog("settings")}
             >
               <Settings2 size={14} />{translateText("Pipeline Settings")}</button>
           )}
-          <button className="crm2-btn-primary" onClick={() => newLead()}>
-            <Plus size={15} />{translateText(isContactsOnly ? "Add Contact" : "Add Lead")}</button>
+          {!isViewer && (
+            <button className="crm2-btn-primary" onClick={() => newLead()}>
+              <Plus size={15} />{translateText(isContactsOnly ? "Add Contact" : "Add Lead")}</button>
+          )}
         </div>
       </header>
       {dragged && <div className="crm-pipeline-transfer" aria-label={translateText("Move to another pipeline")}>{pipelines.filter(p => p.id !== pipeline.id).map(p => <button key={p.id} className="crm2-btn-secondary" onDragOver={e => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; }} onDrop={async e => { e.preventDefault(); const id = e.dataTransfer.getData('text/plain') || dragged; setDragged(null); setOver(null); if (id && p.stages[0]) { const moved = await dispatch(updateLead({ id, changes: { pipelineId: p.id, stage: p.stages[0].id, lifecycleStage: p.stages[0].id } })); if (moved) notify('Lead moved to ' + p.name); } }}>{translateText("Move to ")}{p.name}</button>)}</div>}

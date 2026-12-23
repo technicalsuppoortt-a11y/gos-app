@@ -2,6 +2,7 @@ import React from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { BarChart3, Bot, CalendarDays, Layers, MessageCircle, Pause, Play, Plug, Plus } from 'lucide-react'
 import { useUILanguage, translateText as t } from '../../i18n/display'
+import { useWorkspaceAccess } from '../settings/useModuleAccess'
 import '../ads/ads.css'
 import './content.css'
 import { PagePlaceholder } from '../../components/common/PagePlaceholder'
@@ -31,6 +32,7 @@ const TABS = [
 
 export function ContentHub() {
   useUILanguage()
+  const { isViewer } = useWorkspaceAccess()
   const [params, setParams] = useSearchParams()
   const tab = TABS.find(x => x.id === params.get('tab')) ?? TABS[0]
   const goTo = React.useCallback((id: string) => setParams(p => { p.set('tab', id); return p }, { replace: true }), [setParams])
@@ -45,7 +47,13 @@ export function ContentHub() {
   const [pausing, setPausing] = React.useState(false)
 
   // A post stays "publishing" until the platform confirms it, so ask again while one is on its way.
-  const { reload: reloadPosts } = posts
+  const { reload: reloadPosts, setData: setPostsData } = posts
+  const upsertPost = React.useCallback((savedPost: import('./types').Post) => {
+    setPostsData(current => {
+      const list = current ?? []
+      return [savedPost, ...list.filter(p => p.id !== savedPost.id)]
+    })
+  }, [setPostsData])
   const sending = (posts.data ?? []).some(p => postStatus(p) === 'publishing')
   React.useEffect(() => {
     if (!sending) return
@@ -58,7 +66,7 @@ export function ContentHub() {
   const state: ContentState | null = workspace.data && accounts.data && posts.data && agent.data ? {
     timeZone: workspace.data.timezone, accounts: accounts.data, posts: posts.data, agent: agent.data,
     accountOf: id => accounts.data?.find(a => a.id === id),
-    reloadAccounts: accounts.reload, reloadPosts, setAgent: agent.setData,
+    reloadAccounts: accounts.reload, reloadPosts, upsertPost, setAgent: agent.setData,
     openPost: setPostId, compose: (d = {}) => { setPostId(''); setDraft(d) }, askAgent: (prompt = '') => setChat({ prompt }), goTo,
   } : null
   const opened = posts.data?.find(p => p.id === postId)
@@ -93,7 +101,7 @@ export function ContentHub() {
                   {state.agent.paused ? <Play size={17} /> : <Pause size={17} />}
                 </button>
               </div>
-              <button type="button" className="ad-btn ad-btn-primary" onClick={() => state.compose()}><Plus size={18} />{t('Create post')}</button>
+              {!isViewer && <button type="button" className="ad-btn ad-btn-primary" onClick={() => state.compose()}><Plus size={18} />{t('Create post')}</button>}
             </div>
           )}
         </div>

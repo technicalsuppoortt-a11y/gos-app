@@ -1,3 +1,4 @@
+import { callBackend } from '../../backend/firebase'
 import { gosRequest } from '../../backend/gosApi'
 import { GosApiError } from '../../backend/gosTransport'
 import type { Flow, Graph, LibraryFile } from './types'
@@ -8,18 +9,30 @@ import { translateText } from '../../i18n/display'
 /** Flow Builder calls go to the same Laravel API (ai-follow-up) as the rest of AI Follow-Up, signed in with Firebase. */
 export class ApiError extends Error {
   errors: string[]
-  constructor(message: string, errors: string[] = []) {
+  status?: number
+  constructor(message: string, errors: string[] = [], status?: number) {
     super(message)
     this.errors = errors
+    this.status = status
   }
+}
+
+export function isChannelLinked(ch?: Partial<Channel> | null): boolean {
+  return Boolean(
+    ch &&
+    ch.status === 'connected' &&
+    (ch.external_id || ch.name || (Array.isArray(ch.pages) && ch.pages.length > 0))
+  )
 }
 
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
   try {
     return await gosRequest<T>(path, { method, body })
   } catch (e) {
-    if (e instanceof GosApiError) throw new ApiError(e.message)
-    throw e
+    if (e instanceof ApiError) throw e
+    if (e instanceof GosApiError) throw new ApiError(e.message, [], e.status)
+    if (e instanceof Error && e.message) throw new ApiError(e.message)
+    throw new ApiError('The Upklick API could not be reached.')
   }
 }
 
@@ -60,8 +73,15 @@ export const api = {
     call<{ queued: boolean }>('DELETE', `/ai/channels/${encodeURIComponent(channel)}/data`),
   list: () => call<Pick<Flow, 'id' | 'name' | 'status' | 'has_unpublished_changes' | 'updated_at'>[]>('GET', '/flows'),
   create: (name: string) => call<Flow>('POST', '/flows', { name }),
-  /** "Build with AI": a draft graph from a description, made by the same AI as the Copilot. Nothing is saved. */
-  aiDraft: (body: { prompt: string; channel: string; language: 'en' | 'ar' }) => call<{ name?: string; graph?: unknown }>('POST', '/flows/ai-draft', body),
+  /** "Build with AI": a draft graph from a description. Falls back to the deployed Cloud Function if the API rejects or is unavailable. */
+  aiDraft: async (body: { prompt: string; channel: string; language: 'en' | 'ar' | 'nl' | 'de' }) => {
+    try {
+      return await call<{ name?: string; graph?: unknown }>('POST', '/flows/ai-draft', body)
+    } catch (e) {
+      if (e instanceof ApiError && /credit|quota|balance|insufficient credit/i.test(e.message)) throw e
+      return callBackend<{ name?: string; graph?: unknown }>('generateFlowDraft', body)
+    }
+  },
   get: (id: string) => call<Flow>('GET', `/flows/${encodeURIComponent(id)}`),
   saveDraft: (id: string, graph: Graph, name?: string) => {
     const error = graphValidationError(graph)

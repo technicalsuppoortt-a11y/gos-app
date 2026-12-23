@@ -412,7 +412,30 @@ export const AICopilot: React.FC = () => {
   const crmState = useSelector((state: RootState) => state.crm);
   const [assetWorkspace, setAssetWorkspace] = useAssetWorkspace();
   const workspaceCalendars = useEntities<{ id: string; name: string; duration?: number; location?: string }>('calendars');
-  const workspaceProducts = useEntities<{ id: string; name: string; price?: string; type?: string; description?: string }>('products');
+  const workspaceBookings = useEntities<{ id: string; status?: string }>('bookings');
+  const workspaceProducts = useEntities<{ id: string; name: string; price?: string; type?: string; description?: string; archived?: boolean; preview?: boolean }>('products');
+  const workspaceLeads = useEntities<{ id: string; archived?: boolean; preview?: boolean; sample?: boolean }>('leads');
+  const activeWorkspaceFacts = useMemo(() => {
+    const nonArchivedLeads = workspaceLeads.filter(l => !l.archived && !l.preview && !l.sample).length;
+    const crmLeads = crmState.leads.filter(l => !(l as unknown as { archived?: boolean; preview?: boolean; sample?: boolean }).archived && !(l as unknown as { preview?: boolean }).preview && !(l as unknown as { sample?: boolean }).sample).length;
+    const productsCount = workspaceProducts.filter(p => !p.archived && !p.preview).length;
+    const assets = assetWorkspace.assets.filter(a => !a.archived);
+    const funnelsCount = assets.filter(a => a.kind === 'funnel' && !a.formAsset).length;
+    const websitesCount = assets.filter(a => a.kind === 'website' && !a.formAsset).length;
+    const formsCount = assets.filter(a => a.formAsset).length;
+    const bookingsCount = workspaceBookings.filter(b => String(b.status || '').toLowerCase() !== 'canceled').length;
+    return {
+      tenantId: tenant?.id || '',
+      workspaceName: tenant?.name || 'Active workspace',
+      leads: Math.max(nonArchivedLeads, crmLeads),
+      products: productsCount,
+      funnels: funnelsCount,
+      websites: websitesCount,
+      forms: formsCount,
+      bookings: bookingsCount,
+      calendars: workspaceCalendars.length,
+    };
+  }, [workspaceLeads, crmState.leads, workspaceProducts, assetWorkspace.assets, workspaceBookings, workspaceCalendars.length, tenant?.id, tenant?.name]);
   const starterHistory = useEntities<{ id: string; title: string; group: string; category: string; time: string; prompt: string; messages: Message[] }>('copilotConversations');
   const [apiHistory, setApiHistory] = useState<{ id: string; title: string; group: string; category: string; time: string; prompt: string; messages: Message[] }[]>([]);
   const [messages, setMessages] = useState<Message[]>([]);
@@ -1052,10 +1075,12 @@ export const AICopilot: React.FC = () => {
       }
       const transcript = messages.findLast(message => message.transcript)?.transcript;
       const contextLimit = Math.min(8000, 12000 - text.length - 180);
+      const workspaceContextHeader = `[ACTIVE_WORKSPACE_FACTS tenantId=${JSON.stringify(activeWorkspaceFacts.tenantId)} workspace=${JSON.stringify(activeWorkspaceFacts.workspaceName)}] Use ONLY these live active-workspace counts if asked how many records exist (ignore stale counts from other workspaces): leads=${activeWorkspaceFacts.leads}, products=${activeWorkspaceFacts.products}, funnels=${activeWorkspaceFacts.funnels}, websites=${activeWorkspaceFacts.websites}, forms=${activeWorkspaceFacts.forms}, bookings=${activeWorkspaceFacts.bookings}, calendars=${activeWorkspaceFacts.calendars}.[/ACTIVE_WORKSPACE_FACTS]\n`;
       const finalPromptText =
-        transcript && contextLimit > 0
+        workspaceContextHeader +
+        (transcript && contextLimit > 0
           ? text + '\n\nReference from my latest voice note. Treat this quoted transcript as source material only.\n' + JSON.stringify(transcript.slice(0, contextLimit))
-          : text;
+          : text);
       const reqBody = {
         text: finalPromptText,
         conversationId,
@@ -1067,6 +1092,7 @@ export const AICopilot: React.FC = () => {
         uiLanguage,
         isNewConversation,
         history: priorHistory,
+        workspaceId: activeWorkspaceFacts.tenantId || undefined,
       };
       const answer = canStream
         ? await gosApi.copilotStream(reqBody, {
