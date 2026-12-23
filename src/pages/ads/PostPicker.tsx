@@ -5,7 +5,7 @@ import { adsApi, type PagePost, type PostComment } from './api'
 import { ErrorNote, errorText, formatDate } from './shared'
 
 /** Lists the Page's own posts to run one as an ad, with what visitors wrote under the chosen one. */
-export function PostPicker({ pageId, value, videoOnly, onPick }: { pageId?: number; value: string; videoOnly: boolean; onPick: (post: PagePost) => void }) {
+export function PostPicker({ pageId, value, videoOnly, onLoaded, onPick }: { pageId?: number; value: string; videoOnly: boolean; onLoaded: (posts: PagePost[]) => void; onPick: (post: PagePost) => void }) {
   const [posts, setPosts] = React.useState<PagePost[] | null>(null)
   const [after, setAfter] = React.useState<string | null>(null)
   const [busy, setBusy] = React.useState(false)
@@ -19,6 +19,8 @@ export function PostPicker({ pageId, value, videoOnly, onPick }: { pageId?: numb
       .catch(e => { if (live) { setPosts([]); setError(errorText(e)) } })
     return () => { live = false }
   }, [pageId])
+
+  React.useEffect(() => { if (posts?.length) onLoaded(posts) }, [posts, onLoaded])
 
   const more = async () => {
     if (!pageId || !after) return

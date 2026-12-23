@@ -277,6 +277,8 @@ export function ManualWizard({ account, draft, onClose, onPublished, onDraftSave
   const page = pages.find(p => p.meta_id === form.pageId)
   const fromPost = usesPost(form)
   const chosenPost = post?.id === form.postId ? post : null
+  /** A reopened draft knows only the post's id; its text and picture arrive with the list. */
+  const onPosts = React.useCallback((list: PagePost[]) => setPost(p => list.find(x => x.id === form.postId) ?? p), [form.postId])
   const preview = fromPost
     ? chosenPost?.picture ? <img className="ad-wiz-media" src={chosenPost.picture} alt="" /> : <span className="ad-wiz-media is-empty"><FileText size={30} /><small>{t('Existing post')}</small></span>
     : clip
@@ -453,7 +455,7 @@ export function ManualWizard({ account, draft, onClose, onPublished, onDraftSave
               {fromPost && (
                 <>
                   <h4>{t('Use an existing post')}</h4>
-                  <PostPicker key={pageDbId ?? 'none'} pageId={pageDbId} value={form.postId} videoOnly={goalOf(form) === 'THRUPLAY'} onPick={p => { setPost(p); set('postId', p.id) }} />
+                  <PostPicker key={pageDbId ?? 'none'} pageId={pageDbId} value={form.postId} videoOnly={goalOf(form) === 'THRUPLAY'} onLoaded={onPosts} onPick={p => { setPost(p); set('postId', p.id) }} />
                   <label className="ad-field"><span>{t('Ad name')}</span><input value={form.adName} onChange={e => set('adName', e.target.value)} placeholder={`${form.campaignName} — Ad`} /></label>
                 </>
               )}
