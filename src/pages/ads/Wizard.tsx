@@ -8,7 +8,7 @@ import { ErrorNote, Modal, OBJECTIVES, Switch, errorText, formatMoney, formatNum
 
 const STEPS = ['Objective', 'Campaign details', 'Ad set', 'Ad', 'Review and publish'] as const
 const GOALS: Record<string, string[]> = {
-  OUTCOME_LEADS: ['LEAD_GENERATION', 'QUALITY_LEAD', 'OFFSITE_CONVERSIONS'],
+  OUTCOME_LEADS: ['LEAD_GENERATION', 'OFFSITE_CONVERSIONS'],
   OUTCOME_ENGAGEMENT: ['POST_ENGAGEMENT', 'THRUPLAY'],
   OUTCOME_TRAFFIC: ['LINK_CLICKS', 'LANDING_PAGE_VIEWS'],
   OUTCOME_SALES: ['OFFSITE_CONVERSIONS', 'VALUE'],
@@ -44,7 +44,7 @@ const CTA_LABEL: Record<string, string> = {
   ORDER_NOW: 'Order now', GET_OFFER: 'Get offer', SUBSCRIBE: 'Subscribe', DOWNLOAD: 'Download',
 }
 const GOAL_LABEL: Record<string, string> = {
-  LEAD_GENERATION: 'More leads', QUALITY_LEAD: 'Higher quality leads', OFFSITE_CONVERSIONS: 'Website conversions', CONVERSATIONS: 'More conversations', POST_ENGAGEMENT: 'Post engagement',
+  LEAD_GENERATION: 'More leads', OFFSITE_CONVERSIONS: 'Website conversions', CONVERSATIONS: 'More conversations', POST_ENGAGEMENT: 'Post engagement',
   THRUPLAY: 'Full video views', LINK_CLICKS: 'Link clicks', LANDING_PAGE_VIEWS: 'Landing page views', VALUE: 'Highest purchase value', REACH: 'Reach', IMPRESSIONS: 'Impressions', APP_INSTALLS: 'App installs',
 }
 const CATEGORIES = [
@@ -380,7 +380,9 @@ export function ManualWizard({ account, draft, onClose, onPublished, onDraftSave
                     <label className="ad-field">
                       <span>{t('Conversation destination')}</span>
                       <select value={form.destination} onChange={e => set('destination', e.target.value as Form['destination'])}>
-                        <option value="">{t('None (form or website)')}</option><option value="whatsapp">WhatsApp</option><option value="messenger">Messenger</option><option value="instagram">Instagram Direct</option>
+                        <option value="">{t('None (form or website)')}</option><option value="whatsapp">WhatsApp</option>
+                        {/* Meta no longer lets apps create Messenger or Instagram lead chats. */}
+                        {form.objective !== 'OUTCOME_LEADS' && <><option value="messenger">Messenger</option><option value="instagram">Instagram Direct</option></>}
                       </select>
                     </label>
                   )}
