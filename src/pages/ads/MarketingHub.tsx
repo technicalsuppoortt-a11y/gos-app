@@ -39,8 +39,8 @@ async function loadDaily(summary: MarketingSummary, query: PeriodQuery, before: 
   const ids = summary.channels.filter(c => c.channel === 'meta').flatMap(c => c.accounts.map(a => a.account_id))
   await Promise.all(ids.map(async id => {
     const [now, old] = await Promise.all([adsApi.insights(id, query), adsApi.insights(id, before)])
-    now.daily.forEach(d => { const i = dates.indexOf(d.date.slice(0, 10)); if (i >= 0) current[i] += d.results })
-    old.daily.forEach(d => { const i = Math.round((new Date(`${d.date.slice(0, 10)}T00:00:00Z`).getTime() - start) / 864e5); if (i >= 0 && i < previous.length) previous[i] += d.results })
+    now.daily.forEach(d => { const i = dates.indexOf(d.date.slice(0, 10)); if (i >= 0) current[i] += d.leads })
+    old.daily.forEach(d => { const i = Math.round((new Date(`${d.date.slice(0, 10)}T00:00:00Z`).getTime() - start) / 864e5); if (i >= 0 && i < previous.length) previous[i] += d.leads })
   }))
   return { dates, current, previous }
 }
@@ -103,7 +103,7 @@ export function MarketingHub() {
   const channelsWithData = (summary?.channels ?? []).filter(c => c.accounts.length > 0).map(c => c.channel)
   const connected = (summary?.channels ?? []).some(c => c.channel === 'meta' && c.accounts.length > 0)
   const num = (m: ChannelTotals | undefined, key: string) => m?.[key] ?? null
-  const conversion = (m: ChannelTotals | undefined) => { const leads = num(m, 'leads') || num(m, 'results'); return leads && num(m, 'customers') !== null ? (num(m, 'customers')! / leads) * 100 : null }
+  const conversion = (m: ChannelTotals | undefined) => { const leads = num(m, 'leads'); return leads && num(m, 'customers') !== null ? (num(m, 'customers')! / leads) * 100 : null }
   const change = (now: number | null, old: number | null) => (now !== null && old ? ((now - old) / old) * 100 : undefined)
 
   return (
@@ -152,7 +152,7 @@ export function MarketingHub() {
                 {totals.length > 1 && <p className="ad-muted ad-small">{t('Accounts in')} {cur}</p>}
                 <KpiGrid boxed items={[
                   { label: 'Revenue', icon: ShoppingCart, value: formatMoney(num(m, 'revenue'), cur), change: change(num(m, 'revenue'), num(old, 'revenue')), source: 'crm' },
-                  { label: 'Leads', icon: Users, value: formatNumber(num(m, 'leads') ?? num(m, 'results')), change: change(num(m, 'leads') ?? num(m, 'results'), num(old, 'leads') ?? num(old, 'results')), source: 'meta' },
+                  { label: 'Leads', icon: Users, value: formatNumber(num(m, 'leads')), change: change(num(m, 'leads'), num(old, 'leads')), source: 'meta' },
                   { label: 'Conversion rate', icon: Filter, value: formatPercent(conversion(m)), change: change(conversion(m), conversion(old)), source: 'derived' },
                   { label: 'Ad spend', icon: Coins, value: formatMoney(num(m, 'spend'), cur), change: change(num(m, 'spend'), num(old, 'spend')), goodWhenUp: false, source: 'meta' },
                   { label: 'ROAS', icon: Target, value: formatRoas(roas(m)), change: change(roas(m), roas(old)), source: 'derived' },

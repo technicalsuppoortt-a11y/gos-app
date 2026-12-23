@@ -8,7 +8,7 @@ import { ColumnsButton, useColumns, type ColumnInfo, type ColumnPreset } from '.
 import { EmptyState, ErrorNote, KpiGrid, SourceTag, Thumb, errorText, formatDate, formatMoney, formatNumber, formatPercent, formatRoas, useIsMobile, useThumbs, type PeriodState } from './shared'
 
 const FUNNEL_LABEL: Record<string, string> = {
-  impressions: 'Impressions', link_clicks: 'Link clicks', results: 'Results', crm_leads: 'CRM leads', qualified_leads: 'Qualified',
+  impressions: 'Impressions', link_clicks: 'Link clicks', results: 'Results', leads: 'Leads', crm_leads: 'CRM leads', qualified_leads: 'Qualified',
   bookings: 'Bookings', attended: 'Attended', customers: 'Customers', revenue: 'Revenue',
 }
 const LEVELS: { value: Level; label: string; icon: LucideIcon }[] = [
@@ -216,7 +216,7 @@ export function AnalyticsTab({ account, period }: { account: Account; period: Pe
           </div>
           {summary ? (
             <TrendChart height={230} dates={days.map(d => d.date)} series={[
-              { key: series, label: t(line.label), tone: 'strong', values: days.map(d => Number(d[series] ?? 0)), format: x => (line.money ? formatMoney(x, cur) : formatNumber(x)) },
+              { key: series, label: t(line.label), tone: 'strong', values: days.map(d => (d[series] == null ? null : Number(d[series]))), format: x => (line.money ? formatMoney(x, cur) : formatNumber(x)) },
               { key: 'spend', label: t('Spend'), tone: 'soft', values: days.map(d => Number(d.spend ?? 0)), format: x => formatMoney(x, cur) },
             ]} />
           ) : <p className="ad-muted">{t('Loading…')}</p>}
@@ -224,7 +224,7 @@ export function AnalyticsTab({ account, period }: { account: Account; period: Pe
 
         <section className="ad-card ad-stack-sm" aria-label={t('Conversion funnel')}>
           <h3>{t('Conversion funnel')}</h3>
-          {summary ? <Funnel steps={summary.funnel} /> : <p className="ad-muted">{t('Loading…')}</p>}
+          {summary ? <Funnel steps={[{ step: 'leads', ...summary.metrics.leads }, ...summary.funnel]} /> : <p className="ad-muted">{t('Loading…')}</p>}
         </section>
       </div>
 
@@ -302,8 +302,8 @@ export function AnalyticsTab({ account, period }: { account: Account; period: Pe
             </dl>
           </div>
           <ul className="ad-box ad-steps-bars">
-            {([['Leads', 'results', Users], ['Qualified', 'qualified_leads', BadgeCheck], ['Bookings', 'bookings', CalendarCheck], ['Customers', 'customers', ShoppingCart]] as const).map(([l, k, Icon], i) => {
-              const pct = Math.min(100, (Number(v(row.metrics, k) ?? 0) / Math.max(1, Number(v(row.metrics, 'results') ?? 0))) * 100)
+            {([['Leads', 'leads', Users], ['Qualified', 'qualified_leads', BadgeCheck], ['Bookings', 'bookings', CalendarCheck], ['Customers', 'customers', ShoppingCart]] as const).map(([l, k, Icon], i) => {
+              const pct = Math.min(100, (Number(v(row.metrics, k) ?? 0) / Math.max(1, Number(v(row.metrics, 'leads') ?? 0))) * 100)
               return <li key={k}><Icon size={18} aria-hidden="true" /><span>{t(l)}</span><b>{formatNumber(v(row.metrics, k))}</b><i className="ad-funnel-bar"><i style={{ width: `${pct}%`, opacity: 1 - i * 0.2 }} /></i><small>{formatNumber(pct)}%</small></li>
             })}
           </ul>
@@ -317,7 +317,7 @@ export function AnalyticsTab({ account, period }: { account: Account; period: Pe
 }
 
 function Funnel({ steps }: { steps: ({ step: string } & MetricValue)[] }) {
-  const shown = ['results', 'qualified_leads', 'bookings', 'customers'].flatMap(k => steps.filter(x => x.step === k))
+  const shown = ['leads', 'qualified_leads', 'bookings', 'customers'].flatMap(k => steps.filter(x => x.step === k))
   const top = Number(shown[0]?.value ?? 0) || 1
   let worst: { from: string; to: string; drop: number } | null = null
   for (let i = 1; i < shown.length; i++) {
@@ -328,9 +328,9 @@ function Funnel({ steps }: { steps: ({ step: string } & MetricValue)[] }) {
     <>
       <div className="ad-funnel">
         <svg viewBox="0 0 200 168" aria-hidden="true">{shown.map((x, i) => { const a = 98 - i * 22, b = a - 16; return <path key={x.step} d={`M${100 - a},${i * 42 + 2} H${100 + a} L${100 + b},${i * 42 + 37} H${100 - b} Z`} className="ad-funnel-slice" style={{ opacity: 1 - i * 0.22 }} /> })}</svg>
-        <ul>{shown.map(x => <li key={x.step}><span>{t(x.step === 'results' ? 'Leads' : FUNNEL_LABEL[x.step])}</span><b>{formatNumber(x.value)}</b><small>{formatNumber((Number(x.value ?? 0) / top) * 100)}%</small></li>)}</ul>
+        <ul>{shown.map(x => <li key={x.step}><span>{t(FUNNEL_LABEL[x.step])}</span><b>{formatNumber(x.value)}</b><small>{formatNumber((Number(x.value ?? 0) / top) * 100)}%</small></li>)}</ul>
       </div>
-      {worst && worst.drop > 0 && <p className="ad-note ad-note-warn"><span>{t('Biggest drop')}: {t(worst.from === 'results' ? 'Leads' : FUNNEL_LABEL[worst.from])} ← {t(FUNNEL_LABEL[worst.to])} (<bdi dir="ltr">{formatPercent(Math.round(worst.drop))}</bdi>)</span></p>}
+      {worst && worst.drop > 0 && <p className="ad-note ad-note-warn"><span>{t('Biggest drop')}: {t(FUNNEL_LABEL[worst.from])} ← {t(FUNNEL_LABEL[worst.to])} (<bdi dir="ltr">{formatPercent(Math.round(worst.drop))}</bdi>)</span></p>}
     </>
   )
 }
