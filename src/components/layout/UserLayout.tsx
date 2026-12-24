@@ -2,7 +2,7 @@ import { WorkspaceData } from '../../backend/workspace';
 
 import { useUILanguage, translateText, localizeNode, uiDirection } from '../../i18n/display';
 import React, { useEffect, useState } from 'react';
-import { motion } from 'framer-motion';
+import { motion, useReducedMotion } from 'framer-motion';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 
 import {
@@ -78,6 +78,7 @@ const bookingTabs = [
 
 function BookingTabs() {
   useUILanguage();
+  const reducedMotion = useReducedMotion();
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const active = params.get('tab') === 'links' ? 'dashboard' : params.get('tab') ?? 'dashboard';
@@ -85,9 +86,9 @@ function BookingTabs() {
     {localizeNode(bookingTabs.map(tab => <button key={tab.value} className={`layout-booking-tab relative${active === tab.value ? ' is-active' : ''}`} onClick={() => navigate('/dashboard/booking?tab='+tab.value)} aria-current={active === tab.value ? 'page' : undefined}>
       {localizeNode(active === tab.value && (
         <motion.div
-          layoutId="activeBookingTab"
+          layoutId={reducedMotion ? undefined : "activeBookingTab"}
           className="absolute inset-0 bg-[#efedff] dark:bg-[#0F172A] rounded-[9px]"
-          transition={{ type: "spring", bounce: 0.2, duration: 0.6 }}
+          transition={reducedMotion ? { duration: 0 } : { type: "spring", bounce: 0.2, duration: 0.38 }}
         />
       ))}
       <div className="relative z-10 flex items-center gap-[7px]">
@@ -249,15 +250,21 @@ export const UserLayout: React.FC = () => {
   const isProductWorkspace = /^\/dashboard\/products-payments\/(?:products|course)\/[^/]+(?:\/(?:edit|pricing|orders|students))?$/.test(location.pathname);
   const isBuilder = /^\/(?:dashboard\/)?(funnels|websites|forms)\/[^/]+\/edit(?:\/|$)/.test(location.pathname);
 
-  // Defer background route warming on non-home routes so it never competes with the active route's chunks or data.
+  // Prefetch support contacts when entering support route.
   useEffect(() => {
-    if (isDashboardHomeRoute(location.pathname)) return;
     if (location.pathname === '/dashboard/support' && user?.id && role) {
       void import('../../pages/support/supportPrefetch').then(m => m.prefetchSupportContacts(user.id, role));
     }
-    const timer = window.setTimeout(() => warmUserDashboardRoutes(), 7000);
-    return () => window.clearTimeout(timer);
   }, [location.pathname, user?.id, role]);
+
+  // Warm adjacent high-traffic tab chunks & data once per session without resetting on every click.
+  useEffect(() => {
+    if (isDashboardHomeRoute(location.pathname)) return;
+    const timer = window.setTimeout(() => warmUserDashboardRoutes(), 1200);
+    return () => window.clearTimeout(timer);
+    // Intentionally scoped to workspace mount/user so navigating doesn't keep cancelling warmup.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tenant?.id, user?.id]);
 
   useEffect(() => {
     document.documentElement.classList.add('layout-locked');

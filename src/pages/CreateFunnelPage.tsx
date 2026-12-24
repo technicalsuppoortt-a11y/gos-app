@@ -13,11 +13,12 @@ import {
   LayoutTemplate,
   LoaderCircle,
   ShieldCheck,
-  ShoppingCart,
   Sparkles,
   Users,
   Wand2,
 } from 'lucide-react';
+import { motion } from 'framer-motion';
+import { useWorkspaceMotion } from './WorkspaceMotion';
 import { AssetSelect } from './AssetControls';
 import { TemplateSelectionModal } from './TemplateSelectionModal';
 import { backendError, db } from '../backend/firebase';
@@ -68,6 +69,7 @@ export function CreateFunnelPage({
   onCreate: (asset: Asset, openWorkspace?: boolean) => void | Promise<unknown>;
 }) {
   const lang = useUILanguage();
+  const { reveal, card: cardMotion } = useWorkspaceMotion();
   const purchase = useTemplatePurchase();
   const ar = lang.startsWith('ar');
   const tenant = useSelector((s: RootState) => s.auth.tenant);
@@ -76,16 +78,9 @@ export function CreateFunnelPage({
   const [option, setOption] = useState<FunnelCreationOption>('custom');
   const [name, setName] = useState('');
   const [selectedDomain, setSelectedDomain] = useState('__default__');
-  const [currency, setCurrency] = useState<CurrencyCode>(
-    isCurrencyCode(contextCurrency) ? contextCurrency : 'USD',
-  );
-  const currencyManuallySetRef = useRef(false);
-
-  useEffect(() => {
-    if (!currencyManuallySetRef.current && isCurrencyCode(contextCurrency)) {
-      setCurrency(contextCurrency);
-    }
-  }, [contextCurrency]);
+  const [manualCurrency, setManualCurrency] = useState<CurrencyCode | null>(null);
+  const currency: CurrencyCode =
+    manualCurrency ?? (isCurrencyCode(contextCurrency) ? contextCurrency : 'USD');
   const [selectedTemplateId, setSelectedTemplateId] = useState('');
   const [templateModalOpen, setTemplateModalOpen] = useState(false);
   const [error, setError] = useState('');
@@ -95,10 +90,7 @@ export function CreateFunnelPage({
   const [liveDomains, setLiveDomains] = useState<Domain[]>([]);
 
   useEffect(() => {
-    if (!saving) {
-      setSlowSaving(false);
-      return;
-    }
+    if (!saving) return;
     const timer = window.setTimeout(() => setSlowSaving(true), 10_000);
     return () => window.clearTimeout(timer);
   }, [saving]);
@@ -293,7 +285,7 @@ export function CreateFunnelPage({
       onOpenAiPage({
         name: name.trim(),
         domain: domainVal,
-        currency: currencyManuallySetRef.current ? currency : undefined,
+        currency: manualCurrency ?? undefined,
       });
       return;
     }
@@ -366,6 +358,7 @@ export function CreateFunnelPage({
     } finally {
       submittingRef.current = false;
       setSaving(false);
+      setSlowSaving(false);
     }
   };
 
@@ -389,7 +382,7 @@ export function CreateFunnelPage({
         </nav>
       </div>
 
-      <header className="cfp-header-banner">
+      <motion.header {...reveal} className="cfp-header-banner">
         <div className="cfp-header-main">
           <div className="cfp-header-icon" aria-hidden="true">
             <Filter size={21} />
@@ -419,7 +412,7 @@ export function CreateFunnelPage({
             {activeDomainDisplay}
           </span>
         </div>
-      </header>
+      </motion.header>
 
       <form className="cfp-layout" onSubmit={handleSubmit}>
         <div className="cfp-main-col">
@@ -444,7 +437,7 @@ export function CreateFunnelPage({
                 const Icon = card.icon;
                 const selected = option === card.id;
                 return (
-                  <button
+                  <motion.button {...cardMotion}
                     key={card.id}
                     type="button"
                     role="radio"
@@ -473,7 +466,7 @@ export function CreateFunnelPage({
                     <span className="cfp-option-radio" aria-hidden="true">
                       {selected && <Check size={11} strokeWidth={3} />}
                     </span>
-                  </button>
+                  </motion.button>
                 );
               })}
             </div>
@@ -540,8 +533,7 @@ export function CreateFunnelPage({
                   options={currencySelectOptions}
                   onChange={val => {
                     if (isCurrencyCode(val)) {
-                      currencyManuallySetRef.current = true;
-                      setCurrency(val);
+                      setManualCurrency(val);
                     }
                   }}
                 />
@@ -612,7 +604,7 @@ export function CreateFunnelPage({
 
         {/* Sticky Right-Hand Blueprint Summary */}
         <aside className="cfp-side-col" aria-label={translateText('Funnel summary')}>
-          <div className="cfp-summary-card">
+          <motion.div {...reveal} className="cfp-summary-card">
             <div className="cfp-summary-head">
               <h3>{ar ? 'مخطط المسار' : translateText('Funnel Blueprint')}</h3>
               <span className="cfp-summary-badge">
@@ -716,7 +708,7 @@ export function CreateFunnelPage({
             >
               {ar ? 'إلغاء والعودة' : translateText('Cancel')}
             </button>
-          </div>
+          </motion.div>
         </aside>
       </form>
 

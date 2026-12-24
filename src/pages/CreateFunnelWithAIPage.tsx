@@ -17,6 +17,8 @@ import {
   Users,
   WandSparkles,
 } from 'lucide-react';
+import { motion } from 'framer-motion';
+import { useWorkspaceMotion } from './WorkspaceMotion';
 import { AssetSelect } from './AssetControls';
 import {
   generateAIFunnelAsset,
@@ -122,6 +124,7 @@ export function CreateFunnelWithAIPage({
   onCreate: (asset: Asset, openWorkspace?: boolean) => void | Promise<unknown>;
 }) {
   const uiLang = useUILanguage();
+  const { reveal, card } = useWorkspaceMotion();
   const ar = uiLang.startsWith('ar');
   const t = (en: string, arabic: string) => (ar ? arabic : translateText(en));
   const tenant = useSelector((s: RootState) => s.auth.tenant);
@@ -139,25 +142,19 @@ export function CreateFunnelWithAIPage({
   const [offer, setOffer] = useState('');
   const [price, setPrice] = useState('');
   const [selectedDomain, setSelectedDomain] = useState(initialDomain || '__default__');
-  const [currency, setCurrency] = useState<CurrencyCode>(
-    initialCurrency && isCurrencyCode(initialCurrency)
+  const [manualCurrency, setManualCurrency] = useState<CurrencyCode | null>(null);
+  const [prevInitialCurrency, setPrevInitialCurrency] = useState(initialCurrency);
+  if (prevInitialCurrency !== initialCurrency) {
+    setPrevInitialCurrency(initialCurrency);
+    setManualCurrency(null);
+  }
+  const currency: CurrencyCode =
+    manualCurrency ??
+    (initialCurrency && isCurrencyCode(initialCurrency)
       ? initialCurrency
       : isCurrencyCode(contextCurrency)
         ? contextCurrency
-        : 'USD',
-  );
-  const currencyManuallySetRef = useRef(Boolean(initialCurrency && isCurrencyCode(initialCurrency)));
-
-  useEffect(() => {
-    if (initialCurrency && isCurrencyCode(initialCurrency)) {
-      currencyManuallySetRef.current = true;
-      setCurrency(initialCurrency);
-      return;
-    }
-    if (!currencyManuallySetRef.current && isCurrencyCode(contextCurrency)) {
-      setCurrency(contextCurrency);
-    }
-  }, [contextCurrency, initialCurrency]);
+        : 'USD');
   const [outputLanguage, setOutputLanguage] = useState<'en' | 'ar' | 'nl' | 'de'>(
     ar ? 'ar' : uiLang.startsWith('nl') ? 'nl' : uiLang.startsWith('de') ? 'de' : 'en',
   );
@@ -424,7 +421,7 @@ export function CreateFunnelWithAIPage({
         </nav>
       </div>
 
-      <header className="cfp-header-banner">
+      <motion.header {...reveal} className="cfp-header-banner">
         <div className="cfp-header-main">
           <div className="cfp-header-icon" aria-hidden="true">
             <WandSparkles size={21} />
@@ -458,7 +455,7 @@ export function CreateFunnelWithAIPage({
             </span>
           </span>
         </div>
-      </header>
+      </motion.header>
 
       <form className="cfp-layout" onSubmit={handleGenerate}>
         <div className="cfp-main-col">
@@ -480,7 +477,7 @@ export function CreateFunnelWithAIPage({
                 const Icon = item.icon;
                 const selected = goal === item.id;
                 return (
-                  <button
+                  <motion.button {...card}
                     key={item.id}
                     type="button"
                     role="radio"
@@ -504,7 +501,7 @@ export function CreateFunnelWithAIPage({
                     <span className="cfp-option-radio" aria-hidden="true">
                       {selected && <Check size={11} strokeWidth={3} />}
                     </span>
-                  </button>
+                  </motion.button>
                 );
               })}
             </div>
@@ -792,8 +789,7 @@ export function CreateFunnelWithAIPage({
                   options={currencySelectOptions}
                   onChange={val => {
                     if (isCurrencyCode(val)) {
-                      currencyManuallySetRef.current = true;
-                      setCurrency(val);
+                      setManualCurrency(val);
                     }
                   }}
                 />

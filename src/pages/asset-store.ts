@@ -29,7 +29,8 @@ export function useAssetWorkspace(): [Workspace, (update: SetStateAction<Workspa
     if (!currentScope) {
       return Promise.resolve();
     }
-    const next = typeof update === 'function' ? update(snapshot()) : update;
+    const current = withPending(readWorkspace());
+    const next = typeof update === 'function' ? update(current) : update;
     try {
       if (!next || !Array.isArray(next.assets) || !Array.isArray(next.domains)) {
         return Promise.resolve();
@@ -49,18 +50,30 @@ export function useAssetWorkspace(): [Workspace, (update: SetStateAction<Workspa
       const pending = cloudStorage.setItem(storageKey, JSON.stringify(persisted));
       workspace = withPending(sanitizedNext);
       void pending.catch(error => {
+        workspace = withPending(readWorkspace());
+        listeners.forEach(fn => fn());
         const msg = error instanceof Error ? error.message : String(error || '');
-        if (/workspace is still loading|workspace changed/i.test(msg)) return;
+        if (/workspace changed/i.test(msg)) return;
+        if (/workspace is still loading/i.test(msg)) {
+          showToast.error('Your workspace is still loading. Please try again.');
+          return;
+        }
         showToast.error(backendError(error));
       });
       listeners.forEach(fn => fn());
       return pending;
     } catch (error) {
+      workspace = withPending(readWorkspace());
+      listeners.forEach(fn => fn());
       const msg = error instanceof Error ? error.message : String(error || '');
-      if (/workspace is still loading|workspace changed/i.test(msg)) {
+      if (/workspace changed/i.test(msg)) {
         return Promise.resolve();
       }
-      showToast.error(backendError(error));
+      if (/workspace is still loading/i.test(msg)) {
+        showToast.error('Your workspace is still loading. Please try again.');
+      } else {
+        showToast.error(backendError(error));
+      }
       const pending = Promise.reject(error);
       void pending.catch(() => {});
       return pending;

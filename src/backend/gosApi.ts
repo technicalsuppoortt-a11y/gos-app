@@ -26,8 +26,8 @@ function invalidateStatusReads() { const scope = statusScope(); for (const key o
 async function statusRead<T>(path: string, ttl: number | ((value: T) => number), signal?: AbortSignal, publicRead = false): Promise<T> {
   signal?.throwIfAborted();
   const scope = statusScope(), key = `${scope}:${path}`, now = Date.now();
-  // Inbox polling shares requests, but its cooldown must not affect AI/status reads.
-  const circuitKey = path === '/inbox/conversations' ? key : scope;
+  // Inbox polling & auth warmup share requests, but their cooldowns must not affect AI/status reads.
+  const circuitKey = path === '/inbox/conversations' || path === '/auth/me' ? key : scope;
   const circuit = statusCircuits.get(circuitKey);
   let entry = statusReads.get(key);
   const inboxRead = path === '/inbox/conversations';
@@ -508,9 +508,11 @@ async function createSource(input: GosSourceInput | FormData): Promise<{ source:
   return meteredRequest({ action: 'source', payload: { type: 'file', name: typeof name === 'string' && name.trim() ? name : file.name, file: { name: file.name, mime: file.type, data } } });
 }
 
+const inFlightConversationReads = new Map<string, Promise<{ conversation: ApiRecord; messages: ApiRecord[] }>>();
+
 export const gosApi = {
   health: (signal?: AbortSignal) => statusRead('/health', 60000, signal, true),
-  me: (signal?: AbortSignal) => gosRequest('/auth/me', { signal }),
+  me: (signal?: AbortSignal) => statusRead('/auth/me', 120000, signal),
   verify: () => gosRequest('/auth/verify', { method: 'POST', body: {} }),
   firestoreStatus: () => gosRequest('/firestore/status'),
   sources: (signal?: AbortSignal) => statusRead<{ sources: GosSource[] }>('/ai/sources', value => value.sources?.some(source => ['queued', 'processing', 'indexing'].includes(source.status)) ? 3000 : 30000, signal),
@@ -657,7 +659,25 @@ export const gosApi = {
   evolveFunnel: (assetId: string, body: { instruction: string; brief?: Record<string, string>; uiLanguage?: string }) =>
     gosRequest<{ ok: boolean; asset?: ApiRecord | null; summary?: CopilotAssetSummary | null; message: string }>(`/ai/copilot/funnels/${id(assetId)}/evolve`, { method: 'POST', body }),
   conversations: (signal?: AbortSignal) => statusRead<{ conversations: ApiRecord[] }>('/inbox/conversations', 3000, signal),
-  conversation: (conversationId: string, signal?: AbortSignal) => gosRequest<{ conversation: ApiRecord; messages: ApiRecord[] }>(`/inbox/conversations/${id(conversationId)}`, { signal }),
+  conversation: (conversationId: string, signal?: AbortSignal) => {
+    signal?.throwIfAborted();
+    const key = `${statusScope()}:/inbox/conversations/${conversationId}`;
+    let pending = inFlightConversationReads.get(key);
+    if (!pending) {
+      pending = gosRequest<{ conversation: ApiRecord; messages: ApiRecord[] }>(`/inbox/conversations/${id(conversationId)}`)
+        .finally(() => {
+          if (inFlightConversationReads.get(key) === pending) inFlightConversationReads.delete(key);
+        });
+      inFlightConversationReads.set(key, pending);
+    }
+    if (!signal) return pending;
+    return new Promise<{ conversation: ApiRecord; messages: ApiRecord[] }>((resolve, reject) => {
+      const cancel = () => reject(signal.reason || new DOMException('Aborted', 'AbortError'));
+      signal.addEventListener('abort', cancel, { once: true });
+      pending!.then(value => { if (!signal.aborted) resolve(value); }, reject).finally(() => signal.removeEventListener('abort', cancel));
+      if (signal.aborted) cancel();
+    });
+  },
   // A team member's reply, sent to the customer through the connected Messenger, Instagram or WhatsApp channel.
   replyToConversation: async (conversationId: string, body: string, buttons?: Array<{ id?: string; title: string; kind?: 'reply' | 'url'; url?: string | null }>) => {
     const current = await gosRequest<{ conversation: ApiRecord; messages: ApiRecord[] }>(`/inbox/conversations/${id(conversationId)}`);

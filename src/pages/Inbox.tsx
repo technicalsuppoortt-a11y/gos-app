@@ -12,11 +12,11 @@ import { useSupportRouting } from '../backend/supportRouting';
 import { isSupportMemberRole } from '../pages/settings/localState';
 import { matchesLocalizedSearch } from '../utils/arabicSearch';
 import { useUILanguage, translateText, localizeNode } from '../i18n/display';
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useSelector } from "react-redux";
 import type { RootState } from "../store";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
   Archive,
   ArrowLeft,
@@ -230,7 +230,7 @@ function Toggle({
   );
 }
 
-function TagPill({ tag, onRemove, compact }: { tag: TagId; onRemove?: () => void; compact?: boolean }) {
+const TagPill = React.memo(function TagPill({ tag, onRemove, compact }: { tag: TagId; onRemove?: () => void; compact?: boolean }) {
   useUILanguage();
   return (
     <span
@@ -251,9 +251,9 @@ function TagPill({ tag, onRemove, compact }: { tag: TagId; onRemove?: () => void
       ))}
     </span>
   );
-}
+});
 
-function Avatar({
+const Avatar = React.memo(function Avatar({
   person,
   size = 40,
   channel,
@@ -286,6 +286,8 @@ function Avatar({
         <img
           src={picture}
           alt={translateText(person.name)}
+          loading="lazy"
+          decoding="async"
           className="h-full w-full rounded-full object-cover ring-2 ring-white dark:ring-[#111522]"
           draggable={false}
           referrerPolicy="no-referrer"
@@ -309,7 +311,64 @@ function Avatar({
       ))}
     </span>
   );
-}
+});
+
+const INBOX_PAGE_SIZE = 40;
+
+const ConversationListRow = React.memo(function ConversationListRow({
+  conversation: c,
+  isActive,
+  language,
+  onSelect,
+}: {
+  conversation: Conversation;
+  isActive: boolean;
+  language: string;
+  onSelect: (id: string) => void;
+}) {
+  return (
+    <li>
+      <button
+        id={`inbox-conversation-${c.id}`}
+        onClick={() => onSelect(c.id)}
+        aria-current={isActive ? "true" : undefined}
+        className={`group relative flex w-full items-start gap-3 rounded-xl border px-2.5 py-2.5 text-start overflow-hidden transition ${
+          isActive
+            ? "border-purple-100 bg-gradient-to-r from-purple-50/80 to-transparent shadow-[0_1px_2px_rgba(124,92,252,0.05)] dark:border-purple-500/20 dark:from-purple-500/10"
+            : "border-transparent hover:bg-slate-50 dark:hover:bg-white/[0.03]"
+        }`}
+      >
+        {localizeNode(isActive && <span className="absolute bottom-0 start-0 top-0 w-1 bg-[#7C3AED]" />)}
+        <Avatar person={c} size={40} channel={c.channel} />
+        <span className="min-w-0 flex-1 pt-0.5">
+          <span className={`block truncate text-[13px] font-bold ${HEADING}`}>
+            {c.name}
+          </span>
+          <span
+            className={`mt-0.5 line-clamp-2 text-[12px] leading-[17px] ${
+              c.unread ? "text-slate-600 dark:text-slate-300" : "text-slate-500 dark:text-slate-400"
+            }`}
+          >
+            {localizeNode(c.preview)}
+          </span>
+        </span>
+        <span className="flex shrink-0 flex-col items-end gap-1 pt-0.5">
+          <span className={`whitespace-nowrap text-[10.5px] leading-4 tabular-nums ${SUBTLE}`}>{formatInboxTime(c.time, language)}</span>
+          <span className="flex h-[18px] items-center gap-1">
+            {localizeNode(c.starred && <Star size={11} className="text-amber-400" fill="currentColor" />)}
+            <ChannelIcon channel={c.channel} size={15} />
+            {localizeNode(c.unread > 0 && (
+              <span className="grid h-[17px] min-w-[17px] place-items-center rounded-full bg-rose-500 px-1 text-[10px] font-bold leading-none tabular-nums text-white">
+                {localizeNode(c.unread)}
+              </span>
+            ))}
+          </span>
+          {localizeNode(c.tags[0] && <TagPill tag={c.tags[0]} compact />)}
+        </span>
+      </button>
+    </li>
+  );
+});
 
 function renderInline(text: string) {
   return text.split(/(\*\*[^*]+\*\*)/g).map((part, index) =>
@@ -411,6 +470,7 @@ const activityStyle: Record<ActivityKind, { icon: React.ElementType; className: 
 /* ------------------------------------------------------------------ */
 export const Inbox: React.FC<Props> = ({ aiMode, setAiMode, setSent }) => {
   const language = useUILanguage();
+  const reducedMotion = useReducedMotion();
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const allCrmLeads = useSelector((state: RootState) => state.crm.leads);
@@ -509,16 +569,40 @@ export const Inbox: React.FC<Props> = ({ aiMode, setAiMode, setSent }) => {
       .then(list => setConnectedChannels(list.filter(c => c.status === 'connected').map(c => c.channel as ChannelId).filter(id => channelOrder.includes(id))))
       .catch(() => setConnectedChannels(null));
   }, [demoInbox]);
-  const matchLeadForConv = (c: Pick<Conversation, 'id' | 'email' | 'phone' | 'name'>) => {
+  const leadLookupIndex = useMemo(() => {
+    const byId = new Map<string, (typeof allCrmLeads)[number]>();
+    const byEmail = new Map<string, (typeof allCrmLeads)[number]>();
+    const byPhone = new Map<string, (typeof allCrmLeads)[number]>();
+    for (const lead of allCrmLeads) {
+      if (lead.id) byId.set(lead.id, lead);
+      const email = (lead.email || '').trim().toLowerCase();
+      if (email && !byEmail.has(email)) byEmail.set(email, lead);
+      const phone = (lead.phone || '').replace(/[^\d+]/g, '');
+      if (phone.length >= 6 && !byPhone.has(phone)) byPhone.set(phone, lead);
+    }
+    return { byId, byEmail, byPhone };
+  }, [allCrmLeads]);
+
+  const matchLeadForConv = useCallback((c: Pick<Conversation, 'id' | 'email' | 'phone' | 'name'>) => {
+    if (c.id.startsWith('crm-')) {
+      const rest = c.id.slice(4);
+      const lastDash = rest.lastIndexOf('-');
+      const extractedId = lastDash > 0 ? rest.slice(0, lastDash) : rest;
+      const byCrmId = leadLookupIndex.byId.get(extractedId);
+      if (byCrmId) return byCrmId;
+    }
     const email = (c.email || '').trim().toLowerCase();
+    if (email) {
+      const byEmail = leadLookupIndex.byEmail.get(email);
+      if (byEmail) return byEmail;
+    }
     const phone = (c.phone || '').replace(/[^\d+]/g, '');
-    return allCrmLeads.find(lead => {
-      if (c.id.startsWith(`crm-${lead.id}-`)) return true;
-      if (email && lead.email?.trim().toLowerCase() === email) return true;
-      if (phone && phone.length >= 6 && (lead.phone || '').replace(/[^\d+]/g, '') === phone) return true;
-      return false;
-    });
-  };
+    if (phone.length >= 6) {
+      const byPhone = leadLookupIndex.byPhone.get(phone);
+      if (byPhone) return byPhone;
+    }
+    return undefined;
+  }, [leadLookupIndex]);
   const conversations = useMemo(() => {
     const base = demoInbox ? localConversations : inboxApi.conversations;
     const withLinked = linkedConversation && !base.some(c => c.id === linkedConversation.id)
@@ -557,7 +641,7 @@ export const Inbox: React.FC<Props> = ({ aiMode, setAiMode, setSent }) => {
           tags: validTags && validTags.length ? validTags : merged.tags,
         };
       });
-  }, [demoInbox, localConversations, inboxApi.conversations, linkedConversation, archivedLiveIds, liveOverrides, pendingReplies, allCrmLeads, findAssignment]);
+  }, [demoInbox, localConversations, inboxApi.conversations, linkedConversation, archivedLiveIds, liveOverrides, pendingReplies, matchLeadForConv, findAssignment]);
   // Connected channels, plus any channel that already has conversations, so old threads stay reachable.
   const visibleChannels = demoInbox || !connectedChannels ? channelOrder : channelOrder.filter(id => connectedChannels.includes(id) || conversations.some(c => c.channel === id));
   const setConversations: typeof setLocalConversations = demoInbox
@@ -604,7 +688,22 @@ export const Inbox: React.FC<Props> = ({ aiMode, setAiMode, setSent }) => {
   const [channelFilter, setChannelFilter] = useState<ChannelId | "all">(() => requestedChannel && crmLead ? linkedChannel : 'all');
   const [folder, setFolder] = useState<Folder>("all");
   const [search, setSearch] = useState("");
+  const deferredSearch = useDeferredValue(search);
   const [tagFilter, setTagFilter] = useState<TagId[]>([]);
+  const filterScope = `${channelFilter}|${folder}|${deferredSearch}|${tagFilter.join(',')}`;
+  const [visibleWindow, setVisibleWindow] = useState<{ scope: string; count: number }>({
+    scope: filterScope,
+    count: INBOX_PAGE_SIZE,
+  });
+  const visibleCount = visibleWindow.scope === filterScope ? visibleWindow.count : INBOX_PAGE_SIZE;
+  const expandVisibleConversations = useCallback(
+    (total: number) =>
+      setVisibleWindow((prev) => ({
+        scope: filterScope,
+        count: Math.min(total, (prev.scope === filterScope ? prev.count : INBOX_PAGE_SIZE) + INBOX_PAGE_SIZE),
+      })),
+    [filterScope],
+  );
 
   const [filterOpen, setFilterOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
@@ -651,7 +750,7 @@ export const Inbox: React.FC<Props> = ({ aiMode, setAiMode, setSent }) => {
   useClickOutside(leadMenuRef, leadMenuOpen, () => setLeadMenuOpen(false));
 
   const active = conversations.find((c) => c.id === activeId) ?? conversations[0] ?? { id: '', name: '', initials: '', channel: 'webchat', preview: '', time: '', unread: 0, tags: [], stage: '', source: '', phone: '', email: '', location: '', assignee: '', aiAutoReply: false, takenOver: true, followUp: false, followUpRules: [], starred: false, messages: [], activity: [] } as Conversation;
-  const activeMatchedLead = useMemo(() => (active.id ? matchLeadForConv(active) : undefined), [active, allCrmLeads]);
+  const activeMatchedLead = useMemo(() => (active.id ? matchLeadForConv(active) : undefined), [active, matchLeadForConv]);
   const readyKnowledgeCount = useMemo(
     () => gosAI.sources.filter((s) => s.status === 'ready' && s.type !== 'instructions').length,
     [gosAI.sources],
@@ -751,7 +850,7 @@ export const Inbox: React.FC<Props> = ({ aiMode, setAiMode, setSent }) => {
   );
 
   const visible = useMemo(() => {
-    const query = search.trim().toLowerCase();
+    const query = deferredSearch.trim().toLowerCase();
     return conversations.filter((c) => {
       if (channelFilter !== "all" && c.channel !== channelFilter) return false;
       if (folder === "unread" && c.unread === 0) return false;
@@ -763,10 +862,15 @@ export const Inbox: React.FC<Props> = ({ aiMode, setAiMode, setSent }) => {
         if (!assignedByName && !assignedById) return false;
       }
       if (tagFilter.length && !c.tags.some((t) => tagFilter.includes(t))) return false;
-      if (query && !matchesLocalizedSearch(search, [c.name, c.preview, c.email, c.assignee])) return false;
+      if (query && !matchesLocalizedSearch(deferredSearch, [c.name, c.preview, c.email, c.assignee])) return false;
       return true;
     });
-  }, [channelFilter, conversations, folder, search, tagFilter, currentUser.id, currentUser.name, findAssignment, allCrmLeads, language]);
+  }, [channelFilter, conversations, folder, deferredSearch, tagFilter, currentUser.id, currentUser.name, findAssignment, matchLeadForConv]);
+
+  const renderedConversations = useMemo(
+    () => (visible.length > visibleCount ? visible.slice(0, visibleCount) : visible),
+    [visible, visibleCount],
+  );
 
   // Switching to a channel tab must not leave another channel's thread open.
   useEffect(() => {
@@ -796,14 +900,14 @@ export const Inbox: React.FC<Props> = ({ aiMode, setAiMode, setSent }) => {
     return url;
   };
 
-  const selectConversation = (id: string) => {
+  const selectConversation = useCallback((id: string) => {
     setActiveId(id);
-    if (demoInbox) setConversations((list) => list.map((c) => (c.id === id ? { ...c, unread: 0 } : c)));
+    if (demoInbox) setLocalConversations((list) => list.map((c) => (c.id === id ? { ...c, unread: 0 } : c)));
     setDraft("");
     setMode("reply");
     setEditingLead(false);
     setMobileInboxPane("thread");
-  };
+  }, [demoInbox, setLocalConversations]);
 
   /* ---------------- effects ---------------- */
   useEffect(
@@ -1187,9 +1291,9 @@ export const Inbox: React.FC<Props> = ({ aiMode, setAiMode, setSent }) => {
               >
                 {localizeNode(isActive && (
                   <motion.span
-                    layoutId="inbox-channel-pill"
+                    layoutId={reducedMotion ? undefined : "inbox-channel-pill"}
                     className="absolute inset-0 rounded-xl bg-purple-50 ring-1 ring-inset ring-purple-200/70 dark:bg-purple-500/15 dark:ring-purple-400/25"
-                    transition={{ type: "spring", bounce: 0.18, duration: 0.45 }}
+                    transition={reducedMotion ? { duration: 0 } : { type: "spring", bounce: 0.18, duration: 0.32 }}
                   />
                 ))}
                 <span className="relative z-10 flex items-center gap-2">
@@ -1256,7 +1360,11 @@ export const Inbox: React.FC<Props> = ({ aiMode, setAiMode, setSent }) => {
                   </span>
                 ))}
                 {localizeNode(folder === id && (
-                  <motion.span layoutId="inbox-folder-underline" className="absolute inset-x-1.5 -bottom-px h-[2px] rounded-full bg-[#7C3AED]" />
+                  <motion.span
+                    layoutId={reducedMotion ? undefined : "inbox-folder-underline"}
+                    transition={reducedMotion ? { duration: 0 } : { duration: 0.2, ease: "easeOut" }}
+                    className="absolute inset-x-1.5 -bottom-px h-[2px] rounded-full bg-[#7C3AED]"
+                  />
                 ))}
               </button>
             )))}
@@ -1327,52 +1435,38 @@ export const Inbox: React.FC<Props> = ({ aiMode, setAiMode, setSent }) => {
             </div>
           </div>
 
-          <ul className="inbox-scroll min-h-0 flex-1 space-y-0.5 overflow-y-auto px-2 pb-2">
-            {localizeNode(visible.map((c) => {
-              const isActive = c.id === active.id;
-              return (
-                <li key={c.id}>
-                  <button
-                    id={`inbox-conversation-${c.id}`}
-                    onClick={() => selectConversation(c.id)}
-                    aria-current={isActive ? "true" : undefined}
-                    className={`group relative flex w-full items-start gap-3 rounded-xl border px-2.5 py-2.5 text-start overflow-hidden transition ${
-                      isActive
-                        ? "border-purple-100 bg-gradient-to-r from-purple-50/80 to-transparent shadow-[0_1px_2px_rgba(124,92,252,0.05)] dark:border-purple-500/20 dark:from-purple-500/10"
-                        : "border-transparent hover:bg-slate-50 dark:hover:bg-white/[0.03]"
-                    }`}
-                  >
-                    {localizeNode(isActive && <span className="absolute bottom-0 start-0 top-0 w-1 bg-[#7C3AED]" />)}
-                    <Avatar person={c} size={40} channel={c.channel} />
-                    <span className="min-w-0 flex-1 pt-0.5">
-                      <span className={`block truncate text-[13px] font-bold ${HEADING}`}>
-                        {c.name}
-                      </span>
-                      <span
-                        className={`mt-0.5 line-clamp-2 text-[12px] leading-[17px] ${
-                          c.unread ? "text-slate-600 dark:text-slate-300" : "text-slate-500 dark:text-slate-400"
-                        }`}
-                      >
-                        {localizeNode(c.preview)}
-                      </span>
-                    </span>
-                    <span className="flex shrink-0 flex-col items-end gap-1 pt-0.5">
-                      <span className={`whitespace-nowrap text-[10.5px] leading-4 ${SUBTLE}`}>{formatInboxTime(c.time, language)}</span>
-                      <span className="flex h-[18px] items-center gap-1">
-                        {localizeNode(c.starred && <Star size={11} className="text-amber-400" fill="currentColor" />)}
-                        <ChannelIcon channel={c.channel} size={15} />
-                        {localizeNode(c.unread > 0 && (
-                          <span className="grid h-[17px] min-w-[17px] place-items-center rounded-full bg-rose-500 px-1 text-[10px] font-bold leading-none text-white">
-                            {localizeNode(c.unread)}
-                          </span>
-                        ))}
-                      </span>
-                      {localizeNode(c.tags[0] && <TagPill tag={c.tags[0]} compact />)}
-                    </span>
-                  </button>
-                </li>
-              );
-            }))}
+          <ul
+            className="inbox-scroll min-h-0 flex-1 space-y-0.5 overflow-y-auto px-2 pb-2"
+            onScroll={(e) => {
+              if (visible.length <= visibleCount) return;
+              const target = e.currentTarget;
+              if (target.scrollHeight - target.scrollTop - target.clientHeight < 160) {
+                expandVisibleConversations(visible.length);
+              }
+            }}
+          >
+            {renderedConversations.map((c) => (
+              <ConversationListRow
+                key={c.id}
+                conversation={c}
+                isActive={c.id === active.id}
+                language={language}
+                onSelect={selectConversation}
+              />
+            ))}
+            {visible.length > visibleCount && (
+              <li className="px-2 py-2 text-center">
+                <button
+                  type="button"
+                  onClick={() => expandVisibleConversations(visible.length)}
+                  className="inline-flex h-8 items-center justify-center rounded-lg border border-slate-200/80 bg-white px-3 text-[12px] font-semibold text-purple-700 transition hover:bg-purple-50 dark:border-purple-300/20 dark:bg-white/[0.04] dark:text-purple-200 dark:hover:bg-purple-500/15"
+                >
+                  {isAr
+                    ? `عرض المزيد (${visible.length - visibleCount})`
+                    : `${translateText("Load more")} (${visible.length - visibleCount})`}
+                </button>
+              </li>
+            )}
             {localizeNode(!visible.length && !(!demoInbox && inboxApi.initialLoading) && (
               <li className="flex flex-col items-center px-6 py-14 text-center">
                 <span className="mb-3 grid h-11 w-11 place-items-center rounded-2xl bg-purple-50 text-purple-500 dark:bg-purple-500/15">

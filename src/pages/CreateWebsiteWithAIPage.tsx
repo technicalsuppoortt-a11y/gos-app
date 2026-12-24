@@ -16,6 +16,8 @@ import {
   Sparkles,
   WandSparkles,
 } from 'lucide-react';
+import { motion } from 'framer-motion';
+import { useWorkspaceMotion } from './WorkspaceMotion';
 import { AssetSelect } from './AssetControls';
 import {
   generateAIWebsiteAsset,
@@ -64,6 +66,7 @@ export function CreateWebsiteWithAIPage({
   onCreate: (asset: Asset) => void | Promise<unknown>;
 }) {
   const uiLang = useUILanguage();
+  const { reveal, card } = useWorkspaceMotion();
   const ar = uiLang.startsWith('ar');
   const t = (en: string, arabic: string) => (ar ? arabic : translateText(en));
   const tenant = useSelector((s: RootState) => s.auth.tenant);
@@ -262,7 +265,7 @@ export function CreateWebsiteWithAIPage({
         </nav>
       </div>
 
-      <header className="cfp-header-banner">
+      <motion.header {...reveal} className="cfp-header-banner">
         <div className="cfp-header-main">
           <div className="cfp-header-icon" aria-hidden="true">
             <WandSparkles size={21} />
@@ -296,7 +299,7 @@ export function CreateWebsiteWithAIPage({
             </span>
           </span>
         </div>
-      </header>
+      </motion.header>
 
       <form className="cfp-layout" onSubmit={handleGenerate}>
         <div className="cfp-main-col">
@@ -437,7 +440,7 @@ export function CreateWebsiteWithAIPage({
               aria-label={t('Website Structure', 'هيكلة الموقع')}
               style={{ marginBottom: 14 }}
             >
-              <button
+              <motion.button {...card}
                 type="button"
                 role="radio"
                 aria-checked={structure === 'multipage'}
@@ -466,9 +469,9 @@ export function CreateWebsiteWithAIPage({
                 <span className="cfp-option-radio" aria-hidden="true">
                   {structure === 'multipage' && <Check size={11} strokeWidth={3} />}
                 </span>
-              </button>
+              </motion.button>
 
-              <button
+              <motion.button {...card}
                 type="button"
                 role="radio"
                 aria-checked={structure === 'landing'}
@@ -496,7 +499,7 @@ export function CreateWebsiteWithAIPage({
                 <span className="cfp-option-radio" aria-hidden="true">
                   {structure === 'landing' && <Check size={11} strokeWidth={3} />}
                 </span>
-              </button>
+              </motion.button>
             </div>
 
             <div className="cfp-fields-grid">

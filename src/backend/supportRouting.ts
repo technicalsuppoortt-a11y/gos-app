@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { collection, doc, getDoc, onSnapshot, setDoc } from 'firebase/firestore';
 import { useSelector } from 'react-redux';
 import { db } from './firebase';
@@ -912,26 +912,29 @@ export async function updateUnifiedConversationMeta(params: {
   }
 }
 
-export function useWorkspaceTeamMembers() {
-  const authState = useSelector((state: RootState) => state.auth);
-  const entityMembers = useEntities<Partial<Member> & { id: string }>('members');
-  const [settingsMembers, setSettingsMembers] = useState<Member[]>([]);
-  const [localTick, setLocalTick] = useState(0);
+const EMPTY_MEMBERS: Member[] = [];
+const EMPTY_ASSIGNMENTS: UnifiedAssignmentRecord[] = [];
 
-  const scope = authState.tenant?.id || authState.user?.id || '';
+type SharedCollectionState<T> = {
+  data: T[];
+  subscribers: Set<() => void>;
+  unsubscribe: (() => void) | null;
+};
 
-  useEffect(() => {
-    const onLocal = () => setLocalTick(v => v + 1);
-    window.addEventListener('gos-settings-changed', onLocal);
-    return () => window.removeEventListener('gos-settings-changed', onLocal);
-  }, []);
+const sharedTeamMembersByScope = new Map<string, SharedCollectionState<Member>>();
+const sharedAssignmentsByScope = new Map<string, SharedCollectionState<UnifiedAssignmentRecord>>();
 
-  useEffect(() => {
-    if (!scope) {
-      setSettingsMembers([]);
-      return;
-    }
-    const unsub = onSnapshot(
+function subscribeSharedTeamMembers(scope: string, listener: () => void): () => void {
+  if (!scope) return () => {};
+  let entry = sharedTeamMembersByScope.get(scope);
+  if (!entry) {
+    entry = { data: EMPTY_MEMBERS, subscribers: new Set(), unsubscribe: null };
+    sharedTeamMembersByScope.set(scope, entry);
+  }
+  entry.subscribers.add(listener);
+  if (!entry.unsubscribe) {
+    const activeEntry = entry;
+    activeEntry.unsubscribe = onSnapshot(
       collection(db, 'settings', `team_${scope}`, 'members'),
       snap => {
         const list: Member[] = [];
@@ -940,12 +943,121 @@ export function useWorkspaceTeamMembers() {
           if (!data || data.deleted) continue;
           list.push(normalizeMemberRecord({ ...data, id: docSnap.id }));
         }
-        setSettingsMembers(list);
+        activeEntry.data = list;
+        activeEntry.subscribers.forEach(fn => fn());
       },
-      () => setSettingsMembers([]),
+      () => {
+        activeEntry.data = EMPTY_MEMBERS;
+        activeEntry.subscribers.forEach(fn => fn());
+      },
     );
-    return unsub;
-  }, [scope]);
+  }
+  return () => {
+    const current = sharedTeamMembersByScope.get(scope);
+    if (!current) return;
+    current.subscribers.delete(listener);
+    if (current.subscribers.size === 0 && current.unsubscribe) {
+      current.unsubscribe();
+      current.unsubscribe = null;
+    }
+  };
+}
+
+function getSharedTeamMembers(scope: string): Member[] {
+  if (!scope) return EMPTY_MEMBERS;
+  return sharedTeamMembersByScope.get(scope)?.data ?? EMPTY_MEMBERS;
+}
+
+function subscribeSharedAssignments(scope: string, listener: () => void): () => void {
+  if (!scope) return () => {};
+  let entry = sharedAssignmentsByScope.get(scope);
+  if (!entry) {
+    entry = { data: EMPTY_ASSIGNMENTS, subscribers: new Set(), unsubscribe: null };
+    sharedAssignmentsByScope.set(scope, entry);
+  }
+  entry.subscribers.add(listener);
+  if (!entry.unsubscribe) {
+    const activeEntry = entry;
+    activeEntry.unsubscribe = onSnapshot(
+      collection(db, 'settings', `supportRouting_${scope}`, 'assignments'),
+      snap => {
+        const rows: UnifiedAssignmentRecord[] = [];
+        for (const docSnap of snap.docs) {
+          const d = docSnap.data() as Partial<UnifiedAssignmentRecord>;
+          if (!d) continue;
+          rows.push({
+            id: d.id || docSnap.id,
+            unifiedKey: d.unifiedKey || docSnap.id,
+            tenantId: d.tenantId || scope,
+            leadId: d.leadId,
+            conversationIds: Array.isArray(d.conversationIds) ? d.conversationIds : [],
+            customerName: String(d.customerName || 'Lead'),
+            customerEmail: d.customerEmail || '',
+            customerPhone: d.customerPhone || '',
+            channel: d.channel || 'webchat',
+            assignedTo: String(d.assignedTo || ''),
+            assignedAgentName: String(d.assignedAgentName || ''),
+            assignedAgentEmail: d.assignedAgentEmail || '',
+            assignedAgentRole: d.assignedAgentRole || '',
+            assignmentReason: d.assignmentReason || 'manual',
+            takenOver: Boolean(d.takenOver),
+            aiAutoReply: d.aiAutoReply !== false,
+            status: d.status === 'resolved' ? 'resolved' : 'open',
+            stage: d.stage,
+            tags: Array.isArray(d.tags) ? d.tags : undefined,
+            handoffTimestamp: d.handoffTimestamp,
+            assignedAt: String(d.assignedAt || d.updatedAt || new Date().toISOString()),
+            updatedAt: String(d.updatedAt || new Date().toISOString()),
+            updatedBy: d.updatedBy,
+          });
+        }
+        rows.sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
+        activeEntry.data = rows;
+        activeEntry.subscribers.forEach(fn => fn());
+      },
+      () => {
+        activeEntry.data = EMPTY_ASSIGNMENTS;
+        activeEntry.subscribers.forEach(fn => fn());
+      },
+    );
+  }
+  return () => {
+    const current = sharedAssignmentsByScope.get(scope);
+    if (!current) return;
+    current.subscribers.delete(listener);
+    if (current.subscribers.size === 0 && current.unsubscribe) {
+      current.unsubscribe();
+      current.unsubscribe = null;
+    }
+  };
+}
+
+function getSharedAssignments(scope: string): UnifiedAssignmentRecord[] {
+  if (!scope) return EMPTY_ASSIGNMENTS;
+  return sharedAssignmentsByScope.get(scope)?.data ?? EMPTY_ASSIGNMENTS;
+}
+
+export function useWorkspaceTeamMembers() {
+  const authState = useSelector((state: RootState) => state.auth);
+  const entityMembers = useEntities<Partial<Member> & { id: string }>('members');
+  const scope = authState.tenant?.id || authState.user?.id || '';
+
+  const settingsMembers = useSyncExternalStore(
+    useCallback(onStoreChange => subscribeSharedTeamMembers(scope, onStoreChange), [scope]),
+    useCallback(() => getSharedTeamMembers(scope), [scope]),
+    () => EMPTY_MEMBERS,
+  );
+
+  const [localTeamSig, setLocalTeamSig] = useState(() => JSON.stringify(readTeam().members));
+
+  useEffect(() => {
+    const onLocal = () => {
+      const nextSig = JSON.stringify(readTeam().members);
+      setLocalTeamSig(prev => (prev === nextSig ? prev : nextSig));
+    };
+    window.addEventListener('gos-settings-changed', onLocal);
+    return () => window.removeEventListener('gos-settings-changed', onLocal);
+  }, []);
 
   const ownerFallback = useMemo(() => {
     const fromSettingsOwner = settingsMembers.find(m => m.isOwner || m.role === 'Owner');
@@ -981,7 +1093,7 @@ export function useWorkspaceTeamMembers() {
   }, [authState.user, entityMembers, scope, settingsMembers]);
 
   const members = useMemo(() => {
-    void localTick;
+    void localTeamSig;
     const byEmailOrId = new Map<string, Member>();
 
     const upsert = (raw: Partial<Member> & Record<string, any>) => {
@@ -1026,7 +1138,7 @@ export function useWorkspaceTeamMembers() {
       if (aOwn !== bOwn) return aOwn - bOwn;
       return a.name.localeCompare(b.name);
     });
-  }, [entityMembers, localTick, ownerFallback, settingsMembers]);
+  }, [entityMembers, localTeamSig, ownerFallback, settingsMembers]);
 
   const supportAgents = useMemo(
     () => members.filter(m => !m.isOwner && m.role !== 'Owner' && isSupportMemberRole(m)),
@@ -1036,62 +1148,22 @@ export function useWorkspaceTeamMembers() {
   return { scope, members, supportAgents, ownerFallback };
 }
 
-export function useSupportRouting() {
+export function useSupportRouting(options?: { liveShiftClock?: boolean }) {
   const authUser = useSelector((state: RootState) => state.auth.user);
   const { scope, members, supportAgents, ownerFallback } = useWorkspaceTeamMembers();
-  const [assignments, setAssignments] = useState<UnifiedAssignmentRecord[]>([]);
+  const assignments = useSyncExternalStore(
+    useCallback(onStoreChange => subscribeSharedAssignments(scope, onStoreChange), [scope]),
+    useCallback(() => getSharedAssignments(scope), [scope]),
+    () => EMPTY_ASSIGNMENTS,
+  );
   const [clockTick, setClockTick] = useState(0);
+  const enableShiftClock = Boolean(options?.liveShiftClock);
 
   useEffect(() => {
+    if (!enableShiftClock) return;
     const timer = window.setInterval(() => setClockTick(t => t + 1), 30_000);
     return () => window.clearInterval(timer);
-  }, []);
-
-  useEffect(() => {
-    if (!scope) {
-      setAssignments([]);
-      return;
-    }
-    const unsub = onSnapshot(
-      collection(db, 'settings', `supportRouting_${scope}`, 'assignments'),
-      snap => {
-        const rows: UnifiedAssignmentRecord[] = [];
-        for (const docSnap of snap.docs) {
-          const d = docSnap.data() as Partial<UnifiedAssignmentRecord>;
-          if (!d) continue;
-          rows.push({
-            id: d.id || docSnap.id,
-            unifiedKey: d.unifiedKey || docSnap.id,
-            tenantId: d.tenantId || scope,
-            leadId: d.leadId,
-            conversationIds: Array.isArray(d.conversationIds) ? d.conversationIds : [],
-            customerName: String(d.customerName || 'Lead'),
-            customerEmail: d.customerEmail || '',
-            customerPhone: d.customerPhone || '',
-            channel: d.channel || 'webchat',
-            assignedTo: String(d.assignedTo || ''),
-            assignedAgentName: String(d.assignedAgentName || ''),
-            assignedAgentEmail: d.assignedAgentEmail || '',
-            assignedAgentRole: d.assignedAgentRole || '',
-            assignmentReason: d.assignmentReason || 'manual',
-            takenOver: Boolean(d.takenOver),
-            aiAutoReply: d.aiAutoReply !== false,
-            status: d.status === 'resolved' ? 'resolved' : 'open',
-            stage: d.stage,
-            tags: Array.isArray(d.tags) ? d.tags : undefined,
-            handoffTimestamp: d.handoffTimestamp,
-            assignedAt: String(d.assignedAt || d.updatedAt || new Date().toISOString()),
-            updatedAt: String(d.updatedAt || new Date().toISOString()),
-            updatedBy: d.updatedBy,
-          });
-        }
-        rows.sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
-        setAssignments(rows);
-      },
-      () => setAssignments([]),
-    );
-    return unsub;
-  }, [scope]);
+  }, [enableShiftClock]);
 
   const getShiftStatus = useCallback(
     (member: Member) => {

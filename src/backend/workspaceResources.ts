@@ -65,6 +65,26 @@ export function workspaceResources(pathname: string, allowed: readonly string[])
     return allowed.filter(resource => needed.has(resource));
   }
 
+  // 8. Products & Payments routes (avoid subscribing to all 20+ collections)
+  if (/^\/(?:dashboard\/)?products(?:-payments)?(?:\/.*)?$/.test(pathname)) {
+    const needed = new Set(['workspaceState', 'members', 'products', 'orders', 'transactions', 'discounts', 'contacts', 'calendars', 'leads']);
+    return allowed.filter(resource => needed.has(resource));
+  }
+
+  // 9. Ask Upklick (Copilot), Knowledge & Content Hub routes
+  if (/^\/(?:dashboard\/)?copilot(?:\/.*)?$/.test(pathname)) {
+    const needed = new Set(['workspaceState', 'members', 'copilotConversations', 'leads', 'pipelines', 'calendars', 'products', 'assets']);
+    return allowed.filter(resource => needed.has(resource));
+  }
+  if (/^\/(?:dashboard\/)?knowledge(?:\/.*)?$/.test(pathname)) {
+    const needed = new Set(['workspaceState', 'members', 'knowledge']);
+    return allowed.filter(resource => needed.has(resource));
+  }
+  if (/^\/(?:dashboard\/)?content(?:\/.*)?$/.test(pathname)) {
+    const needed = new Set(['workspaceState', 'members', 'assets']);
+    return allowed.filter(resource => needed.has(resource));
+  }
+
   return [...allowed];
 }
 
@@ -77,9 +97,9 @@ export function isWithoutSavesRoute(pathname: string) {
   return isDashboardHomeRoute(pathname) || /^\/(?:dashboard\/)?activity(?:\/.*)?$/.test(pathname);
 }
 
-/** Resources that must be loaded before the route renders at all. The dashboard home
- * renders its shell immediately and streams the remaining (still subscribed) collections
- * into per-card skeletons; membership still controls subscriptions and writes. */
+/** Resources that must be loaded before the route renders at all. Most User Dashboard
+ * tabs render their shell immediately once `workspaceState` is ready and stream their
+ * reactive collections in place without blocking behind a full-screen skeleton. */
 export function workspaceBlockingResources(pathname: string, allowed: readonly string[]): string[] {
   if (isDashboardHomeRoute(pathname)) {
     return [];
@@ -88,10 +108,14 @@ export function workspaceBlockingResources(pathname: string, allowed: readonly s
     return allowed.filter(resource => resource === 'workspaceState');
   }
   if (/^\/(?:dashboard\/)?(?:funnels|websites|forms)(?:\/.*)?$/.test(pathname)) {
-    const core = new Set(['workspaceState', 'assets', 'domains']);
+    const core = new Set(['workspaceState', 'assets']);
     return allowed.filter(resource => core.has(resource));
   }
-  if (/^\/(?:dashboard\/)?(?:automation|follow-up|ai-followup|ads|marketing|marketing-tracking|inbox|activity)(?:\/.*)?$/.test(pathname)) {
+  if (
+    /^\/(?:dashboard\/)?(?:automation|follow-up|ai-followup|ads|marketing|marketing-tracking|inbox|activity|crm|contacts|booking|products(?:-payments)?|copilot|knowledge|content)(?:\/.*)?$/.test(
+      pathname,
+    )
+  ) {
     return allowed.filter(resource => resource === 'workspaceState');
   }
   return workspaceResources(pathname, allowed);

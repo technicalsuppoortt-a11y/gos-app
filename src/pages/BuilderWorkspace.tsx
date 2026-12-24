@@ -44,7 +44,7 @@ import { flushAssetWrites } from '../backend/workspace';
 import { backendError } from '../backend/firebase';
 import { useSelector } from 'react-redux';
 import type { RootState } from '../store';
-import { useUILanguage, translateText, localizeNode, useDisplayLanguage } from '../i18n/display';
+import { useUILanguage, translateText, localizeNode, useDisplayLanguage, formatDisplayMessage } from '../i18n/display';
 import { defaultFormThankYou, type AssetLanguage } from './asset-language';
 import {OrderedElementParts,orderedCompositeOutput} from './element-reordering';
 import {PageFlyInspector} from './PageFlyInspector';
@@ -61,9 +61,10 @@ import { changeSection, findSection, insertSection, moveSection, sectionPlacemen
 import type { DropTarget } from './funnel-tree';
 import { AssetSelect, AssetSearch } from './AssetControls';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { LoaderCircle, ArrowDown, ArrowLeft, ArrowRight, Check, CheckCircle2, ChevronDown, ChevronRight, Columns2, CreditCard, Eye, FileText, Globe2, Heading, Image, LayoutGrid, Link2, List, Menu, Monitor, MoreHorizontal, MousePointer2, PanelTop, Play, Plus, Redo2, Save,  ShieldCheck, Smartphone, Sparkles, Tablet, Trash2, Type, Undo2, Upload, Users, Video, WandSparkles, X, Zap, Clock3, CalendarDays, MessageSquare, Layers, Dumbbell, Heart, Star, Trophy, Flame, Target, CircleCheck, ArrowUpRight, Bell, Leaf } from 'lucide-react';
+import { LoaderCircle, ArrowDown, ArrowLeft, ArrowRight, Check, CheckCircle2, ChevronDown, ChevronRight, CreditCard, Eye, FileText, Globe2, Heading, Image, LayoutGrid, Link2, List, Menu, Monitor, MoreHorizontal, MousePointer2, PanelTop, Play, Plus, Redo2, Save,  ShieldCheck, Smartphone, Sparkles, Tablet, Trash2, Type, Undo2, Upload, Users, Video, WandSparkles, X, Zap, Clock3, CalendarDays, MessageSquare, Layers, Dumbbell, Heart, Star, Trophy, Flame, Target, CircleCheck, ArrowUpRight, Bell, Leaf } from 'lucide-react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { AnimatePresence, motion } from 'framer-motion';
+import { useActiveLine, usePaneReveal, useWorkspaceMotion } from './WorkspaceMotion';
+import { AnimatePresence, motion, MotionConfig, useReducedMotion } from 'framer-motion';
 import { showToast } from '../utils/toast';
 import './funnel-builder.css';
 import './website-funnel-polish.css';
@@ -138,6 +139,8 @@ const initialPages: BuilderPage[] = [
   { id: 'contact', name: 'Contact', path: '/contact', seoTitle: 'Contact FitZone', seoDescription: 'Talk with a coach and plan your first session.', headline: 'Let’s get moving', subheadline: 'Our team is ready to help you get started.', cta: 'Get in Touch', showHeader: true, header: 'Header 1', showFooter: true, footer: 'Footer 1', featuredImage: '', sections: [section('Contact Form','Talk with a coach','Tell us what you are working toward and our team will be in touch.',{fields:serializeContentArray(['Name','Email','Phone','Message']),button:'Send message',successMessage:'Thanks, a coach will be in touch.'}),section('Location & Hours','Visit FitZone','123 Wellness Avenue · Mon–Fri 6:00–20:00 · Sat–Sun 8:00–14:00'),section('FAQ','Frequently asked questions','How do I get started? Book an intro session and we will help you choose the right plan.')] },
 ];
 
+const CURRENT_YEAR = new Date().getFullYear();
+const makeGalleryId = () => `gallery-${crypto.randomUUID()}`;
 const journey = ['Visitor lands', 'Views offer', 'Submits form / booking', 'Lead created', 'Follow-up triggered', 'Payment recorded', 'CRM updated', 'Analytics event fired'];
 const defaultFunnelSteps: FunnelStep[] = [
   { id:'landing', label:'Landing Page', pageId:'home', type:'Landing' },
@@ -224,21 +227,29 @@ export const BuilderWorkspace: React.FC<{
   publishedUrl?: string;
   availableForms?: Asset[];
   formEditor?: boolean;
+  publicationLock?: React.RefObject<boolean>;
+  publicationBusy?: boolean;
+  onPendingChange?: (pending: boolean) => void;
   onCreateForm?: (connect: (asset: Asset) => void) => void;
   onPreview?: (document: BuilderDocument) => void | Promise<void>;
   onBack?: () => void;
   onStepChange?: (id: string) => void;
   onDocumentChange?: (document: BuilderDocument) => void | Promise<unknown>;
   onPublish?: () => Promise<{ url: string; draftChanged: boolean }>;
-}> = ({ mode, document: assetDocument, selectedPageId, domain, initialColor, onBack, publishedUrl, availableForms, formEditor, onCreateForm, onPreview, onStepChange, onDocumentChange, onPublish }) => {
+}> = ({ mode, document: assetDocument, selectedPageId, domain, initialColor, onBack, publishedUrl, availableForms, formEditor, publicationLock, publicationBusy, onPendingChange, onCreateForm, onPreview, onStepChange, onDocumentChange, onPublish }) => {
   const displayLanguage = useUILanguage();
   const navigate = useNavigate();
-  const ar = useUILanguage().startsWith('ar');
+  const ar = displayLanguage.startsWith('ar');
+  const activeLine = useActiveLine('editor-inspector');
+  const catalogLine = useActiveLine('editor-catalog-mode');
+  const { modal } = useWorkspaceMotion();
+  const reducedMotion = useReducedMotion();
+  const totalElementCount = useMemo(() => blockGroups.reduce((sum, group) => sum + group.items.length, 0), []);
   const storedForms = useMemo<Asset[]>(() => getStoredWorkspaceForms(availableForms), [availableForms]);
   const [savedDemo] = useState(() => assetDocument ?? readLocalDraft());
   const initialAsset = useRef(assetDocument);
   const onChangeRef = useRef(onDocumentChange);
-  onChangeRef.current = onDocumentChange;
+  React.useLayoutEffect(() => { onChangeRef.current = onDocumentChange; }, [onDocumentChange]);
   const siteOrigin = domain ? `https://${domain}` : 'https://your-domain.com';
   const [pagesData, setPagesData] = useState<BuilderPage[]>(savedDemo?.pages?.length ? savedDemo.pages : initialPages);
   const [pageSettingsId, setPageSettingsId] = useState<string | null>(null);
@@ -266,7 +277,6 @@ export const BuilderWorkspace: React.FC<{
   const [newStepName, setNewStepName] = useState('');
   const [newStepType, setNewStepType] = useState<FunnelStepType>('Landing');
   const [scrollTargetId, setScrollTargetId] = useState<string | null>(null);
-  const [pendingImageSectionId, setPendingImageSectionId] = useState<string | null>(null);
   const [showJourney, setShowJourney] = useState(false);
   const [showActionStep, setShowActionStep] = useState(false);
   const [previewPopupItem, setPreviewPopupItem] = useState<BuilderSection | null>(null);
@@ -279,12 +289,26 @@ export const BuilderWorkspace: React.FC<{
   const [leftInspectorMode, setLeftInspectorMode] = useState<'elements' | 'sections'>('sections');
   const [activeSectionCatId, setActiveSectionCatId] = useState<string | null>('intro');
   const [mobileEditorPane, setMobileEditorPane] = useState<'canvas' | 'blocks' | 'inspector'>('canvas');
+  const editorGrid = usePaneReveal(mobileEditorPane, ar);
+  const selectCanvasItem = React.useCallback((id: string) => {
+    setSelectedBlockId(id);
+    setInspectorTab('Content');
+  }, []);
+  const inspectCanvasItem = React.useCallback((id: string) => {
+    selectCanvasItem(id);
+    setMobileEditorPane('inspector');
+    requestAnimationFrame(() => document.querySelector<HTMLButtonElement>('.fb-inspector-tabs button')?.focus());
+  }, [selectCanvasItem]);
+  const selectionContext = useMemo(() => ({
+    selected: selectedBlockId, device, select: selectCanvasItem,
+  }), [selectedBlockId, device, selectCanvasItem]);
   const [themeColor, setThemeColor] = useState(assetDocument?.theme?.color ?? initialColor ?? '#7C3AED');
   const [headingFont, setHeadingFont] = useState(assetDocument?.theme?.font ?? 'Manrope');
   const [cornerStyle, setCornerStyle] = useState(assetDocument?.theme?.corners ?? 'Rounded');
   const [visibility, setVisibility] = useState('All devices');
   const [versions, setVersions] = useState<BuilderVersionEntry[]>(() => Array.isArray(assetDocument?.versions) ? assetDocument.versions : []);
   const [isDirty, setIsDirty] = useState(false);
+  const publishing = useRef(false);
   const previousBrand = useRef(assetDocument?.brandKit);
   const brandSignature = JSON.stringify(assetDocument?.brandKit);
   useEffect(() => {
@@ -303,16 +327,25 @@ export const BuilderWorkspace: React.FC<{
   }, [brandSignature, assetDocument?.brandKit, funnel, funnelSteps, themeColor, headingFont]);
   const didMountSyncRef = useRef(false);
   const suppressNextDirtySyncRef = useRef(false);
-  const publishing = useRef(false);
+  const dirtySyncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pendingDirtyDocRef = useRef<BuilderDocument | null>(null);
   const draggingBlockRef = useRef<string | null>(null);
   const [hasDraggingBlock, setHasDraggingBlock] = useState(false);
-  useEffect(() => { if (Array.isArray(assetDocument?.versions)) setVersions(assetDocument.versions); }, [assetDocument?.versions]);
+  const [prevPropVersions, setPrevPropVersions] = useState(assetDocument?.versions);
+  if (prevPropVersions !== assetDocument?.versions) {
+    setPrevPropVersions(assetDocument?.versions);
+    if (Array.isArray(assetDocument?.versions)) setVersions(assetDocument.versions);
+  }
   const theme = useSelector((state: RootState) => state.ui.theme);
   const isDark = theme === 'dark';
   const fileRef = useRef<HTMLInputElement>(null);
+  if (pagesData.length && !pagesData.some(page => page.id === activePageId)) {
+    setActivePageId(pagesData[0].id);
+  }
   const currentPage = pagesData.find(page => page.id === activePageId) ?? pagesData[0];
   const previewPage = pagesData.find(page => page.id === previewPageId) ?? currentPage;
-  const websitePages = pagesData.filter(page => !page.isFunnelStep && !page.id.startsWith('funnel-step-'));
+  const effectiveMobileNavOpen = device === 'mobile' && mobileNavOpen;
+  const websitePages = useMemo(() => pagesData.filter(page => !page.isFunnelStep && !page.id.startsWith('funnel-step-')), [pagesData]);
 
   const { activeMethods: builderActiveGateways, settingsRoute: builderPaymentSettingsRoute } = useBuilderPaymentGateways();
   const openPreviewAction = (type: 'booking' | 'payment' = funnel.goal === 'Sales' ? 'payment' : 'booking') => { setPreviewActionType(type); setShowActionStep(true); };
@@ -336,7 +369,12 @@ export const BuilderWorkspace: React.FC<{
     window.addEventListener('keydown', closeOnEscape);
     return () => { document.body.style.overflow = previousOverflow; window.removeEventListener('keydown', closeOnEscape); };
   }, [isPreviewOpen]);
-  useEffect(() => { if (device !== 'mobile') setMobileNavOpen(false); }, [device]);
+  const updatePages = React.useCallback((updater: (value: BuilderPage[]) => BuilderPage[]) => {
+    setPagesData(previous => updater(previous)); setFunnel(value => ({ ...value, status: 'Draft' })); setIsDirty(true);
+  }, []);
+  const updatePage = React.useCallback((patch: Partial<BuilderPage>) => {
+    updatePages(list => list.map(page => page.id === activePageId ? { ...page, ...patch, status: 'Draft' } : page));
+  }, [activePageId, updatePages]);
   const builderLocation = useLocation();
   const connectFormIdHandled = useRef(false);
   useEffect(() => {
@@ -360,26 +398,29 @@ export const BuilderWorkspace: React.FC<{
         }
 
         if (targetSectionId) {
-          setSelectedBlockId(targetSectionId);
-          setInspectorTab('Content');
-          updatePages(list => list.map(page => ({
-            ...page,
-            status: 'Draft',
-            sections: changeSection(page.sections, targetSectionId!, item => [{
-              ...item,
-              content: {
-                ...item.content,
-                formAssetId: targetForm.id,
-                publishedFormUrl: '',
-                formName: targetForm.name,
-                customFields: targetCustomFields,
-                title: (!item.content.title || item.content.title === 'Contact Us') ? (targetBlock?.content.title || targetForm.name) : item.content.title,
-                button: targetBlock?.content.button || item.content.button || 'Submit',
-                successMessage: targetBlock?.content.successMessage || item.content.successMessage || 'Thank you! Your response was received.'
-              }
-            }])
-          })));
-          showToast.success(`Form "${targetForm.name}" connected!`);
+          const sectionId = targetSectionId;
+          queueMicrotask(() => {
+            setSelectedBlockId(sectionId);
+            setInspectorTab('Content');
+            updatePages(list => list.map(page => ({
+              ...page,
+              status: 'Draft',
+              sections: changeSection(page.sections, sectionId, item => [{
+                ...item,
+                content: {
+                  ...item.content,
+                  formAssetId: targetForm.id,
+                  publishedFormUrl: '',
+                  formName: targetForm.name,
+                  customFields: targetCustomFields,
+                  title: (!item.content.title || item.content.title === 'Contact Us') ? (targetBlock?.content.title || targetForm.name) : item.content.title,
+                  button: targetBlock?.content.button || item.content.button || 'Submit',
+                  successMessage: targetBlock?.content.successMessage || item.content.successMessage || 'Thank you! Your response was received.'
+                }
+              }])
+            })));
+            showToast.success(`Form "${targetForm.name}" connected!`);
+          });
         }
         if (searchParams.has('connectFormId')) {
           searchParams.delete('connectFormId');
@@ -388,8 +429,11 @@ export const BuilderWorkspace: React.FC<{
         }
       }
     }
-  }, [builderLocation.search, builderLocation.state, availableForms, pagesData]);
-  const foundBlock = findSection(currentPage.sections,selectedBlockId);
+  }, [builderLocation.search, builderLocation.state, availableForms, pagesData, updatePages]);
+  const foundBlock = useMemo(() => findSection(currentPage.sections, selectedBlockId), [currentPage.sections, selectedBlockId]);
+  const canvasTheme = useMemo(() => formEditor
+    ? resolveFormTheme(currentPage, findFormSection(currentPage.sections))
+    : undefined, [currentPage, formEditor]);
   const selectedBlock = foundBlock?.type==='Image' && selectedBlockId?.endsWith('::src') && !foundBlock.content.src ? {...foundBlock,content:{...foundBlock.content,src:currentPage.featuredImage}} : foundBlock;
   const shownGroups = useMemo(() => blockGroups.map(group => ({ ...group, items: group.items.filter(item => item.name.toLowerCase().includes(search.toLowerCase())) })).filter(group => group.items.length), [search]);
 
@@ -485,9 +529,6 @@ export const BuilderWorkspace: React.FC<{
   },[funnelSteps,mode]);
 
   const notify = (message: string) => { showToast.success(message); };
-  useEffect(() => {
-    if (!pagesData.some(page => page.id === activePageId)) setActivePageId(pagesData[0]?.id ?? 'home');
-  }, [activePageId, pagesData]);
 
   useEffect(() => {
     if(initialAsset.current) return;
@@ -499,17 +540,18 @@ export const BuilderWorkspace: React.FC<{
   useEffect(() => {
     if (!scrollTargetId) return;
     const frame = window.requestAnimationFrame(() => {
-      document.querySelector<HTMLElement>(`[data-section-id="${scrollTargetId}"], [data-element-part="${scrollTargetId}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      document.querySelector<HTMLElement>(`[data-section-id="${scrollTargetId}"], [data-element-part="${scrollTargetId}"]`)?.scrollIntoView({ behavior: reducedMotion ? 'instant' : 'smooth', block: 'center' });
       setScrollTargetId(null);
     });
     return () => window.cancelAnimationFrame(frame);
-  }, [pagesData, activePageId, scrollTargetId]);
-  const updatePages = (updater: (value: BuilderPage[]) => BuilderPage[]) => {
-    setPagesData(previous => updater(previous)); setFunnel(value => ({ ...value, status: 'Draft' })); setIsDirty(true);
-  };
-  const updatePage = (patch: Partial<BuilderPage>) => updatePages(list => list.map(page => page.id === activePageId ? { ...page, ...patch, status:'Draft' } : page));
+  }, [pagesData, activePageId, scrollTargetId, reducedMotion]);
   const activateFunnelStep = (step: FunnelStep) => {
     if(assetDocument && onStepChange && step.pageId!==selectedPageId){
+      if (dirtySyncTimerRef.current !== null) {
+        clearTimeout(dirtySyncTimerRef.current);
+        dirtySyncTimerRef.current = null;
+      }
+      pendingDirtyDocRef.current = null;
       // Flush the current editor snapshot before the keyed editor remounts.
       const pending = onChangeRef.current?.({ ...(assetDocument?.inactivePage ? { inactivePage: assetDocument.inactivePage } : {}), ...(versions.length ? { versions } : {}), appBlocks: enabledApps, pages: pagesData, funnel, steps: funnelSteps, theme: { color: themeColor, font: headingFont, corners: cornerStyle } });
       void Promise.resolve(pending).then(() => onStepChange(step.pageId)).catch(() => {});
@@ -556,20 +598,68 @@ export const BuilderWorkspace: React.FC<{
     updatePages(list => [...list, createFunnelStepPage(step)]);
     setFunnel(value => ({ ...value, pagesFlow:[...funnelSteps.map(item=>item.pageId),step.pageId], status:'Draft' }));
     setActiveFunnelStepId(id); setActivePageId(step.pageId); setSelectedBlockId(null); setShowAddStepModal(false); setNewStepName('');
-    requestAnimationFrame(()=>stepListRef.current?.scrollTo({left:stepListRef.current.scrollWidth,behavior:'smooth'}));
+    requestAnimationFrame(()=>stepListRef.current?.scrollTo({left:stepListRef.current.scrollWidth,behavior:reducedMotion ? 'instant' : 'smooth'}));
     notify(`${step.label} added to funnel`);
   };
-  useEffect(() => {
+  const latestSyncRef = useRef({ inactivePage: assetDocument?.inactivePage, versions });
+  React.useLayoutEffect(() => {
+    latestSyncRef.current = { inactivePage: assetDocument?.inactivePage, versions };
+  }, [assetDocument?.inactivePage, versions]);
+  const activateStepRef = useRef(activateFunnelStep);
+  const activePageIdRef = useRef(activePageId);
+  React.useLayoutEffect(() => {
+    activateStepRef.current = activateFunnelStep;
+    activePageIdRef.current = activePageId;
+  });
+  const flushPendingDirtySync = React.useCallback((): Promise<unknown> | void => {
+    if (dirtySyncTimerRef.current !== null) {
+      clearTimeout(dirtySyncTimerRef.current);
+      dirtySyncTimerRef.current = null;
+    }
+    const pendingDoc = pendingDirtyDocRef.current;
+    pendingDirtyDocRef.current = null;
+    if (!pendingDoc) return;
+    if (initialAsset.current) {
+      const pending = onChangeRef.current?.(pendingDoc);
+      if (pending) void pending.catch(() => {});
+      return pending;
+    }
     try {
-      if (!didMountSyncRef.current) { didMountSyncRef.current = true; return; } if (publishing.current) return; if (suppressNextDirtySyncRef.current) { suppressNextDirtySyncRef.current = false; return; } if(initialAsset.current) { const pending = onChangeRef.current?.({ ...(assetDocument?.inactivePage ? { inactivePage: assetDocument.inactivePage } : {}), ...(versions.length ? { versions } : {}), appBlocks:enabledApps,pages:pagesData, funnel, steps:funnelSteps, theme:{color:themeColor,font:headingFont,corners:cornerStyle}}); if (pending) void pending.catch(() => {}); return; }
-      cloudStorage.setItem('gos.funnel-builder.demo', JSON.stringify({ pages: pagesData, funnel }));
-      cloudStorage.setItem('gos.funnel-steps', JSON.stringify(funnelSteps));
+      cloudStorage.setItem('gos.funnel-builder.demo', JSON.stringify({ pages: pendingDoc.pages, funnel: pendingDoc.funnel }));
+      cloudStorage.setItem('gos.funnel-steps', JSON.stringify(pendingDoc.steps));
     } catch { /* The editor remains usable when browser storage is unavailable. */ }
-  }, [pagesData, funnel, funnelSteps, themeColor, headingFont, cornerStyle, enabledApps]);
+  }, []);
+  useEffect(() => {
+    return () => {
+      void flushPendingDirtySync();
+    };
+  }, [flushPendingDirtySync]);
+  useEffect(() => {
+    if (!didMountSyncRef.current) { didMountSyncRef.current = true; return; }
+    if (publishing.current) return;
+    if (suppressNextDirtySyncRef.current) { suppressNextDirtySyncRef.current = false; return; }
+    const { inactivePage, versions: latestVersions } = latestSyncRef.current;
+    pendingDirtyDocRef.current = {
+      ...(inactivePage ? { inactivePage } : {}),
+      ...(latestVersions.length ? { versions: latestVersions } : {}),
+      appBlocks: enabledApps,
+      pages: pagesData,
+      funnel,
+      steps: funnelSteps,
+      theme: { color: themeColor, font: headingFont, corners: cornerStyle },
+    };
+    if (dirtySyncTimerRef.current !== null) clearTimeout(dirtySyncTimerRef.current);
+    dirtySyncTimerRef.current = setTimeout(() => {
+      dirtySyncTimerRef.current = null;
+      void flushPendingDirtySync();
+    }, 300);
+  }, [pagesData, funnel, funnelSteps, themeColor, headingFont, cornerStyle, enabledApps, flushPendingDirtySync]);
   useEffect(() => {
     if (mode !== 'funnel') return;
     const activeStep = funnelSteps.find(step => step.id === activeFunnelStepId) ?? funnelSteps[0];
-    if (activeStep && activePageId !== activeStep.pageId) activateFunnelStep(activeStep);
+    if (activeStep && activePageIdRef.current !== activeStep.pageId) {
+      queueMicrotask(() => activateStepRef.current(activeStep));
+    }
   }, [mode, activeFunnelStepId, funnelSteps]);
   const addBlock = (kind: BlockKind, targetId?: string, dropTarget?:DropTarget, variant = '') => {
     const label = kind === 'Booking' ? 'Booking' : kind === 'Payment' ? 'Payment' : kind;
@@ -666,6 +756,11 @@ export const BuilderWorkspace: React.FC<{
 
   const savePageSettings = async (id: string, patch: PageSettingsPatch) => {
     if (!pagesData.some(page => page.id === id)) throw new Error(translateText('Page not found.'));
+    if (dirtySyncTimerRef.current !== null) {
+      clearTimeout(dirtySyncTimerRef.current);
+      dirtySyncTimerRef.current = null;
+    }
+    pendingDirtyDocRef.current = null;
     const nextPages = pagesData.map(page => page.id === id ? { ...page, ...patch, status: 'Draft' as const } : page);
     const nextSteps = funnelSteps.map(step => step.pageId === id ? { ...step, label: patch.name } : step);
     const nextFunnel = { ...funnel, status: 'Draft' as const };
@@ -682,30 +777,97 @@ export const BuilderWorkspace: React.FC<{
     try { if(!assetDocument) cloudStorage.setItem('gos.funnel-builder.demo', JSON.stringify(snapshot)); } catch { /* The visible demo remains usable when storage is blocked. */ }
     return snapshot;
   };
-  const [actionBusy, setActionBusy] = useState(false);
-  const saveDraft = async () => {
-    if (publishing.current) return;
-    publishing.current = true; setActionBusy(true);
-    const snapshot = persistLocal('Draft'); setFunnel(snapshot.funnel);
+  const [pendingAction, setPendingAction] = useState<'save' | 'publish' | null>(null);
+  const actionBusy = pendingAction !== null || publicationBusy;
+  const latestDocument = useRef(historyDocument);
+  React.useLayoutEffect(() => { latestDocument.current = historyDocument; }, [historyDocument]);
+
+  const runEditorAction = async (action: 'save' | 'publish') => {
+    if (publishing.current || publicationLock?.current) return;
+    if (action === 'publish' && !onPublish) {
+      showToast.info(translateText('Save this page to a workspace asset before publishing.'));
+      return;
+    }
+    if (dirtySyncTimerRef.current !== null) {
+      clearTimeout(dirtySyncTimerRef.current);
+      dirtySyncTimerRef.current = null;
+    }
+    pendingDirtyDocRef.current = null;
+    publishing.current = true;
+    onPendingChange?.(true);
+    setPendingAction(action);
+    const previousFunnel = funnel;
+    const previousPages = pagesData;
+    const previousVersions = versions;
+    const document = {
+      ...(assetDocument?.inactivePage ? { inactivePage: assetDocument.inactivePage } : {}),
+      ...historyDocument,
+    };
     try {
-      const nextVersions: BuilderVersionEntry[] = [{ id: `ver-${Date.now()}`, version: `v1.${versions.length + 1}`, status: 'Draft' as const, savedAt: new Date().toISOString() }, ...versions].slice(0, 15); setVersions(nextVersions); setIsDirty(false); if (assetDocument) { await onChangeRef.current?.({ ...(assetDocument?.inactivePage ? { inactivePage: assetDocument.inactivePage } : {}), versions: nextVersions, appBlocks: enabledApps, ...snapshot, steps: funnelSteps, theme: { color: themeColor, font: headingFont, corners: cornerStyle } }); await flushAssetWrites(); }
-      notify(`Draft saved just now · ${new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`);
-    } catch (error) { showToast.error(backendError(error)); }
-    finally { publishing.current = false; setActionBusy(false); setShowPublishMenu(false); }
+      if (action === 'save') {
+        const snapshot = persistLocal('Draft');
+        const nextVersions: BuilderVersionEntry[] = [{
+          id: `ver-${Date.now()}`, version: `v1.${versions.length + 1}`, status: 'Draft' as const,
+          savedAt: new Date().toISOString(),
+        }, ...versions].slice(0, 15);
+        if (assetDocument) {
+          await onChangeRef.current?.({ ...document, ...snapshot, versions: nextVersions });
+          await flushAssetWrites();
+        }
+        setVersions(nextVersions);
+        if (latestDocument.current === historyDocument) {
+          suppressNextDirtySyncRef.current = true;
+          setFunnel(snapshot.funnel);
+          setIsDirty(false);
+        }
+        notify(translateText('Saved as draft'));
+      } else if (onPublish) {
+        await onChangeRef.current?.(document);
+        await flushAssetWrites();
+        // Optimistic published indicator while the backend release confirms; rolled back deterministically on error.
+        suppressNextDirtySyncRef.current = true;
+        setFunnel(value => ({ ...value, status: 'Published' }));
+        setPagesData(pages => pages.map(page => ({ ...page, status: 'Published' })));
+        const result = await onPublish();
+        const newerDraft = result.draftChanged || latestDocument.current !== historyDocument;
+        if (!newerDraft) {
+          suppressNextDirtySyncRef.current = true;
+          setIsDirty(false);
+          setVersions(prev => [{
+            id: `ver-${Date.now()}`, version: `v1.${prev.length + 1}`, status: 'Published' as const,
+            savedAt: new Date().toISOString(),
+          }, ...prev].slice(0, 15));
+          setFunnel(value => ({ ...value, status: 'Published' }));
+          setPagesData(pages => pages.map(page => ({ ...page, status: 'Published' })));
+        } else {
+          setFunnel(value => ({ ...value, status: 'Draft' }));
+          setIsDirty(true);
+        }
+        notify(newerDraft
+          ? formatDisplayMessage('Published {{0}}. Newer edits remain a draft.', result.url)
+          : translateText('Published') + ' · ' + result.url);
+      }
+    } catch (error) {
+      suppressNextDirtySyncRef.current = true;
+      setFunnel(previousFunnel);
+      setPagesData(previousPages);
+      setIsDirty(true);
+      setVersions(previousVersions);
+      showToast.error(backendError(error));
+    } finally {
+      publishing.current = false;
+      onPendingChange?.(false);
+      setPendingAction(null);
+      setShowPublishMenu(false);
+      // The normal change effect pauses while writing. Resume it for edits made in flight.
+      if (latestDocument.current !== historyDocument) {
+        setIsDirty(true);
+        setFunnel(value => ({ ...value, status: 'Draft' }));
+      }
+    }
   };
-  const publish = async () => {
-    if (publishing.current) return;
-    if (!onPublish) { showToast.info('Save this page to a workspace asset before publishing.'); return; }
-    publishing.current = true; setActionBusy(true);
-    try {
-      await onChangeRef.current?.({ ...(assetDocument?.inactivePage ? { inactivePage: assetDocument.inactivePage } : {}), appBlocks: enabledApps, pages: pagesData, funnel, steps: funnelSteps, theme: { color: themeColor, font: headingFont, corners: cornerStyle } });
-      await flushAssetWrites();
-      const result = await onPublish();
-      if (!result.draftChanged) { suppressNextDirtySyncRef.current = true; setIsDirty(false); setVersions(prev => [{ id: `ver-${Date.now()}`, version: `v1.${prev.length + 1}`, status: 'Published' as const, savedAt: new Date().toISOString() }, ...prev].slice(0, 15)); setFunnel(value => ({ ...value, status: 'Published' })); setPagesData(pages => pages.map(page => ({ ...page, status: 'Published' }))); }
-      notify(result.draftChanged ? `Published ${result.url}. Newer edits remain a draft.` : `Published ${result.url}`);
-    } catch (error) { showToast.error(backendError(error)); }
-    finally { publishing.current = false; setActionBusy(false); setShowPublishMenu(false); }
-  };
+  const saveDraft = () => runEditorAction('save');
+  const publish = () => runEditorAction('publish');
   const updateSelectedSection = (patch: { content?: Record<string, string>; styles?: Partial<BuilderSection['styles']> }) => { if (!selectedBlock) return; updatePages(list=>list.map(page=>page.id===activePageId?{...page,status:'Draft',sections:changeSection(page.sections,selectedBlock.id,item=>[{...item,content:{...item.content,...patch.content},styles:{...item.styles,...patch.styles}}])}:page)); };
   const editElementContent=(id:string,key:string,value:string)=>updatePages(list=>list.map(page=>page.id===activePageId?{...page,status:'Draft',...(findSection(page.sections,id)?.type==='Hero'&&key==='title'?{headline:value}:findSection(page.sections,id)?.type==='Hero'&&key==='body'?{subheadline:value}:{}),sections:changeSection(page.sections,id,item=>{const count=columnCount({...item,content:{...item.content,[key]:value}});const children=item.children&&key==='columnLayout'?Array.from({length:count},(_,index)=>index===count-1?(item.children??[]).slice(index).flat():item.children?.[index]??[]):item.children;return [{...item,children,content:{...item.content,[key]:value}}];})}:page));
   const updateSelectedContent=(key:string,value:string)=>{if(selectedBlock)editElementContent(selectedBlock.id,key,value);};
@@ -719,8 +881,6 @@ export const BuilderWorkspace: React.FC<{
     return (draggingBlockRef.current || '') as BlockKind;
   };
   const dropElement=(event:React.DragEvent,target:DropTarget)=>{const source=event.dataTransfer.getData('text/gos-section'),kind=resolveDraggedBlock(event);draggingBlockRef.current=null;setHasDraggingBlock(false);if(source){updatePage({sections:moveSection(currentPage.sections,source,target)});setSelectedBlockId(source);}else if(blockGroups.some(group=>group.items.some(item=>item.name===kind)))addBlock(kind,target.beforeId,target,event.dataTransfer.getData('text/gos-variant'));};
-  const selectedImageRef = useRef<HTMLInputElement>(null);
-  const chooseImageForSection = (sectionId: string) => { setPendingImageSectionId(sectionId); window.setTimeout(() => selectedImageRef.current?.click(), 0); };
   const updateSectionImage = (sectionId: string, file?: File) => {
     if (!file || !file.type.startsWith('image/')) return;
     void readCompactImageDataUrl(file).then(src => {
@@ -738,23 +898,20 @@ export const BuilderWorkspace: React.FC<{
       );
     }).catch(() => {});
   };
-  const onImageDrop = (sectionId: string, event: React.DragEvent) => { event.preventDefault(); event.stopPropagation(); updateSectionImage(sectionId, event.dataTransfer.files?.[0]); };
-  const activateButton = (item: BuilderSection) => {
-    if (isPreviewOpen) { setShowActionStep(true); return; }
-    if (item.content.destinationType === 'External URL' && item.content.destination) window.open(item.content.destination, '_blank', 'noopener,noreferrer');
-    else if (item.content.destinationType === 'Scroll to Section') {
-      const target = currentPage.sections.find(sectionItem => sectionItem.id === item.content.destination || sectionItem.content.title === item.content.destination);
-      const frame = document.querySelector<HTMLElement>('.fb-site-frame');
-      const targetElement = target ? document.querySelector<HTMLElement>(`[data-section-id="${target.id}"]`) : null;
-      if (frame && targetElement) frame.scrollTo({ top: frame.scrollTop + targetElement.getBoundingClientRect().top - frame.getBoundingClientRect().top, behavior: 'smooth' });
-    }
-    else setShowJourney(true);
-  };
   const selectFeatureImage = (file?: File) => {
     if (!file) return;
     void readCompactImageDataUrl(file).then(featuredImage => updatePage({ featuredImage })).catch(() => {});
   };
-  const reorderSection = (from: string, to: string) => { if(from===to) return; const sections=[...currentPage.sections], source=sections.findIndex(item=>item.id===from), target=sections.findIndex(item=>item.id===to); if(source<0||target<0) return; sections.splice(target,0,sections.splice(source,1)[0]); updatePage({sections}); };
+  const moveCanvasSection = (id: string, target: DropTarget) => updatePage({ sections: moveSection(currentPage.sections, id, target) });
+  const latestCanvasHandlersRef = useRef({ dropElement, editElementContent, duplicateElement, deleteElement, moveCanvasSection });
+  React.useLayoutEffect(() => {
+    latestCanvasHandlersRef.current = { dropElement, editElementContent, duplicateElement, deleteElement, moveCanvasSection };
+  });
+  const dropElementStable = React.useCallback((event: React.DragEvent, target: DropTarget) => latestCanvasHandlersRef.current.dropElement(event, target), []);
+  const editElementContentStable = React.useCallback((id: string, key: string, value: string) => latestCanvasHandlersRef.current.editElementContent(id, key, value), []);
+  const duplicateElementStable = React.useCallback((id: string) => latestCanvasHandlersRef.current.duplicateElement(id), []);
+  const deleteElementStable = React.useCallback((id: string) => latestCanvasHandlersRef.current.deleteElement(id), []);
+  const moveCanvasSectionStable = React.useCallback((id: string, target: DropTarget) => latestCanvasHandlersRef.current.moveCanvasSection(id, target), []);
   const handleDrop = (event: React.DragEvent) => { event.preventDefault(); const kind = resolveDraggedBlock(event); draggingBlockRef.current = null; setHasDraggingBlock(false); if (kind && blockGroups.some(group => group.items.some(item => item.name === kind))) addBlock(kind,undefined,undefined,event.dataTransfer.getData('text/gos-variant')); };
   const applyAIAction = (action: string) => {
     if (action === 'Rewrite headline in brand voice') {
@@ -766,21 +923,20 @@ export const BuilderWorkspace: React.FC<{
     setShowAIModal(false); notify(`AI suggestion applied: ${action}`);
   };
 
-  return <CreateFormContext.Provider value={onCreateForm}><div data-funnel-brand={assetDocument?.brandKit ? 'true' : undefined} className={`funnel-builder-page ${mode === 'funnel' ? 'fb-mode-funnel' : 'fb-mode-website'} ${visibility === 'Desktop only' ? 'visibility-desktop-only' : visibility === 'Mobile only' ? 'visibility-mobile-only' : ''}`} style={{ ...(assetDocument?.brandKit ? brandKitCssVars(assetDocument.brandKit) : {}), '--fb-accent': themeColor, '--fb-heading-font': headingFont, '--fb-card-radius': cornerStyle === 'Square' ? '2px' : cornerStyle === 'Soft' ? '13px' : '7px' } as React.CSSProperties}>
-    <input ref={selectedImageRef} type="file" accept="image/*" hidden onChange={event => { updateSectionImage(pendingImageSectionId || '', event.target.files?.[0]); event.currentTarget.value = ''; }}/>
+  return <MotionConfig reducedMotion="user" transition={reducedMotion ? { duration: 0 } : undefined}><CreateFormContext.Provider value={onCreateForm}><div data-funnel-brand={assetDocument?.brandKit ? 'true' : undefined} className={`funnel-builder-page ${mode === 'funnel' ? 'fb-mode-funnel' : 'fb-mode-website'} ${visibility === 'Desktop only' ? 'visibility-desktop-only' : visibility === 'Mobile only' ? 'visibility-mobile-only' : ''}`} style={{ ...(assetDocument?.brandKit ? brandKitCssVars(assetDocument.brandKit) : {}), '--fb-accent': themeColor, '--fb-heading-font': headingFont, '--fb-card-radius': cornerStyle === 'Square' ? '2px' : cornerStyle === 'Soft' ? '13px' : '7px' } as React.CSSProperties}>
     <header className="fb-editor-header">
       <div className="fb-editor-title"><button className="fb-back" onClick={() => onBack ? onBack() : navigate('/dashboard/funnels')} aria-label={translateText("Back to overview")}><ArrowLeft size={18}/></button><input aria-label={translateText("Funnel name")} value={funnel.name} onChange={event => { setIsDirty(true); setFunnel(value => ({ ...value, name: event.target.value, status: 'Draft' })); }}/><button className="fb-edit-title" onClick={() => document.querySelector<HTMLInputElement>('.fb-editor-title input')?.focus()} aria-label={translateText("Edit funnel name")}><FileText size={14}/></button><span className={`fb-published-pill ${funnel.status.toLowerCase()}`}><i/>{localizeNode(funnel.status)}</span></div>
-      <div className="fb-main-actions">{publishedUrl && <a className="fb-outline-button fb-published-link" href={publishedUrl} target="_blank" rel="noopener noreferrer"><Globe2 size={14}/><span>{translateText("View Published Site")}</span></a>}<div className="fb-viewport-switch" aria-label={translateText("Preview size")}><button className={device === 'desktop' ? 'active' : ''} onClick={() => setDevice('desktop')} title={translateText("Desktop")}><Monitor size={15}/></button><button className={device === 'tablet' ? 'active' : ''} onClick={() => setDevice('tablet')} title={translateText("Tablet")}><Tablet size={15}/></button><button className={device === 'mobile' ? 'active' : ''} onClick={() => setDevice('mobile')} title={translateText("Mobile")}><Smartphone size={15}/></button></div><span className="fb-action-divider"/><button className="fb-icon-button" onClick={undo} disabled={!canUndo} title={translateText("Undo") + " (Ctrl/Cmd+Z)"} aria-keyshortcuts="Control+Z Meta+Z" aria-label={translateText("Undo")}><Undo2 size={16}/></button><button className="fb-icon-button" onClick={redo} disabled={!canRedo} title={translateText("Redo") + " (Ctrl/Cmd+Shift+Z)"} aria-keyshortcuts="Control+Shift+Z Meta+Shift+Z Control+Y" aria-label={translateText("Redo")}><Redo2 size={16}/></button><AssetAsyncButton className="fb-outline-button fb-preview-btn" onClick={async () => { if (onPreview) { await onPreview({ ...(versions.length ? { versions } : {}), appBlocks: enabledApps, pages: pagesData, funnel, steps: funnelSteps, theme: { color: themeColor, font: headingFont, corners: cornerStyle } }); return; } setPreviewPageId(activePageId); setIsPreviewOpen(true); }}><Eye size={15}/><span>{translateText(" Preview")}</span></AssetAsyncButton><button className="fb-outline-button fb-flow-button" onClick={() => setShowJourney(true)}><Zap size={14}/><span>{translateText(" Funnel Flow")}</span></button><div className="fb-menu-anchor"><AssetAsyncButton disabled={actionBusy} className="fb-publish-button" onClick={publish} busyText="Publishing..."><Zap size={14}/><span>{translateText(" Publish ")}</span><span className="fb-split-chevron" onClick={event => { event.stopPropagation(); setShowPublishMenu(value => !value); }}><ChevronDown size={13}/></span></AssetAsyncButton>{localizeNode(showPublishMenu && <div className="fb-dropdown"><AssetAsyncButton disabled={actionBusy} onClick={publish} busyText="Publishing..."><Globe2 size={14}/>{translateText(" Publish changes")}</AssetAsyncButton><AssetAsyncButton disabled={!isDirty || actionBusy} onClick={saveDraft}><Save size={14}/>{translateText(" Save as draft")}</AssetAsyncButton><button onClick={() => setShowVersions(value => !value)}><HistoryIcon/>{translateText(" Version history")}</button></div>)}</div><button className="fb-icon-button fb-more-versions-btn" onClick={() => setShowVersions(value => !value)} aria-label={translateText("Version history")}><MoreHorizontal size={18}/></button></div>
+      <div className="fb-main-actions">{publishedUrl && <a aria-label={translateText("View Published Site")} className="fb-outline-button fb-published-link" href={publishedUrl} target="_blank" rel="noopener noreferrer"><Globe2 size={14}/><span>{translateText("View Published Site")}</span></a>}<div className="fb-viewport-switch" aria-label={translateText("Preview size")}><button className={device === 'desktop' ? 'active' : ''} onClick={() => setDevice('desktop')} title={translateText("Desktop")}><Monitor size={15}/></button><button className={device === 'tablet' ? 'active' : ''} onClick={() => setDevice('tablet')} title={translateText("Tablet")}><Tablet size={15}/></button><button className={device === 'mobile' ? 'active' : ''} onClick={() => setDevice('mobile')} title={translateText("Mobile")}><Smartphone size={15}/></button></div><span className="fb-action-divider"/><button className="fb-icon-button" onClick={undo} disabled={!canUndo} title={translateText("Undo") + " (Ctrl/Cmd+Z)"} aria-keyshortcuts="Control+Z Meta+Z" aria-label={translateText("Undo")}><Undo2 size={16}/></button><button className="fb-icon-button" onClick={redo} disabled={!canRedo} title={translateText("Redo") + " (Ctrl/Cmd+Shift+Z)"} aria-keyshortcuts="Control+Shift+Z Meta+Shift+Z Control+Y" aria-label={translateText("Redo")}><Redo2 size={16}/></button><AssetAsyncButton aria-label={translateText("Preview")} className="fb-outline-button fb-preview-btn" onClick={async () => { if (onPreview) { await onPreview({ ...(versions.length ? { versions } : {}), appBlocks: enabledApps, pages: pagesData, funnel, steps: funnelSteps, theme: { color: themeColor, font: headingFont, corners: cornerStyle } }); return; } setPreviewPageId(activePageId); setIsPreviewOpen(true); }}><Eye size={15}/><span>{translateText(" Preview")}</span></AssetAsyncButton><button aria-label={translateText("Funnel Flow")} className="fb-outline-button fb-flow-button" onClick={() => setShowJourney(true)}><Zap size={14}/><span>{translateText(" Funnel Flow")}</span></button><div className="fb-menu-anchor"><AssetAsyncButton disabled={actionBusy} className="fb-publish-button" onClick={publish} busyText="Publishing..."><Zap size={14}/><span>{translateText(" Publish ")}</span><span className="fb-split-chevron" onClick={event => { event.stopPropagation(); setShowPublishMenu(value => !value); }}><ChevronDown size={13}/></span></AssetAsyncButton>{localizeNode(showPublishMenu && <div className="fb-dropdown"><AssetAsyncButton disabled={actionBusy} onClick={publish} busyText="Publishing..."><Globe2 size={14}/>{translateText(" Publish changes")}</AssetAsyncButton><AssetAsyncButton disabled={!isDirty || actionBusy} onClick={saveDraft}><Save size={14}/>{translateText(" Save as draft")}</AssetAsyncButton><button onClick={() => setShowVersions(value => !value)}><HistoryIcon/>{translateText(" Version history")}</button></div>)}</div><button className="fb-icon-button fb-more-versions-btn" onClick={() => setShowVersions(value => !value)} aria-label={translateText("Version history")}><MoreHorizontal size={18}/></button></div>
     </header>
     <div className="fb-mobile-editor-bar" role="tablist" aria-label={ar ? 'أقسام المحرر' : translateText('Editor panels')}>
       <button type="button" role="tab" aria-selected={mobileEditorPane === 'canvas'} className={mobileEditorPane === 'canvas' ? 'active' : ''} onClick={() => setMobileEditorPane('canvas')}><Eye size={14}/><span>{ar ? 'التصميم' : translateText('Canvas')}</span></button>
       <button type="button" role="tab" aria-selected={mobileEditorPane === 'blocks'} className={mobileEditorPane === 'blocks' ? 'active' : ''} onClick={() => setMobileEditorPane('blocks')}><Plus size={14}/><span>{ar ? 'العناصر' : translateText('Elements')}</span></button>
       <button type="button" role="tab" aria-selected={mobileEditorPane === 'inspector'} className={mobileEditorPane === 'inspector' ? 'active' : ''} onClick={() => setMobileEditorPane('inspector')}><WandSparkles size={14}/><span>{ar ? 'الخصائص' : translateText('Inspector')}</span></button>
     </div>
-    <div data-mobile-pane={mobileEditorPane} className={`fb-builder-grid ${(leftTab === 'Elements' && leftInspectorMode === 'elements' && variantKind) || (leftTab === 'Elements' && leftInspectorMode === 'sections' && activeSectionCategory) ? 'pf-variants-open' : ''}`}>
+    <div ref={editorGrid} data-mobile-pane={mobileEditorPane} className={`fb-builder-grid ${(leftTab === 'Elements' && leftInspectorMode === 'elements' && variantKind) || (leftTab === 'Elements' && leftInspectorMode === 'sections' && activeSectionCategory) ? 'pf-variants-open' : ''}`}>
       <aside className="fb-left-panel">
         <nav className="pf-icon-rail" aria-label={translateText("Editor sidebar")}>{localizeNode(([{label:'Page content',Icon:FileText},{label:'Elements',Icon:Plus},{label:'Third-party elements',Icon:LayoutGrid}] as const).map(({label,Icon})=><button key={label} title={translateText(label)} aria-label={translateText(label)} aria-pressed={leftTab===label} className={leftTab===label?'active':''} onClick={()=>setLeftTab(label)}><Icon size={15}/></button>))}</nav>
-        <div className="pf-sidebar-content"><header className="pf-sidebar-heading"><span>{leftTab === 'Elements' ? (ar ? 'إضافة إلى الصفحة' : translateText('Add to page')) : localizeNode(leftTab)}</span><Layers size={12}/></header>
+        <div className="pf-sidebar-content"><header className="pf-sidebar-heading"><span>{leftTab === 'Elements' ? (ar ? 'إضافة إلى الصفحة' : translateText('Add to page')) : localizeNode(leftTab)}</span>{leftTab === 'Elements' && <span className="pf-elements-count-badge">{totalElementCount.toLocaleString(displayLanguage)} {translateText('elements')}</span>}<Layers size={12}/></header>
         {localizeNode(leftTab==='Page content'?<PageContentTree page={currentPage} selected={selectedBlockId} select={id=>{setSelectedBlockId(id);setScrollTargetId(id);setInspectorTab('Content');setMobileEditorPane('inspector');}} add={()=>{setLeftTab('Elements');setLeftInspectorMode('sections');setActiveSectionCatId('intro');}} drop={dropElement}/>:leftTab==='Third-party elements'?<div className="pf-app-panel"><details open><summary>{translateText("App blocks ")}<span>{translateText("New")}</span></summary>{localizeNode(enabledApps.map(name=><button className="pf-app-block" key={name} draggable onDragStart={event=>event.dataTransfer.setData('text/gos-block',name)} onClick={()=>addBlock(name as BlockKind)}>{localizeNode(name==='Booking'?<CalendarDays size={14}/>:<CreditCard size={14}/>)} <span>{localizeNode(name)}</span>{name==='Payment'&&<small style={{marginInlineStart:'auto',fontSize:10.5,fontWeight:700,color:builderActiveGateways.length>0?'#059669':'#64748b'}}>{builderActiveGateways.length>0?`${builderActiveGateways.length} ${translateText('active')}`:translateText('Setup')}</small>}</button>))}</details><div className="pf-app-empty"><LayoutGrid size={24}/><p>{builderActiveGateways.length>0?`${translateText('Connected payment gateways')}: ${builderActiveGateways.map(g=>g.name).join(', ')}`:translateText("Configure Stripe, Paymob, or manual payment methods to accept checkout payments.")}</p><div style={{display:'flex',gap:6,flexWrap:'wrap',justifyContent:'center'}}><button className="fb-outline-button" onClick={()=>setManageApps(true)}>{translateText("Manage blocks")}</button><button className="fb-outline-button" onClick={()=>navigate(builderPaymentSettingsRoute)}>{translateText("Payment Gateways")}</button></div></div>{localizeNode(manageApps&&<div className="pf-app-manager"><h3>{translateText("Available app blocks")}</h3><p>{translateText("Enable a block, then configure its calendar or payment gateway in the inspector.")}</p>{localizeNode(['Booking','Payment'].map(name=><label className="fb-check-row" key={name}><input type="checkbox" checked={enabledApps.includes(name)} onChange={event=>setEnabledApps(current=>event.target.checked?[...current,name]:current.filter(item=>item!==name))}/>{localizeNode(name)}</label>))}<button className="fb-outline-button" onClick={()=>setManageApps(false)}>{translateText("Done")}</button></div>)}</div>:leftTab === 'Elements' ? <>
           {mode === 'website' && (
             <div className="fb-pages-list">
@@ -809,6 +965,7 @@ export const BuilderWorkspace: React.FC<{
                   }}
                 >
                   {translateText('Sections')}
+                  {leftInspectorMode === 'sections' && catalogLine}
                 </button>
                 <button
                   type="button"
@@ -819,6 +976,7 @@ export const BuilderWorkspace: React.FC<{
                   }}
                 >
                   {translateText('Elements')}
+                  {leftInspectorMode === 'elements' && catalogLine}
                 </button>
               </div>
             </div>
@@ -952,44 +1110,43 @@ export const BuilderWorkspace: React.FC<{
       </aside>
       <main className="fb-center-panel">
         
-        <div className="fb-canvas-controls"><div className="fb-page-picker"><span><PanelTop size={14}/></span><label>{localizeNode(mode === 'funnel' ? 'Step:' : 'Page:')}</label>{localizeNode(mode === 'funnel' ? <FunnelStepDropdown steps={assetDocument ? funnelSteps : [...funnelSteps, ...defaultFunnelSteps.filter(base => !funnelSteps.some(step => step.id === base.id))]} activeId={activeFunnelStepId} onSelect={activateFunnelStep} onDelete={requestDeleteFunnelStep} /> : <PopoverSelect className="fb-page-select" value={currentPage.name} options={websitePages.map(page => page.name)} onChange={name => { setActivePageId(websitePages.find(page => page.name === name)?.id ?? activePageId); setSelectedBlockId(null); }}/>)}</div>{localizeNode(mode === 'website' && <label className="fb-url-input"><Globe2 size={13}/><input aria-label={translateText("Page URL")} value={`${siteOrigin}${currentPage.path}`} onChange={event => updatePage({ path: event.target.value.replace(siteOrigin, '') || '/' })}/><button aria-label={translateText("Edit page URL")}><FileText size={13}/></button></label>)}<span className="fb-save-status" style={{ fontSize: 9, fontWeight: 600, color: isDirty ? '#d97706' : '#64748b', whiteSpace: 'nowrap', marginInlineStart: mode === 'funnel' ? 'auto' : 0 }}>{localizeNode(isDirty ? translateText('Unsaved changes') : translateText('All changes saved'))}</span><AssetAsyncButton disabled={!isDirty || actionBusy} className="fb-save-draft" onClick={saveDraft}><Save size={13}/>{translateText(" Save Draft")}</AssetAsyncButton><div className="fb-menu-anchor"><button className="fb-version-button" onClick={() => setShowVersions(value => !value)}><HistoryIcon/>{translateText(" Versions ")}<ChevronDown size={12}/></button>{localizeNode(showVersions && <div className="fb-dropdown fb-version-menu"><b>{translateText("Version history")}</b>{versions.length > 0 ? versions.map(entry => <button key={entry.id} onClick={() => { setShowVersions(false); showToast.info(`${entry.version} · ${entry.status}`); }}>{entry.version} · {translateText(entry.status)}<span>{new Date(entry.savedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span></button>) : (funnel.status === 'Published' || Boolean(publishedUrl)) ? <button onClick={() => setShowVersions(false)}>v1.0 · {translateText("Published")}<span>{translateText("Live")}</span></button> : <div style={{ padding: '8px 10px', fontSize: 9.5, lineHeight: 1.5, color: '#64748b' }}>{translateText("No published or saved versions yet. Click Save Draft or Publish to record a snapshot.")}</div>}</div>)}</div></div>
+        <div className="fb-canvas-controls"><div className="fb-page-picker"><span><PanelTop size={14}/></span><label>{localizeNode(mode === 'funnel' ? 'Step:' : 'Page:')}</label>{localizeNode(mode === 'funnel' ? <FunnelStepDropdown steps={assetDocument ? funnelSteps : [...funnelSteps, ...defaultFunnelSteps.filter(base => !funnelSteps.some(step => step.id === base.id))]} activeId={activeFunnelStepId} onSelect={activateFunnelStep} onDelete={requestDeleteFunnelStep} /> : <PopoverSelect className="fb-page-select" value={currentPage.name} options={websitePages.map(page => page.name)} onChange={name => { setActivePageId(websitePages.find(page => page.name === name)?.id ?? activePageId); setSelectedBlockId(null); }}/>)}</div>{localizeNode(mode === 'website' && <label className="fb-url-input"><Globe2 size={13}/><input aria-label={translateText("Page URL")} value={`${siteOrigin}${currentPage.path}`} onChange={event => updatePage({ path: event.target.value.replace(siteOrigin, '') || '/' })}/><button aria-label={translateText("Edit page URL")}><FileText size={13}/></button></label>)}<span className={`fb-save-status ${pendingAction ? 'is-saving' : isDirty ? 'is-dirty' : 'is-saved'}`} role="status" style={{ marginInlineStart: mode === 'funnel' ? 'auto' : 0 }}>{translateText(pendingAction === 'save' ? 'Saving...' : pendingAction === 'publish' ? 'Publishing...' : isDirty ? 'Unsaved changes' : 'All changes saved')}</span><AssetAsyncButton disabled={!isDirty || actionBusy} className="fb-save-draft" onClick={saveDraft}><Save size={13}/>{translateText(" Save Draft")}</AssetAsyncButton><div className="fb-menu-anchor"><button className="fb-version-button" onClick={() => setShowVersions(value => !value)}><HistoryIcon/>{translateText(" Versions ")}<ChevronDown size={12}/></button>{localizeNode(showVersions && <div className="fb-dropdown fb-version-menu"><b>{translateText("Version history")}</b>{versions.length > 0 ? versions.map(entry => <button key={entry.id} onClick={() => { setShowVersions(false); showToast.info(`${entry.version} · ${entry.status}`); }}>{entry.version} · {translateText(entry.status)}<span>{new Date(entry.savedAt).toLocaleDateString(displayLanguage, { month: 'short', day: 'numeric' })}</span></button>) : (funnel.status === 'Published' || Boolean(publishedUrl)) ? <button onClick={() => setShowVersions(false)}>v1.0 · {translateText("Published")}<span>{translateText("Live")}</span></button> : <div style={{ padding: '8px 10px', fontSize: 9.5, lineHeight: 1.5, color: '#64748b' }}>{translateText("No published or saved versions yet. Click Save Draft or Publish to record a snapshot.")}</div>}</div>)}</div><button type="button" className="fb-page-settings-btn" onClick={() => setPageSettingsId(currentPage.id)}><FileText size={13}/><span>{translateText('Page Settings')}</span></button></div>
         {currentPage.staticPageKind && <div className="sp-builder-preview-bar"><span><FileText size={15}/>{currentPage.name}</span><button type="button" className="sp-button" onClick={() => setStaticPreview(currentPage)}><Eye size={15}/>{staticPageUIText(displayLanguage).preview}</button></div>}
-        <div className="sp-builder-settings-access"><button type="button" className="sp-button" onClick={() => setPageSettingsId(currentPage.id)}><FileText size={15}/>{translateText('Page Settings')}</button></div>
-        <div data-form-theme={formEditor ? (resolveFormTheme(currentPage, findFormSection(currentPage.sections)).dark ? 'dark' : 'light') : undefined} style={formEditor ? resolveFormTheme(currentPage, findFormSection(currentPage.sections)).variables : undefined} className={`fb-site-frame ${device} ${isDark ? 'dark' : ''}`} onDragOver={event => event.preventDefault()} onDrop={handleDrop}>
-          <ElementSelectionContext.Provider value={{selected:selectedBlockId,device,select:id=>{setSelectedBlockId(id);setInspectorTab('Content');}}}><div className={`fb-site-window ${currentPage.backgroundColor && isColorDarkHex(currentPage.backgroundColor) ? 'dark' : ''}`} style={{backgroundColor:currentPage.backgroundColor || '#ffffff'}}>{localizeNode(currentPage.showHeader && <div className="fb-site-topline"><span>● {localizeNode((assetDocument?.brandKit?.name || funnel.name).split(' ')[0].toUpperCase())}</span>{localizeNode(currentPage.showHeader && <><nav className="fb-desktop-site-nav">{localizeNode(websitePages.filter(page => !page.hideFromNavigation).map(page => <button key={page.id} onClick={() => { setActivePageId(page.id); setSelectedBlockId(null); }}>{page.name}</button>))}</nav><button className="fb-mobile-nav-toggle" aria-label={translateText(mobileNavOpen ? 'Close navigation menu' : 'Open navigation menu')} aria-expanded={mobileNavOpen} onClick={() => setMobileNavOpen(value => !value)}>{localizeNode(mobileNavOpen ? <X size={16}/> : <Menu size={16}/>)}</button>{localizeNode(mobileNavOpen && <nav className="fb-mobile-site-menu">{localizeNode(websitePages.filter(page => !page.hideFromNavigation).map(page => <button key={page.id} onClick={() => { setActivePageId(page.id); setSelectedBlockId(null); setMobileNavOpen(false); }}>{page.name}<ArrowRight size={12}/></button>))}</nav>)}</>)}<button className="fb-site-header-cta" onClick={() => setShowJourney(true)}>{currentPage.cta || translateText('Get started')}</button></div>)}
-{localizeNode(<FunnelCanvas page={currentPage} selected={selectedBlockId} device={device} isDark={isDark} hasDraggingBlock={hasDraggingBlock} select={id=>{setSelectedBlockId(id);setInspectorTab('Content');}} drop={dropElement} content={editElementContent} duplicate={duplicateElement} remove={deleteElement} move={(id,target)=>updatePage({sections:moveSection(currentPage.sections,id,target)})} settings={id=>{setSelectedBlockId(id);setInspectorTab('Content');setMobileEditorPane('inspector');requestAnimationFrame(()=>document.querySelector<HTMLButtonElement>('.fb-inspector-tabs button')?.focus());}}/>)}
-            {localizeNode(currentPage.showFooter && <footer className="fb-site-footer">{assetDocument?.brandKit?.name || funnel.name} <span>{translateText("Built for growth.")}</span><small>© {localizeNode(new Date().getFullYear())} {funnel.name}</small></footer>)}
+        <div data-form-theme={canvasTheme ? (canvasTheme.dark ? 'dark' : 'light') : undefined} style={canvasTheme?.variables} className={`fb-site-frame ${device} ${isDark ? 'dark' : ''}`} onDragOver={event => event.preventDefault()} onDrop={handleDrop}>
+          <ElementSelectionContext.Provider value={selectionContext}><div className={`fb-site-window ${currentPage.backgroundColor && isColorDarkHex(currentPage.backgroundColor) ? 'dark' : ''}`} style={{backgroundColor:currentPage.backgroundColor || '#ffffff'}}>{localizeNode(currentPage.showHeader && <div className="fb-site-topline"><span>● {localizeNode((assetDocument?.brandKit?.name || funnel.name).split(' ')[0].toUpperCase())}</span>{localizeNode(currentPage.showHeader && <><nav className="fb-desktop-site-nav">{localizeNode(websitePages.filter(page => !page.hideFromNavigation).map(page => <button key={page.id} onClick={() => { setActivePageId(page.id); setSelectedBlockId(null); }}>{page.name}</button>))}</nav><button className="fb-mobile-nav-toggle" aria-label={translateText(effectiveMobileNavOpen ? 'Close navigation menu' : 'Open navigation menu')} aria-expanded={effectiveMobileNavOpen} onClick={() => setMobileNavOpen(value => !value)}>{localizeNode(effectiveMobileNavOpen ? <X size={16}/> : <Menu size={16}/>)}</button>{localizeNode(effectiveMobileNavOpen && <nav className="fb-mobile-site-menu">{localizeNode(websitePages.filter(page => !page.hideFromNavigation).map(page => <button key={page.id} onClick={() => { setActivePageId(page.id); setSelectedBlockId(null); setMobileNavOpen(false); }}>{page.name}<ArrowRight size={12}/></button>))}</nav>)}</>)}<button className="fb-site-header-cta" onClick={() => setShowJourney(true)}>{currentPage.cta || translateText('Get started')}</button></div>)}
+{localizeNode(<FunnelCanvas page={currentPage} selected={selectedBlockId} device={device} isDark={isDark} hasDraggingBlock={hasDraggingBlock} select={selectCanvasItem} drop={dropElementStable} content={editElementContentStable} duplicate={duplicateElementStable} remove={deleteElementStable} move={moveCanvasSectionStable} settings={inspectCanvasItem}/>)}
+            {localizeNode(currentPage.showFooter && <footer className="fb-site-footer">{assetDocument?.brandKit?.name || funnel.name} <span>{translateText("Built for growth.")}</span><small>© {localizeNode(CURRENT_YEAR)} {funnel.name}</small></footer>)}
           </div></ElementSelectionContext.Provider>
         </div>
       </main>
       <aside className="fb-right-panel">
-        <div className="fb-inspector-tabs">{localizeNode((['Content', 'Style', 'Advanced'] as InspectorTab[]).map(tab => <button className={inspectorTab === tab ? 'active' : ''} key={tab} onClick={() => setInspectorTab(tab)}>{localizeNode(tab)}</button>))}</div>
+        <div className="fb-inspector-tabs">{localizeNode((['Content', 'Style', 'Advanced'] as InspectorTab[]).map(tab => <button className={inspectorTab === tab ? 'active' : ''} key={tab} onClick={() => setInspectorTab(tab)}>{localizeNode(tab)}{inspectorTab === tab && activeLine}</button>))}</div>
         {localizeNode(selectedBlock ? <div className="fb-inspector-scroll"><h2>{localizeNode(elementLabel(selectedBlock))} {localizeNode(inspectorTab.toLowerCase())}</h2><DynamicElementInspector storedForms={storedForms} pages={pagesData} currentPage={currentPage} key={selectedBlock.id} item={selectedBlock} tab={inspectorTab} content={updateSelectedContent} patchContent={patch=>updateSelectedSection({content:patch})} styles={styles=>updateSelectedSection({styles})} upload={file=>updateSectionImage(selectedBlock.id,file)}/></div> : inspectorTab === 'Content' ? <div className="fb-inspector-scroll"><h2>{localizeNode(mode==='funnel'?'Funnel Step Settings':'Page Settings')}</h2><label>{translateText("Page Name")}<input value={currentPage.name} onChange={event => { updatePage({ name: event.target.value }); setFunnelSteps(steps=>steps.map(step=>step.pageId===activePageId?{...step,label:event.target.value}:step)); }}/></label><label>{translateText("URL")}<div className="fb-url-pair"><span>{localizeNode(siteOrigin)}</span><input value={currentPage.path} onChange={event => updatePage({ path: event.target.value })}/><Link2 size={13}/></div></label>{mode === 'funnel' && hasLeadCaptureElement(currentPage) && <div style={{ margin: '10px 0' }}><CRMRouting value={currentPage.crmRouting} onChange={crmRouting => updatePage({ crmRouting })} /></div>}<label className="fb-check-row"><input type="checkbox" checked={!currentPage.hideFromNavigation} onChange={event => updatePage({ hideFromNavigation: !event.target.checked })}/>{translateText("Show in navigation")}</label><label>{translateText("SEO Title")}<input value={currentPage.seoTitle} onChange={event => updatePage({ seoTitle: event.target.value })}/></label><label>{translateText("SEO Description")}<textarea value={currentPage.seoDescription} onChange={event => updatePage({ seoDescription: event.target.value })}/></label><div className="fb-image-field"><b>{translateText("Featured Image")}</b><input ref={fileRef} type="file" accept="image/*" hidden onChange={event => selectFeatureImage(event.target.files?.[0])}/><div className="fb-featured-preview">{localizeNode(currentPage.featuredImage ? <img src={currentPage.featuredImage} alt={translateText("Featured page")}/> : <span><Image size={21}/></span>)}<div className="fb-featured-actions"><button type="button" onClick={() => fileRef.current?.click()}><Upload size={12}/><span>{translateText("Change Image")}</span></button><WorkspaceMediaPickerButton accept="image" style={{ width: '100%', justifyContent: 'flex-start' }} onSelectUrl={selectedUrl => updatePage({ featuredImage: selectedUrl })}/><BrandMediaPickerButton accept="image" style={{ width: '100%', justifyContent: 'flex-start' }} onSelectUrl={selectedUrl => updatePage({ featuredImage: selectedUrl })}/>{currentPage.featuredImage && <button type="button" className="is-remove" onClick={() => updatePage({ featuredImage: '' })}><Trash2 size={12}/><span>{translateText("Remove")}</span></button>}</div></div></div>
             <div className="fb-layout-settings"><h3>{translateText("Page Layout")}</h3><div className="fb-toggle-row"><span>{translateText("Header")}</span><button className={`fb-toggle ${currentPage.showHeader ? 'on' : ''}`} onClick={() => updatePage({ showHeader: !currentPage.showHeader })} role="switch" aria-label={translateText("Page header")} aria-checked={currentPage.showHeader}/></div><PopoverSelect value={currentPage.header} options={['Header 1', 'Header 2', 'Minimal header']} onChange={header => updatePage({ header })}/><div className="fb-toggle-row"><span>{translateText("Footer")}</span><button className={`fb-toggle ${currentPage.showFooter ? 'on' : ''}`} onClick={() => updatePage({ showFooter: !currentPage.showFooter })} role="switch" aria-label={translateText("Page footer")} aria-checked={currentPage.showFooter}/></div><PopoverSelect value={currentPage.footer} options={['Footer 1', 'Footer 2', 'Minimal footer']} onChange={footer => updatePage({ footer })}/></div>
             {localizeNode(['Background', 'Custom Code', 'Advanced Settings'].map(name => <div className="fb-accordion" key={name}><button onClick={() => setAccordion(value => ({ ...value, [name]: !value[name] }))}><span>{localizeNode(name)}</span>{localizeNode(accordion[name] ? <ChevronDown size={15}/> : <ChevronRight size={15}/>)}</button>{localizeNode(accordion[name] && <div>{localizeNode(name === 'Background' ? <><label>{translateText("Background color")}<input type="color" value={currentPage.backgroundColor ?? '#ffffff'} onChange={event=>updatePage({backgroundColor:event.target.value})}/></label><button className="fb-acc-option" onClick={() => fileRef.current?.click()}>{translateText("Background image ")}<span>{translateText("Choose")}</span></button></> : name === 'Custom Code' ? <textarea value={currentPage.customCode ?? ''} onChange={event=>updatePage({customCode:event.target.value})} placeholder={translateText("Add custom HTML or tracking code…")}/> : <><label className="fb-check-row"><input type="checkbox" checked={currentPage.hideOnMobile ?? false} onChange={event=>updatePage({hideOnMobile:event.target.checked})}/>{translateText(" Hide on mobile")}</label><label className="fb-check-row"><input type="checkbox" checked={currentPage.noIndex ?? false} onChange={event=>updatePage({noIndex:event.target.checked})}/>{translateText(" Disable indexing")}</label></>)}</div>)}</div>))}</div> : inspectorTab==='Style' ? <div className="fb-inspector-scroll"><h2>{translateText("Page style")}</h2><label>{translateText("Primary color")}<input type="color" value={themeColor} onChange={e=>setThemeColor(e.target.value)}/></label><label>{translateText("Heading font")}<PopoverSelect value={headingFont} options={['Manrope','DM Sans','Inter']} onChange={setHeadingFont}/></label></div> : <div className="fb-inspector-scroll"><h2>{translateText("Advanced")}</h2><label>{translateText("Visibility")}<PopoverSelect value={visibility} options={['All devices','Desktop only','Mobile only']} onChange={setVisibility}/></label><div className="fb-advanced-hint"><ShieldCheck size={14}/>{translateText(" Select a canvas element to edit its advanced settings.")}</div></div>)}
       </aside>
     </div>
     <AnimatePresence>{localizeNode(showAddStepModal && <motion.div className="fb-modal-backdrop fb-add-step-backdrop z-[120]" initial={{opacity:0}} animate={{opacity:1}} exit={{opacity:0}} onMouseDown={event => event.target === event.currentTarget && setShowAddStepModal(false)}>
-      <motion.section initial={{opacity:0, scale:0.95}} animate={{opacity:1, scale:1}} exit={{opacity:0, scale:0.95}} className="bg-white rounded-2xl shadow-2xl overflow-x-hidden overflow-y-auto max-h-[90dvh] w-full max-w-[650px] font-sans" role="dialog" aria-modal="true">
-        <div className="p-6 border-b border-gray-100 flex items-center justify-between bg-gray-50/50">
-          <div className="flex items-center gap-3">
-            <span className="w-10 h-10 rounded-xl bg-indigo-100 text-indigo-600 flex items-center justify-center"><Layers size={20}/></span>
+      <motion.section {...modal} className="fb-add-step-dialog" role="dialog" aria-modal="true" aria-label={translateText("Add Pipeline Step")}>
+        <div className="fb-add-step-header">
+          <div className="fb-add-step-header-copy">
+            <span className="fb-add-step-header-icon"><Layers size={20}/></span>
             <div>
-              <h2 className="text-[17px] font-bold text-gray-900 m-0 leading-tight">{translateText("Add Pipeline Step")}</h2>
-              <p className="text-[11px] text-gray-500 m-0 mt-0.5 font-medium">{translateText("Choose a step type to expand your customer journey.")}</p>
+              <h2>{translateText("Add Pipeline Step")}</h2>
+              <p>{translateText("Choose a step type to expand your customer journey.")}</p>
             </div>
           </div>
-          <button className="w-8 h-8 flex items-center justify-center rounded-lg bg-gray-100 text-gray-500 hover:bg-gray-200 transition-colors border-0 cursor-pointer" onClick={() => setShowAddStepModal(false)}><X size={16}/></button>
+          <button type="button" className="fb-add-step-close" aria-label={translateText("Close")} onClick={() => setShowAddStepModal(false)}><X size={16}/></button>
         </div>
         
-        <div className="p-6">
-          <label className="block mb-6">
-            <span className="block text-[10px] font-bold text-gray-700 mb-1.5 uppercase tracking-wide">{translateText("Step Name")}</span>
-            <input className="w-full h-[42px] px-4 border border-gray-200 rounded-xl text-[13px] font-medium text-gray-900 placeholder:font-normal focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10 outline-none transition-all bg-white" autoFocus placeholder={translateText("e.g. Special Upsell Offer")} value={newStepName} onChange={e => setNewStepName(e.target.value)} onKeyDown={e => e.key === 'Enter' && newStepName.trim() && createFunnelStep()}/>
+        <div className="fb-add-step-body">
+          <label className="fb-add-step-name-field">
+            <span className="fb-add-step-label">{translateText("Step Name")}</span>
+            <input className="fb-add-step-input" autoFocus placeholder={translateText("e.g. Special Upsell Offer")} value={newStepName} onChange={e => setNewStepName(e.target.value)} onKeyDown={e => e.key === 'Enter' && newStepName.trim() && createFunnelStep()}/>
           </label>
           
-          <span className="block text-[10px] font-bold text-gray-700 mb-2.5 uppercase tracking-wide">{translateText("Step Template")}</span>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-2">
+          <span className="fb-add-step-label">{translateText("Step Template")}</span>
+          <div className="fb-add-step-grid">
             {localizeNode([
               { type: 'Landing', icon: <Monitor size={16}/>, desc: 'Sales or capture page' },
               { type: 'Form', icon: <FileText size={16}/>, desc: 'Collect lead details' },
@@ -1000,19 +1157,19 @@ export const BuilderWorkspace: React.FC<{
               { type: 'Thank You', icon: <Heart size={16}/>, desc: 'Gratitude & next steps' },
               { type: 'Confirmation', icon: <CheckCircle2 size={16}/>, desc: 'Receipt & summary' }
             ].map(opt => (
-              <button key={opt.type} type="button" onClick={() => setNewStepType(opt.type as FunnelStepType)} className={`flex flex-col items-start text-start p-3 rounded-xl border ${newStepType === opt.type ? 'border-indigo-600 bg-indigo-50/70 ring-1 ring-indigo-600' : 'border-gray-200 hover:border-indigo-300 hover:bg-gray-50/50'} transition-all cursor-pointer bg-white`}>
-                <span className={`w-8 h-8 rounded-lg flex items-center justify-center mb-2.5 ${newStepType === opt.type ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/20' : 'bg-gray-100 text-gray-600'}`}>{localizeNode(opt.icon)}</span>
-                <b className={`text-[11px] block tracking-tight ${newStepType === opt.type ? 'text-indigo-950 font-bold' : 'text-gray-800'}`}>{localizeNode(opt.type)}</b>
-                <span className={`text-[9px] mt-1 leading-[1.2] block ${newStepType === opt.type ? 'text-indigo-700 font-medium' : 'text-gray-500'}`}>{localizeNode(opt.desc)}</span>
+              <button key={opt.type} type="button" onClick={() => setNewStepType(opt.type as FunnelStepType)} className={`fb-add-step-tile${newStepType === opt.type ? ' is-active' : ''}`}>
+                <span className="fb-add-step-tile-icon">{localizeNode(opt.icon)}</span>
+                <b>{localizeNode(opt.type)}</b>
+                <span>{localizeNode(opt.desc)}</span>
               </button>
             )))}
           </div>
         </div>
         
         <label className="fb-custom-step-type">{translateText('Step type')}<input aria-label={translateText('Custom step type')} value={newStepType} onChange={event => setNewStepType(event.target.value)} maxLength={100} placeholder={translateText('Choose a preset above or enter any type')} required /></label>
-        <div className="p-4 px-6 border-t border-gray-100 bg-gray-50 flex justify-end gap-3">
-          <button type="button" className="h-[36px] px-5 rounded-xl text-[11px] font-bold text-gray-600 bg-white border border-gray-200 hover:bg-gray-50 hover:text-gray-900 transition-colors cursor-pointer" onClick={() => setShowAddStepModal(false)}>{translateText("Cancel")}</button>
-          <button type="button" className="h-[36px] px-6 rounded-xl text-[11px] font-bold text-white bg-indigo-600 hover:bg-indigo-700 transition-colors flex items-center gap-2 disabled:opacity-50 disabled:hover:bg-indigo-600 disabled:cursor-not-allowed cursor-pointer border-0 shadow-sm shadow-indigo-600/20" disabled={!newStepName.trim()} onClick={createFunnelStep}>{translateText("Add Step ")}<ArrowRight size={14}/></button>
+        <div className="fb-add-step-footer">
+          <button type="button" className="fb-add-step-cancel" onClick={() => setShowAddStepModal(false)}>{translateText("Cancel")}</button>
+          <button type="button" className="fb-add-step-submit" disabled={!newStepName.trim()} onClick={createFunnelStep}>{translateText("Add Step ")}<ArrowRight size={14}/></button>
         </div>
       </motion.section>
     </motion.div>)}</AnimatePresence>
@@ -1042,27 +1199,28 @@ export const BuilderWorkspace: React.FC<{
             {localizeNode(item.styles.customCss && <style>{`[data-section-id="${item.id}"]{${item.styles.customCss}}`}</style>)}
           </section>;
         })}
-        {localizeNode(previewPage.showFooter && <footer className="fb-site-footer">{assetDocument?.brandKit?.name || funnel.name} <span>{translateText("Built for growth.")}</span><small>© {localizeNode(new Date().getFullYear())} {funnel.name}</small></footer>)}
+        {localizeNode(previewPage.showFooter && <footer className="fb-site-footer">{assetDocument?.brandKit?.name || funnel.name} <span>{translateText("Built for growth.")}</span><small>© {localizeNode(CURRENT_YEAR)} {funnel.name}</small></footer>)}
       </div></div></main>
       {localizeNode(showActionStep && <div className="fb-preview-action-backdrop" onMouseDown={event => event.target === event.currentTarget && setShowActionStep(false)}><section className="fb-preview-action-modal"><span className="fb-preview-action-icon">{localizeNode(previewActionType === 'payment' ? <CreditCard size={20}/> : <CalendarDays size={20}/>)}</span><button className="fb-preview-action-close" onClick={() => setShowActionStep(false)} aria-label={translateText("Close")}><X size={16}/></button><p className="fb-preview-eyebrow">{localizeNode(previewActionType === 'payment' ? 'SECURE CHECKOUT' : 'BOOK A SESSION')}</p><h2>{localizeNode(previewActionType === 'payment' ? 'Continue to checkout' : 'Choose a time that works for you')}</h2><p>{localizeNode(funnel.offer)}{translateText(" · This preview shows the next connected step in the customer journey.")}</p><div className="fb-preview-action-fields"><label>{translateText("Your name")}<input placeholder={translateText("Full name")}/></label><label>{translateText("Email address")}<input type="email" placeholder={translateText("you@example.com")}/></label>{localizeNode(previewActionType === 'booking' && <label>{translateText("Available time")}<AssetSelect defaultValue={""} options={[{value:"",label:"Select a time",disabled:true},{value:"Today · 2:00 PM",label:"Today · 2:00 PM"},{value:"Tomorrow · 10:30 AM",label:"Tomorrow · 10:30 AM"}]}/></label>)}</div><button className="fb-site-primary" onClick={() => { setShowActionStep(false); notify(previewActionType === 'payment' ? 'Checkout preview submitted successfully' : 'Booking request submitted successfully'); }}>{localizeNode(previewActionType === 'payment' ? 'Continue to payment' : 'Confirm booking')} <ArrowRight size={14}/></button><small><ShieldCheck size={12}/>{translateText(" Demo preview · no real booking or payment is created")}</small></section></div>)}
       {previewPopupItem && <BuilderActionPopupModal triggerItem={previewPopupItem} isDark={isDark} onClose={() => setPreviewPopupItem(null)} onNextStep={() => { const nextId = funnel.pagesFlow[funnel.pagesFlow.indexOf(previewPage.id) + 1]; if (nextId) setPreviewPageId(nextId); }} />}
       <button className="fb-preview-exit-mobile" onClick={() => { setShowActionStep(false); setPreviewPopupItem(null); setIsPreviewOpen(false); }} aria-label={translateText("Exit preview")}><X size={18}/></button>
     </motion.div>}</AnimatePresence>
-    {localizeNode(showJourney && <div className="fb-modal-backdrop" onMouseDown={event => event.target === event.currentTarget && setShowJourney(false)}><section className="fb-journey-modal"><header><div><span><Zap size={16}/></span><div><h2>{translateText("Visitor journey preview")}</h2><p>{translateText("One connected flow · ")}{funnel.name}</p></div></div><button onClick={() => setShowJourney(false)}><X size={17}/></button></header><div className="fb-journey-list">{localizeNode(journey.map((step,index) => <div key={step} className="fb-journey-step"><span className="fb-journey-number">{localizeNode(index+1)}</span><div><b>{localizeNode(step)}</b><small>{localizeNode(index===2?'Booking form or checkout is captured in the same workspace record.':index===5?'Payment is recorded against the canonical offer.':index===6?'The lead profile and activity history are updated.':'Connected funnel event is recorded for this visitor.')}</small></div>{localizeNode(index<journey.length-1&&<i/>)}</div>))}</div><footer><span><ShieldCheck size={14}/>{translateText(" CRM, Booking, Checkout & Analytics stay connected")}</span><button onClick={() => setShowJourney(false)}>{translateText("Close Preview")}</button></footer></section></div>)}
-    {localizeNode(showAIModal && <div className="fb-modal-backdrop" onMouseDown={event => event.target === event.currentTarget && setShowAIModal(false)}><section className="fb-ai-modal"><header><div><span><Sparkles size={17}/></span><div><h2>{translateText("AI Assist")}</h2><p>{translateText("Enhance this page using your business context.")}</p></div></div><button onClick={() => setShowAIModal(false)}><X size={16}/></button></header>{localizeNode(['Rewrite headline in brand voice', 'Insert connected Booking Calendar', 'Attach Product Checkout form'].map(action => <button className="fb-ai-action" key={action} onClick={() => applyAIAction(action)}><span><WandSparkles size={15}/></span><b>{localizeNode(action)}</b><ArrowRight size={14}/></button>))}<small><ShieldCheck size={12}/>{translateText(" Preview changes before you publish.")}</small></section></div>)}
-  </div></CreateFormContext.Provider>;
+    <AnimatePresence>{localizeNode(showJourney && <motion.div className="fb-modal-backdrop" initial={{opacity:0}} animate={{opacity:1}} exit={{opacity:0}} onMouseDown={event => event.target === event.currentTarget && setShowJourney(false)}><motion.section {...modal} role="dialog" aria-modal="true" aria-label={translateText("Visitor journey preview")} className="fb-journey-modal"><header><div><span><Zap size={16}/></span><div><h2>{translateText("Visitor journey preview")}</h2><p>{translateText("One connected flow · ")}{funnel.name}</p></div></div><button type="button" aria-label={translateText("Close")} onClick={() => setShowJourney(false)}><X size={17}/></button></header><div className="fb-journey-list">{localizeNode(journey.map((step,index) => <div key={step} className="fb-journey-step"><span className="fb-journey-number">{localizeNode(index+1)}</span><div><b>{localizeNode(step)}</b><small>{localizeNode(index===2?'Booking form or checkout is captured in the same workspace record.':index===5?'Payment is recorded against the canonical offer.':index===6?'The lead profile and activity history are updated.':'Connected funnel event is recorded for this visitor.')}</small></div>{localizeNode(index<journey.length-1&&<i/>)}</div>))}</div><footer><span><ShieldCheck size={14}/>{translateText(" CRM, Booking, Checkout & Analytics stay connected")}</span><button onClick={() => setShowJourney(false)}>{translateText("Close Preview")}</button></footer></motion.section></motion.div>)}</AnimatePresence>
+    <AnimatePresence>{localizeNode(showAIModal && <motion.div className="fb-modal-backdrop" initial={{opacity:0}} animate={{opacity:1}} exit={{opacity:0}} onMouseDown={event => event.target === event.currentTarget && setShowAIModal(false)}><motion.section {...modal} role="dialog" aria-modal="true" aria-label={translateText("AI Assist")} className="fb-ai-modal"><header><div><span><Sparkles size={17}/></span><div><h2>{translateText("AI Assist")}</h2><p>{translateText("Enhance this page using your business context.")}</p></div></div><button type="button" aria-label={translateText("Close")} onClick={() => setShowAIModal(false)}><X size={16}/></button></header>{localizeNode(['Rewrite headline in brand voice', 'Insert connected Booking Calendar', 'Attach Product Checkout form'].map(action => <button className="fb-ai-action" key={action} onClick={() => applyAIAction(action)}><span><WandSparkles size={15}/></span><b>{localizeNode(action)}</b><ArrowRight size={14}/></button>))}<small><ShieldCheck size={12}/>{translateText(" Preview changes before you publish.")}</small></motion.section></motion.div>)}</AnimatePresence>
+  </div></CreateFormContext.Provider></MotionConfig>;
 };
 
 export function SectionPreview({ item:source, onAction, onImagePick, onImageDrop, onNotify, device = 'desktop', isDark = false, editorMode = false, language, templateDesign = false }: { device?: string; item: BuilderSection; isDark?: boolean; editorMode?: boolean; language?: string; templateDesign?: boolean; onAction: (section: BuilderSection) => void; onImagePick: () => void; onImageDrop: (event: React.DragEvent) => void; onNotify: (message: string) => void }) {
   const { translateText, localizeNode } = useDisplayLanguage(language);
   const item=deviceElement(source,device);
   const [activeTab, setActiveTab] = useState('');
-  useEffect(()=>setActiveTab(''),[item.content.activeItem]);
-  const [selectedSlot, setSelectedSlot] = useState('');
-  const [selectedService, setSelectedService] = useState(item.content.serviceType || '');
+  const [prevActiveItem, setPrevActiveItem] = useState(item.content.activeItem);
+  if (prevActiveItem !== item.content.activeItem) {
+    setPrevActiveItem(item.content.activeItem);
+    setActiveTab('');
+  }
   const [leadSent,setLeadSent] = useState(false);
   const formCapture = useBuilderFormCapture(item);
-  const [selectedDay,setSelectedDay] = useState('Tomorrow');
   const title = item.content.title || '';
   const body = item.content.body || '';
   if((item.type==='Columns'||item.type==='Section')&&item.children) return orderedCompositeOutput(item, <div className="fn-column-layout" style={{gridTemplateColumns:columnGrid(item),gap:(item.content.gap||'16')+'px'}}>{item.children.map((column,index)=><div key={index}>{column.map(child=><section key={child.id} data-section-id={child.id} id={child.content.trackingId || undefined} className={'fb-canvas-section anim-'+child.styles.animation.toLowerCase()} style={{padding:child.styles.padding+'px',backgroundColor:child.styles.backgroundColor && !['#ffffff', '#fff', 'white', 'rgb(255, 255, 255)', 'rgb(255,255,255)'].includes(child.styles.backgroundColor.trim().toLowerCase()) ? child.styles.backgroundColor : (isDark ? 'transparent' : child.styles.backgroundColor),textAlign:child.styles.textAlign.toLowerCase() as React.CSSProperties['textAlign'],...elementStyle(child,device),display:elementHidden(child,device)?'none':undefined}}><SectionPreview editorMode={editorMode} device={device} item={child} isDark={isDark} onAction={onAction} onImagePick={onImagePick} onImageDrop={onImageDrop} onNotify={onNotify}/></section>)}</div>)}</div>);
@@ -1219,7 +1377,6 @@ export function SectionPreview({ item:source, onAction, onImagePick, onImageDrop
 }
 
 function ElementContentPanel({ activeElement, onChange, onPatch, onUpload, storedForms = [], pages = [], currentPage }: { activeElement: BuilderSection; onChange: (key: string, value: string) => void; onPatch?: (patch: Record<string, string>) => void; onUpload: (file: File) => void; storedForms?: Asset[]; pages?: BuilderPage[]; currentPage?: BuilderPage }) {
-  const createForm = React.useContext(CreateFormContext);
   const navigate = useNavigate();
   const location = useLocation();
   useUILanguage();
@@ -1476,7 +1633,7 @@ function ElementContentPanel({ activeElement, onChange, onPatch, onUpload, store
       const images = parseContentArray<GalleryImage>(value('images'));
       const addImages = (files: FileList | null) => { if (!files) return; const added = Array.from(files).filter(file => file.type.startsWith('image/')).map(file => ({id:`gallery-${Date.now()}-${Math.random().toString(16).slice(2,5)}`,src:URL.createObjectURL(file),alt:file.name.replace(/\.[^.]+$/,'')})); onChange('images',serializeContentArray([...images,...added])); };
       const moveImage = (index: number, step: number) => { const next=[...images]; const target=index+step; if(target<0||target>=next.length)return; [next[index],next[target]]=[next[target],next[index]]; onChange('images',serializeContentArray(next)); };
-      return <div className="fb-element-settings"><label>{translateText("Gallery title")}<input value={value('title')} onChange={event => onChange('title',event.target.value)} placeholder={translateText("Optional gallery title")}/></label><label>{translateText("Grid columns")}<PopoverSelect value={value('gridColumns','3')} options={['2','3','4']} onChange={next => onChange('gridColumns',next)}/></label><div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}><WorkspaceMediaPickerButton accept="image" onSelectUrl={(selectedUrl, rec) => onChange('images', serializeContentArray([...images, { id: `gallery-${Date.now()}`, src: selectedUrl, alt: rec.altText || rec.name }]))}/><BrandMediaPickerButton accept="image" onSelectUrl={(selectedUrl, rec) => onChange('images', serializeContentArray([...images, { id: `gallery-${Date.now()}`, src: selectedUrl, alt: rec.name }]))}/></div><label className="fb-gallery-uploader" onDrop={event => {event.preventDefault();addImages(event.dataTransfer.files);}} onDragOver={event => event.preventDefault()}><Upload size={18}/><span>{translateText("Click or drop images to add")}</span><input type="file" accept="image/*" multiple onChange={event => {addImages(event.target.files);event.currentTarget.value='';}}/></label><div className="fb-image-manager">{localizeNode(images.map((image,index) => <div key={image.id}><img src={image.src} alt={translateText(image.alt)}/><span>{localizeNode(image.alt || `Image ${index+1}`)}</span><button type="button" onClick={() => moveImage(index,-1)} disabled={!index}>↑</button><button type="button" onClick={() => moveImage(index,1)} disabled={index === images.length-1}>↓</button><button type="button" onClick={() => onChange('images',serializeContentArray(images.filter(item => item.id !== image.id)))} aria-label={translateText("Remove image")}><Trash2 size={13}/></button></div>))}</div></div>;
+      return <div className="fb-element-settings"><label>{translateText("Gallery title")}<input value={value('title')} onChange={event => onChange('title',event.target.value)} placeholder={translateText("Optional gallery title")}/></label><label>{translateText("Grid columns")}<PopoverSelect value={value('gridColumns','3')} options={['2','3','4']} onChange={next => onChange('gridColumns',next)}/></label><div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}><WorkspaceMediaPickerButton accept="image" onSelectUrl={(selectedUrl, rec) => onChange('images', serializeContentArray([...images, { id: makeGalleryId(), src: selectedUrl, alt: rec.altText || rec.name }]))}/><BrandMediaPickerButton accept="image" onSelectUrl={(selectedUrl, rec) => onChange('images', serializeContentArray([...images, { id: makeGalleryId(), src: selectedUrl, alt: rec.name }]))}/></div><label className="fb-gallery-uploader" onDrop={event => {event.preventDefault();addImages(event.dataTransfer.files);}} onDragOver={event => event.preventDefault()}><Upload size={18}/><span>{translateText("Click or drop images to add")}</span><input type="file" accept="image/*" multiple onChange={event => {addImages(event.target.files);event.currentTarget.value='';}}/></label><div className="fb-image-manager">{localizeNode(images.map((image,index) => <div key={image.id}><img src={image.src} alt={translateText(image.alt)}/><span>{localizeNode(image.alt || `Image ${index+1}`)}</span><button type="button" onClick={() => moveImage(index,-1)} disabled={!index}>↑</button><button type="button" onClick={() => moveImage(index,1)} disabled={index === images.length-1}>↓</button><button type="button" onClick={() => onChange('images',serializeContentArray(images.filter(item => item.id !== image.id)))} aria-label={translateText("Remove image")}><Trash2 size={13}/></button></div>))}</div></div>;
     }
     case 'Form':
     case 'Contact Form': {

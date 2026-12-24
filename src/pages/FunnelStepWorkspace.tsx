@@ -48,6 +48,8 @@ import { generateBuilderDraft } from '../backend/aiBuilders';
 import { useCurrency } from '../context/CurrencyContext';
 import { formatCurrencyAmount } from '../utils/currency';
 import { showToast } from '../utils/toast';
+import { motion } from 'framer-motion';
+import { useActiveLine, useWorkspaceMotion } from './WorkspaceMotion';
 import { useUILanguage, translateText, localizeNode, formatDisplayMessage } from '../i18n/display';
 import {
   buildDefaultStepPage,
@@ -162,6 +164,8 @@ export function FunnelStepWorkspace({
   updateAsset: (id: string, update: (a: Asset) => Asset) => void | Promise<unknown>;
 }) {
   const lang = useUILanguage();
+  const activeLine = useActiveLine('funnel-sections');
+  const { reveal, card } = useWorkspaceMotion();
   const ar = lang.startsWith('ar');
   const t = (en: string, arabic: string) => (ar ? arabic : translateText(en));
   const tenant = useSelector((s: RootState) => s.auth.tenant);
@@ -948,15 +952,17 @@ export function FunnelStepWorkspace({
                   >
                     <Icon size={15} />
                     <span>{tabItem.label}</span>
+                    {active && activeLine}
                   </button>
                 );
               })}
             </nav>
 
             {/* Tab Panels */}
+            <motion.div key={`${activePage?.id ?? 'none'}:${subTab}`} {...reveal} className="sys-tab-panel">
             {subTab === 'Configuration' && (
               pages.length === 0 ? (
-                <section className="sys-card sys-empty-steps">
+                <motion.section {...reveal} className="sys-card sys-empty-steps">
                   <Wand2 size={34} className="sys-empty-icon" />
                   <h3>{t('Your custom funnel workspace is ready', 'مساحة المسار المخصص جاهزة للبدء')}</h3>
                   <p>
@@ -973,7 +979,7 @@ export function FunnelStepWorkspace({
                     <Plus size={15} />
                     {t('Add First Step', 'أضف الخطوة الأولى')}
                   </button>
-                </section>
+                </motion.section>
               ) : needsTemplateSelection && activePage ? (
                 <section className="sys-template-picker-wrap">
                   <header className="sys-picker-header">
@@ -1775,14 +1781,14 @@ export function FunnelStepWorkspace({
             {subTab === 'Stats' && (
               <div className="sys-stats-stack">
                 <div className="sys-stats-top">
-                  <article className="sys-stat-card">
+                  <motion.article {...card} className="sys-stat-card">
                     <small>{t('Total Sales', 'إجمالي المبيعات')}</small>
                     <strong dir="ltr">{formatCurrencyAmount(totalSalesAmount, funnelCurrency)}</strong>
-                  </article>
-                  <article className="sys-stat-card">
+                  </motion.article>
+                  <motion.article {...card} className="sys-stat-card">
                     <small>{t('Average Cart Value', 'متوسط قيمة سلة التسوق')}</small>
                     <strong dir="ltr">{formatCurrencyAmount(avgCartValue, funnelCurrency)}</strong>
-                  </article>
+                  </motion.article>
                   <div className="sys-stats-range">
                     <FunnelDateRange range={range} change={setRange} />
                   </div>
@@ -2052,6 +2058,7 @@ export function FunnelStepWorkspace({
             {subTab === 'Integrations' && (
               <FunnelIntegrations asset={asset} update={updateAsset} />
             )}
+            </motion.div>
           </>
         )}
       </div>

@@ -1,3 +1,5 @@
+import { motion } from 'framer-motion';
+import { useWorkspaceMotion } from './WorkspaceMotion';
 import { AssetAsyncButton } from './AssetAsyncButton';
 import { useUILanguage, translateText, localizeNode } from '../i18n/display';
 import { useState } from 'react';
@@ -23,6 +25,7 @@ export function PageInitializationDialog({
   create: (asset: Asset, openWorkspace?: boolean) => void | Promise<unknown>;
 }) {
   useUILanguage();
+  const { reveal, card } = useWorkspaceMotion();
   const navigate = useNavigate();
   const location = useLocation();
   const [choice, setChoice] = useState<'blank' | 'template'>('blank');
@@ -40,7 +43,7 @@ export function PageInitializationDialog({
   return (
     <>
       <Modal title={translateText(kind === 'form' ? 'Create a new form' : 'Create a new website')} close={close}>
-        <div className="pf-initialization">
+        <motion.div {...reveal} className="pf-initialization aw-start">
           <p>{translateText('Start fresh or choose a professionally designed template.')}</p>
           <label className="pf-page-name">
             {localizeNode(kind === 'form' ? 'Form name' : 'Website name')}
@@ -52,19 +55,19 @@ export function PageInitializationDialog({
             />
           </label>
           <div className="pf-start-options" role="tablist" aria-label={translateText('Page starting point')}>
-            <button
+            <motion.button {...card}
               type="button"
               role="tab"
-              aria-label={translateText('Blank page')}
+              aria-label={translateText(kind === 'form' ? 'Blank form' : 'Blank page')}
               aria-selected={choice === 'blank'}
               className={choice === 'blank' ? 'selected' : ''}
               onClick={() => setChoice('blank')}
             >
               <File size={24} />
-              <b>{translateText('Blank page')}</b>
+              <b>{translateText(kind === 'form' ? 'Blank form' : 'Blank page')}</b>
               <span>{translateText('Build from a clean canvas.')}</span>
-            </button>
-            <button
+            </motion.button>
+            <motion.button {...card}
               type="button"
               role="tab"
               aria-label={translateText('Template')}
@@ -78,8 +81,8 @@ export function PageInitializationDialog({
               <LayoutGrid size={24} />
               <b>{translateText('Template')}</b>
               <span>{translateText('Start with a ready-to-edit design.')}</span>
-            </button>
-            <button
+            </motion.button>
+            <motion.button {...card}
               type="button"
               role="tab"
               aria-selected={false}
@@ -96,7 +99,7 @@ export function PageInitializationDialog({
               <Sparkles size={24} />
               <b>{translateText('Create with AI')}</b>
               <span>{translateText('Build a personalized layout from your business brief.')}</span>
-            </button>
+            </motion.button>
           </div>
           <footer>
             <button type="button" className="aw-secondary" onClick={close}>
@@ -104,7 +107,7 @@ export function PageInitializationDialog({
             </button>
             {choice === 'blank' ? (
               <AssetAsyncButton className="aw-primary" busyText="Creating..." onClick={() => install()}>
-                {translateText('Create blank page ')}
+                {translateText(kind === 'form' ? 'Create Blank Form' : 'Create blank page')}
                 <ArrowRight size={14} />
               </AssetAsyncButton>
             ) : (
@@ -119,7 +122,7 @@ export function PageInitializationDialog({
               </button>
             )}
           </footer>
-        </div>
+        </motion.div>
       </Modal>
 
       <TemplateSelectionModal

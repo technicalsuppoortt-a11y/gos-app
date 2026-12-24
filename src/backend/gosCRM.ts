@@ -1,7 +1,8 @@
 import { downloadBlob } from '../utils/downloadBlob';
 import { useEffect, useState } from 'react';
+import { useSelector } from 'react-redux';
 import { gosApi, type ApiRecord } from './gosApi';
-import { store } from '../store';
+import { store, type RootState } from '../store';
 import { hydrateCRM, addLead, updateLead, savePipeline, deleteLeads, type CanonicalLead } from '../store/slices/crmSlice';
 import type { Pipeline } from '../pages/crm/model';
 import { normalizeCRMLead, mergeCRMLeads, exportCSV as exportLocalCSV } from '../pages/crm/model';
@@ -162,25 +163,179 @@ export async function installGosPreset(key: string) {
     store.dispatch(savePipeline(result.pipeline)); return result.pipeline;
   } catch (e) { showToast.error((e as Error).message); return undefined; }
 }
+const CRM_SWR_TTL_MS = 15 * 60 * 1000;
+const CRM_SOFT_FRESH_MS = 15_000;
 const warmCrmSyncedScopes = new Set<string>();
+const lastCrmSyncAtByScope = new Map<string, number>();
+const inFlightCrmSyncByScope = new Map<string, Promise<void>>();
+
+function crmSwrKey(activeScope: string): string {
+  return `gos.crm.swr.v1:${activeScope}`;
+}
+
+function hydrateCrmFromSwrIfPresent(activeScope: string, tenantScope: string): boolean {
+  if (!activeScope || activeScope === ':' || !tenantScope) return false;
+  try {
+    if (typeof sessionStorage === 'undefined') return false;
+    const raw = sessionStorage.getItem(crmSwrKey(activeScope));
+    if (!raw) return false;
+    const parsed = JSON.parse(raw) as {
+      ts?: number;
+      leads?: CanonicalLead[];
+      pipelines?: Pipeline[];
+      apiLeadIds?: string[];
+    };
+    if (!parsed || typeof parsed.ts !== 'number' || Date.now() - parsed.ts > CRM_SWR_TTL_MS) return false;
+    if (!Array.isArray(parsed.leads) || !Array.isArray(parsed.pipelines)) return false;
+    if (store.getState().auth.tenant?.id !== tenantScope) return false;
+    const current = store.getState().crm;
+    if (current.apiLeadScope === tenantScope && current.leads.length > 0) return true;
+    const mergedPipelines = parsed.pipelines.length ? parsed.pipelines : current.pipelines;
+    store.dispatch(
+      hydrateCRM({
+        leads: mergeCRMLeads(parsed.leads, current.leads),
+        pipelines: mergedPipelines,
+        apiLeadIds: Array.isArray(parsed.apiLeadIds) ? parsed.apiLeadIds : parsed.leads.map(l => l.id),
+        apiLeadScope: tenantScope,
+      }),
+    );
+    warmCrmSyncedScopes.add(activeScope);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function persistCrmSwr(activeScope: string, tenantScope: string): void {
+  if (!activeScope || activeScope === ':' || !tenantScope) return;
+  try {
+    if (typeof sessionStorage === 'undefined') return;
+    const state = store.getState();
+    if (state.auth.tenant?.id !== tenantScope) return;
+    const { leads, pipelines, apiLeadIds } = state.crm;
+    const serialized = JSON.stringify({
+      ts: Date.now(),
+      leads: leads.slice(0, 300),
+      pipelines,
+      apiLeadIds: apiLeadIds.slice(0, 300),
+    });
+    if (serialized.length <= 240_000) {
+      sessionStorage.setItem(crmSwrKey(activeScope), serialized);
+    }
+  } catch {
+    // Ignore storage quota errors safely.
+  }
+}
+
+function runDedupedCrmSync(activeScope: string, tenantScope: string, force = false): Promise<void> {
+  if (!activeScope || activeScope === ':' || !tenantScope) return Promise.resolve();
+  const lastAt = lastCrmSyncAtByScope.get(activeScope) ?? 0;
+  if (!force && warmCrmSyncedScopes.has(activeScope) && Date.now() - lastAt < CRM_SOFT_FRESH_MS) {
+    return Promise.resolve();
+  }
+  const existing = inFlightCrmSyncByScope.get(activeScope);
+  if (existing) return existing;
+
+  const pending = gosApi
+    .me()
+    .then(() => refreshGosCRM())
+    .then(() => {
+      if (store.getState().auth.tenant?.id !== tenantScope) return;
+      warmCrmSyncedScopes.add(activeScope);
+      lastCrmSyncAtByScope.set(activeScope, Date.now());
+      persistCrmSwr(activeScope, tenantScope);
+    })
+    .finally(() => {
+      if (inFlightCrmSyncByScope.get(activeScope) === pending) {
+        inFlightCrmSyncByScope.delete(activeScope);
+      }
+    });
+
+  inFlightCrmSyncByScope.set(activeScope, pending);
+  return pending;
+}
+
+/** Prefetches CRM leads & pipelines on sidebar hover or dashboard idle (strictly tenant-scoped & deduped). */
+export function prefetchGosCRM(): Promise<void> {
+  const authState = store.getState().auth;
+  const userId = authState.user?.id ?? '';
+  const tenantScope = authState.tenant?.id ?? '';
+  if (!authState.token || !userId || !tenantScope) return Promise.resolve();
+  const activeScope = `${userId}:${tenantScope}`;
+  hydrateCrmFromSwrIfPresent(activeScope, tenantScope);
+  return runDedupedCrmSync(activeScope, tenantScope, false).catch(() => {});
+}
 
 export function useGosCRM() {
-  const activeScope = `${store.getState().auth.user?.id ?? ''}:${store.getState().auth.tenant?.id ?? ''}`;
+  const userId = useSelector((state: RootState) => state.auth.user?.id ?? '');
+  const tenantScope = useSelector((state: RootState) => state.auth.tenant?.id ?? '');
+  const activeScope = `${userId}:${tenantScope}`;
   const [error, setError] = useState('');
-  const [loading, setLoading] = useState(() => !warmCrmSyncedScopes.has(activeScope));
+  const [syncing, setSyncing] = useState(() => {
+    const hasWarm = warmCrmSyncedScopes.has(activeScope) || hydrateCrmFromSwrIfPresent(activeScope, tenantScope);
+    const hasFresh = Date.now() - (lastCrmSyncAtByScope.get(activeScope) ?? 0) < CRM_SOFT_FRESH_MS;
+    return !(hasWarm && hasFresh);
+  });
+  const [hasSettled, setHasSettled] = useState(
+    () => warmCrmSyncedScopes.has(activeScope) || store.getState().crm.leads.length > 0,
+  );
   const [revision, setRevision] = useState(0);
+
   useEffect(() => {
-    const controller = new AbortController();
-    if (!warmCrmSyncedScopes.has(activeScope)) setLoading(true);
+    if (!userId || !tenantScope) {
+      setSyncing(false);
+      return;
+    }
+    let active = true;
+    const seeded = hydrateCrmFromSwrIfPresent(activeScope, tenantScope);
+    if (seeded || warmCrmSyncedScopes.has(activeScope) || store.getState().crm.leads.length > 0) {
+      setHasSettled(true);
+    }
+    const force = revision > 0;
+    const isFresh = !force && warmCrmSyncedScopes.has(activeScope) && Date.now() - (lastCrmSyncAtByScope.get(activeScope) ?? 0) < CRM_SOFT_FRESH_MS;
+    if (isFresh) {
+      setSyncing(false);
+      setError('');
+      return;
+    }
+    setSyncing(true);
     setError('');
-    gosApi.me(controller.signal).then(() => refreshGosCRM(controller.signal)).then(() => {
-      if (!controller.signal.aborted && activeScope !== ':') warmCrmSyncedScopes.add(activeScope);
-    }).catch(e => {
-      if (!controller.signal.aborted && !warmCrmSyncedScopes.has(activeScope)) setError(e.message);
-    }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
-    return () => controller.abort();
-  }, [activeScope, revision]);
-  return { loading, error, retry: () => { setLoading(true); setRevision(v => v + 1); } };
+    runDedupedCrmSync(activeScope, tenantScope, force)
+      .then(() => {
+        if (!active) return;
+        setHasSettled(true);
+        setError('');
+      })
+      .catch(e => {
+        if (!active) return;
+        if (!warmCrmSyncedScopes.has(activeScope) && store.getState().crm.leads.length === 0) {
+          setError((e as Error).message);
+        }
+      })
+      .finally(() => {
+        if (active) {
+          setSyncing(false);
+          setHasSettled(true);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [activeScope, userId, tenantScope, revision]);
+
+  // `loading` is true only on a cold initial fetch when no cached/Firestore rows are ready yet.
+  // `syncing` stays true during non-blocking background reconciliation so the inline header pill can show.
+  const loading = syncing && !hasSettled;
+  return {
+    loading,
+    syncing,
+    error,
+    retry: () => {
+      setSyncing(true);
+      setError('');
+      setRevision(v => v + 1);
+    },
+  };
 }
 export async function resolveGosLead(id: string, signal?: AbortSignal, preferWorkspace = false): Promise<{ lead: CanonicalLead; backend: 'api' | 'firestore' } | undefined> {
   const scope = store.getState().auth.tenant?.id;

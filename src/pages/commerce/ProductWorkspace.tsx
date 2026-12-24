@@ -263,18 +263,23 @@ function ProductWorkspaceView({ mode, defaultTab, templateEditor }: {
   }
   async function save(publish: boolean) {
     if (mutation.current) return;
+    const previousDraft = draft;
     const candidate = { ...draft, status: publish ? 'Active' as const : mode === 'create' ? 'Draft' as const : draft.status };
     const validation = templateEditor ? templateEditor.validate(candidate) : validateProduct(candidate, publish);
     if (validation.length) { invalid(validation); return; }
     if (pendingUploads > 0) { error('Please wait for your uploads to finish.'); return; }
     if (templateEditor) { templateEditor.apply(candidate); return; }
     mutation.current = true; setSaving(true);
+    if (publish && draft.status !== 'Active') {
+      setDraft(candidate);
+    }
     try {
       const saved = await saveProduct(candidate, JSON.parse(baseline) as Product);
       setBaseline(JSON.stringify(saved)); setDraft(saved); setErrors([]);
       setPendingNavigation(`${base}/products/${saved.id}/edit?tab=${active}`);
       showToast.success(publish ? `${view.title} published.` : 'Product saved.');
     } catch (cause) {
+      setDraft(previousDraft);
       // Show which field failed instead of one generic message (QA P14).
       const details = (cause as { details?: Record<string, unknown> } | null)?.details;
       const fieldMessages = details && typeof details === 'object'

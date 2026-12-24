@@ -146,10 +146,17 @@ export function createHostingClient({ token, projectId, fetcher = fetch }) {
       const upload = await api(`${version.name}:populateFiles`, 'POST', { files: hashes });
       const url = new URL(upload.uploadUrl);
       if (url.origin !== 'https://upload-firebasehosting.googleapis.com') throw new Error('Firebase Hosting returned an invalid upload destination.');
-      for (const hash of upload.uploadRequiredHashes ?? []) {
-        if (!blobs.has(hash)) throw new Error('Firebase Hosting requested an unknown file.');
-        const response = await fetcher(`${upload.uploadUrl}/${hash}`, { method: 'POST', headers: { Authorization: `Bearer ${await token()}`, 'Content-Type': 'application/octet-stream' }, signal: AbortSignal.timeout(60000), body: blobs.get(hash) });
-        if (!response.ok) throw new Error('A published file could not be uploaded.');
+      const requiredHashes = upload.uploadRequiredHashes ?? [];
+      if (requiredHashes.length > 0) {
+        const authToken = await token();
+        const uploadBatchSize = 8;
+        for (let offset = 0; offset < requiredHashes.length; offset += uploadBatchSize) {
+          await Promise.all(requiredHashes.slice(offset, offset + uploadBatchSize).map(async hash => {
+            if (!blobs.has(hash)) throw new Error('Firebase Hosting requested an unknown file.');
+            const response = await fetcher(`${upload.uploadUrl}/${hash}`, { method: 'POST', headers: { Authorization: `Bearer ${authToken}`, 'Content-Type': 'application/octet-stream' }, signal: AbortSignal.timeout(60000), body: blobs.get(hash) });
+            if (!response.ok) throw new Error('A published file could not be uploaded.');
+          }));
+        }
       }
       await api(`${version.name}?updateMask=status`, 'PATCH', { status: 'FINALIZED' });
       const release = await api(`sites/${siteId}/releases?versionName=${encodeURIComponent(version.name)}`, 'POST', {});

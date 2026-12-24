@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSelector } from 'react-redux';
 import { useLocation } from 'react-router-dom';
 import { doc, setDoc } from 'firebase/firestore';
@@ -194,12 +194,137 @@ export function normalizeConversation(row: ApiRecord, messages: ApiRecord[] = ro
     })),
   };
 }
-const warmInboxConversationsCache = new Map<string, Conversation[]>();
+const INBOX_SWR_TTL_MS = 15 * 60 * 1000;
+const warmInboxConversationsCache = new Map<string, { conversations: Conversation[]; ts: number }>();
+const warmConversationDetailCache = new Map<string, Conversation>();
+const inFlightInboxPrefetch = new Map<string, Promise<void>>();
+
+function currentInboxScope(): string {
+  const state = store.getState().auth;
+  return JSON.stringify([state.user?.id, state.tenant?.id, state.role, state.impersonation?.user?.id]);
+}
+
+function inboxSwrKey(scope: string): string {
+  return `gos.inbox.swr.v1:${scope}`;
+}
+
+function mergeConversationWithCachedDetail(scope: string, conv: Conversation): Conversation {
+  const cached = warmConversationDetailCache.get(`${scope}:${conv.id}`);
+  if (!cached) return conv;
+  if (conv.messages.length > 0) {
+    warmConversationDetailCache.set(`${scope}:${conv.id}`, conv);
+    return conv;
+  }
+  return {
+    ...conv,
+    messages: cached.messages,
+    ...(cached.lastInboundAt && !conv.lastInboundAt ? { lastInboundAt: cached.lastInboundAt } : {}),
+  };
+}
+
+function readWarmInbox(scope: string): Conversation[] | undefined {
+  const mem = warmInboxConversationsCache.get(scope);
+  if (mem) return mem.conversations;
+  try {
+    if (typeof sessionStorage === 'undefined') return undefined;
+    const raw = sessionStorage.getItem(inboxSwrKey(scope));
+    if (!raw) return undefined;
+    const parsed = JSON.parse(raw) as { ts?: number; conversations?: Conversation[] };
+    if (!parsed || typeof parsed.ts !== 'number' || Date.now() - parsed.ts > INBOX_SWR_TTL_MS) return undefined;
+    if (!Array.isArray(parsed.conversations)) return undefined;
+    warmInboxConversationsCache.set(scope, { conversations: parsed.conversations, ts: parsed.ts });
+    for (const conv of parsed.conversations) {
+      if (conv?.id && Array.isArray(conv.messages) && conv.messages.length > 0) {
+        warmConversationDetailCache.set(`${scope}:${conv.id}`, conv);
+      }
+    }
+    return parsed.conversations;
+  } catch {
+    return undefined;
+  }
+}
+
+function writeWarmInbox(scope: string, conversations: Conversation[]): void {
+  const ts = Date.now();
+  warmInboxConversationsCache.set(scope, { conversations, ts });
+  for (const conv of conversations) {
+    if (conv?.id && Array.isArray(conv.messages) && conv.messages.length > 0) {
+      warmConversationDetailCache.set(`${scope}:${conv.id}`, conv);
+    }
+  }
+  try {
+    if (typeof sessionStorage === 'undefined') return;
+    const compact = conversations.slice(0, 40).map(conv => ({
+      ...conv,
+      messages: (conv.messages || []).slice(-30),
+    }));
+    const serialized = JSON.stringify({ ts, conversations: compact });
+    if (serialized.length <= 220_000) {
+      sessionStorage.setItem(inboxSwrKey(scope), serialized);
+    }
+  } catch {
+    // Ignore storage quota errors safely.
+  }
+}
+
+/** Shares already-fetched Inbox summaries (e.g. from SupportRoutingWatcher) with the Inbox view. */
+export function seedWarmInboxConversations(conversations: Conversation[], explicitScope?: string): void {
+  const scope = explicitScope || currentInboxScope();
+  if (!scope || !Array.isArray(conversations)) return;
+  const merged = conversations.map(conv => mergeConversationWithCachedDetail(scope, conv));
+  writeWarmInbox(scope, merged);
+}
+
+/** Prefetches Inbox threads (and the top thread's messages) on sidebar hover or dashboard idle. */
+export function prefetchGosInbox(): Promise<void> {
+  if (import.meta.env.VITE_LOCAL_DEMO === 'true') return Promise.resolve();
+  const authState = store.getState().auth;
+  if (!authState.token || !authState.user?.id || !authState.tenant?.id) return Promise.resolve();
+  if (inboxRetryAfterMs() > 0) return Promise.resolve();
+  const scope = currentInboxScope();
+  const cached = warmInboxConversationsCache.get(scope);
+  if (cached && Date.now() - cached.ts < 15_000) return Promise.resolve();
+  const existing = inFlightInboxPrefetch.get(scope);
+  if (existing) return existing;
+
+  const pending = gosApi
+    .conversations()
+    .then(async result => {
+      if (currentInboxScope() !== scope || !Array.isArray(result.conversations)) return;
+      const list = result.conversations.map(row =>
+        mergeConversationWithCachedDetail(scope, normalizeConversation(row)),
+      );
+      writeWarmInbox(scope, list);
+      const topId = list[0]?.id;
+      if (topId && !topId.startsWith('crm-') && !inboxRetryAfterMs() && !warmConversationDetailCache.has(`${scope}:${topId}`)) {
+        try {
+          const detail = await gosApi.conversation(topId);
+          if (currentInboxScope() !== scope || !detail?.conversation) return;
+          const hydrated = normalizeConversation(detail.conversation, detail.messages);
+          warmConversationDetailCache.set(`${scope}:${hydrated.id}`, hydrated);
+          const latest = warmInboxConversationsCache.get(scope)?.conversations ?? list;
+          writeWarmInbox(
+            scope,
+            latest.map(item => (item.id === hydrated.id ? hydrated : item)),
+          );
+        } catch {
+          // Best-effort detail warmup.
+        }
+      }
+    })
+    .catch(() => {})
+    .finally(() => {
+      if (inFlightInboxPrefetch.get(scope) === pending) inFlightInboxPrefetch.delete(scope);
+    });
+
+  inFlightInboxPrefetch.set(scope, pending);
+  return pending;
+}
 
 export function useGosInbox(enabled: boolean, selectedId: string) {
   const liveInbox = useLocation().pathname.startsWith('/dashboard/inbox');
   const scope = useSelector((state: RootState) => JSON.stringify([state.auth.user?.id, state.auth.tenant?.id, state.auth.role, state.auth.impersonation?.user?.id]));
-  const warmInitial = enabled ? warmInboxConversationsCache.get(scope) : undefined;
+  const warmInitial = enabled ? readWarmInbox(scope) : undefined;
   const [snapshot, setSnapshot] = useState<{ scope: string; conversations: Conversation[] }>(() => ({
     scope,
     conversations: warmInitial ?? [],
@@ -208,11 +333,18 @@ export function useGosInbox(enabled: boolean, selectedId: string) {
   const [settledOnce, setSettledOnce] = useState(() => !enabled || Boolean(warmInitial));
   const [error, setError] = useState('');
   const [revision, setRevision] = useState(0);
+  const selectedIdRef = useRef(selectedId);
+  useEffect(() => {
+    selectedIdRef.current = selectedId;
+  }, [selectedId]);
+
   const retry = useCallback(() => {
     setLoading(true);
     setError('');
     setRevision(v => v + 1);
   }, []);
+
+  // Stage 1: Conversation list sync & live polling (never tears down when switching selected threads).
   useEffect(() => {
     if (!enabled) {
       setLoading(false);
@@ -221,7 +353,7 @@ export function useGosInbox(enabled: boolean, selectedId: string) {
     }
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout>;
-    const warm = warmInboxConversationsCache.get(scope);
+    const warm = readWarmInbox(scope);
     if (warm) {
       setSnapshot(prev => (prev.scope === scope && prev.conversations.length > 0 ? prev : { scope, conversations: warm }));
       setSettledOnce(true);
@@ -234,6 +366,7 @@ export function useGosInbox(enabled: boolean, selectedId: string) {
     const isInboxActiveNow = () =>
       typeof window !== 'undefined' && window.location.pathname.startsWith('/dashboard/inbox');
     const schedule = (ms: number) => { clearTimeout(timer); timer = setTimeout(load, ms); };
+
     const load = async () => {
       if (running || controller.signal.aborted) return;
       if (document.hidden) return;
@@ -244,19 +377,43 @@ export function useGosInbox(enabled: boolean, selectedId: string) {
         if (controller.signal.aborted) return;
         if (!Array.isArray(result.conversations)) throw new Error('The Upklick API returned an invalid conversation list.');
         const cooldown = inboxRetryAfterMs();
-        const target = result.conversations.find(row => row.id === selectedId)?.id || result.conversations[0]?.id;
-        const detail = target && !cooldown ? await gosApi.conversation(target, controller.signal) : null;
-        if (controller.signal.aborted) return;
-        const normalizedList = result.conversations.map(row => detail && detail.conversation.id === row.id ? normalizeConversation(detail.conversation, detail.messages) : normalizeConversation(row));
-        warmInboxConversationsCache.set(scope, normalizedList);
+        // Stage 1A: Commit list immediately using any cached thread messages (zero waiting for detail RTT).
+        const baseList = result.conversations.map(row =>
+          mergeConversationWithCachedDetail(scope, normalizeConversation(row)),
+        );
+        writeWarmInbox(scope, baseList);
         setSnapshot(previous => {
           if (previous.scope === scope && cooldown && previous.conversations.length) return previous;
-          return { scope, conversations: normalizedList };
+          return { scope, conversations: baseList };
         });
-        if (!cooldown) mirrorInboxThreadsToFirestore(normalizedList);
         setSettledOnce(true);
         setLoading(false);
         setError('');
+
+        // Stage 1B: Refresh selected conversation messages without blocking initial list paint.
+        const currentSelected = selectedIdRef.current;
+        const target = result.conversations.find(row => row.id === currentSelected)?.id || result.conversations[0]?.id;
+        if (target && !target.startsWith('crm-') && !cooldown) {
+          try {
+            const detail = await gosApi.conversation(target, controller.signal);
+            if (!controller.signal.aborted && detail?.conversation) {
+              const hydrated = normalizeConversation(detail.conversation, detail.messages);
+              warmConversationDetailCache.set(`${scope}:${hydrated.id}`, hydrated);
+              setSnapshot(prev => {
+                if (prev.scope !== scope) return prev;
+                const nextList = prev.conversations.map(item => (item.id === hydrated.id ? hydrated : item));
+                writeWarmInbox(scope, nextList);
+                mirrorInboxThreadsToFirestore(nextList);
+                return { scope, conversations: nextList };
+              });
+            }
+          } catch {
+            // Keep list rendered even if detail refresh fails transiently.
+          }
+        } else if (!cooldown) {
+          mirrorInboxThreadsToFirestore(baseList);
+        }
+
         if (liveInbox && isInboxActiveNow()) schedule(Math.max(cooldown, 3000));
       } catch (e) {
         if (!controller.signal.aborted) {
@@ -273,13 +430,50 @@ export function useGosInbox(enabled: boolean, selectedId: string) {
         running = false;
       }
     };
-    // Coming back to the tab refreshes at once instead of waiting out the 15s background interval.
+
     const onVisible = () => { if (!document.hidden) { schedule(inboxRetryAfterMs()); } };
     document.addEventListener('visibilitychange', onVisible);
     window.addEventListener('focus', onVisible);
     void load();
     return () => { controller.abort(); clearTimeout(timer); document.removeEventListener('visibilitychange', onVisible); window.removeEventListener('focus', onVisible); };
-  }, [enabled, selectedId, revision, scope, liveInbox]);
+  }, [enabled, revision, scope, liveInbox]);
+
+  // Stage 2: Instant thread switch — serves cached messages immediately and refreshes only the clicked thread.
+  useEffect(() => {
+    if (!enabled || !selectedId || selectedId.startsWith('crm-')) return;
+    if (inboxRetryAfterMs() > 0) return;
+    const controller = new AbortController();
+    const cached = warmConversationDetailCache.get(`${scope}:${selectedId}`);
+    if (cached && cached.messages.length > 0) {
+      setSnapshot(prev => {
+        if (prev.scope !== scope) return prev;
+        const target = prev.conversations.find(item => item.id === selectedId);
+        if (!target || target.messages.length > 0) return prev;
+        return {
+          scope,
+          conversations: prev.conversations.map(item => (item.id === selectedId ? { ...item, messages: cached.messages } : item)),
+        };
+      });
+    }
+    void gosApi
+      .conversation(selectedId, controller.signal)
+      .then(detail => {
+        if (controller.signal.aborted || !detail?.conversation) return;
+        const hydrated = normalizeConversation(detail.conversation, detail.messages);
+        warmConversationDetailCache.set(`${scope}:${hydrated.id}`, hydrated);
+        setSnapshot(prev => {
+          if (prev.scope !== scope) return prev;
+          const nextList = prev.conversations.map(item => (item.id === hydrated.id ? hydrated : item));
+          writeWarmInbox(scope, nextList);
+          return { scope, conversations: nextList };
+        });
+      })
+      .catch(() => {
+        // Transient single-thread fetch failures keep cached messages visible.
+      });
+    return () => controller.abort();
+  }, [enabled, selectedId, scope]);
+
   const visibleConversations = enabled && snapshot.scope === scope ? snapshot.conversations : [];
   const initialLoading = enabled && (snapshot.scope !== scope || !settledOnce || (loading && visibleConversations.length === 0));
   return { conversations: visibleConversations, loading, initialLoading, error: snapshot.scope === scope ? error : '', retry };

@@ -2,7 +2,7 @@ import { useCurrency } from '../../context/CurrencyContext';
 import { useCRMBusy } from './useCRMActions';
 import { useSelectPortal } from '../../components/ui/select-layer';
 import { formatDisplayMessage, useUILanguage, translateText, localizeNode, uiDirection } from '../../i18n/display';
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import * as Select from '@radix-ui/react-select';
 import { Link } from 'react-router-dom';
 import { BadgeCheck, Clock3, Flame, Globe, Mail, MessageCircle, MoreHorizontal, MoreVertical, Phone, Sparkles, ChevronDown, Check, Calendar } from 'lucide-react';
@@ -24,15 +24,15 @@ const demoPhotos: Record<string, string> = {
   'ld-105': olivia, 'ld-106': ethan, 'ld-107': amara, 'ld-108': noah,
 };
 
-export function CRMAvatar({ lead }: { lead: CanonicalLead }) {
+export const CRMAvatar = memo(function CRMAvatar({ lead }: { lead: CanonicalLead }) {
   useUILanguage();
   const [failed, setFailed] = useState(false);
   const photo = lead.photoUrl || demoPhotos[lead.id];
   const avatarText = lead.avatar || (lead.name ? lead.name.split(/\s+/).filter(Boolean).slice(0, 2).map(s => s[0]).join('').toUpperCase() : 'L');
   return photo && !failed
-    ? <img className="crm-person-avatar crm-person-photo w-8 h-8 rounded-full" src={photo} alt={translateText("")} onError={() => setFailed(true)} />
+    ? <img className="crm-person-avatar crm-person-photo w-8 h-8 rounded-full" loading="lazy" decoding="async" src={photo} alt={translateText("")} onError={() => setFailed(true)} />
     : <span className={`crm-person-avatar crm-person-${lead.color || 'lilac'}`}>{avatarText}</span>;
-}
+});
 
 export function FacebookMark({ size = 11, className = '' }: { size?: number; className?: string }) {
   return (
@@ -108,7 +108,7 @@ export function resolveLeadContactIdentity(lead: Partial<CanonicalLead> & Record
   };
 }
 
-export function SourceBadge({ source }: { source?: string }) {
+export const SourceBadge = memo(function SourceBadge({ source }: { source?: string }) {
   useUILanguage();
   const safeSource = source || 'Website';
   const normalized = safeSource.toLowerCase();
@@ -124,9 +124,9 @@ export function SourceBadge({ source }: { source?: string }) {
     : normalized.includes('referral') ? { tone: 'referral', label: 'Referral', icon: BadgeCheck }
     : { tone: 'website', label: /^(checkout|service|services)$/i.test(safeSource) ? 'Services' : /^forms?$/i.test(safeSource) ? 'Forms' : /website|funnel|landing/i.test(safeSource) ? 'Website' : safeSource, icon: Globe };
   return <span className={`crm-source crm-source-${channel.tone}`}><span className="crm-source-symbol"><channel.icon size={10} strokeWidth={2}/></span>{localizeNode(channel.label)}</span>;
-}
+});
 
-export function TagBadge({ tag }: { tag: string }) {
+export const TagBadge = memo(function TagBadge({ tag }: { tag: string }) {
   useUILanguage();
   const text = tag.toLowerCase();
   const isPendingBooking = /pending.?booking/.test(text);
@@ -136,7 +136,7 @@ export function TagBadge({ tag }: { tag: string }) {
     : /hot|unqualified/.test(text) ? 'red'
     : /coaching|consultation|course|digital product|service/.test(text) ? 'purple' : 'neutral';
   return <span className={`crm-tag crm-tag-${tone}`}>{localizeNode(tone === 'green' && <BadgeCheck size={9}/>)} {localizeNode(isPendingBooking ? <Calendar size={9}/> : tone === 'orange' && <Phone size={9}/>)} {localizeNode(tone === 'red' && <Flame size={9}/>)} {tag}</span>;
-}
+});
 
 function followUp(lead: CanonicalLead): { label: string; tone: string } {
   if (!lead.nextFollowUp && !lead.nextFollowUpAt) return { label: 'No follow-up', tone: 'none' };
@@ -187,7 +187,7 @@ export function OptionsMenu({ label, actions }: { label: string; actions: { labe
   return <div className="crm-options" ref={ref}><button className="crm-options-trigger" aria-label={translateText(label)} aria-expanded={open} onClick={() => setOpen(!open)}><MoreHorizontal size={16}/></button>{localizeNode(open && <div className="crm-options-popup" aria-label={translateText(label)}>{localizeNode(actions.map(action => <button key={action.label} onClick={() => { setOpen(false); action.onSelect(); }}>{localizeNode(action.label)}</button>))}</div>)}</div>;
 }
 
-export function LeadCard({ lead, pipeline, base, dragging, onDragStart, onDragEnd, onMove, onOpen }: {
+export const LeadCard = memo(function LeadCard({ lead, pipeline, base, dragging, onDragStart, onDragEnd, onMove, onOpen }: {
   onOpen?: () => void; lead: CanonicalLead; pipeline: Pipeline; base: string; dragging: boolean;
   onDragStart: (id: string) => void; onDragEnd: () => void; onMove: (id: string, stage: LeadStage) => void;
 }) {
@@ -217,7 +217,7 @@ export function LeadCard({ lead, pipeline, base, dragging, onDragStart, onDragEn
       {localizeNode(menuOpen && <div className="crm-card-menu"><Link to={`${base}/contacts/${encodeURIComponent(lead.id)}`}>{translateText("Open contact")}</Link><label>{translateText("Move to stage")}<CustomSelect aria-label={formatDisplayMessage('Move {{0}} to stage', lead.name || translateText('contact'))} value={displayStage(lead, pipeline)} onChange={val => { onMove(lead.id, pipeline.stages.find(s => s.id === val)!.id); setMenuOpen(false); }} options={pipeline.stages.map(s => ({ value: s.id, label: <bdi>{s.label}</bdi> }))} /></label></div>)}
     </div>
   </article>;
-}
+});
 
 export function CustomSelect({ value: propValue, onChange: propOnChange, defaultValue, options, placeholder, className = "", 'aria-label': ariaLabel, icon: Icon, name, disabled }: {
   value?: string;

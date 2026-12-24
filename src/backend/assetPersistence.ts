@@ -21,8 +21,9 @@ export function workspaceWrites(previous: AssetWorkspace, next: AssetWorkspace, 
   return writes;
 }
 
-/** Serializes saves, protects optimistic drafts from older listener echoes, and
- * commits asset/domain reassignment in one atomic backend operation. */
+/** Serializes & coalesces saves, protects optimistic drafts from older listener echoes, and
+ * commits asset/domain reassignment in one atomic backend operation. Rapid edits while a
+ * commit is in flight coalesce into a single follow-up commit instead of N sequential commits. */
 export function createAssetPersistence(deps: {
   scope: () => string;
   read: () => AssetWorkspace;
@@ -34,7 +35,51 @@ export function createAssetPersistence(deps: {
   let revision = 0;
   let protectedDraft = false;
   let lastError: unknown;
+  let inFlight = false;
+  let coalescedTail: Promise<unknown> | null = null;
+  let pendingBatchWrites = new Map<string, AssetWrite>();
   const dirty = new Map<string, AssetWrite>();
+
+  const scheduleCommit = (scope: string): Promise<unknown> => {
+    const currentGeneration = generation;
+    const run = queue.catch(() => {}).then(async () => {
+      if (generation !== currentGeneration || deps.scope() !== scope) {
+        throw new Error('The workspace changed before this draft could be saved.');
+      }
+      const writesToCommit = [...pendingBatchWrites.values()];
+      pendingBatchWrites = new Map();
+      coalescedTail = null;
+      if (!writesToCommit.length) return;
+      const targetRevision = revision;
+      inFlight = true;
+      try {
+        await deps.commit(scope, writesToCommit);
+        if (targetRevision === revision && generation === currentGeneration && pendingBatchWrites.size === 0) {
+          protectedDraft = false;
+          lastError = undefined;
+          dirty.clear();
+        }
+      } catch (error) {
+        // Keep the current draft in memory on backend failure; never replace it
+        // with an older snapshot or call it a browser-storage problem.
+        if (generation === currentGeneration) {
+          lastError = error;
+          // Preserve unconfirmed writes so the next save retries the full dirty delta.
+          for (const write of writesToCommit) {
+            const key = `${write.resource}/${write.id}`;
+            if (!dirty.has(key)) dirty.set(key, write);
+          }
+        }
+        throw error;
+      } finally {
+        inFlight = false;
+      }
+    });
+    queue = run;
+    void run.catch(() => {});
+    return run;
+  };
+
   return {
     isProtected: () => protectedDraft,
     mergeSnapshot(resource: 'assets' | 'domains', rows: Row[]) {
@@ -42,7 +87,17 @@ export function createAssetPersistence(deps: {
       const changed = new Set([...dirty.values()].filter(write => write.resource === resource).map(write => write.id));
       return [...rows.filter(row => !changed.has(row.id)), ...deps.read()[resource].filter(row => changed.has(row.id))];
     },
-    reset() { generation++; revision++; protectedDraft = false; lastError = undefined; dirty.clear(); queue = Promise.resolve(); },
+    reset() {
+      generation++;
+      revision++;
+      protectedDraft = false;
+      lastError = undefined;
+      inFlight = false;
+      coalescedTail = null;
+      pendingBatchWrites.clear();
+      dirty.clear();
+      queue = Promise.resolve();
+    },
     flush: async () => {
       for (;;) {
         const tail = queue;
@@ -57,22 +112,24 @@ export function createAssetPersistence(deps: {
       const previous = deps.read();
       const writes = workspaceWrites(previous, next, [...dirty.values()]);
       if (!writes.length) return queue;
-      for (const write of writes) dirty.set(`${write.resource}/${write.id}`, write);
-      const currentRevision = ++revision, currentGeneration = generation;
-      protectedDraft = true; lastError = undefined;
+      for (const write of writes) {
+        const key = `${write.resource}/${write.id}`;
+        dirty.set(key, write);
+        pendingBatchWrites.set(key, write);
+      }
+      revision++;
+      protectedDraft = true;
+      lastError = undefined;
       deps.publish(next);
-      const pending = queue.catch(() => {}).then(async () => {
-        if (generation !== currentGeneration || deps.scope() !== scope) throw new Error('The workspace changed before this draft could be saved.');
-        await deps.commit(scope, writes);
-        if (currentRevision === revision && generation === currentGeneration) { protectedDraft = false; lastError = undefined; dirty.clear(); }
-      }).catch(error => {
-        // Keep the current draft in memory on backend failure; never replace it
-        // with an older snapshot or call it a browser-storage problem.
-        if (currentRevision === revision && generation === currentGeneration) lastError = error;
-        throw error;
-      });
-      queue = pending;
-      void pending.catch(() => {});
+
+      if (inFlight && coalescedTail) {
+        // Coalesce into the already-scheduled single follow-up commit.
+        return coalescedTail;
+      }
+      const pending = scheduleCommit(scope);
+      if (inFlight) {
+        coalescedTail = pending;
+      }
       return pending;
     },
   };

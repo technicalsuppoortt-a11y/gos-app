@@ -5,13 +5,76 @@ import { notifyUnifiedAIStatusChanged, publishAssistantToUnifiedAIStore } from '
 import { store, type RootState } from '../store';
 import { showToast } from '../utils/toast';
 
-const warmGosAICache = new Map<string, { sources: GosSource[]; assistant: GosAssistant }>();
+const warmGosAICache = new Map<string, { sources: GosSource[]; assistant: GosAssistant; ts: number }>();
+const inFlightGosAIPrefetch = new Map<string, Promise<void>>();
+const GOS_AI_SWR_TTL_MS = 10 * 60 * 1000;
+
+function gosAiSwrKey(scopeKey: string) {
+  return `gos.ai.swr.v1:${scopeKey}`;
+}
+
+function readWarmGosAI(scopeKey: string): { sources: GosSource[]; assistant: GosAssistant; ts: number } | undefined {
+  if (!scopeKey || scopeKey === ':') return undefined;
+  const mem = warmGosAICache.get(scopeKey);
+  if (mem) return mem;
+  try {
+    if (typeof sessionStorage === 'undefined') return undefined;
+    const raw = sessionStorage.getItem(gosAiSwrKey(scopeKey));
+    if (!raw) return undefined;
+    const parsed = JSON.parse(raw) as { sources?: GosSource[]; assistant?: GosAssistant; ts?: number };
+    if (!parsed || typeof parsed.ts !== 'number' || Date.now() - parsed.ts > GOS_AI_SWR_TTL_MS) return undefined;
+    if (!Array.isArray(parsed.sources) || !parsed.assistant?.channels) return undefined;
+    const entry = { sources: parsed.sources, assistant: parsed.assistant, ts: parsed.ts };
+    warmGosAICache.set(scopeKey, entry);
+    return entry;
+  } catch {
+    return undefined;
+  }
+}
+
+function writeWarmGosAI(scopeKey: string, sources: GosSource[], assistant: GosAssistant) {
+  if (!scopeKey || scopeKey === ':') return;
+  const entry = { sources, assistant, ts: Date.now() };
+  warmGosAICache.set(scopeKey, entry);
+  try {
+    if (typeof sessionStorage === 'undefined') return;
+    sessionStorage.setItem(gosAiSwrKey(scopeKey), JSON.stringify(entry));
+  } catch {
+    // Ignore storage quota errors safely.
+  }
+}
+
+/** Prefetches AI assistant & knowledge sources into the scoped SWR cache during idle/hover. */
+export function prefetchGosAI(): Promise<void> {
+  const st = store.getState().auth;
+  if (!st.token || !st.user?.id || !st.tenant?.id) return Promise.resolve();
+  const scopeKey = `${st.user.id}:${st.tenant.id}`;
+  const cached = readWarmGosAI(scopeKey);
+  if (cached && Date.now() - cached.ts < 30_000) return Promise.resolve();
+  const existing = inFlightGosAIPrefetch.get(scopeKey);
+  if (existing) return existing;
+  const pending = gosApi
+    .me()
+    .then(() => Promise.all([gosApi.sources(), gosApi.assistant()]))
+    .then(([knowledge, config]) => {
+      const currentAuth = store.getState().auth;
+      if (`${currentAuth.user?.id ?? ''}:${currentAuth.tenant?.id ?? ''}` !== scopeKey) return;
+      if (!Array.isArray(knowledge.sources) || !config.assistant?.channels) return;
+      writeWarmGosAI(scopeKey, knowledge.sources, config.assistant);
+    })
+    .catch(() => {})
+    .finally(() => {
+      if (inFlightGosAIPrefetch.get(scopeKey) === pending) inFlightGosAIPrefetch.delete(scopeKey);
+    });
+  inFlightGosAIPrefetch.set(scopeKey, pending);
+  return pending;
+}
 
 export function useGosAI() {
   const scopeKey = useSelector(
     (s: RootState) => `${s.auth.user?.id ?? ''}:${s.auth.tenant?.id ?? ''}`,
   );
-  const warmInitial = warmGosAICache.get(scopeKey);
+  const warmInitial = readWarmGosAI(scopeKey);
   const [sources, setSources] = useState<GosSource[]>(() => warmInitial?.sources ?? []);
   const [assistant, setAssistant] = useState<GosAssistant>(
     () => warmInitial?.assistant ?? { live_enabled: false, channels: {} },
@@ -21,6 +84,7 @@ export function useGosAI() {
   const [error, setError] = useState('');
   const [revision, setRevision] = useState(0);
   const mutation = useRef(false);
+  const lastFetchedRef = useRef(0);
   const retry = useCallback(() => {
     setLoading(true);
     setRevision(value => value + 1);
@@ -30,7 +94,7 @@ export function useGosAI() {
     let timer: ReturnType<typeof setTimeout>;
     let polls = 0;
     let running = false;
-    const warm = warmGosAICache.get(scopeKey);
+    const warm = readWarmGosAI(scopeKey);
     if (warm) {
       setSources(warm.sources);
       setAssistant(warm.assistant);
@@ -48,7 +112,8 @@ export function useGosAI() {
         const [knowledge, config] = await Promise.all([gosApi.sources(controller.signal), gosApi.assistant(controller.signal)]);
         if (controller.signal.aborted) return;
         if (!Array.isArray(knowledge.sources) || !config.assistant?.channels) throw new Error('The Upklick API returned invalid knowledge or assistant data.');
-        warmGosAICache.set(scopeKey, { sources: knowledge.sources, assistant: config.assistant });
+        lastFetchedRef.current = Date.now();
+        writeWarmGosAI(scopeKey, knowledge.sources, config.assistant);
         setSources(knowledge.sources); setAssistant(config.assistant); setLoading(false);
         const st = store.getState().auth;
         const normalizedRole = String(st.role || '').toUpperCase();
@@ -85,7 +150,9 @@ export function useGosAI() {
       finally { running = false; }
     }
     void load();
-    const onVisible = () => { if (!document.hidden) void load(); };
+    const onVisible = () => {
+      if (!document.hidden && Date.now() - lastFetchedRef.current > 15_000) void load();
+    };
     document.addEventListener('visibilitychange', onVisible);
     return () => { controller.abort(); clearTimeout(timer); document.removeEventListener('visibilitychange', onVisible); };
   }, [revision, scopeKey]);
@@ -94,7 +161,7 @@ export function useGosAI() {
     mutation.current = true; setSaving(true);
     try {
       const result = await gosApi.updateAssistant(changes);
-      warmGosAICache.set(scopeKey, { sources, assistant: result.assistant });
+      writeWarmGosAI(scopeKey, sources, result.assistant);
       setAssistant(result.assistant);
       const st = store.getState().auth;
       const normalizedRole = String(st.role || '').toUpperCase();

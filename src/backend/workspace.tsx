@@ -1149,6 +1149,7 @@ const assetPersistence = createAssetPersistence({
   },
   commit: async (scope, writes) => {
     const batch = writeBatch(db);
+    let mutations = 0;
     for (const write of writes) {
       const ref = doc(db, 'tenants', scope, write.resource, write.id);
       if (write.value) {
@@ -1157,8 +1158,13 @@ const assetPersistence = createAssetPersistence({
         // never overwrite a domain verified concurrently by another member.
         if (write.resource === 'assets') { delete value.domain; delete value.publishedUrl; }
         batch.set(ref, encodeFirestoreValue(value), { mergeFields: Object.keys(value) });
-      } else batch.delete(ref);
+        mutations++;
+      } else if (liveServerInitializedResources.has(write.resource)) {
+        batch.delete(ref);
+        mutations++;
+      }
     }
+    if (!mutations) return;
     const finish = beginWrite();
     try { await batch.commit(); }
     finally { finish(); }
@@ -1217,13 +1223,20 @@ export const cloudStorage = {
   },
   setItem(key: string, value: string, options?: { silent?: boolean }): Promise<unknown> {
     const required = key === 'gos.assets.workspace.v1' ? ['assets'] : [entityFor(key) || 'workspaceState'];
-    if (!tenantId || tenantId !== store.getState().auth.tenant?.id || workspaceUserId !== store.getState().auth.user?.id || !loaded || required.some(resource => !initializedResources.has(resource))) {
-      if (key === 'gos.assets.workspace.v1') return Promise.resolve();
+    const serverRequired = key === 'gos.assets.workspace.v1' ? ['assets'] : [];
+    if (
+      !tenantId ||
+      tenantId !== store.getState().auth.tenant?.id ||
+      workspaceUserId !== store.getState().auth.user?.id ||
+      !loaded ||
+      required.some(resource => !initializedResources.has(resource)) ||
+      serverRequired.some(resource => !liveServerInitializedResources.has(resource))
+    ) {
       throw new Error('Your workspace is still loading. Please try again.');
     }
     if (key === 'gos.assets.workspace.v1') {
       const nextWorkspace = JSON.parse(value);
-      if (!initializedResources.has('domains')) {
+      if (!liveServerInitializedResources.has('domains')) {
         nextWorkspace.domains = JSON.parse(cache.get('entity:domains') ?? '[]');
       }
       return assetPersistence.save(nextWorkspace);
@@ -1270,7 +1283,7 @@ export const cloudStorage = {
           batch.update(doc(db, 'tenants', scope, resource, row.id), encodeFirestoreValue(value));
         } else batch.set(doc(db, 'tenants', scope, resource, row.id), encodeFirestoreValue(value));
       }
-      for (const row of oldRows) if (!after.has(row.id)) { mutations++; batch.delete(doc(db, 'tenants', scope, resource, row.id)); }
+      for (const row of oldRows) if (!after.has(row.id) && liveServerInitializedResources.has(resource)) { mutations++; batch.delete(doc(db, 'tenants', scope, resource, row.id)); }
       if (!mutations) { cache.set(key, value); return Promise.resolve(); }
       if (commerceResources.has(resource)) {
         rawEntitySnapshots.set(resource, parsed as Record<string, any>[]);
@@ -1601,7 +1614,13 @@ export function WorkspaceData({ children }: { children: ReactNode }) {
               // Persist the warm-start cache only when this snapshot actually changed something.
               if (changed || !wasInitialized) scheduleSwrSave();
               // First arrival must wake streaming skeletons even when the SWR seed already matched.
-              if (changed || !wasInitialized) scheduleNotify();
+              if (changed || !wasInitialized) {
+                if (resource === 'assets' || resource === 'domains') {
+                  notify('gos.assets.workspace.v1');
+                } else {
+                  scheduleNotify();
+                }
+              }
             } catch (error) {
               failResource(resource, error);
             }
@@ -1682,7 +1701,11 @@ export function WorkspaceData({ children }: { children: ReactNode }) {
               }
               updateStatus();
               scheduleSwrSave();
-              scheduleNotify();
+              if (resource === 'assets' || resource === 'domains') {
+                notify('gos.assets.workspace.v1');
+              } else {
+                scheduleNotify();
+              }
             })
             .catch(err => {
               if (!isCurrent() || initializedResources.has(resource)) return;
@@ -1693,7 +1716,11 @@ export function WorkspaceData({ children }: { children: ReactNode }) {
                   if (commerceResources.has(resource)) reconcileCommerceFromRequests();
                 }
                 initializedResources.add(resource);
-                liveServerInitializedResources.add(resource);
+                // Only permission-denied is authoritative; never mark timeout/error fallbacks
+                // as live server state or allow them to authorize batch.delete mutations.
+                if (code === 'permission-denied') {
+                  liveServerInitializedResources.add(resource);
+                }
                 failures.delete(resource);
                 if (
                   (resource === 'leads' || resource === 'pipelines') &&
@@ -1703,7 +1730,11 @@ export function WorkspaceData({ children }: { children: ReactNode }) {
                   hydrate();
                 }
                 updateStatus();
-                scheduleNotify();
+                if (resource === 'assets' || resource === 'domains') {
+                  notify('gos.assets.workspace.v1');
+                } else {
+                  scheduleNotify();
+                }
               }
             });
         }

@@ -8,7 +8,7 @@ import { readAppointments as readBookingAppointments } from './booking/model';
 import { store } from '../store';
 import { addLead } from '../store/slices/crmSlice';
 import { makeLead, mergeCRMLeads, leadSourceDetail } from './crm/model';
-import { cloudStorage } from '../backend/workspace';
+import { cloudStorage, useResourceServerReady } from '../backend/workspace';
 import { selectUnifiedCRMLeads } from '../store/crmSelectors';
 import { CRMActionBoundary } from './crm/CRMActions';
 import { useCRMActions } from './crm/useCRMActions';
@@ -16,7 +16,7 @@ import { APIQADialog } from './crm/APIQADialog';
 import { useWorkspaceAccess } from './settings/useModuleAccess';
 import { formatDisplayMessage, useUILanguage, localizeNode, translateText } from '../i18n/display';
 import { showToast } from '../utils/toast';
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { lazy, memo, Suspense, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import type { BulkMessageContact } from './campaigns/Campaigns';
 import {
   Link,
@@ -49,6 +49,7 @@ import {
   Upload,
   Users,
   Workflow,
+  X,
 } from "lucide-react";
 import { dispatchGosCRM, bulkGosCRM, useGosCRM, exportGosCRM, installGosPreset } from '../backend/gosCRM';
 import type { RootState } from "../store";
@@ -108,13 +109,137 @@ const tabs = [
 const sourceGroup = (source: string) => ({ Website: 'Websites', Form: 'Forms', Service: 'Services', Services: 'Services', Checkout: 'Services', Manual: 'General' } as Record<string, string>)[source] || source || 'General';
 const BulkCampaignWizard = lazy(() => import('./campaigns/Campaigns').then(module => ({ default: module.CampaignWizard })));
 
+type ContactRowProps = {
+  lead: import('../store/slices/crmSlice').CanonicalLead;
+  stageMeta: { id: string; label: string; color: string };
+  base: string;
+  selected: boolean;
+  onOpen: (id: string) => void;
+  onToggle: (id: string) => void;
+};
+
+const ContactTableRow = memo(function ContactTableRow({
+  lead,
+  stageMeta,
+  base,
+  selected,
+  onOpen,
+  onToggle,
+}: ContactRowProps) {
+  const identity = resolveLeadContactIdentity(lead);
+  const sourceDetail = leadSourceDetail(lead);
+  return (
+    <tr onClick={() => onOpen(lead.id)} className={selected ? "is-selected" : ""}>
+      <td className="text-center" onClick={(e) => e.stopPropagation()}>
+        <input
+          type="checkbox"
+          aria-label={formatDisplayMessage('Select {{0}}', lead.name)}
+          checked={selected}
+          onChange={() => onToggle(lead.id)}
+        />
+      </td>
+      <td className="text-start">
+        <Link
+          to={`${base}/opportunities/${encodeURIComponent(lead.id)}`}
+          onClick={e => { e.preventDefault(); onOpen(lead.id); }}
+          className="crm-table-person"
+        >
+          <CRMAvatar lead={lead} />
+          <b title={lead.name} className="crm-table-person-name">{lead.name || translateText("Unnamed contact")}</b>
+        </Link>
+      </td>
+      <td className="text-start crm-contact-info-cell">
+        {identity.realEmail ? (
+          <span className="crm-contact-primary" title={identity.realEmail}>
+            <Mail size={12} className="crm-contact-line-icon" />
+            <span className="crm-contact-email-text" dir="ltr">{identity.realEmail}</span>
+          </span>
+        ) : identity.isFacebook ? (
+          <span className="crm-contact-primary is-facebook" title={identity.facebookHandle}>
+            <span className="crm-contact-fb-badge"><FacebookMark size={10} /></span>
+            <span className="crm-contact-email-text" dir="ltr">{identity.facebookHandle}</span>
+          </span>
+        ) : (
+          <span className="crm-contact-primary is-muted">{translateText("No email added")}</span>
+        )}
+        <small className="crm-contact-secondary">
+          {lead.phone ? (
+            <>
+              <Phone size={11} className="crm-contact-line-icon" />
+              <span className="tabular-nums" dir="ltr">{lead.phone}</span>
+            </>
+          ) : identity.isFacebook && identity.realEmail ? (
+            <span className="crm-contact-fb-sub" title={identity.facebookHandle}>
+              <FacebookMark size={10} />
+              <span dir="ltr">{identity.facebookHandle}</span>
+            </span>
+          ) : (
+            translateText("No phone added")
+          )}
+        </small>
+      </td>
+      <td className="text-start crm-company-cell" title={lead.company || undefined}>{lead.company || "—"}</td>
+      <td className="text-center crm-source-cell">
+        <SourceBadge source={lead.source} />{localizeNode((lead.tags || []).filter(t => /^(course|digital product|service)$/i.test(t)).map(t => <TagBadge key={t} tag={t} />))}
+        {sourceDetail ? <small className="crm-source-detail" title={sourceDetail}><bdi>{sourceDetail}</bdi></small> : null}
+      </td>
+      <td className="text-center">
+        <span
+          className="crm-stage-pill"
+          style={{
+            color: stageMeta.color,
+            backgroundColor: `${stageMeta.color}16`,
+            borderColor: `${stageMeta.color}36`,
+          }}
+        >
+          <span className="crm-stage-pill-dot" style={{ backgroundColor: stageMeta.color }} aria-hidden="true" />
+          {localizeNode(stageMeta.label)}
+        </span>
+      </td>
+      <td className="text-start crm-owner-cell">
+        <span className="crm-owner-pill">{localizeNode(lead.owner)}</span>
+      </td>
+      <td className="text-center crm-date-cell" title={lead.lastActivity || undefined}>
+        {localizeNode(compactActivity(lead.lastActivity))}
+      </td>
+      <td className="text-center crm-date-cell">
+        {localizeNode(lead.createdAt
+          ? new Date(lead.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+          : "Not recorded")}
+      </td>
+      <td className="text-center">
+        <button
+          className="crm-row-open-btn"
+          aria-label={formatDisplayMessage('Open {{0}}', lead.name)}
+          onClick={(e) => {
+            e.stopPropagation();
+            onOpen(lead.id);
+          }}
+        >
+          <ArrowRight size={14} className="rtl:rotate-180" />
+        </button>
+      </td>
+    </tr>
+  );
+});
+
 export function CRMLeads({ notify, isContactsPage }: { notify: (message: string) => void; isContactsPage?: boolean }) {
   const templatePurchase = useTemplatePurchase();
   useUILanguage();
-  const api = useGosCRM(); const { formatPrice, convertAmount, currency: activeCurrency } = useCurrency(); const stageMoney = (list: { value?: number; currency?: string }[]) => formatPrice(list.reduce((sum, item) => sum + convertAmount(item.value || 0, item.currency || activeCurrency, activeCurrency), 0), activeCurrency);
+  const api = useGosCRM();
+  const leadsServerReady = useResourceServerReady('leads');
+  const { formatPrice, convertAmount, currency: activeCurrency } = useCurrency();
+  const stageMoney = useCallback(
+    (list: { value?: number; currency?: string }[]) =>
+      formatPrice(
+        list.reduce((sum, item) => sum + convertAmount(item.value || 0, item.currency || activeCurrency, activeCurrency), 0),
+        activeCurrency,
+      ),
+    [formatPrice, convertAmount, activeCurrency],
+  );
   const actions = useCRMActions();
   const { members: supportWorkspaceMembers, manualAssign } = useSupportRouting();
-  const dispatch = (action: Parameters<typeof dispatchGosCRM>[0]) => actions.run(() => dispatchGosCRM(action));
+  const dispatch = useCallback((action: Parameters<typeof dispatchGosCRM>[0]) => actions.run(() => dispatchGosCRM(action)), [actions]);
   const navigate = useNavigate();
   const location = useLocation();
   const [params, setParams] = useSearchParams();
@@ -132,7 +257,7 @@ export function CRMLeads({ notify, isContactsPage }: { notify: (message: string)
       window.removeEventListener('gos-booking-change', bump);
     };
   }, []);
-  const leads = (() => {
+  const leads = useMemo(() => {
     void bookingSyncTick;
     const entityLeads: any[] = (() => {
       try {
@@ -164,7 +289,7 @@ export function CRMLeads({ notify, isContactsPage }: { notify: (message: string)
     const baseLeads = entityLeads.length ? mergeCRMLeads(rawLeads, entityLeads) : rawLeads;
     if (!localPending.length) return baseLeads;
     return mergeCRMLeads(baseLeads, localPending);
-  })();
+  }, [rawLeads, bookingSyncTick]);
   useEffect(() => {
     const existingIds = new Set(store.getState().crm.leads.map(l => l.id));
     for (const item of readPendingScreeningLeads()) {
@@ -173,21 +298,28 @@ export function CRMLeads({ notify, isContactsPage }: { notify: (message: string)
       }
     }
   }, [bookingSyncTick]);
-  const pipelines = storedPipelines
-    .filter(p => !p.archived)
-    .slice()
-    .sort((a, b) => {
-      if (a.id === 'main') return -1;
-      if (b.id === 'main') return 1;
-      const aTime = String((a as { createdAt?: string }).createdAt || '');
-      const bTime = String((b as { createdAt?: string }).createdAt || '');
-      if (aTime && bTime && aTime !== bTime) return aTime.localeCompare(bTime);
-      return String(a.name || '').localeCompare(String(b.name || ''));
-    });
-  const pipeline =
-    pipelines.find((p) => p.id === params.get("pipeline")) ??
-    pipelines.find((p) => p.id === "main") ??
-    pipelines[0];
+  const pipelines = useMemo(
+    () =>
+      storedPipelines
+        .filter(p => !p.archived)
+        .slice()
+        .sort((a, b) => {
+          if (a.id === 'main') return -1;
+          if (b.id === 'main') return 1;
+          const aTime = String((a as { createdAt?: string }).createdAt || '');
+          const bTime = String((b as { createdAt?: string }).createdAt || '');
+          if (aTime && bTime && aTime !== bTime) return aTime.localeCompare(bTime);
+          return String(a.name || '').localeCompare(String(b.name || ''));
+        }),
+    [storedPipelines],
+  );
+  const pipeline = useMemo(
+    () =>
+      pipelines.find((p) => p.id === params.get("pipeline")) ??
+      pipelines.find((p) => p.id === "main") ??
+      pipelines[0],
+    [pipelines, params],
+  );
   const exportCSV = (rows: typeof leads) => actions.run(() => exportGosCRM(rows, pipeline.id));
   const tab = isContactsOnly
     ? "contacts"
@@ -200,6 +332,7 @@ export function CRMLeads({ notify, isContactsPage }: { notify: (message: string)
     ? (isContactsOnly ? "/dashboard/contacts" : "/dashboard/crm")
     : (isContactsOnly ? "/contacts" : "/crm");
   const [query, setQuery] = useState("");
+  const deferredQuery = useDeferredValue(query);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const filterRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -249,6 +382,7 @@ export function CRMLeads({ notify, isContactsPage }: { notify: (message: string)
   });
   const [rowsPerPage, setRowsPerPage] = useState(10);
   const [taskQuery, setTaskQuery] = useState("");
+  const deferredTaskQuery = useDeferredValue(taskQuery);
   const [customTemplates, setCustomTemplates] = useState(loadCustomTemplates);
   const [presetPage, setPresetPage] = useState(1);
   const systemPresets = usePipelineTemplateCatalog();
@@ -295,57 +429,103 @@ export function CRMLeads({ notify, isContactsPage }: { notify: (message: string)
       setDialog("add");
     }
   }, [params, base, navigate]);
-  const knownPipelineIds = new Set(pipelines.map((p) => p.id));
-  const pipelineLeads = leads.filter((l) => {
-    const id = l.pipelineId ?? "main";
-    // Leads without a valid pipeline (e.g. created by public bookings) belong to the first pipeline.
-    return knownPipelineIds.has(id) ? id === pipeline.id : pipeline.id === pipelines[0]?.id;
-  });
-  const active = pipelineLeads.filter((l) => !l.archived);
-  const visible = pipelineLeads
-    .filter((lead) => {
-      const q = query.trim().toLowerCase();
-      return (
-        (!q ||
-          [
-            lead.name || "",
-            lead.email || "",
-            lead.phone ?? "",
-            lead.company || "",
-            lead.bookingStatus || "",
-            lead.source || "",
-            leadSourceDetail(lead),
-            ...(lead.tags || []),
-          ].some((v) => (v || "").toLowerCase().includes(q))) &&
-        (filters.status === "archived" ? lead.archived : !lead.archived) &&
-        (!filters.source || sourceGroup(lead.source) === filters.source) &&
-        (!filters.tag || (lead.tags || []).includes(filters.tag)) &&
-        (!filters.owner || lead.owner === filters.owner) &&
-        (!filters.stage || displayStage(lead, pipeline) === filters.stage) &&
-        (filters.status !== "followup" || Boolean(lead.nextFollowUp || lead.nextFollowUpAt)) &&
-        (filters.status !== "pending_booking" || lead.bookingStatus === "Pending Booking" || lead.bookingStatus === "Pending" || (lead.tags || []).some((t) => /pending.?booking/i.test(t))) &&
-        (filters.status !== "qualified" ||
-          lead.qualificationStatus === "Qualified")
-      );
-    })
-    .sort((a, b) =>
-      sort === "name"
-        ? (a.name || "").localeCompare(b.name || "")
-        : sort === "value"
-          ? (b.value || 0) - (a.value || 0)
-          : sort === "source"
-            ? (a.source || "").localeCompare(b.source || "") || leadSourceDetail(a).localeCompare(leadSourceDetail(b))
-            : activityTime(b.lastActivity || "") - activityTime(a.lastActivity || ""),
-    );
+  const knownPipelineIds = useMemo(() => new Set(pipelines.map((p) => p.id)), [pipelines]);
+  const pipelineLeads = useMemo(
+    () =>
+      leads.filter((l) => {
+        const id = l.pipelineId ?? "main";
+        // Leads without a valid pipeline (e.g. created by public bookings) belong to the first pipeline.
+        return knownPipelineIds.has(id) ? id === pipeline.id : pipeline.id === pipelines[0]?.id;
+      }),
+    [leads, knownPipelineIds, pipeline.id, pipelines],
+  );
+  const active = useMemo(() => pipelineLeads.filter((l) => !l.archived), [pipelineLeads]);
+  const qualifiedCount = useMemo(
+    () => active.filter((l) => l.qualificationStatus === "Qualified").length,
+    [active],
+  );
+  const followUpCount = useMemo(
+    () => active.filter((l) => Boolean(l.nextFollowUp || l.nextFollowUpAt)).length,
+    [active],
+  );
+  const visible = useMemo(
+    () =>
+      pipelineLeads
+        .filter((lead) => {
+          const q = deferredQuery.trim().toLowerCase();
+          return (
+            (!q ||
+              [
+                lead.name || "",
+                lead.email || "",
+                lead.phone ?? "",
+                lead.company || "",
+                lead.bookingStatus || "",
+                lead.source || "",
+                leadSourceDetail(lead),
+                ...(lead.tags || []),
+              ].some((v) => (v || "").toLowerCase().includes(q))) &&
+            (filters.status === "archived" ? lead.archived : !lead.archived) &&
+            (!filters.source || sourceGroup(lead.source) === filters.source) &&
+            (!filters.tag || (lead.tags || []).includes(filters.tag)) &&
+            (!filters.owner || lead.owner === filters.owner) &&
+            (!filters.stage || displayStage(lead, pipeline) === filters.stage) &&
+            (filters.status !== "followup" || Boolean(lead.nextFollowUp || lead.nextFollowUpAt)) &&
+            (filters.status !== "pending_booking" || lead.bookingStatus === "Pending Booking" || lead.bookingStatus === "Pending" || (lead.tags || []).some((t) => /pending.?booking/i.test(t))) &&
+            (filters.status !== "qualified" ||
+              lead.qualificationStatus === "Qualified")
+          );
+        })
+        .sort((a, b) =>
+          sort === "name"
+            ? (a.name || "").localeCompare(b.name || "")
+            : sort === "value"
+              ? (b.value || 0) - (a.value || 0)
+              : sort === "source"
+                ? (a.source || "").localeCompare(b.source || "") || leadSourceDetail(a).localeCompare(leadSourceDetail(b))
+                : activityTime(b.lastActivity || "") - activityTime(a.lastActivity || ""),
+        ),
+    [pipelineLeads, deferredQuery, filters, pipeline, sort],
+  );
+  const cardsByStage = useMemo(() => {
+    const grouped = new Map<string, typeof visible>();
+    for (const stage of pipeline.stages) grouped.set(stage.id, []);
+    for (const lead of visible) {
+      const stageId = displayStage(lead, pipeline);
+      const bucket = grouped.get(stageId);
+      if (bucket) bucket.push(lead);
+    }
+    return grouped;
+  }, [pipeline, visible]);
   const contactPages = Math.max(1, Math.ceil(visible.length / rowsPerPage));
   const currentContactPage = Math.min(contactPage, contactPages);
   const contactStart = (currentContactPage - 1) * rowsPerPage;
-  const pageContacts = visible.slice(contactStart, contactStart + rowsPerPage);
+  const pageContacts = useMemo(
+    () => visible.slice(contactStart, contactStart + rowsPerPage),
+    [visible, contactStart, rowsPerPage],
+  );
   const filterCount = Object.values(filters).filter(Boolean).length;
-  const chosen = selected.filter((id) => visible.some((l) => l.id === id));
+  const visibleIdSet = useMemo(() => new Set(visible.map((l) => l.id)), [visible]);
+  const chosen = useMemo(() => selected.filter((id) => visibleIdSet.has(id)), [selected, visibleIdSet]);
+  const chosenSet = useMemo(() => new Set(chosen), [chosen]);
+  const stageMetaById = useMemo(
+    () => new Map(pipeline.stages.map((s) => [s.id, s])),
+    [pipeline.stages],
+  );
+  const isInitialLoading = leads.length === 0 && (api.loading || !leadsServerReady);
   const close = () => { if (!actions.busy && !messageBusy) setDialog(null); };
-  const openLead = (id: string) =>
-    setQuickId(id);
+  const openLead = useCallback((id: string) => setQuickId(id), []);
+  const handleDragEnd = useCallback(() => {
+    setDragged(null);
+    setOver(null);
+  }, []);
+  const handleMoveLead = useCallback(
+    (id: string, stage: import('../types/business').LeadStage) => {
+      void dispatch(moveLead({ id, stage }));
+      notify("Lead stage updated.");
+    },
+    [dispatch, notify],
+  );
   const newLead = (stage = pipeline.stages[0].id) => {
     setAddStage(stage);
     setDialog("add");
@@ -354,10 +534,13 @@ export function CRMLeads({ notify, isContactsPage }: { notify: (message: string)
     setFilters({ source: "", tag: "", owner: "", stage: "", status: "" });
     setQuery("");
   };
-  const toggleSelected = (id: string) =>
-    setSelected((prev) =>
-      prev.includes(id) ? prev.filter((v) => v !== id) : [...prev, id],
-    );
+  const toggleSelected = useCallback(
+    (id: string) =>
+      setSelected((prev) =>
+        prev.includes(id) ? prev.filter((v) => v !== id) : [...prev, id],
+      ),
+    [],
+  );
   const goTab = (t: string) => {
     const next = new URLSearchParams(params);
     next.set("tab", t);
@@ -392,28 +575,37 @@ export function CRMLeads({ notify, isContactsPage }: { notify: (message: string)
       close();
     });
   };
-  const allTasks = active.flatMap((l) =>
-    (l.tasks ?? []).map((t) => ({ ...t, lead: l })),
+  const allTasks = useMemo(
+    () => active.flatMap((l) => (l.tasks ?? []).map((t) => ({ ...t, lead: l }))),
+    [active],
   );
-  const filteredTasks = allTasks.filter((t) =>
-    matchesTask(
-      t.title,
-      t.lead.name,
-      taskStatus(t.done, t.due, today),
-      taskQuery,
-      taskFilter,
-    ),
-  );
-  const filteredFollowUps = active.filter(
-    (l) =>
-      l.nextFollowUp &&
-      matchesTask(
-        "Follow up with " + l.name,
-        l.name,
-        followUpStatus(l.nextFollowUp, l.nextFollowUpAt, today),
-        taskQuery,
-        taskFilter,
+  const filteredTasks = useMemo(
+    () =>
+      allTasks.filter((t) =>
+        matchesTask(
+          t.title,
+          t.lead.name,
+          taskStatus(t.done, t.due, today),
+          deferredTaskQuery,
+          taskFilter,
+        ),
       ),
+    [allTasks, today, deferredTaskQuery, taskFilter],
+  );
+  const filteredFollowUps = useMemo(
+    () =>
+      active.filter(
+        (l) =>
+          l.nextFollowUp &&
+          matchesTask(
+            "Follow up with " + l.name,
+            l.name,
+            followUpStatus(l.nextFollowUp, l.nextFollowUpAt, today),
+            deferredTaskQuery,
+            taskFilter,
+          ),
+      ),
+    [active, today, deferredTaskQuery, taskFilter],
   );
   const filterPanel = (
     <div className="crm-filter-bar">
@@ -459,21 +651,21 @@ export function CRMLeads({ notify, isContactsPage }: { notify: (message: string)
     </div>
   );
   return (
-    <CRMActionBoundary busy={actions.busy || api.loading}><div className="flex flex-col overflow-hidden crm2-page crm-workspace crm-pipeline-workspace">
+    <CRMActionBoundary busy={actions.busy}><div className={`flex flex-col overflow-hidden crm2-page crm-workspace crm-pipeline-workspace${isContactsOnly ? ' crm-contacts-page' : ''}`}>
       {templatePurchase.checkout}
       {api.error && <p className="crm-error" role="alert">{api.error} <button onClick={api.retry}>{translateText("Retry")}</button></p>}
-      {api.loading && <span className="sr-only" role="status" aria-live="polite">{translateText("Loading CRM…")}</span>}
+      {api.syncing && <span className="sr-only" role="status" aria-live="polite">{translateText("Loading CRM…")}</span>}
       <header className="crm2-header">
         <div className="crm2-header-left">
           <span className="crm2-header-icon">
             {isContactsOnly ? <Contact size={20} /> : <BarChart3 size={20} />}
           </span>
-          <div>
-            <div className="flex items-center gap-2.5">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2.5 flex-wrap">
               <h1 className="crm2-header-title">{translateText(isContactsOnly ? "Contacts" : "CRM & Leads")}</h1>
-              {api.loading && (
-                <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-medium bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400 border border-indigo-100 dark:border-indigo-900/50">
-                  <span className="w-1.5 h-1.5 rounded-full bg-indigo-600 dark:bg-indigo-400 animate-pulse" />
+              {api.syncing && (
+                <span className="crm-sync-pill inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-300 border border-indigo-100 dark:border-indigo-500/25">
+                  <span className="w-1.5 h-1.5 rounded-full bg-indigo-600 dark:bg-indigo-400 animate-pulse motion-reduce:animate-none" />
                   {translateText("Syncing…")}
                 </span>
               )}
@@ -530,6 +722,50 @@ export function CRMLeads({ notify, isContactsPage }: { notify: (message: string)
           )))}
         </nav>
       )}
+      {isContactsOnly && (
+        <div className="crm-contacts-summary-strip" role="region" aria-label={translateText("Contacts")}>
+          <button
+            type="button"
+            className={`crm-summary-pill${!filters.status && !query.trim() && filterCount === 0 ? ' is-active' : ''}`}
+            onClick={resetFilters}
+          >
+            <span className="crm-summary-pill-dot is-violet" aria-hidden="true" />
+            <span className="crm-summary-pill-label">{translateText("Total Contacts")}</span>
+            <strong className="crm-summary-pill-value tabular-nums">{active.length}</strong>
+          </button>
+          <div className={`crm-summary-pill is-static${filterCount > 0 || query.trim() ? ' is-highlighted' : ''}`}>
+            <span className="crm-summary-pill-dot is-slate" aria-hidden="true" />
+            <span className="crm-summary-pill-label">{translateText("Showing")}</span>
+            <strong className="crm-summary-pill-value tabular-nums">{visible.length}</strong>
+          </div>
+          <button
+            type="button"
+            className={`crm-summary-pill${filters.status === 'qualified' ? ' is-active' : ''}`}
+            onClick={() => setFilters(prev => ({ ...prev, status: prev.status === 'qualified' ? '' : 'qualified' }))}
+            aria-pressed={filters.status === 'qualified'}
+          >
+            <span className="crm-summary-pill-dot is-emerald" aria-hidden="true" />
+            <span className="crm-summary-pill-label">{translateText("Qualified")}</span>
+            <strong className="crm-summary-pill-value tabular-nums">{qualifiedCount}</strong>
+          </button>
+          <button
+            type="button"
+            className={`crm-summary-pill${filters.status === 'followup' ? ' is-active' : ''}`}
+            onClick={() => setFilters(prev => ({ ...prev, status: prev.status === 'followup' ? '' : 'followup' }))}
+            aria-pressed={filters.status === 'followup'}
+          >
+            <span className="crm-summary-pill-dot is-amber" aria-hidden="true" />
+            <span className="crm-summary-pill-label">{translateText("Needs follow-up")}</span>
+            <strong className="crm-summary-pill-value tabular-nums">{followUpCount}</strong>
+          </button>
+          {(filterCount > 0 || query.trim()) && (
+            <button type="button" className="crm-summary-clear" onClick={resetFilters}>
+              <X size={12} />
+              <span>{translateText("Clear filters")}</span>
+            </button>
+          )}
+        </div>
+      )}
       {(tab === "pipeline" || tab === "contacts") && (
         <>
           <div className="crm-toolbar">
@@ -542,6 +778,16 @@ export function CRMLeads({ notify, isContactsPage }: { notify: (message: string)
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
               />
+              {query && (
+                <button
+                  type="button"
+                  className="crm-search-clear"
+                  aria-label={translateText("Clear search")}
+                  onClick={() => setQuery("")}
+                >
+                  <X size={13} />
+                </button>
+              )}
             </label>
             <div className="crm-filter-anchor" ref={filterRef}>
               <button
@@ -630,9 +876,7 @@ export function CRMLeads({ notify, isContactsPage }: { notify: (message: string)
               }}
             >
               {localizeNode(pipeline.stages.map((stage) => {
-                const cards = visible.filter(
-                  (l) => displayStage(l, pipeline) === stage.id,
-                );
+                const cards = cardsByStage.get(stage.id) ?? [];
                 return (
                   <section
                     key={stage.id}
@@ -652,7 +896,7 @@ export function CRMLeads({ notify, isContactsPage }: { notify: (message: string)
                       const id =
                         e.dataTransfer.getData("text/plain") || dragged;
                       if (id && active.some((l) => l.id === id)) {
-                        dispatch(moveLead({ id, stage: stage.id }));
+                        void dispatch(moveLead({ id, stage: stage.id }));
                         notify(`Lead moved to ${stage.label}.`);
                       }
                       setDragged(null);
@@ -663,7 +907,7 @@ export function CRMLeads({ notify, isContactsPage }: { notify: (message: string)
                       <div>
                         <i style={{ background: stage.color }} />
                         <b>{stage.label}</b>
-                        <span>{localizeNode(cards.length)}</span>
+                        <span className="tabular-nums">{localizeNode(cards.length)}</span>
                         <OptionsMenu
                           label={`Options for ${stage.label} stage`}
                           actions={[
@@ -679,7 +923,7 @@ export function CRMLeads({ notify, isContactsPage }: { notify: (message: string)
                         />
                       </div>
                       <small>
-                        <span dir="ltr">{stageMoney(cards as { value?: number; currency?: string }[])}</span>
+                        <span dir="ltr" className="tabular-nums">{stageMoney(cards as { value?: number; currency?: string }[])}</span>
                       </small>
                       <button
                         className="crm-stage-add"
@@ -689,32 +933,45 @@ export function CRMLeads({ notify, isContactsPage }: { notify: (message: string)
                         <Plus size={12} />{translateText("Add Lead")}</button>
                     </div>
                     <div className="min-h-0 overflow-y-auto crm-stage-cards">
-                      {localizeNode(cards.map((lead) => (
-                        <LeadCard
-                          key={lead.id}
-                          lead={lead}
-                          pipeline={pipeline}
-                          base={base}
-                          onOpen={() => setQuickId(lead.id)}
-                          dragging={dragged === lead.id}
-                          onDragStart={setDragged}
-                          onDragEnd={() => {
-                            setDragged(null);
-                            setOver(null);
-                          }}
-                          onMove={(id, stage) => {
-                            dispatch(moveLead({ id, stage }));
-                            notify("Lead stage updated.");
-                          }}
-                        />
-                      )))}
-                      {localizeNode(cards.length === 0 && (
-                        <div className="crm-empty-stage">
-                          <Users size={20} />
-                          <span>{translateText("No leads yet")}</span>
-                          <small>{translateText("Drop a lead or add one above")}</small>
+                      {isInitialLoading ? (
+                        <div className="crm-stage-skeleton-list" aria-hidden="true">
+                          {[0, 1, 2].map((idx) => (
+                            <div key={idx} className="crm-skeleton-card">
+                              <div className="crm-skeleton-row">
+                                <span className="crm-skel crm-skel-avatar" />
+                                <div className="crm-skeleton-lines">
+                                  <span className="crm-skel crm-skel-title" />
+                                  <span className="crm-skel crm-skel-sub" />
+                                </div>
+                              </div>
+                              <span className="crm-skel crm-skel-pill" />
+                            </div>
+                          ))}
                         </div>
-                      ))}
+                      ) : (
+                        <>
+                          {cards.map((lead) => (
+                            <LeadCard
+                              key={lead.id}
+                              lead={lead}
+                              pipeline={pipeline}
+                              base={base}
+                              onOpen={() => openLead(lead.id)}
+                              dragging={dragged === lead.id}
+                              onDragStart={setDragged}
+                              onDragEnd={handleDragEnd}
+                              onMove={handleMoveLead}
+                            />
+                          ))}
+                          {localizeNode(cards.length === 0 && (
+                            <div className="crm-empty-stage">
+                              <Users size={20} />
+                              <span>{translateText("No leads yet")}</span>
+                              <small>{translateText("Drop a lead or add one above")}</small>
+                            </div>
+                          ))}
+                        </>
+                      )}
                     </div>
                   </section>
                 );
@@ -722,7 +979,7 @@ export function CRMLeads({ notify, isContactsPage }: { notify: (message: string)
             </div>
           ) : (
             <>
-              <div className="crm-bulk-bar">
+              <div className={`crm-bulk-bar${chosen.length > 0 ? ' has-selection' : ''}`}>
                 <label>
                   <input
                     type="checkbox"
@@ -823,110 +1080,78 @@ export function CRMLeads({ notify, isContactsPage }: { notify: (message: string)
                     </tr>
                   </thead>
                   <tbody>
-                    {pageContacts.map((lead) => {
-                      const identity = resolveLeadContactIdentity(lead);
-                      const stageMeta = pipeline.stages.find((s) => s.id === displayStage(lead, pipeline)) || pipeline.stages[0];
-                      return (
-                      <tr key={lead.id} onClick={() => openLead(lead.id)} className={chosen.includes(lead.id) ? "is-selected" : ""}>
-                        <td className="text-center" onClick={(e) => e.stopPropagation()}>
-                          <input
-                            type="checkbox"
-                            aria-label={formatDisplayMessage('Select {{0}}', lead.name)}
-                            checked={chosen.includes(lead.id)}
-                            onChange={() => toggleSelected(lead.id)}
-                          />
-                        </td>
-                        <td className="text-start">
-                          <Link
-                            to={`${base}/opportunities/${encodeURIComponent(lead.id)}`}
-                            onClick={e => { e.preventDefault(); openLead(lead.id); }}
-                            className="crm-table-person"
-                          >
-                            <CRMAvatar lead={lead} />
-                            <b title={lead.name} className="crm-table-person-name">{lead.name || translateText("Unnamed contact")}</b>
-                          </Link>
-                        </td>
-                        <td className="text-start crm-contact-info-cell">
-                          {identity.realEmail ? (
-                            <span className="crm-contact-primary" title={identity.realEmail}>
-                              <Mail size={12} className="crm-contact-line-icon" />
-                              <span className="crm-contact-email-text" dir="ltr">{identity.realEmail}</span>
-                            </span>
-                          ) : identity.isFacebook ? (
-                            <span className="crm-contact-primary is-facebook" title={identity.facebookHandle}>
-                              <span className="crm-contact-fb-badge"><FacebookMark size={10} /></span>
-                              <span className="crm-contact-email-text" dir="ltr">{identity.facebookHandle}</span>
-                            </span>
-                          ) : (
-                            <span className="crm-contact-primary is-muted">{translateText("No email added")}</span>
-                          )}
-                          <small className="crm-contact-secondary">
-                            {lead.phone ? (
-                              <>
-                                <Phone size={11} className="crm-contact-line-icon" />
-                                <span dir="ltr">{lead.phone}</span>
-                              </>
-                            ) : identity.isFacebook && identity.realEmail ? (
-                              <span className="crm-contact-fb-sub" title={identity.facebookHandle}>
-                                <FacebookMark size={10} />
-                                <span dir="ltr">{identity.facebookHandle}</span>
-                              </span>
-                            ) : (
-                              translateText("No phone added")
-                            )}
-                          </small>
-                        </td>
-                        <td className="text-start crm-company-cell" title={lead.company || undefined}>{lead.company || "—"}</td>
-                        <td className="text-center crm-source-cell">
-                          <SourceBadge source={lead.source} />{localizeNode((lead.tags || []).filter(t => /^(course|digital product|service)$/i.test(t)).map(t => <TagBadge key={t} tag={t} />))}
-                          {(() => { const detail = leadSourceDetail(lead); return detail ? <small className="crm-source-detail" title={detail}><bdi>{detail}</bdi></small> : null; })()}
-                        </td>
-                        <td className="text-center">
-                          <span
-                            className="crm-stage-pill"
-                            style={{
-                              color: stageMeta.color,
-                              backgroundColor: `${stageMeta.color}16`,
-                              borderColor: `${stageMeta.color}36`,
-                            }}
-                          >
-                            {localizeNode(stageMeta.label)}
-                          </span>
-                        </td>
-                        <td className="text-start crm-owner-cell">{localizeNode(lead.owner)}</td>
-                        <td className="text-center crm-date-cell" title={lead.lastActivity || undefined}>
-                          {localizeNode(compactActivity(lead.lastActivity))}
-                        </td>
-                        <td className="text-center crm-date-cell">
-                          {localizeNode(lead.createdAt
-                            ? new Date(lead.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
-                            : "Not recorded")}
-                        </td>
-                        <td className="text-center">
-                          <button
-                            className="crm-row-open-btn"
-                            aria-label={formatDisplayMessage('Open {{0}}', lead.name)}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              openLead(lead.id);
-                            }}
-                          >
-                            <ArrowRight size={14} className="rtl:rotate-180" />
-                          </button>
-                        </td>
-                      </tr>
-                    );})}
+                    {isInitialLoading
+                      ? Array.from({ length: 6 }, (_, idx) => (
+                          <tr key={`skel-${idx}`} className="crm-table-skeleton-row" aria-hidden="true">
+                            <td className="text-center"><span className="crm-skel crm-skel-box" /></td>
+                            <td className="text-start">
+                              <div className="crm-table-person">
+                                <span className="crm-skel crm-skel-avatar" />
+                                <span className="crm-skel crm-skel-name" />
+                              </div>
+                            </td>
+                            <td className="text-start">
+                              <span className="crm-skel crm-skel-email" />
+                              <span className="crm-skel crm-skel-phone" />
+                            </td>
+                            <td className="text-start"><span className="crm-skel crm-skel-short" /></td>
+                            <td className="text-center"><span className="crm-skel crm-skel-pill" /></td>
+                            <td className="text-center"><span className="crm-skel crm-skel-pill" /></td>
+                            <td className="text-start"><span className="crm-skel crm-skel-short" /></td>
+                            <td className="text-center"><span className="crm-skel crm-skel-date" /></td>
+                            <td className="text-center"><span className="crm-skel crm-skel-date" /></td>
+                            <td className="text-center"><span className="crm-skel crm-skel-btn" /></td>
+                          </tr>
+                        ))
+                      : pageContacts.map((lead) => {
+                          const stageMeta =
+                            stageMetaById.get(displayStage(lead, pipeline)) || pipeline.stages[0];
+                          return (
+                            <ContactTableRow
+                              key={lead.id}
+                              lead={lead}
+                              stageMeta={stageMeta}
+                              base={base}
+                              selected={chosenSet.has(lead.id)}
+                              onOpen={openLead}
+                              onToggle={toggleSelected}
+                            />
+                          );
+                        })}
                   </tbody>
                 </table>
-                {localizeNode(!visible.length && (
+                {localizeNode(!isInitialLoading && !visible.length && (
                   <div className="crm-empty">
-                    <Search size={28} />
-                    <h3>{translateText("No matching contacts")}</h3>
-                    <p>{translateText("Try another search or clear your filters.")}</p>
-                    <button
-                      className="crm2-btn-secondary"
-                      onClick={resetFilters}
-                    >{translateText("Clear filters")}</button>
+                    <span className="crm-empty-icon-wrap" aria-hidden="true">
+                      {active.length === 0 ? <Users size={24} /> : <Search size={24} />}
+                    </span>
+                    <h3>{translateText(active.length === 0 ? "No leads yet" : "No matching contacts")}</h3>
+                    <p>
+                      {translateText(
+                        active.length === 0
+                          ? "Manage and view all your customer contacts and leads"
+                          : "Try another search or clear your filters.",
+                      )}
+                    </p>
+                    <div className="crm-empty-actions">
+                      {active.length === 0 ? (
+                        <>
+                          {!isViewer && (
+                            <button className="crm2-btn-primary" onClick={() => newLead()}>
+                              <Plus size={14} />{translateText(isContactsOnly ? "Add Contact" : "Add Lead")}
+                            </button>
+                          )}
+                          <button className="crm2-btn-secondary" onClick={() => setDialog("import")}>
+                            <Upload size={14} />{translateText("Import")}
+                          </button>
+                        </>
+                      ) : (
+                        <button
+                          className="crm2-btn-secondary"
+                          onClick={resetFilters}
+                        >{translateText("Clear filters")}</button>
+                      )}
+                    </div>
                   </div>
                 ))}
               </div>
@@ -945,7 +1170,7 @@ export function CRMLeads({ notify, isContactsPage }: { notify: (message: string)
                     }))}
                   />
                 </label>
-                <span role="status">
+                <span role="status" className="tabular-nums">
                   {formatDisplayMessage(
                     'Showing {{0}}–{{1}} of {{2}} contacts',
                     visible.length ? contactStart + 1 : 0,
@@ -959,7 +1184,7 @@ export function CRMLeads({ notify, isContactsPage }: { notify: (message: string)
                     disabled={currentContactPage === 1}
                     onClick={() => setContactPage(currentContactPage - 1)}
                   >{translateText("Previous")}</button>
-                  <span>{translateText("Page ")}{localizeNode(currentContactPage)}{translateText(" of ")}{localizeNode(contactPages)}
+                  <span className="tabular-nums">{translateText("Page ")}{localizeNode(currentContactPage)}{translateText(" of ")}{localizeNode(contactPages)}
                   </span>
                   <button
                     className="crm2-btn-secondary"

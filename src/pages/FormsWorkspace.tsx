@@ -3,7 +3,9 @@ import { TemplateFormShowcase, isHalfWidthFormField } from './TemplateBlocks';
 import { hexLuminance, normalizeHexColor, resolveFormTheme } from './form-theme';
 import { FormCustomThemeEditor, type FormCustomColors } from './FormCustomThemeEditor';
 import { useActiveBrandKit } from '../branding/activeBrandKit';
-import { useUILanguage, translateText, localizeNode, formatDisplayMessage } from '../i18n/display';
+import { useUILanguage, translateText, formatDisplayMessage } from '../i18n/display';
+import { motion } from 'framer-motion';
+import { useActiveLine, usePaneReveal, useWorkspaceMotion } from './WorkspaceMotion';
 import React, { useState, useMemo } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { createPortal } from 'react-dom';
@@ -12,12 +14,10 @@ import { collection, deleteDoc, doc, onSnapshot, query, where } from 'firebase/f
 import { createPageAsset } from './page-templates';
 import type { Asset, Workspace } from './asset-model';
 import { readWorkspace } from './asset-model';
-import type { BuilderSection } from './BuilderWorkspace';
 import { BuilderWorkspace } from './BuilderWorkspace';
 import { findFormSection } from './form-sections';
 import { changeSection } from './funnel-tree';
-import { flushAssetWrites, normalizeFirestoreData } from '../backend/workspace';
-import { decodeFirestoreValue } from '../backend/firestoreCodec';
+import { flushAssetWrites, useEntities } from '../backend/workspace';
 import { CRMRouting } from './CRMRouting';
 import { publishWorkspaceAsset, unpublishWorkspaceAsset, deleteWorkspaceAsset } from '../backend/hosting';
 import { backendError, db } from '../backend/firebase';
@@ -78,6 +78,7 @@ interface FormsWorkspaceProps {
   workspace: Workspace;
   save: (update: (w: Workspace) => Workspace) => Promise<unknown>;
   go: (path: string) => void;
+  loading?: boolean;
   initialSelected?: string;
   onComplete?: (asset: Asset) => void;
   onCancel?: () => void;
@@ -200,6 +201,8 @@ interface DeleteFormModalProps {
 }
 
 function DeleteFormModal({ form, isOpen, onClose, onConfirm, deleting }: DeleteFormModalProps) {
+  const language = useUILanguage();
+  const { reveal } = useWorkspaceMotion();
   if (!isOpen || !form) return null;
 
   const isPublished = form.document?.funnel?.status === 'Published';
@@ -213,7 +216,7 @@ function DeleteFormModal({ form, isOpen, onClose, onConfirm, deleting }: DeleteF
 
   return createPortal(
     <div className="delete-form-modal-overlay" onClick={onClose}>
-      <div className="delete-form-modal-card" onClick={e => e.stopPropagation()}>
+      <motion.div {...reveal} role="alertdialog" aria-modal="true" aria-label={translateText("Delete Form Permanently?")} className="delete-form-modal-card" onClick={e => e.stopPropagation()}>
         <div className="delete-form-modal-header">
           <div className="delete-form-icon-halo">
             <Trash2 size={24} />
@@ -234,7 +237,7 @@ function DeleteFormModal({ form, isOpen, onClose, onConfirm, deleting }: DeleteF
               <div className="delete-form-asset-meta">
                 <span>{formatDisplayMessage(fieldCount === 1 ? '{{0}} input field' : '{{0}} input fields', fieldCount)}</span>
                 <span>•</span>
-                <span>{translateText("Updated ")}{new Date(form.updated).toLocaleDateString('en-US')}</span>
+                <span>{translateText("Updated ")}{new Date(form.updated).toLocaleDateString(language)}</span>
               </div>
             </div>
             <span className={`form-status-pill ${isPublished ? 'published' : 'draft'}`}>
@@ -278,14 +281,81 @@ function DeleteFormModal({ form, isOpen, onClose, onConfirm, deleting }: DeleteF
             )}
           </button>
         </div>
-      </div>
+      </motion.div>
     </div>,
     document.body
   );
 }
 
-export function FormsWorkspace({ workspace, save, go, initialSelected, onComplete, onCancel, onStudioChange }: FormsWorkspaceProps) {
+const currentIso = () => new Date().toISOString();
+const makeFieldId = (type: string) => `${type}_${crypto.randomUUID().slice(0, 8)}`;
+const EMPTY_ASSET_MAP = new Map<string, Asset>();
+const EMPTY_URL_MAP = new Map<string, string>();
+const EMPTY_COUNT_MAP = new Map<string, number>();
+
+function useFields(serialized?: string): FormField[] {
+  return useMemo(() => {
+    try {
+      return JSON.parse(serialized || '[]');
+    } catch {
+      return [];
+    }
+  }, [serialized]);
+}
+
+// The serialized schema is re-parsed after each field change. Compare the displayed
+// values so unrelated fields (including long option lists) keep their rendered preview.
+const FieldPreview = React.memo(function FieldPreview({ field }: { field: FormField }) {
   useUILanguage();
+  return (
+    <div>
+    {field.type === 'textarea' ? (
+      <div className="form-field-preview-control" style={{ minHeight: 64, alignItems: 'flex-start' }}>
+        <span>{field.placeholder || translateText("Long text message...")}</span>
+      </div>
+    ) : field.type === 'select' ? (
+      <div className="form-field-preview-control select-preview">
+        <span>{field.placeholder || translateText("Choose an option...")}</span>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: '#7C3AED', fontSize: 12 }}>
+          <span>{field.options?.length || 0}{translateText(" choices")}</span>
+          <ChevronDown size={15} />
+        </div>
+      </div>
+    ) : field.type === 'radio' ? (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: '4px 0' }}>
+        {(field.options || []).map((opt, i) => (
+          <label key={i} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
+            <input type="radio" disabled checked={i === 0} style={{ accentColor: '#7C3AED' }} />
+            <span>{opt}</span>
+          </label>
+        ))}
+      </div>
+    ) : field.type === 'checkbox' ? (
+      <label style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 13 }}>
+        <input type="checkbox" disabled checked style={{ accentColor: '#7C3AED' }} />
+        <span>{field.label}</span>
+      </label>
+    ) : (
+      <div className="form-field-preview-control">
+        <span>{field.placeholder || field.label}</span>
+      </div>
+    )}
+    {field.helperText && (
+      <div style={{ fontSize: 11, color: 'var(--form-text-muted)', marginTop: 4 }}>
+        {field.helperText}
+      </div>
+    )}
+  </div>
+  );
+}, ({ field: a }, { field: b }) =>
+  a.type === b.type && a.label === b.label && a.placeholder === b.placeholder &&
+  a.helperText === b.helperText && (a.options === b.options ||
+    (a.options?.length === b.options?.length && !!a.options?.every((value, i) => value === b.options?.[i])))
+);
+
+export function FormsWorkspace({ workspace, save, loading, initialSelected, onComplete, onCancel, onStudioChange }: FormsWorkspaceProps) {
+  const activeLine = useActiveLine('forms-filter');
+  const { reveal, card } = useWorkspaceMotion();
   const location = useLocation();
   const navigate = useNavigate();
   const searchParams = useMemo(() => {
@@ -309,32 +379,61 @@ export function FormsWorkspace({ workspace, save, go, initialSelected, onComplet
   const tenantId = useSelector((s: RootState) => s.auth.tenant?.id ?? '');
   const crmPipelines = useSelector((s: RootState) => s.crm.pipelines).filter(p => !p.archived);
   const [selected, setSelected] = useState<string>(initialSelected ?? querySelected);
+  const [prevQuerySelected, setPrevQuerySelected] = useState(querySelected);
+  if (prevQuerySelected !== querySelected) {
+    setPrevQuerySelected(querySelected);
+    if (querySelected && querySelected !== selected) {
+      setSelected(querySelected);
+    }
+  }
   const uiLang = useUILanguage();
   const ar = uiLang.startsWith('ar');
   const [formMode, setFormMode] = useState<'fast' | 'advanced'>('fast');
   const [mobileStudioPane, setMobileStudioPane] = useState<'canvas' | 'fields' | 'settings'>('canvas');
+  const studioGrid = usePaneReveal(mobileStudioPane, ar);
   const [activeTab, setActiveTab] = useState<'builder' | 'preview'>('builder');
   const [selectedFieldId, setSelectedFieldId] = useState<string>('');
-  const [busy, setBusy] = useState(false);
+  const [working, setBusy] = useState(false);
   const [showAiDraft, setShowAiDraft] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'All' | 'Published' | 'Draft' | 'CRM Connected'>('All');
   const [searchFocused, setSearchFocused] = useState(false);
-  const [activeSearchIdx, setActiveSearchIdx] = useState(0);
+  const publicationLock = React.useRef(false);
+  const [publicationBusy, setPublicationBusy] = useState(false);
+  const busy = working || publicationBusy;
+  const setPublicationPending = (pending: boolean) => {
+    publicationLock.current = pending;
+    setPublicationBusy(pending);
+  };
   const searchContainerRef = React.useRef<HTMLDivElement>(null);
 
-  // Real-time Firebase state for forms, published_sites, leads & pipelines
-  const [firebaseFormsMap, setFirebaseFormsMap] = useState<Map<string, Asset>>(() => new Map());
-  const [livePublishedSites, setLivePublishedSites] = useState<Map<string, string>>(() => new Map());
-  const [liveFormLeadsCount, setLiveFormLeadsCount] = useState<number>(0);
-  const [liveFormLeadsByAsset, setLiveFormLeadsByAsset] = useState<Map<string, number>>(() => new Map());
-  const [optimisticPub, setOptimisticPub] = useState<Record<string, { published: boolean; url?: string }>>({});
-
-  React.useEffect(() => {
-    if (querySelected && querySelected !== selected) {
-      setSelected(querySelected);
+  // Reuse WorkspaceData's live assets & leads stores instead of opening duplicate collection listeners.
+  const workspaceLeads = useEntities<Record<string, unknown>>('leads');
+  const [rawLivePublishedSites, setLivePublishedSites] = useState<Map<string, string>>(() => new Map());
+  const firebaseFormsMap = EMPTY_ASSET_MAP;
+  const livePublishedSites = tenantId ? rawLivePublishedSites : EMPTY_URL_MAP;
+  const { liveFormLeadsCount, liveFormLeadsByAsset } = useMemo(() => {
+    if (!tenantId || !workspaceLeads.length) {
+      return { liveFormLeadsCount: 0, liveFormLeadsByAsset: EMPTY_COUNT_MAP };
     }
-  }, [querySelected]);
+    let total = 0;
+    const byAsset = new Map<string, number>();
+    for (const d of workspaceLeads) {
+      if (!d) continue;
+      const assetRefId = String(d.sourceAssetId || d.assetId || d.formAssetId || d.funnelId || '');
+      const isFormLead =
+        Boolean(assetRefId) ||
+        /form|funnel|website|landing/i.test(String(d.source || d.channel || ''));
+      if (isFormLead) {
+        total += 1;
+        if (assetRefId) {
+          byAsset.set(assetRefId, (byAsset.get(assetRefId) ?? 0) + 1);
+        }
+      }
+    }
+    return { liveFormLeadsCount: total, liveFormLeadsByAsset: byAsset };
+  }, [tenantId, workspaceLeads]);
+  const [optimisticPub, setOptimisticPub] = useState<Record<string, { published: boolean; url?: string }>>({});
 
   React.useEffect(() => {
     onStudioChange?.(Boolean(selected));
@@ -342,28 +441,7 @@ export function FormsWorkspace({ workspace, save, go, initialSelected, onComplet
   }, [selected, onStudioChange]);
 
   React.useEffect(() => {
-    if (!tenantId) {
-      setFirebaseFormsMap(new Map());
-      setLivePublishedSites(new Map());
-      setLiveFormLeadsCount(0);
-      setLiveFormLeadsByAsset(new Map());
-      return;
-    }
-
-    const unsubAssets = onSnapshot(
-      collection(db, 'tenants', tenantId, 'assets'),
-      snap => {
-        const next = new Map<string, Asset>();
-        snap.docs.forEach(docSnap => {
-          const decoded = decodeFirestoreValue(normalizeFirestoreData({ ...docSnap.data(), id: docSnap.id })) as Asset;
-          if (decoded?.formAsset && !decoded.archived) {
-            next.set(docSnap.id, decoded);
-          }
-        });
-        setFirebaseFormsMap(next);
-      },
-      () => {}
-    );
+    if (!tenantId) return;
 
     const unsubPublished = onSnapshot(
       query(collection(db, PUBLISHED_SITES), where('tenantId', '==', tenantId)),
@@ -380,34 +458,8 @@ export function FormsWorkspace({ workspace, save, go, initialSelected, onComplet
       () => {}
     );
 
-    const unsubLeads = onSnapshot(
-      collection(db, 'tenants', tenantId, 'leads'),
-      snap => {
-        let total = 0;
-        const byAsset = new Map<string, number>();
-        snap.docs.forEach(docSnap => {
-          const d = docSnap.data();
-          const assetRefId = String(d.sourceAssetId || d.assetId || d.formAssetId || d.funnelId || '');
-          const isFormLead =
-            Boolean(assetRefId) ||
-            /form|funnel|website|landing/i.test(String(d.source || d.channel || ''));
-          if (isFormLead) {
-            total += 1;
-            if (assetRefId) {
-              byAsset.set(assetRefId, (byAsset.get(assetRefId) ?? 0) + 1);
-            }
-          }
-        });
-        setLiveFormLeadsCount(total);
-        setLiveFormLeadsByAsset(byAsset);
-      },
-      () => {}
-    );
-
     return () => {
-      unsubAssets();
       unsubPublished();
-      unsubLeads();
     };
   }, [tenantId]);
 
@@ -516,7 +568,8 @@ export function FormsWorkspace({ workspace, save, go, initialSelected, onComplet
   }, []);
 
   const handleUnpublishForm = async (targetForm: Asset) => {
-    setBusy(true);
+    if (publicationLock.current) return;
+    setPublicationPending(true);
     setOptimisticPub(prev => ({ ...prev, [targetForm.id]: { published: false, url: '' } }));
     try {
       await unpublishWorkspaceAsset(targetForm.id);
@@ -529,19 +582,14 @@ export function FormsWorkspace({ workspace, save, go, initialSelected, onComplet
       });
       showToast.error(backendError(err));
     } finally {
-      setBusy(false);
+      setPublicationPending(false);
     }
   };
 
   const asset = useMemo(() => forms.find(a => a.id === selected), [forms, selected]);
   const block = findFormSection(asset?.document.pages[0]?.sections ?? []);
-  const fields: FormField[] = useMemo(() => {
-    try {
-      return JSON.parse(block?.content.customFields || '[]');
-    } catch {
-      return [];
-    }
-  }, [block?.content.customFields]);
+  const fields = useFields(block?.content.customFields);
+  const studioOpen = Boolean(asset && block);
 
   const targets = useMemo(() => workspace.assets.filter(a => !a.formAsset && !a.archived), [workspace.assets]);
   const target = targets.find(a => a.id === targetId);
@@ -597,7 +645,7 @@ export function FormsWorkspace({ workspace, save, go, initialSelected, onComplet
 
   // Field Manipulation
   const addField = (type: FormFieldType) => {
-    const id = `${type}_${Date.now().toString(36)}`;
+    const id = makeFieldId(type);
     const defaults: Record<FormFieldType, { label: string; placeholder: string; options: string[] }> = {
       text: { label: 'Single Line Text', placeholder: 'Enter text...', options: [] },
       email: { label: 'Email Address', placeholder: 'name@example.com', options: [] },
@@ -622,7 +670,7 @@ export function FormsWorkspace({ workspace, save, go, initialSelected, onComplet
     void changeFields(next);
     setSelectedFieldId(id);
     setMobileStudioPane('canvas');
-    showToast.success(`Added ${newField.label}`);
+    showToast.success(translateText('Field added') + ' · ' + newField.label);
   };
 
   const moveField = (index: number, direction: 'up' | 'down') => {
@@ -637,13 +685,13 @@ export function FormsWorkspace({ workspace, save, go, initialSelected, onComplet
   const duplicateField = (field: FormField) => {
     const copy: FormField = {
       ...structuredClone(field),
-      id: `${field.type}_${Date.now().toString(36)}`,
+      id: makeFieldId(field.type),
       label: `${field.label} (Copy)`
     };
     const next = [...fields, copy];
     void changeFields(next);
     setSelectedFieldId(copy.id);
-    showToast.success('Field duplicated');
+    showToast.success(translateText('Field duplicated'));
   };
 
   const removeField = (id: string) => {
@@ -652,12 +700,13 @@ export function FormsWorkspace({ workspace, save, go, initialSelected, onComplet
     if (selectedFieldId === id) {
       setSelectedFieldId(next[0]?.id || '');
     }
-    showToast.info('Field removed');
+    showToast.info(translateText('Field removed'));
   };
 
   const updateActiveField = (patch: Partial<FormField>) => {
     if (!activeField) return;
     const next = fields.map(f => (f.id === activeField.id ? { ...f, ...patch } : f));
+    if (patch.id !== undefined) setSelectedFieldId(patch.id);
     void changeFields(next);
   };
 
@@ -695,7 +744,7 @@ export function FormsWorkspace({ workspace, save, go, initialSelected, onComplet
     const preset = PRESET_OPTIONS[presetName];
     if (!preset || !activeField) return;
     updateActiveField({ options: [...preset] });
-    showToast.success(`Loaded "${presetName}" options`);
+    showToast.success(formatDisplayMessage('Loaded "{{0}}" options', presetName));
   };
 
   const applyBulkOptions = (text: string) => {
@@ -708,7 +757,7 @@ export function FormsWorkspace({ workspace, save, go, initialSelected, onComplet
       updateActiveField({ options: items });
       setBulkOptionMode(false);
       setBulkOptionText('');
-      showToast.success(`Loaded ${items.length} choices`);
+      showToast.success(translateText('Choices added') + ' · ' + items.length.toLocaleString(uiLang));
     }
   };
 
@@ -720,7 +769,7 @@ export function FormsWorkspace({ workspace, save, go, initialSelected, onComplet
       await save(w => ({ ...w, assets: [a, ...w.assets] }));
       setSelected(a.id);
       setSelectedFieldId(fields[0]?.id || 'name');
-      showToast.success('Form created');
+      showToast.success(translateText('Form created'));
     } catch (e) {
       showToast.error(backendError(e));
     } finally {
@@ -768,9 +817,12 @@ export function FormsWorkspace({ workspace, save, go, initialSelected, onComplet
     showToast.success(translateText('Form draft created'));
   };
 
+  const createBlankRef = React.useRef(createBlank);
+  React.useLayoutEffect(() => { createBlankRef.current = createBlank; });
+
   React.useEffect(() => {
     const onCreateBlank = () => {
-      if (!busy) void createBlank('New Lead Capture Form');
+      if (!busy) void createBlankRef.current('New Lead Capture Form');
     };
     const onCreateAi = () => {
       if (!busy) setShowAiDraft(true);
@@ -792,7 +844,7 @@ export function FormsWorkspace({ workspace, save, go, initialSelected, onComplet
   React.useEffect(() => {
     if (actionParam === 'create' && !autoCreatedRef.current) {
       autoCreatedRef.current = true;
-      void createBlank('New Lead Capture Form');
+      void createBlankRef.current('New Lead Capture Form');
     }
   }, [actionParam]);
 
@@ -888,6 +940,7 @@ export function FormsWorkspace({ workspace, save, go, initialSelected, onComplet
 
   // Filtered forms in Hub
   const filteredForms = useMemo(() => {
+    if (studioOpen) return [];
     const q = searchQuery.trim().toLowerCase();
     return forms.filter(f => {
       const pub = isFormLive(f);
@@ -906,41 +959,11 @@ export function FormsWorkspace({ workspace, save, go, initialSelected, onComplet
               : !pub;
       return matchesSearch && matchesStatus;
     });
-  }, [forms, searchQuery, statusFilter, isFormLive, isFormRouted]);
-
-  // Suggestions shown when focusing the search box
-  const searchSuggestions = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    const list = forms.filter(f => {
-      const pub = isFormLive(f);
-      const routed = isFormRouted(f);
-      const matchesStatus =
-        statusFilter === 'All'
-          ? true
-          : statusFilter === 'Published'
-            ? pub
-            : statusFilter === 'CRM Connected'
-              ? routed
-              : !pub;
-      if (!matchesStatus) return false;
-      if (!q) return true;
-      const sec = findFormSection(f.document?.pages?.[0]?.sections ?? []);
-      const rawFields = sec?.content?.customFields || '';
-      return (
-        f.name.toLowerCase().includes(q) ||
-        (f.description || '').toLowerCase().includes(q) ||
-        rawFields.toLowerCase().includes(q)
-      );
-    });
-    return [...list]
-      .sort((a, b) => String(b.updated || '').localeCompare(String(a.updated || '')))
-      .slice(0, 6);
-  }, [forms, searchQuery, statusFilter, isFormLive, isFormRouted]);
+  }, [forms, searchQuery, statusFilter, isFormLive, isFormRouted, studioOpen]);
 
   // Live Form Stats backed by Firebase
-  const publishedCount = useMemo(() => forms.filter(f => isFormLive(f)).length, [forms, isFormLive]);
-  const draftCount = useMemo(() => Math.max(0, forms.length - publishedCount), [forms.length, publishedCount]);
-  const routedCount = useMemo(() => forms.filter(f => isFormRouted(f)).length, [forms, isFormRouted]);
+  const publishedCount = useMemo(() => studioOpen ? 0 : forms.filter(isFormLive).length, [forms, isFormLive, studioOpen]);
+  const routedCount = useMemo(() => studioOpen ? 0 : forms.filter(isFormRouted).length, [forms, isFormRouted, studioOpen]);
 
   // Handle Interactive Preview Submit
   const handlePreviewSubmit = (e: React.FormEvent) => {
@@ -957,7 +980,7 @@ export function FormsWorkspace({ workspace, save, go, initialSelected, onComplet
     }
     if (Object.keys(errors).length > 0) {
       setPreviewErrors(errors);
-      showToast.error('Please resolve required fields');
+      showToast.error(translateText('Please resolve required fields'));
       return;
     }
     setPreviewErrors({});
@@ -980,7 +1003,7 @@ export function FormsWorkspace({ workspace, save, go, initialSelected, onComplet
     return (
       <section className="forms-workspace form-studio">
         {/* Top Studio Bar */}
-        <header className="form-studio-nav">
+        <motion.header {...reveal} className="form-studio-nav">
           <div className="form-studio-nav-left">
             <button
               className="aw-secondary"
@@ -1016,7 +1039,7 @@ export function FormsWorkspace({ workspace, save, go, initialSelected, onComplet
           <div className="form-studio-nav-tabs">
             <div className="form-mode-selector" role="group" aria-label={translateText("Form editing mode")}>
               <button className={`form-studio-nav-tab ${formMode === 'fast' ? 'active' : ''}`} aria-pressed={formMode === 'fast'} onClick={() => setFormMode('fast')}>{translateText("Fast Form")}</button>
-              <button className={`form-studio-nav-tab ${formMode === 'advanced' ? 'active' : ''}`} aria-pressed={formMode === 'advanced'} onClick={async () => { await flushAssetWrites(); setFormMode('advanced'); }}>{translateText("Advanced Form")}</button>
+              <button className={`form-studio-nav-tab ${formMode === 'advanced' ? 'active' : ''}`} aria-pressed={formMode === 'advanced'} onClick={async () => { try { await flushAssetWrites(); setFormMode('advanced'); } catch (error) { showToast.error(backendError(error)); } }}>{translateText("Advanced Form")}</button>
             </div>
             <button
               className={`form-studio-nav-tab ${activeTab === 'builder' ? 'active' : ''}`}
@@ -1038,11 +1061,14 @@ export function FormsWorkspace({ workspace, save, go, initialSelected, onComplet
             {(onComplete || returnToBuilder || returnUrl) && (
               <button
                 className="aw-primary"
+                aria-busy={publicationBusy}
                 disabled={busy || !fields.length}
                 onClick={async () => {
-                  setBusy(true);
+                  if (publicationLock.current) return;
+                  const previousOptimistic = optimisticPub[asset.id];
+                  setPublicationPending(true);
+                  setOptimisticPub(prev => ({ ...prev, [asset.id]: { published: true, url: asset.publishedUrl || prev[asset.id]?.url } }));
                   try {
-                    await flushAssetWrites();
                     const res = await publishWorkspaceAsset(asset.id);
                     setOptimisticPub(prev => ({ ...prev, [asset.id]: { published: true, url: res.url } }));
                     if (onComplete) {
@@ -1059,14 +1085,20 @@ export function FormsWorkspace({ workspace, save, go, initialSelected, onComplet
                       showToast.success(formatDisplayMessage('Form "{{0}}" published!', asset.name));
                     }
                   } catch (error) {
+                    setOptimisticPub(prev => {
+                      const copy = { ...prev };
+                      if (previousOptimistic) copy[asset.id] = previousOptimistic;
+                      else delete copy[asset.id];
+                      return copy;
+                    });
                     showToast.error(backendError(error));
                   } finally {
-                    setBusy(false);
+                    setPublicationPending(false);
                   }
                 }}
                 style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
               >
-                {busy ? <LoaderCircle size={15} className="animate-spin" /> : <Globe size={15} />}
+                {publicationBusy ? <LoaderCircle size={15} className="animate-spin" /> : <Globe size={15} />}
                 {translateText("Publish & Select Form")}
               </button>
             )}
@@ -1124,32 +1156,42 @@ export function FormsWorkspace({ workspace, save, go, initialSelected, onComplet
             {!onComplete && !returnToBuilder && !returnUrl && (
               <button
                 className="aw-primary"
+                aria-busy={publicationBusy}
                 disabled={busy || !fields.length}
                 onClick={async () => {
-                  setBusy(true);
+                  if (publicationLock.current) return;
+                  const previousOptimistic = optimisticPub[asset.id];
+                  setPublicationPending(true);
+                  setOptimisticPub(prev => ({ ...prev, [asset.id]: { published: true, url: asset.publishedUrl || prev[asset.id]?.url } }));
                   try {
                     const res = await publishWorkspaceAsset(asset.id);
                     setOptimisticPub(prev => ({ ...prev, [asset.id]: { published: true, url: res.url } }));
                     showToast.success(res.draftChanged ? formatDisplayMessage('Published {{0}}. Newer edits remain a draft.', res.url) : formatDisplayMessage('Form live at {{0}}', res.url));
                   } catch (e) {
+                    setOptimisticPub(prev => {
+                      const copy = { ...prev };
+                      if (previousOptimistic) copy[asset.id] = previousOptimistic;
+                      else delete copy[asset.id];
+                      return copy;
+                    });
                     showToast.error(backendError(e));
                   } finally {
-                    setBusy(false);
+                    setPublicationPending(false);
                   }
                 }}
                 style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
               >
-                {busy ? <LoaderCircle size={15} className="animate-spin" /> : <Globe size={15} />}
+                {publicationBusy ? <LoaderCircle size={15} className="animate-spin" /> : <Globe size={15} />}
                 {isPublished ? translateText("Republish Changes") : translateText("Publish Form")}
               </button>
             )}
           </div>
-        </header>
+        </motion.header>
 
         {/* Studio Content */}
         {activeTab === 'builder' && formMode === 'advanced' ? (
           <div className="aw-editor-host form-advanced-editor">
-            <BuilderWorkspace formEditor key={asset.id} mode="website" document={asset.document} selectedPageId={asset.document.pages[0].id}
+            <BuilderWorkspace formEditor publicationLock={publicationLock} publicationBusy={publicationBusy} onPendingChange={setPublicationPending} key={asset.id} mode="website" document={asset.document} selectedPageId={asset.document.pages[0].id}
               initialColor={asset.settings.color} onBack={() => setFormMode('fast')}
               onPreview={async document => {
                 const updatedDocument = {
@@ -1158,7 +1200,7 @@ export function FormsWorkspace({ workspace, save, go, initialSelected, onComplet
                 };
                 await updateAsset(a => ({ ...a, document: updatedDocument, name: document.funnel.name, updated: new Date().toISOString() }));
                 openExternalAssetPreview(asset.id, {
-                  draftAsset: { ...asset, document: updatedDocument, name: document.funnel.name, updated: new Date().toISOString() },
+                  draftAsset: { ...asset, document: updatedDocument, name: document.funnel.name, updated: currentIso() },
                   lang: uiLang,
                 });
               }}
@@ -1179,7 +1221,7 @@ export function FormsWorkspace({ workspace, save, go, initialSelected, onComplet
             <button type="button" role="tab" aria-selected={mobileStudioPane === 'fields'} className={mobileStudioPane === 'fields' ? 'active' : ''} onClick={() => setMobileStudioPane('fields')}><Plus size={14} /><span>{ar ? 'إضافة حقول' : translateText('Add Fields')}</span></button>
             <button type="button" role="tab" aria-selected={mobileStudioPane === 'settings'} className={mobileStudioPane === 'settings' ? 'active' : ''} onClick={() => setMobileStudioPane('settings')}><Settings2 size={14} /><span>{ar ? 'خصائص الحقل' : translateText('Field Settings')}</span></button>
           </div>
-          <div data-mobile-pane={mobileStudioPane} className="form-studio-layout">
+          <div ref={studioGrid} data-mobile-pane={mobileStudioPane} className="form-studio-layout">
             {/* COLUMN 1: FIELD PALETTE */}
             <aside className="form-studio-panel">
               <div className="form-panel-header">
@@ -1389,7 +1431,7 @@ export function FormsWorkspace({ workspace, save, go, initialSelected, onComplet
                     <Plus size={36} color="#7C3AED" style={{ margin: '0 auto 12px' }} />
                     <h4 style={{ margin: '0 0 6px 0', fontSize: 16 }}>{translateText("No fields in this form")}</h4>
                     <p style={{ margin: 0, fontSize: 13, color: 'var(--form-text-muted)' }}>
-                      {translateText("Click any input from the left palette to add fields to your form.")}
+                      {translateText("Choose an input from the field palette to add it to your form.")}
                     </p>
                   </div>
                 ) : (
@@ -1402,7 +1444,7 @@ export function FormsWorkspace({ workspace, save, go, initialSelected, onComplet
                         onClick={() => setSelectedFieldId(field.id)}
                       >
                         <div className="form-field-card-bar">
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                          <div className="form-field-summary">
                             <span className="form-field-card-type-tag">
                               {field.type === 'select'
                                 ? translateText("Dropdown")
@@ -1410,7 +1452,10 @@ export function FormsWorkspace({ workspace, save, go, initialSelected, onComplet
                                 ? translateText("Textarea")
                                 : translateText(field.type)}
                             </span>
-                            <strong style={{ fontSize: 14 }}>{field.label}</strong>
+                            <button type="button" className="form-field-label" aria-pressed={isSelected}>
+                              {field.label || translateText("Field Label")}
+                            </button>
+                            <bdi className="form-key" dir="ltr">{field.id}</bdi>
                             {field.required && (
                               <span style={{ color: '#EF4444', fontSize: 12, fontWeight: 700 }}>* {translateText('Required')}</span>
                             )}
@@ -1457,112 +1502,48 @@ export function FormsWorkspace({ workspace, save, go, initialSelected, onComplet
                           </div>
                         </div>
 
-                        {/* Interactive UI Mock on Canvas */}
-                        <div>
-                          {field.type === 'textarea' ? (
-                            <div className="form-field-preview-control" style={{ minHeight: 64, alignItems: 'flex-start' }}>
-                              <span>{field.placeholder || translateText("Long text message...")}</span>
-                            </div>
-                          ) : field.type === 'select' ? (
-                            <div className="form-field-preview-control select-preview">
-                              <span>{field.placeholder || translateText("Choose an option...")}</span>
-                              <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: '#7C3AED', fontSize: 12 }}>
-                                <span>{field.options?.length || 0}{translateText(" choices")}</span>
-                                <ChevronDown size={15} />
-                              </div>
-                            </div>
-                          ) : field.type === 'radio' ? (
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: '4px 0' }}>
-                              {(field.options || []).map((opt, i) => (
-                                <label key={i} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
-                                  <input type="radio" disabled checked={i === 0} style={{ accentColor: '#7C3AED' }} />
-                                  <span>{opt}</span>
-                                </label>
-                              ))}
-                            </div>
-                          ) : field.type === 'checkbox' ? (
-                            <label style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 13 }}>
-                              <input type="checkbox" disabled checked style={{ accentColor: '#7C3AED' }} />
-                              <span>{field.label}</span>
-                            </label>
-                          ) : (
-                            <div className="form-field-preview-control">
-                              <span>{field.placeholder || `Enter ${field.label.toLowerCase()}...`}</span>
-                            </div>
-                          )}
-                          {field.helperText && (
-                            <div style={{ fontSize: 11, color: 'var(--form-text-muted)', marginTop: 4 }}>
-                              {field.helperText}
-                            </div>
-                          )}
-                        </div>
+                        <FieldPreview field={field} />
                       </div>
                     );
                   })
                 )}
 
                 {/* Form Footer Configuration (Submit button & Success message) */}
-                <div
-                  style={{
-                    padding: 20,
-                    borderRadius: 14,
-                    background: 'var(--form-surface)',
-                    border: '1px solid var(--form-border)',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: 14
-                  }}
-                >
-                  <div className="form-footer-config-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
+                <div className="form-footer-config">
+                  <div className="form-footer-config-grid">
                     <div>
-                      <label style={{ fontSize: 12, fontWeight: 700, color: 'var(--form-text-muted)', display: 'block', marginBottom: 4 }}>
+                      <label>
                         {translateText("Submit Button Text")}
                       </label>
                       <input
-                        style={{
-                          width: '100%',
-                          padding: '8px 12px',
-                          borderRadius: 8,
-                          border: '1px solid var(--form-border)',
-                          background: 'var(--form-bg)',
-                          fontSize: 13.5
-                        }}
                         value={submitBtnText}
                         onChange={e => void updateFormContent('button', e.target.value)}
                         placeholder={translateText("Submit")}
                       />
                     </div>
                     <div>
-                      <label style={{ fontSize: 12, fontWeight: 700, color: 'var(--form-text-muted)', display: 'block', marginBottom: 4 }}>
+                      <label>
                         {translateText("Post-Submission Message")}
                       </label>
                       <input
-                        style={{
-                          width: '100%',
-                          padding: '8px 12px',
-                          borderRadius: 8,
-                          border: '1px solid var(--form-border)',
-                          background: 'var(--form-bg)',
-                          fontSize: 13.5
-                        }}
                         value={successMsg}
                         onChange={e => void updateFormContent('successMessage', e.target.value)}
                         placeholder={translateText("Thank you. We will be in touch.")}
                       />
                     </div>
                   </div>
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', paddingTop: 10, borderTop: '1px solid var(--form-border)' }}>
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                      <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--form-text-muted)' }}>
+                  <div className="form-footer-download-row">
+                    <div className="form-footer-download-meta">
+                      <span>
                         {translateText("Post-Submission Downloadable File (optional)")}
                       </span>
                       {block?.content.downloadFileUrl && (
-                        <small style={{ fontSize: 11.5, color: '#7C3AED', fontWeight: 600 }}>
+                        <small>
                           {block.content.downloadFileName || block.content.downloadFileUrl}
                         </small>
                       )}
                     </div>
-                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                    <div className="form-footer-download-actions">
                       <WorkspaceMediaPickerButton
                         accept="any"
                         onSelectItem={rec => {
@@ -1616,10 +1597,10 @@ export function FormsWorkspace({ workspace, save, go, initialSelected, onComplet
                       </label>
                     </div>
 
-                    <div className="form-inspector-section">
+                    <div className="form-inspector-section form-mapping">
                       <label>
                         {translateText("CRM / Lead Field Key")}
-                        <input
+                        <input dir="ltr"
                           value={activeField.id}
                           onChange={e => updateActiveField({ id: e.target.value.toLowerCase().replace(/[^\w-]/g, '_') })}
                           placeholder={translateText("e.g. work_email")}
@@ -1696,7 +1677,7 @@ export function FormsWorkspace({ workspace, save, go, initialSelected, onComplet
                               onClick={() => setBulkOptionMode(!bulkOptionMode)}
                               style={{ padding: '3px 8px', fontSize: 11 }}
                             >
-                              {bulkOptionMode ? translateText("List View") : '📋 Bulk Paste'}
+                              {bulkOptionMode ? translateText("List View") : translateText("Bulk Paste")}
                             </button>
                             <button
                               type="button"
@@ -2173,10 +2154,10 @@ export function FormsWorkspace({ workspace, save, go, initialSelected, onComplet
         {/* MODAL: CRM ROUTING */}
         {showCRMModal && createPortal(
           <div className="form-modal-overlay" onClick={() => setShowCRMModal(false)}>
-            <div className="form-modal-dialog" onClick={e => e.stopPropagation()}>
+            <motion.div {...reveal} className="form-modal-dialog" role="dialog" aria-label={translateText("CRM & Lead Stage Routing")} aria-modal="true" onClick={e => e.stopPropagation()}>
               <div className="form-modal-header">
                 <h2>{translateText("CRM & Lead Stage Routing")}</h2>
-                <button className="form-icon-btn" onClick={() => setShowCRMModal(false)}>
+                <button className="form-icon-btn" aria-label={translateText("Close")} onClick={() => setShowCRMModal(false)}>
                   <X size={16} />
                 </button>
               </div>
@@ -2231,7 +2212,7 @@ export function FormsWorkspace({ workspace, save, go, initialSelected, onComplet
               <div className="form-modal-footer">
                 <button className="aw-primary" onClick={() => setShowCRMModal(false)}>{translateText("Done")}</button>
               </div>
-            </div>
+            </motion.div>
           </div>,
           document.body
         )}
@@ -2239,10 +2220,10 @@ export function FormsWorkspace({ workspace, save, go, initialSelected, onComplet
         {/* MODAL: SHARE & EMBED */}
         {showShareModal && asset.publishedUrl && createPortal(
           <div className="form-modal-overlay" onClick={() => setShowShareModal(false)}>
-            <div className="form-modal-dialog" onClick={e => e.stopPropagation()}>
+            <motion.div {...reveal} className="form-modal-dialog" role="dialog" aria-label={translateText("Share & Embed Form")} aria-modal="true" onClick={e => e.stopPropagation()}>
               <div className="form-modal-header">
                 <h2>{translateText("Share & Embed Form")}</h2>
-                <button className="form-icon-btn" onClick={() => setShowShareModal(false)}>
+                <button className="form-icon-btn" aria-label={translateText("Close")} onClick={() => setShowShareModal(false)}>
                   <X size={16} />
                 </button>
               </div>
@@ -2268,7 +2249,7 @@ export function FormsWorkspace({ workspace, save, go, initialSelected, onComplet
                       className="aw-secondary"
                       onClick={() => {
                         void navigator.clipboard.writeText(asset.publishedUrl!);
-                        showToast.success('Link copied');
+                        showToast.success(translateText('Link copied'));
                       }}
                     >
                       <Copy size={14} />{translateText(" Copy")}
@@ -2297,7 +2278,7 @@ export function FormsWorkspace({ workspace, save, go, initialSelected, onComplet
                         void navigator.clipboard.writeText(
                           `<iframe src="${asset.publishedUrl}" title="${asset.name}" width="100%" height="650" style="border:0;border-radius:12px;" loading="lazy"></iframe>`
                         );
-                        showToast.success('Embed code copied');
+                        showToast.success(translateText('Embed code copied'));
                       }}
                     >
                       <Copy size={11} />{translateText(" Copy Code")}
@@ -2383,7 +2364,7 @@ export function FormsWorkspace({ workspace, save, go, initialSelected, onComplet
                                 }
                           )
                         }));
-                        showToast.success('Form embedded in page successfully!');
+                        showToast.success(translateText('Form embedded in page successfully!'));
                         setShowShareModal(false);
                       } catch (e) {
                         showToast.error(backendError(e));
@@ -2401,7 +2382,7 @@ export function FormsWorkspace({ workspace, save, go, initialSelected, onComplet
                   {translateText("Close")}
                 </button>
               </div>
-            </div>
+            </motion.div>
           </div>,
           document.body
         )}
@@ -2409,7 +2390,7 @@ export function FormsWorkspace({ workspace, save, go, initialSelected, onComplet
         {/* MODAL: FORM BACKGROUND & THEME SELECTOR */}
         {showThemeModal && createPortal(
           <div className="form-modal-overlay" onClick={() => setShowThemeModal(false)}>
-            <div className="form-modal-dialog" style={{ maxWidth: 740 }} onClick={e => e.stopPropagation()}>
+            <motion.div {...reveal} className="form-modal-dialog" role="dialog" aria-label={translateText("Form Background & Theme")} aria-modal="true" style={{ maxWidth: 740 }} onClick={e => e.stopPropagation()}>
               <div className="form-modal-header">
                 <div>
                   <h2>{translateText("Form Background & Theme")}</h2>
@@ -2417,7 +2398,7 @@ export function FormsWorkspace({ workspace, save, go, initialSelected, onComplet
                     {translateText("Select a professional styling for your form canvas, card container, and published page.")}
                   </small>
                 </div>
-                <button className="form-icon-btn" onClick={() => setShowThemeModal(false)}>
+                <button className="form-icon-btn" aria-label={translateText("Close")} onClick={() => setShowThemeModal(false)}>
                   <X size={16} />
                 </button>
               </div>
@@ -2532,7 +2513,7 @@ export function FormsWorkspace({ workspace, save, go, initialSelected, onComplet
               <div className="form-modal-footer">
                 <button className="aw-secondary" onClick={() => setShowThemeModal(false)}>{translateText("Done")}</button>
               </div>
-            </div>
+            </motion.div>
           </div>,
           document.body
         )}
@@ -2546,7 +2527,7 @@ export function FormsWorkspace({ workspace, save, go, initialSelected, onComplet
   return (
     <section className="forms-workspace">
       {/* Forms Hub Header */}
-      <div className="forms-hub-header">
+      <motion.div {...reveal} className="forms-hub-header">
         <div className="forms-hub-title">
           <h1>{translateText("Forms & Lead Capture")}</h1>
           <p>
@@ -2572,11 +2553,11 @@ export function FormsWorkspace({ workspace, save, go, initialSelected, onComplet
           >
             <Plus size={16} />{translateText(" Create Blank Form")}</button>
         </div>
-      </div>
+      </motion.div>
 
       {/* Live Firebase Analytics Ribbon */}
       <div className="forms-stats-ribbon">
-        <button
+        <motion.button {...card}
           type="button"
           className={`forms-stat-card is-interactive ${statusFilter === 'All' ? 'is-active-filter' : ''}`}
           onClick={() => setStatusFilter('All')}
@@ -2585,12 +2566,12 @@ export function FormsWorkspace({ workspace, save, go, initialSelected, onComplet
             <FileText size={20} />
           </div>
           <div className="forms-stat-info">
-            <span className="forms-stat-val">{forms.length}</span>
+            <span className="forms-stat-val">{forms.length.toLocaleString(uiLang)}</span>
             <span className="forms-stat-label">{translateText("Total Forms Created")}</span>
           </div>
-        </button>
+        </motion.button>
 
-        <button
+        <motion.button {...card}
           type="button"
           className={`forms-stat-card is-interactive ${statusFilter === 'Published' ? 'is-active-filter' : ''}`}
           onClick={() => setStatusFilter(prev => (prev === 'Published' ? 'All' : 'Published'))}
@@ -2599,12 +2580,12 @@ export function FormsWorkspace({ workspace, save, go, initialSelected, onComplet
             <Globe size={20} />
           </div>
           <div className="forms-stat-info">
-            <span className="forms-stat-val">{publishedCount}</span>
+            <span className="forms-stat-val">{publishedCount.toLocaleString(uiLang)}</span>
             <span className="forms-stat-label">{translateText("Published & Live")}</span>
           </div>
-        </button>
+        </motion.button>
 
-        <button
+        <motion.button {...card}
           type="button"
           className={`forms-stat-card is-interactive ${statusFilter === 'CRM Connected' ? 'is-active-filter' : ''}`}
           onClick={() => setStatusFilter(prev => (prev === 'CRM Connected' ? 'All' : 'CRM Connected'))}
@@ -2613,20 +2594,20 @@ export function FormsWorkspace({ workspace, save, go, initialSelected, onComplet
             <Layers size={20} />
           </div>
           <div className="forms-stat-info">
-            <span className="forms-stat-val">{routedCount}</span>
+            <span className="forms-stat-val">{routedCount.toLocaleString(uiLang)}</span>
             <span className="forms-stat-label">{translateText("CRM Pipelines Connected")}</span>
           </div>
-        </button>
+        </motion.button>
 
-        <div className="forms-stat-card">
+        <motion.div {...card} className="forms-stat-card">
           <div className="forms-stat-icon" style={{ background: 'rgba(59, 130, 246, 0.12)', color: '#2563EB' }}>
             <Inbox size={20} />
           </div>
           <div className="forms-stat-info">
-            <span className="forms-stat-val">{liveFormLeadsCount}</span>
+            <span className="forms-stat-val">{liveFormLeadsCount.toLocaleString(uiLang)}</span>
             <span className="forms-stat-label">{translateText("Form Submissions")}</span>
           </div>
-        </div>
+        </motion.div>
       </div>
 
       {/* Filters & Search Toolbar */}
@@ -2647,10 +2628,7 @@ export function FormsWorkspace({ workspace, save, go, initialSelected, onComplet
               value={searchQuery}
               onFocus={() => setSearchFocused(true)}
               onBlur={() => setSearchFocused(false)}
-              onChange={e => {
-                setSearchQuery(e.target.value);
-                setActiveSearchIdx(0);
-              }}
+              onChange={e => setSearchQuery(e.target.value)}
               onKeyDown={e => {
                 if (e.key === 'Escape' && searchQuery) {
                   e.preventDefault();
@@ -2661,10 +2639,7 @@ export function FormsWorkspace({ workspace, save, go, initialSelected, onComplet
             {searchQuery && (
               <button
                 type="button"
-                onClick={() => {
-                  setSearchQuery('');
-                  setActiveSearchIdx(0);
-                }}
+                onClick={() => setSearchQuery('')}
                 style={{ border: 0, background: 'transparent', padding: 2, cursor: 'pointer', color: '#94a3b8', display: 'flex' }}
                 title={translateText("Clear search")}
               >
@@ -2678,17 +2653,24 @@ export function FormsWorkspace({ workspace, save, go, initialSelected, onComplet
           {(['All', 'Published', 'Draft', 'CRM Connected'] as const).map(tab => (
             <button
               key={tab}
+              aria-pressed={statusFilter === tab}
               className={`forms-status-tab ${statusFilter === tab ? 'active' : ''}`}
               onClick={() => setStatusFilter(tab)}
             >
               {translateText(tab)}
+              {statusFilter === tab && activeLine}
             </button>
           ))}
         </div>
       </div>
 
       {/* Forms Cards Grid */}
-      {filteredForms.length === 0 ? (
+      {loading && !forms.length ? (
+        <div className="aw-loading" role="status">
+          <LoaderCircle size={18} className="animate-spin" />
+          {translateText('Syncing the latest workspace data.')}
+        </div>
+      ) : filteredForms.length === 0 ? (
         <div className="forms-hub-empty">
           <FileText size={40} color="#7C3AED" style={{ margin: '0 auto 16px' }} />
           <h3 style={{ fontSize: 18, fontWeight: 700, margin: '0 0 8px 0' }}>
@@ -2720,7 +2702,7 @@ export function FormsWorkspace({ workspace, save, go, initialSelected, onComplet
             }
 
             return (
-              <div key={item.id} className="form-hub-card">
+              <motion.div {...card} key={item.id} className="form-hub-card">
                 <div>
                   <div className="form-hub-card-header">
                     <h3 className="form-hub-card-title">{item.name}</h3>
@@ -2750,7 +2732,7 @@ export function FormsWorkspace({ workspace, save, go, initialSelected, onComplet
                         </span>
                       )}
                     </div>
-                    <small style={{ color: 'var(--form-text-muted)', fontSize: 12 }}>{translateText("Updated ")}{new Date(item.updated).toLocaleDateString('en-US')}
+                    <small style={{ color: 'var(--form-text-muted)', fontSize: 12 }}>{translateText("Updated ")}{new Date(item.updated).toLocaleDateString(uiLang)}
                     </small>
                   </div>
                 </div>
@@ -2808,7 +2790,7 @@ export function FormsWorkspace({ workspace, save, go, initialSelected, onComplet
                     <Trash2 size={15} />
                   </button>
                 </div>
-              </div>
+              </motion.div>
             );
           })}
         </div>

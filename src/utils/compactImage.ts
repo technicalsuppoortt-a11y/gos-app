@@ -93,7 +93,30 @@ export async function readCompactImageDataUrl(
   return compressDataUrlImage(raw, options?.maxDimension ?? 1200, options?.quality ?? 0.82);
 }
 
+function hasOversizedInlineImage(value: unknown): boolean {
+  if (typeof value === 'string') {
+    return value.startsWith('data:image/') && !value.startsWith('data:image/svg') && value.length > MAX_TARGET_DATA_URL_LENGTH;
+  }
+  if (Array.isArray(value)) {
+    for (let i = 0; i < value.length; i++) {
+      if (hasOversizedInlineImage(value[i])) return true;
+    }
+    return false;
+  }
+  if (value && typeof value === 'object' && Object.getPrototypeOf(value) === Object.prototype) {
+    for (const v of Object.values(value as Record<string, unknown>)) {
+      if (hasOversizedInlineImage(v)) return true;
+    }
+  }
+  return false;
+}
+
 export async function compactInlineImagesDeep<T>(value: T): Promise<T> {
+  if (!hasOversizedInlineImage(value)) return value;
+  return compactInlineImagesDeepInner(value);
+}
+
+async function compactInlineImagesDeepInner<T>(value: T): Promise<T> {
   if (typeof value === 'string') {
     if (value.startsWith('data:image/') && value.length > MAX_TARGET_DATA_URL_LENGTH) {
       return (await compressDataUrlImage(value, 1080, 0.76)) as unknown as T;
@@ -101,12 +124,12 @@ export async function compactInlineImagesDeep<T>(value: T): Promise<T> {
     return value;
   }
   if (Array.isArray(value)) {
-    const out = await Promise.all(value.map(item => compactInlineImagesDeep(item)));
+    const out = await Promise.all(value.map(item => compactInlineImagesDeepInner(item)));
     return out as unknown as T;
   }
   if (value && typeof value === 'object' && Object.getPrototypeOf(value) === Object.prototype) {
     const entries = await Promise.all(
-      Object.entries(value as Record<string, unknown>).map(async ([k, v]) => [k, await compactInlineImagesDeep(v)] as const)
+      Object.entries(value as Record<string, unknown>).map(async ([k, v]) => [k, await compactInlineImagesDeepInner(v)] as const)
     );
     return Object.fromEntries(entries) as T;
   }

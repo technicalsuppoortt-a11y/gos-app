@@ -9,6 +9,8 @@ import { changeSection } from './funnel-tree';
 import { executeButtonAction } from './button-actions';
 import { SUPPORTED_CURRENCIES } from '../utils/currency';
 import { PublishedAssetLink } from './PublishedAssetLink';
+import { motion } from 'framer-motion';
+import { useActiveLine, useWorkspaceMotion } from './WorkspaceMotion';
 import { AssetAsyncButton } from './AssetAsyncButton';
 import { formatDisplayMessage, useUILanguage, localizeNode, translateText } from '../i18n/display';
 import {OrderedElementParts} from './element-reordering';
@@ -30,6 +32,14 @@ import { PUBLISHED_SITES, SITE_DOMAINS, mapFirestoreDomainToModel, normalizeHost
 import { Modal } from './settings/kit';
 import { AlertCircle, ArrowLeft, ArrowRight, CalendarDays, Check, ChevronDown, Download, ExternalLink, Eye, Filter, Globe, GripVertical, LayoutGrid, Layers, Link2, List, LoaderCircle, LockKeyhole, Monitor, Pencil, Plus, Save, Settings, ShieldCheck, Smartphone, Sparkles, Tablet, Trash2 } from 'lucide-react';
 import { AssetOptionsMenu as OptionsMenu } from './AssetOptionsMenu';
+import {
+  formatAbsoluteUpdated,
+  formatRelativeUpdated,
+  funnelNeedsAttention,
+  getFunnelDisplayUrl,
+  getFunnelStepHealth,
+  isFunnelPaused,
+} from './funnel-health';
 import { showToast } from '../utils/toast';
 import { SectionPreview } from './BuilderWorkspace';
 import type { BuilderPage } from './BuilderWorkspace';
@@ -55,8 +65,10 @@ function Devices({ device, setDevice }: {
     setDevice: (value: string) => void;
 }) {
   useUILanguage(); return <div className="aw-devices">{localizeNode([{ name: 'Desktop', Icon: Monitor }, { name: 'Tablet', Icon: Tablet }, { name: 'Mobile', Icon: Smartphone }].map(({ name, Icon }) => <button key={name} aria-label={translateText(name)} title={translateText(name)} aria-pressed={device === name} className={device === name ? 'active' : ''} onClick={() => setDevice(name)}><Icon size={16}/></button>))}</div>; }
-export function AssetHub({ installTemplate, assets, kind, section, query, setQuery, status, setStatus, sort, setSort, list, setList, archived, setArchived, open, go, actions }: {
+export function AssetHub({ installTemplate, library, loading, assets, kind, section, query, setQuery, status, setStatus, sort, setSort, list, setList, archived, setArchived, open, go, actions, workspaceName, isViewer, onOpenTemplates, onCreate, createOptions }: {
     installTemplate: (template:PageTemplate)=>void | Promise<unknown>;
+    library: Asset[];
+    loading: boolean;
     assets: Asset[];
     kind: BuilderMode;
     section: string;
@@ -73,20 +85,587 @@ export function AssetHub({ installTemplate, assets, kind, section, query, setQue
     open: Open;
     go: Go;
     actions: (asset: Asset) => Actions;
+    workspaceName?: string;
+    isViewer?: boolean;
+    onOpenTemplates?: () => void;
+    onCreate?: () => void;
+    createOptions?: Actions;
 }) {
-  useUILanguage();
+  const language = useUILanguage();
+  const { reveal, card } = useWorkspaceMotion();
+  const funnelFilterLine = useActiveLine('funnel-status-segment');
+  const [renderedAt] = useState(() => Date.now());
+  const [rowsPerPage, setRowsPerPage] = useState(15);
+  const [page, setPage] = useState(1);
+
+  const activeAssets = useMemo(() => library.filter(item => !item.archived), [library]);
+  const archivedCount = library.length - activeAssets.length;
+  const totalStepPages = useMemo(
+    () => activeAssets.reduce((sum, item) => sum + (item.document.pages?.length ?? 0), 0),
+    [activeAssets],
+  );
+  const liveCount = useMemo(
+    () => activeAssets.filter(item => item.document.funnel.status === 'Published' && !isFunnelPaused(item)).length,
+    [activeAssets],
+  );
+  const draftCount = useMemo(
+    () => activeAssets.filter(item => item.document.funnel.status === 'Draft').length,
+    [activeAssets],
+  );
+  const attentionCount = useMemo(
+    () => activeAssets.filter(funnelNeedsAttention).length,
+    [activeAssets],
+  );
+  const livePercent = activeAssets.length ? Math.round((liveCount / activeAssets.length) * 100) : 0;
+
+  const websiteCounts = [
+    { label: 'All', count: activeAssets.length, status: 'All Status' },
+    { label: 'Published', count: activeAssets.filter(item => item.document.funnel.status === 'Published').length, status: 'Published' },
+    { label: 'Draft', count: activeAssets.filter(item => item.document.funnel.status === 'Draft').length, status: 'Draft' },
+    { label: 'Archived', count: archivedCount, status: 'All Status', archived: true },
+  ];
+
+  const totalTablePages = Math.max(1, Math.ceil(assets.length / rowsPerPage));
+  const currentPage = Math.min(Math.max(1, page), totalTablePages);
+  if (currentPage !== page) setPage(currentPage);
+  const pagedAssets = useMemo(
+    () => assets.slice((currentPage - 1) * rowsPerPage, currentPage * rowsPerPage),
+    [assets, currentPage, rowsPerPage],
+  );
+
   const pageTemplates = usePageTemplateCatalog();
-    const filters = [
-      ...(query ? [{label:`Search: ${query}`,remove:()=>setQuery('')}] : []),
-      ...(status !== 'All Status' ? [{label:status,remove:()=>setStatus('All Status')}] : []),
-      ...(sort !== 'Last Updated' ? [{label:`Sort: ${sort}`,remove:()=>setSort('Last Updated')}] : []),
-      ...(archived ? [{label:'Archived',remove:()=>setArchived(false)}] : []),
+  const filters = [
+    ...(query ? [{label:`Search: ${query}`,remove:()=>setQuery('')}] : []),
+    ...(status !== 'All Status' ? [{label:status,remove:()=>setStatus('All Status')}] : []),
+    ...(sort !== 'Last Updated' ? [{label:`Sort: ${sort}`,remove:()=>setSort('Last Updated')}] : []),
+    ...(archived ? [{label:'Archived',remove:()=>setArchived(false)}] : []),
+  ];
+
+  if (kind === 'funnel') {
+    const kpiCards = [
+      {
+        key: 'total',
+        tone: 'is-total',
+        label: translateText('TOTAL FUNNELS'),
+        value: activeAssets.length,
+        sub: formatDisplayMessage('{{0}} pages in total', totalStepPages.toLocaleString(language)),
+        targetStatus: 'All Status',
+      },
+      {
+        key: 'live',
+        tone: 'is-live',
+        label: translateText('LIVE'),
+        value: liveCount,
+        sub: formatDisplayMessage('{{0}}% of your funnels', livePercent.toLocaleString(language)),
+        targetStatus: 'Published',
+      },
+      {
+        key: 'draft',
+        tone: 'is-draft',
+        label: translateText('DRAFTS'),
+        value: draftCount,
+        sub: translateText('Not published yet'),
+        targetStatus: 'Draft',
+      },
+      {
+        key: 'attention',
+        tone: 'is-attention',
+        label: translateText('NEEDS ATTENTION'),
+        value: attentionCount,
+        sub: translateText(attentionCount > 0 ? 'A step needs setup' : 'All steps look good'),
+        targetStatus: 'Needs attention',
+      },
     ];
-    return <>
- {localizeNode(kind === 'website' && <><div className="aw-heading"><span className="aw-heading-icon"><LayoutGrid size={26}/></span><div><h1>{translateText("Websites")}</h1><p>{translateText("Create and manage your websites. Choose a template or build your own.")}</p></div></div><section className="aw-panel aw-template-section"><header><span className="aw-heading-icon"><Layers size={22}/></span><div><h3>{translateText("Website Templates")}</h3><p>{translateText("Choose from starter templates or personalize your business website.")}</p></div><button className="aw-text-button" onClick={() => go(section+'?tab=templates')}>{translateText("View All Templates ")}<ArrowRight size={14}/></button></header><div className="aw-templates" id="aw-templates"><article className="aw-ai-template bg-gradient-to-br from-indigo-50 via-purple-50 to-indigo-100/60 border border-indigo-200/60"><span className="aw-ai-spark"><Sparkles size={28}/></span><h3>{translateText("Build with AI")}</h3><p>{translateText("Your business. Your brand. A head start in minutes.")}</p><ul className="aw-ai-features"><li><Check size={13}/>{translateText("Personalized page content")}</li><li><Check size={13}/>{translateText("Your goals and brand colors")}</li><li><Check size={13}/>{translateText("Fully editable layouts")}</li></ul><button className="aw-primary" onClick={() => open({ type: 'ai' })}>{translateText("Create with AI ✨")}</button></article><PageTemplateCards templates={pageTemplates.filter(template=>template.mode==='website')} install={installTemplate}/></div></section></>)}
- <section className={kind === 'website' ? 'aw-panel aw-my-websites' : ''}><div className="aw-controls">{localizeNode(kind === 'website' && <h3><LayoutGrid size={19}/>{translateText("My Websites ")}<span>({localizeNode(assets.length)})</span></h3>)}<AssetSearch value={query} onChange={setQuery} placeholder={translateText(`Search ${section}...`)} shortcut/><AssetSelect value={status} onChange={e => setStatus(e)} label={"Asset status"} options={[...['All Status', 'Published', 'Draft'].map(item => ({value:item,label:item}))]}/><AssetSelect value={sort} onChange={e => setSort(e)} label={"Sort assets"} options={[{value:"Last Updated",label:"Last Updated"},{value:"Name",label:"Name"}]}/><button className="aw-text-button" onClick={() => setArchived(!archived)}>{localizeNode(archived ? 'View active' : 'Archived')}</button><div className="aw-view-switch"><button className={!list ? 'active' : ''} aria-label={translateText("Grid view")} aria-pressed={!list} onClick={() => setList(false)}><LayoutGrid size={17}/></button><button className={list ? 'active' : ''} aria-label={translateText("List view")} aria-pressed={list} onClick={() => setList(true)}><List size={17}/></button></div></div>
+    const segmentTabs = [
+      { label: 'All', value: 'All Status' },
+      { label: 'Live', value: 'Published' },
+      { label: 'Draft', value: 'Draft' },
+      { label: 'Needs attention', value: 'Needs attention' },
+    ];
+    const summaryText = sort === 'Name'
+      ? formatDisplayMessage(
+          assets.length === 1 ? '{{0}} funnel, A–Z' : '{{0}} funnels, A–Z',
+          assets.length.toLocaleString(language),
+        )
+      : formatDisplayMessage(
+          assets.length === 1 ? '{{0}} funnel, newest first' : '{{0}} funnels, newest first',
+          assets.length.toLocaleString(language),
+        );
+
+    const resolveRowStatus = (item: Asset) => {
+      if (item.archived) return { label: 'Archived', cls: 'is-archived' };
+      if (isFunnelPaused(item)) return { label: 'Paused', cls: 'is-paused' };
+      if (funnelNeedsAttention(item)) return { label: 'Needs attention', cls: 'is-attention' };
+      if (item.document.funnel.status === 'Published') return { label: 'Live', cls: 'is-live' };
+      return { label: 'Draft', cls: 'is-draft' };
+    };
+
+    const rowMenuActions = (item: Asset): Actions => [
+      { label: 'Preview', onSelect: () => open({ type: 'preview', assetId: item.id }) },
+      {
+        label: item.domain ? 'Manage domain' : 'Connect domain',
+        onSelect: () => open({ type: 'domain-select', assetId: item.id }),
+      },
+      ...actions(item),
+    ];
+
+    const pageNumbers = Array.from({ length: totalTablePages }, (_, idx) => idx + 1).slice(
+      Math.max(0, currentPage - 3),
+      Math.max(5, currentPage + 2),
+    );
+
+    return (
+      <div className="fn-hub">
+        {/* 1. Outside-card Page Header */}
+        <motion.header {...reveal} className="fn-page-header">
+          <div className="fn-page-title-block">
+            <div className="fn-page-eyebrow">
+              <span>{workspaceName || 'Upklick Workspace'}</span>
+              <span aria-hidden="true">/</span>
+              <span>{translateText('Funnels')}</span>
+            </div>
+            <h1>{translateText('Funnels')}</h1>
+            <p>{translateText('Every funnel, its health, and what it needs next.')}</p>
+          </div>
+          <div className="fn-page-header-actions">
+            {onOpenTemplates && (
+              <button type="button" className="aw-secondary fn-templates-btn" onClick={onOpenTemplates}>
+                <Layers size={15}/>
+                <span>{translateText('Templates')}</span>
+              </button>
+            )}
+            {!isViewer && (
+              <div className="aw-split fn-create-split">
+                <button type="button" className="aw-primary" onClick={onCreate ?? (() => open({ type: 'create' }))}>
+                  <Plus size={16}/>
+                  <span>{translateText('Create funnel')}</span>
+                </button>
+                {createOptions && createOptions.length > 0 && (
+                  <OptionsMenu label="Creation options" actions={createOptions}/>
+                )}
+              </div>
+            )}
+          </div>
+        </motion.header>
+
+        {/* 2. AI Studio Banner */}
+        <motion.section {...reveal} className="aw-ai-banner fn-ai-banner" aria-label={translateText('Build with AI')}>
+          <div className="aw-ai-banner-copy">
+            <span className="aw-ai-banner-icon" aria-hidden="true"><Sparkles size={20}/></span>
+            <div>
+              <h2>{translateText('Describe your business, get a funnel')}</h2>
+              <p>{translateText('AI Studio writes the pages, the copy and the order for you.')}</p>
+            </div>
+          </div>
+          {!isViewer && (
+            <button type="button" className="aw-secondary fn-ai-cta" onClick={() => open({ type: 'ai' })}>
+              <span>{translateText('Start building')}</span>
+              <ArrowRight size={14}/>
+            </button>
+          )}
+        </motion.section>
+
+        {/* 3. 4-Card Health KPI Row */}
+        <motion.section {...reveal} className="fn-kpi-grid" aria-label={translateText('Funnel health summary')}>
+          {kpiCards.map(entry => {
+            const active = !archived && status === entry.targetStatus;
+            return (
+              <motion.button
+                {...card}
+                type="button"
+                key={entry.key}
+                className={`fn-kpi-card ${entry.tone}${active ? ' is-active' : ''}`}
+                aria-pressed={active}
+                onClick={() => {
+                  setArchived(false);
+                  setStatus(entry.targetStatus);
+                  setPage(1);
+                }}
+              >
+                <span className="fn-kpi-label">{entry.label}</span>
+                <strong className="fn-kpi-value">
+                  {loading ? '—' : entry.value.toLocaleString(language)}
+                </strong>
+                <span className="fn-kpi-sub">{entry.sub}</span>
+              </motion.button>
+            );
+          })}
+        </motion.section>
+
+        {/* 4. Filter Toolbar + Data Table Card */}
+        <motion.section {...reveal} className="fn-table-card">
+          <div className="fn-table-toolbar">
+            <div className="fn-toolbar-start">
+              <div className="fn-segmented-tabs" role="tablist" aria-label={translateText('Filter funnels by status')}>
+                {segmentTabs.map(tab => {
+                  const selected = !archived && status === tab.value;
+                  return (
+                    <button
+                      key={tab.value}
+                      type="button"
+                      role="tab"
+                      aria-selected={selected}
+                      className={`fn-seg-btn${selected ? ' is-active' : ''}`}
+                      onClick={() => {
+                        setArchived(false);
+                        setStatus(tab.value);
+                        setPage(1);
+                      }}
+                    >
+                      {selected && funnelFilterLine}
+                      <span>{translateText(tab.label)}</span>
+                    </button>
+                  );
+                })}
+              </div>
+              {(archivedCount > 0 || archived) && (
+                <button
+                  type="button"
+                  className={`fn-archived-pill${archived ? ' is-active' : ''}`}
+                  aria-pressed={archived}
+                  onClick={() => {
+                    setArchived(!archived);
+                    setPage(1);
+                  }}
+                >
+                  {translateText(archived ? 'View active' : 'Archived')}
+                  {!archived && archivedCount > 0 && (
+                    <span className="fn-archived-count">{archivedCount.toLocaleString(language)}</span>
+                  )}
+                </button>
+              )}
+            </div>
+
+            <div className="fn-toolbar-end">
+              <AssetSearch
+                value={query}
+                onChange={v => {
+                  setQuery(v);
+                  setPage(1);
+                }}
+                placeholder={translateText('Search funnels...')}
+                shortcut
+              />
+              <AssetSelect
+                value={sort}
+                onChange={v => {
+                  setSort(v);
+                  setPage(1);
+                }}
+                label="Sort assets"
+                options={[
+                  { value: 'Last Updated', label: 'Last Updated' },
+                  { value: 'Name', label: 'Name' },
+                ]}
+              />
+              <div className="aw-view-switch fn-view-switch">
+                <button
+                  type="button"
+                  className={!list ? 'active' : ''}
+                  aria-label={translateText('List view')}
+                  aria-pressed={!list}
+                  onClick={() => setList(false)}
+                >
+                  <List size={16}/>
+                </button>
+                <button
+                  type="button"
+                  className={list ? 'active' : ''}
+                  aria-label={translateText('Grid view')}
+                  aria-pressed={list}
+                  onClick={() => setList(true)}
+                >
+                  <LayoutGrid size={16}/>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <FilterChips
+            filters={filters}
+            clear={() => {
+              setQuery('');
+              setStatus('All Status');
+              setSort('Last Updated');
+              setArchived(false);
+              setPage(1);
+            }}
+          />
+
+          {loading && (
+            <div className="aw-loading" role="status">
+              <LoaderCircle size={18} className="animate-spin"/>
+              {translateText('Syncing the latest workspace data.')}
+            </div>
+          )}
+
+          {!loading && assets.length === 0 ? (
+            <div className="fn-table-empty">
+              <Empty
+                title={translateText(archived ? 'No archived assets' : 'No matching funnels')}
+                description={translateText('Choose a different filter or create an asset to get started.')}
+                action={!isViewer ? (
+                  <button type="button" className="aw-primary" onClick={onCreate ?? (() => open({ type: 'create' }))}>
+                    <Plus size={14}/>
+                    {translateText('Create funnel')}
+                  </button>
+                ) : undefined}
+              />
+            </div>
+          ) : !list ? (
+            <div className="fn-table-wrap">
+              <table className="fn-data-table">
+                <thead>
+                  <tr>
+                    <th>{translateText('FUNNEL')}</th>
+                    <th>{translateText('STATUS')}</th>
+                    <th>{translateText('UPDATED')}</th>
+                    <th>{translateText('STEPS')}</th>
+                    <th className="is-actions">{translateText('ACTIONS')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {pagedAssets.map(item => {
+                    const rowStatus = resolveRowStatus(item);
+                    const stepHealth = getFunnelStepHealth(item);
+                    const segCount = Math.min(6, Math.max(1, stepHealth.total || 1));
+                    const filledSegs = stepHealth.total === 0
+                      ? 0
+                      : Math.round((stepHealth.ready / stepHealth.total) * segCount);
+                    const displayUrl = getFunnelDisplayUrl(item);
+                    const relative = formatRelativeUpdated(item.updated, language, renderedAt);
+                    const absolute = formatAbsoluteUpdated(item.updated, language);
+
+                    return (
+                      <tr key={item.id} className="fn-table-row">
+                        <td>
+                          <div className="fn-funnel-cell">
+                            <span className="fn-funnel-icon" aria-hidden="true">
+                              <Filter size={16}/>
+                            </span>
+                            <div className="fn-funnel-copy">
+                              <button
+                                type="button"
+                                className="fn-funnel-name"
+                                title={item.name}
+                                onClick={() => go(`${section}/${item.id}`)}
+                              >
+                                {item.name}
+                              </button>
+                              {displayUrl ? (
+                                <button
+                                  type="button"
+                                  className="fn-funnel-url"
+                                  dir="ltr"
+                                  aria-label={formatDisplayMessage('Change domain for {{0}}', item.name)}
+                                  onClick={() => open({ type: 'domain-select', assetId: item.id })}
+                                >
+                                  {displayUrl}
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  className="fn-funnel-url is-unconnected"
+                                  onClick={() => open({ type: 'domain-select', assetId: item.id })}
+                                >
+                                  {translateText('Connect domain')}
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        </td>
+                        <td>
+                          <span className={`fn-status-pill ${rowStatus.cls}`}>
+                            <i aria-hidden="true"/>
+                            <span>{translateText(rowStatus.label)}</span>
+                          </span>
+                        </td>
+                        <td>
+                          <div className="fn-updated-cell">
+                            <strong>{relative || absolute}</strong>
+                            {relative && absolute && <small>{absolute}</small>}
+                          </div>
+                        </td>
+                        <td>
+                          <div className="fn-steps-cell" aria-label={formatDisplayMessage('{{0}} of {{1}} steps ready', stepHealth.ready.toLocaleString(language), stepHealth.total.toLocaleString(language))}>
+                            <div className="fn-step-bars" aria-hidden="true">
+                              {Array.from({ length: segCount }, (_, idx) => (
+                                <span
+                                  key={idx}
+                                  className={`fn-step-seg${idx < filledSegs ? ' is-filled' : ''}`}
+                                />
+                              ))}
+                            </div>
+                            <span className="fn-steps-ratio" dir="ltr">
+                              {stepHealth.ready.toLocaleString(language)} / {stepHealth.total.toLocaleString(language)}
+                            </span>
+                          </div>
+                        </td>
+                        <td className="is-actions">
+                          <div className="fn-actions-cell">
+                            <button
+                              type="button"
+                              className="fn-open-btn"
+                              onClick={() => go(`${section}/${item.id}`)}
+                            >
+                              <span>{translateText('Open')}</span>
+                              <ArrowRight size={13}/>
+                            </button>
+                            <OptionsMenu
+                              label={formatDisplayMessage('Options for {{0}}', item.name)}
+                              actions={rowMenuActions(item)}
+                            />
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <div className="aw-asset-grid fn-grid-fallback">
+              {localizeNode(pagedAssets.map(item => (
+                <motion.article {...card} className="aw-asset-card" key={item.id}>
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    className="aw-asset-image"
+                    aria-label={formatDisplayMessage('Open {{0}}', item.name)}
+                    onClick={() => go(`${section}/${item.id}`)}
+                    onKeyDown={e => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        go(`${section}/${item.id}`);
+                      }
+                    }}
+                  >
+                    <AssetThumbnail asset={item}/>
+                  </div>
+                  <div className="aw-card-body">
+                    <div className="aw-card-title-row">
+                      <h3 title={item.name}>{item.name}</h3>
+                      <Status value={item.document.funnel.status}/>
+                    </div>
+                    <div className="aw-card-meta">
+                      <span><Layers size={12}/>{localizeNode(item.document.pages.length)} {translateText('Steps')}</span>
+                      {item.domain ? (
+                        <button
+                          type="button"
+                          className="aw-text-button fn-domain-badge"
+                          aria-label={formatDisplayMessage('Change domain for {{0}}', item.name)}
+                          onClick={() => open({ type: 'domain-select', assetId: item.id })}
+                        >
+                          <Link2 size={12}/>{localizeNode(item.domain)}<ChevronDown size={10}/>
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          className="aw-text-button fn-connect-domain-btn"
+                          onClick={() => open({ type: 'domain-select', assetId: item.id })}
+                        >
+                          <Link2 size={12}/>{translateText('Connect domain')}
+                        </button>
+                      )}
+                      <small className="aw-updated">
+                        <CalendarDays size={11}/>
+                        {formatAbsoluteUpdated(item.updated, language)}
+                      </small>
+                    </div>
+                    <PublishedAssetLink asset={item} showUrl/>
+                    <footer>
+                      <button type="button" className="aw-edit" onClick={() => go(`${section}/${item.id}`)}>
+                        <Pencil size={12.5}/>{translateText('Edit')}
+                      </button>
+                      <button type="button" className="aw-secondary" onClick={() => open({ type: 'preview', assetId: item.id })}>
+                        <Eye size={12.5}/>{translateText('Preview')}
+                      </button>
+                      <OptionsMenu label={formatDisplayMessage('Options for {{0}}', item.name)} actions={actions(item)}/>
+                    </footer>
+                  </div>
+                </motion.article>
+              )))}
+            </div>
+          )}
+
+          {/* 5. Footer Pagination Bar */}
+          {!loading && assets.length > 0 && (
+            <footer className="fn-table-footer">
+              <span className="fn-footer-summary">{summaryText}</span>
+              <div className="fn-pagination">
+                <div className="fn-rows-per-page">
+                  <span>{translateText('Rows per page')}</span>
+                  <AssetSelect
+                    label="Rows per page"
+                    value={String(rowsPerPage)}
+                    onChange={val => {
+                      setRowsPerPage(Number(val) || 15);
+                      setPage(1);
+                    }}
+                    options={[
+                      { value: '10', label: '10', preserveLabel: true },
+                      { value: '15', label: '15', preserveLabel: true },
+                      { value: '25', label: '25', preserveLabel: true },
+                      { value: '50', label: '50', preserveLabel: true },
+                    ]}
+                  />
+                </div>
+                <div className="fn-page-controls">
+                  <button
+                    type="button"
+                    className="fn-page-nav"
+                    disabled={currentPage <= 1}
+                    onClick={() => setPage(p => Math.max(1, p - 1))}
+                  >
+                    {translateText('Previous')}
+                  </button>
+                  {pageNumbers.map(num => (
+                    <button
+                      key={num}
+                      type="button"
+                      className={`fn-page-num${num === currentPage ? ' is-active' : ''}`}
+                      aria-current={num === currentPage ? 'page' : undefined}
+                      onClick={() => setPage(num)}
+                    >
+                      {num.toLocaleString(language)}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    className="fn-page-nav"
+                    disabled={currentPage >= totalTablePages}
+                    onClick={() => setPage(p => Math.min(totalTablePages, p + 1))}
+                  >
+                    {translateText('Next')}
+                  </button>
+                </div>
+              </div>
+            </footer>
+          )}
+        </motion.section>
+      </div>
+    );
+  }
+
+  return <>
+ {kind === 'website' && <motion.header {...reveal} className="aw-library-heading">
+   <h1>{translateText('Websites')}</h1>
+   <p>{translateText('Create and manage your websites. Choose a template or build your own.')}</p>
+   {!loading && <div className="aw-library-counts">
+     {websiteCounts.map(entry => (
+       <motion.button {...card} type="button" key={entry.label} aria-pressed={archived === !!entry.archived && (archived || status === entry.status)}
+         onClick={() => { setArchived(!!entry.archived); setStatus(entry.status); }}>
+         <span>{translateText(entry.label)}</span>
+         <strong>{entry.count.toLocaleString(language)}</strong>
+       </motion.button>
+     ))}
+   </div>}
+ </motion.header>}
+ {localizeNode(kind === 'website' && <section className="aw-panel aw-template-section"><header><span className="aw-heading-icon"><Layers size={22}/></span><div><h3>{translateText("Website Templates")}</h3><p>{translateText("Choose from starter templates or personalize your business website.")}</p></div><button className="aw-text-button" onClick={() => go(section+'?tab=templates')}>{translateText("View All Templates ")}<ArrowRight size={14}/></button></header><div className="aw-templates" id="aw-templates"><article className="aw-ai-template bg-gradient-to-br from-indigo-50 via-purple-50 to-indigo-100/60 border border-indigo-200/60"><span className="aw-ai-spark"><Sparkles size={28}/></span><h3>{translateText("Build with AI")}</h3><p>{translateText("Your business. Your brand. A head start in minutes.")}</p><ul className="aw-ai-features"><li><Check size={13}/>{translateText("Personalized page content")}</li><li><Check size={13}/>{translateText("Your goals and brand colors")}</li><li><Check size={13}/>{translateText("Fully editable layouts")}</li></ul><button className="aw-primary" onClick={() => open({ type: 'ai' })}>{translateText("Create with AI ✨")}</button></article><PageTemplateCards templates={pageTemplates.filter(template=>template.mode==='website')} install={installTemplate}/></div></section>)}
+ <section className={kind === 'website' ? 'aw-panel aw-my-websites' : 'aw-panel aw-my-funnels'}><div className="aw-controls">{localizeNode(kind === 'website' && <h3><LayoutGrid size={19}/>{translateText("My Websites ")}<span>({localizeNode(assets.length)})</span></h3>)}<AssetSearch value={query} onChange={setQuery} placeholder={translateText(`Search ${section}...`)} shortcut/><AssetSelect value={status} onChange={e => setStatus(e)} label={"Asset status"} options={[...['All Status', 'Published', 'Draft'].map(item => ({value:item,label:item}))]}/><AssetSelect value={sort} onChange={e => setSort(e)} label={"Sort assets"} options={[{value:"Last Updated",label:"Last Updated"},{value:"Name",label:"Name"}]}/><button className="aw-text-button" onClick={() => setArchived(!archived)}>{localizeNode(archived ? 'View active' : 'Archived')}</button><div className="aw-view-switch"><button className={!list ? 'active' : ''} aria-label={translateText("Grid view")} aria-pressed={!list} onClick={() => setList(false)}><LayoutGrid size={17}/></button><button className={list ? 'active' : ''} aria-label={translateText("List view")} aria-pressed={list} onClick={() => setList(true)}><List size={17}/></button></div></div>
  <FilterChips filters={filters} clear={()=>{setQuery('');setStatus('All Status');setSort('Last Updated');setArchived(false);}}/>
- <div className={`aw-asset-grid ${kind === 'website' ? 'websites' : ''} ${list ? 'list' : ''}`}>{localizeNode(assets.map(item => <article className="aw-asset-card" key={item.id}><div role="button" tabIndex={0} className="aw-asset-image" aria-label={formatDisplayMessage('Open {{0}}', item.name)} onClick={() => go(`${section}/${item.id}`)} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(`${section}/${item.id}`); } }}><AssetThumbnail asset={item}/></div><div className="aw-card-body"><div className="aw-card-title-row"><h3 title={item.name}>{item.name}</h3><Status value={item.document.funnel.status}/></div><div className="aw-card-meta"><span><Layers size={12}/>{localizeNode(item.document.pages.length)} {localizeNode(kind === 'funnel' ? 'Steps' : 'Pages')}</span>{localizeNode(item.domain ? <button className="aw-text-button fn-domain-badge" aria-label={formatDisplayMessage('Change domain for {{0}}', item.name)} onClick={() => open({ type: 'domain-select', assetId: item.id })}><Link2 size={12}/>{localizeNode(item.domain)}<ChevronDown size={10}/></button> : <button className="aw-text-button fn-connect-domain-btn" onClick={() => open({ type: 'domain-select', assetId: item.id })}><Link2 size={12}/>{translateText("Connect domain")}</button>)}<small className="aw-updated"><CalendarDays size={11}/>{localizeNode(new Date(item.updated).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }))}</small></div><PublishedAssetLink asset={item} showUrl/><footer><button className="aw-edit" onClick={() => go(`${section}/${item.id}`)}><Pencil size={12.5}/>{translateText("Edit")}</button><button className="aw-secondary" onClick={() => open({ type: 'preview', assetId: item.id })}><Eye size={12.5}/>{translateText("Preview")}</button><OptionsMenu label={formatDisplayMessage('Options for {{0}}', item.name)} actions={actions(item)}/></footer></div></article>))}</div>{localizeNode(!assets.length && <Empty title={translateText(archived ? 'No archived assets' : 'No matching ' + section)} description={translateText("Choose a different filter or create an asset to get started.")} action={<button className="aw-primary" onClick={() => open({ type: 'create' })}><Plus size={14}/>{translateText(kind === 'funnel' ? 'Create Funnel' : 'Create Website')}</button>}/>)}</section>
+ {loading && <div className="aw-loading" role="status"><LoaderCircle size={18} className="animate-spin" />{translateText('Syncing the latest workspace data.')}</div>}
+ <div className={`aw-asset-grid ${kind === 'website' ? 'websites' : ''} ${list ? 'list' : ''}`}>{localizeNode(assets.map(item => <motion.article {...card} className="aw-asset-card" key={item.id}><div role="button" tabIndex={0} className="aw-asset-image" aria-label={formatDisplayMessage('Open {{0}}', item.name)} onClick={() => go(`${section}/${item.id}`)} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(`${section}/${item.id}`); } }}><AssetThumbnail asset={item}/></div><div className="aw-card-body"><div className="aw-card-title-row"><h3 title={item.name}>{item.name}</h3><Status value={item.document.funnel.status}/></div><div className="aw-card-meta"><span><Layers size={12}/>{localizeNode(item.document.pages.length)} {localizeNode('Pages')}</span>{localizeNode(item.domain ? <button className="aw-text-button fn-domain-badge" aria-label={formatDisplayMessage('Change domain for {{0}}', item.name)} onClick={() => open({ type: 'domain-select', assetId: item.id })}><Link2 size={12}/>{localizeNode(item.domain)}<ChevronDown size={10}/></button> : <button className="aw-text-button fn-connect-domain-btn" onClick={() => open({ type: 'domain-select', assetId: item.id })}><Link2 size={12}/>{translateText("Connect domain")}</button>)}<small className="aw-updated"><CalendarDays size={11}/>{localizeNode(new Date(item.updated).toLocaleDateString(language, { month: 'short', day: 'numeric' }))}</small></div><PublishedAssetLink asset={item} showUrl/><footer><button className="aw-edit" onClick={() => go(`${section}/${item.id}`)}><Pencil size={12.5}/>{translateText("Edit")}</button><button className="aw-secondary" onClick={() => open({ type: 'preview', assetId: item.id })}><Eye size={12.5}/>{translateText("Preview")}</button><OptionsMenu label={formatDisplayMessage('Options for {{0}}', item.name)} actions={actions(item)}/></footer></div></motion.article>))}</div>{localizeNode(!loading && !assets.length && <Empty title={translateText(archived ? 'No archived assets' : 'No matching ' + section)} description={translateText("Choose a different filter or create an asset to get started.")} action={<button className="aw-primary" onClick={() => open({ type: 'create' })}><Plus size={14}/>{translateText('Create Website')}</button>}/>)}</section>
  </>;
 }
 export function DomainsView({ workspace, setWorkspace, query, setQuery, status, setStatus, go, open }: {
@@ -338,8 +917,13 @@ type OverviewProps = {
     pageActions: (p: BuilderPage) => Actions;
     updateAsset: (id: string, update: (a: Asset) => Asset) => void | Promise<unknown>;
 };
-export function AssetOverview({ asset, kind, section, tab, setTab, activePage, selected, device, setDevice, editPage, movePage, reorder: _reorder, setReorder: _setReorder, open, go, publish, assetActions, pageActions, updateAsset }: OverviewProps) {
-  useUILanguage();
+export function AssetOverview(props: OverviewProps) {
+  return <AssetOverviewContent key={props.asset.id} {...props} />;
+}
+function AssetOverviewContent({ asset, kind, section, tab, setTab, activePage, selected, device, setDevice, editPage, movePage, reorder: _reorder, setReorder: _setReorder, open, go, publish, assetActions, pageActions, updateAsset }: OverviewProps) {
+  const language = useUILanguage();
+  const activeLine = useActiveLine('website-sections');
+  const { reveal } = useWorkspaceMotion();
     const [draftName, setDraftName] = useState(asset.name);
     const [draftCurrency, setDraftCurrency] = useState(asset.currency || asset.document.funnel.currency || 'EUR');
     const [draftSeo, setDraftSeo] = useState(asset.settings?.seo ?? asset.name);
@@ -349,17 +933,6 @@ export function AssetOverview({ asset, kind, section, tab, setTab, activePage, s
     const [savingSettings, setSavingSettings] = useState(false);
     const [settingsError, setSettingsError] = useState('');
     const [lastSavedAt, setLastSavedAt] = useState('');
-
-    useEffect(() => {
-      setDraftName(asset.name);
-      setDraftCurrency(asset.currency || asset.document.funnel.currency || 'EUR');
-      setDraftSeo(asset.settings?.seo ?? asset.name);
-      setDraftGoal(asset.document.funnel.goal);
-      setDraftColor(asset.settings?.color ?? '#7C3AED');
-      setDraftNavigation(asset.settings?.navigation ?? '');
-      setSettingsError('');
-      setLastSavedAt('');
-    }, [asset.id]);
 
     const savedCurrency = asset.currency || asset.document.funnel.currency || 'EUR';
     const settingsDirty =
@@ -445,7 +1018,7 @@ export function AssetOverview({ asset, kind, section, tab, setTab, activePage, s
         }
         setDraftName(cleanName);
         setDraftSeo(nextSeo);
-        setLastSavedAt(new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }));
+        setLastSavedAt(new Date().toLocaleTimeString(language, { hour: 'numeric', minute: '2-digit' }));
         showToast.success(translateText(kind === 'funnel' ? 'Funnel settings saved' : 'Settings saved'));
       } catch (err) {
         const msg = backendError(err);
@@ -488,9 +1061,9 @@ export function AssetOverview({ asset, kind, section, tab, setTab, activePage, s
     };
     return <>
  <div className="aw-breadcrumb">{translateText("Funnel & Website ")}<ArrowRight size={11}/>{localizeNode(kind === 'funnel' ? 'Funnels' : 'Websites')}<ArrowRight size={11}/><b>{asset.name}</b></div>
- <header className="aw-asset-header"><button className="aw-icon" aria-label={translateText("Back to asset list")} onClick={() => go(section)}><ArrowLeft size={20}/></button>{localizeNode(kind === 'website' && <img loading="lazy" decoding="async" className="aw-header-thumb" {...thumbnailImageProps(asset.image)} src={asset.image} alt={translateText("")}/>)}<div className="aw-title"><div><h1>{asset.name}</h1><button className="aw-icon" aria-label={translateText("Rename asset")} onClick={() => open({ type: 'rename', assetId: asset.id })}><Pencil size={14}/></button><Status value={asset.document.funnel.status}/></div><div className="aw-domain-link"><Link2 size={13}/>{localizeNode(asset.domain ? <><button className="fn-domain-badge" onClick={()=>open({type:'domain-select',assetId:asset.id})}>{localizeNode(asset.domain)}<ChevronDown size={11}/></button></> : <span>{translateText("No domain connected")}</span>)}<button onClick={() => open({ type: 'domain-select', assetId: asset.id })}><Plus size={12}/>{translateText("Connect Domain")}</button></div></div><div className="aw-actions">{kind === 'funnel' && <button className="aw-secondary" onClick={() => setTab(tab === 'Settings' ? 'Steps' : 'Settings')} title={translateText("Funnel Settings")}><Settings size={15}/>{translateText(tab === 'Settings' ? 'Back to Steps' : 'Funnel Settings')}</button>}<PublishedAssetLink asset={asset} className="aw-secondary"/><button className="aw-secondary" onClick={() => open({ type: 'preview', assetId: asset.id, pageId: activePage?.id })}><Eye size={15}/>{translateText("Preview ")}{localizeNode(kind === 'funnel' ? 'Funnel' : '')}</button>{localizeNode(kind === 'website' && <button className="aw-secondary" onClick={() => open({ type: 'domain-select', assetId: asset.id })}><Link2 size={14}/>{translateText("Domain")}</button>)}<div className="aw-split"><AssetAsyncButton className="aw-primary" onClick={publish} busyText="Publishing..."><ExternalLink size={14}/>{translateText("Publish ")}{localizeNode(kind === 'funnel' ? 'Funnel' : '')}</AssetAsyncButton><OptionsMenu label="Publish options" actions={[{ label: kind === 'funnel' ? 'Publish Funnel' : 'Publish', onSelect: publish }, { label: 'Save as draft', onSelect: async () => { await updateAsset(asset.id, item => ({ ...item, updated: new Date().toISOString(), document: { ...item.document, funnel: { ...item.document.funnel, status: 'Draft' } } })); await flushAssetWrites(); showToast.success(translateText('Saved as draft')); } }, ...((asset.document.funnel.status === 'Published' || Boolean(asset.publishedUrl)) ? [{ label: 'Unpublish', onSelect: async () => { await unpublishWorkspaceAsset(asset.id); showToast.success(translateText('Unpublished and returned to draft')); } }] : [])]}/></div><OptionsMenu label="Asset options" actions={assetActions(asset)}/></div></header>
- {kind === 'website' && <nav className="aw-subtabs" aria-label={translateText("Asset management")}>{localizeNode((['Pages', 'Global Settings', 'Theme', 'Navigation']).map(label => <button key={label} className={tab === label ? 'active' : ''} onClick={() => setTab(label)}>{localizeNode(label === 'Pages' ? <Layers size={14}/> : <Settings size={14}/>)} {localizeNode(label)}</button>))}</nav>}
- {localizeNode(kind === 'funnel' && tab !== 'Settings' ? <FunnelStepWorkspace asset={asset} activePage={activePage} selected={selected} editPage={editPage} movePage={movePage} open={open} pageActions={pageActions} updateAsset={updateAsset}/> : tab === 'Pages' ? <div className="aw-page-management"><aside className="aw-panel aw-page-list"><header><h3>{translateText("Pages ")}<span>({localizeNode(asset.document.pages.length)})</span></h3><button className="aw-primary" onClick={() => open({ type: 'add', assetId: asset.id })}><Plus size={14}/>{translateText("Add Page")}</button></header>{localizeNode(asset.document.pages.map((page, i) => <div key={page.id} className={`aw-page-row ${activePage?.id === page.id ? 'active' : ''}`} draggable onDragStart={e => e.dataTransfer.setData('text/gos-page', page.id)} onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); movePage(e.dataTransfer.getData('text/gos-page'), page.id); }}><GripVertical size={14}/><button className="aw-page-select" onClick={() => selected(page.id)}><img loading="lazy" decoding="async" {...thumbnailImageProps(asset.image)} src={asset.image} alt={translateText("")}/><span><b>{page.name}</b><small>{localizeNode(page.path)}</small></span></button><Status value={page.status ?? asset.document.funnel.status}/><OptionsMenu label={`${page.name} options`} actions={pageActions(page)}/><div className="aw-page-move"><AssetAsyncButton busyText="" aria-label={formatDisplayMessage('Move {{0}} up', page.name)} disabled={i === 0} onClick={() => movePage(page.id, asset.document.pages[i - 1].id)}>↑</AssetAsyncButton><AssetAsyncButton busyText="" aria-label={formatDisplayMessage('Move {{0}} down', page.name)} disabled={i === asset.document.pages.length - 1} onClick={() => movePage(page.id, asset.document.pages[i + 1].id)}>↓</AssetAsyncButton></div></div>))}</aside><section className="aw-panel aw-preview-panel"><header><div><b>{activePage?.name}</b><small>{localizeNode(activePage?.path)}</small></div><Devices device={device} setDevice={setDevice}/><button className="aw-primary" onClick={() => activePage && editPage(activePage)}><Pencil size={14}/>{translateText("Edit Page")}</button></header>{localizeNode(activePage && <PagePreview asset={asset} page={activePage} device={device} onNavigate={selected}/>)}</section></div> : <form className="aw-panel aw-settings" onSubmit={handleSaveSettings}><div className="aw-settings-head"><h2>{localizeNode(tab)}</h2>{asset.domain && <span className="aw-badge green"><i />{asset.domain}</span>}</div>{localizeNode(tab === 'Theme' ? <><label>{translateText("Primary brand color")}<input type="color" value={draftColor} onChange={e => setDraftColor(e.target.value)}/></label><p>{translateText("Your brand color is used in the live page preview.")}</p></> : tab === 'Navigation' ? <><label>{translateText("Navigation labels")}<textarea value={draftNavigation} onChange={e => setDraftNavigation(e.target.value)}/></label><p>{translateText("Separate labels with commas. Labels matching a page name link to that page.")}</p></> : <><label>{localizeNode(kind === 'funnel' ? 'Funnel' : 'Website')}{translateText(" name")}<input value={draftName} onChange={e => { setDraftName(e.target.value); if (settingsError) setSettingsError(''); }} required/></label>{kind === 'funnel' && <label>{translateText("Currency")}<AssetSelect label="Funnel currency" value={draftCurrency} onChange={cur => setDraftCurrency(cur)} options={SUPPORTED_CURRENCIES.map(c => ({ value: c.code, label: `${c.symbol} · ${c.code} (${c.name})`, preserveLabel: true }))}/></label>}<label>{translateText("Default SEO title")}<input value={draftSeo} onChange={e => setDraftSeo(e.target.value)}/></label><label>{translateText("Conversion goal")}<AssetSelect value={draftGoal} onChange={e => setDraftGoal(e)} options={[...['Lead generation', 'Sales', 'Bookings'].map(goal => ({value:goal,label:goal}))]}/></label><div className="aw-settings-domain-row"><button type="button" className="aw-secondary" onClick={() => open({ type: 'domain-select', assetId: asset.id })}><Globe size={15}/>{translateText(asset.domain ? "Manage domain" : "Connect domain")}</button><span className="aw-settings-domain-hint">{asset.domain ? `${translateText("Connected")}: ${asset.domain}` : translateText("Not connected")}</span></div>{kind === 'website' && <div className="aw-website-element-routing" style={{ marginTop: 18, paddingTop: 16, borderTop: '1px solid rgba(148,163,184,0.22)' }}><h3>{translateText("Per-Element CRM Lead Routing")}</h3><p style={{ fontSize: 13, opacity: 0.75, marginBottom: 12 }}>{translateText("Each Form and Booking Calendar routes leads independently to its own pipeline and initial stage.")}</p>{websiteLeadElements.length === 0 ? <p style={{ fontSize: 13, opacity: 0.65 }}>{translateText("No Form or Booking Calendar elements found yet. Add a Form or Calendar in the Page Builder to configure its CRM routing.")}</p> : <div style={{ display: 'grid', gap: 12 }}>{websiteLeadElements.map(el => <div key={`${el.pageId}:${el.elementId}`} data-testid={`website-element-routing-${el.elementId}`} style={{ padding: 14, borderRadius: 12, border: '1px solid rgba(148,163,184,0.24)' }}><div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}><strong>{el.label}</strong><small style={{ opacity: 0.7 }}>{el.pageName} · {el.elementType}</small></div><CRMRouting defaultStage={el.elementType === 'Booking' ? 'BOOKING' : 'LEAD_CAPTURED'} value={el.crmRouting} onChange={route => updateWebsiteElementRoute(el.pageId, el.elementId, route)} /></div>)}</div>}</div>}</>)}{settingsError && <div className="aw-settings-error" role="alert"><AlertCircle size={15}/><span>{settingsError}</span></div>}<div className="aw-settings-footer"><span className={`aw-settings-status ${settingsDirty ? 'is-dirty' : 'is-saved'}`} role="status" aria-live="polite">{savingSettings ? <><LoaderCircle size={14} className="animate-spin"/>{translateText("Saving changes…")}</> : settingsDirty ? <><span className="aw-dirty-dot"/>{translateText("Unsaved changes")}</> : <><Check size={14}/>{lastSavedAt ? `${translateText("Saved to cloud")} · ${lastSavedAt}` : translateText("All changes saved to cloud")}</>}</span><div className="aw-settings-actions">{settingsDirty && <button type="button" className="aw-secondary" disabled={savingSettings} onClick={resetSettingsDraft}>{translateText("Discard")}</button>}<button type="submit" className="aw-primary aw-settings-save-btn" disabled={!settingsDirty || savingSettings} aria-busy={savingSettings}>{savingSettings ? <><LoaderCircle size={15} className="animate-spin"/>{translateText("Saving...")}</> : <><Save size={15}/>{translateText("Save")}</>}</button></div></div></form>)}
+ <motion.header {...reveal} className="aw-asset-header"><button className="aw-icon" aria-label={translateText("Back to asset list")} onClick={() => go(section)}><ArrowLeft size={20}/></button>{localizeNode(kind === 'website' && <img loading="lazy" decoding="async" className="aw-header-thumb" {...thumbnailImageProps(asset.image)} src={asset.image} alt={translateText("")}/>)}<div className="aw-title"><div><h1>{asset.name}</h1><button className="aw-icon" aria-label={translateText("Rename asset")} onClick={() => open({ type: 'rename', assetId: asset.id })}><Pencil size={14}/></button><Status value={asset.document.funnel.status}/></div><div className="aw-domain-link"><Link2 size={13}/>{localizeNode(asset.domain ? <><button className="fn-domain-badge" onClick={()=>open({type:'domain-select',assetId:asset.id})}>{localizeNode(asset.domain)}<ChevronDown size={11}/></button></> : <span>{translateText("No domain connected")}</span>)}<button onClick={() => open({ type: 'domain-select', assetId: asset.id })}><Plus size={12}/>{translateText("Connect Domain")}</button></div></div><div className="aw-actions">{kind === 'funnel' && <button className="aw-secondary" onClick={() => setTab(tab === 'Settings' ? 'Steps' : 'Settings')} title={translateText("Funnel Settings")}><Settings size={15}/>{translateText(tab === 'Settings' ? 'Back to Steps' : 'Funnel Settings')}</button>}<PublishedAssetLink asset={asset} className="aw-secondary"/><button className="aw-secondary" onClick={() => open({ type: 'preview', assetId: asset.id, pageId: activePage?.id })}><Eye size={15}/>{translateText("Preview ")}{localizeNode(kind === 'funnel' ? 'Funnel' : '')}</button>{localizeNode(kind === 'website' && <button className="aw-secondary" onClick={() => open({ type: 'domain-select', assetId: asset.id })}><Link2 size={14}/>{translateText("Domain")}</button>)}<div className="aw-split"><AssetAsyncButton className="aw-primary" onClick={publish} busyText="Publishing..."><ExternalLink size={14}/>{translateText("Publish ")}{localizeNode(kind === 'funnel' ? 'Funnel' : '')}</AssetAsyncButton><OptionsMenu label="Publish options" actions={[{ label: kind === 'funnel' ? 'Publish Funnel' : 'Publish', onSelect: publish }, { label: 'Save as draft', onSelect: async () => { await updateAsset(asset.id, item => ({ ...item, updated: new Date().toISOString(), document: { ...item.document, funnel: { ...item.document.funnel, status: 'Draft' } } })); await flushAssetWrites(); showToast.success(translateText('Saved as draft')); } }, ...((asset.document.funnel.status === 'Published' || Boolean(asset.publishedUrl)) ? [{ label: 'Unpublish', onSelect: async () => { await unpublishWorkspaceAsset(asset.id); showToast.success(translateText('Unpublished and returned to draft')); } }] : [])]}/></div><OptionsMenu label="Asset options" actions={assetActions(asset)}/></div></motion.header>
+ {kind === 'website' && <nav className="aw-subtabs" aria-label={translateText("Asset management")}>{localizeNode((['Pages', 'Global Settings', 'Theme', 'Navigation']).map(label => <button key={label} aria-pressed={tab === label} className={tab === label ? 'active' : ''} onClick={() => setTab(label)}>{localizeNode(label === 'Pages' ? <Layers size={14}/> : <Settings size={14}/>)} {localizeNode(label)}{tab === label && activeLine}</button>))}</nav>}
+ {localizeNode(kind === 'funnel' && tab !== 'Settings' ? <FunnelStepWorkspace asset={asset} activePage={activePage} selected={selected} editPage={editPage} movePage={movePage} open={open} pageActions={pageActions} updateAsset={updateAsset}/> : tab === 'Pages' ? <motion.div {...reveal} key="pages" className="aw-page-management"><aside className="aw-panel aw-page-list"><header><h3>{translateText("Pages ")}<span>({localizeNode(asset.document.pages.length)})</span></h3><button className="aw-primary" onClick={() => open({ type: 'add', assetId: asset.id })}><Plus size={14}/>{translateText("Add Page")}</button></header>{localizeNode(asset.document.pages.map((page, i) => <div key={page.id} className={`aw-page-row ${activePage?.id === page.id ? 'active' : ''}`} draggable onDragStart={e => e.dataTransfer.setData('text/gos-page', page.id)} onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); movePage(e.dataTransfer.getData('text/gos-page'), page.id); }}><GripVertical size={14}/><button className="aw-page-select" onClick={() => selected(page.id)}><img loading="lazy" decoding="async" {...thumbnailImageProps(asset.image)} src={asset.image} alt={translateText("")}/><span><b>{page.name}</b><small>{localizeNode(page.path)}</small></span></button><Status value={page.status ?? asset.document.funnel.status}/><OptionsMenu label={`${page.name} options`} actions={pageActions(page)}/><div className="aw-page-move"><AssetAsyncButton busyText="" aria-label={formatDisplayMessage('Move {{0}} up', page.name)} disabled={i === 0} onClick={() => movePage(page.id, asset.document.pages[i - 1].id)}>↑</AssetAsyncButton><AssetAsyncButton busyText="" aria-label={formatDisplayMessage('Move {{0}} down', page.name)} disabled={i === asset.document.pages.length - 1} onClick={() => movePage(page.id, asset.document.pages[i + 1].id)}>↓</AssetAsyncButton></div></div>))}</aside><section className="aw-panel aw-preview-panel"><header><div><b>{activePage?.name}</b><small>{localizeNode(activePage?.path)}</small></div><Devices device={device} setDevice={setDevice}/><button className="aw-primary" onClick={() => activePage && editPage(activePage)}><Pencil size={14}/>{translateText("Edit Page")}</button></header>{localizeNode(activePage && <PagePreview asset={asset} page={activePage} device={device} onNavigate={selected}/>)}</section></motion.div> : <motion.form {...reveal} key={tab} className="aw-panel aw-settings" onSubmit={handleSaveSettings}><div className="aw-settings-head"><h2>{localizeNode(tab)}</h2>{asset.domain && <span className="aw-badge green"><i />{asset.domain}</span>}</div>{localizeNode(tab === 'Theme' ? <><label>{translateText("Primary brand color")}<input type="color" value={draftColor} onChange={e => setDraftColor(e.target.value)}/></label><p>{translateText("Your brand color is used in the live page preview.")}</p></> : tab === 'Navigation' ? <><label>{translateText("Navigation labels")}<textarea value={draftNavigation} onChange={e => setDraftNavigation(e.target.value)}/></label><p>{translateText("Separate labels with commas. Labels matching a page name link to that page.")}</p></> : <><label>{localizeNode(kind === 'funnel' ? 'Funnel' : 'Website')}{translateText(" name")}<input value={draftName} onChange={e => { setDraftName(e.target.value); if (settingsError) setSettingsError(''); }} required/></label>{kind === 'funnel' && <label>{translateText("Currency")}<AssetSelect label="Funnel currency" value={draftCurrency} onChange={cur => setDraftCurrency(cur)} options={SUPPORTED_CURRENCIES.map(c => ({ value: c.code, label: `${c.symbol} · ${c.code} (${c.name})`, preserveLabel: true }))}/></label>}<label>{translateText("Default SEO title")}<input value={draftSeo} onChange={e => setDraftSeo(e.target.value)}/></label><label>{translateText("Conversion goal")}<AssetSelect value={draftGoal} onChange={e => setDraftGoal(e)} options={[...['Lead generation', 'Sales', 'Bookings'].map(goal => ({value:goal,label:goal}))]}/></label><div className="aw-settings-domain-row"><button type="button" className="aw-secondary" onClick={() => open({ type: 'domain-select', assetId: asset.id })}><Globe size={15}/>{translateText(asset.domain ? "Manage domain" : "Connect domain")}</button><span className="aw-settings-domain-hint">{asset.domain ? `${translateText("Connected")}: ${asset.domain}` : translateText("Not connected")}</span></div>{kind === 'website' && <div className="aw-website-element-routing" style={{ marginTop: 18, paddingTop: 16, borderTop: '1px solid rgba(148,163,184,0.22)' }}><h3>{translateText("Per-Element CRM Lead Routing")}</h3><p style={{ fontSize: 13, opacity: 0.75, marginBottom: 12 }}>{translateText("Each Form and Booking Calendar routes leads independently to its own pipeline and initial stage.")}</p>{websiteLeadElements.length === 0 ? <p style={{ fontSize: 13, opacity: 0.65 }}>{translateText("No Form or Booking Calendar elements found yet. Add a Form or Calendar in the Page Builder to configure its CRM routing.")}</p> : <div style={{ display: 'grid', gap: 12 }}>{websiteLeadElements.map(el => <div key={`${el.pageId}:${el.elementId}`} data-testid={`website-element-routing-${el.elementId}`} style={{ padding: 14, borderRadius: 12, border: '1px solid rgba(148,163,184,0.24)' }}><div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}><strong>{el.label}</strong><small style={{ opacity: 0.7 }}>{el.pageName} · {el.elementType}</small></div><CRMRouting defaultStage={el.elementType === 'Booking' ? 'BOOKING' : 'LEAD_CAPTURED'} value={el.crmRouting} onChange={route => updateWebsiteElementRoute(el.pageId, el.elementId, route)} /></div>)}</div>}</div>}</>)}{settingsError && <div className="aw-settings-error" role="alert"><AlertCircle size={15}/><span>{settingsError}</span></div>}<div className="aw-settings-footer"><span className={`aw-settings-status ${settingsDirty ? 'is-dirty' : 'is-saved'}`} role="status" aria-live="polite">{savingSettings ? <><LoaderCircle size={14} className="animate-spin"/>{translateText("Saving changes…")}</> : settingsDirty ? <><span className="aw-dirty-dot"/>{translateText("Unsaved changes")}</> : <><Check size={14}/>{lastSavedAt ? `${translateText("Saved to cloud")} · ${lastSavedAt}` : translateText("All changes saved to cloud")}</>}</span><div className="aw-settings-actions">{settingsDirty && <button type="button" className="aw-secondary" disabled={savingSettings} onClick={resetSettingsDraft}>{translateText("Discard")}</button>}<button type="submit" className="aw-primary aw-settings-save-btn" disabled={!settingsDirty || savingSettings} aria-busy={savingSettings}>{savingSettings ? <><LoaderCircle size={15} className="animate-spin"/>{translateText("Saving...")}</> : <><Save size={15}/>{translateText("Save")}</>}</button></div></div></motion.form>)}
  </>;
 }
 export function AssetThumbnail({ asset }: {
@@ -558,7 +1131,7 @@ export function AssetThumbnail({ asset }: {
     </div>
   );
 }
-export function isColorDark(color?: string): boolean {
+function isColorDark(color?: string): boolean {
   if (!color) return false;
   const c = color.trim().toLowerCase();
   if (['#ffffff', '#fff', 'white', '#f8fafc', '#f1f5f9', '#f3f4f6', '#fafafa', '#e2e8f0', 'transparent'].includes(c)) return false;

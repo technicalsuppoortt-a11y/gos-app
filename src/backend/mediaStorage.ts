@@ -621,10 +621,15 @@ export async function uploadWorkspaceMediaFile(
     });
     removeFallbackItem(tenantId, id);
   } catch (err) {
-    if (persistedInCloudStorage) {
-      await deleteObject(target).catch(() => {});
+    const code = (err as { code?: string })?.code || '';
+    if (code === 'permission-denied') {
+      upsertFallbackItem(tenantId, record);
+    } else {
+      if (persistedInCloudStorage) {
+        await deleteObject(target).catch(() => {});
+      }
+      throw new Error(sanitizeCloudMessage(backendError(err)));
     }
-    throw new Error(sanitizeCloudMessage(backendError(err)));
   }
 
   return record;
@@ -706,7 +711,12 @@ export async function createWorkspaceMediaFromUrl(params: {
     });
     removeFallbackItem(tenantId, id);
   } catch (err) {
-    throw new Error(sanitizeCloudMessage(backendError(err)));
+    const code = (err as { code?: string })?.code || '';
+    if (code === 'permission-denied') {
+      upsertFallbackItem(tenantId, record);
+    } else {
+      throw new Error(sanitizeCloudMessage(backendError(err)));
+    }
   }
 
   return record;
@@ -899,6 +909,7 @@ const warmMediaCloudCache = new Map<string, WorkspaceMediaItem[]>();
 export function useWorkspaceMediaStorage() {
   const authState = useSelector((s: RootState) => s.auth);
   const uid = authState.user?.id || '';
+  const hasToken = Boolean(authState.token);
   const tenantId = authState.tenant?.id || (uid ? `workspace-${uid}` : '');
   const cacheScope = tenantId && uid ? `${tenantId}:${uid}` : '';
 
@@ -909,7 +920,7 @@ export function useWorkspaceMediaStorage() {
     readFallbackItems(tenantId),
   );
   const [loading, setLoading] = useState<boolean>(
-    () => Boolean(tenantId && uid && !warmMediaCloudCache.has(cacheScope)),
+    () => Boolean(tenantId && uid && hasToken && !warmMediaCloudCache.has(cacheScope)),
   );
   const [error, setError] = useState<string>('');
 
@@ -923,7 +934,7 @@ export function useWorkspaceMediaStorage() {
   }, [tenantId]);
 
   useEffect(() => {
-    if (!tenantId || !uid) {
+    if (!tenantId || !uid || !hasToken) {
       setCloudItems([]);
       setLoading(false);
       setError('');
@@ -941,6 +952,8 @@ export function useWorkspaceMediaStorage() {
 
     let active = true;
     let settled = Boolean(warm);
+    let retriedAuth = false;
+    let currentUnsub: (() => void) | null = null;
     const colRef = collection(db, 'tenants', tenantId, 'mediaStorage');
     const applySnap = (docs: Array<{ id: string; data: () => Record<string, unknown> }>) => {
       if (!active) return;
@@ -963,31 +976,75 @@ export function useWorkspaceMediaStorage() {
       setLoading(false);
     }, 4500);
 
-    if (typeof getDocs === 'function') {
-      void getDocs(colRef)
-        .then(snap => {
-          if (!settled) applySnap(snap.docs);
-        })
-        .catch(() => {});
-    }
+    const attachListener = () => {
+      if (!active) return;
+      if (currentUnsub) {
+        currentUnsub();
+        currentUnsub = null;
+      }
+      currentUnsub = onSnapshot(
+        colRef,
+        snap => applySnap(snap.docs),
+        err => {
+          if (!active) return;
+          const code = (err as { code?: string })?.code || '';
+          if (code === 'permission-denied') {
+            if (!retriedAuth && auth.currentUser) {
+              retriedAuth = true;
+              void auth.currentUser
+                .getIdToken(true)
+                .then(() => {
+                  if (active) attachListener();
+                })
+                .catch(() => {
+                  if (!active) return;
+                  settled = true;
+                  warmMediaCloudCache.set(cacheScope, []);
+                  setCloudItems([]);
+                  setLoading(false);
+                  setError('');
+                });
+              return;
+            }
+            settled = true;
+            warmMediaCloudCache.set(cacheScope, []);
+            setCloudItems([]);
+            setLoading(false);
+            setError('');
+            return;
+          }
+          settled = true;
+          setError(sanitizeCloudMessage(backendError(err)));
+          setLoading(false);
+        },
+      );
+    };
 
-    const unsub = onSnapshot(
-      colRef,
-      snap => applySnap(snap.docs),
-      err => {
+    const readyPromise =
+      typeof auth.authStateReady === 'function' ? auth.authStateReady() : Promise.resolve();
+    void readyPromise
+      .catch(() => {})
+      .then(() => {
         if (!active) return;
-        settled = true;
-        setError(sanitizeCloudMessage(backendError(err)));
-        setLoading(false);
-      },
-    );
+        if (typeof getDocs === 'function') {
+          void getDocs(colRef)
+            .then(snap => {
+              if (!settled) applySnap(snap.docs);
+            })
+            .catch(() => {});
+        }
+        attachListener();
+      });
 
     return () => {
       active = false;
       window.clearTimeout(settleTimer);
-      unsub();
+      if (currentUnsub) {
+        currentUnsub();
+        currentUnsub = null;
+      }
     };
-  }, [cacheScope, tenantId, uid]);
+  }, [cacheScope, tenantId, uid, hasToken]);
 
   const items = useMemo(() => {
     if (!fallbackItems.length) return cloudItems;

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { CalendarDays, ChevronDown, Download, FileSpreadsheet, FileText } from 'lucide-react';
-import { motion } from 'framer-motion';
+import { motion, useReducedMotion } from 'framer-motion';
 import {
   dateKey,
   shiftDate,
@@ -61,6 +61,7 @@ function formatCompactDateBadge(range: DateRange): string {
 
 export const Analytics = (props: { notify: (message: string) => void }) => {
   const uiLang = useUILanguage();
+  const reducedMotion = useReducedMotion();
   const ar = uiLang.startsWith('ar');
   const locale = ar ? 'ar-EG-u-nu-latn' : 'en-US';
   const { currency: preferredCurrency, convertAmount } = useCurrency();
@@ -384,9 +385,9 @@ export const Analytics = (props: { notify: (message: string) => void }) => {
                 <span>{t(item.label)}</span>
                 {isActive && (
                   <motion.span
-                    layoutId="an2-tab-indicator"
+                    layoutId={reducedMotion ? undefined : 'an2-tab-indicator'}
                     className="an2-tab-underline"
-                    transition={{ type: 'spring', stiffness: 460, damping: 36 }}
+                    transition={reducedMotion ? { duration: 0 } : { type: 'spring', stiffness: 460, damping: 36 }}
                   />
                 )}
               </button>

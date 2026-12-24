@@ -1,10 +1,10 @@
 {
-  "scannedStylesheets": 150,
+  "scannedStylesheets": 151,
   "correctedDeclarations": 881,
   "correctedVariables": 14,
   "referenceSurface": "#ffffff",
   "minimumRatio": 4.5,
-  "utilityOccurrences": 240,
+  "utilityOccurrences": 237,
   "utilities": [
     {
       "file": "src/components/common/PagePlaceholder.tsx",
@@ -243,17 +243,17 @@
     },
     {
       "file": "src/pages/AssetViews.tsx",
-      "line": 318,
+      "line": 370,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/AssetViews.tsx",
-      "line": 318,
+      "line": 370,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/AssetViews.tsx",
-      "line": 318,
+      "line": 370,
       "utility": "text-slate-500"
     },
     {
@@ -593,32 +593,17 @@
     },
     {
       "file": "src/pages/BuilderWorkspace.tsx",
-      "line": 979,
-      "utility": "text-gray-500"
-    },
-    {
-      "file": "src/pages/BuilderWorkspace.tsx",
-      "line": 982,
-      "utility": "text-gray-500"
-    },
-    {
-      "file": "src/pages/BuilderWorkspace.tsx",
-      "line": 1006,
-      "utility": "text-gray-500"
-    },
-    {
-      "file": "src/pages/BuilderWorkspace.tsx",
-      "line": 1084,
+      "line": 1176,
       "utility": "text-slate-100"
     },
     {
       "file": "src/pages/BuilderWorkspace.tsx",
-      "line": 1084,
+      "line": 1176,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/BuilderWorkspace.tsx",
-      "line": 1084,
+      "line": 1176,
       "utility": "text-slate-500"
     },
     {
@@ -868,7 +853,7 @@
     },
     {
       "file": "src/pages/FunnelInsights.tsx",
-      "line": 49,
+      "line": 54,
       "utility": "text-slate-500"
     },
     {

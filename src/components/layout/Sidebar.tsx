@@ -2,7 +2,7 @@ import { SidebarBrandLogo } from './SidebarBrandLogo';
 import { useUILanguage, localizeNode, translateText, uiDirection } from '../../i18n/display';
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
-import { AnimatePresence, motion } from 'framer-motion';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
   ChevronDown,
   ChevronLeft,
@@ -209,6 +209,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ items, basePath, navigationLab
   const currentUser = useSelector((state: RootState) => state.auth.user);
   const impersonation = useSelector((state: RootState) => state.auth.impersonation);
   const isRtl = uiDirection() === 'rtl';
+  const reducedMotion = useReducedMotion();
   const drawerRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
@@ -379,10 +380,10 @@ export const Sidebar: React.FC<SidebarProps> = ({ items, basePath, navigationLab
               aria-modal="true"
               aria-label={translateText("Workspace navigation")}
               className={`layout-mobile-sidebar shrink-0${basePath === '/dashboard' ? ' reference-user-sidebar' : ''}`}
-              initial={{ x: isRtl ? 280 : -280 }}
-              animate={{ x: 0 }}
-              exit={{ x: isRtl ? 280 : -280 }}
-              transition={{ duration: 0.22, ease: "easeOut" }}
+              initial={reducedMotion ? { opacity: 0 } : { x: isRtl ? 280 : -280 }}
+              animate={reducedMotion ? { opacity: 1 } : { x: 0 }}
+              exit={reducedMotion ? { opacity: 0 } : { x: isRtl ? 280 : -280 }}
+              transition={reducedMotion ? { duration: 0.08 } : { duration: 0.2, ease: "easeOut" }}
             >
               {localizeNode(renderContent(false))}
               <button className="layout-mobile-close" onClick={close} aria-label={translateText("Close menu")}>

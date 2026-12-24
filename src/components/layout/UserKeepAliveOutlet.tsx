@@ -32,7 +32,7 @@ interface WorkspaceTabPool {
   seq: number;
 }
 
-const MAX_KEPT_ALIVE_TABS = 12;
+const MAX_KEPT_ALIVE_TABS = 15;
 const workspacePools = new Map<string, WorkspaceTabPool>();
 
 function getWorkspacePool(scopeKey: string): WorkspaceTabPool {
@@ -79,6 +79,7 @@ function resolveUserDashboardTabKey(pathname: string): string | null {
   if (clean === '/dashboard/media-storage') return 'media-storage';
   if (clean === '/dashboard/marketing') return 'marketing';
   if (clean === '/dashboard/ads') return 'ads';
+  if (clean === '/dashboard/content') return 'content';
   if (clean === '/dashboard/analytics') return 'analytics';
   if (clean === '/dashboard/knowledge') return 'knowledge';
   if (clean === '/dashboard/integrations' || clean.startsWith('/dashboard/settings/')) {
@@ -98,11 +99,26 @@ function createSlotHost(slotKey: string): HTMLDivElement {
   return host;
 }
 
+const SCROLL_CONTAINER_SELECTOR = [
+  '.inbox-scroll',
+  '.crm-contacts-table',
+  '.crm-stage-cards',
+  '.crm-scroll-content',
+  '.an-dashboard-scroll',
+  '.bk-table-container',
+  '.pp-table-wrap',
+  '.ms-grid-scroll',
+  '.st-scroll',
+  '[data-scroll-container]',
+  '[class*="overflow-y-auto"]',
+  '[class*="overflow-auto"]',
+].join(',');
+
 function captureScrollSnapshot(host: HTMLDivElement): TabScrollSnapshot {
   const mainEl = host.closest('.layout-main') as HTMLElement | null;
   const mainTop = mainEl ? mainEl.scrollTop : 0;
   const inner: SavedScrollEntry[] = [];
-  const candidates = host.querySelectorAll<HTMLElement>('*');
+  const candidates = host.querySelectorAll<HTMLElement>(SCROLL_CONTAINER_SELECTOR);
   for (let i = 0; i < candidates.length; i++) {
     const el = candidates[i];
     if (el.scrollTop > 0 || el.scrollLeft > 0) {
@@ -247,7 +263,9 @@ export function UserKeepAliveOutlet({
     const nextSeq = ++pool.seq;
 
     if (existing) {
-      existing.element = currentElement;
+      if (existing.routeSignature !== routeSignature) {
+        existing.element = currentElement;
+      }
       existing.locationCtx = liveLocationCtx;
       existing.routeSignature = routeSignature;
       existing.lastActiveSeq = nextSeq;

@@ -62,12 +62,29 @@ function preloadSubpage(page: DashboardSubpageKey) {
   ]);
 }
 
+function prefetchRouteData(pathname: string) {
+  const clean = pathname.split('?')[0].replace(/\/$/, '') || '/dashboard';
+  if (clean === '/dashboard/inbox') {
+    void import('../backend/useGosInbox').then(m => m.prefetchGosInbox()).catch(() => {});
+    void import('../backend/useGosAI').then(m => m.prefetchGosAI()).catch(() => {});
+    return;
+  }
+  if (/^\/(?:dashboard\/)?(?:crm|contacts)(?:\/|$)/.test(clean)) {
+    void import('../backend/gosCRM').then(m => m.prefetchGosCRM()).catch(() => {});
+    return;
+  }
+  if (clean === '/dashboard/follow-up' || clean === '/dashboard/ai-followup' || clean === '/dashboard/automation') {
+    void import('../backend/useGosAI').then(m => m.prefetchGosAI()).catch(() => {});
+  }
+}
+
 /**
- * Preloads a specific `/dashboard` route chunk (and nested `DashboardPage` sub-module)
+ * Preloads a specific `/dashboard` route chunk (and nested `DashboardPage` sub-module + SWR data)
  * on sidebar hover/focus or initial navigation so tab transitions never hit a Suspense fallback.
  */
 export function preloadUserRoute(pathname: string): Promise<unknown> {
   const clean = pathname.split('?')[0].replace(/\/$/, '') || '/dashboard';
+  prefetchRouteData(clean);
 
   if (clean === '/dashboard') return preloadSubpage('home');
   if (clean === '/dashboard/copilot') return LazyAICopilot.preload();
@@ -118,8 +135,8 @@ export function preloadUserRoute(pathname: string): Promise<unknown> {
 let userWarmStarted = false;
 
 /**
- * Warms primary User Dashboard sidebar route chunks during browser idle time
- * in gentle waves so first clicks across all sidebar tabs resolve synchronously.
+ * Warms primary User Dashboard sidebar route chunks & SWR data during browser idle time
+ * in gentle waves so first clicks across all sidebar tabs resolve near-instantly.
  */
 export function warmUserDashboardRoutes() {
   if (userWarmStarted) return;
@@ -129,39 +146,44 @@ export function warmUserDashboardRoutes() {
     if (typeof window === 'undefined') return;
     if (typeof window.requestIdleCallback === 'function') {
       window.setTimeout(() => {
-        window.requestIdleCallback(fn, { timeout: 3500 });
+        window.requestIdleCallback(fn, { timeout: 2500 });
       }, delayMs);
     } else {
-      globalThis.setTimeout(fn, delayMs + 250);
+      globalThis.setTimeout(fn, delayMs + 200);
     }
   };
 
-  // Wave 1: High-traffic core operational tabs (excluding heavy builder bundle)
+  // Wave 1: High-traffic core operational tabs + background SWR data warmup for Inbox & CRM/Contacts
   scheduleIdle(() => {
     void Promise.allSettled([
       LazyDashboardPage.preload(),
       preloadSubpage('inbox'),
       preloadSubpage('crm'),
+      preloadSubpage('contacts'),
       preloadSubpage('products'),
       preloadSubpage('analytics'),
+      import('../backend/useGosInbox').then(m => m.prefetchGosInbox()),
+      import('../backend/gosCRM').then(m => m.prefetchGosCRM()),
     ]);
-  }, 1500);
+  }, 600);
 
-  // Wave 2: Secondary operational & settings tabs
+  // Wave 2: Secondary operational & settings tabs + AI assistant SWR warmup
   scheduleIdle(() => {
     void Promise.allSettled([
       preloadSubpage('automation'),
+      preloadSubpage('follow-up'),
       preloadSubpage('booking'),
       preloadSubpage('media-storage'),
       LazyAICopilot.preload(),
       LazyMarketingHub.preload(),
       LazySettingsWorkspace.preload(),
       LazyUserSupportPage.preload(),
+      import('../backend/useGosAI').then(m => m.prefetchGosAI()),
     ]);
-  }, 3500);
+  }, 1900);
 
-  // Wave 3: Heavy Funnel/Website builder bundle warmed last once workspace is completely idle
+  // Wave 3: Heavy Funnel/Website builder bundle warmed once workspace is idle
   scheduleIdle(() => {
     void Promise.allSettled([LazyFunnelBuilder.preload()]);
-  }, 6500);
+  }, 3800);
 }

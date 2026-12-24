@@ -5,7 +5,7 @@ import type { RootState } from '../../store';
 import { updateLead } from '../../store/slices/crmSlice';
 import { useEntities, useWorkspaceResourcesReady } from '../../backend/workspace';
 import { gosApi, inboxRetryAfterMs } from '../../backend/gosApi';
-import { normalizeConversation } from '../../backend/useGosInbox';
+import { normalizeConversation, seedWarmInboxConversations } from '../../backend/useGosInbox';
 import type { Conversation } from '../../pages/inbox/inboxData';
 import { evaluateAgentShift, useSupportRouting } from '../../backend/supportRouting';
 import { pushWorkspaceNotification } from '../../backend/notifications';
@@ -34,7 +34,7 @@ export function SupportRoutingWatcher() {
     clockTick,
     findAssignment,
     routeRecord,
-  } = useSupportRouting();
+  } = useSupportRouting({ liveShiftClock: true });
 
   const leadBaselineRef = useRef(false);
   const conversationBaselineRef = useRef(false);
@@ -42,6 +42,8 @@ export function SupportRoutingWatcher() {
   const seenConvIdsRef = useRef<Set<string>>(new Set());
   const inFlightKeysRef = useRef<Set<string>>(new Set());
   const prevShiftMapRef = useRef<Map<string, boolean>>(new Map());
+  const lastLivePollAtRef = useRef(0);
+  const liveInboxInitializedRef = useRef(false);
   const liveRoutingRef = useRef({ findAssignment, routeRecord });
   useEffect(() => {
     liveRoutingRef.current = { findAssignment, routeRecord };
@@ -55,6 +57,8 @@ export function SupportRoutingWatcher() {
     seenConvIdsRef.current = new Set();
     inFlightKeysRef.current = new Set();
     prevShiftMapRef.current = new Map();
+    lastLivePollAtRef.current = 0;
+    liveInboxInitializedRef.current = false;
 
   }, [scope]);
 
@@ -154,33 +158,30 @@ export function SupportRoutingWatcher() {
   }, [scope, cloudConversations, conversationsReady, assignments.length, findAssignment, routeRecord]);
 
   // 3. Lightweight background check for live API conversations when not on Inbox/Follow-Up
+  const onLiveInboxRoute =
+    location.pathname.startsWith('/dashboard/inbox') ||
+    location.pathname.startsWith('/dashboard/follow-up');
   useEffect(() => {
     if (!scope || import.meta.env.VITE_LOCAL_DEMO === 'true') return;
-    if (
-      location.pathname.startsWith('/dashboard/inbox') ||
-      location.pathname.startsWith('/dashboard/follow-up')
-    ) {
-      return;
-    }
+    if (onLiveInboxRoute) return;
 
     const controller = new AbortController();
-    let initialized = false;
     let timer: ReturnType<typeof setTimeout>;
     let running = false;
-    let lastPoll = 0;
 
     const pollLiveConversations = async () => {
-      if (running || controller.signal.aborted || document.hidden || Date.now() - lastPoll < 30_000 || inboxRetryAfterMs()) return;
+      if (running || controller.signal.aborted || document.hidden || Date.now() - lastLivePollAtRef.current < 30_000 || inboxRetryAfterMs()) return;
       running = true;
-      lastPoll = Date.now();
+      lastLivePollAtRef.current = Date.now();
       try {
         const res = await gosApi.conversations(controller.signal);
         if (controller.signal.aborted || !Array.isArray(res.conversations)) return;
         if (inboxRetryAfterMs()) return;
         const normalized = res.conversations.map(r => normalizeConversation(r));
+        seedWarmInboxConversations(normalized);
 
-        if (!initialized) {
-          initialized = true;
+        if (!liveInboxInitializedRef.current) {
+          liveInboxInitializedRef.current = true;
           for (const c of normalized) {
             if (c.id) seenConvIdsRef.current.add(c.id);
           }
@@ -237,7 +238,7 @@ export function SupportRoutingWatcher() {
       window.removeEventListener('focus', schedulePoll);
       document.removeEventListener('visibilitychange', schedulePoll);
     };
-  }, [scope, location.pathname]);
+  }, [scope, onLiveInboxRoute]);
 
   // 4. Live Support Shift Status Transition Notifications (On Shift <-> Off Shift)
   useEffect(() => {

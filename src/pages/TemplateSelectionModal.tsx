@@ -21,6 +21,8 @@ import { FormTemplatePreview } from './FormTemplatePreview';
 import { LazyBackground } from '../components/common/LazyBackground';
 import { TemplateDesignThumbnail, templateDesignAsset } from './TemplateDesign';
 import type { PageTemplate } from './page-templates';
+import { motion } from 'framer-motion';
+import { useWorkspaceMotion } from './WorkspaceMotion';
 import { localizeNode, translateText, useUILanguage } from '../i18n/display';
 import { matchesLocalizedSearch } from '../utils/arabicSearch';
 import './funnel-creator-pages.css';
@@ -50,6 +52,7 @@ export function TemplateSelectionModal({
   onInstall,
 }: TemplateSelectionModalProps) {
   const uiLang = useUILanguage();
+  const { reveal, card } = useWorkspaceMotion();
   const [priceFilter, setPriceFilter] = useState(DEFAULT_TEMPLATE_FILTER);
   const purchase = useTemplatePurchase();
   const ar = uiLang.startsWith('ar');
@@ -64,12 +67,12 @@ export function TemplateSelectionModal({
   const [industry, setIndustry] = useState('All industries');
   const [goal, setGoal] = useState('All goals');
   const [installingId, setInstallingId] = useState<string | null>(null);
+  if (!open && installingId !== null) {
+    setInstallingId(null);
+  }
 
   useEffect(() => {
-    if (!open) {
-      setInstallingId(null);
-      return;
-    }
+    if (!open) return;
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     const onKeyDown = (e: KeyboardEvent) => {
@@ -194,7 +197,7 @@ export function TemplateSelectionModal({
         }
       }}
     >
-      <section
+      <motion.section {...reveal}
         className="tsm-dialog"
         role="dialog"
         aria-modal="true"
@@ -340,7 +343,7 @@ export function TemplateSelectionModal({
                     const cover = !isBlank && (!hasDesign || tpl.useThumbnail) && tpl.thumbnail;
 
                     return (
-                      <article
+                      <motion.article {...card}
                         key={`${tpl.previewSource || 'catalog'}:${tpl.id}`}
                         className={`tsm-card${isSelected ? ' is-selected' : ''}`}
                         data-template-id={tpl.id}
@@ -456,7 +459,7 @@ export function TemplateSelectionModal({
                             )}
                           </button>
                         </div>
-                      </article>
+                      </motion.article>
                     );
                   })}
                 </div>
@@ -475,7 +478,7 @@ export function TemplateSelectionModal({
               </button>
             </footer>
           </>
-      </section>
+      </motion.section>
     </div></>,
     document.body,
   );

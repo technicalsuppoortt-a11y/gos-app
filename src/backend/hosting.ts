@@ -7,8 +7,10 @@ import { flushAssetWrites, reflectAssetPublication, reflectAssetUnpublication } 
 import { connectSiteDomain, verifySiteDomain, normalizeHost, PUBLISHED_SITES } from './siteDomains';
 import { publicSlug } from './publicSlug';
 import { compactInlineImagesDeep } from '../utils/compactImage';
-import { doc, deleteDoc, setDoc } from 'firebase/firestore';
+import { doc, deleteDoc, setDoc, writeBatch } from 'firebase/firestore';
 import type { Asset, Domain } from '../pages/asset-model';
+
+const inFlightPublishes = new Map<string, Promise<{ url: string; draftChanged: boolean; publishedAt?: string }>>();
 
 function isHostingQuotaExhausted(error: unknown): boolean {
   const code = String((error as { code?: string })?.code || '');
@@ -62,7 +64,8 @@ async function publishViaCloudSitesFallback(asset: Asset, scope: string, userId:
     versions: nextVersions,
   };
 
-  await setDoc(
+  const batch = writeBatch(db);
+  batch.set(
     doc(db, PUBLISHED_SITES, compacted.id),
     encodeFirestoreValue({
       ownerUid: userId,
@@ -98,7 +101,7 @@ async function publishViaCloudSitesFallback(asset: Asset, scope: string, userId:
     { merge: true }
   );
 
-  await setDoc(
+  batch.set(
     doc(db, 'tenants', scope, 'assets', compacted.id),
     encodeFirestoreValue({
       id: compacted.id,
@@ -118,31 +121,48 @@ async function publishViaCloudSitesFallback(asset: Asset, scope: string, userId:
     { merge: true }
   );
 
+  await batch.commit();
+
   return { url: liveUrl, draftChanged: false, publishedAt: nowIso };
 }
 
 export async function publishWorkspaceAsset(assetId: string) {
-  await flushAssetWrites();
-  const asset = readWorkspace().assets.find(item => item.id === assetId);
-  if (!asset) throw new Error('Choose an existing asset.');
-  const scope = store.getState().auth.tenant?.id;
-  const userId = store.getState().auth.user?.id || '';
-  try {
-    const result = await callBackend<{ url: string; draftChanged: boolean }>('publishAsset', { assetId });
-    if (scope && scope === store.getState().auth.tenant?.id) {
-      reflectAssetPublication(asset, result);
-    }
-    return result;
-  } catch (error) {
-    if (scope && isHostingQuotaExhausted(error)) {
-      const fallbackResult = await publishViaCloudSitesFallback(asset, scope, userId);
-      if (scope === store.getState().auth.tenant?.id) {
-        reflectAssetPublication(asset, fallbackResult);
+  const scope = store.getState().auth.tenant?.id ?? '';
+  const dedupeKey = `${scope}:${assetId}`;
+  const existing = inFlightPublishes.get(dedupeKey);
+  if (existing) return existing;
+
+  const task = (async () => {
+    await flushAssetWrites();
+    const asset = readWorkspace().assets.find(item => item.id === assetId);
+    if (!asset) throw new Error('Choose an existing asset.');
+    const activeScope = store.getState().auth.tenant?.id;
+    const userId = store.getState().auth.user?.id || '';
+    try {
+      const result = await callBackend<{ url: string; draftChanged: boolean }>('publishAsset', { assetId });
+      if (activeScope && activeScope === store.getState().auth.tenant?.id) {
+        reflectAssetPublication(asset, result);
       }
-      return fallbackResult;
+      return result;
+    } catch (error) {
+      if (activeScope && isHostingQuotaExhausted(error)) {
+        const fallbackResult = await publishViaCloudSitesFallback(asset, activeScope, userId);
+        if (activeScope === store.getState().auth.tenant?.id) {
+          reflectAssetPublication(asset, fallbackResult);
+        }
+        return fallbackResult;
+      }
+      throw typeof backendError === 'function' ? new Error(backendError(error)) : error;
     }
-    throw typeof backendError === 'function' ? new Error(backendError(error)) : error;
-  }
+  })();
+
+  inFlightPublishes.set(dedupeKey, task);
+  void task.finally(() => {
+    if (inFlightPublishes.get(dedupeKey) === task) {
+      inFlightPublishes.delete(dedupeKey);
+    }
+  });
+  return task;
 }
 
 export async function unpublishWorkspaceAsset(assetId: string) {
@@ -153,34 +173,35 @@ export async function unpublishWorkspaceAsset(assetId: string) {
   }
   const scope = store.getState().auth.tenant?.id;
   const currentAsset = readWorkspace().assets.find(item => item.id === assetId);
-  try {
-    await deleteDoc(doc(db, PUBLISHED_SITES, assetId));
-  } catch {}
-  try {
-    const res = await callBackend('unpublishAsset', { assetId });
+  const [, backendResult] = await Promise.all([
+    deleteDoc(doc(db, PUBLISHED_SITES, assetId)).catch(() => undefined),
+    callBackend('unpublishAsset', { assetId })
+      .then(res => ({ ok: true as const, res }))
+      .catch(error => ({ ok: false as const, error })),
+  ]);
+  if (backendResult.ok) {
     if (scope === store.getState().auth.tenant?.id) reflectAssetUnpublication(assetId);
-    return res;
-  } catch (error) {
-    console.warn('[unpublishWorkspaceAsset] backend notice:', error);
-    if (scope && currentAsset) {
-      try {
-        await setDoc(
-          doc(db, 'tenants', scope, 'assets', assetId),
-          encodeFirestoreValue({
-            publishedUrl: '',
-            document: {
-              ...currentAsset.document,
-              funnel: { ...currentAsset.document.funnel, status: 'Draft' },
-              pages: currentAsset.document.pages.map(p => ({ ...p, status: 'Draft' })),
-            },
-          }),
-          { merge: true }
-        );
-      } catch {}
-    }
-    if (scope === store.getState().auth.tenant?.id) reflectAssetUnpublication(assetId);
-    return { unpublished: true };
+    return backendResult.res;
   }
+  console.warn('[unpublishWorkspaceAsset] backend notice:', backendResult.error);
+  if (scope && currentAsset) {
+    try {
+      await setDoc(
+        doc(db, 'tenants', scope, 'assets', assetId),
+        encodeFirestoreValue({
+          publishedUrl: '',
+          document: {
+            ...currentAsset.document,
+            funnel: { ...currentAsset.document.funnel, status: 'Draft' },
+            pages: currentAsset.document.pages.map(p => ({ ...p, status: 'Draft' })),
+          },
+        }),
+        { merge: true }
+      );
+    } catch {}
+  }
+  if (scope === store.getState().auth.tenant?.id) reflectAssetUnpublication(assetId);
+  return { unpublished: true };
 }
 
 export async function deleteWorkspaceAsset(assetId: string) {
@@ -189,15 +210,15 @@ export async function deleteWorkspaceAsset(assetId: string) {
   } catch (flushErr) {
     console.warn('[deleteWorkspaceAsset] flush notice:', flushErr);
   }
-  try {
-    await deleteDoc(doc(db, PUBLISHED_SITES, assetId));
-  } catch {}
-  try {
-    return await callBackend('deleteWorkspaceAsset', { assetId });
-  } catch (error) {
-    console.warn('[deleteWorkspaceAsset] backend notice:', error);
-    return { deleted: true };
-  }
+  const [, backendResult] = await Promise.all([
+    deleteDoc(doc(db, PUBLISHED_SITES, assetId)).catch(() => undefined),
+    callBackend('deleteWorkspaceAsset', { assetId })
+      .then(res => ({ ok: true as const, res }))
+      .catch(error => ({ ok: false as const, error })),
+  ]);
+  if (backendResult.ok) return backendResult.res;
+  console.warn('[deleteWorkspaceAsset] backend notice:', backendResult.error);
+  return { deleted: true };
 }
 
 export async function connectWorkspaceDomain(domainId: string, assetId: string, name: string, operation: 'connect' | 'check' = 'connect') {
