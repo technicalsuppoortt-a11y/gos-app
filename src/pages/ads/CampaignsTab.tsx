@@ -122,12 +122,12 @@ export function CampaignsTab({ account, period, onAskAgent }: { account: Account
     return adsApi.structurePage(account.id, level, period, {
       q: search || undefined, status: status || undefined, sort: sort.key, direction: sort.dir, page, per_page: 50, ...parent,
     }).then(setData).catch(e => { setData(null); setError(errorText(e)) })
-  }, [account.id, level, period, search, status, sort, page, parent])
+  }, [account.id, account.synced_at, level, period, search, status, sort, page, parent]) // eslint-disable-line react-hooks/exhaustive-deps -- a finished sync reloads the list
   React.useEffect(() => { setSelected([]); void load() }, [load])
 
   React.useEffect(() => {
     adsApi.insights(account.id, period).then(setInsights).catch(() => setInsights(null))
-  }, [account.id, period])
+  }, [account.id, account.insights_synced_at, period])
 
   const rows = data?.rows ?? []
   const currency = data?.currency ?? account.currency

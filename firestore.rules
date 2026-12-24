@@ -29,10 +29,10 @@ service cloud.firestore {
         && !(member(tenantId).get('status', 'Active') in ['Deactivated', 'deactivated', 'Inactive', 'inactive', 'Suspended', 'suspended', 'Deleted', 'deleted']);
     }
     function settingsMember(tenantId) {
-      return get(/databases/$(database)/documents/settings/team_$(tenantId)/members/$(request.auth.uid)).data;
+      return get(/databases/$(database)/documents/settings/$('team_' + tenantId)/members/$(request.auth.uid)).data;
     }
     function hasSettingsMember(tenantId) {
-      return exists(/databases/$(database)/documents/settings/team_$(tenantId)/members/$(request.auth.uid))
+      return exists(/databases/$(database)/documents/settings/$('team_' + tenantId)/members/$(request.auth.uid))
         && settingsMember(tenantId).get('deleted', false) != true
         && settingsMember(tenantId).get('active', true) != false
         && !(settingsMember(tenantId).get('status', 'Active') in ['Deactivated', 'deactivated', 'Inactive', 'inactive', 'Suspended', 'suspended', 'Deleted', 'deleted']);
@@ -54,18 +54,18 @@ service cloud.firestore {
     }
     function isGlobalViewer() {
       return request.auth != null
-        && exists(/databases/$(database)/documents/settings/teamMemberUid_$(request.auth.uid))
-        && get(/databases/$(database)/documents/settings/teamMemberUid_$(request.auth.uid)).data.get('deleted', false) != true
-        && isViewerRole(get(/databases/$(database)/documents/settings/teamMemberUid_$(request.auth.uid)).data.get('role', ''));
+        && exists(/databases/$(database)/documents/settings/$('teamMemberUid_' + request.auth.uid))
+        && get(/databases/$(database)/documents/settings/$('teamMemberUid_' + request.auth.uid)).data.get('deleted', false) != true
+        && isViewerRole(get(/databases/$(database)/documents/settings/$('teamMemberUid_' + request.auth.uid)).data.get('role', ''));
     }
     function isViewer(tenantId) {
       return !featureAdmin() && !superAdmin() && !isWorkspaceOwner(tenantId) && (
         (hasTenantMember(tenantId) && isViewerRole(member(tenantId).get('role', ''))) ||
         (hasSettingsMember(tenantId) && isViewerRole(settingsMember(tenantId).get('role', ''))) ||
-        (exists(/databases/$(database)/documents/settings/teamMemberUid_$(request.auth.uid))
-          && get(/databases/$(database)/documents/settings/teamMemberUid_$(request.auth.uid)).data.get('deleted', false) != true
-          && get(/databases/$(database)/documents/settings/teamMemberUid_$(request.auth.uid)).data.get('tenantId', '') == tenantId
-          && isViewerRole(get(/databases/$(database)/documents/settings/teamMemberUid_$(request.auth.uid)).data.get('role', '')))
+        (exists(/databases/$(database)/documents/settings/$('teamMemberUid_' + request.auth.uid))
+          && get(/databases/$(database)/documents/settings/$('teamMemberUid_' + request.auth.uid)).data.get('deleted', false) != true
+          && get(/databases/$(database)/documents/settings/$('teamMemberUid_' + request.auth.uid)).data.get('tenantId', '') == tenantId
+          && isViewerRole(get(/databases/$(database)/documents/settings/$('teamMemberUid_' + request.auth.uid)).data.get('role', '')))
       );
     }
     function customerAccount() {
