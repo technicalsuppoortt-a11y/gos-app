@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { useLocation, useSearchParams } from 'react-router-dom';
 import { AlertTriangle, CreditCard, Coins, Crown, FileText, Gem, Gift, Inbox, Layers, Package, Sparkles, Store, Users, Wallet } from 'lucide-react';
-import { entitledTools, isLive, isPendingGatewayRequest, PLATFORM, useBillingIdentity, useBillingRefresh, useCommunicationWallet, useOwnedClientBilling, usePlans, useProviderWallets, useRequests, useSubscribers, useSubscription, useWallet, WALLET_CURRENCY } from '../../backend/billing';
+import { isLive, isPendingGatewayRequest, offerableTools, PLATFORM, useBillingIdentity, useBillingRefresh, useCommunicationWallet, useOwnedClientBilling, usePlans, useProviderWallets, useRequests, useSubscribers, useSubscription, useWallet, WALLET_CURRENCY } from '../../backend/billing';
 import { useAdminUsers } from '../../backend/adminUsers';
 import { PaymentMethodsPanel } from '../settings/PaymentMethodsPanel';
 import { MySubscription } from './MySubscription';
@@ -147,7 +147,7 @@ export function AdminPlansPage() {
   const { data: commWallet } = useCommunicationWallet(identity.uid);
   if (identity.role === 'SUPER_ADMIN' && !paymentMethods) return <SuperAdminPlansPage />;
   const live = isLive(sub);
-  const allowed = entitledTools(sub);
+  const allowed = offerableTools(sub);
   const cashAvail = commWallet ? Math.max(0, (commWallet.balance ?? 0) - (commWallet.held ?? 0)) : 0;
   const cashCurrency = commWallet?.currency || WALLET_CURRENCY;
   const switchArea = (next: 'mine' | 'clients' | 'payment-methods') => setParams({ area: next }, { replace: true });

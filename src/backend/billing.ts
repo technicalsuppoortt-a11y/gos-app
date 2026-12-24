@@ -11,7 +11,7 @@ import type { AddonItem, BillingCoupon, BillingInvoice, BillingPlan, BillingRequ
 import { DEFAULT_BILLING_SETTINGS, isLive, PLATFORM, WALLET_CURRENCY, convertMoney } from '../../functions/billing-engine.js';
 
 export type { AddonItem, BillingCoupon, BillingInvoice, BillingPlan, BillingRequest, BillingSubscription, BillingWallet, CommunicationWallet, CouponScope, CouponType, Currency, InvoiceLineItem, InvoiceParty, LedgerEntry, LocalizedText, ProviderBillingSettings, WalletAnalyticsReport, WalletLedgerRow } from '../../functions/billing-engine.js';
-export { DEFAULT_BILLING_SETTINGS, PLATFORM, TOOL_IDS, CHANNEL_IDS, COMMUNICATION_CHANNELS, WALLET_CURRENCY, EXCHANGE_RATES, convertMoney, BILLING_TYPES, CURRENCIES, DEFAULT_TRIAL, COUPON_TYPES, COUPON_SCOPES, normalizeCouponCode, effectiveStatus, entitledTools, isLive } from '../../functions/billing-engine.js';
+export { DEFAULT_BILLING_SETTINGS, PLATFORM, TOOL_IDS, CHANNEL_IDS, COMMUNICATION_CHANNELS, WALLET_CURRENCY, EXCHANGE_RATES, convertMoney, BILLING_TYPES, CURRENCIES, DEFAULT_TRIAL, COUPON_TYPES, COUPON_SCOPES, normalizeCouponCode, effectiveStatus, entitledTools, offerableTools, isLive } from '../../functions/billing-engine.js';
 
 type Live<T> = { data: T; loading: boolean; error: string };
 

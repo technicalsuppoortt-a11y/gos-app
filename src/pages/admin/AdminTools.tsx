@@ -29,6 +29,7 @@ import {
 } from './tools-data';
 import './admin-tools.css';
 import { usePlatformTools, persistPlatformTools, defaultPlatformTools } from '../../backend/platformTools';
+import { isOptInTool } from '../../backend/toolPolicy';
 
 const CATEGORY_OPTIONS = [
   { id: 'All', labelEn: 'All Categories', labelAr: 'جميع الفئات' },
@@ -138,26 +139,29 @@ export function AdminTools() {
     setTools(defaultPlatformTools.map(tool => normalizeTool({ ...tool, ...source.tools[tool.id] })));
   }, [source.tools]);
 
+  // An admin sees an opt-in tool only once the platform has switched it on.
+  const listedTools = tools.filter(tool => isSuperAdmin || !isOptInTool(tool.id) || source.tools[tool.id]?.enforcedBySuperAdmin === false);
+
   // Compute status counts
-  const totalCount = tools.length;
-  const activeCount = tools.filter((t) => t.status === 'Active').length;
-  const maintenanceCount = tools.filter((t) => t.status === 'Maintenance').length;
-  const disabledCount = tools.filter((t) => t.status === 'Disabled').length;
+  const totalCount = listedTools.length;
+  const activeCount = listedTools.filter((t) => t.status === 'Active').length;
+  const maintenanceCount = listedTools.filter((t) => t.status === 'Maintenance').length;
+  const disabledCount = listedTools.filter((t) => t.status === 'Disabled').length;
 
   // Compute category counts
   const categoryCounts: Record<string, number> = {
     All: totalCount,
-    Intelligence: tools.filter((t) => t.category === 'Intelligence').length,
-    Growth: tools.filter((t) => t.category === 'Growth').length,
-    Core: tools.filter((t) => t.category === 'Core').length,
-    Operations: tools.filter((t) => t.category === 'Operations').length,
-    Commerce: tools.filter((t) => t.category === 'Commerce').length,
-    Infrastructure: tools.filter((t) => t.category === 'Infrastructure').length,
-    Developer: tools.filter((t) => t.category === 'Developer').length,
+    Intelligence: listedTools.filter((t) => t.category === 'Intelligence').length,
+    Growth: listedTools.filter((t) => t.category === 'Growth').length,
+    Core: listedTools.filter((t) => t.category === 'Core').length,
+    Operations: listedTools.filter((t) => t.category === 'Operations').length,
+    Commerce: listedTools.filter((t) => t.category === 'Commerce').length,
+    Infrastructure: listedTools.filter((t) => t.category === 'Infrastructure').length,
+    Developer: listedTools.filter((t) => t.category === 'Developer').length,
   };
 
   // Filter tools
-  const visibleTools = tools.filter((tool) => {
+  const visibleTools = listedTools.filter((tool) => {
     const matchesStatus = statusFilter === 'All' || tool.status === statusFilter;
     const matchesCategory = categoryFilter === 'All' || tool.category === categoryFilter;
     const searchLower = search.toLowerCase().trim();

@@ -61,7 +61,9 @@ const crmSlice = createSlice({
         const map = (state.leadBackends[action.payload.firestoreLeadScope] ??= {});
         for (const id of action.payload.firestoreLeadIds) map[id] = 'firestore';
       }
-      state.pipelines = action.payload.pipelines.length ? action.payload.pipelines : [mainPipeline];
+      // AI Sales Agent adds its own pipeline. An account that never saved another one still works with the main one.
+      const saved = action.payload.pipelines;
+      state.pipelines = saved.some(pipeline => pipeline.id !== 'ai-sales') ? saved : [mainPipeline, ...saved];
     },
     setLeadBackend(state, action: PayloadAction<{ scope: string; id: string; backend: 'api' | 'firestore' }>) {
       const { scope, id, backend } = action.payload;

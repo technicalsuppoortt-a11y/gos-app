@@ -444,7 +444,7 @@ export function useCurrentAdminAccess() {
       if (!effectivePerms) return true;
       const clean = pathname.replace(/\/+$/, '') || '/admin/dashboard';
       if (clean === '/admin' || clean === '/admin/dashboard') return canAccessAdmin('dashboard');
-      if (clean === '/admin/tools') return canAccessAdmin('tools');
+      if (clean === '/admin/tools' || clean === '/admin/ai-sales-agent') return canAccessAdmin('tools');
       if (clean === '/admin/users') return canAccessAdmin('users');
       if (clean.startsWith('/admin/business-assets')) return canAccessAdmin('business-assets');
       if (

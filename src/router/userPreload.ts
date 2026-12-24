@@ -21,6 +21,9 @@ export const LazyMarketingHub = lazy(() =>
 export const LazyAdsManager = lazy(() =>
   import('../pages/ads/AdsManager').then(m => ({ default: m.AdsManager }))
 );
+export const LazyAISalesAgent = lazy(() =>
+  import('../pages/ai-sales-agent/AISalesAgentPage').then(m => ({ default: m.AISalesAgentPage }))
+);
 export const LazySettingsWorkspace = lazy(() =>
   import('../pages/settings/SettingsWorkspace').then(m => ({ default: m.SettingsWorkspace }))
 );
@@ -116,6 +119,7 @@ export function preloadUserRoute(pathname: string): Promise<unknown> {
   }
   if (clean === '/dashboard/marketing') return LazyMarketingHub.preload();
   if (clean === '/dashboard/ads') return LazyAdsManager.preload();
+  if (clean === '/dashboard/ai-sales-agent') return LazyAISalesAgent.preload();
   if (clean === '/dashboard/analytics') return preloadSubpage('analytics');
   if (clean === '/dashboard/knowledge') return preloadSubpage('knowledge');
   if (

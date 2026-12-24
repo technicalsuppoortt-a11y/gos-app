@@ -6,7 +6,7 @@ import { showToast as authToast } from '../../utils/toast';
 import { useUILanguage, translateText, translateTextForLanguage, localizeNode } from '../../i18n/display';
 import React, { useEffect, useRef, useState } from 'react';
 import { Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { Activity, ArrowLeft, BarChart3, Bell, CreditCard, Globe, Handshake, Mail, PanelsTopLeft, Landmark, Layers, LayoutDashboard, LogOut, Puzzle, Search, Settings, Users, ShieldCheck, Menu, X, Grid2X2, MessageCircle, Workflow } from 'lucide-react';
+import { Activity, ArrowLeft, BarChart3, Bell, CreditCard, Globe, Handshake, Mail, PanelsTopLeft, Landmark, Layers, LayoutDashboard, LogOut, Puzzle, Search, Settings, Users, ShieldCheck, Menu, X, Grid2X2, MessageCircle, Workflow, Video } from 'lucide-react';
 import { usePendingAffiliatesCount } from '../../backend/affiliates';
 import { matchesLocalizedSearch } from '../../utils/arabicSearch';
 import { useSelector } from 'react-redux';
@@ -29,6 +29,7 @@ const navigation: { label: string; ar?: string; to: string; icon: typeof LayoutD
   { label: 'Plans & Credits', ar: 'الباقات والرصيد', to: '/super-admin/plans', icon: Layers },
   { label: 'Templates', ar: 'القوالب', to: '/super-admin/dashboard-management', icon: Grid2X2 },
   { label: 'Automation templates', ar: 'قوالب الأتمتة', to: '/super-admin/automation-templates', icon: Workflow },
+  { label: 'AI Sales Agent', ar: 'AI Sales Agent', to: '/super-admin/ai-sales-agent', icon: Video },
   { label: 'Usage & Revenue', to: '/super-admin/analytics', icon: BarChart3 },
   { label: 'Team Management', to: '/super-admin/users', icon: ShieldCheck },
   { label: 'System Settings', to: '/super-admin/settings', icon: Settings },

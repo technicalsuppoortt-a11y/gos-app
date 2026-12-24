@@ -14,6 +14,7 @@ import { Header } from './Header';
 import { SubAccountSwitcher } from './SubAccountSwitcher';
 import { PlatformAccountSwitcher } from './PlatformAccountSwitcher';
 import { useSubscription, useBillingRefresh, isLive } from '../../backend/billing';
+import { usePlatformTools } from '../../backend/platformTools';
 import { preloadAdminRoute, warmAdminRoutes } from '../../router/adminPreload';
 
 import { modules } from '../../pages/admin/catalog';
@@ -41,6 +42,8 @@ export function AdminLayout() {
   const user = useSelector((s: RootState) => s.auth.user);
   const role = useSelector((s: RootState) => s.auth.role);
   const { canAccessAdmin, isPathAllowed, firstAllowedPath } = useCurrentAdminAccess();
+  // Shown once the platform offers it to this admin, even while they keep it off for their own accounts.
+  const salesTool = usePlatformTools().tools['ai-sales-agent'], salesOffered = Boolean(salesTool) && salesTool.enforcedBySuperAdmin === false;
   const billingSubscriptionOwnerId = user?.parentAdminId || user?.id || null;
   useBillingRefresh(role === 'ADMIN' && !!billingSubscriptionOwnerId);
   const { data: sub, loading: subLoading, error: subError } = useSubscription(billingSubscriptionOwnerId);
@@ -174,8 +177,8 @@ export function AdminLayout() {
           <AdminSidebarSwitcher collapsed={collapsed} />
         </div>
         <nav aria-label={ar ? 'إدارة المنصة' : translateText('Admin navigation')}>
-          {['dashboard', 'tools', 'users', 'admin-center', 'business-assets', 'plans', 'conversations', 'analytics', 'support', 'settings']
-            .filter(id => canAccessAdmin(id))
+          {['dashboard', 'tools', 'ai-sales-agent', 'users', 'admin-center', 'business-assets', 'plans', 'conversations', 'analytics', 'support', 'settings']
+            .filter(id => id === 'ai-sales-agent' ? canAccessAdmin('tools') && salesOffered : canAccessAdmin(id))
             .map(id => id === 'admin-center' ? { id, title: ['Admin Center', 'مركز الإدارة'], icon: Grid2X2 } : id === 'support' ? { id, title: ['Support', 'الدعم'], icon: MessagesSquare } : modules.find(module => module.id === id)!)
             .map(m => {
               const itemDisabled = isLocked && m.id !== 'plans' && m.id !== 'support';

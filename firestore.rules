@@ -121,11 +121,6 @@ service cloud.firestore {
         collectionName == 'files' && permit(tenantId, 'products') ||
         collectionName == 'mediaStorage' && (permit(tenantId, 'media-storage') || permit(tenantId, 'funnels') || permit(tenantId, 'products') || permit(tenantId, 'booking'));
     }
-    match /settings/platformTools {
-      allow read: if signedIn() || platformTeamCan(['templates']);
-      allow write: if featureAdmin() && request.resource.data.keys().hasOnly(['tools', 'revision', 'updatedAt', 'updatedBy']) && request.resource.data.tools is map && request.resource.data.tools.size() <= 12 && request.resource.data.revision is int && request.resource.data.updatedBy == request.auth.uid;
-    }
-    match /settings/adminGeneral { allow read, write: if featureAdmin(); }
     function validDashboardBrand() {
       let d = request.resource.data;
       let v = d.get('values', {});
@@ -183,10 +178,6 @@ service cloud.firestore {
           && request.auth.uid in get(/databases/$(database)/documents/supportRooms/$(roomId)).data.participants;
         allow write: if false;
       }
-    }
-    match /settings/paymentMethods {
-      allow read: if true;
-      allow write: if platformSuperadmin() || platformFinance() || superAdmin();
     }
     // Credential values are accessible only through authenticated, admin-only callables.
     // Stripe Connect routing, OAuth, events and verified checkout records are server-only.
@@ -341,7 +332,7 @@ service cloud.firestore {
     }
     match /settings/marketingTracking {
       allow read: if true;
-      allow write: if signedIn() && profile().role in ['ADMIN', 'SUPER_ADMIN', 'admin', 'super_admin'] && validTracking();
+      allow write: if settingsSuperAdmin() && validTracking();
     }
     function trackingWorkspaceMember(tenantId) {
       return signedIn() && (profile().get('tenantId', '') == tenantId || request.auth.token.get('tenantId', '') == tenantId) && member(tenantId).active == true;
@@ -769,18 +760,6 @@ service cloud.firestore {
           || profile().get('role', '') == 'CUSTOMER' && profile().get('portalProvisioned', false) == true);
       allow write: if false;
     }
-    function isLegacyCustomerPortalSetting(id) {
-      return id.matches('^customer(Account|Purchases|PortalEmails).*');
-    }
-    function isLandingSetting(id) {
-      return id in ['publicAppearance', 'landingContent', 'landingContentDraft'];
-    }
-    function isRegistrationLinksSetting(id) {
-      return id == 'adminRegistrationLinks';
-    }
-    function isAffiliateSetting(id) {
-      return id == 'affiliateProgram';
-    }
     function affiliateSuperAdmin() {
       return platformSuperadmin() || platformTeamCan(['affiliates']);
     }
@@ -831,16 +810,6 @@ service cloud.firestore {
       allow read: if affiliateSuperAdmin() || (activeAffiliate() && resource.data.affiliateId == request.auth.uid);
       allow write: if false;
     }
-    function isAdminScopedSetting(id) {
-      return id.matches('^(platformTools_admin|adminGeneral)_.*');
-    }
-    function ownsAdminScopedSetting(id) {
-      return request.auth != null && (
-        id == 'platformTools_admin_' + request.auth.uid ||
-        id == 'adminGeneral_' + request.auth.uid ||
-        platformSuperadmin()
-      );
-    }
     match /settings/adminRegistrationLinks/links/{linkId} {
       allow get: if true;
       allow list: if (featureAdmin() || superAdmin()) && (resource.data.ownerId == request.auth.uid || platformSuperadmin());
@@ -858,14 +827,466 @@ service cloud.firestore {
         && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['usedCount']);
       allow delete: if (featureAdmin() || superAdmin()) && resource.data.ownerId == request.auth.uid;
     }
+    // ---------------------------------------------------------------------------------------------
+    // settings/**
+    //
+    // Every kind of record is listed here by name. Anything that is not listed is refused, so a new
+    // kind of settings record needs its own line. The part of the id before the first "_" is the kind,
+    // and the rest is usually the workspace or the account that owns it.
+    //
+    // These helpers are separate from the ones above on purpose: Firebase stops a request after 1,000
+    // evaluated expressions, so they read each document once and check the cheapest condition first.
+    // ---------------------------------------------------------------------------------------------
+    function settingsProfile() {
+      return exists(/databases/$(database)/documents/users/$(request.auth.uid)) ? profile() : {};
+    }
+    function settingsRoles() {
+      return [request.auth.token.get('role', ''), settingsProfile().get('role', '')];
+    }
+    // A real, active account. Anonymous sign-ins never count.
+    function settingsAccount() {
+      return request.auth != null
+        && request.auth.token.get('firebase', {}).get('sign_in_provider', '') != 'anonymous'
+        && !(settingsProfile().get('status', 'Active') in ['Deactivated', 'deactivated', 'Inactive', 'inactive', 'Suspended', 'suspended', 'Deleted', 'deleted']);
+    }
+    function settingsAdmin() {
+      let roles = settingsRoles();
+      return settingsAccount()
+        && roles.hasAny(['ADMIN', 'SUPER_ADMIN', 'admin', 'super_admin', 'Admin', 'Owner', 'owner', 'platform_admin'])
+        && !roles.hasAny(['PLATFORM_SUPPORT', 'PLATFORM_FINANCE']);
+    }
+    function settingsSuperAdmin() {
+      let roles = settingsRoles();
+      return settingsAccount()
+        && roles.hasAny(['SUPER_ADMIN', 'super_admin', 'platform_admin'])
+        && !roles.hasAny(['PLATFORM_SUPPORT', 'PLATFORM_FINANCE']);
+    }
+    function settingsPlatformTeam() {
+      return settingsSuperAdmin() || platformRole(['PLATFORM_SUPPORT', 'PLATFORM_FINANCE']);
+    }
+    // An account that can work inside a workspace: not a portal customer, an affiliate or platform staff.
+    function settingsWorker() {
+      return settingsAccount() && !settingsRoles().hasAny(['CUSTOMER', 'AFFILIATE', 'PLATFORM_SUPPORT', 'PLATFORM_FINANCE']);
+    }
+    function settingsTeamPath(scope) {
+      return /databases/$(database)/documents/settings/$('team_' + scope)/members/$(request.auth.uid);
+    }
+    function settingsTenantPath(scope) {
+      return /databases/$(database)/documents/tenants/$(scope)/members/$(request.auth.uid);
+    }
+    // The caller's own member record. The team record wins over the older tenants/{id}/members copy.
+    function settingsMembership(scope) {
+      return exists(settingsTeamPath(scope))
+        ? get(settingsTeamPath(scope)).data
+        : exists(settingsTenantPath(scope)) ? get(settingsTenantPath(scope)).data : { 'active': false };
+    }
+    function settingsMemberActive(m) {
+      return m.get('active', true) != false && m.get('deleted', false) != true
+        && !(m.get('status', 'Active') in ['Deactivated', 'deactivated', 'Inactive', 'inactive', 'Suspended', 'suspended', 'Deleted', 'deleted']);
+    }
+    function settingsOwnerRole(m) {
+      return m.get('isOwner', false) == true || m.get('role', '') in ['Owner', 'owner', 'Admin', 'admin'];
+    }
+    function settingsMemberCan(m, permission) {
+      return m.get('permissions', []).hasAny(['*', permission]) || m.get('allowedModules', []).hasAny(['*', permission]);
+    }
+    function settingsOwnsTenant(scope) {
+      let t = /databases/$(database)/documents/tenants/$(scope);
+      return exists(t) && (get(t).data.get('ownerUid', '') == request.auth.uid || get(t).data.get('ownerId', '') == request.auth.uid);
+    }
+    function settingsOwnerWith(scope, roles, m) {
+      return roles.hasAny(['ADMIN', 'SUPER_ADMIN', 'admin', 'super_admin', 'Admin', 'Owner', 'owner', 'platform_admin']) && !roles.hasAny(['PLATFORM_SUPPORT', 'PLATFORM_FINANCE'])
+        || !roles.hasAny(['CUSTOMER', 'AFFILIATE', 'PLATFORM_SUPPORT', 'PLATFORM_FINANCE'])
+          && (request.auth.uid == scope || 'workspace-' + request.auth.uid == scope || settingsMemberActive(m) && settingsOwnerRole(m) || settingsOwnsTenant(scope));
+    }
+    // Workspace owner, workspace admin, or a platform admin looking after the account.
+    function settingsOwner(scope) {
+      return settingsAccount() && settingsOwnerWith(scope, settingsRoles(), settingsMembership(scope));
+    }
+    // Anyone who works in the workspace. A removed team member stops counting straight away.
+    function settingsMemberOf(scope) {
+      return settingsWorker() && (
+          request.auth.uid == scope || 'workspace-' + request.auth.uid == scope
+          || settingsMemberActive(settingsMembership(scope))
+          || !exists(settingsTeamPath(scope)) && (settingsProfile().get('tenantId', '') == scope || request.auth.token.get('tenantId', '') == scope)
+          || settingsOwnsTenant(scope))
+        || settingsAdmin();
+    }
+    function settingsViewer(scope) {
+      return settingsMembership(scope).get('role', '') in ['Viewer', 'viewer'] && !settingsOwner(scope);
+    }
+    function settingsEditorOf(scope) {
+      return settingsMemberOf(scope) && !settingsViewer(scope);
+    }
+    // A team member who was given one permission, without being the owner.
+    function settingsDelegateWith(m, permissions) {
+      return settingsMemberActive(m) && !(m.get('role', '') in ['Viewer', 'viewer'])
+        && (!(m.get('role', '') in ['Editor', 'editor']) || m.get('preset', '') == 'custom')
+        && (m.get('permissions', []).hasAny(permissions) || m.get('allowedModules', []).hasAny(permissions));
+    }
+    function settingsDelegate(scope, permissions) {
+      return settingsWorker() && settingsDelegateWith(settingsMembership(scope), permissions);
+    }
+    function settingsManagerWith(m) {
+      return m.get('role', '') in ['Manager', 'manager'] && settingsMemberActive(m) || settingsDelegateWith(m, ['*', 'settings', 'settings:team']);
+    }
+    function settingsTeamManager(scope) {
+      return settingsWorker() && settingsManagerWith(settingsMembership(scope));
+    }
+    // Someone who manages the team without owning the workspace can add and edit ordinary members only:
+    // not their own record, not an owner or workspace admin, and never full access.
+    function settingsOrdinaryMember(memberId) {
+      return memberId != request.auth.uid
+        && (resource == null || !settingsOwnerRole(resource.data))
+        && !settingsOwnerRole(request.resource.data)
+        && !settingsMemberCan(request.resource.data, '*');
+    }
+    function settingsManagesTeam(scope) {
+      let m = settingsMembership(scope);
+      let roles = settingsRoles();
+      return settingsOwnerWith(scope, roles, m)
+        || !roles.hasAny(['CUSTOMER', 'AFFILIATE', 'PLATFORM_SUPPORT', 'PLATFORM_FINANCE']) && settingsManagerWith(m);
+    }
+    function settingsCanWriteMember(scope, memberId) {
+      let m = settingsMembership(scope);
+      let roles = settingsRoles();
+      return settingsAccount() && settingsNoNewPassword()
+        && (settingsOwnerWith(scope, roles, m)
+          || !roles.hasAny(['CUSTOMER', 'AFFILIATE', 'PLATFORM_SUPPORT', 'PLATFORM_FINANCE']) && settingsManagerWith(m) && settingsOrdinaryMember(memberId));
+    }
+    // Team passwords belong in settings/team_*/credentials. Older records may still hold one until they
+    // are saved again, so it can stay or be removed, but never be added or changed.
+    function settingsNoNewPassword() {
+      return !('authPassword' in request.resource.data)
+        || resource != null && resource.data.get('authPassword', '') == request.resource.data.authPassword;
+    }
+    function settingsEmailKey(email) {
+      return email.lower().replace('[^a-z0-9@._-]', '_');
+    }
+    function settingsOwnEmailHash() {
+      return hashing.sha256(request.auth.token.get('email', '').lower()).toHexString().lower();
+    }
+    function settingsLinkedTo(providerId) {
+      let p = settingsProfile();
+      return settingsAccount() && providerId in [p.get('supportParentId', ''), p.get('parentAdminId', ''), p.get('billingOwnerId', ''), p.get('createdBy', ''), p.get('ownerId', '')];
+    }
+    // Sign-in lookups tell the app which workspace an account belongs to, so they can only point at a
+    // workspace whose team the caller manages, and can never take over a record from another workspace.
+    function settingsLookupOwner(memberId) {
+      let d = request.resource.data;
+      let scope = d.get('tenantId', '');
+      return scope is string && scope != ''
+        && (resource == null || resource.data.get('tenantId', '') == scope || resource.data.get('deleted', false) == true)
+        && settingsCanWriteMember(scope, memberId);
+    }
+    // An account that already has its own profile belongs to that workspace.
+    function settingsAccountFitsWorkspace(uid, scope) {
+      let u = /databases/$(database)/documents/users/$(uid);
+      return !exists(u) || get(u).data.get('tenantId', scope) == scope;
+    }
+    function settingsToolSwitches() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['tools', 'revision', 'updatedAt', 'updatedBy', 'ownerId'])
+        && d.tools is map && d.tools.size() <= 30 && d.revision is int && d.updatedBy == request.auth.uid;
+    }
+
+    // Tool switches. The menu of every signed-in account depends on them.
+    match /settings/platformTools {
+      allow get: if settingsAccount();
+      allow create, update: if settingsSuperAdmin() && settingsToolSwitches();
+    }
+    match /settings/adminGeneral {
+      allow get: if settingsSuperAdmin();
+      allow create, update: if settingsSuperAdmin();
+    }
+    // Shown to buyers at checkout, so anyone can read it.
+    match /settings/paymentMethods {
+      allow get: if true;
+      allow create, update: if settingsSuperAdmin() || platformFinance() || platformSuperadmin();
+    }
+    match /settings/teamMemberPermissions {
+      allow get: if settingsPlatformTeam();
+      allow create, update: if settingsSuperAdmin()
+        || platformTeamCan(['team_management', 'all_admins']) && resource != null
+          && request.resource.data.get('members', {}).get(request.auth.uid, {}) == resource.data.get('members', {}).get(request.auth.uid, {});
+    }
+    match /settings/platformDataMirror {
+      allow get: if settingsPlatformTeam();
+      allow create, update: if settingsSuperAdmin();
+    }
+
     match /settings/{settingId} {
-      allow read: if !isLandingSetting(settingId) && !isLegacyCustomerPortalSetting(settingId) && !isRegistrationLinksSetting(settingId) && !isAffiliateSetting(settingId);
-      allow write: if !isLandingSetting(settingId) && !isLegacyCustomerPortalSetting(settingId) && !isRegistrationLinksSetting(settingId) && !isAffiliateSetting(settingId) && (!isAdminScopedSetting(settingId) || ownsAdminScopedSetting(settingId)) && (featureAdmin() || superAdmin() || signedIn() && !customerAccount() || platformRole(['SUPER_ADMIN', 'PLATFORM_SUPPORT', 'PLATFORM_FINANCE']));
-      match /{allChildren=**} {
-        allow read: if !isLandingSetting(settingId) && !isLegacyCustomerPortalSetting(settingId) && !isRegistrationLinksSetting(settingId) && !isAffiliateSetting(settingId);
-        allow write: if !isLandingSetting(settingId) && !isLegacyCustomerPortalSetting(settingId) && !isRegistrationLinksSetting(settingId) && !isAffiliateSetting(settingId) && (featureAdmin() || superAdmin() || signedIn() && !customerAccount() || platformRole(['SUPER_ADMIN', 'PLATFORM_SUPPORT', 'PLATFORM_FINANCE']));
+      function kind() { return settingId.split('_')[0]; }
+      // The id without its kind: "team_workspace-1" is "workspace-1".
+      function rest() { return settingId.replace('^[^_]*_', ''); }
+      // Payment records are "<kind>_<user|admin|super>_<owner>".
+      function payOwner() { return rest().replace('^[^_]*_', ''); }
+      function ownRecord() { return settingsAccount() && rest() == request.auth.uid; }
+
+      function canGet() {
+        return kind() in ['paymentMethods', 'stripePublic', 'paymobPublic', 'portalRoute']
+          || settingsAccount() && (
+            settingId.matches('^platformTools_admin_.*')
+            || kind() == 'aiStatusMirror'
+            || kind() in ['personalPreferences', 'accountFilterViews'] && (ownRecord() || settingsAdmin())
+            || kind() == 'userProfile' && (settingId.matches('^userProfile_.*_' + request.auth.uid + '$') || settingsAdmin())
+            || kind() == 'workspaceBusiness' && settingsMemberOf(rest())
+            || kind() == 'adminGeneral' && (ownRecord() || settingsLinkedTo(rest()) || settingsSuperAdmin())
+            || kind() == 'teamMemberUid' && (ownRecord() || settingsManagedLookup())
+            || kind() == 'teamMember' && (rest() == settingsEmailKey(request.auth.token.get('email', '')) || settingsManagedLookup())
+            || kind() == 'portalDelivery' && resource != null
+              && (resource.data.get('customerEmailHash', '') == settingsOwnEmailHash() || settingsMemberOf(resource.data.get('tenantId', '-')))
+          );
+      }
+      function settingsManagedLookup() {
+        return resource != null && resource.data.get('tenantId', '') != ''
+          && settingsManagesTeam(resource.data.tenantId);
+      }
+
+      function canManagePayments() {
+        return settingId.matches('^[^_]*_user_.*') && (settingsOwner(payOwner()) || settingsDelegate(payOwner(), ['*', 'settings:payment-methods']))
+          || settingId.matches('^[^_]*_admin_.*') && settingsAdmin()
+            && payOwner() in [request.auth.uid, 'workspace-' + request.auth.uid, settingsProfile().get('tenantId', request.auth.uid)]
+          || settingsSuperAdmin()
+          || settingId.matches('^[^_]*_super_admin.*') && (platformFinance() || platformSuperadmin());
+      }
+      // The merchant's own delivery is the first item. Customers may only confirm their password change.
+      function canWritePortalRoute() {
+        let d = request.resource.data;
+        return d.keys().hasOnly(['role', 'mustChangePassword', 'primaryPurchaseId', 'purchaseIds', 'items', 'updatedAt', 'passwordChangedAt'])
+          && (resource != null && settingsAccount() && rest() == settingsOwnEmailHash()
+              && d.diff(resource.data).affectedKeys().hasOnly(['mustChangePassword', 'passwordChangedAt', 'updatedAt'])
+              && d.mustChangePassword == false
+            || d.get('items', []) is list && d.items.size() > 0 && d.items.size() <= 25 && d.role == 'CUSTOMER'
+              && settingsEditorOf(d.items[0].tenantId));
+      }
+      function canWrite() {
+        return settingsAccount() && (
+          kind() in ['paymentMethods', 'stripePublic', 'paymobPublic'] && canManagePayments()
+          || settingId.matches('^platformTools_admin_.*') && settingsToolSwitches()
+            && (settingId == 'platformTools_admin_' + request.auth.uid && settingsAdmin() || settingsSuperAdmin())
+          || kind() == 'adminGeneral' && (ownRecord() && settingsAdmin() || settingsSuperAdmin())
+          || kind() == 'aiStatusMirror' && settingsMemberOf(rest())
+          || kind() in ['personalPreferences', 'accountFilterViews'] && (ownRecord() || settingsAdmin())
+          || kind() == 'userProfile' && (settingId.matches('^userProfile_.*_' + request.auth.uid + '$') || settingsAdmin())
+          || kind() == 'workspaceBusiness' && (settingsOwner(rest()) || settingsDelegate(rest(), ['*', 'settings']))
+          || kind() == 'teamMemberUid' && settingsAccountFitsWorkspace(rest(), request.resource.data.get('tenantId', ''))
+            && settingsLookupOwner(rest())
+          || kind() == 'teamMember' && rest() == settingsEmailKey(request.resource.data.get('email', ''))
+            && settingsLookupOwner(request.resource.data.get('authUid', ''))
+          || kind() == 'portalRoute' && canWritePortalRoute()
+          || kind() == 'portalDelivery' && settingsEditorOf(request.resource.data.get('tenantId', '-'))
+            && (resource == null || resource.data.get('tenantId', '') == request.resource.data.tenantId)
+        );
+      }
+      // No "list": reading every settings record at once is never needed.
+      allow get: if canGet();
+      allow create, update: if canWrite();
+    }
+
+    // Workspace team. Passwords never live in the member record, which the whole team can read.
+    match /settings/{teamId}/members/{memberId} {
+      function scope() { return teamId.replace('^team_', ''); }
+      function isTeam() { return teamId.matches('^team_.+'); }
+      allow get: if isTeam() && (settingsAccount() && request.auth.uid == memberId || settingsMemberOf(scope()));
+      allow list: if isTeam() && settingsMemberOf(scope());
+      allow create, update: if isTeam() && settingsCanWriteMember(scope(), memberId);
+      allow delete: if isTeam() && (settingsOwner(scope())
+        || settingsTeamManager(scope()) && memberId != request.auth.uid && !settingsOwnerRole(resource.data));
+    }
+    // Lets the workspace owner reset a member's password. Only people who can manage that member may read it.
+    match /settings/{teamId}/credentials/{memberId} {
+      function scope() { return teamId.replace('^team_', ''); }
+      function managesMember() {
+        let m = /databases/$(database)/documents/settings/$(teamId)/members/$(memberId);
+        return settingsTeamManager(scope()) && memberId != request.auth.uid && (!exists(m) || !settingsOwnerRole(get(m).data));
+      }
+      allow get, delete: if teamId.matches('^team_.+') && (settingsOwner(scope()) || managesMember());
+      allow create, update: if teamId.matches('^team_.+') && (settingsOwner(scope()) || managesMember())
+        && request.resource.data.keys().hasOnly(['authPassword', 'updatedAt', 'updatedBy'])
+        && request.resource.data.authPassword is string && request.resource.data.updatedBy == request.auth.uid;
+    }
+    match /settings/{teamId}/auditLogs/{entryId} {
+      function scope() { return teamId.replace('^team_', ''); }
+      allow read: if teamId.matches('^team_.+') && settingsMemberOf(scope());
+      allow create: if teamId.matches('^team_.+') && settingsMemberOf(scope()) && request.resource.data.actorId == request.auth.uid;
+    }
+
+    match /settings/{groupId}/assignments/{recordId} {
+      function scope() { return groupId.replace('^supportRouting_', ''); }
+      function valid() { return groupId.matches('^supportRouting_.+'); }
+      allow read: if valid() && settingsMemberOf(scope());
+      allow create, update: if valid() && settingsEditorOf(scope());
+      allow delete: if valid() && settingsOwner(scope());
+    }
+    match /settings/{groupId}/conversations/{recordId} {
+      function scope() { return groupId.replace('^inboxMirror_', ''); }
+      function valid() { return groupId.matches('^inboxMirror_.+'); }
+      allow read, create, update: if valid() && settingsMemberOf(scope());
+      allow delete: if valid() && settingsOwner(scope());
+    }
+
+    match /settings/{groupId}/items/{recordId} {
+      function kind() { return groupId.split('_')[0]; }
+      function scope() { return groupId.replace('^[^_]*_', ''); }
+      function onlyChanges(keys) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys); }
+      // A signed-in buyer may leave a request with a seller they do not work for. Only the seller,
+      // or the payment functions, can approve one that costs money.
+      function buyerRequest() {
+        let d = request.resource.data;
+        return settingsWorker() && d.get('tenantId', '') is string && d.get('customerEmail', '') is string
+          && (d.get('status', '') == 'Pending' || d.get('status', '') == 'Approved' && d.get('amount', 1) == 0);
+      }
+      allow read: if kind() in ['checkoutRequests', 'checkoutDecisionEmails', 'notifications', 'conversationReports'] && settingsMemberOf(scope())
+        || kind() == 'adminTransferReviews' && settingsAdmin()
+        || groupId == 'agencyAccountTemplates' && (settingsAdmin() || platformSuperadmin());
+      allow create: if kind() in ['checkoutRequests', 'checkoutDecisionEmails'] && settingsEditorOf(scope())
+        || kind() == 'checkoutRequests' && buyerRequest()
+        || kind() == 'notifications' && settingsMemberOf(scope())
+        || kind() in ['conversationReports', 'adminTransferReviews'] && settingsAdmin()
+        || groupId == 'agencyAccountTemplates' && settingsAdmin() && (request.resource.data.get('ownerId', '') == request.auth.uid || settingsSuperAdmin());
+      allow update: if kind() in ['checkoutRequests', 'checkoutDecisionEmails'] && settingsEditorOf(scope())
+        || kind() == 'notifications' && settingsMemberOf(scope())
+        || kind() == 'conversationReports' && (settingsAdmin() || onlyChanges(['acknowledgedBy', 'acknowledgedAt']) && settingsMemberOf(scope()))
+        || kind() == 'adminTransferReviews' && settingsAdmin()
+        || groupId == 'agencyAccountTemplates' && settingsAdmin()
+          && (resource.data.get('ownerId', '') == request.auth.uid && request.resource.data.get('ownerId', '') == request.auth.uid || settingsSuperAdmin());
+      allow delete: if kind() in ['checkoutRequests', 'checkoutDecisionEmails', 'notifications'] && settingsOwner(scope())
+        || groupId == 'agencyAccountTemplates' && settingsAdmin() && (resource.data.get('ownerId', '') == request.auth.uid || settingsSuperAdmin());
+    }
+
+    // What each agency and each sub-admin is allowed to open.
+    match /settings/agencyUserPermissions/users/{userId} {
+      allow get: if settingsAccount() && request.auth.uid == userId || settingsAdmin() || platformSuperadmin();
+      allow list: if settingsAdmin() || platformSuperadmin();
+      allow create, update: if settingsAdmin();
+    }
+    match /settings/adminUserPermissions/users/{userId} {
+      allow get: if settingsAccount() && request.auth.uid == userId || settingsAdmin() || platformSuperadmin();
+      allow list: if settingsAdmin() || platformSuperadmin();
+      // An admin cannot widen their own access.
+      allow create: if settingsSuperAdmin()
+        || settingsAdmin() && userId != request.auth.uid && request.resource.data.get('ownerId', '') == request.auth.uid;
+      allow update: if settingsSuperAdmin()
+        || settingsAdmin() && userId != request.auth.uid && resource.data.get('ownerId', '') == request.auth.uid && request.resource.data.get('ownerId', '') == request.auth.uid;
+    }
+
+    // AI Sales Agent calls. A visitor has no account: the long random call id in the link is their key,
+    // and their own random guest id keeps the connection private from anyone else who has the link.
+    function salesCallKey(key) {
+      return key.matches('^[a-f0-9]{40}$');
+    }
+    function salesCall(callId) {
+      return get(/databases/$(database)/documents/salesCalls/$(callId)).data;
+    }
+    function salesCallHost(call) {
+      return request.auth != null && request.auth.uid == call.hostUid;
+    }
+    function salesCallOpen(call) {
+      return call.status == 'open' && call.expiresAt > request.time;
+    }
+    function salesCallsOn() {
+      return get(/databases/$(database)/documents/settings/platformTools).data.get('tools', {}).get('ai-sales-agent', {}).get('enabled', false) == true;
+    }
+    match /salesCalls/{callId} {
+      function validGuest() {
+        let d = request.resource.data;
+        return d.keys().hasOnly(['device', 'state', 'session', 'camera', 'offer', 'createdAt'])
+          && d.keys().hasAll(['device', 'state', 'session', 'camera', 'createdAt'])
+          && d.device is string && d.device.size() <= 60
+          && d.state in ['joining', 'blocked']
+          && salesCallKey(d.session) && d.camera is bool && d.createdAt == request.time
+          && (!('offer' in d) || validSdp(d.offer));
+      }
+      function validSdp(d) {
+        return d.keys().hasOnly(['round', 'session', 'sdp']) && d.round is int && d.round > 0 && d.round < 1000
+          && d.sdp is string && d.sdp.size() <= 30000 && (!('session' in d) || salesCallKey(d.session));
+      }
+
+      allow get: if salesCallKey(callId);
+      allow create: if settingsAccount() && salesCallsOn() && salesCallKey(callId)
+        && request.resource.data.keys().hasOnly(['hostUid', 'hostName', 'status', 'createdAt', 'expiresAt'])
+        && request.resource.data.hostUid == request.auth.uid
+        && request.resource.data.hostName is string && request.resource.data.hostName.size() <= 80
+        && request.resource.data.status == 'open' && request.resource.data.createdAt == request.time
+        && request.resource.data.expiresAt is timestamp && request.resource.data.expiresAt < request.time + duration.value(3, 'h');
+      allow update: if salesCallHost(resource.data) && (
+        // A trial call ends here. A customer's call is ended by the server, which also frees the salesperson.
+        !('desk' in resource.data) && request.resource.data.status == 'ended'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+        // What the salesperson shows on the customer's screen.
+        || salesCallOpen(resource.data) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['hostSession', 'show'])
+          && salesCallKey(request.resource.data.get('hostSession', '')) && request.resource.data.get('show', {}) is map);
+
+      match /messages/{messageId} {
+        allow read: if salesCallKey(callId);
+        allow create: if salesCallOpen(salesCall(callId))
+          && request.resource.data.keys().hasOnly(['from', 'text', 'at']) && request.resource.data.at == request.time
+          && request.resource.data.text is string && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 1000
+          && (request.resource.data.from == 'guest' || request.resource.data.from == 'host' && salesCallHost(salesCall(callId)));
+      }
+
+      match /guests/{guestId} {
+        allow get: if salesCallKey(guestId);
+        allow list, delete: if salesCallHost(salesCall(callId));
+        allow create: if salesCallKey(guestId) && salesCallOpen(salesCall(callId)) && validGuest();
+        allow update: if salesCallHost(salesCall(callId))
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['answer', 'state'])
+            && request.resource.data.state in ['live', 'busy', 'ended']
+            && (!('answer' in request.resource.data) || validSdp(request.resource.data.answer))
+          // The visitor again: a fresh start after a reload, a new network path, or leaving.
+          || salesCallOpen(salesCall(callId)) && validGuest()
+          || salesCallOpen(salesCall(callId)) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['offer', 'state'])
+            && request.resource.data.state in ['joining', 'left']
+            && (!('offer' in request.resource.data) || validSdp(request.resource.data.offer));
+
+        // Network addresses the two browsers try, sent once and never changed.
+        match /ice/{iceId} {
+          allow read: if salesCallKey(guestId);
+          allow delete: if salesCallHost(salesCall(callId));
+          allow create: if salesCallKey(guestId) && salesCallOpen(salesCall(callId))
+            && request.resource.data.keys().hasOnly(['from', 'session', 'round', 'items'])
+            && salesCallKey(request.resource.data.session)
+            && request.resource.data.round is int
+            && request.resource.data.items is list && request.resource.data.items.size() <= 60
+            && (request.resource.data.from == 'guest' || request.resource.data.from == 'host' && salesCallHost(salesCall(callId)));
+        }
       }
     }
+    // Results of the trial calls, for the person who ran them.
+    match /salesCallTests/{callId} {
+      allow read, delete: if request.auth != null && resource.data.hostUid == request.auth.uid;
+      allow create: if settingsAccount() && salesCallKey(callId) && request.resource.data.hostUid == request.auth.uid
+        && request.resource.data.keys().hasOnly(['hostUid', 'createdAt', 'results']) && request.resource.data.results == [];
+      allow update: if request.auth != null && resource.data.hostUid == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['results'])
+        && request.resource.data.results is list && request.resource.data.results.size() <= 50;
+    }
+
+    // The account's side of AI Sales Agent calls: its settings, salespeople, call records and daily numbers.
+    // The server writes them. A salesperson's browser writes only its own status and its regular report.
+    function salesStaff(scope) {
+      let m = settingsMembership(scope);
+      let roles = settingsRoles();
+      return settingsAccount() && !roles.hasAny(['CUSTOMER', 'AFFILIATE', 'PLATFORM_SUPPORT', 'PLATFORM_FINANCE'])
+        && (request.auth.uid == scope || 'workspace-' + request.auth.uid == scope
+          || settingsMemberActive(m) && (settingsOwnerRole(m) || settingsMemberCan(m, 'ai-sales-agent'))
+          || settingsOwnsTenant(scope)
+          || roles.hasAny(['SUPER_ADMIN', 'super_admin', 'platform_admin']));
+    }
+    match /salesDesks/{scope} {
+      allow get: if salesStaff(scope);
+      match /reps/{uid} {
+        allow read: if salesStaff(scope);
+        allow update: if request.auth != null && request.auth.uid == uid && salesStaff(scope)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'lastSeen'])
+          && request.resource.data.status in ['available', 'break', 'offline'] && request.resource.data.lastSeen == request.time;
+      }
+      match /calls/{callId} { allow read: if salesStaff(scope); }
+      match /days/{date} { allow read: if salesStaff(scope); }
+      match /months/{month} { allow read: if salesStaff(scope); }
+    }
+
     match /userMfaSecrets/{uid} { allow read, write: if false; }
     match /{document=**} { allow read, write: if false; }
   }

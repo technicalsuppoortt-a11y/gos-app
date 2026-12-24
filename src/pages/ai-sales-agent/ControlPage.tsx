@@ -1,0 +1,198 @@
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { Check, ExternalLink, KeyRound, Loader2, Search, Sparkles } from 'lucide-react';
+import { callBackend } from '../../backend/firebase';
+import { useCopy, type Copy } from './copy';
+import { controlError } from './deskText';
+import { useSince } from './IncomingCall';
+import './ai-sales-agent.css';
+import './live.css';
+import './desk.css';
+
+type Row = { id: string; name: string; email: string; on: boolean; reps: number | null; minutes: number | null; aiMinutes: number | null; accounts: number; used: number; aiUsed: number };
+type LiveNow = { account: string; rep: string; since: number; ai?: boolean };
+type View = {
+  on: boolean; everyone: boolean; rows: Row[]; live: LiveNow[];
+  longestCall?: number; price?: number; currency?: string;
+  /** The platform sees the end of its Google key. An admin only sees whether the AI voice is on. */
+  ai: { key?: string; on?: boolean; price?: number; longest?: number; minutes: number; used?: number };
+  allowed?: boolean; caps?: { reps: number | null; minutes: number | null };
+};
+type Change = {
+  on?: boolean; everyone?: boolean; longestCall?: number; price?: number; ai?: { key?: string; price?: number; longest?: number; minutes?: number };
+  row?: { id: string; on?: boolean; reps?: number | null; minutes?: number | null; aiMinutes?: number | null };
+};
+const SHOWN = 50;
+
+/**
+ * Who gets the AI Sales Agent, and how much of it. The super admin sees every admin; an admin sees their own accounts.
+ * The server decides what each of them may see and change.
+ */
+export function ControlPage({ scope }: { scope: 'platform' | 'admin' }) {
+  const { t } = useCopy(), platform = scope === 'platform';
+  const [view, setView] = useState<View | null>(null);
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState('');
+  const [saved, setSaved] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const [find, setFind] = useState('');
+  const [count, setCount] = useState(SHOWN);
+  const busy = useRef(0), savedTimer = useRef(0);
+
+  const load = useCallback(async () => {
+    const turn = busy.current;
+    const next = await callBackend<View>('salesControl', { operation: 'list', view: scope });
+    if (busy.current === turn) setView(next); // A change made meanwhile already brought newer numbers.
+  }, [scope]);
+  useEffect(() => {
+    load().catch(failure => setError(controlError(failure, t)));
+    const timer = window.setInterval(() => { if (document.visibilityState === 'visible') void load().catch(() => undefined); }, 30_000);
+    return () => { window.clearInterval(timer); window.clearTimeout(savedTimer.current); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once for this page
+  }, [load]);
+
+  const save = async (what: string, change: Change) => {
+    busy.current += 1;
+    setSaving(what); setError(''); setSaved(false);
+    try {
+      setView(await callBackend<View>('salesControl', { operation: 'save', view: scope, ...change }));
+      setSaved(true);
+      window.clearTimeout(savedTimer.current);
+      savedTimer.current = window.setTimeout(() => setSaved(false), 2500);
+      return true;
+    } catch (failure) { setError(controlError(failure, t)); return false; } finally { setSaving(''); }
+  };
+
+  const words = find.trim().toLowerCase();
+  const rowName = useCallback((row: Row) => (row.id === 'none' ? t('Accounts with no admin', 'حسابات بلا مسؤول') : row.name || row.email), [t]);
+  const rows = useMemo(() => (view?.rows ?? []).filter(row => !words || `${rowName(row)} ${row.email}`.toLowerCase().includes(words)), [view, words, rowName]);
+
+  const withAi = Boolean(view?.ai.key || view?.ai.on);
+  return (
+    <div className="sac-page sdk-page sdk-control">
+      <header className="sac-head">
+        <div>
+          <h1>AI Sales Agent</h1>
+          <p>{platform ? t('Every account on the platform.', 'كل الحسابات على المنصة.') : t('All of your accounts.', 'كل حساباتك.')}</p>
+        </div>
+        <p className="sdk-saved" role="status">{saving ? <Loader2 size={17} className="sac-spin" /> : saved && <><Check size={17} />{t('Saved', 'تم الحفظ')}</>}</p>
+      </header>
+      {error && <p className="sac-error" role="alert">{error}</p>}
+      {!view ? !error && <p className="sdk-loading" role="status"><Loader2 size={22} className="sac-spin" />{t('Loading', 'جارٍ التحميل')}</p>
+        : view.allowed === false ? <p className="sdk-info">{t('The platform has not turned this tool on for you yet. Ask support to add it.', 'لم تفعّل المنصة هذه الأداة لك بعد. اطلب من الدعم إضافتها.')}</p> : <>
+          <div className="sdk-top">
+            <section className="sdk-hero" data-on={view.on}>
+              <div className="sdk-hero-head">
+                <div>
+                  <p>{platform ? t('Whole platform', 'المنصة كلها') : t('Your accounts', 'حساباتك')}</p>
+                  <h2>{!view.on ? t('Off for everyone', 'متوقفة للجميع') : view.everyone ? t('On for everyone', 'مفعّلة للجميع') : t('On for the accounts you choose', 'مفعّلة للحسابات التي تختارها')}</h2>
+                </div>
+                <button type="button" role="switch" aria-checked={view.on} aria-label={t('Turn on AI Sales Agent', 'تفعيل AI Sales Agent')} className="sdk-switch" disabled={saving === 'on'} onClick={() => (view.on ? setAsking(true) : void save('on', { on: true }))}><i /></button>
+              </div>
+              {asking ? <div className="sdk-hero-ask" role="alertdialog" aria-label={t('Turn it off?', 'هل تريد إيقافها؟')}>
+                <p>{t('The tab and the call button disappear for every account. Calls already open are left to finish.', 'تختفي الصفحة وزر الاتصال من كل الحسابات. المكالمات المفتوحة تُترك حتى تنتهي.')}</p>
+                <div><button type="button" className="sdk-end" onClick={() => { setAsking(false); void save('on', { on: false }); }}>{t('Turn it off', 'إيقاف')}</button><button type="button" className="sdk-pass" onClick={() => setAsking(false)}>{t('Keep it on', 'إبقاؤها مفعّلة')}</button></div>
+              </div> : <>
+                <div className="sdk-hero-choice" role="radiogroup" aria-label={t('Who gets it', 'من يحصل عليها')}>
+                  {([[true, t('Everyone', 'الجميع')], [false, t('Only accounts I choose', 'الحسابات التي أختارها فقط')]] as [boolean, string][]).map(([value, label]) => <button key={label} type="button" role="radio" aria-checked={view.everyone === value} disabled={saving === 'everyone'} onClick={() => { if (view.everyone !== value) void save('everyone', { everyone: value }); }}>{label}</button>)}
+                </div>
+                <p>{!view.on ? t('Nobody sees the tab or the call button. Choose who gets it, then turn it on.', 'لا أحد يرى الصفحة أو زر الاتصال. اختر من يحصل عليها، ثم فعّلها.') : view.everyone ? t('Turn someone off in the list below to leave them out.', 'أوقف أي حساب من القائمة بالأسفل لاستثنائه.') : t('Turn each one on in the list below.', 'فعّل كل حساب من القائمة بالأسفل.')}{platform && view.on && ` ${t('Each admin then turns it on for their own accounts.', 'ثم يفعّلها كل مسؤول لحساباته.')}`}</p>
+              </>}
+              {platform && <div className="sdk-hero-fields">
+                <NumberField label={t('Longest call, in minutes', 'أطول مكالمة، بالدقائق')} value={view.longestCall ?? 120} min={5} max={120} busy={saving === 'longestCall'} onSave={longestCall => save('longestCall', { longestCall: longestCall! })} />
+                <NumberField label={t('Price of a minute, in {currency}', 'سعر الدقيقة، بعملة {currency}', { currency: view.currency ?? 'EUR' })} value={view.price ?? 0} min={0} max={100} step={0.0001} busy={saving === 'price'} onSave={price => save('price', { price: price! })} />
+                <small>{view.price ? t('Each started minute is taken from the account\'s Communication Wallet. An account with an empty wallet gets no new calls.', 'تُخصم كل دقيقة تبدأ من محفظة الاتصالات للحساب. الحساب ذو المحفظة الفارغة لا يستقبل مكالمات جديدة.') : t('0 means calls are free.', 'صفر يعني أن المكالمات مجانية.')}</small>
+              </div>}
+            </section>
+            <section className="sac-card sdk-team">
+              <header><h2>{t('Calls live now', 'المكالمات الجارية الآن')}</h2><span>{view.live.length}</span></header>
+              {view.live.length ? <ul>{view.live.map(call => <LiveRow key={`${call.account}${call.since}${call.rep}`} call={call} t={t} />)}</ul> : <p className="sdk-none">{t('No calls right now.', 'لا توجد مكالمات الآن.')}</p>}
+            </section>
+          </div>
+          {platform && <AiCard ai={view.ai} currency={view.currency ?? 'EUR'} saving={saving} save={save} />}
+          {!platform && withAi && <p className="sdk-info">{t('Each account can turn on an AI assistant that talks to visitors by voice. The usual limit is {count} minutes a month.', 'يمكن لكل حساب تفعيل مساعد ذكي يتحدث مع الزوار بالصوت. الحد المعتاد {count} دقيقة شهريًا.', { count: view.ai.minutes.toLocaleString('en-US') })}</p>}
+          <section className="sac-card">
+            <div className="sdk-section-head">
+              <div>
+                <h2>{platform ? t('Admins', 'المسؤولون') : t('Accounts', 'الحسابات')}</h2>
+                <p>{platform ? t('The limits apply to each account under the admin. Leave a box empty for no limit.', 'تُطبّق الحدود على كل حساب تابع للمسؤول. اترك الخانة فارغة لعدم وضع حد.') : t('Leave a box empty for no limit.', 'اترك الخانة فارغة لعدم وضع حد.')}
+                  {view.caps && (view.caps.reps !== null || view.caps.minutes !== null) && ` ${t('The platform allows each account up to:', 'تسمح المنصة لكل حساب بحد أقصى:')} ${[view.caps.reps !== null && t('{count} salespeople', '{count} من موظفي المبيعات', { count: view.caps.reps }), view.caps.minutes !== null && t('{count} minutes a month', '{count} دقيقة شهريًا', { count: view.caps.minutes.toLocaleString('en-US') })].filter(Boolean).join(' · ')}.`}</p>
+              </div>
+              {(view.rows.length > 8 || find) && <label className="sdk-address sdk-find"><Search size={16} /><input type="search" value={find} aria-label={t('Search by name or email', 'ابحث بالاسم أو البريد')} placeholder={t('Search by name or email', 'ابحث بالاسم أو البريد')} onChange={event => { setFind(event.target.value); setCount(SHOWN); }} /></label>}
+            </div>
+            {!view.rows.length ? <p className="sdk-none">{t('Accounts show here once you add them in Sub Accounts.', 'تظهر الحسابات هنا بعد إضافتها من الحسابات الفرعية.')}</p> : !rows.length ? <p className="sdk-none">{t('No match for this search.', 'لا توجد نتائج لهذا البحث.')}</p> : <div className="sac-table-wrap">
+              <table className="sac-table sdk-control-table">
+                <thead><tr><th>{platform ? t('Admin', 'المسؤول') : t('Account', 'الحساب')}</th><th>AI Sales Agent</th><th>{t('Salespeople', 'موظفو المبيعات')}</th><th>{t('Minutes a month', 'الدقائق شهريًا')}</th>{withAi && <th>{t('AI minutes a month', 'دقائق الذكاء الاصطناعي شهريًا')}</th>}<th>{t('Used this month', 'المستخدم هذا الشهر')}</th></tr></thead>
+                <tbody>{rows.slice(0, count).map(row => <tr key={row.id}>
+                  <td><b><bdi>{rowName(row)}</bdi></b>{row.email && row.email !== rowName(row) && <small><bdi dir="ltr">{row.email}</bdi></small>}</td>
+                  <td data-label="AI Sales Agent"><button type="button" role="switch" className="sdk-switch" aria-checked={row.on} aria-label={t('AI Sales Agent for {name}', 'AI Sales Agent لـ {name}', { name: rowName(row) })} disabled={saving === `${row.id}on`} onClick={() => void save(`${row.id}on`, { row: { id: row.id, on: !row.on } })}><i /></button></td>
+                  <td data-label={t('Salespeople', 'موظفو المبيعات')}><NumberField hidden label={t('Salespeople for {name}', 'موظفو المبيعات لـ {name}', { name: rowName(row) })} value={row.reps} min={1} max={1000} empty={t('No limit', 'بلا حد')} busy={saving === `${row.id}reps`} onSave={reps => save(`${row.id}reps`, { row: { id: row.id, reps } })} /></td>
+                  <td data-label={t('Minutes a month', 'الدقائق شهريًا')}><NumberField hidden label={t('Minutes a month for {name}', 'الدقائق شهريًا لـ {name}', { name: rowName(row) })} value={row.minutes} min={1} max={1000000} empty={t('No limit', 'بلا حد')} busy={saving === `${row.id}minutes`} onSave={minutes => save(`${row.id}minutes`, { row: { id: row.id, minutes } })} /></td>
+                  {withAi && <td data-label={t('AI minutes a month', 'دقائق الذكاء الاصطناعي شهريًا')}><NumberField hidden label={t('AI minutes a month for {name}', 'دقائق الذكاء الاصطناعي شهريًا لـ {name}', { name: rowName(row) })} value={row.aiMinutes} min={0} max={1000000} empty={t('Usual: {count}', 'المعتاد: {count}', { count: view.ai.minutes.toLocaleString('en-US') })} busy={saving === `${row.id}aiMinutes`} onSave={aiMinutes => save(`${row.id}aiMinutes`, { row: { id: row.id, aiMinutes } })} /></td>}
+                  <td data-label={t('Used this month', 'المستخدم هذا الشهر')}>{row.accounts ? <span>{t('{count} min', '{count} دقيقة', { count: row.used.toLocaleString('en-US') })}{row.aiUsed > 0 && <small>{t('AI: {count} min', 'المساعد الذكي: {count} دقيقة', { count: row.aiUsed.toLocaleString('en-US') })}</small>}{platform && <small>{t('In {count} accounts', 'عدد الحسابات: {count}', { count: row.accounts })}</small>}</span> : <small>{t('Not used yet', 'لم تُستخدم بعد')}</small>}</td>
+                </tr>)}</tbody>
+              </table>
+            </div>}
+            {rows.length > count && <button type="button" className="sac-secondary sdk-more" onClick={() => setCount(value => value + SHOWN)}>{t('Show more', 'عرض المزيد')}</button>}
+          </section>
+          {!platform && <p className="sdk-info">{t('Working hours, the sales folder, the script and the call page are set inside each account: open it with the account switcher, then AI Sales Agent, Settings.', 'ساعات العمل ومجلد المبيعات والنص وصفحة المكالمات تُضبط داخل كل حساب: افتحه من محوّل الحسابات، ثم AI Sales Agent، ثم الإعدادات.')}</p>}
+        </>}
+    </div>
+  );
+}
+
+function LiveRow({ call, t }: { call: LiveNow; t: Copy }) {
+  const since = useSince(call.since);
+  return <li><span className="sdk-state" data-state="free" aria-hidden="true" /><div><b><bdi>{call.account || t('An account', 'حساب')}</bdi></b><small>{call.ai ? t('{name} (AI) with a visitor', '{name} (ذكاء اصطناعي) مع زائر', { name: call.rep }) : t('{name} with a visitor', '{name} مع زائر', { name: call.rep })}</small></div><span dir="ltr" className="sdk-clock">{since}</span></li>;
+}
+
+/** The AI voice for the whole platform: the Google key that turns it on, what a minute costs an account, and the usual limits. */
+function AiCard({ ai, currency, saving, save }: { ai: View['ai']; currency: string; saving: string; save: (what: string, change: Change) => Promise<boolean> }) {
+  const { t } = useCopy();
+  const [key, setKey] = useState(''), [open, setOpen] = useState(false), [removing, setRemoving] = useState(false);
+  const busy = saving === 'key', typing = open || !ai.key;
+  const saveKey = async (event: FormEvent) => { event.preventDefault(); if (await save('key', { ai: { key: key.trim() } })) { setKey(''); setOpen(false); } };
+  return (
+    <section className="sac-card sdk-ai">
+      <div className="sdk-section-head">
+        <div><h2><Sparkles size={18} />{t('AI assistant', 'المساعد الذكي')}</h2><p>{t('It talks to visitors by voice when the account turns it on. Google charges your key for every minute.', 'يتحدث مع الزوار بالصوت عندما يفعّله الحساب. تحاسب Google مفتاحك على كل دقيقة.')}</p></div>
+        <span className="sdk-pill" data-tone={ai.key ? 'good' : 'plain'}>{ai.key ? t('Ready', 'جاهز') : t('Needs a Google key', 'يحتاج مفتاح Google')}</span>
+      </div>
+      {typing ? <form className="sdk-key" onSubmit={event => void saveKey(event)}>
+        <label>{t('Google key', 'مفتاح Google')}<input type="password" dir="ltr" autoComplete="off" spellCheck={false} required maxLength={200} value={key} onChange={event => setKey(event.target.value)} /></label>
+        <button type="submit" className="sac-primary" disabled={busy || !key.trim()}>{busy ? <Loader2 size={16} className="sac-spin" /> : <KeyRound size={16} />}{t('Check and save', 'تحقق واحفظ')}</button>
+        {ai.key && <button type="button" className="sac-secondary" onClick={() => { setOpen(false); setKey(''); }}>{t('Cancel', 'إلغاء')}</button>}
+        <a className="sdk-text" href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer"><ExternalLink size={15} />{t('Get a key from Google', 'احصل على مفتاح من Google')}</a>
+        <small>{t('It is kept on the server. Nobody can read it again, only replace it.', 'يُحفظ على الخادم. لا يمكن لأحد قراءته مرة أخرى، بل استبداله فقط.')}</small>
+      </form> : removing ? <div className="sdk-key" role="alertdialog" aria-label={t('Remove the key?', 'هل تريد حذف المفتاح؟')}>
+        <p>{t('The AI assistant stops for every account. Your team keeps taking calls.', 'يتوقف المساعد الذكي لكل الحسابات، ويستمر فريقك في استقبال المكالمات.')}</p>
+        <button type="button" className="sdk-danger" onClick={() => { setRemoving(false); void save('key', { ai: { key: '' } }); }}>{t('Remove the key', 'حذف المفتاح')}</button><button type="button" className="sac-secondary" onClick={() => setRemoving(false)}>{t('Keep it', 'إبقاؤه')}</button>
+      </div> : <div className="sdk-key">
+        <p><KeyRound size={16} />{t('Google key ending in {end}', 'مفتاح Google ينتهي بـ {end}', { end: ai.key ?? '' })}</p>
+        <button type="button" className="sac-secondary" disabled={busy} onClick={() => setOpen(true)}>{t('Replace', 'استبدال')}</button><button type="button" className="sdk-text" disabled={busy} onClick={() => setRemoving(true)}>{t('Remove', 'حذف')}</button>
+      </div>}
+      <div className="sdk-ai-fields">
+        <NumberField label={t('Price of an AI minute, in {currency}', 'سعر دقيقة الذكاء الاصطناعي، بعملة {currency}', { currency })} value={ai.price ?? 0} min={0} max={100} step={0.0001} busy={saving === 'aiPrice'} onSave={price => save('aiPrice', { ai: { price: price! } })} />
+        <NumberField label={t('AI minutes a month for each account', 'دقائق الذكاء الاصطناعي شهريًا لكل حساب')} value={ai.minutes} min={0} max={1000000} busy={saving === 'aiMinutes'} onSave={minutes => save('aiMinutes', { ai: { minutes: minutes! } })} />
+        <NumberField label={t('Longest AI call, in minutes', 'أطول مكالمة مع المساعد، بالدقائق')} value={ai.longest ?? 10} min={2} max={30} busy={saving === 'longestAi'} onSave={longest => save('longestAi', { ai: { longest: longest! } })} />
+        <p><b>{t('{count} min', '{count} دقيقة', { count: (ai.used ?? 0).toLocaleString('en-US') })}</b><small>{t('Used by all accounts this month', 'استخدمته كل الحسابات هذا الشهر')}</small></p>
+      </div>
+    </section>
+  );
+}
+
+/** Saves when the person leaves the box or presses Enter, and goes back to the saved number if it is refused. */
+function NumberField({ label, value, min, max, step = 1, empty, hidden, busy, onSave }: { label: string; value: number | null; min: number; max: number; step?: number; empty?: string; hidden?: boolean; busy: boolean; onSave: (value: number | null) => Promise<boolean> }) {
+  const [text, setText] = useState(value === null ? '' : String(value));
+  useEffect(() => setText(value === null ? '' : String(value)), [value]);
+  const back = () => setText(value === null ? '' : String(value));
+  const done = async (input: HTMLInputElement) => {
+    const next = input.value === '' ? null : Number(input.value);
+    if (input.validity.badInput || next === null && !empty) { back(); return; }
+    if (next === value) return;
+    if (!input.reportValidity()) return;
+    if (!await onSave(next)) back();
+  };
+  const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => { if (event.key === 'Enter') event.currentTarget.blur(); if (event.key === 'Escape') back(); };
+  const field = <input type="number" dir="ltr" inputMode="decimal" min={min} max={max} step={step} value={text} placeholder={empty} aria-label={hidden ? label : undefined} disabled={busy} onChange={(event: FormEvent<HTMLInputElement>) => setText(event.currentTarget.value)} onBlur={event => void done(event.currentTarget)} onKeyDown={onKeyDown} />;
+  return hidden ? field : <label>{label}{field}</label>;
+}

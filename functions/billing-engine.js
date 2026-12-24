@@ -57,7 +57,10 @@ export const BILLING_TYPES = ['monthly', 'annual', 'fixed', 'lifetime'];
 export const PLAN_KINDS = ['plan', 'trial', 'addon'];
 export const ADDON_TYPES = ['credits', 'seats', 'tool'];
 export const CURRENCIES = ['USD', 'EGP', 'SAR', 'AED', 'EUR'];
-export const TOOL_IDS = ['ai-copilot', 'funnel-builder', 'crm-pipeline', 'unified-inbox', 'booking-engine', 'products-payments', 'custom-domains', 'webhooks-api', 'ai-followup', 'email-sms', 'analytics-bi', 'client-portal'];
+export const TOOL_IDS = ['ai-copilot', 'funnel-builder', 'crm-pipeline', 'unified-inbox', 'booking-engine', 'products-payments', 'custom-domains', 'webhooks-api', 'ai-followup', 'email-sms', 'analytics-bi', 'client-portal', 'ai-sales-agent'];
+// Added after subscriptions were sold, so an admin's saved plan may not list them yet.
+// Admins may still offer them to clients; the switches in Tools decide who can use them.
+export const LATE_TOOL_IDS = ['ai-sales-agent'];
 export const DEFAULT_TRIAL = { admin: { days: 90, credits: 1000 }, user: { days: 14, credits: 100 } };
 export const PHOENIX_PACKAGE_CREDITS = { low_ticket: 500, gold: 1000, diamond: 1500, vip: 2000 };
 function resolvePhoenixPackage(ticketType, rawPackage) {
@@ -121,6 +124,11 @@ export function entitledTools(sub, now) {
   if (list.includes('unified-inbox') && !list.includes('inbox')) list.push('inbox');
   if (list.includes('inbox') && !list.includes('unified-inbox')) list.push('unified-inbox');
   return list;
+}
+/** The tools an admin with this subscription may include in the plans they sell. */
+export function offerableTools(sub, now) {
+  const tools = entitledTools(sub, now);
+  return tools.length ? [...new Set([...tools, ...LATE_TOOL_IDS])] : tools;
 }
 export function planSnapshot(plan) {
   const aiCredits = plan.aiCredits ?? plan.credits ?? 0;
@@ -1111,7 +1119,7 @@ export async function executeBilling(operation, data, actor, base, now = new Dat
     } else if (plan.addonType === 'tool') {
       if (providerId !== PLATFORM) {
         const provider = await freshen(providerId);
-        if (!entitledTools(provider.sub, now).includes(plan.addonTool)) fail('failed-precondition', 'The provider subscription no longer includes this tool.');
+        if (!offerableTools(provider.sub, now).includes(plan.addonTool)) fail('failed-precondition', 'The provider subscription no longer includes this tool.');
       }
       sub.extraTools = [...new Set([...(sub.extraTools ?? []), plan.addonTool])];
       saveSub(sub);
@@ -1128,7 +1136,7 @@ export async function executeBilling(operation, data, actor, base, now = new Dat
     } else if (addon.addonType === 'tool' && addon.addonTool) {
       if (providerId !== PLATFORM) {
         const provider = await freshen(providerId);
-        if (!entitledTools(provider.sub, now).includes(addon.addonTool)) fail('failed-precondition', 'The provider subscription no longer includes this tool.');
+        if (!offerableTools(provider.sub, now).includes(addon.addonTool)) fail('failed-precondition', 'The provider subscription no longer includes this tool.');
       }
       sub.extraTools = [...new Set([...(sub.extraTools ?? []), addon.addonTool])];
       saveSub(sub);
@@ -1316,7 +1324,7 @@ export async function executeBilling(operation, data, actor, base, now = new Dat
       if (ownerId !== PLATFORM) {
         const { sub } = await freshen(actor.uid);
         if (!isLive(sub, now)) fail('failed-precondition', 'Activate your platform subscription before creating plans for your clients.');
-        allowedTools = entitledTools(sub, now);
+        allowedTools = offerableTools(sub, now);
       }
       const input = data.plan ?? {};
       const id = input.kind === 'trial' ? `${ownerId}__trial` : input.id ? identifier(input.id, 'plan') : store.id();
@@ -1586,7 +1594,7 @@ export async function executeBilling(operation, data, actor, base, now = new Dat
       if (providerId !== PLATFORM) {
         const providerState = await freshen(providerId);
         if (isLive(providerState.sub, now)) {
-          const providerAllowed = entitledTools(providerState.sub, now);
+          const providerAllowed = offerableTools(providerState.sub, now);
           if (providerAllowed.length) {
             const filtered = trialTools.filter(t => providerAllowed.includes(t));
             if (filtered.length) trialTools = filtered;

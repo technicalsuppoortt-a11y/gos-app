@@ -60,6 +60,7 @@ const CHANNEL_LABELS: Record<string, string> = {
   facebook: "Facebook",
   messenger: "Messenger",
   webchat: "Web Chat",
+  sales_call: "Sales calls",
 };
 const ENTRY_TYPES: Record<string, string> = {
   wallet_topup: "Top Up",

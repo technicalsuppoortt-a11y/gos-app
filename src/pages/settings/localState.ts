@@ -26,6 +26,7 @@ export const platformModulePermissions: PermissionItem[] = [
   { id: 'media-storage', label: 'Media Storage', path: '/dashboard/media-storage', category: 'module', description: 'Images, videos, audio & workspace files' },
   { id: 'ads', label: 'Meta Ads', path: '/dashboard/ads', category: 'module', description: 'Facebook & Instagram ads, insights and the AI ads manager' },
   { id: 'analytics', label: 'Analytics', path: '/dashboard/analytics', category: 'module', description: 'Traffic & revenue reports' },
+  { id: 'ai-sales-agent', label: 'AI Sales Agent', path: '/dashboard/ai-sales-agent', category: 'module', description: 'Live video calls with your sales team' },
 ];
 
 /**

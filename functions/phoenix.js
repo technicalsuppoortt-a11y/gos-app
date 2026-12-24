@@ -47,6 +47,7 @@ export const PHOENIX_PACKAGE_AI_CREDITS = {
 const PHOENIX_TOOL_IDS = [
   'ai-copilot', 'funnel-builder', 'crm-pipeline', 'unified-inbox', 'booking-engine', 'products-payments',
   'custom-domains', 'webhooks-api', 'ai-followup', 'email-sms', 'analytics-bi', 'client-portal',
+  'ai-sales-agent',
 ];
 const PHOENIX_CHANNEL_IDS = ['ai', 'whatsapp', 'messenger', 'instagram', 'email', 'sms'];
 

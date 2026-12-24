@@ -6,7 +6,7 @@ import { useLocation } from 'react-router-dom';
 import { db, auth, primaryAuth, primaryDb, backendError } from './firebase';
 import { initialTools, type ToolItem } from '../pages/admin/tools-data';
 import { localizePair, translateText, useUILanguage } from '../i18n/display';
-import { toolPolicyAllows } from './toolPolicy';
+import { isOptInTool, optInTools, optInToolSource, toolPolicyAllows } from './toolPolicy';
 import { effectiveStatus, entitledTools, useSubscription } from './billing';
 import { isDemoAccount } from './demoContext';
 import { isDemoSessionActive } from '../demo/mode';
@@ -20,7 +20,10 @@ export type PlatformTools = Record<string, ToolState>;
 
 // Unconfigured workspaces preserve their existing availability. Saving one tool
 // must never activate sample maintenance/disabled states on unrelated modules.
-export const defaultPlatformTools = initialTools.map(tool => ({ ...tool, enabled: true, status: 'Active' as const }));
+// Opt-in tools are the exception: they stay off until someone switches them on.
+export const defaultPlatformTools: ToolItem[] = initialTools.map(tool => isOptInTool(tool.id)
+  ? { ...tool, enabled: false, status: 'Disabled' }
+  : { ...tool, enabled: true, status: 'Active' });
 
 function normalizeToolEntry<T extends { enabled?: boolean; status?: ToolItem['status'] }>(entry: T): T {
   const status: ToolItem['status'] =
@@ -36,7 +39,7 @@ function normalizeToolEntry<T extends { enabled?: boolean; status?: ToolItem['st
   };
 }
 
-function mergeToolMaps(globalTools: PlatformTools, adminTools: PlatformTools): PlatformTools {
+function mergeToolMaps(globalTools: PlatformTools, adminTools: PlatformTools, adminId: string, accountId: string): PlatformTools {
   const merged: PlatformTools = {};
   for (const [id, gEntry] of Object.entries(globalTools)) {
     merged[id] = normalizeToolEntry(gEntry);
@@ -59,6 +62,18 @@ function mergeToolMaps(globalTools: PlatformTools, adminTools: PlatformTools): P
       });
     }
   }
+  for (const id of optInTools) {
+    const source = optInToolSource(globalTools[id], adminTools[id], adminId, accountId);
+    if (source === 'platform') merged[id] = normalizeToolEntry(globalTools[id]);
+    if (source === 'platform-off' || source === 'admin-off') {
+      merged[id] = {
+        ...(merged[id] ?? { settings: {}, accessTier: 'all', maintenanceNotice: '' }),
+        enabled: false,
+        status: 'Disabled',
+        enforcedBySuperAdmin: source === 'platform-off',
+      };
+    }
+  }
   return merged;
 }
 
@@ -68,7 +83,8 @@ export function resolveAdminToolsDocId(role: string | null | undefined, uid: str
   return 'platformTools';
 }
 
-export function usePlatformTools() {
+/** `active` is false where the switches do not apply, such as the public demo. */
+export function usePlatformTools(active = true) {
   const authState = useSelector((s: RootState) => s.auth);
   const effectiveRole = authState.impersonation?.role ?? authState.role;
   const adminOwnerId =
@@ -77,6 +93,8 @@ export function usePlatformTools() {
       : effectiveRole === 'ADMIN'
         ? authState.impersonation?.user.id ?? authState.user?.id ?? ''
         : authState.user?.billingOwnerId || authState.user?.supportParentId || '';
+  // An admin's own pages are about all of their accounts. Inside one account, that account's own switch counts too.
+  const accountId = authState.role === 'ADMIN' ? '' : authState.tenant?.id ?? '';
 
   const [state, setState] = useState<{ tools: PlatformTools; loading: boolean; error: string; revision: number }>({
     tools: {},
@@ -86,6 +104,7 @@ export function usePlatformTools() {
   });
 
   useEffect(() => {
+    if (!active) return;
     let globalTools: PlatformTools = {};
     let adminTools: PlatformTools = {};
     let globalRev = 0;
@@ -95,7 +114,7 @@ export function usePlatformTools() {
 
     const sync = () => {
       const isSuper = effectiveRole === 'SUPER_ADMIN';
-      const effectiveTools = isSuper ? globalTools : mergeToolMaps(globalTools, adminTools);
+      const effectiveTools = isSuper ? globalTools : mergeToolMaps(globalTools, adminTools, adminOwnerId, accountId);
       const effectiveRevision = isSuper ? globalRev : adminOwnerId ? adminRev : globalRev;
       if (globalReady && adminReady) {
         setState({ tools: effectiveTools, loading: false, error: '', revision: effectiveRevision });
@@ -139,7 +158,7 @@ export function usePlatformTools() {
       unsubGlobal();
       unsubAdmin?.();
     };
-  }, [effectiveRole, adminOwnerId]);
+  }, [active, effectiveRole, adminOwnerId, accountId]);
 
   return state;
 }
@@ -176,14 +195,21 @@ export async function persistPlatformTools(tools: ToolItem[], expectedRevision: 
   const docId = resolveAdminToolsDocId(effectiveRole, uid);
   await runTransaction(primaryDb, async tx => {
     const ref = doc(primaryDb, 'settings', docId);
-    const old = await tx.get(ref);
+    const own = isSuper ? doc(primaryDb, 'settings', `platformTools_admin_${uid}`) : null;
+    const [old, oldOwn] = await Promise.all([tx.get(ref), own ? tx.get(own) : null]);
+    // Who gets an opt-in tool is chosen on its own page, so saving the Tools page never changes it.
+    const chosen = (from: typeof old | null, id: string) => from?.data()?.tools?.[id]?.settings ?? {};
+    for (const id of optInTools) if (values[id]) values[id] = { ...values[id], settings: chosen(old, id) };
     const currentRev = typeof old.data()?.revision === 'number' ? old.data()!.revision : 0;
-    tx.set(ref, { tools: values, revision: Math.max(currentRev, expectedRevision) + 1, updatedBy: uid, ownerId: uid, updatedAt: serverTimestamp() });
+    const saved = { tools: values, revision: Math.max(currentRev, expectedRevision) + 1, updatedBy: uid, ownerId: uid, updatedAt: serverTimestamp() };
+    tx.set(ref, saved);
+    // Accounts that belong to a super admin have no other admin, so their second switch follows the first one.
+    if (own) tx.set(own, { ...saved, tools: Object.fromEntries(optInTools.filter(id => values[id]).map(id => [id, { enabled: values[id].enabled, status: values[id].status, settings: chosen(oldOwn, id), accessTier: 'all', maintenanceNotice: values[id].maintenanceNotice }])) });
   });
   if (typeof window !== 'undefined') window.dispatchEvent(new Event('gos:ai-status-changed'));
 }
 
-const routes: Record<string, string> = { copilot: 'ai-copilot', funnels: 'funnel-builder', websites: 'funnel-builder', forms: 'funnel-builder', domains: 'custom-domains', crm: 'crm-pipeline', contacts: 'crm-pipeline', inbox: 'unified-inbox', 'unified-inbox': 'unified-inbox', booking: 'booking-engine', products: 'products-payments', 'products-payments': 'products-payments', 'follow-up': 'ai-followup', 'ai-followup': 'ai-followup', analytics: 'analytics-bi', integrations: 'webhooks-api', templates: 'email-sms', academy: 'client-portal' };
+const routes: Record<string, string> = { copilot: 'ai-copilot', funnels: 'funnel-builder', websites: 'funnel-builder', forms: 'funnel-builder', domains: 'custom-domains', crm: 'crm-pipeline', contacts: 'crm-pipeline', inbox: 'unified-inbox', 'unified-inbox': 'unified-inbox', booking: 'booking-engine', products: 'products-payments', 'products-payments': 'products-payments', 'follow-up': 'ai-followup', 'ai-followup': 'ai-followup', analytics: 'analytics-bi', integrations: 'webhooks-api', templates: 'email-sms', academy: 'client-portal', 'ai-sales-agent': 'ai-sales-agent' };
 
 /** Wrap only authenticated user layouts; existing pages and permissions remain in place. */
 export function PlatformToolBoundary({ children }: { children: ReactNode }) {
@@ -209,7 +235,9 @@ function AuthenticatedPlatformToolBoundary({ children }: { children: ReactNode }
       setPlan(String(typeof tenant?.plan === 'string' ? tenant.plan : tenant?.planId ?? tenant?.subscription?.plan ?? '').toLowerCase());
     }, () => setPlan(''));
   }, [tenantId]);
-  if (!loading && !error && !toolPolicyAllows(tool, plan)) return <section className="module-access-message"><h1>{localizePair(initialTools.find(t => t.id === id)?.name)}</h1><p>{tool?.maintenanceNotice || (ar ? 'هذه الأداة غير متاحة حاليًا. تواصل مع المسؤول.' : translateText('This tool is currently unavailable. Contact your administrator.'))}</p><a href="/dashboard/support">{ar ? 'الدعم' : translateText('Contact support')}</a></section>;
+  const optIn = Boolean(id) && isOptInTool(id);
+  if (optIn && loading) return null;
+  if (!loading && (!error || optIn) && !toolPolicyAllows(tool, plan, id)) return <section className="module-access-message"><h1>{localizePair(initialTools.find(t => t.id === id)?.name)}</h1><p>{tool?.maintenanceNotice || (ar ? 'هذه الأداة غير متاحة حاليًا. تواصل مع المسؤول.' : translateText('This tool is currently unavailable. Contact your administrator.'))}</p><a href="/dashboard/support">{ar ? 'الدعم' : translateText('Contact support')}</a></section>;
   if (id && sub && !subLoading) {
     const status = effectiveStatus(sub);
     const name = localizePair(initialTools.find(t => t.id === id)?.name);

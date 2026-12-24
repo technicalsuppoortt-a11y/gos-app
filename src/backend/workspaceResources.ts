@@ -55,6 +55,12 @@ export function workspaceResources(pathname: string, allowed: readonly string[])
     return allowed.filter(resource => needed.has(resource));
   }
 
+  // The call desk uses calendars and products in its settings and sales folder. Calls have their own listeners.
+  if (/^\/(?:dashboard\/)?ai-sales-agent\/?$/.test(pathname)) {
+    const needed = new Set(['workspaceState', 'members', 'calendars', 'products']);
+    return allowed.filter(resource => needed.has(resource));
+  }
+
   // 7. Inbox & Activity routes
   if (/^\/(?:dashboard\/)?inbox(?:\/.*)?$/.test(pathname)) {
     const needed = new Set(['workspaceState', 'members', 'conversations', 'messages', 'leads', 'pipelines', 'handoffLogs']);
@@ -104,7 +110,7 @@ export function workspaceBlockingResources(pathname: string, allowed: readonly s
   if (isDashboardHomeRoute(pathname)) {
     return [];
   }
-  if (/^\/(?:dashboard\/)?(?:settings|integrations|domains|support|media-storage|analytics)(?:\/.*)?$/.test(pathname)) {
+  if (/^\/(?:dashboard\/)?(?:settings|integrations|domains|support|media-storage|analytics|ai-sales-agent)(?:\/.*)?$/.test(pathname)) {
     return allowed.filter(resource => resource === 'workspaceState');
   }
   if (/^\/(?:dashboard\/)?(?:funnels|websites|forms)(?:\/.*)?$/.test(pathname)) {

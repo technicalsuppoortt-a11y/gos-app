@@ -11,6 +11,7 @@ import {
   type ScreeningQuestion,
 } from '../../../functions/booking-qualification.js';
 import { Tracking } from '../../backend/marketingTracking';
+import { tellSalesCall } from '../ai-sales-agent/saleLink';
 import { useUILanguage, translateText } from '../../i18n/display';
 import i18n from '../../i18n/i18n';
 import { BookingBrandingFooter } from './BookingBrandingFooter';
@@ -627,6 +628,7 @@ function PublicBookingFlow({
         }
 
         Tracking.bookMeeting({ calendarId: page.id, status: result.booking.status });
+        tellSalesCall('booking', booking.id);
         setBookings(current => [...current.filter(b => b.id !== booking.id), result.booking]);
         setParams({ bookingId: booking.id });
         setRescheduleId(undefined);

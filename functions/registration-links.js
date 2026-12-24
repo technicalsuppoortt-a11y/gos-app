@@ -58,6 +58,7 @@ export const ALL_USER_PERMISSION_IDS = [
   'products',
   'media-storage',
   'analytics',
+  'ai-sales-agent',
   'settings:profile',
   'settings:business',
   'settings:domains',

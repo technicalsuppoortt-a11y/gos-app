@@ -229,6 +229,9 @@ export async function resolveSession(user: User, forceRefreshToken = false): Pro
       signInEmailLookup ?? (emailKey ? teamLookup(`teamMember_${emailKey}`) : null),
     ]);
     let teamRecord = (uidLookupSnap?.exists() ? uidLookupSnap.data() : null) ?? (emailLookupSnap?.exists() ? emailLookupSnap.data() : null);
+    // Another workspace's owner can write a lookup for any email. An account that already has its own
+    // workspace stays there.
+    if (teamRecord && data?.tenantId && !data.isTeamMember && teamRecord.tenantId !== data.tenantId) teamRecord = null;
 
     // Also check live member document inside the workspace team collection if tenantId is known
     const candidateScope = String(teamRecord?.tenantId || data?.tenantId || '').trim();
@@ -515,24 +518,6 @@ export async function login(email: string, password: string) {
     }
     let credential = await signInWithEmailAndPassword(auth, email.trim(), password).catch(async error => {
       if (!['auth/invalid-credential', 'auth/user-not-found', 'auth/wrong-password'].includes(error.code)) throw error;
-      const emailKey = cleanEmail.replace(/[^a-z0-9@._-]/g, '_');
-      // Check if this is an invited workspace team member whose Firebase Auth account needs lazy initialization
-      try {
-        const teamSnap = await getDoc(doc(db, 'settings', `teamMember_${emailKey}`));
-        if (teamSnap.exists()) {
-          const teamData = teamSnap.data();
-          if (
-            !teamData?.deleted &&
-            teamData?.active !== false &&
-            typeof teamData?.authPassword === 'string' &&
-            teamData.authPassword === password
-          ) {
-            return await createUserWithEmailAndPassword(auth, cleanEmail, password);
-          }
-        }
-      } catch {
-        // Proceed to customer portal / Phoenix fallback if team lookup fails
-      }
       // Lazy customer portal Auth initialization if approved with initial password `12345678`
       if (password === INITIAL_CUSTOMER_PORTAL_PASSWORD) {
         try {

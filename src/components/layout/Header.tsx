@@ -33,6 +33,7 @@ import { AIStatusBadge } from './AIStatusBadge';
 const pageCopy: Record<string, { title: string; description: string }> = {
   '/dashboard/marketing-tracking': { title: 'Marketing Tracking', description: 'Pixels, events and conversion insights.' },
   '/admin/tools': { title: 'All Tools Management', description: 'Platform-wide feature controls and native tools configuration.' },
+  '/admin/ai-sales-agent': { title: 'AI Sales Agent', description: 'Live video calls with your sales team, for each of your accounts.' },
   '/admin/users': { title: 'Sub Accounts', description: 'Invite and manage your workspace sub-accounts.' },
   '/admin': { title: 'Dashboard', description: 'Workspace administration.' },
   '/dashboard/settings/billing': { title: 'Plans & Billing', description: 'Your subscription, credits and available plans.' },
@@ -50,6 +51,7 @@ const pageCopy: Record<string, { title: string; description: string }> = {
   '/dashboard/crm': { title: 'CRM & Leads', description: 'Build relationships and keep your pipeline moving.' },
   '/dashboard/contacts': { title: 'Contacts', description: 'View and manage all your customer contacts and leads.' },
   '/dashboard/automation': { title: 'Automation', description: 'Automations, campaigns, follow-ups and templates in one place.' },
+  '/dashboard/ai-sales-agent': { title: 'AI Sales Agent', description: 'Live video calls with your sales team' },
   '/dashboard/follow-up': { title: 'AI Follow-Up', description: 'Thoughtful follow-ups that help every lead move forward.' },
   '/dashboard/products': { title: 'Products & Payments', description: 'Manage your offers, products and connected payments.' },
   '/dashboard/products-payments': { title: 'Products & Payments', description: 'Manage your offers, products and connected payments.' },

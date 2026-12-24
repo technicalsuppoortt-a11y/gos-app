@@ -6,6 +6,7 @@ import { Check, Lock, Loader2, X } from 'lucide-react';
 import { localizePair, translateText, useUILanguage } from '../../i18n/display';
 import { showToast } from '../../utils/toast';
 import { initialTools } from '../admin/tools-data';
+import { useHiddenTools } from '../../backend/optInTools';
 import { TOOL_IDS, effectiveStatus, type BillingPlan, type BillingSubscription } from '../../backend/billing';
 import './billing.css';
 import { billingTranslation } from './copy';
@@ -128,8 +129,12 @@ export function Toggle({ checked, onChange, label, id }: { checked: boolean; onC
   return <label className="bl-toggle"><input id={id} type="checkbox" role="switch" checked={checked} aria-label={label} onChange={event => onChange(event.target.checked)} /></label>;
 }
 
-export function ToolPicker({ value, onChange, allowed, c }: { value: string[]; onChange: (value: string[]) => void; allowed?: string[] | null; c: Copy }) {
-  const available = TOOL_IDS.filter(id => !allowed || allowed.includes(id));
+export function ToolPicker({ value, onChange: change, allowed, c }: { value: string[]; onChange: (value: string[]) => void; allowed?: string[] | null; c: Copy }) {
+  const hiddenTools = useHiddenTools();
+  const listed = TOOL_IDS.filter(id => !hiddenTools.includes(id));
+  // Hidden tools keep whatever the plan already says about them.
+  const onChange = (next: string[]) => change([...next, ...value.filter(id => hiddenTools.includes(id))]);
+  const available = listed.filter(id => !allowed || allowed.includes(id));
   const validSelected = available.filter(id => value.includes(id));
   return (
     <div className="bl-section">
@@ -142,7 +147,7 @@ export function ToolPicker({ value, onChange, allowed, c }: { value: string[]; o
       </div>
       {allowed && <small style={{ color: 'var(--bl-muted)' }}>{c.t('Locked tools are not included in your platform subscription.', 'الأدوات المقفلة غير متاحة في اشتراكك مع المنصة.')}</small>}
       <div className="bl-tools">
-        {TOOL_IDS.map(id => {
+        {listed.map(id => {
           const locked = !!allowed && !allowed.includes(id);
           const checked = !locked && validSelected.includes(id);
           return (
