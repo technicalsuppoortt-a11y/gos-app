@@ -1,6 +1,6 @@
 {
   "scannedStylesheets": 151,
-  "correctedDeclarations": 881,
+  "correctedDeclarations": 882,
   "correctedVariables": 14,
   "referenceSurface": "#ffffff",
   "minimumRatio": 4.5,
@@ -243,17 +243,17 @@
     },
     {
       "file": "src/pages/AssetViews.tsx",
-      "line": 370,
+      "line": 897,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/AssetViews.tsx",
-      "line": 370,
+      "line": 897,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/AssetViews.tsx",
-      "line": 370,
+      "line": 897,
       "utility": "text-slate-500"
     },
     {
@@ -593,22 +593,22 @@
     },
     {
       "file": "src/pages/BuilderWorkspace.tsx",
-      "line": 1176,
+      "line": 1242,
       "utility": "text-slate-100"
     },
     {
       "file": "src/pages/BuilderWorkspace.tsx",
-      "line": 1176,
+      "line": 1242,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/BuilderWorkspace.tsx",
-      "line": 1176,
+      "line": 1242,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/commerce/ProductWorkspace.tsx",
-      "line": 411,
+      "line": 416,
       "utility": "text-slate-500"
     },
     {
@@ -923,82 +923,82 @@
     },
     {
       "file": "src/pages/Inbox.tsx",
-      "line": 1208,
+      "line": 349,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/Inbox.tsx",
-      "line": 1353,
+      "line": 1312,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/Inbox.tsx",
-      "line": 1417,
+      "line": 1511,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/Inbox.tsx",
-      "line": 1589,
+      "line": 1683,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/Inbox.tsx",
-      "line": 1719,
+      "line": 1813,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/Inbox.tsx",
-      "line": 1754,
+      "line": 1848,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/Inbox.tsx",
-      "line": 1787,
+      "line": 1881,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/Inbox.tsx",
-      "line": 2037,
+      "line": 2131,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/Inbox.tsx",
-      "line": 2042,
+      "line": 2136,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/Inbox.tsx",
-      "line": 2079,
+      "line": 2173,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/Inbox.tsx",
-      "line": 2110,
+      "line": 2204,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/Inbox.tsx",
-      "line": 2142,
+      "line": 2236,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/Inbox.tsx",
-      "line": 2221,
+      "line": 2315,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/Inbox.tsx",
-      "line": 2401,
+      "line": 2495,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/Inbox.tsx",
-      "line": 2430,
+      "line": 2524,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/Inbox.tsx",
-      "line": 2469,
+      "line": 2563,
       "utility": "text-slate-300"
     },
     {
@@ -4924,7 +4924,7 @@
     {
       "file": "src/pages/booking/booking-editor-reference.css",
       "line": 83,
-      "selector": ".bk-configurator-heading svg:first-child,\r\n.bk-reference-editor .bk-configurator-heading svg:first-child",
+      "selector": ".bk-configurator-heading svg:first-child,\n.bk-reference-editor .bk-configurator-heading svg:first-child",
       "before": "#979bb0",
       "after": "#334155",
       "contrastOnWhite": 2.75
@@ -5076,7 +5076,7 @@
     {
       "file": "src/pages/commerce/checkout-requests.css",
       "line": 409,
-      "selector": ".cr-ref-code,\r\n.cr-ref-tag",
+      "selector": ".cr-ref-code,\n.cr-ref-tag",
       "before": "#94a3b8",
       "after": "#334155",
       "contrastOnWhite": 2.56
@@ -5244,7 +5244,7 @@
     {
       "file": "src/pages/commerce/customer-portal.css",
       "line": 1904,
-      "selector": ".cportal-password-input-wrap button.cportal-password-toggle,\r\n.cportal-password-toggle",
+      "selector": ".cportal-password-input-wrap button.cportal-password-toggle,\n.cportal-password-toggle",
       "before": "#94a3b8",
       "after": "#334155",
       "contrastOnWhite": 2.56
@@ -6261,6 +6261,14 @@
       "file": "src/pages/crm/crm-workspace.css",
       "line": 998,
       "selector": ".crm-contact-line-icon",
+      "before": "#94a3b8",
+      "after": "#334155",
+      "contrastOnWhite": 2.56
+    },
+    {
+      "file": "src/pages/crm/crm-workspace.css",
+      "line": 1214,
+      "selector": ".crm-search-clear",
       "before": "#94a3b8",
       "after": "#334155",
       "contrastOnWhite": 2.56
