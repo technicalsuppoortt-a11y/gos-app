@@ -8,9 +8,9 @@ import { logger } from 'firebase-functions';
 import { WALLET_CURRENCY } from './billing-engine.js';
 import { accountAdmin, NO_ADMIN, pickedFor, toolAvailable } from './platform-tools.js';
 import { fromStore } from './sales-desk-crm.js';
-import { keyEnding, saveKey } from './sales-desk-google.js';
 import { AI_MINUTES, AI_RATE, CALL_RATE, forgetLimits, LONGEST_AI_MINUTES, LONGEST_CALL_MINUTES, monthOf } from './sales-desk-limits.js';
 import { deskDefaults, refuse } from './sales-desk-settings.js';
+import { saveVoice, voiceKeys } from './sales-desk-voice.js';
 import { isSuspended } from './super-admin.js';
 
 const TOOL = 'ai-sales-agent', MOST_ROWS = 1000;
@@ -28,7 +28,7 @@ async function liveCalls(db, belongs, now) {
     const calls = found.docs.map(doc => ({ ...fromStore(doc.data()), account: doc.ref.parent.parent.id })).filter(call => belongs(call.account) && now - call.visitorSeen < FORGOTTEN_MS);
     return calls.sort((a, b) => a.answeredAt - b.answeredAt).map(call => ({ account: call.account, rep: call.repName || call.agentName || '', since: call.answeredAt, ...(call.status === 'ai' ? { ai: true } : {}) }));
   } catch (error) {
-    logger.error('AI Sales Agent live calls could not be listed.', { message: error.message });
+    logger.error('AI Sales Agent live calls could not be listed.', { problem: error.message });
     return [];
   }
 }
@@ -40,10 +40,10 @@ async function minutesByDesk(db, desks, now) {
 const sumOf = (used, desks, field) => desks.reduce((sum, desk) => sum + (used.get(desk.id)?.[field] ?? 0), 0);
 
 async function platformView(db, now) {
-  const [tools, admins, deskDocs, platform, rate, aiRate, ending] = await Promise.all([
+  const [tools, admins, deskDocs, platform, rate, aiRate, voices] = await Promise.all([
     db.doc('settings/platformTools').get(), db.collection('users').where('role', 'in', ['ADMIN', 'SUPER_ADMIN']).limit(MOST_ROWS).get(),
     db.collection('salesDesks').select('name', 'timezone', 'adminId').get(), db.doc('salesDeskAdmins/platform').get(), db.doc(`communicationRates/${CALL_RATE}`).get(),
-    db.doc(`communicationRates/${AI_RATE}`).get(), keyEnding(db),
+    db.doc(`communicationRates/${AI_RATE}`).get(), voiceKeys(db),
   ]);
   const tool = tools.data()?.tools?.[TOOL], desks = deskDocs.docs.map(doc => ({ id: doc.id, ...doc.data() }));
   const people = [...admins.docs.filter(doc => !isSuspended(doc.data())).map(doc => ({ id: doc.id, name: nameOf(doc.data()), email: doc.data().email || '' })), { id: NO_ADMIN, name: '', email: '' }];
@@ -52,7 +52,7 @@ async function platformView(db, now) {
   return {
     on: Boolean(tool) && toolAvailable(tool), everyone: tool?.settings?.adminsDefault !== 'off',
     longestCall: platform.data()?.longestCall ?? LONGEST_CALL_MINUTES, price: Number(rate.data()?.customer_charge) || 0, currency: WALLET_CURRENCY,
-    ai: { key: ending, price: Number(aiRate.data()?.customer_charge) || 0, longest: platform.data()?.longestAi ?? LONGEST_AI_MINUTES, minutes: platform.data()?.aiMinutes ?? AI_MINUTES, used: sumOf(used, desks, 'aiUsed') },
+    ai: { ...voices, on: Boolean(voices.keys[voices.voice]), price: Number(aiRate.data()?.customer_charge) || 0, longest: platform.data()?.longestAi ?? LONGEST_AI_MINUTES, minutes: platform.data()?.aiMinutes ?? AI_MINUTES, used: sumOf(used, desks, 'aiUsed') },
     rows: people.map((row, index) => {
       const theirs = desks.filter(desk => (desk.adminId || NO_ADMIN) === row.id), saved = limits[index].data() ?? {};
       return { ...row, on: pickedFor(tool, 'admins', row.id), reps: limit(saved.reps), minutes: limit(saved.minutes), aiMinutes: limit(saved.aiMinutes), accounts: theirs.length, used: sumOf(used, theirs, 'used'), aiUsed: sumOf(used, theirs, 'aiUsed') };
@@ -75,14 +75,14 @@ async function accountsOf(db, adminId) {
   return [...accounts.values()];
 }
 async function adminView(db, adminId, now) {
-  const [platformTools, adminTools, accounts, caps, platform, ending] = await Promise.all([db.doc('settings/platformTools').get(), db.doc(`settings/platformTools_admin_${adminId}`).get(), accountsOf(db, adminId), db.doc(`salesDeskAdmins/${adminId}`).get(), db.doc('salesDeskAdmins/platform').get(), keyEnding(db)]);
+  const [platformTools, adminTools, accounts, caps, platform, { voice, keys }] = await Promise.all([db.doc('settings/platformTools').get(), db.doc(`settings/platformTools_admin_${adminId}`).get(), accountsOf(db, adminId), db.doc(`salesDeskAdmins/${adminId}`).get(), db.doc('salesDeskAdmins/platform').get(), voiceKeys(db)]);
   const above = platformTools.data()?.tools?.[TOOL], tool = adminTools.data()?.tools?.[TOOL];
   const [deskDocs, limits] = await Promise.all([getAll(db, accounts.map(row => db.doc(`salesDesks/${row.id}`))), getAll(db, accounts.map(row => db.doc(`salesDesks/${row.id}/state/limits`)))]);
   const desks = deskDocs.filter(doc => doc.exists).map(doc => ({ id: doc.id, ...doc.data() })), used = await minutesByDesk(db, desks, now);
   const names = new Map(accounts.map(row => [row.id, row.name]));
   return {
     allowed: Boolean(above) && toolAvailable(above) && pickedFor(above, 'admins', adminId), caps: { reps: limit(caps.data()?.reps), minutes: limit(caps.data()?.minutes) },
-    ai: { on: Boolean(ending), minutes: caps.data()?.aiMinutes ?? platform.data()?.aiMinutes ?? AI_MINUTES },
+    ai: { on: Boolean(keys[voice]), minutes: caps.data()?.aiMinutes ?? platform.data()?.aiMinutes ?? AI_MINUTES },
     on: Boolean(tool) && toolAvailable(tool), everyone: tool?.settings?.accountsDefault !== 'off',
     rows: accounts.map((row, index) => { const saved = limits[index].data() ?? {}; return { ...row, on: pickedFor(tool, 'accounts', row.id), reps: limit(saved.reps), minutes: limit(saved.minutes), aiMinutes: limit(saved.aiMinutes), accounts: used.has(row.id) ? 1 : 0, used: 0, aiUsed: 0, ...used.get(row.id) }; })
       .sort((a, b) => b.used - a.used || a.name.localeCompare(b.name)),
@@ -142,8 +142,8 @@ export async function salesControlRequest(request, { actor, db, now = Date.now }
     ...(ai?.longest === undefined ? {} : { longestAi: whole(ai.longest, 2, 30, 'longestAi') ?? LONGEST_AI_MINUTES }), ...(ai?.minutes === undefined ? {} : { aiMinutes: whole(ai.minutes, 0, 1_000_000, 'aiMinutes') ?? AI_MINUTES }),
     ...(longestCall === undefined ? {} : { longestCall }),
   };
-  // Asks Google first, so a key that does not work never replaces one that does.
-  if (ai?.key !== undefined) await saveKey(db, ai.key, { uid: user.uid, now: now() });
+  // Tries the key first, so one that does not work never replaces one that does.
+  if (ai?.key !== undefined || ai?.voice !== undefined) await saveVoice(db, { voice: ai.voice, key: ai.key }, { uid: user.uid, now: now() });
 
   const switching = on !== undefined || everyone !== undefined || row?.on !== undefined, own = db.doc(`settings/platformTools_admin_${user.uid}`), main = platform ? db.doc('settings/platformTools') : own;
   const supers = platform && on !== undefined ? (await db.collection('users').where('role', '==', 'SUPER_ADMIN').get()).docs.map(doc => db.doc(`settings/platformTools_admin_${doc.id}`)) : [];
@@ -160,7 +160,7 @@ export async function salesControlRequest(request, { actor, db, now = Date.now }
     for (const [rate, charge] of [[CALL_RATE, price], [AI_RATE, ai?.price]]) if (charge !== undefined) tx.set(db.doc(`communicationRates/${rate}`), { provider_cost: 0, customer_charge: Math.round(charge * 10_000) / 10_000, currency: WALLET_CURRENCY, active: true, ...stamp }, { merge: true });
     tx.create(db.collection('userManagementAudit').doc(), {
       actorId: user.uid, type: 'sales-agent.changed', createdAt: FieldValue.serverTimestamp(),
-      change: { ...(on === undefined ? {} : { on }), ...(everyone === undefined ? {} : { everyone }), ...(row ? { account: row.id, ...(row.on === undefined ? {} : { accountOn: row.on }), ...limits } : {}), ...usual, ...(price === undefined ? {} : { price }), ...(ai?.price === undefined ? {} : { aiPrice: ai.price }), ...(ai?.key === undefined ? {} : { googleKey: ai.key ? 'changed' : 'removed' }) },
+      change: { ...(on === undefined ? {} : { on }), ...(everyone === undefined ? {} : { everyone }), ...(row ? { account: row.id, ...(row.on === undefined ? {} : { accountOn: row.on }), ...limits } : {}), ...usual, ...(price === undefined ? {} : { price }), ...(ai?.price === undefined ? {} : { aiPrice: ai.price }), ...(ai?.voice === undefined ? {} : { voice: ai.voice }), ...(ai?.key === undefined ? {} : { voiceKey: ai.key ? 'changed' : 'removed' }) },
     });
   });
   forgetLimits();

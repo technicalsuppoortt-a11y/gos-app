@@ -8,6 +8,7 @@ import { clock } from './format';
 type Data = Awaited<ReturnType<typeof loadResults>>;
 const share = (part: number, whole: number) => (whole ? `${Math.round((part / whole) * 100)}%` : '–');
 const won = (call: CallRecord) => call.result?.outcome === 'won';
+const booked = (call: CallRecord) => won(call) || call.payment?.status === 'Paid' || call.booking?.status === 'Booked';
 const sum = (days: DayNumbers[], field: Exclude<keyof DayNumbers, 'date'>) => days.reduce((total, day) => total + (day[field] ?? 0), 0);
 
 /** Groups calls and counts what came of them, best first. */
@@ -49,6 +50,7 @@ export function ResultsTab({ desk }: { desk: DeskSettings }) {
       byAgent: sum(data.days, 'ai_answered'), handed: sum(data.days, 'ai_handed'),
       kinds: group(answered, call => kinds[!call.agent ? 'people' : call.repUid ? 'both' : 'agent']),
       blocked: sum(data.days, 'video_blocked'), connected: sum(data.days, 'video_connected'),
+      views: sum(data.days, 'views'), booked: answered.filter(booked).length,
       sales: sales.length, value: sales.reduce((total, call) => total + (call.result?.value ?? 0), 0), talks: answered.length,
       reasons, team: group(answered.filter(call => call.repUid), call => call.repName || '–', call => call.seconds ?? 0), sources: group(data.calls, call => sourceName(call.source, t)).slice(0, 8),
     };
@@ -59,14 +61,14 @@ export function ResultsTab({ desk }: { desk: DeskSettings }) {
   return (
     <>
       <div className="sdk-range">
-        <div role="group" aria-label={t('Period', 'الفترة')}>{[7, 30, 90].map(days => <button key={days} type="button" aria-pressed={count === days} onClick={() => setCount(days)}>{t('{count} days', '{count} يومًا', { count: days }).replace('7 يومًا', '7 أيام')}</button>)}</div>
+        <div role="group" aria-label={t('Period', 'الفترة')}>{[1, 7, 30, 90].map(days => <button key={days} type="button" aria-pressed={count === days} onClick={() => setCount(days)}>{days === 1 ? t('Today', 'اليوم') : t('{count} days', '{count} يومًا', { count: days }).replace('7 يومًا', '7 أيام')}</button>)}</div>
         <button type="button" className="sdk-icon" aria-label={t('Refresh', 'تحديث')} disabled={busy} onClick={() => setAsked(value => value + 1)}>{busy ? <Loader2 size={17} className="sac-spin" /> : <RefreshCw size={17} />}</button>
       </div>
       {error && <p className="sac-error" role="alert">{error}</p>}
       {view && data && <>
         <div className="sdk-tiles">
           {tile(t('Live now', 'مباشر الآن'), live, t('Waiting: {count}', 'في الانتظار: {count}', { count: open.length - live }))}
-          {tile(t('Answered', 'تم الرد'), view.answered, t('{share} of {count} calls', '{share} من {count} مكالمة', { share: share(view.answered, view.answered + view.missed), count: view.answered + view.missed }))}
+          {tile(t('Calls', 'المكالمات'), view.answered + view.missed, t('Answered: {count} ({share})', 'تم الرد: {count} ({share})', { count: view.answered, share: share(view.answered, view.answered + view.missed) }))}
           {tile(t('Average wait', 'متوسط الانتظار'), <span dir="ltr">{view.byPeople ? clock(view.waited / view.byPeople) : '–'}</span>, t('Before a salesperson answers', 'قبل رد موظف المبيعات'))}
           {tile(t('Average call', 'متوسط المكالمة'), <span dir="ltr">{view.answered ? clock(view.seconds / view.answered) : '–'}</span>)}
           {tile(t('Sales', 'المبيعات'), view.sales, t('{share} of answered calls', '{share} من المكالمات المردود عليها', { share: share(view.sales, view.talks) }))}
@@ -74,7 +76,8 @@ export function ResultsTab({ desk }: { desk: DeskSettings }) {
           {view.byAgent > 0 && tile(t('Answered by the AI', 'رد عليها المساعد الذكي'), view.byAgent, t('A person joined {count}', 'انضم شخص إلى {count}', { count: view.handed }))}
           {tile(t('Could not connect', 'تعذر الاتصال'), share(view.blocked, view.blocked + view.connected), t('Video blocked by the network: {count}', 'فيديو منعته الشبكة: {count}', { count: view.blocked }))}
         </div>
-        <CallsChart days={data.days} language={language} />
+        <Steps view={view} />
+        {count > 1 && <CallsChart days={data.days} language={language} />}
         {view.byAgent > 0 && <Table title={t('The AI and your team', 'المساعد الذكي وفريقك')} first={t('Who talked to them', 'من تحدث معهم')} rows={view.kinds} currency={desk.currency} length />}
         <div className="sdk-columns">
           <Table title={t('Team', 'الفريق')} first={t('Salesperson', 'موظف المبيعات')} rows={view.team} currency={desk.currency} length />
@@ -86,6 +89,24 @@ export function ResultsTab({ desk }: { desk: DeskSettings }) {
         {data.calls.length === MOST_CALLS && <p className="sdk-info">{t('Team, sources and sales use the latest {count} calls of this period.', 'الفريق والمصادر والمبيعات محسوبة من أحدث {count} مكالمة في هذه الفترة.', { count: MOST_CALLS.toLocaleString('en') })}</p>}
       </>}
     </>
+  );
+}
+
+/** How many people go on at each step, so the owner sees where they are lost. */
+function Steps({ view }: { view: { views: number; presses: number; answered: number; booked: number } }) {
+  const { t } = useCopy();
+  const steps: [string, number][] = [
+    [t('Opened the page', 'فتحوا الصفحة'), view.views], [t('Pressed the button', 'ضغطوا على الزر'), view.presses],
+    [t('Got into a call', 'دخلوا المكالمة'), view.answered], [t('Booked or bought', 'حجزوا أو اشتروا'), view.booked],
+  ];
+  const most = Math.max(...steps.map(([, count]) => count));
+  return (
+    <section className="sac-card"><h2>{t('From the page to the sale', 'من الصفحة إلى البيع')}</h2>
+      {!most ? <p className="sdk-none">{t('Nobody opened your page in this period.', 'لم يفتح أحد صفحتك في هذه الفترة.')}</p> : <>
+        <p>{t('Each percentage compares a step with the one before it.', 'كل نسبة تقارن الخطوة بالخطوة التي قبلها.')}</p>
+        <ol className="sdk-bars sdk-steps">{steps.map(([name, count], at) => { const before = at ? steps[at - 1][1] : 0; return <li key={name}><span>{name}</span><i><b style={{ inlineSize: `${(count / most) * 100}%` }} /></i><em>{count}</em><small>{at ? share(Math.min(count, before), before) : ''}</small></li>; })}</ol>
+      </>}
+    </section>
   );
 }
 

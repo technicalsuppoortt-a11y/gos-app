@@ -29,7 +29,7 @@ export function deskError(error: unknown, t: Copy): string {
     case 'agentName': return t('Give the AI assistant a name.', 'اكتب اسمًا للمساعد الذكي.');
     case 'business': return t('Describe your business first. The AI only knows what you write.', 'اكتب وصفًا لنشاطك أولًا. المساعد لا يعرف إلا ما تكتبه.');
     case 'knowledge': return t('This text could not be copied.', 'تعذر نسخ هذا النص.');
-    case 'voice': return t('Google did not answer. Try again in a minute.', 'لم يرد Google. حاول مرة أخرى بعد دقيقة.');
+    case 'voice': return t('The AI voice did not answer. Try again in a minute.', 'لم يرد صوت الذكاء الاصطناعي. حاول مرة أخرى بعد دقيقة.');
     case 'voice-off': return t('The platform has not turned on the AI voice yet.', 'لم تفعّل المنصة صوت الذكاء الاصطناعي بعد.');
     case 'too-many': return t('You reached today\'s limit of tests. Try again tomorrow.', 'وصلت إلى الحد الأقصى للتجارب اليوم. حاول غدًا.');
     case 'offline': return t('No connection. Check your internet, then try again.', 'لا يوجد اتصال. تحقق من الإنترنت ثم حاول مرة أخرى.');
@@ -48,9 +48,8 @@ export function controlError(error: unknown, t: Copy): string {
     case 'longestCall': return t('Enter 5 to 120 minutes.', 'اكتب من 5 إلى 120 دقيقة.');
     case 'aiMinutes': return t('Enter a whole number of AI minutes, from 0 to 1,000,000.', 'اكتب عدد دقائق الذكاء الاصطناعي كرقم صحيح من 0 إلى 1000000.');
     case 'longestAi': return t('Enter 2 to 30 minutes.', 'اكتب من 2 إلى 30 دقيقة.');
-    case 'key': return t('This does not look like a Google key. Copy it again from Google AI Studio.', 'هذا لا يبدو مفتاح Google. انسخه مرة أخرى من Google AI Studio.');
-    case 'key-refused': return t('Google did not accept this key. Check that it is active, then try again.', 'لم يقبل Google هذا المفتاح. تأكد أنه مفعّل ثم حاول مرة أخرى.');
-    case 'google': return t('Google did not answer. Try again in a minute.', 'لم يرد Google. حاول مرة أخرى بعد دقيقة.');
+    case 'key': return t('This does not look like a key for this voice. Copy it again from the page where you made it.', 'هذا لا يبدو مفتاحًا لهذا الصوت. انسخه مرة أخرى من الصفحة التي أنشأته فيها.');
+    case 'key-refused': return t('This key was not accepted. Check that it is active, then try again.', 'لم يُقبل هذا المفتاح. تأكد أنه مفعّل ثم حاول مرة أخرى.');
     case 'price': return t('Enter a price from 0 to 100.', 'اكتب سعرًا من 0 إلى 100.');
     case 'not-allowed': return t('You do not have access to change this.', 'ليست لديك صلاحية لتغيير هذا.');
     default: return deskError(error, t);

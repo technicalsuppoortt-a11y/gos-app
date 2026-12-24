@@ -7,6 +7,7 @@ import { agentLink, checkCall, forgetCall, leaveCall, refusal, saveCall, savedCa
 import { mediaProblem, openMedia, stopMedia, type MediaProblem } from './media';
 import { every } from './steady';
 import type { Copy } from './copy';
+import type { VoiceName } from './voiceLine';
 
 export type JoinWith = 'video' | 'sound' | 'chat';
 /** idle: not calling. line: waiting for someone. agent: with the AI assistant. call: someone answered. done: over, with the reason. */
@@ -29,7 +30,7 @@ export function refusalText({ reason, minutes }: Refusal, t: Copy): string {
 }
 
 /** Everything that happens to one visitor's call, from the button to the goodbye. The page only draws it. */
-export function useVisitorCall(slug: string, language: string) {
+export function useVisitorCall(slug: string, language: string, platformVoice?: VoiceName) {
   const [stage, setStage] = useState<VisitorStage>('idle');
   const [call, setCall] = useState<SavedCall | null>(null);
   const [back, setBack] = useState<SavedCall | null>(null);
@@ -125,7 +126,7 @@ export function useVisitorCall(slug: string, language: string) {
     let current = true;
     setTalk([]);
     setAgentPhase('connecting');
-    const next = new AgentVoice(agentLink(call), {
+    const next = new AgentVoice(agentLink(call, platformVoice), {
       onPhase: phase => { if (current) setAgentPhase(phase); },
       onTalk: lines => { if (current) setTalk(lines); },
       // The server may have said that the call is over because a person has just joined. The record tells us which.

@@ -36,13 +36,14 @@ export function FolderTab({ desk }: { desk: DeskSettings }) {
     try { await saveDesk(patch); return true; } catch (failure) { setError(deskError(failure, t)); return false; } finally { setBusy(false); }
   };
   const addMedia = (media: WorkspaceMediaItem) => void save({ items: [...desk.items, { id: newId(), kind: kindOf(media), title: media.name.slice(0, 120), body: '', url: media.url }] });
+  // The list can show the new row before the server's answer is here. A form that was opened in between stays open.
   const saveItem = async (item: FolderItem) => {
     const known = desk.items.some(row => row.id === item.id);
-    if (await save({ items: known ? desk.items.map(row => (row.id === item.id ? item : row)) : [...desk.items, item] })) setEditing(null);
+    if (await save({ items: known ? desk.items.map(row => (row.id === item.id ? item : row)) : [...desk.items, item] })) setEditing(current => (current === editing ? null : current));
   };
   const saveStep = async (event: FormEvent) => {
     event.preventDefault();
-    if (step && await save({ script: step.at < desk.script.length ? desk.script.map((row, at) => (at === step.at ? step.value : row)) : [...desk.script, step.value] })) setStep(null);
+    if (step && await save({ script: step.at < desk.script.length ? desk.script.map((row, at) => (at === step.at ? step.value : row)) : [...desk.script, step.value] })) setStep(current => (current === step ? null : current));
   };
   const order = (at: number, count: number, name: string, onMove: (by: number) => void) => <>
     <button type="button" className="sdk-icon" disabled={busy || at === 0} aria-label={t('Move {name} up', 'انقل {name} لأعلى', { name })} onClick={() => onMove(-1)}><ArrowUp size={16} /></button>

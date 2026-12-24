@@ -23,7 +23,7 @@ export async function person(name, { scope, member, profile } = {}) {
   if (!scope) await db.doc(`tenants/${tenantId}`).set({ name: `Nile ${run}`, ownerId: user.uid });
   if (scope) await db.doc(`settings/team_${tenantId}/members/${user.uid}`).set({ id: user.uid, authUid: user.uid, name, email, active: true, tenantId, role: 'Sales', permissions: ['ai-sales-agent'], ...member });
   const ask = (operation, data = {}) => functions.salesDesk.run({ data: { operation, ...data }, auth: { uid: user.uid, token: { email } } });
-  return { uid: user.uid, id: user.uid, name, email, tenantId, role: 'USER', ...profile, ask };
+  return { uid: user.uid, id: user.uid, name, email, tenantId, role: 'USER', permissions: member?.permissions ?? ['ai-sales-agent'], ...profile, ask };
 }
 export const switchTool = (enabled = true) => db.doc('settings/platformTools').set({ tools: { 'ai-sales-agent': { enabled, status: enabled ? 'Active' : 'Disabled' } }, revision: 1 });
 
@@ -151,8 +151,10 @@ else {
   '/src/components/media-storage/WorkspaceMediaPicker.tsx': `
     import React from 'react'; const media = { id: 'm1', name: 'Price list.pdf', mediaType: 'file', fileFormat: 'PDF', mimeType: 'application/pdf', url: 'https://files.example.com/prices.pdf' };
     export const WorkspaceMediaPickerButton = ({ label, className, onSelectItem, onSelectUrl }) => React.createElement('button', { type: 'button', className, onClick: () => { onSelectItem?.(media); onSelectUrl?.(media.url, media); } }, label);`,
-  // The owner may do everything. Anyone else is a team member with this tool only; the permission itself has its own tests.
-  '/src/pages/settings/useModuleAccess.ts': `import { useSelector } from 'react-redux'; export const useModuleAccess = () => { const id = useSelector(state => state.auth.user.id); return key => key !== 'settings' || id === '${owner.uid}'; };`,
+  // The owner may do everything. Anyone else is a team member with the permissions they were made with; the permission itself has its own tests.
+  '/src/pages/settings/useModuleAccess.ts': `import { useSelector } from 'react-redux'; const permissions = ${JSON.stringify(Object.fromEntries(Object.values(people).map(row => [row.uid, row.permissions])))};
+    export const useModuleAccess = () => { const id = useSelector(state => state.auth.user.id); return key => id === '${owner.uid}' || permissions[id].includes(key); };
+    export const useWorkspaceAccess = () => { const canAccess = useModuleAccess(); return { canAccess, canWrite: canAccess }; };`,
   '/src/backend/optInTools.ts': 'export const useHiddenTools = () => [];',
   ...modules,
   });

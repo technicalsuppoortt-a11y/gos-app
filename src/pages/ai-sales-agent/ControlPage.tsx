@@ -4,6 +4,7 @@ import { callBackend } from '../../backend/firebase';
 import { useCopy, type Copy } from './copy';
 import { controlError } from './deskText';
 import { useSince } from './IncomingCall';
+import { COMPANY, type VoiceName } from './voiceLine';
 import './ai-sales-agent.css';
 import './live.css';
 import './desk.css';
@@ -13,12 +14,12 @@ type LiveNow = { account: string; rep: string; since: number; ai?: boolean };
 type View = {
   on: boolean; everyone: boolean; rows: Row[]; live: LiveNow[];
   longestCall?: number; price?: number; currency?: string;
-  /** The platform sees the end of its Google key. An admin only sees whether the AI voice is on. */
-  ai: { key?: string; on?: boolean; price?: number; longest?: number; minutes: number; used?: number };
+  /** `on`: the AI voice can be used. Only the platform sees whose voice it is, and the end of each key. */
+  ai: { voice?: VoiceName; keys?: Record<VoiceName, string>; on?: boolean; price?: number; longest?: number; minutes: number; used?: number };
   allowed?: boolean; caps?: { reps: number | null; minutes: number | null };
 };
 type Change = {
-  on?: boolean; everyone?: boolean; longestCall?: number; price?: number; ai?: { key?: string; price?: number; longest?: number; minutes?: number };
+  on?: boolean; everyone?: boolean; longestCall?: number; price?: number; ai?: { voice?: VoiceName; key?: string; price?: number; longest?: number; minutes?: number };
   row?: { id: string; on?: boolean; reps?: number | null; minutes?: number | null; aiMinutes?: number | null };
 };
 const SHOWN = 50;
@@ -66,7 +67,7 @@ export function ControlPage({ scope }: { scope: 'platform' | 'admin' }) {
   const rowName = useCallback((row: Row) => (row.id === 'none' ? t('Accounts with no admin', 'حسابات بلا مسؤول') : row.name || row.email), [t]);
   const rows = useMemo(() => (view?.rows ?? []).filter(row => !words || `${rowName(row)} ${row.email}`.toLowerCase().includes(words)), [view, words, rowName]);
 
-  const withAi = Boolean(view?.ai.key || view?.ai.on);
+  const withAi = Boolean(view?.ai.on);
   return (
     <div className="sac-page sdk-page sdk-control">
       <header className="sac-head">
@@ -145,31 +146,46 @@ function LiveRow({ call, t }: { call: LiveNow; t: Copy }) {
   return <li><span className="sdk-state" data-state="free" aria-hidden="true" /><div><b><bdi>{call.account || t('An account', 'حساب')}</bdi></b><small>{call.ai ? t('{name} (AI) with a visitor', '{name} (ذكاء اصطناعي) مع زائر', { name: call.rep }) : t('{name} with a visitor', '{name} مع زائر', { name: call.rep })}</small></div><span dir="ltr" className="sdk-clock">{since}</span></li>;
 }
 
-/** The AI voice for the whole platform: the Google key that turns it on, what a minute costs an account, and the usual limits. */
+/** Where each company gives out its keys. */
+const KEY_PAGES: Record<VoiceName, string> = { google: 'https://aistudio.google.com/apikey', openai: 'https://platform.openai.com/api-keys' };
+
+/** The AI voice for the whole platform: whose voice it is, the key that turns it on, what a minute costs an account, and the usual limits. */
 function AiCard({ ai, currency, saving, save }: { ai: View['ai']; currency: string; saving: string; save: (what: string, change: Change) => Promise<boolean> }) {
   const { t } = useCopy();
+  const chosen = ai.voice ?? 'google';
+  const [picked, setPicked] = useState<VoiceName>(chosen);
   const [key, setKey] = useState(''), [open, setOpen] = useState(false), [removing, setRemoving] = useState(false);
-  const busy = saving === 'key', typing = open || !ai.key;
-  const saveKey = async (event: FormEvent) => { event.preventDefault(); if (await save('key', { ai: { key: key.trim() } })) { setKey(''); setOpen(false); } };
+  useEffect(() => setPicked(chosen), [chosen]);
+  const busy = saving === 'key', ending = ai.keys?.[picked] ?? '', typing = open || !ending, company = COMPANY[picked];
+  const saveKey = async (event: FormEvent) => { event.preventDefault(); if (await save('key', { ai: { voice: picked, key: key.trim() } })) { setKey(''); setOpen(false); } };
+  // A voice that already has its key takes over at once. The other one asks for a key first, and nothing changes until it is saved.
+  const pick = async (voice: VoiceName) => {
+    setKey(''); setOpen(false); setRemoving(false); setPicked(voice);
+    if (voice !== chosen && ai.keys?.[voice] && !await save('key', { ai: { voice } })) setPicked(chosen);
+  };
   return (
     <section className="sac-card sdk-ai">
       <div className="sdk-section-head">
-        <div><h2><Sparkles size={18} />{t('AI assistant', 'المساعد الذكي')}</h2><p>{t('It talks to visitors by voice when the account turns it on. Google charges your key for every minute.', 'يتحدث مع الزوار بالصوت عندما يفعّله الحساب. تحاسب Google مفتاحك على كل دقيقة.')}</p></div>
-        <span className="sdk-pill" data-tone={ai.key ? 'good' : 'plain'}>{ai.key ? t('Ready', 'جاهز') : t('Needs a Google key', 'يحتاج مفتاح Google')}</span>
+        <div><h2><Sparkles size={18} />{t('AI assistant', 'المساعد الذكي')}</h2><p>{t('It talks to visitors by voice when the account turns it on. The company you choose charges your key for every minute.', 'يتحدث مع الزوار بالصوت عندما يفعّله الحساب. تحاسب الشركة التي تختارها مفتاحك على كل دقيقة.')}</p></div>
+        <span className="sdk-pill" data-tone={ai.on ? 'good' : 'plain'}>{ai.on ? t('Ready with {company}', 'جاهز مع {company}', { company: COMPANY[chosen] }) : t('Needs a key', 'يحتاج مفتاحًا')}</span>
+      </div>
+      <div className="sdk-choices" role="radiogroup" aria-label={t('Whose voice', 'صوت أي شركة')}>
+        {(Object.keys(COMPANY) as VoiceName[]).map(voice => <button key={voice} type="button" role="radio" aria-checked={picked === voice} disabled={busy} onClick={() => void pick(voice)}>{COMPANY[voice]}</button>)}
       </div>
       {typing ? <form className="sdk-key" onSubmit={event => void saveKey(event)}>
-        <label>{t('Google key', 'مفتاح Google')}<input type="password" dir="ltr" autoComplete="off" spellCheck={false} required maxLength={200} value={key} onChange={event => setKey(event.target.value)} /></label>
+        <label>{t('{company} key', 'مفتاح {company}', { company })}<input type="password" dir="ltr" autoComplete="off" spellCheck={false} required maxLength={300} value={key} onChange={event => setKey(event.target.value)} /></label>
         <button type="submit" className="sac-primary" disabled={busy || !key.trim()}>{busy ? <Loader2 size={16} className="sac-spin" /> : <KeyRound size={16} />}{t('Check and save', 'تحقق واحفظ')}</button>
-        {ai.key && <button type="button" className="sac-secondary" onClick={() => { setOpen(false); setKey(''); }}>{t('Cancel', 'إلغاء')}</button>}
-        <a className="sdk-text" href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer"><ExternalLink size={15} />{t('Get a key from Google', 'احصل على مفتاح من Google')}</a>
+        {(ending || picked !== chosen && ai.on) && <button type="button" className="sac-secondary" onClick={() => { setOpen(false); setKey(''); if (!ending) setPicked(chosen); }}>{t('Cancel', 'إلغاء')}</button>}
+        <a className="sdk-text" href={KEY_PAGES[picked]} target="_blank" rel="noreferrer"><ExternalLink size={15} />{t('Get a key from {company}', 'احصل على مفتاح من {company}', { company })}</a>
         <small>{t('It is kept on the server. Nobody can read it again, only replace it.', 'يُحفظ على الخادم. لا يمكن لأحد قراءته مرة أخرى، بل استبداله فقط.')}</small>
       </form> : removing ? <div className="sdk-key" role="alertdialog" aria-label={t('Remove the key?', 'هل تريد حذف المفتاح؟')}>
         <p>{t('The AI assistant stops for every account. Your team keeps taking calls.', 'يتوقف المساعد الذكي لكل الحسابات، ويستمر فريقك في استقبال المكالمات.')}</p>
-        <button type="button" className="sdk-danger" onClick={() => { setRemoving(false); void save('key', { ai: { key: '' } }); }}>{t('Remove the key', 'حذف المفتاح')}</button><button type="button" className="sac-secondary" onClick={() => setRemoving(false)}>{t('Keep it', 'إبقاؤه')}</button>
+        <button type="button" className="sdk-danger" onClick={() => { setRemoving(false); void save('key', { ai: { voice: picked, key: '' } }); }}>{t('Remove the key', 'حذف المفتاح')}</button><button type="button" className="sac-secondary" onClick={() => setRemoving(false)}>{t('Keep it', 'إبقاؤه')}</button>
       </div> : <div className="sdk-key">
-        <p><KeyRound size={16} />{t('Google key ending in {end}', 'مفتاح Google ينتهي بـ {end}', { end: ai.key ?? '' })}</p>
+        <p><KeyRound size={16} />{t('{company} key ending in {end}', 'مفتاح {company} ينتهي بـ {end}', { company, end: ending })}</p>
         <button type="button" className="sac-secondary" disabled={busy} onClick={() => setOpen(true)}>{t('Replace', 'استبدال')}</button><button type="button" className="sdk-text" disabled={busy} onClick={() => setRemoving(true)}>{t('Remove', 'حذف')}</button>
       </div>}
+      {picked === 'openai' && <p className="sdk-info">{t('With OpenAI, a visitor with technical skills could read what an account wrote for its assistant. Keep passwords and secret prices out of it.', 'مع OpenAI يمكن لزائر لديه خبرة تقنية أن يقرأ ما كتبه الحساب للمساعد. لا تكتب فيه كلمات مرور أو أسعارًا سرية.')}</p>}
       <div className="sdk-ai-fields">
         <NumberField label={t('Price of an AI minute, in {currency}', 'سعر دقيقة الذكاء الاصطناعي، بعملة {currency}', { currency })} value={ai.price ?? 0} min={0} max={100} step={0.0001} busy={saving === 'aiPrice'} onSave={price => save('aiPrice', { ai: { price: price! } })} />
         <NumberField label={t('AI minutes a month for each account', 'دقائق الذكاء الاصطناعي شهريًا لكل حساب')} value={ai.minutes} min={0} max={1000000} busy={saving === 'aiMinutes'} onSave={minutes => save('aiMinutes', { ai: { minutes: minutes! } })} />

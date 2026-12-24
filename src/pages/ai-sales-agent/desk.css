@@ -362,4 +362,44 @@
 .dark .sdk-ai input{border-color:#4A4778}
 .sdk-ai-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;align-items:end}
 .sdk-ai-fields p b{display:block;color:var(--sac-ink);font-size:20px}
-@media (min-width:1101px){.sdk-tiles:has(>:nth-child(8)){grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media (min-width:1101px){.sdk-tiles:has(>:nth-child(7)){grid-template-columns:repeat(4,minmax(0,1fr))}}
+
+.sdk-steps li{grid-template-columns:minmax(0,170px) minmax(0,1fr) 52px 48px}
+.sdk-steps small{color:var(--sac-text);font-size:13px;font-weight:700;font-variant-numeric:tabular-nums;text-align:end}
+.sdk-pipe-head>p{max-width:74ch;color:var(--sac-text)}
+.sdk-pipe-head .sac-secondary{flex:none}
+.sdk-pipe{display:flex;gap:10px;overflow-x:auto;padding:3px 3px 14px;margin:-3px;scroll-snap-type:x proximity}
+.sdk-pipe>section{display:flex;flex:1 0 246px;flex-direction:column;min-width:0;min-height:260px;padding:10px;border:1px solid var(--sac-line);border-radius:16px;background:var(--sac-soft);scroll-snap-align:start}
+/* A stage without customers takes less room, so the others come into view. */
+.sdk-pipe>section[data-empty=true]{flex:0 0 142px}
+.sdk-pipe>section[data-over=true]{outline:3px solid #A78BFA;outline-offset:-1px}
+.sdk-pipe header{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:baseline;gap:4px 8px;padding:4px 5px 11px}
+.sdk-pipe header i{width:10px;height:10px;border-radius:50%}
+.sdk-pipe header h2{min-width:0;font-size:14px;font-weight:700;overflow-wrap:anywhere;hyphens:auto}
+.sdk-pipe>[data-empty=true] header{grid-template-columns:auto minmax(0,1fr)}
+.sdk-pipe>[data-empty=true] header span{grid-column:2}
+.sdk-pipe header span{color:var(--sac-text);font-weight:700;font-variant-numeric:tabular-nums}
+.sdk-pipe header small{grid-column:1/-1;color:var(--sac-text);font-size:13px;font-weight:600}
+.sdk-pipe ul{display:grid;align-content:start;gap:9px;flex:1;max-height:64dvh;overflow-y:auto}
+.sdk-pipe li{display:grid;justify-items:start;gap:7px;min-width:0;padding:13px;border:1px solid var(--sac-line);border-radius:13px;background:var(--sac-card)}
+.sdk-pipe li[draggable=true]{cursor:grab}
+.sdk-deal-top{display:flex;align-items:baseline;justify-content:space-between;gap:10px;width:100%}
+.sdk-deal-top a{min-width:0;color:var(--sac-ink);font-size:14.5px;font-weight:700;overflow-wrap:anywhere}
+.sdk-deal-top a:hover{text-decoration:underline}
+.sdk-deal-top b{flex:none;font-size:13.5px}
+.sdk-pipe li .sdk-pill{white-space:normal}
+.sdk-pipe li p{display:flex;align-items:flex-start;gap:7px;color:var(--sac-text);font-size:13px;overflow-wrap:anywhere}
+.sdk-pipe li p svg{flex:none;margin-top:3px}
+.sdk-pipe li small{max-width:100%;overflow:hidden;color:var(--sac-text);font-size:12.5px;text-overflow:ellipsis;white-space:nowrap}
+.sdk-pipe li select{width:100%;min-height:40px;padding:6px 10px;border:1px solid #C9C5E0;border-radius:10px;background:var(--sac-card);color:var(--sac-ink);font-size:13px}
+.dark .sdk-pipe li select{border-color:#4A4778}
+@media (max-width:760px){
+  .sdk-range>div{flex:1;min-width:0}
+  .sdk-range>div button{flex:1 1 auto;padding:0 5px;font-size:13.5px}
+  .sdk-pipe-head{flex-direction:column;align-items:stretch}
+  .sdk-pipe>section{flex:0 0 min(84%,300px)}
+  .sdk-pipe>section[data-empty=true]{flex-basis:150px}
+  .sdk-pipe ul{max-height:none}
+  .sdk-pipe li select{min-height:44px}
+  .sdk-steps li{grid-template-columns:minmax(0,120px) minmax(0,1fr) 40px 44px;gap:9px}
+}

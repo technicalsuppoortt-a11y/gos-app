@@ -584,6 +584,14 @@ service cloud.firestore {
     match /tenants/{tenantId} {
       // Admin reads do not depend on membership documents in each client workspace.
       allow get, list: if featureAdmin() || superAdmin() || tenant(tenantId) || signedIn() && !customerAccount() && resource.data.get('accountType', '') != 'agency';
+      // The sales pipeline. These come first because the general rules below can use up the 1,000 steps one request may take.
+      // They let in nobody new: only people the general rules already let in.
+      match /leads/{leadId} {
+        allow read: if crmStaff(tenantId, ['*', 'crm', 'contacts', 'analytics']);
+        allow update: if crmStaff(tenantId, ['*', 'crm']) && !isGlobalViewer() && !(settingsMembership(tenantId).get('role', '') in ['Viewer', 'viewer'])
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stage', 'lifecycleStage', 'lastActivity', 'updatedAt']);
+      }
+      match /pipelines/{pipelineId} { allow read: if crmStaff(tenantId, ['*', 'crm', 'contacts', 'analytics']); }
       match /{adminResource}/{adminRecord} {
         allow read: if adminResource in ['products', 'calendars', 'bookings', 'contacts', 'leads', 'pipelines', 'conversations', 'messages', 'workflows', 'workflowRuns', 'scheduledActions', 'knowledge', 'templates', 'discounts', 'transactions', 'orders', 'checkoutRequests', 'events', 'integrations', 'auditLogs', 'assets', 'domains', 'userTemplates', 'files', 'mediaStorage', 'handoffLogs', 'aiUsage', 'modelAllocations'] && (featureAdmin() || superAdmin() || tenant(tenantId) || permit(tenantId, 'settings'));
       }
@@ -889,6 +897,14 @@ service cloud.firestore {
     }
     function settingsMemberCan(m, permission) {
       return m.get('permissions', []).hasAny(['*', permission]) || m.get('allowedModules', []).hasAny(['*', permission]);
+    }
+    // The owner of an account, or an active member with one of these permissions.
+    function crmStaff(scope, permissions) {
+      let m = settingsMembership(scope);
+      return settingsWorker() && (request.auth.uid == scope || 'workspace-' + request.auth.uid == scope
+        || settingsMemberActive(m) && m.get('active', exists(settingsTeamPath(scope))) == true
+          && (settingsOwnerRole(m) || m.get('permissions', []).hasAny(permissions) || m.get('allowedModules', []).hasAny(permissions))
+        || settingsOwnsTenant(scope));
     }
     function settingsOwnsTenant(scope) {
       let t = /databases/$(database)/documents/tenants/$(scope);

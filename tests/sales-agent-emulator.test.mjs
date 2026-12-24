@@ -1,18 +1,19 @@
 // Run with Auth + Firestore emulators only (project demo-gos-user-dashboard). Never points at a live project.
-// The AI salesperson against the real server code and a real database, with a stand-in for Google's voice service.
+// The AI salesperson against the real server code and a real database, with stand-ins for the voices of Google and OpenAI.
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { initializeApp, deleteApp } from 'firebase/app';
 import { getAuth, connectAuthEmulator, signInWithEmailAndPassword } from 'firebase/auth';
 import { getFirestore, connectFirestoreEmulator, collection, doc, getDoc, getDocs, setLogLevel } from 'firebase/firestore';
 import { fakeGoogle, KEY } from './sales-agent-google.mjs';
+import { fakeOpenAi, OPENAI_KEY } from './sales-agent-openai.mjs';
 const require = createRequire(new URL('../functions/package.json', import.meta.url));
 if (!process.env.FIRESTORE_EMULATOR_HOST || !process.env.FIREBASE_AUTH_EMULATOR_HOST) throw new Error('Start the Auth and Firestore emulators before running this test.');
 const projectId = process.env.GCLOUD_PROJECT = 'demo-gos-user-dashboard';
-const google = await fakeGoogle();
+const google = await fakeGoogle(), openai = await fakeOpenAi();
 const { salesDesk, publicSalesCall, salesControl } = await import('../functions/index.js');
 const { forgetLimits } = await import('../functions/sales-desk-limits.js');
-const { forgetKey } = await import('../functions/sales-desk-google.js');
+const { forgetVoice } = await import('../functions/sales-desk-voice.js');
 const { getFirestore: adminFirestore, Timestamp } = require('firebase-admin/firestore');
 const { getAuth: adminAuth } = require('firebase-admin/auth');
 const db = adminFirestore(), run = crypto.randomUUID().slice(0, 8), apps = [];
@@ -61,10 +62,10 @@ function visitor(account) {
   });
 }
 const day = async account => (await account.desk.collection('days').get()).docs[0]?.data() ?? {};
-const fresh = () => { forgetLimits(); forgetKey(); };
+const fresh = () => { forgetLimits(); forgetVoice(); };
 const agent = { on: true, first: false, name: 'نور', voice: 'Aoede', speech: 'ar-EG', business: 'أكاديمية النيل تقدم كورسات إكسل للمبتدئين.', opening: 'أهلًا بيك في أكاديمية النيل', rules: 'لا تعد بأي خصم.', questions: [{ q: 'السعر غالي', a: 'يمكن الدفع على ثلاثة أقساط بدون فوائد.' }], handoff: { ask: true, unsure: true, above: 5000 } };
 
-const touched = ['settings/platformTools', 'salesDeskAdmins/platform', 'salesDeskAdmins/google', 'communicationRates/sales_call', 'communicationRates/sales_call_ai', 'salesDeskAdmins/none'], before = await Promise.all(touched.map(async path => [path, (await db.doc(path).get()).data()]));
+const touched = ['settings/platformTools', 'salesDeskAdmins/platform', 'salesDeskAdmins/google', 'salesDeskAdmins/openai', 'communicationRates/sales_call', 'communicationRates/sales_call_ai', 'salesDeskAdmins/none'], before = await Promise.all(touched.map(async path => [path, (await db.doc(path).get()).data()]));
 await Promise.all(touched.map(path => db.doc(path).delete()));
 await db.doc('settings/platformTools').set({ tools: { 'ai-sales-agent': { enabled: true, status: 'Active' } }, revision: 1 });
 try {
@@ -82,13 +83,13 @@ try {
     await refused(boss.control('save', { ai: { key: 'short' } }), 'key');
     const no = await refused(boss.control('save', { ai: { key: 'wrong-key-wrong-key-wrong-key' } }), 'key-refused');
     assert.ok(!JSON.stringify(no).includes('secret-project-name'), 'the page is not shown Google’s own message');
-    assert.equal((await boss.control()).ai.key, '');
+    assert.deepEqual((await boss.control()).ai.keys, { google: '', openai: '' });
     const view = await boss.control('save', { ai: { key: ` ${KEY} ` } });
-    assert.equal(view.ai.key, KEY.slice(-4)); assert.equal(google.checks, 1);
+    assert.equal(view.ai.keys.google, KEY.slice(-4)); assert.equal(view.ai.voice, 'google'); assert.equal(view.ai.on, true); assert.equal(google.checks, 1);
     assert.ok(!JSON.stringify([view, await boss.control(), await north.control()]).includes(KEY));
-    for (const one of [boss, owner]) for (const path of ['google', 'platform']) await refused(getDoc(doc(await one.client(), `salesDeskAdmins/${path}`)), 'permission-denied');
+    for (const one of [boss, owner]) for (const path of ['google', 'openai', 'platform']) await refused(getDoc(doc(await one.client(), `salesDeskAdmins/${path}`)), 'permission-denied');
     const log = (await db.collection('userManagementAudit').where('actorId', '==', boss.uid).get()).docs.map(row => row.data().change);
-    assert.ok(log.some(change => change.googleKey === 'changed') && !JSON.stringify(log).includes(KEY));
+    assert.ok(log.some(change => change.voiceKey === 'changed') && !JSON.stringify(log).includes(KEY));
     fresh();
   });
 
@@ -101,7 +102,7 @@ try {
     await refused(sara.ask('saveSettings', { settings: { agent } }), 'permission-denied');
     await owner.ask('saveSettings', { settings: { agent, items, fallbacks: [{ kind: 'details', on: true }, { kind: 'booking', on: true, slug: 'intro-call' }, { kind: 'video', on: false, url: '' }] } });
     const open = await visitor(owner).ask('open');
-    assert.deepEqual(open.desk.agent, { name: 'نور', first: false }); assert.equal(open.state, 'away');
+    assert.deepEqual(open.desk.agent, { name: 'نور', first: false, voice: 'google' }); assert.equal(open.state, 'away');
     assert.ok(!JSON.stringify(open).includes('أكاديمية النيل تقدم'), 'the page never gets what the assistant was told');
     assert.equal((await visitor(rival).ask('open')).desk.agent, undefined);
   });
@@ -111,7 +112,7 @@ try {
     const answer = await mona.start({ source: { title: 'Offer page' } });
     assert.equal(answer.status, 'ai'); assert.equal(answer.hostName, 'نور'); assert.equal(answer.agent, true);
     const pass = await mona.agent('join');
-    assert.deepEqual(Object.keys(pass).sort(), ['endsAt', 'url']); assert.ok(!JSON.stringify(pass).includes(KEY));
+    assert.deepEqual(Object.keys(pass).sort(), ['endsAt', 'url', 'voice']); assert.ok(!JSON.stringify(pass).includes(KEY));
     const [[name, sealed]] = [...google.passes], told = sealed.bidiGenerateContentSetup.systemInstruction.parts[0].text;
     assert.ok(pass.url.startsWith('ws://127.0.0.1') && pass.url.endsWith(encodeURIComponent(name)));
     assert.equal(sealed.uses, 1); assert.ok(Date.parse(sealed.newSessionExpireTime) - Date.now() < 61_000); assert.ok(Date.parse(sealed.expireTime) - pass.endsAt <= 20_000);
@@ -298,16 +299,58 @@ try {
     const more = await Promise.allSettled(Array.from({ length: 30 }, () => owner.ask('tryAgent', { act: 'join', agent: draft }))); assert.ok(more.some(row => row.reason?.details?.reason === 'too-many'));
   });
 
+  const offer = 'v=0\r\no=- 1 2 IN IP4 127.0.0.1\r\n';
+  await step('The super admin changes to OpenAI: first its key, then the voice. One that does not work changes nothing', async () => {
+    await refused(boss.control('save', { ai: { voice: 'openai' } }), 'key'); await refused(boss.control('save', { ai: { voice: 'someone' } }), 'reload'); await refused(north.control('save', { ai: { voice: 'openai' } }), 'not-allowed');
+    await refused(boss.control('save', { ai: { voice: 'openai', key: KEY } }), 'key'); await refused(boss.control('save', { ai: { voice: 'google', key: OPENAI_KEY } }), 'key');
+    const no = await refused(boss.control('save', { ai: { voice: 'openai', key: 'sk-wrong-wrong-wrong-wrong-wrong' } }), 'key-refused'); assert.ok(!JSON.stringify(no).includes('secret-project-name'));
+    openai.down = true; await refused(boss.control('save', { ai: { voice: 'openai', key: OPENAI_KEY } }), 'voice'); openai.down = false;
+    assert.equal((await boss.control()).ai.voice, 'google');
+    const view = await boss.control('save', { ai: { voice: 'openai', key: OPENAI_KEY } });
+    assert.deepEqual([view.ai.voice, view.ai.keys, view.ai.on, openai.checks], ['openai', { google: KEY.slice(-4), openai: OPENAI_KEY.slice(-4) }, true, 1]);
+    assert.ok(!JSON.stringify([view, await north.control()]).includes(OPENAI_KEY)); assert.equal((await north.control()).ai.keys, undefined);
+    assert.equal((await boss.control('save', { ai: { voice: 'google' } })).ai.voice, 'google'); assert.equal((await boss.control('save', { ai: { voice: 'openai' } })).ai.voice, 'openai'); assert.equal(openai.checks, 1);
+    const log = JSON.stringify((await db.collection('userManagementAudit').where('actorId', '==', boss.uid).get()).docs.map(row => row.data().change)); assert.ok(!log.includes(OPENAI_KEY));
+    fresh();
+  });
+
+  await step('With OpenAI our server introduces the browser. The key stays with us, and the same assistant is on the line', async () => {
+    const guest = visitor(owner), passes = google.passes.size; assert.equal((await guest.ask('open')).desk.agent.voice, 'openai'); await guest.start();
+    assert.deepEqual(await guest.agent('join'), { voice: 'openai' }); assert.equal((await guest.record()).joins, 0, 'asking for the offer is not a try');
+    await refused(guest.agent('join', { offer: 'hello' }), 'reload'); await refused(guest.agent('join', { offer: `v=0${'a'.repeat(20_000)}` }), 'reload');
+    const way = await guest.agent('join', { offer }); assert.deepEqual(Object.keys(way).sort(), ['answer', 'endsAt', 'voice']); assert.ok(way.answer.startsWith('v=0')); assert.ok(!JSON.stringify(way).includes(OPENAI_KEY));
+    const { setup, who, id } = openai.last(); assert.equal(setup.model, 'gpt-realtime-2.1-mini'); assert.equal(setup.audio.output.voice, 'coral'); assert.deepEqual(setup.audio.input.transcription.languages, ['ar', 'en']); assert.ok(/^[a-f0-9]{64}$/.test(who) && who !== guest.device);
+    for (const part of ['EGYPTIAN ARABIC', 'as a woman', agent.business, agent.rules, 'id "plan"']) assert.ok(setup.instructions.includes(part), part);
+    assert.deepEqual(setup.tools.map(tool => tool.name), ['show_item', 'hide_item', 'show_booking', 'save_customer', 'update_notes', 'look_up', 'call_person', 'end_call']);
+    assert.deepEqual(setup.tools.find(tool => tool.name === 'end_call').parameters.properties.result.enum, ['interested', 'later', 'not-interested']); assert.equal(google.passes.size, passes);
+    assert.equal((await guest.record()).voiceLine, `openai:${id}`); assert.ok(!JSON.stringify(await guest.shared()).includes('rtc_'));
+    assert.equal((await guest.does('show_item', { id: 'plan' })).ok, true);
+    // The line drops: the old one is closed on our side too, before the visitor could keep two.
+    const again = await guest.agent('join', { offer }); assert.equal(again.again, true); assert.deepEqual(openai.hungUp, [id]); assert.ok(openai.last().instructions.includes('ALREADY STARTED'));
+    await guest.ask('leave'); assert.deepEqual(openai.hungUp, [id, openai.last().id]); assert.equal((await guest.record()).voiceLine, '');
+  });
+
+  await step('OpenAI hangs up when a person takes over, when the time is up, and when the call ended while it was connecting', async () => {
+    const one = visitor(owner); await one.start(); await one.agent('join', { offer }); const first = openai.last().id;
+    await sara.status('available'); await sara.ask('accept', { callId: one.callId }); assert.ok(openai.hungUp.includes(first)); await sara.ask('finish', { callId: one.callId }); await sara.status('offline'); assert.equal(openai.hungUp.filter(id => id === first).length, 1);
+    const two = visitor(owner); await two.start(); await two.agent('join', { offer }); await two.set({ expiresAt: Timestamp.fromMillis(Date.now() - 1000) }); await owner.ask('tidy'); assert.ok(openai.hungUp.includes(openai.last().id)); assert.equal((await two.record()).status, 'ended');
+    const three = visitor(owner); await three.start(); const joining = three.agent('join', { offer }); await three.set({ status: 'ended' }); const late = await joining; if (late.over) assert.ok(openai.hungUp.includes(openai.last().id)); else await three.ask('leave');
+    const try1 = await owner.ask('tryAgent', { act: 'join', agent }).catch(error => error.details.reason); assert.ok(try1 === 'too-many' || try1.voice === 'openai');
+    openai.down = true; const four = visitor(owner); await four.start(); assert.ok(!(await refused(four.agent('join', { offer }), 'voice')).message.includes('OpenAI')); openai.down = false; await four.ask('leave');
+    assert.equal((await boss.control('save', { ai: { voice: 'openai', key: '' } })).ai.on, false); fresh(); assert.equal((await visitor(owner).ask('open')).desk.agent, undefined);
+    assert.equal((await boss.control('save', { ai: { voice: 'google' } })).ai.on, true); fresh();
+  });
+
   await step('When Google is down the visitor is told at once. Without a key there is no assistant at all', async () => {
     google.down = true; const guest = visitor(owner); await guest.start(); const error = await refused(guest.agent('join'), 'voice'); assert.ok(!error.message.includes('Google')); google.down = false; await guest.ask('leave');
-    assert.equal((await boss.control('save', { ai: { key: '' } })).ai.key, '');
+    assert.equal((await boss.control('save', { ai: { key: '' } })).ai.on, false);
     assert.equal((await visitor(owner).ask('open')).desk.agent, undefined); assert.equal((await owner.ask('join', { name: 'owner' })).usage.ai.stop, 'off');
     await refused(owner.ask('tryAgent', { act: 'join', agent }), 'too-many');
   });
 } finally {
   await Promise.all(before.map(([path, data]) => (data ? db.doc(path).set(data) : db.doc(path).delete())));
   await Promise.all(apps.map(app => deleteApp(app).catch(() => undefined)));
-  await google.close();
+  await google.close(); await openai.close();
 }
 console.log(`${passed} checks passed`);
 process.exit(process.exitCode ?? 0);

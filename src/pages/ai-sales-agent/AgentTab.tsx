@@ -6,13 +6,14 @@ import { CallChat } from './CallChat';
 import type { Shown } from './callStore';
 import { useCopy } from './copy';
 import { when } from './format';
-import { saveDesk, saveKnowledge, tryLink, type AgentNotes, type AgentSettings, type AgentSpeech, type AgentVoiceName, type DeskSettings, type DeskUsage } from './desk';
+import { saveDesk, saveKnowledge, tryLink, type AgentNotes, type AgentSettings, type AgentSpeech, type AgentStyle, type AgentVoiceName, type DeskSettings, type DeskUsage } from './desk';
 import { cameraError, deskError } from './deskText';
 import { AgentOrb, agentStatus, talkAsChat } from './LiveAgent';
 import { openMedia, stopMedia } from './media';
 import { NotesList } from './NotesList';
 import { Row, Switch } from './SettingsTab';
 import { isShowing, SharedView } from './SharedView';
+import type { VoiceName } from './voiceLine';
 
 const SPEECHES: Record<AgentSpeech, string> = { 'ar-EG': 'العربية (مصري)', 'ar-SA': 'العربية (خليجي)', ar: 'العربية (فصحى)', en: 'English', nl: 'Nederlands', de: 'Deutsch' };
 const FORM = 'sdk-agent-form', MOST_QUESTIONS = 40, MOST_TEXTS = 60;
@@ -36,6 +37,9 @@ export function AgentTab({ desk, usage }: { desk: DeskSettings; usage: DeskUsage
   const voices: [AgentVoiceName, string][] = [
     ['Kore', t('Woman, clear', 'امرأة، صوت واضح')], ['Aoede', t('Woman, light', 'امرأة، صوت خفيف')], ['Leda', t('Woman, young', 'امرأة، صوت شاب')], ['Sulafat', t('Woman, warm', 'امرأة، صوت دافئ')],
     ['Puck', t('Man, lively', 'رجل، صوت حيوي')], ['Charon', t('Man, calm', 'رجل، صوت هادئ')], ['Orus', t('Man, firm', 'رجل، صوت حازم')], ['Achird', t('Man, friendly', 'رجل، صوت ودود')],
+  ];
+  const styles: [AgentStyle, string][] = [
+    ['friendly', t('Warm and calm', 'ودود وهادئ')], ['formal', t('Formal and polite', 'رسمي ومهذب')], ['lively', t('Lively and cheerful', 'حيوي ومرح')], ['brief', t('Short and direct', 'مختصر ومباشر')],
   ];
   const off = usage?.ai.stop === 'off';
 
@@ -61,6 +65,7 @@ export function AgentTab({ desk, usage }: { desk: DeskSettings; usage: DeskUsage
               <label>{t('Its name', 'اسمه')}<input maxLength={40} dir="auto" required={value.on} placeholder={t('Nour', 'نور')} value={value.name} onChange={event => set({ name: event.target.value })} /></label>
               <label>{t('Voice', 'الصوت')}<select value={value.voice} onChange={event => set({ voice: event.target.value as AgentVoiceName })}>{voices.map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
             </div>
+            <label>{t('Way of speaking', 'أسلوب الكلام')}<select value={value.style} onChange={event => set({ style: event.target.value as AgentStyle })}>{styles.map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
             <label>{t('Language and dialect', 'اللغة واللهجة')}<select value={value.speech} onChange={event => set({ speech: event.target.value as AgentSpeech })}>{Object.entries(SPEECHES).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select><small>{t('If a visitor speaks another language, it answers in theirs.', 'إذا تحدث الزائر بلغة أخرى يرد عليه بلغته.')}</small></label>
             <label>{t('First words (optional)', 'أول كلامه (اختياري)')}<input maxLength={300} dir="auto" placeholder={t('Welcome to our academy. What would you like to learn?', 'أهلًا بيك في الأكاديمية، تحب تتعلم إيه؟')} value={value.opening} onChange={event => set({ opening: event.target.value })} /></label>
           </div>
@@ -69,8 +74,10 @@ export function AgentTab({ desk, usage }: { desk: DeskSettings; usage: DeskUsage
         <section className="sac-card">
           <h2>{t('What it knows', 'ما يعرفه')}</h2>
           <p>{t('It also uses the script and every item in your Sales folder. It only says what is written.', 'يستخدم أيضًا النص وكل ما في مجلد المبيعات، ولا يقول إلا ما هو مكتوب.')}</p>
+          {usage?.ai.voice === 'openai' && <p className="sdk-info">{t('A visitor with technical skills could read what you write on this page. Keep passwords and secret prices out of it.', 'يمكن لزائر لديه خبرة تقنية أن يقرأ ما تكتبه في هذه الصفحة. لا تكتب فيها كلمات مرور أو أسعارًا سرية.')}</p>}
           <div className="sdk-form">
             <label>{t('Your business', 'نشاطك')}<textarea rows={7} maxLength={4000} dir="auto" required={value.on} placeholder={t('What you sell, for whom, how it works, how long it takes, how people pay…', 'ماذا تبيع، ولمن، وكيف يتم، وكم يستغرق، وطرق الدفع…')} value={value.business} onChange={event => set({ business: event.target.value })} /></label>
+            <label>{t('Booking, payment and refunds', 'الحجز والدفع والاسترداد')}<textarea rows={4} maxLength={2000} dir="auto" placeholder={t('Moving a booking is free until the day before. Refunds within 14 days…', 'تغيير الموعد مجاني حتى اليوم السابق. استرداد المبلغ خلال 14 يومًا…')} value={value.policies} onChange={event => set({ policies: event.target.value })} /></label>
             <label>{t('What it must never say or promise', 'ما لا يجب أن يقوله أو يعد به')}<textarea rows={3} maxLength={2000} dir="auto" placeholder={t('No discounts. No delivery dates. No talk about other companies.', 'لا خصومات. لا مواعيد تسليم. لا حديث عن شركات أخرى.')} value={value.rules} onChange={event => set({ rules: event.target.value })} /></label>
           </div>
         </section>
@@ -88,7 +95,7 @@ export function AgentTab({ desk, usage }: { desk: DeskSettings; usage: DeskUsage
       </form>
 
       <div>
-        <TryIt value={value} off={off} />
+        <TryIt value={value} off={off} platformVoice={usage?.ai.voice} />
 
         <section className="sac-card">
           <h2>{t('When it calls a person', 'متى يطلب شخصًا')}</h2>
@@ -111,7 +118,7 @@ export function AgentTab({ desk, usage }: { desk: DeskSettings; usage: DeskUsage
 }
 
 /** A real conversation with the assistant as it is written now. It shows what a visitor would see and what your team would get. */
-function TryIt({ value, off }: { value: AgentSettings; off: boolean }) {
+function TryIt({ value, off, platformVoice }: { value: AgentSettings; off: boolean; platformVoice?: VoiceName }) {
   const { t } = useCopy();
   const [voice, setVoice] = useState<AgentVoice | null>(null);
   const [phase, setPhase] = useState<AgentPhase>('connecting');
@@ -131,13 +138,13 @@ function TryIt({ value, off }: { value: AgentSettings; off: boolean }) {
     said.current = [];
     let media: MediaStream | null = null, refused = '';
     try { media = await openMedia(true); } catch (failure) { void speaker?.close(); setError(cameraError(failure, t)); setBusy(false); return; }
-    const link = tryLink(value, () => said.current, (name, answer) => {
+    const link = tryLink(value, platformVoice, () => said.current, (name, answer) => {
       if (answer.screen) setShow(answer.screen);
       setNotes(current => ({ ...current, ...answer.visitor, ...answer.notes }));
       if (name === 'call_person') setAsked(true);
     });
     const next = new AgentVoice({ ...link, join: again => link.join(again).catch(failure => { refused = deskError(failure, t); throw failure; }) }, {
-      onPhase: now => { setPhase(now); if (now === 'failed') { setError(refused || t('Google did not answer. Try again in a minute.', 'لم يرد Google. حاول مرة أخرى بعد دقيقة.')); stop(); } },
+      onPhase: now => { setPhase(now); if (now === 'failed') { setError(refused || t('The AI voice did not answer. Try again in a minute.', 'لم يرد صوت الذكاء الاصطناعي. حاول مرة أخرى بعد دقيقة.')); stop(); } },
       onTalk: lines => { said.current = lines; setTalk(lines); }, onEnd: stop,
     }, speaker, media);
     open.current = { voice: next, media };

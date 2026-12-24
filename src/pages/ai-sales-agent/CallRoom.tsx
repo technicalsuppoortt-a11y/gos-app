@@ -48,7 +48,11 @@ export function CallRoom({ callId, media, shown = {}, deskId, desk, small, onSma
   useEffect(() => { if (fromAgent) setPanel('customer'); }, [fromAgent]);
   useEffect(() => {
     const host = new HostSession(callId, media, setView, failure => console.warn('AI Sales Agent:', failure.message), {
-      onVideo: (outcome, route) => void askDesk('video', { callId, outcome, route }).catch(() => undefined),
+      onVideo: (outcome, route) => {
+        const report = () => askDesk('video', { callId, outcome, route });
+        // Only counted for the results, so one more try is enough.
+        void report().catch(() => new Promise(done => setTimeout(done, 3000)).then(report)).catch(() => undefined);
+      },
     });
     session.current = host;
     setView(host.view);

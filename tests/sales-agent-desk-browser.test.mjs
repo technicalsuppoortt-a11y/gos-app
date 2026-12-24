@@ -36,15 +36,16 @@ try {
     await rep.getByRole('switch', { name: 'AI assistant' }).click();
     await rep.getByRole('button', { name: 'Save the AI assistant' }).click();
     assert.equal((await desk.get()).data().agent?.on ?? false, false, 'it cannot go live without a name and a description');
-    await rep.getByLabel('Its name').fill('Nour'); await rep.getByLabel('Voice').selectOption({ label: 'Woman, warm' }); await rep.getByLabel('Language and dialect').selectOption('ar-EG');
+    await rep.getByLabel('Its name').fill('Nour'); await rep.getByLabel('Voice').selectOption({ label: 'Woman, warm' }); await rep.getByLabel('Language and dialect').selectOption('ar-EG'); await rep.getByLabel('Way of speaking').selectOption({ label: 'Formal and polite' });
     await rep.getByLabel('Your business').fill('We teach Excel to beginners. The course takes six weeks, online, in the evening.');
+    await rep.getByLabel('Booking, payment and refunds').fill('Money back within 14 days.');
     await rep.getByLabel('What it must never say or promise').fill('No discounts.');
     await rep.getByRole('button', { name: 'Add a question' }).click();
     await rep.getByLabel('Question 1', { exact: true }).fill('It is expensive'); await rep.getByLabel('Answer 1').fill('You can pay in three parts.');
     await rep.getByLabel('The deal is worth more than').fill('5000');
     await rep.getByRole('button', { name: 'Save the AI assistant' }).click(); await rep.getByText('Saved', { exact: true }).waitFor();
     const { agent } = (await desk.get()).data();
-    assert.deepEqual([agent.on, agent.first, agent.name, agent.voice, agent.handoff.above, agent.questions.length], [true, false, 'Nour', 'Sulafat', 5000, 1]);
+    assert.deepEqual([agent.on, agent.first, agent.name, agent.voice, agent.handoff.above, agent.questions.length, agent.style, agent.policies], [true, false, 'Nour', 'Sulafat', 5000, 1, 'formal', 'Money back within 14 days.']);
     await shot(rep, 'g1-settings-en');
   });
 
@@ -52,7 +53,7 @@ try {
     await rep.getByLabel('What it must never say or promise').fill('No discounts. Never talk about politics.');
     await rep.getByRole('button', { name: 'Start a test' }).click();
     session = await eventually(() => google.last(), 'a connection'); await eventually(() => session.texts.length, 'the first word');
-    assert.ok(session.instructions.includes('Never talk about politics.')); assert.equal(session.setup.generationConfig.speechConfig.voiceConfig.prebuiltVoiceConfig.voiceName, 'Sulafat');
+    for (const text of ['Never talk about politics.', 'polite, respectful, precise', 'Money back within 14 days.']) assert.ok(session.instructions.includes(text), text); assert.equal(session.setup.generationConfig.speechConfig.voiceConfig.prebuiltVoiceConfig.voiceName, 'Sulafat');
     session.speak('Hello, I am Nour. What would you like to learn?', 600);
     await rep.getByText('Hello, I am Nour.', { exact: false }).waitFor();
     await rep.getByLabel('Write a message').fill('How long is it?'); await rep.keyboard.press('Enter'); await eventually(() => session.texts.includes('How long is it?'), 'the written question');
@@ -126,7 +127,9 @@ try {
     await rep.getByRole('button', { name: 'Results' }).click();
     const table = rep.locator('section').filter({ has: rep.getByRole('heading', { name: 'The AI and your team' }) }).last(); await table.waitFor();
     await table.getByRole('row', { name: /The AI, then a person 1 .* 1 100% 900 EGP/ }).waitFor(); await table.getByRole('row', { name: /The AI alone 1 .* 0 0% 0 EGP/ }).waitFor(); await table.getByRole('row', { name: /A person 1 5:00 0 0% 0 EGP/ }).waitFor();
-    const tile = name => rep.locator('.sdk-tile').filter({ hasText: name }).locator('b'); assert.equal(await tile('Answered by the AI').innerText(), '2'); assert.equal(await tile('of 2 calls').innerText(), '2');
+    const tile = name => rep.locator('.sdk-tile').filter({ hasText: name }).locator('b'); assert.equal(await tile('Answered by the AI').innerText(), '2'); assert.equal(await tile('Answered: 2 (100%)').innerText(), '2');
+    const steps = rep.locator('.sdk-steps li'); assert.deepEqual((await steps.allInnerTexts()).slice(2).map(text => text.replace(/\s+/g, ' ').trim()), ['Got into a call 2 100%', 'Booked or bought 1 50%']);
+    await rep.getByRole('button', { name: 'Today', exact: true }).click(); await rep.getByRole('heading', { name: 'Calls each day' }).waitFor({ state: 'detached' }); await table.getByRole('row', { name: /A person 1/ }).waitFor({ state: 'detached' }); assert.equal(await tile('Answered: 2 (100%)').innerText(), '2'); await shot(rep, 'g11-results-today-en'); await rep.getByRole('button', { name: '30 days' }).click(); await table.getByRole('row', { name: /A person 1/ }).waitFor();
     await rep.getByText('A person joined 1').waitFor(); await shot(rep, 'g11-results-en');
   });
 

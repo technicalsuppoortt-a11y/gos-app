@@ -10,11 +10,11 @@
 import { chargeUsage, findPayer } from './communication-ledger.js';
 import { round4 } from './billing-engine.js';
 import { NO_ADMIN } from './platform-tools.js';
-import { voiceReady } from './sales-desk-google.js';
+import { voiceState } from './sales-desk-voice.js';
 
 export const LONGEST_CALL_MINUTES = 120;
 export const CALL_RATE = 'sales_call', AI_RATE = 'sales_call_ai';
-/** Google charges the platform for every AI minute, so an account nobody set a number for still has one. */
+/** The AI voice costs the platform money for every minute, so an account nobody set a number for still has one. */
 export const AI_MINUTES = 100, LONGEST_AI_MINUTES = 10;
 export const monthOf = (now, zone) => new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit' }).format(new Date(now)).slice(0, 7);
 export const priceFrom = (data, key = CALL_RATE) => (data && data.active !== false && Number(data.customer_charge) > 0
@@ -48,14 +48,14 @@ export async function usageOf(db, tenantId, desk, now) {
   const [month, wallet, voice] = await Promise.all([
     db.doc(`salesDesks/${tenantId}/months/${monthOf(now, desk.timezone)}`).get(),
     (limits.price || limits.aiPrice) && limits.walletId ? db.doc(`communicationWallets/${limits.walletId}`).get() : null,
-    voiceReady(db, now),
+    voiceState(db, now),
   ]);
   const used = Math.round((month.data()?.seconds ?? 0) / 60), money = wallet?.data();
   const balance = limits.price || limits.aiPrice ? round4((money?.balance ?? 0) - (money?.held ?? 0)) : null;
   const stop = limits.minutes !== null && used >= limits.minutes ? 'minutes' : limits.price && balance < limits.price.customer_charge ? 'wallet' : '';
   const aiUsed = Math.round((month.data()?.aiSeconds ?? 0) / 60);
-  const aiStop = !voice ? 'off' : aiUsed >= limits.aiMinutes ? 'minutes' : limits.aiPrice && balance < limits.aiPrice.customer_charge ? 'wallet' : '';
-  return { limits, used, balance, stop, ai: { used: aiUsed, minutes: limits.aiMinutes, price: limits.aiPrice?.customer_charge ?? 0, stop: aiStop } };
+  const aiStop = !voice.ready ? 'off' : aiUsed >= limits.aiMinutes ? 'minutes' : limits.aiPrice && balance < limits.aiPrice.customer_charge ? 'wallet' : '';
+  return { limits, used, balance, stop, ai: { used: aiUsed, minutes: limits.aiMinutes, price: limits.aiPrice?.customer_charge ?? 0, stop: aiStop, voice: voice.voice } };
 }
 
 /** Charges a finished call by the started minute: its time with a person and its time with the assistant. Time that never connected is free. */

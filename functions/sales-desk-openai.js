@@ -1,0 +1,62 @@
+/**
+ * OpenAI's Realtime model as the assistant's voice, paid by use on the platform's own OpenAI key.
+ * The visitor's browser and OpenAI are connected directly, but this server makes the introduction, so the key never
+ * leaves it. OpenAI tells the browser how the call is set up. A technical visitor could read the assistant's
+ * instructions there, so nothing secret may ever stand in them.
+ */
+export const MODEL = 'gpt-realtime-2.1-mini';
+/** The connection starts with an offer from the browser. */
+export const OFFER = true;
+/** The voices an account chooses from have Google's names. These are the ones closest to them here. */
+const VOICES = { Kore: 'marin', Aoede: 'coral', Leda: 'shimmer', Sulafat: 'sage', Puck: 'verse', Charon: 'cedar', Orus: 'ash', Achird: 'echo' };
+// Tests put their own small server here.
+const base = () => process.env.SALES_OPENAI_BASE || 'https://api.openai.com';
+
+async function openai(path, key, body, { headers = {}, wait = 10_000 } = {}) {
+  const response = await fetch(`${base()}/v1/realtime/${path}`, { method: 'POST', headers: { Authorization: `Bearer ${key}`, ...headers }, signal: AbortSignal.timeout(wait), body });
+  const answer = await response.text();
+  if (response.ok) return { response, answer };
+  let message = answer;
+  try { message = JSON.parse(answer).error.message; } catch { /* It was not the usual kind of answer. */ }
+  // The message can name the project behind the key, so it goes to the log and not to the page.
+  throw Object.assign(new Error(`OpenAI answered ${response.status}: ${String(message).slice(0, 300)}`), { refused: [401, 403, 404].includes(response.status) });
+}
+
+export const looksRight = key => /^sk-[\w-]{20,300}$/.test(key);
+/** Prepares a call that never starts, which is free. So this checks the key, the model and the whole setup together. */
+export const tryKey = key => openai('client_secrets', key, JSON.stringify({
+  expires_after: { anchor: 'created_at', seconds: 10 },
+  session: setup({ instructions: 'Say hello.', tools: [{ name: 'end_call', description: 'Ends the call.' }], agent: { voice: 'Kore', speech: 'en' } }),
+}), { headers: { 'Content-Type': 'application/json' } });
+
+/** Answers the browser's offer. From then on the two are connected, until one of them or `close` ends it. */
+export async function open(key, { setup: session, offer, who }) {
+  const body = new FormData();
+  body.set('sdp', offer);
+  body.set('session', JSON.stringify(session));
+  // `who` is a random number of this visitor's browser. OpenAI can then block one visitor who misuses it, instead of everyone.
+  const { response, answer } = await openai('calls', key, body, { headers: { 'OpenAI-Safety-Identifier': who } });
+  return { answer, line: response.headers.get('location')?.split('/').pop() ?? '' };
+}
+export const close = (key, id) => openai(`calls/${encodeURIComponent(id)}/hangup`, key, undefined, { wait: 4000 });
+
+/** Our tools are written the way Google wants them. The same tool here has small letters and always says what it takes. */
+const schema = ({ type, properties, ...rest }) => ({ ...rest, type: type.toLowerCase(), ...(properties ? { properties: Object.fromEntries(Object.entries(properties).map(([name, value]) => [name, schema(value)])) } : {}) });
+const asFunction = ({ name, description, parameters }) => ({ type: 'function', name, description, parameters: parameters ? schema(parameters) : { type: 'object', properties: {} } });
+
+/** Everything OpenAI needs to know for one call. */
+export function setup({ instructions, tools, agent }) {
+  return {
+    type: 'realtime', model: MODEL, instructions, output_modalities: ['audio'], tools: tools.map(asFunction), tool_choice: 'auto',
+    audio: {
+      input: {
+        transcription: { model: 'gpt-transcribe', languages: [...new Set([agent.speech.slice(0, 2), 'ar', 'en'])] },
+        // People stop to think in the middle of a sentence, so the assistant waits a little before it answers.
+        turn_detection: { type: 'server_vad', silence_duration_ms: 700, prefix_padding_ms: 300, create_response: true, interrupt_response: true },
+      },
+      output: { voice: VOICES[agent.voice] },
+    },
+    // Every answer is priced on everything the model still remembers, so it forgets the oldest words of a long call. Its instructions are always kept.
+    truncation: { type: 'retention_ratio', retention_ratio: 0.5, token_limits: { post_instructions: 12_000 } },
+  };
+}

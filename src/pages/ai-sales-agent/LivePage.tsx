@@ -73,7 +73,7 @@ function Before({ missing, offline }: { missing: boolean; offline: boolean }) {
 
 function LiveDesk({ slug, desk, state, language, onLanguage }: { slug: string; desk: PublicDesk; state: DeskState; language: Language; onLanguage: (next: Language) => void }) {
   const { t } = useCopy();
-  const call = useVisitorCall(slug, language);
+  const call = useVisitorCall(slug, language, desk?.agent?.voice);
   const [contact, setContact] = useState<Visitor>({});
   const [minimised, setMinimised] = useState(false);
   const header = (

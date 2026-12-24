@@ -20,7 +20,7 @@ import { callFrom, fromStore, syncCrm } from './sales-desk-crm.js';
 import { linkSale } from './sales-desk-links.js';
 import { chargeCall, limitsFor, monthOf, usageOf } from './sales-desk-limits.js';
 import { actAs, addTalk, agentFrom, cleanAgent, cleanTalk, instructions, resultOf, toolsFor } from './sales-desk-agent.js';
-import { voicePass, voiceSetup } from './sales-desk-google.js';
+import { closeVoice, needsOffer, openVoice } from './sales-desk-voice.js';
 
 const TOOL = 'ai-sales-agent';
 const TIME_FIELDS = new Set(['createdAt', 'answeredAt', 'endedAt', 'ringUntil', 'expiresAt', 'visitorSeen', 'lastSeen', 'lastOffered', 'connectedAt', 'resultAt', 'paidAt', 'aiAt', 'lineAt']);
@@ -78,7 +78,7 @@ function inLine(tenantId, action) {
 async function onDesk(db, tenantId, now, work) {
   const root = db.doc(`salesDesks/${tenantId}`), router = root.collection('state').doc('router');
   const shifts = await teamShifts(db, tenantId, now);
-  let finished = [];
+  let finished = [], voices = [];
   const answer = await inLine(tenantId, () => db.runTransaction(async tx => {
     const [deskDoc, routerDoc, repDocs, callDocs] = await Promise.all([
       tx.get(root), tx.get(router), tx.get(root.collection('reps')), tx.get(root.collection('calls').where('status', 'in', OPEN_STATUSES)),
@@ -103,6 +103,10 @@ async function onDesk(db, tenantId, now, work) {
     }
     for (const [uid, patch] of routed.reps) repChanges.set(uid, { ...repChanges.get(uid), ...patch });
     finished = calls.filter(call => callChanges.has(call.id) && !OPEN_STATUSES.includes(call.status));
+    // The assistant leaves when a person takes over, and when the call is over.
+    const left = calls.filter(call => call.voiceLine && (call.status === 'live' || finished.includes(call)));
+    voices = left.map(call => call.voiceLine);
+    left.forEach(call => state.setCall(call, { voiceLine: '' }));
     let seconds = 0, aiSeconds = 0;
     for (const call of finished) {
       if (call.status === 'missed') {
@@ -141,7 +145,7 @@ async function onDesk(db, tenantId, now, work) {
     writes.forEach(change => change(tx));
     return { result, desk, calls };
   }));
-  await Promise.all(finished.map(call => afterCall(db, tenantId, answer.desk, call, now)));
+  await Promise.all([...voices.map(line => closeVoice(db, line, now)), ...finished.map(call => afterCall(db, tenantId, answer.desk, call, now))]);
   return answer;
 }
 
@@ -174,10 +178,10 @@ async function afterCall(db, tenantId, desk, call, now) {
     await Promise.all(['guests', 'messages'].map(name => db.recursiveDelete(shared.collection(name))));
     await shared.set({ show: FieldValue.delete(), hostSession: FieldValue.delete() }, { merge: true });
   } catch (error) {
-    logger.error('AI Sales Agent could not tidy up a finished call.', { tenantId, callId: call.id, message: error.message });
+    logger.error('AI Sales Agent could not tidy up a finished call.', { tenantId, callId: call.id, problem: error.message });
   }
   if (call.status === 'ended') {
-    try { await chargeCall(db, tenantId, desk, call, now); } catch (error) { logger.error('AI Sales Agent could not charge a finished call.', { tenantId, callId: call.id, message: error.message }); }
+    try { await chargeCall(db, tenantId, desk, call, now); } catch (error) { logger.error('AI Sales Agent could not charge a finished call.', { tenantId, callId: call.id, problem: error.message }); }
   }
   if (call.status === 'ended') {
     const { result } = call, alone = call.agent && !call.repUid;
@@ -273,15 +277,29 @@ async function agentRequest({ db, input, at }) {
   if (!OPEN_STATUSES.includes(call.status) || call.status === 'live' || at >= call.expiresAt) return { over: true };
 
   if (input.act === 'join') {
+    const first = await needsOffer(db, input.offer, at);
+    if (first) return first;
     const joins = await db.runTransaction(async tx => {
       const before = (await tx.get(ref)).data().joins ?? 0;
       if (before >= MOST_PASSES) throw refuse('resource-exhausted', 'voice', 'The AI voice did not answer.');
       tx.set(ref, { joins: before + 1, visitorSeen: seen }, { merge: true });
       return before;
     });
-    const setup = voiceSetup({ instructions: instructions(desk, { ...call, joins }, at), tools: toolsFor(desk), voice: desk.agent.voice });
-    // Google itself stops the assistant when the time is up, whatever the browser does.
-    return { url: await voicePass(db, { setup, now: at, until: Math.max(call.expiresAt + 20_000, at + 90_000) }), endsAt: call.expiresAt, ...(joins ? { again: true } : {}) };
+    const { way, line } = await openVoice(db, {
+      instructions: instructions(desk, { ...call, joins }, at), tools: toolsFor(desk), agent: desk.agent, offer: input.offer, who: call.deviceHash, now: at, until: Math.max(call.expiresAt + 20_000, at + 90_000),
+    });
+    if (line) {
+      // The call can end while the voice is being opened. Then nobody else would close it.
+      const old = await db.runTransaction(async tx => {
+        const { status, voiceLine = '' } = (await tx.get(ref)).data();
+        if (!OPEN_STATUSES.includes(status) || status === 'live') return line;
+        tx.update(ref, { voiceLine: line });
+        return voiceLine;
+      });
+      await closeVoice(db, old, at);
+      if (old === line) return { over: true };
+    }
+    return { ...way, endsAt: call.expiresAt, ...(joins ? { again: true } : {}) };
   }
 
   const done = actAs(desk, tenantId, call, input.act, input.args, {
@@ -329,7 +347,7 @@ export async function publicSalesCallRequest(request, { db, now = Date.now }) {
         tx.set(root.collection('days').doc(date), { date, views: FieldValue.increment(1) }, { merge: true });
       }).catch(() => undefined);
     }
-    return { desk: publicDesk(tenantId, desk, { agent: desk.agent.on && !usage.ai.stop }), state };
+    return { desk: publicDesk(tenantId, desk, { agent: desk.agent.on && !usage.ai.stop, voice: usage.ai.voice }), state };
   }
 
   if (input.operation === 'start') {
@@ -613,9 +631,12 @@ export async function salesDeskRequest(request, { db, workspace, now = Date.now 
       const saved = deskFrom((await root.get()).data()), desk = { ...saved, agent: agentFrom(cleanAgent({ ...input.agent, on: false })) };
       const call = { visitor: { language: desk.language }, talk: cleanTalk(input.talk, at), joins: input.again === true ? 1 : 0, notes: {} };
       if (input.act !== 'join') return actAs(desk, tenantId, call, input.act, input.args, { texts: input.act === 'look_up' ? await knowledgeOf(db, tenantId, at) : [] });
+      const first = await needsOffer(db, input.offer, at);
+      if (first) return first;
       await db.runTransaction(async tx => { (await rateLimit(tx, root, 'try', { device: tenantId }, at, { perDevice: 30, minutes: 24 * 60 }))(tx); });
-      const setup = voiceSetup({ instructions: instructions(desk, call, at), tools: toolsFor(desk), voice: desk.agent.voice }), until = at + TRY_MS;
-      return { url: await voicePass(db, { setup, now: at, until }), endsAt: until };
+      const until = at + TRY_MS;
+      const { way } = await openVoice(db, { instructions: instructions(desk, call, at), tools: toolsFor(desk), agent: desk.agent, offer: input.offer, who: hash(uid), now: at, until });
+      return { ...way, endsAt: until };
     }
     case 'saveRep': {
       await manager();

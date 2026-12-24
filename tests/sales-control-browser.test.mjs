@@ -1,10 +1,11 @@
 // The two control pages of the AI Sales Agent in a real browser: the super admin's and a White Label admin's.
 import assert from 'node:assert/strict';
 import { fakeGoogle, KEY } from './sales-agent-google.mjs';
-const google = await fakeGoogle();
+import { fakeOpenAi, OPENAI_KEY } from './sales-agent-openai.mjs';
+const google = await fakeGoogle(), openai = await fakeOpenAi();
 const { db, eventually, functions, person, run, start, step, total } = await import('./sales-desk-fixture.mjs');
 
-const kept = ['settings/platformTools', 'salesDeskAdmins/platform', 'salesDeskAdmins/google', 'communicationRates/sales_call', 'communicationRates/sales_call_ai'], before = await Promise.all(kept.map(async path => [path, (await db.doc(path).get()).data()]));
+const kept = ['settings/platformTools', 'salesDeskAdmins/platform', 'salesDeskAdmins/google', 'salesDeskAdmins/openai', 'communicationRates/sales_call', 'communicationRates/sales_call_ai'], before = await Promise.all(kept.map(async path => [path, (await db.doc(path).get()).data()]));
 await Promise.all(kept.map(path => db.doc(path).delete()));
 const boss = await person('Boss', { profile: { role: 'SUPER_ADMIN' } }), north = await person('North', { profile: { role: 'ADMIN', name: `North Media ${run}` } }), south = await person('South', { profile: { role: 'ADMIN', name: `South Studio ${run}` } });
 const cairo = await person('Cairo', { profile: { supportParentId: north.uid, name: 'Cairo Dental' } }), giza = await person('Giza', { profile: { supportParentId: north.uid, name: 'Giza Fitness' } });
@@ -63,11 +64,11 @@ try {
     assert.equal((await db.doc('communicationRates/sales_call').get()).data().customer_charge, 0.05);
   });
   await step('the super admin turns on the AI voice with a Google key, which is checked and never shown again', async () => {
-    const card = platform.locator('.sdk-ai'); await card.getByText('Needs a Google key').waitFor(); assert.equal(await platform.getByRole('columnheader', { name: 'AI minutes a month' }).count(), 0);
+    const card = platform.locator('.sdk-ai'); await card.getByText('Needs a key').waitFor(); assert.equal(await platform.getByRole('columnheader', { name: 'AI minutes a month' }).count(), 0);
     const field = card.getByLabel('Google key', { exact: true }), check = card.getByRole('button', { name: 'Check and save' });
-    await field.fill('short'); await check.click(); await platform.getByText('This does not look like a Google key.', { exact: false }).waitFor();
-    await field.fill('a-key-that-google-does-not-know-0000'); await check.click(); await platform.getByText('Google did not accept this key.', { exact: false }).waitFor(); assert.equal((await db.doc('salesDeskAdmins/google').get()).exists, false);
-    await field.fill(KEY); await check.click(); await card.getByText('Google key ending in 1234').waitFor(); await card.getByText('Ready').waitFor();
+    await field.fill('short'); await check.click(); await platform.getByText('This does not look like a key for this voice.', { exact: false }).waitFor();
+    await field.fill('a-key-that-google-does-not-know-0000'); await check.click(); await platform.getByText('This key was not accepted.', { exact: false }).waitFor(); assert.equal((await db.doc('salesDeskAdmins/google').get()).exists, false);
+    await field.fill(KEY); await check.click(); await card.getByText('Google key ending in 1234').waitFor(); await card.getByText('Ready with Google').waitFor();
     assert.ok(!(await platform.content()).includes(KEY)); assert.equal(await field.count(), 0);
     await card.getByLabel('Price of an AI minute, in EUR').fill('0.1'); await card.getByLabel('Price of an AI minute, in EUR').press('Enter'); await eventually(async () => (await db.doc('communicationRates/sales_call_ai').get()).data()?.customer_charge === 0.1, 'the price of an AI minute');
     await card.getByLabel('AI minutes a month for each account').fill('200'); await card.getByLabel('AI minutes a month for each account').press('Enter'); await eventually(async () => (await db.doc('salesDeskAdmins/platform').get()).data()?.aiMinutes === 200, 'the usual minutes');
@@ -75,6 +76,16 @@ try {
     await admin.reload(); await admin.getByText('The usual limit is 200 minutes a month.', { exact: false }).waitFor(); assert.equal(await admin.locator('.sdk-ai').count(), 0, 'an admin does not see the key or the price');
     const own = admin.getByLabel('AI minutes a month for Cairo Dental'); assert.equal(await own.getAttribute('placeholder'), 'Usual: 200'); await own.fill('0'); await own.press('Enter'); await eventually(async () => (await db.doc(`salesDesks/${cairo.tenantId}/state/limits`).get()).data()?.aiMinutes === 0, 'no AI minutes for this account');
     await card.getByRole('button', { name: 'Remove', exact: true }).click(); await shot(platform, 'e9-remove-key'); await card.getByRole('button', { name: 'Keep it' }).click(); await card.getByText('Google key ending in 1234').waitFor();
+  });
+  await step('the super admin adds an OpenAI key and changes the voice. Until the key is saved nothing changes, and going back is one press', async () => {
+    const card = platform.locator('.sdk-ai'), choice = name => card.getByRole('radio', { name, exact: true }), saved = async () => (await db.doc('salesDeskAdmins/platform').get()).data()?.voice;
+    await choice('OpenAI').click(); const field = card.getByLabel('OpenAI key', { exact: true }); await field.waitFor(); await card.getByText('Ready with Google').waitFor(); assert.equal(await saved(), undefined); assert.equal(await card.getByRole('link', { name: 'Get a key from OpenAI' }).getAttribute('href'), 'https://platform.openai.com/api-keys');
+    await card.getByText('could read what an account wrote', { exact: false }).waitFor(); await shot(platform, 'f1-openai-key');
+    await card.getByRole('button', { name: 'Cancel' }).click(); await card.getByText('Google key ending in 1234').waitFor(); await choice('OpenAI').click();
+    await field.fill(KEY); await card.getByRole('button', { name: 'Check and save' }).click(); await platform.getByText('This does not look like a key for this voice.', { exact: false }).waitFor();
+    await field.fill(OPENAI_KEY); await card.getByRole('button', { name: 'Check and save' }).click(); await card.getByText('OpenAI key ending in WXYZ').waitFor(); await card.getByText('Ready with OpenAI').waitFor(); assert.equal(await saved(), 'openai'); assert.ok(!(await platform.content()).includes(OPENAI_KEY)); await shot(platform, 'f2-openai-ready');
+    await choice('Google').click(); await card.getByText('Ready with Google').waitFor(); assert.equal(await saved(), 'google'); await card.getByText('Google key ending in 1234').waitFor(); assert.equal(await card.getByText('could read what an account wrote', { exact: false }).count(), 0);
+    await platform.reload(); await card.getByText('Ready with Google').waitFor(); await choice('OpenAI').click(); await card.getByText('Ready with OpenAI').waitFor();
   });
   await step('both see a call that is live now, without the visitor’s name', async () => {
     await db.doc(`communicationWallets/${cairo.uid}`).set({ id: cairo.uid, currency: 'EUR', balance: 5, held: 0 });
@@ -95,8 +106,8 @@ try {
     }
   });
   await step('removing the key stops the assistant everywhere', async () => {
-    const card = platform.locator('.sdk-ai'); await card.getByRole('button', { name: 'Remove', exact: true }).click(); await card.getByRole('button', { name: 'Remove the key' }).click(); await card.getByText('Needs a Google key').waitFor();
-    assert.ok(!(await db.doc('salesDeskAdmins/google').get()).data()?.key); await platform.reload(); await platform.getByText('Needs a Google key').waitFor(); await admin.reload(); await admin.getByRole('table').waitFor(); assert.equal(await admin.getByRole('columnheader', { name: 'AI minutes a month' }).count(), 0);
+    const card = platform.locator('.sdk-ai'); await card.getByRole('button', { name: 'Remove', exact: true }).click(); await card.getByRole('button', { name: 'Remove the key' }).click(); await card.getByText('Needs a key').waitFor();
+    assert.ok(!(await db.doc('salesDeskAdmins/openai').get()).data()?.key); assert.ok((await db.doc('salesDeskAdmins/google').get()).data()?.key, 'the other key stays'); await platform.reload(); await platform.getByText('Needs a key').waitFor(); await admin.reload(); await admin.getByRole('table').waitFor(); assert.equal(await admin.getByRole('columnheader', { name: 'AI minutes a month' }).count(), 0);
   });
   await step('turning it off asks first, then closes the page visitors open', async () => {
     await platform.getByRole('switch', { name: 'Turn on AI Sales Agent' }).click();
@@ -109,6 +120,6 @@ try {
   console.log(`\n${total()} checks passed.`);
 } catch (error) { await site.report(error); process.exitCode = 1; } finally {
   await Promise.all(before.map(([path, data]) => (data ? db.doc(path).set(data) : db.doc(path).delete())));
-  await site.close(); await google.close();
+  await site.close(); await google.close(); await openai.close();
 }
 process.exit(process.exitCode ?? 0);

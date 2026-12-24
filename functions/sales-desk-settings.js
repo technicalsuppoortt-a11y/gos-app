@@ -131,10 +131,10 @@ export function deskFrom(data = {}) {
   const desk = { ...deskDefaults, ...data };
   return { ...desk, agent: agentFrom(data.agent), hours: { ...deskDefaults.hours, ...data.hours, timezone: desk.timezone } };
 }
-export const publicDesk = (id, desk, { agent = false } = {}) => ({
+export const publicDesk = (id, desk, { agent = false, voice = '' } = {}) => ({
   id, name: desk.name, logoUrl: desk.logoUrl, color: desk.color, language: desk.language, headline: desk.headline, contact: desk.contact,
   waitSeconds: desk.waitSeconds,
   fallbacks: desk.fallbacks.filter(row => row.on).map(({ on, ...row }) => row),
-  // Only when the AI assistant can really take a call now. Nothing else about it leaves the server.
-  ...(agent ? { agent: { name: desk.agent.name, first: desk.agent.first } } : {}),
+  // Only when the AI assistant can really take a call now. The page also says whose voice it is, because that company hears the visitor.
+  ...(agent ? { agent: { name: desk.agent.name, first: desk.agent.first, voice } } : {}),
 });

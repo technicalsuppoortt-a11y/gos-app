@@ -5,6 +5,7 @@ import { browserStorage } from '../../utils/browserStorage';
 import { randomKey } from './callStore';
 import type { AgentLink } from './agentVoice';
 import { LAST_CALL } from './saleLink';
+import type { VoiceName } from './voiceLine';
 
 export type DeskState = 'free' | 'busy' | 'away';
 export type DeskFallback = { kind: 'details' } | { kind: 'booking'; slug: string } | { kind: 'video'; url: string };
@@ -12,7 +13,8 @@ export type PublicDesk = {
   id: string; name: string; logoUrl: string; color: string; language: Language; headline: string;
   contact: 'none' | 'optional' | 'required'; waitSeconds: number; fallbacks: DeskFallback[];
   /** Only when the AI assistant can take a call now. `first`: it answers before the team does. */
-  agent?: { name: string; first: boolean };
+  /** `voice`: whose voice it is, because that company hears the visitor. */
+  agent?: { name: string; first: boolean; voice?: VoiceName };
 };
 export type Visitor = { name?: string; phone?: string; email?: string };
 export type CallAnswer = { status: 'waiting' | 'ringing' | 'ai' | 'open' | 'ended'; reason: string; position: number; hostName: string };
@@ -83,9 +85,9 @@ export const startCall = (slug: string, guest: string, visitor: Visitor & { lang
 export const startAgentCall = (slug: string, guest: string, visitor: Visitor & { language: string; device: string }, before?: SavedCall | null) =>
   ask<CallAnswer & { callId: string; deskId: string }>('start', { slug, device: deviceKey(), guest, visitor, source: currentSource(), agent: true, ...(before ? { before: { callId: before.callId, guest: before.guest } } : {}) });
 /** Everything the page asks for while the assistant is on the call. */
-export function agentLink(call: SavedCall): AgentLink {
+export function agentLink(call: SavedCall, voice?: VoiceName): AgentLink {
   const send = <T>(act: string, data: object = {}) => ask<T>('agent', { act, deskId: call.deskId, callId: call.callId, guest: call.guest, ...data });
-  return { join: () => send('join'), act: (name, args) => send(name, { args }), say: lines => send('say', { lines }) };
+  return { voice, join: (_again, offer) => send('join', offer ? { offer } : {}), act: (name, args) => send(name, { args }), say: lines => send('say', { lines }) };
 }
 export const checkCall = (call: SavedCall, visitor?: Visitor) =>
   ask<CallAnswer>('check', { deskId: call.deskId, callId: call.callId, guest: call.guest, ...(visitor ? { visitor } : {}) });

@@ -1,22 +1,28 @@
 /**
  * The AI salesperson: what it is told, what it may do on a call, and how it finds an answer in the account's own texts.
- * Nothing here reads or writes data or talks to Google. The server passes in the desk and the call, and saves what this returns.
+ * Nothing here reads or writes data or talks to the voice. The server passes in the desk and the call, and saves what this returns.
  */
 import { refuse, text } from './sales-desk-text.js';
 
-/** Voices of the model, and how each one speaks about itself. Arabic, Dutch and German change words with it. */
+/** The voices to choose from, with Google's names, and how each one speaks about itself. Arabic, Dutch and German change words with it. */
 export const VOICES = { Kore: 'woman', Aoede: 'woman', Leda: 'woman', Sulafat: 'woman', Puck: 'man', Charon: 'man', Orus: 'man', Achird: 'man' };
 const SPEECH = {
   'ar-EG': 'EGYPTIAN ARABIC, the everyday dialect of Cairo', 'ar-SA': 'GULF ARABIC, the everyday Saudi dialect', ar: 'MODERN STANDARD ARABIC, simple and warm',
   en: 'ENGLISH', nl: 'DUTCH', de: 'GERMAN',
 };
 export const SPEECHES = Object.keys(SPEECH);
+const STYLES = {
+  friendly: 'Like a good salesperson on the phone: warm, calm, clear.',
+  formal: 'Like a consultant in a good office: polite, respectful, precise. Use the polite form of address. No jokes and no slang.',
+  lively: 'Like a salesperson who loves the product: cheerful, quick, full of energy. Never pushy.',
+  brief: 'Straight to the point: answer first, no small talk, one sentence whenever one is enough. Still kind.',
+};
 export const INTERESTS = ['high', 'medium', 'low'];
 const RESULTS = { interested: 'qualified', later: 'follow-up', 'not-interested': 'lost' };
 const MOST_ITEMS_TEXT = 7000, MOST_ANSWERS_TEXT = 5000, MOST_LINES = 400;
 
 export const agentDefaults = Object.freeze({
-  on: false, first: false, name: '', voice: 'Kore', speech: 'ar-EG', business: '', opening: '', rules: '', questions: [],
+  on: false, first: false, name: '', voice: 'Kore', speech: 'ar-EG', style: 'friendly', business: '', policies: '', opening: '', rules: '', questions: [],
   handoff: { ask: true, unsure: true, above: 0 },
 });
 export const agentFrom = data => ({ ...agentDefaults, ...data, handoff: { ...agentDefaults.handoff, ...data?.handoff } });
@@ -26,12 +32,12 @@ export function cleanAgent(input) {
   const wrong = (reason, message) => refuse('invalid-argument', reason, message);
   if (!input || typeof input !== 'object' || Array.isArray(input)) throw wrong('agent', 'Nothing to save.');
   const row = agentFrom(input), flags = [row.on, row.first, row.handoff.ask, row.handoff.unsure];
-  if (flags.some(value => typeof value !== 'boolean') || !Object.hasOwn(VOICES, row.voice) || !Object.hasOwn(SPEECH, row.speech)) throw wrong('agent', 'Check the AI assistant settings.');
+  if (flags.some(value => typeof value !== 'boolean') || !Object.hasOwn(VOICES, row.voice) || !Object.hasOwn(SPEECH, row.speech) || !Object.hasOwn(STYLES, row.style)) throw wrong('agent', 'Check the AI assistant settings.');
   if (!Number.isFinite(row.handoff.above) || row.handoff.above < 0 || row.handoff.above > 1e9) throw wrong('value', 'Enter the amount as a number.');
   if (!Array.isArray(row.questions) || row.questions.length > 40) throw wrong('questions', 'Use up to 40 questions.');
   const saved = {
-    on: row.on, first: row.first, name: text(row.name, 40, 'agentName'), voice: row.voice, speech: row.speech,
-    business: text(row.business, 4000, 'business'), opening: text(row.opening, 300, 'opening'), rules: text(row.rules, 2000, 'rules'),
+    on: row.on, first: row.first, name: text(row.name, 40, 'agentName'), voice: row.voice, speech: row.speech, style: row.style,
+    business: text(row.business, 4000, 'business'), policies: text(row.policies, 2000, 'policies'), opening: text(row.opening, 300, 'opening'), rules: text(row.rules, 2000, 'rules'),
     questions: row.questions.map(item => ({ q: text(item?.q, 300, 'questions'), a: text(item?.a, 1000, 'questions') })).filter(item => item.q && item.a),
     handoff: { ask: row.handoff.ask, unsure: row.handoff.unsure, above: row.handoff.above },
   };
@@ -114,7 +120,7 @@ function answersText(questions) {
 export const notesText = (notes = {}) => [['Need', notes.need], ['Budget', notes.budget], ['Objections', notes.objections], ['Interest', notes.interest], ['Next step', notes.nextStep]]
   .filter(([, value]) => value).map(([name, value]) => `${name}: ${value}`).join('\n');
 
-/** The assistant's instructions for one call. The visitor's browser never receives this. */
+/** The assistant's instructions for one call. Nothing secret may stand here: with OpenAI's voice, a technical visitor could read them. */
 export function instructions(desk, call, now) {
   const agent = agentFrom(desk.agent), visitor = call.visitor ?? {}, talked = (call.talk ?? []).slice(-14);
   const language = SPEECH[agent.speech], when = new Intl.DateTimeFormat('en-GB', { timeZone: desk.timezone, dateStyle: 'full', timeStyle: 'short' }).format(new Date(now));
@@ -124,7 +130,8 @@ export function instructions(desk, call, now) {
     `You are ${quote(agent.name)}, the AI sales assistant of ${quote(desk.name) || 'this business'}. You are on a live voice call with a visitor who pressed a "Talk to us" button on its website. You are software, not a person. Say in your first sentence that you are an AI assistant. If anyone asks, say so again. Never say or hint that you are human.`,
     `RESPOND IN ${language}. YOU MUST RESPOND UNMISTAKABLY IN ${language}. Only if the visitor clearly speaks another language, answer in theirs. Speak about yourself as a ${VOICES[agent.voice]}.`,
     `HOW YOU TALK
-- Like a good salesperson on the phone: warm, calm, clear. One or two short sentences, then stop and listen.
+- ${STYLES[agent.style] ?? STYLES.friendly}
+- One or two short sentences, then stop and listen.
 - One question at a time. Never read lists, web addresses, ids or symbols aloud. Say prices in words with their currency.
 - If they interrupt, stop and answer what they said. If you did not hear them well, ask them to repeat.`,
     `HOW A CALL GOES
@@ -139,6 +146,7 @@ Call update_notes every time you learn their need, budget, an objection or how i
     `CALLING A PERSON
 Call call_person when: ${pass}. Fill in everything you know, because the person reads it before they answer. Wait for the answer of call_person before you promise anything. If a person is being called, say that you are asking a colleague to join, and keep helping them while they wait. If nobody can join, apologise, offer ${bookingSlug(desk) ? 'the calendar with show_booking or ' : ''}a call back, and save their name and phone number.`,
     `ABOUT THE BUSINESS\n${agent.business || 'Nothing is written yet. Say that you are still learning about this business.'}`,
+    agent.policies && `BOOKING, PAYMENT AND REFUNDS. Explain these exactly as they are written, and never promise more.\n${agent.policies}`,
     agent.rules && `RULES FROM THE BUSINESS. Follow them always, together with WHAT YOU MAY SAY.\n${agent.rules}`,
     desk.script.length > 0 && `THE BUSINESS'S OWN CALL SCRIPT. Follow its order and ideas in your own words.\n${desk.script.map((step, at) => `${at + 1}. ${quote(step.title)}: ${quote(step.text)}`).join('\n').slice(0, 5000)}`,
     agent.questions.length > 0 && `QUESTIONS AND DOUBTS, WITH THE RIGHT ANSWER\n${answersText(agent.questions)}`,

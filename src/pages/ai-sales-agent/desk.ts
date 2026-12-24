@@ -8,6 +8,7 @@ import type { ChatMessage, Handoff, Shown } from './callStore';
 import type { DeskFallback, Visitor } from './liveApi';
 import { openMedia, stopMedia } from './media';
 import { every } from './steady';
+import type { VoiceName } from './voiceLine';
 
 export type ItemKind = 'slide' | 'image' | 'pdf' | 'video' | 'file' | 'offer';
 export type FolderItem = { id: string; kind: ItemKind; title: string; body: string; url: string; lines?: { label: string; value: string }[]; price?: string; button?: string; productId?: string };
@@ -25,8 +26,9 @@ export type DeskSettings = {
 export type AgentVoiceName = 'Kore' | 'Aoede' | 'Leda' | 'Sulafat' | 'Puck' | 'Charon' | 'Orus' | 'Achird';
 export type AgentSpeech = 'ar-EG' | 'ar-SA' | 'ar' | 'en' | 'nl' | 'de';
 /** What the account tells its AI assistant. `first`: it answers before the team, instead of only when nobody can. */
+export type AgentStyle = 'friendly' | 'formal' | 'lively' | 'brief';
 export type AgentSettings = {
-  on: boolean; first: boolean; name: string; voice: AgentVoiceName; speech: AgentSpeech; business: string; opening: string; rules: string;
+  on: boolean; first: boolean; name: string; voice: AgentVoiceName; speech: AgentSpeech; style: AgentStyle; business: string; policies: string; opening: string; rules: string;
   questions: { q: string; a: string }[]; handoff: { ask: boolean; unsure: boolean; above: number };
 };
 /** What the assistant learned about the visitor. */
@@ -45,7 +47,9 @@ export type CallRecord = {
   booking?: { id: string; startsAt: string; name: string; status: 'Booked' | 'Canceled' };
   /** Set on every call that started with the AI assistant, also after a person took over. */
   agent?: boolean; agentName?: string; aiAt?: number; lineAt?: number; aiSeconds?: number; heard?: boolean; handoff?: Handoff;
-  notes?: AgentNotes; seen?: string[]; screen?: Shown; talk?: { from: 'agent' | 'guest'; text: string; at: number }[];
+  notes?: AgentNotes; seen?: string[]; screen?: Shown;
+  /** The last offer the visitor saw, and the last way to pay or book they got. */
+  shown?: { offer?: string; sent?: string }; talk?: { from: 'agent' | 'guest'; text: string; at: number }[];
 };
 
 const REPORT_MS = 15_000, TIDY_MS = 20_000, FORGOTTEN_MS = 10 * 60_000;
@@ -56,7 +60,7 @@ export const defaults: DeskSettings = {
   slug: '', live: true, name: '', logoUrl: '', color: '#7C3AED', language: 'ar', headline: '', timezone: 'Africa/Cairo', countryCode: '20', currency: 'EGP', contact: 'optional',
   mode: 'turns', ringSeconds: 20, waitSeconds: 60, useShifts: true, hours: { enabled: false, days: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu'], startTime: '10:00', endTime: '18:00' },
   fallbacks: [{ kind: 'details', on: true }, { kind: 'booking', on: false, slug: '' }, { kind: 'video', on: false, url: '' }], script: [], items: [],
-  agent: { on: false, first: false, name: '', voice: 'Kore', speech: 'ar-EG', business: '', opening: '', rules: '', questions: [], handoff: { ask: true, unsure: true, above: 0 } },
+  agent: { on: false, first: false, name: '', voice: 'Kore', speech: 'ar-EG', style: 'friendly', business: '', policies: '', opening: '', rules: '', questions: [], handoff: { ask: true, unsure: true, above: 0 } },
 };
 
 const deskFrom = (saved: Partial<DeskSettings>): DeskSettings => ({ ...defaults, ...saved, agent: { ...defaults.agent, ...saved.agent, handoff: { ...defaults.agent.handoff, ...saved.agent?.handoff } } });
@@ -124,7 +128,7 @@ export const askDesk = <T = { ok: true }>(operation: string, data: object = {}) 
 /** What this account may use, set by its admin and the platform. `null` means no limit. */
 export type DeskUsage = { used: number; minutes: number | null; reps: number | null; price: number; currency: string; balance: number | null; stop: '' | 'minutes' | 'wallet';
   /** `off`: the platform has not set up the AI voice. */
-  ai: { used: number; minutes: number; price: number; stop: '' | 'off' | 'minutes' | 'wallet' };
+  ai: { used: number; minutes: number; price: number; stop: '' | 'off' | 'minutes' | 'wallet'; voice?: VoiceName };
 };
 export const joinDesk = (name: string) => askDesk<{ deskId: string; full: boolean; usage: DeskUsage }>('join', { name });
 export const saveDesk = (settings: Partial<DeskSettings>) => askDesk('saveSettings', { settings });
@@ -133,9 +137,9 @@ export const skipResult = (callId: string) => askDesk('result', { callId, skip: 
 
 /** Talking to the assistant as it is written on the page now, saved or not. Nothing about it is kept. */
 export type TryAnswer = { reply?: unknown; end?: object; screen?: Shown; notes?: AgentNotes; visitor?: Visitor; person?: boolean; wanted?: boolean };
-export function tryLink(agent: AgentSettings, talk: () => TalkLine[], onDone: (name: string, answer: TryAnswer) => void): AgentLink {
+export function tryLink(agent: AgentSettings, voice: VoiceName | undefined, talk: () => TalkLine[], onDone: (name: string, answer: TryAnswer) => void): AgentLink {
   return {
-    join: again => askDesk('tryAgent', { act: 'join', agent, again, talk: talk().slice(-14) }).then(answer => ({ ...(answer as object), again })),
+    voice, join: (again, offer) => askDesk('tryAgent', { act: 'join', agent, again, talk: talk().slice(-14), ...(offer ? { offer } : {}) }).then(answer => ({ ...(answer as object), again })),
     act: async (name, args) => { const answer = await askDesk<TryAnswer>('tryAgent', { act: name, args, agent }); onDone(name, answer); return { reply: answer.reply, end: Boolean(answer.end) }; },
     say: async () => undefined,
   };
@@ -186,6 +190,22 @@ export async function loadResults(deskId: string, timezone: string, count: numbe
   ]);
   const saved = new Map(days.docs.map(item => [item.id, item.data() as DayNumbers]));
   return { days: dates.map(date => ({ ...saved.get(date), date })), calls: calls.docs.map(item => callFrom(item.id, item.data())).filter(call => dayIn(call.createdAt, timezone) >= dates[0]) };
+}
+
+/** One customer in the account's CRM, as far as the pipeline shows them. */
+export type Deal = { id: string; name?: string; phone?: string; email?: string; stage?: string; lifecycleStage?: string; value?: number; currency?: string; assignedAgentName?: string; owner?: string; sourceAssetName?: string; utmSource?: string; campaign?: string; nextFollowUp?: string; nextFollowUpAt?: string; lostReason?: string; lastActivity?: string; archived?: boolean };
+export type DealStage = { id: string; label: string; color: string };
+export const SALES_PIPELINE = 'ai-sales', MOST_DEALS = 300;
+/** The CRM's own records, newest first. There is no second list of customers. */
+export const watchDeals = (deskId: string, next: (deals: Deal[]) => void, fail: (error: Error) => void) =>
+  onSnapshot(query(collection(db, 'tenants', deskId, 'leads'), where('pipelineId', '==', SALES_PIPELINE), orderBy('lastActivity', 'desc'), limit(MOST_DEALS)), snap => next(snap.docs.map(item => ({ ...item.data() as Deal, id: item.id })).filter(deal => !deal.archived)), fail);
+/** The stages as this account keeps them in the CRM. Empty until the first call makes the pipeline. */
+export const watchStages = (deskId: string, next: (stages: DealStage[]) => void) =>
+  onSnapshot(doc(db, 'tenants', deskId, 'pipelines', SALES_PIPELINE), snap => next((snap.data()?.stages as DealStage[] | undefined) ?? []), () => next([]));
+/** Writes what the CRM's own board writes when a customer is moved. */
+export function moveDeal(deskId: string, id: string, stage: string) {
+  const at = new Date().toISOString();
+  return updateDoc(doc(db, 'tenants', deskId, 'leads', id), { stage, lifecycleStage: stage, lastActivity: at, updatedAt: at });
 }
 export const watchLeadCalls = (deskId: string, leadId: string, next: (calls: CallRecord[]) => void) =>
   onSnapshot(query(collection(db, 'salesDesks', deskId, 'calls'), where('leadId', '==', leadId), limit(50)), snap => next(snap.docs.map(item => callFrom(item.id, item.data())).sort((a, b) => b.createdAt - a.createdAt)), () => next([]));

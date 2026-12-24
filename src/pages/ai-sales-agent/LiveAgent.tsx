@@ -10,6 +10,7 @@ import { ContactFields } from './LiveOptions';
 import { trackOn } from './media';
 import { isShowing, SharedView } from './SharedView';
 import { refusalText, type VisitorCall } from './useVisitorCall';
+import { COMPANY } from './voiceLine';
 
 /** The button that starts a call with the AI assistant. It says who answers and what happens to the words before anyone presses it. */
 export function AgentStart({ call, desk, contact, onContact, quiet }: { call: VisitorCall; desk: PublicDesk; contact: Visitor; onContact: (next: Visitor) => void; quiet?: boolean }) {
@@ -24,7 +25,7 @@ export function AgentStart({ call, desk, contact, onContact, quiet }: { call: Vi
         <span>{asking ? <Loader2 size={17} className="sac-spin" /> : <Sparkles size={17} />}{asking ? t('Press Allow to use your microphone', 'اضغط سماح لاستخدام الميكروفون') : t('AI assistant, by voice', 'مساعد ذكاء اصطناعي بالصوت')}</span>
       </button>
       {call.refused && <p className="sac-error" role="alert">{refusalText(call.refused, t)}</p>}
-      <p className="slv-small">{t('You will talk to an AI, not a person. Google turns the voice into text, and the text is saved with your call.', 'ستتحدث مع ذكاء اصطناعي وليس شخصًا. تحوّل Google الصوت إلى نص، ويُحفظ النص مع مكالمتك.')}</p>
+      <p className="slv-small">{t('You will talk to an AI, not a person. {company} turns the voice into text, and the text is saved with your call.', 'ستتحدث مع ذكاء اصطناعي وليس شخصًا. تحوّل {company} الصوت إلى نص، ويُحفظ النص مع مكالمتك.', { company: COMPANY[desk.agent.voice ?? 'google'] })}</p>
     </form>
   );
 }

@@ -144,7 +144,7 @@ export async function syncCrm(db, tenantId, desk, call, now, details) {
     Object.assign(call, { leadId, contactKeys });
     return leadId;
   } catch (error) {
-    logger.error('AI Sales Agent could not update the CRM.', { tenantId, callId: call.id, message: error.message });
+    logger.error('AI Sales Agent could not update the CRM.', { tenantId, callId: call.id, problem: error.message });
     return call.leadId ?? '';
   }
 }
