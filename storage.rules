@@ -38,7 +38,7 @@ service firebase.storage {
     match /tenants/{tenantId}/commerce/{allPaths=**} {
       function workspaceMemberRole(scope) {
         let mRef = /databases/(default)/documents/tenants/$(scope)/members/$(request.auth.uid);
-        let sRef = /databases/(default)/documents/settings/team_$(scope)/members/$(request.auth.uid);
+        let sRef = /databases/(default)/documents/settings/$('team_' + scope)/members/$(request.auth.uid);
         return firestore.exists(sRef) && firestore.get(sRef).data.get('deleted', false) != true && firestore.get(sRef).data.get('active', true) != false
           ? firestore.get(sRef).data.get('role', '')
           : firestore.exists(mRef) && firestore.get(mRef).data.get('active', false)
@@ -68,7 +68,7 @@ service firebase.storage {
     match /tenants/{tenantId}/media/{allPaths=**} {
       function workspaceMediaMemberRole(scope) {
         let mRef = /databases/(default)/documents/tenants/$(scope)/members/$(request.auth.uid);
-        let sRef = /databases/(default)/documents/settings/team_$(scope)/members/$(request.auth.uid);
+        let sRef = /databases/(default)/documents/settings/$('team_' + scope)/members/$(request.auth.uid);
         return firestore.exists(sRef) && firestore.get(sRef).data.get('deleted', false) != true && firestore.get(sRef).data.get('active', true) != false
           ? firestore.get(sRef).data.get('role', '')
           : firestore.exists(mRef) && firestore.get(mRef).data.get('active', false)

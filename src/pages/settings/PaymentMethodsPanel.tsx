@@ -341,7 +341,11 @@ export function PaymentMethodsPanel({
   const identityChanged = !!gatewayProvider && !!gateway && (credentials.mode !== gateway.mode || gatewayProvider === 'paytabs' && credentials.region !== gateway.region || gatewayFields[gatewayProvider].some(field => !field.secret && !field.link && (credentials[field.key]?.trim() ?? '') !== (gateway.fields[field.key] ?? '')));
   const [managed, setManaged] = useState(false);
   const hideLegacyStripeCard = isAffiliatePayout || managed || source.scope === 'admin' || source.scope === 'super_admin';
+  /* Previous Active Methods visibility, preserved for rollback.
   const added = managed ? methods.filter(m => m.provider !== 'stripe') : methods;
+  */
+  const hideLegacyStripeRow = isAffiliatePayout ? managed : hideLegacyStripeCard;
+  const added = hideLegacyStripeRow ? methods.filter(m => m.provider !== 'stripe') : methods;
   const enabledCount = added.filter(method => method.enabled).length;
   const disabled = busy || loading || !admin || !!error || isRestrictedRole;
   if (isRestrictedRole) {
