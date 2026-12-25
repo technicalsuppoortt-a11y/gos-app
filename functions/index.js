@@ -1,4 +1,7 @@
 import { checkPlatformTool } from './platform-tools.js';
+import { publicSalesCallRequest, salesDeskRequest } from './sales-desk.js';
+import { salesControlRequest } from './sales-desk-control.js';
+import { linkBooking, linkOrder } from './sales-desk-links.js';
 import { recordAIUsage } from './ai-usage.js';
 import { structureVoice, transcribeVoice, transcriptionMinutes, voiceAudio } from './copilot-voice.js';
 import { generateBuilderDraft as generateBuilderDraftRequest } from './ai-builders.js';
@@ -75,6 +78,13 @@ setGlobalOptions({ region: 'us-central1', serviceAccount: 'gos-app-3c7fb@appspot
 
 initializeApp();
 const db = getFirestore(), auth = getAuth();
+// AI Sales Agent: visitors press the call button without an account, and the account's own people answer.
+export const publicSalesCall = onCall({ cors: true, invoker: 'public', timeoutSeconds: 30 }, request => publicSalesCallRequest(request, { db }));
+export const salesDesk = onCall({ cors: true, invoker: 'public', timeoutSeconds: 30 }, request => salesDeskRequest(request, { db, workspace }));
+export const salesControl = onCall({ cors: true, invoker: 'public', timeoutSeconds: 60 }, request => salesControlRequest(request, { actor, db }));
+// Shows payments and bookings on the sales call they came from. Only accounts that use the tool have calls to match.
+export const linkOrderToSalesCall = onDocumentWritten('tenants/{tenantId}/orders/{orderId}', event => linkOrder(db, { ...event.params, order: event.data?.after.data() }));
+export const linkBookingToSalesCall = onDocumentWritten('tenants/{tenantId}/bookings/{bookingId}', event => linkBooking(db, { ...event.params, booking: event.data?.after.data() }));
 export const supportChat = createSupportCallable({ actor, db });
 export const superAdminOperations = onCall({ cors: true, invoker: 'public', timeoutSeconds: 60 }, request => superAdminRequest(request, { actor, db, auth, appOrigin: appOrigin.value() }));
 export const affiliatePublic = onCall({ cors: true, invoker: 'public', timeoutSeconds: 60 }, request => affiliatePublicRequest(request, { db, auth }));
@@ -282,7 +292,7 @@ async function workspace(request, permission, options = {}) {
     throw new HttpsError('permission-denied', 'Viewers have read-only access and cannot modify workspace data.');
   }
 
-  try {
+  if (!options.evenIfOff) try {
     await checkPlatformTool(db, user.tenantId, permission);
   } catch (err) {
     if (user.accountType === 'agency' || !isAdmin && !isOwner) throw err;
@@ -841,7 +851,7 @@ export const settingsService = onCall(async request => {
       const entries = await root.collection('auditLogs').orderBy('createdAt', 'desc').limit(50).get();
       return { entries: entries.docs.map(item => `${item.data().createdAt} · ${item.data().description}`) };
     }
-    const allowed = ['home', 'copilot', 'funnels', 'inbox', 'inbox.send', 'crm', 'follow-up', 'booking', 'products', 'analytics', 'settings'];
+    const allowed = ['home', 'copilot', 'funnels', 'inbox', 'inbox.send', 'crm', 'follow-up', 'booking', 'products', 'analytics', 'ai-sales-agent', 'settings'];
     if (method !== 'DELETE' && (!body || !Array.isArray(body.permissions) || body.permissions.some(permission => !allowed.includes(permission)) || !['Admin', 'Manager', 'Sales', 'Support', 'Member'].includes(body.role))) throw new HttpsError('invalid-argument', 'Choose valid team permissions and a role.');
     let id = path.split('/')[2];
     if (path === '/team' && method === 'POST') {

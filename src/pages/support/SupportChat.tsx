@@ -1,14 +1,15 @@
-import { Suspense, lazy, useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { useSelector } from 'react-redux';
 import { Timestamp, collection, limit, onSnapshot, orderBy, query, where } from 'firebase/firestore';
 import { ref, uploadBytes } from 'firebase/storage';
 import { ArrowLeft, CheckCheck, MessageCircle, Mic, Square, Paperclip, Reply, Send, X, Plus, MoreHorizontal, Copy, Forward, Pencil, Trash2, Smile, Pin, PinOff, RefreshCw } from 'lucide-react';
 import type { RootState } from '../../store';
 import { auth, db, storage, callBackend, backendError } from '../../backend/firebase';
+import { registerScopedCacheClearer } from '../../backend/bootCache';
 import { useUILanguage, translateText } from '../../i18n/display';
 import { SupportDialog } from './SupportDialog';
 import { SupportMedia } from './SupportMedia';
-import { fetchSupportContacts } from './supportPrefetch';
+import { fetchSupportContacts, readCachedSupportContacts, readCachedSupportRooms, writeCachedSupportRooms } from './supportPrefetch';
 import { formatDuration, inspectAudio, roleLabel, roomKey, tokenizeSupportLinks, type Contact, type Attachment, type Message, type Room } from './support-model';
 import './support.css';
 
@@ -41,10 +42,28 @@ function SupportLinkedText({ text }: { text: string }) {
 }
 
 const request = <T,>(data: Record<string, unknown>, timeout?: number) => callBackend<T>('supportChat', data, timeout);
-const CONTACTS_CACHE_PREFIX = 'gos-support-contacts:';
 const emojis = ['👍', '❤️', '😂', '🎉', '🙏', '👀'];
+const INITIAL_MESSAGE_LIMIT = 50;
+const ROOMS_LIST_LIMIT = 100;
+const MAX_CACHED_MESSAGE_ROOMS = 15;
+const roomMessagesCache = new Map<string, Message[]>();
+
+registerScopedCacheClearer(() => {
+  roomMessagesCache.clear();
+});
+
+function setCachedRoomMessages(key: string, nextMessages: Message[]) {
+  if (roomMessagesCache.has(key)) roomMessagesCache.delete(key);
+  roomMessagesCache.set(key, nextMessages);
+  if (roomMessagesCache.size > MAX_CACHED_MESSAGE_ROOMS) {
+    const oldest = roomMessagesCache.keys().next().value;
+    if (oldest) roomMessagesCache.delete(oldest);
+  }
+}
+
 export function SupportChat() {
-  const { user, role } = useSelector((s: RootState) => s.auth);
+  const { user, role, tenant } = useSelector((s: RootState) => s.auth);
+  const tenantId = tenant?.id ?? '';
   const uiLang = useUILanguage();
   const ar = uiLang.startsWith('ar');
   const t = (en: string, arabic: string) => ar ? arabic : translateText(en);
@@ -55,28 +74,35 @@ export function SupportChat() {
     if (uiLang.startsWith('de')) return dt.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit', hour12: false });
     return dt.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
   };
-  const [contacts, setContacts] = useState<Contact[]>([]), [selected, setSelected] = useState<Contact | null>(null);
-  const [roomId, setRoomId] = useState(''), [openedRoomId, setOpenedRoomId] = useState(''), [messages, setMessages] = useState<Message[]>([]), [optimisticMessages, setOptimisticMessages] = useState<Message[]>([]), [rooms, setRooms] = useState<Room[]>([]), [roomsLoaded, setRoomsLoaded] = useState(false);
+  const initialContacts = user?.id && role ? readCachedSupportContacts(user.id, role, tenantId) : null;
+  const initialRooms = user?.id ? readCachedSupportRooms(user.id, tenantId) : null;
+  const [contacts, setContacts] = useState<Contact[]>(() => initialContacts ?? []);
+  const [selected, setSelected] = useState<Contact | null>(() => (role === 'USER' && initialContacts?.length === 1 ? initialContacts[0] : null));
+  const [roomId, setRoomId] = useState(''), [openedRoomId, setOpenedRoomId] = useState(''), [messages, setMessages] = useState<Message[]>([]), [optimisticMessages, setOptimisticMessages] = useState<Message[]>([]), [rooms, setRooms] = useState<Room[]>(() => initialRooms ?? []), [roomsLoaded, setRoomsLoaded] = useState(() => Boolean(initialRooms));
   const [pinnedMessages, setPinnedMessages] = useState<Message[]>([]);
   const [search, setSearch] = useState(''), [text, setText] = useState(''), [files, setFiles] = useState<File[]>([]), [reply, setReply] = useState<Message | null>(null);
-  const [error, setError] = useState(''), [notice, setNotice] = useState(''), [loading, setLoading] = useState(true), [busy, setBusy] = useState(false);
-  const [contactsError, setContactsError] = useState(''), contactsLoaded = useRef(false);
+  const [error, setError] = useState(''), [notice, setNotice] = useState(''), [loading, setLoading] = useState(() => Boolean(user?.id && role && !initialContacts)), [busy, setBusy] = useState(false);
+  const [contactsError, setContactsError] = useState(''), contactsLoaded = useRef(Boolean(initialContacts));
   const [contactRevision, setContactRevision] = useState(0), [tab, setTab] = useState<'USER' | 'SUPER_ADMIN'>('USER');
   const [picker, setPicker] = useState<'new' | Message | null>(null), [pickerSearch, setPickerSearch] = useState('');
   const [editing, setEditing] = useState<string | null>(null), [editText, setEditText] = useState('');
   const [menu, setMenu] = useState<{ id: string; above: boolean } | null>(null), [reactionId, setReactionId] = useState('');
-  const [messageLimit, setMessageLimit] = useState(100), [recording, setRecording] = useState(false), [recordingSeconds, setRecordingSeconds] = useState(0);
+  const [messageLimit, setMessageLimit] = useState(INITIAL_MESSAGE_LIMIT), [recording, setRecording] = useState(false), [recordingSeconds, setRecordingSeconds] = useState(0);
   const end = useRef<HTMLDivElement>(null), list = useRef<HTMLDivElement>(null), menuElement = useRef<HTMLDivElement>(null);
   const pending = useRef<{ signature: string; messageId: string; attachments: Attachment[] } | null>(null);
   const forwarding = useRef<{ source: string; target: string; id: string } | null>(null);
   const recorder = useRef<MediaRecorder | null>(null), mounted = useRef(true), recordingTimer = useRef<ReturnType<typeof setInterval> | undefined>(undefined);
   const olderScroll = useRef<{ top: number; height: number } | null>(null), serial = useRef(0);
+  const lastReadMarkerRef = useRef('');
   useEffect(() => {
-    serial.current++; setSelected(null); setRoomId(''); setOpenedRoomId(''); setMessages([]); setRooms([]); setRoomsLoaded(false); setContacts([]); setBusy(false); setError(''); setNotice(''); setContactsError(''); contactsLoaded.current = false; pending.current = null;
+    const cachedRooms = user?.id ? readCachedSupportRooms(user.id, tenantId) : null;
+    const cachedContacts = user?.id && role ? readCachedSupportContacts(user.id, role, tenantId) : null;
+    serial.current++; lastReadMarkerRef.current = ''; setSelected(role === 'USER' && cachedContacts?.length === 1 ? cachedContacts[0] : null); setRoomId(''); setOpenedRoomId(''); setMessages([]); setRooms(cachedRooms ?? []); setRoomsLoaded(Boolean(cachedRooms)); setContacts(cachedContacts ?? []); setBusy(false); setError(''); setNotice(''); setContactsError(''); contactsLoaded.current = Boolean(cachedContacts); pending.current = null;
     if (recorder.current?.state === 'recording') recorder.current.stop();
     recorder.current?.stream.getTracks().forEach(track => track.stop());
     clearInterval(recordingTimer.current); setRecording(false);
-  }, [user?.id]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id, tenantId]);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; clearInterval(recordingTimer.current); if (recorder.current) { recorder.current.onstop = null; if (recorder.current.state !== 'inactive') recorder.current.stop(); recorder.current.stream.getTracks().forEach(track => track.stop()); } }; }, []);
   useEffect(() => {
     if (!menu) return;
@@ -109,20 +135,25 @@ export function SupportChat() {
     } catch (e) { stream?.getTracks().forEach(track => track.stop()); setError(backendError(e)); }
   }
   useEffect(() => {
+    if (!user?.id || !role) {
+      setLoading(false);
+      return;
+    }
     let active = true; setError(''); setContactsError('');
     // Render the last known contact list instantly while the backend refreshes it.
-    const cacheKey = user?.id ? `${CONTACTS_CACHE_PREFIX}${user.id}:${role}` : '';
-    let cached: Contact[] | null = null;
-    if (cacheKey) { try { const raw = sessionStorage.getItem(cacheKey); if (raw) cached = JSON.parse(raw) as Contact[]; } catch { cached = null; } }
-    if (cached && Array.isArray(cached)) {
-      setContacts(cached); setLoading(false);
-      if (role === 'USER' && cached.length === 1) setSelected(previous => previous ?? cached![0]);
-    } else if (!contactsLoaded.current) setLoading(true);
-    void fetchSupportContacts(user?.id ?? '', role ?? '', contactRevision > 0).then(next => {
+    const cached = readCachedSupportContacts(user.id, role, tenantId);
+    if (cached) {
+      setContacts(cached);
+      contactsLoaded.current = true;
+      setLoading(false);
+      if (role === 'USER' && cached.length === 1) setSelected(previous => previous ?? cached[0]);
+    } else if (!contactsLoaded.current) {
+      setLoading(true);
+    }
+    void fetchSupportContacts(user.id, role, contactRevision > 0, tenantId).then(next => {
       if (!active) return;
       contactsLoaded.current = true;
       setContacts(next); setContactsError('');
-      if (cacheKey) { try { sessionStorage.setItem(cacheKey, JSON.stringify(next)); } catch { /* storage unavailable */ } }
       if (role === 'USER' && next.length === 1) setSelected(previous => previous ?? next[0]);
     }).catch(e => {
       if (!active) return;
@@ -133,7 +164,7 @@ export function SupportChat() {
     }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user?.id, role, contactRevision]);
+  }, [user?.id, role, tenantId, contactRevision]);
   const selectedRoomId = selected && user?.id ? roomKey(user.id, selected.id) : '';
   const singleUserRoomId = role === 'USER' && !selected && rooms.length === 1 ? rooms[0].id : '';
   const activeRoomId = roomId || selectedRoomId || singleUserRoomId;
@@ -147,11 +178,14 @@ export function SupportChat() {
   useEffect(() => {
     if (!user?.id) return;
     if (auth.currentUser && auth.currentUser.uid !== user.id) return;
+    // Bounded query without composite orderBy to avoid requiring an undeployed Firestore index.
     return onSnapshot(
-      query(collection(db, 'supportRooms'), where('participants', 'array-contains', user.id)),
+      query(collection(db, 'supportRooms'), where('participants', 'array-contains', user.id), limit(ROOMS_LIST_LIMIT)),
       snap => {
-        setRooms(snap.docs.map(d => ({ ...d.data(), id: d.id } as Room)));
+        const nextRooms = snap.docs.map(d => ({ ...d.data(), id: d.id } as Room));
+        setRooms(nextRooms);
         setRoomsLoaded(true);
+        writeCachedSupportRooms(user.id, tenantId, nextRooms);
       },
       e => {
         setRoomsLoaded(true);
@@ -159,9 +193,9 @@ export function SupportChat() {
         setError(backendError(e));
       },
     );
-  }, [user?.id]);
+  }, [user?.id, tenantId]);
   useEffect(() => {
-    serial.current++; setRoomId(''); setOpenedRoomId(''); setOptimisticMessages([]); setText(''); setFiles([]); setReply(null); setEditing(null); setMenu(null); setMessageLimit(100); setError(''); pending.current = null;
+    serial.current++; setRoomId(''); setOpenedRoomId(''); setOptimisticMessages([]); setText(''); setFiles([]); setReply(null); setEditing(null); setMenu(null); setMessageLimit(INITIAL_MESSAGE_LIMIT); setError(''); pending.current = null;
     if (!selected || !user?.id) return;
     let active = true;
     const immediateRoomId = roomKey(user.id, selected.id);
@@ -182,9 +216,11 @@ export function SupportChat() {
     return () => { active = false; };
   }, [selected?.id, user?.id]);
   useEffect(() => {
+    const cacheKey = user?.id && activeRoomId ? `${user.id}:${activeRoomId}` : '';
     if (prevActiveRoomRef.current !== activeRoomId) {
       prevActiveRoomRef.current = activeRoomId;
-      setMessages([]);
+      const cached = cacheKey ? roomMessagesCache.get(cacheKey) : undefined;
+      setMessages(cached ?? []);
       setPinnedMessages([]);
     }
     if (!activeRoomId || !activeRoomExists) return;
@@ -192,17 +228,32 @@ export function SupportChat() {
     return onSnapshot(query(collection(db, 'supportRooms', activeRoomId, 'messages'), orderBy('createdAt', 'desc'), limit(messageLimit)), snap => {
       const nextMsgs = snap.docs.map(d => ({ ...d.data(), id: d.id } as Message)).reverse();
       const confirmedIds = new Set(nextMsgs.map(m => m.id));
+      if (cacheKey) setCachedRoomMessages(cacheKey, nextMsgs);
       setMessages(nextMsgs);
       setOptimisticMessages(prev => prev.filter(m => !confirmedIds.has(m.id)));
     }, () => { /* room doc may not exist until first message is sent */ });
   }, [activeRoomId, activeRoomExists, user?.id, messageLimit]);
+  const roomsById = useMemo(() => new Map(rooms.map(r => [r.id, r])), [rooms]);
   useEffect(() => {
-    if (!selected || !roomId || !messages.length) return;
-    const hasPeerMessages = messages.some(m => m.authorId && m.authorId !== user?.id);
-    if (hasPeerMessages && document.visibilityState === 'visible') {
-      void request({ operation: 'read', recipientId: selected.id }).catch(() => {});
-    }
-  }, [selected?.id, roomId, messages, user?.id]);
+    if (!selected || !roomId || !messages.length || !user?.id) return;
+    const latestPeerMsg = [...messages].reverse().find(m => m.authorId && m.authorId !== user.id);
+    if (!latestPeerMsg || document.visibilityState !== 'visible') return;
+    const activeRoom = roomsById.get(roomId);
+    const hasUnread = activeRoom
+      ? Boolean(
+          activeRoom.lastAuthorId &&
+          activeRoom.lastAuthorId !== user.id &&
+          (!activeRoom.readAt?.[user.id] ||
+            (activeRoom.updatedAt?.toMillis?.() ?? 0) > (activeRoom.readAt[user.id]?.toMillis?.() ?? 0)),
+        )
+      : true;
+    const marker = `${roomId}:${latestPeerMsg.id}`;
+    if (!hasUnread || lastReadMarkerRef.current === marker) return;
+    lastReadMarkerRef.current = marker;
+    void request({ operation: 'read', recipientId: selected.id }).catch(() => {
+      if (lastReadMarkerRef.current === marker) lastReadMarkerRef.current = '';
+    });
+  }, [selected?.id, roomId, messages, user?.id, roomsById]);
   useEffect(() => {
     if (!activeRoomId || !activeRoomExists) { setPinnedMessages([]); return; }
     if (auth.currentUser && user?.id && auth.currentUser.uid !== user.id) return;
@@ -321,10 +372,10 @@ export function SupportChat() {
   const visibleMessages = mergedMessages.filter(m => !m.hiddenFor?.includes(user?.id ?? ''));
   const visiblePins = pinnedMessages.filter(m => !m.deleted && !m.hiddenFor?.includes(user?.id ?? ''));
   const scopedContacts = contacts.filter(c => role !== 'ADMIN' || c.role === tab);
-  const getRoom = (c: Contact) => rooms.find(r => r.id === roomKey(user!.id, c.id));
+  const getRoom = (c: Contact) => (user?.id ? roomsById.get(roomKey(user.id, c.id)) : undefined);
   const listContacts = scopedContacts.filter(c => c.name.toLowerCase().includes(search.toLowerCase()) && (getRoom(c) || selected?.id === c.id || role === 'USER' || c.role === 'SUPER_ADMIN')).sort((a, b) => (getRoom(b)?.updatedAt?.toMillis() ?? 0) - (getRoom(a)?.updatedAt?.toMillis() ?? 0));
   const pickerContacts = (picker === 'new' ? scopedContacts : contacts).filter(c => c.name.toLowerCase().includes(pickerSearch.toLowerCase()));
-  const room = rooms.find(r => r.id === roomId), peerRead = selected && room?.readAt?.[selected.id]?.toMillis();
+  const room = roomId ? roomsById.get(roomId) : undefined, peerRead = selected && room?.readAt?.[selected.id]?.toMillis();
   return <section className={`support-chat${selected ? ' has-thread' : ''}`} dir={ar ? 'rtl' : 'ltr'}>
     <aside className="support-contacts"><header><MessageCircle size={22}/><h1>{t('Support', 'الدعم')}</h1></header>
       {role === 'SUPER_ADMIN' && <Suspense fallback={null}><SupportAssignments onSaved={() => { setSelected(null); setContactRevision(n => n + 1); }}/></Suspense>}

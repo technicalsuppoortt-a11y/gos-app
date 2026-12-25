@@ -1,13 +1,14 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { browserStorage, sessionStorageFallback as sessionStorage } from '../utils/browserStorage';
-import { createUserWithEmailAndPassword, onIdTokenChanged, signInWithEmailAndPassword, signOut, updatePassword, type User } from 'firebase/auth';
+import { createUserWithEmailAndPassword, onIdTokenChanged, signInWithEmailAndPassword, signOut, updatePassword, type IdTokenResult, type User } from 'firebase/auth';
 import { collection, doc, getDoc, getDocs, limit, onSnapshot, query, setDoc, where } from 'firebase/firestore';
 import { primaryAuth as auth, primaryDb as db, callBackend } from './firebase';
 import { INITIAL_CUSTOMER_PORTAL_PASSWORD, sha256Hex } from './customerPortal';
 import { clearImpersonationContext, restorePersistedImpersonation, returnToAdmin } from './impersonation';
 import { store } from '../store';
-import { loginSuccess, logout } from '../store/slices/authSlice';
+import { loginSuccess, logout, updateTenantProfile } from '../store/slices/authSlice';
 import { SessionReadyContext } from './sessionState';
+import { clearAllScopedUserCaches, readBootSessionSnapshot, writeBootSessionSnapshot } from './bootCache';
 import type { StoredAuth, Role } from '../types/auth';
 import { isPlatformTeamRole } from '../router/platformAccess';
 import { clearPhoenixBrand, getPhoenixBrand, loadPhoenixBrand } from './phoenixBrand';
@@ -24,6 +25,7 @@ import { translateTextForLanguage } from '../i18n/display';
 
 function resetGlobalBrandSurface() {
   writeBootAuthScope(null);
+  clearAllScopedUserCaches();
   clearPhoenixBrand();
   clearPreloaderBrand();
   clearCachedWorkspacePreferences();
@@ -194,22 +196,21 @@ function triggerFirstLoginWelcomeOnce(
     });
 }
 
-export async function resolveSession(user: User, forceRefreshToken = false): Promise<StoredAuth> {
-  const tokenResult = await user.getIdTokenResult(forceRefreshToken);
-  // The team lookups need only the signed-in account, so they start alongside the profile read.
-  // Their results are still applied in the same order as before.
+export async function resolveSession(user: User, forceRefreshToken = false, preloadedTokenResult?: IdTokenResult): Promise<StoredAuth> {
+  // Start token result, profile read, and team lookups in parallel to remove the sequential boot waterfall.
+  const tokenResultPromise = preloadedTokenResult
+    ? Promise.resolve(preloadedTokenResult)
+    : user.getIdTokenResult(forceRefreshToken);
   const teamLookup = (key: string) => getDoc(doc(db, 'settings', key)).catch(() => null);
   const keyForEmail = (email: string) => email.replace(/[^a-z0-9@._-]/g, '_');
   const signInEmail = (user.email || '').trim().toLowerCase();
   const uidLookup = teamLookup(`teamMemberUid_${user.uid}`);
   const signInEmailLookup = signInEmail ? teamLookup(`teamMember_${keyForEmail(signInEmail)}`) : null;
-  let data: Record<string, any> | undefined;
-  try {
-    const profile = await getDoc(doc(db, 'users', user.uid));
-    data = profile.data();
-  } catch {
-    data = undefined;
-  }
+  const profilePromise = getDoc(doc(db, 'users', user.uid))
+    .then(profile => profile.data())
+    .catch(() => undefined);
+  const [tokenResult, initialData] = await Promise.all([tokenResultPromise, profilePromise]);
+  let data: Record<string, any> | undefined = initialData;
 
   // Invited users may have been provisioned under a different document ID.
   if (!data && user.email) {
@@ -229,6 +230,9 @@ export async function resolveSession(user: User, forceRefreshToken = false): Pro
       signInEmailLookup ?? (emailKey ? teamLookup(`teamMember_${emailKey}`) : null),
     ]);
     let teamRecord = (uidLookupSnap?.exists() ? uidLookupSnap.data() : null) ?? (emailLookupSnap?.exists() ? emailLookupSnap.data() : null);
+    // Another workspace's owner can write a lookup for any email. An account that already has its own
+    // workspace stays there.
+    if (teamRecord && data?.tenantId && !data.isTeamMember && teamRecord.tenantId !== data.tenantId) teamRecord = null;
 
     // Also check live member document inside the workspace team collection if tenantId is known
     const candidateScope = String(teamRecord?.tenantId || data?.tenantId || '').trim();
@@ -418,11 +422,24 @@ export async function resolveSession(user: User, forceRefreshToken = false): Pro
   }
   let phoenix = null;
   if (!impersonating && data?.phoenixUid && !isPlatformTeamRole(role)) {
-    try {
-      phoenix = await loadPhoenixBrand(user.uid, data.phoenixUid, tenantId, user.email || '');
-    } catch {
-      phoenix = null;
+    const cachedPhoenix = getPhoenixBrand();
+    if (cachedPhoenix?.uid === user.uid) {
+      phoenix = cachedPhoenix;
     }
+    // Hydrate Phoenix brand assets in the background so initial shell rendering never waits on snapshot reads.
+    void loadPhoenixBrand(user.uid, data.phoenixUid, tenantId, user.email || '')
+      .then(loaded => {
+        const authState = store.getState().auth;
+        if (
+          loaded &&
+          auth.currentUser?.uid === user.uid &&
+          authState.user?.id === user.uid &&
+          authState.tenant?.id === tenantId
+        ) {
+          store.dispatch(updateTenantProfile({ name: loaded.brand.name, logo: loaded.logo }));
+        }
+      })
+      .catch(() => {});
   }
   if (!phoenix && (!impersonating || isPlatformTeamRole(role) || getPhoenixBrand()?.uid !== user.uid)) {
     if (!impersonating) clearPhoenixBrand();
@@ -515,24 +532,6 @@ export async function login(email: string, password: string) {
     }
     let credential = await signInWithEmailAndPassword(auth, email.trim(), password).catch(async error => {
       if (!['auth/invalid-credential', 'auth/user-not-found', 'auth/wrong-password'].includes(error.code)) throw error;
-      const emailKey = cleanEmail.replace(/[^a-z0-9@._-]/g, '_');
-      // Check if this is an invited workspace team member whose Firebase Auth account needs lazy initialization
-      try {
-        const teamSnap = await getDoc(doc(db, 'settings', `teamMember_${emailKey}`));
-        if (teamSnap.exists()) {
-          const teamData = teamSnap.data();
-          if (
-            !teamData?.deleted &&
-            teamData?.active !== false &&
-            typeof teamData?.authPassword === 'string' &&
-            teamData.authPassword === password
-          ) {
-            return await createUserWithEmailAndPassword(auth, cleanEmail, password);
-          }
-        }
-      } catch {
-        // Proceed to customer portal / Phoenix fallback if team lookup fails
-      }
       // Lazy customer portal Auth initialization if approved with initial password `12345678`
       if (password === INITIAL_CUSTOMER_PORTAL_PASSWORD) {
         try {
@@ -670,13 +669,50 @@ export function FirebaseSession({ children }: { children: ReactNode }) {
           setReady(true);
           return;
         }
-        const session = await resolveSession(user);
+        const cachedBoot =
+          !store.getState().auth.impersonation &&
+          (typeof window === 'undefined' || window.location.pathname !== '/auth/phoenix')
+            ? readBootSessionSnapshot(user.uid)
+            : null;
+        const claimRoleRaw =
+          typeof initialToken.claims.role === 'string'
+            ? initialToken.claims.role.toUpperCase()
+            : undefined;
+        const claimTenantRaw =
+          typeof initialToken.claims.tenantId === 'string'
+            ? initialToken.claims.tenantId
+            : undefined;
+        const bootSnapshotValid = Boolean(
+          cachedBoot &&
+            (!claimRoleRaw || claimRoleRaw === 'USER') &&
+            (!claimTenantRaw || claimTenantRaw === cachedBoot.tenant?.id),
+        );
+        if (bootSnapshotValid && cachedBoot) {
+          store.dispatch(loginSuccess({ ...cachedBoot, token: initialToken.token }));
+          setReady(true);
+        }
+        const session = await resolveSession(user, false, initialToken);
         if (current !== generation) return;
         const original = store.getState().auth.impersonation;
         if (original && (session.user.id !== original.user.id || !['ADMIN', 'SUPER_ADMIN'].includes(session.role))) {
           clearImpersonationContext(false, true);
         }
-        store.dispatch(loginSuccess(session));
+        const prevAuth = store.getState().auth;
+        const shouldDispatch =
+          !bootSnapshotValid ||
+          !prevAuth.isAuthenticated ||
+          prevAuth.token !== session.token ||
+          prevAuth.role !== session.role ||
+          prevAuth.tenant?.id !== session.tenant?.id ||
+          prevAuth.tenant?.name !== session.tenant?.name ||
+          prevAuth.tenant?.logo !== session.tenant?.logo ||
+          JSON.stringify(prevAuth.user) !== JSON.stringify(session.user);
+        if (shouldDispatch) {
+          store.dispatch(loginSuccess(session));
+        }
+        if (!store.getState().auth.impersonation) {
+          writeBootSessionSnapshot(session);
+        }
         if (!store.getState().auth.impersonation && (session.role === 'ADMIN' || session.role === 'SUPER_ADMIN')) {
           await restorePersistedImpersonation(session);
           if (current !== generation) return;

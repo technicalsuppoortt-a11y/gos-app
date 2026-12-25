@@ -8,6 +8,7 @@ import { PUBLISHED_SITES } from '../backend/siteDomains';
 import { PublishedPage } from './PublishedPage';
 import { resolveAssetLanguage } from './asset-language';
 import type { Asset } from './asset-model';
+import { CallBar } from './ai-sales-agent/CallBar';
 import type { PublicCaptureConfig } from './builder-form-capture';
 import { translateText, useUILanguage } from '../i18n/display';
 
@@ -245,7 +246,7 @@ export function PublicPublishedAssetPage() {
 
   const activePage = asset.document.pages.find(p => p.id === pageId) ?? asset.document.pages[0];
   const resolvedLang = resolveAssetLanguage(asset, activePage);
-  return (
+  return (<>
     <PublishedPage
       asset={asset}
       pageId={pageId}
@@ -260,7 +261,8 @@ export function PublicPublishedAssetPage() {
         }
       }}
     />
-  );
+    {capture && <CallBar tenantId={capture.tenantId} language={resolvedLang} page={activePage?.name || asset.name} assetId={asset.id} />}
+  </>);
 }
 
 export default PublicPublishedAssetPage;

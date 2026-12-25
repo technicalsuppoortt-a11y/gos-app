@@ -49,9 +49,21 @@ export function workspaceResources(pathname: string, allowed: readonly string[])
     return allowed.filter(resource => needed.has(resource));
   }
 
-  // 6. Automation, AI Follow-up, Ads & Marketing routes
-  if (/^\/(?:dashboard\/)?(?:automation|follow-up|ai-followup|ads|marketing|marketing-tracking)(?:\/.*)?$/.test(pathname)) {
+  // 6. Automation & AI Follow-up routes (exclude heavy builder assets collection)
+  if (isAutomationOrFollowUpRoute(pathname)) {
+    const needed = new Set(['workspaceState', 'members', 'workflows', 'pipelines', 'leads', 'conversations', 'events']);
+    return allowed.filter(resource => needed.has(resource));
+  }
+
+  // 6b. Ads & Marketing routes
+  if (/^\/(?:dashboard\/)?(?:ads|marketing|marketing-tracking)(?:\/.*)?$/.test(pathname)) {
     const needed = new Set(['workspaceState', 'members', 'workflows', 'campaigns', 'emailTemplates', 'waTemplates', 'pipelines', 'leads', 'conversations', 'handoffLogs', 'events', 'assets']);
+    return allowed.filter(resource => needed.has(resource));
+  }
+
+  // The call desk uses calendars and products in its settings and sales folder. Calls have their own listeners.
+  if (/^\/(?:dashboard\/)?ai-sales-agent\/?$/.test(pathname)) {
+    const needed = new Set(['workspaceState', 'members', 'calendars', 'products']);
     return allowed.filter(resource => needed.has(resource));
   }
 
@@ -104,7 +116,7 @@ export function workspaceBlockingResources(pathname: string, allowed: readonly s
   if (isDashboardHomeRoute(pathname)) {
     return [];
   }
-  if (/^\/(?:dashboard\/)?(?:settings|integrations|domains|support|media-storage|analytics)(?:\/.*)?$/.test(pathname)) {
+  if (/^\/(?:dashboard\/)?(?:settings|integrations|domains|support|media-storage|analytics|ai-sales-agent)(?:\/.*)?$/.test(pathname)) {
     return allowed.filter(resource => resource === 'workspaceState');
   }
   if (/^\/(?:dashboard\/)?(?:funnels|websites|forms)(?:\/.*)?$/.test(pathname)) {
@@ -127,6 +139,10 @@ export function isSupportRoute(pathname: string) {
 
 export function isMediaStorageRoute(pathname: string) {
   return /^\/(?:dashboard\/)?media-storage(?:\/.*)?$/.test(pathname);
+}
+
+export function isAutomationOrFollowUpRoute(pathname: string) {
+  return /^\/(?:dashboard\/)?(?:automation|follow-up|ai-followup)(?:\/.*)?$/.test(pathname);
 }
 
 export function isAnalyticsRoute(pathname: string) {

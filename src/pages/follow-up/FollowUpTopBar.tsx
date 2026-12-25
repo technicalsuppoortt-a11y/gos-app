@@ -27,6 +27,7 @@ type Props = {
   busy?: boolean;
   activeTab: FollowUpMainTab;
   onSelectTab: (tab: FollowUpMainTab) => void;
+  onPreloadTab?: (tab: FollowUpMainTab) => void;
   onToggleChannel: (channelId: TopBarChannelItem['id'], next: boolean) => void;
   onOpenChannelSettings: (channelId: TopBarChannelItem['id']) => void;
   onToggleMaster: (next: boolean) => void;
@@ -92,12 +93,13 @@ const CHANNEL_CLASS: Record<TopBarChannelItem['id'], string> = {
   website: 'is-webchat',
 };
 
-export const FollowUpTopBar: React.FC<Props> = ({
+export const FollowUpTopBar: React.FC<Props> = React.memo(({
   channels,
   masterEnabled,
   busy = false,
   activeTab,
   onSelectTab,
+  onPreloadTab,
   onToggleChannel,
   onOpenChannelSettings,
   onToggleMaster,
@@ -230,6 +232,8 @@ export const FollowUpTopBar: React.FC<Props> = ({
               aria-selected={active}
               className={`fu-tab-btn ${active ? 'is-active' : ''}`}
               onClick={() => onSelectTab(item.key)}
+              onMouseEnter={() => onPreloadTab?.(item.key)}
+              onFocus={() => onPreloadTab?.(item.key)}
             >
               <Icon size={16} strokeWidth={active ? 2.3 : 1.9} />
               <span>{item.label}</span>
@@ -246,4 +250,4 @@ export const FollowUpTopBar: React.FC<Props> = ({
       </nav>
     </div>
   );
-};
+});

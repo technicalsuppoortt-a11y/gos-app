@@ -1,4 +1,3 @@
-import { StripeConnectReturn } from '../pages/settings/StripeConnectPanel';
 import { PlatformToolBoundary } from '../backend/platformTools';
 import type { RouteObject } from 'react-router-dom';
 import { WorkspaceData } from '../backend/workspace';
@@ -19,6 +18,7 @@ import {
   LazyAdminSupportChat as SupportChat,
   LazyAdminTemplateEditorPage as AdminTemplateEditorPage,
   LazyAdminTools as AdminTools,
+  LazySalesControl as SalesControl,
   LazyAdminUsers as AdminUsers,
   LazyAdminWorkspace as AdminWorkspace,
   LazyBusinessAssetsPage as BusinessAssetsPage,
@@ -29,6 +29,7 @@ import {
 import {
   LazyActivityPage as ActivityPage,
   LazyAdsManager as AdsManager,
+  LazyAISalesAgent as AISalesAgentPage,
   LazyAICopilot as AICopilot,
   LazyAppointmentEditorPage as AppointmentEditorPage,
   LazyBookingEditorPage as BookingEditorPage,
@@ -45,6 +46,7 @@ import {
 } from './userPreload';
 export { preloadAdminRoute, warmAdminRoutes, preloadUserRoute, warmUserDashboardRoutes };
 const CommercePolicyPage = lazy(() => import('../pages/commerce/CommercePolicyPage').then(module => ({ default: module.CommercePolicyPage })));
+const StripeConnectReturn = lazy(() => import('../pages/settings/StripeConnectPanel').then(module => ({ default: module.StripeConnectReturn })));
 const EmailActionPage = lazy(() => import('../pages/auth/EmailActionPage').then(module => ({ default: module.EmailActionPage })));
 const PhoenixSignIn = lazy(() => import('../pages/auth/PhoenixSignIn'));
 
@@ -69,6 +71,8 @@ const TemplatePreviewPage = lazy(() => import('../pages/TemplatePreviewPage').th
 const SuperAdminFunnelTemplates = lazy(() => import('../pages/admin/SuperAdminFunnelTemplates'));
 const AdminPreviewPage = lazy(() => import('../pages/admin/AdminPreviewPage').then(module => ({ default: module.AdminPreviewPage })));
 const SuperAdminDashboard = lazy(() => import('../pages/super-admin/SuperAdminDashboard').then(module => ({ default: module.SuperAdminDashboard })));
+const GuestCallPage = lazy(() => import('../pages/ai-sales-agent/GuestCallPage').then(module => ({ default: module.GuestCallPage })));
+const LivePage = lazy(() => import('../pages/ai-sales-agent/LivePage').then(module => ({ default: module.LivePage })));
 const PublicBookingPage = lazy(() => import('../pages/booking/PublicBookingPage'));
 const PublicPublishedAssetPage = lazy(() => import('../pages/PublicPublishedAssetPage').then(module => ({ default: module.PublicPublishedAssetPage })));
 
@@ -125,12 +129,14 @@ export const router = createBrowserRouter([
   { path: '/portal/:purchaseId', element: <GuardedLayout roles={['CUSTOMER', 'USER', 'ADMIN', ...platformTeamRoles]}><WorkspaceData><CustomerPortal /></WorkspaceData></GuardedLayout> },
   { path: '/template-preview/:templateId', element: <GuardedLayout roles={['USER', 'ADMIN', ...platformTeamRoles]}><TemplatePreviewPage /></GuardedLayout> },
   { path: '/asset-preview/:assetId/:pageId?', element: <ProtectedRoute allowedRoles={['USER', 'ADMIN', ...platformTeamRoles]}><WorkspaceData><Suspended><AssetStandalonePreview /></Suspended></WorkspaceData></ProtectedRoute> },
+  { path: '/call/:callId', element: <Suspended><GuestCallPage /></Suspended> },
+  { path: '/live/:slug', element: <Suspended><LivePage /></Suspended> },
   { path: '/book/:slug', element: <Suspended><PublicBookingPage /></Suspended> },
   { path: '/s/:assetId/*', element: <Suspended><PublicPublishedAssetPage /></Suspended> },
   { path: '/p/:assetId/*', element: <Suspended><PublicPublishedAssetPage /></Suspended> },
   { path: '/site/:slug/*', element: <Suspended><PublicPublishedAssetPage /></Suspended> },
   { path: '/commerce/policies/:kind', element: <Suspended><CommercePolicyPage /></Suspended> },
-  { path: '/stripe/connect/return', element: <StripeConnectReturn /> },
+  { path: '/stripe/connect/return', element: <Suspended><StripeConnectReturn /></Suspended> },
   { path: '/privacy', element: <Suspended><LegalPage section="privacy" /></Suspended> },
   { path: '/privacy-policy', element: <Suspended><LegalPage section="privacy" /></Suspended> },
   { path: '/terms-of-service', element: <Suspended><LegalPage section="terms" /></Suspended> },
@@ -223,6 +229,7 @@ export const router = createBrowserRouter([
       { path: 'analytics', element: <Suspended><DashboardPage page="analytics" /></Suspended> },
       { path: 'marketing', element: <Suspended><MarketingHub /></Suspended> },
       { path: 'ads', element: <Suspended><AdsManager /></Suspended> },
+      { path: 'ai-sales-agent', element: <Suspended><AISalesAgentPage /></Suspended> },
       { path: 'marketing-tracking', element: <Navigate to="/dashboard/settings/pixel" replace /> },
       { path: 'knowledge', element: <Suspended><DashboardPage page="knowledge" /></Suspended> },
       { path: 'content', element: <Suspended><ContentRoute /></Suspended> },
@@ -241,6 +248,7 @@ export const router = createBrowserRouter([
       { index: true, element: <Navigate to="/admin/dashboard" replace /> },
       { path: 'support', element: <Suspended><SupportChat /></Suspended> },
       { path: 'tools', element: <Suspended><AdminTools /></Suspended> },
+      { path: 'ai-sales-agent', element: <Suspended><SalesControl scope="admin" /></Suspended> },
       { path: 'users', element: <Suspended><AdminUsers /></Suspended> },
       { path: 'dashboard', element: <Suspended><AdminDashboard /></Suspended> },
       { path: 'business-assets', element: <Suspended><BusinessAssetsPage /></Suspended> },
@@ -263,6 +271,7 @@ export const router = createBrowserRouter([
     children: [
       { index: true, element: <Suspended><SuperAdminDashboard /></Suspended> },
       { path: 'support', element: <Suspended><SupportChat /></Suspended> },
+      { path: 'ai-sales-agent', element: <Suspended><SalesControl scope="platform" /></Suspended> },
       { path: 'clients', element: <Suspended><SuperAdminWorkspace /></Suspended> },
       { path: 'clients/:adminId/sub-users', element: <Suspended><SuperAdminWorkspace /></Suspended> },
       { path: 'affiliates', element: <Suspended><SuperAdminAffiliatesPage /></Suspended> },

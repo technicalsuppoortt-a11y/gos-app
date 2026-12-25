@@ -4,6 +4,7 @@ export const LazyAdminLayout = lazy(() => import('../components/layout/AdminLayo
 export const LazyAdminDashboard = lazy(() => import('../pages/admin/AdminDashboard').then(m => ({ default: m.AdminDashboard })));
 export const LazyAdminWorkspace = lazy(() => import('../pages/admin/AdminWorkspace').then(m => ({ default: m.AdminWorkspace })));
 export const LazyAdminTools = lazy(() => import('../pages/admin/AdminTools').then(m => ({ default: m.AdminTools })));
+export const LazySalesControl = lazy(() => import('../pages/ai-sales-agent/ControlPage').then(m => ({ default: m.ControlPage })));
 export const LazyAdminUsers = lazy(() => import('../pages/onboarding/AdminUsers').then(m => ({ default: m.AdminUsers })));
 export const LazyBusinessAssetsPage = lazy(() => import('../pages/admin/BusinessAssetsPage').then(m => ({ default: m.BusinessAssetsPage })));
 export const LazyKnowledgeResourceEditorPage = lazy(() => import('../pages/admin/KnowledgeResourceEditorPage').then(m => ({ default: m.KnowledgeResourceEditorPage })));
@@ -16,6 +17,7 @@ export function preloadAdminRoute(pathname: string) {
   const clean = pathname.split('?')[0].replace(/\/$/, '') || '/admin/dashboard';
   if (clean === '/admin' || clean === '/admin/dashboard') return LazyAdminDashboard.preload();
   if (clean === '/admin/tools') return LazyAdminTools.preload();
+  if (clean === '/admin/ai-sales-agent') return LazySalesControl.preload();
   if (clean === '/admin/users') return LazyAdminUsers.preload();
   if (clean === '/admin/business-assets') return LazyBusinessAssetsPage.preload();
   if (clean.startsWith('/admin/business-assets/knowledge')) return LazyKnowledgeResourceEditorPage.preload();

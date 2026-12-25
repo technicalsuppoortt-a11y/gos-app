@@ -188,7 +188,7 @@ const DeltaBadge: React.FC<{ value: number | null }> = ({ value }) => {
   return <span className="fu-delta-pill is-flat">0%</span>;
 };
 
-const RadialRing: React.FC<{ percent: number | null }> = ({ percent }) => {
+const RadialRing: React.FC<{ percent: number | null }> = React.memo(({ percent }) => {
   const safe = percent === null ? 0 : Math.max(0, Math.min(100, percent));
   const r = 18;
   const c = 2 * Math.PI * r;
@@ -213,24 +213,15 @@ const RadialRing: React.FC<{ percent: number | null }> = ({ percent }) => {
       </svg>
     </div>
   );
-};
+});
 
-export const FollowUpOverview: React.FC<Props> = ({
-  days,
-  onDaysChange,
-  overview,
-  loading = false,
-  error = '',
-  onRetry,
-  onOpenConversation,
-  onViewAllConversations,
-  onQuickAction,
-}) => {
-  const lang = useUILanguage();
-  const isAr = lang.startsWith('ar');
-  const dir = uiDirection();
-  const t = React.useCallback((en: string, ar: string) => (isAr ? ar : translateText(en)), [isAr, lang]);
-
+const TrendChartCard: React.FC<{
+  trend: FollowUpOverviewData['trend'];
+  days: 7 | 14 | 30;
+  onDaysChange: (days: 7 | 14 | 30) => void;
+  isAr: boolean;
+  t: (en: string, ar: string) => string;
+}> = React.memo(({ trend, days, onDaysChange, isAr, t }) => {
   const [hoveredIdx, setHoveredIdx] = React.useState<number | null>(null);
   const chartWrapRef = React.useRef<HTMLDivElement>(null);
   const [chartSize, setChartSize] = React.useState<{ w: number; h: number }>({ w: 540, h: 170 });
@@ -254,6 +245,158 @@ export const FollowUpOverview: React.FC<Props> = ({
     observer.observe(el);
     return () => observer.disconnect();
   }, []);
+
+  const svgW = chartSize.w;
+  const svgH = chartSize.h;
+  const padL = 28;
+  const padR = 16;
+  const padT = 26;
+  const padB = 22;
+  const plotW = svgW - padL - padR;
+  const plotH = svgH - padT - padB;
+
+  const { yMax, yTicks, points, linePath, areaPath, xLabelStep } = React.useMemo(() => {
+    const trendData = trend ?? [];
+    const maxCount = Math.max(4, ...trendData.map(d => d.count));
+    const max = Math.ceil(maxCount / 4) * 4;
+    const ticks = [0, max * 0.25, max * 0.5, max * 0.75, max].map(v => Math.round(v));
+    const pts = trendData.map((d, idx) => {
+      const x = padL + (trendData.length <= 1 ? plotW / 2 : (idx / (trendData.length - 1)) * plotW);
+      const y = padT + plotH - (d.count / max) * plotH;
+      return { ...d, x, y };
+    });
+    const line = pts
+      .map((pt, i) => {
+        if (i === 0) return `M ${pt.x} ${pt.y}`;
+        const prev = pts[i - 1];
+        const cx = (prev.x + pt.x) / 2;
+        return `C ${cx} ${prev.y}, ${cx} ${pt.y}, ${pt.x} ${pt.y}`;
+      })
+      .join(' ');
+    const area =
+      pts.length > 0
+        ? `${line} L ${pts[pts.length - 1].x} ${padT + plotH} L ${pts[0].x} ${padT + plotH} Z`
+        : '';
+    const step = trendData.length <= 7 ? 1 : trendData.length <= 14 ? 2 : 5;
+    return { yMax: max, yTicks: ticks, points: pts, linePath: line, areaPath: area, xLabelStep: step };
+  }, [trend, plotW, plotH]);
+
+  const activePointIdx = hoveredIdx !== null && points[hoveredIdx] ? hoveredIdx : points.length > 0 ? points.length - 1 : -1;
+  const activePoint = activePointIdx >= 0 ? points[activePointIdx] : null;
+
+  return (
+    <article className="fu-card">
+      <div className="fu-card-head">
+        <h2 className="fu-card-title">
+          <MessageSquare size={17} strokeWidth={2.2} />
+          <span>{t('Conversations Trend', 'مؤشر المحادثات')}</span>
+        </h2>
+        <select
+          className="fu-range-select"
+          aria-label={t('Select time range', 'اختر الفترة الزمنية')}
+          value={days}
+          onChange={e => onDaysChange(Number(e.target.value) as 7 | 14 | 30)}
+        >
+          <option value={7}>{t('Last 7 days', 'آخر 7 أيام')}</option>
+          <option value={14}>{t('Last 14 days', 'آخر 14 يوماً')}</option>
+          <option value={30}>{t('Last 30 days', 'آخر 30 يوماً')}</option>
+        </select>
+      </div>
+
+      <div className="fu-chart-wrap" ref={chartWrapRef}>
+        {points.length === 0 ? (
+          <div className="fu-chart-empty">
+            <MessageSquare size={22} />
+            <span>{t('Conversations will appear here as messages arrive.', 'ستظهر المحادثات هنا بمجرد بدء التفاعل مع العملاء.')}</span>
+          </div>
+        ) : (
+          <svg className="fu-chart-svg" viewBox={`0 0 ${svgW} ${svgH}`} role="img" aria-label={t('Conversations trend chart', 'مخطط تطور المحادثات')}>
+            <defs>
+              <linearGradient id="fuTrendAreaGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="#7C3AED" stopOpacity="0.28" />
+                <stop offset="100%" stopColor="#7C3AED" stopOpacity="0.01" />
+              </linearGradient>
+            </defs>
+
+            {yTicks.map(tick => {
+              const y = padT + plotH - (tick / yMax) * plotH;
+              return (
+                <g key={tick}>
+                  <line x1={padL} y1={y} x2={svgW - padR} y2={y} stroke="var(--fu-border)" strokeWidth="1" />
+                  <text x={padL - 8} y={y + 4} textAnchor="end" fontSize="10.5" fill="var(--fu-muted-light)">
+                    {tick}
+                  </text>
+                </g>
+              );
+            })}
+
+            <path d={areaPath} fill="url(#fuTrendAreaGrad)" />
+            <path d={linePath} fill="none" stroke="var(--fu-primary)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+
+            {points.map((pt, idx) => {
+              const isActive = idx === activePointIdx;
+              return (
+                <g
+                  key={pt.date}
+                  style={{ cursor: 'pointer' }}
+                  onMouseEnter={() => setHoveredIdx(idx)}
+                  onMouseLeave={() => setHoveredIdx(null)}
+                  onFocus={() => setHoveredIdx(idx)}
+                  tabIndex={0}
+                  aria-label={`${formatAxisDate(pt.date, isAr)}: ${pt.count}`}
+                >
+                  <circle cx={pt.x} cy={pt.y} r="14" fill="transparent" />
+                  <circle
+                    cx={pt.x}
+                    cy={pt.y}
+                    r={isActive ? 5.5 : 3.8}
+                    fill="var(--fu-surface)"
+                    stroke="var(--fu-primary)"
+                    strokeWidth={isActive ? 2.8 : 2}
+                  />
+                </g>
+              );
+            })}
+
+            {activePoint && (
+              <g transform={`translate(${Math.max(padL + 22, Math.min(svgW - padR - 22, activePoint.x))}, ${Math.max(13, activePoint.y - 22)})`}>
+                <rect x="-22" y="-11" width="44" height="20" rx="6" fill="var(--fu-primary)" />
+                <text x="0" y="3" textAnchor="middle" fontSize="10.5" fontWeight="700" fill="#ffffff">
+                  {activePoint.count}
+                </text>
+              </g>
+            )}
+
+            {points.map((pt, idx) => {
+              if (idx % xLabelStep !== 0 && idx !== points.length - 1) return null;
+              return (
+                <text key={`x-${pt.date}`} x={pt.x} y={svgH - 6} textAnchor="middle" fontSize="10.5" fill="var(--fu-muted-light)">
+                  {formatAxisDate(pt.date, isAr)}
+                </text>
+              );
+            })}
+          </svg>
+        )}
+      </div>
+    </article>
+  );
+});
+
+export const FollowUpOverview: React.FC<Props> = React.memo(({
+  days,
+  onDaysChange,
+  overview,
+  loading = false,
+  error = '',
+  onRetry,
+  onOpenConversation,
+  onViewAllConversations,
+  onQuickAction,
+}) => {
+  const lang = useUILanguage();
+  const isAr = lang.startsWith('ar');
+  const dir = uiDirection();
+  const t = React.useCallback((en: string, ar: string) => (isAr ? ar : translateText(en)), [isAr, lang]);
 
   const topicLabel = (key: FollowUpOverviewTopic['key']): string => {
     switch (key) {
@@ -346,53 +489,23 @@ export const FollowUpOverview: React.FC<Props> = ({
     }
   };
 
-  // Trend SVG calculations (1:1 dynamic container dimensions — crisp full-width chart)
-  const trendData = overview.trend ?? [];
-  const svgW = chartSize.w;
-  const svgH = chartSize.h;
-  const padL = 28;
-  const padR = 16;
-  const padT = 26;
-  const padB = 22;
-  const plotW = svgW - padL - padR;
-  const plotH = svgH - padT - padB;
-  const maxCount = Math.max(4, ...trendData.map(d => d.count));
-  const yMax = Math.ceil(maxCount / 4) * 4;
-  const yTicks = [0, yMax * 0.25, yMax * 0.5, yMax * 0.75, yMax].map(v => Math.round(v));
-
-  const points = trendData.map((d, idx) => {
-    const x = padL + (trendData.length <= 1 ? plotW / 2 : (idx / (trendData.length - 1)) * plotW);
-    const y = padT + plotH - (d.count / yMax) * plotH;
-    return { ...d, x, y };
-  });
-
-  const linePath = points
-    .map((pt, i) => {
-      if (i === 0) return `M ${pt.x} ${pt.y}`;
-      const prev = points[i - 1];
-      const cx = (prev.x + pt.x) / 2;
-      return `C ${cx} ${prev.y}, ${cx} ${pt.y}, ${pt.x} ${pt.y}`;
-    })
-    .join(' ');
-
-  const areaPath =
-    points.length > 0
-      ? `${linePath} L ${points[points.length - 1].x} ${padT + plotH} L ${points[0].x} ${padT + plotH} Z`
-      : '';
-
-  const activePointIdx = hoveredIdx !== null && points[hoveredIdx] ? hoveredIdx : points.length > 0 ? points.length - 1 : -1;
-  const activePoint = activePointIdx >= 0 ? points[activePointIdx] : null;
-  const xLabelStep = trendData.length <= 7 ? 1 : trendData.length <= 14 ? 2 : 5;
-
   // Donut calculations
   const outcomes = overview.outcomes;
   const donutTotal = outcomes.total;
-  const donutSegments = [
-    { key: 'leads', label: t('Leads', 'عملاء محتملون'), color: '#7C3AED', count: outcomes.leads.count, percent: outcomes.leads.percent },
-    { key: 'appointments', label: t('Appointments', 'مواعيد'), color: '#A78BFA', count: outcomes.appointments.count, percent: outcomes.appointments.percent },
-    { key: 'sales', label: t('Sales', 'مبيعات'), color: '#DDD6FE', count: outcomes.sales.count, percent: outcomes.sales.percent },
-    { key: 'other', label: t('Other', 'أخرى'), color: 'var(--fu-border-strong)', count: outcomes.other.count, percent: outcomes.other.percent },
-  ];
+  const donutSegments = React.useMemo(
+    () => [
+      { key: 'leads', label: t('Leads', 'عملاء محتملون'), color: '#7C3AED', count: outcomes.leads.count, percent: outcomes.leads.percent },
+      { key: 'appointments', label: t('Appointments', 'مواعيد'), color: '#A78BFA', count: outcomes.appointments.count, percent: outcomes.appointments.percent },
+      { key: 'sales', label: t('Sales', 'مبيعات'), color: '#DDD6FE', count: outcomes.sales.count, percent: outcomes.sales.percent },
+      { key: 'other', label: t('Other', 'أخرى'), color: 'var(--fu-border-strong)', count: outcomes.other.count, percent: outcomes.other.percent },
+    ],
+    [outcomes, t],
+  );
+  const topTopics = React.useMemo(() => overview.top_topics.slice(0, 5), [overview.top_topics]);
+  const recentConversations = React.useMemo(
+    () => overview.recent_conversations.slice(0, 5),
+    [overview.recent_conversations],
+  );
   const dR = 54;
   const dC = 2 * Math.PI * dR;
   let runningOffset = 0;
@@ -499,100 +612,7 @@ export const FollowUpOverview: React.FC<Props> = ({
       <div className="fu-overview-panels">
       {/* Row 2: Conversations Trend + Outcomes Donut + Top Topics */}
       <section className="fu-mid-grid">
-        <article className="fu-card">
-          <div className="fu-card-head">
-            <h2 className="fu-card-title">
-              <MessageSquare size={17} strokeWidth={2.2} />
-              <span>{t('Conversations Trend', 'مؤشر المحادثات')}</span>
-            </h2>
-            <select
-              className="fu-range-select"
-              aria-label={t('Select time range', 'اختر الفترة الزمنية')}
-              value={days}
-              onChange={e => onDaysChange(Number(e.target.value) as 7 | 14 | 30)}
-            >
-              <option value={7}>{t('Last 7 days', 'آخر 7 أيام')}</option>
-              <option value={14}>{t('Last 14 days', 'آخر 14 يوماً')}</option>
-              <option value={30}>{t('Last 30 days', 'آخر 30 يوماً')}</option>
-            </select>
-          </div>
-
-          <div className="fu-chart-wrap" ref={chartWrapRef}>
-            {points.length === 0 ? (
-              <div className="fu-chart-empty">
-                <MessageSquare size={22} />
-                <span>{t('Conversations will appear here as messages arrive.', 'ستظهر المحادثات هنا بمجرد بدء التفاعل مع العملاء.')}</span>
-              </div>
-            ) : (
-              <svg className="fu-chart-svg" viewBox={`0 0 ${svgW} ${svgH}`} role="img" aria-label={t('Conversations trend chart', 'مخطط تطور المحادثات')}>
-                <defs>
-                  <linearGradient id="fuTrendAreaGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#7C3AED" stopOpacity="0.28" />
-                    <stop offset="100%" stopColor="#7C3AED" stopOpacity="0.01" />
-                  </linearGradient>
-                </defs>
-
-                {yTicks.map(tick => {
-                  const y = padT + plotH - (tick / yMax) * plotH;
-                  return (
-                    <g key={tick}>
-                      <line x1={padL} y1={y} x2={svgW - padR} y2={y} stroke="var(--fu-border)" strokeWidth="1" />
-                      <text x={padL - 8} y={y + 4} textAnchor="end" fontSize="10.5" fill="var(--fu-muted-light)">
-                        {tick}
-                      </text>
-                    </g>
-                  );
-                })}
-
-                <path d={areaPath} fill="url(#fuTrendAreaGrad)" />
-                <path d={linePath} fill="none" stroke="var(--fu-primary)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
-
-                {points.map((pt, idx) => {
-                  const isActive = idx === activePointIdx;
-                  return (
-                    <g
-                      key={pt.date}
-                      style={{ cursor: 'pointer' }}
-                      onMouseEnter={() => setHoveredIdx(idx)}
-                      onMouseLeave={() => setHoveredIdx(null)}
-                      onFocus={() => setHoveredIdx(idx)}
-                      tabIndex={0}
-                      aria-label={`${formatAxisDate(pt.date, isAr)}: ${pt.count}`}
-                    >
-                      <circle cx={pt.x} cy={pt.y} r="14" fill="transparent" />
-                      <circle
-                        cx={pt.x}
-                        cy={pt.y}
-                        r={isActive ? 5.5 : 3.8}
-                        fill="var(--fu-surface)"
-                        stroke="var(--fu-primary)"
-                        strokeWidth={isActive ? 2.8 : 2}
-                      />
-                    </g>
-                  );
-                })}
-
-                {activePoint && (
-                  <g transform={`translate(${Math.max(padL + 22, Math.min(svgW - padR - 22, activePoint.x))}, ${Math.max(13, activePoint.y - 22)})`}>
-                    <rect x="-22" y="-11" width="44" height="20" rx="6" fill="var(--fu-primary)" />
-                    <text x="0" y="3" textAnchor="middle" fontSize="10.5" fontWeight="700" fill="#ffffff">
-                      {activePoint.count}
-                    </text>
-                  </g>
-                )}
-
-                {points.map((pt, idx) => {
-                  if (idx % xLabelStep !== 0 && idx !== points.length - 1) return null;
-                  return (
-                    <text key={`x-${pt.date}`} x={pt.x} y={svgH - 6} textAnchor="middle" fontSize="10.5" fill="var(--fu-muted-light)">
-                      {formatAxisDate(pt.date, isAr)}
-                    </text>
-                  );
-                })}
-              </svg>
-            )}
-          </div>
-        </article>
+        <TrendChartCard trend={overview.trend} days={days} onDaysChange={onDaysChange} isAr={isAr} t={t} />
 
         <article className="fu-card">
           <div className="fu-card-head">
@@ -660,7 +680,7 @@ export const FollowUpOverview: React.FC<Props> = ({
           </div>
 
           <div className="fu-topics-list">
-            {overview.top_topics.slice(0, 5).map(topic => (
+            {topTopics.map(topic => (
               <div key={topic.key} className="fu-topic-row">
                 <span className="fu-topic-label" title={topicLabel(topic.key)}>
                   {topicLabel(topic.key)}
@@ -726,7 +746,7 @@ export const FollowUpOverview: React.FC<Props> = ({
             </div>
           ) : (
             <div className="fu-recent-list">
-              {overview.recent_conversations.slice(0, 5).map(conv => {
+              {recentConversations.map(conv => {
                 const chClass = conv.channel === 'website' ? 'is-webchat' : `is-${conv.channel}`;
                 return (
                   <button
@@ -801,4 +821,4 @@ export const FollowUpOverview: React.FC<Props> = ({
       </div>
     </div>
   );
-};
+});

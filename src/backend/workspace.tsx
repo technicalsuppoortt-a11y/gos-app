@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 import { useSelector } from 'react-redux';
 import { useLocation } from 'react-router-dom';
-import { isAnalyticsRoute, isDashboardHomeRoute, isMediaStorageRoute, isSupportRoute, isWithoutSavesRoute, workspaceBlockingResources, workspaceResources } from './workspaceResources';
+import { isAnalyticsRoute, isAutomationOrFollowUpRoute, isDashboardHomeRoute, isMediaStorageRoute, isSupportRoute, isWithoutSavesRoute, workspaceBlockingResources, workspaceResources } from './workspaceResources';
 import { collection, doc, getDocs, onSnapshot, query, runTransaction, setDoc, where, writeBatch, type FirestoreError, type QuerySnapshot } from 'firebase/firestore';
 import { db, backendError, callBackend } from './firebase';
 import { forceSignOut, SessionError } from './session';
@@ -11,10 +11,41 @@ import { hydrateCRM, type CanonicalLead } from '../store/slices/crmSlice';
 import { isLegacyBookingMirror, mergeCRMLeads, type Pipeline } from '../pages/crm/model';
 import { beginWrite } from './writeStatus';
 import { WorkspaceAccessError, WorkspaceLoading } from '../components/common/WorkspaceLoading';
+import { translateText } from '../i18n/display';
 import { encodeFirestoreValue, decodeFirestoreValue } from './firestoreCodec';
 import { createAssetPersistence } from './assetPersistence';
 import { applyAssetPublication } from './assetPublication';
 import { safeDate } from '../utils/safeDate';
+
+const CORE_WORKSPACE_RESOURCES = new Set([
+  'assets',
+  'domains',
+  'calendars',
+  'bookings',
+  'products',
+  'orders',
+  'transactions',
+  'discounts',
+  'leads',
+  'pipelines',
+  'contacts',
+  'conversations',
+  'messages',
+  'workflows',
+  'templates',
+  'events',
+]);
+
+function formatWorkspaceReadError(error: unknown): string {
+  const code = (error as { code?: string })?.code || '';
+  if (code === 'permission-denied') {
+    return 'Workspace data could not be loaded (permission-denied). Check your permissions or Firestore rules.';
+  }
+  if (code === 'failed-precondition') {
+    return 'Workspace data could not be loaded (missing Firestore index).';
+  }
+  return 'Workspace data could not be loaded.';
+}
 
 const isAuthFailure = (error: unknown) => ['permission-denied', 'unauthenticated'].includes((error as { code?: string })?.code || '');
 const hasOneShotGetDocs = typeof getDocs === 'function';
@@ -1358,7 +1389,7 @@ export function WorkspaceData({ children }: { children: ReactNode }) {
   const recoverBlocking = useRef<(forceEmptyFallback?: boolean) => void>(() => {});
   const allowedResources = useRef<string[]>([]);
   const [everReadySession, setEverReadySession] = useState('');
-  const [status, setStatus] = useState({ sessionKey: '', ready: false, error: '' });
+  const [status, setStatus] = useState({ sessionKey: '', ready: false, error: '', routeError: '' });
   const [retry, setRetry] = useState(0);
   const [timedOut, setTimedOut] = useState(false);
   useEffect(() => {
@@ -1485,7 +1516,7 @@ export function WorkspaceData({ children }: { children: ReactNode }) {
       const initialNeeded = workspaceBlockingResources(pathRef.current, allowed);
       const swrReady = Boolean(swrSeed && initialNeeded.every(resource => initializedResources.has(resource)));
       if (swrReady) loaded = true;
-      setStatus({ sessionKey, ready: swrReady, error: '' });
+      setStatus({ sessionKey, ready: swrReady, error: '', routeError: '' });
       const subscribed = new Set<string>();
       const failures = new Map<string, string>();
       const isCurrent = () => isActiveSession() && current === generation;
@@ -1495,21 +1526,28 @@ export function WorkspaceData({ children }: { children: ReactNode }) {
         if (!isCurrent()) return;
         const needed = blocking();
         const error = needed.map(resource => failures.get(resource)).find(Boolean) || '';
+        const routeError = required().map(resource => failures.get(resource)).find(Boolean) || '';
         const ready = !error && needed.every(resource => initializedResources.has(resource));
         if (ready) loaded = true;
-        setStatus(previous => previous.sessionKey === sessionKey && previous.ready === ready && previous.error === error
-          ? previous : { sessionKey, ready, error });
+        setStatus(previous =>
+          previous.sessionKey === sessionKey &&
+          previous.ready === ready &&
+          previous.error === error &&
+          previous.routeError === routeError
+            ? previous
+            : { sessionKey, ready, error, routeError }
+        );
       };
       const failResource = (resource: string, error: unknown) => {
         initializedResources.delete(resource);
-        failures.set(resource, 'Workspace data could not be loaded.');
+        failures.set(resource, formatWorkspaceReadError(error));
         console.error(`Could not load workspace resource ${resource}.`, error);
         updateStatus();
       };
       requestResources.current = (forceAll = false) => {
         if (!isCurrent()) return;
         const needed = forceAll ? allowed : required();
-        if ((forceAll || (!isAnalyticsRoute(pathRef.current) && !isSupportRoute(pathRef.current) && !isMediaStorageRoute(pathRef.current))) && !subscribed.has('__checkoutRequestsSync')) {
+        if ((forceAll || (!isAnalyticsRoute(pathRef.current) && !isSupportRoute(pathRef.current) && !isMediaStorageRoute(pathRef.current) && !isAutomationOrFollowUpRoute(pathRef.current))) && !subscribed.has('__checkoutRequestsSync')) {
           subscribed.add('__checkoutRequestsSync');
           unsubscribers.push(
             onSnapshot(
@@ -1627,8 +1665,11 @@ export function WorkspaceData({ children }: { children: ReactNode }) {
           };
           const onError = (error: FirestoreError) => {
             if (!isCurrent()) return;
-            // Some optional collections are intentionally unreadable for restricted accounts.
-            if (error.code !== 'permission-denied') { failResource(resource, error); return; }
+            // Surface real permission/index errors on core workspace resources instead of masking them as empty arrays.
+            if (error.code !== 'permission-denied' || CORE_WORKSPACE_RESOURCES.has(resource)) {
+              failResource(resource, error);
+              return;
+            }
             try {
               const wasInitialized = initializedResources.has(resource);
               if (resource !== 'workspaceState' && !cache.has('entity:' + resource)) {
@@ -1638,11 +1679,10 @@ export function WorkspaceData({ children }: { children: ReactNode }) {
                 }
               }
               initializedResources.add(resource);
-              liveServerInitializedResources.add(resource);
               failures.delete(resource);
               if ((resource === 'leads' || resource === 'pipelines') && initializedResources.has('leads') && initializedResources.has('pipelines')) hydrate();
               updateStatus();
-              if (!wasInitialized) { scheduleSwrSave(); scheduleNotify(); }
+              if (!wasInitialized) { scheduleNotify(); }
             } catch (error) {
               failResource(resource, error);
             }
@@ -1710,17 +1750,16 @@ export function WorkspaceData({ children }: { children: ReactNode }) {
             .catch(err => {
               if (!isCurrent() || initializedResources.has(resource)) return;
               const code = (err as { code?: string })?.code || '';
+              if (CORE_WORKSPACE_RESOURCES.has(resource) && (code === 'permission-denied' || code === 'failed-precondition')) {
+                failResource(resource, err);
+                return;
+              }
               if (code === 'permission-denied' || forceEmptyFallback) {
                 if (resource !== 'workspaceState' && !cache.has('entity:' + resource)) {
                   cache.set('entity:' + resource, '[]');
                   if (commerceResources.has(resource)) reconcileCommerceFromRequests();
                 }
                 initializedResources.add(resource);
-                // Only permission-denied is authoritative; never mark timeout/error fallbacks
-                // as live server state or allow them to authorize batch.delete mutations.
-                if (code === 'permission-denied') {
-                  liveServerInitializedResources.add(resource);
-                }
                 failures.delete(resource);
                 if (
                   (resource === 'leads' || resource === 'pipelines') &&
@@ -1805,12 +1844,12 @@ export function WorkspaceData({ children }: { children: ReactNode }) {
   const routeReady = isCustomerSession || workspaceBlockingResources(pathname, allowedResources.current).every(resource => initializedResources.has(resource));
   const ready = isCustomerSession || (status.sessionKey === sessionKey && status.ready && routeReady);
   const error = isCustomerSession ? '' : (status.sessionKey === sessionKey ? status.error : '');
+  const routeError = isCustomerSession ? '' : (status.sessionKey === sessionKey ? status.routeError : '');
   const canRenderImmediately =
     ready ||
     (isDashboardHomeRoute(pathname) && Boolean(scope && userId && hasToken)) ||
-    // Support and Media Storage read nothing from workspaceState, so they do not wait for it.
-    // Both still wait until this session's membership has been applied, so a removed member sees nothing early.
-    ((isSupportRoute(pathname) || isMediaStorageRoute(pathname)) && !error && status.sessionKey === sessionKey && allowedResources.current.length > 0) ||
+    // Support, Media Storage, Automation, and Follow-Up render their shell immediately once membership is applied.
+    ((isSupportRoute(pathname) || isMediaStorageRoute(pathname) || isAutomationOrFollowUpRoute(pathname)) && !error && status.sessionKey === sessionKey && allowedResources.current.length > 0) ||
     (!error && everReadySession === sessionKey && initializedResources.has('workspaceState') && routeReady);
   if (canRenderImmediately && scope && userId && hasToken && everReadySession !== sessionKey) {
     setEverReadySession(sessionKey);
@@ -1829,14 +1868,59 @@ export function WorkspaceData({ children }: { children: ReactNode }) {
       clearTimeout(timer);
     };
   }, [sessionKey, pathname, retry, canRenderImmediately, error]);
+  const retryWorkspace = () => {
+    setTimedOut(false);
+    setStatus({ sessionKey, ready: false, error: '', routeError: '' });
+    setRetry(value => value + 1);
+  };
   // Session/role checks stay in ProtectedRoute; home reads stream through per-card readiness.
-  if (canRenderImmediately) return children;
+  if (canRenderImmediately) {
+    if (!routeError) return children;
+    return (
+      <>
+        <div
+          role="alert"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '12px',
+            flexWrap: 'wrap',
+            margin: '12px 16px 0',
+            padding: '10px 14px',
+            borderRadius: '10px',
+            border: '1px solid color-mix(in srgb, #ef4444 35%, transparent)',
+            background: 'color-mix(in srgb, #ef4444 10%, transparent)',
+            color: 'inherit',
+            fontSize: '13px',
+          }}
+        >
+          <span>{translateText(routeError)}</span>
+          <button
+            type="button"
+            onClick={retryWorkspace}
+            style={{
+              padding: '4px 12px',
+              borderRadius: '8px',
+              border: '1px solid currentColor',
+              background: 'transparent',
+              color: 'inherit',
+              fontWeight: 600,
+              cursor: 'pointer',
+            }}
+          >
+            {translateText('Try again')}
+          </button>
+        </div>
+        {children}
+      </>
+    );
+  }
   if (error || timedOut) {
     return <WorkspaceAccessError message={error || 'Workspace data is taking longer than expected.'} onRetry={() => {
       setTimedOut(false);
       if (error || !hasOneShotGetDocs) {
-        setStatus({ sessionKey, ready: false, error: '' });
-        setRetry(value => value + 1);
+        retryWorkspace();
       } else {
         recoverBlocking.current(true);
       }

@@ -1,7 +1,48 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { useSelector } from 'react-redux'
+import { registerScopedCacheClearer } from '../../backend/bootCache'
+import type { RootState } from '../../store'
 import { api } from './api'
 
 export type FlowTotals = Record<string, { sent: number; completed: number }>
+
+const STATS_SWR_PREFIX = 'gos.automation.stats.v1:'
+const STATS_SWR_TTL_MS = 10 * 60 * 1000
+const warmFlowTotalsCache = new Map<string, { totals: FlowTotals; ts: number }>()
+
+registerScopedCacheClearer(() => {
+  warmFlowTotalsCache.clear()
+})
+
+function readWarmFlowTotals(scopeKey: string): FlowTotals | null {
+  if (!scopeKey || scopeKey === ':') return null
+  const mem = warmFlowTotalsCache.get(scopeKey)
+  if (mem && Date.now() - mem.ts <= STATS_SWR_TTL_MS) return mem.totals
+  try {
+    if (typeof sessionStorage === 'undefined') return null
+    const raw = sessionStorage.getItem(`${STATS_SWR_PREFIX}${scopeKey}`)
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as { totals?: FlowTotals; ts?: number }
+    if (!parsed || typeof parsed.ts !== 'number' || Date.now() - parsed.ts > STATS_SWR_TTL_MS) return null
+    if (!parsed.totals || typeof parsed.totals !== 'object') return null
+    warmFlowTotalsCache.set(scopeKey, { totals: parsed.totals, ts: parsed.ts })
+    return parsed.totals
+  } catch {
+    return null
+  }
+}
+
+function writeWarmFlowTotals(scopeKey: string, totals: FlowTotals): void {
+  if (!scopeKey || scopeKey === ':') return
+  const ts = Date.now()
+  warmFlowTotalsCache.set(scopeKey, { totals, ts })
+  try {
+    if (typeof sessionStorage === 'undefined') return
+    sessionStorage.setItem(`${STATS_SWR_PREFIX}${scopeKey}`, JSON.stringify({ totals, ts }))
+  } catch {
+    /* ignore storage quota errors */
+  }
+}
 
 const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
 const isRateLimited = (error: unknown) => {
@@ -22,41 +63,109 @@ export async function retryOnRateLimit<T>(run: () => Promise<T>): Promise<T> {
 export const completionRate = (completed: number, sent: number) => sent ? Math.round(completed / sent * 100) : 0
 
 /** Both automation overviews read the same node statistics, including every saved flow. */
-export function useFlowStatistics(flows: { id: string }[] | null) {
-  const [state, setState] = useState<{ source: typeof flows; totals: FlowTotals; error: boolean }>({ source: null, totals: {}, error: false })
+export function useFlowStatistics(flows: { id: string; status?: string }[] | null) {
+  const scopeKey = useSelector((s: RootState) => {
+    const uid = s.auth.user?.id ?? ''
+    const tenantId = s.auth.tenant?.id ?? ''
+    return uid && tenantId ? `${uid}:${tenantId}` : ''
+  })
+  const [state, setState] = useState<{ scopeKey: string; source: typeof flows; totals: FlowTotals; error: boolean; settled: boolean }>(() => {
+    const cached = readWarmFlowTotals(scopeKey)
+    return {
+      scopeKey,
+      source: null,
+      totals: cached ?? {},
+      error: false,
+      settled: Boolean(cached),
+    }
+  })
+
   useEffect(() => {
     if (!flows) return
+    if (flows.length === 0) {
+      setState({ scopeKey, source: flows, totals: {}, error: false, settled: true })
+      return
+    }
+    const cached = readWarmFlowTotals(scopeKey)
+    if (cached) {
+      setState(prev => ({
+        scopeKey,
+        source: prev.source === flows ? flows : null,
+        totals: cached,
+        error: false,
+        settled: true,
+      }))
+    }
     let active = true
+    const prioritized = [
+      ...flows.filter(flow => flow.status === 'live'),
+      ...flows.filter(flow => flow.status !== 'live'),
+    ]
     void (async () => {
-      try {
-        const totals: FlowTotals = {}
-        // Bound concurrent requests without silently ignoring flows after the first 30.
-        // Small batches plus retry-after on 429, so opening Automation no longer trips "Too Many Attempts" (QA P16).
-        for (let offset = 0; offset < flows.length; offset += 3) {
-          if (!active) return
-          const entries = await Promise.all(flows.slice(offset, offset + 3).map(async flow => {
+      const totals: FlowTotals = cached ? { ...cached } : {}
+      let succeeded = 0
+      let failed = 0
+      const batchSize = 6
+      for (let offset = 0; offset < prioritized.length; offset += batchSize) {
+        if (!active) return
+        const batch = prioritized.slice(offset, offset + batchSize)
+        const settledBatch = await Promise.allSettled(
+          batch.map(async flow => {
             const nodes = await retryOnRateLimit(() => api.stats(flow.id))
-            const total = Object.values(nodes ?? {}).reduce((sum, node) => ({
-              sent: sum.sent + (node.sent || 0), completed: sum.completed + (node.completed || 0),
-            }), { sent: 0, completed: 0 })
+            const total = Object.values(nodes ?? {}).reduce(
+              (sum, node) => ({
+                sent: sum.sent + (node.sent || 0),
+                completed: sum.completed + (node.completed || 0),
+              }),
+              { sent: 0, completed: 0 },
+            )
             return [flow.id, total] as const
-          }))
-          Object.assign(totals, Object.fromEntries(entries))
+          }),
+        )
+        if (!active) return
+        for (const result of settledBatch) {
+          if (result.status === 'fulfilled') {
+            succeeded++
+            totals[result.value[0]] = result.value[1]
+          } else {
+            failed++
+          }
         }
-        if (active) setState({ source: flows, totals, error: false })
-      } catch {
-        if (active) setState({ source: flows, totals: {}, error: true })
+        // Stream progressive totals on cold load so KPIs appear as soon as the first batch finishes.
+        if (!cached && succeeded > 0) {
+          setState({ scopeKey, source: flows, totals: { ...totals }, error: false, settled: true })
+        }
       }
+      if (!active) return
+      const allFailed = succeeded === 0 && failed > 0
+      if (allFailed && !cached) {
+        setState({ scopeKey, source: flows, totals: {}, error: true, settled: true })
+        return
+      }
+      if (succeeded > 0) {
+        writeWarmFlowTotals(scopeKey, totals)
+      }
+      setState({ scopeKey, source: flows, totals: { ...totals }, error: false, settled: true })
     })()
     return () => { active = false }
-  }, [flows])
-  const current = state.source === flows
-  const totals = current ? state.totals : {}
-  const sent = Object.values(totals).reduce((sum, flow) => sum + flow.sent, 0)
-  const completed = Object.values(totals).reduce((sum, flow) => sum + flow.completed, 0)
+  }, [flows, scopeKey])
+
+  const cachedFallback = useMemo(
+    () => (state.scopeKey === scopeKey && state.settled ? state.totals : readWarmFlowTotals(scopeKey)),
+    [state.scopeKey, state.settled, state.totals, scopeKey],
+  )
+  const isEmpty = flows !== null && flows.length === 0
+  const hasTotals = isEmpty || (state.scopeKey === scopeKey && state.settled) || cachedFallback !== null
+  const totals = isEmpty ? {} : (state.scopeKey === scopeKey && state.settled ? state.totals : (cachedFallback ?? {}))
+  const sent = useMemo(() => Object.values(totals).reduce((sum, flow) => sum + flow.sent, 0), [totals])
+  const completed = useMemo(() => Object.values(totals).reduce((sum, flow) => sum + flow.completed, 0), [totals])
+  const isError = !isEmpty && state.scopeKey === scopeKey && state.source === flows && state.error
   return {
-    totals, sent, completed, rate: completionRate(completed, sent),
-    loading: flows === null || !current,
-    error: current && state.error,
+    totals,
+    sent,
+    completed,
+    rate: completionRate(completed, sent),
+    loading: flows === null || (!hasTotals && !isError),
+    error: isError,
   }
 }

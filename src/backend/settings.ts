@@ -1,5 +1,5 @@
 import { EmailAuthProvider, multiFactor, reauthenticateWithCredential, updatePassword, updateProfile, verifyBeforeUpdateEmail } from 'firebase/auth';
-import { collection, deleteDoc, doc, getDoc, getDocs, limit, orderBy, query, setDoc, where } from 'firebase/firestore';
+import { collection, deleteDoc, deleteField, doc, getDoc, getDocs, limit, orderBy, query, setDoc, where } from 'firebase/firestore';
 import { auth, backendError, callBackend, db, provisionTeamMemberAuth } from './firebase';
 import { store } from '../store';
 import { updateTenantProfile, updateUserProfile } from '../store/slices/authSlice';
@@ -163,6 +163,7 @@ export async function firebaseSettingsRequest<T>(path: string, body?: unknown, m
     const profileMirrorRef = doc(db, 'settings', `userProfile_${scope}_${targetUid}`);
     const businessMirrorRef = doc(db, 'settings', `workspaceBusiness_${scope}`);
     const integrations = collection(db, 'tenants', scope, 'integrations');
+    const credentialRef = (memberId: string) => doc(db, 'settings', `team_${scope}`, 'credentials', memberId);
     if (path === '/settings') {
       const formatMemberSince = (raw: unknown): string => {
         if (!raw) return '';
@@ -547,8 +548,11 @@ export async function firebaseSettingsRequest<T>(path: string, body?: unknown, m
         existingData = (ex1?.exists() ? ex1.data() : ex2?.exists() ? ex2.data() : null) ?? null;
       }
 
-      const previousPassword =
-        typeof existingData?.authPassword === 'string' ? existingData.authPassword.trim() : '';
+      // Kept apart from the member record, which the whole team can read. Records saved before this
+      // still hold the password themselves until the next save moves it.
+      const credentialSnap = isUpdate ? await getDoc(credentialRef(requestedMemberId)).catch(() => null) : null;
+      const storedPassword = credentialSnap?.data()?.authPassword ?? existingData?.authPassword;
+      const previousPassword = typeof storedPassword === 'string' ? storedPassword.trim() : '';
 
       if (!isUpdate && rawPassword.length < 6) {
         throw new Error('Please enter a login password (at least 6 characters) for the team member.');
@@ -683,7 +687,8 @@ export async function firebaseSettingsRequest<T>(path: string, body?: unknown, m
           if (msg.includes('invalid-email')) {
             throw new Error('Enter a valid email address.');
           }
-          // Non-fatal if secondary provisioning hits transient network issue on update
+          // Without a sign-in the member could not log in, so do not report a save that did not work.
+          if (rawPassword || !provisionedUid) throw provErr;
         }
       }
 
@@ -735,7 +740,7 @@ export async function firebaseSettingsRequest<T>(path: string, body?: unknown, m
         status: active ? 'Active' : 'Inactive',
         isOwner: role.toLowerCase() === 'owner',
         ...(preset ? { preset } : {}),
-        ...(effectivePassword ? { authPassword: effectivePassword, hasPassword: true } : {}),
+        ...(effectivePassword ? { hasPassword: true } : {}),
         ...(leadAllocationPercent !== undefined ? { leadAllocationPercent } : {}),
         ...(shiftSchedule ? { shiftSchedule } : {}),
         permissions: allowedModules,
@@ -749,16 +754,21 @@ export async function firebaseSettingsRequest<T>(path: string, body?: unknown, m
       // If member ID changed to match Firebase Auth UID, remove old placeholder doc ID
       if (requestedMemberId && requestedMemberId !== finalMemberId) {
         await deleteDoc(doc(db, 'settings', `team_${scope}`, 'members', requestedMemberId)).catch(() => null);
+        await deleteDoc(credentialRef(requestedMemberId)).catch(() => null);
       }
 
-      await setDoc(doc(db, 'settings', `team_${scope}`, 'members', finalMemberId), payload, { merge: true });
+      if (effectivePassword) {
+        await setDoc(credentialRef(finalMemberId), { authPassword: effectivePassword, updatedAt: now, updatedBy: user.uid });
+      }
+      const record = { ...payload, authPassword: deleteField() };
+      await setDoc(doc(db, 'settings', `team_${scope}`, 'members', finalMemberId), record, { merge: true });
 
       // Write global lookup docs so resolveSession can always locate the team member's workspace & owner on login
       const emailKey = email.replace(/[^a-z0-9@._-]/g, '_');
       await Promise.all([
-        setDoc(doc(db, 'settings', `teamMember_${emailKey}`), payload, { merge: true }).catch(() => null),
+        setDoc(doc(db, 'settings', `teamMember_${emailKey}`), record, { merge: true }).catch(() => null),
         provisionedUid
-          ? setDoc(doc(db, 'settings', `teamMemberUid_${provisionedUid}`), payload, { merge: true }).catch(() => null)
+          ? setDoc(doc(db, 'settings', `teamMemberUid_${provisionedUid}`), record, { merge: true }).catch(() => null)
           : Promise.resolve(null),
       ]);
 
@@ -796,9 +806,7 @@ export async function firebaseSettingsRequest<T>(path: string, body?: unknown, m
         });
       }
 
-      const safeMember = { ...payload };
-      delete safeMember.authPassword;
-      return { success: true, member: safeMember } as T;
+      return { success: true, member: payload } as T;
     }
 
     if (/^\/team\/[^/]+$/.test(path) && method === 'DELETE') {
@@ -819,20 +827,21 @@ export async function firebaseSettingsRequest<T>(path: string, body?: unknown, m
       const memberAuthUid = String(existingMember?.authUid ?? memberId).trim();
 
       await Promise.all([
+        deleteDoc(credentialRef(memberId)).catch(() => null),
         deleteDoc(doc(db, 'settings', `team_${scope}`, 'members', memberId)).catch(() =>
           setDoc(doc(db, 'settings', `team_${scope}`, 'members', memberId), { deleted: true, active: false, status: 'Inactive', updatedAt: new Date().toISOString() }, { merge: true }).catch(() => null)
         ),
         memberEmail
           ? setDoc(
               doc(db, 'settings', `teamMember_${memberEmail.replace(/[^a-z0-9@._-]/g, '_')}`),
-              { deleted: true, active: false, status: 'Inactive', updatedAt: new Date().toISOString() },
+              { deleted: true, active: false, status: 'Inactive', authPassword: deleteField(), updatedAt: new Date().toISOString() },
               { merge: true },
             ).catch(() => null)
           : Promise.resolve(null),
         memberAuthUid
           ? setDoc(
               doc(db, 'settings', `teamMemberUid_${memberAuthUid}`),
-              { deleted: true, active: false, status: 'Inactive', updatedAt: new Date().toISOString() },
+              { deleted: true, active: false, status: 'Inactive', authPassword: deleteField(), updatedAt: new Date().toISOString() },
               { merge: true },
             ).catch(() => null)
           : Promise.resolve(null),

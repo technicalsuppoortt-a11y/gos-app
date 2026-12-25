@@ -97,7 +97,7 @@
         ]
       },
       {
-        "source": "/{dashboard,onboarding,admin,super-admin,affiliate,partners,partner,ref,r,auth,login,register,signup,crm,funnels,websites,domains,book,product-preview,s,p}{,/**}",
+        "source": "/{dashboard,onboarding,admin,super-admin,affiliate,partners,partner,ref,r,auth,login,register,signup,crm,funnels,websites,domains,book,call,live,product-preview,s,p}{,/**}",
         "headers": [
           {
             "key": "Cache-Control",

@@ -21,6 +21,9 @@ export const LazyMarketingHub = lazy(() =>
 export const LazyAdsManager = lazy(() =>
   import('../pages/ads/AdsManager').then(m => ({ default: m.AdsManager }))
 );
+export const LazyAISalesAgent = lazy(() =>
+  import('../pages/ai-sales-agent/AISalesAgentPage').then(m => ({ default: m.AISalesAgentPage }))
+);
 export const LazySettingsWorkspace = lazy(() =>
   import('../pages/settings/SettingsWorkspace').then(m => ({ default: m.SettingsWorkspace }))
 );
@@ -73,8 +76,23 @@ function prefetchRouteData(pathname: string) {
     void import('../backend/gosCRM').then(m => m.prefetchGosCRM()).catch(() => {});
     return;
   }
-  if (clean === '/dashboard/follow-up' || clean === '/dashboard/ai-followup' || clean === '/dashboard/automation') {
+  if (clean === '/dashboard/automation') {
+    void import('../pages/flow-builder/api').then(m => m.prefetchFlows()).catch(() => {});
+    return;
+  }
+  if (clean === '/dashboard/follow-up' || clean === '/dashboard/ai-followup') {
     void import('../backend/useGosAI').then(m => m.prefetchGosAI()).catch(() => {});
+    void import('../pages/flow-builder/api').then(m => m.prefetchChannels()).catch(() => {});
+    void import('../pages/AIFollowUp').then(m => m.prefetchFollowUpOverview(7)).catch(() => {});
+    return;
+  }
+  if (clean === '/dashboard/support') {
+    void import('../store').then(({ store }) => {
+      const { user, role, tenant } = store.getState().auth;
+      if (user?.id && role) {
+        void import('../pages/support/supportPrefetch').then(m => m.prefetchSupportContacts(user.id, role, tenant?.id)).catch(() => {});
+      }
+    }).catch(() => {});
   }
 }
 
@@ -116,6 +134,7 @@ export function preloadUserRoute(pathname: string): Promise<unknown> {
   }
   if (clean === '/dashboard/marketing') return LazyMarketingHub.preload();
   if (clean === '/dashboard/ads') return LazyAdsManager.preload();
+  if (clean === '/dashboard/ai-sales-agent') return LazyAISalesAgent.preload();
   if (clean === '/dashboard/analytics') return preloadSubpage('analytics');
   if (clean === '/dashboard/knowledge') return preloadSubpage('knowledge');
   if (
@@ -179,6 +198,13 @@ export function warmUserDashboardRoutes() {
       LazySettingsWorkspace.preload(),
       LazyUserSupportPage.preload(),
       import('../backend/useGosAI').then(m => m.prefetchGosAI()),
+      import('../pages/flow-builder/api').then(m => Promise.allSettled([m.prefetchFlows(), m.prefetchChannels()])),
+      import('../pages/AIFollowUp').then(m => m.prefetchFollowUpOverview(7)),
+      import('../store').then(({ store }) => {
+        const { user, role, tenant } = store.getState().auth;
+        if (!user?.id || !role) return;
+        return import('../pages/support/supportPrefetch').then(m => m.prefetchSupportContacts(user.id, role, tenant?.id));
+      }),
     ]);
   }, 1900);
 

@@ -4,6 +4,8 @@ import { AssetSelect } from './AssetControls';
 import { useUILanguage, translateText, localizeNode } from '../i18n/display';
 import { showToast } from '../utils/toast';
 import { WorkspaceMediaPickerButton } from '../components/media-storage/WorkspaceMediaPicker';
+import { useHiddenTools } from '../backend/optInTools';
+import { liveCallLink } from './ai-sales-agent/callLink';
 import type { BuilderPage, BuilderSection } from './BuilderWorkspace';
 
 export type ButtonDestinationType =
@@ -16,7 +18,8 @@ export type ButtonDestinationType =
   | 'Open Booking Modal'
   | 'Download File'
   | 'Phone Call'
-  | 'Send Email';
+  | 'Send Email'
+  | 'Talk to Us Now';
 
 export function getButtonActionOptions() {
   return [
@@ -30,6 +33,7 @@ export function getButtonActionOptions() {
     { value: 'Download File', label: translateText('Download File') },
     { value: 'Phone Call', label: translateText('Phone Call (tel:)') },
     { value: 'Send Email', label: translateText('Send Email (mailto:)') },
+    { value: 'Talk to Us Now', label: translateText('Talk to Us Now (video call)') },
   ];
 }
 
@@ -47,6 +51,8 @@ export function ButtonActionFields({
   useUILanguage();
   const value = (key: string, fallback = '') => element.content[key] ?? fallback;
   const actionType = value('destinationType', 'Next Step');
+  // The video call is only offered to accounts that have it switched on. A button that already uses it keeps its choice.
+  const noCalls = useHiddenTools().includes('ai-sales-agent') && actionType !== 'Talk to Us Now';
 
   const pageSections = (currentPage?.sections || []).filter(
     sec => sec.id !== element.id.split('::')[0]
@@ -63,7 +69,7 @@ export function ButtonActionFields({
         <AssetSelect
           label="Action destination"
           value={actionType}
-          options={getButtonActionOptions()}
+          options={getButtonActionOptions().filter(option => !noCalls || option.value !== 'Talk to Us Now')}
           onChange={next => onChange('destinationType', next)}
         />
       </label>
@@ -273,6 +279,12 @@ export function ButtonActionFields({
         </label>
       )}
 
+      {actionType === 'Talk to Us Now' && (
+        <p style={{ fontSize: 12, lineHeight: 1.6, margin: 0 }}>
+          {translateText('Starts a live video call with your sales team. If nobody is free, visitors see the options you chose in AI Sales Agent.')}
+        </p>
+      )}
+
       {actionType === 'Send Email' && (
         <>
           <label>
@@ -305,6 +317,10 @@ export type ButtonExecutionEnv = {
   pages?: BuilderPage[];
   readOnly?: boolean;
   isPreview?: boolean;
+  /** Only on a published page: the account that owns it. A video call goes to its sales team, also when the page was copied from another account. */
+  tenantId?: string;
+  assetId?: string;
+  pageName?: string;
   rootSelector?: string;
   onNavigatePage?: (pageId: string) => void;
   onOpenPopup?: (item: BuilderSection) => void;
@@ -485,6 +501,15 @@ export function executeButtonAction(item: BuilderSection, env: ButtonExecutionEn
         ? `?subject=${encodeURIComponent(item.content.emailSubject)}`
         : '';
       window.location.href = `mailto:${dest}${subject}`;
+      return;
+    }
+
+    case 'Talk to Us Now': {
+      if (!env.tenantId) {
+        showToast.info(translateText('On the published page, this button starts a video call with your sales team.'));
+        return;
+      }
+      window.location.assign(liveCallLink(`~${env.tenantId}`, { assetId: env.assetId, title: env.pageName }));
       return;
     }
 

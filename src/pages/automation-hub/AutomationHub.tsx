@@ -1,8 +1,10 @@
 import React from 'react'
+import { useSelector } from 'react-redux'
 import { Settings2, CheckCircle2, PlayCircle, Clock, Mail, Layers, MessageSquareText, Plus, RefreshCw, Send, Target, Zap } from 'lucide-react'
 import { useSearchParams } from 'react-router-dom'
 import { useUILanguage, translateText as t } from '../../i18n/display'
-import { api as flowApi } from '../flow-builder/api'
+import type { RootState } from '../../store'
+import { api as flowApi, readWarmFlows } from '../flow-builder/api'
 import { listFlowDrafts } from '../flow-builder/drafts'
 import { useFlowStatistics } from '../flow-builder/useFlowStatistics'
 import type { Flow } from '../flow-builder/types'
@@ -20,27 +22,55 @@ const num = (value: number) => value.toLocaleString('en-US')
 
 export function AutomationHub({ onOpen }: { onOpen: (target: HubTarget, action?: 'new') => void }) {
   useUILanguage()
-  const [flows, setFlows] = React.useState<FlowRow[] | null>(null)
+  const scopeKey = useSelector((s: RootState) => {
+    const uid = s.auth.user?.id ?? ''
+    const tenantId = s.auth.tenant?.id ?? ''
+    return uid && tenantId ? `${uid}:${tenantId}` : ''
+  })
+  const [flows, setFlows] = React.useState<FlowRow[] | null>(() => readWarmFlows(scopeKey))
   const [draftCount, setDraftCount] = React.useState(() => listFlowDrafts().filter(draft => !draft.flowId).length)
   const [error, setError] = React.useState('')
   const [params, setParams] = useSearchParams()
   const demo = params.get('showcase')
   const closeDemo = () => setParams(previous => { const next = new URLSearchParams(previous); next.delete('showcase'); return next }, { replace: true })
 
-  const load = React.useCallback(() => {
+  const load = React.useCallback((forceReset = false) => {
+    let active = true
     setError('')
-    setFlows(null)
+    const cached = readWarmFlows(scopeKey)
+    if (forceReset && !cached) {
+      setFlows(null)
+    } else if (cached) {
+      setFlows(prev => prev ?? cached)
+    }
     setDraftCount(listFlowDrafts().filter(draft => !draft.flowId).length)
-    flowApi.list().then(setFlows).catch(() => { setFlows([]); setError(t('Some numbers could not be loaded.')) })
-  }, [])
-  React.useEffect(load, [load])
+    flowApi
+      .list()
+      .then(rows => {
+        if (active) setFlows(rows)
+      })
+      .catch(() => {
+        if (!active) return
+        setFlows(prev => prev ?? [])
+        if (!cached) setError(t('Some numbers could not be loaded.'))
+      })
+    return () => { active = false }
+  }, [scopeKey])
+  React.useEffect(() => load(false), [load])
 
   const live = flows?.filter(f => f.status === 'live').length ?? 0
   const statistics = useFlowStatistics(flows)
-  const loading = statistics.loading
-  const show = (value: string) => (error || statistics.error ? '—' : statistics.loading ? '…' : value)
+  const loading = flows === null
+  const showStats = (value: string) => (error || statistics.error ? '—' : statistics.loading ? '…' : value)
 
-  const series = [...(flows ?? [])].sort((a, b) => String(a.updated_at ?? '').localeCompare(String(b.updated_at ?? ''))).map(flow => statistics.totals[flow.id]?.sent ?? 0).slice(-12)
+  const series = React.useMemo(
+    () =>
+      [...(flows ?? [])]
+        .sort((a, b) => String(a.updated_at ?? '').localeCompare(String(b.updated_at ?? '')))
+        .map(flow => statistics.totals[flow.id]?.sent ?? 0)
+        .slice(-12),
+    [flows, statistics.totals],
+  )
   const peak = Math.max(1, ...series)
   const spark = series.length > 1 ? series.map((v, i) => `${(i / (series.length - 1)) * 300},${96 - (v / peak) * 86}`).join(' ') : ''
 
@@ -53,9 +83,9 @@ export function AutomationHub({ onOpen }: { onOpen: (target: HubTarget, action?:
   ]
 
   const kpis: { label: string; value: string; hint: string; icon: React.ElementType }[] = [
-    { label: 'Messages Sent', value: show(num(statistics.sent)), hint: `${num(live)} ${t('active flows')}`, icon: Send },
-    { label: 'Completion Rate', value: show(`${statistics.rate}%`), hint: '', icon: CheckCircle2 },
-    { label: 'Total Flows', value: show(num((flows?.length ?? 0) + draftCount)), hint: '', icon: Layers },
+    { label: 'Messages Sent', value: showStats(num(statistics.sent)), hint: `${num(live)} ${t('active flows')}`, icon: Send },
+    { label: 'Completion Rate', value: showStats(`${statistics.rate}%`), hint: '', icon: CheckCircle2 },
+    { label: 'Total Flows', value: error ? '—' : num((flows?.length ?? 0) + draftCount), hint: '', icon: Layers },
     { label: 'Conversions', value: '—', hint: t('Coming soon'), icon: Target },
   ]
 
@@ -92,7 +122,7 @@ export function AutomationHub({ onOpen }: { onOpen: (target: HubTarget, action?:
         ))}
       </section>
 
-      {(error || statistics.error) && <p className="ah-error" role="alert">{error || t('Some numbers could not be loaded.')} <button type="button" className="ah-link" onClick={load}>{t('Retry')}</button></p>}
+      {(error || statistics.error) && <p className="ah-error" role="alert">{error || t('Some numbers could not be loaded.')} <button type="button" className="ah-link" onClick={() => load(true)}>{t('Retry')}</button></p>}
 
       {loading ? <AutomationLoading variant="overview" label={t('Loading…')} /> : <section className="ah-kpis" aria-label={t('Key numbers')}>
         {kpis.map(k => (

@@ -24,6 +24,7 @@ import {
   Settings,
   Sparkles,
   Users,
+  Video,
   Zap,
 } from 'lucide-react';
 import { Sidebar, type SidebarItem } from './Sidebar';
@@ -40,13 +41,17 @@ import {
 import { useSelector } from 'react-redux';
 import type { RootState } from '../../store';
 import { useSubscription, isLive, billing } from '../../backend/billing';
+import { useHiddenTools } from '../../backend/optInTools';
 import { isDemoAccount } from '../../backend/demoContext';
 import { isDemoSessionActive } from '../../demo/mode';
 import { showToast } from '../../utils/toast';
 import { AgencyLandingSeed } from '../../backend/agencyLanding';
 import { SupportRoutingWatcher } from './SupportRoutingWatcher';
 import { AfterFirstPaint } from '../common/AfterFirstPaint';
-import { HomeDashboard } from '../../pages/dashboard/HomeDashboard';
+import { WorkspaceLoading } from '../common/WorkspaceLoading';
+import { preloadableLazy } from '../../router/preloadableLazy';
+const HomeDashboard = preloadableLazy(() => import('../../pages/dashboard/HomeDashboard').then(module => ({ default: module.HomeDashboard })));
+const SalesDeskHost = React.lazy(() => import('../../pages/ai-sales-agent/SalesDeskHost').then(module => ({ default: module.SalesDeskHost })));
 // OnboardingProgress is temporarily disabled with the onboarding cycle.
 
 const userItems: SidebarItem[] = [
@@ -57,6 +62,7 @@ const userItems: SidebarItem[] = [
   { name: 'Contacts', href: '/contacts', icon: Contact, end: false, activePaths: ['/dashboard/contacts', '/contacts'], section: 'core' },
   { name: 'Automation', href: '/automation', icon: Zap, section: 'operations' },
   { name: 'AI Follow-Up', href: '/follow-up', icon: Send, section: 'operations' },
+  { name: 'AI Sales Agent', href: '/ai-sales-agent', icon: Video, section: 'operations' },
   { name: 'Funnel & Website', href: '/funnels', icon: Filter, activePaths: ['/dashboard/funnels', '/dashboard/websites', '/dashboard/forms', '/funnels', '/websites', '/forms'], section: 'operations' },
   { name: 'Booking & Calendar', href: '/booking', icon: CalendarDays, section: 'operations' },
   { name: 'Products & Payments', href: '/products', icon: CreditCard, activePaths: ['/dashboard/products-payments'], section: 'operations' },
@@ -162,6 +168,10 @@ export const UserLayout: React.FC = () => {
   }, [isLocked, location.pathname, navigate]);
 
   const canAccess = useModuleAccess();
+  const hiddenTools = useHiddenTools();
+  // Rings on every page, so it follows the same switches and permission as the page itself.
+  const takesCalls = Boolean(tenant?.id && user?.id) && !isLocked && !impersonation && !hiddenTools.includes('ai-sales-agent') && canAccess('ai-sales-agent');
+  const [salesCallOpen, setSalesCallOpen] = useState(false);
   const permitted = isLocked
     ? isUserPathAllowedWithoutSubscription(location.pathname)
     : isTabAllowed(canAccess, location.pathname);
@@ -188,6 +198,7 @@ export const UserLayout: React.FC = () => {
   const showLockedMainNav = isLocked && isSettings && lockedMainNavPath === location.pathname;
 
   const filteredItems = userItems.filter(item => {
+    if (hiddenTools.includes(item.href.slice(1))) return false;
     if (item.href === '/support') return true;
     if (item.href === '/settings') return isLocked || canAccess('settings');
     return canAccess(moduleForPath('/dashboard' + item.href));
@@ -253,14 +264,14 @@ export const UserLayout: React.FC = () => {
   // Prefetch support contacts when entering support route.
   useEffect(() => {
     if (location.pathname === '/dashboard/support' && user?.id && role) {
-      void import('../../pages/support/supportPrefetch').then(m => m.prefetchSupportContacts(user.id, role));
+      void import('../../pages/support/supportPrefetch').then(m => m.prefetchSupportContacts(user.id, role, tenant?.id));
     }
-  }, [location.pathname, user?.id, role]);
+  }, [location.pathname, user?.id, role, tenant?.id]);
 
   // Warm adjacent high-traffic tab chunks & data once per session without resetting on every click.
   useEffect(() => {
-    if (isDashboardHomeRoute(location.pathname)) return;
-    const timer = window.setTimeout(() => warmUserDashboardRoutes(), 1200);
+    const delayMs = isDashboardHomeRoute(location.pathname) ? 2600 : 1200;
+    const timer = window.setTimeout(() => warmUserDashboardRoutes(), delayMs);
     return () => window.clearTimeout(timer);
     // Intentionally scoped to workspace mount/user so navigating doesn't keep cancelling warmup.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -342,13 +353,14 @@ export const UserLayout: React.FC = () => {
           <AfterFirstPaint>
             <AgencyLandingSeed />
             <SupportRoutingWatcher />
+            {(takesCalls || salesCallOpen && tenant?.id && user?.id && !impersonation) && <React.Suspense fallback={null}><SalesDeskHost deskId={tenant!.id} uid={user!.id} onDeskPage={location.pathname === '/dashboard/ai-sales-agent'} onRoom={setSalesCallOpen} /></React.Suspense>}
           </AfterFirstPaint>
           {permitted ? (
             <UserKeepAliveOutlet
               key={`${tenant?.id ?? ''}:${user?.id ?? ''}`}
               scopeKey={`${tenant?.id ?? ''}:${user?.id ?? ''}`}
               isFullPage={isFullPage}
-              homeElement={<HomeDashboard />}
+              homeElement={<React.Suspense fallback={<WorkspaceLoading />}><HomeDashboard /></React.Suspense>}
             />
           ) : (
             <div

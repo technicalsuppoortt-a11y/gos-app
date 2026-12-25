@@ -12,6 +12,7 @@ import {
 import { settingsAliases, settingsTabs } from './navigation';
 import { collection, doc, onSnapshot } from 'firebase/firestore';
 import { db } from '../../backend/firebase';
+import { registerScopedCacheClearer } from '../../backend/bootCache';
 
 const EDITOR_RESTRICTED_SETTINGS = new Set([
   'settings:payment-methods',
@@ -20,17 +21,129 @@ const EDITOR_RESTRICTED_SETTINGS = new Set([
   'settings:integrations',
 ]);
 
+interface SharedAccessSnapshot {
+  tenantMemberDoc: Record<string, unknown> | null;
+  settingsMembers: Member[];
+}
+
+interface SharedAccessEntry {
+  key: string;
+  refCount: number;
+  snapshot: SharedAccessSnapshot;
+  listeners: Set<(next: SharedAccessSnapshot) => void>;
+  cleanup: (() => void) | null;
+}
+
+const sharedAccessStores = new Map<string, SharedAccessEntry>();
+const warmAccessCache = new Map<string, SharedAccessSnapshot>();
+
+registerScopedCacheClearer(() => {
+  warmAccessCache.clear();
+  for (const [k, entry] of sharedAccessStores) {
+    if (entry.refCount <= 0) {
+      entry.cleanup?.();
+      sharedAccessStores.delete(k);
+    }
+  }
+});
+
+function acquireSharedAccess(scope: string, uid: string): SharedAccessEntry {
+  const key = `${scope}:${uid}`;
+  const existing = sharedAccessStores.get(key);
+  if (existing) {
+    existing.refCount++;
+    return existing;
+  }
+  const warm = warmAccessCache.get(key);
+  const entry: SharedAccessEntry = {
+    key,
+    refCount: 1,
+    snapshot: warm ?? {
+      tenantMemberDoc: null,
+      settingsMembers: settingsApiEnabled ? [] : readTeam().members,
+    },
+    listeners: new Set(),
+    cleanup: null,
+  };
+  sharedAccessStores.set(key, entry);
+
+  const publish = (patch: Partial<SharedAccessSnapshot>) => {
+    const next: SharedAccessSnapshot = { ...entry.snapshot, ...patch };
+    entry.snapshot = next;
+    warmAccessCache.set(key, next);
+    entry.listeners.forEach(fn => fn(next));
+  };
+
+  const unsubDirect = onSnapshot(
+    doc(db, 'tenants', scope, 'members', uid),
+    snapshot => {
+      if (snapshot.exists() && !snapshot.data()?.deleted) {
+        publish({ tenantMemberDoc: snapshot.data() as Record<string, unknown> });
+      } else {
+        publish({ tenantMemberDoc: null });
+      }
+    },
+    () => publish({ tenantMemberDoc: null }),
+  );
+
+  const unsubSettings = onSnapshot(
+    collection(db, 'settings', `team_${scope}`, 'members'),
+    snapshot => {
+      const list: Member[] = [];
+      for (const docSnap of snapshot.docs) {
+        const data = docSnap.data();
+        if (data?.deleted) continue;
+        list.push(
+          normalizeMemberRecord({
+            ...data,
+            id: docSnap.id,
+          }),
+        );
+      }
+      publish({ settingsMembers: list });
+    },
+    () => {},
+  );
+
+  entry.cleanup = () => {
+    unsubDirect();
+    unsubSettings();
+  };
+  return entry;
+}
+
+function releaseSharedAccess(entry: SharedAccessEntry) {
+  entry.refCount--;
+  if (entry.refCount <= 0) {
+    entry.cleanup?.();
+    entry.cleanup = null;
+    if (sharedAccessStores.get(entry.key) === entry) {
+      sharedAccessStores.delete(entry.key);
+    }
+  }
+}
+
 export function useWorkspaceAccess() {
   const auth = useSelector((state: RootState) => state.auth);
-  const [tenantMember, setTenantMember] = useState<Member | null>(null);
-  const [settingsMembers, setSettingsMembers] = useState<Member[]>(() =>
-    settingsApiEnabled ? [] : readTeam().members,
-  );
+  const scope = auth.tenant?.id ?? '';
+  const uid = auth.user?.id ?? '';
+  const [sharedSnap, setSharedSnap] = useState<SharedAccessSnapshot>(() => {
+    if (scope && uid) {
+      const existing = sharedAccessStores.get(`${scope}:${uid}`);
+      if (existing) return existing.snapshot;
+      const warm = warmAccessCache.get(`${scope}:${uid}`);
+      if (warm) return warm;
+    }
+    return {
+      tenantMemberDoc: null,
+      settingsMembers: settingsApiEnabled ? [] : readTeam().members,
+    };
+  });
 
   useEffect(() => {
     const syncLocal = () => {
       if (!settingsApiEnabled) {
-        setSettingsMembers(readTeam().members);
+        setSharedSnap(prev => ({ ...prev, settingsMembers: readTeam().members }));
       }
     };
     window.addEventListener('gos-settings-changed', syncLocal);
@@ -38,56 +151,37 @@ export function useWorkspaceAccess() {
   }, []);
 
   useEffect(() => {
-    setTenantMember(null);
-    setSettingsMembers(settingsApiEnabled ? [] : readTeam().members);
-    if (!auth.user || !auth.tenant) return;
+    if (!uid || !scope) {
+      setSharedSnap({
+        tenantMemberDoc: null,
+        settingsMembers: settingsApiEnabled ? [] : readTeam().members,
+      });
+      return;
+    }
 
-    const scope = auth.tenant.id;
-    const uid = auth.user.id;
-
-    const unsubDirect = onSnapshot(
-      doc(db, 'tenants', scope, 'members', uid),
-      snapshot => {
-        if (snapshot.exists() && !snapshot.data()?.deleted) {
-          setTenantMember(
-            normalizeMemberRecord({
-              id: uid,
-              name: auth.user?.name ?? '',
-              email: auth.user?.email ?? '',
-              ...snapshot.data(),
-            }),
-          );
-        } else {
-          setTenantMember(null);
-        }
-      },
-      () => setTenantMember(null),
-    );
-
-    const unsubSettings = onSnapshot(
-      collection(db, 'settings', `team_${scope}`, 'members'),
-      snapshot => {
-        const list: Member[] = [];
-        for (const docSnap of snapshot.docs) {
-          const data = docSnap.data();
-          if (data?.deleted) continue;
-          list.push(
-            normalizeMemberRecord({
-              ...data,
-              id: docSnap.id,
-            }),
-          );
-        }
-        setSettingsMembers(list);
-      },
-      () => {},
-    );
-
+    const entry = acquireSharedAccess(scope, uid);
+    setSharedSnap(entry.snapshot);
+    const onUpdate = (next: SharedAccessSnapshot) => setSharedSnap(next);
+    entry.listeners.add(onUpdate);
     return () => {
-      unsubDirect();
-      unsubSettings();
+      entry.listeners.delete(onUpdate);
+      releaseSharedAccess(entry);
     };
-  }, [auth.tenant?.id, auth.user?.id, auth.user?.email, auth.user?.name]);
+  }, [scope, uid]);
+
+  const tenantMember = useMemo(
+    () =>
+      sharedSnap.tenantMemberDoc && uid
+        ? normalizeMemberRecord({
+            id: uid,
+            name: auth.user?.name ?? '',
+            email: auth.user?.email ?? '',
+            ...sharedSnap.tenantMemberDoc,
+          })
+        : null,
+    [sharedSnap.tenantMemberDoc, uid, auth.user?.name, auth.user?.email],
+  );
+  const settingsMembers = sharedSnap.settingsMembers;
 
   const matchedMember = useMemo(() => {
     if (!auth.user) return null;

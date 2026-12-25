@@ -68,6 +68,23 @@ export function priceUsage(rate, quantity = 1) {
   return { quantity, unit_cost: round4(rate.provider_cost), provider_cost, customer_charge, margin: round4(customer_charge - provider_cost), currency: rate.currency, rate_key: rate.key };
 }
 
+/** Whose Communication Wallet pays for an account: its owner's, or the agency's billing owner's. Reads only. */
+export async function findPayer(tx, db, { businessId, subscriberId: known }) {
+  const tenant = (await tx.get(db.doc(`tenants/${businessId}`))).data();
+  const subscriberId = tenant?.accountType === 'agency'
+    ? tenant.ownerId
+    : known || tenant?.ownerId || tenant?.ownerUid;
+  if (!subscriberId) return { ok: false, code: 'no-billing-owner', reason: 'This workspace has no billing owner.' };
+  const subscriber = (await tx.get(db.doc(`users/${subscriberId}`))).data();
+  const agency = tenant?.accountType === 'agency' || subscriber?.accountType === 'agency';
+  const walletId = agency ? agencyBillingOwnerId(subscriber) : subscriberId;
+  const account = agency && walletId ? (await tx.get(db.doc(`users/${walletId}`))).data() : subscriber;
+  if (!walletId || agency && (!isAgencyBillingOwner(account) || subscriber?.status !== 'Active')) {
+    return { ok: false, code: 'no-billing-owner', reason: 'The Agency user billing owner is unavailable.' };
+  }
+  return { ok: true, subscriberId, agency, walletId, account };
+}
+
 /**
  * Phase 1 — hold the customer charge before calling the provider.
  * Returns `{ ok: false, code, reason }` (without writing) when the send must be blocked.
@@ -83,18 +100,9 @@ export async function reserveCharge(tx, db, input, now = new Date().toISOString(
     const entry = existing.data();
     return { ok: ['pending', 'confirmed'].includes(entry.status), duplicate: true, entryId, entry, code: entry.status, reason: 'This send was already charged.' };
   }
-  const tenant = (await tx.get(db.doc(`tenants/${businessId}`))).data();
-  const subscriberId = tenant?.accountType === 'agency'
-    ? tenant.ownerId
-    : input.subscriberId || tenant?.ownerId || tenant?.ownerUid;
-  if (!subscriberId) return { ok: false, entryId, code: 'no-billing-owner', reason: 'This workspace has no billing owner.' };
-  const subscriber = (await tx.get(db.doc(`users/${subscriberId}`))).data();
-  const agency = tenant?.accountType === 'agency' || subscriber?.accountType === 'agency';
-  const walletId = agency ? agencyBillingOwnerId(subscriber) : subscriberId;
-  const account = agency && walletId ? (await tx.get(db.doc(`users/${walletId}`))).data() : subscriber;
-  if (!walletId || agency && (!isAgencyBillingOwner(account) || subscriber?.status !== 'Active')) {
-    return { ok: false, entryId, code: 'no-billing-owner', reason: 'The Agency user billing owner is unavailable.' };
-  }
+  const payer = await findPayer(tx, db, input);
+  if (!payer.ok) return { ok: false, entryId, code: payer.code, reason: payer.reason };
+  const { subscriberId, agency, walletId, account } = payer;
   const walletRef = db.doc(`communicationWallets/${walletId}`);
   const [subSnap, walletSnap] = await Promise.all([tx.get(db.doc(`billingSubscriptions/${walletId}`)), tx.get(walletRef)]);
   const sub = subSnap.exists ? subSnap.data() : null;
@@ -201,3 +209,33 @@ async function settle(tx, db, { entryId, outcome, pricing = null, reason = '' },
 export const confirmCharge = (tx, db, { entryId, pricing = null }, now = new Date().toISOString()) => settle(tx, db, { entryId, outcome: 'confirm', pricing }, now);
 /** Phase 2b — carrier rejected / failed. Releases a hold, or reverses an already confirmed charge. Idempotent. */
 export const releaseCharge = (tx, db, { entryId, reason = '', pricing = null }, now = new Date().toISOString()) => settle(tx, db, { entryId, outcome: 'fail', reason, pricing }, now);
+
+/**
+ * Charges in one step for something that has already happened, such as the minutes of a finished call. The balance may
+ * go a little below zero, so check it before starting the next one. Idempotent for the same message id.
+ */
+export async function chargeUsage(tx, db, input, now = new Date().toISOString()) {
+  const { businessId, messageId, channel, provider, quantity = 1, rate, description = '', messagePath = null } = input;
+  const entryId = chargeEntryId(provider, businessId, messageId), entryRef = db.doc(`communicationLedger/${entryId}`);
+  if ((await tx.get(entryRef)).exists) return { ok: true, duplicate: true, entryId };
+  const payer = await findPayer(tx, db, input);
+  if (!payer.ok) return { ok: false, entryId, code: payer.code, reason: payer.reason };
+  const walletRef = db.doc(`communicationWallets/${payer.walletId}`), saved = await tx.get(walletRef);
+  const wallet = saved.exists ? saved.data() : newCommunicationWallet(payer.walletId, payer.account?.role ?? 'USER', providerOfAccount(payer.account), now);
+  if (rate.currency !== wallet.currency) fail('failed-precondition', `The ${channel} rate is priced in ${rate.currency} but the wallet uses ${wallet.currency}.`);
+  const price = priceUsage(rate, quantity);
+  // ── writes ──
+  wallet.balance = round4(wallet.balance - price.customer_charge);
+  wallet.lifetimeSpent = round4((wallet.lifetimeSpent ?? 0) + price.customer_charge);
+  wallet.lowBalance = round4(wallet.balance - (wallet.held ?? 0)) < (wallet.lowBalanceThreshold ?? 0);
+  wallet.updatedAt = now;
+  tx.set(walletRef, wallet);
+  tx.set(entryRef, {
+    id: entryId, wallet_id: payer.walletId, subscriber_id: payer.subscriberId, tenant_id: wallet.providerId, business_id: businessId,
+    channel, provider, provider_account_id: null, provider_event_id: null, message_id: messageId, message_path: messagePath,
+    usage_type: channel, category: null, recipient_country: null,
+    ...price, status: 'confirmed', amount: -price.customer_charge, balance_after: wallet.balance,
+    description: description || channel, actor_id: 'system', created_at: now, confirmed_at: now, updated_at: now,
+  });
+  return { ok: true, entryId, customer_charge: price.customer_charge, currency: wallet.currency, balance: wallet.balance };
+}

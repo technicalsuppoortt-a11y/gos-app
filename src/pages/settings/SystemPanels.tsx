@@ -47,6 +47,8 @@ import {
   type TeamState,
 } from './localState';
 import { evaluateAgentShift } from '../../backend/supportRouting';
+import { useHiddenTools } from '../../backend/optInTools';
+import { isOptInTool } from '../../backend/toolPolicy';
 import { useTablePagination } from '../commerce/useTablePagination';
 import { TeamPagination } from './TeamPagination';
 import { showToast } from '../../utils/toast';
@@ -95,9 +97,10 @@ function buildTimezoneOptions(extraTz?: string): { value: string; label: string 
 }
 
 function detectPreset(perms: string[]): RolePresetKey {
-  const clean = new Set(perms.filter(p => p !== 'settings' && p !== '*'));
+  // Opt-in tools can be hidden from this form, so they do not decide the preset.
+  const clean = new Set(perms.filter(p => p !== 'settings' && p !== '*' && !isOptInTool(p)));
   for (const key of ['full', 'commerce', 'support'] as const) {
-    const target = ROLE_PRESETS[key].permissions;
+    const target = ROLE_PRESETS[key].permissions.filter(id => !isOptInTool(id));
     if (target.length === clean.size && target.every(id => clean.has(id))) {
       return key;
     }
@@ -107,6 +110,8 @@ function detectPreset(perms: string[]): RolePresetKey {
 
 export function TeamPanel() {
   useUILanguage();
+  const hiddenTools = useHiddenTools();
+  const visibleModules = platformModulePermissions.filter(module => !hiddenTools.includes(module.id));
   const location = useLocation();
   const navigate = useNavigate();
   const user = useSelector((state: RootState) => state.auth.user);
@@ -289,7 +294,7 @@ export function TeamPanel() {
   const toggleCategoryAll = (category: 'module' | 'settings', selectAll: boolean) => {
     if (!draft) return;
     const targetIds = (
-      category === 'module' ? platformModulePermissions : settingsTabPermissions
+      category === 'module' ? visibleModules : settingsTabPermissions
     ).map(item => item.id);
     const current = new Set(draft.permissions.filter(p => p !== 'settings' && p !== '*'));
     for (const id of targetIds) {
@@ -525,7 +530,7 @@ export function TeamPanel() {
   );
 
   const selectedModuleCount = draft
-    ? platformModulePermissions.filter(m => draft.permissions.includes(m.id)).length
+    ? visibleModules.filter(m => draft.permissions.includes(m.id)).length
     : 0;
   const selectedSettingsCount = draft
     ? settingsTabPermissions.filter(s => draft.permissions.includes(s.id)).length
@@ -696,8 +701,8 @@ export function TeamPanel() {
               {visibleMembers.map(member => {
                 const isOwnerRow = member.role === 'Owner' || Boolean(member.isOwner);
                 const allowedModCount = isOwnerRow
-                  ? platformModulePermissions.length
-                  : platformModulePermissions.filter(m => member.permissions.includes(m.id)).length;
+                  ? visibleModules.length
+                  : visibleModules.filter(m => member.permissions.includes(m.id)).length;
                 const allowedSetCount = isOwnerRow
                   ? settingsTabPermissions.length
                   : settingsTabPermissions.filter(s => member.permissions.includes(s.id)).length;
@@ -798,7 +803,7 @@ export function TeamPanel() {
                           }}
                         >
                           <span>
-                            {localizeNode(allowedModCount)}/{platformModulePermissions.length}{' '}
+                            {localizeNode(allowedModCount)}/{visibleModules.length}{' '}
                             {translateText('modules')}
                           </span>
                           <span style={{ color: '#cbd5e1' }}>·</span>
@@ -1465,7 +1470,7 @@ export function TeamPanel() {
                 <Layers size={14} style={{ color: '#7c3aed' }} />
                 <span>
                   {translateText('Platform Modules (Sidebar Navigation)')} (
-                  {selectedModuleCount}/{platformModulePermissions.length})
+                  {selectedModuleCount}/{visibleModules.length})
                 </span>
               </legend>
               <div
@@ -1501,7 +1506,7 @@ export function TeamPanel() {
                 </div>
               </div>
               {localizeNode(
-                platformModulePermissions.map(module => {
+                visibleModules.map(module => {
                   const checked = draft.permissions.includes(module.id);
                   return (
                     <label

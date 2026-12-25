@@ -30,6 +30,7 @@ import { PolicyPreviewLink } from './PolicyPreview';
 import { checkoutFieldList, defaultExperience, productKind, type Billing, type CheckoutField, type Product } from './model';
 import { checkoutTotals, resolvePromoDiscount } from './checkout-model';
 import { useProducts } from './repository';
+import { tellSalesCall } from '../ai-sales-agent/saleLink';
 import './dynamic-checkout.css';
 import './product-checkout.css';
 import { GatewayBrandIcon, hasGatewayBrand } from '../../components/payments/GatewayBrandIcon';
@@ -817,7 +818,7 @@ function CheckoutForm({
             ...(encodedReceipt && paymentDue ? { receipt: encodedReceipt } : {}),
           }, 90000);
           if (connectedStripe && result?.id !== computedId) throw new Error('Order reference changed.');
-          if (result?.id) finalId = result.id;
+          if (result?.id) { finalId = result.id; tellSalesCall('order', result.id, effectiveScope); }
           savedViaBackend = true;
         } catch (err) {
           if (connectedStripe) throw err;

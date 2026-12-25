@@ -328,6 +328,7 @@ export const PLAN_KINDS: PlanKind[];
 export const ADDON_TYPES: AddonType[];
 export const CURRENCIES: Currency[];
 export const TOOL_IDS: string[];
+export const LATE_TOOL_IDS: string[];
 export const DEFAULT_TRIAL: { admin: { days: number; credits: number }; user: { days: number; credits: number } };
 export class BillingError extends Error { code: string; details?: unknown; constructor(code: string, message: string, details?: unknown) }
 export function addDays(start: string, days: number): string;
@@ -336,6 +337,7 @@ export function periodEndFor(plan: Pick<BillingPlan, 'kind' | 'billingType' | 'd
 export function effectiveStatus(sub: BillingSubscription | null | undefined, now?: string): SubscriptionStatus | 'none';
 export function isLive(sub: BillingSubscription | null | undefined, now?: string): boolean;
 export function entitledTools(sub: BillingSubscription | null | undefined, now?: string): string[];
+export function offerableTools(sub: BillingSubscription | null | undefined, now?: string): string[];
 export function planSnapshot(plan: BillingPlan): PlanSnapshot;
 export function normalizePlan(input: unknown, options: { ownerId: string; allowedTools?: string[] | null; existing?: BillingPlan | null; id: string; now: string }): BillingPlan;
 export function executeBilling(operation: string, data: Record<string, unknown>, actor: BillingActor, store: BillingStore, now?: string): Promise<any>;

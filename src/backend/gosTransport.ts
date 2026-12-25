@@ -144,7 +144,7 @@ export function createGosStreamTransport(
 }
 
 export function createGosTransport(baseUrl: string, token: TokenProvider, fetcher: typeof fetch = fetch, beforeRequest?: (path: string, method: string) => Promise<void>) {
-  return async function request<T>(path: string, options: { method?: string; body?: unknown; signal?: AbortSignal; public?: boolean; csv?: boolean; retries?: number; onResponse?: (status: number) => void } = {}): Promise<T> {
+  return async function request<T>(path: string, options: { method?: string; body?: unknown; signal?: AbortSignal; public?: boolean; csv?: boolean; retries?: number; timeoutMs?: number; onResponse?: (status: number) => void } = {}): Promise<T> {
     const maxTransientRetries = Math.max(0, Math.min(4, options.retries ?? 0));
     const waitRetry = (ms: number) => new Promise<void>((resolve, reject) => {
       if (options.signal?.aborted) { reject(options.signal.reason || new DOMException('Aborted', 'AbortError')); return; }
@@ -156,7 +156,7 @@ export function createGosTransport(baseUrl: string, token: TokenProvider, fetche
     for (let transientAttempt = 0; ; transientAttempt++) {
       const controller = new AbortController();
       const signal = options.signal ? AbortSignal.any([options.signal, controller.signal]) : controller.signal;
-      const timeout = setTimeout(() => controller.abort(), 90000);
+      const timeout = setTimeout(() => controller.abort(), options.timeoutMs ?? 90000);
       try {
         if (!options.public) await beforeRequest?.(path, options.method ?? 'GET');
         let retryTransient = false;

@@ -606,7 +606,7 @@ export const gosApi = {
   },
   clearEmployeeChat: () => gosRequest<{ cleared: boolean; messages: EmployeeChatMessage[]; learning_history: EmployeeLearningItem[] }>('/ai/employee/chat', { method: 'DELETE' }),
   followUpOverview: (days: 7 | 14 | 30 = 7, refresh = false, signal?: AbortSignal) =>
-    gosRequest<FollowUpOverviewData>(`/ai/follow-up/overview?days=${days}${refresh ? '&refresh=1' : ''}`, { signal }),
+    gosRequest<FollowUpOverviewData>(`/ai/follow-up/overview?days=${days}${refresh ? '&refresh=1' : ''}`, { signal, timeoutMs: 15000 }),
   leadTracking: (sync = true, signal?: AbortSignal) => gosRequest<LeadTrackingOverview>(`/ai/lead-tracking?sync=${sync ? '1' : '0'}`, { signal }),
   updateLeadTrackingSettings: (body: Record<string, any>) => gosRequest<LeadTrackingOverview>('/ai/lead-tracking/settings', { method: 'PUT', body }),
   syncLeadTracking: () => gosRequest<LeadTrackingOverview>('/ai/lead-tracking/sync', { method: 'POST', body: {} }),

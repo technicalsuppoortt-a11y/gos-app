@@ -16,11 +16,9 @@ import './branding/upclick.css';
 import './context/workspace-customization.css';
 import './styles/compact-workspace.css';
 
-// Overlap initial route downloads with session startup on network-loaded entry for target dashboard routes.
-// Cache hits and unavailable resource timing keep the normal loading order.
-if (import.meta.env.PROD && /^\/dashboard(?:\/(?:support|media-storage))?\/?$/.test(location.pathname)) {
-  const entry = performance.getEntriesByName(import.meta.url, 'resource')[0] as PerformanceResourceTiming | undefined;
-  if (entry && entry.transferSize > 0) void preloadInitialRoute(location.pathname);
+// Overlap initial route downloads with Firebase Auth/session startup for target dashboard routes.
+if (/^\/dashboard(?:\/(?:automation|follow-up|ai-followup|support|media-storage))?\/?$/.test(location.pathname)) {
+  void preloadInitialRoute(location.pathname, location.search);
 }
 
 const mountApp = () => {

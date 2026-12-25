@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 import { Package, ArrowLeft, ArrowRight, Sliders } from 'lucide-react';
-import { entitledTools, isLive, useBillingIdentity, usePlans, useSubscribers, useSubscription } from '../../backend/billing';
+import { isLive, offerableTools, useBillingIdentity, usePlans, useSubscribers, useSubscription } from '../../backend/billing';
 import { PlanCatalog } from './PlanCatalog';
 import { useCopy } from './ui';
 
@@ -12,7 +12,7 @@ export function UserBillingSettingsPage() {
   const { data: subscribers } = useSubscribers(identity.uid);
 
   const live = isLive(sub);
-  const allowed = entitledTools(sub);
+  const allowed = offerableTools(sub);
 
   return (
     <div className="bl" dir={c.dir}>

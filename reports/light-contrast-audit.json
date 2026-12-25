@@ -1,5 +1,5 @@
 {
-  "scannedStylesheets": 151,
+  "scannedStylesheets": 154,
   "correctedDeclarations": 882,
   "correctedVariables": 14,
   "referenceSurface": "#ffffff",
@@ -23,72 +23,72 @@
     },
     {
       "file": "src/components/layout/Header.tsx",
-      "line": 492,
+      "line": 494,
       "utility": "text-slate-400"
     },
     {
       "file": "src/components/layout/Header.tsx",
-      "line": 516,
+      "line": 518,
       "utility": "text-slate-400"
     },
     {
       "file": "src/components/layout/Header.tsx",
-      "line": 521,
+      "line": 523,
       "utility": "text-slate-400"
     },
     {
       "file": "src/components/layout/Header.tsx",
-      "line": 526,
+      "line": 528,
       "utility": "text-slate-500"
     },
     {
       "file": "src/components/layout/Header.tsx",
-      "line": 647,
+      "line": 649,
       "utility": "text-gray-500"
     },
     {
       "file": "src/components/layout/Header.tsx",
-      "line": 732,
+      "line": 734,
       "utility": "text-slate-500"
     },
     {
       "file": "src/components/layout/Header.tsx",
-      "line": 746,
+      "line": 748,
       "utility": "text-slate-500"
     },
     {
       "file": "src/components/layout/Header.tsx",
-      "line": 766,
+      "line": 768,
       "utility": "text-gray-400"
     },
     {
       "file": "src/components/layout/Header.tsx",
-      "line": 774,
+      "line": 776,
       "utility": "text-gray-400"
     },
     {
       "file": "src/components/layout/Header.tsx",
-      "line": 823,
+      "line": 825,
       "utility": "text-gray-400"
     },
     {
       "file": "src/components/layout/Header.tsx",
-      "line": 835,
+      "line": 837,
       "utility": "text-gray-400"
     },
     {
       "file": "src/components/layout/Header.tsx",
-      "line": 900,
-      "utility": "text-gray-400"
-    },
-    {
-      "file": "src/components/layout/Header.tsx",
-      "line": 907,
+      "line": 902,
       "utility": "text-gray-400"
     },
     {
       "file": "src/components/layout/Header.tsx",
       "line": 909,
+      "utility": "text-gray-400"
+    },
+    {
+      "file": "src/components/layout/Header.tsx",
+      "line": 911,
       "utility": "text-gray-400"
     },
     {
@@ -138,12 +138,12 @@
     },
     {
       "file": "src/components/layout/SuperAdminLayout.tsx",
-      "line": 234,
+      "line": 235,
       "utility": "text-slate-400"
     },
     {
       "file": "src/components/layout/SuperAdminLayout.tsx",
-      "line": 250,
+      "line": 251,
       "utility": "text-slate-400"
     },
     {
@@ -613,17 +613,17 @@
     },
     {
       "file": "src/pages/crm/CRMRecord.tsx",
-      "line": 224,
+      "line": 225,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/crm/CRMRecord.tsx",
-      "line": 225,
+      "line": 226,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/crm/CRMRecord.tsx",
-      "line": 225,
+      "line": 226,
       "utility": "text-slate-400"
     },
     {
@@ -1138,22 +1138,22 @@
     },
     {
       "file": "src/pages/settings/BillingPanel.tsx",
-      "line": 608,
+      "line": 609,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/settings/BillingPanel.tsx",
-      "line": 727,
+      "line": 728,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/settings/BillingPanel.tsx",
-      "line": 805,
+      "line": 806,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/settings/BillingPanel.tsx",
-      "line": 827,
+      "line": 828,
       "utility": "text-slate-500"
     },
     {

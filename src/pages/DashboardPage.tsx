@@ -40,8 +40,8 @@ export function preloadDashboardSubpage(page: PageKey) {
     case 'crm':
     case 'contacts': return CRMLeads.preload();
     case 'inbox': return Inbox.preload();
-    case 'follow-up':
-    case 'automation': return AIFollowUp.preload();
+    case 'follow-up': return AIFollowUp.preload();
+    case 'automation': return Promise.all([AIFollowUp.preload(), import('./AIFollowUp').then(m => m.preloadAutomationHub())]);
     case 'booking': return BookingCalendar.preload();
     case 'products': return ProductsPayments.preload();
     case 'media-storage': return MediaStoragePage.preload();

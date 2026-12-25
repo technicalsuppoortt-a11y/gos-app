@@ -3,6 +3,7 @@ import { useId, useRef, useState } from 'react';
 import { ChannelPicker } from './ChannelPicker';
 import { CalendarClock, Coins, Gem, Globe, Infinity as InfinityIcon, Languages, ListChecks, Package, Plus, Save, Tag, Trash2, Users, Wrench } from 'lucide-react';
 import { billing, CURRENCIES, TOOL_IDS, type BillingPlan } from '../../backend/billing';
+import { useHiddenTools } from '../../backend/optInTools';
 import { Modal, Spinner, Toggle, ToolPicker, toolName, useAction, useCopy } from './ui';
 
 type Draft = {
@@ -38,11 +39,13 @@ export function PlanEditor({ kind, plan, isPlatform, allowedTools, onClose }: { 
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => setDraft(current => ({ ...current, [key]: value }));
   const editing = !!plan;
   const addon = kind === 'addon';
-  const toolOptions = TOOL_IDS.filter(id => !allowedTools || allowedTools.includes(id));
+  const hiddenTools = useHiddenTools();
+  const toolOptions = TOOL_IDS.filter(id => !hiddenTools.includes(id) && (!allowedTools || allowedTools.includes(id)));
   const formId = useId();
   const formRef = useRef<HTMLFormElement>(null);
   const [submitted, setSubmitted] = useState(false);
-  const selectedTools = toolOptions.filter(id => draft.tools.includes(id));
+  // A tool that is switched off stays in the plan, so the plan still has it when it comes back.
+  const selectedTools = TOOL_IDS.filter(id => draft.tools.includes(id) && (!allowedTools || allowedTools.includes(id)));
   const errors = {
     ar: !addon && !draft.name.ar.trim() ? c.t('Plan name (Arabic) is required.', 'اسم الباقة بالعربية مطلوب.') : '',
     en: !draft.name.en.trim() ? c.t('Plan name (English) is required.', 'اسم الباقة بالإنجليزية مطلوب.') : '',

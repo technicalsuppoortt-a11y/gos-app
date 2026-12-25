@@ -2,12 +2,18 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSelector } from 'react-redux';
 import { gosApi, type GosAssistant, type GosSource } from './gosApi';
 import { notifyUnifiedAIStatusChanged, publishAssistantToUnifiedAIStore } from './aiStatusStore';
+import { registerScopedCacheClearer } from './bootCache';
 import { store, type RootState } from '../store';
 import { showToast } from '../utils/toast';
 
 const warmGosAICache = new Map<string, { sources: GosSource[]; assistant: GosAssistant; ts: number }>();
 const inFlightGosAIPrefetch = new Map<string, Promise<void>>();
 const GOS_AI_SWR_TTL_MS = 10 * 60 * 1000;
+
+registerScopedCacheClearer(() => {
+  warmGosAICache.clear();
+  inFlightGosAIPrefetch.clear();
+});
 
 function gosAiSwrKey(scopeKey: string) {
   return `gos.ai.swr.v1:${scopeKey}`;
@@ -53,15 +59,21 @@ export function prefetchGosAI(): Promise<void> {
   if (cached && Date.now() - cached.ts < 30_000) return Promise.resolve();
   const existing = inFlightGosAIPrefetch.get(scopeKey);
   if (existing) return existing;
-  const pending = gosApi
-    .me()
-    .then(() => Promise.all([gosApi.sources(), gosApi.assistant()]))
-    .then(([knowledge, config]) => {
-      const currentAuth = store.getState().auth;
-      if (`${currentAuth.user?.id ?? ''}:${currentAuth.tenant?.id ?? ''}` !== scopeKey) return;
-      if (!Array.isArray(knowledge.sources) || !config.assistant?.channels) return;
-      writeWarmGosAI(scopeKey, knowledge.sources, config.assistant);
-    })
+  const pending = (async () => {
+    void gosApi.me().catch(() => {});
+    let pair: [{ sources: GosSource[] }, { assistant: GosAssistant }];
+    try {
+      pair = await Promise.all([gosApi.sources(), gosApi.assistant()]);
+    } catch {
+      await gosApi.me();
+      pair = await Promise.all([gosApi.sources(), gosApi.assistant()]);
+    }
+    const [knowledge, config] = pair;
+    const currentAuth = store.getState().auth;
+    if (`${currentAuth.user?.id ?? ''}:${currentAuth.tenant?.id ?? ''}` !== scopeKey) return;
+    if (!Array.isArray(knowledge.sources) || !config.assistant?.channels) return;
+    writeWarmGosAI(scopeKey, knowledge.sources, config.assistant);
+  })()
     .catch(() => {})
     .finally(() => {
       if (inFlightGosAIPrefetch.get(scopeKey) === pending) inFlightGosAIPrefetch.delete(scopeKey);
@@ -70,7 +82,7 @@ export function prefetchGosAI(): Promise<void> {
   return pending;
 }
 
-export function useGosAI() {
+export function useGosAI(enabled = true) {
   const scopeKey = useSelector(
     (s: RootState) => `${s.auth.user?.id ?? ''}:${s.auth.tenant?.id ?? ''}`,
   );
@@ -79,7 +91,7 @@ export function useGosAI() {
   const [assistant, setAssistant] = useState<GosAssistant>(
     () => warmInitial?.assistant ?? { live_enabled: false, channels: {} },
   );
-  const [loading, setLoading] = useState<boolean>(() => !warmInitial);
+  const [loading, setLoading] = useState<boolean>(() => enabled && !warmInitial);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [revision, setRevision] = useState(0);
@@ -90,6 +102,10 @@ export function useGosAI() {
     setRevision(value => value + 1);
   }, []);
   useEffect(() => {
+    if (!enabled) {
+      setLoading(false);
+      return;
+    }
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout>;
     let polls = 0;
@@ -108,8 +124,17 @@ export function useGosAI() {
       running = true;
       clearTimeout(timer);
       try {
-        await gosApi.me(controller.signal);
-        const [knowledge, config] = await Promise.all([gosApi.sources(controller.signal), gosApi.assistant(controller.signal)]);
+        // Start sources & assistant in parallel with /auth/me instead of waiting serially.
+        void gosApi.me(controller.signal).catch(() => {});
+        let pair: [{ sources: GosSource[] }, { assistant: GosAssistant }];
+        try {
+          pair = await Promise.all([gosApi.sources(controller.signal), gosApi.assistant(controller.signal)]);
+        } catch (firstErr) {
+          if (controller.signal.aborted) throw firstErr;
+          await gosApi.me(controller.signal);
+          pair = await Promise.all([gosApi.sources(controller.signal), gosApi.assistant(controller.signal)]);
+        }
+        const [knowledge, config] = pair;
         if (controller.signal.aborted) return;
         if (!Array.isArray(knowledge.sources) || !config.assistant?.channels) throw new Error('The Upklick API returned invalid knowledge or assistant data.');
         lastFetchedRef.current = Date.now();
@@ -155,7 +180,7 @@ export function useGosAI() {
     };
     document.addEventListener('visibilitychange', onVisible);
     return () => { controller.abort(); clearTimeout(timer); document.removeEventListener('visibilitychange', onVisible); };
-  }, [revision, scopeKey]);
+  }, [enabled, revision, scopeKey]);
   const updateAssistant = async (changes: Partial<GosAssistant>) => {
     if (mutation.current || loading || error) return false;
     mutation.current = true; setSaving(true);

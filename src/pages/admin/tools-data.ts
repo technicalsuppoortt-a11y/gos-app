@@ -11,6 +11,7 @@ import {
   Send,
   BarChart3,
   Layers,
+  Video,
   type LucideIcon,
 } from 'lucide-react';
 import { storageGet, storageSet } from '../../utils/browserStorage';
@@ -593,6 +594,28 @@ export const initialTools: ToolItem[] = [
       },
     ],
   },
+  {
+    // Off until switched on: see optInTools in src/backend/toolPolicy.ts.
+    id: 'ai-sales-agent',
+    // The Arabic name stays in Latin letters: "وكيل المبيعات الذكي" is already AI Follow-Up.
+    name: ['AI Sales Agent', 'AI Sales Agent'],
+    description: ['Visitors press a button and go straight into a live video call with your sales team.', 'يضغط الزائر على زر ليدخل مباشرة في مكالمة فيديو مع فريق المبيعات لديك.'],
+    icon: Video,
+    category: 'Growth',
+    categoryLabel: ['Growth & Sales', 'النمو والمبيعات'],
+    status: 'Disabled',
+    enabled: false,
+    route: '/admin/tools',
+    stats: {
+      activeTenants: 0,
+      totalTenants: 0,
+      uptime: '—',
+      version: 'v0.1.0',
+    },
+    accessTier: 'all',
+    settings: {},
+    settingFields: [],
+  },
 ];
 
 const STORAGE_KEY = 'gos.admin.tools.v1';
@@ -611,6 +634,7 @@ const iconMap: Record<string, LucideIcon> = {
   'email-sms': Send,
   'analytics-bi': BarChart3,
   'client-portal': Layers,
+  'ai-sales-agent': Video,
 };
 
 export function loadTools(): ToolItem[] {

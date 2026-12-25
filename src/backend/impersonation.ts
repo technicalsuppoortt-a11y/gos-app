@@ -11,6 +11,7 @@ import { resetWorkspaceFavicon } from '../branding/workspaceFavicon';
 import { clearCachedWorkspacePreferences, DEFAULT_BRAND_NAME } from './workspacePreferences';
 import { isOwnedSwitchAccount } from './switchAccountOwnership';
 import { notifyUnifiedAIStatusChanged } from './aiStatusStore';
+import { clearAllScopedUserCaches } from './bootCache';
 import { browserStorage } from '../utils/browserStorage';
 
 let secondaryApp: FirebaseApp | null = null;
@@ -547,6 +548,7 @@ export function clearImpersonationContext(preserveBrand = false, clearPersistenc
   const apps = new Set(Array.from(warmSessions.values(), session => session.app));
   if (app) apps.add(app);
   warmSessions.clear(); impersonationTokenCache.clear(); pendingSwitches.clear();
+  clearAllScopedUserCaches();
   setBackendContext();
   if (!preserveBrand) phoenixBrand.clearPhoenixBrand();
   apps.forEach(disposeSession);

@@ -6,15 +6,16 @@ import { cloudStorage } from '../backend/workspace';
 import { formatDisplayMessage, useUILanguage, translateText, localizeNode } from '../i18n/display';
 import React from "react";
 import { gosApi, type FollowUpOverviewData, type FollowUpOverviewRecentConversation, type GosSourceInput } from '../backend/gosApi';
+import { registerScopedCacheClearer } from '../backend/bootCache';
+import { preloadableLazy } from '../router/preloadableLazy';
+import { store } from '../store';
 import { useGosAI } from '../backend/useGosAI';
 import { useGosInbox } from '../backend/useGosInbox';
 import { useSupportRouting } from '../backend/supportRouting';
 import { isSupportMemberRole } from './settings/localState';
 import { makeLead } from './crm/model';
 import { useAgentConfiguration } from '../backend/useAgentConfiguration';
-import { GosPlayground } from './GosPlayground';
-import { KnowledgeWorkflow } from './KnowledgeWorkflow';
-import { api as channelApi, isChannelLinked, type Channel as LiveChannel, type MetaPage } from './flow-builder/api';
+import { api as channelApi, isChannelLinked, readWarmChannels, type Channel as LiveChannel, type MetaPage } from './flow-builder/api';
 import { metaConnectWindow } from './flow-builder/metaSdk';
 import { createPortal } from "react-dom";
 import { useDispatch, useSelector } from "react-redux";
@@ -91,21 +92,102 @@ import type { RootState, AppDispatch } from "../store";
 import "./ai-followup.css";
 import { MenuSelect, WorkflowActionField, WorkflowMessageField, WorkflowTimeline, WorkflowTriggerFields } from './follow-up-workflow-fields';
 import { WORKFLOWS_KEY, type SequenceStep, type Workflow as SavedWorkflow } from './follow-up-workflow';
-import { LeadTrackingPanel } from './LeadTrackingPanel';
 import { FollowUpTopBar, type FollowUpMainTab, type TopBarChannelItem } from './follow-up/FollowUpTopBar';
 import { FollowUpOverview } from './follow-up/FollowUpOverview';
-import { AIEmployeeTab } from './follow-up/AIEmployeeTab';
-import { KnowledgeTrainingTab } from './follow-up/KnowledgeTrainingTab';
-import { FollowUpSettingsTab } from './follow-up/FollowUpSettingsTab';
 
-const warmOverviewCache = new Map<string, FollowUpOverviewData>();
+const OVERVIEW_SWR_PREFIX = 'gos.followup.overview.v1:';
+const OVERVIEW_SWR_TTL_MS = 10 * 60 * 1000;
+const warmOverviewCache = new Map<string, { data: FollowUpOverviewData; ts: number }>();
+const inFlightOverview = new Map<string, Promise<FollowUpOverviewData>>();
+
+registerScopedCacheClearer(() => {
+  warmOverviewCache.clear();
+  inFlightOverview.clear();
+});
+
+function readWarmOverview(scopeKey: string): FollowUpOverviewData | null {
+  if (!scopeKey || scopeKey.startsWith(':') || scopeKey.includes('::')) return null;
+  const mem = warmOverviewCache.get(scopeKey);
+  if (mem && Date.now() - mem.ts <= OVERVIEW_SWR_TTL_MS) return mem.data;
+  try {
+    if (typeof sessionStorage === 'undefined') return null;
+    const raw = sessionStorage.getItem(`${OVERVIEW_SWR_PREFIX}${scopeKey}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { data?: FollowUpOverviewData; ts?: number };
+    if (!parsed || typeof parsed.ts !== 'number' || Date.now() - parsed.ts > OVERVIEW_SWR_TTL_MS) return null;
+    if (!parsed.data || !parsed.data.kpis) return null;
+    warmOverviewCache.set(scopeKey, { data: parsed.data, ts: parsed.ts });
+    return parsed.data;
+  } catch {
+    return null;
+  }
+}
+
+function writeWarmOverview(scopeKey: string, data: FollowUpOverviewData): void {
+  if (!scopeKey || scopeKey.startsWith(':') || scopeKey.includes('::')) return;
+  const ts = Date.now();
+  warmOverviewCache.set(scopeKey, { data, ts });
+  try {
+    if (typeof sessionStorage === 'undefined') return;
+    sessionStorage.setItem(`${OVERVIEW_SWR_PREFIX}${scopeKey}`, JSON.stringify({ data, ts }));
+  } catch {
+    /* ignore storage quota errors */
+  }
+}
+
+function fetchOverviewDeduplicated(scopeKey: string, days: 7 | 14 | 30, refresh = false): Promise<FollowUpOverviewData> {
+  if (!refresh) {
+    const existing = inFlightOverview.get(scopeKey);
+    if (existing) return existing;
+  }
+  const pending = gosApi
+    .followUpOverview(days, refresh)
+    .then(data => {
+      writeWarmOverview(scopeKey, data);
+      return data;
+    })
+    .finally(() => {
+      if (inFlightOverview.get(scopeKey) === pending) inFlightOverview.delete(scopeKey);
+    });
+  if (!refresh) inFlightOverview.set(scopeKey, pending);
+  return pending;
+}
+
+/** Prefetches Follow-Up overview metrics into the scoped SWR cache during idle/hover. */
+export function prefetchFollowUpOverview(days: 7 | 14 | 30 = 7): Promise<void> {
+  const auth = store.getState().auth;
+  if (!auth.token || !auth.user?.id || !auth.tenant?.id) return Promise.resolve();
+  const scopeKey = `${auth.user.id}:${auth.tenant.id}:${days}`;
+  const mem = warmOverviewCache.get(scopeKey);
+  if (mem && Date.now() - mem.ts < 30_000) return Promise.resolve();
+  return fetchOverviewDeduplicated(scopeKey, days, false).then(() => undefined, () => undefined);
+}
+
+// Secondary sub-tabs & editors are lazy-loaded so the Overview tab renders with minimal parse cost.
+const AIEmployeeTab = preloadableLazy(() => import('./follow-up/AIEmployeeTab').then(module => ({ default: module.AIEmployeeTab })));
+const KnowledgeTrainingTab = preloadableLazy(() => import('./follow-up/KnowledgeTrainingTab').then(module => ({ default: module.KnowledgeTrainingTab })));
+const FollowUpSettingsTab = preloadableLazy(() => import('./follow-up/FollowUpSettingsTab').then(module => ({ default: module.FollowUpSettingsTab })));
+const LeadTrackingPanel = preloadableLazy(() => import('./LeadTrackingPanel').then(module => ({ default: module.LeadTrackingPanel })));
+const GosPlayground = preloadableLazy(() => import('./GosPlayground').then(module => ({ default: module.GosPlayground })));
+const KnowledgeWorkflow = preloadableLazy(() => import('./KnowledgeWorkflow').then(module => ({ default: module.KnowledgeWorkflow })));
 
 // Loaded only when the tab opens, so React Flow stays out of the main bundle.
-const FlowBuilderTab = React.lazy(() => import("./flow-builder/FlowBuilder").then(module => ({ default: module.FlowBuilderTab })));
-const CampaignsTab = React.lazy(() => import("./campaigns/Campaigns").then(module => ({ default: module.CampaignsTab })));
-const AutomationHub = React.lazy(() => import("./automation-hub/AutomationHub").then(module => ({ default: module.AutomationHub })));
-const ChannelSoon = React.lazy(() => import("./automation-hub/ChannelSoon").then(module => ({ default: module.ChannelSoon })));
-const WaTemplatesTab = React.lazy(() => import("./templates/WaTemplates").then(module => ({ default: module.WaTemplatesTab })));
+const FlowBuilderTab = preloadableLazy(() => import("./flow-builder/FlowBuilder").then(module => ({ default: module.FlowBuilderTab })));
+const CampaignsTab = preloadableLazy(() => import("./campaigns/Campaigns").then(module => ({ default: module.CampaignsTab })));
+const AutomationHub = preloadableLazy(() => import("./automation-hub/AutomationHub").then(module => ({ default: module.AutomationHub })));
+const ChannelSoon = preloadableLazy(() => import("./automation-hub/ChannelSoon").then(module => ({ default: module.ChannelSoon })));
+const WaTemplatesTab = preloadableLazy(() => import("./templates/WaTemplates").then(module => ({ default: module.WaTemplatesTab })));
+
+export function preloadAutomationHub() {
+  return AutomationHub.preload();
+}
+
+export function preloadFollowUpTab(target: FollowUpMainTab) {
+  if (target === 'AI Assistants') return AIEmployeeTab.preload();
+  if (target === 'Knowledge') return KnowledgeTrainingTab.preload();
+  if (target === 'Settings') return FollowUpSettingsTab.preload();
+  return Promise.resolve();
+}
 
 type Props = { notify?: (message: string) => void; section?: "follow-up" | "automation" };
 type Tab =
@@ -636,7 +718,7 @@ export const AIFollowUp: React.FC<Props> = ({ notify: notifyParent, section = "f
     if (tab === 'Knowledge') setHasVisitedKnowledge(true);
   }, [tab]);
   const [selectedId, setSelectedId] = React.useState<string | null>(null);
-  const needsLiveInbox = !explicitDemoMode && (isAutomation || tab === 'Conversations' || Boolean(selectedId));
+  const needsLiveInbox = !explicitDemoMode && (tab === 'Conversations' || tab === 'Settings & Analysis' || tab === 'Analytics' || Boolean(selectedId));
   const liveGosInbox = useGosInbox(needsLiveInbox, '');
   const {
     members: workspaceMembers,
@@ -670,11 +752,12 @@ export const AIFollowUp: React.FC<Props> = ({ notify: notifyParent, section = "f
   const [knowledgeStepRequest, setKnowledgeStepRequest] = React.useState<{ step: number; seq: number } | null>(null);
   const [overviewDays, setOverviewDays] = React.useState<7 | 14 | 30>(7);
   const [overviewRefreshSeq, setOverviewRefreshSeq] = React.useState(0);
-  const overviewScopeKey = useSelector((s: RootState) => `${s.auth.user?.id ?? ''}:${s.auth.tenant?.id ?? ''}:${overviewDays}`);
-  const [overviewRemote, setOverviewRemote] = React.useState<FollowUpOverviewData | null>(() => warmOverviewCache.get(overviewScopeKey) ?? null);
-  const [overviewLoading, setOverviewLoading] = React.useState<boolean>(() => !isAutomation && !warmOverviewCache.get(overviewScopeKey));
+  const workspaceScopeKey = useSelector((s: RootState) => `${s.auth.user?.id ?? ''}:${s.auth.tenant?.id ?? ''}`);
+  const overviewScopeKey = `${workspaceScopeKey}:${overviewDays}`;
+  const [overviewRemote, setOverviewRemote] = React.useState<FollowUpOverviewData | null>(() => readWarmOverview(overviewScopeKey));
+  const [overviewLoading, setOverviewLoading] = React.useState<boolean>(() => !isAutomation && !readWarmOverview(overviewScopeKey));
   const [overviewError, setOverviewError] = React.useState('');
-  const [liveChannels, setLiveChannels] = React.useState<LiveChannel[]>([]);
+  const [liveChannels, setLiveChannels] = React.useState<LiveChannel[]>(() => (isAutomation ? [] : (readWarmChannels(workspaceScopeKey) ?? [])));
   const lang = useUILanguage();
   const isAr = lang.startsWith('ar');
   // The header shows "Workspace / Automation / <section>" on the Automation page.
@@ -692,8 +775,11 @@ export const AIFollowUp: React.FC<Props> = ({ notify: notifyParent, section = "f
   const [dateRange, setDateRange] = React.useState("Last 7 days");
   const [followUpTab, setFollowUpTab] = React.useState<"Overview" | "Sequences" | "Templates">("Overview");
   const [conversationChannel, setConversationChannel] = React.useState("All");
-  const api = useGosAI();
-  const channelsOn: Record<string, boolean> = { ...api.assistant.channels, website: api.assistant.channels.webchat };
+  const api = useGosAI(!isAutomation || tab !== 'Overview');
+  const channelsOn: Record<string, boolean> = React.useMemo(
+    () => ({ ...api.assistant.channels, website: api.assistant.channels.webchat }),
+    [api.assistant.channels],
+  );
   const changeChannel = async (channel: string, enabled: boolean) => {
     return api.updateAssistant({ channels: { ...api.assistant.channels, [channel === 'website' ? 'webchat' : channel]: enabled } });
   };
@@ -748,28 +834,30 @@ export const AIFollowUp: React.FC<Props> = ({ notify: notifyParent, section = "f
   );
 
   React.useEffect(() => {
-    if (explicitDemoMode) return;
+    if (explicitDemoMode || isAutomation) return;
     let active = true;
+    const warm = readWarmChannels(workspaceScopeKey);
+    if (warm) setLiveChannels(warm);
     channelApi
       .channels()
       .then(list => {
         if (active && Array.isArray(list)) setLiveChannels(list);
       })
       .catch(() => {
-        if (active) setLiveChannels([]);
+        if (active && !warm) setLiveChannels([]);
       });
     return () => {
       active = false;
     };
-  }, [explicitDemoMode, overviewScopeKey, overviewRefreshSeq]);
+  }, [explicitDemoMode, isAutomation, workspaceScopeKey, overviewRefreshSeq]);
 
   React.useEffect(() => {
     if (isAutomation || explicitDemoMode) {
       setOverviewLoading(false);
       return;
     }
-    const controller = new AbortController();
-    const warm = warmOverviewCache.get(overviewScopeKey);
+    let active = true;
+    const warm = readWarmOverview(overviewScopeKey);
     if (warm) {
       setOverviewRemote(warm);
       setOverviewLoading(false);
@@ -777,16 +865,14 @@ export const AIFollowUp: React.FC<Props> = ({ notify: notifyParent, section = "f
       setOverviewLoading(true);
     }
     setOverviewError('');
-    gosApi
-      .followUpOverview(overviewDays, overviewRefreshSeq > 0, controller.signal)
+    fetchOverviewDeduplicated(overviewScopeKey, overviewDays, overviewRefreshSeq > 0)
       .then(data => {
-        if (controller.signal.aborted) return;
-        warmOverviewCache.set(overviewScopeKey, data);
+        if (!active) return;
         setOverviewRemote(data);
         setOverviewLoading(false);
       })
       .catch(err => {
-        if (controller.signal.aborted) return;
+        if (!active) return;
         setOverviewLoading(false);
         if (!warm) {
           // Only show banner for real server errors; fall back smoothly if route is unavailable.
@@ -796,7 +882,7 @@ export const AIFollowUp: React.FC<Props> = ({ notify: notifyParent, section = "f
           }
         }
       });
-    return () => controller.abort();
+    return () => { active = false; };
   }, [isAutomation, explicitDemoMode, overviewDays, overviewScopeKey, overviewRefreshSeq]);
 
   const handleToggleChannelTopBar = async (channelId: TopBarChannelItem['id'], next: boolean) => {
@@ -853,7 +939,7 @@ export const AIFollowUp: React.FC<Props> = ({ notify: notifyParent, section = "f
     }
   };
   const [engineEnabled, setEngineEnabled] = useCloudState('gos.ai-followup.engine-enabled.v1', false);
-  const agentConfig = useAgentConfiguration();
+  const agentConfig = useAgentConfiguration(!isAutomation || tab !== 'Overview');
   const assistantProfile = agentConfig.profile;
   const [newAssistantName, setNewAssistantName] = React.useState(
     assistantProfile.name,
@@ -2059,15 +2145,17 @@ export const AIFollowUp: React.FC<Props> = ({ notify: notifyParent, section = "f
     </section>
   );
   const renderKnowledgeTab = () => (
-    <KnowledgeWorkflow
-      sources={api.sources} loading={api.loading} error={api.error}
-      refresh={api.retry} assistant={api.assistant} saving={api.saving}
-      updateAssistant={api.updateAssistant}
-      assistantName={assistantProfile.name} conversations={metrics.conversations}
-      onTest={() => setModal('test')}
-      onConnect={(channel) => { setSelectedChannel(channel || 'whatsapp'); setModal('channel'); }}
-      stepRequest={knowledgeStepRequest}
-    />
+    <React.Suspense fallback={<AutomationLoading label={translateText("Loading…")} />}>
+      <KnowledgeWorkflow
+        sources={api.sources} loading={api.loading} error={api.error}
+        refresh={api.retry} assistant={api.assistant} saving={api.saving}
+        updateAssistant={api.updateAssistant}
+        assistantName={assistantProfile.name} conversations={metrics.conversations}
+        onTest={() => setModal('test')}
+        onConnect={(channel) => { setSelectedChannel(channel || 'whatsapp'); setModal('channel'); }}
+        stepRequest={knowledgeStepRequest}
+      />
+    </React.Suspense>
   );
   const renderTemplatesTab = () => (
     <section className="af-panel af-full-panel">
@@ -2450,12 +2538,14 @@ export const AIFollowUp: React.FC<Props> = ({ notify: notifyParent, section = "f
       );
     if (tab === "Track Leads")
       return (
-        <LeadTrackingPanel
-          onConnectChannel={(channel) => {
-            setSelectedChannel(channel);
-            setModal("channel");
-          }}
-        />
+        <React.Suspense fallback={<AutomationLoading label={translateText("Loading…")} />}>
+          <LeadTrackingPanel
+            onConnectChannel={(channel) => {
+              setSelectedChannel(channel);
+              setModal("channel");
+            }}
+          />
+        </React.Suspense>
       );
     if (tab === "Knowledge") return null;
     // Automation & Campaign: Templates holds WhatsApp (Meta) templates; the AI response templates live under Follow Up.
@@ -2483,24 +2573,26 @@ export const AIFollowUp: React.FC<Props> = ({ notify: notifyParent, section = "f
     if (tab === "Settings") {
       if (isAutomation) return renderSettingsTab();
       return (
-        <FollowUpSettingsTab
-          assistant={mergedEmployeeAssistant}
-          saving={api.saving}
-          channelsConnected={{
-            instagram: Boolean(topBarChannels.find(c => c.id === 'instagram')?.enabled && topBarChannels.find(c => c.id === 'instagram')?.linked),
-            whatsapp: Boolean(topBarChannels.find(c => c.id === 'whatsapp')?.enabled && topBarChannels.find(c => c.id === 'whatsapp')?.linked),
-            messenger: Boolean(topBarChannels.find(c => c.id === 'messenger')?.enabled && topBarChannels.find(c => c.id === 'messenger')?.linked),
-            webchat: Boolean(topBarChannels.find(c => c.id === 'website')?.enabled && topBarChannels.find(c => c.id === 'website')?.linked),
-          }}
-          teamMembers={activeTeamOptions.map(opt => ({
-            id: opt.value,
-            name: opt.member.name,
-            email: opt.member.email,
-            role: opt.member.role,
-          }))}
-          onUpdateAssistant={handleUpdateEmployeeAssistant}
-          onAssistantReplaced={() => { api.retry(); setOverviewRefreshSeq(v => v + 1); }}
-        />
+        <React.Suspense fallback={<AutomationLoading label={translateText("Loading…")} />}>
+          <FollowUpSettingsTab
+            assistant={mergedEmployeeAssistant}
+            saving={api.saving}
+            channelsConnected={{
+              instagram: Boolean(topBarChannels.find(c => c.id === 'instagram')?.enabled && topBarChannels.find(c => c.id === 'instagram')?.linked),
+              whatsapp: Boolean(topBarChannels.find(c => c.id === 'whatsapp')?.enabled && topBarChannels.find(c => c.id === 'whatsapp')?.linked),
+              messenger: Boolean(topBarChannels.find(c => c.id === 'messenger')?.enabled && topBarChannels.find(c => c.id === 'messenger')?.linked),
+              webchat: Boolean(topBarChannels.find(c => c.id === 'website')?.enabled && topBarChannels.find(c => c.id === 'website')?.linked),
+            }}
+            teamMembers={activeTeamOptions.map(opt => ({
+              id: opt.value,
+              name: opt.member.name,
+              email: opt.member.email,
+              role: opt.member.role,
+            }))}
+            onUpdateAssistant={handleUpdateEmployeeAssistant}
+            onAssistantReplaced={() => { api.retry(); setOverviewRefreshSeq(v => v + 1); }}
+          />
+        </React.Suspense>
       );
     }
     if (tab === "Campaign")
@@ -2716,7 +2808,8 @@ export const AIFollowUp: React.FC<Props> = ({ notify: notifyParent, section = "f
     return ok;
   };
 
-  const handleOpenRecentConversation = (conv: FollowUpOverviewRecentConversation) => {
+  const handleOpenRecentConversationRef = React.useRef<(conv: FollowUpOverviewRecentConversation) => void>(() => {});
+  handleOpenRecentConversationRef.current = (conv: FollowUpOverviewRecentConversation) => {
     const matched = rows.find(r => r.conversationId === conv.id || r.lead.id === conv.id);
     if (matched) {
       setSelectedId(matched.lead.id);
@@ -2724,8 +2817,11 @@ export const AIFollowUp: React.FC<Props> = ({ notify: notifyParent, section = "f
     }
     navigate(`/dashboard/inbox?conversationId=${encodeURIComponent(conv.id)}`);
   };
+  const handleOpenRecentConversation = React.useCallback((conv: FollowUpOverviewRecentConversation) => {
+    handleOpenRecentConversationRef.current(conv);
+  }, []);
 
-  const handleOverviewQuickAction = (action: 'add-knowledge' | 'train' | 'test') => {
+  const handleOverviewQuickAction = React.useCallback((action: 'add-knowledge' | 'train' | 'test') => {
     if (action === 'test') {
       setModal('test');
       return;
@@ -2733,7 +2829,26 @@ export const AIFollowUp: React.FC<Props> = ({ notify: notifyParent, section = "f
     const targetStep = action === 'add-knowledge' ? 0 : 1;
     setKnowledgeStepRequest(prev => ({ step: targetStep, seq: (prev?.seq ?? 0) + 1 }));
     setTab('Knowledge');
-  };
+  }, []);
+
+  const handleRetryOverview = React.useCallback(() => setOverviewRefreshSeq(v => v + 1), []);
+  const handleViewAllConversations = React.useCallback(() => navigate('/dashboard/inbox'), [navigate]);
+  const handleSelectMainTab = React.useCallback((next: FollowUpMainTab) => setTab(next), []);
+  const handlePreloadMainTab = React.useCallback((target: FollowUpMainTab) => { void preloadFollowUpTab(target); }, []);
+  const handleOpenChannelSettingsStable = React.useCallback((chId: TopBarChannelItem['id']) => {
+    setSelectedChannel(chId);
+    setModal('channel');
+  }, []);
+  const topBarToggleChannelRef = React.useRef(handleToggleChannelTopBar);
+  topBarToggleChannelRef.current = handleToggleChannelTopBar;
+  const handleToggleChannelStable = React.useCallback((chId: TopBarChannelItem['id'], next: boolean) => {
+    void topBarToggleChannelRef.current(chId, next);
+  }, []);
+  const topBarToggleMasterRef = React.useRef(handleToggleMasterTopBar);
+  topBarToggleMasterRef.current = handleToggleMasterTopBar;
+  const handleToggleMasterStable = React.useCallback((next: boolean) => {
+    void topBarToggleMasterRef.current(next);
+  }, []);
 
   const isSingleViewport = !isAutomation && (tab === 'Overview' || tab === 'AI Assistants' || tab === 'Knowledge' || tab === 'Settings');
 
@@ -2747,30 +2862,30 @@ export const AIFollowUp: React.FC<Props> = ({ notify: notifyParent, section = "f
           masterEnabled={masterFollowUpEnabled}
           busy={api.loading || api.saving || Boolean(api.error)}
           activeTab={activeMainTab}
-          onSelectTab={next => setTab(next)}
-          onToggleChannel={(chId, next) => void handleToggleChannelTopBar(chId, next)}
-          onOpenChannelSettings={chId => {
-            setSelectedChannel(chId);
-            setModal('channel');
-          }}
-          onToggleMaster={next => void handleToggleMasterTopBar(next)}
+          onSelectTab={handleSelectMainTab}
+          onPreloadTab={handlePreloadMainTab}
+          onToggleChannel={handleToggleChannelStable}
+          onOpenChannelSettings={handleOpenChannelSettingsStable}
+          onToggleMaster={handleToggleMasterStable}
         />
       )}
       <div hidden={tab !== 'Knowledge'} className={`w-full ${tab === 'Knowledge' ? (!isAutomation ? 'flex-1 min-h-0 h-full overflow-hidden flex flex-col' : 'af-knowledge-tab-wrap min-h-0') : 'flex-1 min-h-0 overflow-y-auto'}`}>
         {isAutomation ? renderKnowledgeTab() : hasVisitedKnowledge ? (
-          <KnowledgeTrainingTab
-            active={tab === 'Knowledge'}
-            sources={api.sources}
-            loading={api.loading}
-            error={api.error}
-            refresh={() => { api.retry(); setOverviewRefreshSeq(v => v + 1); }}
-            assistant={mergedEmployeeAssistant}
-            saving={api.saving}
-            updateAssistant={handleUpdateEmployeeAssistant}
-            assistantName={mergedEmployeeAssistant.name}
-            onGoToTest={() => setTab('AI Assistants')}
-            onOpenOverview={() => setTab('Overview')}
-          />
+          <React.Suspense fallback={<AutomationLoading label={translateText("Loading…")} />}>
+            <KnowledgeTrainingTab
+              active={tab === 'Knowledge'}
+              sources={api.sources}
+              loading={api.loading}
+              error={api.error}
+              refresh={() => { api.retry(); setOverviewRefreshSeq(v => v + 1); }}
+              assistant={mergedEmployeeAssistant}
+              saving={api.saving}
+              updateAssistant={handleUpdateEmployeeAssistant}
+              assistantName={mergedEmployeeAssistant.name}
+              onGoToTest={() => setTab('AI Assistants')}
+              onOpenOverview={() => setTab('Overview')}
+            />
+          </React.Suspense>
         ) : null}
       </div>
       <AnimatePresence mode="wait">
@@ -2794,23 +2909,25 @@ export const AIFollowUp: React.FC<Props> = ({ notify: notifyParent, section = "f
                   overview={effectiveOverview}
                   loading={overviewLoading}
                   error={overviewError}
-                  onRetry={() => setOverviewRefreshSeq(v => v + 1)}
+                  onRetry={handleRetryOverview}
                   onOpenConversation={handleOpenRecentConversation}
-                  onViewAllConversations={() => navigate('/dashboard/inbox')}
+                  onViewAllConversations={handleViewAllConversations}
                   onQuickAction={handleOverviewQuickAction}
                 />
               )
             : !isAutomation && tab === "AI Assistants"
               ? (
-                <AIEmployeeTab
-                  assistant={mergedEmployeeAssistant}
-                  overview={effectiveOverview}
-                  activeChannelCount={activeChannelsCount}
-                  userInitials={userInitials}
-                  onUpdateAssistant={handleUpdateEmployeeAssistant}
-                  onAssistantReplaced={() => { api.retry(); setOverviewRefreshSeq(v => v + 1); }}
-                  onOpenOverview={() => setTab('Overview')}
-                />
+                <React.Suspense fallback={<AutomationLoading label={translateText("Loading…")} />}>
+                  <AIEmployeeTab
+                    assistant={mergedEmployeeAssistant}
+                    overview={effectiveOverview}
+                    activeChannelCount={activeChannelsCount}
+                    userInitials={userInitials}
+                    onUpdateAssistant={handleUpdateEmployeeAssistant}
+                    onAssistantReplaced={() => { api.retry(); setOverviewRefreshSeq(v => v + 1); }}
+                    onOpenOverview={() => setTab('Overview')}
+                  />
+                </React.Suspense>
               )
             : tab === "Conversations"
               ? renderConversationTab()
@@ -3281,7 +3398,7 @@ export const AIFollowUp: React.FC<Props> = ({ notify: notifyParent, section = "f
               </div>
             </div>
           ))}
-          {modal === "test" && <GosPlayground />}
+          {modal === "test" && <React.Suspense fallback={<AutomationLoading label={translateText("Loading…")} />}><GosPlayground /></React.Suspense>}
           {localizeNode((modal === "new-sequence" ||
             modal === "new-workflow" ||
             modal === "edit-workflow") && (
