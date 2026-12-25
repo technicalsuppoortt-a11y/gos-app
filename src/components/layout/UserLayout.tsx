@@ -1,7 +1,7 @@
 import { WorkspaceData } from '../../backend/workspace';
 
 import { useUILanguage, translateText, localizeNode, uiDirection } from '../../i18n/display';
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 
@@ -185,76 +185,85 @@ export const UserLayout: React.FC = () => {
     }
   }, [isLocked, permitted, canAccess, location.pathname, navigate]);
 
-  const handleLockedUserTabClick = () => {
+  const handleLockedUserTabClick = useCallback(() => {
     setLockedMainNavPath(null);
     showToast.info(translateText('Subscription required to access this feature.'));
     if (!location.pathname.startsWith('/dashboard/settings/billing')) {
       navigate('/dashboard/settings/billing?tab=plans');
     }
-  };
+  }, [location.pathname, navigate]);
 
   const isBooking = location.pathname.startsWith('/dashboard/booking');
   const isSettings = location.pathname.startsWith('/dashboard/settings') || location.pathname === '/dashboard/integrations';
   const showLockedMainNav = isLocked && isSettings && lockedMainNavPath === location.pathname;
 
-  const filteredItems = userItems.filter(item => {
-    if (hiddenTools.includes(item.href.slice(1))) return false;
-    if (item.href === '/support') return true;
-    if (item.href === '/settings') return isLocked || canAccess('settings');
-    return canAccess(moduleForPath('/dashboard' + item.href));
-  });
+  const visibleItems: SidebarItem[] = useMemo(() => {
+    const filteredItems = userItems.filter(item => {
+      if (hiddenTools.includes(item.href.slice(1))) return false;
+      if (item.href === '/support') return true;
+      if (item.href === '/settings') return isLocked || canAccess('settings');
+      return canAccess(moduleForPath('/dashboard' + item.href));
+    });
 
-  let prevNonFeaturedSection = '';
-  const visibleItems: SidebarItem[] = filteredItems.map(item => {
-    const itemLocked = isLocked && item.href !== '/settings' && item.href !== '/support';
-    const sectionKey = item.section || '';
-    const needsDivider = Boolean(
-      !item.featured &&
-      sectionKey &&
-      prevNonFeaturedSection &&
-      sectionKey !== prevNonFeaturedSection,
-    );
-    if (!item.featured && sectionKey) {
-      prevNonFeaturedSection = sectionKey;
-    }
-    return {
-      ...item,
-      dividerBefore: needsDivider,
-      locked: itemLocked,
-      onSelectOverride: itemLocked
-        ? handleLockedUserTabClick
-        : isLocked && item.href === '/settings' && showLockedMainNav
-          ? () => setLockedMainNavPath(null)
-          : undefined,
-    };
-  });
-
-  const visibleSettingsTabs = settingsTabs.filter(tab =>
-    isLocked
-      ? SUBSCRIPTION_EXEMPT_SETTINGS_SLUGS.has(tab.slug) || canAccess(`settings:${tab.slug}`)
-      : canAccess(`settings:${tab.slug}`),
-  );
-  const backMainHref = canAccess('home') ? '' : firstAuthorizedPath(canAccess).replace(/^\/dashboard/, '');
-
-  const settingsSidebarItems: SidebarItem[] = [
-    {
-      name: 'Back to Main Sidebar',
-      href: backMainHref,
-      icon: ArrowLeft,
-      end: true,
-      onSelectOverride: isLocked ? () => setLockedMainNavPath(location.pathname) : undefined,
-    },
-    ...visibleSettingsTabs.map(tab => {
-      const tabLocked = isLocked && !SUBSCRIPTION_EXEMPT_SETTINGS_SLUGS.has(tab.slug);
+    let prevNonFeaturedSection = '';
+    return filteredItems.map(item => {
+      const itemLocked = isLocked && item.href !== '/settings' && item.href !== '/support';
+      const sectionKey = item.section || '';
+      const needsDivider = Boolean(
+        !item.featured &&
+        sectionKey &&
+        prevNonFeaturedSection &&
+        sectionKey !== prevNonFeaturedSection,
+      );
+      if (!item.featured && sectionKey) {
+        prevNonFeaturedSection = sectionKey;
+      }
       return {
-        name: tab.name,
-        href: '/settings/' + tab.slug,
-        icon: tab.icon,
-        locked: tabLocked,
-        onSelectOverride: tabLocked ? handleLockedUserTabClick : undefined,
+        ...item,
+        dividerBefore: needsDivider,
+        locked: itemLocked,
+        onSelectOverride: itemLocked
+          ? handleLockedUserTabClick
+          : isLocked && item.href === '/settings' && showLockedMainNav
+            ? () => setLockedMainNavPath(null)
+            : undefined,
       };
-    }),
-  ];
+    });
+  }, [hiddenTools, isLocked, canAccess, handleLockedUserTabClick, showLockedMainNav]);
+
+  const settingsSidebarItems: SidebarItem[] = useMemo(() => {
+    const visibleSettingsTabs = settingsTabs.filter(tab =>
+      isLocked
+        ? SUBSCRIPTION_EXEMPT_SETTINGS_SLUGS.has(tab.slug) || canAccess(`settings:${tab.slug}`)
+        : canAccess(`settings:${tab.slug}`),
+    );
+    const backMainHref = canAccess('home') ? '' : firstAuthorizedPath(canAccess).replace(/^\/dashboard/, '');
+
+    return [
+      {
+        name: 'Back to Main Sidebar',
+        href: backMainHref,
+        icon: ArrowLeft,
+        end: true,
+        onSelectOverride: isLocked ? () => setLockedMainNavPath(location.pathname) : undefined,
+      },
+      ...visibleSettingsTabs.map(tab => {
+        const tabLocked = isLocked && !SUBSCRIPTION_EXEMPT_SETTINGS_SLUGS.has(tab.slug);
+        return {
+          name: tab.name,
+          href: '/settings/' + tab.slug,
+          icon: tab.icon,
+          locked: tabLocked,
+          onSelectOverride: tabLocked ? handleLockedUserTabClick : undefined,
+        };
+      }),
+    ];
+  }, [isLocked, canAccess, location.pathname, handleLockedUserTabClick]);
+
+  const homeElement = useMemo(
+    () => <React.Suspense fallback={<WorkspaceLoading />}><HomeDashboard /></React.Suspense>,
+    [],
+  );
   const isInbox = location.pathname === '/dashboard/inbox';
   const isContacts = /^\/(dashboard\/)?contacts(?:\/|$)/.test(location.pathname);
   const isCRM = /^\/(dashboard\/)?crm(?:\/|$)/.test(location.pathname);
@@ -360,7 +369,7 @@ export const UserLayout: React.FC = () => {
               key={`${tenant?.id ?? ''}:${user?.id ?? ''}`}
               scopeKey={`${tenant?.id ?? ''}:${user?.id ?? ''}`}
               isFullPage={isFullPage}
-              homeElement={<React.Suspense fallback={<WorkspaceLoading />}><HomeDashboard /></React.Suspense>}
+              homeElement={homeElement}
             />
           ) : (
             <div

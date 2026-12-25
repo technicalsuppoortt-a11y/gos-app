@@ -1,4 +1,6 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Navigate } from 'react-router-dom';
+import { useSelector } from 'react-redux';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
   ArrowDownToLine,
@@ -34,7 +36,8 @@ import {
 } from 'lucide-react';
 import { translateText as t } from '../../i18n/display';
 import { backendError } from '../../backend/firebase';
-import { usePlatformAccounts } from '../../backend/superAdmin';
+import { useAdminUsers } from '../../backend/adminUsers';
+import type { RootState } from '../../store';
 import { showToast } from '../../utils/toast';
 import { exportCsv } from './adminData';
 import {
@@ -48,6 +51,7 @@ import {
   effectiveAffiliateQualificationDays,
   effectiveAffiliateRate,
   getAffiliatePayoutMethodLabel,
+  isOfficialAffiliateAdminUser,
   rejectAffiliateApplication,
   saveAffiliateProgramSettings,
   setAffiliateAccountStatus,
@@ -143,9 +147,20 @@ const COMMISSION_TYPE_OPTIONS = [
 
 export const SuperAdminAffiliatesPage: React.FC = () => {
   const reducedMotion = useReducedMotion();
-  const { affiliates, referrals, commissions, payouts, clicks, settings, loading, error } =
-    useSuperAdminAffiliatesData(true);
-  const platformAccounts = usePlatformAccounts();
+  const role = useSelector((s: RootState) => s.auth.role);
+  const user = useSelector((s: RootState) => s.auth.user);
+  const impersonation = useSelector((s: RootState) => s.auth.impersonation);
+  const isOfficialAffiliateOwner = isOfficialAffiliateAdminUser(role, user?.email, impersonation);
+  const deniedToastSentRef = useRef(false);
+  useEffect(() => {
+    if (!isOfficialAffiliateOwner && !deniedToastSentRef.current) {
+      deniedToastSentRef.current = true;
+      showToast.error(t('Access restricted: You do not have permission to view that section.'));
+    }
+  }, [isOfficialAffiliateOwner]);
+  const { affiliates, referrals, commissions, payouts, clicks, settings, loading, error, retry } =
+    useSuperAdminAffiliatesData(isOfficialAffiliateOwner);
+  const { invites: ownedUsers } = useAdminUsers();
 
   const [activeTab, setActiveTab] = useState<SuperAdminAffiliateTab>('overview');
 
@@ -206,14 +221,15 @@ export const SuperAdminAffiliatesPage: React.FC = () => {
     setDraftProgramActive(settings.programActive);
   }, [settings]);
 
-  // Admin lookup map so Super Admin sees unmasked Admin Name & Email
+  // Owned account lookup map so the official Admin resolves unmasked referred client names & emails
   const adminAccountMap = useMemo(() => {
     const map = new Map<string, { name: string; email: string }>();
-    for (const acc of platformAccounts.data) {
-      map.set(acc.id, { name: acc.name, email: acc.email });
+    if (!isOfficialAffiliateOwner) return map;
+    for (const acc of ownedUsers) {
+      map.set(acc.id, { name: acc.name || acc.email || '', email: acc.email || '' });
     }
     return map;
-  }, [platformAccounts.data]);
+  }, [isOfficialAffiliateOwner, ownedUsers]);
 
   const resolveAdminDisplay = useCallback(
     (adminId: string, fallbackName: string, fallbackEmail: string) => {
@@ -657,6 +673,10 @@ export const SuperAdminAffiliatesPage: React.FC = () => {
     [settings.commissionType],
   );
 
+  if (!isOfficialAffiliateOwner) {
+    return <Navigate to="/admin/dashboard" replace />;
+  }
+
   return (
     <div className="sa-aff-wrap" style={{ width: '100%', maxWidth: 1460, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 20 }}>
       {/* Header */}
@@ -743,8 +763,12 @@ export const SuperAdminAffiliatesPage: React.FC = () => {
       </div>
 
       {error && (
-        <div className="aff-error-alert" role="alert">
+        <div className="aff-error-alert" role="alert" style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
           <span>{t(error)}</span>
+          <button type="button" className="aff-secondary-btn" onClick={retry} style={{ minHeight: 30, padding: '4px 10px', fontSize: 12 }}>
+            <RefreshCw size={13} />
+            <span>{t('Retry')}</span>
+          </button>
         </div>
       )}
 
@@ -791,7 +815,7 @@ export const SuperAdminAffiliatesPage: React.FC = () => {
                   {
                     label: 'Pending Applications',
                     value: kpis.pendingCount.toLocaleString(),
-                    sub: kpis.pendingCount > 0 ? t('Awaiting Super Admin review') : t('Approval queue is clear'),
+                    sub: kpis.pendingCount > 0 ? t('Awaiting Admin review') : t('Approval queue is clear'),
                     icon: Clock,
                     tone: 'amber',
                   },

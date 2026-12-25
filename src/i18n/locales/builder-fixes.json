@@ -279,7 +279,20 @@
     "Rows per page": "الصفوف في الصفحة",
     "Manage domain": "إدارة النطاق",
     "Previous": "السابق",
-    "Next": "التالي"
+    "Next": "التالي",
+    "Sidebar Surface": "سطح القائمة الجانبية",
+    "Choose sidebar tone independently for Light and Dark modes.": "اختر درجة القائمة الجانبية بشكل مستقل للوضعين الفاتح والداكن.",
+    "Light Mode Sidebar": "القائمة في الوضع الفاتح",
+    "Dark Mode Sidebar": "القائمة في الوضع الداكن",
+    "White": "أبيض",
+    "Blue-tinted": "أزرق هادئ",
+    "Slate": "رمادي فاتح",
+    "Deep Navy": "كحلي عميق",
+    "Black": "أسود",
+    "Charcoal": "فحمي",
+    "Primary Theme": "السمة الأساسية",
+    "Customize the Violet Indigo shade & brightness across Light and Dark modes.": "اضبط درجة وسطوع عائلة Violet Indigo الأساسية للوضعين الفاتح والداكن.",
+    "Current mode": "الوضع الحالي"
   },
   "nl": {
     "Talk to Us Now (video call)": "Praat nu met ons (videogesprek)",
@@ -579,7 +592,20 @@
     "Rows per page": "Rijen per pagina",
     "Manage domain": "Domein beheren",
     "Previous": "Vorige",
-    "Next": "Volgende"
+    "Next": "Volgende",
+    "Sidebar Surface": "Zijbalkoppervlak",
+    "Choose sidebar tone independently for Light and Dark modes.": "Kies de zijbalktint afzonderlijk voor de lichte en donkere modus.",
+    "Light Mode Sidebar": "Zijbalk (lichte modus)",
+    "Dark Mode Sidebar": "Zijbalk (donkere modus)",
+    "White": "Wit",
+    "Blue-tinted": "Blauwachtig",
+    "Slate": "Leigrijs",
+    "Deep Navy": "Diep marineblauw",
+    "Black": "Zwart",
+    "Charcoal": "Antraciet",
+    "Primary Theme": "Hoofdthema",
+    "Customize the Violet Indigo shade & brightness across Light and Dark modes.": "Pas de tint en helderheid van Violet Indigo aan voor de lichte en donkere modus.",
+    "Current mode": "Huidige modus"
   },
   "de": {
     "Talk to Us Now (video call)": "Jetzt mit uns sprechen (Videoanruf)",
@@ -879,6 +905,19 @@
     "Rows per page": "Zeilen pro Seite",
     "Manage domain": "Domain verwalten",
     "Previous": "Zurück",
-    "Next": "Weiter"
+    "Next": "Weiter",
+    "Sidebar Surface": "Seitenleisten-Oberfläche",
+    "Choose sidebar tone independently for Light and Dark modes.": "Wähle den Farbton der Seitenleiste unabhängig für Hell- und Dunkelmodus.",
+    "Light Mode Sidebar": "Seitenleiste (Hellmodus)",
+    "Dark Mode Sidebar": "Seitenleiste (Dunkelmodus)",
+    "White": "Weiß",
+    "Blue-tinted": "Bläulich",
+    "Slate": "Schiefer",
+    "Deep Navy": "Tiefes Marineblau",
+    "Black": "Schwarz",
+    "Charcoal": "Anthrazit",
+    "Primary Theme": "Primärthema",
+    "Customize the Violet Indigo shade & brightness across Light and Dark modes.": "Passe Farbton und Helligkeit von Violet Indigo für Hell- und Dunkelmodus an.",
+    "Current mode": "Aktiver Modus"
   }
 }

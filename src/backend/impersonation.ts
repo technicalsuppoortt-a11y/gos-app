@@ -13,6 +13,8 @@ import { isOwnedSwitchAccount } from './switchAccountOwnership';
 import { notifyUnifiedAIStatusChanged } from './aiStatusStore';
 import { clearAllScopedUserCaches } from './bootCache';
 import { browserStorage } from '../utils/browserStorage';
+import { resetPendingWrites } from './writeStatus';
+import { showToast } from '../utils/toast';
 
 let secondaryApp: FirebaseApp | null = null;
 let secondaryTokenUnsubscribe: (() => void) | null = null;
@@ -217,6 +219,8 @@ export function preloadAccountSwitchRoutes() {
 }
 
 function applyTargetSession(session: Parameters<typeof startImpersonation>[0]) {
+  resetPendingWrites();
+  showToast.dismissSaving();
   // The original admin remains the principal for every authorized target switch.
   if (store.getState().auth.impersonation && store.getState().auth.impersonation?.role === 'ADMIN') store.dispatch(stopImpersonation());
   store.dispatch(startImpersonation(session));
@@ -569,6 +573,8 @@ export async function returnToAdmin(): Promise<string> {
   prewarmRoute(initialTarget);
 
   // Optimistic immediate session restoration (<20ms) so UI transitions without waiting on Firestore/Brand I/O
+  resetPendingWrites();
+  showToast.dismissSaving();
   releaseActiveContext();
   phoenixBrand.clearPhoenixBrand();
   clearPreloaderBrand();

@@ -33,7 +33,7 @@ import { translateText as t, useUILanguage, translateText } from '../../i18n/dis
 import { matchesLocalizedSearch } from '../../utils/arabicSearch';
 import { showToast } from '../../utils/toast';
 import { store, type RootState } from '../../store';
-import { addLead, type CanonicalLead } from '../../store/slices/crmSlice';
+import { reconcileLeads, type CanonicalLead } from '../../store/slices/crmSlice';
 import { makeLead } from '../crm/model';
 import type { LeadStage } from '../../types/business';
 import type { Product } from './model';
@@ -333,7 +333,7 @@ async function processRequestWorkflow(options: {
       for (const sc of scopes) {
         void setDoc(doc(db, 'tenants', sc, 'leads', leadId), encodeFirestoreValue(crmLead), { merge: true }).catch(() => null);
       }
-      store.dispatch(addLead(crmLead));
+      store.dispatch(reconcileLeads({ adds: [crmLead] }));
       window.dispatchEvent(new CustomEvent('gos-booking-change', { detail: 'gos-crm-leads-v1' }));
       window.dispatchEvent(new Event('gos-settings-changed'));
     }

@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { onAuthStateChanged } from 'firebase/auth';
 import {
   collection,
   doc,
@@ -8,7 +9,7 @@ import {
   updateDoc,
   where,
 } from 'firebase/firestore';
-import { callBackend, primaryDb } from './firebase';
+import { callBackend, primaryAuth, primaryDb } from './firebase';
 import { browserStorage, sessionStorageFallback } from '../utils/browserStorage';
 
 export type AffiliateStatus = 'pending' | 'active' | 'rejected' | 'suspended';
@@ -306,6 +307,45 @@ const REF_STORAGE_KEY = 'upklick.affiliate.attribution.v1';
 const VISITOR_TOKEN_KEY = 'upklick.affiliate.visitor.v1';
 const CLICK_DEDUPE_PREFIX = 'upklick.affiliate.clicked.v1:';
 
+export const OFFICIAL_AFFILIATE_ADMIN_EMAIL = 'upklickofficial@gmail.com';
+
+export function isOfficialAffiliateAdminEmail(email?: string | null): boolean {
+  return typeof email === 'string' && email.trim().toLowerCase() === OFFICIAL_AFFILIATE_ADMIN_EMAIL;
+}
+
+export function isOfficialAffiliateAdminUser(
+  role?: string | null,
+  email?: string | null,
+  impersonation?: unknown,
+): boolean {
+  if (impersonation) return false;
+  return String(role || '').toUpperCase() === 'ADMIN' && isOfficialAffiliateAdminEmail(email);
+}
+
+export interface AffiliatePublicPlan {
+  id: string;
+  kind: 'plan' | 'trial';
+  name: { en: string; ar: string; [key: string]: string };
+  description: { en: string; ar: string; [key: string]: string };
+  badge: { en: string; ar: string; [key: string]: string };
+  price: number;
+  currency: string;
+  billingType: string;
+  durationDays: number;
+  credits: number;
+  aiCredits: number;
+  emailCredits: number;
+  features: { en?: string[]; ar?: string[]; [key: string]: string[] | undefined };
+  toolsCount: number;
+}
+
+export interface AffiliateProgramPlansResponse {
+  plans: AffiliatePublicPlan[];
+  trial: AffiliatePublicPlan | null;
+  programActive: boolean;
+  partner: { code: string; affiliateName: string; active: boolean } | null;
+}
+
 export function normalizeReferralCode(raw: unknown): string {
   if (typeof raw !== 'string') return '';
   return raw
@@ -336,17 +376,24 @@ export function effectiveAffiliateCommissionType(
   return settings.commissionType;
 }
 
-export function buildReferralLink(refCode: string, variant: 'short' | 'signup' = 'short'): string {
+export function buildReferralLink(
+  refCode: string,
+  variant: 'short' | 'signup' = 'short',
+  planId?: string,
+): string {
   const clean = normalizeReferralCode(refCode);
   const origin =
     typeof window !== 'undefined' && window.location.origin
       ? window.location.origin
       : 'https://app.upklick.net';
   if (!clean) return origin;
+  const cleanPlan = typeof planId === 'string' ? planId.trim() : '';
   if (variant === 'signup') {
-    return `${origin}/signup?ref=${encodeURIComponent(clean)}`;
+    const planSuffix = cleanPlan ? `&plan=${encodeURIComponent(cleanPlan)}` : '';
+    return `${origin}/signup?ref=${encodeURIComponent(clean)}${planSuffix}`;
   }
-  return `${origin}/ref/${encodeURIComponent(clean)}`;
+  const planSuffix = cleanPlan ? `?plan=${encodeURIComponent(cleanPlan)}` : '';
+  return `${origin}/ref/${encodeURIComponent(clean)}${planSuffix}`;
 }
 
 export function persistReferralAttribution(rawCode: string, windowDays = 30): string {
@@ -927,8 +974,17 @@ export function usePublicAffiliateCode(rawCode: string) {
 
 export function usePendingAffiliatesCount(enabled: boolean): number {
   const [count, setCount] = useState(0);
+  const [authUid, setAuthUid] = useState<string>(() => primaryAuth.currentUser?.uid || '');
+
   useEffect(() => {
-    if (!enabled) {
+    const unsubAuth = onAuthStateChanged(primaryAuth, u => {
+      setAuthUid(u?.uid || '');
+    });
+    return () => unsubAuth();
+  }, []);
+
+  useEffect(() => {
+    if (!enabled || !authUid) {
       setCount(0);
       return;
     }
@@ -943,7 +999,7 @@ export function usePendingAffiliatesCount(enabled: boolean): number {
       },
     );
     return () => unsub();
-  }, [enabled]);
+  }, [enabled, authUid]);
   return count;
 }
 
@@ -1084,6 +1140,28 @@ export function useOwnAffiliateData(uid: string) {
   return { profile, referrals, commissions, payouts, clicks, loading, error };
 }
 
+function normalizeClickDoc(id: string, raw: Record<string, unknown>): AffiliateClickRecord {
+  const createdAt = String(raw.createdAt || '');
+  return {
+    id,
+    affiliateId: String(raw.affiliateId || ''),
+    refCode: normalizeReferralCode(raw.refCode),
+    landingPath: String(raw.landingPath || ''),
+    ...(typeof raw.referrer === 'string' ? { referrer: raw.referrer } : {}),
+    day: String(raw.day || createdAt.slice(0, 10)),
+    createdAt,
+  };
+}
+
+interface AdminDashboardCallableResponse {
+  affiliates?: Array<Record<string, unknown> & { id?: string }>;
+  referrals?: Array<Record<string, unknown> & { id?: string }>;
+  commissions?: Array<Record<string, unknown> & { id?: string }>;
+  payouts?: Array<Record<string, unknown> & { id?: string }>;
+  clicks?: Array<Record<string, unknown> & { id?: string }>;
+  settings?: Record<string, unknown> | null;
+}
+
 export function useSuperAdminAffiliatesData(enabled = true) {
   const [affiliates, setAffiliates] = useState<AffiliateRecord[]>([]);
   const [referrals, setReferrals] = useState<AffiliateReferralRecord[]>([]);
@@ -1092,30 +1170,120 @@ export function useSuperAdminAffiliatesData(enabled = true) {
   const [clicks, setClicks] = useState<AffiliateClickRecord[]>([]);
   const [loading, setLoading] = useState(enabled);
   const [error, setError] = useState('');
+  const [authUid, setAuthUid] = useState<string>(() => primaryAuth.currentUser?.uid || '');
+  const [retryNonce, setRetryNonce] = useState(0);
   const { settings, loading: settingsLoading } = useAffiliateProgramSettings();
 
   useEffect(() => {
+    const unsubAuth = onAuthStateChanged(primaryAuth, u => {
+      setAuthUid(u?.uid || '');
+    });
+    return () => unsubAuth();
+  }, []);
+
+  const retry = useCallback(() => {
+    setError('');
+    setRetryNonce(n => n + 1);
+  }, []);
+
+  useEffect(() => {
     if (!enabled) {
+      setError('');
       setLoading(false);
       return;
     }
+    if (!authUid) {
+      setLoading(true);
+      return;
+    }
+
+    let cancelled = false;
+    let tokenRefreshedOnce = false;
+    let fallbackRunning = false;
     let loadedAffiliates = false;
     let loadedCommissions = false;
+    setError('');
+    setLoading(true);
+
     const markReady = () => {
-      if (loadedAffiliates && loadedCommissions) setLoading(false);
+      if (!cancelled && loadedAffiliates && loadedCommissions) setLoading(false);
+    };
+
+    const loadViaVerifiedCallable = async (origErr: { code?: string; message?: string }) => {
+      if (fallbackRunning || cancelled) return;
+      fallbackRunning = true;
+      try {
+        const res = await callBackend<AdminDashboardCallableResponse>('affiliateService', {
+          operation: 'getAdminDashboardData',
+        });
+        if (cancelled) return;
+        const affList = (res.affiliates || [])
+          .map(raw => normalizeAffiliateDoc(String(raw.id || raw.uid || ''), raw))
+          .filter(item => item.id)
+          .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+        const refList = (res.referrals || [])
+          .map(raw => normalizeReferralDoc(String(raw.id || raw.adminId || ''), raw))
+          .filter(item => item.id)
+          .sort((a, b) => b.signupDate.localeCompare(a.signupDate));
+        const commList = (res.commissions || [])
+          .map(raw => normalizeCommissionDoc(String(raw.id || ''), raw))
+          .filter(item => item.id)
+          .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+        const payoutList = (res.payouts || [])
+          .map(raw => normalizePayoutDoc(String(raw.id || ''), raw))
+          .filter(item => item.id)
+          .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+        const clickList = (res.clicks || [])
+          .map(raw => normalizeClickDoc(String(raw.id || ''), raw))
+          .filter(item => item.id)
+          .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+        setAffiliates(affList);
+        setReferrals(refList);
+        setCommissions(commList);
+        setPayouts(payoutList);
+        setClicks(clickList);
+        setError('');
+        setLoading(false);
+      } catch (callableErr) {
+        if (cancelled) return;
+        const msg =
+          (callableErr as { message?: string })?.message ||
+          origErr?.message ||
+          'Unable to load affiliates.';
+        setError(msg);
+        setLoading(false);
+      }
     };
 
     const unsubAff = onSnapshot(
       collection(primaryDb, 'affiliates'),
       snap => {
+        if (cancelled) return;
         const list = snap.docs
           .map(d => normalizeAffiliateDoc(d.id, d.data() as Record<string, unknown>))
           .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
         setAffiliates(list);
+        setError('');
         loadedAffiliates = true;
         markReady();
       },
       err => {
+        if (cancelled) return;
+        const isPermDenied =
+          err?.code === 'permission-denied' ||
+          /missing or insufficient permissions/i.test(String(err?.message || ''));
+        if (isPermDenied && !tokenRefreshedOnce && primaryAuth.currentUser) {
+          tokenRefreshedOnce = true;
+          void primaryAuth.currentUser
+            .getIdToken(true)
+            .then(() => {
+              if (!cancelled) void loadViaVerifiedCallable(err);
+            })
+            .catch(() => {
+              if (!cancelled) void loadViaVerifiedCallable(err);
+            });
+          return;
+        }
         setError(err?.message || 'Unable to load affiliates.');
         setLoading(false);
       },
@@ -1124,6 +1292,7 @@ export function useSuperAdminAffiliatesData(enabled = true) {
     const unsubRef = onSnapshot(
       collection(primaryDb, 'affiliateReferrals'),
       snap => {
+        if (cancelled) return;
         const list = snap.docs
           .map(d => normalizeReferralDoc(d.id, d.data() as Record<string, unknown>))
           .sort((a, b) => b.signupDate.localeCompare(a.signupDate));
@@ -1135,6 +1304,7 @@ export function useSuperAdminAffiliatesData(enabled = true) {
     const unsubComm = onSnapshot(
       collection(primaryDb, 'affiliateCommissions'),
       snap => {
+        if (cancelled) return;
         const list = snap.docs
           .map(d => normalizeCommissionDoc(d.id, d.data() as Record<string, unknown>))
           .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
@@ -1151,20 +1321,9 @@ export function useSuperAdminAffiliatesData(enabled = true) {
     const unsubClicks = onSnapshot(
       collection(primaryDb, 'affiliateClicks'),
       snap => {
+        if (cancelled) return;
         const list = snap.docs
-          .map(d => {
-            const raw = d.data() as Record<string, unknown>;
-            const createdAt = String(raw.createdAt || '');
-            return {
-              id: d.id,
-              affiliateId: String(raw.affiliateId || ''),
-              refCode: normalizeReferralCode(raw.refCode),
-              landingPath: String(raw.landingPath || ''),
-              ...(typeof raw.referrer === 'string' ? { referrer: raw.referrer } : {}),
-              day: String(raw.day || createdAt.slice(0, 10)),
-              createdAt,
-            };
-          })
+          .map(d => normalizeClickDoc(d.id, d.data() as Record<string, unknown>))
           .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
         setClicks(list);
       },
@@ -1174,6 +1333,7 @@ export function useSuperAdminAffiliatesData(enabled = true) {
     const unsubPayouts = onSnapshot(
       collection(primaryDb, 'affiliatePayouts'),
       snap => {
+        if (cancelled) return;
         const list = snap.docs
           .map(d => normalizePayoutDoc(d.id, d.data() as Record<string, unknown>))
           .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
@@ -1183,13 +1343,14 @@ export function useSuperAdminAffiliatesData(enabled = true) {
     );
 
     return () => {
+      cancelled = true;
       unsubAff();
       unsubRef();
       unsubComm();
       unsubClicks();
       unsubPayouts();
     };
-  }, [enabled]);
+  }, [enabled, authUid, retryNonce]);
 
   return {
     affiliates,
@@ -1200,7 +1361,52 @@ export function useSuperAdminAffiliatesData(enabled = true) {
     settings,
     loading: loading || settingsLoading,
     error,
+    retry,
   };
+}
+
+export const useAdminAffiliatesData = useSuperAdminAffiliatesData;
+
+export async function getAffiliateProgramPlans(refCode?: string): Promise<AffiliateProgramPlansResponse> {
+  const cleanRef = normalizeReferralCode(refCode);
+  return callPublicAffiliateEndpoint<AffiliateProgramPlansResponse>({
+    operation: 'getProgramPlans',
+    ...(cleanRef ? { refCode: cleanRef } : {}),
+  });
+}
+
+export interface RegisterReferredClientInput {
+  name: string;
+  workspaceName?: string;
+  email: string;
+  password: string;
+  language: string;
+  requestId: string;
+  refCode?: string;
+  planId?: string;
+}
+
+export interface RegisterReferredClientResult {
+  id: string;
+  tenantId: string;
+  role: 'USER';
+  planAssigned: boolean;
+  checkoutPlanId: string | null;
+  referredByCode?: string;
+}
+
+export async function registerReferredClientAccount(
+  rawInput: RegisterReferredClientInput,
+): Promise<RegisterReferredClientResult> {
+  const resolvedRef = normalizeReferralCode(rawInput.refCode || readPersistedReferralCode());
+  const payload = {
+    operation: 'registerReferredClient',
+    ...rawInput,
+    ...(resolvedRef ? { refCode: resolvedRef } : {}),
+  };
+  const result = await callPublicAffiliateEndpoint<RegisterReferredClientResult>(payload);
+  if (resolvedRef) clearPersistedReferralCode();
+  return result;
 }
 
 /* ------------------------------------------------------------------ */

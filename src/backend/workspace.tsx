@@ -9,7 +9,7 @@ import { store, type RootState } from '../store';
 import { showToast } from '../utils/toast';
 import { hydrateCRM, type CanonicalLead } from '../store/slices/crmSlice';
 import { isLegacyBookingMirror, mergeCRMLeads, type Pipeline } from '../pages/crm/model';
-import { beginWrite } from './writeStatus';
+import { beginWrite, resetPendingWrites } from './writeStatus';
 import { WorkspaceAccessError, WorkspaceLoading } from '../components/common/WorkspaceLoading';
 import { translateText } from '../i18n/display';
 import { encodeFirestoreValue, decodeFirestoreValue } from './firestoreCodec';
@@ -1196,9 +1196,7 @@ const assetPersistence = createAssetPersistence({
       }
     }
     if (!mutations) return;
-    const finish = beginWrite();
-    try { await batch.commit(); }
-    finally { finish(); }
+    await batch.commit();
   },
 });
 export const flushAssetWrites = () => assetPersistence.flush();
@@ -1286,9 +1284,28 @@ export const cloudStorage = {
       if (!Array.isArray(parsed)) throw new Error('Invalid booking records.');
       const before = new Map((JSON.parse(previous ?? '[]') as { id: string }[]).map(row => [row.id, row]));
       const after = new Map(parsed.map(row => [row.id, row]));
-      const finishWrite = beginWrite();
+      const saveToken = !options?.silent ? `bookings:${scope}:${revision}` : '';
+      const finishWrite = !options?.silent ? beginWrite() : null;
+      if (saveToken) showToast.beginSaving?.(saveToken);
       const pending = callBackend('saveBookings', { upserts: parsed.filter(row => JSON.stringify(row) !== JSON.stringify(before.get(row.id))), removed: [...before.keys()].filter(id => !after.has(id)) })
-        .then(result => { finishWrite(); showToast.success('Bookings saved'); return result; }).catch(error => { finishWrite(); showToast.error(backendError(error)); throw error; });
+        .then(result => {
+          finishWrite?.();
+          if (saveToken) {
+            if (tenantId === scope) {
+              if (showToast.endSaving) showToast.endSaving(saveToken, 'saved', 'Bookings saved');
+              else showToast.success('Bookings saved');
+            } else {
+              showToast.endSaving?.(saveToken, 'cancelled');
+            }
+          }
+          return result;
+        })
+        .catch(error => {
+          finishWrite?.();
+          if (saveToken) showToast.endSaving?.(saveToken, 'error');
+          if (!options?.silent) showToast.error(backendError(error));
+          throw error;
+        });
       void pending.catch(() => {});
       return pending;
     }
@@ -1327,9 +1344,23 @@ export const cloudStorage = {
       reconcileCommerceFromRequests();
     }
     notify();
-    const finishWrite = beginWrite();
-    const pending = batch.commit().then(() => { finishWrite(); requestSwrSave(); if (!options?.silent) showToast.success('Changes saved'); }).catch(error => {
-      finishWrite();
+    const saveToken = !options?.silent ? `ws:${scope}:${key}:${revision}` : '';
+    const finishWrite = !options?.silent ? beginWrite() : null;
+    if (saveToken) showToast.beginSaving?.(saveToken);
+    const pending = batch.commit().then(() => {
+      finishWrite?.();
+      requestSwrSave();
+      if (saveToken) {
+        if (tenantId === scope) {
+          if (showToast.endSaving) showToast.endSaving(saveToken, 'saved', 'Changes saved');
+          else showToast.success('Changes saved');
+        } else {
+          showToast.endSaving?.(saveToken, 'cancelled');
+        }
+      }
+    }).catch(error => {
+      finishWrite?.();
+      if (saveToken) showToast.endSaving?.(saveToken, 'error');
       if (!resource && isAuthFailure(error)) {
         // Keep local cache intact for workspaceState preferences if tenant workspaceState rules reject direct client write
         return;
@@ -1351,12 +1382,12 @@ export function readCloud<T>(key: string, fallback: T): T {
   const raw = cloudStorage.getItem(key);
   return raw === null ? fallback : JSON.parse(raw) as T;
 }
-export function useCloudState<T>(key: string, fallback: T): [T, Dispatch<SetStateAction<T>>] {
+export function useCloudState<T>(key: string, fallback: T, options?: { silent?: boolean }): [T, Dispatch<SetStateAction<T>>] {
   const raw = useSyncExternalStore(subscribe, () => cloudStorage.getItem(key));
   const value = raw === null ? fallback : JSON.parse(raw) as T;
   return [value, next => {
     const current = readCloud(key, fallback);
-    void cloudStorage.setItem(key, JSON.stringify(typeof next === 'function' ? (next as (state: T) => T)(current) : next));
+    void cloudStorage.setItem(key, JSON.stringify(typeof next === 'function' ? (next as (state: T) => T)(current) : next), options);
   }];
 }
 export function useEntities<T>(resource: typeof entityCollections[number]): T[] {
@@ -1816,6 +1847,8 @@ export function WorkspaceData({ children }: { children: ReactNode }) {
     return () => {
       active = false;
       generation++;
+      resetPendingWrites?.();
+      showToast.dismissSaving?.();
       if (membershipFallbackTimer) clearTimeout(membershipFallbackTimer);
       if (swrTimer) clearTimeout(swrTimer);
       if (swrIdle !== null && typeof window.cancelIdleCallback === 'function') window.cancelIdleCallback(swrIdle);

@@ -18,6 +18,7 @@ import { friendlyError, settingsApiEnabled, settingsRequest } from './data';
 import type { Profile, SettingsData } from './data';
 import { PanelHeading } from './kit';
 import { ChangePasswordCard } from './ChangePasswordCard';
+import { SidebarSurfaceControls } from '../../components/common/SidebarSurfaceControls';
 import { inheritWorkspacePreferences, preferenceDefaults, useWorkspacePreferences, uploadProfilePhoto, type PersonalPreferences } from '../../backend/workspacePreferences';
 
 export function ProfilePanel({ data, save }: {
@@ -64,7 +65,7 @@ export function ProfilePanel({ data, save }: {
     setEdits(current => ({ ...current, [key]: value }));
   const updatePreference = <K extends keyof PersonalPreferences>(key: K, value: PersonalPreferences[K]) =>
     setPreferences(current => ({ ...current, [key]: value }));
-  const updateRegional = <K extends 'language' | 'currency' | 'mode'>(key: K, value: PersonalPreferences[K]) => {
+  const updateRegional = <K extends 'language' | 'currency' | 'mode' | 'sidebarSurfaceLight' | 'sidebarSurfaceDark'>(key: K, value: PersonalPreferences[K]) => {
     if (setPreference) setPreference({ [key]: value });
     else updatePreference(key, value);
   };
@@ -185,6 +186,14 @@ export function ProfilePanel({ data, save }: {
               <Toggle label={p.name} checked={p.value} onChange={p.change}/>
             </div>
           )))}
+          <SidebarSurfaceControls
+            variant="panel"
+            lightValue={display('sidebarSurfaceLight') ?? 'white'}
+            darkValue={display('sidebarSurfaceDark') ?? 'navy'}
+            onChangeLight={value => updateRegional('sidebarSurfaceLight', value)}
+            onChangeDark={value => updateRegional('sidebarSurfaceDark', value)}
+            disabled={loading || busy}
+          />
           <button type="button" className="st-secondary" disabled={loading || busy || !!preferencesError}
             onClick={() => {
               if (setPreference) {

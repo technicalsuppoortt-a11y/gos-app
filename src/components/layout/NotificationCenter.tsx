@@ -105,7 +105,7 @@ function NotificationCenterContent() {
   });
 
   const events = useEntities<BusinessEvent>('events');
-  const [readIds, setReadIds] = useCloudState<string[]>(key, []);
+  const [readIds, setReadIds] = useCloudState<string[]>(key, [], { silent: true });
 
   const notices: Notice[] = React.useMemo(() => {
     const supportAndRealtimeNotices: Notice[] = wsNotifications.map(item => ({

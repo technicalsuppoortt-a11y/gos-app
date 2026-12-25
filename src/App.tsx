@@ -2,6 +2,7 @@ import { useEffect, useSyncExternalStore } from 'react';
 import { FirebaseSession } from './backend/session';
 import { useSessionReady } from './backend/sessionState';
 import { normalizeReferralCode, trackReferralVisit } from './backend/affiliates';
+import { isPreviewLoaderPath } from './branding/preloaderBrand';
 import { CustomDomainInterceptor } from './components/common/CustomDomainInterceptor';
 import { translateText, useUILanguage } from './i18n/display';
 import { RouterProvider } from 'react-router-dom';
@@ -19,26 +20,36 @@ function ReadyTracking() {
   return ready ? <TrackingRuntime/> : null;
 }
 
-function ReferralAttributionListener({ pathname, search }: { pathname: string; search: string }) {
+function isPublicLandingPath(pathname: string): boolean {
+  return (
+    pathname === '/' ||
+    /^\/(?:affiliate\/apply|partners\/apply|ref\/|r\/|signup(?:\/|$))/i.test(pathname)
+  );
+}
+
+function ReferralAttributionTracker() {
+  const search = useSyncExternalStore(router.subscribe, () => router.state.location.search);
   useEffect(() => {
     const queryRef = normalizeReferralCode(new URLSearchParams(search).get('ref'));
+    const pathname = router.state.location.pathname;
     if (queryRef && !/^\/(?:ref|r)\//i.test(pathname)) {
       void trackReferralVisit(queryRef, pathname);
     }
-  }, [pathname, search]);
+  }, [search]);
   return null;
 }
 
 function App() {
-  const pathname = useSyncExternalStore(router.subscribe, () => router.state.location.pathname);
-  const search = useSyncExternalStore(router.subscribe, () => router.state.location.search);
-  const publicPage =
-    pathname === '/' ||
-    /^\/(?:affiliate\/apply|partners\/apply|ref\/|r\/|signup(?:\/|$))/i.test(pathname);
+  const publicPage = useSyncExternalStore(router.subscribe, () =>
+    isPublicLandingPath(router.state.location.pathname),
+  );
+  const isolatedPreview = useSyncExternalStore(router.subscribe, () =>
+    isPreviewLoaderPath(router.state.location.pathname),
+  );
   return (
     <Provider store={store}>
-      <ThemeProvider publicPage={publicPage} routePathname={pathname}>
-        <ReferralAttributionListener pathname={pathname} search={search} />
+      <ThemeProvider publicPage={publicPage} isolatedPreview={isolatedPreview}>
+        <ReferralAttributionTracker />
         <CustomDomainInterceptor>
           <FirebaseSession><ReadyTracking/><RouterProvider router={router} /></FirebaseSession>
         </CustomDomainInterceptor>

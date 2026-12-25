@@ -27,7 +27,7 @@ export function useWorkspaceMotion() {
 export function useActiveLine(group: string) {
   const reduced = useReducedMotion();
   return <motion.span aria-hidden className="aw-active-line"
-    layoutId={reduced ? undefined : group} transition={transition} />;
+    layoutId={reduced ? undefined : group} transition={reduced ? { duration: 0 } : transition} />;
 }
 
 // Keep the canvas and inspector mounted so switching panes preserves focus targets,

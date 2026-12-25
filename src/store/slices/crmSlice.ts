@@ -119,8 +119,46 @@ const crmSlice = createSlice({
       Object.assign(lead, action.payload.consent);
       lead.activities.unshift({ id: `${Date.now()}`, type: 'system', title: 'Messaging consent updated', detail: 'Consent preferences were edited by a team member', at: new Date().toISOString() });
     },
+    reconcileLeads(
+      state,
+      action: PayloadAction<{
+        updates?: Array<{ id: string; changes: Partial<CanonicalLead> }>;
+        adds?: CanonicalLead[];
+        followUpStates?: Array<{ id: string; followUpState: FollowUpLifecycleState; detail?: string }>;
+      }>
+    ) {
+      let mutated = false;
+      for (const item of action.payload.adds ?? []) {
+        if (!item?.id || state.leads.some(lead => lead.id === item.id)) continue;
+        state.leads.unshift(item);
+        mutated = true;
+      }
+      for (const patch of action.payload.updates ?? []) {
+        const lead = state.leads.find(item => item.id === patch.id);
+        if (!lead) continue;
+        Object.assign(lead, patch.changes);
+        mutated = true;
+      }
+      for (const entry of action.payload.followUpStates ?? []) {
+        const lead = state.leads.find(item => item.id === entry.id);
+        if (!lead) continue;
+        lead.followUpState = entry.followUpState;
+        lead.activities.unshift({
+          id: `${Date.now()}`,
+          type: 'system',
+          title: `Follow-up state: ${entry.followUpState.replaceAll('_', ' ')}`,
+          detail: entry.detail ?? 'Lifecycle state updated in AI Follow-Up',
+          at: new Date().toISOString(),
+        });
+        lead.lastActivity = 'Just now';
+        mutated = true;
+      }
+      if (mutated) {
+        state.syncEpoch = (state.syncEpoch || 0) + 1;
+      }
+    },
   },
 });
 
-export const { hydrateCRM, savePipeline, removePipeline, deleteLeads, updateLead, addLead, moveLead, addLeadNote, addLeadActivity, setLeadFollowUpState, setLeadConsent } = crmSlice.actions;
+export const { hydrateCRM, savePipeline, removePipeline, deleteLeads, updateLead, addLead, moveLead, addLeadNote, addLeadActivity, setLeadFollowUpState, setLeadConsent, reconcileLeads } = crmSlice.actions;
 export default crmSlice.reducer;

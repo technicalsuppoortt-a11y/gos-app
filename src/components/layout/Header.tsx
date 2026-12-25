@@ -14,17 +14,18 @@ import { useDispatch, useSelector } from 'react-redux';
 import type { RootState } from '../../store';
 import { setCurrency, setLanguage, setTheme, toggleSidebar, toggleSidebarCollapse, type Language } from '../../store/slices/uiSlice';
 import { showToast } from '../../utils/toast';
-import { AnimatePresence, motion } from 'framer-motion';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { useProducts } from '../../pages/commerce/repository';
 import { NotificationCenter } from './NotificationCenter';
 import { AfterFirstPaint } from '../common/AfterFirstPaint';
+import { SidebarSurfaceControls } from '../common/SidebarSurfaceControls';
 import './product-header.css';
 import { InstallAppModal, useInstallAppController } from './GetAppButton';
 import { CreditBadge } from './CreditBadge';
 import { WalletBadge } from './WalletBadge';
 import { DemoAccountControl } from './DemoAccountControl';
 import { AdminTrialCountdownBadge } from './AdminTrialCountdownBadge';
-import { isLive, useSubscription, billing } from '../../backend/billing';
+import { isLive, useSubscription } from '../../backend/billing';
 import { canReturnToLaunchBrandWorkspace, returnToLaunchBrandWorkspace } from '../../branding/launchBrandPreview';
 import { useModuleAccess, moduleForPath } from '../../pages/settings/useModuleAccess';
 import { parentWorkspaceLocation } from './headerNavigation';
@@ -129,13 +130,147 @@ interface HeaderProps {
   isAskUpklickOpen?: boolean;
 }
 
-export const Header: React.FC<HeaderProps> = ({ title, onMenu, onToggleAskUpklick, isAskUpklickOpen }) => {
+type SearchEntry = { title: string; path: string; category: string };
+
+const ProductBreadcrumbTitle: React.FC<{ productId: string | null }> = ({ productId }) => {
+  const products = useProducts();
+  const product = products.find(p => p.id === productId);
+  const productName = product ? product.name : (productId === 'new' ? translateText('Create Product') : '');
+  return (
+    <h1 className="min-w-0 truncate max-w-[200px] sm:max-w-[300px] md:max-w-[400px] inline-block align-bottom" dir="auto" title={productName} aria-current="page">
+      {productName}
+    </h1>
+  );
+};
+
+const HeaderSearchDropdown: React.FC<{
+  searchQuery: string;
+  isAdminSurface: boolean;
+  canAccess: ReturnType<typeof useModuleAccess>;
+  activeSearchIdx: number;
+  setActiveSearchIdx: React.Dispatch<React.SetStateAction<number>>;
+  onSelect: (path: string) => void;
+  itemsRef: React.MutableRefObject<SearchEntry[]>;
+  uiLang: string;
+  prefersReducedMotion: boolean;
+}> = ({
+  searchQuery,
+  isAdminSurface,
+  canAccess,
+  activeSearchIdx,
+  setActiveSearchIdx,
+  onSelect,
+  itemsRef,
+  uiLang,
+  prefersReducedMotion,
+}) => {
+  const products = useProducts();
+  const searchableNav = useMemo(() => {
+    if (isAdminSurface) return ADMIN_SEARCH_ITEMS;
+    const baseUserItems = USER_SEARCH_ITEMS.filter(item => {
+      if (item.path === '/portal' || item.path === '/dashboard/support') return true;
+      const cleanPath = item.path.split('?')[0];
+      if (cleanPath === '/dashboard/settings') return canAccess('settings');
+      if (cleanPath.startsWith('/dashboard/settings/')) {
+        const slug = cleanPath.replace('/dashboard/settings/', '');
+        return canAccess(`settings:${slug}`);
+      }
+      return canAccess(moduleForPath(cleanPath));
+    });
+    const productItems = canAccess('products')
+      ? products.slice(0, 20).map(p => ({
+          title: p.name,
+          path: `/dashboard/products-payments/products/${p.id}/edit`,
+          category: p.type,
+        }))
+      : [];
+    return [...baseUserItems, ...productItems];
+  }, [isAdminSurface, canAccess, products]);
+
+  const searchResults = useMemo(() => {
+    if (!searchQuery.trim()) return [];
+    return searchableNav.filter(item =>
+      matchesLocalizedSearch(searchQuery, [
+        item.title,
+        translateText(item.title),
+        translateTextForLanguage(item.title, 'ar'),
+        translateTextForLanguage(item.title, 'nl'),
+        translateTextForLanguage(item.title, 'de'),
+        item.category,
+        translateText(item.category),
+      ]),
+    );
+  }, [searchQuery, searchableNav, uiLang]);
+
+  const suggestedSearchItems = useMemo(() => searchableNav.slice(0, 8), [searchableNav]);
+  const hasSearchQuery = Boolean(searchQuery.trim());
+  const displayedSearchItems = hasSearchQuery ? searchResults : suggestedSearchItems;
+
+  useEffect(() => {
+    itemsRef.current = displayedSearchItems;
+  }, [displayedSearchItems, itemsRef]);
+
+  return (
+    <motion.div
+      id="header-search-listbox"
+      role="listbox"
+      aria-label={translateText("Search results")}
+      initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 4, scale: 0.98 }}
+      animate={prefersReducedMotion ? { opacity: 1 } : { opacity: 1, y: 0, scale: 1 }}
+      exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 4, scale: 0.98 }}
+      transition={{ duration: prefersReducedMotion ? 0 : 0.14 }}
+      className="layout-search-results absolute start-0 top-[calc(100%+6px)] min-w-full w-96 max-w-[min(540px,calc(100vw-24px))] max-h-80 overflow-y-auto rounded-xl bg-white dark:bg-gray-900 border border-slate-200 dark:border-slate-800 shadow-xl z-50 p-1.5"
+    >
+      <div className="flex items-center justify-between gap-2 text-[10px] font-semibold text-slate-400 dark:text-slate-500 px-2 py-1 uppercase tracking-wider">
+        <span>{translateText(hasSearchQuery ? "Search Results" : "Quick Navigation")}</span>
+        <span dir="ltr" className="font-mono text-[9.5px] opacity-80">↑↓ · ↵</span>
+      </div>
+      {displayedSearchItems.length > 0 ? (
+        displayedSearchItems.map((result, idx) => {
+          const isHighlighted = idx === activeSearchIdx;
+          return (
+            <button
+              key={result.path}
+              type="button"
+              role="option"
+              aria-selected={isHighlighted}
+              onMouseEnter={() => setActiveSearchIdx(idx)}
+              onClick={() => onSelect(result.path)}
+              className={`w-full flex items-center justify-between gap-3 px-2.5 py-2 text-xs font-medium rounded-lg transition-colors text-start ${
+                isHighlighted
+                  ? 'bg-purple-50 dark:bg-purple-950/50 text-purple-700 dark:text-purple-300'
+                  : 'text-slate-700 dark:text-slate-200 hover:bg-purple-50 dark:hover:bg-purple-950/40 hover:text-purple-600 dark:hover:text-purple-400'
+              }`}
+            >
+              <span className="min-w-0 flex flex-col">
+                <span className="truncate">{translateText(result.title)}</span>
+                {result.category && (
+                  <small className="text-[10px] font-normal text-slate-400 dark:text-slate-500 truncate">
+                    {translateText(result.category)}
+                  </small>
+                )}
+              </span>
+              <span className="shrink-0 text-[10px] text-slate-400 dark:text-slate-500 font-normal">{translateText("Jump to")} ↵</span>
+            </button>
+          );
+        })
+      ) : (
+        <div className="px-2.5 py-3 text-xs text-slate-500 dark:text-slate-400 text-center">
+          {translateText("No matching results")}
+        </div>
+      )}
+    </motion.div>
+  );
+};
+
+export const Header: React.FC<HeaderProps> = React.memo(function Header({ title, onMenu, onToggleAskUpklick, isAskUpklickOpen }) {
   const uiLang = useUILanguage();
   const ar = uiLang.startsWith('ar');
   const { i18n } = useTranslation();
+  const prefersReducedMotion = Boolean(useReducedMotion());
   const workspaceBackLabel = ar ? 'الرجوع إلى مساحة العمل' : translateText('Back to Workspace');
   const dispatch = useDispatch();
-  const { setPreference } = useWorkspacePreferences();
+  const { effective: workspacePrefs, setPreference } = useWorkspacePreferences();
   const currentUser = useSelector((state: RootState) => state.auth.user);
   const role = useSelector((state: RootState) => state.auth.role);
   const theme = useSelector((state: RootState) => state.ui.theme);
@@ -150,34 +285,7 @@ export const Header: React.FC<HeaderProps> = ({ title, onMenu, onToggleAskUpklic
 
   const agency = String(currentUser?.accountType ?? '').toLowerCase() === 'agency';
   const subOwnerId = currentUser?.ownerId || currentUser?.id || null;
-  const { data: subscription, loading: subscriptionLoading } = useSubscription(agency ? null : subOwnerId);
-  const autoPlanInitRef = useRef<string>('');
-  useEffect(() => {
-    if (
-      role !== 'USER' ||
-      agency ||
-      currentUser?.isTeamMember ||
-      !currentUser?.id ||
-      subscriptionLoading ||
-      subscription !== null
-    ) {
-      return;
-    }
-    if (currentUser.applyFreePlan === false) return;
-    if (autoPlanInitRef.current === currentUser.id) return;
-    autoPlanInitRef.current = currentUser.id;
-    void billing('initializeAccountPlan').catch(() => {
-      /* provider may have no free trial or insufficient quota; user stays on standard plan flow */
-    });
-  }, [
-    role,
-    agency,
-    currentUser?.isTeamMember,
-    currentUser?.id,
-    currentUser?.applyFreePlan,
-    subscriptionLoading,
-    subscription,
-  ]);
+  const { data: subscription } = useSubscription(agency ? null : subOwnerId);
   const planLabel = agency
     ? ar
       ? 'الفوترة المشتركة'
@@ -248,9 +356,6 @@ export const Header: React.FC<HeaderProps> = ({ title, onMenu, onToggleAskUpklic
   const productMatch = location.pathname.match(/^\/dashboard\/products-payments\/(?:products|course)\/([^/]+)/);
   const isProductWorkspace = !!productMatch;
   const productId = productMatch ? productMatch[1] : null;
-  const products = useProducts();
-  const product = isProductWorkspace ? products.find(p => p.id === productId) : null;
-  const productName = product ? product.name : (productId === 'new' ? translateText('Create Product') : '');
 
   const assetCreatorMatch = location.pathname.match(/^(\/dashboard)?\/(funnels|websites)\/(new|ai)\/?$/);
   const isAssetCreatorPage = !!assetCreatorMatch;
@@ -270,46 +375,7 @@ export const Header: React.FC<HeaderProps> = ({ title, onMenu, onToggleAskUpklic
   const [activeSearchIdx, setActiveSearchIdx] = useState(0);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const searchContainerRef = useRef<HTMLDivElement>(null);
-
-  const searchableNav = useMemo(() => {
-    if (isAdminSurface) return ADMIN_SEARCH_ITEMS;
-    const baseUserItems = USER_SEARCH_ITEMS.filter(item => {
-      if (item.path === '/portal' || item.path === '/dashboard/support') return true;
-      const cleanPath = item.path.split('?')[0];
-      if (cleanPath === '/dashboard/settings') return canAccess('settings');
-      if (cleanPath.startsWith('/dashboard/settings/')) {
-        const slug = cleanPath.replace('/dashboard/settings/', '');
-        return canAccess(`settings:${slug}`);
-      }
-      return canAccess(moduleForPath(cleanPath));
-    });
-    const productItems = canAccess('products')
-      ? products.slice(0, 20).map(p => ({
-          title: p.name,
-          path: `/dashboard/products-payments/products/${p.id}/edit`,
-          category: p.type,
-        }))
-      : [];
-    return [...baseUserItems, ...productItems];
-  }, [isAdminSurface, canAccess, products]);
-
-  const searchResults = useMemo(() => {
-    if (!searchQuery.trim()) return [];
-    return searchableNav.filter(item =>
-      matchesLocalizedSearch(searchQuery, [
-        item.title,
-        translateText(item.title),
-        translateTextForLanguage(item.title, 'ar'),
-        translateTextForLanguage(item.title, 'nl'),
-        translateTextForLanguage(item.title, 'de'),
-        item.category,
-        translateText(item.category),
-      ]),
-    );
-  }, [searchQuery, searchableNav, uiLang]);
-
-  const suggestedSearchItems = useMemo(() => searchableNav.slice(0, 8), [searchableNav]);
-  const displayedSearchItems = searchQuery.trim() ? searchResults : suggestedSearchItems;
+  const searchItemsRef = useRef<SearchEntry[]>([]);
 
   useEffect(() => {
     setActiveSearchIdx(0);
@@ -321,7 +387,8 @@ export const Header: React.FC<HeaderProps> = ({ title, onMenu, onToggleAskUpklic
   }, [searchOpen, searchQuery]);
 
   const handleSearchSubmit = (targetPath?: string) => {
-    const chosen = targetPath || displayedSearchItems[activeSearchIdx]?.path || displayedSearchItems[0]?.path;
+    const items = searchItemsRef.current;
+    const chosen = targetPath || items[activeSearchIdx]?.path || items[0]?.path;
     if (chosen) {
       navigate(chosen);
       setSearchQuery('');
@@ -383,7 +450,7 @@ export const Header: React.FC<HeaderProps> = ({ title, onMenu, onToggleAskUpklic
         <nav className="layout-header-breadcrumb discount-header-breadcrumb" aria-label={translateText("Breadcrumb")}>
           <span>{translateText("Workspace")}</span><i aria-hidden="true">/</i>
           <button type="button" onClick={() => navigate('/dashboard/products-payments')}>{translateText("Products & Payments")}</button>
-          <i aria-hidden="true">/</i><h1 className="min-w-0 truncate max-w-[200px] sm:max-w-[300px] md:max-w-[400px] inline-block align-bottom" dir="auto" title={productName} aria-current="page">{productName}</h1>
+          <i aria-hidden="true">/</i><ProductBreadcrumbTitle productId={productId} />
         </nav>
       ) : isAssetCreatorPage ? (
         <nav className="layout-header-breadcrumb discount-header-breadcrumb min-w-0 flex-1" aria-label={translateText("Breadcrumb")}>
@@ -439,16 +506,18 @@ export const Header: React.FC<HeaderProps> = ({ title, onMenu, onToggleAskUpklic
               onFocus={() => { setSearchOpen(true); }}
               onKeyDown={e => {
                 if (e.key === 'ArrowDown') {
-                  if (displayedSearchItems.length > 0) {
+                  const len = searchItemsRef.current.length;
+                  if (len > 0) {
                     e.preventDefault();
                     setSearchOpen(true);
-                    setActiveSearchIdx(prev => (prev + 1) % displayedSearchItems.length);
+                    setActiveSearchIdx(prev => (prev + 1) % len);
                   }
                 } else if (e.key === 'ArrowUp') {
-                  if (displayedSearchItems.length > 0) {
+                  const len = searchItemsRef.current.length;
+                  if (len > 0) {
                     e.preventDefault();
                     setSearchOpen(true);
-                    setActiveSearchIdx(prev => (prev - 1 + displayedSearchItems.length) % displayedSearchItems.length);
+                    setActiveSearchIdx(prev => (prev - 1 + len) % len);
                   }
                 } else if (e.key === 'Enter') {
                   e.preventDefault();
@@ -481,55 +550,17 @@ export const Header: React.FC<HeaderProps> = ({ title, onMenu, onToggleAskUpklic
           </label>
           <AnimatePresence>
             {localizeNode(searchOpen && (
-              <motion.div
-                id="header-search-listbox"
-                role="listbox"
-                aria-label={translateText("Search results")}
-                initial={{ opacity: 0, y: 4, scale: 0.98 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: 4, scale: 0.98 }}
-                transition={{ duration: 0.15 }}
-                className="layout-search-results absolute start-0 top-[calc(100%+6px)] min-w-full w-96 max-w-[min(540px,calc(100vw-24px))] max-h-80 overflow-y-auto rounded-xl bg-white dark:bg-gray-900 border border-slate-200 dark:border-slate-800 shadow-xl z-50 p-1.5"
-              >
-                <div className="flex items-center justify-between gap-2 text-[10px] font-semibold text-slate-400 dark:text-slate-500 px-2 py-1 uppercase tracking-wider">
-                  <span>{translateText(hasSearchQuery ? "Search Results" : "Quick Navigation")}</span>
-                  <span dir="ltr" className="font-mono text-[9.5px] opacity-80">↑↓ · ↵</span>
-                </div>
-                {displayedSearchItems.length > 0 ? (
-                  displayedSearchItems.map((result, idx) => {
-                    const isHighlighted = idx === activeSearchIdx;
-                    return (
-                      <button
-                        key={result.path}
-                        type="button"
-                        role="option"
-                        aria-selected={isHighlighted}
-                        onMouseEnter={() => setActiveSearchIdx(idx)}
-                        onClick={() => handleSearchSubmit(result.path)}
-                        className={`w-full flex items-center justify-between gap-3 px-2.5 py-2 text-xs font-medium rounded-lg transition-colors text-start ${
-                          isHighlighted
-                            ? 'bg-purple-50 dark:bg-purple-950/50 text-purple-700 dark:text-purple-300'
-                            : 'text-slate-700 dark:text-slate-200 hover:bg-purple-50 dark:hover:bg-purple-950/40 hover:text-purple-600 dark:hover:text-purple-400'
-                        }`}
-                      >
-                        <span className="min-w-0 flex flex-col">
-                          <span className="truncate">{translateText(result.title)}</span>
-                          {result.category && (
-                            <small className="text-[10px] font-normal text-slate-400 dark:text-slate-500 truncate">
-                              {translateText(result.category)}
-                            </small>
-                          )}
-                        </span>
-                        <span className="shrink-0 text-[10px] text-slate-400 dark:text-slate-500 font-normal">{translateText("Jump to")} ↵</span>
-                      </button>
-                    );
-                  })
-                ) : (
-                  <div className="px-2.5 py-3 text-xs text-slate-500 dark:text-slate-400 text-center">
-                    {translateText("No matching results")}
-                  </div>
-                )}
-              </motion.div>
+              <HeaderSearchDropdown
+                searchQuery={searchQuery}
+                isAdminSurface={isAdminSurface}
+                canAccess={canAccess}
+                activeSearchIdx={activeSearchIdx}
+                setActiveSearchIdx={setActiveSearchIdx}
+                onSelect={handleSearchSubmit}
+                itemsRef={searchItemsRef}
+                uiLang={uiLang}
+                prefersReducedMotion={prefersReducedMotion}
+              />
             ))}
           </AnimatePresence>
         </div>
@@ -630,10 +661,10 @@ export const Header: React.FC<HeaderProps> = ({ title, onMenu, onToggleAskUpklic
         <AnimatePresence>
           {localizeNode(profileOpen && (
             <motion.div 
-              initial={{ opacity: 0, y: 5, scale: 0.98 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: 5, scale: 0.98 }}
-              transition={{ duration: 0.15, ease: "easeOut" }}
+              initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 5, scale: 0.98 }}
+              animate={prefersReducedMotion ? { opacity: 1 } : { opacity: 1, y: 0, scale: 1 }}
+              exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 5, scale: 0.98 }}
+              transition={{ duration: prefersReducedMotion ? 0 : 0.14, ease: "easeOut" }}
               id="workspace-profile-menu"
               className="layout-profile-popup absolute end-0 top-[calc(100%+8px)] w-[304px] rounded-2xl bg-white shadow-[0_14px_40px_-8px_rgba(15,23,42,0.14),0_0_0_1px_rgba(15,23,42,0.06)] overflow-x-hidden overflow-y-auto z-50 dark:bg-gray-900 dark:shadow-[0_18px_44px_-10px_rgba(0,0,0,0.65),0_0_0_1px_rgba(255,255,255,0.1)]"
             >
@@ -753,6 +784,21 @@ export const Header: React.FC<HeaderProps> = ({ title, onMenu, onToggleAskUpklic
                     </button>
                   </div>
                 </div>
+
+                {/* Independent Light/Dark Sidebar Surface Controls */}
+                <SidebarSurfaceControls
+                  variant="popover"
+                  lightValue={workspacePrefs.sidebarSurfaceLight}
+                  darkValue={workspacePrefs.sidebarSurfaceDark}
+                  onChangeLight={value => {
+                    if (setPreference) setPreference({ sidebarSurfaceLight: value });
+                    else document.documentElement.dataset.sidebarLight = value;
+                  }}
+                  onChangeDark={value => {
+                    if (setPreference) setPreference({ sidebarSurfaceDark: value });
+                    else document.documentElement.dataset.sidebarDark = value;
+                  }}
+                />
 
                 {/* Language Control */}
                 <div className="rounded-xl">
@@ -921,4 +967,4 @@ export const Header: React.FC<HeaderProps> = ({ title, onMenu, onToggleAskUpklic
       </div>
     </div>
   </header>;
-};
+});

@@ -2543,7 +2543,7 @@ export function FormsWorkspace({ workspace, save, loading, initialSelected, onCo
             onClick={() => setShowTemplateModal(true)}
             style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}
           >
-            <Sparkles size={16} color="#7C3AED" />{translateText(" Browse Form Templates")}
+            <Sparkles size={16} color="#7C3AED" />{translateText("Browse Form Templates")}
           </button>
           <button
             className="aw-primary"
@@ -2551,7 +2551,7 @@ export function FormsWorkspace({ workspace, save, loading, initialSelected, onCo
             onClick={() => void createBlank()}
             style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}
           >
-            <Plus size={16} />{translateText(" Create Blank Form")}</button>
+            <Plus size={16} />{translateText("Create Blank Form")}</button>
         </div>
       </motion.div>
 

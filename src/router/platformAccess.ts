@@ -5,7 +5,6 @@ export const platformTeamRoles: PlatformTeamRole[] = ['SUPER_ADMIN', 'PLATFORM_S
 export type PlatformTabKey =
   | 'overview'
   | 'all_admins'
-  | 'affiliates'
   | 'plans_billing'
   | 'templates'
   | 'usage_revenue'
@@ -28,7 +27,6 @@ export interface PlatformTabDefinition {
 export const PLATFORM_SIDEBAR_TABS: readonly PlatformTabDefinition[] = [
   { key: 'overview', label: 'Overview', ar: 'نظرة عامة', pages: [''], defaultPath: '/super-admin' },
   { key: 'all_admins', label: 'All Admins', ar: 'جميع المسؤولين', pages: ['clients'], defaultPath: '/super-admin/clients' },
-  { key: 'affiliates', label: 'Affiliate Management', ar: 'إدارة المسوقين بالعمولة', pages: ['affiliates'], defaultPath: '/super-admin/affiliates' },
   { key: 'plans_billing', label: 'Plans & Billing', ar: 'الباقات والفوترة', pages: ['plans', 'subscriptions'], defaultPath: '/super-admin/plans' },
   { key: 'templates', label: 'Templates', ar: 'القوالب', pages: ['dashboard-management', 'templates', 'funnel-templates'], defaultPath: '/super-admin/dashboard-management' },
   { key: 'usage_revenue', label: 'Usage & Revenue', ar: 'الاستخدام والإيرادات', pages: ['analytics'], defaultPath: '/super-admin/analytics' },

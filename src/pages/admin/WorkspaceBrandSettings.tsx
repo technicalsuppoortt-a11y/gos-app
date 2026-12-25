@@ -40,6 +40,7 @@ import { Link } from 'react-router-dom';
 import { BrandLogoUploader } from '../settings/BrandLogoUploader';
 import { ChangePasswordCard } from '../settings/ChangePasswordCard';
 import { DomainsSettingsPanel } from '../settings/DomainsSettingsPanel';
+import { SidebarSurfaceControls } from '../../components/common/SidebarSurfaceControls';
 
 export function WorkspaceBrandSettings({ workspaceOnly = false }: { workspaceOnly?: boolean }) {
   const { values, effective, topbarChange, tenantId, loading, error: loadError, canPublish, preview } = useWorkspacePreferences();
@@ -74,13 +75,15 @@ export function WorkspaceBrandSettings({ workspaceOnly = false }: { workspaceOnl
   const dirty = Object.keys(changedEdits).length > 0;
 
   useEffect(() => {
-    const { name, logoUrl, logoSize, theme, themeBrightness, mode, language, currency } = changedEdits;
+    const { name, logoUrl, logoSize, theme, themeBrightness, sidebarSurfaceLight, sidebarSurfaceDark, mode, language, currency } = changedEdits;
     preview(resetting ? { ...preferenceDefaults, themeSource: 'workspace' } : dirty && tab === 'general' ? {
       ...(name !== undefined && { name }),
       ...(logoUrl !== undefined && { logoUrl }),
       ...(logoSize !== undefined && { logoSize }),
       ...(theme && { theme }),
       ...(themeBrightness !== undefined && { themeBrightness }),
+      ...(sidebarSurfaceLight !== undefined && { sidebarSurfaceLight }),
+      ...(sidebarSurfaceDark !== undefined && { sidebarSurfaceDark }),
       ...(mode && { mode }),
       ...(language && { language }),
       ...(currency && { currency }),
@@ -138,6 +141,8 @@ export function WorkspaceBrandSettings({ workspaceOnly = false }: { workspaceOnl
         if (changedEdits.currency) personalPatch.currency = null;
         if (changedEdits.mode) personalPatch.mode = null;
         if (changedEdits.timezone) personalPatch.timezone = null;
+        if (changedEdits.sidebarSurfaceLight) personalPatch.sidebarSurfaceLight = null;
+        if (changedEdits.sidebarSurfaceDark) personalPatch.sidebarSurfaceDark = null;
       }
       await saveWorkspacePreferences(tenantId, sanitizeWorkspacePreferences(next), canPublish, personalPatch);
       setEdits({});
@@ -285,103 +290,70 @@ export function WorkspaceBrandSettings({ workspaceOnly = false }: { workspaceOnl
                 />
               </div>
 
-              {/* Section 2: Visual Theme Selector (Multi-Option Cards + Per-Theme Brightness & Shade Control) */}
+              {/* Section 2: Primary Theme (Violet Indigo), Shade Tuner & Independent Sidebar Surfaces */}
               <div className="ws-section-block">
                 <div className="ws-section-head">
                   <div>
                     <h2>
                       <Palette size={17} style={{ display: 'inline', marginInlineEnd: 8, verticalAlign: '-3px', color: 'var(--adm-accent, #6d28d9)' }} />
-                      {ar ? 'محدد السمات المرئي (Themes Selector)' : translateText('Themes Selector')}
+                      {ar ? 'مظهر المنصة — Violet Indigo' : translateText('Primary Theme')}
                     </h2>
                     <p>
                       {ar
-                        ? 'اختر لوحة الألوان المفضلة لمساحة عملك مع التحكم في درجة اللون والسطوع في الوضعين الفاتح والداكن.'
-                        : translateText('Choose a curated color palette and fine-tune its brightness & shade across Light and Dark modes.')}
+                        ? 'اضبط درجة وسطوع عائلة Violet Indigo الأساسية وتحكم بشكل مستقل في سطح القائمة الجانبية للوضعين الفاتح والداكن.'
+                        : translateText('Customize the Violet Indigo shade & brightness across Light and Dark modes.')}
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    className="ws-reset-defaults-btn"
-                    onClick={() => void save(true)}
-                    disabled={loading || busy || resetting}
-                    title={ar ? 'استعادة السمة الافتراضية للمنصة' : translateText('Reset to default theme')}
-                  >
-                    {resetting ? <Loader2 size={13.5} className="ws-spinner" /> : <RotateCcw size={13.5} />}
-                    <span>{resetting ? (ar ? 'جارِ الاستعادة…' : translateText('Resetting…')) : ar ? 'السمة الافتراضية' : translateText('Reset to Default')}</span>
-                  </button>
                 </div>
 
                 <div
-                  className="ws-theme-grid"
-                  role="radiogroup"
-                  aria-label={ar ? 'السمة' : translateText('Themes Selector')}
+                  className="ws-theme-card is-selected ws-primary-theme-summary"
+                  style={{
+                    '--theme-primary': activeShadedPalette.primary,
+                    '--theme-accent': activeShadedPalette.accent,
+                    '--theme-soft': activeShadedPalette.soft,
+                    '--theme-dark': activeShadedPalette.darkBg,
+                  } as React.CSSProperties}
                 >
-                  {(Object.entries(workspaceThemes) as [WorkspacePreferences['theme'], string][]).map(
-                    ([themeKey, themeLabel]) => {
-                      const isSelected = draft.theme === themeKey;
-                      const palette = isSelected
-                        ? activeShadedPalette
-                        : (themePaletteDetails[themeKey] ?? themePaletteDetails.violet);
-                      const activeBadgeColor = readableSurfaceForeground(palette.primary);
-                      return (
-                        <button
-                          key={themeKey}
-                          type="button"
-                          role="radio"
-                          aria-checked={isSelected}
-                          className={`ws-theme-card${isSelected ? ' is-selected' : ''}`}
-                          onClick={() => update('theme', themeKey)}
-                          style={{
-                            '--theme-primary': palette.primary,
-                            '--theme-accent': palette.accent,
-                            '--theme-soft': palette.soft,
-                            '--theme-dark': palette.darkBg,
-                          } as React.CSSProperties}
-                        >
-                          <div className="ws-theme-preview-banner">
-                            <div className="ws-theme-mini-ui">
-                              <span className="ws-theme-mini-sidebar" style={{ background: palette.darkBg }}>
-                                <i style={{ background: palette.primary }} />
-                                <i style={{ background: palette.accent, opacity: 0.75 }} />
-                              </span>
-                              <span className="ws-theme-mini-canvas">
-                                <span className="ws-theme-mini-topbar">
-                                  <b style={{ background: palette.primary }} />
-                                  <em style={{ background: palette.accent }} />
-                                </span>
-                                <span className="ws-theme-mini-cards">
-                                  <u style={{ borderColor: palette.accent }} />
-                                  <u style={{ borderColor: palette.accent }} />
-                                </span>
-                              </span>
-                            </div>
-                            <div className="ws-theme-swatches" aria-hidden="true">
-                              <span style={{ background: palette.primary }} title={ar ? 'اللون الأساسي' : translateText('Primary')} />
-                              <span style={{ background: palette.accent }} title={ar ? 'اللون الثانوي' : translateText('Accent')} />
-                              <span style={{ background: palette.darkBg }} title={ar ? 'السطح الداكن' : translateText('Surface Dark')} />
-                            </div>
-                          </div>
-
-                          <div className="ws-theme-card-body">
-                            <div className="ws-theme-card-title-row">
-                              <b>{themeLabel}</b>
-                              {isSelected ? (
-                                <span className="ws-theme-active-badge" style={{ background: palette.primary, color: activeBadgeColor }}>
-                                  <Check size={12} />
-                                  {ar ? 'مفعل' : translateText('Active')}
-                                </span>
-                              ) : (
-                                <span className="ws-theme-tag">
-                                  {ar ? palette.badge[1] : translateText(palette.badge[0])}
-                                </span>
-                              )}
-                            </div>
-                            <small>{ar ? palette.desc[1] : translateText(palette.desc[0])}</small>
-                          </div>
-                        </button>
-                      );
-                    }
-                  )}
+                  <div className="ws-theme-preview-banner">
+                    <div className="ws-theme-mini-ui">
+                      <span className="ws-theme-mini-sidebar" style={{ background: activeShadedPalette.darkBg }}>
+                        <i style={{ background: activeShadedPalette.primary }} />
+                        <i style={{ background: activeShadedPalette.accent, opacity: 0.75 }} />
+                      </span>
+                      <span className="ws-theme-mini-canvas">
+                        <span className="ws-theme-mini-topbar">
+                          <b style={{ background: activeShadedPalette.primary }} />
+                          <em style={{ background: activeShadedPalette.accent }} />
+                        </span>
+                        <span className="ws-theme-mini-cards">
+                          <u style={{ borderColor: activeShadedPalette.accent }} />
+                          <u style={{ borderColor: activeShadedPalette.accent }} />
+                        </span>
+                      </span>
+                    </div>
+                    <div className="ws-theme-swatches" aria-hidden="true">
+                      <span style={{ background: activeShadedPalette.primary }} title={ar ? 'اللون الأساسي' : translateText('Primary')} />
+                      <span style={{ background: activeShadedPalette.accent }} title={ar ? 'اللون الثانوي' : translateText('Accent')} />
+                      <span style={{ background: activeShadedPalette.darkBg }} title={ar ? 'السطح الداكن' : translateText('Surface Dark')} />
+                    </div>
+                  </div>
+                  <div className="ws-theme-card-body">
+                    <div className="ws-theme-card-title-row">
+                      <b>{workspaceThemes.violet}</b>
+                      <span
+                        className="ws-theme-active-badge"
+                        style={{
+                          background: activeShadedPalette.primary,
+                          color: readableSurfaceForeground(activeShadedPalette.primary),
+                        }}
+                      >
+                        <Check size={12} />
+                        {ar ? 'مفعل' : translateText('Active')}
+                      </span>
+                    </div>
+                    <small>{ar ? themePaletteDetails.violet.desc[1] : translateText(themePaletteDetails.violet.desc[0])}</small>
+                  </div>
                 </div>
 
                 {/* Per-Theme Hue-Locked Brightness & Shade Tuner */}
@@ -511,6 +483,15 @@ export function WorkspaceBrandSettings({ workspaceOnly = false }: { workspaceOnl
                     </div>
                   </div>
                 </div>
+
+                <SidebarSurfaceControls
+                  variant="panel"
+                  lightValue={draft.sidebarSurfaceLight}
+                  darkValue={draft.sidebarSurfaceDark}
+                  onChangeLight={value => update('sidebarSurfaceLight', value)}
+                  onChangeDark={value => update('sidebarSurfaceDark', value)}
+                  disabled={loading || busy || resetting}
+                />
               </div>
 
               {/* Section 3: Regional & Appearance Defaults */}

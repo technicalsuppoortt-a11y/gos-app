@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState } from 'react';
+import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { useSelector } from 'react-redux';
 import { doc, getDoc, onSnapshot, serverTimestamp, setDoc, writeBatch } from 'firebase/firestore';
 import { getDownloadURL, ref, uploadBytes } from 'firebase/storage';
@@ -14,7 +14,15 @@ import {
   sanitizeBrandCachesForScope,
   writePreloaderBrand,
 } from '../branding/preloaderBrand';
-import { resolveThemePaletteWithBrightness } from '../branding/workspaceTheme';
+import {
+  DEFAULT_SIDEBAR_SURFACE_DARK,
+  DEFAULT_SIDEBAR_SURFACE_LIGHT,
+  resolveThemePaletteWithBrightness,
+  sanitizeSidebarSurfaceDark,
+  sanitizeSidebarSurfaceLight,
+  type SidebarSurfaceDark,
+  type SidebarSurfaceLight,
+} from '../branding/workspaceTheme';
 import { isCurrencyCode } from '../utils/currency';
 import { isSupportedLocale, normalizeLocale, type SupportedLocale } from '../i18n/initialLocale';
 import { readCompactImageDataUrl } from '../utils/compactImage';
@@ -25,15 +33,6 @@ export const DEFAULT_SUPPORT_EMAIL = 'support@upclick.app';
 
 export const workspaceThemes = {
   violet: 'Violet Indigo',
-  slate: 'Slate Clean',
-  midnight: 'Midnight Neon',
-  emerald: 'Emerald Enterprise',
-  amber: 'Sunset Amber',
-  ocean: 'Ocean Cyan',
-  royal: 'Royal Purple',
-  crimson: 'Crimson Executive',
-  cyber: 'Cyber Matrix',
-  minimalist: 'Minimalist Monotone',
 } as const;
 
 export type WorkspacePreferences = {
@@ -42,6 +41,8 @@ export type WorkspacePreferences = {
   logoSize?: number;
   theme: keyof typeof workspaceThemes;
   themeBrightness?: number;
+  sidebarSurfaceLight: SidebarSurfaceLight;
+  sidebarSurfaceDark: SidebarSurfaceDark;
   language: SupportedLocale;
   currency: string;
   mode: 'light' | 'dark' | 'system';
@@ -75,6 +76,8 @@ export const preferenceDefaults: WorkspacePreferences = {
   logoSize: DEFAULT_LOGO_SIZE,
   theme: 'violet',
   themeBrightness: 0,
+  sidebarSurfaceLight: DEFAULT_SIDEBAR_SURFACE_LIGHT,
+  sidebarSurfaceDark: DEFAULT_SIDEBAR_SURFACE_DARK,
   language: 'ar',
   currency: 'USD',
   mode: 'light',
@@ -103,10 +106,11 @@ export function sanitizeWorkspacePreferences(
     rawLogo && (/^https?:\/\//i.test(rawLogo) || /^\/(?!\/)/.test(rawLogo) || /^data:image\//i.test(rawLogo))
       ? rawLogo
       : DEFAULT_BRAND_LOGO_URL;
-  const rawTheme = typeof obj.theme === 'string' && Object.hasOwn(workspaceThemes, obj.theme)
-    ? (obj.theme as WorkspacePreferences['theme'])
-    : 'violet';
+  // Lock workspace theme family to Violet Indigo while safely migrating legacy persisted values.
+  const rawTheme: WorkspacePreferences['theme'] = 'violet';
   const rawBrightness = clampThemeBrightness(obj.themeBrightness);
+  const rawSidebarLight = sanitizeSidebarSurfaceLight(obj.sidebarSurfaceLight);
+  const rawSidebarDark = sanitizeSidebarSurfaceDark(obj.sidebarSurfaceDark);
   const rawLogoSize = clampLogoSize(obj.logoSize);
   const rawLang: SupportedLocale = isSupportedLocale(obj.language) ? obj.language : 'ar';
   const rawMode: 'light' | 'dark' | 'system' =
@@ -120,6 +124,8 @@ export function sanitizeWorkspacePreferences(
     logoSize: rawLogoSize,
     theme: rawTheme,
     themeBrightness: rawBrightness,
+    sidebarSurfaceLight: rawSidebarLight,
+    sidebarSurfaceDark: rawSidebarDark,
     language: rawLang,
     currency: rawCurr,
     mode: rawMode,
@@ -327,11 +333,17 @@ export function isDefaultBrandLogo(url?: string | null): boolean {
 }
 
 export type PersonalPreferences = {
-  [K in 'language' | 'currency' | 'timezone' | 'mode' | 'dateFormat']?: NonNullable<WorkspacePreferences[K]> | null;
+  [K in 'language' | 'currency' | 'timezone' | 'mode' | 'dateFormat' | 'sidebarSurfaceLight' | 'sidebarSurfaceDark']?: NonNullable<WorkspacePreferences[K]> | null;
 };
 
 export const inheritWorkspacePreferences = {
-  language: null, currency: null, timezone: null, mode: null, dateFormat: null,
+  language: null,
+  currency: null,
+  timezone: null,
+  mode: null,
+  dateFormat: null,
+  sidebarSurfaceLight: null,
+  sidebarSurfaceDark: null,
 } satisfies PersonalPreferences;
 
 function validTimezone(value: unknown): value is string {
@@ -346,13 +358,19 @@ function validTimezone(value: unknown): value is string {
 
 function readPersonal(data?: Record<string, unknown>): PersonalPreferences {
   if (!data) return {};
-  const { language, currency, mode, timezone, dateFormat } = data;
+  const { language, currency, mode, timezone, dateFormat, sidebarSurfaceLight, sidebarSurfaceDark } = data;
   return {
     ...(isSupportedLocale(language) || language === null ? { language } : {}),
     ...((typeof currency === 'string' && /^[A-Z]{3}$/.test(currency)) || currency === null ? { currency } : {}),
     ...(mode === 'system' || mode === 'dark' || mode === 'light' || mode === null ? { mode } : {}),
     ...(validTimezone(timezone) || timezone === null ? { timezone } : {}),
     ...(typeof dateFormat === 'string' || dateFormat === null ? { dateFormat } : {}),
+    ...(sidebarSurfaceLight === 'white' || sidebarSurfaceLight === 'blue' || sidebarSurfaceLight === 'slate' || sidebarSurfaceLight === null
+      ? { sidebarSurfaceLight }
+      : {}),
+    ...(sidebarSurfaceDark === 'navy' || sidebarSurfaceDark === 'black' || sidebarSurfaceDark === 'charcoal' || sidebarSurfaceDark === 'white' || sidebarSurfaceDark === null
+      ? { sidebarSurfaceDark }
+      : {}),
   };
 }
 
@@ -426,6 +444,8 @@ export async function saveWorkspacePreferences(tenantId: string, values: Workspa
       darkBg: pal.darkBg,
       theme: values.theme,
       themeBrightness: brightness,
+      sidebarSurfaceLight: values.sidebarSurfaceLight,
+      sidebarSurfaceDark: values.sidebarSurfaceDark,
       mode: values.mode,
     });
   }
@@ -803,19 +823,24 @@ export function useWorkspacePreferenceState() {
   const publicSync = publicState.sync;
   const onWorkspaceBootPath = typeof window !== 'undefined' && WORKSPACE_BOOT_PATH_RE.test(window.location.pathname);
 
-  return {
+  const canPublish = !impersonation && role === 'ADMIN';
+  const hasSavedWorkspace = isPlatformView ? Boolean(publicValues) : Boolean(current?.workspace);
+  const values = isPlatformView ? publicValues : current?.workspace ?? null;
+  const personal = current?.personal ?? inheritWorkspacePreferences;
+  const loading = Boolean((uid && !isPlatformView && (!current || current.loading)) || (!uid && onWorkspaceBootPath));
+  const error = current?.error ?? '';
+
+  return useMemo(() => ({
     scope, uid, tenantId,
-    canPublish: !impersonation && role === 'ADMIN',
-    hasSavedWorkspace: isPlatformView ? Boolean(publicValues) : Boolean(current?.workspace),
-    values: isPlatformView
-      ? publicValues
-      : current?.workspace ?? null,
+    canPublish,
+    hasSavedWorkspace,
+    values,
     publicValues,
     publicSync,
-    personal: current?.personal ?? inheritWorkspacePreferences,
-    loading: Boolean((uid && !isPlatformView && (!current || current.loading)) || (!uid && onWorkspaceBootPath)),
-    error: current?.error ?? '',
-  };
+    personal,
+    loading,
+    error,
+  }), [scope, uid, tenantId, canPublish, hasSavedWorkspace, values, publicValues, publicSync, personal, loading, error]);
 }
 
 type WorkspaceContext = ReturnType<typeof useWorkspacePreferenceState> & {

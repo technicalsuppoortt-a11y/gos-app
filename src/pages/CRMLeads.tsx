@@ -17,6 +17,7 @@ import { useWorkspaceAccess } from './settings/useModuleAccess';
 import { formatDisplayMessage, useUILanguage, localizeNode, translateText } from '../i18n/display';
 import { showToast } from '../utils/toast';
 import { lazy, memo, Suspense, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { motion, useReducedMotion } from "framer-motion";
 import type { BulkMessageContact } from './campaigns/Campaigns';
 import {
   Link,
@@ -56,6 +57,7 @@ import type { RootState } from "../store";
 import {
   deleteLeads,
   moveLead,
+  reconcileLeads,
   savePipeline,
   updateLead,
 } from "../store/slices/crmSlice";
@@ -130,7 +132,7 @@ const ContactTableRow = memo(function ContactTableRow({
   const sourceDetail = leadSourceDetail(lead);
   return (
     <tr onClick={() => onOpen(lead.id)} className={selected ? "is-selected" : ""}>
-      <td className="text-center" onClick={(e) => e.stopPropagation()}>
+      <td className="text-center crm-checkbox-col" onClick={(e) => e.stopPropagation()}>
         <input
           type="checkbox"
           aria-label={formatDisplayMessage('Select {{0}}', lead.name)}
@@ -160,9 +162,12 @@ const ContactTableRow = memo(function ContactTableRow({
             <span className="crm-contact-email-text" dir="ltr">{identity.facebookHandle}</span>
           </span>
         ) : (
-          <span className="crm-contact-primary is-muted">{translateText("No email added")}</span>
+          <span className="crm-contact-primary is-muted is-empty">
+            <Mail size={11} className="crm-contact-line-icon is-empty" aria-hidden="true" />
+            <span>{translateText("No email added")}</span>
+          </span>
         )}
-        <small className="crm-contact-secondary">
+        <small className={`crm-contact-secondary${!lead.phone && !(identity.isFacebook && identity.realEmail) ? ' is-empty' : ''}`}>
           {lead.phone ? (
             <>
               <Phone size={11} className="crm-contact-line-icon" />
@@ -174,7 +179,10 @@ const ContactTableRow = memo(function ContactTableRow({
               <span dir="ltr">{identity.facebookHandle}</span>
             </span>
           ) : (
-            translateText("No phone added")
+            <>
+              <Phone size={10} className="crm-contact-line-icon is-empty" aria-hidden="true" />
+              <span>{translateText("No phone added")}</span>
+            </>
           )}
         </small>
       </td>
@@ -199,17 +207,19 @@ const ContactTableRow = memo(function ContactTableRow({
       <td className="text-start crm-owner-cell">
         <span className="crm-owner-pill">{localizeNode(lead.owner)}</span>
       </td>
-      <td className="text-center crm-date-cell" title={lead.lastActivity || undefined}>
+      <td className="text-center crm-date-cell tabular-nums" title={lead.lastActivity || undefined}>
         {localizeNode(compactActivity(lead.lastActivity))}
       </td>
-      <td className="text-center crm-date-cell">
+      <td className="text-center crm-date-cell tabular-nums">
         {localizeNode(lead.createdAt
           ? new Date(lead.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
           : "Not recorded")}
       </td>
-      <td className="text-center">
+      <td className="text-center crm-actions-col">
         <button
+          type="button"
           className="crm-row-open-btn"
+          title={formatDisplayMessage('Open {{0}}', lead.name)}
           aria-label={formatDisplayMessage('Open {{0}}', lead.name)}
           onClick={(e) => {
             e.stopPropagation();
@@ -224,6 +234,7 @@ const ContactTableRow = memo(function ContactTableRow({
 });
 
 export function CRMLeads({ notify, isContactsPage }: { notify: (message: string) => void; isContactsPage?: boolean }) {
+  const reducedMotion = useReducedMotion();
   const templatePurchase = useTemplatePurchase();
   useUILanguage();
   const api = useGosCRM();
@@ -292,10 +303,9 @@ export function CRMLeads({ notify, isContactsPage }: { notify: (message: string)
   }, [rawLeads, bookingSyncTick]);
   useEffect(() => {
     const existingIds = new Set(store.getState().crm.leads.map(l => l.id));
-    for (const item of readPendingScreeningLeads()) {
-      if (item?.id && !existingIds.has(item.id)) {
-        store.dispatch(addLead(item));
-      }
+    const adds = readPendingScreeningLeads().filter(item => item?.id && !existingIds.has(item.id));
+    if (adds.length > 0) {
+      store.dispatch(reconcileLeads({ adds }));
     }
   }, [bookingSyncTick]);
   const pipelines = useMemo(
@@ -723,7 +733,14 @@ export function CRMLeads({ notify, isContactsPage }: { notify: (message: string)
         </nav>
       )}
       {isContactsOnly && (
-        <div className="crm-contacts-summary-strip" role="region" aria-label={translateText("Contacts")}>
+        <motion.div
+          className="crm-contacts-summary-strip"
+          role="region"
+          aria-label={translateText("Contacts")}
+          initial={reducedMotion ? false : { opacity: 0, y: -4 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={reducedMotion ? { duration: 0 } : { duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+        >
           <button
             type="button"
             className={`crm-summary-pill${!filters.status && !query.trim() && filterCount === 0 ? ' is-active' : ''}`}
@@ -764,7 +781,7 @@ export function CRMLeads({ notify, isContactsPage }: { notify: (message: string)
               <span>{translateText("Clear filters")}</span>
             </button>
           )}
-        </div>
+        </motion.div>
       )}
       {(tab === "pipeline" || tab === "contacts") && (
         <>
@@ -1067,7 +1084,7 @@ export function CRMLeads({ notify, isContactsPage }: { notify: (message: string)
                 <table>
                   <thead>
                     <tr>
-                      <th scope="col" className="text-center" style={{ width: 44 }}><span className="sr-only">{translateText("Select contacts")}</span></th>
+                      <th scope="col" className="text-center crm-checkbox-col"><span className="sr-only">{translateText("Select contacts")}</span></th>
                       <th scope="col" className="text-start">{translateText("Name")}</th>
                       <th scope="col" className="text-start">{translateText("Contact Info")}</th>
                       <th scope="col" className="text-start">{translateText("Company")}</th>
@@ -1076,14 +1093,14 @@ export function CRMLeads({ notify, isContactsPage }: { notify: (message: string)
                       <th scope="col" className="text-start">{translateText("Owner")}</th>
                       <th scope="col" className="text-center">{translateText("Last Activity")}</th>
                       <th scope="col" className="text-center">{translateText("Created Date")}</th>
-                      <th scope="col" className="text-center" style={{ width: 56 }}>{translateText("Actions")}</th>
+                      <th scope="col" className="text-center crm-actions-col">{translateText("Actions")}</th>
                     </tr>
                   </thead>
                   <tbody>
                     {isInitialLoading
                       ? Array.from({ length: 6 }, (_, idx) => (
                           <tr key={`skel-${idx}`} className="crm-table-skeleton-row" aria-hidden="true">
-                            <td className="text-center"><span className="crm-skel crm-skel-box" /></td>
+                            <td className="text-center crm-checkbox-col"><span className="crm-skel crm-skel-box" /></td>
                             <td className="text-start">
                               <div className="crm-table-person">
                                 <span className="crm-skel crm-skel-avatar" />
@@ -1100,7 +1117,7 @@ export function CRMLeads({ notify, isContactsPage }: { notify: (message: string)
                             <td className="text-start"><span className="crm-skel crm-skel-short" /></td>
                             <td className="text-center"><span className="crm-skel crm-skel-date" /></td>
                             <td className="text-center"><span className="crm-skel crm-skel-date" /></td>
-                            <td className="text-center"><span className="crm-skel crm-skel-btn" /></td>
+                            <td className="text-center crm-actions-col"><span className="crm-skel crm-skel-btn" /></td>
                           </tr>
                         ))
                       : pageContacts.map((lead) => {

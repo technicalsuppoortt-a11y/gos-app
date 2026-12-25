@@ -2,6 +2,14 @@ import { createHash, randomUUID } from 'node:crypto';
 import { FieldValue } from 'firebase-admin/firestore';
 import { HttpsError } from 'firebase-functions/v2/https';
 import { agencyLandingWrites } from './agency-workspace.js';
+import {
+  maskEmailAddress,
+  maskPersonName,
+  normalizeRefCode,
+  OFFICIAL_AFFILIATE_ADMIN_EMAIL,
+  resolveActiveAffiliateForSignup,
+  resolveOfficialAffiliateAdmin,
+} from './affiliate-service.js';
 import { executeBilling, isLive } from './billing-engine.js';
 import { assertEmailNotRegistered } from './email-uniqueness.js';
 import { isSuspended } from './super-admin.js';
@@ -172,6 +180,7 @@ export async function registerFromAdminLinkRequest(request, { db, auth }) {
   const email = cleanText(input.email, 160).toLowerCase();
   const password = input.password;
   const requestId = input.requestId;
+  const candidateRefCode = normalizeRefCode(input.refCode);
   const rawLang =
     typeof input.language === 'string' ? input.language.toLowerCase() : 'en';
   const brandLang = rawLang.startsWith('ar') ? 'ar' : 'en';
@@ -424,6 +433,14 @@ export async function registerFromAdminLinkRequest(request, { db, auth }) {
     const tenantId = `workspace-${uid}`;
     const workspaceName = `${name}'s workspace`;
 
+    let attribution = null;
+    if (!isAgency && !isAdmin && candidateRefCode) {
+      const officialAdmin = await resolveOfficialAffiliateAdmin(db, auth);
+      if (officialAdmin?.uid && ownerId === officialAdmin.uid) {
+        attribution = await resolveActiveAffiliateForSignup(db, candidateRefCode, officialAdmin.uid);
+      }
+    }
+
     let authCreated = false;
     try {
       await auth.createUser({
@@ -656,13 +673,49 @@ export async function registerFromAdminLinkRequest(request, { db, auth }) {
           mfa: false,
           applyFreePlan: effectiveApplyFreePlan,
           registrationLinkId: linkId,
-          signupSource: 'admin_registration_link',
+          signupSource: attribution ? 'affiliate_referral' : 'admin_registration_link',
+          ...(attribution
+            ? {
+                referredByAffiliateId: attribution.affiliateId,
+                referredByCode: attribution.refCode,
+                referredOwnerAdminId: ownerId,
+                referredAt: now,
+              }
+            : {}),
           planBillingMode: reserved.planBillingMode,
           ...(reserved.assignedPlanId
             ? { assignedPlanId: reserved.assignedPlanId }
             : {}),
           ...(reserved.targetRoute ? { targetRoute: reserved.targetRoute } : {}),
         });
+
+        if (attribution) {
+          batch.create(db.doc(`affiliateReferrals/${uid}`), {
+            id: uid,
+            adminId: uid,
+            subscriberId: uid,
+            referredRole: 'USER',
+            ownerAdminId: ownerId,
+            ownerAdminEmail: OFFICIAL_AFFILIATE_ADMIN_EMAIL,
+            affiliateId: attribution.affiliateId,
+            refCode: attribution.refCode,
+            maskedName: maskPersonName(name),
+            maskedEmail: maskEmailAddress(email),
+            workspaceName,
+            status: effectiveApplyFreePlan ? 'trial' : 'pending',
+            currentPlanId: reserved.assignedPlanId || '',
+            currentPlanName: effectiveApplyFreePlan ? 'Free Trial' : 'Pending Plan',
+            totalGrossUsd: 0,
+            totalCommissionUsd: 0,
+            paymentsCount: 0,
+            signupDate: now,
+            updatedAt: now,
+          });
+          batch.update(db.doc(`affiliates/${attribution.affiliateId}`), {
+            totalSignups: FieldValue.increment(1),
+            updatedAt: now,
+          });
+        }
 
         batch.create(root, {
           name: workspaceName,

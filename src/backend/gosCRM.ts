@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { useSelector } from 'react-redux';
 import { gosApi, type ApiRecord } from './gosApi';
 import { store, type RootState } from '../store';
-import { hydrateCRM, addLead, updateLead, savePipeline, deleteLeads, type CanonicalLead } from '../store/slices/crmSlice';
+import { hydrateCRM, addLead, updateLead, savePipeline, deleteLeads, reconcileLeads, type CanonicalLead } from '../store/slices/crmSlice';
 import type { Pipeline } from '../pages/crm/model';
 import { normalizeCRMLead, mergeCRMLeads, exportCSV as exportLocalCSV } from '../pages/crm/model';
 import { showToast } from '../utils/toast';
@@ -383,8 +383,11 @@ export function useGosLead(leadId?: string) {
         const result = await resolveGosLead(leadId!, controller.signal, workspaceOnly);
         if (!result || controller.signal.aborted || store.getState().auth.tenant?.id !== scope) return;
         workspaceOnly = result.backend === 'firestore';
-        store.dispatch(store.getState().crm.leads.some(lead => lead.id === result.lead.id)
-          ? updateLead({ id: result.lead.id, changes: result.lead }) : addLead(result.lead));
+        store.dispatch(
+          store.getState().crm.leads.some(lead => lead.id === result.lead.id)
+            ? reconcileLeads({ updates: [{ id: result.lead.id, changes: result.lead }] })
+            : reconcileLeads({ adds: [result.lead] })
+        );
       } catch (err) { if (!controller.signal.aborted) setError((err as Error).message); }
       finally {
         if (!controller.signal.aborted) {

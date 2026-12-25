@@ -827,9 +827,12 @@ body.layout-locked #root {
 .layout-header-breadcrumb {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
   white-space: nowrap;
-  flex-shrink: 0;
+  flex-shrink: 1;
 }
 
 .layout-header-breadcrumb>span {
@@ -845,10 +848,10 @@ body.layout-locked #root {
 
 .layout-header-title {
   display: flex;
-  min-width: max-content;
+  min-width: 0;
   align-items: center;
   gap: 12px;
-  flex-shrink: 0;
+  flex-shrink: 1;
 }
 
 .layout-header-breadcrumb {
@@ -1065,9 +1068,12 @@ body.layout-locked #root {
   border: 0;
   border-radius: 9px;
   background: transparent;
-  padding: 0 11px;
+  padding: 6px 12px;
   color: #6b6f80;
-  font-size: 10px;
+  font-size: 12px;
+  line-height: 1.25;
+  white-space: nowrap;
+  flex-shrink: 0;
   font-weight: 550;
   cursor: pointer;
   transition: color 0.15s;
@@ -1104,7 +1110,6 @@ body.layout-locked #root {
   scrollbar-width: thin;
   scrollbar-color: #cbd5e1 transparent;
   -webkit-overflow-scrolling: touch;
-  scroll-behavior: smooth !important;
 }
 
 .layout-main::-webkit-scrollbar {

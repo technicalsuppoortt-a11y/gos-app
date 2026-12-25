@@ -5,8 +5,7 @@ import { db } from './firebase';
 import { useEntities } from './workspace';
 import { store, type RootState } from '../store';
 import {
-  setLeadFollowUpState,
-  updateLead,
+  reconcileLeads,
   type CanonicalLead,
 } from '../store/slices/crmSlice';
 import {
@@ -385,16 +384,22 @@ async function syncCanonicalLeadAndConversationDocs(params: {
       ...(stage ? { stage: stage as CanonicalLead['stage'], lifecycleStage: stage as CanonicalLead['lifecycleStage'] } : {}),
       lastActivity: 'Just now',
     };
-    store.dispatch(updateLead({ id: leadId, changes: leadPatch }));
-    if (takenOver) {
-      store.dispatch(
-        setLeadFollowUpState({
-          id: leadId,
-          followUpState: 'HUMAN_HANDOFF',
-          detail: `Conversation handed off to ${assignedAgentName}`,
-        }),
-      );
-    }
+    store.dispatch(
+      reconcileLeads({
+        updates: [{ id: leadId, changes: leadPatch }],
+        ...(takenOver
+          ? {
+              followUpStates: [
+                {
+                  id: leadId,
+                  followUpState: 'HUMAN_HANDOFF',
+                  detail: `Conversation handed off to ${assignedAgentName}`,
+                },
+              ],
+            }
+          : {}),
+      }),
+    );
     await setDoc(
       doc(db, 'tenants', scope, 'leads', leadId),
       {
@@ -875,10 +880,14 @@ export async function updateUnifiedConversationMeta(params: {
 
   if (resolvedLeadId && patch.takenOver === false) {
     store.dispatch(
-      setLeadFollowUpState({
-        id: resolvedLeadId,
-        followUpState: 'CONVERSING',
-        detail: 'Conversation handed back to AI assistant',
+      reconcileLeads({
+        followUpStates: [
+          {
+            id: resolvedLeadId,
+            followUpState: 'CONVERSING',
+            detail: 'Conversation handed back to AI assistant',
+          },
+        ],
       }),
     );
     await setDoc(
@@ -889,12 +898,16 @@ export async function updateUnifiedConversationMeta(params: {
   }
   if (resolvedLeadId && patch.stage) {
     store.dispatch(
-      updateLead({
-        id: resolvedLeadId,
-        changes: {
-          stage: patch.stage as CanonicalLead['stage'],
-          lifecycleStage: patch.stage as CanonicalLead['lifecycleStage'],
-        },
+      reconcileLeads({
+        updates: [
+          {
+            id: resolvedLeadId,
+            changes: {
+              stage: patch.stage as CanonicalLead['stage'],
+              lifecycleStage: patch.stage as CanonicalLead['lifecycleStage'],
+            },
+          },
+        ],
       }),
     );
     await setDoc(

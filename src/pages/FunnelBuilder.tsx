@@ -773,6 +773,7 @@ export function FunnelBuilder() {
   }
 
   const isFunnelsHub = section === 'funnels' && !asset && !editing;
+  const isUnifiedHub = !asset && !editing && (section === 'funnels' || section === 'websites' || section === 'forms');
   const showTopbarCreate =
     !isFunnelsHub && !asset && section !== 'domains' && !(section === 'forms' && formStudioOpen);
 
@@ -833,7 +834,7 @@ export function FunnelBuilder() {
 
   return (
     <div
-      className={`aw-workspace aw-dashboard${isFunnelsHub ? ' aw-funnels-shell' : ''}${
+      className={`aw-workspace aw-dashboard${isUnifiedHub ? ' aw-funnels-shell' : ''}${
         section === 'domains'
           ? ' aw-domains-workspace'
           : section === 'funnels'
@@ -845,7 +846,7 @@ export function FunnelBuilder() {
     >
       <div className="aw-topbar">
         <nav aria-label={translateText('Funnel and website navigation')}>
-          {!isFunnelsHub && (
+          {!isUnifiedHub && (
             <button onClick={() => navigate(`${base}/funnels?tab=templates`)}>
               <LayoutGrid size={17} />
               {translateText('Templates')}
@@ -863,7 +864,7 @@ export function FunnelBuilder() {
                 className={section === key ? 'active' : ''}
                 onClick={() => go(key)}
               >
-                {!isFunnelsHub && <Icon size={17} />}
+                {!isUnifiedHub && <Icon size={17} />}
                 {localizeNode(label)}
                 {section === key && activeLine}
               </button>

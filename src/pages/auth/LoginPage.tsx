@@ -16,6 +16,7 @@ import { canOpenPlatformPage, isPlatformTeamRole } from '../../router/platformAc
 import { toggleTheme, setLanguage, type Language } from '../../store/slices/uiSlice';
 import type { RootState } from '../../store';
 import { showToast } from '../../utils/toast';
+import { resetPendingWrites } from '../../backend/writeStatus';
 import i18n from '../../i18n/i18n';
 import { startDemoSession } from '../../demo/mode';
 import './login-page.css';
@@ -178,6 +179,8 @@ export const LoginPage: React.FC = () => {
   }, []);
 
   const finishSignIn = React.useCallback(async (session: StoredAuth) => {
+    resetPendingWrites();
+    showToast.dismissSaving();
     showToast.success(formatDisplayMessage('Welcome back, {{0}}!', session.user.name));
     dispatch(loginSuccess(session));
     const requestedPath =

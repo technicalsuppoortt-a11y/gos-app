@@ -1771,9 +1771,14 @@ html.dark .aff-act-btn--danger:hover:not(:disabled) {
   line-height: 1;
 }
 
-.sa-nav-link.active .sa-nav-badge {
+.sa-nav-link.active .sa-nav-badge,
+.adm-sidebar nav a.active .sa-nav-badge {
   background: #ffffff;
   color: #6d28d9;
+}
+
+.adm-sidebar.is-collapsed nav a .sa-nav-badge {
+  display: none;
 }
 
 /* Charts Grid */
@@ -2339,4 +2344,170 @@ html.dark .aff-pm-panel .st-secondary:hover:not(:disabled),
   line-height: 1.45;
   margin-top: 2px;
   unicode-bidi: plaintext;
+}
+
+/* --------------------------------------------------------------------------
+   Admin Shell Isolation & High-Contrast White-on-Violet Button/Tab/Filter Lock
+   Prevents .adm-shell generic button rules from overriding Affiliate Management
+   controls and guarantees crisp #FFFFFF text & icons in both Light & Dark modes.
+   -------------------------------------------------------------------------- */
+.adm-shell .sa-aff-wrap button.aff-tab-btn {
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--aff-text-secondary);
+  min-height: 42px;
+  padding: 9px 18px;
+  border-radius: 11px;
+}
+
+.adm-shell .sa-aff-wrap button.aff-tab-btn:hover:not(.is-active) {
+  background: var(--aff-accent-soft);
+  border-color: transparent;
+  color: #6d28d9;
+}
+
+html.dark .adm-shell .sa-aff-wrap button.aff-tab-btn:hover:not(.is-active) {
+  color: #ddd6fe;
+}
+
+.adm-shell .sa-aff-wrap button.aff-range-pill {
+  border: 0;
+  border-radius: 6px;
+  min-height: 26px;
+  padding: 4px 10px;
+  background: transparent;
+  color: var(--aff-muted);
+}
+
+.adm-shell .sa-aff-wrap button.aff-range-pill:hover:not(.is-active) {
+  background: var(--aff-accent-soft);
+  color: #6d28d9;
+}
+
+html.dark .adm-shell .sa-aff-wrap button.aff-range-pill:hover:not(.is-active) {
+  color: #ddd6fe;
+}
+
+.adm-shell .sa-aff-wrap button.aff-preset-chip {
+  min-height: 30px;
+  padding: 4px 11px;
+  border-radius: 8px;
+  border: 1px solid var(--aff-border);
+  background: var(--aff-surface-alt);
+  color: var(--aff-text-secondary);
+}
+
+.adm-shell .sa-aff-wrap button.aff-secondary-btn {
+  min-height: 38px;
+  padding: 7px 13px;
+  border-radius: 10px;
+  border: 1px solid var(--aff-border);
+  background: var(--aff-surface);
+  color: var(--aff-text);
+}
+
+.adm-shell .sa-aff-wrap button.aff-secondary-btn:hover:not(:disabled) {
+  border-color: #7c3aed;
+  color: #7c3aed;
+  background: var(--aff-accent-soft);
+}
+
+html.dark .adm-shell .sa-aff-wrap button.aff-secondary-btn:hover:not(:disabled) {
+  color: #c4b5fd;
+}
+
+.adm-shell .sa-aff-wrap button.aff-pill-switch {
+  min-height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+}
+
+/* Strictly crisp #FFFFFF text & icons on solid Violet/Indigo primary & active surfaces */
+:is(.sa-aff-wrap, .adm-shell .sa-aff-wrap, .aff-portal-shell, .aff-public-shell)
+  :is(
+    .aff-primary-btn,
+    a.aff-primary-btn,
+    button.aff-primary-btn,
+    .aff-act-btn--primary,
+    button.aff-act-btn--primary,
+    .aff-tab-btn.is-active,
+    button.aff-tab-btn.is-active,
+    .aff-range-pill.is-active,
+    button.aff-range-pill.is-active,
+    .aff-preset-chip.is-active,
+    button.aff-preset-chip.is-active,
+    .aff-portal-nav-btn.is-active,
+    button.aff-portal-nav-btn.is-active
+  ) {
+  background: linear-gradient(135deg, #7c3aed 0%, #6d28d9 100%);
+  border-color: transparent;
+  color: #ffffff;
+}
+
+:is(.sa-aff-wrap, .adm-shell .sa-aff-wrap, .aff-portal-shell, .aff-public-shell)
+  :is(
+    .aff-primary-btn,
+    a.aff-primary-btn,
+    button.aff-primary-btn,
+    .aff-act-btn--primary,
+    button.aff-act-btn--primary,
+    .aff-tab-btn.is-active,
+    button.aff-tab-btn.is-active,
+    .aff-range-pill.is-active,
+    button.aff-range-pill.is-active,
+    .aff-preset-chip.is-active,
+    button.aff-preset-chip.is-active,
+    .aff-portal-nav-btn.is-active,
+    button.aff-portal-nav-btn.is-active
+  ):hover:not(:disabled) {
+  background: linear-gradient(135deg, #6d28d9 0%, #5b21b6 100%);
+  border-color: transparent;
+  color: #ffffff;
+}
+
+:is(.sa-aff-wrap, .adm-shell .sa-aff-wrap, .aff-portal-shell, .aff-public-shell)
+  :is(
+    .aff-primary-btn,
+    .aff-act-btn--primary,
+    .aff-tab-btn.is-active,
+    .aff-range-pill.is-active,
+    .aff-preset-chip.is-active,
+    .aff-portal-nav-btn.is-active
+  )
+  :is(span, svg, strong, .aff-tab-count) {
+  color: #ffffff;
+}
+
+html.dark :is(.sa-aff-wrap, .adm-shell .sa-aff-wrap, .aff-portal-shell, .aff-public-shell)
+  :is(
+    .aff-primary-btn,
+    a.aff-primary-btn,
+    button.aff-primary-btn,
+    .aff-act-btn--primary,
+    button.aff-act-btn--primary,
+    .aff-tab-btn.is-active,
+    button.aff-tab-btn.is-active,
+    .aff-range-pill.is-active,
+    button.aff-range-pill.is-active,
+    .aff-preset-chip.is-active,
+    button.aff-preset-chip.is-active,
+    .aff-portal-nav-btn.is-active,
+    button.aff-portal-nav-btn.is-active
+  ) {
+  background: linear-gradient(135deg, #7c3aed 0%, #6d28d9 100%);
+  color: #ffffff;
+}
+
+html.dark :is(.sa-aff-wrap, .adm-shell .sa-aff-wrap, .aff-portal-shell, .aff-public-shell)
+  :is(
+    .aff-primary-btn,
+    .aff-act-btn--primary,
+    .aff-tab-btn.is-active,
+    .aff-range-pill.is-active,
+    .aff-preset-chip.is-active,
+    .aff-portal-nav-btn.is-active
+  )
+  :is(span, svg, strong, .aff-tab-count) {
+  color: #ffffff;
 }

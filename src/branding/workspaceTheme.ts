@@ -1,6 +1,91 @@
 import type { PhoenixBrand } from '../backend/phoenixBrand';
 import type { WorkspacePreferences } from '../backend/workspacePreferences';
 
+export type SidebarSurfaceLight = 'white' | 'blue' | 'slate';
+export type SidebarSurfaceDark = 'navy' | 'black' | 'charcoal' | 'white';
+
+export const DEFAULT_SIDEBAR_SURFACE_LIGHT: SidebarSurfaceLight = 'white';
+export const DEFAULT_SIDEBAR_SURFACE_DARK: SidebarSurfaceDark = 'navy';
+
+export const SIDEBAR_LIGHT_SURFACES: ReadonlyArray<{
+  id: SidebarSurfaceLight;
+  label: string;
+  swatchBg: string;
+  swatchBorder: string;
+  swatchAccent: string;
+}> = [
+  {
+    id: 'white',
+    label: 'White',
+    swatchBg: 'linear-gradient(180deg, #ffffff 0%, #fafbff 100%)',
+    swatchBorder: '#cbd5e1',
+    swatchAccent: '#7c3aed',
+  },
+  {
+    id: 'blue',
+    label: 'Blue-tinted',
+    swatchBg: 'linear-gradient(180deg, #eff6ff 0%, #dceaff 100%)',
+    swatchBorder: '#93c5fd',
+    swatchAccent: '#7c3aed',
+  },
+  {
+    id: 'slate',
+    label: 'Slate',
+    swatchBg: 'linear-gradient(180deg, #f1f5f9 0%, #dfe7f0 100%)',
+    swatchBorder: '#94a3b8',
+    swatchAccent: '#7c3aed',
+  },
+];
+
+export const SIDEBAR_DARK_SURFACES: ReadonlyArray<{
+  id: SidebarSurfaceDark;
+  label: string;
+  swatchBg: string;
+  swatchBorder: string;
+  swatchAccent: string;
+}> = [
+  {
+    id: 'navy',
+    label: 'Deep Navy',
+    swatchBg: 'linear-gradient(180deg, #12162b 0%, #0d1022 100%)',
+    swatchBorder: 'rgba(167, 139, 250, 0.45)',
+    swatchAccent: '#a78bfa',
+  },
+  {
+    id: 'black',
+    label: 'Black',
+    swatchBg: 'linear-gradient(180deg, #09090d 0%, #050508 100%)',
+    swatchBorder: 'rgba(255, 255, 255, 0.25)',
+    swatchAccent: '#a78bfa',
+  },
+  {
+    id: 'charcoal',
+    label: 'Charcoal',
+    swatchBg: 'linear-gradient(180deg, #1c1f26 0%, #15181e 100%)',
+    swatchBorder: 'rgba(203, 213, 225, 0.28)',
+    swatchAccent: '#a78bfa',
+  },
+  {
+    id: 'white',
+    label: 'White',
+    swatchBg: 'linear-gradient(180deg, #ffffff 0%, #fafbff 100%)',
+    swatchBorder: '#cbd5e1',
+    swatchAccent: '#7c3aed',
+  },
+];
+
+export function sanitizeSidebarSurfaceLight(value: unknown): SidebarSurfaceLight {
+  return value === 'blue' || value === 'slate' || value === 'white'
+    ? value
+    : DEFAULT_SIDEBAR_SURFACE_LIGHT;
+}
+
+export function sanitizeSidebarSurfaceDark(value: unknown): SidebarSurfaceDark {
+  return value === 'black' || value === 'charcoal' || value === 'navy' || value === 'white'
+    ? value
+    : DEFAULT_SIDEBAR_SURFACE_DARK;
+}
+
 export const themePaletteDetails: Record<
   WorkspacePreferences['theme'],
   {
@@ -19,89 +104,8 @@ export const themePaletteDetails: Record<
     soft: '#ede9fe',
     hover: '#6d28d9',
     darkBg: '#0a0c1b',
-    badge: ['Default Brand', 'السمة الافتراضية'],
+    badge: ['Primary Theme', 'السمة الأساسية'],
     desc: ['Signature royal violet & indigo contrast', 'بنفسجي ملكي متوازن وعصري'],
-  },
-  slate: {
-    primary: '#334155',
-    accent: '#cbd5e1',
-    soft: '#e2e8f0',
-    hover: '#1e293b',
-    darkBg: '#0f172a',
-    badge: ['Minimal Pro', 'احترافي هادئ'],
-    desc: ['Crisp architectural slate & neutral tones', 'درجات رمادية نظيفة ومريحة للعين'],
-  },
-  midnight: {
-    primary: '#4338ca',
-    accent: '#a5b4fc',
-    soft: '#e0e7ff',
-    hover: '#3730a3',
-    darkBg: '#080e21',
-    badge: ['High Contrast', 'تباين عالي'],
-    desc: ['Electric indigo with deep midnight surfaces', 'نيلي غامق مع تباين واضح وحديث'],
-  },
-  emerald: {
-    primary: '#047857',
-    accent: '#6ee7b7',
-    soft: '#d1fae5',
-    hover: '#065f46',
-    darkBg: '#0c1917',
-    badge: ['Enterprise', 'مؤسسي'],
-    desc: ['Refined emerald green for growth & finance', 'أخضر زمردي أنيق للنمو والأعمال'],
-  },
-  amber: {
-    primary: '#d97706',
-    accent: '#fcd34d',
-    soft: '#fef3c7',
-    hover: '#b45309',
-    darkBg: '#18130d',
-    badge: ['Warm Energy', 'دافئ وحيوي'],
-    desc: ['Golden sunset amber with warm highlights', 'عنبر ذهبي دافئ بلمسات مشرقة'],
-  },
-  ocean: {
-    primary: '#0284c7',
-    accent: '#7dd3fc',
-    soft: '#e0f2fe',
-    hover: '#0369a1',
-    darkBg: '#0b1622',
-    badge: ['Modern SaaS', 'تقني حديث'],
-    desc: ['Clear ocean cyan for modern cloud teams', 'أزرق محيطي صافٍ للفرق التقنية'],
-  },
-  royal: {
-    primary: '#7e22ce',
-    accent: '#d8b4fe',
-    soft: '#f3e8ff',
-    hover: '#6b21a8',
-    darkBg: '#13091f',
-    badge: ['Royal Luxury', 'ملكي فاخر'],
-    desc: ['Vibrant royal purple with noble highlights', 'أرجواني ملكي فاخر للمشاريع الرائدة'],
-  },
-  crimson: {
-    primary: '#be123c',
-    accent: '#fda4af',
-    soft: '#ffe4e6',
-    hover: '#9f1239',
-    darkBg: '#1c0a10',
-    badge: ['Executive', 'تنفيذي قيادي'],
-    desc: ['Bold crimson red for high-impact leadership', 'قرمزي جريء للعلامات التجارية القيادية'],
-  },
-  cyber: {
-    primary: '#0d9488',
-    accent: '#5eead4',
-    soft: '#ccfbf1',
-    hover: '#0f766e',
-    darkBg: '#041716',
-    badge: ['Tech Futuristic', 'تقني مستقبلي'],
-    desc: ['High-tech cyber teal with luminous accents', 'تيل سيبراني تقني بلمسات متوهجة'],
-  },
-  minimalist: {
-    primary: '#18181b',
-    accent: '#a1a1aa',
-    soft: '#f4f4f5',
-    hover: '#09090b',
-    darkBg: '#09090b',
-    badge: ['Monochrome', 'أحادي نقي'],
-    desc: ['Pure black & white aesthetic for design purists', 'تصميم أحادي نقي لمحبي البساطة المطلقة'],
   },
 };
 

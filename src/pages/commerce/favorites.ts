@@ -45,7 +45,7 @@ export function getFavorites(): string[] {
 
 export function setFavorites(ids: string[]): void {
   try {
-    cloudStorage.setItem(FAVORITES_STORAGE_KEY, JSON.stringify(ids));
+    cloudStorage.setItem(FAVORITES_STORAGE_KEY, JSON.stringify(ids), { silent: true });
   } catch (err) {
     console.error('Failed to save favorites to cloudStorage:', err);
   }

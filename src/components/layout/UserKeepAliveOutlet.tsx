@@ -110,8 +110,7 @@ const SCROLL_CONTAINER_SELECTOR = [
   '.ms-grid-scroll',
   '.st-scroll',
   '[data-scroll-container]',
-  '[class*="overflow-y-auto"]',
-  '[class*="overflow-auto"]',
+  '[data-keepalive-scroll]',
 ].join(',');
 
 function captureScrollSnapshot(host: HTMLDivElement): TabScrollSnapshot {
@@ -131,7 +130,12 @@ function captureScrollSnapshot(host: HTMLDivElement): TabScrollSnapshot {
 function restoreScrollSnapshot(host: HTMLDivElement, snap: TabScrollSnapshot | undefined) {
   const mainEl = host.closest('.layout-main') as HTMLElement | null;
   if (mainEl) {
-    mainEl.scrollTop = snap ? snap.mainTop : 0;
+    const targetTop = snap ? snap.mainTop : 0;
+    if (typeof mainEl.scrollTo === 'function') {
+      mainEl.scrollTo({ top: targetTop, behavior: 'instant' as ScrollBehavior });
+    } else {
+      mainEl.scrollTop = targetTop;
+    }
   }
   if (!snap) return;
   for (const item of snap.inner) {
@@ -142,8 +146,26 @@ function restoreScrollSnapshot(host: HTMLDivElement, snap: TabScrollSnapshot | u
   }
 }
 
+const FrozenSlotContent = React.memo(function FrozenSlotContent({
+  locationCtx,
+  children,
+}: {
+  language: string;
+  routeSignature: string;
+  locationCtx: LocationCtxValue;
+  children: React.ReactNode;
+}) {
+  return (
+    <UNSAFE_LocationContext.Provider value={locationCtx}>
+      {localizeNode(children)}
+    </UNSAFE_LocationContext.Provider>
+  );
+});
+
 const FrozenSlotBoundary = React.memo(
   function FrozenSlotBoundary({
+    language,
+    routeSignature,
     locationCtx,
     children,
   }: {
@@ -154,17 +176,21 @@ const FrozenSlotBoundary = React.memo(
     children: React.ReactNode;
   }) {
     return (
-      <UNSAFE_LocationContext.Provider value={locationCtx}>
-        {localizeNode(children)}
-      </UNSAFE_LocationContext.Provider>
+      <FrozenSlotContent
+        language={language}
+        routeSignature={routeSignature}
+        locationCtx={locationCtx}
+      >
+        {children}
+      </FrozenSlotContent>
     );
   },
   (prev, next) => {
     if (!next.active) return true;
     return (
-      prev.active === next.active &&
       prev.language === next.language &&
       prev.routeSignature === next.routeSignature &&
+      prev.locationCtx === next.locationCtx &&
       prev.children === next.children
     );
   }
@@ -265,9 +291,9 @@ export function UserKeepAliveOutlet({
     if (existing) {
       if (existing.routeSignature !== routeSignature) {
         existing.element = currentElement;
+        existing.locationCtx = liveLocationCtx;
+        existing.routeSignature = routeSignature;
       }
-      existing.locationCtx = liveLocationCtx;
-      existing.routeSignature = routeSignature;
       existing.lastActiveSeq = nextSeq;
     } else {
       pool.slots.set(slotKey, {
@@ -303,7 +329,7 @@ export function UserKeepAliveOutlet({
   return (
     <>
       <div
-        className={`layout-route-content workspace-content-enter${
+        className={`layout-route-content${
           isFullPage ? ' layout-route-content-inbox' : ''
         }`}
       >

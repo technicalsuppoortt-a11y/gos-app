@@ -343,6 +343,7 @@ function RecordsView({ scope, tab, notify }: { scope: string; tab: string; notif
             },
             ...current,
           ]),
+          { silent: true },
         );
         try {
           const existingLeads = readCloud<Record<string, any>[]>('entity:leads', []);
@@ -402,7 +403,7 @@ function RecordsView({ scope, tab, notify }: { scope: string; tab: string; notif
           },
           ...current,
         ];
-        await cloudStorage.setItem(`${scope}:order-drafts`, JSON.stringify(next));
+        await cloudStorage.setItem(`${scope}:order-drafts`, JSON.stringify(next), { silent: true });
         setDraftOrders(next);
         try {
           const normalizedEmail = draft.email.trim().toLowerCase();

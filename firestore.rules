@@ -569,12 +569,14 @@ service cloud.firestore {
       match /preferences/dashboard {
         allow get: if (signedIn() || affiliateAccount()) && request.auth.uid == userId;
         allow create, update: if (signedIn() || affiliateAccount()) && request.auth.uid == userId
-          && request.resource.data.keys().hasOnly(['language', 'currency', 'mode', 'timezone', 'dateFormat'])
+          && request.resource.data.keys().hasOnly(['language', 'currency', 'mode', 'timezone', 'dateFormat', 'sidebarSurfaceLight', 'sidebarSurfaceDark'])
           && request.resource.data.get('language', null) in [null, 'en', 'ar', 'nl', 'de']
           && request.resource.data.get('mode', null) in [null, 'light', 'dark', 'system']
           && (request.resource.data.get('currency', null) == null || request.resource.data.currency.matches('[A-Z]{3}'))
           && (request.resource.data.get('timezone', null) == null || request.resource.data.timezone is string && request.resource.data.timezone.size() <= 100)
-          && (request.resource.data.get('dateFormat', null) == null || request.resource.data.dateFormat in ['DD / MM / YYYY', 'MM / DD / YYYY', 'YYYY / MM / DD']);
+          && (request.resource.data.get('dateFormat', null) == null || request.resource.data.dateFormat in ['DD / MM / YYYY', 'MM / DD / YYYY', 'YYYY / MM / DD'])
+          && request.resource.data.get('sidebarSurfaceLight', null) in [null, 'white', 'blue', 'slate']
+          && request.resource.data.get('sidebarSurfaceDark', null) in [null, 'navy', 'black', 'charcoal', 'white'];
       }
       match /preferences/marketingTracking {
         allow read: if signedIn() && request.auth.uid == userId;
@@ -795,8 +797,24 @@ service cloud.firestore {
           || profile().get('role', '') == 'CUSTOMER' && profile().get('portalProvisioned', false) == true);
       allow write: if false;
     }
-    function affiliateSuperAdmin() {
-      return platformSuperadmin() || platformTeamCan(['affiliates']);
+    function officialAffiliateAdminEmail() {
+      return 'upklickofficial@gmail.com';
+    }
+    function affiliateOwnerAdmin() {
+      let p = userProfile();
+      let tRole = request.auth != null ? request.auth.token.get('role', '') : '';
+      let pRole = p.get('role', '');
+      let rawTEmail = request.auth != null ? request.auth.token.get('email', '') : '';
+      let rawPEmail = p.get('email', '');
+      let tEmail = rawTEmail is string ? rawTEmail.lower() : '';
+      let pEmail = rawPEmail is string ? rawPEmail.lower() : '';
+      return accountAvailable()
+        && !('impersonatedBy' in request.auth.token)
+        && (tRole in ['ADMIN', 'admin', 'Admin'] || pRole in ['ADMIN', 'admin', 'Admin'])
+        && !(tRole in ['SUPER_ADMIN', 'super_admin', 'PLATFORM_SUPPORT', 'PLATFORM_FINANCE', 'AFFILIATE', 'CUSTOMER'])
+        && !(pRole in ['SUPER_ADMIN', 'super_admin', 'PLATFORM_SUPPORT', 'PLATFORM_FINANCE', 'AFFILIATE', 'CUSTOMER'])
+        && tEmail == officialAffiliateAdminEmail()
+        && (pEmail == '' || pEmail == officialAffiliateAdminEmail());
     }
     function activeAffiliate() {
       return accountAvailable() && affiliateAccount()
@@ -809,12 +827,12 @@ service cloud.firestore {
     }
     match /affiliateCodes/{code} {
       allow get: if true;
-      allow list: if affiliateSuperAdmin();
+      allow list: if affiliateOwnerAdmin();
       allow write: if false;
     }
     match /affiliates/{affiliateId} {
-      allow get: if affiliateSuperAdmin() || (accountAvailable() && request.auth.uid == affiliateId);
-      allow list: if affiliateSuperAdmin();
+      allow get: if affiliateOwnerAdmin() || (accountAvailable() && request.auth.uid == affiliateId);
+      allow list: if affiliateOwnerAdmin();
       allow create, delete: if false;
       allow update: if accountAvailable() && request.auth.uid == affiliateId
         && resource.data.status == 'active'
@@ -830,19 +848,19 @@ service cloud.firestore {
         && request.resource.data.get('language', 'en') in ['en', 'ar', 'nl', 'de'];
     }
     match /affiliateReferrals/{referralId} {
-      allow read: if affiliateSuperAdmin() || (activeAffiliate() && resource.data.affiliateId == request.auth.uid);
+      allow read: if affiliateOwnerAdmin() || (activeAffiliate() && resource.data.affiliateId == request.auth.uid);
       allow write: if false;
     }
     match /affiliateCommissions/{commissionId} {
-      allow read: if affiliateSuperAdmin() || platformFinance() || (activeAffiliate() && resource.data.affiliateId == request.auth.uid);
+      allow read: if affiliateOwnerAdmin() || (activeAffiliate() && resource.data.affiliateId == request.auth.uid);
       allow write: if false;
     }
     match /affiliatePayouts/{payoutId} {
-      allow read: if affiliateSuperAdmin() || platformFinance() || (activeAffiliate() && resource.data.affiliateId == request.auth.uid);
+      allow read: if affiliateOwnerAdmin() || (activeAffiliate() && resource.data.affiliateId == request.auth.uid);
       allow write: if false;
     }
     match /affiliateClicks/{clickId} {
-      allow read: if affiliateSuperAdmin() || (activeAffiliate() && resource.data.affiliateId == request.auth.uid);
+      allow read: if affiliateOwnerAdmin() || (activeAffiliate() && resource.data.affiliateId == request.auth.uid);
       allow write: if false;
     }
     match /settings/adminRegistrationLinks/links/{linkId} {

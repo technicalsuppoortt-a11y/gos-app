@@ -12,6 +12,7 @@ import {
   type Firestore,
 } from 'firebase/firestore';
 import * as firebaseBackend from '../../backend/firebase';
+import { isOfficialAffiliateAdminUser } from '../../backend/affiliates';
 import { login } from '../../backend/session';
 import type { RootState } from '../../store';
 import type { StoredAuth } from '../../types/auth';
@@ -427,8 +428,11 @@ export function useCurrentAdminAccess() {
     return null;
   }, [role, impersonation, customPerms, user?.adminPermissions]);
 
+  const isOfficialAffiliateOwner = isOfficialAffiliateAdminUser(role, user?.email, impersonation);
+
   const canAccessAdmin = useCallback(
     (permId: string): boolean => {
+      if (permId === 'affiliates') return isOfficialAffiliateOwner;
       if (!effectivePerms) return true;
       const set = new Set(effectivePerms);
       if (permId === 'settings') {
@@ -436,13 +440,16 @@ export function useCurrentAdminAccess() {
       }
       return set.has(permId);
     },
-    [effectivePerms],
+    [effectivePerms, isOfficialAffiliateOwner],
   );
 
   const isPathAllowed = useCallback(
     (pathname: string, search = ''): boolean => {
-      if (!effectivePerms) return true;
       const clean = pathname.replace(/\/+$/, '') || '/admin/dashboard';
+      if (clean === '/admin/affiliates' || clean.startsWith('/admin/affiliates/')) {
+        return isOfficialAffiliateOwner;
+      }
+      if (!effectivePerms) return true;
       if (clean === '/admin' || clean === '/admin/dashboard') return canAccessAdmin('dashboard');
       if (clean === '/admin/tools' || clean === '/admin/ai-sales-agent') return canAccessAdmin('tools');
       if (clean === '/admin/users') return canAccessAdmin('users');
@@ -489,7 +496,7 @@ export function useCurrentAdminAccess() {
       }
       return true;
     },
-    [effectivePerms, canAccessAdmin],
+    [effectivePerms, canAccessAdmin, isOfficialAffiliateOwner],
   );
 
   const firstAllowedPath = useMemo((): string => {
@@ -996,6 +1003,7 @@ export async function registerAccountViaLink(params: {
   password: string;
   language: string;
   requestId: string;
+  refCode?: string;
 }): Promise<RegisterFromLinkResult> {
   const cleanEmail = params.email.trim().toLowerCase();
   const cleanName = params.name.trim();
@@ -1016,6 +1024,7 @@ export async function registerAccountViaLink(params: {
     password: params.password,
     language: params.language,
     requestId: params.requestId,
+    ...(params.refCode ? { refCode: params.refCode } : {}),
   });
 
   const session = await login(cleanEmail, params.password);

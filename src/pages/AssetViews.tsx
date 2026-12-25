@@ -649,8 +649,10 @@ export function AssetHub({ installTemplate, library, loading, assets, kind, sect
 
   return <>
  {kind === 'website' && <motion.header {...reveal} className="aw-library-heading">
-   <h1>{translateText('Websites')}</h1>
-   <p>{translateText('Create and manage your websites. Choose a template or build your own.')}</p>
+   <div className="aw-library-heading-copy">
+     <h1>{translateText('Websites')}</h1>
+     <p>{translateText('Create and manage your websites. Choose a template or build your own.')}</p>
+   </div>
    {!loading && <div className="aw-library-counts">
      {websiteCounts.map(entry => (
        <motion.button {...card} type="button" key={entry.label} aria-pressed={archived === !!entry.archived && (archived || status === entry.status)}

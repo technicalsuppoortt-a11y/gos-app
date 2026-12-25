@@ -8,6 +8,7 @@ import { localizePair, translateText, useUILanguage } from '../../i18n/display';
 import { useEffect, useRef, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { X, ShieldCheck, LogOut, Grid2X2, MessagesSquare, Lock } from 'lucide-react';
+import { isOfficialAffiliateAdminUser, usePendingAffiliatesCount } from '../../backend/affiliates';
 import { useSelector } from 'react-redux';
 import type { RootState } from '../../store';
 import { Header } from './Header';
@@ -41,6 +42,9 @@ export function AdminLayout() {
   const [askOpen, setAskOpen] = useState(false);
   const user = useSelector((s: RootState) => s.auth.user);
   const role = useSelector((s: RootState) => s.auth.role);
+  const impersonation = useSelector((s: RootState) => s.auth.impersonation);
+  const isOfficialAffiliateOwner = isOfficialAffiliateAdminUser(role, user?.email, impersonation);
+  const pendingAffiliatesCount = usePendingAffiliatesCount(isOfficialAffiliateOwner);
   const { canAccessAdmin, isPathAllowed, firstAllowedPath } = useCurrentAdminAccess();
   // Shown once the platform offers it to this admin, even while they keep it off for their own accounts.
   const salesTool = usePlatformTools().tools['ai-sales-agent'], salesOffered = Boolean(salesTool) && salesTool.enforcedBySuperAdmin === false;
@@ -121,8 +125,10 @@ export function AdminLayout() {
   }, [open]);
 
   const headerTitle =
-    location.pathname === '/admin/support'
-      ? (ar ? 'الدعم' : translateText('Support'))
+    location.pathname === '/admin/affiliates'
+      ? (ar ? 'إدارة المسوقين بالعمولة' : translateText('Affiliate Management'))
+      : location.pathname === '/admin/support'
+        ? (ar ? 'الدعم' : translateText('Support'))
       : location.pathname === '/admin/marketing-tracking'
         ? (ar ? 'تتبع التسويق' : translateText('Marketing Tracking'))
         : location.pathname.startsWith('/admin/business-assets')
@@ -177,8 +183,8 @@ export function AdminLayout() {
           <AdminSidebarSwitcher collapsed={collapsed} />
         </div>
         <nav aria-label={ar ? 'إدارة المنصة' : translateText('Admin navigation')}>
-          {['dashboard', 'tools', 'ai-sales-agent', 'users', 'admin-center', 'business-assets', 'plans', 'conversations', 'analytics', 'support', 'settings']
-            .filter(id => id === 'ai-sales-agent' ? canAccessAdmin('tools') && salesOffered : canAccessAdmin(id))
+          {['dashboard', 'tools', 'ai-sales-agent', 'users', ...(isOfficialAffiliateOwner ? ['affiliates'] : []), 'admin-center', 'business-assets', 'plans', 'conversations', 'analytics', 'support', 'settings']
+            .filter(id => id === 'ai-sales-agent' ? canAccessAdmin('tools') && salesOffered : id === 'affiliates' ? isOfficialAffiliateOwner : canAccessAdmin(id))
             .map(id => id === 'admin-center' ? { id, title: ['Admin Center', 'مركز الإدارة'], icon: Grid2X2 } : id === 'support' ? { id, title: ['Support', 'الدعم'], icon: MessagesSquare } : modules.find(module => module.id === id)!)
             .map(m => {
               const itemDisabled = isLocked && m.id !== 'plans' && m.id !== 'support';
@@ -224,6 +230,11 @@ export function AdminLayout() {
                 >
                   <m.icon size={17} />
                   <span>{localizePair(m.title)}</span>
+                  {m.id === 'affiliates' && pendingAffiliatesCount > 0 && (
+                    <b className="sa-nav-badge" title={translateText('Pending affiliate applications')}>
+                      {pendingAffiliatesCount}
+                    </b>
+                  )}
                 </NavLink>
               );
             })}

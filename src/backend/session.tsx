@@ -22,8 +22,12 @@ import { resetWorkspaceFavicon } from '../branding/workspaceFavicon';
 import { clearCachedWorkspacePreferences, DEFAULT_BRAND_NAME } from './workspacePreferences';
 import { loginWithPhoenix } from './phoenixLogin';
 import { translateTextForLanguage } from '../i18n/display';
+import { resetPendingWrites } from './writeStatus';
+import { showToast } from '../utils/toast';
 
 function resetGlobalBrandSurface() {
+  resetPendingWrites();
+  showToast.dismissSaving();
   writeBootAuthScope(null);
   clearAllScopedUserCaches();
   clearPhoenixBrand();

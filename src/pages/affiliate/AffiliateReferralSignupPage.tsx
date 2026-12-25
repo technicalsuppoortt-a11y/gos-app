@@ -21,13 +21,7 @@ import {
 import { LanguageSwitcher } from '../../components/ui/LanguageSwitcher';
 import { ThemeToggle } from '../../components/ui/ThemeToggle';
 import { translateText as t, useUILanguage } from '../../i18n/display';
-import { registerTrialAdminAccount } from '../../backend/adminTrialSignup';
-import {
-  normalizeReferralCode,
-  readPersistedReferralCode,
-  trackReferralVisit,
-  usePublicAffiliateCode,
-} from '../../backend/affiliates';
+import { registerReferredClientAccount, getAffiliateProgramPlans, normalizeReferralCode, readPersistedReferralCode, trackReferralVisit, usePublicAffiliateCode, type AffiliatePublicPlan } from '../../backend/affiliates';
 import { login } from '../../backend/session';
 import { backendError } from '../../backend/firebase';
 import { loginSuccess } from '../../store/slices/authSlice';
@@ -66,6 +60,34 @@ export const AffiliateReferralSignupPage: React.FC = () => {
   }, [routeParamCode, location.search]);
 
   const { record: partnerCodeRecord, loading: codeLoading } = usePublicAffiliateCode(resolvedRefCode);
+  const requestedPlanId = useMemo(
+    () => new URLSearchParams(location.search).get('plan')?.trim() || '',
+    [location.search],
+  );
+  const [availablePlans, setAvailablePlans] = useState<AffiliatePublicPlan[]>([]);
+  const [selectedPlanId, setSelectedPlanId] = useState<string>(requestedPlanId);
+
+  useEffect(() => {
+    setSelectedPlanId(requestedPlanId);
+  }, [requestedPlanId]);
+
+  useEffect(() => {
+    let active = true;
+    void getAffiliateProgramPlans(resolvedRefCode)
+      .then(res => {
+        if (!active || !Array.isArray(res?.plans)) return;
+        setAvailablePlans(res.plans);
+        if (requestedPlanId && !res.plans.some(p => p.id === requestedPlanId)) {
+          setSelectedPlanId('');
+        }
+      })
+      .catch(() => {
+        if (active) setAvailablePlans([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [resolvedRefCode, requestedPlanId]);
 
   useEffect(() => {
     if (resolvedRefCode) {
@@ -115,21 +137,29 @@ export const AffiliateReferralSignupPage: React.FC = () => {
 
     setBusy(true);
     try {
-      await registerTrialAdminAccount({
+      const regResult = await registerReferredClientAccount({
         name: cleanName,
         workspaceName: effectiveWorkspace,
         email: cleanEmail,
         password,
         language: lang || 'en',
-        acceptTrialTerms: true,
         requestId: requestIdRef.current,
         ...(resolvedRefCode ? { refCode: resolvedRefCode } : {}),
+        ...(selectedPlanId ? { planId: selectedPlanId } : {}),
       });
 
       const session = await login(cleanEmail, password);
       if (session) {
         dispatch(loginSuccess(session));
-        showToast.success(t('Welcome to UpKlick! Your Admin workspace is ready.'));
+        showToast.success(t('Welcome to UpKlick! Your workspace is ready.'));
+        if (regResult.checkoutPlanId || !regResult.planAssigned) {
+          const planParam = regResult.checkoutPlanId || selectedPlanId;
+          const billingUrl = planParam
+            ? `/dashboard/settings/billing?tab=plans&checkoutPlan=${encodeURIComponent(planParam)}`
+            : '/dashboard/settings/billing?tab=plans';
+          navigate(billingUrl, { replace: true });
+          return;
+        }
         navigate(routeForRole(session.role, session.user.allowedTabs), { replace: true });
         return;
       }
@@ -230,7 +260,7 @@ export const AffiliateReferralSignupPage: React.FC = () => {
           <div className="aff-form-header">
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
               <Zap size={20} style={{ color: '#7c3aed' }} />
-              <h2>{t('Create Your UpKlick Admin Account')}</h2>
+              <h2>{t('Create Your UpKlick Account')}</h2>
             </div>
             <p>{t('Start instantly with your full name, work email, and password.')}</p>
           </div>
@@ -345,6 +375,51 @@ export const AffiliateReferralSignupPage: React.FC = () => {
                 />
               </div>
             </label>
+
+            {availablePlans.length > 0 && (
+              <div className="aff-field">
+                <span className="aff-label">{t('Choose a Plan')}</span>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(145px, 1fr))', gap: 8 }}>
+                  {availablePlans.map(plan => {
+                    const isSelected = selectedPlanId === plan.id;
+                    const planTitle = lang.startsWith('ar')
+                      ? (plan.name?.ar || plan.name?.en)
+                      : (plan.name?.en || plan.name?.ar);
+                    const billingText =
+                      plan.billingType === 'annual'
+                        ? t('yr')
+                        : plan.billingType === 'monthly'
+                          ? t('mo')
+                          : '';
+                    return (
+                      <button
+                        key={plan.id}
+                        type="button"
+                        disabled={busy}
+                        onClick={() => setSelectedPlanId(prev => (prev === plan.id ? '' : plan.id))}
+                        style={{
+                          textAlign: 'start',
+                          padding: '10px 12px',
+                          borderRadius: 11,
+                          cursor: 'pointer',
+                          border: `1.5px solid ${isSelected ? '#7c3aed' : 'var(--aff-border)'}`,
+                          background: isSelected ? 'var(--aff-accent-soft)' : 'var(--aff-surface-alt)',
+                          color: 'var(--aff-text)',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: 3,
+                        }}
+                      >
+                        <strong style={{ fontSize: 12.5 }}>{planTitle}</strong>
+                        <small style={{ fontSize: 11.5, color: isSelected ? '#7c3aed' : 'var(--aff-muted)', fontWeight: 700 }}>
+                          {plan.currency} {plan.price}{billingText ? ` / ${billingText}` : ''}
+                        </small>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
             {resolvedRefCode && (
               <div

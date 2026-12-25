@@ -35,6 +35,7 @@ import {
 } from '../../store/slices/uiSlice';
 import { showToast } from '../../utils/toast';
 import { LegalLinks } from '../legal/LegalLinks';
+import { readPersistedReferralCode } from '../../backend/affiliates';
 import {
   registerAccountViaLink,
   t4,
@@ -225,6 +226,7 @@ export const PublicRegistrationLinkPage: React.FC = () => {
         await logoutFirebase().catch(() => {});
       }
 
+      const refCode = readPersistedReferralCode();
       const result = await registerAccountViaLink({
         linkId: link.id,
         name: trimmedName,
@@ -232,6 +234,7 @@ export const PublicRegistrationLinkPage: React.FC = () => {
         password,
         language: lang,
         requestId,
+        ...(refCode ? { refCode } : {}),
       });
 
       dispatch(loginSuccess(result.session));

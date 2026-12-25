@@ -28,6 +28,6 @@ export async function saveWorkspacePreferences(key: string, preferences: Workspa
   if (!Number.isFinite(preferences.taxRate) || preferences.taxRate < 0 || preferences.taxRate > 100) throw new Error('Tax rate must be between 0 and 100.');
   if (preferences.redirectUrl) { try { if (!['https:', 'http:'].includes(new URL(preferences.redirectUrl).protocol)) throw new Error(); } catch { throw new Error('Enter an HTTP or HTTPS redirect URL.'); } }
   const value = JSON.stringify(preferences);
-  await cloudStorage.setItem(`${key}:settings`, value);
+  await cloudStorage.setItem(`${key}:settings`, value, { silent: true });
   browserStorage.removeItem(`${key}:settings:fallback`);
 }

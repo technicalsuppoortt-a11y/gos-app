@@ -3,7 +3,7 @@ import { db } from '../../backend/firebase';
 import { encodeFirestoreValue } from '../../backend/firestoreCodec';
 import { cloudStorage } from '../../backend/workspace';
 import { store } from '../../store';
-import { addLead, updateLead, type CanonicalLead } from '../../store/slices/crmSlice';
+import { reconcileLeads, type CanonicalLead } from '../../store/slices/crmSlice';
 import type { LeadStage } from '../../types/business';
 import type { ScreeningQuestion } from '../../../functions/booking-qualification.js';
 import type { Appointment, BookingPage } from './model';
@@ -168,17 +168,21 @@ export async function recordPendingScreeningLead(params: {
         ...(existingRedux.activities || []).filter(a => a.id !== lead.activities[0]?.id),
       ];
       store.dispatch(
-        updateLead({
-          id: existingRedux.id,
-          changes: {
-            ...lead,
-            id: lead.id,
-            tags: mergedTags,
-            notes: mergedNotes,
-            activities: mergedActivities,
-            bookingStatus: 'Pending Booking',
-            qualificationStatus: 'Unqualified',
-          },
+        reconcileLeads({
+          updates: [
+            {
+              id: existingRedux.id,
+              changes: {
+                ...lead,
+                id: lead.id,
+                tags: mergedTags,
+                notes: mergedNotes,
+                activities: mergedActivities,
+                bookingStatus: 'Pending Booking',
+                qualificationStatus: 'Unqualified',
+              },
+            },
+          ],
         })
       );
       if (scope) {
@@ -188,7 +192,7 @@ export async function recordPendingScreeningLead(params: {
         });
       }
     } else {
-      store.dispatch(addLead(lead));
+      store.dispatch(reconcileLeads({ adds: [lead] }));
       if (scope) {
         store.dispatch({
           type: 'crm/setLeadBackend',

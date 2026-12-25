@@ -458,7 +458,7 @@ export function BookingWorkspace({ notify, createRequested = false, clearCreateR
                     onClick={() =>
                       safely(() => {
                         const next = columns.includes(c) ? columns.filter(s => s !== c) : [...columns, c];
-                        cloudStorage.setItem('gos.booking.contact-columns.v1', JSON.stringify(next));
+                        cloudStorage.setItem('gos.booking.contact-columns.v1', JSON.stringify(next), { silent: true });
                         setColumns(next);
                       })
                     }

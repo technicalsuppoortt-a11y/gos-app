@@ -190,7 +190,7 @@ interface SidebarProps {
   basePath: string;
 }
 
-export const Sidebar: React.FC<SidebarProps> = ({ items, basePath, navigationLabel = 'Main navigation' }) => {
+export const Sidebar: React.FC<SidebarProps> = React.memo(function Sidebar({ items, basePath, navigationLabel = 'Main navigation' }) {
   useUILanguage();
   const dispatch = useDispatch();
   const platformTenant = useSelector((state: RootState) => state.auth.tenant);
@@ -395,4 +395,4 @@ export const Sidebar: React.FC<SidebarProps> = ({ items, basePath, navigationLab
       </AnimatePresence>
     </>
   );
-};
+});

@@ -1330,7 +1330,7 @@ export const AICopilot: React.FC = () => {
               ...(Array.isArray(existingProds) ? existingProds.filter(p => !newIds.has(String(p?.id || ''))) : []),
             ];
             await Promise.race([
-              cloudStorage.setItem('entity:products', JSON.stringify(mergedProds)).catch(() => { }),
+              cloudStorage.setItem('entity:products', JSON.stringify(mergedProds), { silent: true }).catch(() => { }),
               new Promise<void>(resolve => window.setTimeout(resolve, 2500)),
             ]);
           } catch {
@@ -1347,7 +1347,7 @@ export const AICopilot: React.FC = () => {
               ...(Array.isArray(existingCals) ? existingCals.filter(c => String(c?.id || '') !== calId) : []),
             ];
             await Promise.race([
-              cloudStorage.setItem('entity:calendars', JSON.stringify(mergedCals)).catch(() => { }),
+              cloudStorage.setItem('entity:calendars', JSON.stringify(mergedCals), { silent: true }).catch(() => { }),
               new Promise<void>(resolve => window.setTimeout(resolve, 2500)),
             ]);
           } catch {

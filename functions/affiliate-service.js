@@ -1,10 +1,166 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { FieldValue } from 'firebase-admin/firestore';
 import { HttpsError } from 'firebase-functions/v2/https';
-import { convertMoney, PLATFORM } from './billing-engine.js';
+import { convertMoney, executeBilling } from './billing-engine.js';
 import { readPlatformConfig } from './email-provider.js';
 import { sendWithProvider } from './email/ses.js';
 import { assertEmailNotRegistered } from './email-uniqueness.js';
+
+export const OFFICIAL_AFFILIATE_ADMIN_EMAIL = 'upklickofficial@gmail.com';
+
+export function isOfficialAffiliateAdminEmail(email) {
+  return typeof email === 'string' && email.trim().toLowerCase() === OFFICIAL_AFFILIATE_ADMIN_EMAIL;
+}
+
+function isActiveAdminUserData(data) {
+  if (!data || typeof data !== 'object') return false;
+  const role = String(data.role || '').toUpperCase();
+  const status = String(data.status ?? 'Active').toLowerCase();
+  return (
+    role === 'ADMIN' &&
+    ['active', 'activated'].includes(status) &&
+    isOfficialAffiliateAdminEmail(data.email)
+  );
+}
+
+export async function resolveOfficialAffiliateAdmin(db, auth = null) {
+  try {
+    const progSnap = await db.doc('settings/affiliateProgram').get();
+    const pinnedUid = cleanText(progSnap.exists ? progSnap.data()?.ownerAdminId : '', 128);
+    if (pinnedUid && !pinnedUid.includes('/')) {
+      const pinnedSnap = await db.doc(`users/${pinnedUid}`).get();
+      const pinnedData = pinnedSnap.exists ? pinnedSnap.data() : null;
+      if (isActiveAdminUserData(pinnedData)) {
+        return {
+          uid: pinnedUid,
+          email: OFFICIAL_AFFILIATE_ADMIN_EMAIL,
+          name: cleanText(pinnedData.name || 'UpKlick', 100) || 'UpKlick',
+          tenantId: cleanText(pinnedData.tenantId || `workspace-${pinnedUid}`, 128),
+        };
+      }
+    }
+  } catch {
+    /* fall through to indexed email lookup */
+  }
+
+  try {
+    if (typeof db.collection === 'function') {
+      const snap = await db
+        .collection('users')
+        .where('email', '==', OFFICIAL_AFFILIATE_ADMIN_EMAIL)
+        .limit(5)
+        .get();
+      const match = snap.docs?.find(d => isActiveAdminUserData(d.data()));
+      if (match) {
+        const data = match.data() || {};
+        return {
+          uid: match.id,
+          email: OFFICIAL_AFFILIATE_ADMIN_EMAIL,
+          name: cleanText(data.name || 'UpKlick', 100) || 'UpKlick',
+          tenantId: cleanText(data.tenantId || `workspace-${match.id}`, 128),
+        };
+      }
+    }
+  } catch {
+    /* fall through to Auth lookup */
+  }
+
+  if (auth && typeof auth.getUserByEmail === 'function') {
+    try {
+      const authUser = await auth.getUserByEmail(OFFICIAL_AFFILIATE_ADMIN_EMAIL);
+      if (authUser?.uid && !authUser.disabled) {
+        const userSnap = await db.doc(`users/${authUser.uid}`).get();
+        const data = userSnap.exists ? userSnap.data() : null;
+        if (isActiveAdminUserData(data)) {
+          return {
+            uid: authUser.uid,
+            email: OFFICIAL_AFFILIATE_ADMIN_EMAIL,
+            name: cleanText(data.name || authUser.displayName || 'UpKlick', 100) || 'UpKlick',
+            tenantId: cleanText(data.tenantId || `workspace-${authUser.uid}`, 128),
+          };
+        }
+      }
+    } catch {
+      /* not found */
+    }
+  }
+
+  return null;
+}
+
+function belongsToOfficialAffiliateAdmin(record, officialAdminId = '') {
+  if (!record || typeof record !== 'object') return false;
+  const ownerId = cleanText(record.ownerAdminId, 128);
+  if (!ownerId) return true; // Preserves legacy & TEST-UPK-20261221* records
+  if (officialAdminId && ownerId === officialAdminId) return true;
+  return isOfficialAffiliateAdminEmail(record.ownerAdminEmail);
+}
+
+function transactionStore(db, tx) {
+  return {
+    get: async path => {
+      const snap = await tx.get(db.doc(path));
+      return snap.exists ? snap.data() : undefined;
+    },
+    query: async (collectionName, field, value) => {
+      if (typeof db.collection !== 'function') return [];
+      const snap = await tx.get(db.collection(collectionName).where(field, '==', value));
+      return snap.docs ? snap.docs.map(d => ({ ...d.data(), id: d.id })) : [];
+    },
+    id: () =>
+      typeof db.collection === 'function'
+        ? db.collection('billingLedger').doc().id
+        : `bill_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    commit: writes => {
+      for (const [path, data] of writes) {
+        tx.set(db.doc(path), data);
+      }
+    },
+  };
+}
+
+function sanitizePublicPlanDoc(id, data) {
+  const name =
+    typeof data.name === 'string'
+      ? { en: data.name, ar: data.name }
+      : data.name && typeof data.name === 'object'
+        ? data.name
+        : { en: 'Plan', ar: 'باقة' };
+  const description =
+    typeof data.description === 'string'
+      ? { en: data.description, ar: data.description }
+      : data.description && typeof data.description === 'object'
+        ? data.description
+        : { en: '', ar: '' };
+  const badge =
+    typeof data.badge === 'string'
+      ? { en: data.badge, ar: data.badge }
+      : data.badge && typeof data.badge === 'object'
+        ? data.badge
+        : { en: '', ar: '' };
+  const features =
+    data.features && typeof data.features === 'object'
+      ? data.features
+      : { en: [], ar: [] };
+  const aiCredits = Number(data.aiCredits ?? data.credits ?? 0) || 0;
+  const emailCredits = Number(data.emailCredits ?? 0) || 0;
+  return {
+    id,
+    kind: data.kind === 'trial' ? 'trial' : 'plan',
+    name,
+    description,
+    badge,
+    price: round2(data.price ?? 0),
+    currency: String(data.currency || 'USD').toUpperCase(),
+    billingType: String(data.billingType || 'monthly'),
+    durationDays: Number(data.durationDays) || 0,
+    credits: aiCredits,
+    aiCredits,
+    emailCredits,
+    features,
+    toolsCount: Array.isArray(data.tools) ? data.tools.length : 0,
+  };
+}
 
 const ADMIN_MANUAL_PAYOUT_METHODS = [
   'vodafone_cash',
@@ -373,6 +529,276 @@ export async function affiliatePublicRequest(request, { db, auth }) {
   const input = request?.data ?? {};
   const operation = cleanText(input.operation, 40);
 
+  if (operation === 'getProgramPlans') {
+    const officialAdmin = await resolveOfficialAffiliateAdmin(db, auth);
+    if (!officialAdmin) {
+      return { plans: [], trial: null, programActive: false, partner: null };
+    }
+    const candidateRef = normalizeRefCode(input.refCode);
+    const [progSnap, plansSnap, partnerAttribution] = await Promise.all([
+      db.doc('settings/affiliateProgram').get(),
+      db.collection('billingPlans').where('ownerId', '==', officialAdmin.uid).get(),
+      candidateRef ? resolveActiveAffiliateForSignup(db, candidateRef, officialAdmin.uid) : Promise.resolve(null),
+    ]);
+    const prog = normalizeProgramSettings(progSnap.exists ? progSnap.data() : null);
+    const plans = [];
+    let trial = null;
+    for (const docSnap of plansSnap.docs || []) {
+      const data = docSnap.data() || {};
+      if (data.status !== 'active' || data.visible === false) continue;
+      if (data.kind === 'trial') {
+        if (data.enabled !== false) {
+          trial = sanitizePublicPlanDoc(docSnap.id, data);
+        }
+      } else if (data.kind === 'plan') {
+        plans.push(sanitizePublicPlanDoc(docSnap.id, data));
+      }
+    }
+    plans.sort((a, b) => a.price - b.price);
+    return {
+      plans,
+      trial,
+      programActive: prog.programActive !== false,
+      partner: partnerAttribution
+        ? {
+            code: partnerAttribution.refCode,
+            affiliateName: partnerAttribution.affiliateName || 'UpKlick Partner',
+            active: true,
+          }
+        : null,
+    };
+  }
+
+  if (operation === 'registerReferredClient') {
+    const name = cleanText(input.name, 80);
+    const rawWorkspace = cleanText(input.workspaceName, 80);
+    const workspaceName =
+      rawWorkspace.length >= 2
+        ? rawWorkspace
+        : name.length >= 2
+          ? `${name} Workspace`.slice(0, 80)
+          : '';
+    const email = cleanText(input.email, 160).toLowerCase();
+    const password = typeof input.password === 'string' ? input.password : '';
+    const requestId = cleanText(input.requestId, 120);
+    const candidateRefCode = normalizeRefCode(input.refCode);
+    const requestedPlanId = cleanText(input.planId, 160);
+    const rawLang = cleanText(input.language, 10).toLowerCase();
+    const language = ['ar', 'en', 'nl', 'de'].includes(rawLang) ? rawLang : 'en';
+
+    if (name.length < 2) {
+      throw new HttpsError('invalid-argument', 'Enter your full name (at least 2 characters).');
+    }
+    if (!isEmail(email)) {
+      throw new HttpsError('invalid-argument', 'Enter a valid work email address.');
+    }
+    if (password.length < 8 || password.length > 128) {
+      throw new HttpsError('invalid-argument', 'Enter a password between 8 and 128 characters.');
+    }
+    if (!requestId || !/^[\w-]{6,120}$/.test(requestId)) {
+      throw new HttpsError('invalid-argument', 'A valid signup request token is required.');
+    }
+
+    const officialAdmin = await resolveOfficialAffiliateAdmin(db, auth);
+    if (!officialAdmin) {
+      throw new HttpsError('failed-precondition', 'Affiliate signups are temporarily unavailable.');
+    }
+
+    const attribution = await resolveActiveAffiliateForSignup(db, candidateRefCode, officialAdmin.uid);
+    let selectedPlan = null;
+    if (requestedPlanId && !requestedPlanId.includes('/')) {
+      const planSnap = await db.doc(`billingPlans/${requestedPlanId}`).get();
+      const planData = planSnap.exists ? planSnap.data() : null;
+      if (
+        planData &&
+        planData.ownerId === officialAdmin.uid &&
+        planData.kind === 'plan' &&
+        planData.status === 'active' &&
+        planData.visible !== false
+      ) {
+        selectedPlan = { id: requestedPlanId, ...planData };
+      } else {
+        throw new HttpsError('invalid-argument', 'Selected plan is not available.');
+      }
+    }
+
+    const uid = createHash('sha256')
+      .update(`upklick-aff-client:${requestId}`)
+      .digest('hex')
+      .slice(0, 28);
+    const userRef = db.doc(`users/${uid}`);
+    const tenantId = `workspace-${uid}`;
+
+    return withAffiliateLock(db, uid, async () => {
+      const existing = (await userRef.get()).data();
+      if (existing) {
+        if (existing.email !== email || existing.supportParentId !== officialAdmin.uid) {
+          throw new HttpsError('already-exists', 'This signup request token was already used.');
+        }
+        return {
+          id: uid,
+          tenantId: existing.tenantId || tenantId,
+          role: 'USER',
+          planAssigned: true,
+          checkoutPlanId: selectedPlan?.id || existing.assignedPlanId || null,
+          ...(existing.referredByCode ? { referredByCode: existing.referredByCode } : {}),
+        };
+      }
+
+      await assertEmailNotRegistered(db, auth, email, uid);
+
+      let authCreated = false;
+      await auth.createUser({
+        uid,
+        email,
+        password,
+        displayName: name,
+        disabled: true,
+      });
+      authCreated = true;
+
+      const now = new Date().toISOString();
+      try {
+        await auth.setCustomUserClaims(uid, { role: 'USER', tenantId });
+        const batch = db.batch();
+        const root = db.doc(`tenants/${tenantId}`);
+
+        batch.create(userRef, {
+          id: uid,
+          name,
+          email,
+          role: 'USER',
+          status: 'Active',
+          created: now,
+          activatedAt: now,
+          createdBy: officialAdmin.uid,
+          ownerId: officialAdmin.uid,
+          supportParentId: officialAdmin.uid,
+          tenantId,
+          tenantName: workspaceName,
+          language,
+          applyFreePlan: !selectedPlan,
+          signupSource: attribution ? 'affiliate_referral' : 'official_direct_signup',
+          ...(selectedPlan ? { assignedPlanId: selectedPlan.id } : {}),
+          ...(attribution
+            ? {
+                referredByAffiliateId: attribution.affiliateId,
+                referredByCode: attribution.refCode,
+                referredOwnerAdminId: officialAdmin.uid,
+                referredAt: now,
+              }
+            : {}),
+        });
+
+        batch.create(root, {
+          name: workspaceName,
+          ownerId: uid,
+          supportParentId: officialAdmin.uid,
+        });
+
+        batch.create(root.collection('members').doc(uid), {
+          name,
+          email,
+          role: 'Owner',
+          status: 'Active',
+          active: true,
+          permissions: ['*'],
+          activatedAt: now,
+        });
+
+        if (attribution) {
+          const initialPlanName = selectedPlan
+            ? (typeof selectedPlan.name === 'string'
+                ? selectedPlan.name
+                : selectedPlan.name?.en || 'Selected Plan')
+            : 'Free Trial';
+          batch.create(db.doc(`affiliateReferrals/${uid}`), {
+            id: uid,
+            adminId: uid,
+            subscriberId: uid,
+            referredRole: 'USER',
+            ownerAdminId: officialAdmin.uid,
+            ownerAdminEmail: OFFICIAL_AFFILIATE_ADMIN_EMAIL,
+            affiliateId: attribution.affiliateId,
+            refCode: attribution.refCode,
+            maskedName: maskPersonName(name),
+            maskedEmail: maskEmailAddress(email),
+            workspaceName,
+            status: 'pending',
+            currentPlanId: selectedPlan?.id || '',
+            currentPlanName: initialPlanName,
+            totalGrossUsd: 0,
+            totalCommissionUsd: 0,
+            paymentsCount: 0,
+            signupDate: now,
+            updatedAt: now,
+          });
+          batch.update(db.doc(`affiliates/${attribution.affiliateId}`), {
+            totalSignups: FieldValue.increment(1),
+            updatedAt: now,
+          });
+        }
+
+        await batch.commit();
+      } catch (err) {
+        if (authCreated) {
+          await auth.deleteUser(uid).catch(() => null);
+        }
+        throw err;
+      }
+
+      await auth.updateUser(uid, { disabled: false });
+
+      let planAssigned = false;
+      if (!selectedPlan) {
+        try {
+          const provResult = await db.runTransaction(tx =>
+            executeBilling(
+              'provisionFreePlan',
+              { subscriberId: uid },
+              {
+                uid: 'affiliate-signup-system',
+                role: 'SYSTEM',
+                name,
+                email,
+                supportParentId: officialAdmin.uid,
+              },
+              transactionStore(db, tx),
+              now,
+            ),
+          );
+          planAssigned = Boolean(provResult?.assigned);
+          if (planAssigned && attribution) {
+            const subPlanName =
+              typeof provResult?.subscription?.plan?.name === 'string'
+                ? provResult.subscription.plan.name
+                : provResult?.subscription?.plan?.name?.en || 'Free Trial';
+            await db.doc(`affiliateReferrals/${uid}`).set(
+              {
+                status: 'trial',
+                ...(provResult?.subscription?.planId ? { currentPlanId: provResult.subscription.planId } : {}),
+                currentPlanName: subPlanName,
+                updatedAt: now,
+              },
+              { merge: true },
+            ).catch(() => null);
+          }
+        } catch (err) {
+          console.warn('Affiliate referred client free plan provisioning skipped:', err?.message || err);
+        }
+      }
+
+      return {
+        id: uid,
+        tenantId,
+        role: 'USER',
+        planAssigned,
+        checkoutPlanId: selectedPlan?.id || null,
+        ...(attribution ? { referredByCode: attribution.refCode } : {}),
+      };
+    });
+  }
+
   if (operation === 'trackClick') {
     const refCode = normalizeRefCode(input.refCode);
     if (!refCode || refCode.length < 2) {
@@ -388,6 +814,7 @@ export async function affiliatePublicRequest(request, { db, auth }) {
       .digest('hex')
       .slice(0, 32);
 
+    const officialAdmin = await resolveOfficialAffiliateAdmin(db, auth);
     const codeSnap = await db.doc(`affiliateCodes/${refCode}`).get();
     if (!codeSnap.exists || codeSnap.data()?.active === false) {
       return { tracked: false, reason: 'inactive_code' };
@@ -401,12 +828,16 @@ export async function affiliatePublicRequest(request, { db, auth }) {
     const recorded = await db.runTransaction(async tx => {
       const [existingClick, affSnap] = await Promise.all([tx.get(clickRef), tx.get(affRef)]);
       if (existingClick.exists) return false;
-      if (!affSnap.exists || affSnap.data()?.status !== 'active') return false;
+      const affData = affSnap.exists ? affSnap.data() : null;
+      if (!affData || affData.status !== 'active') return false;
+      if (officialAdmin && !belongsToOfficialAffiliateAdmin(affData, officialAdmin.uid)) return false;
 
       tx.create(clickRef, {
         id: visitorHash,
         affiliateId,
         refCode,
+        ownerAdminId: officialAdmin?.uid || cleanText(affData.ownerAdminId, 128),
+        ownerAdminEmail: OFFICIAL_AFFILIATE_ADMIN_EMAIL,
         visitorHash,
         landingPath,
         ...(referrer ? { referrer } : {}),
@@ -460,6 +891,11 @@ export async function affiliatePublicRequest(request, { db, auth }) {
     }
     if (!requestId || !/^[\w-]{6,120}$/.test(requestId)) {
       throw new HttpsError('invalid-argument', 'Invalid application request token.');
+    }
+
+    const officialAdmin = await resolveOfficialAffiliateAdmin(db, auth);
+    if (!officialAdmin) {
+      throw new HttpsError('failed-precondition', 'Affiliate applications are temporarily unavailable.');
     }
 
     const progSnap = await db.doc('settings/affiliateProgram').get();
@@ -517,6 +953,9 @@ export async function affiliatePublicRequest(request, { db, auth }) {
           role: 'AFFILIATE',
           status: 'Active',
           affiliateStatus: 'pending',
+          ownerAdminId: officialAdmin.uid,
+          ownerAdminEmail: OFFICIAL_AFFILIATE_ADMIN_EMAIL,
+          supportParentId: officialAdmin.uid,
           language,
           created: now,
           createdAt: now,
@@ -541,6 +980,8 @@ export async function affiliatePublicRequest(request, { db, auth }) {
           agreedToTerms: true,
           agreedAt: now,
           status: 'pending',
+          ownerAdminId: officialAdmin.uid,
+          ownerAdminEmail: OFFICIAL_AFFILIATE_ADMIN_EMAIL,
           refCode: '',
           commissionRate: null,
           commissionType: 'inherit',
@@ -584,19 +1025,19 @@ export async function affiliatePublicRequest(request, { db, auth }) {
 }
 
 /* ------------------------------------------------------------------ */
-/* 2. Authenticated Callable: Super Admin & Affiliate Operations       */
+/* 2. Authenticated Callable: Official Admin & Affiliate Operations    */
 /* ------------------------------------------------------------------ */
 
-function assertSuperAdminAffiliateAccess(user) {
+function assertOfficialAffiliateAdminAccess(user, authToken) {
+  if (authToken?.impersonatedBy) {
+    throw new HttpsError('permission-denied', 'Affiliate Management access is restricted.');
+  }
   const role = String(user?.role || '').toUpperCase();
   const active = ['active', 'activated'].includes(String(user?.status ?? 'Active').toLowerCase());
-  if (!active) throw new HttpsError('permission-denied', 'Active platform account required.');
-  if (role === 'SUPER_ADMIN') return;
-  const tabs = Array.isArray(user?.allowedTabs) ? user.allowedTabs : [];
-  if (['PLATFORM_SUPPORT', 'PLATFORM_FINANCE'].includes(role) && tabs.includes('affiliates')) {
-    return;
+  const verifiedEmail = authToken?.email || user?.email || '';
+  if (!active || role !== 'ADMIN' || !isOfficialAffiliateAdminEmail(verifiedEmail)) {
+    throw new HttpsError('permission-denied', 'Affiliate Management access is restricted.');
   }
-  throw new HttpsError('permission-denied', 'Super Admin Affiliate Management permission is required.');
 }
 
 export async function affiliateServiceRequest(
@@ -732,8 +1173,33 @@ export async function affiliateServiceRequest(
     };
   }
 
-  // All remaining operations require Super Admin / authorized platform team
-  assertSuperAdminAffiliateAccess(user);
+  // All remaining operations require the exclusive official Affiliate Admin account
+  assertOfficialAffiliateAdminAccess(user, request?.auth?.token);
+
+  if (operation === 'getAdminDashboardData') {
+    const [affSnap, refSnap, commSnap, payoutSnap, clickSnap, progSnap] = await Promise.all([
+      db.collection('affiliates').get(),
+      db.collection('affiliateReferrals').get(),
+      db.collection('affiliateCommissions').get(),
+      db.collection('affiliatePayouts').get(),
+      db.collection('affiliateClicks').get(),
+      db.doc('settings/affiliateProgram').get(),
+    ]);
+
+    const mapOwned = snap =>
+      (snap?.docs || [])
+        .map(d => ({ id: d.id, ...(d.data() || {}) }))
+        .filter(rec => belongsToOfficialAffiliateAdmin(rec, user.uid));
+
+    return {
+      affiliates: mapOwned(affSnap),
+      referrals: mapOwned(refSnap),
+      commissions: mapOwned(commSnap),
+      payouts: mapOwned(payoutSnap),
+      clicks: mapOwned(clickSnap),
+      settings: progSnap?.exists ? progSnap.data() : null,
+    };
+  }
 
   if (operation === 'approveAffiliate') {
     const affiliateId = cleanText(input.affiliateId, 128);
@@ -743,6 +1209,9 @@ export async function affiliateServiceRequest(
     const affSnap = await affRef.get();
     if (!affSnap.exists) throw new HttpsError('not-found', 'Affiliate application not found.');
     const aff = affSnap.data() || {};
+    if (!belongsToOfficialAffiliateAdmin(aff, user.uid)) {
+      throw new HttpsError('permission-denied', 'Affiliate Management access is restricted.');
+    }
 
     const progSnap = await db.doc('settings/affiliateProgram').get();
     const prog = normalizeProgramSettings(progSnap.exists ? progSnap.data() : null);
@@ -777,6 +1246,8 @@ export async function affiliateServiceRequest(
       }
       tx.update(affRef, {
         status: 'active',
+        ownerAdminId: user.uid,
+        ownerAdminEmail: OFFICIAL_AFFILIATE_ADMIN_EMAIL,
         refCode,
         commissionRate: customRate,
         commissionType,
@@ -792,6 +1263,8 @@ export async function affiliateServiceRequest(
           code: refCode,
           affiliateId,
           affiliateName: aff.name || 'UpKlick Partner',
+          ownerAdminId: user.uid,
+          ownerAdminEmail: OFFICIAL_AFFILIATE_ADMIN_EMAIL,
           active: true,
           createdAt: codeSnap.exists ? codeSnap.data()?.createdAt || now : now,
           updatedAt: now,
@@ -847,8 +1320,13 @@ export async function affiliateServiceRequest(
       const snap = await tx.get(affRef);
       if (!snap.exists) throw new HttpsError('not-found', 'Affiliate record not found.');
       const data = snap.data() || {};
+      if (!belongsToOfficialAffiliateAdmin(data, user.uid)) {
+        throw new HttpsError('permission-denied', 'Affiliate Management access is restricted.');
+      }
       tx.update(affRef, {
         status: 'rejected',
+        ownerAdminId: user.uid,
+        ownerAdminEmail: OFFICIAL_AFFILIATE_ADMIN_EMAIL,
         ...(reason ? { rejectionReason: reason } : {}),
         updatedAt: now,
       });
@@ -888,6 +1366,9 @@ export async function affiliateServiceRequest(
     const currentSnap = await affRef.get();
     if (!currentSnap.exists) throw new HttpsError('not-found', 'Affiliate record not found.');
     const currentData = currentSnap.data() || {};
+    if (!belongsToOfficialAffiliateAdmin(currentData, user.uid)) {
+      throw new HttpsError('permission-denied', 'Affiliate Management access is restricted.');
+    }
     const refCode =
       currentData.refCode && currentData.refCode.length >= 3
         ? currentData.refCode
@@ -898,6 +1379,8 @@ export async function affiliateServiceRequest(
     await db.runTransaction(async tx => {
       tx.update(affRef, {
         status: targetStatus,
+        ownerAdminId: user.uid,
+        ownerAdminEmail: OFFICIAL_AFFILIATE_ADMIN_EMAIL,
         ...(refCode ? { refCode } : {}),
         ...(targetStatus === 'suspended' && reason
           ? { suspensionReason: reason }
@@ -914,6 +1397,8 @@ export async function affiliateServiceRequest(
             code: refCode,
             affiliateId,
             affiliateName: currentData.name || 'UpKlick Partner',
+            ownerAdminId: user.uid,
+            ownerAdminEmail: OFFICIAL_AFFILIATE_ADMIN_EMAIL,
             active: targetStatus === 'active',
             updatedAt: now,
           },
@@ -984,6 +1469,9 @@ export async function affiliateServiceRequest(
     const affRef = db.doc(`affiliates/${affiliateId}`);
     const snap = await affRef.get();
     if (!snap.exists) throw new HttpsError('not-found', 'Affiliate not found.');
+    if (!belongsToOfficialAffiliateAdmin(snap.data() || {}, user.uid)) {
+      throw new HttpsError('permission-denied', 'Affiliate Management access is restricted.');
+    }
 
     await affRef.update(updatePayload);
 
@@ -1016,6 +1504,9 @@ export async function affiliateServiceRequest(
     const affRef = db.doc(`affiliates/${affiliateId}`);
     const snap = await affRef.get();
     if (!snap.exists) throw new HttpsError('not-found', 'Affiliate not found.');
+    if (!belongsToOfficialAffiliateAdmin(snap.data() || {}, user.uid)) {
+      throw new HttpsError('permission-denied', 'Affiliate Management access is restricted.');
+    }
     await affRef.update({
       notificationsEnabled: input.notificationsEnabled,
       updatedAt: now,
@@ -1132,6 +1623,9 @@ export async function affiliateServiceRequest(
       const affSnap = await tx.get(affRef);
       if (!affSnap.exists) throw new HttpsError('not-found', 'Affiliate partner not found.');
       const aff = affSnap.data() || {};
+      if (!belongsToOfficialAffiliateAdmin(aff, user.uid)) {
+        throw new HttpsError('permission-denied', 'Affiliate Management access is restricted.');
+      }
 
       const commRefs = commissionIds.map(id => db.doc(`affiliateCommissions/${id}`));
       const commSnaps = await Promise.all(commRefs.map(r => tx.get(r)));
@@ -1167,6 +1661,8 @@ export async function affiliateServiceRequest(
         affiliateId,
         affiliateName: aff.name || '',
         affiliateEmail: aff.email || '',
+        ownerAdminId: user.uid,
+        ownerAdminEmail: OFFICIAL_AFFILIATE_ADMIN_EMAIL,
         refCode: normalizeRefCode(aff.refCode || ''),
         commissionIds,
         amountUsd: totalAmount,
@@ -1360,6 +1856,8 @@ export async function affiliateServiceRequest(
     const normalized = normalizeProgramSettings(rawSettings);
     const payload = {
       ...normalized,
+      ownerAdminId: user.uid,
+      ownerAdminEmail: OFFICIAL_AFFILIATE_ADMIN_EMAIL,
       updatedAt: now,
       updatedBy: user.uid,
     };
@@ -1386,10 +1884,11 @@ export async function affiliateServiceRequest(
 /* ------------------------------------------------------------------ */
 
 /**
- * Resolves an active affiliate from a candidate referral code before creating an Admin account.
- * Returns `null` when no code was supplied or the affiliate/code is inactive.
+ * Resolves an active affiliate from a candidate referral code before creating an attributed account.
+ * Returns `null` when no code was supplied, the affiliate/code is inactive, or ownership does not match
+ * `expectedOwnerAdminId`.
  */
-export async function resolveActiveAffiliateForSignup(db, rawCode) {
+export async function resolveActiveAffiliateForSignup(db, rawCode, expectedOwnerAdminId = '') {
   const code = normalizeRefCode(rawCode);
   if (!code || code.length < 2) return null;
   try {
@@ -1398,11 +1897,15 @@ export async function resolveActiveAffiliateForSignup(db, rawCode) {
     const affiliateId = String(codeSnap.data()?.affiliateId || '');
     if (!affiliateId) return null;
     const affSnap = await db.doc(`affiliates/${affiliateId}`).get();
-    if (!affSnap.exists || affSnap.data()?.status !== 'active') return null;
+    const affData = affSnap.exists ? affSnap.data() : null;
+    if (!affData || affData.status !== 'active') return null;
+    if (expectedOwnerAdminId && !belongsToOfficialAffiliateAdmin(affData, expectedOwnerAdminId)) {
+      return null;
+    }
     return {
       affiliateId,
       refCode: code,
-      affiliateName: String(affSnap.data()?.name || ''),
+      affiliateName: String(affData.name || ''),
     };
   } catch {
     return null;
@@ -1423,6 +1926,11 @@ export async function processAffiliateCommissionForRequest(db, requestId) {
   const cleanId = cleanText(requestId, 160);
   if (!cleanId || cleanId.includes('/')) return { skipped: 'invalid_id' };
 
+  const officialAdmin = await resolveOfficialAffiliateAdmin(db);
+  if (!officialAdmin?.uid) {
+    return { skipped: 'official_admin_not_found' };
+  }
+
   const reqRef = db.doc(`billingRequests/${cleanId}`);
   const commissionId = `req_${cleanId}`;
   const commRef = db.doc(`affiliateCommissions/${commissionId}`);
@@ -1440,14 +1948,17 @@ export async function processAffiliateCommissionForRequest(db, requestId) {
     if (req.status !== 'approved') {
       return { skipped: 'not_approved' };
     }
-    if (req.providerId !== PLATFORM) {
-      return { skipped: 'not_platform_billing' };
+    if (req.providerId !== officialAdmin.uid) {
+      return { skipped: 'not_official_affiliate_provider' };
     }
-    if (String(req.requesterRole || '').toUpperCase() !== 'ADMIN') {
-      return { skipped: 'not_admin_subscriber' };
+    if (String(req.requesterRole || '').toUpperCase() !== 'USER') {
+      return { skipped: 'not_referred_client_subscriber' };
     }
     if (!['plan', 'renewal'].includes(String(req.type || ''))) {
       return { skipped: 'not_subscription_plan' };
+    }
+    if (req.plan?.ownerId && req.plan.ownerId !== officialAdmin.uid) {
+      return { skipped: 'not_official_plan_owner' };
     }
 
     const rawPaid = Number(req.totalAmount ?? req.total ?? 0);
@@ -1462,20 +1973,27 @@ export async function processAffiliateCommissionForRequest(db, requestId) {
       return { skipped: 'zero_usd_amount' };
     }
 
-    const adminId = cleanText(req.requesterId, 128);
-    if (!adminId) return { skipped: 'missing_admin_id' };
+    const subscriberId = cleanText(req.requesterId, 128);
+    if (!subscriberId) return { skipped: 'missing_subscriber_id' };
 
-    const adminRef = db.doc(`users/${adminId}`);
-    const referralRef = db.doc(`affiliateReferrals/${adminId}`);
+    const subscriberRef = db.doc(`users/${subscriberId}`);
+    const referralRef = db.doc(`affiliateReferrals/${subscriberId}`);
     const progRef = db.doc('settings/affiliateProgram');
 
-    const [adminSnap, referralSnap, progSnap] = await Promise.all([
-      tx.get(adminRef),
+    const [subscriberSnap, referralSnap, progSnap] = await Promise.all([
+      tx.get(subscriberRef),
       tx.get(referralRef),
       tx.get(progRef),
     ]);
 
-    const adminData = adminSnap.exists ? adminSnap.data() || {} : {};
+    const adminData = subscriberSnap.exists ? subscriberSnap.data() || {} : {};
+    const belongsToOfficialOwner =
+      adminData.supportParentId === officialAdmin.uid ||
+      adminData.ownerId === officialAdmin.uid ||
+      adminData.createdBy === officialAdmin.uid;
+    if (!belongsToOfficialOwner) {
+      return { skipped: 'subscriber_not_owned_by_official_admin' };
+    }
     const referralData = referralSnap.exists ? referralSnap.data() || null : null;
     const affiliateId = cleanText(
       adminData.referredByAffiliateId || referralData?.affiliateId || '',
@@ -1494,6 +2012,11 @@ export async function processAffiliateCommissionForRequest(db, requestId) {
     if (aff.status !== 'active') {
       return { skipped: 'affiliate_not_active' };
     }
+    if (!belongsToOfficialAffiliateAdmin(aff, officialAdmin.uid)) {
+      return { skipped: 'affiliate_owner_mismatch' };
+    }
+
+    const adminId = subscriberId;
 
     const prog = normalizeProgramSettings(progSnap.exists ? progSnap.data() : null);
     const effectiveType = ['recurring', 'first_payment'].includes(aff.commissionType)
@@ -1569,8 +2092,12 @@ export async function processAffiliateCommissionForRequest(db, requestId) {
       affiliateId,
       affiliateName: aff.name || '',
       affiliateEmail: aff.email || '',
+      ownerAdminId: officialAdmin.uid,
+      ownerAdminEmail: OFFICIAL_AFFILIATE_ADMIN_EMAIL,
       refCode,
       adminId,
+      subscriberId: adminId,
+      subscriberRole: 'USER',
       adminMaskedName: maskedName,
       adminMaskedEmail: maskedEmail,
       planId: req.planId || '',
@@ -1598,6 +2125,10 @@ export async function processAffiliateCommissionForRequest(db, requestId) {
       {
         id: adminId,
         adminId,
+        subscriberId: adminId,
+        referredRole: 'USER',
+        ownerAdminId: officialAdmin.uid,
+        ownerAdminEmail: OFFICIAL_AFFILIATE_ADMIN_EMAIL,
         affiliateId,
         refCode,
         maskedName,
@@ -1643,16 +2174,25 @@ export async function processAffiliateCommissionForRequest(db, requestId) {
 
 /**
  * Keeps `affiliateReferrals/{subscriberId}` status (`trial`, `active_paid`, `churned`)
- * and `currentPlanName` in sync when a referred Admin's subscription document changes.
+ * and `currentPlanName` in sync when a referred subscriber's subscription document changes.
+ * Supports `upklickofficial@gmail.com`'s referred `USER` accounts as well as legacy
+ * pre-existing referral docs (`TEST-UPK-20261221*`).
  */
 export async function syncAffiliateReferralSubscription(db, subscriberId, subData) {
   if (!subscriberId || !subData) return;
-  if (String(subData.subscriberRole || '').toUpperCase() !== 'ADMIN') return;
   const referralRef = db.doc(`affiliateReferrals/${subscriberId}`);
   const snap = await referralRef.get();
   if (!snap.exists) return;
 
   const ref = snap.data() || {};
+  const subRole = String(subData.subscriberRole || '').toUpperCase();
+  const isLegacyReferral = ref.referredRole !== 'USER' && subRole === 'ADMIN';
+  if (!isLegacyReferral) {
+    const officialAdmin = await resolveOfficialAffiliateAdmin(db);
+    if (!officialAdmin?.uid || subData.providerId !== officialAdmin.uid || subRole !== 'USER') {
+      return;
+    }
+  }
   const subStatus = String(subData.status || '').toLowerCase();
   const planKind = String(subData.plan?.kind || '');
   const planName =

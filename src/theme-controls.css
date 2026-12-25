@@ -549,3 +549,35 @@ html.dark :is(
 ):not([data-form-theme] *):not([data-public-asset] *) {
   --tw-gradient-to: rgba(167, 139, 250, 0.2) var(--tw-gradient-to-position);
 }
+
+/* High-contrast #FFFFFF foreground guarantee on solid Violet/Indigo primary buttons,
+   active segmented tabs, and active filter pills across both Light & Dark modes. */
+:is(html, html.dark) :is(
+  .adm-shell .adm-primary,
+  .crm2-btn-primary,
+  .dp-btn-primary,
+  .dp-tab-btn.is-active,
+  .aff-primary-btn,
+  .aff-act-btn--primary,
+  .aff-tab-btn.is-active,
+  .aff-range-pill.is-active,
+  .aff-preset-chip.is-active,
+  .aff-portal-nav-btn.is-active
+) {
+  color: #ffffff !important;
+}
+
+:is(html, html.dark) :is(
+  .adm-shell .adm-primary,
+  .crm2-btn-primary,
+  .dp-btn-primary,
+  .dp-tab-btn.is-active,
+  .aff-primary-btn,
+  .aff-act-btn--primary,
+  .aff-tab-btn.is-active,
+  .aff-range-pill.is-active,
+  .aff-preset-chip.is-active,
+  .aff-portal-nav-btn.is-active
+) :is(svg, span:not(.aff-tab-indicator):not(.aff-portal-nav-pill), strong) {
+  color: #ffffff !important;
+}

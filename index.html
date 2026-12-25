@@ -244,18 +244,7 @@
           }
           if (bookBrandSnap || (pb && typeof pb === 'object') || phxSnap || wsVals) {
             var cRe = /^(#[0-9a-fA-F]{3,8}|rgba?\([^();]{1,64}\)|hsla?\([^();]{1,64}\))$/;
-            var themeMap = {
-              violet: { p: '#7c3aed', h: '#6d28d9', a: '#a78bfa', s: '#ede9fe' },
-              slate: { p: '#334155', h: '#1e293b', a: '#cbd5e1', s: '#e2e8f0' },
-              midnight: { p: '#4338ca', h: '#3730a3', a: '#a5b4fc', s: '#e0e7ff' },
-              emerald: { p: '#047857', h: '#065f46', a: '#6ee7b7', s: '#d1fae5' },
-              amber: { p: '#d97706', h: '#b45309', a: '#fcd34d', s: '#fef3c7' },
-              ocean: { p: '#0284c7', h: '#0369a1', a: '#7dd3fc', s: '#e0f2fe' },
-              royal: { p: '#7e22ce', h: '#6b21a8', a: '#d8b4fe', s: '#f3e8ff' },
-              crimson: { p: '#be123c', h: '#9f1239', a: '#fda4af', s: '#ffe4e6' },
-              cyber: { p: '#0d9488', h: '#0f766e', a: '#5eead4', s: '#ccfbf1' },
-              minimalist: { p: '#18181b', h: '#09090b', a: '#a1a1aa', s: '#f4f4f5' }
-            };
+            var violetPreset = { p: '#7c3aed', h: '#6d28d9', a: '#a78bfa', s: '#ede9fe' };
             var wsCustomName = wsVals && typeof wsVals.name === 'string' && wsVals.name.trim() && wsVals.name.trim().toLowerCase() !== 'upklick' ? wsVals.name.trim() : '';
             var wsCustomLogo = wsVals && typeof wsVals.logoUrl === 'string' && wsVals.logoUrl.trim() && wsVals.logoUrl.trim() !== '/upclick-logo.svg' && wsVals.logoUrl.trim() !== '/upclick-mark.svg' ? wsVals.logoUrl.trim() : '';
             var srcObj = bookBrandSnap
@@ -267,10 +256,12 @@
                           name: wsCustomName || (phxSnap && phxSnap.name) || wsVals.name,
                           logo: wsCustomLogo || (phxSnap && phxSnap.logo) || '',
                           logoSize: wsVals.logoSize,
-                          theme: wsVals.theme,
+                          theme: 'violet',
                           themeBrightness: wsVals.themeBrightness,
-                          primary: (!wsVals.theme || wsVals.theme === 'violet') && !wsVals.themeBrightness && !wsCustomLogo && wsVals.themeSource !== 'workspace' && phxSnap && phxSnap.primary ? phxSnap.primary : '',
-                          tagline: (!wsVals.theme || wsVals.theme === 'violet') && !wsVals.themeBrightness && !wsCustomLogo && wsVals.themeSource !== 'workspace' && phxSnap ? phxSnap.tagline : ''
+                          sidebarSurfaceLight: wsVals.sidebarSurfaceLight,
+                          sidebarSurfaceDark: wsVals.sidebarSurfaceDark,
+                          primary: !wsVals.themeBrightness && !wsCustomLogo && wsVals.themeSource !== 'workspace' && phxSnap && phxSnap.primary ? phxSnap.primary : '',
+                          tagline: !wsVals.themeBrightness && !wsCustomLogo && wsVals.themeSource !== 'workspace' && phxSnap ? phxSnap.tagline : ''
                         }
                       : (phxSnap || {})));
             var bName = typeof srcObj.name === 'string' && srcObj.name.trim()
@@ -286,22 +277,38 @@
             var bLogoSize = Number(srcObj.logoSize || (wsVals && wsVals.logoSize) || 100);
             if (!isFinite(bLogoSize)) bLogoSize = 100;
             bLogoSize = Math.max(60, Math.min(160, Math.round(bLogoSize)));
-            var bTheme = typeof srcObj.theme === 'string' && srcObj.theme
+            var rawSrcTheme = typeof srcObj.theme === 'string' && srcObj.theme
               ? srcObj.theme
               : (wsVals && typeof wsVals.theme === 'string' ? wsVals.theme : '');
+            var migratedLegacyTheme = Boolean(rawSrcTheme && rawSrcTheme !== 'violet');
+            var bTheme = 'violet';
             var bBrightness = Number(srcObj.themeBrightness != null ? srcObj.themeBrightness : (wsVals && wsVals.themeBrightness) || 0);
             if (!isFinite(bBrightness)) bBrightness = 0;
-            var tPreset = bTheme && themeMap[bTheme] ? themeMap[bTheme] : themeMap.violet;
-            var bPrimary = typeof srcObj.primary === 'string' && cRe.test(srcObj.primary.trim()) ? srcObj.primary.trim() : tPreset.p;
-            var bHover = typeof srcObj.hover === 'string' && cRe.test(srcObj.hover.trim()) ? srcObj.hover.trim() : (bPrimary.toLowerCase() === tPreset.p ? tPreset.h : bPrimary);
-            var isDefaultViolet = bPrimary.toLowerCase() === '#7c3aed' && (!bTheme || bTheme === 'violet') && bBrightness === 0;
-            var bAccent = typeof srcObj.accent === 'string' && cRe.test(srcObj.accent.trim())
+            var tPreset = violetPreset;
+            var bPrimary = !migratedLegacyTheme && typeof srcObj.primary === 'string' && cRe.test(srcObj.primary.trim()) ? srcObj.primary.trim() : tPreset.p;
+            var bHover = !migratedLegacyTheme && typeof srcObj.hover === 'string' && cRe.test(srcObj.hover.trim()) ? srcObj.hover.trim() : (bPrimary.toLowerCase() === tPreset.p ? tPreset.h : bPrimary);
+            var isDefaultViolet = bPrimary.toLowerCase() === '#7c3aed' && bBrightness === 0;
+            var bAccent = !migratedLegacyTheme && typeof srcObj.accent === 'string' && cRe.test(srcObj.accent.trim())
               ? srcObj.accent.trim()
               : (bPrimary.toLowerCase() === tPreset.p && bBrightness === 0 ? tPreset.a : (isDefaultViolet ? '#A78BFA' : 'color-mix(in srgb, ' + bPrimary + ' 52%, #ffffff)'));
-            var bSoft = typeof srcObj.soft === 'string' && cRe.test(srcObj.soft.trim())
+            var bSoft = !migratedLegacyTheme && typeof srcObj.soft === 'string' && cRe.test(srcObj.soft.trim())
               ? srcObj.soft.trim()
               : (bPrimary.toLowerCase() === tPreset.p && bBrightness === 0 ? tPreset.s : (isDefaultViolet ? '#EDE9FE' : 'color-mix(in srgb, ' + bPrimary + ' 12%, #ffffff)'));
             var bTagline = typeof srcObj.tagline === 'string' ? srcObj.tagline.trim().slice(0, 160) : '';
+            if (!isPreviewBootRoute) {
+              var cachedLightSb = '';
+              var cachedDarkSb = '';
+              try {
+                cachedLightSb = localStorage.getItem('gos.sidebar.light') || '';
+                cachedDarkSb = localStorage.getItem('gos.sidebar.dark') || '';
+              } catch (e) {}
+              if (!cachedLightSb) cachedLightSb = (srcObj && srcObj.sidebarSurfaceLight) || (wsVals && wsVals.sidebarSurfaceLight) || '';
+              if (!cachedDarkSb) cachedDarkSb = (srcObj && srcObj.sidebarSurfaceDark) || (wsVals && wsVals.sidebarSurfaceDark) || '';
+              var safeLightSb = cachedLightSb === 'blue' || cachedLightSb === 'slate' || cachedLightSb === 'white' ? cachedLightSb : 'white';
+              var safeDarkSb = cachedDarkSb === 'black' || cachedDarkSb === 'charcoal' || cachedDarkSb === 'navy' || cachedDarkSb === 'white' ? cachedDarkSb : 'navy';
+              document.documentElement.dataset.sidebarLight = safeLightSb;
+              document.documentElement.dataset.sidebarDark = safeDarkSb;
+            }
             var isCustom = Boolean(bLogo) || bLogoSize !== 100 || bName.toLowerCase() !== 'upklick' || !isDefaultViolet;
             if (isCustom) {
               var rootEl = document.documentElement;

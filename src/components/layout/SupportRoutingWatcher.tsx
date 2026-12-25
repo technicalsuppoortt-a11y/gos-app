@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
 import type { RootState } from '../../store';
-import { updateLead } from '../../store/slices/crmSlice';
+import { reconcileLeads } from '../../store/slices/crmSlice';
 import { useEntities, useWorkspaceResourcesReady } from '../../backend/workspace';
 import { gosApi, inboxRetryAfterMs } from '../../backend/gosApi';
 import { normalizeConversation, seedWarmInboxConversations } from '../../backend/useGosInbox';
@@ -296,6 +296,7 @@ export function SupportRoutingWatcher() {
   // 5. Real-Time Single Source of Truth Sync: mirror unified Firestore assignments onto Redux CRM leads
   useEffect(() => {
     if (!assignments.length || !crmLeads.length) return;
+    const updates: Array<{ id: string; changes: Partial<(typeof crmLeads)[number]> }> = [];
     for (const lead of crmLeads) {
       const matched = findAssignment({
         leadId: lead.id,
@@ -310,18 +311,19 @@ export function SupportRoutingWatcher() {
         (matched.takenOver && lead.followUpState !== 'HUMAN_HANDOFF' && matched.handoffTimestamp !== lead.handoffTimestamp);
       if (!needsOwnerSync) continue;
 
-      dispatch(
-        updateLead({
-          id: lead.id,
-          changes: {
-            owner: matched.assignedAgentName,
-            assignedTo: matched.assignedTo,
-            assignedAgentName: matched.assignedAgentName,
-            ...(matched.handoffTimestamp ? { handoffTimestamp: matched.handoffTimestamp } : {}),
-            ...(matched.takenOver ? { followUpState: 'HUMAN_HANDOFF' } : {}),
-          },
-        }),
-      );
+      updates.push({
+        id: lead.id,
+        changes: {
+          owner: matched.assignedAgentName,
+          assignedTo: matched.assignedTo,
+          assignedAgentName: matched.assignedAgentName,
+          ...(matched.handoffTimestamp ? { handoffTimestamp: matched.handoffTimestamp } : {}),
+          ...(matched.takenOver ? { followUpState: 'HUMAN_HANDOFF' } : {}),
+        },
+      });
+    }
+    if (updates.length > 0) {
+      dispatch(reconcileLeads({ updates }));
     }
   }, [assignments, crmLeads, dispatch, findAssignment]);
 

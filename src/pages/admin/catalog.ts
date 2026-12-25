@@ -1,4 +1,4 @@
-import { LayoutDashboard, Users, MessagesSquare, Rocket, Contact, Layers, CreditCard, Receipt, Globe, Kanban, CalendarDays, Package, LayoutTemplate, BarChart3, /* PanelTop, */ Bot, ShieldCheck, Plug, Settings, Grid2X2, Video } from 'lucide-react';
+import { LayoutDashboard, Users, Handshake, MessagesSquare, Rocket, Contact, Layers, CreditCard, Receipt, Globe, Kanban, CalendarDays, Package, LayoutTemplate, BarChart3, /* PanelTop, */ Bot, ShieldCheck, Plug, Settings, Grid2X2, Video } from 'lucide-react';
 export type Copy = readonly [string, string];
 export type Field = { key: string; label: Copy; options?: string[]; type?: 'number' | 'url' | 'email' | 'time'; };
 export type RecordRow = { id: string; name: string; tenant: string; status: string; [key: string]: string };
@@ -22,6 +22,7 @@ export const modules = [
  { id:'tools', title:['All Tools','كل الأدوات'], icon:Grid2X2, description:['Centralized platform features & native tools control center.','مركز التحكم الموحد لميزات وأدوات المنصة.'], tabs:[] },
  { id:'ai-sales-agent', title:['AI Sales Agent','AI Sales Agent'], icon:Video, description:['Live video calls with your sales team, for each of your accounts.','مكالمات فيديو مباشرة مع فريق المبيعات، لكل حساب من حساباتك.'], tabs:[] },
  { id:'users', title:['Sub Accounts','الحسابات الفرعية'], icon:Users, description:['Manage sub-accounts, roles & team access.','إدارة الحسابات الفرعية والأدوار وصلاحيات الفريق.'], tabs:[] },
+ { id:'affiliates', title:['Affiliate Management','إدارة المسوقين بالعمولة'], icon:Handshake, description:['Manage affiliate partners, commissions, and payouts.','إدارة المسوقين بالعمولة والعمولات والمدفوعات.'], tabs:[] },
  { id:'business-assets', title:['Business Assets','أصول الأعمال'], icon:Package, description:['Manage brand files, media kits and shared resources.','أدر ملفات الهوية والمواد الإعلامية والموارد المشتركة.'], tabs:[] },
  { id:'conversations', title:['Conversations','المحادثات'], icon:MessagesSquare, description:['Monitor channels, conversations and human handoffs.','راقب القنوات والمحادثات والتحويل إلى الفريق.'], tabs:[
  tab('Inbox','صندوق الوارد',[tenant,f('channel','Channel','القناة',['WhatsApp','Instagram','Email']),f('owner','Assigned to','المسؤول',['AI','Human']),f('message','Last message','آخر رسالة'),status(['Open','Resolved'])],[['Pricing inquiry','Nova Studio','Open','WhatsApp','AI','Can I book a consultation?'],['Course access','Atlas Agency','Open','Email','Human','Please help with my order.'],['New appointment','Cairo Growth','Resolved','Instagram','AI','Thank you for confirming.']]),

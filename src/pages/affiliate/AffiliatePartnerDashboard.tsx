@@ -47,10 +47,12 @@ import {
   effectiveAffiliateQualificationDays,
   effectiveAffiliateRate,
   getAffiliatePayoutMethodLabel,
+  getAffiliateProgramPlans,
   updateOwnAffiliateProfile,
   useAffiliateProgramSettings,
   useOwnAffiliateData,
   type AffiliatePayoutMethod,
+  type AffiliatePublicPlan,
   type AffiliateReferralStatus,
 } from '../../backend/affiliates';
 import {
@@ -144,6 +146,24 @@ export const AffiliatePartnerDashboard: React.FC = () => {
   const [profPayoutMethod, setProfPayoutMethod] = useState<AffiliatePayoutMethod>('bank_transfer');
   const [profPayoutDetails, setProfPayoutDetails] = useState('');
   const [savingProfile, setSavingProfile] = useState(false);
+  const [programPlans, setProgramPlans] = useState<AffiliatePublicPlan[]>([]);
+
+  useEffect(() => {
+    if (profile?.status !== 'active') return;
+    let active = true;
+    void getAffiliateProgramPlans(profile.refCode)
+      .then(res => {
+        if (active && Array.isArray(res?.plans)) {
+          setProgramPlans(res.plans);
+        }
+      })
+      .catch(() => {
+        if (active) setProgramPlans([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [profile?.status, profile?.refCode]);
 
   useEffect(() => {
     if (!profile) return;
@@ -347,7 +367,7 @@ export const AffiliatePartnerDashboard: React.FC = () => {
                 </h1>
                 <p style={{ margin: 0, fontSize: 14, color: 'var(--aff-text-secondary)', lineHeight: 1.65 }}>
                   {t(
-                    'Your partner application has been received and is currently under review by the UpKlick Super Admin team. As soon as your account is approved, this screen will automatically unlock your unique referral link, branded client signup page, and commission dashboard.',
+                    'Your partner application has been received and is currently under review by the UpKlick Partner team. As soon as your account is approved, this screen will automatically unlock your unique referral link, branded client signup page, and commission dashboard.',
                   )}
                 </p>
 
@@ -1352,6 +1372,68 @@ export const AffiliatePartnerDashboard: React.FC = () => {
                       </div>
                     </div>
                   </div>
+
+                  {/* Direct Package / Plan Referral Links */}
+                  {programPlans.length > 0 && (
+                    <div className="aff-card" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                      <div>
+                        <h3 className="aff-card-title">{t('Plan Referral Links')}</h3>
+                        <p className="aff-card-sub">
+                          {t('Direct package referral links for UpKlick plans')}
+                        </p>
+                      </div>
+                      <div style={{ display: 'grid', gap: 10 }}>
+                        {programPlans.map(plan => {
+                          const planTitle = lang.startsWith('ar')
+                            ? (plan.name?.ar || plan.name?.en)
+                            : (plan.name?.en || plan.name?.ar);
+                          const planRefUrl = buildReferralLink(profile.refCode, 'short', plan.id);
+                          const billingText =
+                            plan.billingType === 'annual'
+                              ? t('yr')
+                              : plan.billingType === 'monthly'
+                                ? t('mo')
+                                : '';
+                          return (
+                            <div
+                              key={plan.id}
+                              style={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'space-between',
+                                flexWrap: 'wrap',
+                                gap: 12,
+                                padding: '12px 14px',
+                                borderRadius: 12,
+                                background: 'var(--aff-surface-alt)',
+                                border: '1px solid var(--aff-border)',
+                              }}
+                            >
+                              <div style={{ minWidth: 160 }}>
+                                <strong style={{ display: 'block', fontSize: 13.5 }}>{planTitle}</strong>
+                                <small style={{ color: 'var(--aff-muted)', fontSize: 12 }}>
+                                  {plan.currency} {plan.price}
+                                  {billingText ? ` / ${billingText}` : ''}
+                                </small>
+                              </div>
+                              <div className="aff-copy-box" style={{ flex: 1, minWidth: 240, maxWidth: 520 }}>
+                                <span className="aff-copy-url">{planRefUrl}</span>
+                                <button
+                                  type="button"
+                                  className="aff-secondary-btn"
+                                  style={{ minHeight: 32, padding: '4px 12px', fontSize: 12 }}
+                                  onClick={() => copyValue(planRefUrl, 'Plan referral link')}
+                                >
+                                  <Copy size={13} />
+                                  <span>{t('Copy')}</span>
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
 
                   {/* Ready-to-Use Promotional Copy Assets */}
                   <div className="aff-card" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>

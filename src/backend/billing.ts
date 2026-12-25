@@ -3,6 +3,7 @@ import { useSelector } from 'react-redux';
 import { collection, doc, getDoc, getDocs, onSnapshot, query, where } from 'firebase/firestore';
 import { getBlob, getDownloadURL, ref as storageRef } from 'firebase/storage';
 import { auth, backendError, callBackend, db, primaryDb, storage } from './firebase';
+import { registerScopedCacheClearer } from './bootCache';
 import { tightenBrandLogoSvg } from './phoenixBrand';
 import { isDemoAccount } from './demoContext';
 import { store, type RootState } from '../store';
@@ -26,67 +27,167 @@ export async function billing<T = Record<string, unknown>>(operation: string, da
 
 const warmDocCache = new Map<string, unknown>();
 
-function useDoc<T>(path: string | null, firestoreDb = db): Live<T | null> {
-  const [state, setState] = useState<Live<T | null> & { path: string | null }>(() => {
-    const cached = path ? (warmDocCache.get(path) as T | null | undefined) : undefined;
-    return {
-      data: cached ?? null,
-      loading: Boolean(path && cached === undefined),
-      error: '',
-      path,
-    };
+type SharedDocEntry = {
+  db: typeof db;
+  path: string;
+  data: unknown;
+  loading: boolean;
+  error: string;
+  listeners: Set<() => void>;
+  unsubscribe: (() => void) | null;
+  graceTimer: ReturnType<typeof setTimeout> | null;
+};
+
+const sharedDocStores = new Map<string, SharedDocEntry>();
+const DOC_LISTENER_GRACE_MS = 1500;
+
+function docStoreKey(firestoreDb: typeof db, path: string): string {
+  return `${firestoreDb === primaryDb ? 'primary' : 'active'}:${path}`;
+}
+
+function notifyDocEntry(entry: SharedDocEntry) {
+  for (const listener of entry.listeners) listener();
+}
+
+function startDocListener(entry: SharedDocEntry) {
+  if (entry.unsubscribe) return;
+  const [col, id] = entry.path.split('/');
+  const docRef = doc(entry.db, col, id);
+  entry.unsubscribe = onSnapshot(docRef, snapshot => {
+    const raw = snapshot.exists() ? snapshot.data() : null;
+    const value = raw ? { ...raw, id } : null;
+    warmDocCache.set(entry.path, value);
+    entry.data = value;
+    entry.loading = false;
+    entry.error = '';
+    notifyDocEntry(entry);
+  }, error => {
+    const role = store.getState().auth.role;
+    const isPermDenied = (error as { code?: string })?.code === 'permission-denied';
+    if (isPermDenied && isPlatformTeamRole(role)) {
+      warmDocCache.set(entry.path, null);
+      entry.data = null;
+      entry.loading = false;
+      entry.error = '';
+      notifyDocEntry(entry);
+      return;
+    }
+    // Preserve last known live document on transient network/long-polling errors
+    // so active subscribers are never falsely locked out mid-session.
+    void getDoc(docRef)
+      .then(snap => {
+        if (!entry.unsubscribe) return;
+        const raw = snap.exists() ? snap.data() : null;
+        const value = raw ? { ...raw, id } : null;
+        warmDocCache.set(entry.path, value);
+        entry.data = value;
+        entry.loading = false;
+        entry.error = '';
+        notifyDocEntry(entry);
+      })
+      .catch(() => {
+        if (!entry.unsubscribe) return;
+        entry.data = entry.data !== null ? entry.data : (warmDocCache.get(entry.path) ?? null);
+        entry.loading = false;
+        entry.error = backendError(error);
+        notifyDocEntry(entry);
+      });
   });
-  useEffect(() => {
-    if (!path) { setState({ data: null, loading: false, error: '', path }); return; }
-    const cached = warmDocCache.get(path) as T | null | undefined;
-    setState(s => ({
-      data: s.path === path && s.data !== null ? s.data : (cached ?? null),
-      loading: cached === undefined && !(s.path === path && s.data !== null),
-      error: '',
+}
+
+function subscribeSharedDoc(firestoreDb: typeof db, path: string, listener: () => void): () => void {
+  const key = docStoreKey(firestoreDb, path);
+  let entry = sharedDocStores.get(key);
+  if (!entry) {
+    const cached = warmDocCache.get(path);
+    entry = {
+      db: firestoreDb,
       path,
-    }));
-    const [col, id] = path.split('/');
-    const docRef = doc(firestoreDb, col, id);
-    let active = true;
-    return onSnapshot(docRef, snapshot => {
-      if (!active) return;
-      const raw = snapshot.exists() ? (snapshot.data() as T) : null;
-      const value = raw ? ({ ...raw, id } as T) : null;
-      warmDocCache.set(path, value);
-      setState({ data: value, loading: false, error: '', path });
-    }, error => {
-      if (!active) return;
-      const role = store.getState().auth.role;
-      const isPermDenied = (error as { code?: string })?.code === 'permission-denied';
-      if (isPermDenied && isPlatformTeamRole(role)) {
-        warmDocCache.set(path, null);
-        setState({ data: null, loading: false, error: '', path });
-        return;
-      }
-      // Preserve last known live document on transient network/long-polling errors
-      // so active subscribers are never falsely locked out mid-session.
-      void getDoc(docRef)
-        .then(snap => {
-          if (!active) return;
-          const raw = snap.exists() ? (snap.data() as T) : null;
-          const value = raw ? ({ ...raw, id } as T) : null;
-          warmDocCache.set(path, value);
-          setState({ data: value, loading: false, error: '', path });
-        })
-        .catch(() => {
-          if (!active) return;
-          setState(prev => ({
-            data: prev.path === path && prev.data !== null ? prev.data : ((warmDocCache.get(path) as T | null | undefined) ?? null),
-            loading: false,
-            error: backendError(error),
-            path,
-          }));
-        });
-    });
+      data: cached ?? null,
+      loading: cached === undefined,
+      error: '',
+      listeners: new Set(),
+      unsubscribe: null,
+      graceTimer: null,
+    };
+    sharedDocStores.set(key, entry);
+  }
+  if (entry.graceTimer !== null) {
+    clearTimeout(entry.graceTimer);
+    entry.graceTimer = null;
+  }
+  entry.listeners.add(listener);
+  startDocListener(entry);
+  return () => {
+    const current = sharedDocStores.get(key);
+    if (!current) return;
+    current.listeners.delete(listener);
+    if (current.listeners.size === 0 && current.graceTimer === null) {
+      current.graceTimer = setTimeout(() => {
+        if (current.listeners.size === 0) {
+          current.unsubscribe?.();
+          current.unsubscribe = null;
+          current.graceTimer = null;
+          sharedDocStores.delete(key);
+        }
+      }, DOC_LISTENER_GRACE_MS);
+    }
+  };
+}
+
+registerScopedCacheClearer(() => {
+  warmDocCache.clear();
+  for (const entry of sharedDocStores.values()) {
+    if (entry.graceTimer !== null) {
+      clearTimeout(entry.graceTimer);
+      entry.graceTimer = null;
+    }
+    entry.unsubscribe?.();
+    entry.unsubscribe = null;
+    entry.listeners.clear();
+  }
+  sharedDocStores.clear();
+});
+
+function readDocSnapshot<T>(path: string | null, firestoreDb: typeof db): Live<T | null> {
+  if (!path) return { data: null, loading: false, error: '' };
+  const entry = sharedDocStores.get(docStoreKey(firestoreDb, path));
+  if (entry) {
+    return { data: entry.data as T | null, loading: entry.loading, error: entry.error };
+  }
+  const cached = warmDocCache.get(path) as T | null | undefined;
+  return { data: cached ?? null, loading: cached === undefined, error: '' };
+}
+
+function useDoc<T>(path: string | null, firestoreDb = db): Live<T | null> {
+  const [state, setState] = useState<Live<T | null> & { path: string | null; db: typeof db }>(() => ({
+    ...readDocSnapshot<T>(path, firestoreDb),
+    path,
+    db: firestoreDb,
+  }));
+  useEffect(() => {
+    if (!path) {
+      setState({ data: null, loading: false, error: '', path, db: firestoreDb });
+      return;
+    }
+    const sync = () => {
+      const snap = readDocSnapshot<T>(path, firestoreDb);
+      setState(prev =>
+        prev.path === path &&
+        prev.db === firestoreDb &&
+        prev.data === snap.data &&
+        prev.loading === snap.loading &&
+        prev.error === snap.error
+          ? prev
+          : { ...snap, path, db: firestoreDb },
+      );
+    };
+    const unsubscribe = subscribeSharedDoc(firestoreDb, path, sync);
+    sync();
+    return unsubscribe;
   }, [path, firestoreDb]);
-  if (state.path === path) return state;
-  const cached = path ? (warmDocCache.get(path) as T | null | undefined) : undefined;
-  return { data: cached ?? null, loading: Boolean(path && cached === undefined), error: '' };
+  if (state.path === path && state.db === firestoreDb) return state;
+  return readDocSnapshot<T>(path, firestoreDb);
 }
 
 function useCollection<T>(name: string, field: string, value: string | null | undefined): Live<T[]> {
