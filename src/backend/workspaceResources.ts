@@ -15,9 +15,11 @@ export function workspaceResources(pathname: string, allowed: readonly string[])
       'members',
       'assets',
       'leads',
+      'pipelines',
       'bookings',
       'calendars',
       'products',
+      'orders',
       'conversations',
       'events',
       'transactions',
@@ -51,7 +53,7 @@ export function workspaceResources(pathname: string, allowed: readonly string[])
 
   // 6. Automation & AI Follow-up routes (exclude heavy builder assets collection)
   if (isAutomationOrFollowUpRoute(pathname)) {
-    const needed = new Set(['workspaceState', 'members', 'workflows', 'pipelines', 'leads', 'conversations', 'events']);
+    const needed = new Set(['workspaceState', 'members', 'workflows', 'pipelines', 'leads', 'bookings', 'orders', 'conversations', 'events']);
     return allowed.filter(resource => needed.has(resource));
   }
 
@@ -85,7 +87,7 @@ export function workspaceResources(pathname: string, allowed: readonly string[])
 
   // 9. Ask Upklick (Copilot), Knowledge & Content Hub routes
   if (/^\/(?:dashboard\/)?copilot(?:\/.*)?$/.test(pathname)) {
-    const needed = new Set(['workspaceState', 'members', 'copilotConversations', 'leads', 'pipelines', 'calendars', 'products', 'assets']);
+    const needed = new Set(['workspaceState', 'members', 'copilotConversations', 'leads', 'pipelines', 'bookings', 'orders', 'calendars', 'products', 'assets']);
     return allowed.filter(resource => needed.has(resource));
   }
   if (/^\/(?:dashboard\/)?knowledge(?:\/.*)?$/.test(pathname)) {

@@ -99,7 +99,7 @@ function buildTimezoneOptions(extraTz?: string): { value: string; label: string 
 function detectPreset(perms: string[]): RolePresetKey {
   // Opt-in tools can be hidden from this form, so they do not decide the preset.
   const clean = new Set(perms.filter(p => p !== 'settings' && p !== '*' && !isOptInTool(p)));
-  for (const key of ['full', 'commerce', 'support'] as const) {
+  for (const key of ['full', 'commerce', 'support', 'viewer'] as const) {
     const target = ROLE_PRESETS[key].permissions.filter(id => !isOptInTool(id));
     if (target.length === clean.size && target.every(id => clean.has(id))) {
       return key;

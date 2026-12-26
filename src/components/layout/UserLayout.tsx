@@ -1,7 +1,7 @@
 import { WorkspaceData } from '../../backend/workspace';
 
 import { useUILanguage, translateText, localizeNode, uiDirection } from '../../i18n/display';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 
@@ -176,14 +176,27 @@ export const UserLayout: React.FC = () => {
     ? isUserPathAllowedWithoutSubscription(location.pathname)
     : isTabAllowed(canAccess, location.pathname);
 
+  const deniedRedirectPathRef = useRef<string>('');
   useEffect(() => {
     if (!isLocked && !permitted) {
       const fallback = firstAuthorizedPath(canAccess);
+      if (deniedRedirectPathRef.current !== location.pathname) {
+        deniedRedirectPathRef.current = location.pathname;
+        showToast.info(
+          translateText(
+            user?.isTeamMember && /^viewer$/i.test(String(user.teamRole || ''))
+              ? 'Viewers have read-only access and cannot open this tool.'
+              : 'You do not have permission to access this section.',
+          ),
+        );
+      }
       if (fallback && fallback !== location.pathname) {
         navigate(fallback, { replace: true });
       }
+    } else {
+      deniedRedirectPathRef.current = '';
     }
-  }, [isLocked, permitted, canAccess, location.pathname, navigate]);
+  }, [isLocked, permitted, canAccess, location.pathname, navigate, user?.isTeamMember, user?.teamRole]);
 
   const handleLockedUserTabClick = useCallback(() => {
     setLockedMainNavPath(null);

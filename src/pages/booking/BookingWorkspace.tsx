@@ -915,7 +915,7 @@ function BookingsList({
       : status === 'Canceled'
         ? b.status === 'Canceled'
         : status === 'Past'
-          ? b.status === 'Confirmed' && Date.parse(b.start) + b.duration * 60000 <= now
+          ? b.status !== 'Canceled' && Date.parse(b.start) + b.duration * 60000 <= now
           : status === 'Date Range'
             ? (!start || b.date >= start) && (!end || b.date <= end)
             : isUpcomingAppointment(b, now);

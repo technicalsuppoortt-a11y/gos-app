@@ -96,14 +96,13 @@ export const ROLE_PRESETS: Record<
   },
   viewer: {
     label: 'Viewer (Read-Only)',
-    description: 'Read-only access to workspace dashboards, CRM, contacts, bookings, analytics & media',
+    description: 'Read-only access to workspace dashboards, CRM, contacts, bookings & analytics',
     permissions: [
       'home',
       'crm',
       'contacts',
       'booking',
       'analytics',
-      'media-storage',
       'settings:profile',
       'settings:security',
     ],

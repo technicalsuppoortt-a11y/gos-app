@@ -87,7 +87,12 @@ export function normalizeCRMLead(row: Record<string, any>, existing?: Partial<Ca
     interest: row.interest ?? row.message ?? existing?.interest ?? '',
     pipelineId: row.pipelineId ?? row.pipeline_id ?? existing?.pipelineId ?? 'main', stage, lifecycleStage: stage,
     value: Number.isFinite(Number(row.value ?? existing?.value)) ? Number(row.value ?? existing?.value) : 0,
-    qualificationStatus: row.qualificationStatus ?? row.qualification_status ?? existing?.qualificationStatus ?? (stage === 'QUALIFIED' ? 'Qualified' : 'Pending'),
+    qualificationStatus:
+      row.qualificationStatus ??
+      row.qualification_status ??
+      (stage === 'QUALIFIED' && (!existing?.qualificationStatus || existing.qualificationStatus === 'Pending')
+        ? 'Qualified'
+        : existing?.qualificationStatus ?? (stage === 'QUALIFIED' ? 'Qualified' : 'Pending')),
     bookingStatus: row.bookingStatus ?? row.booking_status ?? existing?.bookingStatus ?? 'Not Scheduled',
     followUpState: row.followUpState ?? row.follow_up_state ?? existing?.followUpState ?? 'NEW',
     hasWhatsAppConsent: row.hasWhatsAppConsent ?? row.has_whatsapp_consent ?? existing?.hasWhatsAppConsent ?? false,

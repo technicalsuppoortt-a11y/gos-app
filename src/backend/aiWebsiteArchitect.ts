@@ -46,7 +46,11 @@ export interface AIWebsiteBrief {
 
 const WEBSITE_HERO_IMAGES: { match: RegExp; url: string }[] = [
   {
-    match: /laser|hair removal|ipl|skincare|skin care|dermatolog|aesthetic|beauty|salon|spa|cosmetic|hair|facial|ليزر|إزالة الشعر|ازالة الشعر|تجميل|صالون|بشرة|عناية بالبشرة|جلدية/i,
+    match: /laser|hair removal|ipl|dermatolog|aesthetic clinic|skin clinic|laser clinic|عيادة ليزر|عيادة جلدية|عيادة تجميل|ليزر|إزالة الشعر|ازالة الشعر|جلدية/i,
+    url: 'https://images.unsplash.com/photo-1519494026892-80bbd2d6fd0d?auto=format&fit=crop&w=1400&q=80',
+  },
+  {
+    match: /skincare|skin care|beauty|salon|spa|cosmetic|hair|facial|تجميل|صالون|بشرة|عناية بالبشرة/i,
     url: 'https://images.unsplash.com/photo-1570172619644-dfd03ed5d881?auto=format&fit=crop&w=1400&q=80',
   },
   {

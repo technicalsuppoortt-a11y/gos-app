@@ -621,15 +621,10 @@ export async function uploadWorkspaceMediaFile(
     });
     removeFallbackItem(tenantId, id);
   } catch (err) {
-    const code = (err as { code?: string })?.code || '';
-    if (code === 'permission-denied') {
-      upsertFallbackItem(tenantId, record);
-    } else {
-      if (persistedInCloudStorage) {
-        await deleteObject(target).catch(() => {});
-      }
-      throw new Error(sanitizeCloudMessage(backendError(err)));
+    if (persistedInCloudStorage) {
+      await deleteObject(target).catch(() => {});
     }
+    throw new Error(sanitizeCloudMessage(backendError(err)));
   }
 
   return record;
@@ -711,12 +706,7 @@ export async function createWorkspaceMediaFromUrl(params: {
     });
     removeFallbackItem(tenantId, id);
   } catch (err) {
-    const code = (err as { code?: string })?.code || '';
-    if (code === 'permission-denied') {
-      upsertFallbackItem(tenantId, record);
-    } else {
-      throw new Error(sanitizeCloudMessage(backendError(err)));
-    }
+    throw new Error(sanitizeCloudMessage(backendError(err)));
   }
 
   return record;
@@ -793,28 +783,6 @@ export async function updateWorkspaceMediaItem(
       });
     }
   } catch (err) {
-    const code = (err as { code?: string })?.code || '';
-    const fb = readFallbackItems(tenantId).find(x => x.id === id);
-    if (code === 'permission-denied' && fb) {
-      upsertFallbackItem(tenantId, {
-        ...fb,
-        ...(patch.name !== undefined ? { name: patch.name.trim().slice(0, 180) } : {}),
-        ...(patch.category !== undefined ? { category: patch.category.trim().slice(0, 80) } : {}),
-        ...(patch.tags !== undefined
-          ? { tags: patch.tags.map(t => t.trim()).filter(Boolean).slice(0, 15) }
-          : {}),
-        ...(patch.altText !== undefined ? { altText: patch.altText.trim().slice(0, 240) } : {}),
-        ...(patch.description !== undefined
-          ? { description: patch.description.trim().slice(0, 1000) }
-          : {}),
-        ...(patch.mediaType !== undefined ? { mediaType: patch.mediaType } : {}),
-        ...(typeof patch.active === 'boolean'
-          ? { active: patch.active, status: patch.active ? 'Active' : 'Inactive' }
-          : {}),
-        updatedAt: new Date().toISOString(),
-      });
-      return;
-    }
     throw new Error(sanitizeCloudMessage(backendError(err)));
   }
 }
@@ -832,20 +800,17 @@ export async function deleteWorkspaceMediaItem(item: WorkspaceMediaItem): Promis
   await auth.authStateReady();
   const { tenantId } = resolveActiveScope();
 
+  try {
+    await deleteDoc(doc(db, 'tenants', tenantId, 'mediaStorage', item.id));
+  } catch (err) {
+    throw new Error(sanitizeCloudMessage(backendError(err)));
+  }
+
   removeFallbackItem(tenantId, item.id);
   const cachedBlob = sessionBlobCache.get(item.id);
   if (cachedBlob) {
     URL.revokeObjectURL(cachedBlob);
     sessionBlobCache.delete(item.id);
-  }
-
-  try {
-    await deleteDoc(doc(db, 'tenants', tenantId, 'mediaStorage', item.id));
-  } catch (err) {
-    const code = (err as { code?: string })?.code || '';
-    if (code !== 'permission-denied') {
-      throw new Error(sanitizeCloudMessage(backendError(err)));
-    }
   }
 
   if (item.storagePath) {

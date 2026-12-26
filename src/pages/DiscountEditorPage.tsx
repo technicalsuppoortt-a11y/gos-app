@@ -7,6 +7,7 @@ import { Percent, Tag, Ticket, X, Zap, Calendar, AlertCircle } from 'lucide-reac
 import { showToast } from '../utils/toast';
 import { DiscountSelect as Select } from './DiscountSelect';
 import { type Discount, initialForm, readDiscounts, writeDiscounts, discountsPath } from './discounts-data';
+import { useWorkspaceAccess } from './settings/useModuleAccess';
 import './discounts-workspace.css';
 
 function generateCode() {
@@ -16,6 +17,19 @@ function generateCode() {
 export function DiscountEditorPage() {
   useUILanguage();
   const { id } = useParams();
+  const navigate = useNavigate();
+  const { isViewer, canWrite } = useWorkspaceAccess();
+  if (isViewer || !canWrite('products')) {
+    return (
+      <section className="module-access-message" role="status">
+        <h1>{translateText('Read-only access')}</h1>
+        <p>{translateText('Viewers have read-only access and cannot create or edit discounts.')}</p>
+        <button type="button" className="st-secondary" onClick={() => navigate(discountsPath)}>
+          {translateText('Back to Discounts')}
+        </button>
+      </section>
+    );
+  }
   return <DiscountEditor key={id ?? 'new'} id={id}/>;
 }
 

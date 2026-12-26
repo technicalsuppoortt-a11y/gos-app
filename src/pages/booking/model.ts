@@ -132,10 +132,14 @@ export function mergeScreeningIntoQuestions(questions: Question[], qualification
 
 export function normalizeBookingPage(p: Partial<BookingPage>): BookingPage {
     const base = blankPage();
-    const mergedQuestions = mergeScreeningIntoQuestions(p.questions?.length ? p.questions : base.questions, p.qualificationQuestions);
+    const mergedFormSettings = { ...base.formSettings, ...p.formSettings, requirePhone: Boolean(p.formSettings?.requirePhone === true) };
+    const rawQuestions = mergeScreeningIntoQuestions(p.questions?.length ? p.questions : base.questions, p.qualificationQuestions);
+    const mergedQuestions = rawQuestions.map(q =>
+      q.id === 'whatsapp' ? { ...q, required: mergedFormSettings.requirePhone } : q,
+    );
     const derivedRules = syncQualificationQuestions(mergedQuestions);
     const qualificationQuestions = derivedRules.length ? derivedRules : p.qualificationQuestions;
-    return { ...base, ...p, questions: mergedQuestions, ...(qualificationQuestions?.length ? { qualificationQuestions } : {}), hostName: typeof p.hostName === 'string' ? p.hostName : '', durationOptions: p.durationOptions || [p.duration || 30], locationOptions: p.locationOptions || [p.location || 'Zoom'], afterBooking: { ...base.afterBooking, ...p.afterBooking }, locations: p.locations?.length ? p.locations : (p.locationOptions || [p.location || 'None']).map((label, index) => locationFromLabel(label, 'location-' + index)), formSettings: { ...base.formSettings, ...p.formSettings }, notificationWorkflows: { ...base.notificationWorkflows, ...p.notificationWorkflows }, templateSettings: { ...base.templateSettings, ...p.templateSettings } };
+    return { ...base, ...p, questions: mergedQuestions, ...(qualificationQuestions?.length ? { qualificationQuestions } : {}), hostName: typeof p.hostName === 'string' ? p.hostName : '', durationOptions: p.durationOptions || [p.duration || 30], locationOptions: p.locationOptions || [p.location || 'Zoom'], afterBooking: { ...base.afterBooking, ...p.afterBooking }, locations: p.locations?.length ? p.locations : (p.locationOptions || [p.location || 'None']).map((label, index) => locationFromLabel(label, 'location-' + index)), formSettings: mergedFormSettings, notificationWorkflows: { ...base.notificationWorkflows, ...p.notificationWorkflows }, templateSettings: { ...base.templateSettings, ...p.templateSettings } };
 }
 
 export function subscribeStored(key: string, refresh: () => void) {

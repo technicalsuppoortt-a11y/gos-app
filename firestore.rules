@@ -615,10 +615,27 @@ service cloud.firestore {
       allow get, list: if featureAdmin() || superAdmin() || tenant(tenantId) || signedIn() && !customerAccount() && resource.data.get('accountType', '') != 'agency';
       // The sales pipeline. These come first because the general rules below can use up the 1,000 steps one request may take.
       // They let in nobody new: only people the general rules already let in.
+      // Fast-path tenant authorization blocks. Keep above the wildcard rule below so
+      // non-admin Owners and Editors stay well under Firestore's 1,000-expression limit.
       match /leads/{leadId} {
         allow read: if crmStaff(tenantId, ['*', 'crm', 'contacts', 'analytics']);
-        allow update: if crmStaff(tenantId, ['*', 'crm']) && !isGlobalViewer() && !(settingsMembership(tenantId).get('role', '') in ['Viewer', 'viewer'])
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stage', 'lifecycleStage', 'lastActivity', 'updatedAt']);
+        allow create, update, delete: if tenantStaffWrite(tenantId, ['*', 'crm']);
+      }
+      match /discounts/{discountId} {
+        allow read: if tenantStaff(tenantId, ['*', 'products', 'analytics']);
+        allow create: if tenantStaffWrite(tenantId, ['*', 'products']) && request.resource.data.get('uses', 0) == 0;
+        allow update: if tenantStaffWrite(tenantId, ['*', 'products']) && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['uses']);
+        allow delete: if tenantStaffWrite(tenantId, ['*', 'products']);
+      }
+      match /mediaStorage/{mediaId} {
+        allow read: if tenantStaff(tenantId, ['*', 'media-storage', 'funnels', 'products', 'booking', 'analytics']);
+        allow create, update, delete: if tenantStaffWrite(tenantId, ['*', 'media-storage', 'funnels', 'products', 'booking']);
+      }
+      match /events/{eventId} {
+        allow read: if tenantStaff(tenantId, ['*', 'home', 'analytics']);
+        allow create: if tenantStaffWrite(tenantId, ['*', 'home', 'crm', 'contacts', 'products', 'funnels', 'forms', 'websites', 'booking', 'follow-up', 'inbox', 'settings', 'media-storage', 'analytics'])
+          && request.resource.data.actorId == request.auth.uid
+          && request.resource.data.type == 'workspace.updated';
       }
       match /pipelines/{pipelineId} { allow read: if crmStaff(tenantId, ['*', 'crm', 'contacts', 'analytics']); }
       match /{adminResource}/{adminRecord} {
@@ -648,7 +665,8 @@ service cloud.firestore {
       }
       match /integrations/{integrationId} {
         allow read: if featureAdmin() || superAdmin() || permit(tenantId, 'settings') || permit(tenantId, 'follow-up') || tenant(tenantId);
-        allow create, update, delete: if permitSensitiveSettingsWrite(tenantId, 'settings:integrations') || permitSensitiveSettingsWrite(tenantId, 'settings');
+        allow create, update, delete: if integrationId != 'emailProvider'
+          && tenantSensitiveSettingsWrite(tenantId, ['*', 'settings:integrations', 'settings']);
       }
       match /preferences/marketingTracking {
         allow read: if featureAdmin() || trackingWorkspaceMember(tenantId);
@@ -705,22 +723,22 @@ service cloud.firestore {
         allow write: if false;
       }
       match /products/{productId} {
-        allow create: if permitWrite(tenantId, 'products') && !request.resource.data.keys().hasAny(['reviews', 'ratingAverage', 'reviewsCount', 'ratingTotal']);
-        allow update: if permitWrite(tenantId, 'products') && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['reviews', 'ratingAverage', 'reviewsCount', 'ratingTotal']);
-        allow delete: if permitWrite(tenantId, 'products');
+        allow create: if tenantStaffWrite(tenantId, ['*', 'products']) && !request.resource.data.keys().hasAny(['reviews', 'ratingAverage', 'reviewsCount', 'ratingTotal']);
+        allow update: if tenantStaffWrite(tenantId, ['*', 'products']) && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['reviews', 'ratingAverage', 'reviewsCount', 'ratingTotal']);
+        allow delete: if tenantStaffWrite(tenantId, ['*', 'products']);
       }
       match /domains/{domainId} {
         // Provider verification and domain assignments are server-owned.
-        allow update: if permitWrite(tenantId, 'funnels')
+        allow update: if tenantStaffWrite(tenantId, ['*', 'funnels', 'forms', 'websites'])
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['default'])
           && request.resource.data.default is bool
           && (!request.resource.data.default || resource.data.status == 'Connected' && resource.data.ssl == 'Active');
-        allow delete: if permitWrite(tenantId, 'funnels');
+        allow delete: if tenantStaffWrite(tenantId, ['*', 'funnels', 'forms', 'websites']);
       }
       match /assets/{assetId} {
-        allow create: if permitWrite(tenantId, 'funnels');
-        allow update: if permitWrite(tenantId, 'funnels');
-        allow delete: if permitWrite(tenantId, 'funnels');
+        allow create: if tenantStaffWrite(tenantId, ['*', 'funnels', 'forms', 'websites']);
+        allow update: if tenantStaffWrite(tenantId, ['*', 'funnels', 'forms', 'websites']);
+        allow delete: if tenantStaffWrite(tenantId, ['*', 'funnels', 'forms', 'websites']);
       }
       match /checkoutRequests/{requestId} {
         allow read: if featureAdmin() || superAdmin() || permit(tenantId, 'products') || tenant(tenantId);
@@ -732,18 +750,21 @@ service cloud.firestore {
       }
       match /{collectionName}/{id} {
         allow read: if (featureAdmin() || (tenant(tenantId) && canRead(tenantId, collectionName))) && (collectionName != 'copilotConversations' || resource.data.actorId == request.auth.uid) && collectionName in ['products', 'calendars', 'bookings', 'contacts', 'leads', 'pipelines', 'conversations', 'messages', 'workflows', 'workflowRuns', 'scheduledActions', 'knowledge', 'templates', 'discounts', 'transactions', 'orders', 'checkoutRequests', 'events', 'integrations', 'auditLogs', 'assets', 'domains', 'copilotConversations', 'userTemplates', 'files', 'mediaStorage', 'handoffLogs', 'aiUsage', 'modelAllocations'];
-        allow create, update, delete: if !isViewer(tenantId) && (
-          collectionName in ['knowledge', 'auditLogs'] && id != 'emailProvider' && (permitWrite(tenantId, 'settings') || permitWrite(tenantId, 'follow-up')) ||
-          collectionName == 'integrations' && id != 'emailProvider' && (permitSensitiveSettingsWrite(tenantId, 'settings:integrations') || permitSensitiveSettingsWrite(tenantId, 'settings')) ||
-          collectionName == 'calendars' && permitWrite(tenantId, 'booking') ||
-          collectionName in ['leads', 'contacts', 'pipelines'] && (permitWrite(tenantId, 'crm') || (collectionName == 'contacts' && permitWrite(tenantId, 'contacts'))) ||
-          collectionName == 'conversations' && permitWrite(tenantId, 'inbox') ||
-          collectionName in ['workflows', 'templates'] && permitWrite(tenantId, 'follow-up') ||
-          collectionName == 'userTemplates' && permitWrite(tenantId, 'home') ||
-          collectionName == 'files' && permitWrite(tenantId, 'products') ||
-          collectionName == 'mediaStorage' && (permitWrite(tenantId, 'media-storage') || permitWrite(tenantId, 'funnels') || permitWrite(tenantId, 'products') || permitWrite(tenantId, 'booking'))
+        allow create, update, delete: if (
+          collectionName in ['knowledge', 'auditLogs'] && id != 'emailProvider' && tenantStaffWrite(tenantId, ['*', 'settings', 'follow-up']) ||
+          collectionName == 'integrations' && id != 'emailProvider' && tenantSensitiveSettingsWrite(tenantId, ['*', 'settings:integrations', 'settings']) ||
+          collectionName == 'calendars' && tenantStaffWrite(tenantId, ['*', 'booking']) ||
+          collectionName in ['leads', 'contacts', 'pipelines'] && (tenantStaffWrite(tenantId, ['*', 'crm']) || (collectionName == 'contacts' && tenantStaffWrite(tenantId, ['*', 'contacts']))) ||
+          collectionName == 'conversations' && tenantStaffWrite(tenantId, ['*', 'inbox']) ||
+          collectionName in ['workflows', 'templates'] && tenantStaffWrite(tenantId, ['*', 'follow-up']) ||
+          collectionName == 'userTemplates' && tenantStaffWrite(tenantId, ['*', 'home']) ||
+          collectionName == 'files' && tenantStaffWrite(tenantId, ['*', 'products']) ||
+          collectionName == 'mediaStorage' && tenantStaffWrite(tenantId, ['*', 'media-storage', 'funnels', 'products', 'booking'])
         );
-        allow create: if collectionName == 'events' && !isViewer(tenantId) && (tenant(tenantId) || featureAdmin() || superAdmin()) && request.resource.data.actorId == request.auth.uid && request.resource.data.type == 'workspace.updated';
+        allow create: if collectionName == 'events'
+          && request.resource.data.actorId == request.auth.uid
+          && request.resource.data.type == 'workspace.updated'
+          && tenantStaffWrite(tenantId, ['*', 'home', 'crm', 'contacts', 'products', 'funnels', 'forms', 'websites', 'booking', 'follow-up', 'inbox', 'settings', 'media-storage', 'analytics']);
       }
       match /customerPurchases/{purchaseId} {
         allow read: if permit(tenantId, 'products') || permit(tenantId, 'analytics') || superAdmin();
@@ -751,12 +772,7 @@ service cloud.firestore {
       }
       match /paymentMethods/{docId} {
         allow read: if true;
-        allow create, update, delete: if permitSensitiveSettingsWrite(tenantId, 'settings:payment-methods');
-      }
-      match /discounts/{discountId} {
-        allow create: if permitWrite(tenantId, 'products') && request.resource.data.get('uses', 0) == 0;
-        allow update: if permitWrite(tenantId, 'products') && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['uses']);
-        allow delete: if permitWrite(tenantId, 'products');
+        allow create, update, delete: if tenantSensitiveSettingsWrite(tenantId, ['*', 'settings:payment-methods']);
       }
     }
     match /workspaces/{workspaceId} {
@@ -954,6 +970,55 @@ service cloud.firestore {
     function settingsOwnsTenant(scope) {
       let t = /databases/$(database)/documents/tenants/$(scope);
       return exists(t) && (get(t).data.get('ownerUid', '') == request.auth.uid || get(t).data.get('ownerId', '') == request.auth.uid);
+    }
+    function tenantDirectOwner(scope, roles) {
+      return roles.hasAny(['ADMIN', 'SUPER_ADMIN', 'admin', 'super_admin', 'Admin', 'Owner', 'owner', 'platform_admin']) && !roles.hasAny(['PLATFORM_SUPPORT', 'PLATFORM_FINANCE'])
+        || !roles.hasAny(['CUSTOMER', 'AFFILIATE', 'PLATFORM_SUPPORT', 'PLATFORM_FINANCE'])
+          && (request.auth.uid == scope || 'workspace-' + request.auth.uid == scope || settingsOwnsTenant(scope));
+    }
+    function tenantMemberCanRead(scope, permissions) {
+      let m = settingsMembership(scope);
+      return settingsMemberActive(m)
+        && m.get('active', exists(settingsTeamPath(scope))) == true
+        && (settingsOwnerRole(m)
+          || m.get('permissions', []).hasAny(permissions)
+          || m.get('allowedModules', []).hasAny(permissions));
+    }
+    function tenantMemberCanWrite(scope, permissions, restrictEditor) {
+      let m = settingsMembership(scope);
+      let role = m.get('role', '');
+      return settingsMemberActive(m)
+        && m.get('active', exists(settingsTeamPath(scope))) == true
+        && !(role in ['Viewer', 'viewer'])
+        && (!restrictEditor || !(role in ['Editor', 'editor'] && m.get('preset', '') != 'custom'))
+        && !isGlobalViewer()
+        && (settingsOwnerRole(m)
+          || m.get('permissions', []).hasAny(permissions)
+          || m.get('allowedModules', []).hasAny(permissions));
+    }
+    function tenantStaff(scope, permissions) {
+      let roles = settingsRoles();
+      return settingsAccount() && (
+        tenantDirectOwner(scope, roles)
+        || (!roles.hasAny(['CUSTOMER', 'AFFILIATE', 'PLATFORM_SUPPORT', 'PLATFORM_FINANCE'])
+          && tenantMemberCanRead(scope, permissions))
+      );
+    }
+    function tenantStaffWrite(scope, permissions) {
+      let roles = settingsRoles();
+      return settingsAccount() && (
+        tenantDirectOwner(scope, roles)
+        || (!roles.hasAny(['CUSTOMER', 'AFFILIATE', 'PLATFORM_SUPPORT', 'PLATFORM_FINANCE'])
+          && tenantMemberCanWrite(scope, permissions, false))
+      );
+    }
+    function tenantSensitiveSettingsWrite(scope, permissions) {
+      let roles = settingsRoles();
+      return settingsAccount() && (
+        tenantDirectOwner(scope, roles)
+        || (!roles.hasAny(['CUSTOMER', 'AFFILIATE', 'PLATFORM_SUPPORT', 'PLATFORM_FINANCE'])
+          && tenantMemberCanWrite(scope, permissions, true))
+      );
     }
     function settingsOwnerWith(scope, roles, m) {
       return roles.hasAny(['ADMIN', 'SUPER_ADMIN', 'admin', 'super_admin', 'Admin', 'Owner', 'owner', 'platform_admin']) && !roles.hasAny(['PLATFORM_SUPPORT', 'PLATFORM_FINANCE'])

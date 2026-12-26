@@ -12,6 +12,7 @@ import './automationHub.css'
 import { WhatsAppLogo } from './SectionKit'
 import { AutomationShowcase } from './AutomationShowcase'
 import { AutomationLoading } from '../AutomationLoading'
+import { useWorkspaceAccess } from '../settings/useModuleAccess'
 
 /** Tabs of the Automation page the hub links to (AIFollowUp's Tab names). */
 export type HubTarget = 'Flow Builder' | 'Automations' | 'Campaign' | 'Email' | 'SMS'
@@ -22,6 +23,8 @@ const num = (value: number) => value.toLocaleString('en-US')
 
 export function AutomationHub({ onOpen }: { onOpen: (target: HubTarget, action?: 'new') => void }) {
   useUILanguage()
+  const { isViewer, canWrite } = useWorkspaceAccess()
+  const readOnly = isViewer || !canWrite('follow-up')
   const scopeKey = useSelector((s: RootState) => {
     const uid = s.auth.user?.id ?? ''
     const tenantId = s.auth.tenant?.id ?? ''
@@ -100,7 +103,7 @@ export function AutomationHub({ onOpen }: { onOpen: (target: HubTarget, action?:
         </div>
         <div className="ah-head-actions">
           <button type="button" className="ah-btn ah-btn-ghost" onClick={() => setParams(previous => { const next = new URLSearchParams(previous); next.set('showcase', 'flows'); next.delete('tab'); return next })}><PlayCircle size={16} aria-hidden="true" /><span>{t('Watch demo')}</span></button>
-          <button type="button" className="ah-btn" onClick={() => onOpen('Flow Builder', 'new')}><Plus size={16} aria-hidden="true" /><span>{t('Create Automation')}</span></button>
+          {!readOnly && <button type="button" className="ah-btn" onClick={() => onOpen('Flow Builder', 'new')}><Plus size={16} aria-hidden="true" /><span>{t('Create Automation')}</span></button>}
         </div>
       </header>
 

@@ -1,7 +1,10 @@
 import { useMemo } from 'react';
+import { useSelector } from 'react-redux';
 import { useCurrency } from '../context/CurrencyContext';
 import { useEntities } from './workspace';
+import { countActiveBookings, mergeUniqueActiveLeads } from './workspaceCounts';
 import { safeDate } from '../utils/safeDate';
+import type { RootState } from '../store';
 import type { CanonicalLead } from '../store/slices/crmSlice';
 import type { Appointment, BookingPage } from '../pages/booking/model';
 import type { Product } from '../pages/commerce/model';
@@ -31,15 +34,13 @@ export interface MetricsFilter {
 export function useBusinessMetrics(filter: number | MetricsFilter = 30) {
   const { currency: activeCurrency, formatPrice, formatCompactPrice } = useCurrency();
   const rawLeads = useEntities<CanonicalLead>('leads');
+  const crmLeads = useSelector((s: RootState) => s.crm.leads);
   const leads = useMemo(
-    () =>
-      rawLeads.filter(lead => {
-        const rec = lead as unknown as Record<string, unknown>;
-        return rec.archived !== true && rec.preview !== true && rec.sample !== true && rec.sampleData !== true;
-      }),
-    [rawLeads],
+    () => mergeUniqueActiveLeads(rawLeads, crmLeads),
+    [rawLeads, crmLeads],
   );
   const bookings = useEntities<Appointment>('bookings');
+  const activeBookingsCount = useMemo(() => countActiveBookings(bookings), [bookings]);
   const calendars = useEntities<BookingPage>('calendars');
   const products = useEntities<Product>('products');
   const conversations = useEntities<Conversation>('conversations');
@@ -132,6 +133,7 @@ export function useBusinessMetrics(filter: number | MetricsFilter = 30) {
   return useMemo(() => ({
     leads,
     bookings,
+    activeBookingsCount,
     calendars,
     products,
     conversations: computed.filteredConversations,
@@ -146,6 +148,6 @@ export function useBusinessMetrics(filter: number | MetricsFilter = 30) {
     daily: computed.daily,
     totalDays: computed.totalDays,
     customers: computed.customers,
-  }), [leads, bookings, calendars, products, conversations, computed, formatPrice, formatCompactPrice]);
+  }), [leads, bookings, activeBookingsCount, calendars, products, conversations, computed, formatPrice, formatCompactPrice]);
 }
 

@@ -89,6 +89,7 @@ const crmSlice = createSlice({
       const previous = lead.lifecycleStage;
       lead.lifecycleStage = action.payload.stage;
       lead.stage = action.payload.stage;
+      if (action.payload.stage === 'QUALIFIED') lead.qualificationStatus = 'Qualified';
       if (action.payload.stage === 'BOOKING') lead.bookingStatus = 'Offer Sent';
       if (action.payload.stage === 'PAYMENT_COMPLETED' || action.payload.stage === 'ACTIVE_CUSTOMER') lead.bookingStatus = 'Completed';
       lead.lastActivity = 'Just now';

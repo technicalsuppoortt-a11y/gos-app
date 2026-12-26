@@ -1,5 +1,7 @@
 import { AutomationLoading } from '../AutomationLoading'
 import React from 'react'
+import { useSelector } from 'react-redux'
+import type { RootState } from '../../store'
 import { Select } from '../../components/ui/Select'
 import '../automation-hub/automationControls.css'
 import { ArrowLeft, Check, CheckCheck, CheckCircle2, Copy, Download, Eye, FileUp, Info, Megaphone, MessageCircle, Plus, RefreshCw, Search, Send, Target, X } from 'lucide-react'
@@ -8,6 +10,7 @@ import { useUILanguage, translateText as t } from '../../i18n/display'
 import i18n from '../../i18n/i18n'
 import { showToast } from '../../utils/toast'
 import { api as channelApi, isChannelLinked, type Channel } from '../flow-builder/api'
+import { useWorkspaceAccess } from '../settings/useModuleAccess'
 import {
   campaignsApi, fillTemplate,
   type AudienceInput, type AudiencePreview, type Campaign, type CampaignInput, type CampaignStatus,
@@ -45,22 +48,35 @@ const buttonsOf = (tpl?: WaTemplate) => tpl?.components.find(c => c.type.toUpper
 
 export function CampaignsTab({ startInEditor = false, onEditorOpened, templates }: { startInEditor?: boolean; onEditorOpened?: () => void; templates?: React.ReactNode }) {
   useUILanguage()
-  const [view, setView] = React.useState<View>(() => ({ name: startInEditor ? 'edit' : 'list' }))
+  const { isViewer, canWrite } = useWorkspaceAccess()
+  const readOnly = isViewer || !canWrite('follow-up')
+  const [view, setView] = React.useState<View>(() => ({ name: startInEditor && !readOnly ? 'edit' : 'list' }))
   React.useEffect(() => {
     if (startInEditor) onEditorOpened?.()
   }, [startInEditor, onEditorOpened])
+  if (view.name === 'edit' && readOnly) {
+    return (
+      <div className="cp-root">
+        <section className="module-access-message" role="status">
+          <h1>{t('Read-only access')}</h1>
+          <p>{t('Viewers have read-only access and cannot create or send WhatsApp campaigns.')}</p>
+          <button type="button" className="cp-btn cp-btn-ghost" onClick={() => setView({ name: 'list' })}>{t('Back to Campaigns')}</button>
+        </section>
+      </div>
+    )
+  }
   return (
     <div className="cp-root">
-      {view.name === 'list' && <CampaignList templates={templates} onNew={() => setView({ name: 'edit' })} onOpen={c => setView(c.status === 'draft' ? { name: 'edit', campaign: c } : { name: 'report', id: c.id })} />}
+      {view.name === 'list' && <CampaignList readOnly={readOnly} templates={templates} onNew={() => !readOnly && setView({ name: 'edit' })} onOpen={c => setView(c.status === 'draft' && !readOnly ? { name: 'edit', campaign: c } : { name: 'report', id: c.id })} />}
       {view.name === 'edit' && <CampaignWizard initial={view.campaign} onDone={() => setView({ name: 'list' })} />}
-      {view.name === 'report' && <CampaignReport id={view.id} onBack={() => setView({ name: 'list' })} onDuplicate={c => setView({ name: 'edit', campaign: c })} />}
+      {view.name === 'report' && <CampaignReport id={view.id} onBack={() => setView({ name: 'list' })} onDuplicate={c => !readOnly && setView({ name: 'edit', campaign: c })} />}
     </div>
   )
 }
 
 /* ------------------------------------------------------------------ list */
 
-function CampaignList({ onNew, onOpen, templates }: { onNew: () => void; onOpen: (c: Campaign) => void; templates?: React.ReactNode }) {
+function CampaignList({ readOnly, onNew, onOpen, templates }: { readOnly: boolean; onNew: () => void; onOpen: (c: Campaign) => void; templates?: React.ReactNode }) {
   const [section, setSection] = React.useState<'Overview' | 'Templates' | 'Campaigns'>('Overview')
   const [campaigns, setCampaigns] = React.useState<Campaign[] | null>(null)
   const [error, setError] = React.useState('')
@@ -92,8 +108,8 @@ function CampaignList({ onNew, onOpen, templates }: { onNew: () => void; onOpen:
     <div className="cp-stack">
       <div className="ak-section">
         <SectionHead icon={<WhatsAppLogo size={34} />} title="WhatsApp" subtitle="Manage WhatsApp templates, send messages and automate conversations.">
-          {templates && <button type="button" className="ak-btn ak-btn-outline" onClick={() => setSection('Templates')}><Plus size={16} />{t('Create Template')}</button>}
-          <button type="button" className="ak-btn" onClick={onNew}><Send size={16} />{t('Send Message')}</button>
+          {!readOnly && templates && <button type="button" className="ak-btn ak-btn-outline" onClick={() => setSection('Templates')}><Plus size={16} />{t('Create Template')}</button>}
+          {!readOnly && <button type="button" className="ak-btn" onClick={onNew}><Send size={16} />{t('Send Message')}</button>}
         </SectionHead>
         <SubTabs tabs={['Overview', 'Templates', 'Campaigns'] as const} value={section} onChange={setSection} />
         {section === 'Overview' && campaigns === null && !error && <AutomationLoading variant="overview" label={t('Loading…')} />}
@@ -136,7 +152,7 @@ function CampaignList({ onNew, onOpen, templates }: { onNew: () => void; onOpen:
           <div className="cp-empty">
             <Megaphone size={28} aria-hidden="true" />
             <b>{t(all.length ? 'No campaigns match this filter' : 'No campaigns yet')}</b>
-            {!all.length && <button type="button" className="cp-btn cp-btn-primary" onClick={onNew}><Plus size={16} />{t('New campaign')}</button>}
+            {!all.length && !readOnly && <button type="button" className="cp-btn cp-btn-primary" onClick={onNew}><Plus size={16} />{t('New campaign')}</button>}
           </div>
         )}
         {shown.length > 0 && (
@@ -239,6 +255,9 @@ function inputOf(d: Draft): CampaignInput {
 export type BulkMessageContact = { id: string; name: string; phone?: string }
 
 export function CampaignWizard({ initial, onDone, contacts, onBusyChange }: { initial?: Campaign; onDone: () => void; contacts?: BulkMessageContact[]; onBusyChange?: (busy: boolean) => void }) {
+  const tenantId = useSelector((s: RootState) => s.auth.tenant?.id ?? '')
+  const uid = useSelector((s: RootState) => s.auth.user?.id ?? '')
+  const scopeKey = `${tenantId}:${uid}`
   const [step, setStep] = React.useState(0)
   const [draft, setDraft] = React.useState<Draft>(() => draftFrom(initial))
   const [templates, setTemplates] = React.useState<WaTemplate[] | null>(null)
@@ -288,16 +307,23 @@ export function CampaignWizard({ initial, onDone, contacts, onBusyChange }: { in
       .finally(() => setRefreshing(false))
   }, [])
 
+  const loadChannel = React.useCallback(() => {
+    setChannel(undefined)
+    channelApi.channels()
+      .then(list => setChannel(list.find(c => c.channel === 'whatsapp' && isChannelLinked(c)) ?? null))
+      .catch(() => setChannel(null))
+  }, [])
+
   React.useEffect(() => {
     loadTemplates()
-    channelApi.channels().then(list => setChannel(list.find(c => c.channel === 'whatsapp' && isChannelLinked(c)) ?? null)).catch(() => setChannel(null))
+    loadChannel()
     gosApi.leads().then(r => setLeads(r.leads as Lead[])).catch(() => setLeads([]))
     gosApi.pipelines().then(r => {
       const seen = new Map<string, Stage>()
       for (const p of r.pipelines as { stages?: Stage[] }[]) for (const s of p.stages ?? []) if (!seen.has(s.id)) seen.set(s.id, s)
       setStages([...seen.values()])
     }).catch(() => setStages([]))
-  }, [loadTemplates])
+  }, [loadTemplates, loadChannel, scopeKey])
 
   // Re-attach the full template once the list arrives (editing a draft or a copy).
   React.useEffect(() => {
@@ -392,7 +418,12 @@ export function CampaignWizard({ initial, onDone, contacts, onBusyChange }: { in
       </header>
 
       {channel === null && (
-        <p className="cp-notice"><Info size={16} aria-hidden="true" />{t('Connect a WhatsApp Business number in Settings › Integrations before sending campaigns.')}</p>
+        <p className="cp-notice" role="status">
+          <Info size={16} aria-hidden="true" />
+          <span>{t('Connect a WhatsApp Business number in Settings › Integrations before sending campaigns.')}</span>{' '}
+          <a className="cp-link" href="/dashboard/settings/integrations?provider=whatsapp">{t('Connect WhatsApp number')}</a>{' '}
+          <button type="button" className="cp-link" onClick={() => { loadChannel(); loadTemplates(true) }}>{t('Refresh')}</button>
+        </p>
       )}
       {error && <p className="cp-error" role="alert">{error}</p>}
       {contacts && <section className="cp-card cp-stack-sm">
@@ -414,7 +445,13 @@ export function CampaignWizard({ initial, onDone, contacts, onBusyChange }: { in
                 <div className="cp-field">{t('Sending number')}
                   <div className="cp-readonly">
                     <span className={`cp-dot ${channel ? 'is-on' : ''}`} aria-hidden="true" />
-                    {channel === undefined ? t('Loading…') : channel ? <span dir="ltr">{channel.name ?? channel.external_id ?? 'WhatsApp Business'}</span> : t('No WhatsApp number connected')}
+                    {channel === undefined ? t('Loading…') : channel ? <span dir="ltr">{channel.name ?? channel.external_id ?? 'WhatsApp Business'}</span> : (
+                      <span>
+                        {t('No WhatsApp number connected')}{' '}
+                        <a className="cp-link" href="/dashboard/settings/integrations?provider=whatsapp">{t('Connect')}</a>{' '}
+                        <button type="button" className="cp-link" onClick={() => { loadChannel(); loadTemplates(true) }}>{t('Refresh')}</button>
+                      </span>
+                    )}
                   </div>
                 </div>
               </section>

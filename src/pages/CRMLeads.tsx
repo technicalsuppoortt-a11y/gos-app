@@ -8,6 +8,7 @@ import { readAppointments as readBookingAppointments } from './booking/model';
 import { store } from '../store';
 import { addLead } from '../store/slices/crmSlice';
 import { makeLead, mergeCRMLeads, leadSourceDetail } from './crm/model';
+import { isActiveWorkspaceLead, isQualifiedWorkspaceLead } from '../backend/workspaceCounts';
 import { cloudStorage, useResourceServerReady } from '../backend/workspace';
 import { selectUnifiedCRMLeads } from '../store/crmSelectors';
 import { CRMActionBoundary } from './crm/CRMActions';
@@ -436,22 +437,28 @@ export function CRMLeads({ notify, isContactsPage }: { notify: (message: string)
     if (id)
       navigate(`${base}/contacts/${encodeURIComponent(id)}`, { replace: true });
     if (params.get("action") === "new") {
-      setDialog("add");
+      if (isViewer) {
+        notify(translateText("Viewers have read-only access and cannot create contacts."));
+      } else {
+        setDialog("add");
+      }
     }
-  }, [params, base, navigate]);
+  }, [params, base, navigate, isViewer, notify]);
   const knownPipelineIds = useMemo(() => new Set(pipelines.map((p) => p.id)), [pipelines]);
   const pipelineLeads = useMemo(
     () =>
-      leads.filter((l) => {
-        const id = l.pipelineId ?? "main";
-        // Leads without a valid pipeline (e.g. created by public bookings) belong to the first pipeline.
-        return knownPipelineIds.has(id) ? id === pipeline.id : pipeline.id === pipelines[0]?.id;
-      }),
-    [leads, knownPipelineIds, pipeline.id, pipelines],
+      isContactsOnly
+        ? leads
+        : leads.filter((l) => {
+            const id = l.pipelineId ?? "main";
+            // Leads without a valid pipeline (e.g. created by public bookings) belong to the first pipeline.
+            return knownPipelineIds.has(id) ? id === pipeline.id : pipeline.id === pipelines[0]?.id;
+          }),
+    [leads, isContactsOnly, knownPipelineIds, pipeline.id, pipelines],
   );
-  const active = useMemo(() => pipelineLeads.filter((l) => !l.archived), [pipelineLeads]);
+  const active = useMemo(() => pipelineLeads.filter((l) => isActiveWorkspaceLead(l)), [pipelineLeads]);
   const qualifiedCount = useMemo(
-    () => active.filter((l) => l.qualificationStatus === "Qualified").length,
+    () => active.filter((l) => isQualifiedWorkspaceLead(l)).length,
     [active],
   );
   const followUpCount = useMemo(
@@ -475,15 +482,14 @@ export function CRMLeads({ notify, isContactsPage }: { notify: (message: string)
                 leadSourceDetail(lead),
                 ...(lead.tags || []),
               ].some((v) => (v || "").toLowerCase().includes(q))) &&
-            (filters.status === "archived" ? lead.archived : !lead.archived) &&
+            (filters.status === "archived" ? lead.archived : isActiveWorkspaceLead(lead)) &&
             (!filters.source || sourceGroup(lead.source) === filters.source) &&
             (!filters.tag || (lead.tags || []).includes(filters.tag)) &&
             (!filters.owner || lead.owner === filters.owner) &&
             (!filters.stage || displayStage(lead, pipeline) === filters.stage) &&
             (filters.status !== "followup" || Boolean(lead.nextFollowUp || lead.nextFollowUpAt)) &&
             (filters.status !== "pending_booking" || lead.bookingStatus === "Pending Booking" || lead.bookingStatus === "Pending" || (lead.tags || []).some((t) => /pending.?booking/i.test(t))) &&
-            (filters.status !== "qualified" ||
-              lead.qualificationStatus === "Qualified")
+            (filters.status !== "qualified" || isQualifiedWorkspaceLead(lead))
           );
         })
         .sort((a, b) =>

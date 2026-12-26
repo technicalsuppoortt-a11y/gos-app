@@ -21,6 +21,18 @@ const EDITOR_RESTRICTED_SETTINGS = new Set([
   'settings:integrations',
 ]);
 
+const VIEWER_ALLOWED_MODULES = new Set([
+  'home',
+  'crm',
+  'contacts',
+  'booking',
+  'analytics',
+  'support',
+  'settings',
+  'settings:profile',
+  'settings:security',
+]);
+
 interface SharedAccessSnapshot {
   tenantMemberDoc: Record<string, unknown> | null;
   settingsMembers: Member[];
@@ -245,7 +257,18 @@ export function useWorkspaceAccess() {
     (key: string): boolean => {
       // Workspace Owner bypass: 100% full access always
       if (isOwner) return true;
-      if (!matchedMember) return true;
+      if (isViewer && matchedMember?.preset !== 'custom' && !VIEWER_ALLOWED_MODULES.has(key)) {
+        return false;
+      }
+      if (!matchedMember) {
+        if (auth.user?.isTeamMember) {
+          if (isViewer) return VIEWER_ALLOWED_MODULES.has(key);
+          const tabs = auth.user.allowedTabs ?? [];
+          if (key === 'support' || key === 'home') return true;
+          return tabs.includes('*') || tabs.includes(key);
+        }
+        return true;
+      }
       if (matchedMember.active === false) return false;
       if (key === 'support') return true;
 
@@ -304,7 +327,7 @@ export function useWorkspaceAccess() {
       if (tabMap[key] === true || allowed.includes(key)) return true;
       return false;
     },
-    [isEditor, isOwner, matchedMember],
+    [auth.user?.allowedTabs, auth.user?.isTeamMember, isEditor, isOwner, isViewer, matchedMember],
   );
 
   const canWrite = useCallback(

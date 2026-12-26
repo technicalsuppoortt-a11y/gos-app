@@ -27,7 +27,7 @@ import { DemoAccountControl } from './DemoAccountControl';
 import { AdminTrialCountdownBadge } from './AdminTrialCountdownBadge';
 import { isLive, useSubscription } from '../../backend/billing';
 import { canReturnToLaunchBrandWorkspace, returnToLaunchBrandWorkspace } from '../../branding/launchBrandPreview';
-import { useModuleAccess, moduleForPath } from '../../pages/settings/useModuleAccess';
+import { useModuleAccess, useWorkspaceAccess, moduleForPath } from '../../pages/settings/useModuleAccess';
 import { parentWorkspaceLocation } from './headerNavigation';
 import { AIStatusBadge } from './AIStatusBadge';
 
@@ -165,6 +165,7 @@ const HeaderSearchDropdown: React.FC<{
   prefersReducedMotion,
 }) => {
   const products = useProducts();
+  const { isViewer, canWrite } = useWorkspaceAccess();
   const searchableNav = useMemo(() => {
     if (isAdminSurface) return ADMIN_SEARCH_ITEMS;
     const baseUserItems = USER_SEARCH_ITEMS.filter(item => {
@@ -177,7 +178,7 @@ const HeaderSearchDropdown: React.FC<{
       }
       return canAccess(moduleForPath(cleanPath));
     });
-    const productItems = canAccess('products')
+    const productItems = canAccess('products') && !isViewer && canWrite('products')
       ? products.slice(0, 20).map(p => ({
           title: p.name,
           path: `/dashboard/products-payments/products/${p.id}/edit`,
@@ -185,7 +186,7 @@ const HeaderSearchDropdown: React.FC<{
         }))
       : [];
     return [...baseUserItems, ...productItems];
-  }, [isAdminSurface, canAccess, products]);
+  }, [isAdminSurface, canAccess, canWrite, isViewer, products]);
 
   const searchResults = useMemo(() => {
     if (!searchQuery.trim()) return [];

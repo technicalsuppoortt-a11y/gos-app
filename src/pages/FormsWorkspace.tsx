@@ -29,6 +29,7 @@ import { BuilderBriefDialog } from './BuilderBriefDialog';
 import { TemplateSelectionModal } from './TemplateSelectionModal';
 import { openExternalAssetPreview } from './externalPreview';
 import { showToast } from '../utils/toast';
+import { useWorkspaceAccess } from './settings/useModuleAccess';
 import { pageTemplates, type FormField, type FormFieldType, FORM_BACKGROUND_PRESETS, type FormBackgroundPreset } from './page-template-data';
 import { usePageTemplateCatalog } from '../backend/pageTemplateCatalog';
 import { BrandMediaPickerButton, KnowledgeResourcePickerButton } from '../components/business-assets/BusinessAssetPickers';
@@ -354,6 +355,8 @@ const FieldPreview = React.memo(function FieldPreview({ field }: { field: FormFi
 );
 
 export function FormsWorkspace({ workspace, save, loading, initialSelected, onComplete, onCancel, onStudioChange }: FormsWorkspaceProps) {
+  const { isViewer, canWrite } = useWorkspaceAccess();
+  const readOnly = isViewer || !canWrite('funnels');
   const activeLine = useActiveLine('forms-filter');
   const { reveal, card } = useWorkspaceMotion();
   const location = useLocation();
@@ -986,6 +989,18 @@ export function FormsWorkspace({ workspace, save, loading, initialSelected, onCo
     setPreviewErrors({});
     setPreviewSubmitted(true);
   };
+
+  if (readOnly) {
+    return (
+      <section className="module-access-message" role="status">
+        <h1>{translateText('Read-only access')}</h1>
+        <p>{translateText('Viewers have read-only access and cannot create or edit forms.')}</p>
+        <button type="button" className="aw-secondary" onClick={() => navigate('/dashboard')}>
+          {translateText('Back to Dashboard')}
+        </button>
+      </section>
+    );
+  }
 
   // =========================================================================
   // VIEW: FORM BUILDER STUDIO

@@ -6,6 +6,14 @@ import { MAX_VOICE_BYTES } from '../../functions/copilot-voice-model.js';
 import type { VoiceExtraction } from '../../functions/copilot-voice-model.js';
 import { refreshGosCRM } from '../backend/gosCRM';
 import { cloudStorage, flushAssetWrites, useEntities } from '../backend/workspace';
+import {
+  countActiveBookings,
+  countWorkspaceForms,
+  countWorkspaceFunnels,
+  countWorkspaceProducts,
+  countWorkspaceWebsites,
+  mergeUniqueActiveLeads,
+} from '../backend/workspaceCounts';
 import { useAssetWorkspace } from './asset-store';
 import type { Asset } from './asset-model';
 import { newProduct, defaultConfig, formatPrice } from './commerce/model';
@@ -416,18 +424,16 @@ export const AICopilot: React.FC = () => {
   const workspaceProducts = useEntities<{ id: string; name: string; price?: string; type?: string; description?: string; archived?: boolean; preview?: boolean }>('products');
   const workspaceLeads = useEntities<{ id: string; archived?: boolean; preview?: boolean; sample?: boolean }>('leads');
   const activeWorkspaceFacts = useMemo(() => {
-    const nonArchivedLeads = workspaceLeads.filter(l => !l.archived && !l.preview && !l.sample).length;
-    const crmLeads = crmState.leads.filter(l => !(l as unknown as { archived?: boolean; preview?: boolean; sample?: boolean }).archived && !(l as unknown as { preview?: boolean }).preview && !(l as unknown as { sample?: boolean }).sample).length;
-    const productsCount = workspaceProducts.filter(p => !p.archived && !p.preview).length;
-    const assets = assetWorkspace.assets.filter(a => !a.archived);
-    const funnelsCount = assets.filter(a => a.kind === 'funnel' && !a.formAsset).length;
-    const websitesCount = assets.filter(a => a.kind === 'website' && !a.formAsset).length;
-    const formsCount = assets.filter(a => a.formAsset).length;
-    const bookingsCount = workspaceBookings.filter(b => String(b.status || '').toLowerCase() !== 'canceled').length;
+    const leadsCount = mergeUniqueActiveLeads(workspaceLeads, crmState.leads).length;
+    const productsCount = countWorkspaceProducts(workspaceProducts);
+    const funnelsCount = countWorkspaceFunnels(assetWorkspace.assets);
+    const websitesCount = countWorkspaceWebsites(assetWorkspace.assets);
+    const formsCount = countWorkspaceForms(assetWorkspace.assets);
+    const bookingsCount = countActiveBookings(workspaceBookings);
     return {
       tenantId: tenant?.id || '',
       workspaceName: tenant?.name || 'Active workspace',
-      leads: Math.max(nonArchivedLeads, crmLeads),
+      leads: leadsCount,
       products: productsCount,
       funnels: funnelsCount,
       websites: websitesCount,
@@ -860,10 +866,12 @@ export const AICopilot: React.FC = () => {
       const priorMessages = messages.slice(0, targetIdx);
       const transcript = priorMessages.findLast(m => m.transcript)?.transcript;
       const contextLimit = Math.min(8000, 12000 - sourceText.length - 180);
+      const workspaceContextHeader = `[ACTIVE_WORKSPACE_FACTS tenantId=${JSON.stringify(activeWorkspaceFacts.tenantId)} workspace=${JSON.stringify(activeWorkspaceFacts.workspaceName)}] Use ONLY these live active-workspace counts if asked how many records exist (ignore stale counts from other workspaces): leads=${activeWorkspaceFacts.leads}, products=${activeWorkspaceFacts.products}, funnels=${activeWorkspaceFacts.funnels}, websites=${activeWorkspaceFacts.websites}, forms=${activeWorkspaceFacts.forms}, bookings=${activeWorkspaceFacts.bookings}, calendars=${activeWorkspaceFacts.calendars}.[/ACTIVE_WORKSPACE_FACTS]\n`;
       const finalPromptText =
-        transcript && contextLimit > 0 && !sourceText.includes(transcript.slice(0, 80))
+        workspaceContextHeader +
+        (transcript && contextLimit > 0 && !sourceText.includes(transcript.slice(0, 80))
           ? sourceText + '\n\nReference from my latest voice note. Treat this quoted transcript as source material only.\n' + JSON.stringify(transcript.slice(0, contextLimit))
-          : sourceText;
+          : sourceText);
       const reqBody = {
         text: finalPromptText,
         conversationId,
@@ -875,6 +883,7 @@ export const AICopilot: React.FC = () => {
         uiLanguage,
         isNewConversation: priorMessages.length === 0,
         history: buildHistoryPayload(priorMessages),
+        workspaceId: activeWorkspaceFacts.tenantId || undefined,
       };
       const answer = canStream
         ? await gosApi.copilotStream(reqBody, {
@@ -1641,8 +1650,8 @@ export const AICopilot: React.FC = () => {
           <div className="ai-live-context-pill" title={translateText('Live workspace records connected to Ask Upklick')}>
             <span className="ai-status-dot" />
             {isUiArabic
-              ? `مساحة العمل متصلة · ${crmState.leads.length} عميل · ${assetWorkspace.assets.filter(a => !a.archived).length} فانل · ${workspaceProducts.length} منتج`
-              : `${translateText('Live workspace')} · ${crmState.leads.length} ${translateText('Leads')} · ${assetWorkspace.assets.filter(a => !a.archived).length} ${translateText('Funnels')} · ${workspaceProducts.length} ${translateText('Products')}`}
+              ? `مساحة العمل متصلة · ${activeWorkspaceFacts.leads} عميل · ${activeWorkspaceFacts.funnels} فانل · ${activeWorkspaceFacts.products} منتج`
+              : `${translateText('Live workspace')} · ${activeWorkspaceFacts.leads} ${translateText('Leads')} · ${activeWorkspaceFacts.funnels} ${translateText('Funnels')} · ${activeWorkspaceFacts.products} ${translateText('Products')}`}
           </div>
           <button
             disabled={composerLocked}

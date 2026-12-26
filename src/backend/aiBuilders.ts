@@ -293,9 +293,7 @@ function synthesizeClientFallback<K extends keyof Drafts>(kind: K, brief: string
     subheadline: page.description,
     cta: page.cta,
     benefits: page.benefits.map(title => ({ title, description: page.description })),
-    testimonials: ar
-      ? [{ author: 'أحمد المنصوري', role: 'عميل', quote: `تجربة احترافية ومثمرة مع ${biz}.` }]
-      : [{ author: 'Alex Morgan', role: 'Client', quote: `Working with ${biz} delivered immediate clarity and results.` }],
+    testimonials: [] as { author: string; role: string; quote: string }[],
     formTitle: ar ? `ابدأ خطوتك مع ${biz}` : `Start Your Next Step with ${biz}`,
     formSubheadline: page.description,
     formCta: page.cta,

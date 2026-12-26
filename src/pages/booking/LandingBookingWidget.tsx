@@ -296,9 +296,11 @@ export function LandingBookingWidget({
       if (!selected) {
         throw new Error('This time slot is no longer available. Please choose another time.');
       }
-      const missing = page.questions.find(
-        q => q.active !== false && q.type !== 'text-block' && q.required && !answers[q.id]?.trim()
-      );
+      const missing = page.questions.find(q => {
+        if (q.active === false || q.type === 'text-block') return false;
+        const isReq = q.id === 'whatsapp' ? Boolean(page.formSettings?.requirePhone === true) : Boolean(q.required);
+        return isReq && !answers[q.id]?.trim();
+      });
       if (missing) throw new Error('Please answer: ' + missing.label);
 
       const screeningIds = new Set<string>([

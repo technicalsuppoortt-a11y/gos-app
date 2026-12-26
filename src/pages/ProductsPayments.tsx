@@ -2,6 +2,7 @@ import { defaultConfig, formatPrice as formatProductPrice } from './commerce/mod
 import { useCurrency } from '../context/CurrencyContext';
 import { thumbnailImageProps } from '../utils/thumbnailImages';
 import { usePaymentMethods } from '../backend/paymentMethods';
+import { useWorkspaceAccess } from './settings/useModuleAccess';
 import { formatDisplayMessage, useUILanguage, localizeNode, translateText } from '../i18n/display';
 import { ProductCardActions } from './commerce/ProductCardActions';
 import { ProductQuickView } from './commerce/ProductQuickView';
@@ -102,6 +103,8 @@ export const ProductsPayments: React.FC<Props> = ({ notify, showModal = false, s
   const [tabParams, setTabParams] = useSearchParams();
   const navigate = useNavigate();
   const products = useProducts();
+  const { isViewer, canWrite } = useWorkspaceAccess();
+  const readOnly = isViewer || !canWrite('products');
 
   const { isPurchased } = usePurchasedProducts();
   const { items: portalItems } = useCustomerPortalLibrary();
@@ -292,14 +295,17 @@ export const ProductsPayments: React.FC<Props> = ({ notify, showModal = false, s
             );
           })
         )}
-        <div className="module-header-actions pp-header-actions"><button className="st-secondary" onClick={() => navigate("/dashboard/products?tab=templates")}>{translateText("Templates")} <ArrowRight size={14} className="pp-rtl-flip"/></button><button
-          className="pp-create"
-          onClick={() => navigate('/dashboard/products-payments/products/new')}
-        >
-          <Plus size={15} />
-          {translateText(' Create Product ')}
-          <ChevronDown size={13} />
-        </button></div>
+        <div className="module-header-actions pp-header-actions">
+          {!readOnly && <button className="st-secondary" onClick={() => navigate("/dashboard/products?tab=templates")}>{translateText("Templates")} <ArrowRight size={14} className="pp-rtl-flip"/></button>}
+          {!readOnly && <button
+            className="pp-create"
+            onClick={() => navigate('/dashboard/products-payments/products/new')}
+          >
+            <Plus size={15} />
+            {translateText(' Create Product ')}
+            <ChevronDown size={13} />
+          </button>}
+        </div>
       </div>
 
       {/* Main Workspace content based on selected tab */}

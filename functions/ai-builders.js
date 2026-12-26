@@ -472,6 +472,7 @@ export async function generateBuilderDraft(request, { db, workspace, apiKey, mod
       'Return ONLY a single valid JSON object matching this exact JSON schema (no markdown prose outside JSON):',
       JSON.stringify(builder.schema),
       'Write every text value in the output language the brief asks for (for example Dutch, German, Arabic or English); if the brief names none, use the language the brief is written in. Produce editable plain text without HTML.',
+      'Do not invent testimonials, pricing, guarantees, statistics, locations, or business claims not explicitly stated in the user brief.',
       'Brief:',
       brief.trim(),
     ].join('\n');

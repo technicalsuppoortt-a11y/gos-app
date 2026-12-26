@@ -395,7 +395,10 @@ function AuthenticatedPlatformToolBoundary({ children }: { children: ReactNode }
   const id = pathname.startsWith('/dashboard/settings/integrations') ? 'webhooks-api' : routes[pathname.replace(/^\/dashboard\/?/, '').replace(/^\//, '').split('/')[0]];
   const tool = tools[id];
   const tenantId = useSelector((s: RootState) => s.auth.tenant?.id);
-  const uid = useSelector((s: RootState) => s.auth.user?.accountType === 'agency' ? null : s.auth.user?.id ?? null);
+  const impersonation = useSelector((s: RootState) => s.auth.impersonation);
+  const uid = useSelector((s: RootState) =>
+    s.auth.user?.accountType === 'agency' ? null : (s.auth.user?.ownerId || s.auth.user?.id || null),
+  );
   const { data: sub, loading: subLoading } = useSubscription(uid);
   const [plan, setPlan] = useState(() => (tenantId ? (warmTenantPlanCache.get(tenantId) ?? '') : ''));
   useEffect(() => {
@@ -415,7 +418,7 @@ function AuthenticatedPlatformToolBoundary({ children }: { children: ReactNode }
   const optIn = Boolean(id) && isOptInTool(id);
   if (optIn && loading) return null;
   if (!loading && (!error || optIn) && !toolPolicyAllows(tool, plan, id)) return <section className="module-access-message"><h1>{localizePair(initialTools.find(t => t.id === id)?.name)}</h1><p>{tool?.maintenanceNotice || (ar ? 'هذه الأداة غير متاحة حاليًا. تواصل مع المسؤول.' : translateText('This tool is currently unavailable. Contact your administrator.'))}</p><a href="/dashboard/support">{ar ? 'الدعم' : translateText('Contact support')}</a></section>;
-  if (id && sub && !subLoading) {
+  if (id && sub && !subLoading && !impersonation) {
     const status = effectiveStatus(sub);
     const name = localizePair(initialTools.find(t => t.id === id)?.name);
     const billingLink = <a href="/dashboard/settings/billing?tab=plans">{ar ? 'الاشتراك والباقات' : translateText('View plans')}</a>;

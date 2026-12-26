@@ -807,9 +807,9 @@ export const AIEmployeeTab: React.FC<Props> = ({
               <h2>{employeeName}</h2>
             </div>
             <span className="fu-emp-role-pill">{t('AI Employee', 'موظف ذكاء اصطناعي')}</span>
-            <span className={`fu-emp-status ${assistant.live_enabled ? 'is-active' : 'is-paused'}`}>
+            <span className={`fu-emp-status ${assistant.live_enabled && activeChannelCount > 0 ? 'is-active' : 'is-paused'}`}>
               <i />
-              {assistant.live_enabled ? t('Active', 'نشط') : t('Paused', 'متوقف')}
+              {assistant.live_enabled && activeChannelCount > 0 ? t('Active', 'نشط') : t('Paused', 'متوقف')}
             </span>
             <small className="fu-emp-channels-note">
               {isAr
@@ -948,7 +948,7 @@ export const AIEmployeeTab: React.FC<Props> = ({
             <button type="button" className="fu-emp-perf-head-btn" onClick={onOpenOverview}>
               <BarChart3 size={17} strokeWidth={2.2} />
               <b>{t('Performance', 'الأداء')}</b>
-              <span>({isAr ? `آخر ${overview.days} أيام` : `Last ${overview.days} days`})</span>
+              <span>({isAr ? `بيانات مساحة العمل · نشاط ${overview.days} أيام` : `Workspace · ${overview.days}d activity`})</span>
             </button>
             <button
               type="button"

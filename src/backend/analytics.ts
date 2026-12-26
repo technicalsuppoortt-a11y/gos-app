@@ -5,6 +5,7 @@ import type { RootState } from '../store';
 import { auth, db } from './firebase';
 import { decodeFirestoreValue } from './firestoreCodec';
 import { safeDate } from '../utils/safeDate';
+import { registerScopedCacheClearer } from './bootCache';
 
 export type DateRange = { start: string; end: string };
 export type AnalyticsRow = Record<string, unknown> & { id: string };
@@ -73,6 +74,10 @@ const LIVE_COLLECTIONS = [
 const CORE_READY_COLLECTIONS = ['orders', 'transactions', 'leads', 'bookings', 'products', 'conversations'] as const;
 
 const warmAnalyticsCache = new Map<string, WorkspaceAnalyticsData>();
+
+registerScopedCacheClearer(() => {
+  warmAnalyticsCache.clear();
+});
 
 function rememberWarmAnalytics(baseKey: string, snapshot: WorkspaceAnalyticsData) {
   if (!baseKey) return;

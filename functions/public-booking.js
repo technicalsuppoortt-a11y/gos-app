@@ -189,7 +189,15 @@ export const publicBooking = onCall({ region: 'us-central1', cors: true, invoker
       const candidate = { ...booking, calendarId: calendarRef.id };
       const failure = validateBooking(calendar, candidate, busy);
       if (failure) throw new HttpsError('failed-precondition', failure);
-      const missing = (calendar.questions ?? []).find(q => q.active !== false && q.required && q.type !== 'text-block' && !q.isScreening && !String(booking.customAnswers?.[q.id] ?? '').trim());
+      const isPhoneRequired = Boolean(calendar.formSettings?.requirePhone === true);
+      const missing = (calendar.questions ?? []).find(q => {
+        if (q.active === false || q.type === 'text-block' || q.isScreening) return false;
+        if (q.id === 'whatsapp') {
+          if (!isPhoneRequired) return false;
+          return !String(booking.whatsapp || booking.customAnswers?.whatsapp || '').trim();
+        }
+        return Boolean(q.required) && !String(booking.customAnswers?.[q.id] ?? '').trim();
+      });
       if (missing) throw new HttpsError('invalid-argument', `Please answer: ${missing.label}`);
       saved = Object.fromEntries(['id', 'name', 'email', 'whatsapp', 'date', 'time', 'start', 'duration', 'timezone', 'location', 'source', 'fromAd', 'customAnswers', 'guests'].map(key => [key, booking[key] ?? null]));
       saved.calendarId = calendarRef.id; saved.serviceName = calendar.name;

@@ -6,20 +6,40 @@ export type MetaConfig = { app_id: string | null; graph_version: string; login_c
  * one-time claim. Tokens never reach the browser.
  */
 export function metaConnectWindow(popup: Window, url: string): Promise<string> {
+  let expectedOrigin = ''
+  try {
+    expectedOrigin = new URL(url).origin
+  } catch {
+    expectedOrigin = ''
+  }
   popup.location.href = url
   return new Promise((resolve, reject) => {
-    const finish = (error: string | null, claim?: string) => {
+    let settled = false
+    let closeGraceTimer: ReturnType<typeof setTimeout> | null = null
+    const cleanup = () => {
       window.removeEventListener('message', onMessage)
       clearInterval(timer)
+      if (closeGraceTimer) clearTimeout(closeGraceTimer)
+    }
+    const finish = (error: string | null, claim?: string) => {
+      if (settled) return
+      settled = true
+      cleanup()
       if (error || !claim) reject(new Error(error ?? 'Facebook did not finish connecting. Please try again.'))
       else resolve(claim)
     }
     const onMessage = (e: MessageEvent) => {
-      if (e.source !== popup || e.data?.type !== 'meta-connect') return
+      if (e.data?.type !== 'meta-connect') return
+      const trustedSource = e.source === popup || (expectedOrigin !== '' && e.origin === expectedOrigin && typeof e.data?.ok === 'boolean')
+      if (!trustedSource) return
       finish(e.data.ok === true ? null : 'Facebook did not finish connecting. Please try again.', e.data.claim)
     }
     const timer = setInterval(() => {
-      if (popup.closed) finish('The Facebook window was closed before finishing.')
+      if (popup.closed && !closeGraceTimer) {
+        closeGraceTimer = setTimeout(() => {
+          finish('The Facebook window was closed before finishing.')
+        }, 350)
+      }
     }, 500)
     window.addEventListener('message', onMessage)
   })

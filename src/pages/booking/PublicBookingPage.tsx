@@ -498,9 +498,11 @@ function PublicBookingFlow({
           throw new Error('This time or meeting option is no longer available. Choose another time.');
         }
 
-        const missing = currentPage.questions.find(
-          q => q.active !== false && q.type !== 'text-block' && q.required && !answers[q.id]?.trim()
-        );
+        const missing = currentPage.questions.find(q => {
+          if (q.active === false || q.type === 'text-block') return false;
+          const isReq = q.id === 'whatsapp' ? Boolean(currentPage.formSettings?.requirePhone === true) : Boolean(q.required);
+          return isReq && !answers[q.id]?.trim();
+        });
         if (missing) throw new Error('Please answer: ' + missing.label);
 
         if (!rescheduleId) {

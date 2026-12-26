@@ -11,6 +11,7 @@ import { GosApiError } from './gosTransport';
 import { doc, getDoc, updateDoc, setDoc, deleteDoc } from 'firebase/firestore';
 import { callBackend, db } from './firebase';
 import { moveLead } from '../store/slices/crmSlice';
+import { registerScopedCacheClearer } from './bootCache';
 
 const missingApiLead = (error: unknown) => error instanceof GosApiError &&
   (error.code === 'lead_not_found' || error.status === 404 && /lead.*not.found|lead_not_found/i.test(error.message));
@@ -23,7 +24,12 @@ async function moveWorkspaceLead(id: string, stage: string) {
   // consent/booking metadata; creating a new API ID would duplicate this contact.
   const ref = doc(db, 'tenants', scope, 'leads', id);
   if (!(await getDoc(ref)).exists()) throw new Error('This lead is no longer available in your workspace.');
-  await updateDoc(ref, { stage, lifecycleStage: stage, lastActivity: new Date().toISOString() });
+  await updateDoc(ref, {
+    stage,
+    lifecycleStage: stage,
+    ...(stage === 'QUALIFIED' ? { qualificationStatus: 'Qualified' } : {}),
+    lastActivity: new Date().toISOString(),
+  });
   if (store.getState().auth.tenant?.id !== scope) return;
   store.dispatch({ type: 'crm/setLeadBackend', payload: { scope, id, backend: 'firestore' } });
   store.dispatch(moveLead({ id, stage: stage as CanonicalLead['lifecycleStage'] }));
@@ -168,6 +174,12 @@ const CRM_SOFT_FRESH_MS = 15_000;
 const warmCrmSyncedScopes = new Set<string>();
 const lastCrmSyncAtByScope = new Map<string, number>();
 const inFlightCrmSyncByScope = new Map<string, Promise<void>>();
+
+registerScopedCacheClearer(() => {
+  warmCrmSyncedScopes.clear();
+  lastCrmSyncAtByScope.clear();
+  inFlightCrmSyncByScope.clear();
+});
 
 function crmSwrKey(activeScope: string): string {
   return `gos.crm.swr.v1:${activeScope}`;

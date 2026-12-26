@@ -8,7 +8,8 @@ import {
 } from 'lucide-react'
 import { uiDirection, useUILanguage, translateText as t } from '../../i18n/display'
 import { showToast } from '../../utils/toast'
-import { api as channelApi, type Channel } from '../flow-builder/api'
+import { api as channelApi, isChannelLinked, type Channel } from '../flow-builder/api'
+import { useWorkspaceAccess } from '../settings/useModuleAccess'
 import { templatesApi, type TemplateButtonDraft, type TemplateCategory, type TemplateDraft, type WaTemplate } from './api'
 import { deleteDraft, listDrafts, newDraft, saveDraft, type ButtonRow, type HeaderKind, type Section, type TemplateWorkDraft } from './drafts'
 import { Select } from '../../components/ui/Select'
@@ -61,12 +62,25 @@ function WhatsAppMark({ size = 18 }: { size?: number }) {
 
 export function WaTemplatesTab() {
   useUILanguage()
+  const { isViewer, canWrite } = useWorkspaceAccess()
+  const readOnly = isViewer || !canWrite('follow-up')
   const [draft, setDraft] = React.useState<TemplateWorkDraft | null>(null)
   const [channel, setChannel] = React.useState<Channel | null | undefined>(undefined)
 
   React.useEffect(() => {
-    channelApi.channels().then(list => setChannel(list.find(c => c.channel === 'whatsapp' && c.status === 'connected') ?? null)).catch(() => setChannel(null))
+    channelApi.channels().then(list => setChannel(list.find(c => c.channel === 'whatsapp' && isChannelLinked(c)) ?? null)).catch(() => setChannel(null))
   }, [])
+
+  if (readOnly) {
+    return (
+      <div className="cp-root">
+        <section className="module-access-message" role="status">
+          <h1>{t('Read-only access')}</h1>
+          <p>{t('Viewers have read-only access and cannot create or edit WhatsApp templates.')}</p>
+        </section>
+      </div>
+    )
+  }
 
   if (channel === undefined) return <div className="cp-root"><AutomationLoading label={t('Loading…')} /></div>
   if (!channel) return (

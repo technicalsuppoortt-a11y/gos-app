@@ -1578,7 +1578,7 @@ export function WorkspaceData({ children }: { children: ReactNode }) {
       requestResources.current = (forceAll = false) => {
         if (!isCurrent()) return;
         const needed = forceAll ? allowed : required();
-        if ((forceAll || (!isAnalyticsRoute(pathRef.current) && !isSupportRoute(pathRef.current) && !isMediaStorageRoute(pathRef.current) && !isAutomationOrFollowUpRoute(pathRef.current))) && !subscribed.has('__checkoutRequestsSync')) {
+        if ((forceAll || (!isAnalyticsRoute(pathRef.current) && !isSupportRoute(pathRef.current) && !isMediaStorageRoute(pathRef.current))) && !subscribed.has('__checkoutRequestsSync')) {
           subscribed.add('__checkoutRequestsSync');
           unsubscribers.push(
             onSnapshot(

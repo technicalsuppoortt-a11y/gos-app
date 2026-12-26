@@ -755,7 +755,12 @@ export const Inbox: React.FC<Props> = ({ aiMode, setAiMode, setSent }) => {
     () => gosAI.sources.filter((s) => s.status === 'ready' && s.type !== 'instructions').length,
     [gosAI.sources],
   );
-  const workspaceAiLive = demoInbox ? aiMode : Boolean(gosAI.assistant.live_enabled);
+  const workspaceAiLive = demoInbox
+    ? aiMode
+    : Boolean(
+        gosAI.assistant.live_enabled &&
+          Object.values(gosAI.assistant.channels ?? {}).some(Boolean),
+      );
   const activeChannelKey = active.channel === 'email' ? 'webchat' : active.channel;
   const activeChannelLive = demoInbox ? true : Boolean(gosAI.assistant.channels?.[activeChannelKey]);
   const aiReplying = workspaceAiLive && activeChannelLive && active.aiAutoReply && !active.takenOver;

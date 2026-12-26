@@ -1,5 +1,6 @@
 import { AutomationLoading } from '../AutomationLoading'
 import { translateText, useUILanguage } from '../../i18n/display'
+import { useWorkspaceAccess } from '../settings/useModuleAccess'
 import { useEffect, useRef, useState } from 'react'
 import { ArrowLeft, PencilLine, CalendarDays, FilePlus2, Layers, LayoutTemplate, Play, Plus, Search, Send, Sparkles, Target, Trash2, Workflow, Zap } from 'lucide-react'
 import { BarsCard, KpiRow, SectionHead, SubTabs, TopList } from '../automation-hub/SectionKit'
@@ -30,21 +31,35 @@ const targetUrl = (t: Target | null) => `${location.pathname}?tab=flows${t ? 'fl
 /** The Automation tab of AI Follow-Up. State lives in the URL: ?tab=flows[&flow=id | &draft=id] (?tab=channels now redirects to Settings › Integrations). */
 export function FlowBuilderTab() {
   useUILanguage()
+  const { isViewer, canWrite } = useWorkspaceAccess()
+  const readOnly = isViewer || !canWrite('follow-up')
   const params = new URLSearchParams(location.search)
   const [target, setTarget] = useState<Target | null>(() => params.get('flow') ? { flow: params.get('flow')! } : params.get('draft') ? { draft: params.get('draft')! } : null)
   const open = (t: Target | null) => {
+    if (t && readOnly) return
     history.replaceState(history.state, '', targetUrl(t))
     setTarget(t)
   }
   // Channels moved to Settings › Integrations; old ?tab=channels links land there.
   if (params.get('tab') === 'channels') { location.replace('/dashboard/settings/integrations'); return null }
+  if (target && readOnly) {
+    return (
+      <div className="fb-root">
+        <section className="module-access-message" role="status">
+          <h1>{translateText('Read-only access')}</h1>
+          <p>{translateText('Viewers have read-only access and cannot create or edit automation flows.')}</p>
+          <button type="button" className="ak-btn ak-btn-outline" onClick={() => open(null)}>{translateText('Back to Automation Flows')}</button>
+        </section>
+      </div>
+    )
+  }
   return (
     <div className={`fb-root${target ? ' fb-root-builder' : ''}`}>
       {target
         ? <Builder key={'flow' in target ? target.flow : target.draft} target={target} onBack={() => open(null)}
             // Naming a draft saves it as an automation: only the URL changes, the builder stays open.
             onSaved={id => history.replaceState(history.state, '', targetUrl({ flow: id }))} />
-        : <FlowList onOpen={open} />}
+        : <FlowList onOpen={open} readOnly={readOnly} />}
     </div>
   )
 }
@@ -53,7 +68,7 @@ type Row = Awaited<ReturnType<typeof api.list>>[number]
 type Filter = 'all' | 'unsaved' | Flow['status']
 const STATUS_LABEL: Record<Flow['status'], string> = { live: 'Published', draft: 'Draft', stopped: 'Stopped' }
 
-function FlowList({ onOpen }: { onOpen: (t: Target) => void }) {
+function FlowList({ onOpen, readOnly }: { onOpen: (t: Target) => void; readOnly: boolean }) {
   const lang = useUILanguage()
   const [flows, setFlows] = useState<Row[] | null>(null)
   const [drafts, setDrafts] = useState<FlowWorkDraft[]>(listFlowDrafts)
@@ -68,7 +83,7 @@ function FlowList({ onOpen }: { onOpen: (t: Target) => void }) {
   const [dialog, setDialog] = useState<'templates' | 'ai' | null>(() => {
     if (sessionStorage.getItem('fb-open-create') !== '1') return null
     sessionStorage.removeItem('fb-open-create')
-    return 'templates'
+    return readOnly ? null : 'templates'
   })
 
   useEffect(() => { retryOnRateLimit(() => api.list()).then(setFlows).catch(e => setError(e.message)) }, [])
@@ -121,10 +136,14 @@ function FlowList({ onOpen }: { onOpen: (t: Target) => void }) {
     <main className="fbp-list">
       <div className="ak-section">
         <SectionHead icon={<Zap size={32} strokeWidth={1.8} />} title="Automation Flows" subtitle="Create automated workflows to engage, follow up and convert leads.">
-          <button type="button" className="ak-btn ak-btn-outline" onClick={() => setDialog('templates')}><LayoutTemplate size={16} />{translateText('Templates')}</button>
-          <button type="button" className="ak-btn" onClick={() => setDialog('templates')}><Plus size={16} />{translateText('Create Flow')}</button>
+          {!readOnly && (
+            <>
+              <button type="button" className="ak-btn ak-btn-outline" onClick={() => setDialog('templates')}><LayoutTemplate size={16} />{translateText('Templates')}</button>
+              <button type="button" className="ak-btn" onClick={() => setDialog('templates')}><Plus size={16} />{translateText('Create Flow')}</button>
+            </>
+          )}
         </SectionHead>
-        <SubTabs tabs={['Overview', 'Flows', 'Templates'] as const} value={section} onChange={v => v === 'Templates' ? setDialog('templates') : setSection(v)} />
+        <SubTabs tabs={readOnly ? (['Overview', 'Flows'] as const) : (['Overview', 'Flows', 'Templates'] as const)} value={section} onChange={v => v === 'Templates' ? (!readOnly && setDialog('templates')) : setSection(v)} />
         {section === 'Overview' && flows !== null && <>
           <KpiRow items={[
             { label: 'Active Flows', value: flows ? String(flows.filter(f => f.status === 'live').length) : '…', icon: Layers },
@@ -190,8 +209,14 @@ function FlowList({ onOpen }: { onOpen: (t: Target) => void }) {
                   <td data-label={label('status')}><span className={'fbp-status is-' + (row.draft ? 'unsaved' : row.status)}><i aria-hidden="true" /><span>{translateText(row.draft ? 'Not saved' : STATUS_LABEL[row.status] || 'Unknown status')}</span></span></td>
                   <td data-label={label('updated')}><time dateTime={row.updated ? new Date(row.updated).toISOString() : undefined}><CalendarDays size={14} aria-hidden="true" />{row.updated ? date(new Date(row.updated).toISOString()) : '—'}</time></td>
                   <td data-label={label('actions')}><div className="fbp-table-actions">
-                    <button type="button" className="fb-btn fb-btn-secondary" onClick={() => onOpen(row.draft ? { draft: row.draft.id } : { flow: row.flow!.id })}><PencilLine size={14} aria-hidden="true" />{translateText(row.draft ? 'Continue' : 'Edit')}</button>
-                    {row.draft && <button type="button" className="fbc-icon-btn" aria-label={translateText('Delete draft')} title={translateText('Delete draft')} onClick={() => removeDraft(row.draft!)}><Trash2 size={16} /></button>}
+                    {readOnly ? (
+                      <span className="fb-muted">{translateText('Read-only')}</span>
+                    ) : (
+                      <>
+                        <button type="button" className="fb-btn fb-btn-secondary" onClick={() => onOpen(row.draft ? { draft: row.draft.id } : { flow: row.flow!.id })}><PencilLine size={14} aria-hidden="true" />{translateText(row.draft ? 'Continue' : 'Edit')}</button>
+                        {row.draft && <button type="button" className="fbc-icon-btn" aria-label={translateText('Delete draft')} title={translateText('Delete draft')} onClick={() => removeDraft(row.draft!)}><Trash2 size={16} /></button>}
+                      </>
+                    )}
                   </div></td>
                 </tr>)}
                 {!rows.length && <tr><td colSpan={4} className="fb-muted fbp-none">{translateText('No automations match.')}</td></tr>}

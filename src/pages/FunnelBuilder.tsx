@@ -174,9 +174,14 @@ export function FunnelBuilder() {
   const go = (target: string) =>
     navigate(`${/^(funnels|websites|forms|domains)(?:\/|$|\?)/.test(target) ? base : '/dashboard'}/${target}`);
 
-  const { isViewer } = useWorkspaceAccess();
+  const { isViewer, canWrite } = useWorkspaceAccess();
+  const readOnly = isViewer || !canWrite('funnels');
   const assetsServerReady = useResourceServerReady('assets');
   const installAsset = async (created: Asset, openOverview = false) => {
+    if (readOnly) {
+      showToast.error(translateText('You do not have permission to create or edit funnels, websites, or forms.'));
+      return;
+    }
     const branded = applyFunnelBrand(created, brandKit);
     await setWorkspace(current => ({
       ...current,
@@ -525,6 +530,23 @@ export function FunnelBuilder() {
 
   // Create Funnel opens as a professional popup over the funnels hub.
   const createFunnelOpen = section === 'funnels' && assetId === 'new';
+  if (readOnly && (isCreatorRoute || editing || createFunnelOpen)) {
+    return (
+      <div className="aw-workspace aw-dashboard aw-funnels-workspace">
+        <Empty
+          title={translateText('Read-only access')}
+          description={translateText('Viewers cannot create or edit funnels, websites, or forms. Contact your workspace owner to upgrade your role.')}
+          action={
+            <button className="aw-primary" onClick={() => go(section)}>
+              {translateText('Back to ')}
+              {localizeNode(section)}
+              <ArrowRight size={14} />
+            </button>
+          }
+        />
+      </div>
+    );
+  }
   const createFunnelModal = createFunnelOpen ? (
     <CreateFunnelDialog onClose={() => go('funnels')}>
       <CreateFunnelPage
@@ -900,7 +922,7 @@ export function FunnelBuilder() {
 
       <div className="aw-stage-inner">
       {localizeNode(
-        isViewer && (isCreatorRoute || editing) ? (
+        readOnly && (isCreatorRoute || editing) ? (
           <Empty
             title={translateText('Read-only access')}
             description={translateText('Viewers cannot create or edit funnels, websites, or forms. Contact your workspace owner to upgrade your role.')}

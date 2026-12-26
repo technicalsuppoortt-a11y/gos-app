@@ -33,7 +33,11 @@ export type AIFunnelGenerationPhase = 'analyzing' | 'generating' | 'assembling';
 
 const NICHE_HERO_IMAGES: { match: RegExp; url: string }[] = [
   {
-    match: /laser|hair removal|ipl|skincare|skin care|dermatolog|aesthetic|beauty|salon|spa|cosmetic|facial|ليزر|إزالة الشعر|ازالة الشعر|بشرة|عناية بالبشرة|تجميل|صالون|جلدية/i,
+    match: /laser|hair removal|ipl|dermatolog|aesthetic clinic|skin clinic|laser clinic|عيادة ليزر|عيادة جلدية|عيادة تجميل|ليزر|إزالة الشعر|ازالة الشعر|جلدية/i,
+    url: 'https://images.unsplash.com/photo-1519494026892-80bbd2d6fd0d?auto=format&fit=crop&w=1400&q=80',
+  },
+  {
+    match: /skincare|skin care|beauty|salon|spa|cosmetic|facial|بشرة|عناية بالبشرة|تجميل|صالون/i,
     url: 'https://images.unsplash.com/photo-1570172619644-dfd03ed5d881?auto=format&fit=crop&w=1400&q=80',
   },
   {
@@ -65,15 +69,19 @@ const NICHE_HERO_IMAGES: { match: RegExp; url: string }[] = [
 const DEFAULT_HERO_IMAGE =
   'https://images.unsplash.com/photo-1551434678-e076c223a692?auto=format&fit=crop&w=1400&q=80';
 
-function pickHeroImage(niche: string, offer: string): string {
-  return (NICHE_HERO_IMAGES.find(item => item.match.test(niche)) || NICHE_HERO_IMAGES.find(item => item.match.test(offer)))?.url || DEFAULT_HERO_IMAGE;
+function pickHeroImage(niche: string, offer: string, businessName = ''): string {
+  for (const context of [niche, offer, businessName]) {
+    const match = NICHE_HERO_IMAGES.find(item => item.match.test(context));
+    if (match) return match.url;
+  }
+  return DEFAULT_HERO_IMAGE;
 }
 
-function cleanPriceNumber(rawPrice?: string, goal?: AIFunnelGoal): string {
+function cleanPriceNumber(rawPrice?: string, _goal?: AIFunnelGoal): string {
   const normalized = toWesternDigits((rawPrice || '').trim());
   const match = normalized.match(/\d+(?:[.,]\d+)?/);
   if (match) return match[0].replace(',', '');
-  return goal === 'sale' ? '97' : '0';
+  return '0';
 }
 
 function w(text: unknown, fallback = ''): string {
@@ -119,8 +127,9 @@ export function synthesizeTailoredDraft(brief: AIFunnelBrief): FunnelArchitectDr
           : 'Complete Flagship System & Implementation Toolkit'
   );
   const numericPrice = cleanPriceNumber(brief.price, brief.goal);
+  const hasPositivePrice = Boolean(numericPrice && Number(numericPrice) > 0);
   const priceDisplay =
-    numericPrice && Number(numericPrice) > 0 ? `${numericPrice} ${brief.currency}` : ar ? 'مجاناً 100%' : '100% Free';
+    hasPositivePrice ? `${numericPrice} ${brief.currency}` : ar ? 'مجاناً 100%' : '100% Free';
 
   if (ar) {
     const tonePrefix =
@@ -166,8 +175,8 @@ export function synthesizeTailoredDraft(brief: AIFunnelBrief): FunnelArchitectDr
           description: w(`مصمم لمعالجة تحديات (${audience}) وتحويلها إلى نتائج قابلة للقياس خلال أيام.`),
         },
         {
-          title: w('أدوات جاهزة ودعم موثوق 24/7'),
-          description: w(`احصل على كل القوالب والملفات التطبيقية المرافقة لـ ${offer} فور إتمام خطوتك.`),
+          title: w('أدوات جاهزة وخطوات واضحة'),
+          description: w(`احصل على كل التفاصيل والخطوات التطبيقية المرافقة لـ ${offer} فور إتمام خطوتك.`),
         },
       ],
       testimonials: [],
@@ -228,8 +237,10 @@ export function synthesizeTailoredDraft(brief: AIFunnelBrief): FunnelArchitectDr
           : w(`إتمام الطلب الآمن — ${offer}`),
       orderSummary:
         brief.goal === 'booking'
-          ? w('جلسة استشارية مركزة لمدة 30 دقيقة عبر الإنترنت مع خطة عمل مخصصة.')
-          : w(`وصول فوري وكامل إلى ${offer} من ${biz} مقابل ${priceDisplay} مع ضمان الجودة لمدة 30 يوماً.`),
+          ? w(`جلسة استشارية مخصصة مع ${biz} لمناقشة احتياجاتك والخطوة التالية المناسبة.`)
+          : hasPositivePrice
+            ? w(`تفاصيل الطلب والوصول إلى ${offer} من ${biz} مقابل ${priceDisplay}.`)
+            : w(`احجز أو أرسل طلبك للحصول على ${offer} من ${biz}.`),
       thankYouHeadline:
         brief.goal === 'audience'
           ? w(`تم التسجيل بنجاح! نسختك من ${offer} جاهزة الآن`)
@@ -357,8 +368,10 @@ export function synthesizeTailoredDraft(brief: AIFunnelBrief): FunnelArchitectDr
         : w(`Complete Your Secure Order — ${offer}`),
     orderSummary:
       brief.goal === 'booking'
-        ? w('Focused 30-minute 1-on-1 strategy call with a custom action plan.')
-        : w(`Instant lifetime access to ${offer} by ${biz} (${priceDisplay}) backed by a 30-day satisfaction guarantee.`),
+        ? w(`A tailored consultation with ${biz} to review your goals and recommended next steps.`)
+        : hasPositivePrice
+          ? w(`Order details and access for ${offer} by ${biz} (${priceDisplay}).`)
+          : w(`Submit your request for ${offer} from ${biz}.`),
     thankYouHeadline:
       brief.goal === 'audience'
         ? w(`You're In! Your ${offer} Is Ready`)
@@ -463,7 +476,7 @@ export function buildAIFunnelAsset(brief: AIFunnelBrief, draft: FunnelArchitectD
   const ar = brief.language === 'ar';
   const align = ar ? 'Right' : 'Left';
   const accent = brief.accentColor || (brief.goal === 'audience' ? '#059669' : brief.goal === 'booking' ? '#0284c7' : '#4F46E5');
-  const heroImg = pickHeroImage(brief.niche, brief.offer);
+  const heroImg = pickHeroImage(brief.niche, brief.offer, brief.businessName);
   const funnelTitle = w(
     brief.funnelName?.trim() ||
       `${brief.businessName.trim()} · ${
@@ -481,8 +494,9 @@ export function buildAIFunnelAsset(brief: AIFunnelBrief, draft: FunnelArchitectD
       }`
   );
   const numericPrice = cleanPriceNumber(brief.price, brief.goal);
+  const hasPositivePrice = Boolean(numericPrice && Number(numericPrice) > 0);
   const priceDisplay =
-    numericPrice && Number(numericPrice) > 0 ? `${numericPrice} ${brief.currency}` : ar ? 'مجاناً 100%' : '100% Free';
+    hasPositivePrice ? `${numericPrice} ${brief.currency}` : ar ? 'مجاناً 100%' : '100% Free';
 
   const benefitCols: BuilderSection[][] = draft.benefits.slice(0, 3).map((item, idx) => [
     makeSection(
@@ -702,8 +716,7 @@ export function buildAIFunnelAsset(brief: AIFunnelBrief, draft: FunnelArchitectD
           {
             items: JSON.stringify([
               { value: 'Step 2 / 2', label: ar ? 'اكتمل التسجيل' : 'Registration Complete' },
-              { value: '100%', label: ar ? 'جاهز للتحميل الآن' : 'Ready for Download' },
-              { value: '24/7', label: ar ? 'وصول مفتوح' : 'On-Demand Access' },
+              { value: ar ? 'جاهز' : 'Ready', label: ar ? 'التفاصيل متاحة الآن' : 'Details Available' },
             ]),
           },
           { backgroundColor: '#ffffff', padding: '24', textAlign: 'Center' }
@@ -766,8 +779,7 @@ export function buildAIFunnelAsset(brief: AIFunnelBrief, draft: FunnelArchitectD
           '',
           {
             items: JSON.stringify([
-              { value: '30 Min', label: ar ? 'مدة الجلسة المركزة' : 'Focused 1-on-1 Session' },
-              { value: priceDisplay, label: ar ? 'رسوم الجلسة' : 'Session Investment' },
+              { value: priceDisplay, label: ar ? 'رسوم الاستشارة' : 'Consultation Fee' },
             ]),
           },
           { backgroundColor: '#f0f9ff', padding: '24', textAlign: 'Center' }
@@ -780,7 +792,7 @@ export function buildAIFunnelAsset(brief: AIFunnelBrief, draft: FunnelArchitectD
           { backgroundColor: '#f8fafc', padding: '36', textAlign: align },
           benefitCols
         ),
-        testimonialsSection,
+        ...(draft.testimonials.length ? [testimonialsSection] : []),
         faqSection,
         makeSection(
           'Hero',
@@ -900,9 +912,7 @@ export function buildAIFunnelAsset(brief: AIFunnelBrief, draft: FunnelArchitectD
           '',
           {
             items: JSON.stringify([
-              { value: 'Step 3 / 3', label: ar ? 'تم تأكيد الحجز' : 'Session Confirmed' },
-              { value: '30 Min', label: ar ? 'مكالمة فيديو مباشرة' : '1-on-1 Video Session' },
-              { value: '24h', label: ar ? 'تذكير تلقائي قبل الموعد' : 'Automated SMS/Email Reminder' },
+              { value: 'Step 3 / 3', label: ar ? 'تم استلام طلب الحجز' : 'Session Request Received' },
             ]),
           },
           { backgroundColor: '#ffffff', padding: '24', textAlign: 'Center' }
@@ -917,7 +927,8 @@ export function buildAIFunnelAsset(brief: AIFunnelBrief, draft: FunnelArchitectD
     const salesId = crypto.randomUUID();
     const orderId = crypto.randomUUID();
     const thanksId = crypto.randomUUID();
-    const checkoutPrice = numericPrice && Number(numericPrice) > 0 ? numericPrice : '97';
+    const hasExplicitPositivePrice = Boolean(numericPrice && Number(numericPrice) > 0);
+    const checkoutPrice = hasExplicitPositivePrice ? numericPrice : '';
 
     const salesPage: BuilderPage = {
       id: salesId,
@@ -952,17 +963,21 @@ export function buildAIFunnelAsset(brief: AIFunnelBrief, draft: FunnelArchitectD
           },
           { backgroundColor: '#0f172a', customCss: 'color:#ffffff;', padding: '48', textAlign: align }
         ),
-        makeSection(
-          'Stats',
-          '',
-          '',
-          {
-            items: JSON.stringify([
-              { value: `${checkoutPrice} ${brief.currency}`, label: ar ? 'استثمار لمرة واحدة' : 'Offer Price' },
-            ]),
-          },
-          { backgroundColor: '#eef2ff', padding: '24', textAlign: 'Center' }
-        ),
+        ...(hasExplicitPositivePrice
+          ? [
+              makeSection(
+                'Stats',
+                '',
+                '',
+                {
+                  items: JSON.stringify([
+                    { value: `${checkoutPrice} ${brief.currency}`, label: ar ? 'استثمار لمرة واحدة' : 'Offer Price' },
+                  ]),
+                },
+                { backgroundColor: '#eef2ff', padding: '24', textAlign: 'Center' }
+              ),
+            ]
+          : []),
         makeSection(
           'Columns',
           ar ? 'لماذا يختار العملاء هذا النظام؟' : 'Everything Included in Your Offer',
@@ -971,27 +986,31 @@ export function buildAIFunnelAsset(brief: AIFunnelBrief, draft: FunnelArchitectD
           { backgroundColor: '#f8fafc', padding: '36', textAlign: align },
           benefitCols
         ),
-        makeSection(
-          'Pricing',
-          ar ? 'ملخص العرض والانضمام الفوري' : 'Complete Offer Stack & Pricing',
-          draft.orderSummary,
-          {
-            plans: JSON.stringify([
-              {
-                id: crypto.randomUUID(),
-                name: w(brief.offer || brief.businessName),
-                price: checkoutPrice,
-                period: ar ? 'دفعة واحدة' : 'one-time',
-                features: draft.benefits.map(b => b.title),
-                button: draft.cta,
-                highlighted: true,
-                destinationType: 'Next Step',
-                destination: orderId,
-              },
-            ]),
-          },
-          { backgroundColor: '#ffffff', padding: '36', textAlign: align }
-        ),
+        ...(hasExplicitPositivePrice
+          ? [
+              makeSection(
+                'Pricing',
+                ar ? 'ملخص العرض والانضمام الفوري' : 'Complete Offer Stack & Pricing',
+                draft.orderSummary,
+                {
+                  plans: JSON.stringify([
+                    {
+                      id: crypto.randomUUID(),
+                      name: w(brief.offer || brief.businessName),
+                      price: checkoutPrice,
+                      period: ar ? 'دفعة واحدة' : 'one-time',
+                      features: draft.benefits.map(b => b.title),
+                      button: draft.cta,
+                      highlighted: true,
+                      destinationType: 'Next Step',
+                      destination: orderId,
+                    },
+                  ]),
+                },
+                { backgroundColor: '#ffffff', padding: '36', textAlign: align }
+              ),
+            ]
+          : []),
         ...(draft.testimonials.length ? [testimonialsSection] : []),
         faqSection,
         makeSection(
@@ -1048,18 +1067,22 @@ export function buildAIFunnelAsset(brief: AIFunnelBrief, draft: FunnelArchitectD
           },
           { backgroundColor: '#1e1b4b', customCss: 'color:#ffffff;', padding: '36', textAlign: align }
         ),
-        makeSection(
-          'Stats',
-          '',
-          '',
-          {
-            items: JSON.stringify([
-              { value: '256-Bit', label: ar ? 'تشفير دفع آمن SSL' : 'SSL Encrypted Checkout' },
-              { value: `${checkoutPrice} ${brief.currency}`, label: ar ? 'الإجمالي المستحق' : 'Order Total' },
-            ]),
-          },
-          { backgroundColor: '#eef2ff', padding: '20', textAlign: 'Center' }
-        ),
+        ...(hasExplicitPositivePrice
+          ? [
+              makeSection(
+                'Stats',
+                '',
+                '',
+                {
+                  items: JSON.stringify([
+                    { value: '256-Bit', label: ar ? 'تشفير دفع آمن SSL' : 'SSL Encrypted Checkout' },
+                    { value: `${checkoutPrice} ${brief.currency}`, label: ar ? 'الإجمالي المستحق' : 'Order Total' },
+                  ]),
+                },
+                { backgroundColor: '#eef2ff', padding: '20', textAlign: 'Center' }
+              ),
+            ]
+          : []),
         makeSection(
           'Form',
           draft.formTitle,
@@ -1075,21 +1098,25 @@ export function buildAIFunnelAsset(brief: AIFunnelBrief, draft: FunnelArchitectD
           },
           { backgroundColor: '#ffffff', padding: '32', textAlign: align }
         ),
-        makeSection(
-          'Payment',
-          w(brief.offer || brief.businessName),
-          draft.orderSummary,
-          {
-            productName: w(brief.offer || brief.businessName),
-            price: checkoutPrice,
-            currency: brief.currency,
-            button: draft.formCta,
-            nextPage: thanksId,
-            destinationType: 'Next Step',
-            destination: thanksId,
-          },
-          { backgroundColor: '#f8fafc', padding: '32', textAlign: align }
-        ),
+        ...(hasExplicitPositivePrice
+          ? [
+              makeSection(
+                'Payment',
+                w(brief.offer || brief.businessName),
+                draft.orderSummary,
+                {
+                  productName: w(brief.offer || brief.businessName),
+                  price: checkoutPrice,
+                  currency: brief.currency,
+                  button: draft.formCta,
+                  nextPage: thanksId,
+                  destinationType: 'Next Step',
+                  destination: thanksId,
+                },
+                { backgroundColor: '#f8fafc', padding: '32', textAlign: align }
+              ),
+            ]
+          : []),
       ],
     };
 
@@ -1125,17 +1152,21 @@ export function buildAIFunnelAsset(brief: AIFunnelBrief, draft: FunnelArchitectD
           },
           { backgroundColor: '#1e1b4b', customCss: 'color:#ffffff;', padding: '48', textAlign: 'Center' }
         ),
-        makeSection(
-          'Stats',
-          '',
-          '',
-          {
-            items: JSON.stringify([
-              { value: `${checkoutPrice} ${brief.currency}`, label: ar ? 'إجمالي الطلب' : 'Order Total' },
-            ]),
-          },
-          { backgroundColor: '#ffffff', padding: '24', textAlign: 'Center' }
-        ),
+        ...(hasExplicitPositivePrice
+          ? [
+              makeSection(
+                'Stats',
+                '',
+                '',
+                {
+                  items: JSON.stringify([
+                    { value: `${checkoutPrice} ${brief.currency}`, label: ar ? 'إجمالي الطلب' : 'Order Total' },
+                  ]),
+                },
+                { backgroundColor: '#ffffff', padding: '24', textAlign: 'Center' }
+              ),
+            ]
+          : []),
         nextStepsChecklistSection,
       ],
     };

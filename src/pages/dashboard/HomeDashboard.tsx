@@ -396,6 +396,7 @@ const TOOLS: {
   icon: IconC;
   tone: Tone;
   to: string;
+  module: string;
 }[] = [
   {
     name: "Funnels",
@@ -403,6 +404,7 @@ const TOOLS: {
     icon: IcFunnel,
     tone: "purple",
     to: "/dashboard/funnels",
+    module: "funnels",
   },
   {
     name: "Websites",
@@ -410,6 +412,7 @@ const TOOLS: {
     icon: IcWebsite,
     tone: "purple",
     to: "/dashboard/websites",
+    module: "funnels",
   },
   {
     name: "CRM & Leads",
@@ -417,6 +420,7 @@ const TOOLS: {
     icon: IcUsers,
     tone: "purple",
     to: "/dashboard/crm",
+    module: "crm",
   },
   {
     name: "Calendars",
@@ -424,6 +428,7 @@ const TOOLS: {
     icon: IcCalendar,
     tone: "green",
     to: "/dashboard/booking",
+    module: "booking",
   },
   {
     name: "Products",
@@ -431,6 +436,7 @@ const TOOLS: {
     icon: IcBag,
     tone: "rose",
     to: "/dashboard/products",
+    module: "products",
   },
   {
     name: "Automations",
@@ -438,6 +444,7 @@ const TOOLS: {
     icon: IcWorkflow,
     tone: "green",
     to: "/dashboard/follow-up",
+    module: "follow-up",
   },
 ];
 
@@ -647,42 +654,50 @@ const CREATE_ITEMS: {
   icon: IconC;
   color: string;
   to: string;
+  module: string;
 }[] = [
   {
     label: "Funnel",
     icon: IcFunnel,
     color: "#F2542D",
     to: "/dashboard/funnels?action=new",
+    module: "funnels",
   },
   {
     label: "Website",
     icon: IcWebsite,
     color: "#13B5C8",
     to: "/dashboard/websites?action=new",
+    module: "funnels",
   },
   {
     label: "Product",
     icon: IcBag,
     color: "#F59E0B",
     to: "/dashboard/products-payments/products/new",
+    module: "products",
   },
   {
     label: "Campaign",
     icon: IcSend,
     color: "#3B82F6",
     to: "/dashboard/automation?tab=campaigns&action=new",
+    module: "follow-up",
   },
   {
     label: "Contact",
     icon: IcUsers,
     color: "#7C3AED",
     to: "/dashboard/contacts?action=new",
+    module: "contacts",
   },
 ];
 
 function CreateNewMenu() {
   useUILanguage();
   const navigate = useNavigate();
+  const { isViewer, canWrite } = useWorkspaceAccess();
+  const visibleItems = isViewer ? [] : CREATE_ITEMS.filter(item => canWrite(item.module));
   const [open, setOpen] = React.useState(false);
   const menuRef = React.useRef<HTMLElement>(null);
   const triggerRef = React.useRef<HTMLButtonElement>(null);
@@ -697,6 +712,8 @@ function CreateNewMenu() {
     document.addEventListener("mousedown", handleClickOutside);
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, [open]);
+
+  if (isViewer || visibleItems.length === 0) return null;
 
   return (
     <nav
@@ -734,7 +751,7 @@ function CreateNewMenu() {
         className={`grid transition-all duration-300 ${open ? "mt-1.5 grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0 pointer-events-none"}`}
       >
         <ul className="min-h-0 space-y-1.5 p-1">
-          {localizeNode(CREATE_ITEMS.map((item) => (
+          {localizeNode(visibleItems.map((item) => (
             <li key={item.label}>
               <button
                 type="button"
@@ -886,7 +903,7 @@ function KpiRow() {
     { label: 'Total Leads', value: String(m.leads.length), icon: IcUsers, tone: 'purple' as Tone, change: '—', points: m.daily.map(day => day.events) },
     { label: 'Verified Revenue', value: m.money(m.revenue), icon: IcEuro, tone: 'green' as Tone, change: '—', points: m.daily.map(day => day.revenue) },
     { label: 'Active Customers', value: String(m.customers), icon: IcUserCheck, tone: 'blue' as Tone, change: '—', points: m.daily.map(day => day.events) },
-    { label: 'Bookings', value: String(m.bookings.length), icon: IcCalendar, tone: 'orange' as Tone, change: '—', points: m.daily.map(day => day.events) },
+    { label: 'Bookings', value: String(m.activeBookingsCount), icon: IcCalendar, tone: 'orange' as Tone, change: '—', points: m.daily.map(day => day.events) },
   ];
   useUILanguage();
   return (
@@ -975,6 +992,9 @@ function QuickActions() {
 function ToolsGrid() {
   useUILanguage();
   const navigate = useNavigate();
+  const { canAccess } = useWorkspaceAccess();
+  const visibleTools = TOOLS.filter(t => canAccess(t.module));
+  if (visibleTools.length === 0) return null;
   return (
     <section data-dashboard-section="tools" className={`${CARD} flex flex-col p-3 h-full min-h-0`}>
       <SectionHeader
@@ -982,7 +1002,7 @@ function ToolsGrid() {
         subtitle={translateText("Access and manage all your business tools in one place.")}
       />
       <div className="grid flex-1 grid-cols-2 sm:grid-cols-3 gap-2 mt-2 auto-rows-fr min-h-0">
-        {localizeNode(TOOLS.map((t) => (
+        {localizeNode(visibleTools.map((t) => (
           <button
             key={t.name}
             type="button"
@@ -1297,12 +1317,14 @@ function TopFunnels() {
   }, [assets, m.events]);
   useUILanguage();
   const navigate = useNavigate();
+  const { canAccess } = useWorkspaceAccess();
+  const canViewFunnels = canAccess('funnels');
   return (
     <section data-dashboard-section="funnels" className={`${CARD} flex flex-col p-3 h-full min-h-0 overflow-hidden`}>
       <SectionHeader
         title={translateText("Top Funnels")}
-        action="View All"
-        onAction={() => navigate("/dashboard/funnels")}
+        action={canViewFunnels ? "View All" : undefined}
+        onAction={canViewFunnels ? () => navigate("/dashboard/funnels") : undefined}
       />
       <ul className="mt-1.5 flex flex-1 flex-col justify-between min-h-0 space-y-0.5 overflow-hidden">
         {!FUNNELS.length && <li className="py-2.5 text-xs text-slate-500">{translateText("Create your first funnel to see its results here.")}</li>}{FUNNELS.slice(0, 3).map((f, i) => {
@@ -1375,12 +1397,14 @@ function TopProducts() {
   );
   useUILanguage();
   const navigate = useNavigate();
+  const { canAccess } = useWorkspaceAccess();
+  const canViewProducts = canAccess('products');
   return (
     <section data-dashboard-section="products" className={`${CARD} flex flex-col p-3 h-full min-h-0 overflow-hidden`}>
       <SectionHeader
         title={translateText("Top Products")}
-        action="View All"
-        onAction={() => navigate("/dashboard/products")}
+        action={canViewProducts ? "View All" : undefined}
+        onAction={canViewProducts ? () => navigate("/dashboard/products") : undefined}
       />
       <ul className="mt-1.5 flex flex-1 flex-col justify-between min-h-0 space-y-0.5 overflow-hidden">
         {!PRODUCTS.length && <li className="py-2.5 text-xs text-slate-500">{translateText("Create a product to start tracking sales.")}</li>}{PRODUCTS.slice(0, 3).map((p, i) => (

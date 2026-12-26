@@ -11,6 +11,7 @@ import { useCloudState, useEntities } from '../backend/workspace';
 import { DiscountActionMenu } from './DiscountActionMenu';
 import { DiscountSelect as Select } from './DiscountSelect';
 import { type Discount, readDiscounts, writeDiscounts, discountNewPath, discountEditPath } from './discounts-data';
+import { useWorkspaceAccess } from './settings/useModuleAccess';
 import {
   ArrowUpDown,
   BarChart3,
@@ -65,6 +66,8 @@ export function DiscountsWorkspace({ notify }: { notify: (message: string) => vo
   const { formatPrice: formatOrderMoney } = useCurrency();
   useUILanguage();
   const navigate = useNavigate();
+  const { isViewer, canWrite } = useWorkspaceAccess();
+  const readOnly = isViewer || !canWrite('products');
   const [discounts] = useCloudState<Discount[]>('gos-discounts-v1', []);
   const allOrders = useEntities<DiscountedOrder>('orders');
   const paidOrders = allOrders.filter(
@@ -160,10 +163,12 @@ export function DiscountsWorkspace({ notify }: { notify: (message: string) => vo
           <h2>{translateText('Discounts & Coupons')}</h2>
           <p>{translateText('Create and manage your discount codes to boost your sales.')}</p>
         </div>
-        <button onClick={() => navigate(discountNewPath)}>
-          <Plus size={14} />
-          {translateText(' Create Discount')}
-        </button>
+        {!readOnly && (
+          <button onClick={() => navigate(discountNewPath)}>
+            <Plus size={14} />
+            {translateText(' Create Discount')}
+          </button>
+        )}
       </div>
       <div className="dc-workspace dc-dashboard">
         <section className="dc-metrics" aria-label={translateText('Discount metrics')}>
@@ -428,53 +433,57 @@ export function DiscountsWorkspace({ notify }: { notify: (message: string) => vo
                                   <Eye size={13} />
                                   {translateText('View details & users')}
                                 </button>
-                                <button role="menuitem" onClick={() => edit(d)}>
-                                  <Pencil size={13} />
-                                  {translateText('Edit discount')}
-                                </button>
-                                <button
-                                  role="menuitem"
-                                  onClick={() => {
-                                    setDiscounts(items =>
-                                      items.map(item =>
-                                        item.id === d.id ? { ...item, active: !item.active } : item,
-                                      ),
-                                    );
-                                    setMenu(null);
-                                  }}
-                                >
-                                  <Power size={13} />
-                                  {localizeNode(d.active ? 'Deactivate' : 'Activate')}
-                                </button>
-                                <button
-                                  role="menuitem"
-                                  onClick={() => {
-                                    navigate(discountNewPath, {
-                                      state: {
-                                        duplicate: {
-                                          ...d,
-                                          id: '',
-                                          code: `${d.code}_COPY`,
-                                          uses: 0,
-                                        },
-                                      },
-                                    });
-                                  }}
-                                >
-                                  <Copy size={13} />
-                                  {translateText('Duplicate')}
-                                </button>
-                                <button
-                                  role="menuitem"
-                                  className="danger"
-                                  onClick={() => {
-                                    setDeleteConfirm(d);
-                                    setMenu(null);
-                                  }}
-                                >
-                                  <Trash2 size={13} />
-                                  {translateText('Delete discount')}
-                                </button>
+                                {!readOnly && (
+                                  <>
+                                    <button role="menuitem" onClick={() => edit(d)}>
+                                      <Pencil size={13} />
+                                      {translateText('Edit discount')}
+                                    </button>
+                                    <button
+                                      role="menuitem"
+                                      onClick={() => {
+                                        setDiscounts(items =>
+                                          items.map(item =>
+                                            item.id === d.id ? { ...item, active: !item.active } : item,
+                                          ),
+                                        );
+                                        setMenu(null);
+                                      }}
+                                    >
+                                      <Power size={13} />
+                                      {localizeNode(d.active ? 'Deactivate' : 'Activate')}
+                                    </button>
+                                    <button
+                                      role="menuitem"
+                                      onClick={() => {
+                                        navigate(discountNewPath, {
+                                          state: {
+                                            duplicate: {
+                                              ...d,
+                                              id: '',
+                                              code: `${d.code}_COPY`,
+                                              uses: 0,
+                                            },
+                                          },
+                                        });
+                                      }}
+                                    >
+                                      <Copy size={13} />
+                                      {translateText('Duplicate')}
+                                    </button>
+                                    <button
+                                      role="menuitem"
+                                      className="danger"
+                                      onClick={() => {
+                                        setDeleteConfirm(d);
+                                        setMenu(null);
+                                      }}
+                                    >
+                                      <Trash2 size={13} />
+                                      {translateText('Delete discount')}
+                                    </button>
+                                  </>
+                                )}
                               </DiscountActionMenu>
                             </div>
                           </td>
@@ -838,20 +847,22 @@ export function DiscountsWorkspace({ notify }: { notify: (message: string) => vo
                 )}
               </div>
 
-              <div className="cr-detail-actions">
-                <button
-                  type="button"
-                  className="cw-button"
-                  onClick={() => {
-                    const target = detailDiscount;
-                    setDetailDiscount(null);
-                    edit(target);
-                  }}
-                >
-                  <Pencil size={14} />
-                  <span>{translateText('Edit Discount')}</span>
-                </button>
-              </div>
+              {!readOnly && (
+                <div className="cr-detail-actions">
+                  <button
+                    type="button"
+                    className="cw-button"
+                    onClick={() => {
+                      const target = detailDiscount;
+                      setDetailDiscount(null);
+                      edit(target);
+                    }}
+                  >
+                    <Pencil size={14} />
+                    <span>{translateText('Edit Discount')}</span>
+                  </button>
+                </div>
+              )}
             </div>
           </QuickDetails>
         )}

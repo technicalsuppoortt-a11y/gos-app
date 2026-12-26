@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import './sidebar-settings.css';
 import { usePhoenixBrand } from '../../backend/phoenixBrand';
+import { effectiveStatus, useSubscription } from '../../backend/billing';
 import { DEFAULT_BRAND_NAME, isDefaultBrandLogo, useWorkspacePreferences } from '../../backend/workspacePreferences';
 import { isLaunchBrandPreview } from '../../branding/launchBrandPreview';
 import { settingsAliases } from '../../pages/settings/navigation';
@@ -208,6 +209,19 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(function Sidebar({ ite
   const isCollapsed = useSelector((state: RootState) => state.ui.sidebarCollapsed);
   const currentUser = useSelector((state: RootState) => state.auth.user);
   const impersonation = useSelector((state: RootState) => state.auth.impersonation);
+  const subOwnerId = basePath === '/dashboard' && currentUser?.accountType !== 'agency'
+    ? (currentUser?.ownerId || currentUser?.id || null)
+    : null;
+  const { data: workspaceSub } = useSubscription(subOwnerId);
+  const planBadgeLabel = React.useMemo(() => {
+    if (basePath !== '/dashboard') return 'Pro';
+    if (!workspaceSub) return 'Free';
+    const status = effectiveStatus(workspaceSub);
+    if (status === 'expired' || status === 'cancelled') return 'Expired';
+    const rawName = workspaceSub.plan?.name;
+    const picked = (uiDirection() === 'rtl' ? rawName?.ar : rawName?.en) || rawName?.en || rawName?.ar;
+    return picked?.trim() || 'Free';
+  }, [basePath, workspaceSub]);
   const isRtl = uiDirection() === 'rtl';
   const reducedMotion = useReducedMotion();
   const drawerRef = useRef<HTMLElement>(null);
@@ -339,7 +353,7 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(function Sidebar({ ite
                 : translateText("Business Owner")}
             </small>
           </span>
-          <span className="layout-plan"><Crown size={12}/>{translateText(" Pro")}</span>
+          <span className="layout-plan"><Crown size={12}/>{translateText(` ${planBadgeLabel}`)}</span>
         </button>
 
         <button

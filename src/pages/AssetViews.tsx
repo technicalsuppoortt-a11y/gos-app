@@ -200,14 +200,17 @@ export function AssetHub({ installTemplate, library, loading, assets, kind, sect
       return { label: 'Draft', cls: 'is-draft' };
     };
 
-    const rowMenuActions = (item: Asset): Actions => [
-      { label: 'Preview', onSelect: () => open({ type: 'preview', assetId: item.id }) },
-      {
-        label: item.domain ? 'Manage domain' : 'Connect domain',
-        onSelect: () => open({ type: 'domain-select', assetId: item.id }),
-      },
-      ...actions(item),
-    ];
+    const rowMenuActions = (item: Asset): Actions =>
+      isViewer
+        ? [{ label: 'Preview', onSelect: () => open({ type: 'preview', assetId: item.id }) }]
+        : [
+            { label: 'Preview', onSelect: () => open({ type: 'preview', assetId: item.id }) },
+            {
+              label: item.domain ? 'Manage domain' : 'Connect domain',
+              onSelect: () => open({ type: 'domain-select', assetId: item.id }),
+            },
+            ...actions(item),
+          ];
 
     const pageNumbers = Array.from({ length: totalTablePages }, (_, idx) => idx + 1).slice(
       Math.max(0, currentPage - 3),
@@ -453,16 +456,20 @@ export function AssetHub({ installTemplate, library, loading, assets, kind, sect
                                 {item.name}
                               </button>
                               {displayUrl ? (
-                                <button
-                                  type="button"
-                                  className="fn-funnel-url"
-                                  dir="ltr"
-                                  aria-label={formatDisplayMessage('Change domain for {{0}}', item.name)}
-                                  onClick={() => open({ type: 'domain-select', assetId: item.id })}
-                                >
-                                  {displayUrl}
-                                </button>
-                              ) : (
+                                isViewer ? (
+                                  <span className="fn-funnel-url" dir="ltr">{displayUrl}</span>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    className="fn-funnel-url"
+                                    dir="ltr"
+                                    aria-label={formatDisplayMessage('Change domain for {{0}}', item.name)}
+                                    onClick={() => open({ type: 'domain-select', assetId: item.id })}
+                                  >
+                                    {displayUrl}
+                                  </button>
+                                )
+                              ) : !isViewer ? (
                                 <button
                                   type="button"
                                   className="fn-funnel-url is-unconnected"
@@ -470,7 +477,7 @@ export function AssetHub({ installTemplate, library, loading, assets, kind, sect
                                 >
                                   {translateText('Connect domain')}
                                 </button>
-                              )}
+                              ) : null}
                             </div>
                           </div>
                         </td>
@@ -550,15 +557,21 @@ export function AssetHub({ installTemplate, library, loading, assets, kind, sect
                     <div className="aw-card-meta">
                       <span><Layers size={12}/>{localizeNode(item.document.pages.length)} {translateText('Steps')}</span>
                       {item.domain ? (
-                        <button
-                          type="button"
-                          className="aw-text-button fn-domain-badge"
-                          aria-label={formatDisplayMessage('Change domain for {{0}}', item.name)}
-                          onClick={() => open({ type: 'domain-select', assetId: item.id })}
-                        >
-                          <Link2 size={12}/>{localizeNode(item.domain)}<ChevronDown size={10}/>
-                        </button>
-                      ) : (
+                        isViewer ? (
+                          <span className="aw-text-button fn-domain-badge">
+                            <Link2 size={12}/>{localizeNode(item.domain)}
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            className="aw-text-button fn-domain-badge"
+                            aria-label={formatDisplayMessage('Change domain for {{0}}', item.name)}
+                            onClick={() => open({ type: 'domain-select', assetId: item.id })}
+                          >
+                            <Link2 size={12}/>{localizeNode(item.domain)}<ChevronDown size={10}/>
+                          </button>
+                        )
+                      ) : !isViewer ? (
                         <button
                           type="button"
                           className="aw-text-button fn-connect-domain-btn"
@@ -566,7 +579,7 @@ export function AssetHub({ installTemplate, library, loading, assets, kind, sect
                         >
                           <Link2 size={12}/>{translateText('Connect domain')}
                         </button>
-                      )}
+                      ) : null}
                       <small className="aw-updated">
                         <CalendarDays size={11}/>
                         {formatAbsoluteUpdated(item.updated, language)}
@@ -574,13 +587,15 @@ export function AssetHub({ installTemplate, library, loading, assets, kind, sect
                     </div>
                     <PublishedAssetLink asset={item} showUrl/>
                     <footer>
-                      <button type="button" className="aw-edit" onClick={() => go(`${section}/${item.id}`)}>
-                        <Pencil size={12.5}/>{translateText('Edit')}
-                      </button>
+                      {!isViewer && (
+                        <button type="button" className="aw-edit" onClick={() => go(`${section}/${item.id}`)}>
+                          <Pencil size={12.5}/>{translateText('Edit')}
+                        </button>
+                      )}
                       <button type="button" className="aw-secondary" onClick={() => open({ type: 'preview', assetId: item.id })}>
                         <Eye size={12.5}/>{translateText('Preview')}
                       </button>
-                      <OptionsMenu label={formatDisplayMessage('Options for {{0}}', item.name)} actions={actions(item)}/>
+                      {!isViewer && <OptionsMenu label={formatDisplayMessage('Options for {{0}}', item.name)} actions={actions(item)}/>}
                     </footer>
                   </div>
                 </motion.article>

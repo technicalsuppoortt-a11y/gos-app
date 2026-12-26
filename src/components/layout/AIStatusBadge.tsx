@@ -41,11 +41,7 @@ export function AIStatusBadge() {
   const uiLang = useUILanguage();
   const status = useUnifiedAIStatus();
 
-  const isActive =
-    status === 'Active' ||
-    status === 'Ready' ||
-    status === 'Syncing' ||
-    status === 'Checking';
+  const isActive = status === 'Active';
   const visualState = isActive ? 'active' : 'inactive';
   const copy = resolveLocalizedAiPillCopy(uiLang, isActive);
 

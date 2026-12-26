@@ -10,6 +10,7 @@ import { registerScopedCacheClearer } from '../backend/bootCache';
 import { preloadableLazy } from '../router/preloadableLazy';
 import { store } from '../store';
 import { useGosAI } from '../backend/useGosAI';
+import { publishAssistantToUnifiedAIStore } from '../backend/aiStatusStore';
 import { useGosInbox } from '../backend/useGosInbox';
 import { useSupportRouting } from '../backend/supportRouting';
 import { isSupportMemberRole } from './settings/localState';
@@ -850,6 +851,24 @@ export const AIFollowUp: React.FC<Props> = ({ notify: notifyParent, section = "f
       active = false;
     };
   }, [explicitDemoMode, isAutomation, workspaceScopeKey, overviewRefreshSeq]);
+
+  React.useEffect(() => {
+    if (explicitDemoMode || isAutomation || api.loading) return;
+    const st = store.getState().auth;
+    const normalizedRole = String(st.role || '').toUpperCase();
+    const tid = st.tenant?.id || st.user?.id || '';
+    const uid = st.user?.id || '';
+    if (!uid) return;
+    publishAssistantToUnifiedAIStore(
+      `${normalizedRole}:${uid}:${tid}:${Boolean(st.impersonation)}:`,
+      api.assistant as unknown as Record<string, unknown>,
+      api.sources,
+      normalizedRole,
+      tid,
+      uid,
+      liveChannels,
+    );
+  }, [explicitDemoMode, isAutomation, api.loading, api.assistant, api.sources, liveChannels]);
 
   React.useEffect(() => {
     if (isAutomation || explicitDemoMode) {
@@ -1833,8 +1852,8 @@ export const AIFollowUp: React.FC<Props> = ({ notify: notifyParent, section = "f
             </span>{translateText("AI Assistant Setup")}</h2>
         </div>
         <div className="af-assistant-status">
-          <span className={assistantEnabled ? "active" : "paused"}>
-            {localizeNode(assistantEnabled ? "Active" : "Paused")}
+          <span className={masterFollowUpEnabled ? "active" : "paused"}>
+            {localizeNode(masterFollowUpEnabled ? "Active" : "Paused")}
           </span>
           <button
             className={`af-switch ${assistantEnabled ? "on af-green-switch" : ""}`}
@@ -2510,7 +2529,7 @@ export const AIFollowUp: React.FC<Props> = ({ notify: notifyParent, section = "f
               </p>
               <div className="af-assistant-tags">
                 <span>{localizeNode(assistantProfile.goal)}</span>
-                <span>{localizeNode(assistantEnabled ? "Active" : "Paused")}</span>
+                <span>{localizeNode(masterFollowUpEnabled ? "Active" : "Paused")}</span>
                 <span>{translateText("Knowledge base · ")}{localizeNode(knowledgeItems.length)}{translateText(" sources")}</span>
               </div>
             </div>
@@ -2743,15 +2762,22 @@ export const AIFollowUp: React.FC<Props> = ({ notify: notifyParent, section = "f
   const effectiveOverview = React.useMemo(() => {
     if (!overviewRemote) return overviewFallback;
     const workspaceLeadsCount = metrics.leads.length;
-    if (overviewRemote.kpis.leads === workspaceLeadsCount) return overviewRemote;
+    const workspaceBookingsCount = metrics.activeBookingsCount;
+    if (
+      overviewRemote.kpis.leads === workspaceLeadsCount &&
+      overviewRemote.kpis.appointments === workspaceBookingsCount
+    ) {
+      return overviewRemote;
+    }
     return {
       ...overviewRemote,
       kpis: {
         ...overviewRemote.kpis,
         leads: workspaceLeadsCount,
+        appointments: workspaceBookingsCount,
       },
     };
-  }, [overviewRemote, overviewFallback, metrics.leads.length]);
+  }, [overviewRemote, overviewFallback, metrics.leads.length, metrics.activeBookingsCount]);
 
   const topBarChannels: TopBarChannelItem[] = React.useMemo(() => {
     const mapId = (apiCh: string): TopBarChannelItem['id'] => (apiCh === 'webchat' ? 'website' : apiCh as TopBarChannelItem['id']);

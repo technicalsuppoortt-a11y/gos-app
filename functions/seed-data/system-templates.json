@@ -13969,7 +13969,7 @@
           "id": "whatsapp",
           "label": "Phone / WhatsApp",
           "type": "tel",
-          "required": true,
+          "required": false,
           "options": []
         },
         {
@@ -14304,7 +14304,7 @@
           "id": "whatsapp",
           "label": "Phone / WhatsApp",
           "type": "tel",
-          "required": true,
+          "required": false,
           "options": []
         },
         {
@@ -14643,7 +14643,7 @@
           "id": "whatsapp",
           "label": "Phone / WhatsApp",
           "type": "tel",
-          "required": true,
+          "required": false,
           "options": []
         },
         {

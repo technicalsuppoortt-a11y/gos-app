@@ -73,7 +73,10 @@ export function InviteeFields({
               </div>
             );
           }
-          const isRequired = Boolean(q.required || q.isScreening);
+          const isRequired =
+            q.id === 'whatsapp'
+              ? Boolean(page.formSettings?.requirePhone === true)
+              : Boolean(q.required || q.isScreening);
           const isNumeric = q.type === 'number' || (q.isScreening && q.screeningType === 'minimum');
           return (
             <div className={q.type === 'textarea' || q.type === 'radio' ? 'bk-question-wide' : undefined} key={q.id}>

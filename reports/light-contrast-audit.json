@@ -1,6 +1,6 @@
 {
   "scannedStylesheets": 154,
-  "correctedDeclarations": 882,
+  "correctedDeclarations": 883,
   "correctedVariables": 14,
   "referenceSurface": "#ffffff",
   "minimumRatio": 4.5,
@@ -23,72 +23,72 @@
     },
     {
       "file": "src/components/layout/Header.tsx",
-      "line": 494,
+      "line": 224,
       "utility": "text-slate-400"
     },
     {
       "file": "src/components/layout/Header.tsx",
-      "line": 518,
+      "line": 248,
       "utility": "text-slate-400"
     },
     {
       "file": "src/components/layout/Header.tsx",
-      "line": 523,
+      "line": 253,
       "utility": "text-slate-400"
     },
     {
       "file": "src/components/layout/Header.tsx",
-      "line": 528,
+      "line": 258,
       "utility": "text-slate-500"
     },
     {
       "file": "src/components/layout/Header.tsx",
-      "line": 649,
+      "line": 680,
       "utility": "text-gray-500"
     },
     {
       "file": "src/components/layout/Header.tsx",
-      "line": 734,
+      "line": 765,
       "utility": "text-slate-500"
     },
     {
       "file": "src/components/layout/Header.tsx",
-      "line": 748,
+      "line": 779,
       "utility": "text-slate-500"
     },
     {
       "file": "src/components/layout/Header.tsx",
-      "line": 768,
+      "line": 814,
       "utility": "text-gray-400"
     },
     {
       "file": "src/components/layout/Header.tsx",
-      "line": 776,
+      "line": 822,
       "utility": "text-gray-400"
     },
     {
       "file": "src/components/layout/Header.tsx",
-      "line": 825,
+      "line": 871,
       "utility": "text-gray-400"
     },
     {
       "file": "src/components/layout/Header.tsx",
-      "line": 837,
+      "line": 883,
       "utility": "text-gray-400"
     },
     {
       "file": "src/components/layout/Header.tsx",
-      "line": 902,
+      "line": 948,
       "utility": "text-gray-400"
     },
     {
       "file": "src/components/layout/Header.tsx",
-      "line": 909,
+      "line": 955,
       "utility": "text-gray-400"
     },
     {
       "file": "src/components/layout/Header.tsx",
-      "line": 911,
+      "line": 957,
       "utility": "text-gray-400"
     },
     {
@@ -138,12 +138,12 @@
     },
     {
       "file": "src/components/layout/SuperAdminLayout.tsx",
-      "line": 235,
+      "line": 232,
       "utility": "text-slate-400"
     },
     {
       "file": "src/components/layout/SuperAdminLayout.tsx",
-      "line": 251,
+      "line": 248,
       "utility": "text-slate-400"
     },
     {
@@ -243,17 +243,17 @@
     },
     {
       "file": "src/pages/AssetViews.tsx",
-      "line": 897,
+      "line": 899,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/AssetViews.tsx",
-      "line": 897,
+      "line": 899,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/AssetViews.tsx",
-      "line": 897,
+      "line": 899,
       "utility": "text-slate-500"
     },
     {
@@ -283,107 +283,107 @@
     },
     {
       "file": "src/pages/auth/LoginPage.tsx",
-      "line": 348,
+      "line": 351,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/auth/LoginPage.tsx",
-      "line": 381,
+      "line": 384,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/auth/LoginPage.tsx",
-      "line": 407,
+      "line": 410,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/auth/LoginPage.tsx",
-      "line": 411,
+      "line": 414,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/auth/LoginPage.tsx",
-      "line": 411,
+      "line": 414,
       "utility": "text-slate-400"
-    },
-    {
-      "file": "src/pages/auth/LoginPage.tsx",
-      "line": 436,
-      "utility": "text-slate-500"
     },
     {
       "file": "src/pages/auth/LoginPage.tsx",
       "line": 439,
+      "utility": "text-slate-500"
+    },
+    {
+      "file": "src/pages/auth/LoginPage.tsx",
+      "line": 442,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/auth/LoginPage.tsx",
-      "line": 449,
+      "line": 452,
       "utility": "text-slate-100"
     },
     {
       "file": "src/pages/auth/PublicRegistrationLinkPage.tsx",
-      "line": 432,
+      "line": 435,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/auth/PublicRegistrationLinkPage.tsx",
-      "line": 462,
+      "line": 465,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/auth/PublicRegistrationLinkPage.tsx",
-      "line": 494,
+      "line": 497,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/auth/PublicRegistrationLinkPage.tsx",
-      "line": 521,
+      "line": 524,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/auth/PublicRegistrationLinkPage.tsx",
-      "line": 557,
+      "line": 560,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/auth/PublicRegistrationLinkPage.tsx",
-      "line": 573,
+      "line": 576,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/auth/PublicRegistrationLinkPage.tsx",
-      "line": 611,
+      "line": 614,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/auth/PublicRegistrationLinkPage.tsx",
-      "line": 628,
+      "line": 631,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/auth/PublicRegistrationLinkPage.tsx",
-      "line": 645,
+      "line": 648,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/auth/PublicRegistrationLinkPage.tsx",
-      "line": 694,
+      "line": 697,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/auth/PublicRegistrationLinkPage.tsx",
-      "line": 714,
+      "line": 717,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/auth/PublicRegistrationLinkPage.tsx",
-      "line": 730,
+      "line": 733,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/auth/PublicRegistrationLinkPage.tsx",
-      "line": 756,
+      "line": 759,
       "utility": "text-slate-100"
     },
     {
@@ -1379,7 +1379,7 @@
     },
     {
       "file": "src/components/layout/product-header.css",
-      "line": 278,
+      "line": 282,
       "selector": ".layout-header .layout-header-user small",
       "before": "#94a3b8",
       "after": "#475569",
@@ -3171,7 +3171,7 @@
     },
     {
       "file": "src/layout-shell.css",
-      "line": 836,
+      "line": 839,
       "selector": ".layout-header-breadcrumb>span",
       "before": "#797d8f",
       "after": "#334155",
@@ -3179,7 +3179,7 @@
     },
     {
       "file": "src/layout-shell.css",
-      "line": 841,
+      "line": 844,
       "selector": ".layout-header-breadcrumb>i",
       "before": "#b8bac5",
       "after": "#334155",
@@ -3187,7 +3187,7 @@
     },
     {
       "file": "src/layout-shell.css",
-      "line": 1017,
+      "line": 1020,
       "selector": ".layout-header-user small",
       "before": "#9396a5",
       "after": "#475569",
@@ -3195,7 +3195,7 @@
     },
     {
       "file": "src/layout-shell.css",
-      "line": 1077,
+      "line": 1083,
       "selector": ".layout-booking-tab svg",
       "before": "#85899a",
       "after": "#334155",
@@ -3203,7 +3203,7 @@
     },
     {
       "file": "src/layout-shell.css",
-      "line": 1440,
+      "line": 1445,
       "selector": ".layout-mobile-close",
       "before": "#77798a",
       "after": "#334155",
@@ -6267,8 +6267,16 @@
     },
     {
       "file": "src/pages/crm/crm-workspace.css",
-      "line": 1214,
+      "line": 1260,
       "selector": ".crm-search-clear",
+      "before": "#94a3b8",
+      "after": "#334155",
+      "contrastOnWhite": 2.56
+    },
+    {
+      "file": "src/pages/crm/crm-workspace.css",
+      "line": 1411,
+      "selector": ".crm-contact-line-icon.is-empty",
       "before": "#94a3b8",
       "after": "#334155",
       "contrastOnWhite": 2.56

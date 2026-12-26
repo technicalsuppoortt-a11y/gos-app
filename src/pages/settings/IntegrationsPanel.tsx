@@ -33,6 +33,8 @@ import { Badge, Field, Modal, Toggle } from './kit';
 import { friendlyError, safeExternalUrl, settingsApiEnabled, settingsRequest } from './data';
 import type { IntegrationState, SettingsData } from './data';
 import { useMetaChannels, type MetaChannel } from '../flow-builder/Channels';
+import { isChannelLinked } from '../flow-builder/api';
+import { notifyUnifiedAIStatusChanged } from '../../backend/aiStatusStore';
 import type { Channel, ChannelPage } from '../flow-builder/api';
 import { localDemoEnabled, useDemoState } from '../../backend/localDemo';
 import './integrations.css';
@@ -91,8 +93,8 @@ const allProviders = [
   },
   {
     id: 'instagram',
-    // Instagram connects through the same Meta login as Messenger, so it shares that connection.
-    connectionId: 'meta',
+    // Instagram uses Meta Business login and is connected separately from Messenger.
+    connectionId: 'instagram',
     channel: 'instagram' as MetaChannel,
     name: 'Instagram',
     category: 'Communication',
@@ -113,7 +115,7 @@ const allProviders = [
       { step: '02', title: 'Enable Connected Tools in Instagram', detail: 'In the Instagram mobile app, go to Settings & Privacy → Messages and story replies → Message controls and turn on "Allow access to messages".' },
       { step: '03', title: 'Authorize via Meta Business Login', detail: 'Click "Connect" below, sign in with your Facebook Admin account, and select the Instagram account you want to sync.' },
     ] as GuideStep[],
-    proTip: 'Instagram uses the same Meta login as Facebook Messenger; connecting either one connects both.',
+    proTip: 'Connect Messenger, Instagram, and WhatsApp Business individually. Instagram requires a Professional account linked to a Facebook Page.',
     icon: InstagramIcon,
     color: 'pink',
     status: 'https://metastatus.com/',
@@ -364,8 +366,7 @@ export function IntegrationsPanel({ data, refresh }: { data: SettingsData; refre
     if (!tenantId || !uid || !auth.currentUser || !Array.isArray(meta.channels)) return;
     const nowIso = new Date().toISOString();
     meta.channels.forEach(ch => {
-      const hasLinked = Boolean(ch.external_id || ch.name || (Array.isArray(ch.pages) && ch.pages.length > 0));
-      const connected = ch.status === 'connected' && hasLinked;
+      const connected = isChannelLinked(ch);
       const docId = ch.channel === 'messenger' ? 'meta' : ch.channel;
       void setDoc(
         doc(db, 'tenants', tenantId, 'integrations', docId),
@@ -384,6 +385,7 @@ export function IntegrationsPanel({ data, refresh }: { data: SettingsData; refre
         { merge: true }
       ).catch(() => {});
     });
+    notifyUnifiedAIStatusChanged(true);
   }, [meta.channels, tenantId, uid]);
 
   const pagesOf = (c: Channel): ChannelPage[] =>
@@ -397,8 +399,7 @@ export function IntegrationsPanel({ data, refresh }: { data: SettingsData; refre
       return saved;
     }
     const c = meta.channels?.find(x => x.channel === p.channel);
-    const hasLinked = Boolean(c && (c.external_id || c.name || (Array.isArray(c.pages) && c.pages.length > 0)));
-    if (c?.status !== 'connected' || !hasLinked) return { status: 'Not connected' };
+    if (!c || !isChannelLinked(c)) return { status: 'Not connected' };
     const pages = pagesOf(c);
     // Messenger / Instagram list their Pages under the card, so the summary only counts them.
     const account = p.channel !== 'whatsapp' && pages.length > 1

@@ -720,7 +720,9 @@ export function MediaUploadModal({
         onUploaded?.(created);
         onClose();
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Upload failed.');
+        const msg = err instanceof Error ? err.message : 'Upload failed.';
+        setError(msg);
+        showToast.error(msg);
       } finally {
         setBusy(false);
       }
@@ -764,7 +766,9 @@ export function MediaUploadModal({
       onUploaded?.([created]);
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not save URL.');
+      const msg = err instanceof Error ? err.message : 'Could not save URL.';
+      setError(msg);
+      showToast.error(msg);
     } finally {
       setBusy(false);
     }

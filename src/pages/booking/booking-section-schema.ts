@@ -36,6 +36,7 @@ export type SectionSettings = {
   timezoneDisplay: 'auto' | 'locked'; showTimezone: boolean; lookBusy: { enabled: boolean; min: number; max: number }; grayOutBusy: boolean; bookingLimits: BookingLimit[];
   formSettings: {
     nameType: 'name' | 'firstlast'; firstNameLabel: string; lastNameLabel: string;
+    requirePhone?: boolean;
     guestsLabel: string; guestsActive: boolean; guestsRequired: boolean; guestsShowCounter: boolean;
     guestDetails: { id: string; label: string; active: boolean; required: boolean }[];
   };
@@ -69,7 +70,7 @@ export function sectionDefaults(): SectionSettings {
     allowMultipleBookings: false, allowRecurring: false, displaySpotsLeft: true,
     specificDateAvailability: [], additionalWeekdayAvailability: [], breaks: [],
     timezoneDisplay: 'auto', showTimezone: true, lookBusy: { enabled: false, min: 20, max: 40 }, grayOutBusy: false, bookingLimits: [],
-    formSettings: { nameType: 'name', firstNameLabel: 'First name', lastNameLabel: 'Last name', guestsLabel: 'Guests', guestsActive: true, guestsRequired: false, guestsShowCounter: false, guestDetails: [{ id:'name',label:'Guest name',active:true,required:true },{ id:'email',label:'Guest email',active:true,required:true }] },
+    formSettings: { nameType: 'name', firstNameLabel: 'First name', lastNameLabel: 'Last name', requirePhone: false, guestsLabel: 'Guests', guestsActive: true, guestsRequired: false, guestsShowCounter: false, guestDetails: [{ id:'name',label:'Guest name',active:true,required:true },{ id:'email',label:'Guest email',active:true,required:true }] },
     notifications: { confirmationEmail: true, reminders: 1, followUp: false },
     notificationWorkflows: {
       immediateConfirmationEmail: workflow('Immediate booking confirmation', 'immediate'),

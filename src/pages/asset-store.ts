@@ -47,13 +47,19 @@ export function useAssetWorkspace(): [Workspace, (update: SetStateAction<Workspa
         const saved = raw.domains.find(item => item.id === domain.id);
         return saved ? [saved] : [];
       }) };
+      const previousWorkspace = workspace;
       const pending = cloudStorage.setItem(storageKey, JSON.stringify(persisted));
       workspace = withPending(sanitizedNext);
       void pending.catch(error => {
-        workspace = withPending(readWorkspace());
-        listeners.forEach(fn => fn());
+        const code = String((error as { code?: string })?.code || '');
         const msg = error instanceof Error ? error.message : String(error || '');
         if (/workspace changed/i.test(msg)) return;
+        const isPermissionFailure =
+          code === 'permission-denied' ||
+          code === 'unauthenticated' ||
+          /permission|insufficient|unauthorized/i.test(msg);
+        workspace = isPermissionFailure && previousWorkspace ? withPending(previousWorkspace) : withPending(readWorkspace());
+        listeners.forEach(fn => fn());
         if (/workspace is still loading/i.test(msg)) {
           showToast.error('Your workspace is still loading. Please try again.');
           return;

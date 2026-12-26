@@ -38,6 +38,7 @@ export function createAssetPersistence(deps: {
   let inFlight = false;
   let coalescedTail: Promise<unknown> | null = null;
   let pendingBatchWrites = new Map<string, AssetWrite>();
+  const rollbackByKey = new Map<string, AssetWorkspace>();
   const dirty = new Map<string, AssetWrite>();
 
   const scheduleCommit = (scope: string): Promise<unknown> => {
@@ -51,6 +52,8 @@ export function createAssetPersistence(deps: {
       coalescedTail = null;
       if (!writesToCommit.length) return;
       const targetRevision = revision;
+      const snapshotBeforeCommit = deps.read();
+      const rollbackIds = new Set(writesToCommit.map(w => `${w.resource}/${w.id}`));
       inFlight = true;
       try {
         await deps.commit(scope, writesToCommit);
@@ -58,16 +61,38 @@ export function createAssetPersistence(deps: {
           protectedDraft = false;
           lastError = undefined;
           dirty.clear();
+          rollbackByKey.delete(scope);
         }
       } catch (error) {
-        // Keep the current draft in memory on backend failure; never replace it
-        // with an older snapshot or call it a browser-storage problem.
+        const code = String((error as { code?: string })?.code || '');
+        const message = error instanceof Error ? error.message : String(error || '');
+        const isPermissionFailure =
+          code === 'permission-denied' ||
+          code === 'unauthenticated' ||
+          /permission|insufficient|unauthorized/i.test(message);
         if (generation === currentGeneration) {
-          lastError = error;
-          // Preserve unconfirmed writes so the next save retries the full dirty delta.
-          for (const write of writesToCommit) {
-            const key = `${write.resource}/${write.id}`;
-            if (!dirty.has(key)) dirty.set(key, write);
+          if (isPermissionFailure) {
+            for (const key of rollbackIds) dirty.delete(key);
+            if (dirty.size === 0 && pendingBatchWrites.size === 0) {
+              protectedDraft = false;
+            }
+            const beforeRollback = rollbackByKey.get(scope);
+            if (beforeRollback) {
+              deps.publish(beforeRollback);
+            } else {
+              deps.publish({
+                assets: snapshotBeforeCommit.assets.filter(a => !writesToCommit.some(w => w.resource === 'assets' && w.id === a.id && w.value)),
+                domains: snapshotBeforeCommit.domains.filter(d => !writesToCommit.some(w => w.resource === 'domains' && w.id === d.id && w.value)),
+              });
+            }
+            rollbackByKey.delete(scope);
+          } else {
+            lastError = error;
+            // Preserve unconfirmed writes so the next save retries the full dirty delta.
+            for (const write of writesToCommit) {
+              const key = `${write.resource}/${write.id}`;
+              if (!dirty.has(key)) dirty.set(key, write);
+            }
           }
         }
         throw error;
@@ -95,6 +120,7 @@ export function createAssetPersistence(deps: {
       inFlight = false;
       coalescedTail = null;
       pendingBatchWrites.clear();
+      rollbackByKey.clear();
       dirty.clear();
       queue = Promise.resolve();
     },
@@ -112,6 +138,7 @@ export function createAssetPersistence(deps: {
       const previous = deps.read();
       const writes = workspaceWrites(previous, next, [...dirty.values()]);
       if (!writes.length) return queue;
+      if (!rollbackByKey.has(scope)) rollbackByKey.set(scope, previous);
       for (const write of writes) {
         const key = `${write.resource}/${write.id}`;
         dirty.set(key, write);

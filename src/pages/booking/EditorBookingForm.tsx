@@ -99,6 +99,21 @@ export function EditorBookingForm({ page, change }: { page: BookingPage; change:
               <small>{localizeNode(typeSummary(q))}</small>
             </button>
             <Toggle label={`Show ${q.label}`} checked={q.active !== false} disabled={q.id === 'name'} change={active => update(q.id, { active })} />
+            {q.id === 'whatsapp' && (
+              <Toggle
+                label={`Require ${q.label}`}
+                checked={Boolean(page.formSettings?.requirePhone === true)}
+                disabled={q.active === false}
+                change={requirePhone =>
+                  applyQuestions(
+                    page.questions.map(item =>
+                      item.id === 'whatsapp' ? { ...item, required: requirePhone } : item,
+                    ),
+                    { formSettings: { ...page.formSettings, requirePhone } },
+                  )
+                }
+              />
+            )}
             <div className="bk-row-actions">
               <button type="button" className="bk-icon" aria-label={translateText(`Edit ${q.label}`)} onClick={() => open(q)}>
                 <Pencil size={14} />
@@ -304,7 +319,13 @@ export function EditorBookingForm({ page, change }: { page: BookingPage; change:
                 const nextQuestions = page.questions.some(q => q.id === editing.id)
                   ? page.questions.map(q => (q.id === editing.id ? question : q))
                   : [...page.questions, question];
-                applyQuestions(nextQuestions, editing.id === 'name' ? { formSettings: settings } : undefined);
+                const nextFormSettings =
+                  editing.id === 'name'
+                    ? { formSettings: settings }
+                    : editing.id === 'whatsapp'
+                      ? { formSettings: { ...page.formSettings, requirePhone: Boolean(editing.required) } }
+                      : undefined;
+                applyQuestions(nextQuestions, nextFormSettings);
                 setEditing(null);
               }}
             >
@@ -434,7 +455,7 @@ export function EditorBookingForm({ page, change }: { page: BookingPage; change:
                         <label>
                           {translateText('Requirement')}
                           <BookingSelect
-                            disabled={editing.id === 'name' || Boolean(editing.isScreening)}
+                            disabled={editing.id === 'name' || editing.id === 'email' || Boolean(editing.isScreening)}
                             value={editing.required || editing.isScreening ? 'required' : 'optional'}
                             onChange={e => setEditing({ ...editing, required: e.target.value === 'required' })}
                           >

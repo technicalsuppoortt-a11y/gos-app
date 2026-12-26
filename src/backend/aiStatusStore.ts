@@ -4,6 +4,7 @@ import { useSelector } from 'react-redux';
 import { collection, doc, onSnapshot, query, setDoc, where } from 'firebase/firestore';
 import { auth, db, primaryDb } from './firebase';
 import { gosApi, type GosAssistant, type GosSource } from './gosApi';
+import { api as channelApi, isChannelLinked, type Channel } from '../pages/flow-builder/api';
 import { entitledTools, isLive, type BillingSubscription } from './billing';
 import { isDemoAccount } from './demoContext';
 import { isDemoSessionActive } from '../demo/mode';
@@ -131,15 +132,41 @@ export function isPlatformAiToolsEnabled(
   return true;
 }
 
+export function hasActiveConnectedChannel(
+  assistant: (Partial<GosAssistant> & Record<string, unknown>) | null | undefined,
+  liveChannels?: Channel[] | null,
+): boolean {
+  const chMap = assistant?.channels as Record<string, unknown> | undefined;
+  if (!chMap || typeof chMap !== 'object') return false;
+  const linkedByChannel = new Map<string, Channel>();
+  if (Array.isArray(liveChannels)) {
+    for (const c of liveChannels) {
+      if (c && typeof c.channel === 'string') linkedByChannel.set(c.channel, c);
+    }
+  }
+  return ['instagram', 'whatsapp', 'messenger', 'webchat'].some(key => {
+    const raw = chMap[key];
+    const enabled =
+      raw === true ||
+      raw === 1 ||
+      (typeof raw === 'string' && ['true', '1', 'active', 'enabled', 'connected'].includes(raw.toLowerCase()));
+    if (!enabled) return false;
+    if (key === 'webchat') return true;
+    const live = linkedByChannel.get(key);
+    return Boolean(live && isChannelLinked(live));
+  });
+}
+
 /**
  * Computes the canonical header badge status from normalized backend payloads.
  */
 export function normalizeBackendAiStatus(params: {
   assistant?: (Partial<GosAssistant> & Record<string, unknown>) | null;
   sources?: GosSource[] | null;
+  channels?: Channel[] | null;
   platformTools?: Record<string, PlatformToolEntry> | null;
 }): UnifiedAIStatus {
-  const { assistant, sources, platformTools } = params;
+  const { assistant, sources, channels, platformTools } = params;
 
   if (!isPlatformAiToolsEnabled(platformTools)) {
     return 'Disabled';
@@ -163,10 +190,24 @@ export function normalizeBackendAiStatus(params: {
     }
   }
 
-  const anyChannelActive = hasAnyEnabledChannel(assistant?.channels);
-  if (anyChannelActive === false) {
-    return 'Ready';
+  if (channels !== undefined) {
+    if (!hasActiveConnectedChannel(assistant, channels)) {
+      return 'Ready';
+    }
+  } else {
+    const anyChannelActive = hasAnyEnabledChannel(assistant?.channels);
+    if (!anyChannelActive) {
+      return 'Ready';
+    }
   }
+
+  if (Array.isArray(sources)) {
+    const hasReadySource = sources.some(s => String(s?.status || '').toLowerCase() === 'ready');
+    if (!hasReadySource) {
+      return 'Ready';
+    }
+  }
+
   return 'Active';
 }
 
@@ -324,46 +365,6 @@ let activeAgencyInheritanceContext: {
   hasEntitledAiAccess: true,
 };
 
-function resolveParentAdminInheritedStatus(params: {
-  parentAdminId: string;
-  parentAdminTenantId: string;
-  platformTools: Record<string, PlatformToolEntry>;
-  backendHealthy: boolean;
-  hasEntitledAiAccess?: boolean;
-}): UnifiedAIStatus {
-  const {
-    parentAdminId,
-    parentAdminTenantId,
-    platformTools,
-    backendHealthy,
-    hasEntitledAiAccess = true,
-  } = params;
-  if (!isPlatformAiToolsEnabled(platformTools) || !hasEntitledAiAccess) {
-    return 'Disabled';
-  }
-
-  const candidateKeys = [
-    parentAdminTenantId,
-    parentAdminId,
-    parentAdminId ? `workspace-${parentAdminId}` : '',
-  ]
-    .map(k => k.trim())
-    .filter(Boolean);
-
-  for (const key of candidateKeys) {
-    const mirror = workspaceMirrors.get(key);
-    if (!mirror || mirror.status === 'Checking') continue;
-    if (mirror.status === 'Disabled' && !mirror.isEnabled) {
-      return 'Disabled';
-    }
-    if (mirror.status === 'Active' || mirror.status === 'Syncing' || mirror.status === 'Ready') {
-      return mirror.status;
-    }
-  }
-
-  return backendHealthy ? 'Active' : 'Disabled';
-}
-
 export function publishAssistantToUnifiedAIStore(
   scopeKey: string,
   assistant: Partial<GosAssistant> & Record<string, unknown>,
@@ -371,25 +372,22 @@ export function publishAssistantToUnifiedAIStore(
   _role?: string | null,
   tenantId?: string,
   userId?: string,
+  channels?: Channel[] | null,
 ) {
   const ownEnabled = isAiEnabled(assistant);
-  const nextStatus =
-    !ownEnabled && activeAgencyInheritanceContext.enabled
-      ? resolveParentAdminInheritedStatus({
-          parentAdminId: activeAgencyInheritanceContext.parentAdminId,
-          parentAdminTenantId: activeAgencyInheritanceContext.parentAdminTenantId,
-          platformTools: currentSnapshot.platformTools,
-          backendHealthy: true,
-          hasEntitledAiAccess: activeAgencyInheritanceContext.hasEntitledAiAccess,
-        })
-      : normalizeBackendAiStatus({
-          assistant,
-          sources: sources ?? null,
-          platformTools: currentSnapshot.platformTools,
-        });
+  const nextStatus = normalizeBackendAiStatus({
+    assistant,
+    sources: sources ?? null,
+    channels,
+    platformTools: currentSnapshot.platformTools,
+  });
 
   statusByScopeCache.set(scopeKey, nextStatus);
-  if (currentSnapshot.scopeKey === scopeKey && currentSnapshot.status !== nextStatus) {
+  const effectiveTenant = (tenantId || userId || '').trim();
+  const scopeMatches =
+    currentSnapshot.scopeKey === scopeKey ||
+    (effectiveTenant !== '' && currentSnapshot.scopeKey.includes(`:${effectiveTenant}:`));
+  if (scopeMatches && currentSnapshot.status !== nextStatus) {
     currentSnapshot = {
       ...currentSnapshot,
       status: nextStatus,
@@ -398,8 +396,7 @@ export function publishAssistantToUnifiedAIStore(
     emitChange();
   }
 
-  const effectiveTenant = (tenantId || userId || '').trim();
-  if (effectiveTenant && (ownEnabled || !activeAgencyInheritanceContext.enabled)) {
+  if (effectiveTenant) {
     const bareId = effectiveTenant.replace(/^workspace-/, '');
     const aliases = [
       effectiveTenant,
@@ -412,7 +409,7 @@ export function publishAssistantToUnifiedAIStore(
         tenantId: effectiveTenant,
         ...(userId ? { userId } : {}),
         status: nextStatus,
-        isEnabled: ownEnabled,
+        isEnabled: ownEnabled && nextStatus === 'Active',
         updatedAt: new Date().toISOString(),
       },
       aliases,
@@ -421,9 +418,9 @@ export function publishAssistantToUnifiedAIStore(
   }
 }
 
-export function notifyUnifiedAIStatusChanged() {
+export function notifyUnifiedAIStatusChanged(force = false) {
   if (typeof window !== 'undefined') {
-    window.dispatchEvent(new Event('gos:ai-status-changed'));
+    window.dispatchEvent(new CustomEvent('gos:ai-status-changed', { detail: { force } }));
   }
   try {
     broadcastChannel?.postMessage({ type: 'ai-status-refresh' });
@@ -521,9 +518,8 @@ function resolveAdminUnifiedStatus(params: {
     return 'Disabled';
   }
 
-  // 5. Fallback before any workspace mirror is recorded: Admin accounts govern platform/workspace AI
-  // rather than owning a personal /dashboard/follow-up bot, so reflect backend & platform tool readiness.
-  return backendHealthy ? 'Active' : 'Disabled';
+  // 5. Fallback before any workspace mirror is recorded: do not report Active without an enabled connected channel.
+  return backendHealthy ? 'Ready' : 'Disabled';
 }
 
 let globalPlatformToolsMap: Record<string, PlatformToolEntry> = {};
@@ -1046,8 +1042,8 @@ export function useUnifiedAIStatus(): UnifiedAIStatus {
     };
 
     let lastRefresh = 0;
-    const refresh = async () => {
-      if (inFlight || document.hidden || controller.signal.aborted || Date.now() - lastRefresh < 30000) {
+    const refresh = async (force = false) => {
+      if (inFlight || document.hidden || controller.signal.aborted || (!force && Date.now() - lastRefresh < 30000)) {
         if (isAdminSurfaceRole) recomputeAdminFromMirrors();
         return;
       }
@@ -1159,10 +1155,10 @@ export function useUnifiedAIStatus(): UnifiedAIStatus {
             parentAdminTenantId,
             hasEntitledAiAccess: aiEntitled,
           };
-          const [healthRes, assistantRes, sourcesRes] = await Promise.allSettled([
-            gosApi.health(controller.signal),
+          const [assistantRes, sourcesRes, channelsRes] = await Promise.allSettled([
             gosApi.assistant(controller.signal),
             gosApi.sources(controller.signal),
+            channelApi.channels(),
           ]);
           if (controller.signal.aborted) return;
 
@@ -1174,10 +1170,12 @@ export function useUnifiedAIStatus(): UnifiedAIStatus {
             sourcesRes.status === 'fulfilled' && Array.isArray(sourcesRes.value?.sources)
               ? sourcesRes.value.sources
               : null;
-          const backendHealthy =
-            healthRes.status === 'fulfilled' || assistantRes.status === 'fulfilled';
+          const subChannels =
+            channelsRes.status === 'fulfilled' && Array.isArray(channelsRes.value)
+              ? channelsRes.value
+              : null;
 
-          if (subAssistant && isAiEnabled(subAssistant)) {
+          if (subAssistant) {
             publishAssistantToUnifiedAIStore(
               scopeKey,
               subAssistant,
@@ -1185,31 +1183,13 @@ export function useUnifiedAIStatus(): UnifiedAIStatus {
               normalizedRole,
               tenantId || userId,
               userId,
+              subChannels,
             );
             return;
           }
 
-          const inheritedStatus = resolveParentAdminInheritedStatus({
-            parentAdminId,
-            parentAdminTenantId,
-            platformTools: currentSnapshot.platformTools,
-            backendHealthy,
-            hasEntitledAiAccess: aiEntitled,
-          });
+          const inheritedStatus: UnifiedAIStatus = 'Disabled';
           statusByScopeCache.set(scopeKey, inheritedStatus);
-
-          const effectiveSubKey = (tenantId || userId).trim();
-          if (effectiveSubKey) {
-            const bareSub = effectiveSubKey.replace(/^workspace-/, '');
-            for (const staleKey of [effectiveSubKey, bareSub, bareSub ? `workspace-${bareSub}` : '', userId]) {
-              if (!staleKey) continue;
-              const existing = workspaceMirrors.get(staleKey);
-              if (existing && !existing.isEnabled && existing.status === 'Disabled') {
-                workspaceMirrors.delete(staleKey);
-              }
-            }
-            savePersistedWorkspaceMirrors(workspaceMirrors);
-          }
 
           currentSnapshot = {
             ...currentSnapshot,
@@ -1229,10 +1209,10 @@ export function useUnifiedAIStatus(): UnifiedAIStatus {
         };
 
         // Standalone User Workspace
-        const [healthRes, assistantRes, sourcesRes] = await Promise.allSettled([
-          gosApi.health(controller.signal),
+        const [assistantRes, sourcesRes, channelsRes] = await Promise.allSettled([
           gosApi.assistant(controller.signal),
           gosApi.sources(controller.signal),
+          channelApi.channels(),
         ]);
         if (controller.signal.aborted) return;
 
@@ -1244,10 +1224,12 @@ export function useUnifiedAIStatus(): UnifiedAIStatus {
           sourcesRes.status === 'fulfilled' && Array.isArray(sourcesRes.value?.sources)
             ? sourcesRes.value.sources
             : null;
-        const backendHealthy =
-          healthRes.status === 'fulfilled' || assistantRes.status === 'fulfilled';
+        const standaloneChannels =
+          channelsRes.status === 'fulfilled' && Array.isArray(channelsRes.value)
+            ? channelsRes.value
+            : null;
 
-        if (standaloneAssistant && isAiEnabled(standaloneAssistant)) {
+        if (standaloneAssistant) {
           publishAssistantToUnifiedAIStore(
             scopeKey,
             standaloneAssistant,
@@ -1255,12 +1237,12 @@ export function useUnifiedAIStatus(): UnifiedAIStatus {
             normalizedRole,
             tenantId || userId,
             userId,
+            standaloneChannels,
           );
           return;
         }
 
-        const fallbackStatus: UnifiedAIStatus =
-          aiEntitled && backendHealthy ? 'Active' : 'Disabled';
+        const fallbackStatus: UnifiedAIStatus = 'Disabled';
         statusByScopeCache.set(scopeKey, fallbackStatus);
         currentSnapshot = {
           ...currentSnapshot,
@@ -1271,10 +1253,7 @@ export function useUnifiedAIStatus(): UnifiedAIStatus {
         emitChange();
       } catch {
         if (!controller.signal.aborted) {
-          const fallback: UnifiedAIStatus =
-            !isPlatformAiToolsEnabled(currentSnapshot.platformTools) || !aiEntitled
-              ? 'Disabled'
-              : 'Active';
+          const fallback: UnifiedAIStatus = 'Disabled';
           statusByScopeCache.set(scopeKey, fallback);
           currentSnapshot = {
             ...currentSnapshot,
@@ -1303,9 +1282,18 @@ export function useUnifiedAIStatus(): UnifiedAIStatus {
     void refresh();
     // Idle dashboards do not poll. Mount, focus and actual status changes refresh the cache.
 
-    const onStatusChanged = () => {
+    const onStatusChanged = (ev?: Event) => {
       if (document.visibilityState === 'hidden') return;
       if (isAdminSurfaceRole) recomputeAdminFromMirrors();
+      const force = Boolean((ev as CustomEvent<{ force?: boolean }> | undefined)?.detail?.force);
+      if (force) {
+        if (refreshTimer !== null) {
+          clearTimeout(refreshTimer);
+          refreshTimer = null;
+        }
+        void refresh(true);
+        return;
+      }
       scheduleRefresh();
     };
     let mirrorTimer: ReturnType<typeof setTimeout> | null = null;

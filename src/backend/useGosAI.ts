@@ -198,7 +198,7 @@ export function useGosAI(enabled = true) {
         st.tenant?.id || st.user?.id,
         st.user?.id,
       );
-      notifyUnifiedAIStatusChanged();
+      notifyUnifiedAIStatusChanged(true);
       return true;
     }
     catch (e) { showToast.error((e as Error).message); return false; }
