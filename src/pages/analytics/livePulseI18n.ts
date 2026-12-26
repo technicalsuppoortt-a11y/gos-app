@@ -432,6 +432,38 @@ export function localizeChannelOrMethod(raw: string, locale: LivePulseLocale): s
   return map[raw]?.[locale] ?? raw;
 }
 
+export function localizeCustomerLabel(raw: string, locale: LivePulseLocale): string {
+  const clean = raw.trim();
+  if (!clean) return '';
+  const map: Record<string, LocalizedEntry> = {
+    'Website Visitor': {
+      en: 'Website Visitor',
+      ar: 'زائر الموقع',
+      nl: 'Websitebezoeker',
+      de: 'Website-Besucher',
+    },
+    'Website V.': {
+      en: 'Website Visitor',
+      ar: 'زائر الموقع',
+      nl: 'Websitebezoeker',
+      de: 'Website-Besucher',
+    },
+    'Anonymous Visitor': {
+      en: 'Anonymous Visitor',
+      ar: 'زائر مجهول',
+      nl: 'Anonieme bezoeker',
+      de: 'Anonymer Besucher',
+    },
+    Guest: {
+      en: 'Guest',
+      ar: 'ضيف',
+      nl: 'Gast',
+      de: 'Gast',
+    },
+  };
+  return map[clean]?.[locale] ?? raw;
+}
+
 export function formatRelativeTimestamp(timestampMs: number, nowMs: number, locale: LivePulseLocale): string {
   if (!timestampMs || timestampMs <= 0) return '';
   const diffSec = Math.max(0, Math.floor((nowMs - timestampMs) / 1000));

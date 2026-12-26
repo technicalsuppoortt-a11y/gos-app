@@ -1,4 +1,5 @@
 import {
+  extractThemeBrightnessFromPaletteId,
   resolveThemePaletteWithBrightness,
   sanitizeSidebarSurfaceDark,
   sanitizeSidebarSurfaceLight,
@@ -51,7 +52,6 @@ const WORKSPACE_LOADER_PATH_RE = /^\/(dashboard|admin|crm|contacts|funnels|websi
 const PREVIEW_LOADER_PATH_RE = /^\/(book|template-preview|asset-preview|product-preview|admin-preview|s|p|site)(\/|$)/i;
 const SUPER_ADMIN_PATH_RE = /^\/super-admin(\/|$)/i;
 const PLATFORM_NON_TENANT_ROLE_RE = /^(SUPER_ADMIN|PLATFORM_SUPPORT|PLATFORM_FINANCE|CUSTOMER|AFFILIATE)$/i;
-const WORKSPACE_THEME_NAMES = new Set(['violet']);
 const SAFE_COLOR_RE = /^(#[0-9a-fA-F]{3,8}|rgba?\([^();]{1,64}\)|hsla?\([^();]{1,64}\))$/;
 const MAX_INLINE_LOGO_CHARS = 240_000;
 
@@ -500,14 +500,17 @@ function readFallbackPreloaderFromCachedAppearance(
     const inlined = preferredLogo && !preferredLogo.startsWith('data:') ? readInlinedLogo(preferredLogo) : '';
     const logo = inlined || preferredLogo;
 
-    const rawTheme = typeof wsVals?.theme === 'string' && WORKSPACE_THEME_NAMES.has(wsVals.theme)
-      ? (wsVals.theme as Parameters<typeof resolveThemePaletteWithBrightness>[0])
-      : 'violet';
+    const rawTheme = 'violet' as const;
     const sidebarSurfaceLight = sanitizeSidebarSurfaceLight(wsVals?.sidebarSurfaceLight);
     const sidebarSurfaceDark = sanitizeSidebarSurfaceDark(wsVals?.sidebarSurfaceDark);
-    const themeBrightness = typeof wsVals?.themeBrightness === 'number' && Number.isFinite(wsVals.themeBrightness)
+    const wsBrightness = typeof wsVals?.themeBrightness === 'number' && Number.isFinite(wsVals.themeBrightness)
       ? Math.max(-40, Math.min(40, Math.round(wsVals.themeBrightness)))
       : 0;
+    const phxBrightness = extractThemeBrightnessFromPaletteId(
+      typeof phxBrand?.theme?.paletteId === 'string' ? phxBrand.theme.paletteId : undefined,
+      (phxBrand?.theme as { themeBrightness?: unknown } | undefined)?.themeBrightness,
+    );
+    const themeBrightness = wsBrightness !== 0 || wsVals?.themeSource === 'workspace' ? wsBrightness : phxBrightness;
     const logoSize = typeof wsVals?.logoSize === 'number' && Number.isFinite(wsVals.logoSize)
       ? Math.max(60, Math.min(160, Math.round(wsVals.logoSize)))
       : 100;
@@ -517,22 +520,17 @@ function readFallbackPreloaderFromCachedAppearance(
 
     const hasExplicitWsTheme = Boolean(
       wsVals &&
-        (rawTheme !== 'violet' ||
-          themeBrightness !== 0 ||
+        (wsBrightness !== 0 ||
           Boolean(wsLogo) ||
           wsVals.themeSource === 'workspace' ||
           !phxBrand?.theme),
     );
-    const phxPrimary =
-      !hasExplicitWsTheme && phxBrand?.theme?.paletteId !== 'dashboard-default'
-        ? sanitizeColor(phxBrand?.theme?.light?.primary || phxBrand?.theme?.light?.buttonBackground, '')
-        : '';
 
     const pal = resolveThemePaletteWithBrightness(rawTheme, themeBrightness);
-    const primary = phxPrimary || pal.primary;
-    const hover = phxPrimary || pal.hover;
-    const accent = phxPrimary ? mixHexWithWhite(phxPrimary, 0.52, pal.accent) : pal.accent;
-    const soft = phxPrimary ? mixHexWithWhite(phxPrimary, 0.12, pal.soft) : pal.soft;
+    const primary = pal.primary;
+    const hover = pal.hover;
+    const accent = pal.accent;
+    const soft = pal.soft;
     const tagline = !hasExplicitWsTheme && typeof phxBrand?.tagline === 'string'
       ? phxBrand.tagline.trim().slice(0, 160)
       : '';
@@ -541,7 +539,6 @@ function readFallbackPreloaderFromCachedAppearance(
       customLogo ||
       logoSize !== 100 ||
       themeBrightness !== 0 ||
-      rawTheme !== 'violet' ||
       name.toLowerCase() !== DEFAULT_BRAND_NAME.toLowerCase() ||
       primary.toLowerCase() !== '#7c3aed';
     if (!isCustom) return null;
@@ -592,21 +589,18 @@ export function readPreloaderBrand(pathname?: string, expectedUid?: string | nul
         const name = typeof parsed.name === 'string' && parsed.name.trim() ? parsed.name.trim().slice(0, 120) : DEFAULT_BRAND_NAME;
         const logo = sanitizeLogoUrl(parsed.logo);
         const tagline = typeof parsed.tagline === 'string' ? parsed.tagline.trim().slice(0, 160) : '';
-        const rawStoredTheme = typeof parsed.theme === 'string' ? parsed.theme.trim() : '';
-        const migratedLegacyTheme = Boolean(rawStoredTheme && rawStoredTheme !== 'violet');
         const theme = 'violet';
         const sidebarSurfaceLight = sanitizeSidebarSurfaceLight(parsed.sidebarSurfaceLight);
         const sidebarSurfaceDark = sanitizeSidebarSurfaceDark(parsed.sidebarSurfaceDark);
-        const primary = migratedLegacyTheme ? '#7C3AED' : sanitizeColor(parsed.primary, '#7C3AED');
-        const defaultAccent = primary.toLowerCase() === '#7c3aed' ? '#A78BFA' : mixHexWithWhite(primary, 0.52, '#A78BFA');
-        const defaultSoft = primary.toLowerCase() === '#7c3aed' ? '#EDE9FE' : mixHexWithWhite(primary, 0.12, '#EDE9FE');
-        const accent = migratedLegacyTheme ? '#A78BFA' : (parsed.accent ? sanitizeColor(parsed.accent, defaultAccent) : defaultAccent);
-        const soft = migratedLegacyTheme ? '#EDE9FE' : (parsed.soft ? sanitizeColor(parsed.soft, defaultSoft) : defaultSoft);
-        const hover = migratedLegacyTheme ? '#6D28D9' : (parsed.hover ? sanitizeColor(parsed.hover, primary) : primary);
-        const darkBg = migratedLegacyTheme ? '#0A0C1B' : (parsed.darkBg ? sanitizeColor(parsed.darkBg, '#0F172A') : undefined);
         const themeBrightness = typeof parsed.themeBrightness === 'number' && Number.isFinite(parsed.themeBrightness)
           ? Math.max(-40, Math.min(40, Math.round(parsed.themeBrightness)))
           : 0;
+        const violetPal = resolveThemePaletteWithBrightness('violet', themeBrightness);
+        const primary = violetPal.primary;
+        const accent = violetPal.accent;
+        const soft = violetPal.soft;
+        const hover = violetPal.hover;
+        const darkBg = violetPal.darkBg;
         const logoSize = typeof parsed.logoSize === 'number' && Number.isFinite(parsed.logoSize)
           ? Math.max(60, Math.min(160, Math.round(parsed.logoSize)))
           : 100;
@@ -843,19 +837,18 @@ export function writePreloaderBrand(input: {
     ? Math.max(60, Math.min(160, Math.round(input.logoSize)))
     : 100;
   const tagline = (input.tagline || '').trim().slice(0, 160);
-  const primary = sanitizeColor(input.primary, '#7C3AED');
-  const hover = input.hover ? sanitizeColor(input.hover, primary) : primary;
-  const defaultAccent = primary.toLowerCase() === '#7c3aed' ? '#A78BFA' : mixHexWithWhite(primary, 0.52, '#A78BFA');
-  const defaultSoft = primary.toLowerCase() === '#7c3aed' ? '#EDE9FE' : mixHexWithWhite(primary, 0.12, '#EDE9FE');
-  const accent = input.accent ? sanitizeColor(input.accent, defaultAccent) : defaultAccent;
-  const soft = input.soft ? sanitizeColor(input.soft, defaultSoft) : defaultSoft;
-  const darkBg = input.darkBg ? sanitizeColor(input.darkBg, '#0F172A') : undefined;
   const theme = 'violet';
   const sidebarSurfaceLight = sanitizeSidebarSurfaceLight(input.sidebarSurfaceLight);
   const sidebarSurfaceDark = sanitizeSidebarSurfaceDark(input.sidebarSurfaceDark);
   const themeBrightness = typeof input.themeBrightness === 'number' && Number.isFinite(input.themeBrightness)
     ? Math.max(-40, Math.min(40, Math.round(input.themeBrightness)))
     : 0;
+  const violetPal = resolveThemePaletteWithBrightness('violet', themeBrightness);
+  const primary = violetPal.primary;
+  const hover = violetPal.hover;
+  const accent = violetPal.accent;
+  const soft = violetPal.soft;
+  const darkBg = violetPal.darkBg;
   const mode = input.mode === 'light' || input.mode === 'dark' || input.mode === 'system' ? input.mode : undefined;
   const customLogo = Boolean(preferredLogo);
   const isCustom =

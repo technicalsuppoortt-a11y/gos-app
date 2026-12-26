@@ -434,6 +434,16 @@ html.dark .pf-section-preview-meta small{color:#9ca3af}
 .pf-template-library, .aw-workspace.pf-template-page .pf-template-library, .aw-workspace .aw-templates {
   display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; overflow: visible;
 }
+@media (max-width: 680px) {
+  .pf-template-library, .aw-workspace.pf-template-page .pf-template-library, .aw-workspace .aw-templates {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+}
+@container library (max-width: 660px) {
+  .pf-template-library, .aw-workspace.pf-template-page .pf-template-library, .aw-workspace .aw-templates {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+}
 @media (min-width: 768px) {
   .pf-template-library, .aw-workspace.pf-template-page .pf-template-library, .aw-workspace .aw-templates {
     grid-template-columns: repeat(2, minmax(0, 1fr));

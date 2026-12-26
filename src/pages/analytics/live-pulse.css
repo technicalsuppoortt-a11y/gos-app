@@ -327,6 +327,9 @@ html.dark .lp-eyebrow-icon {
 }
 
 .lp-avg-order-pill {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
   font-size: 13px;
   font-weight: 700;
   color: var(--lp-emerald);
@@ -799,7 +802,8 @@ html.dark .lp-eyebrow-icon {
   flex-direction: column;
   gap: 8px;
   margin: 0;
-  padding: 0 2px 0 0;
+  padding: 0;
+  padding-inline: 0 2px;
   list-style: none;
   overflow-y: auto;
   overflow-x: hidden;

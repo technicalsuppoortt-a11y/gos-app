@@ -83,16 +83,46 @@ function PreviewBrandMark({ brand }: { brand: PreviewBrand }) {
   );
 }
 
-function Logo({ brand }: { brand: PreviewBrand | null }) {
+function Logo({ brand, inverted = false }: { brand: PreviewBrand | null; inverted?: boolean }) {
   const {
     effective: { name, logoUrl },
   } = useWorkspacePreferences();
+  const uiTheme = useSelector((state: RootState) => state.ui.theme);
+  const [isWideCustomLogo, setIsWideCustomLogo] = useState(false);
+
+  useEffect(() => {
+    setIsWideCustomLogo(false);
+  }, [logoUrl]);
+
   if (brand) return <PreviewBrandMark brand={brand} />;
-  if (!isDefaultBrandLogo(logoUrl)) return <img className="lp-logo-image" src={logoUrl} alt={name} />;
+
+  const handleCustomLogoLoad = (event: React.SyntheticEvent<HTMLImageElement>) => {
+    const img = event.currentTarget;
+    setIsWideCustomLogo(img.naturalHeight > 0 && img.naturalWidth > img.naturalHeight * 1.6);
+  };
+
+  if (!isDefaultBrandLogo(logoUrl)) {
+    if (isWideCustomLogo) {
+      return <img className="lp-logo-image" src={logoUrl} alt={name} onLoad={handleCustomLogoLoad} />;
+    }
+    return (
+      <span className={`lp-logo${inverted ? ' is-inverted' : ''}`} aria-label={name}>
+        <img className="lp-logo-image is-mark" src={logoUrl} alt="" onLoad={handleCustomLogoLoad} />
+        <span className="lp-logo__wordmark">{name}</span>
+      </span>
+    );
+  }
+
+  const useLightWordmark = inverted || uiTheme === 'dark';
   return (
-    <span className="lp-logo" aria-label={name}>
-      <img src="/upclick-mark.svg" alt="" width="36" height="38" />
-      <span className="lp-logo__wordmark">{name}</span>
+    <span className={`lp-logo lp-logo--full${inverted ? ' is-inverted' : ''}`} aria-label={name}>
+      <img
+        className="lp-logo__asset"
+        src={useLightWordmark ? '/upclick-logo-light.svg' : '/upclick-logo.svg'}
+        alt={name}
+        width="143"
+        height="40"
+      />
     </span>
   );
 }
@@ -782,7 +812,7 @@ function LandingFooter({
       <div className="lp-container lp-site-footer__grid">
         <div className="lp-site-footer__brand">
           <a href="#top" className="lp-site-footer__logo" onClick={event => go(event, 'top')}>
-            <Logo brand={brand} />
+            <Logo brand={brand} inverted />
           </a>
           <p>{brandTagline || `UpKlick — ${getLegalCopy(language).identity}`}<br />{getLegalCopy(language).price}</p>
           <StartButton id="lp-footer-book" label={copy.nav.book} size="sm" onClick={onStartNow} />

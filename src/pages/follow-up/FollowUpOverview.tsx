@@ -41,7 +41,7 @@ type Props = {
   onQuickAction: (action: 'add-knowledge' | 'train' | 'test') => void;
 };
 
-const ChannelGlyph: React.FC<{ channel: string }> = ({ channel }) => {
+const ChannelGlyph: React.FC<{ channel: string }> = React.memo(({ channel }) => {
   const ch = channel === 'website' ? 'webchat' : channel;
   if (ch === 'instagram') {
     return (
@@ -84,9 +84,9 @@ const ChannelGlyph: React.FC<{ channel: string }> = ({ channel }) => {
       <path d="M3.5 12h17M12 3c2.2 2.4 3.3 5.4 3.3 9s-1.1 6.6-3.3 9c-2.2-2.4-3.3-5.4-3.3-9S9.8 5.4 12 3Z" fill="none" stroke="white" strokeWidth="1.6" />
     </svg>
   );
-};
+});
 
-const ContactAvatar: React.FC<{ name: string; avatarUrl?: string | null }> = ({ name, avatarUrl }) => {
+const ContactAvatar: React.FC<{ name: string; avatarUrl?: string | null }> = React.memo(({ name, avatarUrl }) => {
   const [src, setSrc] = React.useState<string | null>(null);
 
   React.useEffect(() => {
@@ -125,7 +125,7 @@ const ContactAvatar: React.FC<{ name: string; avatarUrl?: string | null }> = ({ 
     );
   }
   return <span className="fu-recent-avatar" aria-hidden="true">{initials}</span>;
-};
+});
 
 const formatDuration = (seconds: number | null, isAr: boolean): string => {
   if (seconds === null || !Number.isFinite(seconds)) return '—';
@@ -165,7 +165,7 @@ const formatAxisDate = (ymd: string, isAr: boolean): string => {
   return d.toLocaleDateString(isAr ? 'ar-EG' : 'en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 };
 
-const DeltaBadge: React.FC<{ value: number | null }> = ({ value }) => {
+const DeltaBadge: React.FC<{ value: number | null }> = React.memo(({ value }) => {
   if (value === null || !Number.isFinite(value)) return null;
   if (value > 0) {
     const label = value > 999 ? '+999%+' : `+${value}%`;
@@ -186,7 +186,7 @@ const DeltaBadge: React.FC<{ value: number | null }> = ({ value }) => {
     );
   }
   return <span className="fu-delta-pill is-flat">0%</span>;
-};
+});
 
 const RadialRing: React.FC<{ percent: number | null }> = React.memo(({ percent }) => {
   const safe = percent === null ? 0 : Math.max(0, Math.min(100, percent));
@@ -229,8 +229,13 @@ const TrendChartCard: React.FC<{
   React.useEffect(() => {
     const el = chartWrapRef.current;
     if (!el) return undefined;
-    const measure = () => {
+    let frame = 0;
+    const measureNow = () => {
+      frame = 0;
+      if (!el.isConnected) return;
       const rect = el.getBoundingClientRect();
+      // Skip detached/collapsed keep-alive portal frames so tab switches never trigger SVG re-renders.
+      if (rect.width < 1 || rect.height < 1) return;
       const nextW = Math.max(260, Math.round(rect.width));
       const nextH = Math.max(120, Math.round(rect.height));
       setChartSize(prev =>
@@ -239,11 +244,18 @@ const TrendChartCard: React.FC<{
           : prev,
       );
     };
-    measure();
+    const scheduleMeasure = () => {
+      if (frame) return;
+      frame = window.requestAnimationFrame(measureNow);
+    };
+    measureNow();
     if (typeof ResizeObserver === 'undefined') return undefined;
-    const observer = new ResizeObserver(measure);
+    const observer = new ResizeObserver(scheduleMeasure);
     observer.observe(el);
-    return () => observer.disconnect();
+    return () => {
+      if (frame) window.cancelAnimationFrame(frame);
+      observer.disconnect();
+    };
   }, []);
 
   const svgW = chartSize.w;

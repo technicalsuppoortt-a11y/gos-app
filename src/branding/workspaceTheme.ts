@@ -215,6 +215,50 @@ export function resolveThemePaletteWithBrightness(
 
 export const THEME_SHADE_PRESETS = [-36, -24, -12, 0, 12, 24, 36] as const;
 
+export function extractThemeBrightnessFromPaletteId(
+  paletteId?: string,
+  explicitBrightness?: unknown,
+): number {
+  const clamp = (value: number) => Math.max(-40, Math.min(40, Math.round(value)));
+  if (typeof explicitBrightness === 'number' && Number.isFinite(explicitBrightness)) {
+    return clamp(explicitBrightness);
+  }
+  if (typeof explicitBrightness === 'string' && explicitBrightness.trim()) {
+    const parsed = Number(explicitBrightness);
+    if (Number.isFinite(parsed)) return clamp(parsed);
+  }
+  if (typeof paletteId === 'string') {
+    const match = paletteId.trim().match(/(?:workspace-violet|violet-indigo)-shade-(-?\d+)$/i);
+    if (match) {
+      const parsed = Number(match[1]);
+      if (Number.isFinite(parsed)) return clamp(parsed);
+    }
+  }
+  return 0;
+}
+
+export function normalizePhoenixThemeToViolet<
+  T extends NonNullable<PhoenixBrand['theme']>,
+>(
+  theme: T | undefined,
+  fallbackBrightness = 0,
+): NonNullable<PhoenixBrand['theme']> & { themeBrightness?: number } {
+  const brightness = extractThemeBrightnessFromPaletteId(
+    theme?.paletteId,
+    (theme as { themeBrightness?: unknown } | undefined)?.themeBrightness ?? fallbackBrightness,
+  );
+  const violet = workspaceTheme('violet', brightness);
+  return {
+    paletteId: violet.paletteId,
+    themeBrightness: brightness,
+    light: { ...violet.light },
+    dark: { ...violet.dark },
+    typography: theme?.typography ?? violet.typography,
+    buttons: theme?.buttons ?? violet.buttons,
+    appearance: theme?.appearance ?? violet.appearance,
+  };
+}
+
 export function getThemeShadeStops(id: WorkspacePreferences['theme']) {
   return THEME_SHADE_PRESETS.map(offset => {
     const pal = resolveThemePaletteWithBrightness(id, offset);

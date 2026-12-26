@@ -1,4 +1,5 @@
 import { brandFonts, defaultBrandFont, isArabicBrandFont, type BrandFont, type ArabicBrandFont } from "./brandFonts.ts";
+import { createVioletBrandTheme, extractVioletBrightnessFromPaletteId } from "./violetTheme.ts";
 export { brandFonts, arabicBrandFonts } from "./brandFonts.ts";
 export type { BrandFont, ArabicBrandFont } from "./brandFonts.ts";
 
@@ -52,6 +53,7 @@ export type BrandColors = {
 export type BrandTheme = {
   version: 1;
   paletteId: string;
+  themeBrightness?: number;
   light: BrandColors;
   dark: BrandColors;
   typography: { heading: BrandFont; body: BrandFont; arabic: ArabicBrandFont };
@@ -234,92 +236,31 @@ export function contrastRatio(a: string, b: string) {
 }
 export const readableBrandForeground = (color: string) =>
   contrastRatio(color, "#11152D") > contrastRatio(color, "#FFFFFF") ? "#11152D" : "#FFFFFF";
-function defaultFooterBackground(secondary: string) {
-  return `#${[0, 2, 4]
-    .map((offset) => {
-      const channel = parseInt(secondary.slice(offset + 1, offset + 3), 16);
-      const target = parseInt("#081021".slice(offset + 1, offset + 3), 16);
-      return Math.round(channel * 0.2 + target * 0.8).toString(16).padStart(2, "0");
-    })
-    .join("")}`.toUpperCase();
-}
-export function createBrandTheme(paletteId = "evergreen", font: string = defaultBrandFont): BrandTheme {
-  const palette = brandPalettes.find((p) => p.id === paletteId) ?? brandPalettes[0];
+export function createBrandTheme(paletteId = "violet-indigo", font: string = defaultBrandFont): BrandTheme {
   const heading = brandFonts.includes(font as BrandFont) ? (font as BrandFont) : defaultBrandFont;
-  const common = {
-    primary: palette.primary,
-    buttonBackground: "#FFFFFF",
-    onPrimary: readableBrandForeground("#FFFFFF"),
-    secondary: palette.secondary,
-    success: "#047857",
-    warning: "#B45309",
-    error: "#BE123C",
-    focus: palette.primary,
-    footerBackground: defaultFooterBackground(palette.secondary),
-  };
-  return {
-    version: 1,
-    paletteId: palette.id,
-    light: {
-      ...common,
-      background: palette.background,
-      headerBackground: palette.background,
-      surface: "#FFFFFF",
-      text: "#11152D",
-      mutedText: "#596579",
-      border: "#CBD5E1",
-    },
-    dark: {
-      ...common,
-      background: "#08131F",
-      headerBackground: "#08131F",
-      surface: "#101E2E",
-      text: "#EDF2FA",
-      mutedText: "#A5B3C7",
-      border: "#334155",
-      success: "#34D399",
-      warning: "#FBBF24",
-      error: "#FB7185",
-    },
+  const brightness = extractVioletBrightnessFromPaletteId(paletteId);
+  return createVioletBrandTheme(brightness, {
     typography: {
       heading,
       body: heading === "Playfair Display" ? "Manrope" : heading,
       arabic: isArabicBrandFont(heading) ? heading : defaultBrandFont,
     },
     buttons: { variant: "solid", shape: "rounded" },
-    appearance: { radius: 14, shadow: "soft", density: "comfortable" },
-  };
+    appearance: { radius: 12, shadow: "soft", density: "comfortable" },
+  });
 }
-/** Never consume arbitrary saved CSS or AI-generated font names. */
+/** Normalize legacy/saved themes strictly to the single Violet Indigo family while preserving shade brightness & typography. */
 export function normalizeBrandTheme(value: unknown, fallback = createBrandTheme()): BrandTheme {
   if (!value || typeof value !== "object" || Array.isArray(value)) return fallback;
   const v = value as Partial<BrandTheme>;
   if (v.version !== 1) return fallback;
-  const colors = (input: unknown, base: BrandColors) => {
-    const saved = input && typeof input === "object" ? (input as Record<string, unknown>) : {};
-    const resolved = Object.fromEntries(
-      Object.entries(base).map(([key, initial]) => {
-        const color =
-          input && typeof input === "object" ? (input as Record<string, unknown>)[key] : null;
-        return [key, isHexColor(color) ? color.toUpperCase() : initial];
-      }),
-    ) as BrandColors;
-    // Keep the Studio's selected action color and derive readable button text.
-    resolved.onPrimary = readableBrandForeground(resolved.buttonBackground);
-    // Preserve the original landing appearance for themes saved before these roles existed.
-    if (!isHexColor(saved["headerBackground"])) resolved.headerBackground = resolved.background;
-    if (!isHexColor(saved["footerBackground"]))
-      resolved.footerBackground = defaultFooterBackground(resolved.secondary);
-    return resolved;
-  };
   const font = (input: unknown, initial: BrandFont) =>
     brandFonts.includes(input as BrandFont) ? (input as BrandFont) : initial;
-  return {
-    version: 1,
-    paletteId:
-      typeof v.paletteId === "string" && v.paletteId.length < 40 ? v.paletteId : fallback.paletteId,
-    light: colors(v.light, fallback.light),
-    dark: colors(v.dark, fallback.dark),
+  const brightness = extractVioletBrightnessFromPaletteId(
+    typeof v.paletteId === "string" ? v.paletteId : fallback.paletteId,
+    v.themeBrightness ?? fallback.themeBrightness,
+  );
+  return createVioletBrandTheme(brightness, {
     typography: {
       heading: font(v.typography?.heading, fallback.typography.heading),
       body: font(v.typography?.body, fallback.typography.body),
@@ -337,7 +278,7 @@ export function normalizeBrandTheme(value: unknown, fallback = createBrandTheme(
       shadow: v.appearance?.shadow === "none" ? "none" : "soft",
       density: v.appearance?.density === "compact" ? "compact" : "comfortable",
     },
-  };
+  });
 }
 export function resolveBrandTheme(state: {
   brandTheme?: unknown;

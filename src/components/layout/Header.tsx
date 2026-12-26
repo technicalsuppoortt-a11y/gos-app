@@ -1,11 +1,12 @@
 import { logoutFirebase } from '../../backend/session';
-import { useUILanguage, translateText, translateTextForLanguage, localizeNode } from '../../i18n/display';
+import { useUILanguage, translateText, translateTextForLanguage, localizeNode, uiDirection } from '../../i18n/display';
 import { ensureDisplayLocale } from '../../i18n/translate';
 import { LOCALE_OPTIONS, normalizeLocale } from '../../i18n/initialLocale';
 import { storageSet } from '../../utils/browserStorage';
 import { SUPPORTED_CURRENCIES, type CurrencyCode } from '../../utils/currency';
 import { useWorkspacePreferences } from '../../backend/workspacePreferences';
-import React, { useState, useRef, useEffect, useMemo } from 'react';
+import React, { useState, useRef, useEffect, useLayoutEffect, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Check, ChevronDown, ChevronRight, Coins, Download, Globe, Menu, Moon, Search, Sparkles, Sun, User, Settings, LogOut, X } from 'lucide-react';
@@ -153,7 +154,7 @@ const HeaderSearchDropdown: React.FC<{
   itemsRef: React.MutableRefObject<SearchEntry[]>;
   uiLang: string;
   prefersReducedMotion: boolean;
-}> = ({
+}> = React.memo(function HeaderSearchDropdown({
   searchQuery,
   isAdminSurface,
   canAccess,
@@ -163,7 +164,7 @@ const HeaderSearchDropdown: React.FC<{
   itemsRef,
   uiLang,
   prefersReducedMotion,
-}) => {
+}) {
   const products = useProducts();
   const { isViewer, canWrite } = useWorkspaceAccess();
   const searchableNav = useMemo(() => {
@@ -262,7 +263,7 @@ const HeaderSearchDropdown: React.FC<{
       )}
     </motion.div>
   );
-};
+});
 
 export const Header: React.FC<HeaderProps> = React.memo(function Header({ title, onMenu, onToggleAskUpklick, isAskUpklickOpen }) {
   const uiLang = useUILanguage();
@@ -302,10 +303,64 @@ export const Header: React.FC<HeaderProps> = React.memo(function Header({ title,
   const [profileOpen, setProfileOpen] = useState(false);
   const [activePrefPanel, setActivePrefPanel] = useState<'language' | 'currency' | null>(null);
   const profileRef = useRef<HTMLDivElement>(null);
+  const profileTriggerRef = useRef<HTMLButtonElement>(null);
+  const profileMenuRef = useRef<HTMLDivElement>(null);
+  const [profileMenuPos, setProfileMenuPos] = useState({ top: 66, left: 12, width: 304, maxHeight: 560 });
 
   useEffect(() => {
     if (!profileOpen) setActivePrefPanel(null);
   }, [profileOpen]);
+
+  useLayoutEffect(() => {
+    if (!profileOpen || typeof window === 'undefined') return;
+    const place = () => {
+      const triggerEl = profileTriggerRef.current;
+      if (!triggerEl) return;
+      const r = triggerEl.getBoundingClientRect();
+      const vp = window.visualViewport;
+      const leftEdge = (vp?.offsetLeft ?? 0) + 12;
+      const topEdge = (vp?.offsetTop ?? 0) + 12;
+      const rightEdge = leftEdge + (vp?.width ?? window.innerWidth) - 24;
+      const bottomEdge = topEdge + (vp?.height ?? window.innerHeight) - 24;
+      const width = Math.min(304, Math.max(240, rightEdge - leftEdge));
+      const rawLeft = ar ? r.left : r.right - width;
+      const left = Math.max(leftEdge, Math.min(rawLeft, rightEdge - width));
+      const top = Math.max(topEdge, r.bottom + 8);
+      const maxHeight = Math.max(220, bottomEdge - top);
+      setProfileMenuPos(prev =>
+        prev.top === top && prev.left === left && prev.width === width && prev.maxHeight === maxHeight
+          ? prev
+          : { top, left, width, maxHeight },
+      );
+    };
+    place();
+    window.addEventListener('resize', place);
+    window.addEventListener('scroll', place, true);
+    window.visualViewport?.addEventListener('resize', place);
+    window.visualViewport?.addEventListener('scroll', place);
+    return () => {
+      window.removeEventListener('resize', place);
+      window.removeEventListener('scroll', place, true);
+      window.visualViewport?.removeEventListener('resize', place);
+      window.visualViewport?.removeEventListener('scroll', place);
+    };
+  }, [profileOpen, ar, activePrefPanel]);
+
+  useEffect(() => {
+    if (!profileOpen) return;
+    const handleProfileEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.stopPropagation();
+      if (activePrefPanel) {
+        setActivePrefPanel(null);
+        return;
+      }
+      setProfileOpen(false);
+      profileTriggerRef.current?.focus();
+    };
+    window.addEventListener('keydown', handleProfileEscape);
+    return () => window.removeEventListener('keydown', handleProfileEscape);
+  }, [profileOpen, activePrefPanel]);
 
   const handleSelectLanguage = (newLang: Language) => {
     storageSet('user_selected_lang', newLang);
@@ -314,6 +369,7 @@ export const Header: React.FC<HeaderProps> = React.memo(function Header({ title,
     dispatch(setLanguage(newLang));
     if (setPreference) setPreference({ language: newLang });
     setActivePrefPanel(null);
+    setProfileOpen(false);
   };
 
   const handleSelectCurrency = (code: CurrencyCode) => {
@@ -417,10 +473,15 @@ export const Header: React.FC<HeaderProps> = React.memo(function Header({ title,
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
-      if (profileRef.current && !profileRef.current.contains(event.target as Node)) {
+      const target = event.target as Node;
+      if (
+        profileRef.current &&
+        !profileRef.current.contains(target) &&
+        !profileMenuRef.current?.contains(target)
+      ) {
         setProfileOpen(false);
       }
-      if (searchContainerRef.current && !searchContainerRef.current.contains(event.target as Node)) {
+      if (searchContainerRef.current && !searchContainerRef.current.contains(target)) {
         setSearchOpen(false);
       }
     };
@@ -607,7 +668,7 @@ export const Header: React.FC<HeaderProps> = React.memo(function Header({ title,
           </div>
         ),
       )}
-      <AfterFirstPaint defer={location.pathname.startsWith('/dashboard')}><NotificationCenter/></AfterFirstPaint>
+      <AfterFirstPaint defer={location.pathname.startsWith('/dashboard')}><NotificationCenter isUserWorkspace={!isAdminSurface && location.pathname.startsWith('/dashboard')} /></AfterFirstPaint>
       {isAdminSurface && onToggleAskUpklick && (
         <button
           type="button"
@@ -622,19 +683,11 @@ export const Header: React.FC<HeaderProps> = React.memo(function Header({ title,
         </button>
       )}
       
-      <div className="relative" ref={profileRef} onKeyDown={event => {
-        if (event.key !== 'Escape' || !profileOpen) return;
-        event.stopPropagation();
-        if (activePrefPanel) {
-          setActivePrefPanel(null);
-          return;
-        }
-        setProfileOpen(false);
-        profileRef.current?.querySelector<HTMLButtonElement>('.layout-header-user')?.focus();
-      }}>
+      <div className="relative" ref={profileRef}>
         <button 
+          ref={profileTriggerRef}
           className="layout-header-user" 
-          onClick={() => setProfileOpen(!profileOpen)}
+          onClick={() => setProfileOpen(prev => !prev)}
           aria-label={translateText("Profile menu")}
           aria-controls={profileOpen ? 'workspace-profile-menu' : undefined}
           aria-expanded={profileOpen}
@@ -659,16 +712,26 @@ export const Header: React.FC<HeaderProps> = React.memo(function Header({ title,
           <ChevronDown size={14} className={`transition-transform duration-200 ${profileOpen ? 'rotate-180' : ''}`}/>
         </button>
 
-        <AnimatePresence>
-          {localizeNode(profileOpen && (
-            <motion.div 
-              initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 5, scale: 0.98 }}
-              animate={prefersReducedMotion ? { opacity: 1 } : { opacity: 1, y: 0, scale: 1 }}
-              exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 5, scale: 0.98 }}
-              transition={{ duration: prefersReducedMotion ? 0 : 0.14, ease: "easeOut" }}
-              id="workspace-profile-menu"
-              className="layout-profile-popup absolute end-0 top-[calc(100%+8px)] w-[304px] rounded-2xl bg-white shadow-[0_14px_40px_-8px_rgba(15,23,42,0.14),0_0_0_1px_rgba(15,23,42,0.06)] overflow-x-hidden overflow-y-auto z-50 dark:bg-gray-900 dark:shadow-[0_18px_44px_-10px_rgba(0,0,0,0.65),0_0_0_1px_rgba(255,255,255,0.1)]"
-            >
+        {typeof document !== 'undefined' ? createPortal(
+          <AnimatePresence>
+            {localizeNode(profileOpen && (
+              <motion.div 
+                ref={profileMenuRef}
+                dir={uiDirection()}
+                initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 5, scale: 0.98 }}
+                animate={prefersReducedMotion ? { opacity: 1 } : { opacity: 1, y: 0, scale: 1 }}
+                exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 5, scale: 0.98 }}
+                transition={{ duration: prefersReducedMotion ? 0 : 0.14, ease: "easeOut" }}
+                id="workspace-profile-menu"
+                style={{
+                  top: profileMenuPos.top,
+                  left: profileMenuPos.left,
+                  width: profileMenuPos.width,
+                  maxHeight: profileMenuPos.maxHeight,
+                  zIndex: 10050,
+                }}
+                className="layout-profile-popup fixed rounded-2xl bg-white shadow-[0_14px_40px_-8px_rgba(15,23,42,0.14),0_0_0_1px_rgba(15,23,42,0.06)] overflow-x-hidden overflow-y-auto dark:bg-gray-900 dark:shadow-[0_18px_44px_-10px_rgba(0,0,0,0.65),0_0_0_1px_rgba(255,255,255,0.1)]"
+              >
               <div className="p-3.5 border-b border-gray-100 dark:border-gray-800">
                 <div className="flex items-center gap-3">
                   {currentUser?.avatar ? (
@@ -961,9 +1024,11 @@ export const Header: React.FC<HeaderProps> = React.memo(function Header({ title,
                 <button onClick={() => { showToast.success(translateText('You have been logged out successfully.')); void logoutFirebase().catch(error => showToast.error(error.message)); navigate('/auth/login', { replace: true }); }} className="w-full flex items-center gap-2.5 px-3 py-2 text-sm text-red-600 hover:bg-red-50 hover:text-red-700 rounded-lg transition-colors dark:text-red-400 dark:hover:bg-red-500/10">
                   <LogOut size={15} />{translateText(" Log Out")}</button>
               </div>
-            </motion.div>
-          ))}
-        </AnimatePresence>
+              </motion.div>
+            ))}
+          </AnimatePresence>,
+          document.body,
+        ) : null}
         <InstallAppModal controller={installController} />
       </div>
     </div>

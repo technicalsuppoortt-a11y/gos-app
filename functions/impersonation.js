@@ -1,8 +1,12 @@
 import { HttpsError } from 'firebase-functions/v2/https';
+import { agencyBillingOwnerId } from './agency-billing.js';
 import { mayManageUser } from './policy.js';
 
 function isAdminOwnedSubAccount(adminUid, target) {
   if (!adminUid || !target) return false;
+  if (target.accountType === 'agency') {
+    return agencyBillingOwnerId(target) === adminUid;
+  }
   const owner =
     target.supportParentId ||
     target.billingOwnerId ||

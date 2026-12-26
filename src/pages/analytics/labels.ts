@@ -204,7 +204,7 @@ const german: Record<string, string> = {
 
 export function t(label: string) {
   if (uiDirection() === 'rtl') return arabic[label] ?? translateText(label);
-  const lang = (i18n.resolvedLanguage || i18n.language || 'en').toLowerCase();
+  const lang = (i18n.language || i18n.resolvedLanguage || 'en').toLowerCase();
   if (lang.startsWith('nl')) return dutch[label] ?? translateText(label);
   if (lang.startsWith('de')) return german[label] ?? translateText(label);
   return label;

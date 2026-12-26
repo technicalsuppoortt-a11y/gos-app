@@ -3,7 +3,8 @@ import type { RootState } from '../store';
 import { isPlatformTeamRole } from '../router/platformAccess';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { doc, onSnapshot, setDoc } from 'firebase/firestore';
-import { db, callBackend, backendError } from './firebase';
+import { auth, db, callBackend, backendError } from './firebase';
+import { registerScopedCacheClearer } from './bootCache';
 import { isDemoAccount } from './demoContext';
 import { normalizeBankTransferDetails } from '../../functions/bank-transfer-details.js';
 import {
@@ -455,10 +456,283 @@ function buildScopeDescriptor(
   };
 }
 
+const PAYMENT_SWR_PREFIX = 'gos.payment-methods.swr.v1:';
+const PAYMENT_SWR_TTL_MS = 15 * 60 * 1000;
+const PAYMENT_LISTENER_GRACE_MS = 1500;
+
+interface PaymentScopeSnapshot {
+  scopeKey: string;
+  methods: PaymentMethod[];
+  revision: number;
+  loading: boolean;
+  error: string;
+  canManage: boolean;
+}
+
+interface SharedPaymentStoreEntry {
+  storeKey: string;
+  scopeKey: string;
+  snapshot: PaymentScopeSnapshot;
+  listeners: Set<(next: PaymentScopeSnapshot) => void>;
+  cleanup: (() => void) | null;
+  graceTimer: ReturnType<typeof setTimeout> | null;
+}
+
 const paymentScopeCache = new Map<string, { methods: PaymentMethod[]; revision: number }>();
+const sharedPaymentStores = new Map<string, SharedPaymentStoreEntry>();
+const inFlightGatewayRequests = new Map<string, Promise<GatewayConfiguration>>();
 
 function isTestTransportActive() {
   return typeof window !== 'undefined' && typeof (window as any).__publicPayments === 'function';
+}
+
+function paymentSwrStorageKey(scopeKey: string, userId?: string) {
+  return `${PAYMENT_SWR_PREFIX}${scopeKey}:${userId || 'anon'}`;
+}
+
+function readPaymentSwr(scopeKey: string, userId?: string): { methods: PaymentMethod[]; revision: number } | undefined {
+  if (isTestTransportActive()) return undefined;
+  const mem = paymentScopeCache.get(scopeKey);
+  if (mem) return mem;
+  try {
+    if (typeof sessionStorage === 'undefined') return undefined;
+    const raw = sessionStorage.getItem(paymentSwrStorageKey(scopeKey, userId));
+    if (!raw) return undefined;
+    const parsed = JSON.parse(raw) as { ts?: number; methods?: PaymentMethod[]; revision?: number } | null;
+    if (!parsed || typeof parsed.ts !== 'number' || Date.now() - parsed.ts > PAYMENT_SWR_TTL_MS) return undefined;
+    if (!Array.isArray(parsed.methods)) return undefined;
+    const value = { methods: parsed.methods, revision: Number(parsed.revision) || 0 };
+    paymentScopeCache.set(scopeKey, value);
+    return value;
+  } catch {
+    return undefined;
+  }
+}
+
+function writePaymentSwr(scopeKey: string, userId: string | undefined, value: { methods: PaymentMethod[]; revision: number }) {
+  if (isTestTransportActive()) return;
+  paymentScopeCache.set(scopeKey, value);
+  try {
+    if (typeof sessionStorage === 'undefined') return;
+    sessionStorage.setItem(
+      paymentSwrStorageKey(scopeKey, userId),
+      JSON.stringify({ ts: Date.now(), methods: value.methods, revision: value.revision }),
+    );
+  } catch {
+    // Ignore storage quota or restricted storage errors safely.
+  }
+}
+
+function publishToSharedPaymentStores(scopeKey: string, next: { methods: PaymentMethod[]; revision: number; canManage: boolean }) {
+  for (const entry of sharedPaymentStores.values()) {
+    if (entry.scopeKey !== scopeKey) continue;
+    entry.snapshot = {
+      scopeKey,
+      methods: next.methods,
+      revision: next.revision,
+      loading: false,
+      error: '',
+      canManage: next.canManage,
+    };
+    entry.listeners.forEach(fn => fn(entry.snapshot));
+  }
+}
+
+function teardownSharedPaymentStore(storeKey: string) {
+  const entry = sharedPaymentStores.get(storeKey);
+  if (!entry) return;
+  if (entry.graceTimer !== null) {
+    clearTimeout(entry.graceTimer);
+    entry.graceTimer = null;
+  }
+  entry.cleanup?.();
+  entry.cleanup = null;
+  sharedPaymentStores.delete(storeKey);
+}
+
+registerScopedCacheClearer(() => {
+  paymentScopeCache.clear();
+  inFlightGatewayRequests.clear();
+  for (const key of [...sharedPaymentStores.keys()]) {
+    teardownSharedPaymentStore(key);
+  }
+});
+
+function startPaymentListeners(
+  descriptor: ReturnType<typeof buildScopeDescriptor>,
+  scopeKey: string,
+  userId: string | undefined,
+  role: string | null | undefined,
+  initialSnapshot: PaymentScopeSnapshot,
+  emit: (updater: (prev: PaymentScopeSnapshot) => PaymentScopeSnapshot) => void,
+): () => void {
+  let active = true;
+  let settleTimer: number | undefined;
+  const snapshots = new Map<number, Record<string, any> | undefined>();
+  const settledIndices = new Set<number>();
+  const errorIndices = new Set<number>();
+  let fallbackPromise: Promise<void> | undefined;
+
+  const finishEmptyIfStillLoading = () => {
+    if (!active) return;
+    emit(previous => ({
+      scopeKey,
+      methods: previous.scopeKey === scopeKey ? previous.methods : [],
+      revision: previous.scopeKey === scopeKey ? previous.revision : 0,
+      loading: false,
+      error: '',
+      canManage: descriptor.canManage,
+    }));
+  };
+
+  const recompute = () => {
+    if (!active) return;
+    const valid = [...snapshots.values()].filter(
+      (item): item is Record<string, any> =>
+        Boolean(item && Array.isArray(item.methods))
+    );
+    if (!valid.length) {
+      if (settledIndices.size >= descriptor.paths.length) {
+        if (settleTimer) window.clearTimeout(settleTimer);
+        finishEmptyIfStillLoading();
+      } else if (settledIndices.size >= 1 && !settleTimer && typeof window !== 'undefined') {
+        settleTimer = window.setTimeout(finishEmptyIfStillLoading, 350);
+      }
+      return;
+    }
+    if (settleTimer) {
+      window.clearTimeout(settleTimer);
+      settleTimer = undefined;
+    }
+    valid.sort((a, b) => {
+      const revDiff = (Number(b.revision) || 0) - (Number(a.revision) || 0);
+      if (revDiff !== 0) return revDiff;
+      return String(b.updatedAt ?? '').localeCompare(String(a.updatedAt ?? ''));
+    });
+    const best = valid[0];
+    const normalizedMethods: PaymentMethod[] = (best.methods ?? []).map((m: any) => ({
+      ...m,
+      provider: resolvePaymentProviderKey(m.provider, m.id, m.name),
+    }));
+    const nextRevision = Number(best.revision) || 0;
+    writePaymentSwr(scopeKey, userId, { methods: normalizedMethods, revision: nextRevision });
+    emit(() => ({
+      scopeKey,
+      methods: normalizedMethods,
+      revision: nextRevision,
+      loading: false,
+      error: '',
+      canManage: descriptor.canManage,
+    }));
+  };
+
+  const loadBackendFallback = () =>
+    (fallbackPromise ??= callBackend<{
+      methods: PaymentMethod[];
+      revision: number;
+      canManage: boolean;
+      scope?: string;
+    }>('configurePaymentMethods', {
+      operation: 'get',
+      scope: descriptor.scope,
+      tenantId: descriptor.primaryId,
+      targetId: descriptor.secondaryId || descriptor.primaryId,
+    })
+      .then(result => {
+        if (!active) return;
+        // If calling an older undeployed function that ignores scope, only accept its data for super_admin
+        if (descriptor.scope !== 'super_admin' && !result.scope) {
+          emit(previous => ({
+            ...previous,
+            scopeKey,
+            loading: false,
+            error: '',
+            canManage: descriptor.canManage,
+          }));
+          return;
+        }
+        emit(previous => {
+          if (result.revision >= previous.revision || previous.scopeKey !== scopeKey) {
+            const nextMethods = result.methods ?? [];
+            const nextRev = result.revision ?? 0;
+            writePaymentSwr(scopeKey, userId, { methods: nextMethods, revision: nextRev });
+            return {
+              scopeKey,
+              methods: nextMethods,
+              revision: nextRev,
+              canManage: descriptor.canManage || result.canManage,
+              loading: false,
+              error: '',
+            };
+          }
+          return {
+            ...previous,
+            scopeKey,
+            canManage: descriptor.canManage || result.canManage,
+            loading: false,
+            error: '',
+          };
+        });
+      })
+      .catch(error => {
+        if (!active) return;
+        if (isPlatformTeamRole(role) && role !== 'SUPER_ADMIN') {
+          emit(previous => ({
+            ...previous,
+            scopeKey,
+            canManage: descriptor.canManage,
+            loading: false,
+            error: '',
+          }));
+          return;
+        }
+        emit(previous => ({
+          ...previous,
+          scopeKey,
+          loading: false,
+          error: backendError(error),
+        }));
+      }));
+
+  const unsubscribes = descriptor.paths.map((segments, index) => {
+    const ref = doc(db, ...(segments as [string, ...string[]]));
+    return onSnapshot(
+      ref,
+      snapshot => {
+        settledIndices.add(index);
+        snapshots.set(index, snapshot.data() as Record<string, any> | undefined);
+        recompute();
+      },
+      error => {
+        settledIndices.add(index);
+        errorIndices.add(index);
+        if (errorIndices.size >= descriptor.paths.length) {
+          if (userId) void loadBackendFallback();
+          else if (active) {
+            emit(previous => ({
+              ...previous,
+              scopeKey,
+              methods: previous.scopeKey === scopeKey && initialSnapshot.methods.length ? previous.methods : [],
+              loading: false,
+              error: backendError(error),
+            }));
+          }
+        } else {
+          recompute();
+        }
+      }
+    );
+  });
+
+  if (userId && descriptor.scope === 'super_admin') {
+    void loadBackendFallback();
+  }
+
+  return () => {
+    active = false;
+    if (settleTimer) window.clearTimeout(settleTimer);
+    unsubscribes.forEach(unsub => unsub());
+  };
 }
 
 export function usePaymentMethods(options?: UsePaymentMethodsOptions) {
@@ -467,31 +741,27 @@ export function usePaymentMethods(options?: UsePaymentMethodsOptions) {
 
   const descriptor = useMemo(
     () => buildScopeDescriptor(role, user?.id, tenant?.id, options),
-    [role, user?.id, tenant?.id, options?.scope, options?.targetId, options?.tenantId]
+    [role, user?.id, tenant?.id, options?.scope, options?.targetId, options?.tenantId, options?.skip]
   );
 
   const scopeKey = `${descriptor.scope}:${descriptor.primaryId}:${descriptor.secondaryId}`;
-  const cachedScope = !isTestTransportActive() ? paymentScopeCache.get(scopeKey) : undefined;
+  const storeKey = `${scopeKey}:${user?.id ?? ''}:${role ?? ''}`;
+  const cachedScope = readPaymentSwr(scopeKey, user?.id);
 
-  const [state, setState] = useState<{
-    scopeKey: string;
-    methods: PaymentMethod[];
-    revision: number;
-    loading: boolean;
-    error: string;
-    canManage: boolean;
-  }>({
-    scopeKey,
-    methods: cachedScope?.methods ?? [],
-    revision: cachedScope?.revision ?? 0,
-    loading: !cachedScope,
-    error: '',
-    canManage: descriptor.canManage,
+  const [state, setState] = useState<PaymentScopeSnapshot>(() => {
+    const shared = !isTestTransportActive() ? sharedPaymentStores.get(storeKey) : undefined;
+    if (shared) return shared.snapshot;
+    return {
+      scopeKey,
+      methods: cachedScope?.methods ?? [],
+      revision: cachedScope?.revision ?? 0,
+      loading: !cachedScope && descriptor.paths.length > 0,
+      error: '',
+      canManage: descriptor.canManage,
+    };
   });
 
   useEffect(() => {
-    let active = true;
-    let settleTimer: number | undefined;
     if (!descriptor.paths.length) {
       setState({
         scopeKey,
@@ -504,180 +774,78 @@ export function usePaymentMethods(options?: UsePaymentMethodsOptions) {
       return;
     }
 
-    const snapshots = new Map<number, Record<string, any> | undefined>();
-    const settledIndices = new Set<number>();
-    const errorIndices = new Set<number>();
-    let fallbackPromise: Promise<void> | undefined;
-
-    const finishEmptyIfStillLoading = () => {
-      if (!active) return;
-      setState(previous => ({
+    if (isTestTransportActive()) {
+      const initialSnap: PaymentScopeSnapshot = {
         scopeKey,
-        methods: previous.scopeKey === scopeKey ? previous.methods : [],
-        revision: previous.scopeKey === scopeKey ? previous.revision : 0,
-        loading: false,
+        methods: [],
+        revision: 0,
+        loading: true,
         error: '',
         canManage: descriptor.canManage,
-      }));
-    };
-
-    const recompute = () => {
-      if (!active) return;
-      const valid = [...snapshots.values()].filter(
-        (item): item is Record<string, any> =>
-          Boolean(item && Array.isArray(item.methods))
-      );
-      if (!valid.length) {
-        if (settledIndices.size >= descriptor.paths.length) {
-          if (settleTimer) window.clearTimeout(settleTimer);
-          finishEmptyIfStillLoading();
-        } else if (settledIndices.size >= 1 && !settleTimer && typeof window !== 'undefined') {
-          settleTimer = window.setTimeout(finishEmptyIfStillLoading, 350);
-        }
-        return;
-      }
-      if (settleTimer) {
-        window.clearTimeout(settleTimer);
-        settleTimer = undefined;
-      }
-      valid.sort((a, b) => {
-        const revDiff = (Number(b.revision) || 0) - (Number(a.revision) || 0);
-        if (revDiff !== 0) return revDiff;
-        return String(b.updatedAt ?? '').localeCompare(String(a.updatedAt ?? ''));
-      });
-      const best = valid[0];
-      const normalizedMethods: PaymentMethod[] = (best.methods ?? []).map((m: any) => ({
-        ...m,
-        provider: resolvePaymentProviderKey(m.provider, m.id, m.name),
-      }));
-      const nextRevision = Number(best.revision) || 0;
-      if (!isTestTransportActive()) {
-        paymentScopeCache.set(scopeKey, { methods: normalizedMethods, revision: nextRevision });
-      }
-      setState({
-        scopeKey,
-        methods: normalizedMethods,
-        revision: nextRevision,
-        loading: false,
-        error: '',
-        canManage: descriptor.canManage,
-      });
-    };
-
-    const loadBackendFallback = () =>
-      (fallbackPromise ??= callBackend<{
-        methods: PaymentMethod[];
-        revision: number;
-        canManage: boolean;
-        scope?: string;
-      }>('configurePaymentMethods', {
-        operation: 'get',
-        scope: descriptor.scope,
-        tenantId: descriptor.primaryId,
-        targetId: descriptor.secondaryId || descriptor.primaryId,
-      })
-        .then(result => {
-          if (!active) return;
-          // If calling an older undeployed function that ignores scope, only accept its data for super_admin
-          if (descriptor.scope !== 'super_admin' && !result.scope) {
-            setState(previous => ({
-              ...previous,
-              scopeKey,
-              loading: false,
-              error: '',
-              canManage: descriptor.canManage,
-            }));
-            return;
-          }
-          setState(previous =>
-            result.revision >= previous.revision || previous.scopeKey !== scopeKey
-              ? {
-                  scopeKey,
-                  methods: result.methods ?? [],
-                  revision: result.revision ?? 0,
-                  canManage: descriptor.canManage || result.canManage,
-                  loading: false,
-                  error: '',
-                }
-              : {
-                  ...previous,
-                  scopeKey,
-                  canManage: descriptor.canManage || result.canManage,
-                  loading: false,
-                  error: '',
-                }
-          );
-        })
-        .catch(error => {
-          if (!active) return;
-          const isPermDenied = /(?:^|\/)permission-denied$/i.test(
-            String((error as { code?: string })?.code ?? '')
-          );
-          if (isPermDenied || (isPlatformTeamRole(role) && role !== 'SUPER_ADMIN')) {
-            setState(previous => ({
-              ...previous,
-              scopeKey,
-              canManage: descriptor.canManage,
-              loading: false,
-              error: '',
-            }));
-            return;
-          }
-          setState(previous => ({
-            ...previous,
-            scopeKey,
-            loading: false,
-            error: backendError(error),
-          }));
-        }));
-
-    const unsubscribes = descriptor.paths.map((segments, index) => {
-      const ref = doc(db, ...(segments as [string, ...string[]]));
-      return onSnapshot(
-        ref,
-        snapshot => {
-          settledIndices.add(index);
-          snapshots.set(index, snapshot.data() as Record<string, any> | undefined);
-          recompute();
-        },
-        error => {
-          settledIndices.add(index);
-          errorIndices.add(index);
-          if (errorIndices.size >= descriptor.paths.length) {
-            if (user?.id) void loadBackendFallback();
-            else if (active) {
-              const isPermDenied = /(?:^|\/)permission-denied$/i.test(
-                String((error as { code?: string })?.code ?? '')
-              );
-              setState(previous => ({
-                ...previous,
-                scopeKey,
-                methods: [],
-                loading: false,
-                error: isPermDenied ? '' : backendError(error),
-              }));
-            }
-          } else {
-            recompute();
-          }
-        }
-      );
-    });
-
-    if (user?.id && descriptor.scope === 'super_admin') {
-      void loadBackendFallback();
+      };
+      setState(initialSnap);
+      return startPaymentListeners(descriptor, scopeKey, user?.id, role, initialSnap, setState);
     }
 
-    return () => {
-      active = false;
-      if (settleTimer) window.clearTimeout(settleTimer);
-      unsubscribes.forEach(unsub => unsub());
-    };
-  }, [descriptor, scopeKey, user?.id, role, retry]);
+    if (retry > 0) {
+      const stale = sharedPaymentStores.get(storeKey);
+      if (stale && stale.listeners.size === 0) {
+        teardownSharedPaymentStore(storeKey);
+      }
+    }
 
-  const currentMethods = state.scopeKey === scopeKey ? state.methods : [];
-  const currentRevision = state.scopeKey === scopeKey ? state.revision : 0;
-  const currentLoading = state.scopeKey === scopeKey ? state.loading : true;
+    let entry = sharedPaymentStores.get(storeKey);
+    if (!entry) {
+      const swr = readPaymentSwr(scopeKey, user?.id);
+      const initialSnap: PaymentScopeSnapshot = {
+        scopeKey,
+        methods: swr?.methods ?? [],
+        revision: swr?.revision ?? 0,
+        loading: !swr,
+        error: '',
+        canManage: descriptor.canManage,
+      };
+      entry = {
+        storeKey,
+        scopeKey,
+        snapshot: initialSnap,
+        listeners: new Set(),
+        cleanup: null,
+        graceTimer: null,
+      };
+      sharedPaymentStores.set(storeKey, entry);
+      const targetEntry = entry;
+      entry.cleanup = startPaymentListeners(descriptor, scopeKey, user?.id, role, initialSnap, updater => {
+        targetEntry.snapshot = updater(targetEntry.snapshot);
+        targetEntry.listeners.forEach(fn => fn(targetEntry.snapshot));
+      });
+    } else if (entry.graceTimer !== null) {
+      clearTimeout(entry.graceTimer);
+      entry.graceTimer = null;
+    }
+
+    const onUpdate = (next: PaymentScopeSnapshot) => setState(next);
+    entry.listeners.add(onUpdate);
+    setState(entry.snapshot);
+
+    return () => {
+      const current = sharedPaymentStores.get(storeKey);
+      if (!current) return;
+      current.listeners.delete(onUpdate);
+      if (current.listeners.size === 0 && current.graceTimer === null) {
+        current.graceTimer = setTimeout(() => {
+          const latest = sharedPaymentStores.get(storeKey);
+          if (latest && latest.listeners.size === 0) {
+            teardownSharedPaymentStore(storeKey);
+          }
+        }, PAYMENT_LISTENER_GRACE_MS);
+      }
+    };
+  }, [descriptor, scopeKey, storeKey, user?.id, role, retry]);
+
+  const currentMethods = state.scopeKey === scopeKey ? state.methods : (cachedScope?.methods ?? []);
+  const currentRevision = state.scopeKey === scopeKey ? state.revision : (cachedScope?.revision ?? 0);
+  const currentLoading = state.scopeKey === scopeKey ? state.loading : (!cachedScope && descriptor.paths.length > 0);
   const currentError = state.scopeKey === scopeKey ? state.error : '';
   // Latest committed list, so follow-up writes right after a save never use a stale closure.
   const latestRef = useRef({ scopeKey, methods: currentMethods, revision: currentRevision });
@@ -700,47 +868,60 @@ export function usePaymentMethods(options?: UsePaymentMethodsOptions) {
         }
       }
 
-      const candidatePaths = descriptor.privateGatewayPaths(provider);
-      const [localSnaps, remoteSummary] = await Promise.all([
-        Promise.all(
-          candidatePaths.map(segments =>
-            readSnapshotOnce(doc(db, ...(segments as [string, ...string[]])))
-          )
-        ),
-        callBackend<GatewayConfiguration>('configurePaymentMethods', {
-          operation: 'getGateway',
-          scope: descriptor.scope,
-          tenantId: descriptor.backendTargetId,
-          provider,
-        }).catch(() => null),
-      ]);
+      const inflightKey = `${descriptor.scope}:${descriptor.primaryId}:${descriptor.backendTargetId}:${provider}`;
+      const existingPromise = inFlightGatewayRequests.get(inflightKey);
+      if (existingPromise) return existingPromise;
 
-      const localPrivate = localSnaps
-        .filter((item): item is Record<string, any> => Boolean(item?.credentials))
-        .sort((a, b) => (Number(b.revision) || 0) - (Number(a.revision) || 0))[0];
-      const localSummary: GatewayConfiguration | null = localPrivate?.credentials
-        ? {
-            ...gatewaySummary(provider, localPrivate.credentials),
-            gatewayRevision: Number(localPrivate.revision) || 0,
-          }
-        : null;
+      const req = (async (): Promise<GatewayConfiguration> => {
+        const candidatePaths = descriptor.privateGatewayPaths(provider);
+        const [localSnaps, remoteSummary] = await Promise.all([
+          Promise.all(
+            candidatePaths.map(segments =>
+              readSnapshotOnce(doc(db, ...(segments as [string, ...string[]])))
+            )
+          ),
+          callBackend<GatewayConfiguration>('configurePaymentMethods', {
+            operation: 'getGateway',
+            scope: descriptor.scope,
+            tenantId: descriptor.backendTargetId,
+            provider,
+          }).catch(() => null),
+        ]);
 
-      if (remoteSummary && localSummary) {
-        const remoteHasSecrets = Object.values(remoteSummary.configuredSecrets ?? {}).some(Boolean);
-        const localHasSecrets = Object.values(localSummary.configuredSecrets ?? {}).some(Boolean);
-        if (remoteHasSecrets && !localHasSecrets) return remoteSummary;
-        if (localHasSecrets && !remoteHasSecrets) return localSummary;
-        return (remoteSummary.gatewayRevision || 0) >= (localSummary.gatewayRevision || 0)
-          ? remoteSummary
-          : localSummary;
-      }
-      return (
-        remoteSummary ??
-        localSummary ?? {
-          ...gatewaySummary(provider, {}),
-          gatewayRevision: 0,
+        const localPrivate = localSnaps
+          .filter((item): item is Record<string, any> => Boolean(item?.credentials))
+          .sort((a, b) => (Number(b.revision) || 0) - (Number(a.revision) || 0))[0];
+        const localSummary: GatewayConfiguration | null = localPrivate?.credentials
+          ? {
+              ...gatewaySummary(provider, localPrivate.credentials),
+              gatewayRevision: Number(localPrivate.revision) || 0,
+            }
+          : null;
+
+        if (remoteSummary && localSummary) {
+          const remoteHasSecrets = Object.values(remoteSummary.configuredSecrets ?? {}).some(Boolean);
+          const localHasSecrets = Object.values(localSummary.configuredSecrets ?? {}).some(Boolean);
+          if (remoteHasSecrets && !localHasSecrets) return remoteSummary;
+          if (localHasSecrets && !remoteHasSecrets) return localSummary;
+          return (remoteSummary.gatewayRevision || 0) >= (localSummary.gatewayRevision || 0)
+            ? remoteSummary
+            : localSummary;
         }
-      );
+        return (
+          remoteSummary ??
+          localSummary ?? {
+            ...gatewaySummary(provider, {}),
+            gatewayRevision: 0,
+          }
+        );
+      })().finally(() => {
+        if (inFlightGatewayRequests.get(inflightKey) === req) {
+          inFlightGatewayRequests.delete(inflightKey);
+        }
+      });
+
+      inFlightGatewayRequests.set(inflightKey, req);
+      return req;
     },
     [descriptor]
   );
@@ -831,7 +1012,7 @@ export function usePaymentMethods(options?: UsePaymentMethodsOptions) {
       }
 
       const now = new Date().toISOString();
-      const updatedBy = user?.id ?? 'system';
+      const updatedBy = auth.currentUser?.uid || user?.id || 'system';
       const mergedMethods = [
         ...currentMethods.filter(m => m.provider !== provider),
         validatedMethod,
@@ -907,7 +1088,8 @@ export function usePaymentMethods(options?: UsePaymentMethodsOptions) {
         }
 
         const result = { methods: finalMethods, revision: finalRevision, canManage: true };
-        paymentScopeCache.set(scopeKey, { methods: finalMethods, revision: finalRevision });
+        writePaymentSwr(scopeKey, user?.id, { methods: finalMethods, revision: finalRevision });
+        publishToSharedPaymentStores(scopeKey, result);
         setState({
           scopeKey,
           ...result,
@@ -962,7 +1144,8 @@ export function usePaymentMethods(options?: UsePaymentMethodsOptions) {
       }
 
       const result = { methods: mergedMethods, revision: nextRevision, canManage: true };
-      paymentScopeCache.set(scopeKey, { methods: mergedMethods, revision: nextRevision });
+      writePaymentSwr(scopeKey, user?.id, { methods: mergedMethods, revision: nextRevision });
+      publishToSharedPaymentStores(scopeKey, result);
       setState({
         scopeKey,
         ...result,
@@ -983,7 +1166,7 @@ export function usePaymentMethods(options?: UsePaymentMethodsOptions) {
       const sanitized = validatePaymentMethods(methods, currentMethods) as PaymentMethod[];
       const nextRevision = currentRevision + 1;
       const now = new Date().toISOString();
-      const updatedBy = user?.id ?? 'system';
+      const updatedBy = auth.currentUser?.uid || user?.id || 'system';
       const payload = {
         methods: sanitized,
         revision: nextRevision,
@@ -1056,7 +1239,8 @@ export function usePaymentMethods(options?: UsePaymentMethodsOptions) {
       }
 
       const result = { methods: finalMethods, revision: finalRevision, canManage: true };
-      paymentScopeCache.set(scopeKey, { methods: finalMethods, revision: finalRevision });
+      writePaymentSwr(scopeKey, user?.id, { methods: finalMethods, revision: finalRevision });
+      publishToSharedPaymentStores(scopeKey, result);
       setState({
         scopeKey,
         ...result,
@@ -1088,7 +1272,7 @@ export function usePaymentMethods(options?: UsePaymentMethodsOptions) {
         revision: nextRevision,
         scope: descriptor.scope,
         tenantId: descriptor.primaryId,
-        updatedBy: user?.id ?? 'system',
+        updatedBy: auth.currentUser?.uid || user?.id || 'system',
         updatedAt: new Date().toISOString(),
       };
       const targetPublicPaths = descriptor.clientPaths.length ? descriptor.clientPaths : descriptor.paths;
@@ -1100,9 +1284,8 @@ export function usePaymentMethods(options?: UsePaymentMethodsOptions) {
       if (writeResults.every(r => r.status === 'rejected')) {
         throw (writeResults[0] as PromiseRejectedResult).reason;
       }
-      if (!isTestTransportActive()) {
-        paymentScopeCache.set(scopeKey, { methods: nextMethods, revision: nextRevision });
-      }
+      writePaymentSwr(scopeKey, user?.id, { methods: nextMethods, revision: nextRevision });
+      publishToSharedPaymentStores(scopeKey, { methods: nextMethods, revision: nextRevision, canManage: true });
       setState({
         scopeKey,
         methods: nextMethods,
@@ -1116,6 +1299,13 @@ export function usePaymentMethods(options?: UsePaymentMethodsOptions) {
     [descriptor, currentMethods, currentRevision, scopeKey, user?.id]
   );
 
+  const refresh = useCallback(() => {
+    if (!isTestTransportActive()) {
+      teardownSharedPaymentStore(storeKey);
+    }
+    setRetry(n => n + 1);
+  }, [storeKey]);
+
   return {
     methods: currentMethods,
     revision: currentRevision,
@@ -1123,7 +1313,7 @@ export function usePaymentMethods(options?: UsePaymentMethodsOptions) {
     error: currentError,
     scope: descriptor.scope,
     tenantId: descriptor.primaryId,
-    refresh: () => setRetry(n => n + 1),
+    refresh,
     canManage: descriptor.canManage,
     getGateway,
     saveGateway,

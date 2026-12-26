@@ -16,7 +16,7 @@ import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useSt
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useSelector } from "react-redux";
 import type { RootState } from "../store";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import {
   Archive,
   ArrowLeft,
@@ -314,6 +314,7 @@ const Avatar = React.memo(function Avatar({
 });
 
 const INBOX_PAGE_SIZE = 40;
+const INBOX_MESSAGE_PAGE_SIZE = 40;
 
 const ConversationListRow = React.memo(function ConversationListRow({
   conversation: c,
@@ -327,7 +328,7 @@ const ConversationListRow = React.memo(function ConversationListRow({
   onSelect: (id: string) => void;
 }) {
   return (
-    <li>
+    <li className="inbox-conv-row">
       <button
         id={`inbox-conversation-${c.id}`}
         onClick={() => onSelect(c.id)}
@@ -470,7 +471,6 @@ const activityStyle: Record<ActivityKind, { icon: React.ElementType; className: 
 /* ------------------------------------------------------------------ */
 export const Inbox: React.FC<Props> = ({ aiMode, setAiMode, setSent }) => {
   const language = useUILanguage();
-  const reducedMotion = useReducedMotion();
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const allCrmLeads = useSelector((state: RootState) => state.crm.leads);
@@ -750,6 +750,27 @@ export const Inbox: React.FC<Props> = ({ aiMode, setAiMode, setSent }) => {
   useClickOutside(leadMenuRef, leadMenuOpen, () => setLeadMenuOpen(false));
 
   const active = conversations.find((c) => c.id === activeId) ?? conversations[0] ?? { id: '', name: '', initials: '', channel: 'webchat', preview: '', time: '', unread: 0, tags: [], stage: '', source: '', phone: '', email: '', location: '', assignee: '', aiAutoReply: false, takenOver: true, followUp: false, followUpRules: [], starred: false, messages: [], activity: [] } as Conversation;
+  const [messageWindow, setMessageWindow] = useState<{ convId: string; count: number }>({
+    convId: active.id,
+    count: INBOX_MESSAGE_PAGE_SIZE,
+  });
+  const visibleMessageCount = messageWindow.convId === active.id ? messageWindow.count : INBOX_MESSAGE_PAGE_SIZE;
+  const renderedMessages = useMemo(
+    () =>
+      active.messages.length > visibleMessageCount
+        ? active.messages.slice(-visibleMessageCount)
+        : active.messages,
+    [active.messages, visibleMessageCount],
+  );
+  const hiddenMessageCount = Math.max(0, active.messages.length - renderedMessages.length);
+  const expandVisibleMessages = useCallback(
+    () =>
+      setMessageWindow((prev) => ({
+        convId: active.id,
+        count: (prev.convId === active.id ? prev.count : INBOX_MESSAGE_PAGE_SIZE) + INBOX_MESSAGE_PAGE_SIZE,
+      })),
+    [active.id],
+  );
   const activeMatchedLead = useMemo(() => (active.id ? matchLeadForConv(active) : undefined), [active, matchLeadForConv]);
   const readyKnowledgeCount = useMemo(
     () => gosAI.sources.filter((s) => s.status === 'ready' && s.type !== 'instructions').length,
@@ -926,14 +947,27 @@ export const Inbox: React.FC<Props> = ({ aiMode, setAiMode, setSent }) => {
 
   useEffect(() => {
     const el = threadRef.current;
-    if (el) el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
-  }, [active.id, active.messages.length]);
+    if (!el || !active.id) return;
+    const frame = window.requestAnimationFrame(() => {
+      if (el.clientHeight > 0) {
+        el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+      }
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [active.id, active.messages.length, mobileInboxPane]);
 
   useEffect(() => {
     const el = inputRef.current;
     if (!el) return;
-    el.style.height = "0px";
-    el.style.height = `${Math.min(el.scrollHeight, 120)}px`;
+    if (!draft) {
+      el.style.height = "";
+      return;
+    }
+    const frame = window.requestAnimationFrame(() => {
+      el.style.height = "auto";
+      el.style.height = `${Math.min(el.scrollHeight, 120)}px`;
+    });
+    return () => window.cancelAnimationFrame(frame);
   }, [draft]);
 
   /* ---------------- composer actions ---------------- */
@@ -1295,10 +1329,8 @@ export const Inbox: React.FC<Props> = ({ aiMode, setAiMode, setSent }) => {
                 }`}
               >
                 {localizeNode(isActive && (
-                  <motion.span
-                    layoutId={reducedMotion ? undefined : "inbox-channel-pill"}
+                  <span
                     className="absolute inset-0 rounded-xl bg-purple-50 ring-1 ring-inset ring-purple-200/70 dark:bg-purple-500/15 dark:ring-purple-400/25"
-                    transition={reducedMotion ? { duration: 0 } : { type: "spring", bounce: 0.18, duration: 0.32 }}
                   />
                 ))}
                 <span className="relative z-10 flex items-center gap-2">
@@ -1365,9 +1397,7 @@ export const Inbox: React.FC<Props> = ({ aiMode, setAiMode, setSent }) => {
                   </span>
                 ))}
                 {localizeNode(folder === id && (
-                  <motion.span
-                    layoutId={reducedMotion ? undefined : "inbox-folder-underline"}
-                    transition={reducedMotion ? { duration: 0 } : { duration: 0.2, ease: "easeOut" }}
+                  <span
                     className="absolute inset-x-1.5 -bottom-px h-[2px] rounded-full bg-[#7C3AED]"
                   />
                 ))}
@@ -1688,17 +1718,25 @@ export const Inbox: React.FC<Props> = ({ aiMode, setAiMode, setSent }) => {
               <span className="rounded-full border border-slate-100 bg-white px-3 py-1 text-[11px] font-semibold text-slate-500 shadow-sm dark:border-white/10 dark:bg-white/5 dark:text-slate-300">{translateText("Today")}</span>
             </div>
             <div className="space-y-4">
-              <AnimatePresence initial={false}>
-                {localizeNode(active.messages.map((m) => {
+              {hiddenMessageCount > 0 && (
+                <div className="flex justify-center">
+                  <button
+                    type="button"
+                    onClick={expandVisibleMessages}
+                    className="inline-flex h-8 items-center justify-center rounded-lg border border-slate-200/80 bg-white px-3 text-[12px] font-semibold text-purple-700 transition hover:bg-purple-50 dark:border-purple-300/20 dark:bg-white/[0.04] dark:text-purple-200 dark:hover:bg-purple-500/15"
+                  >
+                    {isAr
+                      ? `تحميل رسائل أقدم (${hiddenMessageCount})`
+                      : `${translateText("Load earlier messages")} (${hiddenMessageCount})`}
+                  </button>
+                </div>
+              )}
+              {localizeNode(renderedMessages.map((m) => {
                   const incoming = m.sender === "customer";
                   const isNote = m.sender === "note";
                   return (
-                    <motion.div
+                    <div
                       key={m.id}
-                      layout="position"
-                      initial={{ opacity: 0, y: 10 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      transition={{ duration: 0.22, ease: "easeOut" }}
                       className={`flex items-end gap-2.5 ${incoming ? "justify-start" : "justify-end"}`}
                     >
                       {localizeNode(incoming && <Avatar person={active} size={30} />)}
@@ -1902,10 +1940,9 @@ export const Inbox: React.FC<Props> = ({ aiMode, setAiMode, setSent }) => {
                           </div>
                         )}
                       </div>
-                    </motion.div>
+                    </div>
                   );
                 }))}
-              </AnimatePresence>
             </div>
           </div>
 
@@ -1935,8 +1972,7 @@ export const Inbox: React.FC<Props> = ({ aiMode, setAiMode, setSent }) => {
                 >
                   {localizeNode(label)}
                   {localizeNode(mode === id && (
-                    <motion.span
-                      layoutId="inbox-mode-underline"
+                    <span
                       className={`absolute inset-x-2 bottom-0 h-[2px] rounded-full ${id === "note" ? "bg-amber-400" : "bg-[#7C3AED]"}`}
                     />
                   ))}

@@ -65,8 +65,16 @@ function preloadSubpage(page: DashboardSubpageKey) {
   ]);
 }
 
+const PREFETCH_DEDUPE_TTL_MS = 5000;
+const recentPrefetches = new Map<string, number>();
+
 function prefetchRouteData(pathname: string) {
   const clean = pathname.split('?')[0].replace(/\/$/, '') || '/dashboard';
+  const now = Date.now();
+  const last = recentPrefetches.get(clean);
+  if (last && now - last < PREFETCH_DEDUPE_TTL_MS) return;
+  recentPrefetches.set(clean, now);
+
   if (clean === '/dashboard/inbox') {
     void import('../backend/useGosInbox').then(m => m.prefetchGosInbox()).catch(() => {});
     void import('../backend/useGosAI').then(m => m.prefetchGosAI()).catch(() => {});
@@ -96,14 +104,7 @@ function prefetchRouteData(pathname: string) {
   }
 }
 
-/**
- * Preloads a specific `/dashboard` route chunk (and nested `DashboardPage` sub-module + SWR data)
- * on sidebar hover/focus or initial navigation so tab transitions never hit a Suspense fallback.
- */
-export function preloadUserRoute(pathname: string): Promise<unknown> {
-  const clean = pathname.split('?')[0].replace(/\/$/, '') || '/dashboard';
-  prefetchRouteData(clean);
-
+function preloadRouteCode(clean: string): Promise<unknown> {
   if (clean === '/dashboard') return preloadSubpage('home');
   if (clean === '/dashboard/copilot') return LazyAICopilot.preload();
   if (
@@ -143,7 +144,18 @@ export function preloadUserRoute(pathname: string): Promise<unknown> {
     clean === '/dashboard/integrations' ||
     clean.startsWith('/dashboard/domains')
   ) {
-    return LazySettingsWorkspace.preload();
+    const slug =
+      clean === '/dashboard/integrations'
+        ? 'integrations'
+        : clean.startsWith('/dashboard/domains')
+          ? 'domains'
+          : clean.startsWith('/dashboard/settings/')
+            ? clean.slice('/dashboard/settings/'.length).split('/')[0]
+            : 'profile';
+    return Promise.all([
+      LazySettingsWorkspace.preload(),
+      import('../pages/settings/SettingsWorkspace').then(m => m.preloadSettingsSubpage(slug)),
+    ]);
   }
   if (clean === '/dashboard/support') return LazyUserSupportPage.preload();
   if (clean === '/dashboard/activity') return LazyActivityPage.preload();
@@ -152,64 +164,57 @@ export function preloadUserRoute(pathname: string): Promise<unknown> {
 }
 
 let userWarmStarted = false;
+let lastRouteIntent = 0;
+const foregroundLoads = new Map<string, Promise<unknown>>();
 
-/**
- * Warms primary User Dashboard sidebar route chunks & SWR data during browser idle time
- * in gentle waves so first clicks across all sidebar tabs resolve near-instantly.
- */
+/** Start the selected route immediately, even if background warmup is in progress. */
+export function preloadUserRoute(pathname: string): Promise<unknown> {
+  const clean = pathname.split('?')[0].replace(/\/$/, '') || '/dashboard';
+  lastRouteIntent = Date.now();
+  const pending = foregroundLoads.get(clean);
+  if (pending) return pending;
+  prefetchRouteData(clean);
+  const load = preloadRouteCode(clean).finally(() => foregroundLoads.delete(clean));
+  foregroundLoads.set(clean, load);
+  return load;
+}
+
+/** Warm one module at a time. Data prefetches stay tied to explicit route intent. */
 export function warmUserDashboardRoutes() {
-  if (userWarmStarted) return;
+  if (userWarmStarted || typeof window === 'undefined') return;
   userWarmStarted = true;
 
-  const scheduleIdle = (fn: () => void, delayMs: number) => {
-    if (typeof window === 'undefined') return;
-    if (typeof window.requestIdleCallback === 'function') {
-      window.setTimeout(() => {
-        window.requestIdleCallback(fn, { timeout: 2500 });
-      }, delayMs);
-    } else {
-      globalThis.setTimeout(fn, delayMs + 200);
-    }
+  // Contacts and CRM share the same module, so only warm it once.
+  const routes = [
+    'products', 'follow-up', 'contacts', 'inbox', 'booking', '', 'analytics',
+    'media-storage', 'copilot', 'marketing', 'settings', 'support', 'automation', 'funnels',
+  ];
+  const scheduleNext = () => {
+    if (!routes.length) return;
+    window.setTimeout(() => {
+      if (typeof window.requestIdleCallback === 'function') {
+        window.requestIdleCallback(warmNext);
+      } else {
+        warmNext();
+      }
+    }, 300);
   };
-
-  // Wave 1: High-traffic core operational tabs + background SWR data warmup for Inbox & CRM/Contacts
-  scheduleIdle(() => {
-    void Promise.allSettled([
-      LazyDashboardPage.preload(),
-      preloadSubpage('inbox'),
-      preloadSubpage('crm'),
-      preloadSubpage('contacts'),
-      preloadSubpage('products'),
-      preloadSubpage('analytics'),
-      import('../backend/useGosInbox').then(m => m.prefetchGosInbox()),
-      import('../backend/gosCRM').then(m => m.prefetchGosCRM()),
-    ]);
-  }, 600);
-
-  // Wave 2: Secondary operational & settings tabs + AI assistant SWR warmup
-  scheduleIdle(() => {
-    void Promise.allSettled([
-      preloadSubpage('automation'),
-      preloadSubpage('follow-up'),
-      preloadSubpage('booking'),
-      preloadSubpage('media-storage'),
-      LazyAICopilot.preload(),
-      LazyMarketingHub.preload(),
-      LazySettingsWorkspace.preload(),
-      LazyUserSupportPage.preload(),
-      import('../backend/useGosAI').then(m => m.prefetchGosAI()),
-      import('../pages/flow-builder/api').then(m => Promise.allSettled([m.prefetchFlows(), m.prefetchChannels()])),
-      import('../pages/AIFollowUp').then(m => m.prefetchFollowUpOverview(7)),
-      import('../store').then(({ store }) => {
-        const { user, role, tenant } = store.getState().auth;
-        if (!user?.id || !role) return;
-        return import('../pages/support/supportPrefetch').then(m => m.prefetchSupportContacts(user.id, role, tenant?.id));
-      }),
-    ]);
-  }, 1900);
-
-  // Wave 3: Heavy Funnel/Website builder bundle warmed once workspace is idle
-  scheduleIdle(() => {
-    void Promise.allSettled([LazyFunnelBuilder.preload()]);
-  }, 3800);
+  const warmNext = () => {
+    if (document.hidden) {
+      document.addEventListener('visibilitychange', scheduleNext, { once: true });
+      return;
+    }
+    if (foregroundLoads.size || Date.now() - lastRouteIntent < 750) {
+      scheduleNext();
+      return;
+    }
+    const route = routes.shift();
+    const path = route ? `/dashboard/${route}` : '/dashboard';
+    if (window.location.pathname === path) {
+      scheduleNext();
+      return;
+    }
+    void preloadRouteCode(path).then(scheduleNext, scheduleNext);
+  };
+  scheduleNext();
 }

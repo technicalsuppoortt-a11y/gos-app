@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useCallback, useMemo } from 'react';
 import { useSelector } from 'react-redux';
 import { useCurrency } from '../context/CurrencyContext';
 import { useEntities } from './workspace';
@@ -31,6 +31,13 @@ export interface MetricsFilter {
   excludeSaves?: boolean;
 }
 
+function matchesMetricChannel(channelFilter: string, ch?: string): boolean {
+  if (!channelFilter) return true;
+  const raw = (ch ?? '').toLowerCase();
+  if (channelFilter === 'webchat') return raw === 'webchat' || raw === 'website' || raw === 'chat' || raw === 'web';
+  return raw.includes(channelFilter);
+}
+
 export function useBusinessMetrics(filter: number | MetricsFilter = 30) {
   const { currency: activeCurrency, formatPrice, formatCompactPrice } = useCurrency();
   const rawLeads = useEntities<CanonicalLead>('leads');
@@ -48,106 +55,161 @@ export function useBusinessMetrics(filter: number | MetricsFilter = 30) {
   const transactions = useEntities<VerifiedTransaction>('transactions');
 
   const opts: MetricsFilter = typeof filter === 'number' ? { days: filter } : filter;
-  const filterKey = `${opts.days ?? 30}|${opts.startDate ?? ''}|${opts.endDate ?? ''}|${opts.channel ?? ''}|${opts.excludeSaves ?? ''}`;
+  const daysOpt = opts.days ?? 30;
+  const startDateOpt = opts.startDate ?? '';
+  const endDateOpt = opts.endDate ?? '';
+  const channelFilter = opts.channel && opts.channel !== 'all' ? opts.channel.toLowerCase() : '';
+  const excludeSaves = Boolean(opts.excludeSaves);
 
-  const computed = useMemo(() => {
+  const windowBounds = useMemo(() => {
     const now = new Date();
     let startMs: number;
     let endMs: number;
     let totalDays: number;
 
-    if (opts.startDate && opts.endDate) {
-      const s = new Date(opts.startDate + 'T00:00:00');
-      const e = new Date(opts.endDate + 'T23:59:59.999');
+    if (startDateOpt && endDateOpt) {
+      const s = new Date(startDateOpt + 'T00:00:00');
+      const e = new Date(endDateOpt + 'T23:59:59.999');
       startMs = Number.isNaN(s.getTime()) ? Date.now() - 30 * 86400000 : s.getTime();
       endMs = Number.isNaN(e.getTime()) ? Date.now() : e.getTime();
       if (startMs > endMs) [startMs, endMs] = [endMs, startMs];
       totalDays = Math.max(1, Math.min(366, Math.round((endMs - startMs) / 86400000)));
     } else {
-      totalDays = Math.max(1, opts.days ?? 30);
+      totalDays = Math.max(1, daysOpt);
       endMs = now.getTime();
       startMs = endMs - totalDays * 86400000;
     }
 
-    const channelFilter = opts.channel && opts.channel !== 'all' ? opts.channel.toLowerCase() : '';
-    const matchesChannel = (ch?: string) => {
-      if (!channelFilter) return true;
-      const raw = (ch ?? '').toLowerCase();
-      if (channelFilter === 'webchat') return raw === 'webchat' || raw === 'website' || raw === 'chat' || raw === 'web';
-      return raw.includes(channelFilter);
-    };
+    const endDateObj = new Date(endMs);
+    const slots = Array.from({ length: totalDays }, (_, index) => {
+      const date = new Date(endDateObj);
+      date.setDate(endDateObj.getDate() - totalDays + index + 1);
+      return {
+        date: date.toISOString().slice(0, 10),
+        label: date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
+      };
+    });
 
-    const filteredConversations = channelFilter
-      ? conversations.filter(c => matchesChannel(c.channel || c.source))
-      : conversations;
+    return { startMs, endMs, totalDays, slots };
+  }, [daysOpt, startDateOpt, endDateOpt]);
 
+  const filteredConversations = useMemo(
+    () => (channelFilter ? conversations.filter(c => matchesMetricChannel(channelFilter, c.channel || c.source)) : conversations),
+    [conversations, channelFilter],
+  );
+
+  const eventsResult = useMemo(() => {
     const eventsByDay = new Map<string, number>();
     const recentEvents = events.filter(event => {
       const ms = parseTimestampMs(event.createdAt);
-      const inRange = ms >= startMs && ms <= endMs;
-      if (!inRange) return false;
-      if (channelFilter && !matchesChannel(event.source || event.resource)) return false;
-      if (opts.excludeSaves && event.type === 'workspace.updated') return false;
+      if (ms < windowBounds.startMs || ms > windowBounds.endMs) return false;
+      if (channelFilter && !matchesMetricChannel(channelFilter, event.source || event.resource)) return false;
+      if (excludeSaves && event.type === 'workspace.updated') return false;
       const dayKey = new Date(ms).toISOString().slice(0, 10);
       eventsByDay.set(dayKey, (eventsByDay.get(dayKey) ?? 0) + 1);
       return true;
     });
+    return { recentEvents, eventsByDay };
+  }, [events, windowBounds, channelFilter, excludeSaves]);
 
+  const revenueResult = useMemo(() => {
     const paid = transactions.filter(transaction => {
       const ms = parseTimestampMs(transaction.createdAt ?? transaction.date);
-      return ['Paid', 'Completed', 'PAID'].includes(transaction.status) && ms >= startMs && ms <= endMs;
+      return ['Paid', 'Completed', 'PAID'].includes(transaction.status) && ms >= windowBounds.startMs && ms <= windowBounds.endMs;
     });
     // Never aggregate different currencies into a single revenue figure.
     const currencies = [...new Set(paid.map(transaction => transaction.currency).filter(Boolean))];
     const currency = currencies[0] || activeCurrency || 'USD';
     const revenueByDay = new Map<string, number>();
     let revenue = 0;
+    const fallbackDayKey = new Date(windowBounds.endMs).toISOString().slice(0, 10);
     for (const transaction of paid) {
       if (transaction.currency !== currency) continue;
       const amt = typeof transaction.amount === 'number' ? transaction.amount : 0;
       revenue += amt;
       const ms = parseTimestampMs(transaction.createdAt ?? transaction.date);
-      const dayKey = (ms > 0 ? new Date(ms) : now).toISOString().slice(0, 10);
+      const dayKey = ms > 0 ? new Date(ms).toISOString().slice(0, 10) : fallbackDayKey;
       revenueByDay.set(dayKey, (revenueByDay.get(dayKey) ?? 0) + amt);
     }
+    return { paid, currencies, currency, revenue, revenueByDay };
+  }, [transactions, windowBounds, activeCurrency]);
 
-    const endDateObj = new Date(endMs);
-    const daily = Array.from({ length: totalDays }, (_, index) => {
-      const date = new Date(endDateObj);
-      date.setDate(endDateObj.getDate() - totalDays + index + 1);
-      const key = date.toISOString().slice(0, 10);
-      return {
-        date: key,
-        label: date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
-        revenue: revenueByDay.get(key) ?? 0,
-        events: eventsByDay.get(key) ?? 0,
-      };
-    });
+  const daily = useMemo(
+    () =>
+      windowBounds.slots.map(slot => ({
+        date: slot.date,
+        label: slot.label,
+        revenue: revenueResult.revenueByDay.get(slot.date) ?? 0,
+        events: eventsResult.eventsByDay.get(slot.date) ?? 0,
+      })),
+    [windowBounds.slots, revenueResult.revenueByDay, eventsResult.eventsByDay],
+  );
 
-    const customers = leads.filter(lead => ['ACTIVE_CUSTOMER', 'CUSTOMER', 'PAYMENT_COMPLETED'].includes(lead.stage)).length;
-    return { filteredConversations, recentEvents, paid, currencies, currency, revenue, daily, totalDays, customers };
-  }, [leads, conversations, events, transactions, filterKey, activeCurrency]);
+  const dailyRevenue = useMemo(
+    () =>
+      windowBounds.slots.map(slot => ({
+        date: slot.date,
+        label: slot.label,
+        revenue: revenueResult.revenueByDay.get(slot.date) ?? 0,
+      })),
+    [windowBounds.slots, revenueResult.revenueByDay],
+  );
 
-  // Stable identity: dashboard cards consume this through context, so a fresh object on
-  // every parent render would re-render (and re-compute) every card on each snapshot.
+  const customers = useMemo(
+    () => leads.filter(lead => ['ACTIVE_CUSTOMER', 'CUSTOMER', 'PAYMENT_COMPLETED'].includes(lead.stage)).length,
+    [leads],
+  );
+
+  const money = useCallback(
+    (amount: number) => formatPrice(amount, revenueResult.currency),
+    [formatPrice, revenueResult.currency],
+  );
+
+  const compactMoney = useCallback(
+    (amount: number) => formatCompactPrice(amount, revenueResult.currency),
+    [formatCompactPrice, revenueResult.currency],
+  );
+
+  // Stable identity: dashboard cards consume slices independently, so splitting memos avoids
+  // recomputing revenue/products/events whenever an unrelated collection updates.
   return useMemo(() => ({
     leads,
     bookings,
     activeBookingsCount,
     calendars,
     products,
-    conversations: computed.filteredConversations,
+    conversations: filteredConversations,
     allConversations: conversations,
-    events: computed.recentEvents,
-    paid: computed.paid,
-    revenue: computed.revenue,
-    currency: computed.currency,
-    currencies: computed.currencies,
-    money: (amount: number) => formatPrice(amount, computed.currency),
-    compactMoney: (amount: number) => formatCompactPrice(amount, computed.currency),
-    daily: computed.daily,
-    totalDays: computed.totalDays,
-    customers: computed.customers,
-  }), [leads, bookings, activeBookingsCount, calendars, products, conversations, computed, formatPrice, formatCompactPrice]);
+    events: eventsResult.recentEvents,
+    paid: revenueResult.paid,
+    revenue: revenueResult.revenue,
+    currency: revenueResult.currency,
+    currencies: revenueResult.currencies,
+    money,
+    compactMoney,
+    daily,
+    dailyRevenue,
+    totalDays: windowBounds.totalDays,
+    customers,
+  }), [
+    leads,
+    bookings,
+    activeBookingsCount,
+    calendars,
+    products,
+    filteredConversations,
+    conversations,
+    eventsResult.recentEvents,
+    revenueResult.paid,
+    revenueResult.revenue,
+    revenueResult.currency,
+    revenueResult.currencies,
+    money,
+    compactMoney,
+    daily,
+    dailyRevenue,
+    windowBounds.totalDays,
+    customers,
+  ]);
 }
 

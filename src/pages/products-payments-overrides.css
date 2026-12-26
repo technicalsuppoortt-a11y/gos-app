@@ -44,6 +44,10 @@
 /* ── Product grid: natural card height, scrolls internally ── */
 .pp-products{grid-auto-rows:max-content;align-content:start;gap:12px;padding-block:1px 2px;padding-inline:1px 4px}
 .pp-product-card{border-radius:11px}
+.pp-products:not(.list) > .pp-product-card:not(.pp-purchase-card) {
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 300px;
+}
 .pp-product-card.selected{border-color:#A78BFA;box-shadow:0 0 0 3px #7C3AED12,0 6px 18px #2b204c0d}
 .pp-art{height:auto;aspect-ratio:16/9;margin:8px 8px 0;border-radius:8px;background:#f2f0fa}
 .pp-art>img{display:block;width:100%;height:100%;object-fit:cover;transform:scale(1.045);transition:transform .35s ease;user-select:none}

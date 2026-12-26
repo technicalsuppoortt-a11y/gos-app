@@ -1,6 +1,7 @@
 import { useUILanguage, translateText } from '../../i18n/display';
 
 import { useNavigate, useParams } from 'react-router-dom';
+import { backendError } from '../../backend/firebase';
 import { showToast } from '../../utils/toast';
 import { BookingBuilder } from './BookingBuilder';
 import { useWorkspaceAccess } from '../settings/useModuleAccess';
@@ -20,7 +21,7 @@ export default function BookingEditorPage() {
   if(pageId && !page) return <section className="bk-workspace"><Empty title={translateText("Booking page not found")} detail="The page may have been removed."/><button className="bk-button" onClick={close}>{translateText("Back to booking pages")}</button></section>;
   return <BookingBuilder key={pageId||'new'} page={page} pages={pages} close={close} save={async draft=>{
     try {await savePages([...readPages().filter(p=>p.id!==draft.id),draft]);showToast.success(page?'Booking page updated.':'Booking page created.');close()}
-    catch (error) {showToast.error(error instanceof Error ? error.message : 'Could not save this calendar.')}
+    catch (error) {showToast.error(backendError(error))}
   }}/>;
 }
 

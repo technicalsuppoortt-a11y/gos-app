@@ -59,7 +59,7 @@ export function Sparkline({ data, color, fill = true, className = '' }: { data: 
   const min = Math.min(...data), max = Math.max(...data);
   const pts: Pt[] = data.map((v, i) => [(i / (data.length - 1)) * 100, 36 - ((v - min) / (max - min || 1)) * 30]);
   const line = smoothPath(pts);
-  return <svg className={`an-spark ${className}`} viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true">
+  return <svg style={{ direction: 'ltr' }} className={`an-spark ${className}`} viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true">
     <defs><linearGradient id={id} x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor={color} stopOpacity=".3" /><stop offset="1" stopColor={color} stopOpacity="0" /></linearGradient></defs>
     {localizeNode(fill && <path d={`${line} L100 40 L0 40 Z`} fill={`url(#${id})`} />)}
     <path d={line} fill="none" stroke={color} strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
@@ -86,7 +86,7 @@ export function KpiRow({ items, compare }: { items: Kpi[]; compare: string }) {
 export function ChartFrame({ yLabels, x = dayLabels(), children }: { yLabels: string[]; x?: Array<[number, string]>; children: React.ReactNode }) {
   useUILanguage();
   const pos = (i: number) => `${(i / (yLabels.length - 1)) * 100}%`;
-  return <div className="an-chart">
+  return <div dir="ltr" className="an-chart">
     <div className="an-chart-y">{localizeNode(yLabels.map((l, i) => <span key={l} style={{ top: pos(i) }}>{localizeNode(l)}</span>))}</div>
     <div className="an-chart-plot">
       {localizeNode(yLabels.map((l, i) => <i key={l} className="an-grid-line" style={{ top: pos(i) }} />))}

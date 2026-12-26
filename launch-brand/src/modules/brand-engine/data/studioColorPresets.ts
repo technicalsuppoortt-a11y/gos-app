@@ -1,13 +1,12 @@
-import { createBrandTheme, readableBrandForeground, type BrandTheme } from "./brandTheme.ts";
+import { createBrandTheme, type BrandTheme } from "./brandTheme.ts";
+import { createVioletBrandTheme, extractVioletBrightnessFromPaletteId } from "./violetTheme.ts";
 import type { BrandState } from "../store/brandSlice";
 
 /** Brand appearance is independent of the person's workspace display preference. */
 export function resolveBrandMode(state: Pick<BrandState, "pageParameters" | "brandTheme" | "brandPalette" | "theme">): "light" | "dark" {
   const mode = state.pageParameters["branding"]?.["brandMode"];
   if (mode === "light" || mode === "dark") return mode;
-  const palette = state.brandTheme?.paletteId ?? state.brandPalette;
-  return studioColorPresets.find(preset => preset.id === palette)?.mode
-    ?? (palette === "dashboard-default" ? "light" : state.theme);
+  return state.theme === "dark" ? "dark" : "light";
 }
 
 export type StudioColorStyle = "light" | "dark" | "vibrant" | "bold";
@@ -805,98 +804,13 @@ export const studioColorPresets: StudioColorPreset[] = [
   },
 ];
 
-function mix(color: string, neutral: string, amount: number): string {
-  return `#${[1, 3, 5]
-    .map((offset) => {
-      const left = parseInt(color.slice(offset, offset + 2), 16);
-      const right = parseInt(neutral.slice(offset, offset + 2), 16);
-      return Math.round(left * amount + right * (1 - amount))
-        .toString(16)
-        .padStart(2, "0");
-    })
-    .join("")}`.toUpperCase();
-}
-
 export function studioPresetTheme(id: string, base: BrandTheme): BrandTheme {
-  const theme = createBrandTheme("purple", base.typography.heading);
-  const preset = studioColorPresets.find((item) => item.id === id);
-  // GOS dashboard's original --app-indigo and --purple tokens.
-  const primary = preset?.primary ?? "#635BFF";
-  const secondary = preset?.secondary ?? "#7065DE";
-  const buttonBackground = id === "joe-academy" ? secondary : theme.light.buttonBackground;
-  const common = {
-    primary,
-    secondary,
-    buttonBackground,
-    focus: primary,
-    onPrimary: readableBrandForeground(buttonBackground),
-  };
-  const baseDarkBg = preset?.darkBackground ?? mix(primary, "#0B1020", 0.14);
-  const dark = preset
-    ? [
-        baseDarkBg,
-        mix(baseDarkBg, "#243049", 0.56),
-        "#F2F4F8",
-        mix(primary, "#334155", 0.2),
-        mix(baseDarkBg, "#060913", 0.55),
-      ]
-    : undefined;
-  const darkPrimary = preset
-    ? (preset.darkPrimary ?? mix(primary, "#FFFFFF", 0.36))
-    : "#818CF8";
-  const darkSecondary = preset
-    ? mix(secondary, "#FFFFFF", 0.42)
-    : "#A78BFA";
-  return {
-    ...theme,
-    paletteId: preset?.id ?? "dashboard-default",
+  const brightness = extractVioletBrightnessFromPaletteId(id, base.themeBrightness);
+  return createVioletBrandTheme(brightness, {
     typography: base.typography,
     buttons: base.buttons,
     appearance: base.appearance,
-    light: {
-      ...theme.light,
-      ...common,
-      background: preset?.background ?? "#F8F9FD",
-      headerBackground: preset?.background ?? "#F8F9FD",
-      footerBackground: dark?.[4] ?? "#0B1220",
-      ...(preset
-        ? {
-            text: mix(primary, "#20242C", 0.12),
-            mutedText: mix(primary, "#5B626E", 0.08),
-            border: mix(primary, "#DCE1E8", 0.08),
-          }
-        : {}),
-      ...(preset ? {} : { text: "#27263C", mutedText: "#656376", border: "#EDECF3" }),
-    },
-    dark: {
-      ...theme.dark,
-      ...common,
-      primary: darkPrimary,
-      secondary: darkSecondary,
-      focus: darkPrimary,
-      buttonBackground: id === "joe-academy" ? buttonBackground : theme.dark.buttonBackground,
-      onPrimary: readableBrandForeground(id === "joe-academy" ? buttonBackground : theme.dark.buttonBackground),
-      footerBackground: dark?.[4] ?? "#0B1220",
-      ...(dark
-        ? {
-            background: dark[0]!,
-            headerBackground: dark[0]!,
-            surface: dark[1]!,
-            text: dark[2]!,
-            border: dark[3]!,
-            footerBackground: dark[4]!,
-            mutedText: mix(primary, "#BBC2CF", 0.08),
-          }
-        : {
-            background: "#0B1020",
-            headerBackground: "#111827",
-            surface: "#151D30",
-            text: "#F1F5F9",
-            mutedText: "#94A3B8",
-            border: "#28354E",
-          }),
-    },
-  };
+  });
 }
 
 /** The swatches represent the appearance applied when choosing this template. */

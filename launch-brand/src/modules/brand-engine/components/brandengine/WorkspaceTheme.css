@@ -2,22 +2,22 @@
 @scope (.brand-engine-module) {
 /* Shared Joe Academy shell palette; keep page content and preview branding independent. */
 :scope:not(.dark) .app-shell.has-sidebar {
-  --background: #f3f6f8;
-  background: #f3f6f8;
+  --background: #f3f7fc;
+  background: #f3f7fc;
 }
 
 :scope:not(.dark) .app-shell.has-sidebar > .workspace-column,
 :scope:not(.dark) .app-shell.has-sidebar .workspace-layout,
 :scope:not(.dark) .app-shell.has-sidebar .workspace-main {
-  background: #f3f6f8;
+  background: #f3f7fc;
 }
 
 :scope.dark .app-shell.has-sidebar,
 :scope.dark .app-shell.has-sidebar > .workspace-column,
 :scope.dark .app-shell.has-sidebar .workspace-layout,
 :scope.dark .app-shell.has-sidebar .workspace-main {
-  --background: #0a1320;
-  background: #0a1320;
+  --background: var(--lb-canvas, #0a0c1b);
+  background: var(--lb-canvas, #0a0c1b);
 }
 
 .workspace-sidebar:is(.force-light, .force-dark) {
@@ -34,8 +34,8 @@
 
 .workspace-sidebar.force-dark,
 :scope.dark .workspace-sidebar {
-  background: #0e1826;
-  border-inline-end-color: #252b3a;
+  background: linear-gradient(180deg, #12162b 0%, #0d1022 100%);
+  border-inline-end-color: #2d3558;
 }
 
 .workspace-sidebar:is(.force-light, .force-dark) .sidebar-brand {
@@ -232,7 +232,7 @@
 }
 
 :scope.dark .mobile-workspace-drawer {
-  background: #0e1826;
+  background: #11152a;
 }
 
 }

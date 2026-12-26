@@ -1,6 +1,5 @@
-import { useEffect, useRef, useState, type ReactNode, type KeyboardEvent } from "react";
-import * as RadixDialog from "@radix-ui/react-dialog";
-import { ArrowLeft, ArrowRight, Check, Globe, Moon, Palette, ShieldCheck, Sun, Type, X } from "lucide-react";
+import { useRef, type ReactNode, type KeyboardEvent } from "react";
+import { ArrowLeft, ArrowRight, Check, Globe, Moon, RotateCcw, ShieldCheck, Sun, Type } from "lucide-react";
 import { defaultBrandFont } from "@/modules/brand-engine/data/brandFonts";
 import { StudioSelect } from "./StudioSelect";
 import { AIGenerateMark } from "./AIGenerateMark";
@@ -10,21 +9,22 @@ import { useDeferredBrandMode } from "@/modules/brand-engine/hooks/useDeferredBr
 import {
   brandFonts,
   arabicBrandFonts,
-  readableBrandForeground,
   resolveBrandTheme,
-  type BrandColors,
   type BrandElement,
   type BrandElementCandidate,
   type BrandElementGeneration,
 } from "@/modules/brand-engine/data/brandTheme";
+import { resolveBrandMode } from "@/modules/brand-engine/data/studioColorPresets";
 import {
-  studioColorPresets,
-  studioPresetTheme,
-  studioPresetSwatches,
-  studioPresetStyle,
-  resolveBrandMode,
-  type StudioColorStyle,
-} from "@/modules/brand-engine/data/studioColorPresets";
+  MAX_THEME_BRIGHTNESS,
+  MIN_THEME_BRIGHTNESS,
+  clampThemeBrightness,
+  extractVioletBrightnessFromPaletteId,
+  getVioletShadeStops,
+  readableVioletForeground,
+  resolveVioletPaletteWithBrightness,
+  syncSharedWorkspaceBrightness,
+} from "@/modules/brand-engine/data/violetTheme";
 
 const FONT_STYLE_TAG: Record<string, [string, string]> = {
   "Plus Jakarta Sans": ["Geometric SaaS · Crisp", "هندسي عصري · واضح"],
@@ -70,49 +70,20 @@ export function StudioGuidedChoices({
   const [displayBrandMode, selectBrandMode] = useDeferredBrandMode(activeBrandMode);
   const theme = resolveBrandTheme(state),
     colors = theme[activeBrandMode];
-  const [templatesOpen, setTemplatesOpen] = useState(false);
-  const [paletteFilter, setPaletteFilter] = useState<"all" | StudioColorStyle>("all");
-  const [localSwatches, setLocalSwatches] = useState<Partial<BrandColors>>({});
-  const colorFrameRef = useRef<number | null>(null);
-  const pendingColorPatchRef = useRef<Partial<BrandColors>>({});
-  const latestThemeRef = useRef({ theme, activeBrandMode });
-  latestThemeRef.current = { theme, activeBrandMode };
-  useEffect(() => {
-    setLocalSwatches({});
-  }, [theme.paletteId, activeBrandMode]);
-  useEffect(() => () => {
-    if (colorFrameRef.current !== null) cancelAnimationFrame(colorFrameRef.current);
-  }, []);
-  const updateLiveSwatch = (key: keyof BrandColors, rawHex: string) => {
-    const value = rawHex.toUpperCase();
-    const patch: Partial<BrandColors> = {
-      [key]: value,
-      ...(key === "primary" ? { focus: value } : {}),
-      ...(key === "buttonBackground" ? { onPrimary: readableBrandForeground(value) } : {}),
-      ...(key === "background" ? { headerBackground: value } : {}),
-    };
-    setLocalSwatches((prev) => ({ ...prev, ...patch }));
-    pendingColorPatchRef.current = {
-      ...pendingColorPatchRef.current,
-      ...patch,
-    };
-    if (colorFrameRef.current !== null) return;
-    colorFrameRef.current = requestAnimationFrame(() => {
-      colorFrameRef.current = null;
-      const queued = pendingColorPatchRef.current;
-      pendingColorPatchRef.current = {};
-      const { theme: currentTheme, activeBrandMode: currentMode } = latestThemeRef.current;
-      dispatch(
-        actions.setBrandTheme({
-          ...currentTheme,
-          paletteId: "custom",
-          [currentMode]: {
-            ...currentTheme[currentMode],
-            ...queued,
-          },
-        }),
-      );
-    });
+  const activeBrightness = extractVioletBrightnessFromPaletteId(
+    theme.paletteId,
+    state.pageParameters["branding"]?.["themeBrightness"] ?? theme.themeBrightness,
+  );
+  const shadeStops = getVioletShadeStops();
+  const deepStop = shadeStops[0]!;
+  const midStop = shadeStops[3]!;
+  const brightStop = shadeStops[shadeStops.length - 1]!;
+  const activeShadedPalette = resolveVioletPaletteWithBrightness(activeBrightness);
+  const shadeBadgeFg = readableVioletForeground(activeShadedPalette.primary);
+  const updateBrightness = (rawNext: number) => {
+    const clamped = clampThemeBrightness(rawNext);
+    dispatch(actions.setThemeBrightness(clamped));
+    syncSharedWorkspaceBrightness(clamped);
   };
   const tabs = useRef<Array<HTMLButtonElement | null>>([]);
   const sections = [
@@ -132,13 +103,6 @@ export function StudioGuidedChoices({
     event.preventDefault();
     setActiveSection(sections[next]!.id);
     tabs.current[next]?.focus();
-  };
-  const pickPreset = (id: string) => {
-    const nextTheme = studioPresetTheme(id, theme);
-    const preset = studioColorPresets.find((item) => item.id === id);
-    const targetMode = preset ? preset.mode : "light";
-    dispatch(actions.setBrandTheme(nextTheme));
-    dispatch(actions.setPageParameter({ pageId: "branding", key: "brandMode", value: targetMode }));
   };
   const generations = (state.pageParameters["branding"]?.["elementGenerations"] || {}) as Partial<
     Record<BrandElement, BrandElementGeneration>
@@ -165,26 +129,6 @@ export function StudioGuidedChoices({
   const visibleTypographyFonts = topTypographyFonts.some((font) => font === selectedTypographyFont)
     ? topTypographyFonts
     : [defaultBrandFont, selectedTypographyFont, ...topTypographyFonts.slice(1, 2)];
-  const selectedPalette = theme.paletteId && theme.paletteId !== "custom" ? theme.paletteId : "dashboard-default";
-  const currentPreset = studioColorPresets.find((p) => p.id === selectedPalette);
-  const featuredPresets = studioColorPresets.slice(0, 3);
-  const activeExtraPreset =
-    selectedPalette !== "dashboard-default" && !featuredPresets.some((p) => p.id === selectedPalette)
-      ? currentPreset
-      : undefined;
-  const filteredPresets =
-    paletteFilter === "all"
-      ? studioColorPresets
-      : studioColorPresets.filter((preset) => {
-          if (paletteFilter === "dark") return preset.mode === "dark";
-          if (paletteFilter === "light") return preset.mode === "light" && studioPresetStyle(preset) === "light";
-          return studioPresetStyle(preset) === paletteFilter;
-        });
-  const styleLabel = (style: StudioColorStyle, mode: "light" | "dark") => {
-    if (style === "vibrant") return t("Vibrant", "حيوي");
-    if (style === "bold") return t("Bold", "جريء");
-    return mode === "dark" ? t("Dark", "داكن") : t("Light", "فاتح");
-  };
   const fontTagFor = (font: string) => {
     if (font === defaultBrandFont) return t("System Balanced · Bilingual", "الخط القياسي المتوازن · ثنائي اللغة");
     const pair = FONT_STYLE_TAG[font];
@@ -419,294 +363,214 @@ export function StudioGuidedChoices({
             <h2 id="studio-visual-heading">{t("Colors", "الألوان")}</h2>
             <p>
               {t(
-                "Curated brand templates engineered for crisp Light & Dark contrast.",
-                "قوالب ألوان احترافية مضبوطة التباين للوضعين الفاتح والداكن.",
+                "One unified Violet Indigo theme engineered for crisp Light & Dark contrast.",
+                "سمة Violet Indigo موحّدة مضبوطة التباين للوضعين الفاتح والداكن.",
               )}
             </p>
           </div>
-          {generate("colors", t("Generate Colors", "ولّد الألوان"))}
         </div>
         <article className="studio-element-card studio-colors-card">
-          <div className="studio-active-template-banner" role="status">
-            <span className="studio-active-template-swatches" aria-hidden="true">
-              <i style={{ backgroundColor: theme.light.primary }} title="Light Primary" />
-              <i style={{ backgroundColor: theme.light.secondary }} title="Secondary Accent" />
-              <i style={{ backgroundColor: theme.dark.background }} title="Dark Surface" />
-            </span>
-            <span className="studio-active-template-meta">
-              <strong>
-                {currentPreset
-                  ? ar
-                    ? currentPreset.nameAr
-                    : currentPreset.name
-                  : t("Keep Dashboard Color", "الاحتفاظ بألوان الداشبورد")}
-              </strong>
-              <small>
-                <ShieldCheck size={12} aria-hidden="true" />
-                {t("WCAG AA · Light & Dark Adaptive", "تباين قياسي · متوافق مع الفاتح والداكن")}
-              </small>
-            </span>
-            <div
-              role="group"
-              aria-label={t("Default surface mode", "وضع السطح الافتراضي")}
-              style={{ display: "inline-flex", alignItems: "center", gap: 4, marginInlineStart: "auto", padding: 3, borderRadius: 999, border: "1px solid var(--lb-card-border, rgba(148,163,184,0.28))" }}
-            >
-              {(["light", "dark"] as const).map((surfaceMode) => {
-                const activeMode = displayBrandMode === surfaceMode;
-                return (
-                  <button
-                    key={surfaceMode}
-                    type="button"
-                    aria-pressed={activeMode}
-                    disabled={busy}
-                    onClick={() => selectBrandMode(surfaceMode)}
-                    style={{
-                      display: "inline-flex",
-                      alignItems: "center",
-                      gap: 4,
-                      padding: "4px 9px",
-                      borderRadius: 999,
-                      border: 0,
-                      fontSize: 11.5,
-                      fontWeight: 600,
-                      cursor: busy ? "not-allowed" : "pointer",
-                      background: activeMode ? colors.primary : "transparent",
-                      color: activeMode ? "#ffffff" : "inherit",
-                    }}
-                  >
-                    {surfaceMode === "light" ? <Sun size={12} aria-hidden="true" /> : <Moon size={12} aria-hidden="true" />}
-                    <span>{surfaceMode === "light" ? t("Light", "فاتح") : t("Dark", "داكن")}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="studio-color-presets" aria-label={t("Ready-made color templates", "قوالب الألوان الجاهزة")}>
-            <h3 className="studio-color-presets-title">{t("Ready-made templates", "قوالب جاهزة")}</h3>
-            <div className="studio-palette-grid">
-              <button
-                type="button"
-                aria-pressed={selectedPalette === "dashboard-default"}
-                disabled={busy}
-                onClick={() => pickPreset("dashboard-default")}
-              >
-                <span className="studio-palette-swatches" aria-hidden="true">
-                  {["#635BFF", "#7065DE", "#F8F9FD"].map((color) => (
-                    <i key={color} style={{ backgroundColor: color }} />
-                  ))}
-                </span>
-                <span className="studio-palette-name">
-                  <strong>{t("Keep Dashboard Color", "الاحتفاظ بألوان الداشبورد")}</strong>
-                  <small>{t("Default · Light", "افتراضي · فاتح")}</small>
-                </span>
-                {selectedPalette === "dashboard-default" && <Check size={16} aria-hidden="true" />}
-              </button>
-              {featuredPresets.map((preset) => (
-                <button
-                  type="button"
-                  key={preset.id}
-                  aria-pressed={theme.paletteId === preset.id}
-                  disabled={busy}
-                  onClick={() => pickPreset(preset.id)}
-                >
-                  <span className="studio-palette-swatches" aria-hidden="true">
-                    {studioPresetSwatches(preset).map((color, index) => (
-                      <i key={`${color}-${index}`} style={{ backgroundColor: color }} />
-                    ))}
+          <div
+            className="lb-theme-card"
+            style={{
+              "--theme-primary": activeShadedPalette.primary,
+              "--theme-accent": activeShadedPalette.accent,
+              "--theme-soft": activeShadedPalette.soft,
+              "--theme-dark": activeShadedPalette.darkBg,
+            } as React.CSSProperties}
+          >
+            <div className="lb-theme-card-top">
+              <span className="lb-theme-mini-swatches" aria-hidden="true">
+                <i style={{ backgroundColor: activeShadedPalette.primary }} title="Primary" />
+                <i style={{ backgroundColor: activeShadedPalette.accent }} title="Accent" />
+                <i style={{ backgroundColor: activeShadedPalette.darkBg }} title="Dark Surface" />
+              </span>
+              <div className="lb-theme-card-copy">
+                <div className="lb-theme-card-title-row">
+                  <strong>Violet Indigo</strong>
+                  <span className="lb-theme-active-badge">
+                    <Check size={11} aria-hidden="true" />
+                    {t("Active", "مفعّل")}
                   </span>
-                  <span className="studio-palette-name">
-                    <strong>{ar ? preset.nameAr : preset.name}</strong>
-                    <small>{styleLabel(studioPresetStyle(preset), preset.mode)}</small>
-                  </span>
-                  {theme.paletteId === preset.id && <Check size={16} aria-hidden="true" />}
-                </button>
-              ))}
-              {activeExtraPreset && (
-                <button type="button" aria-pressed="true" disabled={busy} onClick={() => setTemplatesOpen(true)}>
-                  <span className="studio-palette-swatches" aria-hidden="true">
-                    {studioPresetSwatches(activeExtraPreset).map((color, index) => (
-                      <i key={`${color}-${index}`} style={{ backgroundColor: color }} />
-                    ))}
-                  </span>
-                  <span className="studio-palette-name">
-                    <strong>{ar ? activeExtraPreset.nameAr : activeExtraPreset.name}</strong>
-                    <small>{styleLabel(studioPresetStyle(activeExtraPreset), activeExtraPreset.mode)}</small>
-                  </span>
-                  <Check size={16} aria-hidden="true" />
-                </button>
-              )}
-              <button
-                type="button"
-                id="studio-color-palette"
-                className="studio-more-choice-tile studio-more-palettes-trigger"
-                disabled={busy}
-                aria-haspopup="dialog"
-                aria-expanded={templatesOpen}
-                onClick={() => setTemplatesOpen(true)}
-              >
-                <span className="studio-more-palettes-dots" aria-hidden="true">
-                  <i style={{ background: "#FACC15" }} />
-                  <i style={{ background: "#1E293B" }} />
-                  <i style={{ background: "#4338CA" }} />
-                  <i style={{ background: "#059669" }} />
-                </span>
-                <span>{t("More Templates", "قوالب أكثر")}</span>
-                <small className="studio-more-palettes-count">{studioColorPresets.length}+</small>
-              </button>
-            </div>
-          </div>
-
-          <div className="studio-live-swatches-bar" aria-label={t("Live color swatches", "تخصيص الألوان المباشر")}>
-            <div className="studio-live-swatches-head">
-              <strong>
-                {activeBrandMode === "dark"
-                  ? t("Custom swatches (Dark mode)", "ألوان مخصصة (الوضع الداكن)")
-                  : t("Custom swatches (Light mode)", "ألوان مخصصة (الوضع الفاتح)")}
-              </strong>
-              <small>{t("Applies live", "تطبيق فوري")}</small>
-            </div>
-            <div className="studio-live-swatches-row">
-              {(
-                [
-                  ["primary", t("Brand", "الأساسي"), localSwatches.primary ?? colors.primary],
-                  ["secondary", t("Accent", "الثانوي"), localSwatches.secondary ?? colors.secondary],
-                  [
-                    "buttonBackground",
-                    t("Button", "الأزرار"),
-                    localSwatches.buttonBackground ??
-                      (colors.buttonBackground.toUpperCase() === "#FFFFFF" ? colors.primary : colors.buttonBackground),
-                  ],
-                  ["background", t("Surface", "الخلفية"), localSwatches.background ?? colors.background],
-                ] as const
-              ).map(([key, label, value]) => (
-                <label key={key} className="studio-live-swatch-chip">
-                  <input
-                    type="color"
-                    disabled={busy}
-                    value={value}
-                    aria-label={label}
-                    onChange={(event) => updateLiveSwatch(key, event.target.value)}
-                  />
-                  <span className="studio-live-swatch-dot" style={{ backgroundColor: value }} aria-hidden="true" />
-                  <span>{label}</span>
-                </label>
-              ))}
-            </div>
-          </div>
-
-          <RadixDialog.Root open={templatesOpen} onOpenChange={setTemplatesOpen}>
-            <RadixDialog.Portal>
-              <RadixDialog.Overlay className="studio-palettes-gallery-overlay" />
-              <RadixDialog.Content
-                className="studio-theme studio-palettes-gallery-dialog"
-                dir={ar ? "rtl" : "ltr"}
-                onCloseAutoFocus={(event) => {
-                  event.preventDefault();
-                  document.getElementById("studio-color-palette")?.focus();
-                }}
-              >
-                <RadixDialog.Close
-                  className="studio-palettes-gallery-close"
-                  aria-label={t("Close color templates", "إغلاق قوالب الألوان")}
-                >
-                  <X size={18} aria-hidden="true" />
-                </RadixDialog.Close>
-                <div className="studio-palettes-gallery-header">
-                  <RadixDialog.Title className="studio-gallery-dialog-title">
-                    <Palette size={18} aria-hidden="true" />
-                    {t("Curated Color Palettes", "مكتبة قوالب الألوان المتنوعة")}
-                  </RadixDialog.Title>
-                  <RadixDialog.Description className="studio-gallery-dialog-desc">
-                    {t(
-                      "Choose from WCAG-compliant light, dark, vibrant, and bold brand templates — engineered to look sharp across both Light and Dark modes.",
-                      "اختر من قوالب احترافية فاتحة وداكنة وحيوية وجريئة — مصممة بوضوح وتباين كامل في الوضعين الفاتح والداكن.",
-                    )}
-                  </RadixDialog.Description>
                 </div>
-                <div
-                  className="studio-palette-filter-bar"
-                  role="tablist"
-                  aria-label={t("Filter palettes by style", "تصفية القوالب حسب النمط")}
-                >
-                  {(
-                    [
-                      ["all", t("All Styles", "الكل")],
-                      ["light", t("Light", "فاتح")],
-                      ["dark", t("Dark & Slate", "داكن وأردوازي")],
-                      ["vibrant", t("Vibrant", "حيوي")],
-                      ["bold", t("Bold & Rich", "جريء وفخم")],
-                    ] as const
-                  ).map(([id, label]) => (
+                <small>
+                  <ShieldCheck size={12} aria-hidden="true" />
+                  {t(
+                    "WCAG AA · Unified across dashboard & previews",
+                    "تباين قياسي · موحّد في الداشبورد والمعاينات",
+                  )}
+                </small>
+              </div>
+              <div
+                className="lb-theme-mode-switch"
+                role="group"
+                aria-label={t("Default surface mode", "وضع السطح الافتراضي")}
+              >
+                {(["light", "dark"] as const).map((surfaceMode) => {
+                  const activeMode = displayBrandMode === surfaceMode;
+                  return (
                     <button
-                      key={id}
+                      key={surfaceMode}
                       type="button"
-                      role="tab"
-                      aria-selected={paletteFilter === id}
-                      className={`studio-palette-filter-pill ${paletteFilter === id ? "is-active" : ""}`}
-                      onClick={() => setPaletteFilter(id)}
+                      aria-pressed={activeMode}
+                      disabled={busy}
+                      onClick={() => selectBrandMode(surfaceMode)}
+                      className={`lb-theme-mode-btn${activeMode ? " is-active" : ""}`}
+                      style={
+                        activeMode
+                          ? { backgroundColor: activeShadedPalette.primary, color: shadeBadgeFg }
+                          : undefined
+                      }
                     >
-                      {label}
+                      {surfaceMode === "light" ? <Sun size={12} aria-hidden="true" /> : <Moon size={12} aria-hidden="true" />}
+                      <span>{surfaceMode === "light" ? t("Light", "فاتح") : t("Dark", "داكن")}</span>
                     </button>
-                  ))}
-                </div>
-                <div className="studio-palettes-gallery-grid">
-                  {filteredPresets.map((preset) => {
-                    const swatches = studioPresetSwatches(preset);
-                    const style = studioPresetStyle(preset);
-                    const isSelected = theme.paletteId === preset.id;
-                    return (
-                      <button
-                        type="button"
-                        key={preset.id}
-                        aria-pressed={isSelected}
-                        disabled={busy}
-                        className={`studio-gallery-palette-card ${isSelected ? "is-selected" : ""}`}
-                        onClick={() => {
-                          setTemplatesOpen(false);
-                          pickPreset(preset.id);
-                        }}
-                      >
-                        <span
-                          className="studio-gallery-palette-preview"
-                          style={{ background: swatches[2] }}
-                          aria-hidden="true"
-                        >
-                          <span className="studio-gallery-bar-primary" style={{ background: swatches[0] }} />
-                          <span className="studio-gallery-bar-secondary" style={{ background: swatches[1] }} />
-                          <span className="studio-gallery-dot-accent" style={{ background: preset.primary }} />
-                        </span>
-                        <span className="studio-gallery-palette-meta">
-                          <strong>{ar ? preset.nameAr : preset.name}</strong>
-                          <span className="studio-gallery-palette-tags">
-                            <em data-mode={preset.mode}>
-                              {preset.mode === "dark" ? t("Dark", "داكن") : t("Light", "فاتح")}
-                            </em>
-                            {(style === "vibrant" || style === "bold") && (
-                              <em data-style={style}>{styleLabel(style, preset.mode)}</em>
-                            )}
-                          </span>
-                        </span>
-                        {isSelected && <Check size={15} className="studio-gallery-check" aria-hidden="true" />}
-                      </button>
-                    );
-                  })}
-                </div>
-                <div className="studio-palettes-gallery-footer">
-                  <span className="studio-gallery-wcag-note">
-                    <ShieldCheck size={14} aria-hidden="true" />
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+
+          <div
+            className="lb-theme-shade-panel"
+            role="group"
+            aria-label={t("Brightness & Shade — Violet Indigo", "درجة اللون والسطوع — Violet Indigo")}
+          >
+            <div className="lb-theme-shade-header">
+              <div className="lb-theme-shade-title">
+                <span
+                  className="lb-theme-shade-dot"
+                  style={{ background: activeShadedPalette.primary }}
+                  aria-hidden="true"
+                />
+                <div>
+                  <h3>{t("Brightness & Shade — Violet Indigo", "درجة اللون والسطوع — Violet Indigo")}</h3>
+                  <p>
                     {t(
-                      "Click any template to apply it immediately across Light & Dark previews.",
-                      "اضغط على أي قالب لتطبيقه فورًا على معاينة الداشبورد وصفحة الهبوط.",
+                      "Adjust brightness and shades within Violet Indigo across Light & Dark modes.",
+                      "اضبط السطوع ودرجة اللون ضمن عائلة Violet Indigo في الوضعين الفاتح والداكن.",
                     )}
-                  </span>
-                  <button type="button" className="studio-custom-colors-done" disabled={busy} onClick={() => setTemplatesOpen(false)}>
-                    {t("Done", "تم")}
-                  </button>
+                  </p>
                 </div>
-              </RadixDialog.Content>
-            </RadixDialog.Portal>
-          </RadixDialog.Root>
+              </div>
+
+              <div className="lb-theme-shade-meta">
+                <span
+                  className="lb-theme-shade-hex-pill"
+                  style={{ background: activeShadedPalette.primary, color: shadeBadgeFg }}
+                  dir="ltr"
+                >
+                  {activeShadedPalette.primary.toUpperCase()} ·{" "}
+                  {activeBrightness === 0
+                    ? t("Base", "الأساسي")
+                    : activeBrightness > 0
+                      ? `+${activeBrightness}%`
+                      : `${activeBrightness}%`}
+                </span>
+                {activeBrightness !== 0 && (
+                  <button
+                    type="button"
+                    className="lb-theme-shade-reset-btn"
+                    disabled={busy}
+                    onClick={() => updateBrightness(0)}
+                  >
+                    <RotateCcw size={12} aria-hidden="true" />
+                    <span>{t("Reset shade", "الدرجة الأصلية")}</span>
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div className="lb-theme-shade-controls">
+              <div
+                className="lb-theme-shade-swatches"
+                role="radiogroup"
+                aria-label={t("Shade presets", "درجات اللون الجاهزة")}
+              >
+                {shadeStops.map((stop) => {
+                  const selectedStop = Math.abs(activeBrightness - stop.offset) <= 4;
+                  const stopFg = readableVioletForeground(stop.primary);
+                  const stopTitle =
+                    stop.offset === 0
+                      ? t("Base shade (0%)", "الدرجة الأساسية (0%)")
+                      : stop.offset < 0
+                        ? `${t("Deeper", "أغمق")} (${stop.offset}%)`
+                        : `${t("Brighter", "أفتح")} (+${stop.offset}%)`;
+                  return (
+                    <button
+                      key={stop.offset}
+                      type="button"
+                      role="radio"
+                      aria-checked={selectedStop}
+                      aria-label={stopTitle}
+                      title={stopTitle}
+                      disabled={busy}
+                      className={`lb-theme-shade-swatch${selectedStop ? " is-active" : ""}${stop.offset === 0 ? " is-base" : ""}`}
+                      style={{ background: stop.primary, color: stopFg }}
+                      onClick={() => updateBrightness(stop.offset)}
+                    >
+                      {selectedStop ? <Check size={12} aria-hidden="true" /> : stop.offset === 0 ? <i /> : null}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="lb-theme-shade-slider-wrap">
+                <span className="lb-theme-shade-end-label">
+                  <Moon size={12} aria-hidden="true" />
+                  {t("Deeper", "أغمق")}
+                </span>
+                <input
+                  type="range"
+                  dir="ltr"
+                  className="lb-theme-shade-slider"
+                  min={MIN_THEME_BRIGHTNESS}
+                  max={MAX_THEME_BRIGHTNESS}
+                  step={1}
+                  disabled={busy}
+                  value={activeBrightness}
+                  aria-label={t("Theme brightness and shade", "مستوى سطوع ودرجة السمة")}
+                  style={{
+                    "--shade-track-start": deepStop.primary,
+                    "--shade-track-mid": midStop.primary,
+                    "--shade-track-end": brightStop.primary,
+                    "--shade-thumb": activeShadedPalette.primary,
+                  } as React.CSSProperties}
+                  onChange={(e) => updateBrightness(Number(e.target.value))}
+                />
+                <span className="lb-theme-shade-end-label">
+                  <Sun size={12} aria-hidden="true" />
+                  {t("Brighter", "أفتح")}
+                </span>
+              </div>
+
+              <div className="lb-theme-shade-dual-preview" aria-hidden="true">
+                <span
+                  className="lb-theme-shade-mode-chip is-light"
+                  style={{
+                    background: activeShadedPalette.soft,
+                    color: activeShadedPalette.hover,
+                    borderColor: activeShadedPalette.accent,
+                  }}
+                >
+                  <Sun size={11} />
+                  {t("Light", "فاتح")}
+                  <i style={{ background: activeShadedPalette.primary }} />
+                </span>
+                <span
+                  className="lb-theme-shade-mode-chip is-dark"
+                  style={{
+                    background: activeShadedPalette.darkBg,
+                    color: activeShadedPalette.accent,
+                  }}
+                >
+                  <Moon size={11} />
+                  {t("Dark", "داكن")}
+                  <i style={{ background: activeShadedPalette.primary }} />
+                </span>
+              </div>
+            </div>
+          </div>
         </article>
       </section>
 

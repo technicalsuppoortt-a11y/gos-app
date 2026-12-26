@@ -7,6 +7,7 @@ import { ensureDisplayLocale, hasDisplayLocaleLoaded } from './translate';
 
 const loadedI18nLocales = new Set(['en']);
 const localeResourceLoads: Partial<Record<'ar' | 'nl' | 'de', Promise<void>>> = {};
+let rawChangeLanguage: ((lng?: string, callback?: Parameters<typeof i18n.changeLanguage>[1]) => ReturnType<typeof i18n.changeLanguage>) | null = null;
 
 export async function ensureLocaleResources(language?: string | null): Promise<void> {
   const normalized = normalizeLocale(language);
@@ -26,6 +27,9 @@ export async function ensureLocaleResources(language?: string | null): Promise<v
         delete localeResourceLoads[normalized];
       }));
   await Promise.all([loadJson, ensureDisplayLocale(normalized)]);
+  if (i18n.isInitialized && rawChangeLanguage && normalizeLocale(i18n.language) === normalized && i18n.resolvedLanguage !== normalized) {
+    await rawChangeLanguage(normalized);
+  }
 }
 
 const initialLocale = resolveInitialLocale();
@@ -44,10 +48,10 @@ i18n
     },
   });
 
-const rawChangeLanguage = i18n.changeLanguage.bind(i18n);
-i18n.changeLanguage = (async (lng?: string, callback?: Parameters<typeof rawChangeLanguage>[1]) => {
+rawChangeLanguage = i18n.changeLanguage.bind(i18n);
+i18n.changeLanguage = (async (lng?: string, callback?: Parameters<typeof i18n.changeLanguage>[1]) => {
   await ensureLocaleResources(lng);
-  return rawChangeLanguage(lng, callback);
+  return rawChangeLanguage!(lng, callback);
 }) as typeof i18n.changeLanguage;
 
 export const i18nReady: Promise<void> =

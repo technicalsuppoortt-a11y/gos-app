@@ -188,7 +188,7 @@ export function OptionsMenu({ label, actions }: { label: string; actions: { labe
 }
 
 export const LeadCard = memo(function LeadCard({ lead, pipeline, base, dragging, onDragStart, onDragEnd, onMove, onOpen }: {
-  onOpen?: () => void; lead: CanonicalLead; pipeline: Pipeline; base: string; dragging: boolean;
+  onOpen?: (id: string) => void; lead: CanonicalLead; pipeline: Pipeline; base: string; dragging: boolean;
   onDragStart: (id: string) => void; onDragEnd: () => void; onMove: (id: string, stage: LeadStage) => void;
 }) {
   useUILanguage();
@@ -205,12 +205,12 @@ export const LeadCard = memo(function LeadCard({ lead, pipeline, base, dragging,
   }, [menuOpen]);
   return <article className={`crm-lead-card ${dragging ? 'crm-is-dragging' : ''}`} draggable={!menuOpen}
     onDragStart={e => { e.dataTransfer.setData('text/plain', lead.id); e.dataTransfer.effectAllowed = 'move'; onDragStart(lead.id); }} onDragEnd={onDragEnd}>
-    <button className="crm-card-link" type="button" onClick={onOpen} aria-label={formatDisplayMessage('Quick details for {{0}}', lead.name || translateText('contact'))}/>
+    <button className="crm-card-link" type="button" onClick={() => onOpen?.(lead.id)} aria-label={formatDisplayMessage('Quick details for {{0}}', lead.name || translateText('contact'))}/>
     <div className="crm-card-content">
       <div className="crm-card-person"><CRMAvatar lead={lead}/><div><b>{lead.name || translateText('Unnamed contact')}</b><small>{lead.company || translateText('Independent contact')}</small><SourceBadge source={lead.source}/></div></div>
       <div className="crm-card-tags">{localizeNode((((lead.bookingStatus === 'Pending Booking' || lead.bookingStatus === 'Pending') && !(lead.tags || []).some(t => /pending.?booking/i.test(t))) ? ['Pending Booking', ...(lead.tags || [])] : (lead.tags || [])).slice(0, 3).map(tag => <TagBadge key={tag} tag={tag}/>))}</div>
-      <div className="crm-card-bottom"><strong dir="ltr">{formatPrice(lead.value || 0, (lead as { currency?: string }).currency || 'EUR')}</strong>{localizeNode(status.tone !== 'none' && <Sparkles className="crm-card-sparkle" size={13}/>)}</div>
-      <div className="crm-card-footer"><small className="crm-card-time"><Clock3 size={11}/>{localizeNode(compactActivity(lead.lastActivity))}</small><span className={`crm-followup crm-followup-${status.tone}`} title={translateText(lead.nextFollowUp)}>{localizeNode(status.label)}</span></div>
+      <div className="crm-card-bottom"><strong dir="ltr" className="tabular-nums">{formatPrice(lead.value || 0, (lead as { currency?: string }).currency || 'EUR')}</strong>{localizeNode(status.tone !== 'none' && <Sparkles className="crm-card-sparkle" size={13}/>)}</div>
+      <div className="crm-card-footer"><small className="crm-card-time tabular-nums"><Clock3 size={11}/>{localizeNode(compactActivity(lead.lastActivity))}</small><span className={`crm-followup crm-followup-${status.tone}`} title={translateText(lead.nextFollowUp)}>{localizeNode(status.label)}</span></div>
     </div>
     <div className="crm-card-options" ref={menuRef}>
       <button className="crm-card-menu-button" aria-label={formatDisplayMessage('Options for {{0}}', lead.name || translateText('contact'))} aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)}><MoreVertical size={15}/></button>

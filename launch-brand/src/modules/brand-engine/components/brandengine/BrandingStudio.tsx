@@ -20,10 +20,7 @@ import { useAppDispatch, useAppSelector } from "@/modules/brand-engine/store/hoo
 import {
   brandFonts,
   arabicBrandFonts,
-  brandContrastIssues,
   resolveBrandTheme,
-  readableBrandForeground,
-  type BrandColors,
   type BrandFont,
   type ArabicBrandFont,
   type BrandElement,
@@ -32,6 +29,15 @@ import {
   type BrandElementGeneration,
   type BrandDirectionParts,
 } from "@/modules/brand-engine/data/brandTheme";
+import {
+  MAX_THEME_BRIGHTNESS,
+  MIN_THEME_BRIGHTNESS,
+  clampThemeBrightness,
+  extractVioletBrightnessFromPaletteId,
+  getVioletShadeStops,
+  resolveVioletPaletteWithBrightness,
+  syncSharedWorkspaceBrightness,
+} from "@/modules/brand-engine/data/violetTheme";
 import { useAIConnection } from "@/modules/brand-engine/hooks/useAIConnection";
 import { resolveBrandMode } from "@/modules/brand-engine/data/studioColorPresets";
 import { generateBrandIdentity, generateBrandElement, aiError } from "@/modules/brand-engine/services/aiConnection";
@@ -83,43 +89,6 @@ import { StudioElementGenerator } from "./StudioElementGenerator";
 import { StudioOptionalDirections } from "./StudioOptionalDirections";
 import * as Dialog from "@/modules/brand-engine/lib/inlinePanel";
 import { toast } from "sonner";
-const colorLabels: Record<keyof BrandColors, [string, string]> = {
-  primary: ["Brand color", "لون البراند"],
-  buttonBackground: ["Button color", "لون الأزرار"],
-  onPrimary: ["Button text", "نص الأزرار"],
-  secondary: ["Secondary accent", "اللون الثانوي"],
-  background: ["Page background", "خلفية الصفحة"],
-  surface: ["Cards & panels", "الكروت والمربعات"],
-  text: ["Main text", "النص الرئيسي"],
-  mutedText: ["Supporting text", "النص الفرعي"],
-  border: ["Borders", "الإطارات"],
-  footerBackground: ["Footer background", "خلفية الفوتر"],
-  headerBackground: ["Header background", "خلفية الهيدر"],
-  success: ["Success", "النجاح"],
-  warning: ["Warning", "التنبيه"],
-  error: ["Error", "الخطأ"],
-  focus: ["Focus outline", "إطار التحديد"],
-};
-const colorGroups: { label: [string, string]; keys: (keyof BrandColors)[] }[] = [
-  { label: ["Brand colors", "ألوان البراند"], keys: ["primary", "secondary"] },
-  { label: ["Button colors", "ألوان الأزرار"], keys: ["buttonBackground", "onPrimary"] },
-  {
-    label: ["Surfaces & text", "الخلفيات والنصوص"],
-    keys: [
-      "background",
-      "surface",
-      "text",
-      "mutedText",
-      "border",
-      "footerBackground",
-      "headerBackground",
-    ],
-  },
-  {
-    label: ["Interaction states", "حالات التفاعل"],
-    keys: ["success", "warning", "error", "focus"],
-  },
-];
 export type StudioSaveAction = { run: () => Promise<boolean>; disabled: boolean };
 export type StudioResetAction = { run: () => void; disabled: boolean };
 
@@ -193,7 +162,17 @@ export function BrandingStudio({
   }, [state.userProfile?.uid]);
   const mode = resolveBrandMode(state);
   const colors = theme[mode];
-  const issues = brandContrastIssues(theme, mode);
+  const activeBrightness = extractVioletBrightnessFromPaletteId(
+    theme.paletteId,
+    state.pageParameters["branding"]?.["themeBrightness"] ?? theme.themeBrightness,
+  );
+  const shadeStops = getVioletShadeStops();
+  const activeShadedPalette = resolveVioletPaletteWithBrightness(activeBrightness);
+  const updateBrightness = (next: number) => {
+    const clamped = clampThemeBrightness(next);
+    dispatch(actions.setThemeBrightness(clamped));
+    syncSharedWorkspaceBrightness(clamped);
+  };
   const manualLogo = Boolean(
     state.pageParameters["branding"]?.["uploadedLogo"] && !brand.generatedLogo,
   );
@@ -203,39 +182,6 @@ export function BrandingStudio({
       : state.pageParameters["branding"]?.["customLogo"]
   ) as { assetId?: string; origin?: string } | undefined;
   const customBrand = useDashboardBrand(customLogo ?? {});
-  const colorRafRef = useRef<number | null>(null);
-  const pendingColorRef = useRef<Partial<BrandColors>>({});
-  const latestThemeModeRef = useRef({ theme, mode });
-  latestThemeModeRef.current = { theme, mode };
-  useEffect(() => () => {
-    if (colorRafRef.current !== null) cancelAnimationFrame(colorRafRef.current);
-  }, []);
-  const updateColor = (key: keyof BrandColors, rawValue: string) => {
-    const value = rawValue.toUpperCase();
-    pendingColorRef.current = {
-      ...pendingColorRef.current,
-      [key]: value,
-      ...(key === "primary" ? { focus: value } : {}),
-      ...(key === "buttonBackground" ? { onPrimary: readableBrandForeground(value) } : {}),
-    };
-    if (colorRafRef.current !== null) return;
-    colorRafRef.current = requestAnimationFrame(() => {
-      colorRafRef.current = null;
-      const patch = pendingColorRef.current;
-      pendingColorRef.current = {};
-      const { theme: currentTheme, mode: currentMode } = latestThemeModeRef.current;
-      dispatch(
-        actions.setBrandTheme({
-          ...currentTheme,
-          paletteId: "custom",
-          [currentMode]: {
-            ...currentTheme[currentMode],
-            ...patch,
-          },
-        }),
-      );
-    });
-  };
   const save = async (): Promise<boolean> => {
     const uid = currentUid.current;
     if (busy || pendingLogo) return false;
@@ -1390,53 +1336,38 @@ export function BrandingStudio({
                 <details className="bs-color-details">
                   <summary>
                     {t(
-                      `${mode === "dark" ? "Dark" : "Light"} mode colors`,
-                      `ألوان الوضع ${mode === "dark" ? "الداكن" : "الفاتح"}`,
+                      "Violet Indigo theme & brightness",
+                      "سمة Violet Indigo ودرجة السطوع",
                     )}
                   </summary>
-                  <div className="studio-color-groups">
-                    {colorGroups.map((group) => (
-                      <fieldset key={group.label[0]}>
-                        <legend>{t(...group.label)}</legend>
-                        <div className="brand-studio-fields">
-                          {group.keys.map((key) => (
-                            <label key={key}>
-                              {t(...colorLabels[key])}
-                              <span className="brand-color-entry">
-                                <input
-                                  type="color"
-                                  aria-label={key}
-                                  value={colors[key]}
-                                  disabled={key === "onPrimary"}
-                                  title={
-                                    key === "onPrimary"
-                                      ? t(
-                                          "Text adjusts automatically to your button color",
-                                          "لون النص يتكيّف تلقائيًا مع لون الزر",
-                                        )
-                                      : undefined
-                                  }
-                                  onChange={(e) => updateColor(key, e.target.value)}
-                                />
-                                <span>
-                                  {colors[key]}
-                                </span>
-                              </span>
-                            </label>
-                          ))}
-                        </div>
-                      </fieldset>
-                    ))}
-                  </div>
-                </details>
-                {issues.length > 0 && (
-                  <p role="status" className="brand-studio-alert">
+                  <p className="lb-theme-advanced-note">
                     {t(
-                      `Improve contrast: ${issues.join(", ")}`,
-                      `عدّل التباين: ${issues.join("، ")}`,
+                      "Colors are locked to the unified Violet Indigo system for contrast consistency across Light and Dark modes. Adjust brightness below or in the Colors tab.",
+                      "الألوان موحّدة على نظام Violet Indigo لضمان التباين في الوضعين الفاتح والداكن. عدّل درجة السطوع من هنا أو من تبويب الألوان.",
                     )}
                   </p>
-                )}
+                  <div className="lb-theme-shade-slider-wrap" style={{ marginTop: 10 }}>
+                    <span className="lb-theme-shade-end-label">{t("Deeper", "أغمق")}</span>
+                    <input
+                      type="range"
+                      dir="ltr"
+                      className="lb-theme-shade-slider"
+                      min={MIN_THEME_BRIGHTNESS}
+                      max={MAX_THEME_BRIGHTNESS}
+                      step={1}
+                      value={activeBrightness}
+                      aria-label={t("Theme brightness and shade", "مستوى سطوع ودرجة السمة")}
+                      style={{
+                        "--shade-track-start": shadeStops[0]!.primary,
+                        "--shade-track-mid": shadeStops[3]!.primary,
+                        "--shade-track-end": shadeStops[shadeStops.length - 1]!.primary,
+                        "--shade-thumb": activeShadedPalette.primary,
+                      } as React.CSSProperties}
+                      onChange={(e) => updateBrightness(Number(e.target.value))}
+                    />
+                    <span className="lb-theme-shade-end-label">{t("Brighter", "أفتح")}</span>
+                  </div>
+                </details>
                 <fieldset className="studio-protected-details">
                   <legend>
                     <LockKeyhole size={16} aria-hidden="true" />

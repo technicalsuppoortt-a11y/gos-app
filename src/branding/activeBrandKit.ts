@@ -9,7 +9,7 @@ import {
   isDefaultBrandLogo,
   useWorkspacePreferences,
 } from '../backend/workspacePreferences';
-import { workspaceTheme } from './workspaceTheme';
+import { extractThemeBrightnessFromPaletteId, workspaceTheme } from './workspaceTheme';
 import { isLaunchBrandPreview } from './launchBrandPreview';
 import { parseBrandColorRgb, readableSurfaceForeground, rgbToHex } from './dashboardBrandTokens';
 
@@ -60,12 +60,29 @@ export function resolveActiveBrandKit(input: {
   const usePhoenix = Boolean(phoenix) && (preview || !hasWorkspaceTheme);
   const phoenixTheme = usePhoenix && phoenix?.brand.theme && phoenix.brand.theme.paletteId !== 'dashboard-default' ? phoenix.brand.theme : null;
   const themeBrightness = clampThemeBrightness(workspace.themeBrightness);
+  const phoenixBrightness = extractThemeBrightnessFromPaletteId(
+    phoenix?.brand.theme?.paletteId,
+    phoenix?.brand.theme?.themeBrightness,
+  );
+  const resolvedBrightness = preview
+    ? phoenixBrightness
+    : hasWorkspaceTheme || themeBrightness !== 0
+      ? themeBrightness
+      : phoenixBrightness;
   const logoSize = clampLogoSize(workspace.logoSize);
-  const design = phoenixTheme ?? workspaceTheme(workspace.theme, themeBrightness);
-  const light = design.light as Record<string, string>;
+  const violetDesign = workspaceTheme('violet', resolvedBrightness);
+  const design = phoenixTheme
+    ? {
+        ...violetDesign,
+        typography: phoenixTheme.typography ?? violetDesign.typography,
+        buttons: phoenixTheme.buttons ?? violetDesign.buttons,
+        appearance: phoenixTheme.appearance ?? violetDesign.appearance,
+      }
+    : violetDesign;
+  const light = violetDesign.light as Record<string, string>;
   const primary = hex(light.buttonBackground || light.primary, DEFAULT_PRIMARY);
   const primaryHover = hex(light.hover, primary);
-  const accent = hex(light.accent || (design.dark as Record<string, string>)?.primary, primary);
+  const accent = hex(light.accent || (violetDesign.dark as Record<string, string>)?.primary, primary);
   const workspaceName = workspace.name && workspace.name !== DEFAULT_BRAND_NAME ? workspace.name.trim() : '';
   const phoenixName = phoenix?.brand.name?.trim() || '';
   const name = (usePhoenix ? phoenixName || workspaceName : workspaceName || phoenixName) || (tenantName || '').trim() || DEFAULT_BRAND_NAME;
@@ -75,8 +92,7 @@ export function resolveActiveBrandKit(input: {
   const shape = design.buttons?.shape;
   return {
     isCustom: Boolean(
-      phoenixTheme ||
-      (hasWorkspaceTheme && (workspace.theme !== 'violet' || themeBrightness !== 0)) ||
+      resolvedBrightness !== 0 ||
       workspaceName ||
       phoenixName ||
       logoUrl,

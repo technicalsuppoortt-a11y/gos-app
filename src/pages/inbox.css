@@ -61,11 +61,19 @@ html.dark .inbox-skel-shimmer{
   .inbox-skel-shimmer{animation:none}
 }
 
+/* Isolate layout/style recalculation per Inbox pane and list row to avoid mobile RTL forced reflows. */
+.inbox-channel-strip,
+.inbox-col-list,
+.inbox-col-thread,
+.inbox-col-details{contain:layout style}
+.inbox-conv-row{content-visibility:auto;contain-intrinsic-size:auto 76px}
+
 /* Mobile single-pane master-detail navigation (desktop >= 768px unaffected) */
 @media (max-width: 767px) {
   .inbox-root {
     padding: 8px !important;
     gap: 8px !important;
+    contain: layout style;
   }
 
   .inbox-root:not([data-mobile-pane="list"]) .inbox-channel-strip {

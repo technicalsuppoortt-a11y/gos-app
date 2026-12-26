@@ -6,7 +6,7 @@
 .layout-header {
   box-sizing: border-box;
   position: relative;
-  z-index: 20;
+  z-index: 40;
   display: flex !important;
   height: 58px !important;
   min-height: 58px !important;
@@ -229,7 +229,10 @@ html.dark .layout-header .layout-search-clear:hover {
 
 /* Profile Dropdown Billing & Balances Summary */
 .layout-profile-popup {
+  position: fixed;
+  z-index: 10050;
   border-radius: 16px;
+  max-inline-size: calc(100vw - 24px);
 }
 
 /* User Profile in Header */
@@ -410,7 +413,7 @@ html.dark .layout-header .layout-header-user b {
     overflow-y: auto;
     z-index: 85;
   }
-  .layout-header .layout-profile-popup {
+  .layout-profile-popup {
     max-width: calc(100vw - 20px);
   }
   .layout-team-owner-pill {

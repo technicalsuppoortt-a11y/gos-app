@@ -17,7 +17,7 @@ function subscribe(callback: () => void) {
 
 export function useUILanguage() {
   useSyncExternalStore(subscribeDisplayBundles, getDisplayBundleRevision, () => 0);
-  return useSyncExternalStore(subscribe, () => i18n.resolvedLanguage || i18n.language, () => 'en');
+  return useSyncExternalStore(subscribe, () => i18n.language || i18n.resolvedLanguage || 'en', () => 'en');
 }
 
 export function uiDirection(): 'rtl' | 'ltr' {

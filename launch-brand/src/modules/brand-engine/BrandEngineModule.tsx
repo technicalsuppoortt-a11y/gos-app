@@ -15,6 +15,8 @@ import { preloadAllWorkspacePages, preloadWorkspacePage } from './pages/workspac
 import { fingerprintBrandPages } from './data/brandPages';
 import { readWorkspaceView, workspaceViews } from './data/workspaceNavigation';
 import { syncBrandEngineFloatingPortal } from './lib/portalContainer';
+import { applyLaunchBrandVioletTokens, clampThemeBrightness, extractVioletBrightnessFromPaletteId } from './data/violetTheme';
+import { useRef } from 'react';
 // Start reading saved preview snapshots while the draft loads.
 import './components/brandengine/gos-live/previewSnapshot';
 import './academy-theme.css';
@@ -23,9 +25,36 @@ export default function BrandEngineModule({ headerTarget }: { headerTarget?: HTM
   const user = useStore(state => state.user);
   const language = useStore(state => state.language);
   const theme = usePhoenixTheme();
+  const rootRef = useRef<HTMLElement | null>(null);
   const [owner, setOwner] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
+  const [violetBrightness, setVioletBrightness] = useState<number>(() => {
+    const s = store.getState().brand;
+    return clampThemeBrightness(
+      s.pageParameters['branding']?.['themeBrightness'] ??
+        s.brandTheme?.themeBrightness ??
+        extractVioletBrightnessFromPaletteId(s.brandTheme?.paletteId),
+    );
+  });
+  useEffect(() => {
+    const sync = () => {
+      const s = store.getState().brand;
+      const next = clampThemeBrightness(
+        s.pageParameters['branding']?.['themeBrightness'] ??
+          s.brandTheme?.themeBrightness ??
+          extractVioletBrightnessFromPaletteId(s.brandTheme?.paletteId),
+      );
+      setVioletBrightness(prev => (prev === next ? prev : next));
+    };
+    sync();
+    return store.subscribe(sync);
+  }, []);
+  useLayoutEffect(() => {
+    applyLaunchBrandVioletTokens(rootRef.current, violetBrightness, theme === 'dark');
+    const pageRoot = rootRef.current?.closest<HTMLElement>('.launch-brand-page');
+    if (pageRoot) applyLaunchBrandVioletTokens(pageRoot, violetBrightness, theme === 'dark');
+  }, [violetBrightness, theme, owner]);
   useLayoutEffect(() => bindDisplayPreferences(store, useStore), []);
   useEffect(() => {
     let current = true;
@@ -86,7 +115,7 @@ export default function BrandEngineModule({ headerTarget }: { headerTarget?: HTM
     syncBrandEngineFloatingPortal(theme, language);
   }, [language, theme, owner]);
   return <Provider store={store}>
-    <section className={`brand-engine-module ${theme}`} dir={language === 'ar' ? 'rtl' : 'ltr'}>
+    <section ref={rootRef} className={`brand-engine-module ${theme}`} dir={language === 'ar' ? 'rtl' : 'ltr'}>
       {error ? <div className="launch-brand-load-error" role="alert">
         <h1>{language === 'ar' ? 'تعذّر تحميل مساحة البراند' : 'Could not load your brand workspace'}</h1>
         <p>{saveFailureMessage(error, language === 'ar')}</p>

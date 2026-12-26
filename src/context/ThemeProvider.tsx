@@ -7,10 +7,10 @@ import { storageSet } from '../utils/browserStorage';
 import { usePhoenixBrand } from '../backend/phoenixBrand';
 import './phoenix-brand.css';
 import { bindCapturedBrandColors } from '../branding/themeColors';
-import { normalizeDashboardModeColors, resolveDashboardBrandTokens } from '../branding/dashboardBrandTokens';
+import { resolveDashboardBrandTokens } from '../branding/dashboardBrandTokens';
 import fontCatalog from '../branding/brandFontCatalog.json';
 import { useWorkspacePreferences } from '../backend/workspacePreferences';
-import { workspaceTheme } from '../branding/workspaceTheme';
+import { extractThemeBrightnessFromPaletteId, workspaceTheme } from '../branding/workspaceTheme';
 import { WorkspaceCustomization } from './WorkspaceCustomization';
 import { isLandingBrandContext, isLaunchBrandPreview } from '../branding/launchBrandPreview';
 import { isPreviewLoaderPath } from '../branding/preloaderBrand';
@@ -58,28 +58,33 @@ const ThemeTokenSync: React.FC<{ publicPage?: boolean; routePathname?: string; i
       ? effective.mode
       : rawUiTheme;
   const palette = 'violet' as const;
-  const themeBrightness = !isIsolatedPreviewRoute && Number.isFinite(effective.themeBrightness)
-    ? Math.max(-40, Math.min(40, Math.round(effective.themeBrightness!)))
-    : 0;
+  const phoenixBrightness = extractThemeBrightnessFromPaletteId(
+    phoenixTheme?.paletteId,
+    (phoenixTheme as { themeBrightness?: unknown } | undefined)?.themeBrightness,
+  );
+  const themeBrightness = isIsolatedPreviewRoute
+    ? 0
+    : inLaunchBrandPreview
+      ? phoenixBrightness
+      : Number.isFinite(effective.themeBrightness) && (hasWorkspaceTheme || effective.themeBrightness !== 0)
+        ? Math.max(-40, Math.min(40, Math.round(effective.themeBrightness!)))
+        : phoenixBrightness;
 
   const workspace = useMemo(() => workspaceTheme(palette, themeBrightness), [palette, themeBrightness]);
-  const defaultVioletTheme = useMemo(() => workspaceTheme('violet', 0), []);
   const allowPhoenix = isIsolatedPreviewRoute ? false : publicPage ? isLandingBrandContext() : !hasWorkspaceTheme;
-  const usePhoenixDesign =
-    (inLaunchBrandPreview || allowPhoenix) &&
-    Boolean(phoenixTheme) &&
-    phoenixTheme?.paletteId !== 'dashboard-default';
-  const design = useMemo(
-    () =>
-      usePhoenixDesign && phoenixTheme
-        ? phoenixTheme
-        : phoenixTheme?.paletteId === 'dashboard-default' && (inLaunchBrandPreview || allowPhoenix)
-          ? defaultVioletTheme
-          : workspace,
-    [usePhoenixDesign, phoenixTheme, inLaunchBrandPreview, allowPhoenix, defaultVioletTheme, workspace],
-  );
-  const customWorkspace = design === workspace && themeBrightness !== 0;
-  const isCustomBrand = (customWorkspace || usePhoenixDesign) && design.paletteId !== 'dashboard-default';
+  const design = useMemo(() => {
+    if (phoenixTheme && (inLaunchBrandPreview || allowPhoenix)) {
+      return {
+        ...workspace,
+        typography: phoenixTheme.typography ?? workspace.typography,
+        buttons: phoenixTheme.buttons ?? workspace.buttons,
+        appearance: phoenixTheme.appearance ?? workspace.appearance,
+      };
+    }
+    return workspace;
+  }, [phoenixTheme, inLaunchBrandPreview, allowPhoenix, workspace]);
+  const customWorkspace = themeBrightness !== 0;
+  const isCustomBrand = customWorkspace;
 
   const weights: Record<string, number[]> = { ...fontCatalog.latin, ...fontCatalog.arabic };
   const fontFamiliesKey = [...new Set(Object.values(design.typography))]
@@ -100,41 +105,32 @@ const ThemeTokenSync: React.FC<{ publicPage?: boolean; routePathname?: string; i
     } else {
       delete root.dataset.gpBrand;
     }
-    if (design === workspace && customWorkspace) root.dataset.gpWorkspace = '';
+    if (customWorkspace) root.dataset.gpWorkspace = '';
     else delete root.dataset.gpWorkspace;
 
-    const rawModeColors = design[theme] as Record<string, string>;
-    const modeColors =
-      !usePhoenixDesign
-        ? rawModeColors
-        : normalizeDashboardModeColors(rawModeColors, theme, design.light?.primary);
+    const modeColors = design[theme] as Record<string, string>;
     for (const [key, value] of Object.entries(modeColors)) {
       if (typeof value === 'string' && CSS.supports('color', value)) set(key, value);
     }
     const resolvedTokens = resolveDashboardBrandTokens(modeColors, theme, {
-      isWorkspacePalette: !usePhoenixDesign,
+      isWorkspacePalette: true,
       lightPrimary: design.light?.primary,
-      explicitShade: !usePhoenixDesign && themeBrightness !== 0,
+      explicitShade: themeBrightness !== 0,
     });
     const metaTheme = document.querySelector('meta[name="theme-color"]');
     if (metaTheme) {
       metaTheme.setAttribute('content', isCustomBrand ? resolvedTokens.actionBg : '#7C3AED');
     }
-    if (!usePhoenixDesign) {
-      const workspaceGradients = (design as ReturnType<typeof workspaceTheme>).gradients[theme];
-      for (const [key, value] of Object.entries(workspaceGradients)) {
-        if (CSS.supports('background-image', value)) set(key, value);
-      }
-      if (
-        customWorkspace &&
-        resolvedTokens.actionBg.toLowerCase() !== (modeColors.buttonBackground || '').toLowerCase()
-      ) {
-        set('button-gradient', resolvedTokens.actionGradient);
-        set('nav-gradient', resolvedTokens.actionGradient);
-      }
-    } else {
-      set('nav-gradient', resolvedTokens.actionGradient);
+    const workspaceGradients = design.gradients[theme];
+    for (const [key, value] of Object.entries(workspaceGradients)) {
+      if (CSS.supports('background-image', value)) set(key, value);
+    }
+    if (
+      customWorkspace &&
+      resolvedTokens.actionBg.toLowerCase() !== (modeColors.buttonBackground || '').toLowerCase()
+    ) {
       set('button-gradient', resolvedTokens.actionGradient);
+      set('nav-gradient', resolvedTokens.actionGradient);
     }
     set('action-bg', resolvedTokens.actionBg);
     set('action-hover', resolvedTokens.actionHover);
@@ -169,7 +165,7 @@ const ThemeTokenSync: React.FC<{ publicPage?: boolean; routePathname?: string; i
     set('button-radius', design.buttons.shape === 'pill' ? '999px' : design.buttons.shape === 'square' ? '0px' : `${design.appearance.radius}px`);
     root.dataset.gpButtons = design.buttons.variant;
     set('shadow', design.appearance.shadow === 'none' ? 'none' : '0 4px 18px color-mix(in srgb, var(--gp-text) 7%, transparent)');
-  }, [customWorkspace, design, isCustomBrand, language, theme, themeBrightness, usePhoenixDesign, workspace]);
+  }, [customWorkspace, design, isCustomBrand, language, theme, themeBrightness]);
 
   // 2. Clean up root tokens only when ThemeRuntime unmounts.
   useLayoutEffect(() => () => {

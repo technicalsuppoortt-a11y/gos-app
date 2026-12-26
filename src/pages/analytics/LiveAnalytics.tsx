@@ -107,7 +107,12 @@ export function createAnalyticsFormatter(locale: string, currency: string): Form
     locale,
     ar,
     count: n => countFmt.format(Math.round(n)),
-    money: n => moneyFmt.format(n).replace(/\u00A0/g, ' '),
+    money: n =>
+      moneyFmt
+        .format(n)
+        .replace(/[\u00A0\u202F]/g, ' ')
+        .replace(/[\u200E\u200F]/g, '')
+        .trim(),
     percent: n => (n === null || !Number.isFinite(n) ? '0%' : pctFmt.format(n)),
   };
 }
@@ -133,7 +138,7 @@ function formatPctDelta(
 
   if (previous <= 0 && current <= 0) {
     return {
-      text: ar ? 'مستقر عن الفترة السابقة' : '0% vs previous period',
+      text: ar ? 'مستقر عن الفترة السابقة' : translateText('0% vs previous period'),
       tone: 'neutral',
     };
   }
@@ -147,7 +152,7 @@ function formatPctDelta(
   const rounded = Math.abs(diffPct) >= 10 ? Math.round(diffPct * 10) / 10 : Math.round(diffPct * 10) / 10;
   if (Math.abs(rounded) < 0.1) {
     return {
-      text: ar ? 'مستقر عن الفترة السابقة' : '0% vs previous period',
+      text: ar ? 'مستقر عن الفترة السابقة' : translateText('0% vs previous period'),
       tone: 'neutral',
     };
   }
@@ -292,7 +297,7 @@ function OverviewTab({
     Math.abs(convDiffPts) < 0.1
       ? format.ar
         ? 'مستقر عن الفترة السابقة'
-        : '0% vs previous period'
+        : translateText('0% vs previous period')
       : `${convDiffPts > 0 ? '+' : ''}${convDiffPts}% ${format.ar ? 'تحسن' : translateText('improvement')}`;
 
   const kpis: KpiCardItem[] = [
@@ -1071,7 +1076,7 @@ export function buildAnalyticsExportPayload({
   }
 
   if (tab === 'LivePulse') {
-    const lpLocale = resolveLivePulseLocale(i18n.resolvedLanguage || i18n.language);
+    const lpLocale = resolveLivePulseLocale(i18n.language || i18n.resolvedLanguage);
     const snap = computeLivePulseAnalytics(rows, range, prevRange, currency, convertAmount);
     return {
       title: `${lpText('tabTitle', lpLocale)} · ${range.start} – ${range.end} (${currency})`,

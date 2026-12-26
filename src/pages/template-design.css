@@ -6,7 +6,14 @@
   overflow: hidden;
   background: #f8fafc;
 }
-.template-design-thumbnail-stage { position: absolute; inset-block-start: 0; inset-inline-start: 0; }
+.template-design-thumbnail-stage {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: auto;
+  direction: ltr;
+  will-change: transform;
+}
 .pf-template-design-cover { aspect-ratio: 960 / 1240; overflow: hidden; }
 .pf-template-cover-image { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top; }
 .pf-template-entry.has-template-design { position: relative; }

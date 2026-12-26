@@ -13,7 +13,8 @@ html.dark .layout-help-card>.layout-help-guides{color:#A78BFA}
 .login-brand-mark{background:transparent!important;box-shadow:none!important}
 .login-brand-mark img,.login-showcase-brand img{width:100%;height:100%;object-fit:contain}
 .login-brand-word>span,.login-showcase-brand>span:last-child>span{display:none}
-.lp-logo img{display:block;width:132px;height:42px;object-fit:contain}
+.lp-logo--full{display:inline-flex;align-items:center}
+.lp-logo--full .lp-logo__asset{display:block;width:auto;height:34px;max-width:156px;object-fit:contain}
 .adm-brand-logo{width:126px;height:38px;object-fit:contain;object-position:left center}
 .dark .adm-brand-logo{content:url('/upclick-logo-light.svg')}
 @media(prefers-reduced-motion:reduce){.upclick-help{scroll-behavior:auto}}

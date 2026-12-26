@@ -1794,6 +1794,47 @@
   .sys-ai-tone-grid {
     grid-template-columns: 1fr;
   }
+  .sys-workspace,
+  .sys-steps-sidebar,
+  .sys-main-panel,
+  .sys-card {
+    min-width: 0;
+    max-width: 100%;
+  }
+  .sys-card {
+    padding: 14px;
+  }
+  .sys-subtabs {
+    max-width: 100%;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .sys-subtab-btn {
+    padding: 9px 11px;
+    font-size: 12.5px;
+    flex: 0 0 auto;
+  }
+  .sys-step-action-row,
+  .sys-step-toolbar {
+    width: 100%;
+    gap: 8px;
+  }
+  .sys-step-toolbar > :is(button, a) {
+    flex: 1 1 auto;
+    justify-content: center;
+    min-width: 0;
+  }
+  .sys-url-group {
+    width: 100%;
+    max-width: 100%;
+    flex-wrap: wrap;
+    overflow: hidden;
+  }
+  .sys-url-group input {
+    min-width: 0;
+    flex: 1 1 140px;
+  }
 }
 
 .sys-ai-tone-card {

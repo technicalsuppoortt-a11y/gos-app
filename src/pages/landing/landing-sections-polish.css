@@ -50,13 +50,21 @@
 }
 .lp .lp-header__brand:hover { transform: translateY(-1px); }
 .lp .lp-header__brand .lp-logo { gap: 9px; }
-.lp .lp-header__brand .lp-logo img {
-  width: 33px;
-  height: 35px;
+.lp .lp-header__brand .lp-logo img.is-mark {
+  width: 32px;
+  height: 32px;
   filter: drop-shadow(0 4px 10px rgba(124, 58, 237, 0.20));
   transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
 }
-.lp .lp-header__brand:hover .lp-logo img { transform: scale(1.05) rotate(-2deg); }
+.lp .lp-header__brand .lp-logo--full .lp-logo__asset {
+  width: auto;
+  height: 34px;
+  max-width: 156px;
+  filter: drop-shadow(0 4px 10px rgba(124, 58, 237, 0.14));
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.lp .lp-header__brand:hover .lp-logo img.is-mark { transform: scale(1.05) rotate(-2deg); }
+.lp .lp-header__brand:hover .lp-logo--full .lp-logo__asset { transform: scale(1.02); }
 .lp .lp-header__brand .lp-logo__wordmark {
   font-size: 21px;
   font-weight: 850;
@@ -381,7 +389,8 @@
 .lp .lp-site-footer__grid { gap: 48px; padding-bottom: 48px; }
 .lp .lp-site-footer__brand { gap: 20px; }
 .lp .lp-site-footer__logo .lp-logo { color: #fff; font-size: 26px; }
-.lp .lp-site-footer__logo .lp-logo img { width: 38px; height: 40px; }
+.lp .lp-site-footer__logo .lp-logo img.is-mark { width: 38px; height: 40px; }
+.lp .lp-site-footer__logo .lp-logo--full .lp-logo__asset { width: auto; height: 36px; max-width: 170px; }
 .lp .lp-site-footer__brand p { color: #bcb4ce; font-size: 14px; line-height: 1.95; }
 .lp .lp-site-footer__brand .lp-btn { min-height: 44px; border: 1px solid #c4b5fd44; border-radius: 11px; box-shadow: 0 8px 24px -16px #a78bfa; }
 .lp .lp-site-footer__col b { color: #fff; font-size: 15px; margin-bottom: 22px; }
@@ -422,6 +431,7 @@
 @media (max-width: 560px) {
   .lp .lp-header__inner { gap: 8px; }
   .lp .lp-header__brand { flex-basis: auto; min-width: 0; }
+  .lp .lp-header__brand .lp-logo--full .lp-logo__asset { height: 30px; max-width: 128px; }
   .lp .lp-header__actions { gap: 6px; }
   .lp .lp-how__banner { padding: 28px 20px; border-radius: 22px; }
   .lp .lp-how .lp-h2 { font-size: 25px; }

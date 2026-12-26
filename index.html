@@ -220,7 +220,13 @@
                 ? {
                     name: phxBrand.name,
                     logo: phxParsed.logo || '',
-                    primary: phxBrand.theme && phxBrand.theme.paletteId !== 'dashboard-default' && phxBrand.theme.light ? (phxBrand.theme.light.primary || phxBrand.theme.light.buttonBackground) : '',
+                    primary: '',
+                    themeBrightness: (phxBrand.theme && typeof phxBrand.theme.themeBrightness === 'number')
+                      ? phxBrand.theme.themeBrightness
+                      : (function(pid) {
+                          var m = typeof pid === 'string' && pid.match(/(?:workspace-violet|violet-indigo)-shade-(-?\d+)$/i);
+                          return m ? Number(m[1]) : 0;
+                        })(phxBrand.theme && phxBrand.theme.paletteId),
                     tagline: phxBrand.tagline || ''
                   }
                 : null;
@@ -277,23 +283,36 @@
             var bLogoSize = Number(srcObj.logoSize || (wsVals && wsVals.logoSize) || 100);
             if (!isFinite(bLogoSize)) bLogoSize = 100;
             bLogoSize = Math.max(60, Math.min(160, Math.round(bLogoSize)));
-            var rawSrcTheme = typeof srcObj.theme === 'string' && srcObj.theme
-              ? srcObj.theme
-              : (wsVals && typeof wsVals.theme === 'string' ? wsVals.theme : '');
-            var migratedLegacyTheme = Boolean(rawSrcTheme && rawSrcTheme !== 'violet');
             var bTheme = 'violet';
-            var bBrightness = Number(srcObj.themeBrightness != null ? srcObj.themeBrightness : (wsVals && wsVals.themeBrightness) || 0);
+            var bBrightness = Number(srcObj.themeBrightness != null ? srcObj.themeBrightness : (wsVals && wsVals.themeBrightness) || (phxSnap && phxSnap.themeBrightness) || 0);
             if (!isFinite(bBrightness)) bBrightness = 0;
+            bBrightness = Math.max(-40, Math.min(40, Math.round(bBrightness)));
             var tPreset = violetPreset;
-            var bPrimary = !migratedLegacyTheme && typeof srcObj.primary === 'string' && cRe.test(srcObj.primary.trim()) ? srcObj.primary.trim() : tPreset.p;
-            var bHover = !migratedLegacyTheme && typeof srcObj.hover === 'string' && cRe.test(srcObj.hover.trim()) ? srcObj.hover.trim() : (bPrimary.toLowerCase() === tPreset.p ? tPreset.h : bPrimary);
+            if (!isPreviewBootRoute && bBrightness !== 0) {
+              var bRatio = bBrightness / 40;
+              var bBaseL = 57.6, bMinL = 37.6, bMaxL = 72;
+              var bNextL = bRatio < 0 ? bBaseL + (bBaseL - bMinL) * bRatio : bBaseL + (bMaxL - bBaseL) * bRatio;
+              var bNextS = bRatio > 0 ? Math.max(38, Math.min(96, 83.4 * (1 - bRatio * 0.12))) : Math.max(42, Math.min(96, 83.4 * (1 + Math.abs(bRatio) * 0.06)));
+              var bHslHex = function(h, s, l) {
+                var sn = Math.max(0, Math.min(100, s)) / 100, ln = Math.max(0, Math.min(100, l)) / 100;
+                var c = (1 - Math.abs(2 * ln - 1)) * sn, x = c * (1 - Math.abs(((h / 60) % 2) - 1)), m = ln - c / 2;
+                var r = 0, g = 0, b = 0;
+                if (h < 60) { r = c; g = x; } else if (h < 120) { r = x; g = c; } else if (h < 180) { g = c; b = x; }
+                else if (h < 240) { g = x; b = c; } else if (h < 300) { r = x; b = c; } else { r = c; b = x; }
+                var tx = function(v) { var s = Math.round((v + m) * 255).toString(16); return s.length < 2 ? '0' + s : s; };
+                return '#' + tx(r) + tx(g) + tx(b);
+              };
+              var bHoverL = Math.max(9, bNextL - (bNextL > 56 ? 9 : 7));
+              var bAccL = Math.max(Math.min(88, bNextL + 14), Math.min(90, 76.7 + bRatio * 12));
+              var bSoftL = Math.max(88, Math.min(96.5, 93.5 + bRatio * 2.2));
+              var bSoftS = Math.min(82, Math.max(36, bNextS * 0.72));
+              tPreset = { p: bHslHex(262.1, bNextS, bNextL), h: bHslHex(262.1, bNextS, bHoverL), a: bHslHex(262.1, Math.max(bNextS * 0.85, 81), bAccL), s: bHslHex(262.1, bSoftS, bSoftL) };
+            }
+            var bPrimary = isPreviewBootRoute && typeof srcObj.primary === 'string' && cRe.test(srcObj.primary.trim()) ? srcObj.primary.trim() : tPreset.p;
+            var bHover = isPreviewBootRoute && typeof srcObj.hover === 'string' && cRe.test(srcObj.hover.trim()) ? srcObj.hover.trim() : tPreset.h;
             var isDefaultViolet = bPrimary.toLowerCase() === '#7c3aed' && bBrightness === 0;
-            var bAccent = !migratedLegacyTheme && typeof srcObj.accent === 'string' && cRe.test(srcObj.accent.trim())
-              ? srcObj.accent.trim()
-              : (bPrimary.toLowerCase() === tPreset.p && bBrightness === 0 ? tPreset.a : (isDefaultViolet ? '#A78BFA' : 'color-mix(in srgb, ' + bPrimary + ' 52%, #ffffff)'));
-            var bSoft = !migratedLegacyTheme && typeof srcObj.soft === 'string' && cRe.test(srcObj.soft.trim())
-              ? srcObj.soft.trim()
-              : (bPrimary.toLowerCase() === tPreset.p && bBrightness === 0 ? tPreset.s : (isDefaultViolet ? '#EDE9FE' : 'color-mix(in srgb, ' + bPrimary + ' 12%, #ffffff)'));
+            var bAccent = isPreviewBootRoute && typeof srcObj.accent === 'string' && cRe.test(srcObj.accent.trim()) ? srcObj.accent.trim() : tPreset.a;
+            var bSoft = isPreviewBootRoute && typeof srcObj.soft === 'string' && cRe.test(srcObj.soft.trim()) ? srcObj.soft.trim() : tPreset.s;
             var bTagline = typeof srcObj.tagline === 'string' ? srcObj.tagline.trim().slice(0, 160) : '';
             if (!isPreviewBootRoute) {
               var cachedLightSb = '';

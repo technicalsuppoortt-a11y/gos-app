@@ -220,6 +220,7 @@ export const ProductsPayments: React.FC<Props> = ({ notify, showModal = false, s
       .filter(p => {
         if (type !== 'All Types' && p.type !== type) return false;
         if (activeSubTab !== 'purchases' && status !== 'All Status' && p.status !== status) return false;
+        if (!search) return true;
         const rec = activeSubTab === 'purchases' ? portalById.get(p.id) : undefined;
         return matchesLocalizedSearch(search, [
           p.name,
@@ -533,9 +534,6 @@ export const ProductsPayments: React.FC<Props> = ({ notify, showModal = false, s
                     displayed.map(item => {
                       const isCustomerCard = activeSubTab === 'purchases';
                       const portalRecord = isCustomerCard ? portalById.get(item.id) : undefined;
-                      const portalHref = `/portal/${encodeURIComponent(
-                        portalRecord?.purchaseId || item.id
-                      )}`;
                       return (
                         <ProductCard
                           key={item.id}
@@ -543,17 +541,7 @@ export const ProductsPayments: React.FC<Props> = ({ notify, showModal = false, s
                           isPurchased={isCustomerCard || isPurchased(item)}
                           customerMode={isCustomerCard}
                           portalRecord={portalRecord}
-                          customerPage={isCustomerCard ? `${portalHref}?preview=1` : `/portal/preview/${encodeURIComponent(item.id)}`}
-                          onSelect={() =>
-                            navigate(
-                              isCustomerCard
-                                ? portalHref
-                                : `/dashboard/products-payments/products/${item.id}/edit`
-                            )
-                          }
-                          onEdit={() =>
-                            navigate(`/dashboard/products-payments/products/${item.id}/edit`)
-                          }
+                          navigate={navigate}
                           notify={notify}
                         />
                       );
@@ -581,29 +569,29 @@ export const ProductsPayments: React.FC<Props> = ({ notify, showModal = false, s
   );
 };
 
-function ProductCard({
+const ProductCard = React.memo(function ProductCard({
   item,
   isPurchased = false,
   customerMode = false,
   portalRecord,
-  customerPage,
-  onSelect,
-  onEdit,
+  navigate,
   notify,
 }: {
   item: Product;
   isPurchased?: boolean;
   customerMode?: boolean;
   portalRecord?: CustomerPurchaseRecord;
-  customerPage: string;
-  onSelect: () => void;
-  onEdit: () => void;
+  navigate: ReturnType<typeof useNavigate>;
   notify: (message: string) => void;
 }) {
   useUILanguage();
   const { formatPrice } = useCurrency();
   const [showUsers, setShowUsers] = useState(false);
   const [showBuyer, setShowBuyer] = useState(false);
+  const portalHref = `/portal/${encodeURIComponent(portalRecord?.purchaseId || item.id)}`;
+  const customerPage = customerMode ? `${portalHref}?preview=1` : `/portal/preview/${encodeURIComponent(item.id)}`;
+  const onEdit = () => navigate(`/dashboard/products-payments/products/${item.id}/edit`);
+  const onSelect = customerMode ? () => navigate(portalHref) : onEdit;
 
   const courseLessonsTotal = useMemo(() => {
     if (portalRecord?.productSnapshot?.modules) {
@@ -885,7 +873,7 @@ function ProductCard({
       )}
     </article>
   );
-}
+});
 
 function TransactionsView({ notify }: { notify?: (s: string) => void }) {
   useUILanguage();

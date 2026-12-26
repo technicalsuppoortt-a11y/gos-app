@@ -5,6 +5,7 @@ import { collection, doc, onSnapshot, setDoc } from 'firebase/firestore';
 import { useSelector } from 'react-redux';
 import { Award, CheckCircle2, ChevronRight, Star, X } from 'lucide-react';
 import { db } from '../../backend/firebase';
+import { useKeepAliveTabActive } from '../../components/layout/keepAliveActivity';
 import type { ConversationEvaluationReport, EvaluationVerdict } from '../../backend/adminConversations';
 import { translateText, useUILanguage } from '../../i18n/display';
 import { showToast } from '../../utils/toast';
@@ -43,6 +44,7 @@ export const WorkspaceEvaluationReportsBanner: React.FC<{
   const t = (en: string, arabic: string) => (ar ? arabic : translateText(en));
   const locale = ar ? 'ar-EG-u-nu-latn' : uiLang.startsWith('nl') ? 'nl-NL' : uiLang.startsWith('de') ? 'de-DE' : 'en-US';
 
+  const isTabActive = useKeepAliveTabActive();
   const { user, tenant } = useSelector((s: RootState) => s.auth);
   const scope = tenant?.id || user?.id || '';
   const readerId = user?.id || 'owner';
@@ -55,62 +57,106 @@ export const WorkspaceEvaluationReportsBanner: React.FC<{
   const [acknowledging, setAcknowledging] = useState(false);
 
   useEffect(() => {
-    if (!scope) {
-      setReports([]);
+    if (!scope || !isTabActive) {
+      if (!scope) setReports([]);
       return;
     }
-    try {
-      return onSnapshot(
-        collection(db, 'settings', `conversationReports_${scope}`, 'items'),
-        snap => {
-          const list: ConversationEvaluationReport[] = [];
-          for (const docSnap of snap.docs) {
-            const raw = docSnap.data() as Partial<ConversationEvaluationReport>;
-            if (!raw || !raw.conversationId) continue;
-            list.push({
-              id: raw.id || docSnap.id,
-              tenantId: raw.tenantId || scope,
-              workspaceName: String(raw.workspaceName || ''),
-              conversationId: String(raw.conversationId),
-              leadId: raw.leadId,
-              customerName: String(raw.customerName || 'Customer'),
-              channel: (raw.channel as ConversationEvaluationReport['channel']) || 'webchat',
-              overallRating: Number(raw.overallRating || 5),
-              criteria: {
-                responseSpeed: Number(raw.criteria?.responseSpeed || 5),
-                communicationTone: Number(raw.criteria?.communicationTone || 5),
-                accuracyResolution: Number(raw.criteria?.accuracyResolution || 5),
-                followUpConversion: Number(raw.criteria?.followUpConversion || 5),
-              },
-              verdict:
-                raw.verdict === 'excellent' ||
-                raw.verdict === 'good' ||
-                raw.verdict === 'needs_improvement' ||
-                raw.verdict === 'critical'
-                  ? raw.verdict
-                  : 'good',
-              title: String(raw.title || ''),
-              executiveSummary: String(raw.executiveSummary || ''),
-              strengths: String(raw.strengths || ''),
-              improvements: String(raw.improvements || ''),
-              recommendations: String(raw.recommendations || ''),
-              createdByUid: String(raw.createdByUid || ''),
-              createdByName: String(raw.createdByName || 'Platform Admin'),
-              createdAt: String(raw.createdAt || new Date().toISOString()),
-              acknowledgedBy: Array.isArray(raw.acknowledgedBy) ? raw.acknowledgedBy : [],
-              acknowledgedAt: raw.acknowledgedAt,
-            });
-          }
-          list.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-          setReports(list);
-        },
-        () => setReports([]),
-      );
-    } catch {
-      setReports([]);
-      return;
+    let cancelled = false;
+    let unsubscribe: (() => void) | null = null;
+    let deferTimer: ReturnType<typeof setTimeout> | null = null;
+    let deferIdle: number | null = null;
+    let commitTimer: ReturnType<typeof setTimeout> | null = null;
+    let lastSignature = '';
+
+    const attach = () => {
+      if (cancelled) return;
+      try {
+        unsubscribe = onSnapshot(
+          collection(db, 'settings', `conversationReports_${scope}`, 'items'),
+          snap => {
+            if (cancelled) return;
+            const list: ConversationEvaluationReport[] = [];
+            for (const docSnap of snap.docs) {
+              const raw = docSnap.data() as Partial<ConversationEvaluationReport>;
+              if (!raw || !raw.conversationId) continue;
+              list.push({
+                id: raw.id || docSnap.id,
+                tenantId: raw.tenantId || scope,
+                workspaceName: String(raw.workspaceName || ''),
+                conversationId: String(raw.conversationId),
+                leadId: raw.leadId,
+                customerName: String(raw.customerName || 'Customer'),
+                channel: (raw.channel as ConversationEvaluationReport['channel']) || 'webchat',
+                overallRating: Number(raw.overallRating || 5),
+                criteria: {
+                  responseSpeed: Number(raw.criteria?.responseSpeed || 5),
+                  communicationTone: Number(raw.criteria?.communicationTone || 5),
+                  accuracyResolution: Number(raw.criteria?.accuracyResolution || 5),
+                  followUpConversion: Number(raw.criteria?.followUpConversion || 5),
+                },
+                verdict:
+                  raw.verdict === 'excellent' ||
+                  raw.verdict === 'good' ||
+                  raw.verdict === 'needs_improvement' ||
+                  raw.verdict === 'critical'
+                    ? raw.verdict
+                    : 'good',
+                title: String(raw.title || ''),
+                executiveSummary: String(raw.executiveSummary || ''),
+                strengths: String(raw.strengths || ''),
+                improvements: String(raw.improvements || ''),
+                recommendations: String(raw.recommendations || ''),
+                createdByUid: String(raw.createdByUid || ''),
+                createdByName: String(raw.createdByName || 'Platform Admin'),
+                createdAt: String(raw.createdAt || new Date().toISOString()),
+                acknowledgedBy: Array.isArray(raw.acknowledgedBy) ? raw.acknowledgedBy : [],
+                acknowledgedAt: raw.acknowledgedAt,
+              });
+            }
+            list.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+            const signature = JSON.stringify(list);
+            if (signature === lastSignature) return;
+            lastSignature = signature;
+            if (commitTimer !== null) clearTimeout(commitTimer);
+            commitTimer = setTimeout(() => {
+              commitTimer = null;
+              if (!cancelled) setReports(list);
+            }, 80);
+          },
+          () => {
+            if (!cancelled) setReports([]);
+          },
+        );
+      } catch {
+        if (!cancelled) setReports([]);
+      }
+    };
+
+    // Defer non-blocking evaluation banner listener so it never contends with initial paint
+    // or fires Firestore activity while Inbox is detached in Keep-Alive (e.g. on /dashboard/crm).
+    if (typeof window !== 'undefined' && typeof window.requestIdleCallback === 'function') {
+      deferIdle = window.requestIdleCallback(() => {
+        deferIdle = null;
+        attach();
+      }, { timeout: 600 });
+    } else {
+      deferTimer = setTimeout(() => {
+        deferTimer = null;
+        attach();
+      }, 400);
     }
-  }, [scope]);
+
+    return () => {
+      cancelled = true;
+      if (deferTimer !== null) clearTimeout(deferTimer);
+      if (deferIdle !== null && typeof window !== 'undefined' && typeof window.cancelIdleCallback === 'function') {
+        window.cancelIdleCallback(deferIdle);
+      }
+      if (commitTimer !== null) clearTimeout(commitTimer);
+      unsubscribe?.();
+      unsubscribe = null;
+    };
+  }, [scope, isTabActive]);
 
   // Auto-open report modal when deep-linked from NotificationCenter (`?reportId=...`)
   useEffect(() => {

@@ -6,6 +6,11 @@ import { isPlatformTeamRole } from '../router/platformAccess';
 import { saveSetup } from '../pages/onboarding/onboarding-store';
 import { isLandingBrandContext, isLaunchBrandPreview } from '../branding/launchBrandPreview';
 import {
+  extractThemeBrightnessFromPaletteId,
+  normalizePhoenixThemeToViolet,
+  resolveThemePaletteWithBrightness,
+} from '../branding/workspaceTheme';
+import {
   isPreviewLoaderPath,
   isWorkspaceLoaderPath,
   readActiveBootAuthScope,
@@ -17,9 +22,17 @@ type Colors = Record<string, string>;
 export type PhoenixBrand = {
   name: string; tagline?: string; description: string; business: string;
   language: 'ar' | 'en'; mode: 'light' | 'dark'; logoAssetId?: string;
-  theme?: { paletteId: string; light: Colors; dark: Colors; typography: { heading: string; body: string; arabic: string }; buttons: { shape: string; variant: string }; appearance: { radius: number; shadow: string; density: string } };
+  theme?: { paletteId: string; themeBrightness?: number; light: Colors; dark: Colors; typography: { heading: string; body: string; arabic: string }; buttons: { shape: string; variant: string }; appearance: { radius: number; shadow: string; density: string } };
 };
 export type PhoenixConfiguration = { uid: string; brand: PhoenixBrand; logo: string; logoHasWordmark: boolean; pages: Record<string, { parameters: Record<string, unknown>; revision: string }> };
+
+function normalizePhoenixBrandColors(brand: PhoenixBrand): PhoenixBrand {
+  if (!brand.theme) return brand;
+  return {
+    ...brand,
+    theme: normalizePhoenixThemeToViolet(brand.theme),
+  };
+}
 
 const PHOENIX_BRAND_CACHE_KEY = 'gos.phoenix.brand.active.v1';
 const MAX_CACHED_PHOENIX_LOGO = 220_000;
@@ -40,7 +53,7 @@ function readInitialCachedPhoenixBrand(): PhoenixConfiguration | null {
     }
     return {
       uid: parsed.uid,
-      brand: parsed.brand,
+      brand: normalizePhoenixBrandColors(parsed.brand),
       logo: typeof parsed.logo === 'string' ? parsed.logo : '',
       logoHasWordmark: Boolean(parsed.logoHasWordmark),
       pages: parsed.pages && typeof parsed.pages === 'object' ? parsed.pages : {},
@@ -272,6 +285,7 @@ export function previewPhoenixBrand(next: PhoenixConfiguration) {
   const cached = trimmedRasterCache.get(normalizedLogo);
   configuration = {
     ...next,
+    brand: normalizePhoenixBrandColors(next.brand),
     logo: cached ? cached.url : normalizedLogo,
     logoHasWordmark: next.logoHasWordmark || Boolean(cached?.wordmark),
     pages: next.pages ?? {},
@@ -281,9 +295,12 @@ export function previewPhoenixBrand(next: PhoenixConfiguration) {
   if (!cached) scheduleBrowserRasterTrim(next.uid, "launch-brand-preview", normalizedLogo);
 }
 export function restorePhoenixBrand(next: PhoenixConfiguration) {
-  configuration = next;
+  configuration = {
+    ...next,
+    brand: normalizePhoenixBrandColors(next.brand),
+  };
   configurationRevision = `inherited:${next.uid}`;
-  writeCachedPhoenixBrand(next);
+  writeCachedPhoenixBrand(configuration);
   listeners.forEach(fn => fn());
 }
 export function clearPhoenixBrand() {
@@ -420,7 +437,12 @@ export async function loadPhoenixBrand(uid: string, sourceUid: string, tenantId:
   const pages = Object.fromEntries(pageDocs.docs.map(page => [page.id, page.data()])) as PhoenixConfiguration['pages'];
   if (!Array.isArray(current.pageIds) || current.pageIds.some((id: string) => !pages[id] || pages[id].revision !== current.sourceRevision)) throw new Error('Your saved configuration is incomplete.');
   const assets = Object.fromEntries(assetDocs.docs.map(asset => [asset.id, asset.data()]));
-  const brand = { ...current.brand, tagline: pages.branding?.parameters.tagline || current.brand.tagline || '' } as PhoenixBrand;
+  const brand = normalizePhoenixBrandColors({ ...current.brand, tagline: pages.branding?.parameters.tagline || current.brand.tagline || '' } as PhoenixBrand);
+  const brightness = extractThemeBrightnessFromPaletteId(
+    brand.theme?.paletteId,
+    brand.theme?.themeBrightness,
+  );
+  const violetPalette = resolveThemePaletteWithBrightness('violet', brightness);
   const asset = assets[brand.logoAssetId || ''];
   let logo = asset?.encoding === 'chunked-data-url-v1'
     ? Array.from({ length: asset.chunkCount }, (_, index) => assets[`${brand.logoAssetId}-part-${index}`]?.dataUrl || '').join('')
@@ -443,14 +465,20 @@ export async function loadPhoenixBrand(uid: string, sourceUid: string, tenantId:
     pages,
   };
   writeCachedPhoenixBrand(configuration);
-  saveSetup(email, { onboarding_completed: true, step: 5, name: brand.name, description: brand.description, industry: brand.business, logo: finalLogo.length < 200000 ? finalLogo : '', color: brand.theme?.light.primary || '#7546f5', language: brand.language });
+  saveSetup(email, { onboarding_completed: true, step: 5, name: brand.name, description: brand.description, industry: brand.business, logo: finalLogo.length < 200000 ? finalLogo : '', color: violetPalette.primary, language: brand.language });
   writePreloaderBrand({
     uid,
     tenantId,
     name: brand.name,
     logo: finalLogo,
     tagline: brand.tagline || '',
-    primary: brand.theme?.paletteId !== 'dashboard-default' ? (brand.theme?.light?.primary || '#7C3AED') : '#7C3AED',
+    theme: 'violet',
+    themeBrightness: brightness,
+    primary: violetPalette.primary,
+    hover: violetPalette.hover,
+    accent: violetPalette.accent,
+    soft: violetPalette.soft,
+    darkBg: violetPalette.darkBg,
   });
   listeners.forEach(fn => fn());
   if (!cachedRaster) scheduleBrowserRasterTrim(uid, revision, logo);

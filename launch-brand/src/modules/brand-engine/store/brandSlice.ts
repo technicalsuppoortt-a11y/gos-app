@@ -18,7 +18,7 @@ import type {
   Theme,
 } from "@/modules/brand-engine/data/types";
 import { builderTemplates } from "@/modules/brand-engine/data/builderTemplates";
-import { studioPresetTheme } from "@/modules/brand-engine/data/studioColorPresets";
+import { createVioletBrandTheme, clampThemeBrightness, extractVioletBrightnessFromPaletteId, readSharedWorkspaceBrightness } from "@/modules/brand-engine/data/violetTheme";
 import { readySaasCatalog, readySaasBrand, type ReadySaasSelection } from "@/modules/brand-engine/data/readySaas";
 import { integrationModuleIds, isCoreModule } from "@/modules/brand-engine/data/moduleCategories";
 import {
@@ -115,14 +115,14 @@ const initialIdentity: BrandIdentity = {
   id: "geometric",
   name: "Northstar",
   tagline: "Clarity that moves business forward.",
-  palette: "joe-academy",
+  palette: "violet-indigo",
   typography: "IBM Plex Sans Arabic",
   mark: "prism",
   vibe: "SIGNATURE",
 };
 const initialState: BrandState = {
   phoenixPreparation: { state: "idle", fingerprint: null, snapshotId: null, error: null },
-  pageParameters: { branding: { elementSources: { name: "default", tagline: "default", colors: "default", typography: "default", logo: "default" } } },
+  pageParameters: { branding: { elementSources: { name: "default", tagline: "default", colors: "default", typography: "default", logo: "default" }, themeBrightness: 0 } },
   mode: "wizard",
   language: "en",
   theme: "light",
@@ -132,7 +132,7 @@ const initialState: BrandState = {
   business: "coaching",
   subNiche: "",
   businessDescription: "",
-  brandTheme: studioPresetTheme(initialIdentity.palette, createBrandTheme()),
+  brandTheme: createVioletBrandTheme(0),
   brandCandidates: [],
   brandLocks: defaultBrandLocks,
   builderBrandLinked: true,
@@ -237,6 +237,19 @@ const slice = createSlice({
     hydrateUserDraft: (state, action: PayloadAction<Partial<BrandState>>) => {
       Object.assign(state, action.payload);
       state.activeStep = getWizardStepId(state.activeStep);
+      const paramBrightness = state.pageParameters["branding"]?.["themeBrightness"];
+      const hasExplicitParamBrightness = typeof paramBrightness === "number" && Number.isFinite(paramBrightness);
+      const themeObj = state.brandTheme as Partial<BrandTheme> | null;
+      const brightness = hasExplicitParamBrightness
+        ? clampThemeBrightness(paramBrightness)
+        : themeObj?.themeBrightness !== undefined
+          ? clampThemeBrightness(themeObj.themeBrightness)
+          : extractVioletBrightnessFromPaletteId(themeObj?.paletteId ?? state.brandPalette) ||
+            (readSharedWorkspaceBrightness() ?? 0);
+      const normalized = createVioletBrandTheme(brightness, normalizeBrandTheme(state.brandTheme, createBrandTheme()));
+      state.brandTheme = normalized;
+      state.brandPalette = normalized.paletteId;
+      (state.pageParameters["branding"] ??= {})["themeBrightness"] = brightness;
     },
     setPageParameter: (
       state,
@@ -470,11 +483,24 @@ const slice = createSlice({
     },
     setBrandTheme: (s, a: PayloadAction<BrandTheme>) => {
       const previous = normalizeBrandTheme(s.brandTheme, createBrandTheme(s.brandPalette, s.fontPersonality));
-      s.brandTheme = normalizeBrandTheme(a.payload);
-      if (JSON.stringify([previous.light, previous.dark]) !== JSON.stringify([s.brandTheme.light, s.brandTheme.dark])) confirmElement(s, "colors", "manual");
-      if (JSON.stringify(previous.typography) !== JSON.stringify(s.brandTheme.typography)) confirmElement(s, "typography", "manual");
-      s.brandPalette = s.brandTheme.paletteId;
-      s.fontPersonality = s.brandTheme.typography.heading;
+      const next = normalizeBrandTheme(a.payload, previous);
+      s.brandTheme = next;
+      const brightness = clampThemeBrightness(next.themeBrightness);
+      (s.pageParameters["branding"] ??= {})["themeBrightness"] = brightness;
+      if (previous.themeBrightness !== next.themeBrightness) confirmElement(s, "colors", "manual");
+      if (JSON.stringify(previous.typography) !== JSON.stringify(next.typography)) confirmElement(s, "typography", "manual");
+      s.brandPalette = next.paletteId;
+      s.fontPersonality = next.typography.heading;
+      s.builderBrandLinked = true;
+    },
+    setThemeBrightness: (s, a: PayloadAction<number>) => {
+      const brightness = clampThemeBrightness(a.payload);
+      const current = normalizeBrandTheme(s.brandTheme, createBrandTheme(s.brandPalette, s.fontPersonality));
+      const next = createVioletBrandTheme(brightness, current);
+      s.brandTheme = next;
+      s.brandPalette = next.paletteId;
+      (s.pageParameters["branding"] ??= {})["themeBrightness"] = brightness;
+      confirmElement(s, "colors", "manual");
       s.builderBrandLinked = true;
     },
     setBrandCandidates: (s, a: PayloadAction<BrandCandidate[]>) => {

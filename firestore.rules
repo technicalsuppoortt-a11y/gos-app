@@ -631,6 +631,10 @@ service cloud.firestore {
         allow read: if tenantStaff(tenantId, ['*', 'media-storage', 'funnels', 'products', 'booking', 'analytics']);
         allow create, update, delete: if tenantStaffWrite(tenantId, ['*', 'media-storage', 'funnels', 'products', 'booking']);
       }
+      match /calendars/{calendarId} {
+        allow read: if tenantStaff(tenantId, ['*', 'booking', 'analytics']);
+        allow create, update, delete: if tenantStaffWrite(tenantId, ['*', 'booking']);
+      }
       match /events/{eventId} {
         allow read: if tenantStaff(tenantId, ['*', 'home', 'analytics']);
         allow create: if tenantStaffWrite(tenantId, ['*', 'home', 'crm', 'contacts', 'products', 'funnels', 'forms', 'websites', 'booking', 'follow-up', 'inbox', 'settings', 'media-storage', 'analytics'])
@@ -707,9 +711,19 @@ service cloud.firestore {
           && request.resource.data.updatedBy == request.auth.uid
           && request.resource.data.value is map;
         // Transitional editor preferences. Canonical financial/access records are never writable here.
-        allow create, update: if !isViewer(tenantId) && stateId != 'gos.agency.landing-seed.v1' && request.resource.data.key != 'gos.agency.landing-seed.v1'
-          && !isProfileSettings() && (permitWrite(tenantId, 'settings') || tenant(tenantId) && request.resource.data.key == 'gos.notifications.v1:' + request.auth.uid || permitWrite(tenantId, 'products') && request.resource.data.key.matches('gos-commerce-products-v1:.*:preview:.*') || permitWrite(tenantId, 'crm') && request.resource.data.key.matches('gos-crm-.*')) && request.resource.data.keys().hasOnly(['key', 'value', 'updatedAt', 'updatedBy']) && request.resource.data.updatedBy == request.auth.uid && request.resource.data.key.matches('gos[-._].*') && !request.resource.data.key.matches('.*(transactions|purchased|security|billing).*');
-        allow delete: if !isViewer(tenantId) && stateId != 'gos.agency.landing-seed.v1' && !isProfileSettings() && permitWrite(tenantId, 'settings');
+        allow create, update: if stateId != 'gos.agency.landing-seed.v1' && request.resource.data.key != 'gos.agency.landing-seed.v1'
+          && !isProfileSettings()
+          && (
+            tenantStaffWrite(tenantId, ['*', 'settings'])
+            || (tenantStaffWrite(tenantId, ['*', 'home', 'crm', 'contacts', 'products', 'funnels', 'forms', 'websites', 'booking', 'follow-up', 'inbox', 'settings', 'media-storage', 'analytics']) && request.resource.data.key == 'gos.notifications.v1:' + request.auth.uid)
+            || (tenantStaffWrite(tenantId, ['*', 'products']) && request.resource.data.key.matches('gos-commerce-products-v1:.*:preview:.*'))
+            || (tenantStaffWrite(tenantId, ['*', 'crm']) && request.resource.data.key.matches('gos-crm-.*'))
+          )
+          && request.resource.data.keys().hasOnly(['key', 'value', 'updatedAt', 'updatedBy'])
+          && request.resource.data.updatedBy == request.auth.uid
+          && request.resource.data.key.matches('gos[-._].*')
+          && !request.resource.data.key.matches('.*(transactions|purchased|security|billing).*');
+        allow delete: if stateId != 'gos.agency.landing-seed.v1' && !isProfileSettings() && tenantStaffWrite(tenantId, ['*', 'settings']);
       }
       match /products/{productId}/reviews/{reviewId} {
         allow read: if permit(tenantId, 'products') || permit(tenantId, 'analytics');

@@ -216,21 +216,23 @@
 .aw-library-counts button {
   --tone: var(--studio-accent);
   display: grid;
-  gap: 5px;
+  align-content: space-between;
+  gap: 6px;
+  min-height: 86px;
   text-align: start;
   padding: 14px 17px;
   border: 1px solid var(--studio-border);
   border-radius: 14px;
-  background: linear-gradient(125deg, var(--studio-surface) 42%, color-mix(in srgb, var(--tone) 9%, var(--studio-surface)));
+  background: var(--studio-surface);
   box-shadow: var(--studio-shadow);
   transition: border-color .16s, box-shadow .16s;
 }
 .aw-library-counts button:nth-child(2) { --tone: #10b981; }
-.aw-library-counts button:nth-child(3) { --tone: #9262ed; }
-.aw-library-counts button:nth-child(4) { --tone: #efaa40; }
+.aw-library-counts button:nth-child(3) { --tone: var(--studio-accent); }
+.aw-library-counts button:nth-child(4) { --tone: #d97706; }
 .aw-library-counts button:is(:hover,[aria-pressed=true]) {
-  border-color: color-mix(in srgb, var(--tone) 66%, var(--studio-border));
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--tone) 10%, transparent);
+  border-color: color-mix(in srgb, var(--studio-accent) 56%, var(--studio-border));
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--studio-accent) 12%, transparent);
 }
 .aw-library-counts span { font-size: 12px; font-weight: 600; color: var(--studio-muted); }
 .aw-library-counts span::before {
@@ -1349,49 +1351,38 @@
 }
 .fn-kpi-card {
   --kpi-accent: var(--studio-accent);
-  --kpi-glow: color-mix(in srgb, var(--studio-accent) 10%, transparent);
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   justify-content: space-between;
   gap: 10px;
   min-inline-size: 0;
+  min-height: 112px;
   padding: 18px 20px;
   text-align: start;
   border: 1px solid var(--studio-border);
   border-radius: 16px;
-  background:
-    radial-gradient(ellipse 85% 95% at 100% 35%, var(--kpi-glow) 0%, transparent 72%),
-    var(--studio-surface);
-  box-shadow: 0 6px 20px color-mix(in srgb, #2e1065 5%, transparent);
+  background: var(--studio-surface);
+  box-shadow: 0 2px 10px color-mix(in srgb, #0f172a 4%, transparent);
   cursor: pointer;
   transition: border-color 0.16s, box-shadow 0.16s;
 }
-:dir(rtl) .fn-kpi-card {
-  background:
-    radial-gradient(ellipse 85% 95% at 0% 35%, var(--kpi-glow) 0%, transparent 72%),
-    var(--studio-surface);
-}
 .fn-kpi-card.is-total {
-  --kpi-accent: #7c3aed;
-  --kpi-glow: rgba(124, 58, 237, 0.11);
+  --kpi-accent: var(--studio-accent);
 }
 .fn-kpi-card.is-live {
   --kpi-accent: #10b981;
-  --kpi-glow: rgba(16, 185, 129, 0.13);
 }
 .fn-kpi-card.is-draft {
-  --kpi-accent: #8b5cf6;
-  --kpi-glow: rgba(139, 92, 246, 0.12);
+  --kpi-accent: var(--studio-accent);
 }
 .fn-kpi-card.is-attention {
   --kpi-accent: #f59e0b;
-  --kpi-glow: rgba(245, 158, 11, 0.14);
 }
 .fn-kpi-card:hover,
 .fn-kpi-card.is-active {
-  border-color: color-mix(in srgb, var(--kpi-accent) 52%, var(--studio-border));
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--kpi-accent) 12%, transparent), 0 10px 24px color-mix(in srgb, #2e1065 7%, transparent);
+  border-color: color-mix(in srgb, var(--studio-accent) 52%, var(--studio-border));
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--studio-accent) 12%, transparent), 0 8px 20px color-mix(in srgb, #0f172a 6%, transparent);
 }
 .fn-kpi-label {
   font-size: 11px;
@@ -1847,8 +1838,43 @@
 }
 
 /* RTL Arrow Mirroring */
-:dir(rtl) :is(.fn-open-btn, .fn-ai-cta) :is(.lucide-arrow-left, .lucide-arrow-right) {
+:dir(rtl) :is(.fn-open-btn, .fn-ai-cta, .aw-template-section > header > .aw-text-button) :is(.lucide-arrow-left, .lucide-arrow-right) {
   transform: scaleX(-1);
+}
+
+/* Dark-mode contrast polish for Website Templates AI card */
+:is(.dark, [data-theme="dark"]) .aw-dashboard .aw-templates .aw-ai-template {
+  background: linear-gradient(145deg, color-mix(in srgb, var(--studio-accent) 14%, var(--studio-surface)), var(--studio-surface));
+  border-color: color-mix(in srgb, var(--studio-accent) 30%, var(--studio-border));
+}
+:is(.dark, [data-theme="dark"]) .aw-dashboard .aw-templates .aw-ai-template .aw-ai-spark {
+  background: color-mix(in srgb, var(--studio-accent) 18%, var(--studio-surface));
+  border-color: color-mix(in srgb, var(--studio-accent) 36%, var(--studio-border));
+  color: var(--studio-link);
+}
+:is(.dark, [data-theme="dark"]) .aw-dashboard .aw-templates .aw-ai-template h3 {
+  color: var(--studio-link);
+}
+:is(.dark, [data-theme="dark"]) .aw-dashboard .aw-templates .aw-ai-template p,
+:is(.dark, [data-theme="dark"]) .aw-dashboard .aw-templates .aw-ai-template .aw-ai-features {
+  color: var(--studio-muted);
+}
+:is(.dark, [data-theme="dark"]) .aw-dashboard .aw-templates .aw-ai-template .aw-ai-features svg {
+  color: var(--studio-link);
+}
+
+/* Mobile shell gradient refinement (targets container itself) */
+@media (max-width: 660px) {
+  .aw-dashboard.aw-funnels-shell {
+    background:
+      radial-gradient(ellipse 92% 32% at 14% 0%, color-mix(in srgb, var(--studio-accent) 6%, transparent) 0%, transparent 72%),
+      linear-gradient(180deg, color-mix(in srgb, var(--studio-accent) 3%, var(--gos-bg, #f8fafc)) 0%, var(--gos-bg, #f8fafc) 240px);
+  }
+  :is(.dark, [data-theme="dark"]) .aw-dashboard.aw-funnels-shell {
+    background:
+      radial-gradient(ellipse 92% 32% at 14% 0%, color-mix(in srgb, var(--studio-accent) 12%, transparent) 0%, transparent 72%),
+      var(--gos-bg, #0b1020);
+  }
 }
 
 /* Responsive Breakpoints */
@@ -1866,43 +1892,419 @@
   }
 }
 @container library (max-width: 660px) {
+  .aw-dashboard.aw-funnels-shell > .aw-stage-inner {
+    padding: 16px 14px 28px;
+  }
+  .aw-dashboard.aw-funnels-shell > .aw-topbar {
+    padding: 0 14px;
+    gap: 0;
+    overflow: visible;
+  }
   .aw-dashboard.aw-funnels-shell > .aw-topbar nav {
     display: flex;
-    width: auto;
+    flex-wrap: nowrap;
+    width: 100%;
+    min-width: 0;
     gap: 20px;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
   }
   .aw-dashboard.aw-funnels-shell > .aw-topbar nav button {
     padding: 0 2px;
     justify-content: flex-start;
+    white-space: nowrap;
+  }
+  .aw-dashboard.aw-funnels-shell > .aw-topbar .aw-actions {
+    width: 100%;
+    margin-inline-start: 0;
+    padding-block: 10px 12px;
+    border-block-start: 1px solid color-mix(in srgb, var(--studio-border) 72%, transparent);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: stretch;
+    gap: 8px;
+  }
+  .aw-dashboard.aw-funnels-shell > .aw-topbar .aw-actions > .aw-secondary {
+    flex: 1 1 132px;
+    min-width: 0;
+    min-height: 40px;
+    padding: 8px 12px;
+    justify-content: center;
+  }
+  .aw-dashboard.aw-funnels-shell > .aw-topbar .aw-actions > .aw-split {
+    flex: 1.35 1 176px;
+    min-width: 0;
+    min-height: 40px;
+    display: flex;
+    align-items: stretch;
+  }
+  .aw-dashboard.aw-funnels-shell > .aw-topbar .aw-actions > .aw-split > .aw-primary {
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 40px;
+    padding: 8px 12px;
+    justify-content: center;
+  }
+  .aw-dashboard.aw-funnels-shell > .aw-topbar .aw-actions > .aw-split .crm-options {
+    display: flex;
+    align-items: stretch;
+  }
+  .aw-dashboard.aw-funnels-shell > .aw-topbar .aw-actions > .aw-split .crm-options-trigger {
+    height: auto;
+    min-height: 40px;
+    width: 36px;
+  }
+  .aw-dashboard.aw-funnels-shell :is(.aw-library-heading, .forms-hub-header) {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 14px;
+    margin-bottom: 16px;
+  }
+  .aw-dashboard.aw-funnels-shell .aw-library-heading-copy,
+  .aw-dashboard.aw-funnels-shell .forms-hub-title {
+    flex: none;
+    width: 100%;
+  }
+  .aw-dashboard.aw-funnels-shell :is(.aw-library-heading-copy h1, .forms-hub-title h1) {
+    font-size: 24px;
+    line-height: 1.2;
+  }
+  .aw-dashboard.aw-funnels-shell :is(.aw-library-heading-copy p, .forms-hub-title p) {
+    margin-top: 4px;
+    font-size: 13.5px;
+    line-height: 1.5;
+  }
+  .aw-dashboard.aw-funnels-shell .aw-library-counts {
+    width: 100%;
+    margin-block: 0;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-rows: 1fr;
+    gap: 10px;
+  }
+  .aw-dashboard.aw-funnels-shell .aw-library-counts button {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+    height: 100%;
+    min-height: 74px;
+    padding: 12px 14px;
+    border-radius: 12px;
+  }
+  .aw-dashboard.aw-funnels-shell .aw-library-counts span {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.25;
+  }
+  .aw-dashboard.aw-funnels-shell .aw-library-counts span::before {
+    margin-inline-end: 0;
+    flex: none;
+  }
+  .aw-dashboard.aw-funnels-shell .aw-library-counts strong {
+    font-size: 22px;
+    font-weight: 750;
+    line-height: 1.1;
+    font-variant-numeric: tabular-nums;
+  }
+  .aw-dashboard.aw-funnels-shell .forms-stats-ribbon {
+    grid-auto-rows: 1fr;
+    gap: 10px;
+  }
+  .aw-dashboard.aw-funnels-shell .forms-stat-card {
+    height: 100%;
+    padding: 12px 14px;
+    border-radius: 12px;
+  }
+  .aw-dashboard.aw-funnels-shell .forms-stat-value {
+    font-variant-numeric: tabular-nums;
+  }
+  .aw-dashboard.aw-funnels-shell .aw-template-section {
+    padding: 16px;
+    margin-bottom: 16px;
+  }
+  .aw-dashboard.aw-funnels-shell .aw-template-section > header {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+    gap: 4px 12px;
+    margin-bottom: 16px;
+  }
+  .aw-dashboard.aw-funnels-shell .aw-template-section > header > .aw-heading-icon {
+    grid-column: 1;
+    grid-row: 1;
+    margin-top: 1px;
+  }
+  .aw-dashboard.aw-funnels-shell .aw-template-section > header > div {
+    grid-column: 2;
+    grid-row: 1;
+    min-width: 0;
+  }
+  .aw-dashboard.aw-funnels-shell .aw-template-section > header > div h3 {
+    font-size: 15px;
+    line-height: 1.3;
+    margin: 0;
+  }
+  .aw-dashboard.aw-funnels-shell .aw-template-section > header > div p {
+    font-size: 12.5px;
+    line-height: 1.45;
+    margin: 3px 0 0;
+  }
+  .aw-dashboard.aw-funnels-shell .aw-template-section > header > .aw-text-button {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    margin-inline-start: 0;
+    justify-self: start;
+    padding: 6px 0 0;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--studio-link);
+  }
+  .aw-dashboard.aw-funnels-shell .aw-template-section .aw-templates {
+    gap: 14px;
+    padding-bottom: 0;
+    overflow-x: visible;
+  }
+  .aw-dashboard.aw-funnels-shell .aw-templates .aw-ai-template {
+    width: 100%;
+    min-width: 0;
+    min-height: 0;
+    padding: 18px;
+    border-radius: 14px;
+  }
+  .aw-dashboard.aw-funnels-shell .aw-templates .aw-ai-template .aw-ai-spark {
+    width: 42px;
+    height: 42px;
+    border-radius: 12px;
+    margin-bottom: 12px;
+  }
+  .aw-dashboard.aw-funnels-shell .aw-templates .aw-ai-template h3 {
+    font-size: 16px;
+    line-height: 1.3;
+    margin: 0 0 6px;
+  }
+  .aw-dashboard.aw-funnels-shell .aw-templates .aw-ai-template p {
+    font-size: 12.5px;
+    line-height: 1.5;
+    margin: 0;
+    flex: 0 0 auto;
+  }
+  .aw-dashboard.aw-funnels-shell .aw-templates .aw-ai-template .aw-ai-features {
+    margin: 14px 0 18px;
+    gap: 8px;
+    font-size: 12px;
+    width: 100%;
+  }
+  .aw-dashboard.aw-funnels-shell .aw-templates .aw-ai-template > .aw-primary {
+    width: 100%;
+    min-width: 0;
+    min-height: 42px;
+    padding: 10px 14px;
+    border-radius: 10px;
+    margin-top: 0;
+    justify-content: center;
+    box-sizing: border-box;
   }
   .fn-page-header {
-    align-items: flex-start;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+  }
+  .fn-page-title-block h1 {
+    font-size: 24px;
   }
   .fn-page-header-actions {
     width: 100%;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: stretch;
+    gap: 8px;
   }
-  .fn-page-header-actions .fn-templates-btn,
+  .fn-page-header-actions .fn-templates-btn {
+    flex: 1 1 132px;
+    min-width: 0;
+    justify-content: center;
+  }
   .fn-page-header-actions .fn-create-split {
+    flex: 1.35 1 176px;
+    min-width: 0;
+    display: flex;
+    align-items: stretch;
+    justify-content: center;
+  }
+  .fn-page-header-actions .fn-create-split > .aw-primary {
     flex: 1 1 auto;
+    min-width: 0;
+    justify-content: center;
+  }
+  .fn-page-header-actions .fn-create-split .crm-options {
+    display: flex;
+    align-items: stretch;
+  }
+  .fn-page-header-actions .fn-create-split .crm-options-trigger {
+    height: auto;
+    min-height: 40px;
+  }
+  .fn-hub .fn-ai-banner {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+    padding: 14px;
+  }
+  .fn-hub .fn-ai-cta {
+    width: 100%;
     justify-content: center;
   }
   .fn-kpi-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-rows: 1fr;
     gap: 10px;
   }
   .fn-kpi-card {
-    padding: 14px;
+    height: 100%;
+    min-height: 88px;
+    padding: 12px 14px;
+    border-radius: 12px;
   }
   .fn-kpi-value {
-    font-size: 24px;
+    font-size: 22px;
   }
   .fn-table-toolbar {
-    padding: 12px 14px;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    padding: 12px;
+  }
+  .fn-toolbar-start,
+  .fn-toolbar-end {
+    width: 100%;
   }
   .fn-segmented-tabs {
     width: 100%;
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .fn-archived-pill {
+    width: 100%;
+    justify-content: center;
+  }
+  .fn-toolbar-end {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px;
+  }
+  .fn-toolbar-end .aw-search {
+    grid-column: 1 / -1;
+    width: 100%;
+    min-width: 0;
+  }
+  .fn-toolbar-end .aw-select-trigger {
+    width: 100%;
+    min-width: 0;
+  }
+  .fn-table-wrap {
+    overflow-x: visible;
+  }
+  .fn-data-table {
+    min-width: 0;
+    display: block;
+    width: 100%;
+  }
+  .fn-data-table thead {
+    display: none;
+  }
+  .fn-data-table tbody {
+    display: grid;
+    gap: 10px;
+    padding: 10px 12px 12px;
+  }
+  .fn-table-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 10px 12px;
+    padding: 14px;
+    border: 1px solid var(--studio-border);
+    border-radius: 14px;
+    background: var(--studio-surface);
+  }
+  .fn-data-table tbody td:first-child,
+  .fn-data-table tbody td:last-child,
+  .fn-table-row td {
+    padding: 0;
+    border: 0;
+    min-width: 0;
+    background: transparent !important;
+  }
+  .fn-table-row td:nth-child(1) {
+    grid-column: 1;
+    grid-row: 1;
+    min-width: 0;
+  }
+  .fn-table-row td:nth-child(2) {
+    grid-column: 2;
+    grid-row: 1;
+    align-self: start;
+    justify-self: end;
+  }
+  .fn-table-row td:nth-child(3) {
+    grid-column: 1;
+    grid-row: 2;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .fn-table-row td:nth-child(4) {
+    grid-column: 2;
+    grid-row: 2;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 4px;
+  }
+  .fn-table-row td[data-label]::before {
+    content: attr(data-label);
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--studio-muted);
+  }
+  :dir(rtl) .fn-table-row td[data-label]::before {
+    letter-spacing: normal;
+    text-transform: none;
+  }
+  .fn-table-row td:nth-child(2)[data-label]::before {
+    display: none;
+  }
+  .fn-table-row td.is-actions {
+    grid-column: 1 / -1;
+    grid-row: 3;
+    text-align: start;
+    padding-top: 10px;
+    border-top: 1px solid color-mix(in srgb, var(--studio-border) 72%, transparent);
+  }
+  .fn-table-row td.is-actions::before {
+    display: none;
+  }
+  .fn-funnel-url {
+    max-width: 100%;
+  }
+  .fn-updated-cell {
+    white-space: normal;
+  }
+  .fn-steps-cell {
+    gap: 8px;
+  }
+  .fn-actions-cell {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .fn-open-btn {
+    flex: 1 1 auto;
+    justify-content: center;
   }
   .fn-table-footer {
     padding: 12px 14px;
@@ -1910,5 +2312,26 @@
   .fn-pagination {
     width: 100%;
     justify-content: space-between;
+  }
+}
+
+@media (max-width: 520px) {
+  .fn-table-footer {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+  .fn-pagination {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+  .fn-rows-per-page {
+    justify-content: space-between;
+  }
+  .fn-page-controls {
+    width: 100%;
+    justify-content: space-between;
+    flex-wrap: wrap;
   }
 }

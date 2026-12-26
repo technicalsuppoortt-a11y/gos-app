@@ -36,7 +36,7 @@ export function TemplateDesignThumbnail({ asset, language }: { asset: Asset; lan
     return () => observer.disconnect();
   }, []);
   return <div ref={frame} className="template-design-thumbnail" aria-hidden="true" inert>
-    {page && width > 0 && <div className="template-design-thumbnail-stage" style={{ width: templateDesktopWidth, zoom: width / templateDesktopWidth }}>
+    {page && width > 0 && <div className="template-design-thumbnail-stage" style={{ width: templateDesktopWidth, height: 1240, transform: `scale(${width / templateDesktopWidth})`, transformOrigin: 'top left' }}>
       <TemplateDesign asset={asset} pageId={page.id} language={language} width={templateDesktopWidth} device="desktop" thumbnail/>
     </div>}
   </div>;

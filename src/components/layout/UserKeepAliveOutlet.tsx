@@ -3,6 +3,15 @@ import { createPortal } from 'react-dom';
 import { UNSAFE_LocationContext, useLocation, useOutlet } from 'react-router-dom';
 import { localizeNode, useUILanguage } from '../../i18n/display';
 import { isDashboardHomeRoute } from '../../backend/workspaceResources';
+import {
+  KeepAliveSlotMetaContext,
+  disposeActiveSlotStore,
+  notifyActiveSlotListeners,
+  setActiveSlotKey,
+  useKeepAliveTabActive,
+} from './keepAliveActivity';
+
+export { useKeepAliveTabActive };
 
 type LocationCtxValue = React.ContextType<typeof UNSAFE_LocationContext>;
 
@@ -32,7 +41,7 @@ interface WorkspaceTabPool {
   seq: number;
 }
 
-const MAX_KEPT_ALIVE_TABS = 15;
+const MAX_KEPT_ALIVE_TABS = 8;
 const workspacePools = new Map<string, WorkspaceTabPool>();
 
 function getWorkspacePool(scopeKey: string): WorkspaceTabPool {
@@ -57,6 +66,7 @@ function disposeWorkspacePool(scopeKey: string) {
   pool.slots.clear();
   pool.scrolls.clear();
   workspacePools.delete(scopeKey);
+  disposeActiveSlotStore(scopeKey);
 }
 
 function resolveUserDashboardTabKey(pathname: string): string | null {
@@ -147,29 +157,40 @@ function restoreScrollSnapshot(host: HTMLDivElement, snap: TabScrollSnapshot | u
 }
 
 const FrozenSlotContent = React.memo(function FrozenSlotContent({
+  scopeKey,
+  slotKey,
   locationCtx,
   children,
 }: {
+  scopeKey: string;
+  slotKey: string;
   language: string;
   routeSignature: string;
   locationCtx: LocationCtxValue;
   children: React.ReactNode;
 }) {
+  const meta = React.useMemo(() => ({ scopeKey, slotKey }), [scopeKey, slotKey]);
   return (
-    <UNSAFE_LocationContext.Provider value={locationCtx}>
-      {localizeNode(children)}
-    </UNSAFE_LocationContext.Provider>
+    <KeepAliveSlotMetaContext.Provider value={meta}>
+      <UNSAFE_LocationContext.Provider value={locationCtx}>
+        {localizeNode(children)}
+      </UNSAFE_LocationContext.Provider>
+    </KeepAliveSlotMetaContext.Provider>
   );
 });
 
 const FrozenSlotBoundary = React.memo(
   function FrozenSlotBoundary({
+    scopeKey,
+    slotKey,
     language,
     routeSignature,
     locationCtx,
     children,
   }: {
     active: boolean;
+    scopeKey: string;
+    slotKey: string;
     language: string;
     routeSignature: string;
     locationCtx: LocationCtxValue;
@@ -177,6 +198,8 @@ const FrozenSlotBoundary = React.memo(
   }) {
     return (
       <FrozenSlotContent
+        scopeKey={scopeKey}
+        slotKey={slotKey}
         language={language}
         routeSignature={routeSignature}
         locationCtx={locationCtx}
@@ -188,6 +211,8 @@ const FrozenSlotBoundary = React.memo(
   (prev, next) => {
     if (!next.active) return true;
     return (
+      prev.scopeKey === next.scopeKey &&
+      prev.slotKey === next.slotKey &&
       prev.language === next.language &&
       prev.routeSignature === next.routeSignature &&
       prev.locationCtx === next.locationCtx &&
@@ -281,8 +306,19 @@ export function UserKeepAliveOutlet({
 
   const pool = getWorkspacePool(scopeKey);
   const slotKey = resolveUserDashboardTabKey(location.pathname);
+  setActiveSlotKey(scopeKey, slotKey);
   const routeSignature = `${location.pathname}${location.search}`;
   const currentElement = slotKey === 'home' ? homeElement : outletElement;
+
+  // Notify detached tabs after the active tab's paint frame in a transition so background cleanup/catch-up never stalls a switch.
+  useEffect(() => {
+    const frame = window.requestAnimationFrame(() => {
+      React.startTransition(() => {
+        notifyActiveSlotListeners(scopeKey);
+      });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [scopeKey, slotKey]);
 
   if (slotKey !== null && typeof document !== 'undefined') {
     const existing = pool.slots.get(slotKey);
@@ -345,6 +381,8 @@ export function UserKeepAliveOutlet({
         createPortal(
           <FrozenSlotBoundary
             active={slot.key === slotKey}
+            scopeKey={scopeKey}
+            slotKey={slot.key}
             language={language}
             routeSignature={slot.routeSignature}
             locationCtx={slot.locationCtx}

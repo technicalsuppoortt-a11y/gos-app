@@ -115,6 +115,8 @@
 }
 
 html.dark .gos-home-dashboard { --icon-cut: #13172b; }
+.gos-home-dashboard .gos-create-icon { --icon-cut: #efeaff; }
+html.dark .gos-home-dashboard .gos-create-icon { --icon-cut: #2b2152; }
 
 .gos-home-dashboard [data-dashboard-section=hero]{position:relative;z-index:30;overflow:visible}
 .gos-home-dashboard [data-dashboard-section=hero] nav{position:relative}

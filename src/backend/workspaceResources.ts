@@ -40,8 +40,12 @@ export function workspaceResources(pathname: string, allowed: readonly string[])
   }
 
   // 4. Settings, Domains & Integrations routes
-  if (/^\/(?:dashboard\/)?(?:settings|integrations|domains)(?:\/.*)?$/.test(pathname)) {
+  if (/^\/(?:dashboard\/)?(?:settings\/(?:domains|domain|custom-domains)|domains)(?:\/.*)?$/.test(pathname)) {
     const needed = new Set(['workspaceState', 'members', 'assets', 'domains']);
+    return allowed.filter(resource => needed.has(resource));
+  }
+  if (/^\/(?:dashboard\/)?(?:settings|integrations)(?:\/.*)?$/.test(pathname)) {
+    const needed = new Set(['workspaceState', 'members']);
     return allowed.filter(resource => needed.has(resource));
   }
 
@@ -115,7 +119,7 @@ export function isWithoutSavesRoute(pathname: string) {
  * tabs render their shell immediately once `workspaceState` is ready and stream their
  * reactive collections in place without blocking behind a full-screen skeleton. */
 export function workspaceBlockingResources(pathname: string, allowed: readonly string[]): string[] {
-  if (isDashboardHomeRoute(pathname)) {
+  if (isDashboardHomeRoute(pathname) || isNonDomainsSettingsRoute(pathname)) {
     return [];
   }
   if (/^\/(?:dashboard\/)?(?:settings|integrations|domains|support|media-storage|analytics|ai-sales-agent)(?:\/.*)?$/.test(pathname)) {
@@ -149,5 +153,13 @@ export function isAutomationOrFollowUpRoute(pathname: string) {
 
 export function isAnalyticsRoute(pathname: string) {
   return /^\/(?:dashboard\/)?analytics\/?$/.test(pathname);
+}
+
+/** Settings routes that manage their own data/listeners and do not block on `workspaceState` or `assets`. */
+export function isNonDomainsSettingsRoute(pathname: string) {
+  if (/^\/(?:dashboard\/)?(?:settings\/(?:domains|domain|custom-domains)|domains)(?:\/.*)?$/.test(pathname)) {
+    return false;
+  }
+  return /^\/(?:dashboard\/)?(?:settings|integrations)(?:\/.*)?$/.test(pathname);
 }
 

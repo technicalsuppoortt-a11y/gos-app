@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState, useSyncExternalStore, type Dispatch, type ReactNode, type SetStateAction } from 'react';
+import { startTransition, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type Dispatch, type ReactNode, type SetStateAction } from 'react';
+import { useKeepAliveTabActive } from '../components/layout/keepAliveActivity';
 import { useSelector } from 'react-redux';
 import { useLocation } from 'react-router-dom';
-import { isAnalyticsRoute, isAutomationOrFollowUpRoute, isDashboardHomeRoute, isMediaStorageRoute, isSupportRoute, isWithoutSavesRoute, workspaceBlockingResources, workspaceResources } from './workspaceResources';
-import { collection, doc, getDocs, onSnapshot, query, runTransaction, setDoc, where, writeBatch, type FirestoreError, type QuerySnapshot } from 'firebase/firestore';
-import { db, backendError, callBackend } from './firebase';
+import { isAnalyticsRoute, isAutomationOrFollowUpRoute, isDashboardHomeRoute, isMediaStorageRoute, isNonDomainsSettingsRoute, isSupportRoute, isWithoutSavesRoute, workspaceBlockingResources, workspaceResources } from './workspaceResources';
+import { collection, doc, getDocs, limit, onSnapshot, query, runTransaction, setDoc, where, writeBatch, type FirestoreError, type QuerySnapshot } from 'firebase/firestore';
+import { auth, db, backendError, callBackend } from './firebase';
 import { forceSignOut, SessionError } from './session';
 import { store, type RootState } from '../store';
 import { showToast } from '../utils/toast';
@@ -75,12 +76,52 @@ export function normalizeFirestoreData<T>(val: T): T {
 const cache = new Map<string, string>();
 const parsedEntityCache = new Map<string, { raw: string; value: unknown[] }>();
 const subscribers = new Set<() => void>();
+const resourceSubscribers = new Map<string, Set<() => void>>();
 let tenantId = '';
 let workspaceUserId = '';
 let loaded = false;
 const initializedResources = new Set<string>();
 const liveServerInitializedResources = new Set<string>();
 const revisions = new Map<string, number>();
+// Guards against duplicate Firestore listeners per tenantId/resource (including conversations & scoped messages).
+const activeWorkspaceListeners = new Map<string, () => void>();
+const TRANSIENT_FIRESTORE_ERROR_CODES = new Set([
+  'unavailable',
+  'deadline-exceeded',
+  'aborted',
+  'resource-exhausted',
+  'internal',
+]);
+const RECONNECT_BASE_MS = 4_000;
+const RECONNECT_MAX_MS = 60_000;
+const RECONNECT_MAX_ATTEMPTS = 4;
+const CONVERSATIONS_LISTENER_LIMIT = 100;
+const CONVERSATION_MESSAGES_PAGE_SIZE = 40;
+
+function registerWorkspaceListener(key: string, unsubscribe: () => void): () => void {
+  const existing = activeWorkspaceListeners.get(key);
+  if (existing) {
+    activeWorkspaceListeners.delete(key);
+    try { existing(); } catch { /* ignore teardown errors */ }
+  }
+  let released = false;
+  const release = () => {
+    if (released) return;
+    released = true;
+    if (activeWorkspaceListeners.get(key) === release) {
+      activeWorkspaceListeners.delete(key);
+    }
+    try { unsubscribe(); } catch { /* ignore teardown errors */ }
+  };
+  activeWorkspaceListeners.set(key, release);
+  return release;
+}
+
+function nextReconnectDelayMs(attempt: number): number {
+  const base = Math.min(RECONNECT_MAX_MS, RECONNECT_BASE_MS * Math.pow(2, Math.max(0, attempt - 1)));
+  const jitter = Math.round(base * (0.15 * Math.random()));
+  return base + jitter;
+}
 let requestSwrSave: () => void = () => {};
 // True while the events listener leaves out automatic save records (dashboard home and Activity).
 let eventsWithoutSaves = false;
@@ -90,15 +131,15 @@ const SWR_MAX_ENTRY_CHARS = 180_000;
 function swrStorageKey(scope: string, uid: string) {
   return `gos.ws.swr.v2:${scope}:${uid}`;
 }
-function readWorkspaceSwr(scope: string, uid: string): { entries: [string, string][]; initialized: string[]; permissions?: string[] } | null {
+function readWorkspaceSwr(scope: string, uid: string): { entries: [string, string][]; initialized: string[]; permissions?: string[]; eventsWithoutSaves?: boolean } | null {
   try {
     if (typeof sessionStorage === 'undefined') return null;
     const raw = sessionStorage.getItem(swrStorageKey(scope, uid));
     if (!raw) return null;
-    const parsed = JSON.parse(raw) as { ts?: number; entries?: [string, string][]; initialized?: string[]; permissions?: string[] };
+    const parsed = JSON.parse(raw) as { ts?: number; entries?: [string, string][]; initialized?: string[]; permissions?: string[]; eventsWithoutSaves?: boolean };
     if (!parsed || typeof parsed.ts !== 'number' || Date.now() - parsed.ts > SWR_TTL_MS) return null;
     if (!Array.isArray(parsed.entries) || !Array.isArray(parsed.initialized)) return null;
-    return { entries: parsed.entries, initialized: parsed.initialized, permissions: parsed.permissions };
+    return { entries: parsed.entries, initialized: parsed.initialized, permissions: parsed.permissions, eventsWithoutSaves: parsed.eventsWithoutSaves };
   } catch {
     return null;
   }
@@ -109,8 +150,6 @@ function writeWorkspaceSwr(scope: string, uid: string, permissions?: string[]) {
     const entries: [string, string][] = [];
     const initialized: string[] = [];
     for (const res of initializedResources) {
-      // Never keep the dashboard's partial event list as if it were the full one.
-      if (res === 'events' && eventsWithoutSaves) continue;
       if (res === 'workspaceState') {
         initialized.push(res);
         continue;
@@ -129,7 +168,7 @@ function writeWorkspaceSwr(scope: string, uid: string, permissions?: string[]) {
     }
     sessionStorage.setItem(
       swrStorageKey(scope, uid),
-      JSON.stringify({ ts: Date.now(), entries, initialized, permissions })
+      JSON.stringify({ ts: Date.now(), entries, initialized, permissions, eventsWithoutSaves })
     );
   } catch {
     // Ignore storage quota errors safely.
@@ -1151,23 +1190,115 @@ function entityFor(key: string): string | undefined {
 }
 const cacheKey = (key: string) => entityFor(key) ? `entity:${entityFor(key)}` : key;
 const resourcePermissions: Record<string, string> = { products: 'products', discounts: 'products', transactions: 'products', orders: 'products', calendars: 'booking', bookings: 'booking', leads: 'crm', contacts: 'crm', pipelines: 'crm', conversations: 'inbox', messages: 'inbox', workflows: 'follow-up', templates: 'follow-up', knowledge: 'settings', assets: 'funnels', domains: 'funnels', copilotConversations: 'copilot', events: 'home', userTemplates: 'home' };
-function notify(key: string | null = null) {
+function notify(key: string | null = null, resources: readonly string[] | 'all' = 'all') {
   subscribers.forEach(fn => fn());
+  if (resources === 'all') {
+    resourceSubscribers.forEach(set => set.forEach(fn => fn()));
+  } else {
+    for (const resource of resources) {
+      resourceSubscribers.get(resource)?.forEach(fn => fn());
+    }
+  }
   window.dispatchEvent(new StorageEvent('storage', { key }));
   window.dispatchEvent(new CustomEvent('gos-booking-change', { detail: key }));
   window.dispatchEvent(new Event('gos-settings-changed'));
 }
 function subscribe(fn: () => void) { subscribers.add(fn); return () => { subscribers.delete(fn); }; }
+function subscribeResource(resource: string, fn: () => void) {
+  let set = resourceSubscribers.get(resource);
+  if (!set) {
+    set = new Set();
+    resourceSubscribers.set(resource, set);
+  }
+  set.add(fn);
+  return () => {
+    set?.delete(fn);
+    if (set && set.size === 0) resourceSubscribers.delete(resource);
+  };
+}
 // Firestore delivers each collection snapshot in its own task. Notifying synchronously on every
 // one re-rendered every workspace consumer (and every `storage`/settings listener) N times in a
-// row. Snapshot-driven changes are coalesced into a single notify per short window instead.
+// row. Snapshot-driven changes are coalesced into a single batched frame update instead.
 let scheduledNotify: ReturnType<typeof setTimeout> | null = null;
-function scheduleNotify() {
-  if (scheduledNotify !== null) return;
-  scheduledNotify = setTimeout(() => { scheduledNotify = null; notify(); }, 32);
+let scheduledNotifyFrame: number | null = null;
+let pendingNotifyResources: Set<string> | 'all' | null = null;
+let pendingCommerceReconcile: (() => void) | null = null;
+let scheduledCommerceReconcile: ReturnType<typeof setTimeout> | null = null;
+let scheduledCommerceIdle: number | null = null;
+function flushScheduledCommerceReconcile() {
+  if (scheduledCommerceReconcile !== null) {
+    clearTimeout(scheduledCommerceReconcile);
+    scheduledCommerceReconcile = null;
+  }
+  if (scheduledCommerceIdle !== null && typeof window !== 'undefined' && typeof window.cancelIdleCallback === 'function') {
+    window.cancelIdleCallback(scheduledCommerceIdle);
+    scheduledCommerceIdle = null;
+  }
+  const run = pendingCommerceReconcile;
+  pendingCommerceReconcile = null;
+  run?.();
+}
+function scheduleCommerceReconcile(onAfter: () => void) {
+  pendingCommerceReconcile = onAfter;
+  if (scheduledCommerceReconcile !== null || scheduledCommerceIdle !== null) return;
+  // Debounce snapshot bursts and defer heavy reconciliation to idle time so it never triggers
+  // main-thread setTimeout violations on routes like /dashboard/inbox.
+  scheduledCommerceReconcile = setTimeout(() => {
+    scheduledCommerceReconcile = null;
+    if (typeof window !== 'undefined' && typeof window.requestIdleCallback === 'function') {
+      scheduledCommerceIdle = window.requestIdleCallback(() => {
+        scheduledCommerceIdle = null;
+        flushScheduledCommerceReconcile();
+      }, { timeout: 2000 });
+    } else {
+      flushScheduledCommerceReconcile();
+    }
+  }, 120);
+}
+function cancelScheduledCommerceReconcile() {
+  if (scheduledCommerceReconcile !== null) {
+    clearTimeout(scheduledCommerceReconcile);
+    scheduledCommerceReconcile = null;
+  }
+  if (scheduledCommerceIdle !== null && typeof window !== 'undefined' && typeof window.cancelIdleCallback === 'function') {
+    window.cancelIdleCallback(scheduledCommerceIdle);
+    scheduledCommerceIdle = null;
+  }
+  pendingCommerceReconcile = null;
+}
+function scheduleNotify(resource?: string | readonly string[]) {
+  if (!resource) {
+    pendingNotifyResources = 'all';
+  } else if (pendingNotifyResources !== 'all') {
+    const next = pendingNotifyResources ?? new Set<string>();
+    if (typeof resource === 'string') next.add(resource);
+    else for (const item of resource) next.add(item);
+    pendingNotifyResources = next;
+  }
+  if (scheduledNotify !== null || scheduledNotifyFrame !== null) return;
+  scheduledNotify = setTimeout(() => {
+    scheduledNotify = null;
+    const dispatch = () => {
+      scheduledNotifyFrame = null;
+      const pending = pendingNotifyResources;
+      pendingNotifyResources = null;
+      notify(null, pending === null || pending === 'all' ? 'all' : [...pending]);
+    };
+    if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function' && typeof document !== 'undefined' && !document.hidden) {
+      scheduledNotifyFrame = window.requestAnimationFrame(dispatch);
+    } else {
+      dispatch();
+    }
+  }, 80);
 }
 function cancelScheduledNotify() {
   if (scheduledNotify !== null) { clearTimeout(scheduledNotify); scheduledNotify = null; }
+  if (scheduledNotifyFrame !== null && typeof window !== 'undefined' && typeof window.cancelAnimationFrame === 'function') {
+    window.cancelAnimationFrame(scheduledNotifyFrame);
+    scheduledNotifyFrame = null;
+  }
+  pendingNotifyResources = null;
+  cancelScheduledCommerceReconcile();
 }
 const assetPersistence = createAssetPersistence({
   scope: () => loaded ? tenantId : '',
@@ -1176,7 +1307,7 @@ const assetPersistence = createAssetPersistence({
     cache.set('entity:assets', JSON.stringify(value.assets));
     cache.set('entity:domains', JSON.stringify(value.domains));
     requestSwrSave();
-    notify('gos.assets.workspace.v1');
+    notify('gos.assets.workspace.v1', ['assets', 'domains']);
   },
   commit: async (scope, writes) => {
     const batch = writeBatch(db);
@@ -1205,7 +1336,7 @@ export function reflectAssetPublication(published: import('../pages/asset-model'
   const assets = JSON.parse(cache.get('entity:assets') ?? '[]');
   cache.set('entity:assets', JSON.stringify(assets.map((asset: import('../pages/asset-model').Asset) => applyAssetPublication(asset, published, result))));
   requestSwrSave();
-  notify('gos.assets.workspace.v1');
+  notify('gos.assets.workspace.v1', ['assets', 'domains']);
 }
 
 export function reflectAssetUnpublication(assetId: string) {
@@ -1229,7 +1360,7 @@ export function reflectAssetUnpublication(assetId: string) {
     )
   );
   requestSwrSave();
-  notify('gos.assets.workspace.v1');
+  notify('gos.assets.workspace.v1', ['assets', 'domains']);
 }
 /** True once the current tenant workspace has loaded every listed resource. */
 export function workspaceResourcesReady(resources: readonly string[]) { return !!tenantId && tenantId === store.getState().auth.tenant?.id && workspaceUserId === store.getState().auth.user?.id && loaded && resources.every(resource => initializedResources.has(resource)); }
@@ -1239,10 +1370,23 @@ export function resourceServerReady(resource: string) { return !!tenantId && ten
 export function useResourceServerReady(resource: string): boolean {
   return useSyncExternalStore(subscribe, () => resourceServerReady(resource));
 }
-/** Reactive variant used by streaming dashboard cards; re-evaluates on every workspace notify. */
+/** Reactive variant used by streaming dashboard cards; pauses while detached in keep-alive. */
 export function useWorkspaceResourcesReady(resources: readonly string[]): boolean {
+  const isTabActive = useKeepAliveTabActive();
   const signature = resources.join('|');
-  return useSyncExternalStore(subscribe, () => workspaceResourcesReady(signature ? signature.split('|') : []));
+  const resourceList = useMemo(() => (signature ? signature.split('|') : []), [signature]);
+  const lastReadyRef = useRef(false);
+  const sub = useCallback(
+    (onChange: () => void) => (isTabActive ? subscribe(onChange) : () => {}),
+    [isTabActive],
+  );
+  const getSnapshot = useCallback(() => {
+    if (!isTabActive) return lastReadyRef.current;
+    const next = workspaceResourcesReady(resourceList);
+    lastReadyRef.current = next;
+    return next;
+  }, [isTabActive, resourceList]);
+  return useSyncExternalStore(sub, getSnapshot, () => false);
 }
 export const cloudStorage = {
   getItem(key: string): string | null {
@@ -1312,6 +1456,7 @@ export const cloudStorage = {
     const batch = writeBatch(db);
     let mutations = 0;
     const at = new Date().toISOString();
+    const actorUid = auth.currentUser?.uid || store.getState().auth.user!.id;
     if (resource) {
       if (!Array.isArray(parsed) || parsed.some(item => !item || typeof item.id !== 'string' || !item.id || item.id.includes('/'))) throw new Error('Each record must have a valid ID.');
       if (parsed.length > 400) throw new Error('Update fewer than 400 records at once.');
@@ -1336,14 +1481,14 @@ export const cloudStorage = {
       if (commerceResources.has(resource)) {
         rawEntitySnapshots.set(resource, parsed as Record<string, any>[]);
       }
-    } else batch.set(doc(db, 'tenants', scope, 'workspaceState', encodeURIComponent(key)), { key, value: encodeFirestoreValue(parsed), updatedAt: at, updatedBy: store.getState().auth.user!.id });
+    } else batch.set(doc(db, 'tenants', scope, 'workspaceState', encodeURIComponent(key)), { key, value: encodeFirestoreValue(parsed), updatedAt: at, updatedBy: actorUid });
     const event = doc(collection(db, 'tenants', scope, 'events'));
-    batch.set(event, { type: 'workspace.updated', resource: key, actorId: store.getState().auth.user!.id, createdAt: at });
+    batch.set(event, { type: 'workspace.updated', resource: key, actorId: actorUid, createdAt: at });
     cache.set(key, value);
     if (resource && commerceResources.has(resource)) {
       reconcileCommerceFromRequests();
     }
-    notify();
+    notify(null, resource ? [resource] : 'all');
     const saveToken = !options?.silent ? `ws:${scope}:${key}:${revision}` : '';
     const finishWrite = !options?.silent ? beginWrite() : null;
     if (saveToken) showToast.beginSaving?.(saveToken);
@@ -1383,7 +1528,19 @@ export function readCloud<T>(key: string, fallback: T): T {
   return raw === null ? fallback : JSON.parse(raw) as T;
 }
 export function useCloudState<T>(key: string, fallback: T, options?: { silent?: boolean }): [T, Dispatch<SetStateAction<T>>] {
-  const raw = useSyncExternalStore(subscribe, () => cloudStorage.getItem(key));
+  const isTabActive = useKeepAliveTabActive();
+  const lastRawRef = useRef<string | null>(null);
+  const sub = useCallback(
+    (onChange: () => void) => (isTabActive ? subscribe(onChange) : () => {}),
+    [isTabActive],
+  );
+  const getSnapshot = useCallback(() => {
+    if (!isTabActive) return lastRawRef.current;
+    const next = cloudStorage.getItem(key);
+    lastRawRef.current = next;
+    return next;
+  }, [isTabActive, key]);
+  const raw = useSyncExternalStore(sub, getSnapshot, () => null);
   const value = raw === null ? fallback : JSON.parse(raw) as T;
   return [value, next => {
     const current = readCloud(key, fallback);
@@ -1391,8 +1548,20 @@ export function useCloudState<T>(key: string, fallback: T, options?: { silent?: 
   }];
 }
 export function useEntities<T>(resource: typeof entityCollections[number]): T[] {
+  const isTabActive = useKeepAliveTabActive();
   const key = `entity:${resource}`;
-  const raw = useSyncExternalStore(subscribe, () => cloudStorage.getItem(key));
+  const lastRawRef = useRef<string | null>(null);
+  const sub = useCallback(
+    (onChange: () => void) => (isTabActive ? subscribeResource(resource, onChange) : () => {}),
+    [isTabActive, resource],
+  );
+  const getSnapshot = useCallback(() => {
+    if (!isTabActive) return lastRawRef.current;
+    const next = cloudStorage.getItem(key);
+    lastRawRef.current = next;
+    return next;
+  }, [isTabActive, key]);
+  const raw = useSyncExternalStore(sub, getSnapshot, () => null);
   // Memoize parsed snapshot by raw string so multiple hooks share one array reference per update.
   if (!raw) return EMPTY_ENTITIES as T[];
   const hit = parsedEntityCache.get(key);
@@ -1407,6 +1576,165 @@ export function useEntities<T>(resource: typeof entityCollections[number]): T[] 
   }
 }
 const EMPTY_ENTITIES: never[] = [];
+
+/**
+ * Strictly scopes the Firestore `messages` listener to the active selected conversation
+ * with bounded `limit` + pagination, duplicate-listener protection per `tenantId`/`conversationId`,
+ * debounced snapshot commits, exponential backoff on transient errors, and full error surfacing
+ * (never silently caching `[]` on `permission-denied`).
+ */
+export function useConversationMessages<T extends { id: string } = Record<string, unknown> & { id: string }>(
+  conversationId: string,
+  pageSize = CONVERSATION_MESSAGES_PAGE_SIZE,
+): {
+  messages: T[];
+  loading: boolean;
+  error: string;
+  hasMore: boolean;
+  loadMore: () => void;
+} {
+  const isTabActive = useKeepAliveTabActive();
+  const scope = useSelector((state: RootState) => state.auth.tenant?.id || '');
+  const hasToken = useSelector((state: RootState) => Boolean(state.auth.token));
+  const [limitCount, setLimitCount] = useState(pageSize);
+  const [state, setState] = useState<{
+    key: string;
+    messages: T[];
+    loading: boolean;
+    error: string;
+    hasMore: boolean;
+  }>({
+    key: '',
+    messages: EMPTY_ENTITIES as T[],
+    loading: false,
+    error: '',
+    hasMore: false,
+  });
+
+  useEffect(() => {
+    setLimitCount(pageSize);
+  }, [conversationId, scope, pageSize]);
+
+  useEffect(() => {
+    const activeKey = scope && hasToken && conversationId && !conversationId.startsWith('crm-') && !conversationId.startsWith('demo-')
+      ? `${scope}:messages:${conversationId}`
+      : '';
+    if (!activeKey || !isTabActive) {
+      setState(prev =>
+        prev.key === '' && prev.messages.length === 0 && !prev.loading && !prev.error
+          ? prev
+          : { key: '', messages: EMPTY_ENTITIES as T[], loading: false, error: '', hasMore: false }
+      );
+      return;
+    }
+
+    let cancelled = false;
+    let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+    let commitTimer: ReturnType<typeof setTimeout> | null = null;
+    let reconnectAttempt = 0;
+    let lastSignature = '';
+    let pendingRows: T[] | null = null;
+    let releaseListener: (() => void) | null = null;
+
+    setState(prev => ({
+      key: activeKey,
+      messages: prev.key === activeKey ? prev.messages : (EMPTY_ENTITIES as T[]),
+      loading: prev.key !== activeKey,
+      error: '',
+      hasMore: prev.key === activeKey ? prev.hasMore : false,
+    }));
+
+    const clearTimers = () => {
+      if (reconnectTimer !== null) { clearTimeout(reconnectTimer); reconnectTimer = null; }
+      if (commitTimer !== null) { clearTimeout(commitTimer); commitTimer = null; }
+    };
+
+    const flushCommit = () => {
+      commitTimer = null;
+      if (cancelled || !pendingRows) return;
+      const rows = pendingRows;
+      pendingRows = null;
+      setState({
+        key: activeKey,
+        messages: rows,
+        loading: false,
+        error: '',
+        hasMore: rows.length >= limitCount,
+      });
+    };
+
+    const attach = () => {
+      if (cancelled) return;
+      const source = collection(db, 'tenants', scope, 'messages');
+      const scopedQuery = query(source, where('conversationId', '==', conversationId), limit(limitCount));
+      const unsubscribe = onSnapshot(
+        scopedQuery,
+        snapshot => {
+          if (cancelled) return;
+          reconnectAttempt = 0;
+          const rows = snapshot.docs.map(item =>
+            decodeFirestoreValue(normalizeFirestoreData({ ...item.data(), id: item.id })) as T
+          );
+          const signature = JSON.stringify(rows);
+          if (signature === lastSignature) {
+            setState(prev => (prev.loading || prev.error ? { ...prev, loading: false, error: '' } : prev));
+            return;
+          }
+          lastSignature = signature;
+          pendingRows = rows;
+          if (commitTimer === null) {
+            commitTimer = setTimeout(flushCommit, 60);
+          }
+        },
+        (error: FirestoreError) => {
+          if (cancelled) return;
+          const formatted = formatWorkspaceReadError(error);
+          // Surface permission/index errors immediately without silently caching [].
+          setState(prev => ({
+            ...prev,
+            key: activeKey,
+            loading: false,
+            error: formatted,
+          }));
+          if (TRANSIENT_FIRESTORE_ERROR_CODES.has(error.code) && reconnectAttempt < RECONNECT_MAX_ATTEMPTS) {
+            reconnectAttempt += 1;
+            releaseListener?.();
+            releaseListener = null;
+            if (reconnectTimer !== null) clearTimeout(reconnectTimer);
+            reconnectTimer = setTimeout(() => {
+              reconnectTimer = null;
+              if (!cancelled && (typeof document === 'undefined' || !document.hidden)) {
+                attach();
+              }
+            }, nextReconnectDelayMs(reconnectAttempt));
+          }
+        },
+      );
+      releaseListener = registerWorkspaceListener(activeKey, unsubscribe);
+    };
+
+    attach();
+
+    return () => {
+      cancelled = true;
+      clearTimers();
+      releaseListener?.();
+      releaseListener = null;
+    };
+  }, [scope, hasToken, conversationId, limitCount, isTabActive]);
+
+  const loadMore = useCallback(() => {
+    setLimitCount(prev => prev + pageSize);
+  }, [pageSize]);
+
+  return {
+    messages: state.messages,
+    loading: state.loading,
+    error: state.error,
+    hasMore: state.hasMore,
+    loadMore,
+  };
+}
 export function WorkspaceData({ children }: { children: ReactNode }) {
   const role = useSelector((state: RootState) => state.auth.role);
   const scope = useSelector((state: RootState) => state.auth.tenant?.id);
@@ -1488,7 +1816,7 @@ export function WorkspaceData({ children }: { children: ReactNode }) {
     window.addEventListener('storage', onPendingBookingLeadEvent);
     const applyMembership = (
       member?: Record<string, any>,
-      swrSeed?: { entries: [string, string][]; initialized: string[]; permissions?: string[] } | null
+      swrSeed?: { entries: [string, string][]; initialized: string[]; permissions?: string[]; eventsWithoutSaves?: boolean } | null
     ) => {
       if (!isActiveSession()) return;
       const isDeactivated =
@@ -1521,6 +1849,7 @@ export function WorkspaceData({ children }: { children: ReactNode }) {
       if (signature === permissionSignature) return;
       permissionSignature = signature;
       const current = ++generation;
+      cancelScheduledCommerceReconcile();
       unsubscribers.forEach(unsubscribe => unsubscribe());
       unsubscribers = [];
       assetPersistence.reset();
@@ -1531,15 +1860,21 @@ export function WorkspaceData({ children }: { children: ReactNode }) {
       let serverEventsOnly = false;
       if (swrSeed) {
         const allowedSet = new Set(allowed);
+        const allowPartialEvents = !swrSeed.eventsWithoutSaves || isWithoutSavesRoute(pathRef.current);
         for (const [k, v] of swrSeed.entries) {
           if (k.startsWith('entity:')) {
             const res = k.slice('entity:'.length);
             if (!allowedSet.has(res)) continue;
+            if (res === 'events' && !allowPartialEvents) continue;
           }
           cache.set(k, v);
         }
         for (const res of swrSeed.initialized) {
+          if (res === 'events' && !allowPartialEvents) continue;
           if (allowedSet.has(res)) initializedResources.add(res);
+        }
+        if (swrSeed.eventsWithoutSaves && allowPartialEvents && initializedResources.has('events')) {
+          eventsWithoutSaves = true;
         }
       }
       hydrate(); notify();
@@ -1560,7 +1895,7 @@ export function WorkspaceData({ children }: { children: ReactNode }) {
         const routeError = required().map(resource => failures.get(resource)).find(Boolean) || '';
         const ready = !error && needed.every(resource => initializedResources.has(resource));
         if (ready) loaded = true;
-        setStatus(previous =>
+        const applyStatus = () => setStatus(previous =>
           previous.sessionKey === sessionKey &&
           previous.ready === ready &&
           previous.error === error &&
@@ -1568,6 +1903,8 @@ export function WorkspaceData({ children }: { children: ReactNode }) {
             ? previous
             : { sessionKey, ready, error, routeError }
         );
+        if (ready && !error) startTransition(applyStatus);
+        else applyStatus();
       };
       const failResource = (resource: string, error: unknown) => {
         initializedResources.delete(resource);
@@ -1575,51 +1912,77 @@ export function WorkspaceData({ children }: { children: ReactNode }) {
         console.error(`Could not load workspace resource ${resource}.`, error);
         updateStatus();
       };
+      const runCoalescedCommerceReconcile = () => {
+        if (!isCurrent()) return;
+        const prevLeads = cache.get('entity:leads');
+        const prevOrders = cache.get('entity:orders');
+        const prevTxns = cache.get('entity:transactions');
+        const prevProducts = cache.get('entity:products');
+        const prevContacts = cache.get('entity:contacts');
+        const prevDiscounts = cache.get('entity:discounts');
+        reconcileCommerceFromRequests();
+        const leadsChanged = prevLeads !== cache.get('entity:leads');
+        if (leadsChanged && initializedResources.has('leads') && initializedResources.has('pipelines')) {
+          hydrate();
+        }
+        const changedResources: string[] = [];
+        if (leadsChanged) changedResources.push('leads');
+        if (prevOrders !== cache.get('entity:orders')) changedResources.push('orders');
+        if (prevTxns !== cache.get('entity:transactions')) changedResources.push('transactions');
+        if (prevProducts !== cache.get('entity:products')) changedResources.push('products');
+        if (prevContacts !== cache.get('entity:contacts')) changedResources.push('contacts');
+        if (prevDiscounts !== cache.get('entity:discounts')) changedResources.push('discounts');
+        if (changedResources.length > 0) {
+          scheduleSwrSave();
+          scheduleNotify(changedResources);
+        }
+      };
       requestResources.current = (forceAll = false) => {
         if (!isCurrent()) return;
         const needed = forceAll ? allowed : required();
-        if ((forceAll || (!isAnalyticsRoute(pathRef.current) && !isSupportRoute(pathRef.current) && !isMediaStorageRoute(pathRef.current))) && !subscribed.has('__checkoutRequestsSync')) {
+        const isInboxRoute = /^\/(?:dashboard\/)?inbox(?:\/.*)?$/.test(pathRef.current);
+        const needsCheckoutSync =
+          forceAll ||
+          (needed.some(resource => commerceResources.has(resource)) &&
+            !isInboxRoute &&
+            !isAnalyticsRoute(pathRef.current) &&
+            !isSupportRoute(pathRef.current) &&
+            !isMediaStorageRoute(pathRef.current) &&
+            !isNonDomainsSettingsRoute(pathRef.current));
+        if (needsCheckoutSync && !subscribed.has('__checkoutRequestsSync')) {
           subscribed.add('__checkoutRequestsSync');
           unsubscribers.push(
-            onSnapshot(
-              collection(db, 'tenants', scope, 'checkoutRequests'),
-              snapshot => {
-                if (!isCurrent()) return;
-                const previous = new Map(cache);
-                const rows = snapshot.docs.map(item =>
-                  decodeFirestoreValue(normalizeFirestoreData({ ...item.data(), id: item.id }))
-                );
-                rawCheckoutRequests.set('tenant', rows);
-                reconcileCommerceFromRequests();
-                const changed =
-                  previous.size !== cache.size || [...cache].some(([k, v]) => previous.get(k) !== v);
-                if (changed && previous.get('entity:leads') !== cache.get('entity:leads') && initializedResources.has('leads') && initializedResources.has('pipelines')) {
-                  hydrate();
-                }
-                if (changed) scheduleNotify();
-              },
-              () => {}
+            registerWorkspaceListener(
+              `${scope}:__checkoutRequestsTenant`,
+              onSnapshot(
+                collection(db, 'tenants', scope, 'checkoutRequests'),
+                snapshot => {
+                  if (!isCurrent()) return;
+                  const rows = snapshot.docs.map(item =>
+                    decodeFirestoreValue(normalizeFirestoreData({ ...item.data(), id: item.id }))
+                  );
+                  rawCheckoutRequests.set('tenant', rows);
+                  scheduleCommerceReconcile(runCoalescedCommerceReconcile);
+                },
+                () => {}
+              )
             )
           );
           unsubscribers.push(
-            onSnapshot(
-              collection(db, 'settings', `checkoutRequests_${scope}`, 'items'),
-              snapshot => {
-                if (!isCurrent()) return;
-                const previous = new Map(cache);
-                const rows = snapshot.docs.map(item =>
-                  decodeFirestoreValue(normalizeFirestoreData({ ...item.data(), id: item.id }))
-                );
-                rawCheckoutRequests.set('mirror', rows);
-                reconcileCommerceFromRequests();
-                const changed =
-                  previous.size !== cache.size || [...cache].some(([k, v]) => previous.get(k) !== v);
-                if (changed && previous.get('entity:leads') !== cache.get('entity:leads') && initializedResources.has('leads') && initializedResources.has('pipelines')) {
-                  hydrate();
-                }
-                if (changed) scheduleNotify();
-              },
-              () => {}
+            registerWorkspaceListener(
+              `${scope}:__checkoutRequestsMirror`,
+              onSnapshot(
+                collection(db, 'settings', `checkoutRequests_${scope}`, 'items'),
+                snapshot => {
+                  if (!isCurrent()) return;
+                  const rows = snapshot.docs.map(item =>
+                    decodeFirestoreValue(normalizeFirestoreData({ ...item.data(), id: item.id }))
+                  );
+                  rawCheckoutRequests.set('mirror', rows);
+                  scheduleCommerceReconcile(runCoalescedCommerceReconcile);
+                },
+                () => {}
+              )
             )
           );
         }
@@ -1635,20 +1998,37 @@ export function WorkspaceData({ children }: { children: ReactNode }) {
           subscribed.delete('events');
           initializedResources.delete('events');
           cache.delete('entity:events');
-          scheduleNotify();
+          scheduleNotify('events');
         }
         for (const resource of needed) {
+          // Never subscribe to all messages across all threads globally; messages are scoped
+          // strictly to the active selected conversation via `useConversationMessages` / `useGosInbox`.
+          if (resource === 'messages') continue;
           if (subscribed.has(resource)) continue;
           subscribed.add(resource);
           const source = collection(db, 'tenants', scope, resource);
           if (resource === 'events') eventsWithoutSaves = withoutSaves;
-          const listened = resource === 'copilotConversations' ? query(source, where('actorId', '==', userId))
+          const authUid = auth.currentUser?.uid || userId;
+          const listened = resource === 'copilotConversations' ? query(source, where('actorId', '==', authUid))
             : resource === 'events' && withoutSaves ? query(source, where('type', '!=', 'workspace.updated'))
+            : resource === 'conversations' ? query(source, limit(CONVERSATIONS_LISTENER_LIMIT))
             : source;
           const waitForServer = resource === 'events' && !withoutSaves && serverEventsOnly;
           let fromServer = false;
+          let reconnectAttempt = 0;
+          let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+          let releaseCurrent: (() => void) | null = null;
+          const listenerKey = `${scope}:${resource}`;
+          const clearReconnectTimer = () => {
+            if (reconnectTimer !== null) {
+              clearTimeout(reconnectTimer);
+              reconnectTimer = null;
+            }
+          };
           const onRows = (snapshot: QuerySnapshot) => {
             if (!isCurrent()) return;
+            reconnectAttempt = 0;
+            clearReconnectTimer();
             if (waitForServer) {
               if (!fromServer && snapshot.metadata.fromCache) return;
               if (fromServer && !snapshot.docChanges().length) return;
@@ -1656,73 +2036,113 @@ export function WorkspaceData({ children }: { children: ReactNode }) {
             }
             try {
               const wasInitialized = initializedResources.has(resource);
-              const previous = new Map(cache);
+              let changed = false;
+              let crmEntitiesChanged = false;
               if (resource === 'workspaceState') {
-                for (const key of cache.keys()) if (!key.startsWith('entity:')) cache.delete(key);
-                snapshot.forEach(item => { const data = decodeFirestoreValue(normalizeFirestoreData(item.data())); cache.set(data.key, JSON.stringify(data.value)); });
-                reconcileCommerceFromRequests();
+                const prevNonEntity = new Map<string, string>();
+                for (const [k, v] of cache.entries()) {
+                  if (!k.startsWith('entity:')) prevNonEntity.set(k, v);
+                }
+                for (const key of prevNonEntity.keys()) cache.delete(key);
+                let nextCount = 0;
+                snapshot.forEach(item => {
+                  const data = decodeFirestoreValue(normalizeFirestoreData(item.data()));
+                  const serialized = JSON.stringify(data.value);
+                  cache.set(data.key, serialized);
+                  nextCount++;
+                  if (prevNonEntity.get(data.key) !== serialized) changed = true;
+                });
+                if (nextCount !== prevNonEntity.size) changed = true;
+                if (subscribed.has('__checkoutRequestsSync') || rawEntitySnapshots.size > 0) {
+                  scheduleCommerceReconcile(runCoalescedCommerceReconcile);
+                }
               } else {
+                const key = 'entity:' + resource;
+                const prevVal = cache.get(key);
                 let rows = snapshot.docs.map(item => decodeFirestoreValue(normalizeFirestoreData({ ...item.data(), id: item.id })));
                 if (resource === 'assets') rows = rows.map(row => ({ domain: '', ...row }));
                 if (resource === 'assets' || resource === 'domains') rows = assetPersistence.mergeSnapshot(resource, rows);
                 if (commerceResources.has(resource)) {
                   rawEntitySnapshots.set(resource, rows);
                 }
-                cache.set('entity:' + resource, JSON.stringify(rows));
-                if (commerceResources.has(resource)) {
-                  reconcileCommerceFromRequests();
+                const nextVal = JSON.stringify(rows);
+                cache.set(key, nextVal);
+                changed = prevVal !== nextVal;
+                crmEntitiesChanged = changed && (resource === 'leads' || resource === 'pipelines');
+                if (commerceResources.has(resource) && subscribed.has('__checkoutRequestsSync')) {
+                  scheduleCommerceReconcile(runCoalescedCommerceReconcile);
                 }
               }
               initializedResources.add(resource);
               liveServerInitializedResources.add(resource);
               failures.delete(resource);
-              const changed = previous.size !== cache.size || [...cache].some(([key, value]) => previous.get(key) !== value);
-              const crmEntitiesChanged = previous.get('entity:leads') !== cache.get('entity:leads') || previous.get('entity:pipelines') !== cache.get('entity:pipelines');
-              if ((changed && (resource === 'leads' || resource === 'pipelines') || crmEntitiesChanged) && initializedResources.has('leads') && initializedResources.has('pipelines')) hydrate();
+              if (crmEntitiesChanged && initializedResources.has('leads') && initializedResources.has('pipelines')) hydrate();
               updateStatus();
               // Persist the warm-start cache only when this snapshot actually changed something.
               if (changed || !wasInitialized) scheduleSwrSave();
               // First arrival must wake streaming skeletons even when the SWR seed already matched.
               if (changed || !wasInitialized) {
                 if (resource === 'assets' || resource === 'domains') {
-                  notify('gos.assets.workspace.v1');
+                  notify('gos.assets.workspace.v1', ['assets', 'domains']);
                 } else {
-                  scheduleNotify();
+                  scheduleNotify(resource);
                 }
               }
             } catch (error) {
               failResource(resource, error);
             }
           };
-          const onError = (error: FirestoreError) => {
+          const attachResource = () => {
             if (!isCurrent()) return;
-            // Surface real permission/index errors on core workspace resources instead of masking them as empty arrays.
-            if (error.code !== 'permission-denied' || CORE_WORKSPACE_RESOURCES.has(resource)) {
-              failResource(resource, error);
-              return;
-            }
-            try {
-              const wasInitialized = initializedResources.has(resource);
-              if (resource !== 'workspaceState' && !cache.has('entity:' + resource)) {
-                cache.set('entity:' + resource, '[]');
-                if (commerceResources.has(resource)) {
-                  reconcileCommerceFromRequests();
+            const onError = (error: FirestoreError) => {
+              if (!isCurrent()) return;
+              // Surface real permission/index errors on core workspace resources instead of masking them as empty arrays.
+              if (error.code !== 'permission-denied' || CORE_WORKSPACE_RESOURCES.has(resource)) {
+                failResource(resource, error);
+                // Reconnect with bounded exponential backoff only on transient transport errors;
+                // never fire tight setTimeout loops or retry permission-denied / failed-precondition.
+                if (TRANSIENT_FIRESTORE_ERROR_CODES.has(error.code) && reconnectAttempt < RECONNECT_MAX_ATTEMPTS) {
+                  reconnectAttempt += 1;
+                  releaseCurrent?.();
+                  releaseCurrent = null;
+                  clearReconnectTimer();
+                  reconnectTimer = setTimeout(() => {
+                    reconnectTimer = null;
+                    if (isCurrent()) attachResource();
+                  }, nextReconnectDelayMs(reconnectAttempt));
                 }
+                return;
               }
-              initializedResources.add(resource);
-              failures.delete(resource);
-              if ((resource === 'leads' || resource === 'pipelines') && initializedResources.has('leads') && initializedResources.has('pipelines')) hydrate();
-              updateStatus();
-              if (!wasInitialized) { scheduleNotify(); }
-            } catch (error) {
-              failResource(resource, error);
-            }
+              try {
+                const wasInitialized = initializedResources.has(resource);
+                if (resource !== 'workspaceState' && !cache.has('entity:' + resource)) {
+                  cache.set('entity:' + resource, '[]');
+                  if (commerceResources.has(resource) && subscribed.has('__checkoutRequestsSync')) {
+                    reconcileCommerceFromRequests();
+                  }
+                }
+                initializedResources.add(resource);
+                failures.delete(resource);
+                if ((resource === 'leads' || resource === 'pipelines') && initializedResources.has('leads') && initializedResources.has('pipelines')) hydrate();
+                updateStatus();
+                if (!wasInitialized) { scheduleNotify(resource); }
+              } catch (error) {
+                failResource(resource, error);
+              }
+            };
+            const rawUnsub = waitForServer
+              ? onSnapshot(listened, { includeMetadataChanges: true }, onRows, onError)
+              : onSnapshot(listened, onRows, onError);
+            releaseCurrent = registerWorkspaceListener(listenerKey, rawUnsub);
           };
-          const unsubscribeResource = waitForServer
-            ? onSnapshot(listened, { includeMetadataChanges: true }, onRows, onError)
-            : onSnapshot(listened, onRows, onError);
-          unsubscribers.push(unsubscribeResource);
-          if (resource === 'events') stopEvents = unsubscribeResource;
+          attachResource();
+          const teardownResource = () => {
+            clearReconnectTimer();
+            releaseCurrent?.();
+            releaseCurrent = null;
+          };
+          unsubscribers.push(teardownResource);
+          if (resource === 'events') stopEvents = teardownResource;
         }
         updateStatus();
       };
@@ -1736,9 +2156,10 @@ export function WorkspaceData({ children }: { children: ReactNode }) {
         }
         if (!hasOneShotGetDocs) return;
         for (const resource of pending) {
+          const authUid = auth.currentUser?.uid || userId;
           const ref =
             resource === 'copilotConversations'
-              ? query(collection(db, 'tenants', scope, resource), where('actorId', '==', userId))
+              ? query(collection(db, 'tenants', scope, resource), where('actorId', '==', authUid))
               : collection(db, 'tenants', scope, resource);
           void getDocs(ref)
             .then(snapshot => {
@@ -1773,9 +2194,9 @@ export function WorkspaceData({ children }: { children: ReactNode }) {
               updateStatus();
               scheduleSwrSave();
               if (resource === 'assets' || resource === 'domains') {
-                notify('gos.assets.workspace.v1');
+                notify('gos.assets.workspace.v1', ['assets', 'domains']);
               } else {
-                scheduleNotify();
+                scheduleNotify(resource);
               }
             })
             .catch(err => {
@@ -1801,9 +2222,9 @@ export function WorkspaceData({ children }: { children: ReactNode }) {
                 }
                 updateStatus();
                 if (resource === 'assets' || resource === 'domains') {
-                  notify('gos.assets.workspace.v1');
+                  notify('gos.assets.workspace.v1', ['assets', 'domains']);
                 } else {
-                  scheduleNotify();
+                  scheduleNotify(resource);
                 }
               }
             });
@@ -1873,17 +2294,26 @@ export function WorkspaceData({ children }: { children: ReactNode }) {
       hydrate();
     };
   }, [scope, userId, hasToken, sessionKey, retry]);
-  useEffect(() => { requestResources.current(); }, [pathname]);
   const routeReady = isCustomerSession || workspaceBlockingResources(pathname, allowedResources.current).every(resource => initializedResources.has(resource));
   const ready = isCustomerSession || (status.sessionKey === sessionKey && status.ready && routeReady);
   const error = isCustomerSession ? '' : (status.sessionKey === sessionKey ? status.error : '');
   const routeError = isCustomerSession ? '' : (status.sessionKey === sessionKey ? status.routeError : '');
   const canRenderImmediately =
     ready ||
-    (isDashboardHomeRoute(pathname) && Boolean(scope && userId && hasToken)) ||
+    ((isDashboardHomeRoute(pathname) || isNonDomainsSettingsRoute(pathname)) && Boolean(scope && userId && hasToken)) ||
     // Support, Media Storage, Automation, and Follow-Up render their shell immediately once membership is applied.
     ((isSupportRoute(pathname) || isMediaStorageRoute(pathname) || isAutomationOrFollowUpRoute(pathname)) && !error && status.sessionKey === sessionKey && allowedResources.current.length > 0) ||
     (!error && everReadySession === sessionKey && initializedResources.has('workspaceState') && routeReady);
+  useEffect(() => {
+    if (!canRenderImmediately) {
+      requestResources.current();
+      return;
+    }
+    const frame = window.requestAnimationFrame(() => {
+      requestResources.current();
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [pathname, canRenderImmediately]);
   if (canRenderImmediately && scope && userId && hasToken && everReadySession !== sessionKey) {
     setEverReadySession(sessionKey);
   }

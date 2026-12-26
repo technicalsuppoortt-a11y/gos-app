@@ -328,7 +328,7 @@ export function readCachedWorkspacePreferences(
 
 export function isDefaultBrandLogo(url?: string | null): boolean {
   if (!url) return true;
-  const trimmed = stripLogoUrlHash(url);
+  const trimmed = stripLogoUrlHash(url).split('?')[0]!.trim().toLowerCase();
   return !trimmed || trimmed === '/upclick-logo.svg' || trimmed === '/upclick-mark.svg' || trimmed.endsWith('/upclick-logo.svg') || trimmed.endsWith('/upclick-mark.svg');
 }
 
@@ -401,8 +401,13 @@ export async function saveWorkspacePreferences(tenantId: string, values: Workspa
   if (!uid || !tenantId) throw new Error('Sign in to change workspace settings.');
   const activeRole = store.getState().auth.role;
   const shouldPublishAgencyBrand = Boolean(publishPlatform && activeRole === 'ADMIN');
+  const safeValues: WorkspacePreferences = {
+    ...values,
+    theme: 'violet',
+    themeBrightness: clampThemeBrightness(values.themeBrightness),
+  };
   const batch = writeBatch(db);
-  const record = { values, brandVerifiedOwnerUid: uid, updatedAt: serverTimestamp(), updatedBy: uid };
+  const record = { values: safeValues, brandVerifiedOwnerUid: uid, updatedAt: serverTimestamp(), updatedBy: uid };
   batch.set(doc(db, 'tenants', tenantId, 'preferences', 'general'), record);
   if (shouldPublishAgencyBrand) {
     // Preserve the agency projection strictly for linked client sub-account workspaces.
@@ -420,16 +425,16 @@ export async function saveWorkspacePreferences(tenantId: string, values: Workspa
       mergedPersonal = readPersonal(personalPatch as Record<string, unknown>);
     }
   }
-  writeCachedWorkspacePreferences(uid, tenantId, values, mergedPersonal, uid);
+  writeCachedWorkspacePreferences(uid, tenantId, safeValues, mergedPersonal, uid);
   if (!isPlatformTeamRole(activeRole ?? undefined) || store.getState().auth.impersonation) {
     const scopedPhoenix = getPhoenixBrand();
-    const brightness = clampThemeBrightness(values.themeBrightness);
-    const logoSize = clampLogoSize(values.logoSize);
-    const pal = resolveThemePaletteWithBrightness(values.theme, brightness);
-    const customLogo = !isDefaultBrandLogo(values.logoUrl) ? values.logoUrl : (scopedPhoenix?.logo || '');
+    const brightness = clampThemeBrightness(safeValues.themeBrightness);
+    const logoSize = clampLogoSize(safeValues.logoSize);
+    const pal = resolveThemePaletteWithBrightness('violet', brightness);
+    const customLogo = !isDefaultBrandLogo(safeValues.logoUrl) ? safeValues.logoUrl : (scopedPhoenix?.logo || '');
     const resolvedName =
-      values.name && values.name !== DEFAULT_BRAND_NAME
-        ? values.name
+      safeValues.name && safeValues.name !== DEFAULT_BRAND_NAME
+        ? safeValues.name
         : (scopedPhoenix?.brand.name?.trim() || DEFAULT_BRAND_NAME);
     writePreloaderBrand({
       uid,
@@ -442,11 +447,11 @@ export async function saveWorkspacePreferences(tenantId: string, values: Workspa
       accent: pal.accent,
       soft: pal.soft,
       darkBg: pal.darkBg,
-      theme: values.theme,
+      theme: 'violet',
       themeBrightness: brightness,
-      sidebarSurfaceLight: values.sidebarSurfaceLight,
-      sidebarSurfaceDark: values.sidebarSurfaceDark,
-      mode: values.mode,
+      sidebarSurfaceLight: safeValues.sidebarSurfaceLight,
+      sidebarSurfaceDark: safeValues.sidebarSurfaceDark,
+      mode: safeValues.mode,
     });
   }
   if (Object.keys(personalPatch).length) {

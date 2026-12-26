@@ -32,6 +32,7 @@ import {
   writePreloaderBrand,
 } from '../branding/preloaderBrand';
 import {
+  extractThemeBrightnessFromPaletteId,
   resolveThemePaletteWithBrightness,
   sanitizeSidebarSurfaceDark,
   sanitizeSidebarSurfaceLight,
@@ -362,47 +363,32 @@ export function WorkspaceCustomization({
         ? effective.name.trim()
         : (rawLogo && tenantBrandName ? tenantBrandName : phoenix?.brand.name?.trim() || '')) ||
       DEFAULT_BRAND_NAME;
-    const usePhoenixPalette =
-      !explicitWorkspaceTheme &&
-      Boolean(fullPhoenix?.brand.theme) &&
-      fullPhoenix?.brand.theme?.paletteId !== 'dashboard-default';
-    const pal = resolveThemePaletteWithBrightness(effective.theme, themeBrightness);
-    const phoenixPrimary = fullPhoenix?.brand.theme?.light?.primary || '';
+    const phoenixBrightness = extractThemeBrightnessFromPaletteId(
+      fullPhoenix?.brand.theme?.paletteId,
+      fullPhoenix?.brand.theme?.themeBrightness,
+    );
+    const resolvedBrightness = explicitWorkspaceTheme || themeBrightness !== 0 ? themeBrightness : phoenixBrightness;
+    const pal = resolveThemePaletteWithBrightness('violet', resolvedBrightness);
     const tagline = !explicitWorkspaceTheme ? (fullPhoenix?.brand.tagline?.trim() || '') : '';
 
-    if (usePhoenixPalette && phoenixPrimary) {
-      writePreloaderBrand({
-        uid,
-        tenantId,
-        name: resolvedName,
-        logo: rawLogo,
-        logoSize,
-        tagline,
-        primary: phoenixPrimary,
-        sidebarSurfaceLight,
-        sidebarSurfaceDark,
-        mode: effective.mode,
-      });
-    } else {
-      writePreloaderBrand({
-        uid,
-        tenantId,
-        name: resolvedName,
-        logo: rawLogo,
-        logoSize,
-        tagline,
-        primary: pal.primary,
-        hover: pal.hover,
-        accent: pal.accent,
-        soft: pal.soft,
-        darkBg: pal.darkBg,
-        theme: effective.theme,
-        themeBrightness,
-        sidebarSurfaceLight,
-        sidebarSurfaceDark,
-        mode: effective.mode,
-      });
-    }
+    writePreloaderBrand({
+      uid,
+      tenantId,
+      name: resolvedName,
+      logo: rawLogo,
+      logoSize,
+      tagline,
+      primary: pal.primary,
+      hover: pal.hover,
+      accent: pal.accent,
+      soft: pal.soft,
+      darkBg: pal.darkBg,
+      theme: 'violet',
+      themeBrightness: resolvedBrightness,
+      sidebarSurfaceLight,
+      sidebarSurfaceDark,
+      mode: effective.mode,
+    });
   }, [
     publicPage,
     isIsolatedPreviewRoute,

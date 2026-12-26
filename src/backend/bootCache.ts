@@ -18,6 +18,8 @@ export const SCOPED_CACHE_PREFIXES = [
   'gos.ws.swr.v2:',
   'gos.crm.swr.v1:',
   'gos.ai-status.workspaces.v1',
+  'gos.payment-methods.swr.v1:',
+  'gos.stripe-connect.swr.v1:',
 ] as const;
 
 const clearers = new Set<() => void>();

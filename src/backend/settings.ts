@@ -129,10 +129,14 @@ export async function firebaseSettingsRequest<T>(path: string, body?: unknown, m
       scope === `workspace-${user.uid}` ||
       scope === profile?.tenantId ||
       (session.user?.id === user.uid && scope === session.tenant?.id);
+    let cachedTenantData: Record<string, any> | null = null;
+    let tenantSnapFetched = false;
     try {
       const tenantSnap = await getDoc(doc(db, 'tenants', scope));
+      tenantSnapFetched = true;
       if (tenantSnap.exists()) {
         const tData = tenantSnap.data();
+        cachedTenantData = tData;
         if (tData?.ownerUid || tData?.ownerId) {
           isTenantOwner =
             tData?.ownerUid === user.uid ||
@@ -203,7 +207,7 @@ export async function firebaseSettingsRequest<T>(path: string, body?: unknown, m
             : Promise.resolve(null),
           getDoc(profileMirrorRef).catch(() => null),
           getDoc(businessMirrorRef).catch(() => null),
-          getDoc(doc(db, 'tenants', scope)).catch(() => null),
+          tenantSnapFetched ? Promise.resolve(null) : getDoc(doc(db, 'tenants', scope)).catch(() => null),
           getDocs(integrations).catch(error => {
             if ((error as { code?: string }).code !== 'permission-denied') throw error;
             return null;
@@ -213,7 +217,7 @@ export async function firebaseSettingsRequest<T>(path: string, body?: unknown, m
         const savedData = (saved?.data()?.value ?? {}) as Record<string, any>;
         const mirrorProfileDoc = profileMirrorSnap?.exists() ? profileMirrorSnap.data() : null;
         const mirrorBusinessDoc = businessMirrorSnap?.exists() ? businessMirrorSnap.data() : null;
-        const tenantDocData = tenantDocSnap?.exists() ? tenantDocSnap.data() : null;
+        const tenantDocData = cachedTenantData ?? (tenantDocSnap?.exists() ? tenantDocSnap.data() : null);
 
         const baseProfile: Record<string, any> =
           mirrorProfileDoc?.profile && String(mirrorProfileDoc.updatedAt ?? '') >= primaryUpdated

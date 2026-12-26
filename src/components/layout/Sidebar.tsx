@@ -1,6 +1,6 @@
 import { SidebarBrandLogo } from './SidebarBrandLogo';
 import { useUILanguage, localizeNode, translateText, uiDirection } from '../../i18n/display';
-import React, { useEffect, useId, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
@@ -43,34 +43,69 @@ export interface SidebarItem {
   onSelectOverride?: () => void;
 }
 
-function SidebarEntry({
+function SidebarRouteLink({ basePath, item, isActive, isPending, ...props }: React.ComponentProps<typeof Link> & {
+  basePath: string;
+  item: SidebarItem;
+  isActive: boolean;
+  isPending: boolean;
+}) {
+  const className = `layout-nav-item${item.featured ? ' is-featured-cta' : ''}`;
+  if (basePath === '/dashboard') {
+    // Use the same match for the highlight and accessibility, including aliases.
+    return <Link {...props} className={`${className}${isActive ? ' is-active' : ''}`}
+      aria-current={isActive ? 'page' : undefined} aria-busy={isPending || undefined} />;
+  }
+  return <NavLink {...props} end={item.end ?? true} className={link => {
+    const active = isActive || link.isActive;
+    return `${className}${active ? ' is-active' : ''}${(isPending || link.isPending) && !active ? ' is-pending' : ''}`;
+  }} />;
+}
+
+const SidebarEntry = React.memo(function SidebarEntry({
   item,
   basePath,
   close,
-  isCollapsed
+  isCollapsed,
+  isActive,
+  isPending,
+  isCurrentRoute,
+  canonicalPath,
+  pathname,
+  onNavigatePending,
+  onTransitionNavigate,
 }: {
   item: SidebarItem;
   basePath: string;
   close: () => void;
   isCollapsed?: boolean;
+  isActive: boolean;
+  isPending: boolean;
+  isCurrentRoute: boolean;
+  canonicalPath: string;
+  pathname: string;
+  onNavigatePending?: (target: string) => void;
+  onTransitionNavigate: (target: string) => void;
 }) {
   useUILanguage();
-  const location = useLocation();
   const menuId = useId();
-  const pathname = location.pathname.replace(/\/$/, '');
-  const inside = location.pathname.startsWith(item.absolute ? item.href : basePath + item.href) || !!item.activePaths?.some(path => location.pathname === path);
-  const [expanded, setExpanded] = useState(inside);
-  const [lastPath, setLastPath] = useState(location.pathname);
-  if (lastPath !== location.pathname) {
-    setLastPath(location.pathname);
-    if (inside && item.children) setExpanded(true);
-  }
-  const segment = pathname.split('/').at(-1) ?? '';
-  const canonicalPath = pathname === '/dashboard/integrations'
-    ? '/dashboard/settings/integrations'
-    : settingsAliases[segment]
-    ? pathname.slice(0, -segment.length) + settingsAliases[segment]
-    : pathname;
+  const targetPath = item.absolute ? item.href : `${basePath}${item.href}`;
+  const normalizedTarget = targetPath.replace(/\/$/, '') || '/dashboard';
+  const [expanded, setExpanded] = useState(isActive);
+  useEffect(() => {
+    if (item.children && isActive) setExpanded(true);
+  }, [item.children, isActive]);
+  const hoverTimer = useRef<number | undefined>(undefined);
+  const cancelHover = useCallback(() => {
+    window.clearTimeout(hoverTimer.current);
+    hoverTimer.current = undefined;
+  }, []);
+  useEffect(() => cancelHover, [cancelHover, targetPath]);
+  const triggerPreload = () => {
+    cancelHover();
+    if (basePath === '/dashboard' && !isCurrentRoute && !item.onSelectOverride) {
+      void preloadUserRoute(targetPath).catch(() => {});
+    }
+  };
 
   return (
     <div className={`layout-nav-group${isCollapsed ? ' is-collapsed' : ''}`}>
@@ -93,18 +128,21 @@ function SidebarEntry({
             <Lock size={13} strokeWidth={1.85} className="layout-nav-lock-icon" aria-hidden="true" />
           </button>
         ) : (
-          <NavLink
-            to={item.absolute ? item.href : `${basePath}${item.href}`}
-            end={item.end ?? true}
-            onMouseEnter={() => {
-              if (basePath === '/dashboard') {
-                void preloadUserRoute(item.absolute ? item.href : `${basePath}${item.href}`);
-              }
+          <SidebarRouteLink
+            to={targetPath}
+            basePath={basePath}
+            item={item}
+            isActive={isActive}
+            isPending={isPending}
+            onPointerEnter={event => {
+              if (basePath !== '/dashboard' || event.pointerType === 'touch' || isCurrentRoute) return;
+              cancelHover();
+              hoverTimer.current = window.setTimeout(triggerPreload, 80);
             }}
-            onFocus={() => {
-              if (basePath === '/dashboard') {
-                void preloadUserRoute(item.absolute ? item.href : `${basePath}${item.href}`);
-              }
+            onPointerLeave={cancelHover}
+            onPointerDown={triggerPreload}
+            onFocus={event => {
+              if (event.currentTarget.matches(':focus-visible')) triggerPreload();
             }}
             onClick={e => {
               if (item.onSelectOverride) {
@@ -113,15 +151,19 @@ function SidebarEntry({
                 item.onSelectOverride();
                 return;
               }
+              const isPlainLeftClick =
+                e.button === 0 && !e.metaKey && !e.altKey && !e.ctrlKey && !e.shiftKey;
+              if (isPlainLeftClick && !isCurrentRoute) {
+                triggerPreload();
+                onNavigatePending?.(normalizedTarget);
+                // Dashboard links let the data router schedule its own navigation.
+                if (basePath !== '/dashboard') {
+                  e.preventDefault();
+                  onTransitionNavigate(targetPath);
+                }
+              }
               if (item.children) setExpanded(true);
               else close();
-            }}
-            className={({ isActive }) => {
-              const routeActive = Boolean(
-                isActive ||
-                item.activePaths?.some(path => location.pathname === path || location.pathname.startsWith(path + '/')),
-              );
-              return `layout-nav-item${item.featured ? ' is-featured-cta' : ''}${routeActive ? ' is-active' : ''}`;
             }}
             title={isCollapsed ? translateText(item.name) : undefined}
           >
@@ -132,7 +174,7 @@ function SidebarEntry({
                 {localizeNode(item.badge)}
               </span>
             ))}
-          </NavLink>
+          </SidebarRouteLink>
         )}
         {localizeNode(!isCollapsed && item.children && !item.locked && (
           <button
@@ -183,15 +225,17 @@ function SidebarEntry({
       ))}
     </div>
   );
-}
+});
 
 interface SidebarProps {
   navigationLabel?: string;
   items: SidebarItem[];
   basePath: string;
+  pendingPath?: string | null;
+  onNavigatePending?: (target: string) => void;
 }
 
-export const Sidebar: React.FC<SidebarProps> = React.memo(function Sidebar({ items, basePath, navigationLabel = 'Main navigation' }) {
+export const Sidebar: React.FC<SidebarProps> = React.memo(function Sidebar({ items, basePath, navigationLabel = 'Main navigation', pendingPath, onNavigatePending }) {
   useUILanguage();
   const dispatch = useDispatch();
   const platformTenant = useSelector((state: RootState) => state.auth.tenant);
@@ -205,6 +249,23 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(function Sidebar({ ite
   const logoBrandName = (workspaceBrand.name && workspaceBrand.name !== DEFAULT_BRAND_NAME ? workspaceBrand.name : platformTenant?.name || '').trim();
   const [wideLogoSrc, setWideLogoSrc] = useState('');
   const navigate = useNavigate();
+  const location = useLocation();
+  const pathname = location.pathname.replace(/\/$/, '') || '/';
+  const selectedPath = basePath === '/dashboard' && pendingPath ? pendingPath : pathname;
+  const segment = pathname.split('/').at(-1) ?? '';
+  const canonicalPath = pathname === '/dashboard/integrations'
+    ? '/dashboard/settings/integrations'
+    : settingsAliases[segment]
+    ? pathname.slice(0, -segment.length) + settingsAliases[segment]
+    : pathname;
+  const onTransitionNavigate = useCallback(
+    (target: string) => {
+      React.startTransition(() => {
+        navigate(target);
+      });
+    },
+    [navigate],
+  );
   const isOpen = useSelector((state: RootState) => state.ui.sidebarOpen);
   const isCollapsed = useSelector((state: RootState) => state.ui.sidebarCollapsed);
   const currentUser = useSelector((state: RootState) => state.auth.user);
@@ -253,7 +314,7 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(function Sidebar({ ite
     };
   }, [isOpen, dispatch]);
 
-  const close = () => dispatch(setSidebarOpen(false));
+  const close = useCallback(() => dispatch(setSidebarOpen(false)), [dispatch]);
   const signOut = () => {
     showToast.success('You have been logged out successfully.');
     void logoutFirebase().catch(error => showToast.error(error.message));
@@ -319,12 +380,37 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(function Sidebar({ ite
               {impersonation.role === 'SUPER_ADMIN' ? <PlatformAccountSwitcher isCollapsed={collapsed}/> : <SubAccountSwitcher isCollapsed={collapsed}/>}
             </div>
           )}
-          {localizeNode(items.map(item => (
-            <React.Fragment key={item.name}>
-              {localizeNode(item.dividerBefore && <div className="layout-nav-divider" role="separator" />)}
-              <SidebarEntry item={item} basePath={basePath} close={close} isCollapsed={collapsed} />
-            </React.Fragment>
-          )))}
+          {localizeNode(items.map(item => {
+            const targetPath = item.absolute ? item.href : `${basePath}${item.href}`;
+            const normalizedTarget = targetPath.replace(/\/$/, '') || '/dashboard';
+            const end = item.end ?? true;
+            const pathMatch = end
+              ? selectedPath === normalizedTarget
+              : selectedPath === normalizedTarget || selectedPath.startsWith(normalizedTarget + '/');
+            const isActive = Boolean(
+              pathMatch ||
+              item.activePaths?.some(path => selectedPath === path || selectedPath.startsWith(path + '/')),
+            );
+            const isPending = Boolean(pendingPath && pendingPath === normalizedTarget && pathname !== normalizedTarget);
+            return (
+              <React.Fragment key={item.name}>
+                {localizeNode(item.dividerBefore && <div className="layout-nav-divider" role="separator" />)}
+                <SidebarEntry
+                  item={item}
+                  basePath={basePath}
+                  close={close}
+                  isCollapsed={collapsed}
+                  isActive={isActive}
+                  isPending={isPending}
+                  isCurrentRoute={selectedPath === normalizedTarget}
+                  canonicalPath={item.children ? canonicalPath : ''}
+                  pathname={item.children ? pathname : ''}
+                  onNavigatePending={onNavigatePending}
+                  onTransitionNavigate={onTransitionNavigate}
+                />
+              </React.Fragment>
+            );
+          }))}
         </nav>
       </div>
 

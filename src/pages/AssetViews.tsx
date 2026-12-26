@@ -481,19 +481,19 @@ export function AssetHub({ installTemplate, library, loading, assets, kind, sect
                             </div>
                           </div>
                         </td>
-                        <td>
+                        <td data-label={translateText('Status')}>
                           <span className={`fn-status-pill ${rowStatus.cls}`}>
                             <i aria-hidden="true"/>
                             <span>{translateText(rowStatus.label)}</span>
                           </span>
                         </td>
-                        <td>
+                        <td data-label={translateText('Updated')}>
                           <div className="fn-updated-cell">
                             <strong>{relative || absolute}</strong>
                             {relative && absolute && <small>{absolute}</small>}
                           </div>
                         </td>
-                        <td>
+                        <td data-label={translateText('Steps')}>
                           <div className="fn-steps-cell" aria-label={formatDisplayMessage('{{0}} of {{1}} steps ready', stepHealth.ready.toLocaleString(language), stepHealth.total.toLocaleString(language))}>
                             <div className="fn-step-bars" aria-hidden="true">
                               {Array.from({ length: segCount }, (_, idx) => (
@@ -508,7 +508,7 @@ export function AssetHub({ installTemplate, library, loading, assets, kind, sect
                             </span>
                           </div>
                         </td>
-                        <td className="is-actions">
+                        <td className="is-actions" data-label={translateText('Actions')}>
                           <div className="fn-actions-cell">
                             <button
                               type="button"
@@ -1118,8 +1118,13 @@ export function AssetThumbnail({ asset }: {
           <div
             className="aw-live-asset-thumb-stage"
             style={{
+              position: 'absolute',
+              top: 0,
+              left: 0,
+              right: 'auto',
               width: 1080,
-              zoom: width / 1080,
+              transform: `scale(${width / 1080})`,
+              transformOrigin: 'top left',
             }}
           >
             <PublishedPage

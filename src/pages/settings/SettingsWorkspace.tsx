@@ -1,6 +1,5 @@
-import { MarketingTracking } from '../MarketingTracking';
 import { useUILanguage, localizeNode, translateText } from '../../i18n/display';
-import { useCallback, useEffect, useState } from 'react';
+import { Suspense, useCallback, useEffect, useState } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { Check, ChevronRight } from 'lucide-react';
 import { useDispatch, useSelector } from 'react-redux';
@@ -11,12 +10,6 @@ import { Card, Field, PanelHeading, Toggle } from './kit';
 import { Select } from '../../components/ui/Select';
 import { defaultSettings, friendlyError, settingsRequest } from './data';
 import type { SettingsData } from './data';
-import { ProfilePanel } from './ProfilePanel';
-import { BillingPanel } from './BillingPanel';
-import { PaymentMethodsPanel } from './PaymentMethodsPanel';
-import { IntegrationsPanel } from './IntegrationsPanel';
-import { TeamPanel, SecurityPanel } from './SystemPanels';
-import { SupportTeamPanel } from './SupportTeamPanel';
 import {
   settingsTabs as tabs,
   settingsAliases as aliases,
@@ -24,16 +17,48 @@ import {
   RETIRED_SETTINGS_SLUGS,
 } from './navigation';
 import { useSubscription, isLive } from '../../backend/billing';
+import { registerScopedCacheClearer } from '../../backend/bootCache';
 import { isDemoAccount } from '../../backend/demoContext';
 import { isDemoSessionActive } from '../../demo/mode';
-import { KnowledgePanel } from './KnowledgePanel';
-import { DomainsSettingsPanel } from './DomainsSettingsPanel';
-import { EmailProviderPage } from './EmailProviderPage';
 import { type PersonalPreferences } from '../../backend/workspacePreferences';
+import { preloadableLazy } from '../../router/preloadableLazy';
 import './settings-controls.css';
 import './settings.css';
 import './support-team.css';
 import './settings-compact.css';
+
+const LazyMarketingTracking = preloadableLazy(() => import('../MarketingTracking').then(m => ({ default: m.MarketingTracking })));
+const LazyProfilePanel = preloadableLazy(() => import('./ProfilePanel').then(m => ({ default: m.ProfilePanel })));
+const LazyBillingPanel = preloadableLazy(() => import('./BillingPanel').then(m => ({ default: m.BillingPanel })));
+const LazyPaymentMethodsPanel = preloadableLazy(() => import('./PaymentMethodsPanel').then(m => ({ default: m.PaymentMethodsPanel })));
+const LazyIntegrationsPanel = preloadableLazy(() => import('./IntegrationsPanel').then(m => ({ default: m.IntegrationsPanel })));
+const LazyTeamPanel = preloadableLazy(() => import('./SystemPanels').then(m => ({ default: m.TeamPanel })));
+const LazySecurityPanel = preloadableLazy(() => import('./SystemPanels').then(m => ({ default: m.SecurityPanel })));
+const LazySupportTeamPanel = preloadableLazy(() => import('./SupportTeamPanel').then(m => ({ default: m.SupportTeamPanel })));
+const LazyKnowledgePanel = preloadableLazy(() => import('./KnowledgePanel').then(m => ({ default: m.KnowledgePanel })));
+const LazyDomainsSettingsPanel = preloadableLazy(() => import('./DomainsSettingsPanel').then(m => ({ default: m.DomainsSettingsPanel })));
+const LazyEmailProviderPage = preloadableLazy(() => import('./EmailProviderPage').then(m => ({ default: m.EmailProviderPage })));
+
+/** Preloads a specific settings sub-panel chunk on nav hover/focus so tab switches never flash a spinner. */
+export function preloadSettingsSubpage(rawSlug?: string | null): Promise<unknown> {
+  const slug = rawSlug ? (aliases[rawSlug] ?? rawSlug) : 'profile';
+  switch (slug) {
+    case 'profile': return LazyProfilePanel.preload();
+    case 'billing': return LazyBillingPanel.preload();
+    case 'payment-methods': return LazyPaymentMethodsPanel.preload();
+    case 'integrations': return LazyIntegrationsPanel.preload();
+    case 'team': return LazyTeamPanel.preload();
+    case 'security': return LazySecurityPanel.preload();
+    case 'support-team': return LazySupportTeamPanel.preload();
+    case 'pixel': return LazyMarketingTracking.preload();
+    case 'knowledge': return LazyKnowledgePanel.preload();
+    case 'domains': return LazyDomainsSettingsPanel.preload();
+    case 'email': return LazyEmailProviderPage.preload();
+    default: return Promise.resolve();
+  }
+}
+
+const REMOTE_SETTINGS_SLUGS = new Set(['profile', 'business', 'billing', 'integrations']);
 
 const CURRENCY_SELECT_OPTIONS = [
   { value: 'USD', label: '$ · USD (US Dollar)' },
@@ -45,6 +70,40 @@ const CURRENCY_SELECT_OPTIONS = [
 ];
 
 const warmSettingsDataCache = new Map<string, SettingsData>();
+const inFlightSettingsRequests = new Map<string, Promise<SettingsData>>();
+
+registerScopedCacheClearer(() => {
+  warmSettingsDataCache.clear();
+  inFlightSettingsRequests.clear();
+});
+
+function fetchSettingsDeduplicated(scopeKey: string): Promise<SettingsData> {
+  const existing = inFlightSettingsRequests.get(scopeKey);
+  if (existing) return existing;
+  const req = settingsRequest<SettingsData>('/settings')
+    .then(loaded => {
+      warmSettingsDataCache.set(scopeKey, loaded);
+      return loaded;
+    })
+    .finally(() => {
+      if (inFlightSettingsRequests.get(scopeKey) === req) {
+        inFlightSettingsRequests.delete(scopeKey);
+      }
+    });
+  inFlightSettingsRequests.set(scopeKey, req);
+  return req;
+}
+
+function SettingsPanelFallback() {
+  useUILanguage();
+  return (
+    <div className="st-loading" role="status" aria-label={translateText('Loading settings')}>
+      <div />
+      <div />
+      <div />
+    </div>
+  );
+}
 
 export function SettingsWorkspace() {
   const uid = useSelector((state: RootState) => state.auth.user?.id);
@@ -102,22 +161,25 @@ function SettingsWorkspaceView() {
       },
     };
   });
-  const [loading, setLoading] = useState<boolean>(() => !warmSettings);
-  const [error, setError] = useState('');
   const segment = location.pathname.split('/').filter(Boolean).at(-1);
   const active = tabs.find(t => t.slug === (aliases[segment ?? ''] ?? segment)) ?? tabs[0];
+  const needsRemoteSettings = REMOTE_SETTINGS_SLUGS.has(active.slug);
+  const [loading, setLoading] = useState<boolean>(() => needsRemoteSettings && !warmSettings);
+  const [error, setError] = useState('');
   const isSlugLockedBySubscription =
     isSubscriptionLocked && !SUBSCRIPTION_EXEMPT_SETTINGS_SLUGS.has(active.slug);
   const agencyUid = isAgency && active.slug === 'billing' ? user?.id ?? null : null;
-  const needsRemoteSettings = active.slug !== 'domains' && active.slug !== 'email';
+
   const refresh = useCallback(async () => {
     setError('');
+    if (!warmSettingsDataCache.has(settingsScopeKey)) {
+      setLoading(true);
+    }
     const fallbackTimer = window.setTimeout(() => {
       setLoading(false);
     }, 5000);
     try {
-      const loaded = await settingsRequest<SettingsData>('/settings');
-      warmSettingsDataCache.set(settingsScopeKey, loaded);
+      const loaded = await fetchSettingsDeduplicated(settingsScopeKey);
       setData(loaded);
       if (loaded.profile?.photo && !user?.avatar) {
         dispatch(updateUserProfile({ avatar: loaded.profile.photo }));
@@ -127,6 +189,7 @@ function SettingsWorkspaceView() {
       setLoading(false);
     }
   }, [dispatch, settingsScopeKey, user?.avatar]);
+
   useEffect(() => {
     if (isSlugLockedBySubscription) {
       setLoading(false);
@@ -135,6 +198,7 @@ function SettingsWorkspaceView() {
     if (needsRemoteSettings) void refresh();
     else setLoading(false);
   }, [refresh, needsRemoteSettings, isSlugLockedBySubscription]);
+
   async function save(next: SettingsData, personalPreferences?: PersonalPreferences, emailChangeRequested = false) {
     const result = await settingsRequest<{ profile: SettingsData['profile']; business?: SettingsData['business'] }>('/settings', {
       profile: next.profile,
@@ -187,6 +251,8 @@ function SettingsWorkspaceView() {
             <button
               key={t.slug}
               type="button"
+              onMouseEnter={() => { void preloadSettingsSubpage(t.slug); }}
+              onFocus={() => { void preloadSettingsSubpage(t.slug); }}
               onClick={() => navigate(`/dashboard/settings/${t.slug}`)}
               aria-current={isCurrent ? 'page' : undefined}
               className={`shrink-0 inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
@@ -202,9 +268,9 @@ function SettingsWorkspaceView() {
         })}
     </nav>
   );
-  if (active.slug === 'domains') return <div className="st-workspace w-full">{mobileSettingsNav}<DomainsSettingsPanel/></div>;
-  if (active.slug === 'email') return <div className="st-workspace w-full">{mobileSettingsNav}<EmailProviderPage/></div>;
-  if (active.slug === 'payment-methods') return <div className="st-workspace w-full">{mobileSettingsNav}<PaymentMethodsPanel scope="user"/></div>;
+  if (active.slug === 'domains') return <div className="st-workspace w-full">{mobileSettingsNav}<Suspense fallback={<SettingsPanelFallback/>}><LazyDomainsSettingsPanel/></Suspense></div>;
+  if (active.slug === 'email') return <div className="st-workspace w-full">{mobileSettingsNav}<Suspense fallback={<SettingsPanelFallback/>}><LazyEmailProviderPage/></Suspense></div>;
+  if (active.slug === 'payment-methods') return <div className="st-workspace w-full">{mobileSettingsNav}<Suspense fallback={<SettingsPanelFallback/>}><LazyPaymentMethodsPanel scope="user"/></Suspense></div>;
   if (active.slug === 'billing' && segment !== 'billing') {
     const query = new URLSearchParams(location.search);
     if (!query.has('tab')) {
@@ -230,16 +296,23 @@ function SettingsWorkspaceView() {
               {translateText('Plans & Billing')}
             </button>
           </Card>
-        ) : active.slug === 'support-team' ? <SupportTeamPanel/> : active.slug === 'billing' ? <BillingPanel data={data} integrations={loading || error ? undefined : data.integrations} refresh={refresh} saveLocal={save} agencyUid={agencyUid}/> : localizeNode(loading ? <div className="st-loading" role="status" aria-label={translateText("Loading settings")}><div/><div/><div/></div> : error ? <Card title={translateText("Settings could not be loaded")} className="w-full"><p className="st-error" role="alert">{localizeNode(error)}</p><button className="st-primary" onClick={() => void refresh()}>{translateText("Try again")}</button></Card> : <>
-          {active.slug === 'pixel' && <MarketingTracking/>}
-          {active.slug === 'domains' && <DomainsSettingsPanel/>}
-          {localizeNode(active.slug === 'profile' && <ProfilePanel data={data} save={save}/>)}
-          {localizeNode(active.slug === 'integrations' && <IntegrationsPanel data={data} refresh={refresh}/>)}
+        ) : active.slug === 'support-team' ? (
+          <Suspense fallback={<SettingsPanelFallback/>}><LazySupportTeamPanel/></Suspense>
+        ) : active.slug === 'team' ? (
+          <Suspense fallback={<SettingsPanelFallback/>}><LazyTeamPanel/></Suspense>
+        ) : active.slug === 'security' ? (
+          <Suspense fallback={<SettingsPanelFallback/>}><LazySecurityPanel/></Suspense>
+        ) : active.slug === 'pixel' ? (
+          <Suspense fallback={<SettingsPanelFallback/>}><LazyMarketingTracking/></Suspense>
+        ) : active.slug === 'knowledge' ? (
+          <Suspense fallback={<SettingsPanelFallback/>}><LazyKnowledgePanel/></Suspense>
+        ) : active.slug === 'billing' ? (
+          <Suspense fallback={<SettingsPanelFallback/>}><LazyBillingPanel data={data} integrations={loading || error ? undefined : data.integrations} refresh={refresh} saveLocal={save} agencyUid={agencyUid}/></Suspense>
+        ) : localizeNode(loading ? <SettingsPanelFallback/> : error ? <Card title={translateText("Settings could not be loaded")} className="w-full"><p className="st-error" role="alert">{localizeNode(error)}</p><button className="st-primary" onClick={() => void refresh()}>{translateText("Try again")}</button></Card> : <Suspense fallback={<SettingsPanelFallback/>}>
+          {localizeNode(active.slug === 'profile' && <LazyProfilePanel data={data} save={save}/>)}
+          {localizeNode(active.slug === 'integrations' && <LazyIntegrationsPanel data={data} refresh={refresh}/>)}
           {localizeNode(active.slug === 'business' && <BusinessPanel data={data} save={save}/>)}
-          {localizeNode(active.slug === 'team' && <TeamPanel/>)}
-          {localizeNode(active.slug === 'security' && <SecurityPanel/>)}
-          {localizeNode(active.slug === 'knowledge' && <KnowledgePanel/>)}
-        </>)}
+        </Suspense>)}
       </div>
     </div>
   </div>;

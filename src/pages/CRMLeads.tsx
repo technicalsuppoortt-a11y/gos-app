@@ -1,8 +1,4 @@
 import { useCurrency } from '../context/CurrencyContext';
-import { useTemplatePurchase } from './admin/TemplateCheckout';
-import { TemplatePriceBadge } from './admin/TemplatePriceControls';
-import { usePipelineTemplateCatalog } from '../backend/nativeTemplateCatalog';
-import { LeadQuickView } from './crm/LeadQuickView';
 import { readPendingScreeningLeads } from './booking/pendingLeadSync';
 import { readAppointments as readBookingAppointments } from './booking/model';
 import { store } from '../store';
@@ -13,8 +9,8 @@ import { cloudStorage, useResourceServerReady } from '../backend/workspace';
 import { selectUnifiedCRMLeads } from '../store/crmSelectors';
 import { CRMActionBoundary } from './crm/CRMActions';
 import { useCRMActions } from './crm/useCRMActions';
-import { APIQADialog } from './crm/APIQADialog';
 import { useWorkspaceAccess } from './settings/useModuleAccess';
+import { useKeepAliveTabActive } from '../components/layout/UserKeepAliveOutlet';
 import { formatDisplayMessage, useUILanguage, localizeNode, translateText } from '../i18n/display';
 import { showToast } from '../utils/toast';
 import { lazy, memo, Suspense, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
@@ -53,29 +49,19 @@ import {
   Workflow,
   X,
 } from "lucide-react";
-import { dispatchGosCRM, bulkGosCRM, useGosCRM, exportGosCRM, installGosPreset } from '../backend/gosCRM';
+import { dispatchGosCRM, bulkGosCRM, useGosCRM, exportGosCRM } from '../backend/gosCRM';
 import type { RootState } from "../store";
 import {
   deleteLeads,
   moveLead,
   reconcileLeads,
-  savePipeline,
   updateLead,
 } from "../store/slices/crmSlice";
 import {
   activityTime,
-  colors,
   displayStage,
   owners,
-  templateStages,
-  templates,
 } from "./crm/model";
-import {
-  AddLeadDialog,
-  Dialog,
-  ImportDialog,
-  SettingsDialog,
-} from "./crm/CRMDialogs";
 import {
   CRMAvatar,
   FacebookMark,
@@ -94,8 +80,6 @@ import {
   matchesTask,
   followUpStatus,
 } from "./crm/taskModel";
-import { TemplateDialog } from "./crm/TemplateDialog";
-import { loadCustomTemplates } from "./crm/templateStorage";
 import { useSupportRouting } from "../backend/supportRouting";
 import "./crm-leads.css";
 import "./crm/crm-workspace.css";
@@ -111,6 +95,13 @@ const tabs = [
 
 const sourceGroup = (source: string) => ({ Website: 'Websites', Form: 'Forms', Service: 'Services', Services: 'Services', Checkout: 'Services', Manual: 'General' } as Record<string, string>)[source] || source || 'General';
 const BulkCampaignWizard = lazy(() => import('./campaigns/Campaigns').then(module => ({ default: module.CampaignWizard })));
+const CRMPipelineTemplatesTab = lazy(() => import('./crm/CRMPipelineTemplatesTab').then(module => ({ default: module.CRMPipelineTemplatesTab })));
+const LeadQuickView = lazy(() => import('./crm/LeadQuickView').then(module => ({ default: module.LeadQuickView })));
+const APIQADialog = lazy(() => import('./crm/APIQADialog').then(module => ({ default: module.APIQADialog })));
+const AddLeadDialog = lazy(() => import('./crm/CRMDialogs').then(module => ({ default: module.AddLeadDialog })));
+const Dialog = lazy(() => import('./crm/CRMDialogs').then(module => ({ default: module.Dialog })));
+const ImportDialog = lazy(() => import('./crm/CRMDialogs').then(module => ({ default: module.ImportDialog })));
+const SettingsDialog = lazy(() => import('./crm/CRMDialogs').then(module => ({ default: module.SettingsDialog })));
 
 type ContactRowProps = {
   lead: import('../store/slices/crmSlice').CanonicalLead;
@@ -234,9 +225,140 @@ const ContactTableRow = memo(function ContactTableRow({
   );
 });
 
+type KanbanColumnProps = {
+  stage: import('./crm/model').Pipeline['stages'][number];
+  cards: import('../store/slices/crmSlice').CanonicalLead[];
+  stageTotal: string;
+  pipeline: import('./crm/model').Pipeline;
+  base: string;
+  isOver: boolean;
+  draggedId: string | null;
+  isInitialLoading: boolean;
+  onDragOverStage: (stageId: import('../types/business').LeadStage) => void;
+  onDragLeaveStage: () => void;
+  onDropStage: (stageId: import('../types/business').LeadStage, stageLabel: string, droppedId: string) => void;
+  onOpenSettings: () => void;
+  onAddLead: (stageId: import('../types/business').LeadStage) => void;
+  onOpenLead: (id: string) => void;
+  onDragStartLead: (id: string) => void;
+  onDragEndLead: () => void;
+  onMoveLead: (id: string, stage: import('../types/business').LeadStage) => void;
+};
+
+const KanbanColumn = memo(function KanbanColumn({
+  stage,
+  cards,
+  stageTotal,
+  pipeline,
+  base,
+  isOver,
+  draggedId,
+  isInitialLoading,
+  onDragOverStage,
+  onDragLeaveStage,
+  onDropStage,
+  onOpenSettings,
+  onAddLead,
+  onOpenLead,
+  onDragStartLead,
+  onDragEndLead,
+  onMoveLead,
+}: KanbanColumnProps) {
+  const stageActions = useMemo(
+    () => [
+      { label: "Edit stage settings", onSelect: onOpenSettings },
+      { label: "Add lead to stage", onSelect: () => onAddLead(stage.id) },
+    ],
+    [onOpenSettings, onAddLead, stage.id],
+  );
+  return (
+    <section
+      className={`crm-kanban-column ${isOver ? "crm-drop-active" : ""}`}
+      aria-label={formatDisplayMessage('{{0}} stage', stage.label)}
+      onDragOver={(e) => {
+        e.preventDefault();
+        e.dataTransfer.dropEffect = "move";
+        onDragOverStage(stage.id);
+      }}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+          onDragLeaveStage();
+        }
+      }}
+      onDrop={(e) => {
+        e.preventDefault();
+        const id = e.dataTransfer.getData("text/plain") || draggedId || "";
+        onDropStage(stage.id, stage.label, id);
+      }}
+    >
+      <div className="crm-stage-head">
+        <div>
+          <i style={{ background: stage.color }} />
+          <b>{stage.label}</b>
+          <span className="tabular-nums">{localizeNode(cards.length)}</span>
+          <OptionsMenu
+            label={`Options for ${stage.label} stage`}
+            actions={stageActions}
+          />
+        </div>
+        <small>
+          <span dir="ltr" className="tabular-nums">{stageTotal}</span>
+        </small>
+        <button
+          className="crm-stage-add"
+          aria-label={formatDisplayMessage('Add lead to {{0}}', stage.label)}
+          onClick={() => onAddLead(stage.id)}
+        >
+          <Plus size={12} />{translateText("Add Lead")}</button>
+      </div>
+      <div className="min-h-0 overflow-y-auto crm-stage-cards">
+        {isInitialLoading ? (
+          <div className="crm-stage-skeleton-list" aria-hidden="true">
+            {[0, 1, 2].map((idx) => (
+              <div key={idx} className="crm-skeleton-card">
+                <div className="crm-skeleton-row">
+                  <span className="crm-skel crm-skel-avatar" />
+                  <div className="crm-skeleton-lines">
+                    <span className="crm-skel crm-skel-title" />
+                    <span className="crm-skel crm-skel-sub" />
+                  </div>
+                </div>
+                <span className="crm-skel crm-skel-pill" />
+              </div>
+            ))}
+          </div>
+        ) : (
+          <>
+            {cards.map((lead) => (
+              <LeadCard
+                key={lead.id}
+                lead={lead}
+                pipeline={pipeline}
+                base={base}
+                onOpen={onOpenLead}
+                dragging={draggedId === lead.id}
+                onDragStart={onDragStartLead}
+                onDragEnd={onDragEndLead}
+                onMove={onMoveLead}
+              />
+            ))}
+            {localizeNode(cards.length === 0 && (
+              <div className="crm-empty-stage">
+                <Users size={20} />
+                <span>{translateText("No leads yet")}</span>
+                <small>{translateText("Drop a lead or add one above")}</small>
+              </div>
+            ))}
+          </>
+        )}
+      </div>
+    </section>
+  );
+});
+
 export function CRMLeads({ notify, isContactsPage }: { notify: (message: string) => void; isContactsPage?: boolean }) {
+  const isTabActive = useKeepAliveTabActive();
   const reducedMotion = useReducedMotion();
-  const templatePurchase = useTemplatePurchase();
   useUILanguage();
   const api = useGosCRM();
   const leadsServerReady = useResourceServerReady('leads');
@@ -261,14 +383,26 @@ export function CRMLeads({ notify, isContactsPage }: { notify: (message: string)
   const rawLeads = useSelector(selectUnifiedCRMLeads);
   const [bookingSyncTick, setBookingSyncTick] = useState(0);
   useEffect(() => {
-    const bump = () => setBookingSyncTick(t => t + 1);
-    window.addEventListener('storage', bump);
-    window.addEventListener('gos-booking-change', bump);
-    return () => {
-      window.removeEventListener('storage', bump);
-      window.removeEventListener('gos-booking-change', bump);
+    if (!isTabActive) return;
+    const onStorage = (event: StorageEvent) => {
+      if (
+        event.key &&
+        event.key !== 'gos.booking.pending-leads.v1' &&
+        event.key !== 'gos-crm-leads-v1' &&
+        event.key !== 'gos.booking.appointments.v2'
+      ) {
+        return;
+      }
+      setBookingSyncTick(t => t + 1);
     };
-  }, []);
+    const onBooking = () => setBookingSyncTick(t => t + 1);
+    window.addEventListener('storage', onStorage);
+    window.addEventListener('gos-booking-change', onBooking);
+    return () => {
+      window.removeEventListener('storage', onStorage);
+      window.removeEventListener('gos-booking-change', onBooking);
+    };
+  }, [isTabActive]);
   const leads = useMemo(() => {
     void bookingSyncTick;
     const entityLeads: any[] = (() => {
@@ -394,22 +528,6 @@ export function CRMLeads({ notify, isContactsPage }: { notify: (message: string)
   const [rowsPerPage, setRowsPerPage] = useState(10);
   const [taskQuery, setTaskQuery] = useState("");
   const deferredTaskQuery = useDeferredValue(taskQuery);
-  const [customTemplates, setCustomTemplates] = useState(loadCustomTemplates);
-  const [presetPage, setPresetPage] = useState(1);
-  const systemPresets = usePipelineTemplateCatalog();
-  const presetList: (typeof customTemplates[number] & { templatePurchase?: import('../backend/templatePricing').PurchasableTemplate })[] = [...systemPresets, ...customTemplates];
-  const [compactPresets, setCompactPresets] = useState(
-    () => window.innerWidth < 1100 || window.innerHeight < 700,
-  );
-  useEffect(() => {
-    const resize = () =>
-      setCompactPresets(window.innerWidth < 1100 || window.innerHeight < 700);
-    window.addEventListener("resize", resize);
-    return () => window.removeEventListener("resize", resize);
-  }, []);
-  const presetSize = compactPresets ? 2 : 6;
-  const presetPages = Math.max(1, Math.ceil(presetList.length / presetSize));
-  const currentPresetPage = Math.min(presetPage, presetPages);
   const contactScope = JSON.stringify([
     query,
     filters,
@@ -423,9 +541,10 @@ export function CRMLeads({ notify, isContactsPage }: { notify: (message: string)
     setContactPagination({ page, scope: contactScope });
   const [today, setToday] = useState(localDateKey);
   useEffect(() => {
+    if (!isTabActive || isContactsOnly) return;
     const timer = window.setInterval(() => setToday(localDateKey()), 60000);
     return () => window.clearInterval(timer);
-  }, []);
+  }, [isTabActive, isContactsOnly]);
   const [taskTitle, setTaskTitle] = useState("");
   const [taskLead, setTaskLead] = useState("");
   const [taskDue, setTaskDue] = useState("");
@@ -531,10 +650,29 @@ export function CRMLeads({ notify, isContactsPage }: { notify: (message: string)
   const isInitialLoading = leads.length === 0 && (api.loading || !leadsServerReady);
   const close = () => { if (!actions.busy && !messageBusy) setDialog(null); };
   const openLead = useCallback((id: string) => setQuickId(id), []);
+  const handleDragStart = useCallback((id: string) => setDragged(id), []);
   const handleDragEnd = useCallback(() => {
     setDragged(null);
     setOver(null);
   }, []);
+  const handleDragOverStage = useCallback((stageId: import('../types/business').LeadStage) => {
+    setOver(prev => (prev === stageId ? prev : stageId));
+  }, []);
+  const handleDragLeaveStage = useCallback(() => {
+    setOver(prev => (prev === null ? prev : null));
+  }, []);
+  const handleDropStage = useCallback(
+    (stageId: import('../types/business').LeadStage, stageLabel: string, droppedId: string) => {
+      if (droppedId && active.some((l) => l.id === droppedId)) {
+        void dispatch(moveLead({ id: droppedId, stage: stageId }));
+        notify(`Lead moved to ${stageLabel}.`);
+      }
+      setDragged(null);
+      setOver(null);
+    },
+    [active, dispatch, notify],
+  );
+  const handleOpenSettings = useCallback(() => setDialog("settings"), []);
   const handleMoveLead = useCallback(
     (id: string, stage: import('../types/business').LeadStage) => {
       void dispatch(moveLead({ id, stage }));
@@ -542,10 +680,10 @@ export function CRMLeads({ notify, isContactsPage }: { notify: (message: string)
     },
     [dispatch, notify],
   );
-  const newLead = (stage = pipeline.stages[0].id) => {
-    setAddStage(stage);
+  const newLead = useCallback((stage?: import('../types/business').LeadStage) => {
+    setAddStage(stage ?? pipeline.stages[0].id);
     setDialog("add");
-  };
+  }, [pipeline.stages]);
   const resetFilters = () => {
     setFilters({ source: "", tag: "", owner: "", stage: "", status: "" });
     setQuery("");
@@ -668,7 +806,6 @@ export function CRMLeads({ notify, isContactsPage }: { notify: (message: string)
   );
   return (
     <CRMActionBoundary busy={actions.busy}><div className={`flex flex-col overflow-hidden crm2-page crm-workspace crm-pipeline-workspace${isContactsOnly ? ' crm-contacts-page' : ''}`}>
-      {templatePurchase.checkout}
       {api.error && <p className="crm-error" role="alert">{api.error} <button onClick={api.retry}>{translateText("Retry")}</button></p>}
       {api.syncing && <span className="sr-only" role="status" aria-live="polite">{translateText("Loading CRM…")}</span>}
       <header className="crm2-header">
@@ -898,107 +1035,31 @@ export function CRMLeads({ notify, isContactsPage }: { notify: (message: string)
                 gridTemplateColumns: `repeat(${pipeline.stages.length}, minmax(155px, 1fr))`,
               }}
             >
-              {localizeNode(pipeline.stages.map((stage) => {
+              {pipeline.stages.map((stage) => {
                 const cards = cardsByStage.get(stage.id) ?? [];
                 return (
-                  <section
+                  <KanbanColumn
                     key={stage.id}
-                    className={`crm-kanban-column ${over === stage.id ? "crm-drop-active" : ""}`}
-                    aria-label={formatDisplayMessage('{{0}} stage', stage.label)}
-                    onDragOver={(e) => {
-                      e.preventDefault();
-                      e.dataTransfer.dropEffect = "move";
-                      setOver(stage.id);
-                    }}
-                    onDragLeave={(e) => {
-                      if (!e.currentTarget.contains(e.relatedTarget as Node))
-                        setOver(null);
-                    }}
-                    onDrop={(e) => {
-                      e.preventDefault();
-                      const id =
-                        e.dataTransfer.getData("text/plain") || dragged;
-                      if (id && active.some((l) => l.id === id)) {
-                        void dispatch(moveLead({ id, stage: stage.id }));
-                        notify(`Lead moved to ${stage.label}.`);
-                      }
-                      setDragged(null);
-                      setOver(null);
-                    }}
-                  >
-                    <div className="crm-stage-head">
-                      <div>
-                        <i style={{ background: stage.color }} />
-                        <b>{stage.label}</b>
-                        <span className="tabular-nums">{localizeNode(cards.length)}</span>
-                        <OptionsMenu
-                          label={`Options for ${stage.label} stage`}
-                          actions={[
-                            {
-                              label: "Edit stage settings",
-                              onSelect: () => setDialog("settings"),
-                            },
-                            {
-                              label: "Add lead to stage",
-                              onSelect: () => newLead(stage.id),
-                            },
-                          ]}
-                        />
-                      </div>
-                      <small>
-                        <span dir="ltr" className="tabular-nums">{stageMoney(cards as { value?: number; currency?: string }[])}</span>
-                      </small>
-                      <button
-                        className="crm-stage-add"
-                        aria-label={formatDisplayMessage('Add lead to {{0}}', stage.label)}
-                        onClick={() => newLead(stage.id)}
-                      >
-                        <Plus size={12} />{translateText("Add Lead")}</button>
-                    </div>
-                    <div className="min-h-0 overflow-y-auto crm-stage-cards">
-                      {isInitialLoading ? (
-                        <div className="crm-stage-skeleton-list" aria-hidden="true">
-                          {[0, 1, 2].map((idx) => (
-                            <div key={idx} className="crm-skeleton-card">
-                              <div className="crm-skeleton-row">
-                                <span className="crm-skel crm-skel-avatar" />
-                                <div className="crm-skeleton-lines">
-                                  <span className="crm-skel crm-skel-title" />
-                                  <span className="crm-skel crm-skel-sub" />
-                                </div>
-                              </div>
-                              <span className="crm-skel crm-skel-pill" />
-                            </div>
-                          ))}
-                        </div>
-                      ) : (
-                        <>
-                          {cards.map((lead) => (
-                            <LeadCard
-                              key={lead.id}
-                              lead={lead}
-                              pipeline={pipeline}
-                              base={base}
-                              onOpen={() => openLead(lead.id)}
-                              dragging={dragged === lead.id}
-                              onDragStart={setDragged}
-                              onDragEnd={handleDragEnd}
-                              onMove={handleMoveLead}
-                            />
-                          ))}
-                          {localizeNode(cards.length === 0 && (
-                            <div className="crm-empty-stage">
-                              <Users size={20} />
-                              <span>{translateText("No leads yet")}</span>
-                              <small>{translateText("Drop a lead or add one above")}</small>
-                            </div>
-                          ))}
-                        </>
-                      )}
-                    </div>
-                  </section>
+                    stage={stage}
+                    cards={cards}
+                    stageTotal={stageMoney(cards as { value?: number; currency?: string }[])}
+                    pipeline={pipeline}
+                    base={base}
+                    isOver={over === stage.id}
+                    draggedId={dragged}
+                    isInitialLoading={isInitialLoading}
+                    onDragOverStage={handleDragOverStage}
+                    onDragLeaveStage={handleDragLeaveStage}
+                    onDropStage={handleDropStage}
+                    onOpenSettings={handleOpenSettings}
+                    onAddLead={newLead}
+                    onOpenLead={openLead}
+                    onDragStartLead={handleDragStart}
+                    onDragEndLead={handleDragEnd}
+                    onMoveLead={handleMoveLead}
+                  />
                 );
-              }))}
+              })}
             </div>
           ) : (
             <>
@@ -1220,92 +1281,21 @@ export function CRMLeads({ notify, isContactsPage }: { notify: (message: string)
           )}
         </>
       )}
-      {localizeNode(tab === "templates" && (
-        <div className="crm-presets-viewport">
-          <div className="crm-section-heading">
-            <div>
-              <h2>{translateText("A pipeline for every kind of business")}</h2>
-              <p>{translateText("Choose a preset or create a template with your own stages.")}</p>
-            </div>
-            <button
-              className="crm2-btn-primary"
-              onClick={() => setDialog("template")}
-            >
-              <Plus size={14} />{translateText("New template")}</button>
-          </div>
-          <div className="crm-presets">
-            {localizeNode(presetList
-              .slice(
-                (currentPresetPage - 1) * presetSize,
-                currentPresetPage * presetSize,
-              )
-              .map((template, index) => (
-                <article key={template.name}>
-                  <span
-                    className="crm-preset-icon"
-                    style={{
-                      color: colors[index % colors.length],
-                      background: colors[index % colors.length] + "15",
-                    }}
-                  >
-                    <Workflow size={18} />
-                  </span>
-                  <h3>{template.name}</h3>
-                  <p>{localizeNode(template.description)}</p>
-                  <TemplatePriceBadge value={template.templatePurchase}/>
-                  <div className="crm-preset-stages">
-                    {localizeNode(template.stages.map((s, i) => (
-                      <span key={i}>{localizeNode(s)}</span>
-                    )))}
-                  </div>
-                  <button
-                    className="crm2-btn-primary"
-                    onClick={async () => {
-                      const installPreset = async () => {
-                      const id = crypto.randomUUID();
-                      const presetIndex = -1; // Catalog configurations always use their current saved stages.
-                      const saved = presetIndex >= 0 ? await actions.run(() => installGosPreset(['new-lead', 'service-business', 'consultation-booking', 'sales-high-ticket', 'follow-up'][presetIndex])) : await dispatch(
-                        savePipeline({
-                          id,
-                          name: template.name,
-                          stages: templateStages(template.stages),
-                        }),
-                      );
-                      if (!saved) return false;
-                      navigate(base + "/pipeline?pipeline=" + saved.id);
-                      notify(
-                        template.name +
-                          " installed. Add contacts or customize its stages.",
-                      );
-                      };
-                      if (template.templatePurchase) await templatePurchase.choose(template.templatePurchase, installPreset);
-                      else await installPreset();
-                    }}
-                  >
-                    <Plus size={13} />{translateText("Use this pipeline")}</button>
-                </article>
-              )))}
-          </div>
-          <footer className="crm-pagination">
-            <span>
-              {localizeNode(presetList.length)}{translateText(" templates · ")}{localizeNode(pipelines.length)}{translateText(" saved pipelines")}</span>
-            <div>
-              <button
-                className="crm2-btn-secondary"
-                disabled={currentPresetPage === 1}
-                onClick={() => setPresetPage(currentPresetPage - 1)}
-              >{translateText("Previous")}</button>
-              <span>{translateText("Page ")}{localizeNode(currentPresetPage)}{translateText(" of ")}{localizeNode(presetPages)}
-              </span>
-              <button
-                className="crm2-btn-secondary"
-                disabled={currentPresetPage === presetPages}
-                onClick={() => setPresetPage(currentPresetPage + 1)}
-              >{translateText("Next")}</button>
-            </div>
-          </footer>
-        </div>
-      ))}
+      {tab === "templates" && (
+        <Suspense fallback={null}>
+          <CRMPipelineTemplatesTab
+            pipelinesCount={pipelines.length}
+            base={base}
+            navigate={navigate}
+            notify={notify}
+            runAction={actions.run}
+            dispatchAction={dispatch}
+            dialogOpen={dialog === "template"}
+            onOpenCreate={() => setDialog("template")}
+            onCloseDialog={close}
+          />
+        </Suspense>
+      )}
       {localizeNode(tab === "activities" && (
         <div className="crm-scroll-content">
           <div className="crm-section-heading">
@@ -1574,116 +1564,126 @@ export function CRMLeads({ notify, isContactsPage }: { notify: (message: string)
           </div>
         </div>
       ))}
-      {localizeNode(dialog === "template" && (
-        <TemplateDialog
-          existingNames={presetList.map((t) => t.name)}
-          close={close}
-          created={(template) => {
-            setCustomTemplates([...customTemplates, template]);
-            setPresetPage(Math.ceil((presetList.length + 1) / presetSize));
-            close();
-            notify("Custom template saved.");
-          }}
-        />
-      ))}
       {localizeNode(dialog === "add" && (
-        <AddLeadDialog
-          pipeline={pipeline}
-          initialStage={addStage}
-          close={close}
-          created={(id) => {
-            close();
-            notify("Lead created.");
-            openLead(id);
-          }}
-        />
+        <Suspense fallback={null}>
+          <AddLeadDialog
+            pipeline={pipeline}
+            initialStage={addStage}
+            close={close}
+            created={(id) => {
+              close();
+              notify("Lead created.");
+              openLead(id);
+            }}
+          />
+        </Suspense>
       ))}
       {localizeNode(dialog === "settings" && (
-        <SettingsDialog pipeline={pipeline} close={close} notify={notify} onQA={() => setDialog("qa")} />
+        <Suspense fallback={null}>
+          <SettingsDialog pipeline={pipeline} close={close} notify={notify} onQA={() => setDialog("qa")} />
+        </Suspense>
       ))}
-      {dialog === "qa" && <APIQADialog pipelineId={pipeline.id} leadId={chosen[0] || visible[0]?.id} close={close}/>}
-      {dialog === 'message' && <Dialog title={translateText('Bulk WhatsApp message')} wide close={close}>
-        <div className="cp-root" style={{ padding: 20 }}>
-          <Suspense fallback={<p role="status">{translateText('Loading…')}</p>}>
-            <BulkCampaignWizard contacts={messageContacts} onBusyChange={setMessageBusy} onDone={() => { setMessageBusy(false); setDialog(null); }} />
-          </Suspense>
-        </div>
-      </Dialog>}
+      {dialog === "qa" && (
+        <Suspense fallback={null}>
+          <APIQADialog pipelineId={pipeline.id} leadId={chosen[0] || visible[0]?.id} close={close}/>
+        </Suspense>
+      )}
+      {dialog === 'message' && (
+        <Suspense fallback={null}>
+          <Dialog title={translateText('Bulk WhatsApp message')} wide close={close}>
+            <div className="cp-root" style={{ padding: 20 }}>
+              <Suspense fallback={<p role="status">{translateText('Loading…')}</p>}>
+                <BulkCampaignWizard contacts={messageContacts} onBusyChange={setMessageBusy} onDone={() => { setMessageBusy(false); setDialog(null); }} />
+              </Suspense>
+            </div>
+          </Dialog>
+        </Suspense>
+      )}
       {localizeNode(dialog === "import" && (
-        <ImportDialog pipeline={pipeline} close={close} notify={notify} />
+        <Suspense fallback={null}>
+          <ImportDialog pipeline={pipeline} close={close} notify={notify} />
+        </Suspense>
       ))}
       {localizeNode(dialog === "bulk" && (
-        <Dialog
-          title={translateText(`${bulkAction === "tag" ? "Tag" : bulkAction === "owner" ? "Assign owner to" : "Move"} ${chosen.length} contacts`)}
-          close={close}
-        >
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              runBulk();
-            }}
+        <Suspense fallback={null}>
+          <Dialog
+            title={translateText(`${bulkAction === "tag" ? "Tag" : bulkAction === "owner" ? "Assign owner to" : "Move"} ${chosen.length} contacts`)}
+            close={close}
           >
-            <div className="crm-dialog-content">
-              <label className="crm-field">
-                {localizeNode(bulkAction === "tag"
-                  ? "Tag name"
-                  : bulkAction === "owner"
-                    ? "Owner"
-                    : "Stage")}
-                {localizeNode(bulkAction === "tag" ? (
-                  <input
-                    value={bulkValue}
-                    onChange={(e) => setBulkValue(e.target.value)}
-                    required
-                  />
-                ) : (
-                  <CustomSelect
-                    value={bulkValue}
-                    onChange={(val) => setBulkValue(val)}
-                    options={
-                      bulkAction === "owner"
-                        ? [
-                            ...new Set([
-                              ...supportWorkspaceMembers.filter(m => m.active !== false && m.name).map(m => m.name),
-                              ...owners,
-                              ...leads.map((l) => l.owner),
-                            ]),
-                          ].map((o) => ({ value: o, label: <bdi>{o}</bdi> }))
-                        : pipeline.stages.map((s) => ({
-                            value: s.id,
-                            label: <bdi>{s.label}</bdi>,
-                          }))
-                    }
-                  />
-                ))}
-              </label>
-            </div>
-            <div className="crm-dialog-footer">
-              <button className="crm2-btn-primary" disabled={!bulkValue.trim()}>{translateText("Apply changes")}</button>
-            </div>
-          </form>
-        </Dialog>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                runBulk();
+              }}
+            >
+              <div className="crm-dialog-content">
+                <label className="crm-field">
+                  {localizeNode(bulkAction === "tag"
+                    ? "Tag name"
+                    : bulkAction === "owner"
+                      ? "Owner"
+                      : "Stage")}
+                  {localizeNode(bulkAction === "tag" ? (
+                    <input
+                      value={bulkValue}
+                      onChange={(e) => setBulkValue(e.target.value)}
+                      required
+                    />
+                  ) : (
+                    <CustomSelect
+                      value={bulkValue}
+                      onChange={(val) => setBulkValue(val)}
+                      options={
+                        bulkAction === "owner"
+                          ? [
+                              ...new Set([
+                                ...supportWorkspaceMembers.filter(m => m.active !== false && m.name).map(m => m.name),
+                                ...owners,
+                                ...leads.map((l) => l.owner),
+                              ]),
+                            ].map((o) => ({ value: o, label: <bdi>{o}</bdi> }))
+                          : pipeline.stages.map((s) => ({
+                              value: s.id,
+                              label: <bdi>{s.label}</bdi>,
+                            }))
+                      }
+                    />
+                  ))}
+                </label>
+              </div>
+              <div className="crm-dialog-footer">
+                <button className="crm2-btn-primary" disabled={!bulkValue.trim()}>{translateText("Apply changes")}</button>
+              </div>
+            </form>
+          </Dialog>
+        </Suspense>
       ))}
       {localizeNode(dialog === "delete" && (
-        <Dialog title={translateText("Delete selected contacts?")} close={close}>
-          <div className="crm-dialog-content">
-            <p>{translateText("This permanently deletes ")}{localizeNode(chosen.length)}{translateText(" contacts and their activities, notes and tasks.")}</p>
-          </div>
-          <div className="crm-dialog-footer">
-            <button className="crm2-btn-secondary" onClick={close}>{translateText("Cancel")}</button>
-            <button
-              className="crm-delete-button"
-              onClick={async () => {
-                if (!await dispatch(deleteLeads(chosen))) return;
-                setSelected([]);
-                close();
-                notify("Contacts deleted.");
-              }}
-            >{translateText("Delete contacts")}</button>
-          </div>
-        </Dialog>
+        <Suspense fallback={null}>
+          <Dialog title={translateText("Delete selected contacts?")} close={close}>
+            <div className="crm-dialog-content">
+              <p>{translateText("This permanently deletes ")}{localizeNode(chosen.length)}{translateText(" contacts and their activities, notes and tasks.")}</p>
+            </div>
+            <div className="crm-dialog-footer">
+              <button className="crm2-btn-secondary" onClick={close}>{translateText("Cancel")}</button>
+              <button
+                className="crm-delete-button"
+                onClick={async () => {
+                  if (!await dispatch(deleteLeads(chosen))) return;
+                  setSelected([]);
+                  close();
+                  notify("Contacts deleted.");
+                }}
+              >{translateText("Delete contacts")}</button>
+            </div>
+          </Dialog>
+        </Suspense>
       ))}
-      {quickLead && <LeadQuickView key={quickLead.id} lead={quickLead} busy={actions.busy} close={() => setQuickId(null)} fullRecord={() => navigate(`${base}/opportunities/${encodeURIComponent(quickLead.id)}`)} save={changes => dispatch(updateLead({ id: quickLead.id, changes }))}/>}
+      {quickLead && (
+        <Suspense fallback={null}>
+          <LeadQuickView key={quickLead.id} lead={quickLead} busy={actions.busy} close={() => setQuickId(null)} fullRecord={() => navigate(`${base}/opportunities/${encodeURIComponent(quickLead.id)}`)} save={changes => dispatch(updateLead({ id: quickLead.id, changes }))}/>
+        </Suspense>
+      )}
     </div></CRMActionBoundary>
   );
 }

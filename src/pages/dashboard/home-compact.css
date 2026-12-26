@@ -56,8 +56,8 @@ html.dark .gos-home-dashboard [data-dashboard-section="quick-actions"].gos-quick
 }
 
 .gos-home-dashboard .gos-quick-action {
-  min-height: 35px;
-  padding: 4px 10px;
+  min-height: 38px;
+  padding: 5px 10px;
   border-radius: 10px;
   background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
   border: 1px solid #e2e8f0;
@@ -102,8 +102,8 @@ html.dark .gos-home-dashboard .gos-quick-action:hover {
 
 /* KPI Cards — Compact & Balanced */
 .gos-home-dashboard [data-dashboard-section="metrics"] article {
-  min-height: 66px;
-  padding: 9px 14px;
+  min-height: 72px;
+  padding: 10px 14px;
 }
 
 .gos-home-dashboard [data-dashboard-section="metrics"] article .truncate {
@@ -205,12 +205,12 @@ html.dark .gos-home-dashboard .gos-quick-action:hover {
     padding: 4px 8px;
   }
   .gos-home-dashboard .gos-quick-action {
-    min-height: 31px;
-    padding: 3px 8px;
+    min-height: 34px;
+    padding: 4px 8px;
   }
   .gos-home-dashboard [data-dashboard-section="metrics"] article {
-    min-height: 56px;
-    padding: 7px 12px;
+    min-height: 60px;
+    padding: 8px 12px;
   }
   .gos-home-dashboard [data-dashboard-section="metrics"] article .tabular-nums {
     font-size: 19px;
@@ -253,7 +253,8 @@ html.dark .gos-home-dashboard .gos-quick-action:hover {
     padding-inline-end: 0;
     white-space: normal;
   }
-  .gos-home-dashboard [data-dashboard-section="metrics"] .sparkline {
+  .gos-home-dashboard [data-dashboard-section="metrics"] .sparkline,
+  .gos-home-dashboard [data-dashboard-section="metrics"] .sparkline-wrap {
     display: none;
   }
 }

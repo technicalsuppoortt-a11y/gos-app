@@ -66,25 +66,35 @@ function initial(key: string): Notice[] {
   return [];
 }
 
-export function NotificationCenter() {
+export const NotificationCenter = React.memo(function NotificationCenter({
+  isUserWorkspace,
+}: {
+  isUserWorkspace?: boolean;
+}) {
   const userId = useSelector((s: RootState) => s.auth.user?.id || 'demo');
-  return <NotificationCenterContent key={userId} />;
+  if (typeof isUserWorkspace === 'boolean') {
+    return <NotificationCenterContent key={userId} isUserWorkspace={isUserWorkspace} />;
+  }
+  return <NotificationCenterWithLocation key={userId} />;
+});
+
+function NotificationCenterWithLocation() {
+  const location = useLocation();
+  return <NotificationCenterContent isUserWorkspace={location.pathname.startsWith('/dashboard')} />;
 }
 
-function NotificationCenterContent() {
+function NotificationCenterContent({ isUserWorkspace }: { isUserWorkspace: boolean }) {
   const { user, tenant, role } = useSelector((s: RootState) => s.auth);
   const uiLang = useUILanguage();
   const ar = uiLang.startsWith('ar');
   const t = (en: string, arabic: string) => (ar ? arabic : translateText(en));
   const navigate = useNavigate();
-  const location = useLocation();
 
   const key = `gos.notifications.v1:${user?.id || 'demo'}`;
   const [legacyNotices, setNotices] = React.useState(() => initial(key));
   const [open, setOpen] = React.useState(false);
   const [tab, setTab] = React.useState<Category>('All');
 
-  const isUserWorkspace = location.pathname.startsWith('/dashboard');
   const scope = tenant?.id || user?.id || '';
   const isOwner =
     role === 'ADMIN' ||
@@ -126,6 +136,7 @@ function NotificationCenterContent() {
     const actionableEvents = events.filter(
       event => event.type && event.type !== 'workspace.updated',
     );
+    const readIdSet = new Set(readIds);
 
     const eventNotices: Notice[] = actionableEvents.map(event => {
       const cat: Exclude<Category, 'All'> = /booking/.test(event.type)
@@ -145,7 +156,7 @@ function NotificationCenterContent() {
         detail: resEn,
         detailAr: translateText(resEn),
         at: toIsoDateString(event.createdAt),
-        read: readIds.includes(event.id),
+        read: readIdSet.has(event.id),
         deepLink:
           cat === 'Support'
             ? '/dashboard/inbox'

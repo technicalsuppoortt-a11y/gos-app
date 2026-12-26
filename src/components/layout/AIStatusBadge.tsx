@@ -1,3 +1,4 @@
+import React from 'react';
 import { Bot } from 'lucide-react';
 import { useUnifiedAIStatus } from '../../backend/aiStatusStore';
 import { useUILanguage } from '../../i18n/display';
@@ -37,7 +38,7 @@ function resolveLocalizedAiPillCopy(lang: string, isActive: boolean) {
   };
 }
 
-export function AIStatusBadge() {
+export const AIStatusBadge = React.memo(function AIStatusBadge() {
   const uiLang = useUILanguage();
   const status = useUnifiedAIStatus();
 
@@ -61,4 +62,4 @@ export function AIStatusBadge() {
       </span>
     </span>
   );
-}
+});

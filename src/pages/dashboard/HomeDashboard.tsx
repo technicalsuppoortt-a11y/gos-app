@@ -1,19 +1,18 @@
-import { eventLabel, parseTimestampMs, resourceLabel, useBusinessMetrics } from '../../backend/metrics';
+import { eventLabel, parseTimestampMs, resourceLabel, useBusinessMetrics, type BusinessEvent, type VerifiedTransaction } from '../../backend/metrics';
 import { withUniqueListIds } from '../../utils/listKeys';
 import { useEntities, useWorkspaceResourcesReady } from '../../backend/workspace';
-import { warmUserDashboardRoutes } from '../../router/userPreload';
+import { preloadUserRoute, warmUserDashboardRoutes } from '../../router/userPreload';
+import { preloadableLazy } from '../../router/preloadableLazy';
 import type { Asset } from '../asset-model';
+import type { Product } from '../commerce/model';
+import type { Conversation } from '../inbox/inboxData';
 import { formatDisplayMessage, useUILanguage, localizeNode, translateText } from '../../i18n/display';
 import React from "react";
-
-type DashboardMetrics = ReturnType<typeof useBusinessMetrics>;
-const DashboardMetricsContext = React.createContext<DashboardMetrics | null>(null);
 import { useNavigate } from "react-router-dom";
 import {
   ArrowDown,
   ArrowRight,
   ArrowUp,
-  Check,
   ChevronDown,
   ChevronRight,
   Plus,
@@ -26,13 +25,28 @@ import type { RootState } from '../../store';
 import { usePhoenixBrand } from '../../backend/phoenixBrand';
 import { useWorkspaceAccess } from '../settings/useModuleAccess';
 
+const LazyRevenueOverviewCard = preloadableLazy(() =>
+  import('./RevenueOverviewCard').then(module => ({ default: module.RevenueOverviewCard })),
+);
+
+export function preloadHomeDashboardChunks() {
+  return LazyRevenueOverviewCard.preload();
+}
+
 /* ------------------------------------------------------------------ */
 /* Design tokens                                                       */
 /* ------------------------------------------------------------------ */
 const CARD =
-  "rounded-xl border border-slate-100 bg-white shadow-sm dark:border-purple-300/[0.14] dark:bg-[#13172b] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.045),0_12px_28px_-18px_rgba(3,5,16,0.84)]";
+  "rounded-xl border border-slate-200/80 bg-white shadow-sm dark:border-purple-300/[0.14] dark:bg-[#13172b] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.045),0_12px_28px_-18px_rgba(3,5,16,0.84)]";
 const H = "text-slate-900 dark:text-white";
 const MUTED = "text-slate-500 dark:text-slate-300";
+
+const VIOLET_TONE = {
+  soft: "bg-[#f3efff] dark:bg-purple-500/15",
+  text: "text-[#7C3AED] dark:text-purple-300",
+  stroke: "var(--ws-accent, #7C3AED)",
+  tile: "bg-[#f5f2ff] border-[#EDE9FE] hover:border-[#A78BFA] dark:bg-purple-500/10 dark:border-purple-500/25",
+};
 
 type Tone =
   | "purple"
@@ -47,53 +61,18 @@ const TONES: Record<
   Tone,
   { soft: string; text: string; stroke: string; tile: string }
 > = {
-  purple: {
-    soft: "bg-[#efeaff] dark:bg-purple-500/20",
-    text: "text-[#7C3AED] dark:text-purple-300",
-    stroke: "var(--ws-accent, #7C3AED)",
-    tile: "bg-[#f5f2ff] border-[#EDE9FE] hover:border-[#A78BFA] dark:bg-purple-500/10 dark:border-purple-500/25",
-  },
-  green: {
-    soft: "bg-emerald-100/80 dark:bg-emerald-500/20",
-    text: "text-emerald-500 dark:text-emerald-300",
-    stroke: "#10B981",
-    tile: "bg-emerald-50 border-emerald-100 hover:border-emerald-200 dark:bg-emerald-500/10 dark:border-emerald-500/25",
-  },
-  blue: {
-    soft: "bg-blue-100/80 dark:bg-blue-500/20",
-    text: "text-blue-600 dark:text-blue-300",
-    stroke: "#3B82F6",
-    tile: "bg-blue-50 border-blue-100 hover:border-blue-200 dark:bg-blue-500/10 dark:border-blue-500/25",
-  },
-  orange: {
-    soft: "bg-orange-100/80 dark:bg-orange-500/20",
-    text: "text-orange-500 dark:text-orange-300",
-    stroke: "#F59E0B",
-    tile: "bg-orange-50 border-orange-100 hover:border-orange-200 dark:bg-orange-500/10 dark:border-orange-500/25",
-  },
-  sky: {
-    soft: "bg-sky-100/80 dark:bg-sky-500/20",
-    text: "text-sky-500 dark:text-sky-300",
-    stroke: "#0EA5E9",
-    tile: "bg-sky-50 border-sky-100 hover:border-sky-200 dark:bg-sky-500/10 dark:border-sky-500/25",
-  },
-  indigo: {
-    soft: "bg-indigo-100/80 dark:bg-indigo-500/20",
-    text: "text-indigo-600 dark:text-indigo-300",
-    stroke: "var(--ws-accent, #7C3AED)",
-    tile: "bg-indigo-50 border-indigo-100 hover:border-indigo-200 dark:bg-indigo-500/10 dark:border-indigo-500/25",
-  },
+  purple: VIOLET_TONE,
+  green: VIOLET_TONE,
+  blue: VIOLET_TONE,
+  orange: VIOLET_TONE,
+  sky: VIOLET_TONE,
+  indigo: VIOLET_TONE,
+  rose: VIOLET_TONE,
   slate: {
     soft: "bg-slate-100 dark:bg-white/10",
     text: "text-slate-500 dark:text-slate-300",
     stroke: "#64748B",
     tile: "bg-slate-50 border-slate-200/70 hover:border-slate-300 dark:bg-white/5 dark:border-white/10",
-  },
-  rose: {
-    soft: "bg-rose-100/80 dark:bg-rose-500/20",
-    text: "text-rose-500 dark:text-rose-300",
-    stroke: "#F43F5E",
-    tile: "bg-rose-50 border-rose-100 hover:border-rose-200 dark:bg-rose-500/10 dark:border-rose-500/25",
   },
 };
 
@@ -104,8 +83,7 @@ const TONES: Record<
 type IconProps = { size?: number; className?: string };
 const CUT = "var(--icon-cut,#fff)";
 function solid(children: React.ReactNode) {
-  return function SolidIcon({ size = 20, className = "" }: IconProps) {
-  useUILanguage();
+  return React.memo(function SolidIcon({ size = 20, className = "" }: IconProps) {
     return (
       <svg
         width={size}
@@ -115,10 +93,10 @@ function solid(children: React.ReactNode) {
         className={className}
         aria-hidden="true"
       >
-        {localizeNode(children)}
+        {children}
       </svg>
     );
-  };
+  });
 }
 const IcUsers = solid(
   <>
@@ -332,17 +310,9 @@ const IcGlobe = solid(
 );
 
 /* ------------------------------------------------------------------ */
-/* Mock data                                                           */
+/* Static navigation & action descriptors                              */
 /* ------------------------------------------------------------------ */
-type IconC = React.FC<IconProps>;
-const KPIS: {
-  label: string;
-  value: string;
-  change: string;
-  icon: IconC;
-  tone: Tone;
-  points: number[];
-}[] = [];
+type IconC = React.ComponentType<IconProps>;
 
 const QUICK_ACTIONS: { label: string; module: string; icon: IconC; tone: Tone; to: string }[] =
   [
@@ -357,35 +327,35 @@ const QUICK_ACTIONS: { label: string; module: string; icon: IconC; tone: Tone; t
       label: "Create Website",
       module: "funnels",
       icon: IcWebsite,
-      tone: "blue",
+      tone: "purple",
       to: "/dashboard/websites?action=new",
     },
     {
       label: "Add Product",
       module: "products",
       icon: IcBagPlus,
-      tone: "green",
+      tone: "purple",
       to: "/dashboard/products-payments/products/new",
     },
     {
       label: "New Campaign",
       module: "follow-up",
       icon: IcSend,
-      tone: "orange",
+      tone: "purple",
       to: "/dashboard/automation?tab=campaigns&action=new",
     },
     {
       label: "Add Contact",
       module: "contacts",
       icon: IcUserPlus,
-      tone: "sky",
+      tone: "purple",
       to: "/dashboard/contacts?action=new",
     },
     {
       label: "Book Appointment",
       module: "booking",
       icon: IcCalendarPlus,
-      tone: "indigo",
+      tone: "purple",
       to: "/dashboard/booking/appointments/new?returnTo=bookings",
     },
   ];
@@ -426,7 +396,7 @@ const TOOLS: {
     name: "Calendars",
     meta: "Open workspace",
     icon: IcCalendar,
-    tone: "green",
+    tone: "purple",
     to: "/dashboard/booking",
     module: "booking",
   },
@@ -434,7 +404,7 @@ const TOOLS: {
     name: "Products",
     meta: "Open workspace",
     icon: IcBag,
-    tone: "rose",
+    tone: "purple",
     to: "/dashboard/products",
     module: "products",
   },
@@ -442,32 +412,16 @@ const TOOLS: {
     name: "Automations",
     meta: "Open workspace",
     icon: IcWorkflow,
-    tone: "green",
+    tone: "purple",
     to: "/dashboard/follow-up",
     module: "follow-up",
   },
 ];
 
-const ACTIVITY: { text: string; time: string; icon: IconC; tone: Tone }[] = [];
-
-const FUNNELS = [];
-
-const PRODUCTS = [];
-
-/* Daily revenue (Oct 1 → Oct 31), scaled so the period totals exactly €24,680 */
-const REVENUE_DAYS: number[] = Array.from({ length: 30 }, () => 0);
-
-const RANGES = {
-  "7": { label: "Last 7 Days", growth: "9.4%", compare: "vs previous week" },
-  "30": { label: "Last 30 Days", growth: "—", compare: "vs last month" },
-} as const;
-type RangeKey = keyof typeof RANGES;
-
-
 /* ------------------------------------------------------------------ */
 /* Small building blocks                                               */
 /* ------------------------------------------------------------------ */
-function IconTile({
+const IconTile = React.memo(function IconTile({
   icon: Icon,
   tone,
   size = "md",
@@ -476,13 +430,12 @@ function IconTile({
   tone: Tone;
   size?: "xs" | "sm" | "md";
 }) {
-  useUILanguage();
   const t = TONES[tone];
   const box =
     size === "xs"
       ? "h-6 w-6 rounded-md"
       : size === "sm"
-        ? "h-8 w-8 rounded-lg"
+        ? "h-9 w-9 rounded-xl"
         : "h-10 w-10 rounded-xl";
   return (
     <span
@@ -491,9 +444,9 @@ function IconTile({
       <Icon size={size === "xs" ? 13 : size === "sm" ? 16 : 20} />
     </span>
   );
-}
+});
 
-function SectionHeader({
+const SectionHeader = React.memo(function SectionHeader({
   title,
   subtitle,
   action,
@@ -523,7 +476,7 @@ function SectionHeader({
             className="inline-flex shrink-0 items-center gap-1 rounded-md border border-purple-100 bg-white px-2 py-0.5 text-[11px] font-semibold text-[#7C3AED] transition hover:border-purple-200 hover:bg-purple-50 dark:border-purple-500/30 dark:bg-transparent dark:text-purple-300 dark:hover:bg-purple-500/10"
           >
             {localizeNode(action)}
-            <ArrowRight size={11} />
+            <ArrowRight size={11} className="rtl:rotate-180" />
           </button>
         ) : (
           <button
@@ -534,16 +487,16 @@ function SectionHeader({
             {localizeNode(action)}
             <ArrowRight
               size={11}
-              className="transition-transform group-hover:translate-x-0.5 rtl:group-hover:-translate-x-0.5"
+              className="transition-transform rtl:rotate-180 group-hover:translate-x-0.5 rtl:group-hover:-translate-x-0.5"
             />
           </button>
         )))}
     </div>
   );
-}
+});
 
 /** Smooth sparkline (Catmull-Rom → cubic Bézier) with soft gradient fill. */
-function Sparkline({
+const Sparkline = React.memo(function Sparkline({
   points,
   color,
   className = "",
@@ -552,29 +505,34 @@ function Sparkline({
   color: string;
   className?: string;
 }) {
-  useUILanguage();
   const id = React.useId().replace(/:/g, "");
   const w = 120,
     h = 48,
     pad = 4;
-  const max = Math.max(...points),
-    min = Math.min(...points);
-  const xy = points.map((p, i) => [
-    (i / (points.length - 1)) * w,
-    h - pad - ((p - min) / (max - min || 1)) * (h - pad * 2),
-  ]);
-  let d = `M${xy[0][0]},${xy[0][1]}`;
-  for (let i = 0; i < xy.length - 1; i++) {
-    const p0 = xy[i - 1] ?? xy[i],
-      p1 = xy[i],
-      p2 = xy[i + 1],
-      p3 = xy[i + 2] ?? p2;
-    const c1 = [p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6];
-    const c2 = [p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6];
-    d += ` C${c1[0]},${c1[1]} ${c2[0]},${c2[1]} ${p2[0]},${p2[1]}`;
-  }
+  const d = React.useMemo(() => {
+    if (!points.length) return `M0,${h - pad}`;
+    if (points.length === 1) return `M0,${h / 2} L${w},${h / 2}`;
+    const max = Math.max(...points),
+      min = Math.min(...points);
+    const xy = points.map((p, i) => [
+      (i / (points.length - 1)) * w,
+      h - pad - ((p - min) / (max - min || 1)) * (h - pad * 2),
+    ]);
+    let path = `M${xy[0][0]},${xy[0][1]}`;
+    for (let i = 0; i < xy.length - 1; i++) {
+      const p0 = xy[i - 1] ?? xy[i],
+        p1 = xy[i],
+        p2 = xy[i + 1],
+        p3 = xy[i + 2] ?? p2;
+      const c1 = [p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6];
+      const c2 = [p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6];
+      path += ` C${c1[0]},${c1[1]} ${c2[0]},${c2[1]} ${p2[0]},${p2[1]}`;
+    }
+    return path;
+  }, [points]);
   return (
     <svg
+      style={{ direction: 'ltr' }}
       viewBox={`0 0 ${w} ${h}`}
       className={className}
       preserveAspectRatio="none"
@@ -597,10 +555,9 @@ function Sparkline({
       />
     </svg>
   );
-}
+});
 
-function ProgressRing({ value }: { value: number }) {
-  useUILanguage();
+const ProgressRing = React.memo(function ProgressRing({ value }: { value: number }) {
   const r = 9,
     c = 2 * Math.PI * r;
   return (
@@ -626,17 +583,16 @@ function ProgressRing({ value }: { value: number }) {
       <IcTarget size={10} className="text-[#7C3AED] dark:text-purple-300" />
     </span>
   );
-}
+});
 
 /** Round tinted badge used by the hero stat pills. */
-function RoundBadge({
+const RoundBadge = React.memo(function RoundBadge({
   icon: Icon,
   className,
 }: {
   icon: IconC;
   className: string;
 }) {
-  useUILanguage();
   return (
     <span
       className={`grid h-5 w-5 shrink-0 place-items-center rounded-full ${className}`}
@@ -644,7 +600,7 @@ function RoundBadge({
       <Icon size={11} />
     </span>
   );
-}
+});
 
 /* ------------------------------------------------------------------ */
 /* Floating "Create New" quick-create menu (compact)                   */
@@ -652,52 +608,49 @@ function RoundBadge({
 const CREATE_ITEMS: {
   label: string;
   icon: IconC;
-  color: string;
   to: string;
   module: string;
 }[] = [
   {
     label: "Funnel",
     icon: IcFunnel,
-    color: "#F2542D",
     to: "/dashboard/funnels?action=new",
     module: "funnels",
   },
   {
     label: "Website",
     icon: IcWebsite,
-    color: "#13B5C8",
     to: "/dashboard/websites?action=new",
     module: "funnels",
   },
   {
     label: "Product",
     icon: IcBag,
-    color: "#F59E0B",
     to: "/dashboard/products-payments/products/new",
     module: "products",
   },
   {
     label: "Campaign",
     icon: IcSend,
-    color: "#3B82F6",
     to: "/dashboard/automation?tab=campaigns&action=new",
     module: "follow-up",
   },
   {
     label: "Contact",
     icon: IcUsers,
-    color: "#7C3AED",
     to: "/dashboard/contacts?action=new",
     module: "contacts",
   },
 ];
 
-function CreateNewMenu() {
+const CreateNewMenu = React.memo(function CreateNewMenu() {
   useUILanguage();
   const navigate = useNavigate();
   const { isViewer, canWrite } = useWorkspaceAccess();
-  const visibleItems = isViewer ? [] : CREATE_ITEMS.filter(item => canWrite(item.module));
+  const visibleItems = React.useMemo(
+    () => (isViewer ? [] : CREATE_ITEMS.filter(item => canWrite(item.module))),
+    [isViewer, canWrite],
+  );
   const [open, setOpen] = React.useState(false);
   const menuRef = React.useRef<HTMLElement>(null);
   const triggerRef = React.useRef<HTMLButtonElement>(null);
@@ -736,7 +689,7 @@ function CreateNewMenu() {
         onClick={() => setOpen((o) => !o)}
         className="group flex w-full items-center gap-2 rounded-lg p-1 text-slate-900 transition hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400/60 dark:text-white dark:hover:bg-white/[0.08]"
       >
-        <span className="hero-create-plus grid h-5 w-5 shrink-0 place-items-center rounded-md bg-gradient-to-br from-[#4F6BFF] to-[#7C3AED] text-white shadow-[0_4px_10px_-3px_rgba(79,107,255,0.8)] transition-transform group-hover:scale-105">
+        <span className="hero-create-plus grid h-5 w-5 shrink-0 place-items-center rounded-md bg-gradient-to-br from-[#7C3AED] to-[#6D28D9] text-white shadow-[0_4px_10px_-3px_rgba(124,58,237,0.6)] transition-transform group-hover:scale-105">
           <Plus size={13} strokeWidth={3} />
         </span>
         <span className="flex-1 text-sm font-semibold leading-normal text-start">{translateText("Create New")}</span>
@@ -764,13 +717,9 @@ function CreateNewMenu() {
                 className="group flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-start text-xs font-medium text-slate-700 transition hover:bg-slate-100 hover:text-slate-950 focus:outline-none focus-visible:ring-1 focus-visible:ring-indigo-400 dark:text-slate-200 dark:hover:bg-white/10 dark:hover:text-white"
               >
                 <span
-                  className="grid h-4 w-4 shrink-0 place-items-center rounded-[5px] text-white transition-transform group-hover:scale-110"
-                  style={{
-                    backgroundColor: item.color,
-                    ["--icon-cut" as string]: item.color,
-                  }}
+                  className="gos-create-icon grid h-5 w-5 shrink-0 place-items-center rounded-[6px] bg-[#efeaff] text-[#7C3AED] transition-transform group-hover:scale-105 dark:bg-purple-500/20 dark:text-purple-300"
                 >
-                  <item.icon size={10} />
+                  <item.icon size={11} />
                 </span>
                 <span className="flex-1 text-sm font-medium leading-normal">{translateText(item.label)}</span>
               </button>
@@ -780,58 +729,74 @@ function CreateNewMenu() {
       </div>
     </nav>
   );
-}
+});
 
 /* ------------------------------------------------------------------ */
 /* Sections                                                            */
 /* ------------------------------------------------------------------ */
-function HeroBanner() {
+const HeroBanner = React.memo(function HeroBanner({
+  leadsCount,
+  revenue,
+  money,
+  conversations,
+}: {
+  leadsCount: number;
+  revenue: number;
+  money: (amount: number) => string;
+  conversations: readonly Conversation[];
+}) {
   const phoenix = usePhoenixBrand();
-  const m = React.useContext(DashboardMetricsContext)!;
   const language = useUILanguage();
   const userName = useSelector((state: RootState) => state.auth.user?.name || 'Mohamed');
   const statsReady = useStreamReady(HERO_RESOURCES);
-  const pills = [
-    {
-      key: "goal",
-      node: <ProgressRing value={0} />,
-      title: "—",
-      sub: "monthly goal",
-    },
-    {
-      key: "leads",
-      node: (
-        <RoundBadge
-          icon={IcUsers}
-          className="bg-[#efeaff] text-[#7C3AED] dark:bg-purple-500/20 dark:text-purple-300"
-        />
-      ),
-      title: String(m.leads.length),
-      sub: "leads",
-    },
-    {
-      key: "revenue",
-      node: (
-        <RoundBadge
-          icon={IcEuroGlyph}
-          className="bg-emerald-100 text-emerald-500 dark:bg-emerald-500/20 dark:text-emerald-300"
-        />
-      ),
-      title: m.money(m.revenue),
-      sub: "revenue",
-    },
-    {
-      key: "campaigns",
-      node: (
-        <RoundBadge
-          icon={IcZap}
-          className="text-orange-500 bg-orange-100 dark:bg-orange-500/20 dark:text-orange-300"
-        />
-      ),
-      title: String(m.conversations.filter(thread => thread.aiAutoReply && !thread.takenOver).length) + " active",
-      sub: "campaigns",
-    },
-  ];
+  const activeCampaignsCount = React.useMemo(
+    () => conversations.filter(thread => thread.aiAutoReply && !thread.takenOver).length,
+    [conversations],
+  );
+  const pills = React.useMemo(
+    () => [
+      {
+        key: "goal",
+        node: <ProgressRing value={0} />,
+        title: "—",
+        sub: "monthly goal",
+      },
+      {
+        key: "leads",
+        node: (
+          <RoundBadge
+            icon={IcUsers}
+            className="bg-[#efeaff] text-[#7C3AED] dark:bg-purple-500/20 dark:text-purple-300"
+          />
+        ),
+        title: String(leadsCount),
+        sub: "leads",
+      },
+      {
+        key: "revenue",
+        node: (
+          <RoundBadge
+            icon={IcEuroGlyph}
+            className="bg-[#efeaff] text-[#7C3AED] dark:bg-purple-500/20 dark:text-purple-300"
+          />
+        ),
+        title: money(revenue),
+        sub: "revenue",
+      },
+      {
+        key: "campaigns",
+        node: (
+          <RoundBadge
+            icon={IcZap}
+            className="bg-[#efeaff] text-[#7C3AED] dark:bg-purple-500/20 dark:text-purple-300"
+          />
+        ),
+        title: String(activeCampaignsCount) + " active",
+        sub: "campaigns",
+      },
+    ],
+    [leadsCount, revenue, money, activeCampaignsCount],
+  );
   return (
     <section
       aria-labelledby="dash-greeting"
@@ -868,7 +833,7 @@ function HeroBanner() {
           id="dash-greeting"
           className="text-lg font-extrabold leading-tight tracking-tight text-[#0f1535] sm:text-xl dark:text-white"
         >
-          {language.startsWith('ar') ? 'صباح الخير، ' : translateText("Good morning, ")}{userName} <span aria-hidden="true">👋</span>
+          {language.startsWith('ar') ? 'صباح الخير، ' : translateText("Good morning, ")}{userName}
         </h1>
         <p className="mt-0.5 text-xs font-medium text-slate-600 dark:text-slate-300">
           {phoenix?.brand.tagline || phoenix?.brand.description || translateText("Here’s what’s happening with your business today.")}
@@ -895,16 +860,34 @@ function HeroBanner() {
       </div>
     </section>
   );
-}
+});
 
-function KpiRow() {
-  const m = React.useContext(DashboardMetricsContext)!;
-  const KPIS = [
-    { label: 'Total Leads', value: String(m.leads.length), icon: IcUsers, tone: 'purple' as Tone, change: '—', points: m.daily.map(day => day.events) },
-    { label: 'Verified Revenue', value: m.money(m.revenue), icon: IcEuro, tone: 'green' as Tone, change: '—', points: m.daily.map(day => day.revenue) },
-    { label: 'Active Customers', value: String(m.customers), icon: IcUserCheck, tone: 'blue' as Tone, change: '—', points: m.daily.map(day => day.events) },
-    { label: 'Bookings', value: String(m.activeBookingsCount), icon: IcCalendar, tone: 'orange' as Tone, change: '—', points: m.daily.map(day => day.events) },
-  ];
+const KpiRow = React.memo(function KpiRow({
+  leadsCount,
+  revenue,
+  customers,
+  activeBookingsCount,
+  money,
+  daily,
+}: {
+  leadsCount: number;
+  revenue: number;
+  customers: number;
+  activeBookingsCount: number;
+  money: (amount: number) => string;
+  daily: readonly { date: string; label: string; revenue: number; events: number }[];
+}) {
+  const eventPoints = React.useMemo(() => daily.map(day => day.events), [daily]);
+  const revenuePoints = React.useMemo(() => daily.map(day => day.revenue), [daily]);
+  const kpis = React.useMemo(
+    () => [
+      { label: 'Total Leads', value: String(leadsCount), icon: IcUsers, tone: 'purple' as Tone, change: '—', points: eventPoints },
+      { label: 'Verified Revenue', value: money(revenue), icon: IcEuro, tone: 'purple' as Tone, change: '—', points: revenuePoints },
+      { label: 'Active Customers', value: String(customers), icon: IcUserCheck, tone: 'purple' as Tone, change: '—', points: eventPoints },
+      { label: 'Bookings', value: String(activeBookingsCount), icon: IcCalendar, tone: 'purple' as Tone, change: '—', points: eventPoints },
+    ],
+    [leadsCount, revenue, customers, activeBookingsCount, money, eventPoints, revenuePoints],
+  );
   useUILanguage();
   return (
     <section
@@ -912,42 +895,55 @@ function KpiRow() {
       data-dashboard-section="metrics"
       className="grid shrink-0 grid-cols-2 gap-2 xl:grid-cols-4"
     >
-      {localizeNode(KPIS.map((k) => (
+      {localizeNode(kpis.map((k) => (
         <article
           key={k.label}
-          className={`${CARD} group relative flex items-center gap-2.5 overflow-hidden px-3.5 py-2.5 min-h-[68px] transition hover:-translate-y-0.5 hover:shadow-sm`}
+          className={`${CARD} group relative flex items-center gap-3 overflow-hidden px-3.5 py-2.5 min-h-[72px] transition hover:-translate-y-0.5 hover:shadow-sm`}
         >
           <IconTile icon={k.icon} tone={k.tone} size="sm" />
           <div className="flex-1 min-w-0 text-start">
-            <div className={`truncate pe-[28%] text-[11px] font-medium leading-tight ${MUTED}`}>
-              {localizeNode(k.label)}
+            <div className="flex items-center justify-between gap-2 min-w-0">
+              <div className={`min-w-0 flex-1 truncate text-[11px] font-medium leading-tight ${MUTED}`}>
+                {localizeNode(k.label)}
+              </div>
+              <div
+                dir="ltr"
+                aria-hidden="true"
+                className="sparkline-wrap shrink-0 h-5 w-[60px] xl:w-[70px] transition-transform duration-300 group-hover:scale-[1.03]"
+              >
+                <Sparkline
+                  points={k.points}
+                  color={TONES[k.tone].stroke}
+                  className="sparkline pointer-events-none block h-full w-full"
+                />
+              </div>
             </div>
             <div className="flex items-baseline gap-1.5 mt-0.5">
               <span dir="ltr" className={`whitespace-nowrap text-[21px] font-extrabold tracking-tight leading-none tabular-nums ${H}`}>
                 {localizeNode(k.value)}
               </span>
-              <span className="inline-flex items-center gap-0.5 font-semibold text-[10px] text-emerald-600 dark:text-emerald-400 leading-none">
-                <ArrowUp size={9} strokeWidth={2.8} />
-                {localizeNode(k.change)}
-              </span>
+              {k.change && k.change !== '—' && (
+                <span className="inline-flex items-center gap-0.5 font-semibold text-[10px] text-emerald-600 dark:text-emerald-400 leading-none">
+                  <ArrowUp size={9} strokeWidth={2.8} />
+                  {localizeNode(k.change)}
+                </span>
+              )}
             </div>
           </div>
-          <Sparkline
-            points={k.points}
-            color={TONES[k.tone].stroke}
-            className="sparkline pointer-events-none absolute end-2.5 top-2 ltr:right-2.5 ltr:left-auto rtl:left-2.5 rtl:right-auto h-5 w-[25%] max-w-[74px] transition-transform duration-300 group-hover:scale-[1.03]"
-          />
         </article>
       )))}
     </section>
   );
-}
+});
 
-function QuickActions() {
+const QuickActions = React.memo(function QuickActions() {
   useUILanguage();
   const navigate = useNavigate();
   const { isViewer, canWrite } = useWorkspaceAccess();
-  const visibleActions = isViewer ? [] : QUICK_ACTIONS.filter(a => canWrite(a.module));
+  const visibleActions = React.useMemo(
+    () => (isViewer ? [] : QUICK_ACTIONS.filter(a => canWrite(a.module))),
+    [isViewer, canWrite],
+  );
   if (!visibleActions.length) return null;
   return (
     <section
@@ -971,11 +967,13 @@ function QuickActions() {
                 key={a.label}
                 id={`quick-${a.label.toLowerCase().replace(/\s+/g, "-")}`}
                 type="button"
-                onClick={() => navigate(a.to)}
+                onPointerEnter={() => void preloadUserRoute(a.to)}
+                onFocus={() => void preloadUserRoute(a.to)}
+                onClick={() => React.startTransition(() => navigate(a.to))}
                 className="group gos-quick-action flex items-center justify-center gap-2 rounded-xl border px-2.5 py-1 focus:outline-none"
               >
-                <span className={`gos-qa-icon grid h-6 w-6 shrink-0 place-items-center rounded-lg ${t.soft} ${t.text}`}>
-                  <a.icon size={12} />
+                <span className={`gos-qa-icon grid h-7 w-7 shrink-0 place-items-center rounded-lg ${t.soft} ${t.text}`}>
+                  <a.icon size={13} />
                 </span>
                 <span className={`gos-qa-label text-[12px] font-semibold leading-snug ${H}`} title={translateText(a.label)}>
                   {translateText(a.label)}
@@ -987,13 +985,13 @@ function QuickActions() {
       </div>
     </section>
   );
-}
+});
 
-function ToolsGrid() {
+const ToolsGrid = React.memo(function ToolsGrid() {
   useUILanguage();
   const navigate = useNavigate();
   const { canAccess } = useWorkspaceAccess();
-  const visibleTools = TOOLS.filter(t => canAccess(t.module));
+  const visibleTools = React.useMemo(() => TOOLS.filter(t => canAccess(t.module)), [canAccess]);
   if (visibleTools.length === 0) return null;
   return (
     <section data-dashboard-section="tools" className={`${CARD} flex flex-col p-3 h-full min-h-0`}>
@@ -1006,8 +1004,10 @@ function ToolsGrid() {
           <button
             key={t.name}
             type="button"
-            onClick={() => navigate(t.to)}
-            className="group flex items-center gap-2 rounded-xl border border-slate-100 bg-white px-2.5 py-1.5 text-start transition hover:-translate-y-0.5 hover:border-purple-200 hover:shadow-sm dark:border-white/10 dark:bg-white/[0.02] dark:hover:border-purple-500/40 min-h-0"
+            onPointerEnter={() => void preloadUserRoute(t.to)}
+            onFocus={() => void preloadUserRoute(t.to)}
+            onClick={() => React.startTransition(() => navigate(t.to))}
+            className="group flex items-center gap-2.5 rounded-xl border border-slate-200/75 bg-white px-2.5 py-2 text-start transition hover:-translate-y-0.5 hover:border-purple-200 hover:shadow-sm dark:border-white/10 dark:bg-white/[0.02] dark:hover:border-purple-500/40 min-h-0"
           >
             <IconTile icon={t.icon} tone={t.tone} size="sm" />
             <span className="flex-1 min-w-0 text-start">
@@ -1020,231 +1020,25 @@ function ToolsGrid() {
             </span>
             <ChevronRight
               size={13}
-              className="shrink-0 text-slate-400 transition group-hover:translate-x-0.5 rtl:group-hover:-translate-x-0.5 group-hover:text-[#7C3AED]"
+              className="shrink-0 text-slate-400 transition rtl:rotate-180 group-hover:translate-x-0.5 rtl:group-hover:-translate-x-0.5 group-hover:text-[#7C3AED]"
             />
           </button>
         )))}
       </div>
     </section>
   );
-}
+});
 
-function RevenueOverview() {
-  const m = React.useContext(DashboardMetricsContext)!;
-  const REVENUE_DAYS = m.daily.map(day => day.revenue);
-  useUILanguage();
-  const [range, setRange] = React.useState<RangeKey>("30");
-  const [menuOpen, setMenuOpen] = React.useState(false);
-  const menuRef = React.useRef<HTMLDivElement>(null);
-  const data = React.useMemo(() => {
-    const days = range === "30" ? REVENUE_DAYS : REVENUE_DAYS.slice(-7);
-    const offset = REVENUE_DAYS.length - days.length;
-    return days.map((v, i) => ({ value: v, label: m.daily[offset + i].label }));
-  }, [range, JSON.stringify(REVENUE_DAYS)]);
-  // Fallback (before any interaction) is the latest date; afterwards the last hovered/focused
-  // bar stays selected because `active` is intentionally never cleared on mouse leave / blur.
-  const defaultActive = data.length - 1;
-  const [active, setActive] = React.useState<number | null>(null);
-  const activeIndex = active !== null && active < data.length ? active : defaultActive;
-  const total = data.reduce((a, d) => a + d.value, 0);
-  // Scale to the largest verified daily revenue, rounded up to a clean step (min 100).
-  const peak = Math.max(0, ...data.map(d => d.value));
-  const step = Math.pow(10, Math.max(2, Math.floor(Math.log10(Math.max(1, peak)))));
-  const max = Math.max(100, Math.ceil(peak / step) * step);
-  const ticks = [max, max * 0.75, max * 0.5, max * 0.25, 0].map(v => Math.round(v));
-  const showLabel = (i: number) => range === "7" || i % 5 === 0;
-
-  React.useEffect(() => {
-    const close = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node))
-        setMenuOpen(false);
-    };
-    document.addEventListener("mousedown", close);
-    return () => document.removeEventListener("mousedown", close);
-  }, []);
-
-  const pct = (v: number) => (v / max) * 100;
-  const linePts = data
-    .map((d, i) => `${((i + 0.5) / data.length) * 100},${100 - pct(d.value)}`)
-    .join(" ");
-  const activeDatum = activeIndex !== -1 ? data[activeIndex] : null;
-  return (
-    <section data-dashboard-section="revenue" className={`${CARD} flex flex-col p-3 h-full min-h-0`}>
-      <div className="flex items-start justify-between gap-3 shrink-0">
-        <div className="min-w-0 text-start">
-          <h2 className={`text-xs font-bold leading-none ${H}`}>{translateText("Revenue Overview")}</h2>
-          <div className="mt-1 flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
-            <span
-              dir="ltr"
-              className={`text-lg font-extrabold tracking-tight leading-none tabular-nums ${H}`}
-            >
-              {localizeNode(m.money(total))}
-            </span>
-            <span className="inline-flex items-center gap-1 text-[11px] whitespace-nowrap">
-              <span className="inline-flex items-center gap-0.5 font-semibold text-emerald-600 dark:text-emerald-400">
-                <ArrowUp size={11} strokeWidth={2.8} />
-                {localizeNode(RANGES[range].growth)}
-              </span>
-              <span className={MUTED}>{localizeNode(RANGES[range].compare)}</span>
-            </span>
-          </div>
-        </div>
-        <div className="relative shrink-0" ref={menuRef}>
-          <button
-            type="button"
-            id="revenue-range"
-            aria-haspopup="listbox"
-            aria-expanded={menuOpen}
-            onClick={() => setMenuOpen((o) => !o)}
-            className="inline-flex items-center gap-1 whitespace-nowrap rounded-md px-2.5 py-1 text-[11px] font-medium text-slate-600 border border-slate-200 bg-white transition hover:bg-slate-50 dark:border-white/10 dark:bg-white/5 dark:text-slate-300"
-          >
-            {localizeNode(RANGES[range].label)}
-            <ChevronDown
-              size={12}
-              className={`transition-transform ${menuOpen ? "rotate-180" : ""}`}
-            />
-          </button>
-          {menuOpen && (
-            <ul
-              role="listbox"
-              className="absolute end-0 z-20 mt-1 w-32 overflow-hidden rounded-lg border border-slate-100 bg-white p-0.5 shadow-lg dark:border-white/10 dark:bg-[#161d31] ltr:right-0 ltr:left-auto rtl:left-0 rtl:right-auto"
-            >
-              {(Object.keys(RANGES) as RangeKey[]).map((k) => (
-                <li key={k}>
-                  <button
-                    type="button"
-                    role="option"
-                    aria-selected={k === range}
-                    onClick={() => {
-                      setRange(k);
-                      setActive(null);
-                      setMenuOpen(false);
-                    }}
-                    className={`flex w-full items-center justify-between rounded-md px-2 py-1 text-[11px] transition hover:bg-slate-50 dark:hover:bg-white/5 ${k === range ? "font-semibold text-[#7C3AED]" : "text-slate-600 dark:text-slate-300"}`}
-                  >
-                    {localizeNode(RANGES[k].label)}
-                    {k === range && <Check size={11} />}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      </div>
-
-      {/* Chart canvas: fluidly adapts to row height without vertical overflow */}
-      <div className="analytics-chart mt-1.5 flex flex-1 gap-2 [direction:ltr] min-h-[86px]">
-        {/* Y axis */}
-        <div className="relative w-8 shrink-0 text-[10px] font-medium text-slate-400 tabular-nums">
-          <div className="absolute inset-x-0 bottom-[18px] top-1.5">
-            {localizeNode(ticks.map((t, i) => (
-              <span
-                key={t}
-                className="absolute end-0 leading-none -translate-y-1/2 text-right"
-                style={{ top: `${(i / (ticks.length - 1)) * 100}%` }}
-              >
-                {m.compactMoney(t)}
-              </span>
-            )))}
-          </div>
-        </div>
-        <div className="relative flex-1 min-w-0">
-          {/* Grid */}
-          <div className="pointer-events-none absolute inset-x-0 bottom-[18px] top-1.5 flex flex-col justify-between">
-            {localizeNode(ticks.map((t) => (
-              <div
-                key={t}
-                className="border-t border-dashed border-slate-100 dark:border-white/5"
-              />
-            )))}
-          </div>
-          {/* Plot */}
-          <div className="absolute inset-x-0 bottom-[18px] top-1.5">
-            <div className="flex h-full items-end gap-[3px]">
-              {localizeNode(data.map((d, i) => (
-                <button
-                  key={d.label}
-                  type="button"
-                  aria-label={translateText(`${d.label}: ${m.money(d.value)}`)}
-                  onMouseEnter={() => setActive(i)}
-                  onFocus={() => setActive(i)}
-                  className="relative flex items-end flex-1 h-full group focus:outline-none"
-                >
-                  <span
-                    style={{ height: `${pct(d.value)}%` }}
-                    className={`w-full rounded-t-[3px] bg-gradient-to-t transition-all duration-300 ${i === activeIndex ? "from-[#7C3AED] to-[#A78BFA] shadow-[0_6px_14px_-4px_rgba(109,74,255,0.6)]" : "from-[#A78BFA] to-[#EDE9FE] group-hover:from-[#A78BFA] group-hover:to-[#A78BFA] dark:from-purple-500/40 dark:to-purple-400/20"}`}
-                  />
-                </button>
-              )))}
-            </div>
-            {/* Trend line */}
-            <svg
-              viewBox="0 0 100 100"
-              preserveAspectRatio="none"
-              className="absolute inset-0 w-full h-full overflow-visible pointer-events-none"
-              aria-hidden="true"
-            >
-              <polyline
-                points={linePts}
-                fill="none"
-                stroke="var(--ws-accent, #7C3AED)"
-                strokeOpacity="0.35"
-                strokeWidth="1.5"
-                strokeLinejoin="round"
-                vectorEffect="non-scaling-stroke"
-              />
-            </svg>
-            {/* Active marker + tooltip (flips side/edge so it never leaves the card) */}
-            {activeDatum && (
-              <div
-                className="absolute z-10 transition-all duration-200 -translate-x-1/2 pointer-events-none"
-                style={{
-                  left: `${((activeIndex + 0.5) / data.length) * 100}%`,
-                  bottom: `${pct(activeDatum.value)}%`,
-                }}
-              >
-                <span className="absolute left-1/2 top-0 block h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-[#7C3AED] shadow ring-4 ring-purple-200/60 dark:border-[#121829] dark:ring-purple-500/30" />
-                <div
-                  className={`absolute whitespace-nowrap rounded-lg border border-slate-100 bg-white px-2 py-1 text-center shadow-lg dark:border-white/10 dark:bg-[#1b2238] ${pct(activeDatum.value) > 55 ? "top-2.5" : "bottom-2.5"} ${activeIndex >= data.length - 3 ? "right-[-6px]" : activeIndex <= 2 ? "left-[-6px]" : "left-1/2 -translate-x-1/2"}`}
-                >
-                  <div className={`text-[11px] font-bold leading-4 ${H}`}>
-                    {localizeNode(m.money(activeDatum.value))}
-                  </div>
-                  <div className="text-[10px] leading-3 text-slate-400">
-                    {localizeNode(activeDatum.label)}
-                  </div>
-                </div>
-              </div>
-            )}
-          </div>
-          {/* X axis */}
-          <div className="absolute inset-x-0 bottom-0 flex h-3.5 gap-[3px]">
-            {localizeNode(data.map((d, i) => (
-              <span
-                key={d.label}
-                className="relative flex-1 text-center text-[10px] font-medium leading-[14px] text-slate-400"
-              >
-                {localizeNode(showLabel(i) && (
-                  <span className="absolute -translate-x-1/2 left-1/2 whitespace-nowrap">
-                    {localizeNode(d.label)}
-                  </span>
-                ))}
-              </span>
-            )))}
-          </div>
-        </div>
-      </div>
-    </section>
-  );
-}
-
-function RecentActivity() {
-  const m = React.useContext(DashboardMetricsContext)!;
-  const ACTIVITY = React.useMemo(
+const RecentActivity = React.memo(function RecentActivity({
+  events,
+}: {
+  events: readonly BusinessEvent[];
+}) {
+  const activityRows = React.useMemo(
     () => {
       // Parse each timestamp once and only format the rows that are actually shown;
       // sorting/formatting the full event history blocked the main thread on large workspaces.
-      const ranked = m.events
+      const ranked = events
         .map(event => ({ event, ms: parseTimestampMs(event.createdAt) }))
         .sort((a, b) => b.ms - a.ms)
         .slice(0, 4);
@@ -1256,19 +1050,20 @@ function RecentActivity() {
         tone: 'purple' as Tone,
       }));
     },
-    [m.events]
+    [events]
   );
   useUILanguage();
   const navigate = useNavigate();
+  const onViewAll = React.useCallback(() => navigate("/dashboard/activity"), [navigate]);
   return (
     <section data-dashboard-section="activity" className={`${CARD} flex flex-col p-3 h-full min-h-0 overflow-hidden`}>
       <SectionHeader
         title={translateText("Recent Activity")}
         action="View All"
-        onAction={() => navigate("/dashboard/activity")}
+        onAction={onViewAll}
       />
       <ul className="mt-1.5 flex flex-1 flex-col justify-between divide-y divide-slate-100 dark:divide-white/5 min-h-0 overflow-hidden">
-        {!ACTIVITY.length && <li className="py-2.5 text-xs text-slate-500">{translateText("No activity yet. Your recent changes will appear here.")}</li>}{ACTIVITY.slice(0, 4).map((a) => (
+        {!activityRows.length && <li className="py-2.5 text-xs text-slate-500">{translateText("No activity yet. Your recent changes will appear here.")}</li>}{activityRows.slice(0, 4).map((a) => (
           <li key={a.id} className="flex items-center gap-2 py-1 first:pt-0 last:pb-0 min-h-0">
             <IconTile icon={a.icon} tone={a.tone} size="xs" />
             <span className={`min-w-0 flex-1 truncate text-[11px] font-medium leading-tight ${H} text-start`}>
@@ -1282,25 +1077,61 @@ function RecentActivity() {
       </ul>
     </section>
   );
-}
+});
 
-function RankBadge({ n }: { n: number }) {
-  useUILanguage();
+const RankBadge = React.memo(function RankBadge({ n }: { n: number }) {
   return (
     <span
       className={`grid h-5 w-5 shrink-0 place-items-center rounded text-[10px] font-bold ${n === 1 ? "bg-[#efeaff] text-[#7C3AED] dark:bg-purple-500/15 dark:text-purple-300" : "text-slate-500 dark:text-slate-400"}`}
     >
-      {localizeNode(n)}
+      {n}
     </span>
   );
-}
+});
 
-function TopFunnels() {
+const DashboardThumb = React.memo(function DashboardThumb({
+  src,
+  alt,
+  fallbackIcon: FallbackIcon,
+  className,
+}: {
+  src?: string;
+  alt: string;
+  fallbackIcon: IconC;
+  className: string;
+}) {
+  const [failed, setFailed] = React.useState(false);
+  React.useEffect(() => {
+    setFailed(false);
+  }, [src]);
+
+  if (!src || failed) {
+    return (
+      <span className={`grid place-items-center bg-[#f3efff] text-[#7C3AED] dark:bg-purple-500/15 dark:text-purple-300 ${className}`}>
+        <FallbackIcon size={12} />
+      </span>
+    );
+  }
+  return (
+    <img
+      src={src}
+      alt={alt}
+      loading="lazy"
+      onError={() => setFailed(true)}
+      className={`object-cover block ${className}`}
+    />
+  );
+});
+
+const TopFunnels = React.memo(function TopFunnels({
+  events,
+}: {
+  events: readonly BusinessEvent[];
+}) {
   const assets = useEntities<Asset>('assets');
-  const m = React.useContext(DashboardMetricsContext)!;
-  const FUNNELS = React.useMemo(() => {
+  const funnels = React.useMemo(() => {
     const leadCounts = new Map<string, number>();
-    for (const event of m.events) {
+    for (const event of events) {
       if (event.type === 'lead.captured' && event.resourceId) {
         leadCounts.set(event.resourceId, (leadCounts.get(event.resourceId) ?? 0) + 1);
       }
@@ -1308,42 +1139,44 @@ function TopFunnels() {
     return assets
       .filter(asset => asset.kind === 'funnel')
       .map(asset => ({
+        id: asset.id,
         name: asset.name,
         leads: leadCounts.get(asset.id) ?? 0,
         conv: '—',
         trend: 0,
         img: asset.image,
       }));
-  }, [assets, m.events]);
+  }, [assets, events]);
   useUILanguage();
   const navigate = useNavigate();
   const { canAccess } = useWorkspaceAccess();
   const canViewFunnels = canAccess('funnels');
+  const onViewAll = React.useCallback(() => navigate("/dashboard/funnels"), [navigate]);
   return (
     <section data-dashboard-section="funnels" className={`${CARD} flex flex-col p-3 h-full min-h-0 overflow-hidden`}>
       <SectionHeader
         title={translateText("Top Funnels")}
         action={canViewFunnels ? "View All" : undefined}
-        onAction={canViewFunnels ? () => navigate("/dashboard/funnels") : undefined}
+        onAction={canViewFunnels ? onViewAll : undefined}
       />
       <ul className="mt-1.5 flex flex-1 flex-col justify-between min-h-0 space-y-0.5 overflow-hidden">
-        {!FUNNELS.length && <li className="py-2.5 text-xs text-slate-500">{translateText("Create your first funnel to see its results here.")}</li>}{FUNNELS.slice(0, 3).map((f, i) => {
+        {!funnels.length && <li className="py-2.5 text-xs text-slate-500">{translateText("Create your first funnel to see its results here.")}</li>}{funnels.slice(0, 3).map((f, i) => {
           const up = f.trend >= 0;
           return (
             <li
-              key={f.name}
+              key={f.id || f.name}
               className="flex items-center gap-2 rounded-lg px-1.5 py-1 transition hover:bg-slate-50 dark:hover:bg-white/5"
             >
               <RankBadge n={i + 1} />
-              <span className="relative h-6 w-10 shrink-0 overflow-hidden rounded-md bg-slate-900 ring-1 ring-black/5">
-                <img
+              <span className="relative h-6 w-10 shrink-0 overflow-hidden rounded-md ring-1 ring-black/5">
+                <DashboardThumb
                   src={f.img}
                   alt={formatDisplayMessage('{{0}} preview', f.name)}
-                  loading="lazy"
-                  className="h-full w-full object-cover block"
+                  fallbackIcon={IcFunnel}
+                  className="h-full w-full"
                 />
                 <span
-                  className={`absolute end-0.5 top-0.5 ltr:right-0.5 ltr:left-auto rtl:left-0.5 rtl:right-auto h-1.5 w-1.5 rounded-full ring-2 ring-white/80 ${up ? "bg-emerald-400" : "bg-amber-400"}`}
+                  className={`absolute end-0.5 top-0.5 h-1.5 w-1.5 rounded-full ring-2 ring-white/80 ${up ? "bg-emerald-400" : "bg-amber-400"}`}
                   title={translateText(up ? "Performing well" : "Needs attention")}
                 />
               </span>
@@ -1371,53 +1204,63 @@ function TopFunnels() {
       </ul>
     </section>
   );
-}
+});
 
-function TopProducts() {
-  const m = React.useContext(DashboardMetricsContext)!;
-  const PRODUCTS = React.useMemo(
+const TopProducts = React.memo(function TopProducts({
+  products,
+  paid,
+  currency,
+  money,
+}: {
+  products: readonly Product[];
+  paid: readonly VerifiedTransaction[];
+  currency: string;
+  money: (amount: number) => string;
+}) {
+  const topProducts = React.useMemo(
     () => {
       // Single pass over paid orders instead of products × orders scans.
       const totals = new Map<string, { sales: number; rev: number }>();
-      for (const order of m.paid) {
+      for (const order of paid) {
         if (!order.productId) continue;
         const entry = totals.get(order.productId) ?? { sales: 0, rev: 0 };
         entry.sales += 1;
-        if (order.currency === m.currency && typeof order.amount === 'number') entry.rev += order.amount;
+        if (order.currency === currency && typeof order.amount === 'number') entry.rev += order.amount;
         totals.set(order.productId, entry);
       }
-      return m.products
+      return products
         .map(product => {
           const entry = totals.get(product.id) ?? { sales: 0, rev: 0 };
-          return { name: product.name, sales: entry.sales, revenue: m.money(entry.rev), img: product.image ?? '' };
+          return { id: product.id, name: product.name, sales: entry.sales, revenue: money(entry.rev), img: product.image ?? '' };
         })
         .sort((a, b) => b.sales - a.sales);
     },
-    [m.products, m.paid, m.currency, m.money]
+    [products, paid, currency, money]
   );
   useUILanguage();
   const navigate = useNavigate();
   const { canAccess } = useWorkspaceAccess();
   const canViewProducts = canAccess('products');
+  const onViewAll = React.useCallback(() => navigate("/dashboard/products"), [navigate]);
   return (
     <section data-dashboard-section="products" className={`${CARD} flex flex-col p-3 h-full min-h-0 overflow-hidden`}>
       <SectionHeader
         title={translateText("Top Products")}
         action={canViewProducts ? "View All" : undefined}
-        onAction={canViewProducts ? () => navigate("/dashboard/products") : undefined}
+        onAction={canViewProducts ? onViewAll : undefined}
       />
       <ul className="mt-1.5 flex flex-1 flex-col justify-between min-h-0 space-y-0.5 overflow-hidden">
-        {!PRODUCTS.length && <li className="py-2.5 text-xs text-slate-500">{translateText("Create a product to start tracking sales.")}</li>}{PRODUCTS.slice(0, 3).map((p, i) => (
+        {!topProducts.length && <li className="py-2.5 text-xs text-slate-500">{translateText("Create a product to start tracking sales.")}</li>}{topProducts.slice(0, 3).map((p, i) => (
           <li
-            key={p.name}
+            key={p.id || p.name}
             className="flex items-center gap-2 rounded-lg px-1.5 py-1 transition hover:bg-slate-50 dark:hover:bg-white/5"
           >
             <RankBadge n={i + 1} />
-            <img
+            <DashboardThumb
               src={p.img}
               alt={p.name}
-              loading="lazy"
-              className="h-6 w-6 shrink-0 rounded-lg object-cover ring-1 ring-black/5"
+              fallbackIcon={IcBag}
+              className="h-6 w-6 shrink-0 rounded-lg ring-1 ring-black/5"
             />
             <span className="flex-1 min-w-0 leading-tight text-start">
               <span className={`block truncate text-[11px] font-semibold ${H}`}>
@@ -1434,7 +1277,7 @@ function TopProducts() {
       </ul>
     </section>
   );
-}
+});
 
 /* ------------------------------------------------------------------ */
 /* Streaming: the shell renders immediately; each card swaps its       */
@@ -1455,7 +1298,7 @@ function useStreamReady(resources: readonly string[]) {
 
 const SKELETON_BAR = "block rounded-md bg-slate-200/80 dark:bg-white/[0.08] animate-pulse motion-reduce:animate-none";
 
-function CardSkeleton({ section, rows = 4, chart = false }: { section: string; rows?: number; chart?: boolean }) {
+const CardSkeleton = React.memo(function CardSkeleton({ section, rows = 4, chart = false }: { section: string; rows?: number; chart?: boolean }) {
   return (
     <section
       data-dashboard-section={section}
@@ -1480,14 +1323,14 @@ function CardSkeleton({ section, rows = 4, chart = false }: { section: string; r
       )}
     </section>
   );
-}
+});
 
-function KpiSkeleton() {
+const KpiSkeleton = React.memo(function KpiSkeleton() {
   return (
     <section aria-hidden="true" data-dashboard-section="metrics" className="grid shrink-0 grid-cols-2 gap-2 xl:grid-cols-4">
       {[0, 1, 2, 3].map(i => (
-        <article key={i} className={`${CARD} gos-card-skeleton flex items-center gap-2.5 px-3.5 py-2.5 min-h-[68px]`}>
-          <span className={`${SKELETON_BAR} h-8 w-8 shrink-0 rounded-lg`} />
+        <article key={i} className={`${CARD} gos-card-skeleton flex items-center gap-3 px-3.5 py-2.5 min-h-[72px]`}>
+          <span className={`${SKELETON_BAR} h-9 w-9 shrink-0 rounded-xl`} />
           <span className="flex flex-1 flex-col gap-1.5">
             <span className={`${SKELETON_BAR} h-2.5 w-1/2`} />
             <span className={`${SKELETON_BAR} h-4 w-2/3`} />
@@ -1496,12 +1339,13 @@ function KpiSkeleton() {
       ))}
     </section>
   );
-}
+});
 
 function Streamed({ resources, fallback, children }: { resources: readonly string[]; fallback: React.ReactNode; children: React.ReactNode }) {
   return <>{useStreamReady(resources) ? children : fallback}</>;
 }
 
+const HOME_METRICS_FILTER = { days: 30, excludeSaves: true } as const;
 const KPI_RESOURCES = ['leads', 'transactions', 'bookings', 'events'] as const;
 const REVENUE_RESOURCES = ['transactions'] as const;
 const ACTIVITY_RESOURCES = ['events'] as const;
@@ -1509,39 +1353,78 @@ const FUNNEL_RESOURCES = ['assets', 'events'] as const;
 const PRODUCT_RESOURCES = ['products', 'transactions'] as const;
 const HERO_RESOURCES = ['leads', 'transactions', 'conversations'] as const;
 
+const REVENUE_FALLBACK = <CardSkeleton section="revenue" chart />;
+const KPI_FALLBACK = <KpiSkeleton />;
+const ACTIVITY_FALLBACK = <CardSkeleton section="activity" />;
+const FUNNEL_FALLBACK = <CardSkeleton section="funnels" rows={3} />;
+const PRODUCT_FALLBACK = <CardSkeleton section="products" rows={3} />;
+
 export function HomeDashboard() {
   useUILanguage();
   // Automatic save records are left out here so the figures do not depend on which screen was opened first.
-  const metrics = useBusinessMetrics({ days: 30, excludeSaves: true });
+  const metrics = useBusinessMetrics(HOME_METRICS_FILTER);
   // Load the other screens in the background after the figures arrive, or after 3 s at the latest.
   const figuresReady = useWorkspaceResourcesReady(KPI_RESOURCES);
+  React.useEffect(() => {
+    void LazyRevenueOverviewCard.preload();
+  }, []);
   React.useEffect(() => {
     if (figuresReady) { warmUserDashboardRoutes(); return; }
     const timer = window.setTimeout(warmUserDashboardRoutes, 3000);
     return () => window.clearTimeout(timer);
   }, [figuresReady]);
-  // The layout tree is static; only context consumers re-render when workspace data streams in.
-  const layout = React.useMemo(() => (
+
+  return (
     <div
       className="gos-home-dashboard flex origin-top-left rtl:origin-top-right flex-col gap-2 bg-slate-50/50 font-sans dark:bg-transparent w-full flex-1 min-h-0"
     >
-      <div className="home-command-section"><HeroBanner /><QuickActions /></div>
-      <Streamed resources={KPI_RESOURCES} fallback={<KpiSkeleton />}><KpiRow /></Streamed>
+      <div className="home-command-section">
+        <HeroBanner
+          leadsCount={metrics.leads.length}
+          revenue={metrics.revenue}
+          money={metrics.money}
+          conversations={metrics.conversations}
+        />
+        <QuickActions />
+      </div>
+      <Streamed resources={KPI_RESOURCES} fallback={KPI_FALLBACK}>
+        <KpiRow
+          leadsCount={metrics.leads.length}
+          revenue={metrics.revenue}
+          customers={metrics.customers}
+          activeBookingsCount={metrics.activeBookingsCount}
+          money={metrics.money}
+          daily={metrics.daily}
+        />
+      </Streamed>
       <div className="gos-row gos-row--middle grid grid-cols-1 lg:grid-cols-2 items-stretch gap-2 flex-1 min-h-0">
         <ToolsGrid />
-        <Streamed resources={REVENUE_RESOURCES} fallback={<CardSkeleton section="revenue" chart />}><RevenueOverview /></Streamed>
+        <Streamed resources={REVENUE_RESOURCES} fallback={REVENUE_FALLBACK}>
+          <React.Suspense fallback={REVENUE_FALLBACK}>
+            <LazyRevenueOverviewCard
+              daily={metrics.dailyRevenue}
+              money={metrics.money}
+              compactMoney={metrics.compactMoney}
+            />
+          </React.Suspense>
+        </Streamed>
       </div>
       <div className="gos-row gos-row--bottom grid grid-cols-1 md:grid-cols-3 items-stretch gap-2 flex-1 min-h-0">
-        <Streamed resources={ACTIVITY_RESOURCES} fallback={<CardSkeleton section="activity" />}><RecentActivity /></Streamed>
-        <Streamed resources={FUNNEL_RESOURCES} fallback={<CardSkeleton section="funnels" rows={3} />}><TopFunnels /></Streamed>
-        <Streamed resources={PRODUCT_RESOURCES} fallback={<CardSkeleton section="products" rows={3} />}><TopProducts /></Streamed>
+        <Streamed resources={ACTIVITY_RESOURCES} fallback={ACTIVITY_FALLBACK}>
+          <RecentActivity events={metrics.events} />
+        </Streamed>
+        <Streamed resources={FUNNEL_RESOURCES} fallback={FUNNEL_FALLBACK}>
+          <TopFunnels events={metrics.events} />
+        </Streamed>
+        <Streamed resources={PRODUCT_RESOURCES} fallback={PRODUCT_FALLBACK}>
+          <TopProducts
+            products={metrics.products}
+            paid={metrics.paid}
+            currency={metrics.currency}
+            money={metrics.money}
+          />
+        </Streamed>
       </div>
     </div>
-  ), []);
-
-  return (
-    <DashboardMetricsContext.Provider value={metrics}>
-      {layout}
-    </DashboardMetricsContext.Provider>
   );
 }

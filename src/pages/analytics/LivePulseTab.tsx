@@ -17,6 +17,7 @@ import {
   formatShortDayBadge,
   intlLocaleFor,
   localizeChannelOrMethod,
+  localizeCustomerLabel,
   useLivePulseI18n,
   type LivePulseCopyKey,
   type LivePulseLocale,
@@ -90,14 +91,14 @@ function createPreciseMoneyFormatter(intlLocale: string, currency: string) {
     wholeFmt = new Intl.NumberFormat(intlLocale, {
       style: 'currency',
       currency,
-      currencyDisplay: 'narrowSymbol',
+      currencyDisplay: 'code',
       maximumFractionDigits: 0,
       numberingSystem: 'latn',
     });
     decimalFmt = new Intl.NumberFormat(intlLocale, {
       style: 'currency',
       currency,
-      currencyDisplay: 'narrowSymbol',
+      currencyDisplay: 'code',
       minimumFractionDigits: 2,
       maximumFractionDigits: 2,
       numberingSystem: 'latn',
@@ -106,11 +107,13 @@ function createPreciseMoneyFormatter(intlLocale: string, currency: string) {
     wholeFmt = new Intl.NumberFormat('en-US', {
       style: 'currency',
       currency: 'USD',
+      currencyDisplay: 'code',
       maximumFractionDigits: 0,
     });
     decimalFmt = new Intl.NumberFormat('en-US', {
       style: 'currency',
       currency: 'USD',
+      currencyDisplay: 'code',
       minimumFractionDigits: 2,
       maximumFractionDigits: 2,
     });
@@ -121,9 +124,15 @@ function createPreciseMoneyFormatter(intlLocale: string, currency: string) {
     numberingSystem: 'latn',
   });
 
+  const cleanMoney = (formatted: string) =>
+    formatted
+      .replace(/[\u00A0\u202F]/g, ' ')
+      .replace(/[\u200E\u200F]/g, '')
+      .trim();
+
   return {
-    wholeMoney: (val: number) => wholeFmt.format(Math.round(val)).replace(/\u00A0/g, ' '),
-    preciseMoney: (val: number) => decimalFmt.format(val).replace(/\u00A0/g, ' '),
+    wholeMoney: (val: number) => cleanMoney(wholeFmt.format(Math.round(val))),
+    preciseMoney: (val: number) => cleanMoney(decimalFmt.format(val)),
     count: (val: number) => countFmt.format(Math.round(val)),
   };
 }
@@ -305,7 +314,7 @@ export function LivePulseTab({
   currency: string;
   convertAmount: CurrencyConverter;
 }) {
-  const { locale, intlLocale, tr } = useLivePulseI18n();
+  const { locale, intlLocale, dir, tr } = useLivePulseI18n();
   const [feedFilter, setFeedFilter] = useState<FeedFilter>('all');
   const [focusedGeoKey, setFocusedGeoKey] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
@@ -376,7 +385,7 @@ export function LivePulseTab({
     if (item.productName && item.funnelName) {
       parts.push(`${tr('funnelPrefix')}: ${item.funnelName}`);
     } else if (item.customerLabel && parts.length < 2) {
-      parts.push(item.customerLabel);
+      parts.push(localizeCustomerLabel(item.customerLabel, locale));
     }
     if (item.channelOrMethod) {
       parts.push(localizeChannelOrMethod(item.channelOrMethod, locale));
@@ -385,7 +394,7 @@ export function LivePulseTab({
   };
 
   return (
-    <div className="lp-surface">
+    <div className="lp-surface" dir={dir}>
       {/* Top Status & Workspace Real-Data Entities Strip */}
       <div className="lp-topbar">
         <div className="lp-topbar-start">
@@ -489,12 +498,12 @@ export function LivePulseTab({
                 <bdi>{fmt.wholeMoney(animLatestDaySales)}</bdi>
               </strong>
               <span className="lp-avg-order-pill">
-                <bdi>
+                <bdi className="tabular-nums">
                   {animAvgOrder > 0 && animAvgOrder < 1000
                     ? fmt.preciseMoney(animAvgOrder)
-                    : fmt.wholeMoney(animAvgOrder)}{' '}
-                  {tr('avgOrder')}
+                    : fmt.wholeMoney(animAvgOrder)}
                 </bdi>
+                <span>{tr('avgOrder')}</span>
               </span>
             </div>
           </div>
@@ -518,6 +527,7 @@ export function LivePulseTab({
             focusedGeoKey={focusedGeoKey}
             onSelectGeoKey={setFocusedGeoKey}
             locale={locale}
+            dir={dir}
             tr={tr}
             formatMoney={fmt.wholeMoney}
             formatCount={fmt.count}

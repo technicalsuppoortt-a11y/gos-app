@@ -21,7 +21,7 @@ export function readableForeground(hex: string) {
 export function dashboardBrand(state: BrandState) {
   const theme = resolveBrandTheme(state);
   const colors = theme[resolveBrandMode(state)];
-  const primary = state.brandTheme ? colors.primary : brandPaletteColors[state.brandPalette] ?? "#6835cf";
+  const primary = state.brandTheme ? colors.primary : brandPaletteColors[state.brandPalette] ?? "#7C3AED";
   const selectedFont = state.brandTheme ? theme.typography.body : state.fontPersonality.split(" + ")[0]?.trim() ?? "IBM Plex Sans Arabic";
   const font = isBrandFont(selectedFont)
     ? selectedFont

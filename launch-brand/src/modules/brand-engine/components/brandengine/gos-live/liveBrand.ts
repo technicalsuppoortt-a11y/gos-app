@@ -89,6 +89,7 @@ export function useLiveBrandConfiguration(languageOverride?: "ar" | "en"): LiveB
   const logoHasWordmark = logo !== joeAcademyLogoUrl && (brand.generatedLogo || (!brand.logoUrl && !rawUploadedLogo?.url));
   const resolvedName = logo === joeAcademyLogoUrl ? "Joe Academy" : brand.name;
 
+  const brandTheme = brand.theme;
   return useMemo(
     () => ({
       uid,
@@ -99,12 +100,12 @@ export function useLiveBrandConfiguration(languageOverride?: "ar" | "en"): LiveB
         business: business || "",
         language: resolvedLanguage,
         mode,
-        theme: brand.theme,
+        theme: brandTheme,
       },
       logo,
       logoHasWordmark,
       pages: EMPTY_PAGES,
     }),
-    [uid, resolvedName, brand.tagline, description, business, resolvedLanguage, mode, brand.theme, logo, logoHasWordmark],
+    [uid, resolvedName, brand.tagline, description, business, resolvedLanguage, mode, brandTheme, logo, logoHasWordmark],
   );
 }

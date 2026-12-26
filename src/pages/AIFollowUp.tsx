@@ -95,6 +95,7 @@ import { MenuSelect, WorkflowActionField, WorkflowMessageField, WorkflowTimeline
 import { WORKFLOWS_KEY, type SequenceStep, type Workflow as SavedWorkflow } from './follow-up-workflow';
 import { FollowUpTopBar, type FollowUpMainTab, type TopBarChannelItem } from './follow-up/FollowUpTopBar';
 import { FollowUpOverview } from './follow-up/FollowUpOverview';
+import { useKeepAliveTabActive } from '../components/layout/UserKeepAliveOutlet';
 
 const OVERVIEW_SWR_PREFIX = 'gos.followup.overview.v1:';
 const OVERVIEW_SWR_TTL_MS = 10 * 60 * 1000;
@@ -698,6 +699,7 @@ const Modal = ({
 
 export const AIFollowUp: React.FC<Props> = ({ notify: notifyParent, section = "follow-up" }) => {
   const isAutomation = section === "automation";
+  const isTabActive = useKeepAliveTabActive();
   useUILanguage();
   const dispatch = useDispatch<AppDispatch>();
   const navigate = useNavigate();
@@ -719,7 +721,7 @@ export const AIFollowUp: React.FC<Props> = ({ notify: notifyParent, section = "f
     if (tab === 'Knowledge') setHasVisitedKnowledge(true);
   }, [tab]);
   const [selectedId, setSelectedId] = React.useState<string | null>(null);
-  const needsLiveInbox = !explicitDemoMode && (tab === 'Conversations' || tab === 'Settings & Analysis' || tab === 'Analytics' || Boolean(selectedId));
+  const needsLiveInbox = isTabActive && !explicitDemoMode && (tab === 'Conversations' || tab === 'Settings & Analysis' || tab === 'Analytics' || Boolean(selectedId));
   const liveGosInbox = useGosInbox(needsLiveInbox, '');
   const {
     members: workspaceMembers,
@@ -729,18 +731,22 @@ export const AIFollowUp: React.FC<Props> = ({ notify: notifyParent, section = "f
     manualAssign,
     updateMeta,
   } = useSupportRouting();
-  const channels = channelDefinitions.map(channel => {
-    const metricCount = metrics.conversations.filter(
-      thread => thread.channel === channel.id || (channel.id === 'website' && thread.channel === 'webchat'),
-    ).length;
-    const liveCount = liveGosInbox.conversations.filter(
-      thread => thread.channel === channel.id || (channel.id === 'website' && thread.channel === 'webchat'),
-    ).length;
-    return {
-      ...channel,
-      conversations: `${Math.max(metricCount, liveCount)} conversations`,
-    };
-  });
+  const channels = React.useMemo(
+    () =>
+      channelDefinitions.map(channel => {
+        const metricCount = metrics.conversations.filter(
+          thread => thread.channel === channel.id || (channel.id === 'website' && thread.channel === 'webchat'),
+        ).length;
+        const liveCount = liveGosInbox.conversations.filter(
+          thread => thread.channel === channel.id || (channel.id === 'website' && thread.channel === 'webchat'),
+        ).length;
+        return {
+          ...channel,
+          conversations: `${Math.max(metricCount, liveCount)} conversations`,
+        };
+      }),
+    [metrics.conversations, liveGosInbox.conversations],
+  );
   const conversationRecords = useEntities<FollowUpConversation>('conversations');
   const leads = useSelector((state: RootState) => state.crm.leads);
   const authUserName = useSelector((s: RootState) => s.auth.user?.name || '');
@@ -776,7 +782,7 @@ export const AIFollowUp: React.FC<Props> = ({ notify: notifyParent, section = "f
   const [dateRange, setDateRange] = React.useState("Last 7 days");
   const [followUpTab, setFollowUpTab] = React.useState<"Overview" | "Sequences" | "Templates">("Overview");
   const [conversationChannel, setConversationChannel] = React.useState("All");
-  const api = useGosAI(!isAutomation || tab !== 'Overview');
+  const api = useGosAI(isTabActive && (!isAutomation || tab !== 'Overview'));
   const channelsOn: Record<string, boolean> = React.useMemo(
     () => ({ ...api.assistant.channels, website: api.assistant.channels.webchat }),
     [api.assistant.channels],
@@ -835,7 +841,7 @@ export const AIFollowUp: React.FC<Props> = ({ notify: notifyParent, section = "f
   );
 
   React.useEffect(() => {
-    if (explicitDemoMode || isAutomation) return;
+    if (!isTabActive || explicitDemoMode || isAutomation) return;
     let active = true;
     const warm = readWarmChannels(workspaceScopeKey);
     if (warm) setLiveChannels(warm);
@@ -850,10 +856,10 @@ export const AIFollowUp: React.FC<Props> = ({ notify: notifyParent, section = "f
     return () => {
       active = false;
     };
-  }, [explicitDemoMode, isAutomation, workspaceScopeKey, overviewRefreshSeq]);
+  }, [isTabActive, explicitDemoMode, isAutomation, workspaceScopeKey, overviewRefreshSeq]);
 
   React.useEffect(() => {
-    if (explicitDemoMode || isAutomation || api.loading) return;
+    if (!isTabActive || explicitDemoMode || isAutomation || api.loading) return;
     const st = store.getState().auth;
     const normalizedRole = String(st.role || '').toUpperCase();
     const tid = st.tenant?.id || st.user?.id || '';
@@ -868,13 +874,14 @@ export const AIFollowUp: React.FC<Props> = ({ notify: notifyParent, section = "f
       uid,
       liveChannels,
     );
-  }, [explicitDemoMode, isAutomation, api.loading, api.assistant, api.sources, liveChannels]);
+  }, [isTabActive, explicitDemoMode, isAutomation, api.loading, api.assistant, api.sources, liveChannels]);
 
   React.useEffect(() => {
     if (isAutomation || explicitDemoMode) {
       setOverviewLoading(false);
       return;
     }
+    if (!isTabActive) return;
     let active = true;
     const warm = readWarmOverview(overviewScopeKey);
     if (warm) {
@@ -902,7 +909,7 @@ export const AIFollowUp: React.FC<Props> = ({ notify: notifyParent, section = "f
         }
       });
     return () => { active = false; };
-  }, [isAutomation, explicitDemoMode, overviewDays, overviewScopeKey, overviewRefreshSeq]);
+  }, [isTabActive, isAutomation, explicitDemoMode, overviewDays, overviewScopeKey, overviewRefreshSeq]);
 
   const handleToggleChannelTopBar = async (channelId: TopBarChannelItem['id'], next: boolean) => {
     const apiKey = channelId === 'website' ? 'webchat' : channelId;
@@ -958,7 +965,7 @@ export const AIFollowUp: React.FC<Props> = ({ notify: notifyParent, section = "f
     }
   };
   const [engineEnabled, setEngineEnabled] = useCloudState('gos.ai-followup.engine-enabled.v1', false);
-  const agentConfig = useAgentConfiguration(!isAutomation || tab !== 'Overview');
+  const agentConfig = useAgentConfiguration(isTabActive && (!isAutomation || tab !== 'Overview'));
   const assistantProfile = agentConfig.profile;
   const [newAssistantName, setNewAssistantName] = React.useState(
     assistantProfile.name,
@@ -1169,12 +1176,20 @@ export const AIFollowUp: React.FC<Props> = ({ notify: notifyParent, section = "f
     },
     [],
   );
-  const leadById = (id: string) => leads.find((lead) => lead.id === id);
-  const entityConversationRows = conversationRecords
-    .map((item) => ({ ...item, lead: leadById(item.leadId) }))
-    .filter((item): item is FollowUpConversation & { lead: CanonicalLead } =>
-      Boolean(item.lead),
-    );
+  const leadsById = React.useMemo(() => {
+    const map = new Map<string, CanonicalLead>();
+    for (const lead of leads) map.set(lead.id, lead);
+    return map;
+  }, [leads]);
+  const entityConversationRows = React.useMemo(
+    () =>
+      conversationRecords
+        .map((item) => ({ ...item, lead: leadsById.get(item.leadId) }))
+        .filter((item): item is FollowUpConversation & { lead: CanonicalLead } =>
+          Boolean(item.lead),
+        ),
+    [conversationRecords, leadsById],
+  );
   type MergedConversationRow = FollowUpConversation & {
     lead: CanonicalLead;
     conversationId?: string;

@@ -61,7 +61,7 @@ const userItems: SidebarItem[] = [
   { name: 'CRM & Leads', href: '/crm', icon: Users, end: false, activePaths: ['/crm'], section: 'core' },
   { name: 'Contacts', href: '/contacts', icon: Contact, end: false, activePaths: ['/dashboard/contacts', '/contacts'], section: 'core' },
   { name: 'Automation', href: '/automation', icon: Zap, section: 'operations' },
-  { name: 'AI Follow-Up', href: '/follow-up', icon: Send, section: 'operations' },
+  { name: 'AI Follow-Up', href: '/follow-up', icon: Send, activePaths: ['/dashboard/ai-followup'], section: 'operations' },
   { name: 'AI Sales Agent', href: '/ai-sales-agent', icon: Video, section: 'operations' },
   { name: 'Funnel & Website', href: '/funnels', icon: Filter, activePaths: ['/dashboard/funnels', '/dashboard/websites', '/dashboard/forms', '/funnels', '/websites', '/forms'], section: 'operations' },
   { name: 'Booking & Calendar', href: '/booking', icon: CalendarDays, section: 'operations' },
@@ -102,6 +102,56 @@ function BookingTabs() {
       </div>
     </button>))}
   </nav>;
+}
+
+// Keep immediate click feedback local. The workspace children only change on a router commit.
+function DashboardNavigation({ items, navigationLabel, isFullPage, children }: {
+  items: SidebarItem[];
+  navigationLabel: string;
+  isFullPage: boolean;
+  children: React.ReactNode;
+}) {
+  const { key } = useLocation();
+  const [pending, setPending] = useState<{ from: string; target: string; showBar: boolean } | null>(null);
+  const handlePending = useCallback((target: string) => {
+    setPending({ from: key, target, showBar: false });
+  }, [key]);
+
+  // Any committed location, including a redirect or history traversal, wins immediately.
+  if (pending && pending.from !== key) setPending(null);
+  const pendingPath = pending?.target;
+  useEffect(() => {
+    if (!pendingPath) return;
+    const showTimer = window.setTimeout(() => {
+      setPending(current => current && { ...current, showBar: true });
+    }, 90);
+    const clearTimer = window.setTimeout(() => setPending(null), 8000);
+    return () => {
+      window.clearTimeout(showTimer);
+      window.clearTimeout(clearTimer);
+    };
+  }, [pendingPath]);
+
+  return <>
+    <Sidebar
+      navigationLabel={navigationLabel}
+      items={items}
+      basePath="/dashboard"
+      pendingPath={pendingPath}
+      onNavigatePending={handlePending}
+    />
+    <div className={`layout-workspace flex-1 flex flex-col min-w-0 relative${isFullPage ? ' layout-workspace-inbox' : ''}`}>
+      {pending?.showBar && (
+        <div
+          className="gos-route-transition-bar"
+          role="progressbar"
+          aria-label={translateText('Loading section')}
+          aria-busy="true"
+        />
+      )}
+      {children}
+    </div>
+  </>;
 }
 
 export const UserLayout: React.FC = () => {
@@ -198,13 +248,20 @@ export const UserLayout: React.FC = () => {
     }
   }, [isLocked, permitted, canAccess, location.pathname, navigate, user?.isTeamMember, user?.teamRole]);
 
+  const pathnameRef = useRef(location.pathname);
+  pathnameRef.current = location.pathname;
+
   const handleLockedUserTabClick = useCallback(() => {
     setLockedMainNavPath(null);
     showToast.info(translateText('Subscription required to access this feature.'));
-    if (!location.pathname.startsWith('/dashboard/settings/billing')) {
+    if (!pathnameRef.current.startsWith('/dashboard/settings/billing')) {
       navigate('/dashboard/settings/billing?tab=plans');
     }
-  }, [location.pathname, navigate]);
+  }, [navigate]);
+
+  const handleLockedBackToMain = useCallback(() => {
+    setLockedMainNavPath(pathnameRef.current);
+  }, []);
 
   const isBooking = location.pathname.startsWith('/dashboard/booking');
   const isSettings = location.pathname.startsWith('/dashboard/settings') || location.pathname === '/dashboard/integrations';
@@ -258,7 +315,7 @@ export const UserLayout: React.FC = () => {
         href: backMainHref,
         icon: ArrowLeft,
         end: true,
-        onSelectOverride: isLocked ? () => setLockedMainNavPath(location.pathname) : undefined,
+        onSelectOverride: isLocked ? handleLockedBackToMain : undefined,
       },
       ...visibleSettingsTabs.map(tab => {
         const tabLocked = isLocked && !SUBSCRIPTION_EXEMPT_SETTINGS_SLUGS.has(tab.slug);
@@ -271,7 +328,7 @@ export const UserLayout: React.FC = () => {
         };
       }),
     ];
-  }, [isLocked, canAccess, location.pathname, handleLockedUserTabClick]);
+  }, [isLocked, canAccess, handleLockedBackToMain, handleLockedUserTabClick]);
 
   const homeElement = useMemo(
     () => <React.Suspense fallback={<WorkspaceLoading />}><HomeDashboard /></React.Suspense>,
@@ -292,7 +349,7 @@ export const UserLayout: React.FC = () => {
 
   // Warm adjacent high-traffic tab chunks & data once per session without resetting on every click.
   useEffect(() => {
-    const delayMs = isDashboardHomeRoute(location.pathname) ? 2600 : 1200;
+    const delayMs = isDashboardHomeRoute(location.pathname) ? 1800 : 350;
     const timer = window.setTimeout(() => warmUserDashboardRoutes(), delayMs);
     return () => window.clearTimeout(timer);
     // Intentionally scoped to workspace mount/user so navigating doesn't keep cancelling warmup.
@@ -313,12 +370,11 @@ export const UserLayout: React.FC = () => {
   const isMediaStorage = location.pathname.startsWith('/dashboard/media-storage');
   const isFullPage = isInbox || isCRM || isContacts || isBooking || isNativeTemplates || isBuilder || isMediaStorage;
   return <div className={`layout-dashboard-shell user-dashboard-shell h-screen max-h-screen overflow-hidden${isDashboard ? ' is-dashboard-route' : ''}${isNativeTemplates ? ' is-module-templates-route' : ''}${isBooking ? ' is-booking-route' : ''}${isSettings ? ' is-settings-route' : ''}${isProductWorkspace ? ' is-product-workspace' : ''}${isFullPage ? ' is-inbox-route' : ''}${isCRM || isContacts ? ' is-crm-route' : ''}${isBuilder ? ' is-builder-route' : ''}`} dir={uiDirection()}>
-    <Sidebar
+    <DashboardNavigation
       navigationLabel={isSettings && !showLockedMainNav ? "Settings navigation" : "Main navigation"}
       items={isSettings && !showLockedMainNav ? settingsSidebarItems : visibleItems}
-      basePath="/dashboard"
-    />
-    <div className={`layout-workspace flex-1 flex flex-col min-w-0${isFullPage ? ' layout-workspace-inbox' : ''}`}>
+      isFullPage={isFullPage}
+    >
       <Header title={translateText(location.pathname === '/dashboard/support' ? 'Support' : isMediaStorage ? 'Media Storage' : isBooking ? 'Booking & Calendar' : isContacts ? 'Contacts' : isCRM ? 'CRM & Leads' : isProductWorkspace ? 'Products & Payments' : isSettings ? 'Settings' : undefined)}/>
       {localizeNode(
         user?.isTeamMember && user?.ownerName && (
@@ -449,6 +505,6 @@ export const UserLayout: React.FC = () => {
         </WorkspaceData>
       </main>
 
-    </div>
+    </DashboardNavigation>
   </div>;
 };

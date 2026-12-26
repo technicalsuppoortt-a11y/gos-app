@@ -3744,10 +3744,20 @@ html[dir='rtl'] .lp .wl-timeline__arrows svg {
   .lp .lp-header.lp-header--arch .lp-header__brand .lp-logo {
     gap: 7px;
   }
-  .lp .lp-header.lp-header--arch .lp-header__brand .lp-logo img {
+  .lp .lp-header.lp-header--arch .lp-header__brand .lp-logo img.is-mark {
     flex: 0 0 30px;
     width: 30px;
-    height: 32px;
+    height: 30px;
+  }
+  .lp .lp-header.lp-header--arch .lp-header__brand .lp-logo--full .lp-logo__asset {
+    flex: 0 0 auto;
+    width: auto;
+    height: 30px;
+    max-width: 128px;
+  }
+  .lp .lp-header.lp-header--arch .lp-header__brand .lp-logo-image:not(.is-mark) {
+    height: 30px;
+    max-width: 128px;
   }
   .lp .lp-header.lp-header--arch .lp-header__brand .lp-logo__wordmark {
     font-size: 19px;

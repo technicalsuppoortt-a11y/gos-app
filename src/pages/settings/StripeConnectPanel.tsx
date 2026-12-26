@@ -1,8 +1,9 @@
 import { AlertCircle, ArrowLeft, Building2, Check, Copy, CreditCard, ExternalLink, FlaskConical, Landmark, Link2, LoaderCircle, Power, Radio, RefreshCw, ShieldAlert, ShieldCheck, Users, Webhook } from 'lucide-react';
 import './stripe-connect.css';
 import { GatewayBrandIcon } from '../../components/payments/GatewayBrandIcon';
-import { useEffect, useId, useRef, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import { auth, backendError, callBackend, firebaseConfig } from '../../backend/firebase';
+import { registerScopedCacheClearer } from '../../backend/bootCache';
 import type { PaymentScope } from '../../backend/paymentMethods';
 import { translateText, useUILanguage } from '../../i18n/display';
 
@@ -19,16 +20,98 @@ const storageKey = 'upklick.stripe.connect';
 const app = 'https://app.upklick.net';
 const endpoint = 'https://' + (import.meta.env.VITE_FIREBASE_FUNCTIONS_REGION || 'us-central1') + '-' + firebaseConfig.projectId + '.cloudfunctions.net/stripeConnectWebhook';
 
-export function StripeConnectPanel({ scope, ownerId, partnerPayoutMode = false, onManaged }: Owner & { onManaged: (managed: boolean) => void }) {
+const STRIPE_CONNECT_SWR_PREFIX = 'gos.stripe-connect.swr.v1:';
+const STRIPE_CONNECT_SWR_TTL_MS = 15 * 60 * 1000;
+const stripeConnectStatusCache = new Map<string, Status>();
+const inFlightStripeConnectStatus = new Map<string, Promise<Status>>();
+
+function isMockPaymentsTransport() {
+  return typeof window !== 'undefined' && typeof (window as unknown as { __publicPayments?: unknown }).__publicPayments === 'function';
+}
+
+function stripeConnectKey(scope: PaymentScope, ownerId: string) {
+  return `${scope}:${ownerId}`;
+}
+
+function readStripeConnectSwr(scope: PaymentScope, ownerId: string): Status | undefined {
+  if (isMockPaymentsTransport()) return undefined;
+  const key = stripeConnectKey(scope, ownerId);
+  const mem = stripeConnectStatusCache.get(key);
+  if (mem) return mem;
+  try {
+    if (typeof sessionStorage === 'undefined') return undefined;
+    const raw = sessionStorage.getItem(`${STRIPE_CONNECT_SWR_PREFIX}${key}`);
+    if (!raw) return undefined;
+    const parsed = JSON.parse(raw) as { ts?: number; data?: Status } | null;
+    if (!parsed || typeof parsed.ts !== 'number' || Date.now() - parsed.ts > STRIPE_CONNECT_SWR_TTL_MS) return undefined;
+    if (!parsed.data || typeof parsed.data !== 'object') return undefined;
+    stripeConnectStatusCache.set(key, parsed.data);
+    return parsed.data;
+  } catch {
+    return undefined;
+  }
+}
+
+function writeStripeConnectSwr(scope: PaymentScope, ownerId: string, data: Status) {
+  if (isMockPaymentsTransport()) return;
+  const key = stripeConnectKey(scope, ownerId);
+  stripeConnectStatusCache.set(key, data);
+  try {
+    if (typeof sessionStorage === 'undefined') return;
+    sessionStorage.setItem(`${STRIPE_CONNECT_SWR_PREFIX}${key}`, JSON.stringify({ ts: Date.now(), data }));
+  } catch {
+    // Ignore storage quota errors safely.
+  }
+}
+
+function fetchStripeConnectStatus(scope: PaymentScope, ownerId: string): Promise<Status> {
+  if (isMockPaymentsTransport()) {
+    return callBackend<Status>('stripeConnect', { scope, ownerId, action: 'status' });
+  }
+  const key = stripeConnectKey(scope, ownerId);
+  const existing = inFlightStripeConnectStatus.get(key);
+  if (existing) return existing;
+  const req = callBackend<Status>('stripeConnect', { scope, ownerId, action: 'status' })
+    .then(result => {
+      writeStripeConnectSwr(scope, ownerId, result);
+      return result;
+    })
+    .finally(() => {
+      if (inFlightStripeConnectStatus.get(key) === req) {
+        inFlightStripeConnectStatus.delete(key);
+      }
+    });
+  inFlightStripeConnectStatus.set(key, req);
+  return req;
+}
+
+registerScopedCacheClearer(() => {
+  stripeConnectStatusCache.clear();
+  inFlightStripeConnectStatus.clear();
+});
+
+const STRIPE_RIBBON_SVG = (
+  <svg className="sc-ribbon" viewBox="0 0 540 108" fill="none" preserveAspectRatio="none" aria-hidden="true">
+    {Array.from({ length: 32 }, (_, i) => (
+      <path key={i} d={`M 0 ${136 + i * 2} C 175 ${124 - i * 5}, 258 ${-90 + i * 8}, 540 ${-72 + i * 3}`} stroke="currentColor" strokeWidth=".9" />
+    ))}
+  </svg>
+);
+
+export const StripeConnectPanel = React.memo(function StripeConnectPanel({ scope, ownerId, partnerPayoutMode = false, onManaged }: Owner & { onManaged: (managed: boolean) => void }) {
   const ar = useUILanguage().startsWith('ar');
   const t = (en: string, arabic: string) => ar ? arabic : translateText(en);
   const platform = !partnerPayoutMode && scope === 'super_admin';
-  const [info, setInfo] = useState<Status | undefined>(() =>
-    partnerPayoutMode ? { enabled: false, mode: 'sandbox' } : undefined,
-  );
+  const [info, setInfo] = useState<Status | undefined>(() => {
+    if (partnerPayoutMode) return { enabled: false, mode: 'sandbox' };
+    return readStripeConnectSwr(scope, ownerId);
+  });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [mode, setMode] = useState<Mode>('sandbox');
+  const [mode, setMode] = useState<Mode>(() => {
+    if (partnerPayoutMode) return 'sandbox';
+    return readStripeConnectSwr(scope, ownerId)?.mode ?? 'sandbox';
+  });
   const [confirmation, setConfirmation] = useState<ConfirmAction>();
   const link = info?.link;
 
@@ -37,8 +120,12 @@ export function StripeConnectPanel({ scope, ownerId, partnerPayoutMode = false, 
       onManaged(false);
       return;
     }
+    const cached = readStripeConnectSwr(scope, ownerId);
+    if (cached) {
+      onManaged(!platform && cached.enabled && !cached.link?.legacy);
+    }
     let active = true;
-    void callBackend<Status>('stripeConnect', { scope, ownerId, action: 'status' }).then(result => {
+    void fetchStripeConnectStatus(scope, ownerId).then(result => {
       if (!active) return;
       setInfo(result);
       setMode(result.mode);
@@ -64,6 +151,7 @@ export function StripeConnectPanel({ scope, ownerId, partnerPayoutMode = false, 
         return;
       }
       const result = await callBackend<Status>('stripeConnect', { scope, ownerId, action, mode, enabled });
+      writeStripeConnectSwr(scope, ownerId, result);
       setInfo(result);
       setMode(result.mode);
       onManaged(!platform && result.enabled && !result.link?.legacy);
@@ -92,10 +180,7 @@ export function StripeConnectPanel({ scope, ownerId, partnerPayoutMode = false, 
     <div className="sc-metric"><span>{icon}</span><div><small>{label}</small><strong>{value}</strong></div></div>;
   return <section className="sc-panel" dir={ar ? 'rtl' : 'ltr'} aria-label="Stripe Connect" aria-busy={busy || (!info && !error)}>
     <div className="sc-top">
-      <svg className="sc-ribbon" viewBox="0 0 540 108" fill="none" preserveAspectRatio="none" aria-hidden="true">
-        {Array.from({length: 32}, (_, i) =>
-          <path key={i} d={`M 0 ${136 + i * 2} C 175 ${124 - i * 5}, 258 ${-90 + i * 8}, 540 ${-72 + i * 3}`} stroke="currentColor" strokeWidth=".9"/>)}
-      </svg>
+      {STRIPE_RIBBON_SVG}
       <div className="sc-brand"><GatewayBrandIcon provider="stripe"/>
         <div><div className="sc-title"><h3>Stripe Connect</h3>
           <span role="status" className={'sc-tag ' + (restricted ? 'sc-warn' : active ? 'sc-good' : '')}>{status}</span>
@@ -178,7 +263,7 @@ export function StripeConnectPanel({ scope, ownerId, partnerPayoutMode = false, 
         else void run('configure', confirmation === 'enable');
       }}/>}
   </section>;
-}
+});
 
 function StripeConnectConfirmation({ action, mode, ar, onCancel, onConfirm }: {
   action: ConfirmAction; mode: Mode; ar: boolean; onCancel: () => void; onConfirm: () => void;

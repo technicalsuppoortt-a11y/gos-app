@@ -61,6 +61,7 @@ export function LivePulseGlobe({
   focusedGeoKey,
   onSelectGeoKey,
   locale,
+  dir,
   tr,
   formatMoney,
   formatCount,
@@ -70,6 +71,7 @@ export function LivePulseGlobe({
   focusedGeoKey: string | null;
   onSelectGeoKey: (key: string | null) => void;
   locale: LivePulseLocale;
+  dir: 'rtl' | 'ltr';
   tr: (key: LivePulseCopyKey) => string;
   formatMoney: (val: number) => string;
   formatCount: (val: number) => string;
@@ -627,7 +629,7 @@ export function LivePulseGlobe({
         </div>
       </div>
 
-      <div className="lp-globe-stage" ref={stageRef}>
+      <div className="lp-globe-stage" dir="ltr" ref={stageRef}>
         <canvas
           ref={canvasRef}
           className="lp-globe-canvas"
@@ -645,6 +647,7 @@ export function LivePulseGlobe({
         {activeTooltipNode && (
           <div
             className={`lp-globe-tooltip ${activeTooltipNode.x < 0 ? 'lp-globe-tooltip--pinned' : ''}`}
+            dir={dir}
             style={
               activeTooltipNode.x >= 0
                 ? {

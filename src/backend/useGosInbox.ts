@@ -244,6 +244,29 @@ function readWarmInbox(scope: string): Conversation[] | undefined {
   }
 }
 
+let warmInboxWriteTimer: ReturnType<typeof setTimeout> | null = null;
+let warmInboxWriteIdle: number | null = null;
+let pendingWarmInboxWrite: { scope: string; conversations: Conversation[]; ts: number } | null = null;
+
+function flushWarmInboxStorage(): void {
+  const payload = pendingWarmInboxWrite;
+  pendingWarmInboxWrite = null;
+  if (!payload) return;
+  try {
+    if (typeof sessionStorage === 'undefined') return;
+    const compact = payload.conversations.slice(0, 40).map(conv => ({
+      ...conv,
+      messages: (conv.messages || []).slice(-30),
+    }));
+    const serialized = JSON.stringify({ ts: payload.ts, conversations: compact });
+    if (serialized.length <= 220_000) {
+      sessionStorage.setItem(inboxSwrKey(payload.scope), serialized);
+    }
+  } catch {
+    // Ignore storage quota errors safely.
+  }
+}
+
 function writeWarmInbox(scope: string, conversations: Conversation[]): void {
   const ts = Date.now();
   warmInboxConversationsCache.set(scope, { conversations, ts });
@@ -252,18 +275,49 @@ function writeWarmInbox(scope: string, conversations: Conversation[]): void {
       warmConversationDetailCache.set(`${scope}:${conv.id}`, conv);
     }
   }
-  try {
-    if (typeof sessionStorage === 'undefined') return;
-    const compact = conversations.slice(0, 40).map(conv => ({
-      ...conv,
-      messages: (conv.messages || []).slice(-30),
-    }));
-    const serialized = JSON.stringify({ ts, conversations: compact });
-    if (serialized.length <= 220_000) {
-      sessionStorage.setItem(inboxSwrKey(scope), serialized);
+  pendingWarmInboxWrite = { scope, conversations, ts };
+  if (warmInboxWriteTimer !== null || warmInboxWriteIdle !== null) return;
+  warmInboxWriteTimer = setTimeout(() => {
+    warmInboxWriteTimer = null;
+    if (typeof window !== 'undefined' && typeof window.requestIdleCallback === 'function') {
+      warmInboxWriteIdle = window.requestIdleCallback(() => {
+        warmInboxWriteIdle = null;
+        flushWarmInboxStorage();
+      }, { timeout: 3000 });
+    } else {
+      flushWarmInboxStorage();
     }
-  } catch {
-    // Ignore storage quota errors safely.
+  }, 1500);
+}
+
+function conversationsSignature(list: Conversation[]): string {
+  return list
+    .map(c => {
+      const lastMsg = c.messages?.at(-1);
+      return [
+        c.id,
+        c.name,
+        c.channel,
+        c.time,
+        c.preview,
+        c.unread,
+        c.aiState,
+        c.takenOver ? 1 : 0,
+        c.assignee,
+        c.messages?.length ?? 0,
+        lastMsg?.id ?? '',
+        lastMsg?.status ?? '',
+      ].join('\u001f');
+    })
+    .join('\u001e');
+}
+
+function scheduleIdleMirror(threads: Conversation[]): void {
+  const run = () => mirrorInboxThreadsToFirestore(threads);
+  if (typeof window !== 'undefined' && typeof window.requestIdleCallback === 'function') {
+    window.requestIdleCallback(run, { timeout: 4000 });
+  } else {
+    setTimeout(run, 250);
   }
 }
 
@@ -352,7 +406,7 @@ export function useGosInbox(enabled: boolean, selectedId: string) {
       return;
     }
     const controller = new AbortController();
-    let timer: ReturnType<typeof setTimeout>;
+    let timer: ReturnType<typeof setTimeout> | null = null;
     const warm = readWarmInbox(scope);
     if (warm) {
       setSnapshot(prev => (prev.scope === scope && prev.conversations.length > 0 ? prev : { scope, conversations: warm }));
@@ -363,37 +417,60 @@ export function useGosInbox(enabled: boolean, selectedId: string) {
     }
     setError('');
     let running = false;
+    let consecutiveErrors = 0;
+    let lastLoadAt = 0;
+    let lastListSignature = warm ? conversationsSignature(warm) : '';
     const isInboxActiveNow = () =>
       typeof window !== 'undefined' && window.location.pathname.startsWith('/dashboard/inbox');
-    const schedule = (ms: number) => { clearTimeout(timer); timer = setTimeout(load, ms); };
+    const schedule = (ms: number) => {
+      if (timer !== null) clearTimeout(timer);
+      timer = setTimeout(() => {
+        timer = null;
+        void load();
+      }, Math.max(0, ms));
+    };
 
     const load = async () => {
       if (running || controller.signal.aborted) return;
       if (document.hidden) return;
       running = true;
+      lastLoadAt = Date.now();
       try {
         // Check the shared list/cooldown before issuing any detail requests.
         const result = await gosApi.conversations(controller.signal);
         if (controller.signal.aborted) return;
         if (!Array.isArray(result.conversations)) throw new Error('The Upklick API returned an invalid conversation list.');
+        consecutiveErrors = 0;
         const cooldown = inboxRetryAfterMs();
         // Stage 1A: Commit list immediately using any cached thread messages (zero waiting for detail RTT).
         const baseList = result.conversations.map(row =>
           mergeConversationWithCachedDetail(scope, normalizeConversation(row)),
         );
-        writeWarmInbox(scope, baseList);
-        setSnapshot(previous => {
-          if (previous.scope === scope && cooldown && previous.conversations.length) return previous;
-          return { scope, conversations: baseList };
-        });
+        const nextBaseSig = conversationsSignature(baseList);
+        const baseChanged = nextBaseSig !== lastListSignature;
+        if (baseChanged) {
+          lastListSignature = nextBaseSig;
+          writeWarmInbox(scope, baseList);
+          setSnapshot(previous => {
+            if (previous.scope === scope && cooldown && previous.conversations.length) return previous;
+            return { scope, conversations: baseList };
+          });
+        }
         setSettledOnce(true);
         setLoading(false);
         setError('');
 
-        // Stage 1B: Refresh selected conversation messages without blocking initial list paint.
+        // Stage 1B: Refresh strictly the active selected conversation without blocking initial list paint.
         const currentSelected = selectedIdRef.current;
         const target = result.conversations.find(row => row.id === currentSelected)?.id || result.conversations[0]?.id;
-        if (target && !target.startsWith('crm-') && !cooldown) {
+        const cachedTarget = target ? warmConversationDetailCache.get(`${scope}:${target}`) : undefined;
+        const needsDetailRefresh = Boolean(
+          target &&
+          !target.startsWith('crm-') &&
+          !cooldown &&
+          (!cachedTarget || !cachedTarget.messages.length || baseChanged),
+        );
+        if (needsDetailRefresh && target) {
           try {
             const detail = await gosApi.conversation(target, controller.signal);
             if (!controller.signal.aborted && detail?.conversation) {
@@ -402,21 +479,25 @@ export function useGosInbox(enabled: boolean, selectedId: string) {
               setSnapshot(prev => {
                 if (prev.scope !== scope) return prev;
                 const nextList = prev.conversations.map(item => (item.id === hydrated.id ? hydrated : item));
+                const nextSig = conversationsSignature(nextList);
+                if (nextSig === lastListSignature) return prev;
+                lastListSignature = nextSig;
                 writeWarmInbox(scope, nextList);
-                mirrorInboxThreadsToFirestore(nextList);
+                scheduleIdleMirror(nextList);
                 return { scope, conversations: nextList };
               });
             }
           } catch {
             // Keep list rendered even if detail refresh fails transiently.
           }
-        } else if (!cooldown) {
-          mirrorInboxThreadsToFirestore(baseList);
+        } else if (!cooldown && baseChanged) {
+          scheduleIdleMirror(baseList);
         }
 
-        if (liveInbox && isInboxActiveNow()) schedule(Math.max(cooldown, 3000));
+        if (liveInbox && isInboxActiveNow()) schedule(Math.max(cooldown, 8000));
       } catch (e) {
         if (!controller.signal.aborted) {
+          consecutiveErrors += 1;
           setSnapshot(previous => previous.scope === scope ? previous : { scope, conversations: [] });
           setSettledOnce(true);
           setLoading(false);
@@ -424,18 +505,29 @@ export function useGosInbox(enabled: boolean, selectedId: string) {
           const retryAfterMs = e instanceof GosApiError && e.status === 429
             ? Math.max(30000, Number(e.details?.retryAfterMs) || 0)
             : 0;
-          if (liveInbox && isInboxActiveNow()) schedule(Math.max(inboxRetryAfterMs(), retryAfterMs, 5000));
+          const backoffMs = Math.min(60000, 5000 * Math.pow(2, Math.max(0, consecutiveErrors - 1)));
+          if (liveInbox && isInboxActiveNow()) schedule(Math.max(inboxRetryAfterMs(), retryAfterMs, backoffMs));
         }
       } finally {
         running = false;
       }
     };
 
-    const onVisible = () => { if (!document.hidden) { schedule(inboxRetryAfterMs()); } };
+    const onVisible = () => {
+      if (document.hidden || !isInboxActiveNow()) return;
+      const elapsed = Date.now() - lastLoadAt;
+      if (elapsed < 2000) return;
+      schedule(Math.max(inboxRetryAfterMs(), 300));
+    };
     document.addEventListener('visibilitychange', onVisible);
     window.addEventListener('focus', onVisible);
     void load();
-    return () => { controller.abort(); clearTimeout(timer); document.removeEventListener('visibilitychange', onVisible); window.removeEventListener('focus', onVisible); };
+    return () => {
+      controller.abort();
+      if (timer !== null) clearTimeout(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', onVisible);
+    };
   }, [enabled, revision, scope, liveInbox]);
 
   // Stage 2: Instant thread switch — serves cached messages immediately and refreshes only the clicked thread.
@@ -464,6 +556,7 @@ export function useGosInbox(enabled: boolean, selectedId: string) {
         setSnapshot(prev => {
           if (prev.scope !== scope) return prev;
           const nextList = prev.conversations.map(item => (item.id === hydrated.id ? hydrated : item));
+          if (conversationsSignature(nextList) === conversationsSignature(prev.conversations)) return prev;
           writeWarmInbox(scope, nextList);
           return { scope, conversations: nextList };
         });

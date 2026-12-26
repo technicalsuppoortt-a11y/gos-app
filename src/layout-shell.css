@@ -769,7 +769,7 @@ body.layout-locked #root {
 .layout-header {
   box-sizing: border-box;
   position: relative;
-  z-index: 20;
+  z-index: 40;
   display: flex;
   height: 58px;
   min-height: 58px;

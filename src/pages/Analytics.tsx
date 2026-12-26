@@ -63,7 +63,13 @@ export const Analytics = (props: { notify: (message: string) => void }) => {
   const uiLang = useUILanguage();
   const reducedMotion = useReducedMotion();
   const ar = uiLang.startsWith('ar');
-  const locale = ar ? 'ar-EG-u-nu-latn' : 'en-US';
+  const locale = ar
+    ? 'ar-EG-u-nu-latn'
+    : uiLang.startsWith('nl')
+      ? 'nl-NL'
+      : uiLang.startsWith('de')
+        ? 'de-DE'
+        : 'en-US';
   const { currency: preferredCurrency, convertAmount } = useCurrency();
   const [searchParams, setSearchParams] = useSearchParams();
 
