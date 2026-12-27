@@ -117,8 +117,9 @@ export function domainVerification(domain) {
 
 export function createHostingClient({ token, projectId, fetcher = fetch }) {
   const base = 'https://firebasehosting.googleapis.com/v1beta1';
-  async function api(path, method = 'GET', body) {
-    const response = await fetcher(`${base}/${path}`, { method, headers: { Authorization: `Bearer ${await token()}`, 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(60000), ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+  async function api(path, method = 'GET', body, overrideToken) {
+    const authToken = overrideToken || (await token());
+    const response = await fetcher(`${base}/${path}`, { method, headers: { Authorization: `Bearer ${authToken}`, 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(60000), ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
     const result = await response.json().catch(() => ({}));
     if (!response.ok) {
       const error = new Error(response.status === 403 ? 'Firebase Hosting access was denied. Grant the functions service account Firebase Hosting Admin access.' : result.error?.message || `Firebase Hosting request failed (${response.status}).`);
@@ -135,21 +136,27 @@ export function createHostingClient({ token, projectId, fetcher = fetch }) {
       catch (error) { if (error.status !== 409) throw error; return api(`projects/${projectId}/sites/${siteId}`); }
     },
     async deploy(siteId, files) {
-      const version = await api(`sites/${siteId}/versions`, 'POST', { config: { cleanUrls: true, trailingSlashBehavior: 'REMOVE', headers: [{ glob: '**', headers: { 'Cache-Control': 'no-cache' } }] } });
+      const authToken = await token();
+      const version = await api(`sites/${siteId}/versions`, 'POST', { config: { cleanUrls: true, trailingSlashBehavior: 'REMOVE', headers: [{ glob: '**', headers: { 'Cache-Control': 'no-cache' } }] } }, authToken);
       if (!new RegExp(`^sites/${siteId}/versions/[\\w-]+$`).test(version.name ?? '')) throw new Error('Firebase Hosting returned an invalid version.');
       const blobs = new Map(), hashes = {};
       for (const [path, content] of Object.entries(files)) {
-        const bytes = gzipSync(Buffer.from(content));
-        const hash = createHash('sha256').update(bytes).digest('hex');
-        hashes[path] = hash; blobs.set(hash, bytes);
+        if (content && typeof content === 'object' && content.__precompressed === true && Buffer.isBuffer(content.gzipped) && typeof content.hash === 'string') {
+          hashes[path] = content.hash;
+          blobs.set(content.hash, content.gzipped);
+        } else {
+          const bytes = gzipSync(Buffer.from(content));
+          const hash = createHash('sha256').update(bytes).digest('hex');
+          hashes[path] = hash;
+          blobs.set(hash, bytes);
+        }
       }
-      const upload = await api(`${version.name}:populateFiles`, 'POST', { files: hashes });
+      const upload = await api(`${version.name}:populateFiles`, 'POST', { files: hashes }, authToken);
       const url = new URL(upload.uploadUrl);
       if (url.origin !== 'https://upload-firebasehosting.googleapis.com') throw new Error('Firebase Hosting returned an invalid upload destination.');
       const requiredHashes = upload.uploadRequiredHashes ?? [];
       if (requiredHashes.length > 0) {
-        const authToken = await token();
-        const uploadBatchSize = 8;
+        const uploadBatchSize = 16;
         for (let offset = 0; offset < requiredHashes.length; offset += uploadBatchSize) {
           await Promise.all(requiredHashes.slice(offset, offset + uploadBatchSize).map(async hash => {
             if (!blobs.has(hash)) throw new Error('Firebase Hosting requested an unknown file.');
@@ -158,8 +165,8 @@ export function createHostingClient({ token, projectId, fetcher = fetch }) {
           }));
         }
       }
-      await api(`${version.name}?updateMask=status`, 'PATCH', { status: 'FINALIZED' });
-      const release = await api(`sites/${siteId}/releases?versionName=${encodeURIComponent(version.name)}`, 'POST', {});
+      await api(`${version.name}?updateMask=status`, 'PATCH', { status: 'FINALIZED' }, authToken);
+      const release = await api(`sites/${siteId}/releases?versionName=${encodeURIComponent(version.name)}`, 'POST', {}, authToken);
       if (typeof release.name !== 'string') throw new Error('Firebase Hosting did not confirm the release.');
       return { version: version.name, release: release.name, url: `https://${siteId}.web.app` };
     },

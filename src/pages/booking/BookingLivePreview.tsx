@@ -3,7 +3,8 @@ import { useUILanguage, translateText } from '../../i18n/display';
 import { BookingBrandingFooter } from './BookingBrandingFooter';
 import { useBookingBrand } from './BookingBrandHeader';
 import { memo, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { CalendarDays, Monitor, Smartphone } from 'lucide-react';
+import { CalendarDays, Check, ExternalLink, Monitor, Share2, Smartphone } from 'lucide-react';
+import { showToast } from '../../utils/toast';
 import {
   availableSlots,
   dateKey,
@@ -37,19 +38,45 @@ import {
   useBookingWebsiteAndTemplateCatalog,
 } from './BookingTemplateShell';
 
-export const BookingLivePreview = memo(function BookingLivePreview({ page: draft }: { page: BookingPage }) {
+export const BookingLivePreview = memo(function BookingLivePreview({
+  page: draft,
+  viewUrl,
+  shareUrl,
+}: {
+  page: BookingPage;
+  viewUrl?: string;
+  shareUrl?: string;
+}) {
   const { formatCheckoutPrice } = useCurrency();
   const { allDesigns } = useBookingWebsiteAndTemplateCatalog();
-  const locale = bookingLocale(useUILanguage(), draft.language);
+  const uiLang = useUILanguage();
+  const locale = bookingLocale(uiLang, draft.language);
   const normalizedDraft = useMemo(() => normalizeBookingPage(draft), [draft]);
   const page = { ...normalizedDraft, language: locale.lang };
   const activeDesign = resolveBookingDesign(page, allDesigns);
   const bookingBrand = useBookingBrand(page);
   const effectiveBrandColor = activeDesign?.color || bookingBrand.color;
   const [device, setDevice] = useState<'desktop' | 'mobile'>('desktop');
+  const [copied, setCopied] = useState(false);
   const viewportRef = useRef<HTMLDivElement>(null);
   const frameRef = useRef<HTMLDivElement>(null);
   const [fit, setFit] = useState({ scale: 1, height: 0 });
+
+  const resolvedShareTarget = shareUrl || viewUrl;
+  const handleShare = async () => {
+    if (!resolvedShareTarget) return;
+    const fullUrl = resolvedShareTarget.startsWith('http')
+      ? resolvedShareTarget
+      : `${window.location.origin}${resolvedShareTarget}`;
+    try {
+      await navigator.clipboard.writeText(fullUrl);
+      setCopied(true);
+      showToast.success(translateText('Booking link copied.'));
+      window.setTimeout(() => setCopied(false), 1800);
+    } catch {
+      showToast.error(translateText('Could not copy booking link.'));
+    }
+  };
 
   useLayoutEffect(() => {
     const viewport = viewportRef.current,
@@ -347,23 +374,48 @@ export const BookingLivePreview = memo(function BookingLivePreview({ page: draft
           <b>{translateText('Live preview')}</b>
           <small>{translateText('Changes appear as you edit.')}</small>
         </div>
-        <div className="bk-segmented" aria-label={translateText('Preview device')}>
-          <button
-            aria-label={translateText('Desktop preview')}
-            aria-pressed={device === 'desktop'}
-            className={device === 'desktop' ? 'active' : ''}
-            onClick={() => setDevice('desktop')}
-          >
-            <Monitor size={16} />
-          </button>
-          <button
-            aria-label={translateText('Mobile preview')}
-            aria-pressed={device === 'mobile'}
-            className={device === 'mobile' ? 'active' : ''}
-            onClick={() => setDevice('mobile')}
-          >
-            <Smartphone size={16} />
-          </button>
+        <div className="bk-preview-toolbar">
+          <div className="bk-segmented" aria-label={translateText('Preview device')}>
+            <button
+              type="button"
+              aria-label={translateText('Desktop preview')}
+              aria-pressed={device === 'desktop'}
+              className={device === 'desktop' ? 'active' : ''}
+              onClick={() => setDevice('desktop')}
+            >
+              <Monitor size={15} />
+            </button>
+            <button
+              type="button"
+              aria-label={translateText('Mobile preview')}
+              aria-pressed={device === 'mobile'}
+              className={device === 'mobile' ? 'active' : ''}
+              onClick={() => setDevice('mobile')}
+            >
+              <Smartphone size={15} />
+            </button>
+          </div>
+          {viewUrl && (
+            <a
+              href={viewUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="bk-preview-action"
+            >
+              <ExternalLink size={13} />
+              <span>{translateText('View')}</span>
+            </a>
+          )}
+          {resolvedShareTarget && (
+            <button
+              type="button"
+              className="bk-preview-action primary"
+              onClick={() => void handleShare()}
+            >
+              {copied ? <Check size={13} /> : <Share2 size={13} />}
+              <span>{copied ? translateText('Copied') : translateText('Share')}</span>
+            </button>
+          )}
         </div>
       </header>
       <div className="bk-preview-banner">

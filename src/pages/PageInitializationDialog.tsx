@@ -125,15 +125,17 @@ export function PageInitializationDialog({
         </motion.div>
       </Modal>
 
-      <TemplateSelectionModal
-        open={templateModalOpen}
-        category={modalCategory}
-        onClose={() => setTemplateModalOpen(false)}
-        onInstall={async tpl => {
-          await install(tpl);
-          setTemplateModalOpen(false);
-        }}
-      />
+      {templateModalOpen && (
+        <TemplateSelectionModal
+          open
+          category={modalCategory}
+          onClose={() => setTemplateModalOpen(false)}
+          onInstall={async tpl => {
+            await install(tpl);
+            setTemplateModalOpen(false);
+          }}
+        />
+      )}
     </>
   );
 }

@@ -315,7 +315,7 @@ const TrendChartCard: React.FC<{
         </select>
       </div>
 
-      <div className="fu-chart-wrap" ref={chartWrapRef}>
+      <div className="fu-chart-wrap" dir="ltr" ref={chartWrapRef}>
         {points.length === 0 ? (
           <div className="fu-chart-empty">
             <MessageSquare size={22} />
@@ -543,8 +543,8 @@ export const FollowUpOverview: React.FC<Props> = React.memo(({
           </span>
           <div className="fu-kpi-content">
             <div className="fu-kpi-top">
-              <b className="fu-kpi-value">
-                {loading ? <span className="fu-skeleton inline-block h-6 w-12" /> : overview.kpis.conversations.toLocaleString(isAr ? 'ar-EG' : 'en-US')}
+              <b className="fu-kpi-value tabular-nums" dir="ltr">
+                {loading ? <span className="fu-skeleton inline-block h-6 w-12" /> : overview.kpis.conversations.toLocaleString('en-US')}
               </b>
               <DeltaBadge value={overview.kpis.conversations_delta} />
             </div>
@@ -558,8 +558,8 @@ export const FollowUpOverview: React.FC<Props> = React.memo(({
           </span>
           <div className="fu-kpi-content">
             <div className="fu-kpi-top">
-              <b className="fu-kpi-value">
-                {loading ? <span className="fu-skeleton inline-block h-6 w-12" /> : overview.kpis.leads.toLocaleString(isAr ? 'ar-EG' : 'en-US')}
+              <b className="fu-kpi-value tabular-nums" dir="ltr">
+                {loading ? <span className="fu-skeleton inline-block h-6 w-12" /> : overview.kpis.leads.toLocaleString('en-US')}
               </b>
               <DeltaBadge value={overview.kpis.leads_delta} />
             </div>
@@ -573,8 +573,8 @@ export const FollowUpOverview: React.FC<Props> = React.memo(({
           </span>
           <div className="fu-kpi-content">
             <div className="fu-kpi-top">
-              <b className="fu-kpi-value">
-                {loading ? <span className="fu-skeleton inline-block h-6 w-12" /> : overview.kpis.appointments.toLocaleString(isAr ? 'ar-EG' : 'en-US')}
+              <b className="fu-kpi-value tabular-nums" dir="ltr">
+                {loading ? <span className="fu-skeleton inline-block h-6 w-12" /> : overview.kpis.appointments.toLocaleString('en-US')}
               </b>
               <DeltaBadge value={overview.kpis.appointments_delta} />
             </div>
@@ -588,8 +588,8 @@ export const FollowUpOverview: React.FC<Props> = React.memo(({
           </span>
           <div className="fu-kpi-content">
             <div className="fu-kpi-top">
-              <b className="fu-kpi-value">
-                {loading ? <span className="fu-skeleton inline-block h-6 w-12" /> : overview.kpis.sales.toLocaleString(isAr ? 'ar-EG' : 'en-US')}
+              <b className="fu-kpi-value tabular-nums" dir="ltr">
+                {loading ? <span className="fu-skeleton inline-block h-6 w-12" /> : overview.kpis.sales.toLocaleString('en-US')}
               </b>
               <DeltaBadge value={overview.kpis.sales_delta} />
             </div>
@@ -635,7 +635,7 @@ export const FollowUpOverview: React.FC<Props> = React.memo(({
           </div>
 
           <div className="fu-outcomes-body">
-            <div className="fu-donut-wrap">
+            <div className="fu-donut-wrap" dir="ltr">
               <svg width="148" height="148" viewBox="0 0 148 148" role="img" aria-label={t('Conversation outcomes chart', 'مخطط نتائج المحادثات')}>
                 <circle cx="74" cy="74" r={dR} fill="none" stroke="var(--fu-surface-subtle)" strokeWidth="20" />
                 {donutTotal > 0 &&
@@ -662,7 +662,7 @@ export const FollowUpOverview: React.FC<Props> = React.memo(({
                   })}
               </svg>
               <div className="fu-donut-center">
-                <b>{donutTotal.toLocaleString(isAr ? 'ar-EG' : 'en-US')}</b>
+                <b className="tabular-nums">{donutTotal.toLocaleString('en-US')}</b>
                 <span>{t('Total', 'الإجمالي')}</span>
               </div>
             </div>

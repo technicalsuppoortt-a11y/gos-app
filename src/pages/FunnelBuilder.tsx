@@ -1,26 +1,23 @@
-import { useMemo } from 'react';
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import type React from 'react';
 import { createPortal } from 'react-dom';
 import { useSelector } from 'react-redux';
 import type { RootState } from '../store';
 import { useActiveBrandKit } from '../branding/activeBrandKit';
 import { applyFunnelBrand } from '../branding/funnelBrand';
-import { FormsWorkspace } from './FormsWorkspace';
 import { createDefaultInactivePage } from './funnel-systeme-model';
 import { usePublishedAssetUrl } from './PublishedAssetLink';
 import { useUILanguage, translateText, localizeNode, formatDisplayMessage } from '../i18n/display';
-import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { ArrowRight, Eye, Filter, LayoutGrid, Plus, X } from 'lucide-react';
-import { PageTemplateLibrary } from './PageTemplateLibrary';
+import { ArrowRight, Eye, Filter, LayoutGrid, LoaderCircle, Plus, X } from 'lucide-react';
 import { createPageAsset } from './page-templates';
 import { personalizeTemplateAsset } from './templatePersonalization';
 import type { PageTemplate } from './page-templates';
-import { BuilderWorkspace } from './BuilderWorkspace';
 import type { BuilderDocument, BuilderPage } from './BuilderWorkspace';
 import { AssetOptionsMenu as OptionsMenu } from './AssetOptionsMenu';
 import { showToast } from '../utils/toast';
-import { flushAssetWrites, useResourceServerReady } from '../backend/workspace';
+import { readScopedAssetSummaries, useResourceServerReady, waitForWorkspaceResource, workspaceResourcesReady } from '../backend/workspace';
+import { RouteErrorBoundary } from '../router/RouteBoundary';
 import { readWorkspace } from './asset-model';
 import { useWorkspaceAccess } from './settings/useModuleAccess';
 import { publishWorkspaceAsset, unpublishWorkspaceAsset } from '../backend/hosting';
@@ -30,13 +27,9 @@ import { useAssetWorkspace } from './asset-store';
 import type { Asset, BuilderMode, Dialog } from './asset-model';
 import { AssetHub, AssetOverview, DomainsView, Empty } from './AssetViews';
 import { funnelNeedsAttention } from './funnel-health';
-import { AssetDialog } from './AssetDialog';
-import { FunnelDomainPicker } from './FunnelDomainPicker';
-import { CreateFunnelPage } from './CreateFunnelPage';
-import { CreateFunnelWithAIPage } from './CreateFunnelWithAIPage';
-import { CreateWebsiteWithAIPage } from './CreateWebsiteWithAIPage';
-import { TemplateSelectionModal, type TemplateModalCategory } from './TemplateSelectionModal';
+import type { TemplateModalCategory } from './TemplateSelectionModal';
 import { openExternalAssetPreview } from './externalPreview';
+import { preloadableLazy } from '../router/preloadableLazy';
 import type { CurrencyCode } from '../utils/currency';
 import './funnel-builder.css';
 import './asset-workspace.css';
@@ -48,6 +41,25 @@ import './specialized-compact.css';
 import { motion } from 'framer-motion';
 import { useActiveLine, useWorkspaceMotion } from './WorkspaceMotion';
 import './builder-dashboard.css';
+
+// Heavy canvas editor, AI Studio, template library, and creator modals are lazy-loaded so the
+// Funnels list view stays fast and lightweight on initial paint.
+const BuilderWorkspace = preloadableLazy(() => import('./BuilderWorkspace').then(m => ({ default: m.BuilderWorkspace })));
+const FormsWorkspace = preloadableLazy(() => import('./FormsWorkspace').then(m => ({ default: m.FormsWorkspace })));
+const PageTemplateLibrary = preloadableLazy(() => import('./PageTemplateLibrary').then(m => ({ default: m.PageTemplateLibrary })));
+const AssetDialog = preloadableLazy(() => import('./AssetDialog').then(m => ({ default: m.AssetDialog })));
+const FunnelDomainPicker = preloadableLazy(() => import('./FunnelDomainPicker').then(m => ({ default: m.FunnelDomainPicker })));
+const CreateFunnelPage = preloadableLazy(() => import('./CreateFunnelPage').then(m => ({ default: m.CreateFunnelPage })));
+const CreateFunnelWithAIPage = preloadableLazy(() => import('./CreateFunnelWithAIPage').then(m => ({ default: m.CreateFunnelWithAIPage })));
+const CreateWebsiteWithAIPage = preloadableLazy(() => import('./CreateWebsiteWithAIPage').then(m => ({ default: m.CreateWebsiteWithAIPage })));
+const TemplateSelectionModal = preloadableLazy(() => import('./TemplateSelectionModal').then(m => ({ default: m.TemplateSelectionModal })));
+
+const LazyStageFallback = () => (
+  <div className="aw-loading" role="status">
+    <LoaderCircle size={18} className="animate-spin" />
+    {translateText('Loading…')}
+  </div>
+);
 
 export type { BuilderMode } from './asset-model';
 
@@ -62,11 +74,14 @@ export function FunnelBuilder() {
   const uiLang = useUILanguage();
   const { reveal } = useWorkspaceMotion();
   const tenant = useSelector((s: RootState) => s.auth.tenant);
+  const authUserId = useSelector((s: RootState) => s.auth.user?.id ?? '');
   const navigate = useNavigate();
   const location = useLocation();
   const [storedWorkspace, setWorkspace] = useAssetWorkspace();
   const brandKit = useActiveBrandKit();
-  const workspace = useMemo(() => ({ ...storedWorkspace, assets: storedWorkspace.assets.map(item => applyFunnelBrand(item, brandKit)) }), [storedWorkspace, brandKit]);
+  // Avoid recursively branding every funnel's full builder JSON tree on the list screen.
+  // Branding is applied lazily only when a specific funnel/asset is opened, edited, or previewed.
+  const workspace = storedWorkspace;
 
   const segments = location.pathname.split('/').filter(Boolean);
   const sectionIndex = segments[0] === 'dashboard' ? 1 : 0;
@@ -95,11 +110,11 @@ export function FunnelBuilder() {
   const [tab, setTab] = useState(location.pathname.includes('/websites') ? 'Pages' : 'Steps');
   const [selectedPage, setSelectedPage] = useState('');
   const [device, setDevice] = useState('Desktop');
-  const [dialog, setDialog] = useState<Dialog | null>(() =>
-    new URLSearchParams(location.search).get('action') === 'new' && section === 'websites'
-      ? { type: 'create' }
-      : null,
-  );
+  const [dialog, setDialog] = useState<Dialog | null>(() => {
+    const isNewAction = new URLSearchParams(location.search).get('action') === 'new';
+    if (section === 'websites' && (isNewAction || assetId === 'new')) return { type: 'create' };
+    return null;
+  });
   const [dialogKindOverride, setDialogKindOverride] = useState<BuilderMode | 'form' | null>(null);
   const [showArchived, setShowArchived] = useState(false);
   const [reorder, setReorder] = useState(false);
@@ -109,13 +124,17 @@ export function FunnelBuilder() {
 
   const kind: BuilderMode = section === 'websites' || section === 'forms' ? 'website' : 'funnel';
   const isCreatorRoute =
-    (section === 'funnels' && (assetId === 'new' || assetId === 'ai')) ||
-    (section === 'websites' && assetId === 'ai');
+    ((section === 'funnels' || section === 'websites' || section === 'forms') && assetId === 'new') ||
+    ((section === 'funnels' || section === 'websites') && assetId === 'ai');
 
-  const asset = !isCreatorRoute
+  const rawAsset = !isCreatorRoute && assetId
     ? (workspace.assets.find(item => item.id === assetId && item.kind === kind) ??
        workspace.assets.find(item => item.id === assetId && !item.formAsset))
     : undefined;
+  const asset = useMemo(
+    () => (rawAsset ? applyFunnelBrand(rawAsset, brandKit) : undefined),
+    [rawAsset, brandKit],
+  );
   const activePage =
     asset?.document?.pages?.find(page => page.id === selectedPage) ?? asset?.document?.pages?.[0];
   const editing = !isCreatorRoute && segments[sectionIndex + 2] === 'edit';
@@ -135,6 +154,15 @@ export function FunnelBuilder() {
     const action = new URLSearchParams(location.search).get('action');
     if (action === 'new' && section === 'funnels' && !assetId) {
       navigate(`${base}/funnels/new`, { replace: true });
+      return;
+    }
+    if (section === 'forms' && assetId === 'new') {
+      navigate(`${base}/forms?action=create`, { replace: true });
+      return;
+    }
+    if (section === 'websites' && assetId === 'new') {
+      setDialogKindOverride('website');
+      setDialog(current => current ?? { type: 'create' });
     }
   }, [location.search, section, assetId, base, navigate]);
 
@@ -182,6 +210,9 @@ export function FunnelBuilder() {
       showToast.error(translateText('You do not have permission to create or edit funnels, websites, or forms.'));
       return;
     }
+    if (!workspaceResourcesReady(['assets'])) {
+      await waitForWorkspaceResource('assets', 6000);
+    }
     const branded = applyFunnelBrand(created, brandKit);
     await setWorkspace(current => ({
       ...current,
@@ -215,7 +246,8 @@ export function FunnelBuilder() {
     if (value.type === 'preview') {
       const targetAssetId = value.assetId || asset?.id || '';
       if (!targetAssetId) return;
-      const previewAsset = workspace.assets.find(item => item.id === targetAssetId);
+      const rawPreview = workspace.assets.find(item => item.id === targetAssetId);
+      const previewAsset = rawPreview ? applyFunnelBrand(rawPreview, brandKit) : undefined;
       openExternalAssetPreview(targetAssetId, {
         pageId: value.pageId,
         draftAsset: previewAsset,
@@ -255,13 +287,26 @@ export function FunnelBuilder() {
     go(`${section}/${asset.id}/edit/${page.id}`);
   };
 
+  const [publishStage, setPublishStage] = useState<'idle' | 'saving' | 'publishing'>('idle');
+
   const ensurePublishReadyAsset = async (targetInput: Asset) => {
     const target = readWorkspace().assets.find(item => item.id === targetInput.id) ?? targetInput;
     const isAi = (target.document?.funnel as { goalType?: string } | undefined)?.goalType === 'ai'
       || Boolean((target.document?.brandKit as { aiGenerated?: boolean } | undefined)?.aiGenerated);
-    if (!isAi) {
-      await updateAsset(target.id, current => applyFunnelBrand(current, brandKit));
-    }
+    const existingBrand = target.document?.brandKit;
+    const needsBrandSync =
+      target.kind === 'funnel' &&
+      !target.formAsset &&
+      !isAi &&
+      (
+        !existingBrand ||
+        existingBrand.primary !== brandKit.primary ||
+        existingBrand.accent !== brandKit.accent ||
+        existingBrand.name !== brandKit.name ||
+        existingBrand.headingFont !== brandKit.headingFont ||
+        existingBrand.bodyFont !== brandKit.bodyFont ||
+        target.settings?.color !== brandKit.primary
+      );
     for (const page of target.document.pages) {
       const test = page.stepConfig?.abTest;
       if (!test?.enabled) continue;
@@ -269,7 +314,7 @@ export function FunnelBuilder() {
       if (!Number.isFinite(test.trafficSplit) || test.trafficSplit < 10 || test.trafficSplit > 90 || !['optin', 'sale', 'next_step'].includes(test.goal)) throw new Error(translateText('Check the A/B conversion metric and traffic split before publishing.'));
     }
     const usedPaths = new Set<string>();
-    let changed = false;
+    let structureChanged = false;
     const repairedPages = target.document.pages.map((page, idx) => {
       const fallback = idx === 0 && target.kind === 'website' ? '/' : `/step-${idx + 1}`;
       const cleaned = (page.path || fallback)
@@ -284,7 +329,7 @@ export function FunnelBuilder() {
         uniquePath = `${basePath === '/' ? '/page' : basePath}-${suffix++}`;
       }
       usedPaths.add(uniquePath.toLowerCase());
-      if (uniquePath !== page.path) changed = true;
+      if (uniquePath !== page.path) structureChanged = true;
       return uniquePath === page.path ? page : { ...page, path: uniquePath };
     });
     const validIds = new Set(repairedPages.map(p => p.id));
@@ -298,23 +343,27 @@ export function FunnelBuilder() {
       filteredSteps.length !== (target.document.steps ?? []).length ||
       (target.kind === 'funnel' && repairedFlow.join('|') !== rawFlow.join('|'))
     ) {
-      changed = true;
+      structureChanged = true;
     }
-    if (changed) {
-      await updateAsset(target.id, cur => ({
-        ...cur,
-        updated: new Date().toISOString(),
-        document: {
-          ...cur.document,
-          pages: repairedPages,
-          steps: filteredSteps,
-          funnel: {
-            ...cur.document.funnel,
-            pagesFlow: target.kind === 'funnel' ? repairedFlow : (cur.document.funnel.pagesFlow ?? []),
-          },
-        },
-      }));
-      await flushAssetWrites();
+    if (needsBrandSync || structureChanged) {
+      await updateAsset(target.id, cur => {
+        const next = structureChanged
+          ? {
+              ...cur,
+              updated: new Date().toISOString(),
+              document: {
+                ...cur.document,
+                pages: repairedPages,
+                steps: filteredSteps,
+                funnel: {
+                  ...cur.document.funnel,
+                  pagesFlow: target.kind === 'funnel' ? repairedFlow : (cur.document.funnel.pagesFlow ?? []),
+                },
+              },
+            }
+          : cur;
+        return needsBrandSync ? applyFunnelBrand(next, brandKit) : next;
+      });
     }
   };
 
@@ -326,9 +375,10 @@ export function FunnelBuilder() {
       return;
     }
     publishLock.current = true;
+    setPublishStage('saving');
     try {
       await ensurePublishReadyAsset(asset);
-      const result = await publishWorkspaceAsset(asset.id);
+      const result = await publishWorkspaceAsset(asset.id, { onStage: setPublishStage });
       showToast.success(
         result.draftChanged
           ? formatDisplayMessage('Published {{0}}. Newer edits remain a draft.', result.url)
@@ -338,6 +388,7 @@ export function FunnelBuilder() {
       showToast.error(backendError(error));
     } finally {
       publishLock.current = false;
+      setPublishStage('idle');
     }
   };
 
@@ -471,20 +522,31 @@ export function FunnelBuilder() {
   };
 
   const showLibrary = !asset && !editing && (section === 'funnels' || section === 'websites');
-  const library = useMemo(() => showLibrary
-    ? workspace.assets.filter(item => item.kind === kind && !item.formAsset)
-    : [], [showLibrary, workspace.assets, kind]);
-  const filteredAssets = library
-    .filter(item => {
-      if (Boolean(item.archived) !== showArchived) return false;
-      if (!item.name.toLowerCase().includes(query.toLowerCase())) return false;
-      if (status === 'All Status') return true;
-      if (status === 'Needs attention') return funnelNeedsAttention(item);
-      return item.document.funnel.status === status;
-    })
-    .sort((a, b) =>
-      sort === 'Name' ? a.name.localeCompare(b.name) : Date.parse(b.updated) - Date.parse(a.updated),
-    );
+  const cachedSummaries = useMemo(
+    () => (!assetsServerReady && workspace.assets.length === 0 ? readScopedAssetSummaries<Asset>() : []),
+    // Scope key ensures tenant/user switches never reuse stale cached summaries.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [assetsServerReady, workspace.assets.length, tenant?.id, authUserId],
+  );
+  const effectiveListAssets = workspace.assets.length > 0 ? workspace.assets : cachedSummaries;
+  const library = useMemo(
+    () => (showLibrary ? effectiveListAssets.filter(item => item.kind === kind && !item.formAsset) : []),
+    [showLibrary, effectiveListAssets, kind],
+  );
+  const filteredAssets = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return library
+      .filter(item => {
+        if (Boolean(item.archived) !== showArchived) return false;
+        if (q && !item.name.toLowerCase().includes(q)) return false;
+        if (status === 'All Status') return true;
+        if (status === 'Needs attention') return funnelNeedsAttention(item);
+        return item.document.funnel.status === status;
+      })
+      .sort((a, b) =>
+        sort === 'Name' ? a.name.localeCompare(b.name) : Date.parse(b.updated) - Date.parse(a.updated),
+      );
+  }, [library, showArchived, query, status, sort]);
 
   const editingInactive = editing && pageId === '__inactive__' && Boolean(asset);
   const inactiveTarget =
@@ -500,32 +562,42 @@ export function FunnelBuilder() {
   const modal =
     dialog &&
     (dialog.type === 'domain-select' && dialogAsset ? (
-      <FunnelDomainPicker
-        asset={dialogAsset}
-        workspace={workspace}
-        setWorkspace={setWorkspace}
-        close={() => {
-          setDialog(null);
-          setDialogKindOverride(null);
-        }}
-        add={() => setDialog({ type: 'domain', assetId: dialogAsset.id })}
-      />
+      <Suspense fallback={null}>
+        <FunnelDomainPicker
+          asset={dialogAsset}
+          workspace={workspace}
+          setWorkspace={setWorkspace}
+          close={() => {
+            setDialog(null);
+            setDialogKindOverride(null);
+            if (section === 'websites' && assetId === 'new') {
+              go('websites');
+            }
+          }}
+          add={() => setDialog({ type: 'domain', assetId: dialogAsset.id })}
+        />
+      </Suspense>
     ) : (
-      <AssetDialog
-        key={`${dialog.type}-${dialog.assetId}-${dialog.pageId}-${dialog.domainId}-${effectiveDialogKind}`}
-        dialog={dialog}
-        kind={effectiveDialogKind}
-        workspace={workspace}
-        setWorkspace={setWorkspace}
-        updateAsset={updateAsset}
-        close={() => {
-          setDialog(null);
-          setDialogKindOverride(null);
-        }}
-        go={go}
-        section={effectiveDialogKind === 'website' ? 'websites' : section}
-        selected={setSelectedPage}
-      />
+      <Suspense fallback={null}>
+        <AssetDialog
+          key={`${dialog.type}-${dialog.assetId}-${dialog.pageId}-${dialog.domainId}-${effectiveDialogKind}`}
+          dialog={dialog}
+          kind={effectiveDialogKind}
+          workspace={workspace}
+          setWorkspace={setWorkspace}
+          updateAsset={updateAsset}
+          close={() => {
+            setDialog(null);
+            setDialogKindOverride(null);
+            if (section === 'websites' && assetId === 'new') {
+              go('websites');
+            }
+          }}
+          go={go}
+          section={effectiveDialogKind === 'website' ? 'websites' : section}
+          selected={setSelectedPage}
+        />
+      </Suspense>
     ));
 
   // Create Funnel opens as a professional popup over the funnels hub.
@@ -549,20 +621,24 @@ export function FunnelBuilder() {
   }
   const createFunnelModal = createFunnelOpen ? (
     <CreateFunnelDialog onClose={() => go('funnels')}>
-      <CreateFunnelPage
-        domains={workspace.domains}
-        onBack={() => go('funnels')}
-        onOpenAiPage={prefill =>
-          navigate(`${base}/funnels/ai`, {
-            state: {
-              initialName: prefill.name,
-              initialDomain: prefill.domain || '__default__',
-              initialCurrency: prefill.currency,
-            } satisfies CreatorRouteState,
-          })
-        }
-        onCreate={(created, openOverview) => installAsset(created, openOverview)}
-      />
+      <RouteErrorBoundary>
+        <Suspense fallback={<LazyStageFallback />}>
+          <CreateFunnelPage
+            domains={workspace.domains}
+            onBack={() => go('funnels')}
+            onOpenAiPage={prefill =>
+              navigate(`${base}/funnels/ai`, {
+                state: {
+                  initialName: prefill.name,
+                  initialDomain: prefill.domain || '__default__',
+                  initialCurrency: prefill.currency,
+                } satisfies CreatorRouteState,
+              })
+            }
+            onCreate={(created, openOverview) => installAsset(created, openOverview)}
+          />
+        </Suspense>
+      </RouteErrorBoundary>
     </CreateFunnelDialog>
   ) : null;
 
@@ -570,14 +646,16 @@ export function FunnelBuilder() {
     const routeState = (location.state as CreatorRouteState | null) ?? {};
     return (
       <div className="aw-workspace aw-dashboard aw-funnels-workspace">
-        <CreateFunnelWithAIPage
-          initialName={routeState.initialName}
-          initialDomain={routeState.initialDomain}
-          initialCurrency={routeState.initialCurrency}
-          domains={workspace.domains}
-          onBack={() => go('funnels/new')}
-          onCreate={(created, openOverview) => installAsset(created, openOverview ?? true)}
-        />
+        <Suspense fallback={<LazyStageFallback />}>
+          <CreateFunnelWithAIPage
+            initialName={routeState.initialName}
+            initialDomain={routeState.initialDomain}
+            initialCurrency={routeState.initialCurrency}
+            domains={workspace.domains}
+            onBack={() => go('funnels/new')}
+            onCreate={(created, openOverview) => installAsset(created, openOverview ?? true)}
+          />
+        </Suspense>
       </div>
     );
   }
@@ -586,12 +664,14 @@ export function FunnelBuilder() {
     const routeState = (location.state as CreatorRouteState | null) ?? {};
     return (
       <div className="aw-workspace aw-dashboard">
-        <CreateWebsiteWithAIPage
-          initialName={routeState.initialName}
-          domains={workspace.domains}
-          onBack={() => go('websites')}
-          onCreate={created => installAsset(created, false)}
-        />
+        <Suspense fallback={<LazyStageFallback />}>
+          <CreateWebsiteWithAIPage
+            initialName={routeState.initialName}
+            domains={workspace.domains}
+            onBack={() => go('websites')}
+            onCreate={created => installAsset(created, false)}
+          />
+        </Suspense>
       </div>
     );
   }
@@ -670,12 +750,14 @@ export function FunnelBuilder() {
                 : translateText('Create Funnel')}
           </button>
         </motion.header>
-        <PageTemplateLibrary
-          install={installTemplate}
-          initialCategory={initialCat}
-          onCategoryChange={setTemplateCat}
-          showStepTemplates
-        />
+        <Suspense fallback={<LazyStageFallback />}>
+          <PageTemplateLibrary
+            install={installTemplate}
+            initialCategory={initialCat}
+            onCategoryChange={setTemplateCat}
+            showStepTemplates
+          />
+        </Suspense>
         {localizeNode(modal)}
       {createFunnelModal}
       </div>
@@ -707,47 +789,49 @@ export function FunnelBuilder() {
     };
     return (
       <div className="aw-editor-host fn-focused-editor">
-        <BuilderWorkspace
-          onCreateForm={createFormFromPicker}
-          key={`${asset.id}-inactive`}
-          mode="funnel"
-          document={inactiveDoc}
-          domain={asset.domain}
-          initialColor={asset.settings.color}
-          publishedUrl={publishedUrl}
-          availableForms={workspace.assets.filter(a => a.formAsset && !a.archived)}
-          selectedPageId={inactiveTarget.id}
-          onPreview={async doc => {
-            const nextInactive = doc.pages[0] ?? inactiveTarget;
-            await updateAsset(asset.id, item => ({
-              ...item,
-              document: { ...item.document, inactivePage: nextInactive },
-              updated: new Date().toISOString(),
-            }));
-            openExternalAssetPreview(asset.id, {
-              pageId: '__inactive__',
-              draftAsset: {
-                ...asset,
+        <Suspense fallback={<LazyStageFallback />}>
+          <BuilderWorkspace
+            onCreateForm={createFormFromPicker}
+            key={`${asset.id}-inactive`}
+            mode="funnel"
+            document={inactiveDoc}
+            domain={asset.domain}
+            initialColor={asset.settings.color}
+            publishedUrl={publishedUrl}
+            availableForms={workspace.assets.filter(a => a.formAsset && !a.archived)}
+            selectedPageId={inactiveTarget.id}
+            onPreview={async doc => {
+              const nextInactive = doc.pages[0] ?? inactiveTarget;
+              await updateAsset(asset.id, item => ({
+                ...item,
+                document: { ...item.document, inactivePage: nextInactive },
                 updated: new Date().toISOString(),
-                document: { ...asset.document, inactivePage: nextInactive },
-              },
-              lang: uiLang,
-            });
-          }}
-          onDocumentChange={doc =>
-            updateAsset(asset.id, item => ({
-              ...item,
-              document: { ...item.document, inactivePage: doc.pages[0] ?? inactiveTarget },
-              updated: new Date().toISOString(),
-            }))
-          }
-          onPublish={async () => {
-            const latest = readWorkspace().assets.find(item => item.id === asset.id) ?? asset;
-            await ensurePublishReadyAsset(latest);
-            return publishWorkspaceAsset(latest.id);
-          }}
-          onBack={() => go(`${section}/${asset.id}`)}
-        />
+              }));
+              openExternalAssetPreview(asset.id, {
+                pageId: '__inactive__',
+                draftAsset: {
+                  ...asset,
+                  updated: new Date().toISOString(),
+                  document: { ...asset.document, inactivePage: nextInactive },
+                },
+                lang: uiLang,
+              });
+            }}
+            onDocumentChange={doc =>
+              updateAsset(asset.id, item => ({
+                ...item,
+                document: { ...item.document, inactivePage: doc.pages[0] ?? inactiveTarget },
+                updated: new Date().toISOString(),
+              }))
+            }
+            onPublish={async () => {
+              const latest = readWorkspace().assets.find(item => item.id === asset.id) ?? asset;
+              await ensurePublishReadyAsset(latest);
+              return publishWorkspaceAsset(latest.id);
+            }}
+            onBack={() => go(`${section}/${asset.id}`)}
+          />
+        </Suspense>
         {localizeNode(modal)}
       {createFunnelModal}
       </div>
@@ -757,37 +841,39 @@ export function FunnelBuilder() {
   if (editing && asset) {
     return (
       <div className={'aw-editor-host' + (kind === 'funnel' ? ' fn-focused-editor' : ' fb-website-editor')}>
-        <BuilderWorkspace
-          onCreateForm={createFormFromPicker}
-          key={`${asset.id}-${pageId}`}
-          mode={kind}
-          document={asset.document}
-          domain={asset.domain}
-          initialColor={asset.settings.color}
-          publishedUrl={publishedUrl}
-          availableForms={workspace.assets.filter(a => a.formAsset && !a.archived)}
-          onPreview={async document => {
-            await updateDocument(document);
-            openExternalAssetPreview(asset.id, {
-              pageId: editTarget?.id,
-              draftAsset: {
-                ...asset,
-                updated: new Date().toISOString(),
-                document,
-              },
-              lang: uiLang,
-            });
-          }}
-          selectedPageId={editTarget?.id}
-          onStepChange={next => go(`${section}/${asset.id}/edit/${next}`)}
-          onDocumentChange={updateDocument}
-          onPublish={async () => {
-            const latest = readWorkspace().assets.find(item => item.id === asset.id) ?? asset;
-            await ensurePublishReadyAsset(latest);
-            return publishWorkspaceAsset(latest.id);
-          }}
-          onBack={() => go(asset.formAsset ? 'forms' : `${section}/${asset.id}`)}
-        />
+        <Suspense fallback={<LazyStageFallback />}>
+          <BuilderWorkspace
+            onCreateForm={createFormFromPicker}
+            key={`${asset.id}-${pageId}`}
+            mode={kind}
+            document={asset.document}
+            domain={asset.domain}
+            initialColor={asset.settings.color}
+            publishedUrl={publishedUrl}
+            availableForms={workspace.assets.filter(a => a.formAsset && !a.archived)}
+            onPreview={async document => {
+              await updateDocument(document);
+              openExternalAssetPreview(asset.id, {
+                pageId: editTarget?.id,
+                draftAsset: {
+                  ...asset,
+                  updated: new Date().toISOString(),
+                  document,
+                },
+                lang: uiLang,
+              });
+            }}
+            selectedPageId={editTarget?.id}
+            onStepChange={next => go(`${section}/${asset.id}/edit/${next}`)}
+            onDocumentChange={updateDocument}
+            onPublish={async () => {
+              const latest = readWorkspace().assets.find(item => item.id === asset.id) ?? asset;
+              await ensurePublishReadyAsset(latest);
+              return publishWorkspaceAsset(latest.id);
+            }}
+            onBack={() => go(asset.formAsset ? 'forms' : `${section}/${asset.id}`)}
+          />
+        </Suspense>
         {localizeNode(modal)}
       {createFunnelModal}
       </div>
@@ -934,12 +1020,12 @@ export function FunnelBuilder() {
               </button>
             }
           />
-        ) : assetId && !asset && !createFunnelOpen && !assetsServerReady ? (
+        ) : assetId && !asset && !isCreatorRoute && !assetsServerReady ? (
           <Empty
             title={translateText('Loading asset...')}
             description={translateText('Syncing the latest workspace data.')}
           />
-        ) : assetId && !asset && !createFunnelOpen ? (
+        ) : assetId && !asset && !isCreatorRoute ? (
           <Empty
             title={translateText('Asset not found')}
             description={translateText(
@@ -954,13 +1040,15 @@ export function FunnelBuilder() {
             }
           />
         ) : section === 'forms' && !assetId ? (
-          <FormsWorkspace
-            loading={!assetsServerReady}
-            workspace={workspace}
-            save={setWorkspace}
-            go={go}
-            onStudioChange={setFormStudioOpen}
-          />
+          <Suspense fallback={<LazyStageFallback />}>
+            <FormsWorkspace
+              loading={!assetsServerReady}
+              workspace={workspace}
+              save={setWorkspace}
+              go={go}
+              onStudioChange={setFormStudioOpen}
+            />
+          </Suspense>
         ) : section === 'domains' ? (
           <DomainsView
             workspace={workspace}
@@ -990,6 +1078,7 @@ export function FunnelBuilder() {
             open={open}
             go={go}
             publish={publish}
+            publishStage={publishStage}
             assetActions={assetActions}
             pageActions={pageActions}
             updateAsset={updateAsset}
@@ -1026,15 +1115,19 @@ export function FunnelBuilder() {
       </div>
       {localizeNode(modal)}
       {createFunnelModal}
-      <TemplateSelectionModal
-        open={Boolean(quickTemplateModalCat)}
-        category={quickTemplateModalCat ?? 'Funnels'}
-        onClose={() => setQuickTemplateModalCat(null)}
-        onInstall={async tpl => {
-          await installTemplate(tpl);
-          setQuickTemplateModalCat(null);
-        }}
-      />
+      {quickTemplateModalCat && (
+        <Suspense fallback={null}>
+          <TemplateSelectionModal
+            open
+            category={quickTemplateModalCat}
+            onClose={() => setQuickTemplateModalCat(null)}
+            onInstall={async tpl => {
+              await installTemplate(tpl);
+              setQuickTemplateModalCat(null);
+            }}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

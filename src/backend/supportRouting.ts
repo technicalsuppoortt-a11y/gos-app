@@ -1050,27 +1050,29 @@ function getSharedAssignments(scope: string): UnifiedAssignmentRecord[] {
   return sharedAssignmentsByScope.get(scope)?.data ?? EMPTY_ASSIGNMENTS;
 }
 
-export function useWorkspaceTeamMembers() {
+export function useWorkspaceTeamMembers(enabled = true) {
   const authState = useSelector((state: RootState) => state.auth);
   const entityMembers = useEntities<Partial<Member> & { id: string }>('members');
   const scope = authState.tenant?.id || authState.user?.id || '';
+  const activeScope = enabled ? scope : '';
 
   const settingsMembers = useSyncExternalStore(
-    useCallback(onStoreChange => subscribeSharedTeamMembers(scope, onStoreChange), [scope]),
-    useCallback(() => getSharedTeamMembers(scope), [scope]),
+    useCallback(onStoreChange => subscribeSharedTeamMembers(activeScope, onStoreChange), [activeScope]),
+    useCallback(() => getSharedTeamMembers(activeScope), [activeScope]),
     () => EMPTY_MEMBERS,
   );
 
-  const [localTeamSig, setLocalTeamSig] = useState(() => JSON.stringify(readTeam().members));
+  const [localTeamSig, setLocalTeamSig] = useState(() => (enabled ? JSON.stringify(readTeam().members) : ''));
 
   useEffect(() => {
+    if (!enabled) return;
     const onLocal = () => {
       const nextSig = JSON.stringify(readTeam().members);
       setLocalTeamSig(prev => (prev === nextSig ? prev : nextSig));
     };
     window.addEventListener('gos-settings-changed', onLocal);
     return () => window.removeEventListener('gos-settings-changed', onLocal);
-  }, []);
+  }, [enabled]);
 
   const ownerFallback = useMemo(() => {
     const fromSettingsOwner = settingsMembers.find(m => m.isOwner || m.role === 'Owner');
@@ -1106,6 +1108,7 @@ export function useWorkspaceTeamMembers() {
   }, [authState.user, entityMembers, scope, settingsMembers]);
 
   const members = useMemo(() => {
+    if (!enabled) return EMPTY_MEMBERS;
     void localTeamSig;
     const byEmailOrId = new Map<string, Member>();
 
@@ -1151,7 +1154,7 @@ export function useWorkspaceTeamMembers() {
       if (aOwn !== bOwn) return aOwn - bOwn;
       return a.name.localeCompare(b.name);
     });
-  }, [entityMembers, localTeamSig, ownerFallback, settingsMembers]);
+  }, [enabled, entityMembers, localTeamSig, ownerFallback, settingsMembers]);
 
   const supportAgents = useMemo(
     () => members.filter(m => !m.isOwner && m.role !== 'Owner' && isSupportMemberRole(m)),
@@ -1161,16 +1164,18 @@ export function useWorkspaceTeamMembers() {
   return { scope, members, supportAgents, ownerFallback };
 }
 
-export function useSupportRouting(options?: { liveShiftClock?: boolean }) {
+export function useSupportRouting(options?: { liveShiftClock?: boolean; enabled?: boolean }) {
+  const enabled = options?.enabled !== false;
   const authUser = useSelector((state: RootState) => state.auth.user);
-  const { scope, members, supportAgents, ownerFallback } = useWorkspaceTeamMembers();
+  const { scope, members, supportAgents, ownerFallback } = useWorkspaceTeamMembers(enabled);
+  const activeScope = enabled ? scope : '';
   const assignments = useSyncExternalStore(
-    useCallback(onStoreChange => subscribeSharedAssignments(scope, onStoreChange), [scope]),
-    useCallback(() => getSharedAssignments(scope), [scope]),
+    useCallback(onStoreChange => subscribeSharedAssignments(activeScope, onStoreChange), [activeScope]),
+    useCallback(() => getSharedAssignments(activeScope), [activeScope]),
     () => EMPTY_ASSIGNMENTS,
   );
   const [clockTick, setClockTick] = useState(0);
-  const enableShiftClock = Boolean(options?.liveShiftClock);
+  const enableShiftClock = enabled && Boolean(options?.liveShiftClock);
 
   useEffect(() => {
     if (!enableShiftClock) return;

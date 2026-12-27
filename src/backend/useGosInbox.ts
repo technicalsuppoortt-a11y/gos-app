@@ -7,6 +7,7 @@ import { gosApi, inboxRetryAfterMs, type ApiRecord } from './gosApi';
 import { GosApiError } from './gosTransport';
 import { lastCustomerMessageAt } from '../../functions/meta-messaging-window.js';
 import { store, type RootState } from '../store';
+import { useKeepAliveTabActive } from '../components/layout/keepAliveActivity';
 import type { Attachment, Conversation, InboxLiveAction, InboxMessageButton } from '../pages/inbox/inboxData';
 
 const mirroredThreadFingerprints = new Map<string, string>();
@@ -376,7 +377,13 @@ export function prefetchGosInbox(): Promise<void> {
 }
 
 export function useGosInbox(enabled: boolean, selectedId: string) {
+  const isTabActive = useKeepAliveTabActive();
   const liveInbox = useLocation().pathname.startsWith('/dashboard/inbox');
+  const liveInboxRef = useRef(liveInbox);
+  useEffect(() => {
+    liveInboxRef.current = liveInbox;
+  }, [liveInbox]);
+  const activeEnabled = enabled && isTabActive;
   const scope = useSelector((state: RootState) => JSON.stringify([state.auth.user?.id, state.auth.tenant?.id, state.auth.role, state.auth.impersonation?.user?.id]));
   const warmInitial = enabled ? readWarmInbox(scope) : undefined;
   const [snapshot, setSnapshot] = useState<{ scope: string; conversations: Conversation[] }>(() => ({
@@ -399,10 +406,14 @@ export function useGosInbox(enabled: boolean, selectedId: string) {
   }, []);
 
   // Stage 1: Conversation list sync & live polling (never tears down when switching selected threads).
+  // Pauses cleanly when detached in keep-alive so leaving /dashboard/inbox never triggers spurious fetches.
   useEffect(() => {
     if (!enabled) {
       setLoading(false);
       setSettledOnce(false);
+      return;
+    }
+    if (!isTabActive) {
       return;
     }
     const controller = new AbortController();
@@ -494,7 +505,7 @@ export function useGosInbox(enabled: boolean, selectedId: string) {
           scheduleIdleMirror(baseList);
         }
 
-        if (liveInbox && isInboxActiveNow()) schedule(Math.max(cooldown, 8000));
+        if (liveInboxRef.current && isInboxActiveNow()) schedule(Math.max(cooldown, 8000));
       } catch (e) {
         if (!controller.signal.aborted) {
           consecutiveErrors += 1;
@@ -506,7 +517,7 @@ export function useGosInbox(enabled: boolean, selectedId: string) {
             ? Math.max(30000, Number(e.details?.retryAfterMs) || 0)
             : 0;
           const backoffMs = Math.min(60000, 5000 * Math.pow(2, Math.max(0, consecutiveErrors - 1)));
-          if (liveInbox && isInboxActiveNow()) schedule(Math.max(inboxRetryAfterMs(), retryAfterMs, backoffMs));
+          if (liveInboxRef.current && isInboxActiveNow()) schedule(Math.max(inboxRetryAfterMs(), retryAfterMs, backoffMs));
         }
       } finally {
         running = false;
@@ -528,11 +539,11 @@ export function useGosInbox(enabled: boolean, selectedId: string) {
       document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('focus', onVisible);
     };
-  }, [enabled, revision, scope, liveInbox]);
+  }, [enabled, isTabActive, revision, scope]);
 
   // Stage 2: Instant thread switch — serves cached messages immediately and refreshes only the clicked thread.
   useEffect(() => {
-    if (!enabled || !selectedId || selectedId.startsWith('crm-')) return;
+    if (!activeEnabled || !selectedId || selectedId.startsWith('crm-')) return;
     if (inboxRetryAfterMs() > 0) return;
     const controller = new AbortController();
     const cached = warmConversationDetailCache.get(`${scope}:${selectedId}`);
@@ -565,7 +576,7 @@ export function useGosInbox(enabled: boolean, selectedId: string) {
         // Transient single-thread fetch failures keep cached messages visible.
       });
     return () => controller.abort();
-  }, [enabled, selectedId, scope]);
+  }, [activeEnabled, selectedId, scope]);
 
   const visibleConversations = enabled && snapshot.scope === scope ? snapshot.conversations : [];
   const initialLoading = enabled && (snapshot.scope !== scope || !settledOnce || (loading && visibleConversations.length === 0));

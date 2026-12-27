@@ -1,16 +1,80 @@
 import React from 'react'
 import { Link } from 'react-router-dom'
 import { useSelector } from 'react-redux'
-import { BarChart3, CalendarDays, ChevronLeft, Coins, Filter, Megaphone, ShoppingCart, Target, Users } from 'lucide-react'
+import { ArrowRight, BarChart3, CalendarDays, ChevronLeft, Coins, Filter, Megaphone, ShoppingCart, Target, Users } from 'lucide-react'
 import { useUILanguage, translateText as t } from '../../i18n/display'
-import type { RootState } from '../../store'
+import { registerScopedCacheClearer } from '../../backend/bootCache'
+import { store, type RootState } from '../../store'
 import { GoogleAdsLogo, HeroArt, MetaLogo, TikTokLogo } from './art'
 import { adsApi, type ChannelTotals, type MarketingSummary, type PeriodQuery } from './api'
 import { Legend, PairBars } from './charts'
 import { ErrorNote, KpiGrid, PeriodSelect, errorText, formatMoney, formatNumber, formatPercent, formatRoas } from './shared'
 import './ads.css'
 
-const warmMarketingSummaryCache = new Map<string, MarketingSummary>()
+const SUMMARY_SWR_PREFIX = 'gos.marketing.summary.v1:'
+const SUMMARY_SWR_TTL_MS = 10 * 60 * 1000
+const warmMarketingSummaryCache = new Map<string, { data: MarketingSummary; ts: number }>()
+const inFlightSummary = new Map<string, Promise<MarketingSummary>>()
+
+registerScopedCacheClearer(() => {
+  warmMarketingSummaryCache.clear()
+  inFlightSummary.clear()
+})
+
+function readWarmSummary(scopeKey: string): MarketingSummary | null {
+  if (!scopeKey || scopeKey.startsWith(':') || scopeKey.includes('::')) return null
+  const mem = warmMarketingSummaryCache.get(scopeKey)
+  if (mem && Date.now() - mem.ts <= SUMMARY_SWR_TTL_MS) return mem.data
+  try {
+    if (typeof sessionStorage === 'undefined') return null
+    const raw = sessionStorage.getItem(`${SUMMARY_SWR_PREFIX}${scopeKey}`)
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as { data?: MarketingSummary; ts?: number }
+    if (!parsed || typeof parsed.ts !== 'number' || Date.now() - parsed.ts > SUMMARY_SWR_TTL_MS) return null
+    if (!parsed.data || !Array.isArray(parsed.data.channels)) return null
+    warmMarketingSummaryCache.set(scopeKey, { data: parsed.data, ts: parsed.ts })
+    return parsed.data
+  } catch {
+    return null
+  }
+}
+
+function writeWarmSummary(scopeKey: string, data: MarketingSummary): void {
+  if (!scopeKey || scopeKey.startsWith(':') || scopeKey.includes('::')) return
+  const ts = Date.now()
+  warmMarketingSummaryCache.set(scopeKey, { data, ts })
+  try {
+    if (typeof sessionStorage === 'undefined') return
+    sessionStorage.setItem(`${SUMMARY_SWR_PREFIX}${scopeKey}`, JSON.stringify({ data, ts }))
+  } catch {
+    /* ignore storage quota errors */
+  }
+}
+
+function fetchSummaryDeduplicated(scopeKey: string, period: PeriodQuery['period']): Promise<MarketingSummary> {
+  const existing = inFlightSummary.get(scopeKey)
+  if (existing) return existing
+  const pending = adsApi
+    .summary({ period })
+    .then(res => {
+      writeWarmSummary(scopeKey, res)
+      return res
+    })
+    .finally(() => {
+      if (inFlightSummary.get(scopeKey) === pending) inFlightSummary.delete(scopeKey)
+    })
+  inFlightSummary.set(scopeKey, pending)
+  return pending
+}
+
+export function prefetchMarketingSummary(period: PeriodQuery['period'] = 'last_7d'): Promise<void> {
+  const auth = store.getState().auth
+  if (!auth.token || !auth.user?.id || !auth.tenant?.id) return Promise.resolve()
+  const scopeKey = `${auth.user.id}:${auth.tenant.id}:${period}`
+  const mem = warmMarketingSummaryCache.get(scopeKey)
+  if (mem && Date.now() - mem.ts < 30_000) return Promise.resolve()
+  return fetchSummaryDeduplicated(scopeKey, period).then(() => undefined, () => undefined)
+}
 
 const CARDS = [
   { key: 'content', title: 'Content management and scheduling', text: 'Schedule and publish content on all social channels from one calendar.', icon: CalendarDays, to: '/dashboard/content', main: true },
@@ -37,6 +101,7 @@ async function loadDaily(summary: MarketingSummary, query: PeriodQuery, before: 
   const start = new Date(`${before.since}T00:00:00Z`).getTime()
   const current = dates.map(() => 0), previous = dates.map(() => 0)
   const ids = summary.channels.filter(c => c.channel === 'meta').flatMap(c => c.accounts.map(a => a.account_id))
+  if (ids.length === 0) return { dates, current, previous }
   await Promise.all(ids.map(async id => {
     const [now, old] = await Promise.all([adsApi.insights(id, query), adsApi.insights(id, before)])
     now.daily.forEach(d => { const i = dates.indexOf(d.date.slice(0, 10)); if (i >= 0) current[i] += d.leads })
@@ -51,22 +116,23 @@ export function MarketingHub() {
   const scopeKey = useSelector((s: RootState) => `${s.auth.user?.id ?? ''}:${s.auth.tenant?.id ?? ''}`) + `:${period}`
   const [summaryState, setSummaryState] = React.useState<{ scope: string; data: MarketingSummary | null }>(() => ({
     scope: scopeKey,
-    data: warmMarketingSummaryCache.get(scopeKey) ?? null,
+    data: readWarmSummary(scopeKey),
   }))
   const [error, setError] = React.useState('')
   const summary =
     summaryState.scope === scopeKey
       ? summaryState.data
-      : warmMarketingSummaryCache.get(scopeKey) ?? null
+      : readWarmSummary(scopeKey)
 
   React.useEffect(() => {
     let active = true
-    const cached = warmMarketingSummaryCache.get(scopeKey)
-    adsApi
-      .summary({ period })
+    const cached = readWarmSummary(scopeKey)
+    if (cached && summaryState.scope !== scopeKey) {
+      setSummaryState({ scope: scopeKey, data: cached })
+    }
+    fetchSummaryDeduplicated(scopeKey, period)
       .then(res => {
         if (!active) return
-        warmMarketingSummaryCache.set(scopeKey, res)
         setSummaryState({ scope: scopeKey, data: res })
         setError('')
       })
@@ -85,26 +151,30 @@ export function MarketingHub() {
     }
   }, [scopeKey, period])
 
+  const connected = (summary?.channels ?? []).some(c => c.channel === 'meta' && c.accounts.length > 0)
+
   const [before, setBefore] = React.useState<MarketingSummary | null>(null)
   const [daily, setDaily] = React.useState<Daily | null>(null)
   React.useEffect(() => {
     setBefore(null)
     setDaily(null)
-    const prev = summary && previousPeriod(summary.period)
-    if (!summary || !prev) return
+    // Short-circuit: skip Meta Ads comparison & daily insights when no Meta ad account is connected.
+    if (!summary || !connected) return
+    const prev = previousPeriod(summary.period)
+    if (!prev) return
     let live = true
     adsApi.summary(prev).then(r => { if (live) setBefore(r) }).catch(() => undefined)
     loadDaily(summary, { period }, prev).then(r => { if (live) setDaily(r) }).catch(() => undefined)
     return () => { live = false }
-  }, [summary, period])
+  }, [summary, connected, period])
 
   // Money is never added across currencies: one row of numbers per currency, as the API returns it.
   const totals = Object.entries(summary?.totals_by_currency ?? {})
   const channelsWithData = (summary?.channels ?? []).filter(c => c.accounts.length > 0).map(c => c.channel)
-  const connected = (summary?.channels ?? []).some(c => c.channel === 'meta' && c.accounts.length > 0)
   const num = (m: ChannelTotals | undefined, key: string) => m?.[key] ?? null
   const conversion = (m: ChannelTotals | undefined) => { const leads = num(m, 'leads'); return leads && num(m, 'customers') !== null ? (num(m, 'customers')! / leads) * 100 : null }
   const change = (now: number | null, old: number | null) => (now !== null && old ? ((now - old) / old) * 100 : undefined)
+  const isCompactEmpty = !connected && totals.length === 0
 
   return (
     <div className="ad-root ad-page ad-page-hub">
@@ -133,17 +203,37 @@ export function MarketingHub() {
           })}
         </div>
 
-        <section className="ad-card ad-stack-sm ad-hub-perf">
+        <section className={`ad-card ad-stack-sm ad-hub-perf${isCompactEmpty ? ' is-empty' : ''}`}>
           <div className="ad-row ad-row-between ad-wrap">
-            <h2 className="ad-h-icon"><BarChart3 size={28} aria-hidden="true" />{t('Marketing performance (all channels)')}</h2>
+            <h2 className="ad-h-icon"><BarChart3 size={24} aria-hidden="true" />{t('Marketing performance (all channels)')}</h2>
             <div className="ad-row ad-wrap">
               <span className="ad-muted ad-small">{channelsWithData.length ? channelsWithData.map(c => (c === 'meta' ? 'Meta' : c)).join(' · ') : t('Currently: Meta only')}</span>
               <PeriodSelect value={period} onChange={setPeriod} />
             </div>
           </div>
           <ErrorNote error={error} />
-          {summary === null && <p className="ad-muted">{t('Loading…')}</p>}
-          {summary && !connected && !error && <p className="ad-muted">{t('Connect Meta Ads to see your marketing numbers here.')}</p>}
+          {summary === null && !error && (
+            <div className="ad-hub-empty">
+              <span className="ad-hub-empty-ic" aria-hidden="true"><MetaLogo size={24} /></span>
+              <div className="ad-hub-empty-copy">
+                <b>{t('Loading…')}</b>
+                <span className="ad-muted ad-small">{t('Checking connected ad channels and performance metrics.')}</span>
+              </div>
+            </div>
+          )}
+          {summary && !connected && !error && (
+            <div className="ad-hub-empty">
+              <span className="ad-hub-empty-ic" aria-hidden="true"><MetaLogo size={26} /></span>
+              <div className="ad-hub-empty-copy">
+                <b>{t('Meta Ads is not connected yet')}</b>
+                <span className="ad-muted ad-small">{t('Connect Meta Ads to see your marketing numbers here.')}</span>
+              </div>
+              <Link to="/dashboard/ads" className="ad-btn ad-btn-primary ad-hub-empty-cta">
+                <span>{t('Connect Meta Ads')}</span>
+                <ArrowRight size={14} className="rtl:rotate-180" aria-hidden="true" />
+              </Link>
+            </div>
+          )}
           {totals.map(([cur, m]) => {
             const old = before?.totals_by_currency[cur]
             const roas = (x: ChannelTotals | undefined) => num(x, 'actual_roas') ?? num(x, 'roas')
@@ -161,8 +251,8 @@ export function MarketingHub() {
             )
           })}
           {connected && daily && (
-            <div className="ad-box ad-stack-sm ad-hub-chart">
-              <b>{t('Leads per day')}</b>
+            <div className="ad-box ad-stack-sm ad-hub-chart" dir="ltr">
+              <b dir="auto">{t('Leads per day')}</b>
               <PairBars dates={daily.dates} current={daily.current} previous={daily.previous} format={v => formatNumber(v)} />
               <Legend items={[{ label: t('Current period'), tone: 'strong' }, { label: t('Previous period'), tone: 'soft' }]} />
             </div>

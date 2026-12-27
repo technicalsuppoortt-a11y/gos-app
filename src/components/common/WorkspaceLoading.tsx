@@ -15,9 +15,10 @@ import {
 import { resolveThemePaletteWithBrightness } from '../../branding/workspaceTheme';
 import { extractBrandMark, isPreviewLoaderPath, isWorkspaceLoaderPath, readPreloaderBrand } from '../../branding/preloaderBrand';
 import { isPlatformTeamRole } from '../../router/platformAccess';
+import { isAssetCreatorRoute } from '../../backend/workspaceResources';
 import './workspace-loading.css';
 
-type Variant = 'inbox' | 'dashboard' | 'spinner';
+type Variant = 'inbox' | 'dashboard' | 'creator' | 'spinner';
 const Line = ({ short = false }: { short?: boolean }) => <span className={`ws-skeleton ws-line${short ? ' ws-line-short' : ''}`}/>;
 const Avatar = () => <span className="ws-skeleton ws-avatar"/>;
 
@@ -122,6 +123,8 @@ export function WorkspaceSkeleton({ variant = 'dashboard', fullScreen = false }:
 
   const label = variant === 'inbox'
     ? (ar ? 'جارٍ تحميل صندوق الوارد' : translateText('Loading inbox'))
+    : variant === 'creator'
+    ? (ar ? 'جارٍ تجهيز منشئ المسار' : translateText('Loading creator'))
     : variant === 'spinner'
     ? (ar ? 'جاري تجهيز مساحة عملك' : translateText('Preparing your workspace...'))
     : (ar ? 'جارٍ تحميل المحتوى' : translateText('Loading content'));
@@ -148,6 +151,13 @@ export function WorkspaceSkeleton({ variant = 'dashboard', fullScreen = false }:
             <div className="ws-composer"><div className="ws-skeleton ws-input"/><span className="ws-skeleton ws-send ws-accent"/></div>
           </div>
           <div className="ws-panel ws-contact-card"><Avatar/><Line short/><Line/><div className="ws-contact-divider"/>{[0, 1, 2, 3].map(i => <div className="ws-detail-row" key={i}><Line short/><Line/></div>)}</div>
+        </div> : variant === 'creator' ? <div className="ws-creator">
+          <div className="ws-panel ws-creator-head"><span className="ws-skeleton ws-stat-icon ws-accent"/><div className="ws-contact-lines"><Line short/><Line/></div></div>
+          <div className="ws-creator-grid">
+            <div className="ws-panel ws-creator-options">{[0, 1, 2].map(i => <div className={`ws-creator-opt${i === 0 ? ' is-accent' : ''}`} key={i}><span className="ws-skeleton ws-stat-icon ws-accent"/><Line short/><Line/></div>)}</div>
+            <div className="ws-panel ws-creator-side"><Line short/><Line/><Line/><span className="ws-skeleton ws-creator-cta ws-accent"/></div>
+          </div>
+          <div className="ws-panel ws-creator-fields">{[0, 1, 2].map(i => <div className="ws-creator-field" key={i}><Line short/><span className="ws-skeleton ws-creator-input"/></div>)}</div>
         </div> : <div className="ws-dashboard">
           <div className="ws-page-heading"><Line short/><Line/></div>
           <div className="ws-stats">{[0, 1, 2, 3].map(i => <div className="ws-panel ws-stat" key={i}><span className="ws-skeleton ws-stat-icon ws-accent"/><Line/><span className="ws-skeleton ws-stat-value"/><Line short/></div>)}</div>
@@ -160,7 +170,12 @@ export function WorkspaceSkeleton({ variant = 'dashboard', fullScreen = false }:
 
 export function WorkspaceLoading() {
   const { pathname } = useLocation();
-  return <WorkspaceSkeleton variant={/(?:^|\/)inbox(?:\/|$)/.test(pathname) ? 'inbox' : 'dashboard'}/>;
+  const variant: Variant = /(?:^|\/)inbox(?:\/|$)/.test(pathname)
+    ? 'inbox'
+    : isAssetCreatorRoute(pathname)
+      ? 'creator'
+      : 'dashboard';
+  return <WorkspaceSkeleton variant={variant}/>;
 }
 
 export function WorkspaceAccessError({ message, onRetry, retryLabel = 'Try again' }: { message: string; onRetry: () => void; retryLabel?: string }) {

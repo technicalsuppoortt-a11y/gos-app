@@ -315,7 +315,7 @@ function hostingClient() {
   return createHostingClient({ projectId: hostingProject.value(), token: async () => (await applicationDefault().getAccessToken()).access_token });
 }
 export const unpublishAsset = onCall({ timeoutSeconds: 300 }, request => unpublishAssetRequest(request, { workspace, db, hosting: hostingClient() }));
-export const publishAsset = onCall({ timeoutSeconds: 300, memory: '512MiB' }, request => publishAssetRequest(request, { workspace, db, hosting: hostingClient(), appOrigin: appOrigin.value(), projectId: hostingProject.value() }));
+export const publishAsset = onCall({ timeoutSeconds: 300, memory: '1GiB' }, request => publishAssetRequest(request, { workspace, db, hosting: hostingClient(), appOrigin: appOrigin.value(), projectId: hostingProject.value() }));
 export const captureAssetLead = onCall({ cors: true, invoker: 'public', timeoutSeconds: 30 }, request => captureAssetLeadRequest(request, { workspace, db }));
 export const importCrmContacts = onCall({ cors: true, invoker: 'public', timeoutSeconds: 60 }, request => importCrmContactsRequest(request, { workspace, db }));
 export const recordAnalyticsView = onCall({ cors: true, invoker: 'public', timeoutSeconds: 10 }, request => recordPublicAnalytics(request, { db }));

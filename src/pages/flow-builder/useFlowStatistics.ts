@@ -8,10 +8,14 @@ export type FlowTotals = Record<string, { sent: number; completed: number }>
 
 const STATS_SWR_PREFIX = 'gos.automation.stats.v1:'
 const STATS_SWR_TTL_MS = 10 * 60 * 1000
+const STATS_FRESH_SKIP_MS = 20_000
+const MAX_STAT_FLOWS = 24
 const warmFlowTotalsCache = new Map<string, { totals: FlowTotals; ts: number }>()
+const inFlightBatchByScope = new Map<string, Promise<FlowTotals>>()
 
 registerScopedCacheClearer(() => {
   warmFlowTotalsCache.clear()
+  inFlightBatchByScope.clear()
 })
 
 function readWarmFlowTotals(scopeKey: string): FlowTotals | null {
@@ -96,54 +100,84 @@ export function useFlowStatistics(flows: { id: string; status?: string }[] | nul
         settled: true,
       }))
     }
-    let active = true
     const prioritized = [
       ...flows.filter(flow => flow.status === 'live'),
       ...flows.filter(flow => flow.status !== 'live'),
-    ]
+    ].slice(0, MAX_STAT_FLOWS)
+    const memEntry = scopeKey ? warmFlowTotalsCache.get(scopeKey) : undefined
+    if (
+      memEntry &&
+      Date.now() - memEntry.ts < STATS_FRESH_SKIP_MS &&
+      prioritized.every(flow => flow.id in memEntry.totals)
+    ) {
+      setState({ scopeKey, source: flows, totals: memEntry.totals, error: false, settled: true })
+      return
+    }
+    let active = true
     void (async () => {
+      const existingBatch = scopeKey ? inFlightBatchByScope.get(scopeKey) : undefined
+      if (existingBatch) {
+        try {
+          const sharedTotals = await existingBatch
+          if (active) {
+            setState({ scopeKey, source: flows, totals: { ...sharedTotals }, error: false, settled: true })
+          }
+          return
+        } catch {
+          /* fall through to fresh attempt */
+        }
+      }
+
       const totals: FlowTotals = cached ? { ...cached } : {}
       let succeeded = 0
       let failed = 0
-      const batchSize = 6
-      for (let offset = 0; offset < prioritized.length; offset += batchSize) {
-        if (!active) return
-        const batch = prioritized.slice(offset, offset + batchSize)
-        const settledBatch = await Promise.allSettled(
-          batch.map(async flow => {
-            const nodes = await retryOnRateLimit(() => api.stats(flow.id))
-            const total = Object.values(nodes ?? {}).reduce(
-              (sum, node) => ({
-                sent: sum.sent + (node.sent || 0),
-                completed: sum.completed + (node.completed || 0),
-              }),
-              { sent: 0, completed: 0 },
-            )
-            return [flow.id, total] as const
-          }),
-        )
-        if (!active) return
-        for (const result of settledBatch) {
-          if (result.status === 'fulfilled') {
-            succeeded++
-            totals[result.value[0]] = result.value[1]
-          } else {
-            failed++
+      const batchSize = 8
+      const runBatch = (async () => {
+        for (let offset = 0; offset < prioritized.length; offset += batchSize) {
+          const batch = prioritized.slice(offset, offset + batchSize)
+          const settledBatch = await Promise.allSettled(
+            batch.map(async flow => {
+              const nodes = await retryOnRateLimit(() => api.stats(flow.id))
+              const total = Object.values(nodes ?? {}).reduce(
+                (sum, node) => ({
+                  sent: sum.sent + (node.sent || 0),
+                  completed: sum.completed + (node.completed || 0),
+                }),
+                { sent: 0, completed: 0 },
+              )
+              return [flow.id, total] as const
+            }),
+          )
+          for (const result of settledBatch) {
+            if (result.status === 'fulfilled') {
+              succeeded++
+              totals[result.value[0]] = result.value[1]
+            } else {
+              failed++
+            }
+          }
+          // Stream progressive totals on cold load so KPIs appear as soon as the first batch finishes.
+          if (active && !cached && succeeded > 0) {
+            setState({ scopeKey, source: flows, totals: { ...totals }, error: false, settled: true })
           }
         }
-        // Stream progressive totals on cold load so KPIs appear as soon as the first batch finishes.
-        if (!cached && succeeded > 0) {
-          setState({ scopeKey, source: flows, totals: { ...totals }, error: false, settled: true })
+        if (succeeded > 0) {
+          writeWarmFlowTotals(scopeKey, totals)
         }
+        return totals
+      })()
+      if (scopeKey) {
+        inFlightBatchByScope.set(scopeKey, runBatch)
+        void runBatch.finally(() => {
+          if (inFlightBatchByScope.get(scopeKey) === runBatch) inFlightBatchByScope.delete(scopeKey)
+        })
       }
+      await runBatch
       if (!active) return
       const allFailed = succeeded === 0 && failed > 0
       if (allFailed && !cached) {
         setState({ scopeKey, source: flows, totals: {}, error: true, settled: true })
         return
-      }
-      if (succeeded > 0) {
-        writeWarmFlowTotals(scopeKey, totals)
       }
       setState({ scopeKey, source: flows, totals: { ...totals }, error: false, settled: true })
     })()

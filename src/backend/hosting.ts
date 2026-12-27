@@ -11,6 +11,13 @@ import { doc, deleteDoc, setDoc, writeBatch } from 'firebase/firestore';
 import type { Asset, Domain } from '../pages/asset-model';
 
 const inFlightPublishes = new Map<string, Promise<{ url: string; draftChanged: boolean; publishedAt?: string }>>();
+const publishStageListeners = new Map<string, Set<(stage: 'saving' | 'publishing') => void>>();
+
+function emitPublishStage(dedupeKey: string, stage: 'saving' | 'publishing') {
+  const listeners = publishStageListeners.get(dedupeKey);
+  if (!listeners) return;
+  for (const fn of listeners) fn(stage);
+}
 
 function isHostingQuotaExhausted(error: unknown): boolean {
   const code = String((error as { code?: string })?.code || '');
@@ -126,18 +133,39 @@ async function publishViaCloudSitesFallback(asset: Asset, scope: string, userId:
   return { url: liveUrl, draftChanged: false, publishedAt: nowIso };
 }
 
-export async function publishWorkspaceAsset(assetId: string) {
+export async function publishWorkspaceAsset(
+  assetId: string,
+  options?: { onStage?: (stage: 'saving' | 'publishing') => void },
+) {
   const scope = store.getState().auth.tenant?.id ?? '';
   const dedupeKey = `${scope}:${assetId}`;
+  const onStage = options?.onStage;
+  if (onStage) {
+    let listeners = publishStageListeners.get(dedupeKey);
+    if (!listeners) {
+      listeners = new Set();
+      publishStageListeners.set(dedupeKey, listeners);
+    }
+    listeners.add(onStage);
+  }
   const existing = inFlightPublishes.get(dedupeKey);
-  if (existing) return existing;
+  if (existing) {
+    emitPublishStage(dedupeKey, 'publishing');
+    try {
+      return await existing;
+    } finally {
+      if (onStage) publishStageListeners.get(dedupeKey)?.delete(onStage);
+    }
+  }
 
   const task = (async () => {
+    emitPublishStage(dedupeKey, 'saving');
     await flushAssetWrites();
     const asset = readWorkspace().assets.find(item => item.id === assetId);
     if (!asset) throw new Error('Choose an existing asset.');
     const activeScope = store.getState().auth.tenant?.id;
     const userId = store.getState().auth.user?.id || '';
+    emitPublishStage(dedupeKey, 'publishing');
     try {
       const result = await callBackend<{ url: string; draftChanged: boolean }>('publishAsset', { assetId });
       if (activeScope && activeScope === store.getState().auth.tenant?.id) {
@@ -160,9 +188,14 @@ export async function publishWorkspaceAsset(assetId: string) {
   void task.finally(() => {
     if (inFlightPublishes.get(dedupeKey) === task) {
       inFlightPublishes.delete(dedupeKey);
+      publishStageListeners.delete(dedupeKey);
     }
   });
-  return task;
+  try {
+    return await task;
+  } finally {
+    if (onStage) publishStageListeners.get(dedupeKey)?.delete(onStage);
+  }
 }
 
 export async function unpublishWorkspaceAsset(assetId: string) {

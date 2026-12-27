@@ -3,6 +3,7 @@ import {
   ArrowRight,
   ExternalLink,
   Eye,
+  Layers3,
   LoaderCircle,
   RotateCcw,
   Search,
@@ -19,6 +20,7 @@ import type { BuilderDocument, BuilderPage, BuilderSection } from './BuilderWork
 import type { PageTemplate } from './page-templates';
 import { AssetAsyncButton } from './AssetAsyncButton';
 import { StepTemplateThumbnail } from './StepTemplateThumbnail';
+import { useIsMobileTemplateGrid } from './PageTemplateLibrary';
 import { useUILanguage, translateText } from '../i18n/display';
 import './pagefly-editor.css';
 import './funnel-systeme.css';
@@ -123,6 +125,7 @@ export function UserStepTemplatesCatalog({
   install: (template: PageTemplate) => void | Promise<unknown>;
 }) {
   const lang = useUILanguage();
+  const isMobile = useIsMobileTemplateGrid();
   const ar = lang.startsWith('ar');
   const locale = ar ? 'ar' : 'en';
   const t = (en: string, arabic: string) => (ar ? arabic : translateText(en));
@@ -241,6 +244,56 @@ export function UserStepTemplatesCatalog({
               source: 'step',
               lang: locale,
             })}`;
+            if (isMobile) {
+              return (
+                <article
+                  key={tpl.id}
+                  className="pf-template-entry pf-mobile-tile sys-tpl-card"
+                  data-template-id={tpl.id}
+                  data-template-category={tpl.category}
+                >
+                  <div className="pf-mobile-tile-head">
+                    <span className="pf-mobile-tile-icon" aria-hidden="true">
+                      <Layers3 size={16} strokeWidth={1.9} />
+                    </span>
+                    <div className="pf-mobile-tile-badges">
+                      <span className="hub-price" style={{ backgroundColor: `${tpl.color || '#7c3aed'}1f`, color: tpl.color || '#6d28d9' }}>
+                        {globalTemplateCategoryLabel(tpl.category, ar)}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="pf-mobile-tile-body">
+                    <b className="pf-mobile-tile-title" title={tpl.title}>{tpl.title}</b>
+                    <small className="pf-mobile-tile-meta">
+                      <span className="truncate">{t('Isolated Single Step', 'قالب خطوة مستقلة')}</span>
+                    </small>
+                  </div>
+                  <div className="pf-mobile-tile-actions">
+                    <a
+                      className="pf-mobile-tile-preview"
+                      href={previewHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-label={`${t('Preview', 'معاينة')} · ${tpl.title}`}
+                      title={t('Preview', 'معاينة')}
+                    >
+                      <Eye size={14} aria-hidden="true" />
+                    </a>
+                    <AssetAsyncButton
+                      busyText={t('Creating...', 'جارٍ الإنشاء...')}
+                      className="pf-mobile-tile-use"
+                      data-step-template-id={tpl.id}
+                      onClick={() => install(buildPageTemplateFromStepTemplate(tpl, ar))}
+                      aria-label={`${t('Use', 'استخدم')} ${tpl.title}`}
+                    >
+                      {busy => busy
+                        ? <LoaderCircle size={13} className="animate-spin" aria-hidden="true" />
+                        : <span>{t('Use', 'استخدام')}</span>}
+                    </AssetAsyncButton>
+                  </div>
+                </article>
+              );
+            }
             return (
               <article
                 key={tpl.id}
