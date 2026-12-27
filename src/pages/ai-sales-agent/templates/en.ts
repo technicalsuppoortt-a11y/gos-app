@@ -1,0 +1,137 @@
+import type { TemplateTexts } from '../templates';
+
+const texts: TemplateTexts = {
+  script: [
+    ['Say hello', 'Say your name and the name of the business. Then ask: "What made you press the button today?"'],
+    ['Ask what they need', '{ask} Listen until they are finished, then repeat it in your own words.'],
+    ['Show what fits', 'Put one slide on their screen, the one that answers what they just said. Ask: "Is this what you mean?"'],
+    ['Show the offer', 'Say what is included, then the price. Stay quiet after that and let them speak first.'],
+    ['Agree on the next step', 'If they want it, tell them which button to press. If not, agree on a day to talk again and write it down.'],
+  ],
+  questions: [
+    ['It is expensive', 'I understand. What are you comparing it with? Then I can show you exactly what is included in this price.'],
+    ['I need to think about it', 'Of course. What would you still like to know before you decide? A colleague can also call you back on a day that suits you.'],
+    ['Can I get a discount?', 'The price I can give you is the one we show on your screen. I can ask a colleague whether something else is possible.'],
+    ['I saw it cheaper somewhere else', 'That can be. Ask them what is included there. I can show you what is included here, so you can compare the two.'],
+    ['How do I know I can trust you?', 'A good question. You see everything on your screen before you decide, and a colleague can join this call to answer you.'],
+    ['I have to ask someone first', 'Of course. What will they want to know? I can show it to you now, and a colleague can call back when you are together.'],
+    ['How do I pay?', 'You pay on the payment page yourself. Ways to pay: {pay}.'],
+    ['What if I change my mind?', 'Changing or cancelling: {change}. Refunds: {refund}.'],
+    ['When are you open?', 'We are open: {hours}.'],
+  ],
+  blanks: [{ key: 'who', label: 'Who it is for', example: 'Small shops and restaurants' }, { key: 'hours', label: 'When you are open', example: 'Sunday to Thursday, 10 to 6' }, { key: 'pay', label: 'Ways to pay', example: 'Card, wallet or bank transfer' }, { key: 'change', label: 'Changing or cancelling', example: 'Free until the day before' }, { key: 'refund', label: 'Refunds', example: 'Within 14 days' }],
+  business: ['It is meant for: {who}.', 'We are open: {hours}.'],
+  policies: ['People pay on the payment page themselves. Never ask for a card number, a password or a code.', 'When someone wants money back or has a complaint: say you are sorry, ask what happened, and call a person. Never promise the money yourself.'],
+  rules: ['Promise no discount, no date and no result that is not written here.', 'Say nothing about other companies.'],
+  sets: [
+    {
+      key: 'services',
+      blanks: [{ key: 'business', label: 'Name of your business', example: 'Nile Studio' }, { key: 'service', label: 'Your service', example: 'A new website' }, { key: 'time', label: 'Ready in', example: '3 weeks' }, { key: 'price', label: 'Price', example: '1,500 {currency}' }],
+      items: [
+        { kind: 'slide', look: 'cover', title: '{service}', body: 'With {business}. We look at what you need, and you see the price before you decide.', when: 'who you are and what you do' },
+        { kind: 'slide', look: 'steps', title: 'How we work', lines: [['We listen', 'You tell us what you need and what you have tried before.'], ['You get one clear plan', 'What we do, when it is ready and what it costs.'], ['We do the work', 'You can see how far it is and ask questions.'], ['We look at it together', 'You check the result with us before we finish.']], when: 'how you work, what happens after they say yes' },
+        { kind: 'slide', look: 'compare', title: 'What changes for you', lines: [['You do everything yourself', 'One team does it for you'], ['Every question goes to someone else', 'One person who knows your project'], ['You find out the price at the end', 'The price is written down before we start']], when: 'why they should choose you, what the difference is' },
+        { kind: 'offer', title: '{service}', body: 'Everything in one price.', lines: [['What you get', '{service}'], ['Ready in', '{time}']], price: '{price}', button: 'Order now', when: 'the price, or when they are ready to start' },
+      ],
+      ask: 'Ask what they need, by when, and what they have tried already.',
+      agent: {
+        opening: 'Welcome to {business}. What can we do for you?',
+        business: ['{business} offers: {service}.', 'The price is {price}.', 'It is ready in {time}.', 'First we ask what the customer needs. Then we write down what we do, when it is ready and what it costs. We look at the result together before we finish.'],
+        policies: ['Ways to pay: {pay}.', 'Changing or stopping an order: {change}.', 'Refunds: {refund}.', 'We start after the customer has agreed to the plan and the price.'],
+        rules: ['Before you show the price, ask what they need and by when.'],
+        questions: [['How long does it take?', 'It is ready in {time}.'], ['What happens after I say yes?', 'We write down what we do, when it is ready and what it costs. Then we start.']],
+      },
+    },
+    {
+      key: 'courses',
+      blanks: [{ key: 'business', label: 'Name of your business', example: 'Nile Academy' }, { key: 'course', label: 'Name of the course', example: 'English for work' }, { key: 'lessons', label: 'Number of lessons', example: '24 lessons' }, { key: 'start', label: 'Start date', example: '1 February' }, { key: 'price', label: 'Price', example: '1,500 {currency}' }],
+      items: [
+        { kind: 'slide', look: 'cover', title: '{course}', body: 'A course by {business}. Ask us anything about the lessons, the teacher or your level.', when: 'what the course is about' },
+        { kind: 'slide', look: 'steps', title: 'From your first lesson to the last', lines: [['You tell us your level', 'So you start in the right place.'], ['You follow the lessons', 'One step at a time.'], ['You practise', 'With exercises that go with every lesson.'], ['You ask when you are stuck', 'Your teacher helps you further.']], when: 'how the course works, what a week looks like' },
+        { kind: 'slide', look: 'facts', title: 'The course in short', lines: [['Lessons', '{lessons}'], ['Starts', '{start}'], ['Price', '{price}']], when: 'how many lessons there are, when it starts' },
+        { kind: 'offer', title: '{course}', body: 'Your place in the next group.', lines: [['Lessons', '{lessons}'], ['Starts', '{start}']], price: '{price}', button: 'Book my place', when: 'the price, or when they want to join' },
+      ],
+      ask: 'Ask why they want to learn this, what they already know and how much time they have in a week.',
+      agent: {
+        opening: 'Welcome to {business}. What would you like to learn?',
+        business: ['{business} gives the course {course}.', 'It has {lessons}.', 'It starts on {start}.', 'The price is {price}.', 'Everyone tells us their level first, so they start in the right place.'],
+        policies: ['Ways to pay: {pay}.', 'Moving to another group or stopping: {change}.', 'Refunds: {refund}.'],
+        rules: ['Before you show the price, ask why they want to learn this and what they already know.', 'Promise no certificate and no job.'],
+        questions: [['I have no time', 'That is good to know. How much time do you have in a week? Then we can see together whether this course fits.'], ['When does it start?', 'It starts on {start}.'], ['How many lessons are there?', 'It has {lessons}.']],
+      },
+    },
+    {
+      key: 'clinic',
+      blanks: [{ key: 'business', label: 'Name of your clinic', example: 'Nile Clinic' }, { key: 'treatment', label: 'Treatment', example: 'Teeth cleaning' }, { key: 'length', label: 'How long it takes', example: '45 minutes' }, { key: 'place', label: 'Where', example: 'Nasr City, Cairo' }, { key: 'price', label: 'Price', example: '900 {currency}' }],
+      items: [
+        { kind: 'slide', look: 'cover', title: '{treatment}', body: 'At {business}. You hear every step before anything starts.', when: 'what the treatment is' },
+        { kind: 'slide', look: 'steps', title: 'What your visit looks like', lines: [['You tell us what you want', 'And what we should know about your health.'], ['A specialist looks at it with you', 'And says whether it suits you.'], ['You hear the plan and the price', 'Before you decide anything.'], ['You choose a day', 'One that suits you.']], when: 'what happens during a visit, whether it hurts or is safe' },
+        { kind: 'slide', look: 'facts', title: 'Your appointment', lines: [['Takes', '{length}'], ['Where', '{place}'], ['Price', '{price}']], when: 'where the clinic is, how long it takes' },
+        { kind: 'offer', title: '{treatment}', body: 'Choose a day that suits you.', lines: [['Takes', '{length}'], ['Where', '{place}']], price: '{price}', button: 'Book my appointment', when: 'the price, or when they want an appointment' },
+      ],
+      ask: 'Ask what they would like to change, whether they had a treatment before, and which days suit them.',
+      agent: {
+        opening: 'Welcome to {business}. How can we help you?',
+        business: ['{business} offers: {treatment}.', 'It takes {length}.', 'The address is {place}.', 'The price is {price}.', 'A specialist first looks whether the treatment suits the person. They hear the plan and the price before they decide.'],
+        policies: ['Ways to pay: {pay}.', 'Moving or cancelling an appointment: {change}.', 'Refunds: {refund}.', 'A specialist decides whether a treatment can go on. Nobody can promise that in a call.'],
+        rules: ['Give no medical advice and no diagnosis. Say that a specialist looks at it with them.', 'Promise no result and never say that something is without risk.', 'If they describe pain, bleeding or an emergency, tell them to call a doctor or the emergency number now.'],
+        questions: [['Does it hurt?', 'That is different for everyone. A specialist explains it to you before anything starts.'], ['Where are you?', 'The address is {place}.'], ['How long does it take?', 'It takes {length}.']],
+      },
+    },
+    {
+      key: 'shop',
+      blanks: [{ key: 'business', label: 'Name of your shop', example: 'Nile Home' }, { key: 'product', label: 'Product', example: 'Oak dining table' }, { key: 'delivery', label: 'Delivery', example: '3 to 5 days' }, { key: 'returns', label: 'Returns', example: 'Within 14 days' }, { key: 'price', label: 'Price', example: '4,200 {currency}' }],
+      items: [
+        { kind: 'slide', look: 'cover', title: '{product}', body: 'From {business}. Ask us anything about the size, the colour or how to use it.', when: 'the product' },
+        { kind: 'slide', look: 'list', title: 'Order with a person beside you', lines: [['You see it first', 'We show it on your screen.'], ['We help you choose', 'The size, the colour and what goes with it.'], ['You pay on the payment page', 'Never tell anyone your card number in a call.']], when: 'how to order, whether paying is safe' },
+        { kind: 'slide', look: 'facts', title: 'Delivery and returns', lines: [['Delivery', '{delivery}'], ['Returns', '{returns}']], when: 'delivery, returns, exchanging' },
+        { kind: 'offer', title: '{product}', body: 'Order it now, while we are here to help.', lines: [['Delivery', '{delivery}'], ['Returns', '{returns}']], price: '{price}', button: 'Buy now', when: 'the price, or when they want to buy' },
+      ],
+      ask: 'Ask who it is for, how they will use it, and which size or colour they have in mind.',
+      agent: {
+        opening: 'Welcome to {business}. What are you looking for?',
+        business: ['{business} sells: {product}.', 'The price is {price}.', 'Delivery: {delivery}.', 'Returns: {returns}.', 'People can see the product on their screen during the call, and they pay on the payment page.'],
+        policies: ['Ways to pay: {pay}.', 'Delivery: {delivery}.', 'Returns: {returns}.', 'Changing or cancelling an order: {change}.', 'Refunds: {refund}.'],
+        rules: ['Before you show the price, ask who it is for and how they will use it.', 'Never say that something is in stock unless it is written here.'],
+        questions: [['When will I get it?', 'Delivery: {delivery}.'], ['Can I send it back?', 'Returns: {returns}.']],
+      },
+    },
+    {
+      key: 'property',
+      blanks: [{ key: 'business', label: 'Name of your business', example: 'Nile Homes' }, { key: 'place', label: 'Project or home', example: 'Garden Residence' }, { key: 'area', label: 'Area', example: '140 m²' }, { key: 'rooms', label: 'Rooms', example: '3 bedrooms' }, { key: 'pay', label: 'Ways to pay', example: '10% now, 6 years' }, { key: 'price', label: 'Price', example: '4,500,000 {currency}' }],
+      items: [
+        { kind: 'slide', look: 'cover', title: '{place}', body: 'With {business}. See the details with us now, then choose a time to visit.', when: 'the project or the home' },
+        { kind: 'slide', look: 'facts', title: 'The home in numbers', lines: [['Area', '{area}'], ['Rooms', '{rooms}'], ['Price', '{price}'], ['Ways to pay', '{pay}']], when: 'the size, the rooms, how to pay' },
+        { kind: 'slide', look: 'steps', title: 'From this call to your keys', lines: [['You tell us what you are looking for', 'The size, the budget and when you want to move.'], ['You see it on your screen', 'The details and the prices.'], ['You visit it yourself', 'One of us shows you around.'], ['You read the papers, then you sign', 'Take the time you need.']], when: 'how buying works, how to visit' },
+        { kind: 'offer', title: '{place}', body: 'Come and see it before you decide.', lines: [['Area', '{area}'], ['Rooms', '{rooms}'], ['Ways to pay', '{pay}']], price: '{price}', button: 'Book a visit', when: 'the price, or when they want to visit' },
+      ],
+      ask: 'Ask whether it is to live in or to rent out, which area and size they want, their budget and when they want to move.',
+      agent: {
+        opening: 'Welcome to {business}. What kind of home are you looking for?',
+        business: ['{business} offers: {place}.', 'The area is {area}, with {rooms}.', 'The price is {price}.', 'Ways to pay: {pay}.', 'People can visit it with one of our team before they decide.'],
+        policies: ['Ways to pay: {pay}.', 'Moving or cancelling a visit: {change}.', 'Paying back a deposit: {refund}.', 'A colleague confirms prices, papers and contracts. Never do that in this call.'],
+        rules: ['Before you show the price, ask which size they want, their budget and when they want to move.', 'Never promise that the value will rise or what the rent will bring in. Give no advice about loans or taxes.'],
+        questions: [['Can I pay in parts?', 'Ways to pay: {pay}.'], ['Can I visit it?', 'Yes. Tell me which day suits you, and one of our team will call you to agree on the time.']],
+      },
+    },
+    {
+      key: 'software',
+      blanks: [{ key: 'business', label: 'Name of your business', example: 'Nile Apps' }, { key: 'product', label: 'Name of the program', example: 'Nile CRM' }, { key: 'trial', label: 'Free trial', example: '14 days free' }, { key: 'users', label: 'Number of users', example: 'Up to 5 users' }, { key: 'price', label: 'Price', example: '900 {currency} a month' }],
+      items: [
+        { kind: 'slide', look: 'cover', title: '{product}', body: 'By {business}. Tell us how you work today, and we show you the part that helps.', when: 'what the program does' },
+        { kind: 'slide', look: 'compare', title: 'Your day, now and then', lines: [['You look for things in many places', 'You open one program'], ['You type the same thing again and again', 'You type it once'], ['Everyone keeps their own list', 'The whole team sees the same list']], when: 'why they need it, what the difference is' },
+        { kind: 'slide', look: 'steps', title: 'Start in four steps', lines: [['Create your account', 'With your email address.'], ['Add your team', 'Everyone gets their own access.'], ['Bring in your data', 'We show you how.'], ['Try it with your real work', '{trial}']], when: 'how to start, how long it takes' },
+        { kind: 'offer', title: '{product}', body: 'Try it with your own work first.', lines: [['Free trial', '{trial}'], ['For', '{users}']], price: '{price}', button: 'Start now', when: 'the price, or when they want to start' },
+      ],
+      ask: 'Ask how they do this work today, what takes the most time and how many people would use it.',
+      agent: {
+        opening: 'Welcome to {business}. What would you like to make easier?',
+        business: ['{business} makes the program {product}.', 'The price is {price}.', 'Free trial: {trial}.', 'Users: {users}.', 'People start with an account, add their team, bring in their data and try it with their real work.'],
+        policies: ['Ways to pay: {pay}.', 'Free trial: {trial}.', 'Changing the plan or stopping: {change}.', 'Refunds: {refund}.'],
+        rules: ['Before you show the price, ask how they do this work today and how many people would use it.', 'Never say that it can do something that is not written here. Offer to ask a colleague.'],
+        questions: [['Can I try it first?', 'Free trial: {trial}.'], ['Is it hard to learn?', 'You start with one thing, and we show you how. What would you like to do with it first?']],
+      },
+    },
+  ],
+};
+export default texts;

@@ -3,6 +3,10 @@ export const when = (at: number, language: string) => (at ? new Date(at).toLocal
 
 const day = (at: number | string, language: string, month: 'short' | 'long') => new Date(at).toLocaleDateString(language === 'ar' ? 'ar-EG-u-nu-latn' : language === 'en' ? 'en-GB' : language, { day: 'numeric', month, year: 'numeric' });
 export const dateText = (at: number | string, language: string) => day(at, language, 'short');
+
+/** A ready template leaves "[✎ price]" where the account's own words belong. */
+export const BLANK = /\[✎\s?([^\]]+)\]/g;
+
 /** A moment that has to be exact years later, such as a signature. */
 export const momentText = (at: number, language: string) => `${day(at, language, 'long')}, ${new Date(at).toLocaleTimeString(language === 'ar' ? 'ar-EG-u-nu-latn' : language === 'en' ? 'en-GB' : language, { hour: '2-digit', minute: '2-digit' })}`;
 

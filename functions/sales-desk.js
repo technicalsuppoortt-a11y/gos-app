@@ -24,6 +24,7 @@ import { cleanSettings, cleanSlug, deskDefaults, deskFrom, LANGUAGES, publicDesk
 import { callFrom, fromStore, syncCrm } from './sales-desk-crm.js';
 import { linkSale } from './sales-desk-links.js';
 import { chargeCall, limitsFor, monthOf, usageOf } from './sales-desk-limits.js';
+import { syncTeam, takesPlace } from './sales-desk-team.js';
 import { actAs, addTalk, agentFrom, cleanAgent, cleanTalk, instructions, resultOf, toolsFor } from './sales-desk-agent.js';
 import { closeVoice, needsOffer, openVoice } from './sales-desk-voice.js';
 import { draftAnswers } from './sales-desk-answers.js';
@@ -79,7 +80,7 @@ async function teamShifts(db, tenantId, now) {
 
 const repsFrom = (snapshot, shifts) => snapshot.docs.map(doc => {
   const rep = { ...fromStore(doc.data()), uid: doc.id }, member = shifts.get(doc.id);
-  return { ...rep, share: rep.share ?? member?.share ?? null, shift: member?.shift ?? null, ...(member?.gone ? { receiving: false } : {}) };
+  return { ...rep, share: rep.share ?? member?.share ?? null, shift: member?.shift ?? null, ...(member?.gone || rep.gone ? { receiving: false } : {}) };
 });
 const callsFrom = snapshot => snapshot.docs.map(callFrom);
 
@@ -628,14 +629,15 @@ export async function salesDeskRequest(request, { db, workspace, now = Date.now,
   switch (input.operation) {
     case 'join': {
       await ensureDesk(db, tenantId);
+      const closed = await syncTeam(db, root, tenantId, at);
       const [deskDoc, reps] = await Promise.all([root.get(), root.collection('reps').get()]), mine = reps.docs.find(doc => doc.id === uid)?.data();
       if (deskDoc.data().adminId !== adminId) await root.set({ adminId }, { merge: true });
       const { limits, used, balance, stop, ai } = await usageOf(db, tenantId, { ...deskFrom(deskDoc.data()), adminId }, at);
-      const taking = reps.docs.filter(doc => doc.id !== uid && doc.data().receiving !== false).length;
+      const taking = reps.docs.filter(doc => doc.id !== uid && takesPlace(doc.data())).length;
       const full = limits.reps !== null && taking >= limits.reps;
       const name = text(input.name, 80, 'name') || mine?.name || user.name || user.email || '';
-      await root.collection('reps').doc(uid).set({ uid, name, email: user.email || '', ...(mine ? {} : { status: 'offline', receiving: !full, share: null, turn: 0, createdAt: Timestamp.fromMillis(at) }), ...(mine && full ? { receiving: false } : {}) }, { merge: true });
-      return { deskId: tenantId, full, texts: await textsAllowed(db, at), translator: await translatorName(db, at), usage: { used, minutes: limits.minutes, reps: limits.reps, price: limits.price?.customer_charge ?? 0, currency: (limits.price ?? limits.aiPrice)?.currency ?? '', balance, stop, ai } };
+      await root.collection('reps').doc(uid).set({ uid, name, email: user.email || '', ...(mine ? {} : { status: 'offline', receiving: !full, share: null, turn: 0, createdAt: Timestamp.fromMillis(at) }), ...(mine && full ? { receiving: false } : {}), ...(mine?.fresh ? { fresh: false } : {}) }, { merge: true });
+      return { deskId: tenantId, full, closed: closed.length ? await manager().then(() => closed, () => []) : [], texts: await textsAllowed(db, at), translator: await translatorName(db, at), usage: { used, minutes: limits.minutes, reps: limits.reps, price: limits.price?.customer_charge ?? 0, currency: (limits.price ?? limits.aiPrice)?.currency ?? '', balance, stop, ai } };
     }
     case 'accept': {
       if (!isKey(input.callId)) throw refuse('invalid-argument', 'gone', 'This call is no longer waiting.');
@@ -826,7 +828,7 @@ export async function salesDeskRequest(request, { db, workspace, now = Date.now,
       }
       const ref = root.collection('reps').doc(input.uid), [rep, reps, { reps: most }] = await Promise.all([ref.get(), root.collection('reps').get(), limitsFor(db, tenantId, adminId, at)]);
       if (!rep.exists) throw refuse('not-found', 'rep', 'This person has not opened the AI Sales Agent page yet.');
-      if (patch.receiving && most !== null && reps.docs.filter(doc => doc.id !== input.uid && doc.data().receiving !== false).length >= most) throw new HttpsError('failed-precondition', 'Your plan has no more salespeople.', { reason: 'rep-limit', most });
+      if (patch.receiving && most !== null && reps.docs.filter(doc => doc.id !== input.uid && takesPlace(doc.data())).length >= most) throw new HttpsError('failed-precondition', 'Your plan has no more salespeople.', { reason: 'rep-limit', most });
       if (Object.keys(patch).length) await ref.set(patch, { merge: true });
       return { ok: true };
     }

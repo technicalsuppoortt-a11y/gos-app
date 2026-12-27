@@ -1,0 +1,137 @@
+import type { TemplateTexts } from '../templates';
+
+const texts: TemplateTexts = {
+  script: [
+    ['Begroet de klant', 'Zeg je naam en de naam van het bedrijf. Vraag dan: ‘Waarom heb je vandaag op de knop gedrukt?’'],
+    ['Vraag wat de klant nodig heeft', '{ask} Luister tot de klant klaar is en herhaal het dan in je eigen woorden.'],
+    ['Laat zien wat past', 'Zet één dia op het scherm: die antwoord geeft op wat de klant net zei. Vraag: ‘Bedoel je dit?’'],
+    ['Laat de aanbieding zien', 'Zeg wat erbij zit en daarna de prijs. Wees dan stil en laat de klant eerst praten.'],
+    ['Spreek de volgende stap af', 'Wil de klant het? Zeg op welke knop die kan drukken. Zo niet, spreek dan een dag af om weer te bellen en schrijf die op.'],
+  ],
+  questions: [
+    ['Het is duur', 'Dat begrijp ik. Waar vergelijk je het mee? Dan kan ik precies laten zien wat er bij deze prijs zit.'],
+    ['Ik moet er nog over nadenken', 'Natuurlijk. Wat wil je nog weten voor je beslist? Een collega kan je ook terugbellen op een dag die jou past.'],
+    ['Kan ik korting krijgen?', 'De prijs die ik kan geven staat op je scherm. Ik kan een collega vragen of er iets anders mogelijk is.'],
+    ['Ik zag het ergens anders goedkoper', 'Dat kan. Vraag wat er daar bij zit. Ik kan laten zien wat er hier bij zit, dan kun je de twee vergelijken.'],
+    ['Hoe weet ik dat ik jullie kan vertrouwen?', 'Goede vraag. Je ziet alles op je scherm voor je beslist, en een collega kan bij dit gesprek komen om je te antwoorden.'],
+    ['Ik moet het eerst met iemand overleggen', 'Natuurlijk. Wat zal die willen weten? Ik kan het je nu laten zien, en een collega kan terugbellen als jullie samen zijn.'],
+    ['Hoe betaal ik?', 'Je betaalt zelf op de betaalpagina. Manieren om te betalen: {pay}.'],
+    ['Wat als ik van gedachten verander?', 'Wijzigen of annuleren: {change}. Geld terug: {refund}.'],
+    ['Wanneer zijn jullie open?', 'We zijn open: {hours}.'],
+  ],
+  blanks: [{ key: 'who', label: 'Voor wie het is', example: 'Kleine winkels en restaurants' }, { key: 'hours', label: 'Wanneer je open bent', example: 'Maandag tot vrijdag, 9 tot 17 uur' }, { key: 'pay', label: 'Manieren om te betalen', example: 'iDEAL, kaart of overboeking' }, { key: 'change', label: 'Wijzigen of annuleren', example: 'Gratis tot een dag ervoor' }, { key: 'refund', label: 'Geld terug', example: 'Binnen 14 dagen' }],
+  business: ['Het is bedoeld voor: {who}.', 'We zijn open: {hours}.'],
+  policies: ['De klant betaalt zelf op de betaalpagina. Vraag nooit om een kaartnummer, een wachtwoord of een code.', 'Wil iemand geld terug of is er een klacht? Zeg dat het je spijt, vraag wat er is gebeurd en roep een collega erbij. Beloof zelf nooit geld terug.'],
+  rules: ['Beloof geen korting, geen datum en geen resultaat dat hier niet staat.', 'Zeg niets over andere bedrijven.'],
+  sets: [
+    {
+      key: 'services',
+      blanks: [{ key: 'business', label: 'Naam van je bedrijf', example: 'Studio Nijl' }, { key: 'service', label: 'Je dienst', example: 'Een nieuwe website' }, { key: 'time', label: 'Klaar in', example: '3 weken' }, { key: 'price', label: 'Prijs', example: '1.500 {currency}' }],
+      items: [
+        { kind: 'slide', look: 'cover', title: '{service}', body: 'Met {business}. We kijken wat je nodig hebt en je ziet de prijs voor je beslist.', when: 'wie jullie zijn en wat jullie doen' },
+        { kind: 'slide', look: 'steps', title: 'Zo werken we', lines: [['We luisteren', 'Je vertelt wat je nodig hebt en wat je al hebt geprobeerd.'], ['Je krijgt één duidelijk plan', 'Wat we doen, wanneer het klaar is en wat het kost.'], ['We doen het werk', 'Je ziet hoe ver het is en kunt vragen stellen.'], ['We bekijken het samen', 'Je controleert het resultaat met ons voor we afronden.']], when: 'hoe jullie werken, wat er gebeurt na een ja' },
+        { kind: 'slide', look: 'compare', title: 'Wat er voor jou verandert', lines: [['Je doet alles zelf', 'Eén team doet het voor je'], ['Elke vraag gaat naar iemand anders', 'Eén persoon die je project kent'], ['Je hoort de prijs aan het eind', 'De prijs staat op papier voor we beginnen']], when: 'waarom ze voor jullie kiezen, wat het verschil is' },
+        { kind: 'offer', title: '{service}', body: 'Alles in één prijs.', lines: [['Wat je krijgt', '{service}'], ['Klaar in', '{time}']], price: '{price}', button: 'Nu bestellen', when: 'de prijs, of als ze willen beginnen' },
+      ],
+      ask: 'Vraag wat de klant nodig heeft, wanneer, en wat die al heeft geprobeerd.',
+      agent: {
+        opening: 'Welkom bij {business}. Wat kunnen we voor je doen?',
+        business: ['{business} biedt: {service}.', 'De prijs is {price}.', 'Het is klaar in {time}.', 'Eerst vragen we wat de klant nodig heeft. Dan schrijven we op wat we doen, wanneer het klaar is en wat het kost. We bekijken het resultaat samen voor we afronden.'],
+        policies: ['Manieren om te betalen: {pay}.', 'Een opdracht wijzigen of stoppen: {change}.', 'Geld terug: {refund}.', 'We beginnen nadat de klant akkoord is met het plan en de prijs.'],
+        rules: ['Vraag wat de klant nodig heeft en wanneer, voor je de prijs laat zien.'],
+        questions: [['Hoe lang duurt het?', 'Het is klaar in {time}.'], ['Wat gebeurt er als ik ja zeg?', 'We schrijven op wat we doen, wanneer het klaar is en wat het kost. Dan beginnen we.']],
+      },
+    },
+    {
+      key: 'courses',
+      blanks: [{ key: 'business', label: 'Naam van je bedrijf', example: 'Nijl Academie' }, { key: 'course', label: 'Naam van de cursus', example: 'Engels voor je werk' }, { key: 'lessons', label: 'Aantal lessen', example: '24 lessen' }, { key: 'start', label: 'Startdatum', example: '1 februari' }, { key: 'price', label: 'Prijs', example: '1.500 {currency}' }],
+      items: [
+        { kind: 'slide', look: 'cover', title: '{course}', body: 'Een cursus van {business}. Vraag ons alles over de lessen, de docent of je niveau.', when: 'waar de cursus over gaat' },
+        { kind: 'slide', look: 'steps', title: 'Van je eerste les tot de laatste', lines: [['Je vertelt je niveau', 'Zo begin je op de juiste plek.'], ['Je volgt de lessen', 'Stap voor stap.'], ['Je oefent', 'Met oefeningen bij elke les.'], ['Je vraagt het als je vastloopt', 'Je docent helpt je verder.']], when: 'hoe de cursus werkt, hoe een week eruitziet' },
+        { kind: 'slide', look: 'facts', title: 'De cursus in het kort', lines: [['Lessen', '{lessons}'], ['Start', '{start}'], ['Prijs', '{price}']], when: 'hoeveel lessen er zijn, wanneer het begint' },
+        { kind: 'offer', title: '{course}', body: 'Jouw plek in de volgende groep.', lines: [['Lessen', '{lessons}'], ['Start', '{start}']], price: '{price}', button: 'Mijn plek boeken', when: 'de prijs, of als ze mee willen doen' },
+      ],
+      ask: 'Vraag waarom de klant dit wil leren, wat die al weet en hoeveel tijd er per week is.',
+      agent: {
+        opening: 'Welkom bij {business}. Wat wil je leren?',
+        business: ['{business} geeft de cursus {course}.', 'De cursus heeft {lessons}.', 'De cursus begint op {start}.', 'De prijs is {price}.', 'Iedereen vertelt eerst zijn niveau, zodat die op de juiste plek begint.'],
+        policies: ['Manieren om te betalen: {pay}.', 'Naar een andere groep of stoppen: {change}.', 'Geld terug: {refund}.'],
+        rules: ['Vraag waarom de klant dit wil leren en wat die al weet, voor je de prijs laat zien.', 'Beloof geen diploma en geen baan.'],
+        questions: [['Ik heb geen tijd', 'Goed om te weten. Hoeveel tijd heb je per week? Dan kijken we samen of deze cursus past.'], ['Wanneer begint het?', 'De cursus begint op {start}.'], ['Hoeveel lessen zijn er?', 'De cursus heeft {lessons}.']],
+      },
+    },
+    {
+      key: 'clinic',
+      blanks: [{ key: 'business', label: 'Naam van je praktijk', example: 'Praktijk Nijl' }, { key: 'treatment', label: 'Behandeling', example: 'Gebitsreiniging' }, { key: 'length', label: 'Hoe lang het duurt', example: '45 minuten' }, { key: 'place', label: 'Waar', example: 'Centrum, Utrecht' }, { key: 'price', label: 'Prijs', example: '90 {currency}' }],
+      items: [
+        { kind: 'slide', look: 'cover', title: '{treatment}', body: 'Bij {business}. Je hoort elke stap voor er iets begint.', when: 'wat de behandeling is' },
+        { kind: 'slide', look: 'steps', title: 'Zo gaat je bezoek', lines: [['Je vertelt wat je wilt', 'En wat we over je gezondheid moeten weten.'], ['Een specialist kijkt met je mee', 'En zegt of het bij je past.'], ['Je hoort het plan en de prijs', 'Voor je iets beslist.'], ['Je kiest een dag', 'Die jou past.']], when: 'wat er bij een bezoek gebeurt, of het pijn doet of veilig is' },
+        { kind: 'slide', look: 'facts', title: 'Je afspraak', lines: [['Duur', '{length}'], ['Waar', '{place}'], ['Prijs', '{price}']], when: 'waar de praktijk is, hoe lang het duurt' },
+        { kind: 'offer', title: '{treatment}', body: 'Kies een dag die jou past.', lines: [['Duur', '{length}'], ['Waar', '{place}']], price: '{price}', button: 'Mijn afspraak boeken', when: 'de prijs, of als ze een afspraak willen' },
+      ],
+      ask: 'Vraag wat de klant wil veranderen, of die al eens een behandeling had en welke dagen passen.',
+      agent: {
+        opening: 'Welkom bij {business}. Hoe kunnen we je helpen?',
+        business: ['{business} biedt: {treatment}.', 'Het duurt {length}.', 'Het adres is {place}.', 'De prijs is {price}.', 'Een specialist kijkt eerst of de behandeling bij de persoon past. Die hoort het plan en de prijs voor er een keuze is.'],
+        policies: ['Manieren om te betalen: {pay}.', 'Een afspraak verzetten of annuleren: {change}.', 'Geld terug: {refund}.', 'Een specialist beslist of een behandeling door kan gaan. Dat kan niemand in een gesprek beloven.'],
+        rules: ['Geef geen medisch advies en geen diagnose. Zeg dat een specialist meekijkt.', 'Beloof geen resultaat en zeg nooit dat iets zonder risico is.', 'Vertelt iemand over hevige pijn, bloed of een noodgeval? Zeg dan dat die nu een arts of het alarmnummer moet bellen.'],
+        questions: [['Doet het pijn?', 'Dat is voor iedereen anders. Een specialist legt het je uit voor er iets begint.'], ['Waar zitten jullie?', 'Het adres is {place}.'], ['Hoe lang duurt het?', 'Het duurt {length}.']],
+      },
+    },
+    {
+      key: 'shop',
+      blanks: [{ key: 'business', label: 'Naam van je winkel', example: 'Nijl Wonen' }, { key: 'product', label: 'Product', example: 'Eiken eettafel' }, { key: 'delivery', label: 'Levering', example: '3 tot 5 dagen' }, { key: 'returns', label: 'Retour', example: 'Binnen 14 dagen' }, { key: 'price', label: 'Prijs', example: '420 {currency}' }],
+      items: [
+        { kind: 'slide', look: 'cover', title: '{product}', body: 'Van {business}. Vraag ons alles over de maat, de kleur of het gebruik.', when: 'het product' },
+        { kind: 'slide', look: 'list', title: 'Bestel met iemand naast je', lines: [['Je ziet het eerst', 'We laten het zien op je scherm.'], ['We helpen je kiezen', 'De maat, de kleur en wat erbij past.'], ['Je betaalt op de betaalpagina', 'Geef nooit je kaartnummer in een gesprek.']], when: 'hoe bestellen werkt, of betalen veilig is' },
+        { kind: 'slide', look: 'facts', title: 'Levering en retour', lines: [['Levering', '{delivery}'], ['Retour', '{returns}']], when: 'levering, terugsturen, ruilen' },
+        { kind: 'offer', title: '{product}', body: 'Bestel het nu, terwijl we je helpen.', lines: [['Levering', '{delivery}'], ['Retour', '{returns}']], price: '{price}', button: 'Nu kopen', when: 'de prijs, of als ze willen kopen' },
+      ],
+      ask: 'Vraag voor wie het is, hoe het gebruikt wordt en aan welke maat of kleur de klant denkt.',
+      agent: {
+        opening: 'Welkom bij {business}. Wat zoek je?',
+        business: ['{business} verkoopt: {product}.', 'De prijs is {price}.', 'Levering: {delivery}.', 'Retour: {returns}.', 'De klant kan het product tijdens het gesprek op het scherm zien en betaalt op de betaalpagina.'],
+        policies: ['Manieren om te betalen: {pay}.', 'Levering: {delivery}.', 'Retour: {returns}.', 'Een bestelling wijzigen of annuleren: {change}.', 'Geld terug: {refund}.'],
+        rules: ['Vraag voor wie het is en hoe het gebruikt wordt, voor je de prijs laat zien.', 'Zeg nooit dat iets op voorraad is als dat hier niet staat.'],
+        questions: [['Wanneer krijg ik het?', 'Levering: {delivery}.'], ['Kan ik het terugsturen?', 'Retour: {returns}.']],
+      },
+    },
+    {
+      key: 'property',
+      blanks: [{ key: 'business', label: 'Naam van je bedrijf', example: 'Nijl Wonen' }, { key: 'place', label: 'Project of woning', example: 'Tuinresidentie' }, { key: 'area', label: 'Oppervlakte', example: '140 m²' }, { key: 'rooms', label: 'Kamers', example: '3 slaapkamers' }, { key: 'pay', label: 'Manieren om te betalen', example: '10% nu, rest in 6 jaar' }, { key: 'price', label: 'Prijs', example: '450.000 {currency}' }],
+      items: [
+        { kind: 'slide', look: 'cover', title: '{place}', body: 'Met {business}. Bekijk nu de details met ons en kies daarna een tijd voor een bezoek.', when: 'het project of de woning' },
+        { kind: 'slide', look: 'facts', title: 'De woning in cijfers', lines: [['Oppervlakte', '{area}'], ['Kamers', '{rooms}'], ['Prijs', '{price}'], ['Betalen', '{pay}']], when: 'de grootte, de kamers, hoe je betaalt' },
+        { kind: 'slide', look: 'steps', title: 'Van dit gesprek tot je sleutels', lines: [['Je vertelt wat je zoekt', 'De grootte, het budget en wanneer je wilt verhuizen.'], ['Je ziet het op je scherm', 'De details en de prijzen.'], ['Je bezoekt het zelf', 'Een van ons leidt je rond.'], ['Je leest de papieren en tekent dan', 'Neem de tijd die je nodig hebt.']], when: 'hoe kopen werkt, hoe je een bezoek plant' },
+        { kind: 'offer', title: '{place}', body: 'Kom kijken voor je beslist.', lines: [['Oppervlakte', '{area}'], ['Kamers', '{rooms}'], ['Betalen', '{pay}']], price: '{price}', button: 'Bezoek plannen', when: 'de prijs, of als ze willen komen kijken' },
+      ],
+      ask: 'Vraag of het is om in te wonen of te verhuren, welke plek en grootte de klant wil, het budget en wanneer die wil verhuizen.',
+      agent: {
+        opening: 'Welkom bij {business}. Wat voor woning zoek je?',
+        business: ['{business} biedt: {place}.', 'De oppervlakte is {area}, met {rooms}.', 'De prijs is {price}.', 'Betalen: {pay}.', 'De klant kan het met iemand van ons team bezoeken voor die beslist.'],
+        policies: ['Manieren om te betalen: {pay}.', 'Een bezoek verzetten of annuleren: {change}.', 'Een aanbetaling terug: {refund}.', 'Een collega bevestigt prijzen, papieren en contracten. Doe dat nooit in dit gesprek.'],
+        rules: ['Vraag naar de grootte, het budget en de verhuisdatum voor je de prijs laat zien.', 'Beloof nooit dat de waarde stijgt of wat de huur oplevert. Geef geen advies over leningen of belasting.'],
+        questions: [['Kan ik in delen betalen?', 'Betalen: {pay}.'], ['Kan ik het bezoeken?', 'Ja. Zeg welke dag je past, dan belt iemand van ons team je om de tijd af te spreken.']],
+      },
+    },
+    {
+      key: 'software',
+      blanks: [{ key: 'business', label: 'Naam van je bedrijf', example: 'Nijl Apps' }, { key: 'product', label: 'Naam van het programma', example: 'Nijl CRM' }, { key: 'trial', label: 'Gratis proberen', example: '14 dagen gratis' }, { key: 'users', label: 'Aantal gebruikers', example: 'Tot 5 gebruikers' }, { key: 'price', label: 'Prijs', example: '29 {currency} per maand' }],
+      items: [
+        { kind: 'slide', look: 'cover', title: '{product}', body: 'Van {business}. Vertel hoe je nu werkt, dan laten we het deel zien dat helpt.', when: 'wat het programma doet' },
+        { kind: 'slide', look: 'compare', title: 'Je dag, nu en straks', lines: [['Je zoekt op veel plekken', 'Je opent één programma'], ['Je typt steeds hetzelfde', 'Je typt het één keer'], ['Iedereen heeft een eigen lijst', 'Het hele team ziet dezelfde lijst']], when: 'waarom ze het nodig hebben, wat het verschil is' },
+        { kind: 'slide', look: 'steps', title: 'Begin in vier stappen', lines: [['Maak je account', 'Met je e-mailadres.'], ['Voeg je team toe', 'Iedereen krijgt eigen toegang.'], ['Zet je gegevens erin', 'We laten zien hoe.'], ['Probeer het met je echte werk', '{trial}']], when: 'hoe je begint, hoe lang het duurt' },
+        { kind: 'offer', title: '{product}', body: 'Probeer het eerst met je eigen werk.', lines: [['Gratis proberen', '{trial}'], ['Voor', '{users}']], price: '{price}', button: 'Nu beginnen', when: 'de prijs, of als ze willen beginnen' },
+      ],
+      ask: 'Vraag hoe de klant dit werk nu doet, wat de meeste tijd kost en hoeveel mensen het gaan gebruiken.',
+      agent: {
+        opening: 'Welkom bij {business}. Wat wil je makkelijker maken?',
+        business: ['{business} maakt het programma {product}.', 'De prijs is {price}.', 'Gratis proberen: {trial}.', 'Gebruikers: {users}.', 'De klant begint met een account, voegt het team toe, zet de gegevens erin en probeert het met het echte werk.'],
+        policies: ['Manieren om te betalen: {pay}.', 'Gratis proberen: {trial}.', 'Het abonnement wijzigen of stoppen: {change}.', 'Geld terug: {refund}.'],
+        rules: ['Vraag hoe de klant dit werk nu doet en hoeveel mensen het gaan gebruiken, voor je de prijs laat zien.', 'Zeg nooit dat het iets kan wat hier niet staat. Bied aan om het een collega te vragen.'],
+        questions: [['Kan ik het eerst proberen?', 'Gratis proberen: {trial}.'], ['Is het moeilijk te leren?', 'Je begint met één ding en we laten zien hoe. Wat wil je er als eerste mee doen?']],
+      },
+    },
+  ],
+};
+export default texts;

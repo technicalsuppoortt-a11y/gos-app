@@ -32,6 +32,8 @@ try {
     rep = await open(`${dashboard}?as=sara`);
     await rep.getByRole('button', { name: 'AI assistant', exact: true }).click();
     await rep.getByText('0 of 100').waitFor();
+    // The page opens with ready texts (sales-templates-browser.test.mjs). This account writes its own.
+    await rep.getByRole('button', { name: 'Remove the ready texts' }).click();
     assert.equal(await rep.getByRole('button', { name: 'Start a test' }).isDisabled(), true);
     await rep.getByRole('switch', { name: 'AI assistant' }).click();
     await rep.getByRole('button', { name: 'Save the AI assistant' }).click();

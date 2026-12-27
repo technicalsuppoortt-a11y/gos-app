@@ -32,6 +32,7 @@ export function AISalesAgentPage() {
   const [joined, setJoined] = useState(false);
   const [full, setFull] = useState(false);
   const [usage, setUsage] = useState<DeskUsage | null>(null);
+  const [closed, setClosed] = useState<string[]>([]);
   const [texts, setTexts] = useState(false);
   const [translator, setTranslator] = useState('');
   const [error, setError] = useState('');
@@ -43,7 +44,7 @@ export function AISalesAgentPage() {
     let open = true;
     setJoined(false);
     setError('');
-    joinDesk(name).then(answer => { if (open) { setFull(answer.full); setUsage(answer.usage); setTexts(answer.texts); setTranslator(answer.translator ? COMPANY[answer.translator] : ''); setJoined(true); } }).catch(failure => { if (open) setError(deskError(failure, t)); });
+    joinDesk(name).then(answer => { if (open) { setFull(answer.full); setClosed(answer.closed ?? []); setUsage(answer.usage); setTexts(answer.texts); setTranslator(answer.translator ? COMPANY[answer.translator] : ''); setJoined(true); } }).catch(failure => { if (open) setError(deskError(failure, t)); });
     return () => { open = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once for each account
   }, [deskId]);
@@ -101,7 +102,7 @@ export function AISalesAgentPage() {
       {mine && !taking && <p className="sdk-info">{full && !canManage ? t('This account has no more salesperson places, so calls do not ring for you.', 'لا توجد أماكن أخرى لموظفي المبيعات في هذا الحساب، لذلك لا ترن المكالمات لديك.') : t('Calls do not ring for you. A manager can turn them on in Settings, under Sales team.', 'المكالمات لا ترن لديك. يمكن للمدير تفعيلها من الإعدادات، في فريق المبيعات.')}</p>}
       {usage?.stop && <p className="sac-error" role="alert">{usage.stop === 'minutes' ? t('This month\'s minutes are used up, so visitors only see the other ways to reach you. Ask your admin for more.', 'انتهت دقائق هذا الشهر، لذلك يرى الزوار الطرق الأخرى للتواصل فقط. اطلب المزيد من المسؤول.') : t('The Communication Wallet is empty, so visitors only see the other ways to reach you. Top it up in Settings, Billing.', 'محفظة الاتصالات فارغة، لذلك يرى الزوار الطرق الأخرى للتواصل فقط. اشحنها من الإعدادات، الفواتير.')}</p>}
       {tab === 'test' ? <ConnectionTest /> : state.desk && (joined || mine) ? (
-        tab === 'pipeline' ? <PipelineTab desk={state.desk} canMove={canWrite('crm')} /> : tab === 'folder' ? <FolderTab desk={state.desk} /> : tab === 'results' ? <ResultsTab desk={state.desk} /> : tab === 'coaching' ? <CoachingTab desk={state.desk} canManage={canManage} /> : tab === 'agent' ? <AgentTab desk={state.desk} usage={usage} /> : tab === 'settings' ? <SettingsTab desk={state.desk} reps={state.reps} usage={usage} texts={texts} translator={translator} /> : <DeskTab canManage={canManage} />
+        tab === 'pipeline' ? <PipelineTab desk={state.desk} canMove={canWrite('crm')} /> : tab === 'folder' ? <FolderTab desk={state.desk} /> : tab === 'results' ? <ResultsTab desk={state.desk} /> : tab === 'coaching' ? <CoachingTab desk={state.desk} canManage={canManage} /> : tab === 'agent' ? <AgentTab desk={state.desk} usage={usage} /> : tab === 'settings' ? <SettingsTab desk={state.desk} reps={state.reps} closed={closed} usage={usage} texts={texts} translator={translator} /> : <DeskTab canManage={canManage} />
       ) : visiting ? <p className="sdk-info">{t('You are looking at this account as an admin. Calls and settings open only for its own team.', 'أنت تتصفح هذا الحساب كمسؤول. المكالمات والإعدادات تفتح لفريق الحساب فقط.')}</p> : !error && !state.problem && <p className="sdk-loading" role="status"><Loader2 size={22} className="sac-spin" />{t('Loading', 'جارٍ التحميل')}</p>}
     </div>
   );

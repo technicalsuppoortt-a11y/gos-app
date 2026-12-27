@@ -12,11 +12,13 @@ import type { CallRoute, CallSide } from './callPeer';
 
 const CALL_HOURS = 2;
 
+/** The ready design of a slide. Without one it is a name, a text and perhaps a picture. */
+export type SlideLook = 'cover' | 'steps' | 'list' | 'compare' | 'facts';
 export type ShownFile = { id: string; kind: string; title: string; url: string };
 /** What the salesperson has put on the visitor's screen. */
 export type Shown = {
   kind?: 'slide' | 'image' | 'pdf' | 'video' | 'file' | 'offer' | 'folder' | 'link' | 'agreement';
-  id?: string; title?: string; body?: string; url?: string; button?: string;
+  id?: string; title?: string; body?: string; url?: string; button?: string; look?: SlideLook;
   price?: string; lines?: { label: string; value: string }[];
   files?: ShownFile[];
   step?: number; steps?: number;

@@ -8027,6 +8027,8 @@
 :scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .sdk-note-side textarea{border:1px solid var(--gp-border, #C9C5E0) !important}
 :scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand].dark .sdk-note-side textarea{border-color:var(--gp-primary, #4A4778) !important}
 :scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .sdk-film-camera b[role=status]{background:color-mix(in srgb, var(--gp-surface, #0E1033B3) 70%, transparent) !important}
+:scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .sdk-screen-sizes button[aria-pressed=true]{box-shadow:0 1px 5px color-mix(in srgb, var(--gp-primary, #1E1B4B26) 15%, transparent) !important}
+:scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .sdk-screen-seller{--slw-wall:var(--gp-primary, #3A2A7A) !important}
 }
 @scope (html[data-gp-brand="true"]) to (.aw-live-preview, .aw-thumbnail, .fb-live-preview-frame, .fn-focused-canvas, .pf-page, .pf-thumb, .pf-renderer, .pf-canvas, .bk-public, .bk-preview-frame, .bk-live-preview, .lp-page, .product-live-preview, .pp-live-preview, .cw-live-preview, .checkout-screen, .landing-page, .lp, [data-form-theme], [data-public-asset]) {
 :scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .slv[data-look=lively]{--sac-accent:var(--gp-primary, #7612DC) !important;--sac-gradient:linear-gradient(90deg,var(--gp-action-bg, var(--gp-primary, #5E0FCB)) 0%,var(--gp-action-bg, var(--gp-primary, #7412DB)) 55%,var(--gp-action-bg, var(--gp-primary, #8C04EC)) 100%) !important;--sac-ink:var(--gp-text, #07042F) !important;--sac-line:var(--gp-border, #E7DCFA) !important}
@@ -8084,6 +8086,10 @@
 :scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .slv-letter{background:color-mix(in srgb, var(--gp-surface, #FFFFFF24) 14%, transparent) !important}
 :scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .slv-controls button[aria-pressed=true]{color:var(--gp-on-action, #ffffff) !important}
 :scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .slv-ask button{background:color-mix(in srgb, var(--gp-surface, #FFFFFF26) 15%, transparent) !important}
+:scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .slv-show[data-look=cover]{background:radial-gradient(80% 70% at 100% 0%,color-mix(in srgb, var(--gp-surface, #FFFFFF2E) 18%, transparent),color-mix(in srgb, var(--gp-surface, #FFFFFF00) 0%, transparent) 70%),var(--sac-gradient) !important}
+:scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .slv-show[data-look=cover] .slv-image{background:color-mix(in srgb, var(--gp-surface, #FFFFFF1F) 12%, transparent) !important}
+:scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .slv-show[data-look=cover] .slv-progress{background:color-mix(in srgb, var(--gp-surface, #FFFFFF40) 25%, transparent) !important}
+:scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .slv-show[data-look=cover] .slv-blank{background:color-mix(in srgb, var(--gp-surface, #FFFFFF1F) 12%, transparent) !important}
 :scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand].dark .slv-messages p[data-mine=true]{background:var(--gp-action-bg, var(--gp-primary, #6D28D9)) !important;color:var(--gp-on-action, #ffffff) !important}
 :scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .slv-chat input{border:1px solid var(--gp-border, #C9C5E0) !important}
 :scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand].dark .slv-chat input{border-color:var(--gp-primary, #4A4778) !important}
