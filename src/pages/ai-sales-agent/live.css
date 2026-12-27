@@ -1,4 +1,4 @@
-.slv{--sac-wash:#DDD6FE;--sac-shadow:#6D28D9;--sac-page:#fff;position:relative;display:flex;flex-direction:column;background:radial-gradient(90% 60% at 100% 0%,var(--sac-wash),var(--sac-page) 62%);font-size:15px;overflow-x:hidden}
+.slv{--sac-wash:#DDD6FE;--sac-shadow:#6D28D9;--sac-page:#fff;position:relative;display:flex;flex-direction:column;background:radial-gradient(90% 60% at 100% 0%,var(--sac-wash),var(--sac-page) 62%);font-size:15px;overflow-x:hidden;overflow-x:clip}
 .dark .slv{--sac-page:#0E0D22;--sac-wash:#3B1F86}
 .slv h1,.slv h2,.slv p,.slv ul,.slv dl,.slv dd{margin:0}
 .slv .sac-primary{color:var(--sac-white);box-shadow:0 14px 26px -14px var(--sac-shadow)}
@@ -29,6 +29,10 @@ html[dir=rtl] .slv-flip.slv-flip{scale:1}
 .slv-cta:disabled{opacity:.7;cursor:default;transform:none}
 .slv-cta b{font-size:21px;font-weight:800}
 .slv-cta span{display:inline-flex;align-items:center;gap:8px;font-size:15px;font-weight:600}
+.slv-join{display:flex;flex-wrap:wrap;justify-content:center;gap:10px}
+.slv-join button{display:inline-flex;align-items:center;justify-content:center;gap:9px;min-height:46px;padding:0 17px;border:1px solid var(--sac-line);border-radius:99px;background:var(--sac-card);color:var(--sac-ink);font-size:14.5px;font-weight:650;cursor:pointer}
+.slv-join button[aria-pressed=false]{border-color:var(--sac-night);background:var(--sac-night);color:#fff}
+.slv-join button:disabled{opacity:.65;cursor:default}
 .slv-ticks{display:flex;flex-wrap:wrap;justify-content:center;gap:6px 18px;padding:0;list-style:none;color:var(--sac-text);font-size:14px}
 .slv-ticks li{display:inline-flex;align-items:center;gap:6px}
 .slv-ticks svg{color:#16A34A}
@@ -82,6 +86,10 @@ html[dir=rtl] .slv-flip.slv-flip{scale:1}
 .slv-video[data-live=true]{border-color:#22C55E}
 .slv-remote{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .slv-cover{position:absolute;inset:0;display:grid;place-items:center}
+.slv-cover[data-solid=true]{align-content:center;gap:14px;background:radial-gradient(110% 120% at 100% 0%,#6D28D9,#1E1B4B 62%)}
+.slv-cover small{max-width:22em;padding:0 16px;font-size:14.5px;text-align:center}
+/* Beside a shared page there is only room for the letter; the name stands above it. */
+.slv-call[data-split=true] .slv-cover small{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .slv-letter{display:grid;place-items:center;width:84px;height:84px;border-radius:50%;background:#FFFFFF24;font-size:34px;font-weight:800}
 .slv-video header{position:absolute;inset:0 0 auto;display:flex;align-items:center;gap:8px;padding:9px;font-size:13.5px}
 .slv-video header b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:6px 11px;border-radius:9px;background:var(--sac-chip);font-weight:600}
@@ -91,7 +99,8 @@ html[dir=rtl] .slv-flip.slv-flip{scale:1}
 .slv-minimise::after{content:'';position:absolute;inset:-6px}
 .slv-self{position:absolute;inset-inline-end:10px;inset-block-end:10px;width:clamp(76px,22%,190px);aspect-ratio:3/4;overflow:hidden;border:2px solid var(--sac-white);border-radius:13px;background:var(--sac-night)}
 .slv-self-video{width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
-.slv-self[data-off=true] .slv-self-video{opacity:0}
+.slv-video header .slv-quiet{display:inline-flex;align-items:center;gap:6px;margin-inline-start:0}
+.slv-device-note{position:absolute;inset-inline:10px;inset-block-start:58px;margin:0;padding:10px 13px;border-radius:11px;background:var(--sac-warn-faint);color:#7A4306;font-size:14px;font-weight:600}
 .slv-controls{position:absolute;inset-inline:10px;inset-block-end:12px;display:flex;gap:9px;pointer-events:none}
 .slv-controls button{pointer-events:auto;position:relative;display:grid;place-items:center;flex:none;width:46px;height:46px;border:0;border-radius:50%;background:var(--sac-white);color:var(--sac-night);cursor:pointer}
 .slv-controls button[aria-pressed=true]{background:var(--sac-night);color:#fff}
@@ -111,8 +120,9 @@ html[dir=rtl] .slv-flip.slv-flip{scale:1}
 .slv-image{width:100%;max-height:62vh;object-fit:contain;border-radius:13px;background:var(--sac-soft)}
 .slv-player{width:100%;aspect-ratio:16/9;border:0;border-radius:13px;background:var(--sac-night)}
 .slv-pdf{flex:1;width:100%;min-height:50vh;border:1px solid var(--sac-line);border-radius:13px}
-.slv-show-screen{justify-content:center;align-items:center}
+.slv-show-screen{position:relative;justify-content:center;align-items:center}
 .slv-screen{width:100%;height:100%;object-fit:contain;border-radius:12px;background:var(--sac-night)}
+.slv-show-screen>.slv-screen-wait{position:absolute;padding:9px 16px;border-radius:99px;background:var(--sac-chip);color:#fff;font-weight:600}
 .slv-files{display:grid;gap:9px;padding:0;list-style:none}
 .slv-files a,.slv-files li>span{display:flex;align-items:center;gap:12px;min-height:54px;padding:6px 13px;border:1px solid var(--sac-line);border-radius:13px;color:var(--sac-ink);text-decoration:none}
 .slv-files a:hover{border-color:var(--sac-accent)}
@@ -166,7 +176,7 @@ html[dir=rtl] .slv-flip.slv-flip{scale:1}
 .slv-caption{max-width:46ch;margin:0;font-size:clamp(16px,2.4vmin,20px);line-height:1.6;color:var(--sac-white);text-wrap:pretty}
 .slv-caption[data-mine=true]{color:var(--sac-pale)}
 .slv-video header .slv-ai-tag{display:inline-flex;align-items:center;gap:5px;margin-inline-start:0;background:var(--sac-deep)}
-.slv-person{position:absolute;inset-inline:12px;inset-block-end:70px;display:flex;justify-content:center;font-size:14px;font-weight:600}
+.slv-person{position:absolute;inset-inline:12px;inset-block-end:70px;display:flex;flex-wrap:wrap;justify-content:center;gap:6px;font-size:14px;font-weight:600}
 .slv-person>*{display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:0 16px;border-radius:99px;background:var(--sac-chip);color:var(--sac-white)}
 .slv-person button{border:1px solid #FFFFFF59;font:inherit;cursor:pointer}
 .slv-person button:hover{background:#FFFFFF2E}
@@ -178,3 +188,51 @@ html[dir=rtl] .slv-flip.slv-flip{scale:1}
 @media (max-width:899px){.slv-agent[data-split=true]{grid-template-rows:minmax(250px,38dvh) minmax(0,1fr)}}
 @media (min-width:900px){.slv-agent[data-split=true] .slv-orb{width:112px}.slv-agent[data-split=true] .slv-orb b{font-size:42px}.slv-agent[data-split=true] .slv-caption{display:block;font-size:16px}}
 @media (prefers-reduced-motion:reduce){.slv-orb b{animation:none!important}}
+
+/* The question about ad measurement: small, never over the call, and both answers weigh the same. */
+.slv-ads{position:sticky;inset-block-end:12px;z-index:2;display:flex;flex-wrap:wrap;align-items:center;gap:12px 22px;width:min(calc(100% - 24px),860px);margin:0 auto 12px;padding:15px 18px;box-sizing:border-box;border:1px solid var(--sac-line);border-radius:16px;background:var(--sac-card);color:var(--sac-ink);box-shadow:0 18px 44px -24px var(--sac-shadow);text-align:start}
+.slv:has(.slw-bar) .slv-ads{inset-block-end:calc(88px + env(safe-area-inset-bottom))}
+/* On a phone it would cover the call button, so there it waits until the visitor has scrolled past that. */
+@media (max-width:899px){.slv:has(.slw):not(:has(.slw-bar)) .slv-ads{position:static}}
+.slv-ads>div:first-child{flex:1 1 320px;min-width:0}
+.slv-ads b{font-size:15px}
+.slv-ads p{margin-top:4px;color:var(--sac-text);font-size:13px;line-height:1.5}
+.slv-ads-buttons{display:flex;gap:10px;flex:1 0 190px;max-width:320px}
+.slv-ads-buttons button{flex:1;min-height:46px;border:1.5px solid var(--sac-accent);border-radius:11px;background:var(--sac-card);color:var(--sac-accent);font:inherit;font-weight:700;cursor:pointer}
+.slv-ads-buttons button:hover{background:var(--sac-soft)}
+.slv-ads-line{padding:0 20px 14px;color:var(--sac-text);font-size:13px;text-align:center}
+.slv-ads-line button{min-height:44px;padding:0 4px;border:0;background:none;color:inherit;font:inherit;font-weight:700;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+@media (max-width:560px){.slv-ads{padding:13px 14px}.slv-ads-buttons{max-width:none}}
+
+/* A booked meeting, before the room opens and when it is open. */
+.slv-meeting{justify-items:center;gap:7px;text-align:center}
+.slv-meeting span{display:inline-flex;align-items:center;gap:8px;color:var(--sac-text)}
+.slv-meeting strong{font-size:26px;font-weight:800;font-variant-numeric:tabular-nums}
+.slv-meeting-more{display:flex;flex-wrap:wrap;justify-content:center;gap:10px}
+
+.slv-notes{position:absolute;inset-inline-start:10px;inset-block-start:58px;display:flex;flex-wrap:wrap;gap:7px;max-width:calc(100% - 20px)}
+.slv-notes>span,.slv-recording{display:inline-flex;align-items:center;min-height:32px;padding:0 12px;border-radius:99px;background:var(--sac-chip);color:#fff;font-size:13px;font-weight:600}
+.slv-recording{gap:9px;padding-inline-end:4px}
+.slv-recording span{display:inline-flex;align-items:center;gap:7px}
+.slv-recording svg{color:#F87171}
+.slv-recording button{min-height:32px;padding:0 10px;border:0;border-radius:99px;background:none;color:#fff;font:inherit;font-weight:700;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.slv-record{display:grid;gap:9px;padding:15px 16px;border-radius:16px;background:var(--sac-white);color:var(--sac-night);text-align:start}
+.slv-record b{font-size:15.5px;line-height:1.4}
+.slv-record p{margin:0;font-size:13.5px;line-height:1.5}
+.slv-record p[role=alert]{color:#B42318;font-weight:600}
+.slv-record>div{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.slv-record button{min-height:46px;border:1px solid var(--sac-violet);border-radius:12px;background:var(--sac-white);color:var(--sac-deep);font:inherit;font-size:15px;font-weight:700;cursor:pointer}
+.slv-record button:disabled{opacity:.6;cursor:wait}
+.slv-colleague{position:absolute;inset-inline-end:10px;inset-block-start:58px;display:grid;place-items:center;width:clamp(84px,20%,170px);aspect-ratio:4/3;overflow:hidden;border:2px solid var(--sac-white);border-radius:13px;background:#1E1B4B;color:#fff}
+.slv-colleague-video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.slv-colleague>b{position:absolute;inset-inline:0;inset-block-end:0;padding:3px 8px;overflow:hidden;background:var(--sac-chip);font-size:12.5px;text-overflow:ellipsis;white-space:nowrap}
+.slv-text{padding:0;border:0;background:none;color:var(--sac-accent);font:inherit;font-weight:700;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.slv-video>.slv-record{position:absolute;z-index:2;inset-inline:10px;inset-block-end:70px;max-width:440px;margin-inline:auto;box-shadow:0 24px 50px -22px #0E1033}
+.slv-colleague>.slv-letter{width:44px;height:44px;margin-bottom:14px;font-size:19px}
+
+/* The other side's messages in the reader's language, with the original under each one */
+.slv-messages p[data-translated] small,.slv-messages p>small{display:block;margin-top:5px;padding-top:5px;border-top:1px solid var(--sac-line);color:var(--sac-text);font-size:13px;line-height:1.45}
+.slv-translate{display:flex;align-items:center;gap:9px;padding:8px 11px;border-radius:12px;background:var(--sac-soft);color:var(--sac-text);font-size:13px;line-height:1.4}
+.slv-translate>svg{flex:none}
+.slv-translate>span{flex:1;min-width:0}
+.slv-translate button{flex:none;min-height:40px;padding:0 13px;border:1px solid var(--sac-line);border-radius:10px;background:var(--sac-card);color:var(--sac-ink);font:inherit;font-weight:700;cursor:pointer}

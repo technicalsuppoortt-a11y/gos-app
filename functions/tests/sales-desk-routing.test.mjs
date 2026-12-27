@@ -136,3 +136,20 @@ test('shifts that pass midnight belong to the day they start', () => {
   assert.equal(withinSchedule(night, Date.parse('2026-12-24T03:00:00Z')), false);
   assert.equal(withinSchedule(night, Date.parse('2026-12-25T21:00:00Z')), false);
 });
+
+test('a booked meeting rings for the person who expects it, also outside their shift, and then for the others', () => {
+  const off = { enabled: true, days: ['Mon'], startTime: '08:00', endTime: '09:00', timezone: 'UTC' }, meeting = { id: 'm', start: '', service: '' };
+  for (const mode of ['turns', 'queue']) {
+    const w = world({ settings: { mode, useShifts: true }, reps: [rep('ann'), rep('bob', { shift: off, turn: 500 })] });
+    assert.deepEqual(w.press('1', { meeting, wanted: 'bob' }).ringing, ['bob'], mode); w.step(21);
+    assert.equal(w.get('1').ringing.includes('ann'), true, `${mode}: the others help`); assert.deepEqual(w.press('2').ringing.includes('bob'), false, `${mode}: no other calls outside a shift`);
+  }
+});
+
+test('someone who comes for a meeting is asked for again, but not of those who said no, and waits five minutes', () => {
+  const meeting = { id: 'm', start: '', service: '' }, w = world({ reps: [rep('ann'), rep('bob')] });
+  w.press('1', { meeting, wanted: 'ann' }); w.step(21); assert.deepEqual(w.get('1').ringing, ['bob']);
+  Object.assign(w.get('1'), { status: 'waiting', ringing: [], tried: ['ann', 'bob'], declined: ['bob'] }); w.step(); assert.equal(w.get('1').status, 'waiting'); w.step(1); assert.deepEqual(w.get('1').ringing, ['ann']);
+  const alone = world({ reps: [] }); alone.press('1', { meeting, wanted: 'ann' }); alone.step(200); assert.equal(alone.get('1').status, 'waiting'); alone.step(101); assert.deepEqual([alone.get('1').status, alone.get('1').reason], ['missed', 'nobody']);
+  const no = world({ reps: [rep('ann')] }); no.press('1', { meeting, wanted: 'ann' }); Object.assign(no.get('1'), { status: 'waiting', ringing: [], tried: ['ann'], declined: ['ann'] }); no.step(); assert.equal(no.get('1').status, 'missed', 'everyone said no');
+});

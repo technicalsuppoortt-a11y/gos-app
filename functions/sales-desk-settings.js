@@ -1,5 +1,6 @@
 /** What an account can set for its AI Sales Agent, and the checks on every value before it is saved. */
 import { agentDefaults, agentFrom, cleanAgent } from './sales-desk-agent.js';
+import { cleanAnswers } from './sales-desk-answers.js';
 import { refuse, text } from './sales-desk-text.js';
 
 export { refuse, text };
@@ -7,8 +8,10 @@ export { refuse, text };
 export const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 export const LANGUAGES = ['ar', 'en', 'nl', 'de'];
 export const FALLBACK_KINDS = ['booking', 'video', 'details'];
-export const ITEM_KINDS = ['slide', 'image', 'pdf', 'video', 'file', 'offer'];
-const MAX_ITEMS = 60, MAX_SCRIPT = 20, MAX_LINES = 8;
+/** The film on the visitor's page. */
+export const FILMS = ['none', 'drawing', 'ready', 'own'];
+export const ITEM_KINDS = ['slide', 'image', 'pdf', 'video', 'file', 'offer', 'agreement'];
+const MAX_ITEMS = 60, MAX_AGREEMENTS = 10, MAX_SCRIPT = 20, MAX_LINES = 8, MAX_PAGES = 100, MAX_ADDRESSES = 20;
 
 export const deskDefaults = Object.freeze({
   live: true,
@@ -16,8 +19,19 @@ export const deskDefaults = Object.freeze({
   contact: 'optional',
   mode: 'turns', ringSeconds: 20, waitSeconds: 60, useShifts: true,
   hours: { enabled: false, days: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu'], startTime: '10:00', endTime: '18:00' },
+  afterForm: false, meetings: { on: false, pages: [], remind: true },
+  /** Both are off until a manager confirms that the team and the law allow them. */
+  recording: { on: false, days: 90, text: false }, listening: { on: false },
+  /** The pages people are on now, and the quiet button there. `pages`: parts of the address where it may show; none means every page. */
+  translate: { on: false }, visitors: { on: false }, nudge: { on: false, pages: [] },
+  /**
+   * How the visitor's page looks. `lively`: with movement and its extra parts; without it only the button and the text. `compare`: half of the
+   * visitors get the quiet one, and Results shows which of the two brings more calls. `film`: who is in the meeting on the first screen. 'none' is the two people of our
+   * own design, 'drawing' a drawn salesperson, 'ready' the film that comes with the app, and 'own' their film, with the name to show on it.
+   */
+  page: { lively: true, compare: false, explainer: true, phone: true, film: { kind: 'none', url: '', poster: '', wide: false, seconds: 0, name: '' } },
   fallbacks: [{ kind: 'details', on: true }, { kind: 'booking', on: false, slug: '' }, { kind: 'video', on: false, url: '' }],
-  script: [], items: [], agent: agentDefaults,
+  script: [], answers: [], items: [], agent: agentDefaults,
 });
 
 const invalid = (reason, message) => refuse('invalid-argument', reason, message);
@@ -65,6 +79,12 @@ export function cleanItem(row) {
   if (!/^[\w-]{1,60}$/.test(id)) throw invalid('items', 'This item has no valid id.');
   const item = { id, kind: pick(row.kind, ITEM_KINDS, 'items'), title: text(row.title, 120, 'title'), body: text(row.body, 600, 'text'), url: webAddress(row.url, 'link') };
   if (!item.title) throw invalid('title', 'Add a name.');
+  // Whether the assistant may show it, and when. An item from before this choice existed has neither, and it may.
+  if (row.kind !== 'agreement') {
+    if (row.ai !== undefined) item.ai = flag(row.ai, 'items');
+    const when = text(row.when, 200, 'when');
+    if (when) item.when = when;
+  }
   if (item.kind === 'offer') {
     if (!Array.isArray(row.lines ?? []) || (row.lines ?? []).length > MAX_LINES) throw invalid('items', `Use up to ${MAX_LINES} lines in an offer.`);
     item.lines = (row.lines ?? []).map(line => ({ label: text(line?.label, 80, 'items'), value: text(line?.value, 60, 'items') })).filter(line => line.label || line.value);
@@ -72,6 +92,10 @@ export function cleanItem(row) {
     item.button = text(row.button, 40, 'items');
     item.productId = text(row.productId, 150, 'items');
     if (item.productId && !/^[\w-]+$/.test(item.productId)) throw invalid('items', 'Choose a valid product.');
+  } else if (item.kind === 'agreement') {
+    Object.assign(item, { terms: text(row.terms, 10_000, 'terms'), price: text(row.price, 60, 'price'), seller: text(row.seller, 300, 'seller'), consumer: flag(row.consumer, 'consumer'), withdrawDays: whole(row.withdrawDays, 14, 365, 'withdrawDays'), url: '' });
+    if (!item.terms) throw invalid('terms', 'Write the text of the agreement.');
+    if (!item.seller) throw invalid('seller', 'Enter the name and address of your company.');
   } else if (item.kind !== 'slide' && !item.url) {
     throw invalid('link', 'Add the file first.');
   }
@@ -96,6 +120,27 @@ export function cleanSettings(input) {
     ringSeconds: value => whole(value, 10, 60, 'ringSeconds'),
     waitSeconds: value => whole(value, 20, 600, 'waitSeconds'),
     useShifts: value => flag(value, 'useShifts'),
+    afterForm: value => flag(value, 'afterForm'),
+    meetings: value => {
+      if (!Array.isArray(value?.pages) || value.pages.length > MAX_PAGES || value.pages.some(id => typeof id !== 'string' || !/^[\w-]{1,150}$/.test(id))) throw invalid('meetings', 'Choose the booking pages.');
+      const on = flag(value.on, 'meetings'), pages = [...new Set(value.pages)];
+      if (on && !pages.length) throw invalid('meetings', 'Choose the booking pages.');
+      return { on, pages, remind: flag(value.remind, 'meetings') };
+    },
+    recording: value => ({ on: flag(value?.on, 'recording'), days: whole(value?.days, 1, 730, 'recordingDays'), text: flag(value?.text, 'recording') }),
+    listening: value => ({ on: flag(value?.on, 'listening') }),
+    translate: value => ({ on: flag(value?.on, 'translate') }),
+    visitors: value => ({ on: flag(value?.on, 'visitors') }),
+    nudge: value => {
+      if (!Array.isArray(value?.pages) || value.pages.length > MAX_ADDRESSES) throw invalid('nudge', `Use up to ${MAX_ADDRESSES} page addresses.`);
+      return { on: flag(value.on, 'nudge'), pages: [...new Set(value.pages.map(part => text(part, 200, 'nudge').replace(/^https?:\/\//i, '')).filter(Boolean))] };
+    },
+    page: value => {
+      const film = value?.film ?? {}, kind = pick(film.kind, FILMS, 'film'), own = kind === 'own';
+      const clean = { kind, url: own ? webAddress(film.url, 'film') : '', poster: own ? webAddress(film.poster, 'film') : '', wide: own && flag(film.wide, 'film'), seconds: own ? whole(film.seconds, 3, 30, 'filmSeconds') : 0, name: own ? text(film.name, 60, 'film') : '' };
+      if (own && (!clean.url || !clean.poster)) throw invalid('film', 'Add your film first.');
+      return { lively: flag(value.lively, 'page'), compare: flag(value.compare, 'page'), explainer: flag(value.explainer, 'page'), phone: flag(value.phone, 'page'), film: clean };
+    },
     hours: value => {
       const days = value?.days;
       if (!Array.isArray(days) || days.some(day => !DAYS.includes(day)) || value.enabled && !days.length) throw invalid('hours', 'Choose the working days.');
@@ -109,10 +154,12 @@ export function cleanSettings(input) {
       if (!Array.isArray(value) || value.length > MAX_SCRIPT) throw invalid('script', `Use up to ${MAX_SCRIPT} steps.`);
       return value.map(step => ({ title: text(step?.title, 80, 'script'), text: text(step?.text, 1200, 'script') })).filter(step => step.title || step.text);
     },
+    answers: cleanAnswers,
     agent: cleanAgent,
     items: value => {
       if (!Array.isArray(value) || value.length > MAX_ITEMS) throw invalid('items', `Keep up to ${MAX_ITEMS} items in the sales folder.`);
       const items = value.map(cleanItem);
+      if (items.filter(item => item.kind === 'agreement').length > MAX_AGREEMENTS) throw invalid('agreements', `Keep up to ${MAX_AGREEMENTS} agreements.`);
       if (new Set(items.map(item => item.id)).size !== items.length) throw invalid('items', 'Two items have the same id.');
       return items;
     },
@@ -129,11 +176,15 @@ export function cleanSettings(input) {
 /** The desk as the router and the pages need it, with every missing value filled in. */
 export function deskFrom(data = {}) {
   const desk = { ...deskDefaults, ...data };
-  return { ...desk, agent: agentFrom(data.agent), hours: { ...deskDefaults.hours, ...data.hours, timezone: desk.timezone } };
+  return { ...desk, agent: agentFrom(data.agent), meetings: { ...deskDefaults.meetings, ...data.meetings }, recording: { ...deskDefaults.recording, ...data.recording }, listening: { ...deskDefaults.listening, ...data.listening }, translate: { ...deskDefaults.translate, ...data.translate }, visitors: { ...deskDefaults.visitors, ...data.visitors }, nudge: { ...deskDefaults.nudge, ...data.nudge }, page: { ...deskDefaults.page, ...data.page, film: { ...deskDefaults.page.film, ...data.page?.film } }, hours: { ...deskDefaults.hours, ...data.hours, timezone: desk.timezone } };
 }
-export const publicDesk = (id, desk, { agent = false, voice = '' } = {}) => ({
+/** `quiet`: this visitor is in the half that gets the page without movement. */
+export const publicDesk = (id, desk, { agent = false, voice = '', translate = '', quiet = false } = {}) => ({
   id, name: desk.name, logoUrl: desk.logoUrl, color: desk.color, language: desk.language, headline: desk.headline, contact: desk.contact,
-  waitSeconds: desk.waitSeconds,
+  waitSeconds: desk.waitSeconds, ...(desk.afterForm ? { afterForm: true } : {}),
+  ...(desk.page.lively && !quiet ? { page: { explainer: desk.page.explainer, phone: desk.page.phone, ...(desk.page.film.kind === 'none' ? {} : { film: desk.page.film }) } } : {}),
+  // Said on the page before anyone calls.
+  ...(desk.recording.on ? { recording: { days: desk.recording.days, text: desk.recording.text } } : {}), ...(desk.listening.on ? { listening: true } : {}), ...(translate ? { translate } : {}),
   fallbacks: desk.fallbacks.filter(row => row.on).map(({ on, ...row }) => row),
   // Only when the AI assistant can really take a call now. The page also says whose voice it is, because that company hears the visitor.
   ...(agent ? { agent: { name: desk.agent.name, first: desk.agent.first, voice } } : {}),

@@ -40,3 +40,9 @@ export function useCopy() {
   }, [language, own]);
 }
 export type Copy = ReturnType<typeof useCopy>['t'];
+
+/** The same for a language that nobody on this page reads, such as for a film that is saved in Dutch. */
+export async function copyIn(language: Language): Promise<Copy> {
+  const own = (await files[language]?.())?.default;
+  return (en, arabic, values) => fill(language === 'ar' ? arabic : own?.[en] ?? en, values);
+}

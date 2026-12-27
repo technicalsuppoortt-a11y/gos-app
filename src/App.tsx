@@ -17,7 +17,9 @@ setTrackingRouteSubscription(fn => router.subscribe(fn));
 
 function ReadyTracking() {
   const ready = useSessionReady();
-  return ready ? <TrackingRuntime/> : null;
+  // The address of a signed agreement is its key, so no advertising company may see it. The call page belongs to an
+  // account: it asks its visitors first, and then uses the account's own ids (AdsConsent).
+  return ready && !/^\/(agreement|live|call)\//.test(location.pathname) ? <TrackingRuntime/> : null;
 }
 
 function isPublicLandingPath(pathname: string): boolean {

@@ -171,7 +171,7 @@ try {
   });
   await step('Nobody from another account can read, change or answer anything', async () => {
     const v = visitor(slug); await v.press();
-    for (const path of [`salesDesks/${A}`, `salesDesks/${A}/calls/${v.callId}`, `salesDesks/${A}/reps/${sara.uid}`]) await assert.rejects(getDoc(doc(rival.db, path)), /permission/i, path);
+    for (const path of [`salesDesks/${A}`, `salesDesks/${A}/calls/${v.callId}`, `salesDesks/${A}/reps/${sara.uid}`, `salesDesks/${A}/meetings/m1`]) await assert.rejects(getDoc(doc(rival.db, path)), /permission/i, path);
     for (const name of ['reps', 'calls', 'days', 'months']) await assert.rejects(getDocs(collection(rival.db, `salesDesks/${A}/${name}`)), /permission/i, name);
     for (const name of ['reps', 'calls']) await assert.rejects(getDocs(collectionGroup(rival.db, name)), /permission/i);
     await assert.rejects(getDocs(collection(clerk.db, `salesDesks/${A}/calls`)), /permission/i, 'a colleague without the permission');

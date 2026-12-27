@@ -1,33 +1,48 @@
-import { useEffect, useMemo, useState, type CSSProperties, type FormEvent } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
-import { ArrowRight, CameraOff, Check, Copy as CopyIcon, ExternalLink, Globe, Loader2, MessageCircle, Mic, MicOff, PhoneOff, Video, VideoOff } from 'lucide-react';
+import { ArrowRight, CameraOff, Check, Copy as CopyIcon, ExternalLink, Globe, Loader2, MessageCircle, Mic, Phone, PhoneOff, Video } from 'lucide-react';
 import { isSupportedLocale, LOCALE_OPTIONS, localeDirection } from '../../i18n/initialLocale';
 import type { Language } from '../../store/slices/uiSlice';
+import { AdsConsent } from './AdsConsent';
 import { CopyLanguage, useCopy } from './copy';
 import { chromeLink, readDevice } from './device';
+import { AgreementSign } from './AgreementSign';
 import { brandStyle, clock } from './format';
-import { openDesk, refusal, rememberSource, type DeskState, type PublicDesk, type Visitor } from './liveApi';
+import { openDesk, refusal, rememberSource, type DeskState, type MeetingKey, type PublicDesk, type Visitor } from './liveApi';
 import { AgentStart, LiveAgent } from './LiveAgent';
 import { LiveCall } from './LiveCall';
+import { LiveRoom, WaitingTips } from './LiveRoom';
+import { BigLine, LiveStage, SeeHow } from './LiveStage';
 import { ContactFields, LiveOptions } from './LiveOptions';
+import { meetingKey, MeetingStart, useMeeting } from './MeetingStart';
+import { privacyNote, RecordGoodbye, RecordQuestion } from './RecordQuestion';
 import { StreamVideo } from './StreamVideo';
+import { watchHere } from './here';
 import { ring } from './tone';
-import { trackOn } from './media';
-import { refusalText, useVisitorCall, type JoinWith, type VisitorCall } from './useVisitorCall';
+import { canOpenDevices } from './media';
+import { askingFor, DeviceButtons, deviceWords, joinNote, JoinSwitches } from './JoinSwitches';
+import { JOINS, refusalText, useVisitorCall, type JoinWith, type VisitorCall } from './useVisitorCall';
 import './ai-sales-agent.css';
 import './live.css';
 
+const LiveShow = lazy(() => import('./LiveShow'));
 const AWAY_CHECK_MS = 60_000;
 
 /** The page behind the "Talk to us now" button. It needs no account and nothing to install. */
 export function LivePage() {
   const { slug = '' } = useParams();
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
   const wanted = params.get('lang');
   const [chosen, setChosen] = useState<Language | null>(isSupportedLocale(wanted) ? wanted : null);
   const [desk, setDesk] = useState<PublicDesk | null | undefined>(undefined);
   const [state, setState] = useState<DeskState>('away');
   const [failure, setFailure] = useState('');
+  // Someone who chose to talk right after sending a form. The address forgets it, so a reload or a shared link does not call again.
+  const [form] = useState(() => (/^[a-f0-9]{32}$/.test(params.get('form') ?? '') ? params.get('form')! : ''));
+  const [join] = useState<JoinWith | null>(() => { const how = params.get('join'); return form && (how === 'sound' || how === 'chat') ? how : null; });
+  // The link in a meeting email holds a key. It leaves the address before anything else on the page can read it.
+  const [meeting] = useState(() => meetingKey(slug, params.get('meet'))), [change] = useState(() => params.get('change') === '1'), keyed = Boolean(form) || params.has('meet');
+  useEffect(() => { if (keyed) setParams(now => { for (const name of ['form', 'join', 'meet', 'change']) now.delete(name); return now; }, { replace: true }); }, [keyed, setParams]);
   const language = chosen ?? (isSupportedLocale(desk?.language) ? desk.language : 'ar');
 
   useEffect(() => {
@@ -52,8 +67,8 @@ export function LivePage() {
 
   return (
     <CopyLanguage value={language}>
-      <main className="sac-full slv" lang={language} dir={localeDirection(language)} style={(desk ? brandStyle(desk.color) : {}) as CSSProperties}>
-        {desk ? <LiveDesk slug={slug} desk={desk} state={state} language={language} onLanguage={setChosen} /> : <Before missing={desk === null} offline={failure === 'offline'} />}
+      <main className="sac-full slv" data-look={desk?.page ? 'lively' : 'quiet'} lang={language} dir={localeDirection(language)} style={(desk ? brandStyle(desk.color) : {}) as CSSProperties}>
+        {desk ? <LiveDesk slug={slug} desk={desk} state={state} language={language} onLanguage={setChosen} form={form} join={join} meeting={meeting} change={change} /> : <Before missing={desk === null} offline={failure === 'offline'} />}
       </main>
     </CopyLanguage>
   );
@@ -71,11 +86,32 @@ function Before({ missing, offline }: { missing: boolean; offline: boolean }) {
   );
 }
 
-function LiveDesk({ slug, desk, state, language, onLanguage }: { slug: string; desk: PublicDesk; state: DeskState; language: Language; onLanguage: (next: Language) => void }) {
+type LiveDeskProps = { slug: string; desk: PublicDesk; state: DeskState; language: Language; onLanguage: (next: Language) => void; form: string; join: JoinWith | null; meeting: MeetingKey | null; change: boolean };
+function LiveDesk(props: LiveDeskProps) {
+  const { slug, desk, language, form, meeting, change } = props;
+  const booked = useMeeting(slug, meeting, change);
+  const call = useVisitorCall(slug, language, desk.agent?.voice, form, booked?.state === 'open' && meeting ? meeting : undefined);
+  const talking = call.stage === 'call' || call.stage === 'agent', here = !talking && call.stage !== 'line';
+  // The team can see that somebody is on this page before they press the button. From then on they are a caller.
+  useEffect(() => (here ? watchHere({ slug, title: desk.name }).stop : undefined), [here, slug, desk.name]);
+  return <><LiveScreen {...props} call={call} booked={booked} /><AdsConsent desk={desk} call={call.call} talking={talking} hidden={talking} /></>;
+}
+
+function LiveScreen({ desk, state, language, onLanguage, join, meeting, call, booked }: LiveDeskProps & { call: VisitorCall; booked: ReturnType<typeof useMeeting> }) {
   const { t } = useCopy();
-  const call = useVisitorCall(slug, language, desk?.agent?.voice);
   const [contact, setContact] = useState<Visitor>({});
   const [minimised, setMinimised] = useState(false);
+  const pressed = useRef(false);
+  useEffect(() => {
+    if (!join || pressed.current || state === 'away') return;
+    pressed.current = true;
+    void call.start({}, JOINS[join]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- they pressed once, on the page before this one
+  }, [join, state]);
+  // The page is long and what comes after it is short. Every new screen starts at its top, and so does the reason why a button further down was refused.
+  const screen = call.problem ? 'problem' : call.stage === 'asking' ? '' : call.stage, before = useRef(screen);
+  useEffect(() => { if (screen && screen !== before.current) { before.current = screen; window.scrollTo({ top: 0, behavior: 'instant' }); } }, [screen]);
+  useEffect(() => { if (call.refused) window.scrollTo({ top: 0 }); }, [call.refused]);
   const header = (
     <header className="slv-top">
       <span className="slv-brand">{desk.logoUrl && <img src={desk.logoUrl} alt="" />}<b><bdi>{desk.name}</bdi></b></span>
@@ -88,8 +124,8 @@ function LiveDesk({ slug, desk, state, language, onLanguage }: { slug: string; d
   );
   const inCall = call.stage === 'call' || call.stage === 'agent';
   if (call.stage === 'agent' && !minimised) return <LiveAgent call={call} deskName={desk.name} onMinimise={() => setMinimised(true)} />;
-  if (inCall && !minimised) return <LiveCall call={call} deskName={desk.name} onMinimise={() => setMinimised(true)} />;
-  if (call.stage === 'line') return <InLine call={call} desk={desk} header={header} />;
+  if (inCall && !minimised) return <LiveCall call={call} desk={desk} onMinimise={() => setMinimised(true)} />;
+  if (call.stage === 'line') return <InLine call={call} desk={desk} header={header} expecting={booked?.state === 'open' ? booked.hostName : undefined} />;
 
   const bar = (inCall || call.back) && (
     <aside className="slv-back" role="status">
@@ -99,24 +135,29 @@ function LiveDesk({ slug, desk, state, language, onLanguage }: { slug: string; d
       {call.back && <button type="button" className="slv-back-end" onClick={call.end}>{t('End it', 'إنهاء')}</button>}
     </aside>
   );
-  const problem = call.problem && <CameraProblem call={call} join={with_ => void (call.back ? call.resume(with_) : call.wanted === 'agent' ? call.startAgent(contact, with_ === 'chat' ? 'chat' : 'sound') : call.start(contact, with_))} />;
-  if (call.stage === 'done' || call.stage === 'asking' && call.live.status === 'ended') return <>{header}<Goodbye call={call} desk={desk} contact={contact} onContact={setContact} /></>;
-  if (problem) return <>{header}{problem}{bar}</>;
+  const problem = call.problem && <CameraProblem call={call} join={with_ => void (call.back ? call.resume(with_ && JOINS[with_]) : call.wanted === 'agent' ? call.startAgent(contact, JOINS[with_ === 'chat' ? 'chat' : 'sound']) : call.start(contact, with_ && JOINS[with_]))} />;
+  const lively = Boolean(desk.page);
+  if (call.stage === 'done' || call.stage === 'asking' && call.live.status === 'ended') return <LiveRoom lively={lively} part="bye">{header}<Goodbye call={call} desk={desk} contact={contact} onContact={setContact} /></LiveRoom>;
+  if (problem) return <LiveRoom lively={lively} part="ask">{header}{problem}{bar}</LiveRoom>;
+  if (booked === undefined) return <LiveRoom lively={lively} part="ask">{header}<div className="slv-center"><Loader2 size={30} className="sac-spin" aria-label={t('Loading', 'جارٍ التحميل')} /></div></LiveRoom>;
+  if (booked && meeting && !call.back && !inCall) return <LiveRoom lively={lively} part="ask">{header}<MeetingStart desk={desk} info={booked} meeting={meeting} call={call} canTalkNow={state !== 'away' && desk.contact !== 'required'} /></LiveRoom>;
 
   const away = state === 'away' && !call.back && !inCall;
   const agent = <AgentStart call={call} desk={desk} contact={contact} onContact={setContact} />, agentFirst = Boolean(desk.agent?.first) && !call.back && !inCall;
   const booking = desk.fallbacks.some(row => row.kind === 'booking') || desk.fallbacks.some(row => row.kind === 'details');
   const submit = (event: FormEvent) => { event.preventDefault(); void call.start(contact); };
-  return (
-    <>
-      {header}
-      {agentFirst || away && desk.agent ? (
+  const look = desk.page, others = !look && desk.fallbacks.length > 0;
+  const line = (text: string) => (look ? <BigLine text={text} /> : <h1>{text}</h1>), how = look?.explainer && <SeeHow />;
+  const lead = look && <p className="slw-lead">{t('Ask what you like, and see the offer on your own screen while you talk.', 'اسأل ما تريد، وشاهد العرض على شاشتك أنت أثناء الحديث.')}</p>;
+  const first = agentFirst || away && desk.agent ? (
         <section className="slv-start">
           <span className="slv-state" data-state={agentFirst ? 'free' : 'away'}>{agentFirst ? t('Answers right away', 'يرد عليك فورًا') : t('Our team is away right now', 'فريقنا غير متاح الآن')}</span>
-          <h1>{agentFirst ? desk.headline || t('Ask what you like. Get your answer now.', 'اسأل ما تريد واحصل على إجابتك الآن.') : t('Our AI assistant can help you now', 'مساعدنا الذكي يمكنه مساعدتك الآن')}</h1>
+          {line(agentFirst ? desk.headline || t('Ask what you like. Get your answer now.', 'اسأل ما تريد واحصل على إجابتك الآن.') : t('Our AI assistant can help you now', 'مساعدنا الذكي يمكنه مساعدتك الآن'))}
+          {lead}
           {agent}
+          {how}
           {agentFirst && state !== 'away' && desk.contact !== 'required' && <button type="button" className="sac-secondary" disabled={call.stage === 'asking'} onClick={() => void call.start(contact)}><Video size={17} />{t('Video call with a person instead', 'مكالمة فيديو مع شخص بدلًا من ذلك')}</button>}
-          {desk.fallbacks.length > 0 && <details className="slv-later"><summary>{t('See other ways to reach us', 'شاهد طرقًا أخرى للتواصل')}</summary><LiveOptions desk={desk} call={null} /></details>}
+          {others && <details className="slv-later"><summary>{t('See other ways to reach us', 'شاهد طرقًا أخرى للتواصل')}</summary><LiveOptions desk={desk} call={null} /></details>}
         </section>
       ) : away ? (
         <section className="slv-start">
@@ -128,56 +169,71 @@ function LiveDesk({ slug, desk, state, language, onLanguage }: { slug: string; d
       ) : (
         <section className="slv-start"><form className="slv-ask-form" onSubmit={submit}>
           <span className="slv-state" data-state={state}>{state === 'free' ? t('A salesperson is free now', 'يوجد شخص متاح الآن') : t('Everyone is on a call. You will be next in line.', 'الجميع في مكالمات الآن. ستكون التالي في الدور.')}</span>
-          <h1>{desk.headline || t('Talk to a real person, face to face, in seconds.', 'تحدث مع شخص حقيقي، وجهًا لوجه، خلال ثوانٍ.')}</h1>
+          {line(desk.headline || t('Talk to a real person, face to face, in seconds.', 'تحدث مع شخص حقيقي، وجهًا لوجه، خلال ثوانٍ.'))}
+          {lead}
           {desk.contact === 'required' && <ContactFields value={contact} onChange={setContact} required />}
+          <JoinSwitches call={call} />
           <button type="submit" className="slv-cta" disabled={call.stage === 'asking' || inCall || Boolean(call.back)}>
-            <b>{t('Start a video call', 'ابدأ مكالمة فيديو')}</b>
-            <span>{call.stage === 'asking' ? <Loader2 size={17} className="sac-spin" /> : <Video size={17} />}{call.stage === 'asking' ? t('Press Allow to use your camera', 'اضغط سماح لاستخدام الكاميرا') : t('A real person, not AI', 'شخص حقيقي وليس ذكاءً اصطناعيًا')}</span>
+            <b>{call.devices.camera ? t('Start a video call', 'ابدأ مكالمة فيديو') : call.devices.mic ? t('Start a voice call', 'ابدأ مكالمة صوتية') : t('Start the call', 'ابدأ المكالمة')}</b>
+            <span>{call.stage === 'asking' ? <Loader2 size={17} className="sac-spin" /> : call.devices.camera ? <Video size={17} /> : <Phone size={17} />}{call.stage === 'asking' ? askingFor(call.devices, t) : look ? t('A real person answers', 'يرد عليك شخص حقيقي') : t('A real person, not AI', 'شخص حقيقي وليس ذكاءً اصطناعيًا')}</span>
           </button>
+          {how}
           {call.refused && <p className="sac-error" role="alert">{refusalText(call.refused, t)}</p>}
           <ul className="slv-ticks">{[t('Free', 'مجانًا'), t('No signup', 'بدون تسجيل'), t('Nothing to install', 'لا شيء للتثبيت')].map(text => <li key={text}><Check size={15} />{text}</li>)}</ul>
-          <p className="slv-small">{t('You will be on video. Nothing is recorded.', 'ستظهر بالفيديو. لا يتم تسجيل أي شيء.')}</p>
+          <p className="slv-small">{joinNote(call.devices, t)} {privacyNote(desk, t)}</p>
         </form>
-          {booking && !bar && <details className="slv-later"><summary>{t('Not now? See other ways to reach us', 'ليس الآن؟ شاهد طرقًا أخرى للتواصل')}</summary><LiveOptions desk={desk} call={null} /></details>}
+          {booking && !look && !bar && <details className="slv-later"><summary>{t('Not now? See other ways to reach us', 'ليس الآن؟ شاهد طرقًا أخرى للتواصل')}</summary><LiveOptions desk={desk} call={null} /></details>}
         </section>
-      )}
+      );
+  if (!look) return <>{header}{first}{bar}</>;
+  const canCall = !away && !inCall && !call.back, byAi = agentFirst || away && Boolean(desk.agent);
+  // The buttons further down do the same as the first one. With a number to fill in first, they lead back to it.
+  const again = () => { if (desk.contact === 'required') window.scrollTo({ top: 0, behavior: 'smooth' }); else void (agentFirst ? call.startAgent(contact) : call.start(contact)); };
+  return (
+    <>
+      <LiveStage look={look} brand={desk.name} logo={desk.logoUrl} mic={call.devices.mic} by={byAi ? 'ai' : away ? 'nobody' : 'person'} camera={call.devices.camera && !byAi} still={call.stage === 'asking'} header={header}>
+        {first}
+        {canCall && desk.fallbacks.length > 0 && !bar && <a className="slw-later" href="#ways">{t('Not now? See other ways to reach us', 'ليس الآن؟ شاهد طرقًا أخرى للتواصل')}</a>}
+      </LiveStage>
+      {(canCall || byAi) && <Suspense fallback={null}>
+        <LiveShow desk={desk} look={look} ai={byAi} camera={call.devices.camera && !byAi} start={canCall ? again : undefined}>
+          {canCall && desk.fallbacks.length > 0 && !bar && <div className="slw-other"><h3>{t('Not now? Choose what suits you.', 'ليس الآن؟ اختر ما يناسبك.')}</h3><LiveOptions desk={desk} call={null} /></div>}
+        </LiveShow>
+      </Suspense>}
       {bar}
     </>
   );
 }
 
-function InLine({ call, desk, header }: { call: VisitorCall; desk: PublicDesk; header: React.ReactNode }) {
+/** `expecting`: the name of the person a booked meeting is with. An empty name means that anyone may answer it. */
+function InLine({ call, desk, header, expecting }: { call: VisitorCall; desk: PublicDesk; header: React.ReactNode; expecting?: string }) {
   const { t } = useCopy();
   const [seconds, setSeconds] = useState(0);
   const { local, live, since } = call;
-  const [mic, setMic] = useState(() => trackOn(local, 'audio'));
-  const [camera, setCamera] = useState(() => trackOn(local, 'video'));
   useEffect(() => {
     const timer = window.setInterval(() => setSeconds((Date.now() - since) / 1000), 500);
     return () => window.clearInterval(timer);
   }, [since]);
   useEffect(() => ring('waiting'), []);
-  useEffect(() => { local?.getAudioTracks().forEach(track => { track.enabled = mic; }); }, [local, mic]);
-  useEffect(() => { local?.getVideoTracks().forEach(track => { track.enabled = camera; }); }, [local, camera]);
-  const hasCamera = Boolean(local?.getVideoTracks().length), hasMic = Boolean(local?.getAudioTracks().length);
+  const { camera } = call.devices;
   return (
-    <>
+    <LiveRoom lively={Boolean(desk.page)} part="wait">
       {header}
       <section className="slv-line">
         <div className="slv-rings"><div className="slv-rings-face" data-off={!camera}>
-          {local && hasCamera ? <StreamVideo stream={local} muted className="slv-rings-video" /> : desk.logoUrl ? <img src={desk.logoUrl} alt="" /> : <b>{[...desk.name][0] ?? ''}</b>}
+          {local && camera ? <StreamVideo stream={local} muted className="slv-rings-video" /> : desk.logoUrl ? <img src={desk.logoUrl} alt="" /> : <b>{[...desk.name][0] ?? ''}</b>}
         </div></div>
-        <h1>{live.position > 1 ? t('You are number {place} in line', 'رقمك في الدور {place}', { place: live.position }) : t('Ringing the sales team', 'جارٍ الاتصال بفريق المبيعات')}</h1>
+        <h1>{live.position > 1 ? t('You are number {place} in line', 'رقمك في الدور {place}', { place: live.position }) : expecting ? t('Telling {name} that you are here', 'نخبر {name} أنك هنا', { name: expecting }) : t('Ringing the sales team', 'جارٍ الاتصال بفريق المبيعات')}</h1>
         <p role="status">{live.position > 1 ? t('Everyone is on a call. The next person free picks up.', 'الجميع في مكالمات. سيرد عليك أول شخص متاح.') : t('The first person free picks up. Keep this page open.', 'سيرد عليك أول شخص متاح. اترك هذه الصفحة مفتوحة.')}</p>
         <span className="slv-clock" dir="ltr">{clock(seconds)}</span>
-        {(hasMic || hasCamera) && <div className="slv-toggles">
-          {hasMic && <button type="button" aria-pressed={!mic} aria-label={mic ? t('Mute microphone', 'كتم الميكروفون') : t('Unmute microphone', 'تشغيل الميكروفون')} onClick={() => setMic(on => !on)}>{mic ? <Mic size={20} /> : <MicOff size={20} />}</button>}
-          {hasCamera && <button type="button" aria-pressed={!camera} aria-label={camera ? t('Turn camera off', 'إيقاف الكاميرا') : t('Turn camera on', 'تشغيل الكاميرا')} onClick={() => setCamera(on => !on)}>{camera ? <Video size={20} /> : <VideoOff size={20} />}</button>}
-        </div>}
-        {desk.contact === 'optional' && <WhileWaiting call={call} />}
+        {desk.page && <WaitingTips />}
+        {canOpenDevices() && <div className="slv-toggles"><DeviceButtons call={call} /></div>}
+        {call.deviceProblem && <p className="sac-error" role="alert">{deviceWords(call.deviceProblem, t)}</p>}
+        <RecordQuestion call={call} desk={desk} />
+        {desk.contact === 'optional' && expecting === undefined && <WhileWaiting call={call} />}
         <button type="button" className="slv-cancel" onClick={call.end}><PhoneOff size={17} />{t('Cancel the call', 'إلغاء المكالمة')}</button>
       </section>
-    </>
+    </LiveRoom>
   );
 }
 
@@ -203,19 +259,14 @@ function WhileWaiting({ call }: { call: VisitorCall }) {
   );
 }
 
-function CameraProblem({ call, join }: { call: VisitorCall; join: (how: JoinWith) => void }) {
-  const { t } = useCopy(), voiceOnly = call.wanted === 'agent' || Boolean(call.back?.agent);
+function CameraProblem({ call, join }: { call: VisitorCall; join: (how?: JoinWith) => void }) {
+  const { t } = useCopy(), voiceOnly = call.wanted === 'agent' || Boolean(call.back?.agent) || !call.devices.camera;
   const device = useMemo(() => readDevice(), []);
   const [copied, setCopied] = useState<'yes' | 'no' | ''>('');
   const copy = async () => {
     try { await navigator.clipboard.writeText(window.location.href); setCopied('yes'); window.setTimeout(() => setCopied(''), 2000); } catch { setCopied('no'); }
   };
-  const words = {
-    missing: t('No camera or microphone was found on this device.', 'لا توجد كاميرا أو ميكروفون على هذا الجهاز.'),
-    'in-use': t('Another app is using the camera. Close it, then try again.', 'تطبيق آخر يستخدم الكاميرا. أغلقه ثم حاول مرة أخرى.'),
-    unsupported: t('This browser cannot open the camera.', 'هذا المتصفح لا يستطيع فتح الكاميرا.'),
-    blocked: t('Allow the camera and microphone for this site, then try again.', 'اسمح بالكاميرا والميكروفون لهذا الموقع ثم حاول مرة أخرى.'),
-  }[call.problem ?? 'blocked'];
+  const words = deviceWords(call.problem ?? 'blocked', t);
   return (
     <section className="slv-start">
       <span className="sac-orb" data-problem="true"><CameraOff size={26} /></span>
@@ -229,7 +280,7 @@ function CameraProblem({ call, join }: { call: VisitorCall; join: (how: JoinWith
           : t('You can also copy the link and paste it in your browser.', 'يمكنك أيضًا نسخ الرابط ولصقه في المتصفح.')}</p>
       </div>}
       <div className="slv-ways">
-        <button type="button" className="sac-primary" onClick={() => join(voiceOnly ? 'sound' : 'video')}>{voiceOnly ? <Mic size={18} /> : <Video size={18} />}{t('Try again', 'حاول مرة أخرى')}</button>
+        <button type="button" className="sac-primary" onClick={() => join()}>{voiceOnly ? <Mic size={18} /> : <Video size={18} />}{t('Try again', 'حاول مرة أخرى')}</button>
         {!voiceOnly && <button type="button" className="sac-secondary" onClick={() => join('sound')}><Mic size={17} />{t('Join with sound only', 'انضم بالصوت فقط')}</button>}
         <button type="button" className="sac-secondary" onClick={() => join('chat')}><MessageCircle size={17} />{voiceOnly ? t('Write instead of talking', 'اكتب بدلًا من الكلام') : t('Watch and write in chat', 'شاهد واكتب في المحادثة')}</button>
       </div>
@@ -254,9 +305,12 @@ function Goodbye({ call, desk, contact, onContact }: { call: VisitorCall; desk: 
   const missed = !talked && !cut;
   return (
     <section className="slv-start">
-      <span className="sac-orb">{missed ? <PhoneOff size={26} /> : <Check size={28} />}</span>
+      <span className="sac-orb" data-done={talked}>{missed ? <PhoneOff size={26} /> : <Check size={28} />}</span>
       <h1>{title}</h1>
       <p>{text}</p>
+      <RecordGoodbye call={call} desk={desk} />
+      {/* The call can end before they had time to read and sign. */}
+      {call.call && call.live.show.kind === 'agreement' && call.live.show.id && <div className="slv-card"><AgreementSign inCall access={{ id: call.live.show.id, deskId: call.call.deskId, callId: call.call.callId, guest: call.call.guest }} /></div>}
       {missed && desk.agent && !call.call?.agent && <AgentStart call={call} desk={desk} contact={contact} onContact={onContact} />}
       {missed && <LiveOptions desk={desk} call={call.call} />}
       <button type="button" className={missed && desk.fallbacks.length ? 'sac-secondary' : 'sac-primary'} onClick={call.reset}>{t('Call again', 'اتصل مرة أخرى')}<ArrowRight size={17} className="slv-flip" /></button>

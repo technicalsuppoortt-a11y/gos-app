@@ -79,10 +79,34 @@ export async function needsOffer(db, offer, now) {
   return null;
 }
 
+/** One written answer in the given shape, from the same company and key as the voice, or from the other one when only that has a key. */
+const writerOf = ({ voice, saved }) => [voice, ...VOICE_NAMES].find(company => saved[company].key) ?? '';
+/** Whose AI writes, or nothing when the platform has no key. */
+export const writerName = async (db, now) => writerOf(await current(db, now));
+export async function askAi(db, { now, ...ask }) {
+  const known = await current(db, now), { saved } = known, from = writerOf(known);
+  if (!from) throw refuse('failed-precondition', 'ai-off', 'The platform has no AI key yet.');
+  try { return JSON.parse(await VOICES[from].write(saved[from].key, ask)); } catch (error) {
+    logger.error('AI Sales Agent got no written answer from the AI.', { company: from, problem: error.message });
+    throw refuse('unavailable', 'ai', 'The AI did not answer.');
+  }
+}
+
 /** Ends a voice from our side, so it stops even when the visitor's browser would keep it. */
 export async function closeVoice(db, line, now) {
   const [name, id] = String(line ?? '').split(':');
   if (!id || !VOICES[name]?.close) return;
   // A line that is closed already is fine too.
   try { await VOICES[name].close((await current(db, now)).saved[name].key, id); } catch (error) { logger.warn('AI Sales Agent could not close an AI voice.', { voice: name, problem: error.message }); }
+}
+
+/** Text from sound comes from OpenAI only, also when the voice is Google's. */
+export const writerReady = async (db, now) => Boolean((await current(db, now)).saved.openai.key);
+export async function transcribe(db, { now, ...piece }) {
+  const { key } = (await current(db, now)).saved.openai;
+  if (!key) throw new Error('There is no OpenAI key any more.');
+  // Many short pieces go out together, so one that is refused for a moment gets another chance.
+  for (let attempt = 0; ; attempt += 1) {
+    try { return await openai.transcribe(key, piece); } catch (error) { if (attempt === 2 || error.refused) throw error; await new Promise(done => setTimeout(done, 1500 * (attempt + 1))); }
+  }
 }

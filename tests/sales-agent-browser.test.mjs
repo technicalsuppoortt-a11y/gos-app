@@ -1,6 +1,7 @@
 // A visitor talking to the AI salesperson in real Chrome windows, against the real server code and database. Google is a stand-in.
 import assert from 'node:assert/strict';
 import { fakeGoogle, KEY } from './sales-agent-google.mjs';
+import { appStyles } from './app-styles.mjs';
 const google = await fakeGoogle();
 const { calls, db, eventually, person, start, step, switchTool, total } = await import('./sales-desk-fixture.mjs');
 await switchTool();
@@ -17,7 +18,7 @@ const desk = db.doc(`salesDesks/${sara.tenantId}`), { slug } = (await desk.get()
 
 const site = await start('sales-agent-test', `
 import React from 'react'; import { createRoot } from 'react-dom/client'; import { BrowserRouter, Routes, Route } from 'react-router-dom';
-import { i18nReady } from '/src/i18n/i18n.ts'; import '/src/index.css'; import '/src/i18n/rtl.css';
+import { i18nReady } from '/src/i18n/i18n.ts'; ${appStyles}
 import { signIn } from '/src/backend/firebase.ts';
 import { LivePage } from '/src/pages/ai-sales-agent/LivePage.tsx';
 import { HostSession } from '/src/pages/ai-sales-agent/callSession.ts';
@@ -84,6 +85,9 @@ try {
     assert.equal(await page.getByRole('link', { name: /اشترك الآن/ }).getAttribute('href'), `${site.origin}/product-preview/product-excel-1?workspace=${sara.tenantId}&view=checkout`);
     assert.equal((await session.act('update_notes', { need: 'كورس إكسل', interest: 'high' })).scheduling, 'SILENT');
     await shot(page, 'a3-offer');
+    // The way to a person stays on the screen of a phone, whatever is shown.
+    const way = await page.getByRole('button', { name: 'تحدث مع شخص' }).boundingBox(), size = page.viewportSize(); assert.ok(way && way.y >= 0 && way.y + way.height <= size.height && way.x >= 0 && way.x + way.width <= size.width);
+    assert.equal(await page.evaluate(([x, y]) => Boolean(document.elementFromPoint(x, y)?.closest('.slv-person button')), [way.x + way.width / 2, way.y + way.height / 2]), true, 'nothing lies over it');
   });
 
   await step('they can write instead of talking, and everything that was said is saved', async () => {
@@ -146,7 +150,7 @@ try {
     const { id, screen } = await latest(); await sara.ask('accept', { callId: id }); await host.evaluate(([call, show]) => window.host(call, show), [id, screen]);
     await playing(page, '.slv-remote'); await eventually(() => !session.open, 'the assistant is gone');
     await page.getByRole('heading', { name: 'باقة إكسل' }).waitFor(); await page.getByText('Sara').first().waitFor(); await shot(page, 'a8-person');
-    await host.waitForFunction(() => window.view.remote?.getAudioTracks().length === 1);
+    await host.waitForFunction(() => window.view?.remote?.getAudioTracks().length === 1);
     await sara.ask('finish', { callId: id }); await page.getByRole('heading', { name: 'شكرًا لحديثك مع Sara' }).waitFor(); await page.context().close(); await host.context().close();
     await rep.set({ status: 'offline', wrapUp: '' }, { merge: true });
   });

@@ -1,6 +1,7 @@
 // The visitor's page of the AI Sales Agent in real Chrome windows, against the real server code and database.
 import assert from 'node:assert/strict';
 import { calls, db, eventually, person, start, step, switchTool, total } from './sales-desk-fixture.mjs';
+import { appStyles } from './app-styles.mjs';
 
 await switchTool();
 const sara = await person('Sara');
@@ -11,7 +12,7 @@ const desk = db.doc(`salesDesks/${sara.tenantId}`), { slug } = (await desk.get()
 // The visitor's page is the real one. The salesperson here is only the connection code; their own page has its own test.
 const site = await start('sales-visitor-test', `
 import React from 'react'; import { createRoot } from 'react-dom/client'; import { BrowserRouter, Routes, Route } from 'react-router-dom';
-import { i18nReady } from '/src/i18n/i18n.ts'; import '/src/index.css'; import '/src/i18n/rtl.css';
+import { i18nReady } from '/src/i18n/i18n.ts'; ${appStyles}
 import { signIn, callBackend } from '/src/backend/firebase.ts';
 import { CallBar } from '/src/pages/ai-sales-agent/CallBar.tsx';
 import { executeButtonAction } from '/src/pages/button-actions.tsx';
@@ -119,8 +120,10 @@ try {
 
   await step('slides, offers and a folder appear on the visitor\'s phone', async () => {
     const show = value => rep.evaluate(([id, shown]) => window.tools.showToVisitor(id, shown), [callId, value]);
-    await show({ kind: 'slide', title: 'Every visitor meets your team', body: 'They press one button on your page and you are on their screen.', step: 1, steps: 3 });
+    const next = page.waitForRequest('https://files.example.com/second-slide.png');
+    await show({ kind: 'slide', title: 'Every visitor meets your team', body: 'They press one button on your page and you are on their screen.', step: 1, steps: 3, ahead: 'https://files.example.com/second-slide.png' });
     await page.getByRole('heading', { name: 'Every visitor meets your team' }).waitFor();
+    await next;
     await shot(page, 'v5-slide-en');
     await show({ kind: 'offer', title: 'Everything to get started', lines: [{ label: 'On our website', value: '1,200 EGP a month' }, { label: 'Setup with our team', value: '800 EGP' }], price: '1,500 EGP', button: 'Start now', url: 'https://pay.example.com/x' });
     assert.equal(await page.getByRole('link', { name: 'Start now' }).getAttribute('href'), 'https://pay.example.com/x');
@@ -132,17 +135,20 @@ try {
   });
 
   await step('a shared screen starts with no new connection', async () => {
-    const before = await page.evaluate(() => window.peers.length);
+    const before = await page.evaluate(() => window.peers.length), limits = () => rep.evaluate(() => window.session.peer.pc.getTransceivers().filter(line => line.receiver.track.kind === 'video').map(line => { const { maxBitrate, scaleResolutionDownBy, priority } = line.sender.getParameters().encodings[0]; return { maxBitrate, scaleResolutionDownBy, priority }; }));
+    await rep.evaluate(id => window.tools.showToVisitor(id, { screen: true }), callId); await page.getByText('Their screen is opening…').waitFor();
     await rep.evaluate(async id => {
       const canvas = document.createElement('canvas'); canvas.width = 640; canvas.height = 360; const draw = canvas.getContext('2d');
       window.painting = setInterval(() => { draw.fillStyle = '#5B21B6'; draw.fillRect(0, 0, 640, 360); draw.fillStyle = '#fff'; draw.font = '40px sans-serif'; draw.fillText('My screen ' + Date.now() % 1000, 60, 190); }, 60);
       await window.session.shareScreen(canvas.captureStream(15).getVideoTracks()[0]); await window.tools.showToVisitor(id, { screen: true });
     }, callId);
-    await playing(page, '.slv-screen');
+    await playing(page, '.slv-screen'); await page.getByText('Their screen is opening…').waitFor({ state: 'detached' });
     assert.equal(await page.evaluate(() => window.peers.length), before);
+    assert.deepEqual(await limits(), [{ maxBitrate: 200_000, scaleResolutionDownBy: 2, priority: 'low' }, { maxBitrate: 2_500_000, scaleResolutionDownBy: undefined, priority: 'high' }], 'the screen goes before the camera');
     await shot(page, 'v8-screen-en');
     await rep.evaluate(async id => { clearInterval(window.painting); await window.session.shareScreen(null); await window.tools.showToVisitor(id, {}); }, callId);
     await page.locator('.slv-screen').waitFor({ state: 'detached' });
+    const [camera] = await limits(); assert.deepEqual([camera.maxBitrate, camera.scaleResolutionDownBy], [undefined, 1], 'the camera is itself again');
   });
 
   await step('they can write to each other', async () => {

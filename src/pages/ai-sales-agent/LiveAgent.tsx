@@ -7,7 +7,6 @@ import { useCopy, type Copy } from './copy';
 import { clock } from './format';
 import type { PublicDesk, Visitor } from './liveApi';
 import { ContactFields } from './LiveOptions';
-import { trackOn } from './media';
 import { isShowing, SharedView } from './SharedView';
 import { refusalText, type VisitorCall } from './useVisitorCall';
 import { COMPANY } from './voiceLine';
@@ -55,14 +54,13 @@ export const talkAsChat = (talk: TalkLine[]): ChatMessage[] => talk.map((line, i
 export function LiveAgent({ call, deskName, onMinimise }: { call: VisitorCall; deskName: string; onMinimise: () => void }) {
   const { t } = useCopy();
   const { local, live, voice, talk, agentPhase: phase, since } = call;
-  const [mic, setMic] = useState(() => trackOn(local, 'audio'));
+  const { mic } = call.devices;
   const hasMic = Boolean(local?.getAudioTracks().length);
   const [textOpen, setTextOpen] = useState(!hasMic);
   const [seconds, setSeconds] = useState(0);
   const [asked, setAsked] = useState(false);
   const [calling, setCalling] = useState(false);
   const name = live.hostName || deskName, showing = isShowing(live.show), last = talk.at(-1), failed = phase === 'failed';
-  useEffect(() => { local?.getAudioTracks().forEach(track => { track.enabled = mic; }); }, [local, mic]);
   useEffect(() => { const timer = window.setInterval(() => setSeconds((Date.now() - since) / 1000), 1000); return () => window.clearInterval(timer); }, [since]);
   // Something new on the screen comes before the text. Without a microphone the text stays, below it.
   const shown = `${live.show.id ?? ''}${live.show.url ?? ''}`;
@@ -86,11 +84,14 @@ export function LiveAgent({ call, deskName, onMinimise }: { call: VisitorCall; d
         </header>
         <div className="slv-person" role="status">
           {ringing ? <span><Loader2 size={16} className="sac-spin" />{t('Asking a person to join. Keep talking meanwhile.', 'نطلب من شخص الانضمام. أكمل حديثك الآن.')}</span>
-            : live.handoff === 'nobody' && !calling ? <span>{t('Nobody can join right now.', 'لا يستطيع أحد الانضمام الآن.')}</span>
-            : !failed && <button type="button" disabled={calling || phase === 'connecting'} onClick={() => void person()}>{calling ? <Loader2 size={16} className="sac-spin" /> : <UserRound size={16} />}{t('Talk to a person', 'تحدث مع شخص')}</button>}
+            : <>
+              {live.handoff === 'nobody' && !calling && <span>{t('Nobody can join right now.', 'لا يستطيع أحد الانضمام الآن.')}</span>}
+              {/* This way out stays on the screen the whole call, whatever is shown and also when the voice is gone. */}
+              <button type="button" disabled={calling || phase === 'connecting'} onClick={() => void person()}>{calling ? <Loader2 size={16} className="sac-spin" /> : <UserRound size={16} />}{live.handoff === 'nobody' ? t('Ask again', 'اطلب مرة أخرى') : t('Talk to a person', 'تحدث مع شخص')}</button>
+            </>}
         </div>
         <div className="slv-controls">
-          {hasMic && <button type="button" aria-pressed={!mic} aria-label={mic ? t('Mute microphone', 'كتم الميكروفون') : t('Unmute microphone', 'تشغيل الميكروفون')} onClick={() => setMic(on => !on)}>{mic ? <Mic size={20} /> : <MicOff size={20} />}</button>}
+          {hasMic && <button type="button" aria-pressed={!mic} aria-label={mic ? t('Mute microphone', 'كتم الميكروفون') : t('Unmute microphone', 'تشغيل الميكروفون')} onClick={() => void call.turn('mic', !mic)}>{mic ? <Mic size={20} /> : <MicOff size={20} />}</button>}
           <button type="button" aria-pressed={textOpen} aria-label={t('Text', 'النص')} onClick={() => setTextOpen(open => !open)}><MessageCircle size={20} /></button>
           <button type="button" className="slv-hang" aria-label={t('End call', 'إنهاء المكالمة')} onClick={() => setAsked(true)}><PhoneOff size={20} /></button>
         </div>

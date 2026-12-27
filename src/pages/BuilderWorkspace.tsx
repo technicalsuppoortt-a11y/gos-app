@@ -1248,7 +1248,7 @@ export function SectionPreview({ item:source, onAction, onImagePick, onImageDrop
   if (item.type === 'Contact Form' || item.type === 'Form') {
     if (item.content.publishedFormUrl) {
       let src = ''; try { const url = new URL(item.content.publishedFormUrl); if (url.protocol === 'https:') src = url.href; } catch { /* Invalid links are shown in the editor. */ }
-      return orderedCompositeOutput(item, src ? <iframe src={src} title={item.content.title || translateText("Published form")} sandbox="allow-scripts allow-forms allow-same-origin" style={{ width: '100%', height: 650, border: 0 }} loading="lazy"/> : <p>{translateText("Choose a valid published form link.")}</p>);
+      return orderedCompositeOutput(item, src ? <iframe src={src} title={item.content.title || translateText("Published form")} sandbox="allow-scripts allow-forms allow-same-origin allow-popups allow-popups-to-escape-sandbox" style={{ width: '100%', height: 650, border: 0 }} loading="lazy"/> : <p>{translateText("Choose a valid published form link.")}</p>);
     }
 
     if (item.content.formLayout && item.content.customFields) return orderedCompositeOutput(item, <TemplateFormShowcase item={item} device={device} language={language} onAction={onAction} onNotify={onNotify}/>);

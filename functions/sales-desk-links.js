@@ -1,6 +1,7 @@
 /** Connects an order or a booking to the sales call it came from. */
 import { Timestamp } from 'firebase-admin/firestore';
 import { callFrom, phoneKey, syncCrm } from './sales-desk-crm.js';
+import { followBooking } from './sales-desk-meetings.js';
 import { deskFrom } from './sales-desk-settings.js';
 
 /** How long after a call a payment or booking by the same person still counts as its result. */
@@ -65,6 +66,13 @@ export async function linkOrder(db, { tenantId, orderId, order, now = Date.now()
 }
 
 export async function linkBooking(db, { tenantId, bookingId, booking, now = Date.now() }) {
+  const callId = await bookingOnCall(db, { tenantId, bookingId, booking, now });
+  const call = callId ? (await db.doc(`salesDesks/${tenantId}/calls/${callId}`).get()).data() : undefined;
+  await followBooking(db, { tenantId, bookingId, booking, call, now });
+  return callId;
+}
+
+async function bookingOnCall(db, { tenantId, bookingId, booking, now }) {
   if (!booking) return '';
   const root = db.doc(`salesDesks/${tenantId}`), deskDoc = await root.get();
   if (!deskDoc.exists) return '';

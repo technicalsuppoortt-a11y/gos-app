@@ -41,7 +41,7 @@ function tone(milliseconds) {
 /** Starts the stand-in and points the server code at it. */
 export async function fakeGoogle() {
   const passes = new Map(), sessions = [];
-  const google = { passes, sessions, down: false, checks: 0 };
+  const google = { passes, sessions, down: false, checks: 0, written: [], writes: null };
   const server = createServer(async (req, res) => {
     const chunks = [];
     for await (const chunk of req) chunks.push(chunk);
@@ -53,6 +53,10 @@ export async function fakeGoogle() {
       const name = `auth_tokens/${randomUUID()}`, body = JSON.parse(Buffer.concat(chunks).toString());
       passes.set(name, { ...body, left: body.uses });
       return answer(200, { name });
+    }
+    if (req.method === 'POST' && req.url.endsWith(':generateContent')) {
+      const asked = JSON.parse(Buffer.concat(chunks).toString()); google.written.push({ ...asked, model: req.url.split('/').pop().split(':')[0] });
+      return answer(200, google.writes ? { candidates: [{ finishReason: 'STOP', content: { parts: [{ text: 'thinking', thought: true }, { text: JSON.stringify(google.writes) }] } }] } : { promptFeedback: { blockReason: 'OTHER' } });
     }
     answer(404, {});
   });

@@ -1331,11 +1331,11 @@ service cloud.firestore {
     match /salesCalls/{callId} {
       function validGuest() {
         let d = request.resource.data;
-        return d.keys().hasOnly(['device', 'state', 'session', 'camera', 'offer', 'createdAt'])
+        return d.keys().hasOnly(['device', 'state', 'session', 'camera', 'mic', 'offer', 'createdAt'])
           && d.keys().hasAll(['device', 'state', 'session', 'camera', 'createdAt'])
           && d.device is string && d.device.size() <= 60
           && d.state in ['joining', 'blocked']
-          && salesCallKey(d.session) && d.camera is bool && d.createdAt == request.time
+          && salesCallKey(d.session) && d.camera is bool && d.get('mic', true) is bool && d.createdAt == request.time
           && (!('offer' in d) || validSdp(d.offer));
       }
       function validSdp(d) {
@@ -1376,6 +1376,9 @@ service cloud.firestore {
             && (!('answer' in request.resource.data) || validSdp(request.resource.data.answer))
           // The visitor again: a fresh start after a reload, a new network path, or leaving.
           || salesCallOpen(salesCall(callId)) && validGuest()
+          // Their camera or microphone went on or off during the call.
+          || salesCallOpen(salesCall(callId)) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['camera', 'mic'])
+            && request.resource.data.camera is bool && request.resource.data.mic is bool
           || salesCallOpen(salesCall(callId)) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['offer', 'state'])
             && request.resource.data.state in ['joining', 'left']
             && (!('offer' in request.resource.data) || validSdp(request.resource.data.offer));
@@ -1424,7 +1427,9 @@ service cloud.firestore {
       }
       match /calls/{callId} { allow read: if salesStaff(scope); }
       match /days/{date} { allow read: if salesStaff(scope); }
+      match /meetings/{meetingId} { allow read: if salesStaff(scope); }
       match /months/{month} { allow read: if salesStaff(scope); }
+      match /visitors/{visitorId} { allow read: if salesStaff(scope); }
     }
 
     match /userMfaSecrets/{uid} { allow read, write: if false; }

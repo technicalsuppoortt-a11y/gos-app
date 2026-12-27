@@ -12,6 +12,8 @@ export interface User {
   accountType?: 'agency';
   billingOwnerId?: string;
   supportParentId?: string;
+  /** On a team member: the admin that the workspace they work in belongs to. */
+  workspaceAdminId?: string;
   applyFreePlan?: boolean;
   cashWalletRestricted?: boolean;
   allowedTabs?: string[];

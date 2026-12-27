@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Loader2, RefreshCw } from 'lucide-react';
 import { useCopy } from './copy';
 import { answeredOn, lengthOf, loadResults, MOST_CALLS, useDesk, type CallRecord, type DayNumbers, type DeskSettings } from './desk';
-import { deskError, lostReasons, money, sourceName } from './deskText';
+import { deskError, everyLostReason, money, sourceName } from './deskText';
 import { clock } from './format';
 
 type Data = Awaited<ReturnType<typeof loadResults>>;
@@ -43,13 +43,15 @@ export function ResultsTab({ desk }: { desk: DeskSettings }) {
   const view = useMemo(() => {
     if (!data) return null;
     const answered = data.calls.filter(call => call.answeredAt), lost = data.calls.filter(call => call.result?.outcome === 'lost');
-    const reasons = lostReasons(t).map(([key, name]) => ({ name, count: lost.filter(call => (call.result?.lostReason || 'Other') === key).length })).filter(row => row.count).sort((a, b) => b.count - a.count);
+    const reasons = everyLostReason(t).map(([key, name]) => ({ name, count: lost.filter(call => (call.result?.lostReason || 'Other') === key).length })).filter(row => row.count).sort((a, b) => b.count - a.count);
     const sales = answered.filter(won), kinds = { people: t('A person', 'شخص'), agent: t('The AI alone', 'المساعد الذكي وحده'), both: t('The AI, then a person', 'المساعد الذكي ثم شخص') };
     return {
       answered: data.days.reduce((total, day) => total + answeredOn(day), 0), byPeople: sum(data.days, 'answered'), missed: sum(data.days, 'missed'), presses: sum(data.days, 'presses'), waited: sum(data.days, 'waited'), seconds: sum(data.days, 'seconds') + sum(data.days, 'ai_seconds'),
       byAgent: sum(data.days, 'ai_answered'), handed: sum(data.days, 'ai_handed'),
       kinds: group(answered, call => kinds[!call.agent ? 'people' : call.repUid ? 'both' : 'agent']),
       blocked: sum(data.days, 'video_blocked'), connected: sum(data.days, 'video_connected'),
+      quiet: { shown: sum(data.days, 'nudge_shown'), pressed: sum(data.days, 'nudge_pressed'), closed: sum(data.days, 'nudge_closed') },
+      looks: { lively: { opened: sum(data.days, 'views_lively'), pressed: sum(data.days, 'presses_lively') }, quiet: { opened: sum(data.days, 'views_quiet'), pressed: sum(data.days, 'presses_quiet') } },
       views: sum(data.days, 'views'), booked: answered.filter(booked).length,
       sales: sales.length, value: sales.reduce((total, call) => total + (call.result?.value ?? 0), 0), talks: answered.length,
       reasons, team: group(answered.filter(call => call.repUid), call => call.repName || '–', call => call.seconds ?? 0), sources: group(data.calls, call => sourceName(call.source, t)).slice(0, 8),
@@ -77,6 +79,7 @@ export function ResultsTab({ desk }: { desk: DeskSettings }) {
           {tile(t('Could not connect', 'تعذر الاتصال'), share(view.blocked, view.blocked + view.connected), t('Video blocked by the network: {count}', 'فيديو منعته الشبكة: {count}', { count: view.blocked }))}
         </div>
         <Steps view={view} />
+        {(desk.page.lively && desk.page.compare || view.looks.quiet.opened > 0) && <Looks looks={view.looks} />}
         {count > 1 && <CallsChart days={data.days} language={language} />}
         {view.byAgent > 0 && <Table title={t('The AI and your team', 'المساعد الذكي وفريقك')} first={t('Who talked to them', 'من تحدث معهم')} rows={view.kinds} currency={desk.currency} length />}
         <div className="sdk-columns">
@@ -93,7 +96,7 @@ export function ResultsTab({ desk }: { desk: DeskSettings }) {
 }
 
 /** How many people go on at each step, so the owner sees where they are lost. */
-function Steps({ view }: { view: { views: number; presses: number; answered: number; booked: number } }) {
+function Steps({ view }: { view: { quiet: { shown: number; pressed: number; closed: number }; views: number; presses: number; answered: number; booked: number } }) {
   const { t } = useCopy();
   const steps: [string, number][] = [
     [t('Opened the page', 'فتحوا الصفحة'), view.views], [t('Pressed the button', 'ضغطوا على الزر'), view.presses],
@@ -106,6 +109,27 @@ function Steps({ view }: { view: { views: number; presses: number; answered: num
         <p>{t('Each percentage compares a step with the one before it.', 'كل نسبة تقارن الخطوة بالخطوة التي قبلها.')}</p>
         <ol className="sdk-bars sdk-steps">{steps.map(([name, count], at) => { const before = at ? steps[at - 1][1] : 0; return <li key={name}><span>{name}</span><i><b style={{ inlineSize: `${(count / most) * 100}%` }} /></i><em>{count}</em><small>{at ? share(Math.min(count, before), before) : ''}</small></li>; })}</ol>
       </>}
+      {view.quiet.shown > 0 && <p className="sdk-hint">{t('Quiet button: shown {shown} times, pressed {pressed} ({share}), closed {closed}.', 'الزر الهادئ: ظهر {shown} مرة، وضُغط {pressed} ({share})، وأُغلق {closed}.', { ...view.quiet, share: share(Math.min(view.quiet.pressed, view.quiet.shown), view.quiet.shown) })}</p>}
+    </section>
+  );
+}
+
+type Seen = { opened: number; pressed: number };
+/** How sure we are that two shares really differ: the usual test for two proportions. Above 1.96, chance alone does this less than once in 20. */
+const difference = (one: Seen, two: Seen) => { const all = (one.pressed + two.pressed) / (one.opened + two.opened), spread = Math.sqrt(all * (1 - all) * (1 / one.opened + 1 / two.opened)); return spread ? (one.pressed / one.opened - two.pressed / two.opened) / spread : 0; };
+const ENOUGH = 100;
+
+/** The page with movement beside the quiet one. */
+function Looks({ looks }: { looks: { lively: Seen; quiet: Seen } }) {
+  const { t } = useCopy(), rows: [string, Seen][] = [[t('Page with movement', 'صفحة متحركة'), looks.lively], [t('Quiet page', 'الصفحة الهادئة'), looks.quiet]];
+  const rate = ({ opened, pressed }: Seen) => (opened ? Math.min(1, pressed / opened) : 0), most = Math.max(...rows.map(([, seen]) => rate(seen)));
+  const few = Math.min(looks.lively.opened, looks.quiet.opened) < ENOUGH, by = few ? 0 : difference(looks.lively, looks.quiet);
+  return (
+    <section className="sac-card"><h2>{t('Which page brings more calls', 'أي صفحة تجلب مكالمات أكثر')}</h2>
+      <ul className="sdk-bars sdk-looks">{rows.map(([name, seen]) => <li key={name}><span>{name}</span><i><b style={{ inlineSize: `${most ? (rate(seen) / most) * 100 : 0}%` }} /></i><em>{seen.opened ? `${(rate(seen) * 100).toFixed(1)}%` : '–'}</em><small>{t('{pressed} of {opened} pressed the button', '{pressed} من {opened} ضغطوا على الزر', seen)}</small></li>)}</ul>
+      <p className="sdk-hint">{few ? t('Too early to tell. Wait until each page was opened {count} times.', 'من المبكر الحكم. انتظر حتى تُفتح كل صفحة {count} مرة.', { count: ENOUGH })
+        : Math.abs(by) < 1.96 ? t('No clear difference yet. What you see may be chance.', 'لا يوجد فرق واضح حتى الآن. قد يكون ما تراه مصادفة.')
+        : by > 0 ? t('The page with movement brings more calls. This is most likely not chance.', 'الصفحة المتحركة تجلب مكالمات أكثر، والأغلب أن هذا ليس مصادفة.') : t('The quiet page brings more calls. This is most likely not chance.', 'الصفحة الهادئة تجلب مكالمات أكثر، والأغلب أن هذا ليس مصادفة.')}</p>
     </section>
   );
 }

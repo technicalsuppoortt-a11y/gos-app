@@ -15,13 +15,21 @@ const CALL_HOURS = 2;
 export type ShownFile = { id: string; kind: string; title: string; url: string };
 /** What the salesperson has put on the visitor's screen. */
 export type Shown = {
-  kind?: 'slide' | 'image' | 'pdf' | 'video' | 'file' | 'offer' | 'folder' | 'link';
+  kind?: 'slide' | 'image' | 'pdf' | 'video' | 'file' | 'offer' | 'folder' | 'link' | 'agreement';
   id?: string; title?: string; body?: string; url?: string; button?: string;
   price?: string; lines?: { label: string; value: string }[];
   files?: ShownFile[];
   step?: number; steps?: number;
+  /** The picture that probably comes next, so the visitor's browser can fetch it before it is needed. */
+  ahead?: string;
   /** The live screen is showing. It covers everything else while it is on. */
   screen?: boolean;
+  /** The salesperson talks without a camera, so their name stands in its place. */
+  cameraOff?: boolean;
+  /** Their microphone is off, so the visitor knows why it is quiet. */
+  micOff?: boolean;
+  /** The sound of the call is being recorded now. */
+  recording?: boolean;
 };
 export type Handoff = '' | 'calling' | 'nobody';
 export type SalesCall = {
@@ -33,6 +41,13 @@ export type SalesCall = {
   /** A new one means the salesperson's page started again, so the visitor connects again. */
   hostSession?: string;
   show?: Shown;
+  /** What the visitor answered about recording, once they were asked. */
+  record?: 'ask' | 'yes' | 'no';
+  mayListen?: boolean;
+  /** Whose AI may translate the chat, for browsers that can't do it themselves. */
+  translate?: 'google' | 'openai';
+  /** A colleague of the salesperson who joined for everyone to see, with the room for their picture and sound. */
+  team?: { name: string; room: string } | null;
 };
 export type ChatMessage = { id: string; from: 'host' | 'guest'; text: string; at: number };
 export type GuestState = 'joining' | 'blocked' | 'live' | 'busy' | 'left' | 'ended';
@@ -43,6 +58,8 @@ export type Guest = {
   /** A new session means the visitor reloaded the page, so the old connection is gone. */
   session: string;
   camera: boolean;
+  /** Only there when it matters: false while their microphone is off. */
+  mic?: boolean;
   offer?: { round: number; sdp: string };
   answer?: { round: number; session: string; sdp: string };
 };
@@ -115,6 +132,8 @@ export function watchGuest(callId: string, guestId: string, next: (guest: Guest 
 }
 export const enterCall = (callId: string, guestId: string, guest: Omit<Guest, 'id' | 'answer'>) =>
   setDoc(guestRef(callId, guestId), { ...guest, createdAt: serverTimestamp() });
+/** The visitor turned their camera or microphone on or off, so the salesperson's page can say so. */
+export const tellDevices = (callId: string, guestId: string, devices: { camera: boolean; mic: boolean }) => updateDoc(guestRef(callId, guestId), devices);
 export const sendOffer = (callId: string, guestId: string, offer: NonNullable<Guest['offer']>) =>
   updateDoc(guestRef(callId, guestId), { offer, state: 'joining' });
 

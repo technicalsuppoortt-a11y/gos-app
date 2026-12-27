@@ -3,6 +3,7 @@ import { getFirestore, FieldValue } from 'firebase-admin/firestore';
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import { validateBooking } from './policy.js';
 import { createHash } from 'node:crypto';
+import { opensBooking } from './sales-desk-meetings.js';
 import {
   evaluateQualification,
   extractCalendarQualificationRules,
@@ -101,7 +102,7 @@ export const publicBooking = onCall({ region: 'us-central1', cors: true, invoker
     });
     if (typeof bookingId === 'string' && /^[\w-]{1,150}$/.test(bookingId) && typeof token === 'string') {
       const own = (await root.collection('bookings').doc(bookingId).get()).data();
-      if (own?.calendarId === calendarRef.id && own.managementTokenHash === createHash('sha256').update(token).digest('hex')) {
+      if (own?.calendarId === calendarRef.id && (own.managementTokenHash === createHash('sha256').update(token).digest('hex') || await opensBooking(ref => ref.get(), root, bookingId, token))) {
         const { managementTokenHash, ...confirmation } = own;
         return { page: { ...page, id: calendarRef.id }, bookings: [...bookings.filter(b => b.id !== bookingId), confirmation], screeningQuestions };
       }
@@ -125,7 +126,9 @@ export const publicBooking = onCall({ region: 'us-central1', cors: true, invoker
     if (!calendar?.active || calendar.slug !== slug || calendar.passwordProtect && password !== calendar.password) throw new HttpsError('permission-denied', 'This booking page is unavailable.');
     const ref = root.collection('bookings').doc(booking.id);
     const old = (await tx.get(ref)).data();
-    if (old && (old.managementTokenHash !== digest || old.calendarId !== calendarRef.id) || !old && operation !== 'create') throw new HttpsError('permission-denied', 'Open the original booking confirmation to manage it.');
+    // The link in a meeting email works too, on any device.
+    const owns = old?.managementTokenHash === digest || Boolean(old) && await opensBooking(row => tx.get(row), root, booking.id, token);
+    if (old && (!owns || old.calendarId !== calendarRef.id) || !old && operation !== 'create') throw new HttpsError('permission-denied', 'Open the original booking confirmation to manage it.');
     if (old && operation !== 'create' && !calendar.afterBooking?.allowCancelReschedule) throw new HttpsError('failed-precondition', 'Contact the host to change this booking.');
     if (old && operation !== 'create' && calendar.cancellationHours > 0 && Date.parse(old.start) - Date.now() < calendar.cancellationHours * 3600000) throw new HttpsError('failed-precondition', 'The cancellation or rescheduling notice period has passed. Contact the host.');
     if (old && operation === 'create') return { booking: Object.fromEntries(Object.entries(old).filter(([key]) => key !== 'managementTokenHash')) };
@@ -248,7 +251,7 @@ export const publicBooking = onCall({ region: 'us-central1', cors: true, invoker
       }, { merge: true });
     }
     tx.set(lock, { version: (lockDoc.data()?.version ?? 0) + 1 });
-    tx.set(ref, { ...saved, managementTokenHash: digest });
+    tx.set(ref, { ...saved, managementTokenHash: old?.managementTokenHash ?? digest });
     tx.create(root.collection('events').doc(), { type: `booking.${operation}`, resourceId: booking.id, actorId: 'public', createdAt: FieldValue.serverTimestamp() });
     const { managementTokenHash, ...result } = saved;
     return { booking: result };

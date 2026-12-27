@@ -42,7 +42,7 @@ const FAR_END = () => {
 /** Starts the stand-in and points the server code at it. `usePage` gives it a browser page for the far end. */
 export async function fakeOpenAi() {
   const sessions = [], byId = new Map();
-  const openai = { sessions, checks: 0, hungUp: [], down: false, page: null };
+  const openai = { sessions, checks: 0, hungUp: [], written: [], writes: null, heard: [], hears: null, down: false, page: null };
   const server = createServer(async (req, res) => {
     const chunks = [];
     for await (const chunk of req) chunks.push(chunk);
@@ -54,6 +54,21 @@ export async function fakeOpenAi() {
       const problem = problemWith(JSON.parse(body).session);
       if (problem) return refuse(400, `Invalid ${problem}`);
       openai.checks += 1; res.writeHead(200, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ value: 'ek_test' }));
+    }
+    if (req.url === '/v1/responses') {
+      const asked = JSON.parse(body); openai.written.push(asked);
+      if (asked.store !== false || asked.text?.format?.type !== 'json_schema' || asked.text.format.strict !== true || !asked.model || 'temperature' in asked) return refuse(400, 'Invalid request');
+      res.writeHead(200, { 'content-type': 'application/json' });
+      return res.end(JSON.stringify(openai.writes ? { status: 'completed', output: [{ type: 'reasoning', summary: [] }, { type: 'message', content: [{ type: 'output_text', text: JSON.stringify(typeof openai.writes === 'function' ? openai.writes(asked) : openai.writes) }] }] } : { status: 'incomplete', incomplete_details: { reason: 'max_output_tokens' }, output: [] }));
+    }
+    // Text from sound. A test can send "say:some words" as the sound, or decide itself what was heard.
+    if (req.url === '/v1/audio/transcriptions') {
+      const form = await new Response(body, { headers: { 'content-type': req.headers['content-type'] } }).formData(), file = form.get('file');
+      if (form.get('model') !== 'gpt-transcribe' || !file?.size || !/\.(webm|mp4|ogg)$/.test(file.name) || [...form.keys()].some(name => !['model', 'file', 'languages[]', 'keywords[]'].includes(name)) || form.getAll('keywords[]').some(word => /[<>\r\n]/.test(word))) return refuse(400, 'Invalid request');
+      const words = /^say:(.*)$/s.exec(await file.text())?.[1], piece = { name: file.name, size: file.size, languages: form.getAll('languages[]'), keywords: form.getAll('keywords[]') };
+      openai.heard.push(piece);
+      res.writeHead(200, { 'content-type': 'application/json' });
+      return res.end(JSON.stringify({ text: words ?? openai.hears?.(piece, openai.heard.length) ?? 'Hello there' }));
     }
     const over = /^\/v1\/realtime\/calls\/(rtc_[\w-]+)\/hangup$/.exec(req.url);
     if (over) { openai.hungUp.push(over[1]); await byId.get(over[1])?.drop(); res.writeHead(200); return res.end(); }

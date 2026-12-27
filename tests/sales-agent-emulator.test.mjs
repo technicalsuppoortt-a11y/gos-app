@@ -170,7 +170,7 @@ try {
     for (const path of ['calls', 'knowledge']) { await refused(getDocs(collection(theirs, `salesDesks/${owner.tenantId}/${path}`)), 'permission-denied'); await refused(getDocs(collection(stranger, `salesDesks/${owner.tenantId}/${path}`)), 'permission-denied'); }
     assert.ok((await getDoc(doc(seller, `salesDesks/${owner.tenantId}/calls/${mona.callId}`))).data().notes.need, 'the team can read what the assistant learned');
     const seen = await mona.shared();
-    assert.deepEqual(Object.keys(seen).sort(), ['agent', 'desk', 'expiresAt', 'handoff', 'hostName', 'hostUid', 'position', 'reason', 'show', 'status']);
+    assert.deepEqual(Object.keys(seen).sort(), ['agent', 'desk', 'expiresAt', 'handoff', 'hostName', 'hostUid', 'position', 'reason', 'show', 'status', 'team']); assert.equal(seen.team, null);
   });
 
   await step('Asked for a person with nobody there: it is told so, and stays. The call goes on after a dropped line', async () => {

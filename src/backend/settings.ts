@@ -601,6 +601,8 @@ export async function firebaseSettingsRequest<T>(path: string, body?: unknown, m
         session.tenant?.name ||
         `${ownerName}'s Workspace`;
 
+      // A member cannot read the owner's profile, which is where the workspace's admin is written down.
+      const workspaceAdminId = session.user?.billingOwnerId || session.user?.supportParentId || session.user?.workspaceAdminId || '';
       const now = new Date().toISOString();
       const effectivePassword = rawPassword || previousPassword;
       const existingEmailLower =
@@ -737,6 +739,7 @@ export async function firebaseSettingsRequest<T>(path: string, body?: unknown, m
         ownerId,
         ownerName,
         ownerEmail,
+        ...(workspaceAdminId ? { workspaceAdminId } : {}),
         name,
         email,
         role,

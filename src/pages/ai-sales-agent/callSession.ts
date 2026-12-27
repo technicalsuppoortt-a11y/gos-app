@@ -3,7 +3,7 @@ import type { Unsubscribe } from 'firebase/firestore';
 import { CallPeer, type CallRoute } from './callPeer';
 import {
   answerGuest, endCall, enterCall, randomKey, saveResults, sendCandidates, sendOffer, setGuestState,
-  watchCall, watchCandidates, watchGuest, watchGuests, type CallResult, type Guest, type GuestState,
+  tellDevices, watchCall, watchCandidates, watchGuest, watchGuests, type CallResult, type Guest, type GuestState, type Shown,
 } from './callStore';
 
 const CONNECT_LIMIT_MS = 30_000;
@@ -12,10 +12,10 @@ const DROP_GRACE_MS = 3_000;
 export type HostPhase = 'waiting' | 'connecting' | 'live' | 'reconnecting' | 'blocked';
 /** A customer's call, not a trial: the server keeps its record and ends it, and hears whether the video worked. */
 export type DeskCall = { onVideo: (outcome: 'connected' | 'blocked', route: CallRoute) => void };
-export type HostView = { phase: HostPhase; device: string; remote: MediaStream | null; remoteCamera: boolean; result: CallResult | null };
+export type HostView = { phase: HostPhase; device: string; remote: MediaStream | null; remoteCamera: boolean; remoteMic: boolean; result: CallResult | null };
 
 export class HostSession {
-  view: HostView = { phase: 'waiting', device: '', remote: null, remoteCamera: false, result: null };
+  view: HostView = { phase: 'waiting', device: '', remote: null, remoteCamera: false, remoteMic: true, result: null };
   private peer: CallPeer | null = null;
   private active: { id: string; session: string; startedAt: number; saved: boolean } | null = null;
   private handled = new Map<string, string>();
@@ -56,9 +56,11 @@ export class HostSession {
     guests.forEach(guest => this.known.add(guest.id));
     const current = this.active && guests.find(guest => guest.id === this.active?.id);
     if (this.active && (!current || current.state === 'left')) this.drop();
+    else if (current && (current.camera !== this.view.remoteCamera || (current.mic !== false) !== this.view.remoteMic)) this.set({ remoteCamera: current.camera, remoteMic: current.mic !== false });
     for (const guest of guests) {
       const step = `${guest.session}:${guest.offer?.round ?? 0}:${guest.state === 'blocked' ? 'blocked' : ''}`;
-      if (guest.state === 'left' || guest.state === 'busy' && this.desk || this.handled.get(guest.id) === step) continue;
+      // Someone who was told that the line is busy has to press again, and that makes a new entry. Until then nobody is there.
+      if (guest.state === 'left' || guest.state === 'busy' || this.handled.get(guest.id) === step) continue;
       if (guest.state === 'blocked') {
         this.handled.set(guest.id, step);
         await this.save({ device: guest.device, outcome: 'camera-blocked', seconds: 0, route: 'unknown', camera: false, at: Date.now() });
@@ -69,7 +71,7 @@ export class HostSession {
         // In a customer's call this is the same person in a new tab, so the call moves there. In a trial it is somebody else.
         const id = this.desk ? this.active.id : guest.id;
         if (this.desk) this.drop();
-        if (this.desk || guest.state !== 'busy') await setGuestState(this.callId, id, 'busy').catch(() => undefined);
+        await setGuestState(this.callId, id, 'busy').catch(() => undefined);
         if (!this.desk) continue;
       }
       this.handled.set(guest.id, step);
@@ -87,12 +89,13 @@ export class HostSession {
         onState: state => void this.onState(state, guest),
         onCandidates: (round, items) => void sendCandidates(this.callId, guest.id, 'host', guest.session, round, items).catch(this.failed),
       });
-      this.set({ phase: 'connecting', device: guest.device, remoteCamera: guest.camera, result: null });
+      this.set({ phase: 'connecting', device: guest.device, remoteCamera: guest.camera, remoteMic: guest.mic !== false, result: null });
       this.startLimit(guest);
     }
     const peer = this.peer!;
     const sdp = await peer.answer(offer.round, offer.sdp);
     if (peer !== this.peer) return;
+    if (fresh) for (const track of [this.local.getAudioTracks()[0], this.local.getVideoTracks()[0]]) if (track) await peer.send(track.kind as 'audio' | 'video', track);
     if (fresh && this.screen) await peer.shareScreen(this.screen);
     if (fresh) {
       this.stopIce = watchCandidates(this.callId, guest.id, 'guest', guest.session, (round, items) => void peer.addCandidates(round, items));
@@ -151,6 +154,9 @@ export class HostSession {
     this.set({ phase: 'waiting', remote: null });
   }
 
+  /** Turns the camera or microphone on or off for the other side. The caller keeps `local` up to date for the next connection. */
+  async send(kind: 'audio' | 'video', track: MediaStreamTrack | null) { await this.peer?.send(kind, track); }
+
   /** Shows this screen to the visitor, also after they reconnect. Null stops it. */
   async shareScreen(track: MediaStreamTrack | null) {
     this.screen = track;
@@ -167,9 +173,11 @@ export class HostSession {
   }
 }
 
+const devicesOf = (local: MediaStream | null) => ({ camera: Boolean(local?.getVideoTracks().length), mic: Boolean(local?.getAudioTracks().some(track => track.enabled)) });
+
 export type GuestPhase = 'ringing' | 'connecting' | 'live' | 'reconnecting' | 'busy' | 'failed' | 'ended';
 
-type GuestEvents = { onPhase: (phase: GuestPhase) => void; onRemote: (stream: MediaStream) => void; onScreen?: (stream: MediaStream) => void; onError: (error: Error) => void };
+type GuestEvents = { onPhase: (phase: GuestPhase) => void; onRemote: (stream: MediaStream) => void; onScreen?: (stream: MediaStream) => void; /** What the host says about their own side, such as a camera that is off. */ onShow?: (show: Shown) => void; onError: (error: Error) => void };
 
 export class GuestSession {
   phase: GuestPhase = 'ringing';
@@ -209,19 +217,20 @@ export class GuestSession {
   private fail = (error: Error) => { if (!this.closed) this.events.onError(error); };
 
   async start() {
-    const sdp = await this.peer.offer();
+    const sdp = await this.peer.offer(), devices = devicesOf(this.local);
     await enterCall(this.callId, this.guestId, {
       device: this.device,
       state: 'joining',
       session: this.session,
-      camera: Boolean(this.local?.getVideoTracks().length),
+      camera: devices.camera,
+      ...(devices.mic ? {} : { mic: false }),
       offer: { round: this.peer.round, sdp },
     });
     if (this.closed) return;
     this.stops.push(
       watchCandidates(this.callId, this.guestId, 'host', this.session, (round, items) => void this.peer.addCandidates(round, items)),
       watchGuest(this.callId, this.guestId, guest => this.onGuest(guest), this.fail),
-      watchCall(this.callId, call => { if (!call || call.status === 'ended') this.finish('ended'); }, this.fail),
+      watchCall(this.callId, call => { if (!call || call.status === 'ended') this.finish('ended'); else this.events.onShow?.(call.show ?? {}); }, this.fail),
     );
   }
 
@@ -272,6 +281,13 @@ export class GuestSession {
     this.stops.forEach(stop => stop());
     this.peer.close();
     if (state || phase === 'failed') void setGuestState(this.callId, this.guestId, 'left').catch(() => undefined);
+  }
+
+  /** Their camera or microphone went on or off. Null sends nothing. */
+  async send(kind: 'audio' | 'video', track: MediaStreamTrack | null) {
+    if (this.closed) return;
+    await this.peer.send(kind, track);
+    await tellDevices(this.callId, this.guestId, devicesOf(this.local)).catch(() => undefined);
   }
 
   leave() { this.finish('ended', 'left'); }

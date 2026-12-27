@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { fakeGoogle, KEY } from './sales-agent-google.mjs';
 import { fakeOpenAi, OPENAI_KEY } from './sales-agent-openai.mjs';
+import { appStyles } from './app-styles.mjs';
 const google = await fakeGoogle(), openai = await fakeOpenAi();
 const { db, eventually, functions, person, run, start, step, total } = await import('./sales-desk-fixture.mjs');
 
@@ -13,7 +14,7 @@ const people = Object.fromEntries(Object.entries({ boss, north, south }).map(([k
 
 const site = await start('sales-control-test', `
 import React from 'react'; import { createRoot } from 'react-dom/client'; import { BrowserRouter } from 'react-router-dom';
-import i18n, { i18nReady } from '/src/i18n/i18n.ts'; import '/src/index.css'; import '/src/i18n/rtl.css';
+import i18n, { i18nReady } from '/src/i18n/i18n.ts'; ${appStyles}
 import { signIn } from '/src/backend/firebase.ts'; import { ControlPage } from '/src/pages/ai-sales-agent/ControlPage.tsx';
 await i18nReady;
 const search = new URLSearchParams(location.search), who = search.get('as'), lang = search.get('lang') || 'en';

@@ -4,10 +4,14 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import { createServer } from 'vite';
 import react from '@vitejs/plugin-react';
+import { appStyles } from './app-styles.mjs';
 const require = createRequire(import.meta.url), functionsRequire = createRequire(new URL('../functions/package.json', import.meta.url));
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright-core');
 if (!process.env.FIRESTORE_EMULATOR_HOST || !process.env.FIREBASE_AUTH_EMULATOR_HOST) throw new Error('Start the Auth and Firestore emulators before running this test.');
 const projectId = process.env.GCLOUD_PROJECT = 'demo-gos-user-dashboard';
+// Recordings are files. Only the tests that make one need the Storage emulator.
+process.env.FIREBASE_STORAGE_EMULATOR_HOST ||= '127.0.0.1:9199';
+process.env.FIREBASE_CONFIG ||= JSON.stringify({ projectId, storageBucket: `${projectId}.appspot.com` });
 export const functions = await import('../functions/index.js');
 const { getFirestore, Timestamp } = functionsRequire('firebase-admin/firestore');
 const { getAuth } = functionsRequire('firebase-admin/auth');
@@ -30,13 +34,22 @@ export const switchTool = (enabled = true) => db.doc('settings/platformTools').s
 const [firestoreHost, firestorePort] = process.env.FIRESTORE_EMULATOR_HOST.split(':');
 const backend = `
 import { initializeApp } from 'firebase/app';
-import { getAuth, connectAuthEmulator, signInWithEmailAndPassword } from 'firebase/auth';
-import { initializeFirestore, connectFirestoreEmulator } from 'firebase/firestore';
+import { getAuth, connectAuthEmulator, createUserWithEmailAndPassword, signInWithEmailAndPassword, updateProfile } from 'firebase/auth';
+import { doc, initializeFirestore, connectFirestoreEmulator, setDoc } from 'firebase/firestore';
 const app = initializeApp({ apiKey: 'fake-api-key', projectId: '${projectId}', authDomain: 'localhost' });
 export const auth = getAuth(app); connectAuthEmulator(auth, 'http://${process.env.FIREBASE_AUTH_EMULATOR_HOST}', { disableWarnings: true });
 export const db = initializeFirestore(app, {}); connectFirestoreEmulator(db, '${firestoreHost}', ${firestorePort});
-export const firebaseEnabled = true, functions = {}, storage = {}, app_ = app;
+export const firebaseEnabled = true, functions = {}, storage = {}, app_ = app, firebaseApp = app, firebaseConfig = {}, primaryAuth = auth, primaryDb = db, primaryFunctions = {};
 export const backendError = error => error.message;
+// A second sign-in beside the owner's own, as on the live site, so the owner stays signed in while adding people.
+export const provisionTeamMemberAuth = async ({ email, password, displayName, userProfile }) => {
+  const other = initializeApp({ apiKey: 'fake-api-key', projectId: '${projectId}', authDomain: 'localhost' }, 'team-' + email), theirs = getAuth(other); connectAuthEmulator(theirs, 'http://${process.env.FIREBASE_AUTH_EMULATOR_HOST}', { disableWarnings: true });
+  const theirDb = initializeFirestore(other, {}); connectFirestoreEmulator(theirDb, '${firestoreHost}', ${firestorePort});
+  const { user } = await createUserWithEmailAndPassword(theirs, email, password); await updateProfile(user, { displayName });
+  await setDoc(doc(theirDb, 'users', user.uid), { ...userProfile, id: user.uid, uid: user.uid }, { merge: true }).catch(() => null); // The rules refuse this one on the live site too.
+  return { uid: user.uid, email };
+};
+export const createClientAuthUser = async () => null, sendOfficialPasswordResetEmail = async () => true, setBackendContext = () => undefined;
 export const signIn = email => signInWithEmailAndPassword(auth, email, 'test-password-123');
 export async function callBackend(name, data) {
   const answer = await fetch('/@call/' + name, { method: 'POST', body: JSON.stringify({ data, uid: auth.currentUser?.uid, email: auth.currentUser?.email }) }).then(response => response.json());
@@ -61,10 +74,12 @@ export async function start(name, entry, modules = {}) {
       },
       configureServer(vite) {
         vite.middlewares.use(async (req, res, next) => {
-          if (!req.url.startsWith('/@call/')) return next();
+          // Published pages and other websites reach this one by its own address.
+          const open = req.url === '/publicSalesCall';
+          if (!open && !req.url.startsWith('/@call/')) return next();
           const chunks = [];
           for await (const chunk of req) chunks.push(chunk);
-          const { data, uid, email } = JSON.parse(Buffer.concat(chunks).toString()), fn = req.url.slice(7);
+          const { data, uid, email } = JSON.parse(Buffer.concat(chunks).toString()), fn = open ? 'publicSalesCall' : req.url.slice(7);
           calls.push({ fn, ...data });
           res.setHeader('content-type', 'application/json');
           try {
@@ -91,6 +106,7 @@ export async function start(name, entry, modules = {}) {
       await context.addInitScript(allowed => { const Native = window.RTCPeerConnection; window.peers = []; window.RTCPeerConnection = class extends Native { constructor(config) { super({ ...config, iceTransportPolicy: allowed || window.networkFixed ? 'all' : 'relay' }); window.peers.push(this); } }; }, network);
       if (!camera) await context.addInitScript(() => { navigator.mediaDevices.getUserMedia = async () => { throw new DOMException('Permission denied', 'NotAllowedError'); }; });
       context.setDefaultTimeout(10_000);
+      await context.route(url => !['127.0.0.1', 'localhost'].includes(url.hostname), route => route.abort()); // A test never reaches the live services.
     }
     const page = await context.newPage(); pages.push(page);
     page.on('pageerror', error => errors.push(`${path}: ${error.message}`));
@@ -102,10 +118,11 @@ export async function start(name, entry, modules = {}) {
   return {
     origin, browser, errors, open,
     async shot(page, file) { if (!shots) return; await page.bringToFront(); await new Promise(done => setTimeout(done, 350)); await page.screenshot({ path: `${shots}/${file}.png` }); },
-    playing: (page, selector) => page.waitForFunction(async target => {
-      const video = document.querySelector(target); if (!video?.videoWidth) return false;
-      const before = video.currentTime; await new Promise(done => setTimeout(done, 250)); return video.currentTime > before;
-    }, selector),
+    /** New pictures keep arriving. The page is asked again and again from here, because waitForFunction takes the promise of an async check for a yes. */
+    playing: (page, selector) => eventually(() => page.evaluate(async target => {
+      const video = document.querySelector(target); if (!video?.videoWidth || video.paused) return false;
+      const before = video.getVideoPlaybackQuality().totalVideoFrames; await new Promise(done => setTimeout(done, 250)); return video.getVideoPlaybackQuality().totalVideoFrames > before;
+    }, selector).catch(() => false), `moving pictures in ${selector}`, 12_000),
     async close() { await browser.close(); await server.close(); },
     async report(error) { for (const page of pages) if (!page.isClosed()) console.log('---', page.url(), '\n', (await page.locator('body').innerText().catch(() => '')).slice(0, 900)); console.log(error.stack?.split('\n').slice(0, 6).join('\n')); console.log(errors); },
   };
@@ -115,21 +132,23 @@ export function startDashboard(name, { people, owner }, modules = {}) {
   return start(name, `
 import React from 'react'; import { createRoot } from 'react-dom/client'; import { Provider } from 'react-redux'; import { configureStore } from '@reduxjs/toolkit';
 import { BrowserRouter, Routes, Route, Link, useLocation } from 'react-router-dom';
-import i18n, { i18nReady } from '/src/i18n/i18n.ts'; import '/src/index.css'; import '/src/i18n/rtl.css';
+import i18n, { i18nReady } from '/src/i18n/i18n.ts'; ${appStyles}
 import { signIn } from '/src/backend/firebase.ts';
 import { AISalesAgentPage } from '/src/pages/ai-sales-agent/AISalesAgentPage.tsx';
 import { SalesDeskHost } from '/src/pages/ai-sales-agent/SalesDeskHost.tsx';
 import { LeadCalls } from '/src/pages/ai-sales-agent/LeadCalls.tsx';
 import { LivePage } from '/src/pages/ai-sales-agent/LivePage.tsx';
+import { AgreementPage } from '/src/pages/ai-sales-agent/AgreementPage.tsx';
 await i18nReady;
 const h = React.createElement;
-if (location.pathname.startsWith('/live/')) createRoot(document.getElementById('root')).render(h(BrowserRouter, null, h(Routes, null, h(Route, { path: '/live/:slug', element: h(LivePage) }))));
+const Settings = React.lazy(() => import('/src/pages/settings/SettingsWorkspace.tsx').then(all => ({ default: all.SettingsWorkspace })));
+if (/^\\/(live|agreement)\\//.test(location.pathname)) createRoot(document.getElementById('root')).render(h(BrowserRouter, null, h(Routes, null, h(Route, { path: '/live/:slug', element: h(LivePage) }), h(Route, { path: '/agreement/:key', element: h(AgreementPage) }))));
 else {
   const people = ${JSON.stringify(Object.fromEntries(Object.entries(people).map(([key, row]) => [key, { id: row.uid, name: row.name, email: row.email }])))};
   const search = new URLSearchParams(location.search), who = search.get('as') || sessionStorage.who, lang = search.get('lang') || sessionStorage.lang || 'en';
   sessionStorage.who = who; sessionStorage.lang = lang; window.speak = next => i18n.changeLanguage(next);
   await i18n.changeLanguage(lang); document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
-  await signIn(people[who].email);
+  people[who].id = (await signIn(people[who].email)).user.uid;
   // A headless browser has no screen to pick, so a drawing stands in for it.
   navigator.mediaDevices.getDisplayMedia = async () => {
     const canvas = document.createElement('canvas'); canvas.width = 640; canvas.height = 360; const draw = canvas.getContext('2d');
@@ -140,7 +159,7 @@ else {
   const store = configureStore({ reducer: (state = { auth: { user: people[who], tenant, role: 'USER', token: 't', impersonation: null }, ui: { language: lang } }) => state });
   const Shell = () => { const { pathname } = useLocation(); return h('div', { style: { minHeight: '100vh', background: '#F8F7FC' } }, h('nav', null, h(Link, { to: '/dashboard/crm' }, 'Go to CRM'), ' ', h(Link, { to: '/dashboard/ai-sales-agent' }, 'Go to calls')),
     h(SalesDeskHost, { deskId: tenant.id, uid: people[who].id, onDeskPage: pathname === '/dashboard/ai-sales-agent', onRoom: open => { window.holding = open; } }),
-    h(Routes, null, h(Route, { path: '/dashboard/ai-sales-agent', element: h(AISalesAgentPage) }), h(Route, { path: '/lead/:id', element: h(LeadCalls, { leadId: location.pathname.slice(6) }) }), h(Route, { path: '*', element: h('h1', null, 'Another page') }))); };
+    h(Routes, null, h(Route, { path: '/dashboard/ai-sales-agent', element: h(AISalesAgentPage) }), h(Route, { path: '/dashboard/settings/*', element: h(React.Suspense, null, h(Settings)) }), h(Route, { path: '/lead/:id', element: h(LeadCalls, { leadId: location.pathname.slice(6) }) }), h(Route, { path: '*', element: h('h1', null, 'Another page') }))); };
   createRoot(document.getElementById('root')).render(h(Provider, { store }, h(BrowserRouter, null, h(Shell))));
 }
 `, {

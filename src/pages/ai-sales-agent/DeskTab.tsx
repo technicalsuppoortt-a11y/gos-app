@@ -3,18 +3,24 @@ import { Link } from 'react-router-dom';
 import { Check, Code2, Copy as CopyIcon, ExternalLink, Link2, Loader2, MessageCircle, Phone, QrCode, Video } from 'lucide-react';
 import { QrCodeSvg } from '../../components/common/QrCodeSvg';
 import { useCopy, type Copy } from './copy';
-import { answer, isOnline, lengthOf, me, myCall, pageLink, ringingForMe, setStatus, useDesk, watchCallBacks, watchRecentCalls, type CallRecord, type Rep } from './desk';
+import { AlertsCard } from './AlertsCard';
+import { answer, isOnline, lengthOf, me, myCall, onPhone, pageLink, ringingForMe, setStatus, useDesk, watchCallBacks, watchRecentCalls, type CallRecord, type Rep } from './desk';
 import { answerError, callState, deskError, sourceName, visitorName, whoAnswered } from './deskText';
 import { clock, whatsAppLink, when } from './format';
-import { IncomingCall, useSince } from './IncomingCall';
+import { serverAddress } from './here';
+import { IncomingCall, MicSwitch, useSince } from './IncomingCall';
+import { LiveCalls } from './LiveCalls';
+import { MeetingsCard } from './MeetingsCard';
 import { NotesList } from './NotesList';
+import { RecordingButton } from './RecordingView';
 import { ResultForm } from './ResultForm';
+import { VisitorsNow } from './VisitorsNow';
 
 const startOfDay = () => new Date().setHours(0, 0, 0, 0);
 
 export function DeskTab({ canManage }: { canManage: boolean }) {
   const { t, language } = useCopy();
-  const { deskId, uid, desk, reps, calls, room } = useDesk();
+  const { deskId, uid, desk, reps, calls, room, coach } = useDesk();
   const mine = me(), current = myCall(), ringing = room ? null : ringingForMe();
   const [count, setCount] = useState(20);
   const [recent, setRecent] = useState<CallRecord[] | null>(null);
@@ -39,7 +45,7 @@ export function DeskTab({ canManage }: { canManage: boolean }) {
             <div>
               <p className="sdk-incoming-kind">{current ? t('You are on a call', 'أنت في مكالمة') : !desk.live ? t('The call page is off', 'صفحة المكالمات متوقفة') : mine?.status === 'available' ? t('You are taking calls', 'أنت تستقبل المكالمات') : t('You are not taking calls', 'أنت لا تستقبل المكالمات')}</p>
               <h2>{current ? <bdi>{visitorName(current, t)}</bdi> : waiting.length ? t('{count} waiting', '{count} في الانتظار', { count: waiting.length }) : t('No one is waiting', 'لا أحد في الانتظار')}</h2>
-              <p>{current ? t('New calls go to your teammates until you finish.', 'المكالمات الجديدة تذهب لزملائك حتى تنتهي.') : mine?.status === 'available' ? t('Keep this tab open. It rings here and on every page of the dashboard.', 'اترك هذه الصفحة مفتوحة. سترن هنا وفي كل صفحات لوحة التحكم.') : t('Set yourself to Available and calls start ringing here.', 'اجعل حالتك متاحًا لتبدأ المكالمات في الرنين هنا.')}</p>
+              <p>{current ? t('New calls go to your teammates until you finish.', 'المكالمات الجديدة تذهب لزملائك حتى تنتهي.') : mine?.status === 'available' ? mine.phones ? t('It rings here, and your phone gets an alert when this page is closed.', 'سترن هنا، ويصل تنبيه إلى هاتفك عندما تكون الصفحة مغلقة.') : t('Keep this tab open. It rings here and on every page of the dashboard.', 'اترك هذه الصفحة مفتوحة. سترن هنا وفي كل صفحات لوحة التحكم.') : t('Set yourself to Available and calls start ringing here.', 'اجعل حالتك متاحًا لتبدأ المكالمات في الرنين هنا.')}</p>
               {mine && !current && mine.receiving && mine.status !== 'available' && <button type="button" className="sdk-answer" onClick={() => { if ('Notification' in window && Notification.permission === 'default') void Notification.requestPermission(); void setStatus('available').catch(failure => setError(deskError(failure, t))); }}><Phone size={17} />{t('Start taking calls', 'ابدأ استقبال المكالمات')}</button>}
             </div>
           </section>
@@ -50,9 +56,17 @@ export function DeskTab({ canManage }: { canManage: boolean }) {
         </section>
       </div>
 
+      {mine?.receiving && <AlertsCard />}
+
       {waiting.length > 0 && <section className="sac-card"><h2>{t('Waiting now', 'في الانتظار الآن')}</h2><ul className="sdk-rows">{waiting.map(call => <WaitingRow key={call.id} call={call} reps={reps} t={t} />)}</ul></section>}
 
+      {canManage && <LiveCalls calls={live.filter(call => call.repUid !== uid)} listening={desk.listening.on} free={!current && !room && !coach && !ringing} />}
+
       {withAgent.length > 0 && <section className="sac-card"><h2>{t('With the AI now', 'مع المساعد الذكي الآن')}</h2><ul className="sdk-rows">{withAgent.map(call => <AgentRow key={call.id} call={call} canJoin={Boolean(mine?.receiving) && !current && !room} t={t} />)}</ul></section>}
+
+      {desk.visitors.on && <VisitorsNow deskId={deskId} />}
+
+      <MeetingsCard deskId={deskId} desk={desk} reps={reps} uid={uid} canManage={canManage} />
 
       <CallLink slug={desk.slug} />
 
@@ -82,7 +96,7 @@ export function DeskTab({ canManage }: { canManage: boolean }) {
               <td dir="ltr">{lengthOf(call) ? clock(lengthOf(call)) : ''}</td>
               <td><span className="sdk-pill" data-tone={result.tone}>{result.text}</span></td>
               <td>{when(call.createdAt, language)}</td>
-              <td>{(call.status === 'ended' || call.status === 'missed') && (canManage || !call.repUid || call.repUid === uid) && <button type="button" className="sdk-text" onClick={() => setEditing(call)}>{call.result ? t('Edit', 'تعديل') : t('Add result', 'أضف النتيجة')}</button>}</td>
+              <td><RecordingButton call={call} canManage={canManage} uid={uid} />{(call.status === 'ended' || call.status === 'missed') && (canManage || !call.repUid || call.repUid === uid) && <button type="button" className="sdk-text" onClick={() => setEditing(call)}>{call.result ? t('Edit', 'تعديل') : t('Add result', 'أضف النتيجة')}</button>}</td>
             </tr>; })}</tbody>
           </table>
         </div>}
@@ -96,7 +110,7 @@ export function DeskTab({ canManage }: { canManage: boolean }) {
 function TeamRow({ rep, you, call, today, t }: { rep: Rep; you: boolean; call?: CallRecord; today: number; t: Copy }) {
   const online = isOnline(rep);
   const state = call ? 'busy' : !online || !rep.receiving ? 'off' : rep.status === 'break' ? 'break' : rep.wrapUp ? 'break' : 'free';
-  const label = call ? t('On a call', 'في مكالمة') : !rep.receiving ? t('No calls', 'بدون مكالمات') : !online ? t('Off', 'غير متاح') : rep.status === 'break' ? t('Break', 'استراحة') : rep.wrapUp ? t('Writing the result', 'يسجل النتيجة') : t('Available', 'متاح');
+  const label = call ? t('On a call', 'في مكالمة') : !rep.receiving ? t('No calls', 'بدون مكالمات') : !online ? t('Off', 'غير متاح') : rep.status === 'break' ? t('Break', 'استراحة') : rep.wrapUp ? t('Writing the result', 'يسجل النتيجة') : onPhone(rep) ? t('Available by phone', 'متاح عبر الهاتف') : t('Available', 'متاح');
   return <li><span className="sdk-avatar" aria-hidden="true">{[...(rep.name || rep.email || '?')][0].toUpperCase()}</span><div><b><bdi>{rep.name || rep.email}</bdi>{you && ` (${t('you', 'أنت')})`}</b><small>{call ? t('With {name}', 'مع {name}', { name: visitorName(call, t) }) : t('Calls today: {count}', 'مكالمات اليوم: {count}', { count: today })}</small></div><span className="sdk-state" data-state={state}>{label}</span></li>;
 }
 function WaitingRow({ call, reps, t }: { call: CallRecord; reps: Rep[]; t: Copy }) {
@@ -106,12 +120,14 @@ function WaitingRow({ call, reps, t }: { call: CallRecord; reps: Rep[]; t: Copy 
 
 /** A visitor who is talking to the AI assistant. Anyone who takes calls can step in, and the assistant leaves. */
 function AgentRow({ call, canJoin, t }: { call: CallRecord; canJoin: boolean; t: Copy }) {
-  const since = useSince(call.aiAt ?? call.createdAt), [busy, setBusy] = useState(false), [error, setError] = useState('');
-  const join = async () => { setBusy(true); setError(''); try { await answer(call.id); } catch (failure) { setError(answerError(failure, t)); setBusy(false); } };
+  const since = useSince(call.aiAt ?? call.createdAt), [busy, setBusy] = useState(''), [error, setError] = useState(''), [mic, setMic] = useState(true);
+  const join = async (how: 'camera' | 'sound') => { setBusy(how); setError(''); try { await answer(call.id, { camera: how === 'camera', mic }); } catch (failure) { setError(answerError(failure, t)); setBusy(''); } };
   return <li>
     <div><b><bdi>{visitorName(call, t)}</bdi></b><small>{[sourceName(call.source, t), call.handoff === 'nobody' && t('Asked for a person. Nobody could join.', 'طلب شخصًا ولم يتمكن أحد من الانضمام.')].filter(Boolean).join(' · ')}</small><NotesList notes={call.notes} seen={call.seen} />{error && <p className="sac-error" role="alert">{error}</p>}</div>
     <span dir="ltr" className="sdk-clock">{since}</span>
-    {canJoin && <button type="button" className="sac-primary" disabled={busy} onClick={() => void join()}>{busy ? <Loader2 size={16} className="sac-spin" /> : <Video size={16} />}{t('Join the call', 'انضم إلى المكالمة')}</button>}
+    {canJoin && <button type="button" className="sac-primary" disabled={Boolean(busy)} onClick={() => void join('camera')}>{busy === 'camera' ? <Loader2 size={16} className="sac-spin" /> : <Video size={16} />}{t('Join with camera', 'انضم بالكاميرا')}</button>}
+    {canJoin && <button type="button" className="sac-secondary" disabled={Boolean(busy)} onClick={() => void join('sound')}>{busy === 'sound' ? <Loader2 size={16} className="sac-spin" /> : <Phone size={16} />}{t('Join without camera', 'انضم بدون كاميرا')}</button>}
+    {canJoin && <MicSwitch on={mic} disabled={Boolean(busy)} onChange={setMic} />}
   </li>;
 }
 
@@ -120,7 +136,7 @@ function CallLink({ slug }: { slug: string }) {
   const { t } = useCopy();
   const [copied, setCopied] = useState('');
   const [open, setOpen] = useState<'' | 'qr' | 'code'>('');
-  const link = pageLink(slug), code = `<script async src="${window.location.origin}/live-button.js" data-desk="${slug}" data-text="${t('Talk to us now', 'كلمنا الآن')}"></script>`;
+  const link = pageLink(slug), code = `<script async src="${window.location.origin}/live-button.js" data-desk="${slug}"${serverAddress() ? ` data-server="${serverAddress()}"` : ''} data-text="${t('Talk to us now', 'كلمنا الآن')}"></script>`;
   const copy = async (what: string, text: string) => { try { await navigator.clipboard.writeText(text); setCopied(what); window.setTimeout(() => setCopied(''), 2000); } catch { setCopied(''); } };
   return (
     <section className="sac-card sdk-link">

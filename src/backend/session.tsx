@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { endDeviceAlerts } from '../utils/deviceAlerts';
 import { browserStorage, sessionStorageFallback as sessionStorage } from '../utils/browserStorage';
 import { createUserWithEmailAndPassword, onIdTokenChanged, signInWithEmailAndPassword, signOut, updatePassword, type IdTokenResult, type User } from 'firebase/auth';
 import { collection, doc, getDoc, getDocs, limit, onSnapshot, query, setDoc, where } from 'firebase/firestore';
@@ -290,6 +291,14 @@ export async function resolveSession(user: User, forceRefreshToken = false, prel
           }
         }
 
+        // Tool switches belong to the workspace's admin. The owner's profile names that admin, but members may not read it.
+        const memberScope = String(teamRecord.tenantId || data?.tenantId || '').trim();
+        const [workspaceSnap, deskSnap] = await Promise.all(memberScope
+          ? [getDoc(doc(db, 'tenants', memberScope)).catch(() => null), getDoc(doc(db, 'salesDesks', memberScope)).catch(() => null)]
+          : []);
+        const workspaceAdminId = [workspaceSnap?.data()?.supportParentId, workspaceSnap?.data()?.billingOwnerId, deskSnap?.data()?.adminId, teamRecord.workspaceAdminId]
+          .find(id => typeof id === 'string' && id);
+
         const memberAllowed = Array.isArray(teamRecord.allowedModules)
           ? teamRecord.allowedModules
           : Array.isArray(teamRecord.permissions)
@@ -311,6 +320,7 @@ export async function resolveSession(user: User, forceRefreshToken = false, prel
           ownerId: resolvedOwnerId || undefined,
           ownerName: resolvedOwnerName || 'Workspace Owner',
           ownerEmail: resolvedOwnerEmail || undefined,
+          workspaceAdminId,
           ...(memberAllowed ? { allowedTabs: memberAllowed } : {}),
         };
       }
@@ -502,6 +512,7 @@ export async function resolveSession(user: User, forceRefreshToken = false, prel
         ? {
             isTeamMember: true,
             teamRole: typeof data.teamRole === 'string' ? data.teamRole : 'Team Member',
+            ...(typeof data.workspaceAdminId === 'string' && data.workspaceAdminId ? { workspaceAdminId: data.workspaceAdminId } : {}),
             ...(typeof data.ownerId === 'string' && data.ownerId ? { ownerId: data.ownerId } : {}),
             ...(typeof data.ownerName === 'string' && data.ownerName ? { ownerName: data.ownerName } : {}),
             ...(typeof data.ownerEmail === 'string' && data.ownerEmail ? { ownerEmail: data.ownerEmail } : {}),
@@ -573,7 +584,7 @@ export async function login(email: string, password: string) {
   } catch (error) { await signOut(auth); throw error; }
   finally { await endActivation(); }
 }
-export async function logoutFirebase() { clearImpersonationContext(false, true); resetGlobalBrandSurface(); await signOut(auth); store.dispatch(logout()); }
+export async function logoutFirebase() { clearImpersonationContext(false, true); resetGlobalBrandSurface(); await endDeviceAlerts(); await signOut(auth); store.dispatch(logout()); }
 
 /**
  * Completes the forced first-login password change for a provisioned customer account,

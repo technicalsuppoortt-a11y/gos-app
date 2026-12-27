@@ -5,7 +5,8 @@ import { displayStage, type Pipeline } from '../crm/model';
 import type { CanonicalLead } from '../../store/slices/crmSlice';
 import { useCopy, type Copy } from './copy';
 import { lengthOf, MOST_DEALS, moveDeal, SALES_PIPELINE, useDesk, watchDeals, watchRecentCalls, watchStages, type CallRecord, type Deal, type DealStage, type DeskSettings } from './desk';
-import { callState, deskError, lostReasons, money, sourceName, whoAnswered } from './deskText';
+import { AgreementLines } from './AgreementSheet';
+import { callState, deskError, everyLostReason, money, sourceName, whoAnswered } from './deskText';
 import { clock, when } from './format';
 
 /** The nine stages the server starts the pipeline with. A stage the account renamed in its CRM keeps that name. */
@@ -86,12 +87,13 @@ function Card({ deal, call, stages, stage, currency, language, onMove }: { deal:
   const source = call ? sourceName(call.source, t) : [deal.sourceAssetName, deal.utmSource, deal.campaign].filter(Boolean).join(' · ');
   const times = call && [call.waitSeconds ? t('Waited {time}', 'انتظر {time}', { time: clock(call.waitSeconds) }) : '', lengthOf(call) ? t('Talked {time}', 'تحدث {time}', { time: clock(lengthOf(call)) }) : ''].filter(Boolean).join(' · ');
   const nextAt = Date.parse(deal.nextFollowUpAt ?? ''), next = [deal.nextFollowUp, nextAt ? when(nextAt, language) : ''].filter(Boolean).join(' · ');
-  const reason = stage === 'CLOSED_LOST' && deal.lostReason ? lostReasons(t).find(([key]) => key === deal.lostReason)?.[1] ?? deal.lostReason : '';
+  const reason = stage === 'CLOSED_LOST' && deal.lostReason && !(call && deal.lostReason === 'Withdrew') ? everyLostReason(t).find(([key]) => key === deal.lostReason)?.[1] ?? deal.lostReason : '';
   return (
     <li draggable={Boolean(onMove)} onDragStart={event => { event.dataTransfer.setData('text/plain', deal.id); event.dataTransfer.effectAllowed = 'move'; }}>
       <div className="sdk-deal-top"><Link draggable={false} to={`/dashboard/contacts/${encodeURIComponent(deal.id)}`}><bdi>{name}</bdi></Link>{Number(deal.value) > 0 && <b><bdi>{money(Number(deal.value), deal.currency || currency)}</bdi></b>}</div>
       {state && <span className="sdk-pill" data-tone={state.tone}>{reason ? `${state.text} · ${reason}` : state.text}</span>}
       <p><UserRound size={14} aria-hidden="true" /><bdi>{who}</bdi></p>
+      {call && <AgreementLines call={call} />}
       {offered && <p><Package size={14} aria-hidden="true" /><bdi>{offered}</bdi></p>}
       {next && <p><CalendarClock size={14} aria-hidden="true" /><bdi>{next}</bdi></p>}
       {times && <p><Clock size={14} aria-hidden="true" />{times}</p>}
