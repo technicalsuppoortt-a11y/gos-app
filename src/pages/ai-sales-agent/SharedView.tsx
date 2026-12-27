@@ -1,3 +1,4 @@
+import { useEffect, useState, type ReactNode } from 'react';
 import { ArrowRight, ExternalLink, FileText, Film, Image as ImageIcon, Package } from 'lucide-react';
 import type { Shown } from './callStore';
 import { useCopy } from './copy';
@@ -12,19 +13,41 @@ export function VideoPlayer({ url, title }: { url: string; title: string }) {
   return file ? <video className="slv-player" src={file} controls playsInline preload="metadata" /> : null;
 }
 
+/** Fetches the next picture while this one is looked at, so it is there at once when it is shown. */
+export function useAhead(show: Shown | undefined) {
+  const url = secureUrl(show?.ahead);
+  useEffect(() => {
+    if (!url) return;
+    const picture = new Image();
+    picture.src = url;
+    // Kept until the next one, because a picture that nothing holds may be fetched a second time.
+    return () => { picture.src = ''; };
+  }, [url]);
+}
+
+/** Their screen, and until its first picture has arrived the reason why nothing is there yet. */
+function SharedScreen({ stream }: { stream: MediaStream | null | undefined }) {
+  const { t } = useCopy(), [arrived, setArrived] = useState(false);
+  return <>
+    {stream && <StreamVideo stream={stream} muted className="slv-screen" onPicture={() => setArrived(true)} />}
+    {!arrived && <p className="slv-screen-wait" role="status">{t('Their screen is opening…', 'جارٍ فتح الشاشة المشتركة…')}</p>}
+  </>;
+}
+
 /** True when there is something to look at, so the page can make room for it. */
 export const isShowing = (show: Shown | undefined) => Boolean(show?.screen || show?.kind);
 
 /** What the salesperson has put in front of the visitor. Both sides draw it from here, so they see the same thing. */
-export function SharedView({ show, screen, hostName, onOpenFile }: { show: Shown; screen?: MediaStream | null; hostName: string; onOpenFile?: (id: string) => void }) {
+export function SharedView({ show, screen, hostName, agreement, onOpenFile }: { show: Shown; screen?: MediaStream | null; hostName: string; /** Each side has its own: one signs it, the other waits. */ agreement?: ReactNode; onOpenFile?: (id: string) => void }) {
   const { t } = useCopy();
   if (show.screen) {
     return (
       <section className="slv-show slv-show-screen" aria-label={t('Shared screen', 'الشاشة المشتركة')}>
-        {screen ? <StreamVideo stream={screen} muted className="slv-screen" /> : <p>{t('Their screen is opening…', 'جارٍ فتح الشاشة المشتركة…')}</p>}
+        <SharedScreen stream={screen} />
       </section>
     );
   }
+  if (show.kind === 'agreement') return <section className="slv-show" data-kind="agreement" aria-label={t('Agreement', 'اتفاق')}>{agreement}</section>;
   const url = secureUrl(show.url), title = show.title ?? '';
   const open = url && <a className="sac-primary slv-open" href={url} target="_blank" rel="noopener noreferrer">{show.button || t('Open', 'افتح')}{show.kind === 'offer' ? <ArrowRight size={17} className="slv-flip" /> : <ExternalLink size={16} />}</a>;
   return (

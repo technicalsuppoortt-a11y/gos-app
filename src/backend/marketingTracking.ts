@@ -53,14 +53,17 @@ export const trackingSnapshot = () => events;
 export const subscribeTracking = (fn: () => void) => { listeners.add(fn); return () => { listeners.delete(fn); }; };
 const mappings: Record<string, [string, string]> = { PageView: ['PageView', 'page_view'], Lead: ['Lead', 'generate_lead'], Purchase: ['Purchase', 'purchase'], BookMeeting: ['Schedule', 'book_meeting'], Signup: ['CompleteRegistration', 'sign_up'], Login: ['Login', 'login'], InitiateCheckout: ['InitiateCheckout', 'begin_checkout'], ViewContent: ['ViewContent', 'view_item'], AddToCart: ['AddToCart', 'add_to_cart'], AddToWishlist: ['AddToWishlist', 'add_to_wishlist'], Search: ['Search', 'search'], Contact: ['Contact', 'contact'], Subscribe: ['Subscribe', 'subscribe'], StartTrial: ['StartTrial', 'start_trial'], CompleteRegistration: ['CompleteRegistration', 'sign_up'], AddPaymentInfo: ['AddPaymentInfo', 'add_payment_info'], SubmitApplication: ['SubmitApplication', 'submit_application'], Donate: ['Donate', 'donate'], FindLocation: ['FindLocation', 'find_location'], CustomizeProduct: ['CustomizeProduct', 'customize_product'], Schedule: ['Schedule', 'book_meeting'], ViewCart: ['ViewCart', 'view_cart'], RemoveFromCart: ['RemoveFromCart', 'remove_from_cart'], Refund: ['Refund', 'refund'], Share: ['Share', 'share'], Download: ['Download', 'download'] };
 const metaStandardEvents = new Set(['PageView','Lead','Purchase','Schedule','CompleteRegistration','InitiateCheckout','ViewContent','AddToCart','AddToWishlist','Search','Contact','Subscribe','StartTrial','AddPaymentInfo','SubmitApplication','Donate','FindLocation','CustomizeProduct']);
-export function track(event: string, payload: Record<string, unknown> = {}, test = false) {
+/** Sends one event to these ids only. With an `eventId` Meta counts it once, even when two pages report it. */
+export function sendTracking(ids: { meta: string[]; google: string[] }, event: string, payload: Record<string, unknown> = {}, eventId?: string) {
   const [meta, google] = mappings[event] ?? [event, event];
   const destinations: string[] = [];
+  try { for (const id of ids.meta) { window.fbq?.(metaStandardEvents.has(meta) ? 'trackSingle' : 'trackSingleCustom', id, meta, payload, ...(eventId ? [{ eventID: eventId }] : [])); destinations.push(`Meta ${id}`); } } catch { /* Tracking cannot interrupt the user's action. */ }
+  try { if (ids.google.length) { window.gtag?.('event', google, { ...payload, send_to: ids.google }); destinations.push('GA4'); } } catch { /* Ad blockers are supported. */ }
+  return destinations;
+}
+export function track(event: string, payload: Record<string, unknown> = {}, test = false) {
   // Test events remain local and cannot inflate production conversions.
-  if (!test) {
-    try { for (const id of activeMeta) { window.fbq?.(metaStandardEvents.has(meta) ? 'trackSingle' : 'trackSingleCustom', id, meta, payload); destinations.push(`Meta ${id}`); } } catch { /* Tracking cannot interrupt the user's action. */ }
-    try { if (activeGoogle.length) { window.gtag?.('event', google, { ...payload, send_to: activeGoogle }); destinations.push('GA4'); } } catch { /* Ad blockers are supported. */ }
-  }
+  const destinations = test ? [] : sendTracking({ meta: activeMeta, google: activeGoogle }, event, payload);
   const detail: TrackingEvent = { id: crypto.randomUUID(), event, payload, at: new Date().toISOString(), test, destinations };
   events = [detail, ...events].slice(0, 200); listeners.forEach(fn => fn());
   window.dispatchEvent(new CustomEvent('gos_track', { detail }));
@@ -69,6 +72,24 @@ export const Tracking = { track, page: (path = location.pathname) => track('Page
 function script(id: string, src: string) {
   if (document.getElementById(id)) return;
   const node = document.createElement('script'); node.id = id; node.async = true; node.src = src; document.head.appendChild(node);
+}
+/** Loads the scripts of Meta and Google for these ids. Nothing is sent by this alone. */
+export function loadTracking({ meta, google }: { meta: string[]; google: string[] }) {
+  if (meta.length) {
+    if (!window.fbq) {
+      const fbq: Tracker = (...args) => { if (fbq.callMethod) fbq.callMethod(...args); else fbq.queue!.push(args); };
+      fbq.queue = []; fbq.loaded = true; fbq.version = '2.0'; fbq.push = fbq; window.fbq = fbq; window._fbq = fbq;
+    }
+    script('gos-meta-pixel', 'https://connect.facebook.net/en_US/fbevents.js');
+    meta.forEach(id => { if (!initializedMeta.has(id)) { window.fbq?.('set', 'autoConfig', false, id); window.fbq?.('init', id); initializedMeta.add(id); } });
+  }
+  if (google.length) {
+    window.dataLayer ??= [];
+    window.gtag ??= function() { window.dataLayer!.push(arguments); } as Tracker;
+    script('gos-ga4', `https://www.googletagmanager.com/gtag/js?id=${google[0]}`);
+    if (!initializedGoogle.size) window.gtag('js', new Date());
+    google.forEach(id => { if (!initializedGoogle.has(id)) { window.gtag?.('config', id, { send_page_view: false }); initializedGoogle.add(id); } });
+  }
 }
 export function TrackingRuntime() {
   const platform = useTrackingConfig(true), personal = useTrackingConfig();
@@ -79,21 +100,7 @@ export function TrackingRuntime() {
     const configs = [platform.config, personal.config].filter(c => c.enabled);
     activeMeta = [...new Set(configs.map(c => c.metaId).filter(validMeta))];
     activeGoogle = [...new Set(configs.map(c => c.googleId.toUpperCase()).filter(validGoogle))];
-    if (activeMeta.length) {
-      if (!window.fbq) {
-        const fbq: Tracker = (...args) => { if (fbq.callMethod) fbq.callMethod(...args); else fbq.queue!.push(args); };
-        fbq.queue = []; fbq.loaded = true; fbq.version = '2.0'; fbq.push = fbq; window.fbq = fbq; window._fbq = fbq;
-      }
-      script('gos-meta-pixel', 'https://connect.facebook.net/en_US/fbevents.js');
-      activeMeta.forEach(id => { if (!initializedMeta.has(id)) { window.fbq?.('set', 'autoConfig', false, id); window.fbq?.('init', id); initializedMeta.add(id); } });
-    }
-    if (activeGoogle.length) {
-      window.dataLayer ??= [];
-      window.gtag ??= function() { window.dataLayer!.push(arguments); } as Tracker;
-      script('gos-ga4', `https://www.googletagmanager.com/gtag/js?id=${activeGoogle[0]}`);
-      if (!initializedGoogle.size) window.gtag('js', new Date());
-      activeGoogle.forEach(id => { if (!initializedGoogle.has(id)) { window.gtag?.('config', id, { send_page_view: false }); initializedGoogle.add(id); } });
-    }
+    loadTracking({ meta: activeMeta, google: activeGoogle });
     const page = () => { const path = location.pathname; if (path !== lastTrackedPath) { lastTrackedPath = path; Tracking.page(path); } };
     page(); const unsubscribe = subscribeTrackingRoute(page);
     return () => { unsubscribe(); activeMeta = []; activeGoogle = []; };

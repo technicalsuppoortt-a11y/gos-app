@@ -23,6 +23,8 @@ const MOST_ITEMS_TEXT = 7000, MOST_ANSWERS_TEXT = 5000, MOST_LINES = 400;
 
 export const agentDefaults = Object.freeze({
   on: false, first: false, name: '', voice: 'Kore', speech: 'ar-EG', style: 'friendly', business: '', policies: '', opening: '', rules: '', questions: [],
+  // For an account that sells the platform itself: the assistant then knows all of it (sales-desk-knowledge.js).
+  platform: false,
   handoff: { ask: true, unsure: true, above: 0 },
 });
 export const agentFrom = data => ({ ...agentDefaults, ...data, handoff: { ...agentDefaults.handoff, ...data?.handoff } });
@@ -31,7 +33,7 @@ export const agentFrom = data => ({ ...agentDefaults, ...data, handoff: { ...age
 export function cleanAgent(input) {
   const wrong = (reason, message) => refuse('invalid-argument', reason, message);
   if (!input || typeof input !== 'object' || Array.isArray(input)) throw wrong('agent', 'Nothing to save.');
-  const row = agentFrom(input), flags = [row.on, row.first, row.handoff.ask, row.handoff.unsure];
+  const row = agentFrom(input), flags = [row.on, row.first, row.platform, row.handoff.ask, row.handoff.unsure];
   if (flags.some(value => typeof value !== 'boolean') || !Object.hasOwn(VOICES, row.voice) || !Object.hasOwn(SPEECH, row.speech) || !Object.hasOwn(STYLES, row.style)) throw wrong('agent', 'Check the AI assistant settings.');
   if (!Number.isFinite(row.handoff.above) || row.handoff.above < 0 || row.handoff.above > 1e9) throw wrong('value', 'Enter the amount as a number.');
   if (!Array.isArray(row.questions) || row.questions.length > 40) throw wrong('questions', 'Use up to 40 questions.');
@@ -39,11 +41,12 @@ export function cleanAgent(input) {
     on: row.on, first: row.first, name: text(row.name, 40, 'agentName'), voice: row.voice, speech: row.speech, style: row.style,
     business: text(row.business, 4000, 'business'), policies: text(row.policies, 2000, 'policies'), opening: text(row.opening, 300, 'opening'), rules: text(row.rules, 2000, 'rules'),
     questions: row.questions.map(item => ({ q: text(item?.q, 300, 'questions'), a: text(item?.a, 1000, 'questions') })).filter(item => item.q && item.a),
+    platform: row.platform,
     handoff: { ask: row.handoff.ask, unsure: row.handoff.unsure, above: row.handoff.above },
   };
   // An assistant that knows nothing about the business would have to guess, so it cannot be switched on.
   if (saved.on && !saved.name) throw wrong('agentName', 'Give the AI assistant a name.');
-  if (saved.on && !saved.business) throw wrong('business', 'Describe the business first.');
+  if (saved.on && !saved.business && !saved.platform) throw wrong('business', 'Describe the business first.');
   return saved;
 }
 
@@ -70,7 +73,8 @@ export function piecesOf(value, size = 700) {
 /** The texts that share the most, and the rarest, words with the question. Empty when none does. */
 export function findAnswers(texts, question, most = 3) {
   const asked = [...new Set(wordsOf(question))];
-  const rows = texts.flatMap(({ name, text: body }) => piecesOf(body).map(piece => ({ name, piece, words: wordsOf(`${name} ${piece}`) })));
+  // A word in the name says more about a text than one inside it, so it counts twice. `also` holds the same text in another language: it is searched, and never comes back.
+  const rows = texts.flatMap(({ name, text: body, also = '' }) => piecesOf(body).map(piece => ({ name, piece, words: wordsOf(`${name} ${name} ${piece} ${also}`) })));
   if (!asked.length || !rows.length) return [];
   const average = rows.reduce((sum, row) => sum + row.words.length, 0) / rows.length;
   // Long words also match their other forms: "price" and "prices", "سعر" and "اسعار" do not, but "شحن" and "الشحن" do.
@@ -98,16 +102,24 @@ export function shownItem(desk, deskId, item) {
 }
 export const bookingSlug = desk => desk.fallbacks.find(row => row.kind === 'booking')?.slug ?? '';
 const CALENDAR = { ar: ['اختر موعدًا', 'افتح التقويم'], en: ['Pick a time', 'Open the calendar'], nl: ['Kies een tijd', 'Agenda openen'], de: ['Termin auswählen', 'Kalender öffnen'] };
+/** Only what the team approved for it. An agreement needs a person: the assistant neither sees nor sends one. */
+const showable = desk => desk.items.filter(item => item.kind !== 'agreement' && item.ai !== false);
 const inApp = value => String(value).slice(0, 2);
 
 // ── What it is told ───────────────────────────────────────────────────
 
+/** What was read from a file counts while the assistant may show that very file. */
+const sameFile = (desk, id, url) => showable(desk).some(item => item.id === id && item.url === url);
+/** The whole of what stands on the approved items, for look_up. The list in the instructions is shorter. */
+const itemTexts = desk => showable(desk).map(item => ({ name: item.title, text: [item.price && `Price: ${item.price}.`, ...(item.lines ?? []).map(row => `${row.label}: ${row.value}.`), item.body].filter(Boolean).join(' ') })).filter(row => row.text);
+
 const quote = value => String(value ?? '').replace(/\s*\n\s*/g, ' ').trim();
 function folderText(desk) {
+  const read = new Set((desk.knowledge?.items ?? []).filter(row => sameFile(desk, row.id, row.url)).map(row => row.id));
   let left = MOST_ITEMS_TEXT;
-  return desk.items.map(item => {
+  return showable(desk).map(item => {
     const lines = (item.lines ?? []).map(line => `${line.label}: ${line.value}`).join('; ');
-    const row = `- id "${item.id}" (${item.kind}${item.productId || item.kind === 'offer' && item.url ? ', with a pay button' : ''}): ${quote(item.title)}${item.price ? ` | price ${quote(item.price)}` : ''}${lines ? ` | ${quote(lines)}` : ''}${item.body ? ` | ${quote(item.body).slice(0, 240)}` : ''}`;
+    const row = `- id "${item.id}" (${item.kind}${item.productId || item.kind === 'offer' && item.url ? ', with a pay button' : ''}): ${quote(item.title)}${item.price ? ` | price ${quote(item.price)}` : ''}${lines ? ` | ${quote(lines)}` : ''}${item.body ? ` | ${quote(item.body).slice(0, 240)}` : ''}${read.has(item.id) ? ' | look_up knows what stands in it' : ''}${item.when ? ` | SHOW IT WHEN: ${quote(item.when)}` : ''}`;
     left -= row.length;
     return left > 0 ? row : '';
   }).filter(Boolean).join('\n');
@@ -121,7 +133,7 @@ export const notesText = (notes = {}) => [['Need', notes.need], ['Budget', notes
   .filter(([, value]) => value).map(([name, value]) => `${name}: ${value}`).join('\n');
 
 /** The assistant's instructions for one call. Nothing secret may stand here: with OpenAI's voice, a technical visitor could read them. */
-export function instructions(desk, call, now) {
+export function instructions(desk, call, now, platform = '') {
   const agent = agentFrom(desk.agent), visitor = call.visitor ?? {}, talked = (call.talk ?? []).slice(-14);
   const language = SPEECH[agent.speech], when = new Intl.DateTimeFormat('en-GB', { timeZone: desk.timezone, dateStyle: 'full', timeStyle: 'short' }).format(new Date(now));
   const known = [visitor.name && `name ${quote(visitor.name)}`, visitor.phone && 'a phone number (saved)', visitor.email && 'an email address (saved)'].filter(Boolean).join(', ');
@@ -145,12 +157,13 @@ Call update_notes every time you learn their need, budget, an objection or how i
 - Stay on this business. Give no medical, legal or financial advice.`,
     `CALLING A PERSON
 Call call_person when: ${pass}. Fill in everything you know, because the person reads it before they answer. Wait for the answer of call_person before you promise anything. If a person is being called, say that you are asking a colleague to join, and keep helping them while they wait. If nobody can join, apologise, offer ${bookingSlug(desk) ? 'the calendar with show_booking or ' : ''}a call back, and save their name and phone number.`,
-    `ABOUT THE BUSINESS\n${agent.business || 'Nothing is written yet. Say that you are still learning about this business.'}`,
+    (agent.business || !platform) && `ABOUT THE BUSINESS\n${agent.business || 'Nothing is written yet. Say that you are still learning about this business.'}`,
+    platform && `THE PLATFORM YOU SELL\n${platform}`,
     agent.policies && `BOOKING, PAYMENT AND REFUNDS. Explain these exactly as they are written, and never promise more.\n${agent.policies}`,
     agent.rules && `RULES FROM THE BUSINESS. Follow them always, together with WHAT YOU MAY SAY.\n${agent.rules}`,
     desk.script.length > 0 && `THE BUSINESS'S OWN CALL SCRIPT. Follow its order and ideas in your own words.\n${desk.script.map((step, at) => `${at + 1}. ${quote(step.title)}: ${quote(step.text)}`).join('\n').slice(0, 5000)}`,
     agent.questions.length > 0 && `QUESTIONS AND DOUBTS, WITH THE RIGHT ANSWER\n${answersText(agent.questions)}`,
-    desk.items.length > 0 ? `THE SALES FOLDER. Use the id with show_item.\n${folderText(desk)}` : 'The sales folder is empty, so there is nothing to show.',
+    showable(desk).length > 0 ? `THE SALES FOLDER. Use the id with show_item. Show an item only when it answers what the visitor just said or asked, and for an item with SHOW IT WHEN only then. When none fits, show nothing and just talk: never put up the nearest one, and never say that something is on their screen when it is not. Take an item away with hide_item once you talk about something else.\n${folderText(desk)}` : 'The sales folder is empty, so there is nothing to show.',
     `NOW\nIt is ${when} (${desk.timezone}).${known ? ` You already have: ${known}. Do not ask for it again.` : ''}`,
     talked.length || call.joins > 0
       ? `THIS CALL ALREADY STARTED. The line dropped for a moment. Do not greet them or introduce yourself again. Say one short sentence and go on from here.\n${notesText(call.notes)}\nLast words:\n${talked.map(line => `${line.from === 'agent' ? 'You' : 'Visitor'}: ${quote(line.text).slice(0, 300)}`).join('\n')}`
@@ -168,12 +181,12 @@ const tool = (name, description, properties = {}, required = [], quiet = false) 
 const NOTES = { need: words('What they need, in one sentence'), budget: words('Their budget, if they said one'), objections: words('Their doubts, short'), next_step: words('What should happen next, short') };
 export function toolsFor(desk) {
   return [
-    desk.items.length > 0 && tool('show_item', 'Puts one item of the sales folder on the visitor\'s screen: a picture, a file, a video, or an offer with its price and pay button.', { id: words('The id of the item, exactly as written in the sales folder') }, ['id']),
-    desk.items.length > 0 && tool('hide_item', 'Clears the visitor\'s screen.'),
+    showable(desk).length > 0 && tool('show_item', 'Puts one item of the sales folder on the visitor\'s screen: a picture, a file, a video, or an offer with its price and pay button.', { id: words('The id of the item, exactly as written in the sales folder') }, ['id']),
+    showable(desk).length > 0 && tool('hide_item', 'Clears the visitor\'s screen.'),
     bookingSlug(desk) && tool('show_booking', 'Puts a button on the visitor\'s screen that opens the calendar, so they choose a time themselves.'),
     tool('save_customer', 'Saves the visitor\'s details after they said them. Repeat a phone number back to them before you save it.', { name: words('Their name'), phone: words('Their phone number, digits only, with the country code if they said it'), email: words('Their email address') }),
     tool('update_notes', 'Saves what you have learned. Send only what is new or changed.', { ...NOTES, interest: words('How interested they are', { enum: INTERESTS }) }, [], true),
-    tool('look_up', 'Searches everything the business has written, when the answer is not in your instructions.', { question: words('The question, with its important words in Arabic and in English') }, ['question']),
+    tool('look_up', 'Searches everything the business has written: its guides, its files and its answers. Use it whenever the answer is not in your instructions.', { question: words('The question, with its important words in Arabic and in English') }, ['question']),
     tool('call_person', 'Asks a salesperson to join this call.', { reason: words('Why, in one short sentence'), ...NOTES }, ['reason', 'need']),
     tool('end_call', 'Ends the call, after you have both said goodbye.', { result: words('How it ended', { enum: Object.keys(RESULTS) }), summary: words('Two or three sentences for the sales team: what they needed, what you showed, how it ended'), next_step: words('What the team should do next, short') }, ['result', 'summary']),
   ].filter(Boolean);
@@ -199,8 +212,8 @@ const notesFrom = args => Object.fromEntries([['need', short(args.need, 400)], [
 export function actAs(desk, deskId, call, act, input, { texts = [], people = false } = {}) {
   const args = input && typeof input === 'object' && !Array.isArray(input) ? input : {};
   if (act === 'show_item') {
-    const item = desk.items.find(row => row.id === args.id) ?? desk.items.find(row => row.title.trim().toLowerCase() === short(args.id, 120).toLowerCase());
-    if (!item) return { reply: { ok: false, problem: 'There is no item with this id. Use an id from the sales folder.' } };
+    const items = showable(desk), item = items.find(row => row.id === args.id) ?? items.find(row => row.title.trim().toLowerCase() === short(args.id, 120).toLowerCase());
+    if (!item) return { reply: { ok: false, problem: 'There is no item with this id. Use an id from the sales folder, or show nothing and just talk.' } };
     const pays = item.kind === 'offer' && Boolean(item.productId || item.url);
     return {
       reply: { ok: true, on_screen: item.title, ...(item.price ? { price: item.price } : {}), ...(item.body ? { details: item.body } : {}), ...(pays ? { pay_button: 'They can press it now.' } : {}) },
@@ -220,7 +233,8 @@ export function actAs(desk, deskId, call, act, input, { texts = [], people = fal
   }
   if (act === 'update_notes') { const notes = notesFrom(args); return { reply: { ok: true }, ...(Object.keys(notes).length ? { notes } : {}) }; }
   if (act === 'look_up') {
-    const found = findAnswers([...agentFrom(desk.agent).questions.map(({ q, a }) => ({ name: q, text: a })), ...texts], short(args.question, 400));
+    const known = texts.filter(row => !row.item || sameFile(desk, row.item, row.url));
+    const found = findAnswers([...agentFrom(desk.agent).questions.map(({ q, a }) => ({ name: q, text: a })), ...itemTexts(desk), ...known], short(args.question, 400), 4);
     return { reply: found.length ? { ok: true, found } : { ok: false, problem: 'Nothing is written about this. Say that you do not have this information.' } };
   }
   if (act === 'call_person') {

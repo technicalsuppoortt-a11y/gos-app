@@ -9,6 +9,10 @@ import { defineSecret, defineString } from 'firebase-functions/params';
 import { deliverMessage } from './delivery.js';
 import { chargeEmail, refundRejectedEmail } from './email-metering.js';
 import { BillingError } from './billing-engine.js';
+import { sendMeetingMails } from './sales-desk-meetings.js';
+import { tidyRecordings } from './sales-desk-recordings.js';
+import { forgetVisitors } from './sales-desk-visitors.js';
+import { getStorage } from 'firebase-admin/storage';
 export const resendKey = defineSecret('RESEND_API_KEY');
 export const portalSender = defineString('COMMERCE_PORTAL_FROM', { default: '' });
 const origin = defineString('APP_ORIGIN', { default: 'https://app.upklick.net' });
@@ -146,7 +150,14 @@ export async function deliverWebhook(endpoint, payload, deliveryId) {
   });
 }
 export const processCommerceDeliveries = onSchedule({ region: 'us-central1', schedule: 'every 1 minutes', secrets: [resendKey], maxInstances: 1 }, async () => {
-  const db = getFirestore(), jobs = await db.collectionGroup('commerceDeliveries').where('status', '==', 'queued').limit(50).get();
+  const db = getFirestore();
+  // The emails about booked sales meetings share this schedule, so they need no scheduler of their own.
+  const meetings = sendMeetingMails(db, { mail: { key: resendKey.value(), sender: portalSender.value() }, origin: origin.value() }).catch(error => console.error('Could not send the meeting emails', error));
+  // Call recordings are deleted here too, when their days are over.
+  const recordings = tidyRecordings(db, { bucket: getStorage().bucket() }).catch(error => console.error('Could not tidy up the call recordings', error));
+  // And who was on the pages of an account, once their page has been closed for a while.
+  const visitors = forgetVisitors(db.collectionGroup('visitors'), Date.now()).catch(error => console.error('Could not forget the page visitors', error));
+  const jobs = await db.collectionGroup('commerceDeliveries').where('status', '==', 'queued').limit(50).get();
   for (const job of jobs.docs) {
     const claimed = await db.runTransaction(async tx => { if ((await tx.get(job.ref)).data()?.status !== 'queued') return false; tx.update(job.ref, { status: 'processing' }); return true; });
     if (!claimed) continue;
@@ -269,4 +280,5 @@ export const processCommerceDeliveries = onSchedule({ region: 'us-central1', sch
       });
     }
   }
+  await Promise.all([meetings, recordings, visitors]);
 });

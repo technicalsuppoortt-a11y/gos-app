@@ -1,11 +1,15 @@
-import { useMemo, useState, type FormEvent, type ReactNode } from 'react';
-import { ArrowDown, ArrowUp, Check, Loader2 } from 'lucide-react';
+import { useMemo, useState, type FormEvent } from 'react';
+import { ArrowDown, ArrowUp, Check, Loader2, UserPlus } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { useCloudState } from '../../backend/workspace';
 import { WorkspaceMediaPickerButton } from '../../components/media-storage/WorkspaceMediaPicker';
 import { KEYS, readPages } from '../booking/model';
 import { useCopy } from './copy';
 import { askDesk, pageLink, saveDesk, type DeskFallbackSetting, type DeskSettings, type DeskUsage, type Rep, type WeekDay } from './desk';
 import { deskError } from './deskText';
+import { dateText } from './format';
+import { PageCard } from './PageCard';
+import { Row, Switch } from './SettingsParts';
 
 const WEEK: WeekDay[] = ['Sat', 'Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
 const CURRENCIES = ['EGP', 'SAR', 'AED', 'KWD', 'QAR', 'BHD', 'OMR', 'JOD', 'USD', 'EUR', 'GBP'];
@@ -13,19 +17,13 @@ const CURRENCIES = ['EGP', 'SAR', 'AED', 'KWD', 'QAR', 'BHD', 'OMR', 'JOD', 'USD
 const dayName = (day: WeekDay, language: string) => new Intl.DateTimeFormat(language === 'ar' ? 'ar-EG' : language, { weekday: 'short', timeZone: 'UTC' }).format(new Date(Date.UTC(1970, 0, 4 + ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(day))));
 const timezones = (): string[] => { try { return Intl.supportedValuesOf('timeZone'); } catch { return ['Africa/Cairo', 'Asia/Riyadh', 'Asia/Dubai', 'Europe/Amsterdam', 'Europe/Berlin', 'Europe/London', 'UTC']; } };
 
-export function Row({ title, text, children }: { title: string; text?: string; children: ReactNode }) {
-  return <div className="sdk-setting"><div><b>{title}</b>{text && <small>{text}</small>}</div>{children}</div>;
-}
-export function Switch({ on, label, onChange }: { on: boolean; label: string; onChange: (on: boolean) => void }) {
-  return <button type="button" role="switch" aria-checked={on} aria-label={label} className="sdk-switch" onClick={() => onChange(!on)}><i /></button>;
-}
-
-export function SettingsTab({ desk, reps, usage }: { desk: DeskSettings; reps: Rep[]; usage: DeskUsage | null }) {
+export function SettingsTab({ desk, reps, usage, texts, translator }: { desk: DeskSettings; reps: Rep[]; usage: DeskUsage | null; /** The platform pays for turning sound into text. */ texts: boolean; /** Whose AI translates the chat, when the platform pays for that. */ translator: string }) {
   const { t, language } = useCopy();
   const [value, setValue] = useState(desk);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState('');
+  const [sure, setSure] = useState(false);
   useCloudState<unknown[]>(KEYS.pages, []); // Draws this again when the booking calendars arrive.
   const calendars = readPages().filter(page => page.slug), zones = useMemo(timezones, []);
   const set = (patch: Partial<DeskSettings>) => { setValue(current => ({ ...current, ...patch })); setSaved(false); };
@@ -40,11 +38,13 @@ export function SettingsTab({ desk, reps, usage }: { desk: DeskSettings; reps: R
     // Only what this form shows, so a teammate's work in the sales folder is never overwritten.
     const known: Partial<DeskSettings> = {
       live: rest.live, name: rest.name, logoUrl: rest.logoUrl, color: rest.color, language: rest.language, headline: rest.headline, timezone: rest.timezone, countryCode: rest.countryCode, currency: rest.currency,
-      contact: rest.contact, mode: rest.mode, ringSeconds: Number(rest.ringSeconds), waitSeconds: Number(rest.waitSeconds), useShifts: rest.useShifts, hours: rest.hours, fallbacks: rest.fallbacks, ...(slug !== desk.slug ? { slug } : {}),
+      contact: rest.contact, mode: rest.mode, ringSeconds: Number(rest.ringSeconds), waitSeconds: Number(rest.waitSeconds), useShifts: rest.useShifts, hours: rest.hours, afterForm: rest.afterForm, meetings: rest.meetings, recording: { ...rest.recording, days: Number(rest.recording.days) }, listening: rest.listening, translate: rest.translate, visitors: rest.visitors, page: rest.page, nudge: { ...rest.nudge, pages: rest.nudge.pages.map(part => part.trim()).filter(Boolean) }, fallbacks: rest.fallbacks, ...(slug !== desk.slug ? { slug } : {}),
     };
-    try { await saveDesk(known); setSaved(true); } catch (failure) { setError(deskError(failure, t)); } finally { setSaving(false); }
+    try { await saveDesk(known, sure); setSaved(true); setSure(false); } catch (failure) { setError(deskError(failure, t)); } finally { setSaving(false); }
   };
   const saveRep = async (rep: Rep, patch: { receiving?: boolean; share?: number | null }) => { setError(''); try { await askDesk('saveRep', { uid: rep.uid, ...patch }); } catch (failure) { setError(deskError(failure, t)); } };
+  // Confirmed once by a manager, for each of the two. Switching one off and on again asks again.
+  const unconfirmed = (['recording', 'listening'] as const).filter(what => value[what].on && !(desk[what].on && desk.confirmed?.[what])), confirmed = (['recording', 'listening'] as const).map(what => value[what].on && desk[what].on && desk.confirmed?.[what]).find(Boolean) || null;
   const fallbackName = { details: t('Leave a number', 'ترك رقم'), booking: t('Pick a time', 'اختيار موعد'), video: t('Watch a video', 'مشاهدة فيديو') };
 
   return (
@@ -63,13 +63,14 @@ export function SettingsTab({ desk, reps, usage }: { desk: DeskSettings; reps: R
           <label>{t('From', 'من')}<input type="time" required value={value.hours.startTime} onChange={event => set({ hours: { ...value.hours, startTime: event.target.value } })} /></label>
           <label>{t('To', 'إلى')}<input type="time" required value={value.hours.endTime} onChange={event => set({ hours: { ...value.hours, endTime: event.target.value } })} /></label>
         </div>}
+        <Row title={t('Offer a call after a form', 'اعرض مكالمة بعد إرسال النموذج')} text={t('When someone sends a form on your published pages and a salesperson is free, they can talk or write to you right away. Your calendar shows there too when it is on.', 'عندما يرسل شخص نموذجًا في صفحاتك المنشورة ويكون أحد فريقك متاحًا، يمكنه التحدث أو الكتابة إليك فورًا. ويظهر تقويمك هناك أيضًا إذا كان مفعّلًا.')}><Switch on={value.afterForm} label={t('Offer a call after a form', 'اعرض مكالمة بعد إرسال النموذج')} onChange={afterForm => set({ afterForm })} /></Row>
         <Row title={t('Follow team shifts', 'اتباع ورديات الفريق')} text={t('Someone outside their shift in Settings, Team does not get calls.', 'لا تصل المكالمات لمن هو خارج ورديته المحددة في إعدادات الفريق.')}><Switch on={value.useShifts} label={t('Follow team shifts', 'اتباع ورديات الفريق')} onChange={useShifts => set({ useShifts })} /></Row>
         <Row title={t('Time zone', 'المنطقة الزمنية')}><select aria-label={t('Time zone', 'المنطقة الزمنية')} dir="ltr" value={value.timezone} onChange={event => set({ timezone: event.target.value })}>{(zones.includes(value.timezone) ? zones : [value.timezone, ...zones]).map(zone => <option key={zone}>{zone}</option>)}</select></Row>
       </section>
 
       <section className="sac-card">
-        <h2>{t('Sales team', 'فريق المبيعات')}</h2>
-        <p>{t('Add people in Settings, Team with access to AI Sales Agent. They show here after they open this page once.', 'أضف الأشخاص من الإعدادات ثم الفريق مع صلاحية AI Sales Agent. يظهرون هنا بعد فتح هذه الصفحة مرة واحدة.')}</p>
+        <header className="sdk-team-head"><h2>{t('Sales team', 'فريق المبيعات')}</h2><Link className="sac-secondary" to="/dashboard/settings/team?addSales=1"><UserPlus size={16} />{t('Add a salesperson', 'أضف موظف مبيعات')}</Link></header>
+        <p>{t('Add each person with their own email and password. They show here after they sign in and open this page once.', 'أضف كل شخص ببريده الإلكتروني وكلمة مرور خاصة به. يظهر هنا بعد أن يسجل الدخول ويفتح هذه الصفحة مرة واحدة.')}</p>
         <ul className="sdk-rows">{reps.map(rep => <li key={rep.uid}>
           <div><b><bdi>{rep.name || rep.email}</bdi></b><small><bdi dir="ltr">{rep.email}</bdi></small></div>
           <div className="sdk-row-actions">
@@ -77,6 +78,44 @@ export function SettingsTab({ desk, reps, usage }: { desk: DeskSettings; reps: R
             <Switch on={rep.receiving} label={t('Calls ring for {name}', 'المكالمات ترن عند {name}', { name: rep.name || rep.email })} onChange={receiving => void saveRep(rep, { receiving })} />
           </div>
         </li>)}</ul>
+      </section>
+
+      <section className="sac-card">
+        <h2>{t('Booked meetings', 'المواعيد المحجوزة')}</h2>
+        <Row title={t('Hold them in the call room', 'اعقدها في غرفة المكالمات')} text={t('Each booking gets its own link by email. At the time, the customer comes in with one press and it rings for the right salesperson first.', 'يحصل كل حجز على رابطه الخاص بالبريد. في الموعد يدخل العميل بضغطة واحدة وترن المكالمة عند الموظف المناسب أولًا.')}><Switch on={value.meetings.on} label={t('Hold them in the call room', 'اعقدها في غرفة المكالمات')} onChange={on => set({ meetings: { ...value.meetings, on, pages: on && !value.meetings.pages.length && calendars.length === 1 ? [calendars[0].id] : value.meetings.pages } })} /></Row>
+        {value.meetings.on && <>
+          <fieldset className="sdk-pages"><legend>{t('For bookings on these pages', 'للحجوزات من هذه الصفحات')}</legend>
+            {calendars.map(page => <label key={page.id}><input type="checkbox" checked={value.meetings.pages.includes(page.id)} onChange={event => set({ meetings: { ...value.meetings, pages: event.target.checked ? [...value.meetings.pages, page.id] : value.meetings.pages.filter(id => id !== page.id) } })} /><bdi>{page.name || page.slug}</bdi></label>)}
+            {!calendars.length && <p>{t('You have no booking page yet. Make one under Booking first.', 'ليس لديك صفحة حجز بعد. أنشئ واحدة من قسم الحجوزات أولًا.')}</p>}
+          </fieldset>
+          <Row title={t('Send reminders', 'أرسل تذكيرات')} text={t('One email a day before and one an hour before, with a button to move or cancel.', 'رسالة قبل الموعد بيوم وأخرى قبله بساعة، مع زر لتغيير الموعد أو إلغائه.')}><Switch on={value.meetings.remind} label={t('Send reminders', 'أرسل تذكيرات')} onChange={remind => set({ meetings: { ...value.meetings, remind } })} /></Row>
+        </>}
+      </section>
+
+      <section className="sac-card">
+        <h2>{t('Visitors on your pages', 'زوار صفحاتك')}</h2>
+        <Row title={t('Show who is on your pages now', 'اعرض من على صفحاتك الآن')} text={t('Your team sees which page is open and for how long, on the Calls page. No name, no history, and nothing is stored on the visitor\'s device. Mention it in your privacy notice.', 'يرى فريقك في صفحة المكالمات أي صفحة مفتوحة ومنذ متى. بدون اسم وبدون سجل، ولا يُحفظ شيء على جهاز الزائر. اذكر ذلك في سياسة الخصوصية.')}><Switch on={value.visitors.on} label={t('Show who is on your pages now', 'اعرض من على صفحاتك الآن')} onChange={on => set({ visitors: { on } })} /></Row>
+        <Row title={t('Quiet button "Someone is free now"', 'زر هادئ "يوجد شخص متاح الآن"')} text={t('Shows after 30 seconds, only when somebody is free, and once a visit. Never on a page where people pay.', 'يظهر بعد 30 ثانية فقط عندما يكون أحد فريقك متاحًا، ومرة واحدة في الزيارة. لا يظهر أبدًا في صفحة الدفع.')}><Switch on={value.nudge.on} label={t('Quiet button "Someone is free now"', 'زر هادئ "يوجد شخص متاح الآن"')} onChange={on => set({ nudge: { ...value.nudge, on } })} /></Row>
+        {value.nudge.on && <label className="sdk-under">{t('Only on these pages, one address on each line', 'في هذه الصفحات فقط، عنوان واحد في كل سطر')}<textarea rows={3} maxLength={4000} dir="ltr" placeholder="/prices" value={value.nudge.pages.join('\n')} onChange={event => set({ nudge: { ...value.nudge, pages: event.target.value.split('\n') } })} /><small>{t('A part of the address is enough. Leave it empty for all your pages.', 'يكفي جزء من العنوان. اتركه فارغًا لكل صفحاتك.')}</small></label>}
+        {(value.visitors.on || value.nudge.on) && <p className="sdk-hint">{t('Publish your funnels and website pages again so they get this. On another website, copy the button code again.', 'انشر صفحاتك ومسارات البيع مرة أخرى حتى تعمل بها هذه الميزة. وفي المواقع الأخرى انسخ كود الزر من جديد.')}</p>}
+      </section>
+
+      <section className="sac-card">
+        <h2>{t('Chat in two languages', 'محادثة بلغتين')}</h2>
+        <p>{t('When the other person writes in another language, Chrome on a computer translates the message on the device, free and always. The original stays under it.', 'عندما يكتب الطرف الآخر بلغة أخرى، يترجم متصفح Chrome على الكمبيوتر الرسالة على الجهاز نفسه مجانًا ودائمًا. ويبقى النص الأصلي تحتها.')}</p>
+        <Row title={t('Translate on phones and other browsers too', 'ترجم على الهواتف والمتصفحات الأخرى أيضًا')} text={translator ? t('{company} translates the chat messages there, after one press. Visitors read this before they call.', 'تترجم {company} رسائل المحادثة هناك بعد ضغطة واحدة. ويقرأ الزوار ذلك قبل الاتصال.', { company: translator }) : t('The platform has not switched this on yet.', 'لم تفعّل المنصة هذه الميزة بعد.')}><Switch on={value.translate.on} label={t('Translate on phones and other browsers too', 'ترجم على الهواتف والمتصفحات الأخرى أيضًا')} onChange={on => set({ translate: { on } })} /></Row>
+      </section>
+
+      <section className="sac-card">
+        <h2>{t('Recording and listening', 'التسجيل والاستماع')}</h2>
+        <Row title={t('Record the sound of calls', 'سجّل صوت المكالمات')} text={t('We ask the visitor first. If they say no, the call goes on and nothing is kept. The picture is never recorded.', 'نسأل الزائر أولًا. إذا رفض تستمر المكالمة ولا يُحفظ شيء. لا يتم تسجيل الصورة أبدًا.')}><Switch on={value.recording.on} label={t('Record the sound of calls', 'سجّل صوت المكالمات')} onChange={on => set({ recording: { ...value.recording, on } })} /></Row>
+        {value.recording.on && <>
+          <Row title={t('Delete recordings after', 'احذف التسجيلات بعد')} text={t('The text goes with them. A change also counts for the recordings you have now.', 'يُحذف النص معها. أي تغيير يسري على التسجيلات الحالية أيضًا.')}><span className="sdk-number"><input type="number" min={1} max={730} required aria-label={t('Delete recordings after', 'احذف التسجيلات بعد')} value={value.recording.days} onChange={event => set({ recording: { ...value.recording, days: Number(event.target.value) } })} />{t('days', 'يوم')}</span></Row>
+          <Row title={t('Write down what was said', 'اكتب ما قيل')} text={texts ? t('OpenAI turns the sound into text and a short summary. The visitor is told before they say yes.', 'تحوّل OpenAI الصوت إلى نص وملخص قصير. يُخبر الزائر بذلك قبل أن يوافق.') : t('The platform has not switched this on yet. You can still listen to the sound.', 'لم تفعّل المنصة هذه الميزة بعد. ما زال بإمكانك الاستماع إلى الصوت.')}>{(texts || value.recording.text) && <Switch on={value.recording.text} label={t('Write down what was said', 'اكتب ما قيل')} onChange={text => set({ recording: { ...value.recording, text } })} />}</Row>
+        </>}
+        <Row title={t('Managers may listen to live calls', 'يمكن للمديرين الاستماع إلى المكالمات المباشرة')} text={t('Visitors read this before they call, and the salesperson sees it the whole time. Joining a call openly is always possible.', 'يقرأ الزائر ذلك قبل الاتصال، ويراه الموظف طوال الوقت. الانضمام العلني إلى المكالمة متاح دائمًا.')}><Switch on={value.listening.on} label={t('Managers may listen to live calls', 'يمكن للمديرين الاستماع إلى المكالمات المباشرة')} onChange={on => set({ listening: { on } })} /></Row>
+        {unconfirmed.length > 0 && <label className="sdk-sure"><input type="checkbox" required checked={sure} onChange={event => setSure(event.target.checked)} /><span>{t('I confirm that my team knows about this and that our local law allows it. In Germany and some other countries the works council has to agree first.', 'أؤكد أن فريقي يعلم بذلك وأن القانون المحلي يسمح به. في ألمانيا وبعض الدول الأخرى يجب أن يوافق مجلس العاملين أولًا.')}</span></label>}
+        {!unconfirmed.length && confirmed && <p className="sdk-hint">{t('Confirmed by {name} on {date}.', 'أكّده {name} في {date}.', { name: confirmed.name, date: dateText(confirmed.at, language) })}</p>}
       </section>
 
       {usage && (usage.reps !== null || usage.minutes !== null || usage.price > 0) && <section className="sac-card">
@@ -125,6 +164,8 @@ export function SettingsTab({ desk, reps, usage }: { desk: DeskSettings; reps: R
           </div>
         </div>
       </section>
+
+      <PageCard desk={value} onChange={page => set({ page })} />
       </div>
 
       <footer className="sdk-save">

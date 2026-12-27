@@ -5,6 +5,7 @@ import { useCopy, type Copy } from './copy';
 import { controlError } from './deskText';
 import { useSince } from './IncomingCall';
 import { COMPANY, type VoiceName } from './voiceLine';
+import { Row as Setting, Switch } from './SettingsParts';
 import './ai-sales-agent.css';
 import './live.css';
 import './desk.css';
@@ -15,11 +16,11 @@ type View = {
   on: boolean; everyone: boolean; rows: Row[]; live: LiveNow[];
   longestCall?: number; price?: number; currency?: string;
   /** `on`: the AI voice can be used. Only the platform sees whose voice it is, and the end of each key. */
-  ai: { voice?: VoiceName; keys?: Record<VoiceName, string>; on?: boolean; price?: number; longest?: number; minutes: number; used?: number };
+  ai: { voice?: VoiceName; keys?: Record<VoiceName, string>; on?: boolean; price?: number; longest?: number; minutes: number; used?: number; /** The platform pays for turning recordings into text. */ transcripts?: boolean; textKey?: boolean; /** And for translating chats. */ translations?: boolean };
   allowed?: boolean; caps?: { reps: number | null; minutes: number | null };
 };
 type Change = {
-  on?: boolean; everyone?: boolean; longestCall?: number; price?: number; ai?: { voice?: VoiceName; key?: string; price?: number; longest?: number; minutes?: number };
+  on?: boolean; everyone?: boolean; longestCall?: number; price?: number; ai?: { voice?: VoiceName; key?: string; price?: number; longest?: number; minutes?: number; transcripts?: boolean; translations?: boolean };
   row?: { id: string; on?: boolean; reps?: number | null; minutes?: number | null; aiMinutes?: number | null };
 };
 const SHOWN = 50;
@@ -67,7 +68,7 @@ export function ControlPage({ scope }: { scope: 'platform' | 'admin' }) {
   const rowName = useCallback((row: Row) => (row.id === 'none' ? t('Accounts with no admin', 'حسابات بلا مسؤول') : row.name || row.email), [t]);
   const rows = useMemo(() => (view?.rows ?? []).filter(row => !words || `${rowName(row)} ${row.email}`.toLowerCase().includes(words)), [view, words, rowName]);
 
-  const withAi = Boolean(view?.ai.on);
+  const withAi = Boolean(view?.ai.on), hasKey = Object.values(view?.ai.keys ?? {}).some(Boolean);
   return (
     <div className="sac-page sdk-page sdk-control">
       <header className="sac-head">
@@ -110,6 +111,15 @@ export function ControlPage({ scope }: { scope: 'platform' | 'admin' }) {
             </section>
           </div>
           {platform && <AiCard ai={view.ai} currency={view.currency ?? 'EUR'} saving={saving} save={save} />}
+          {platform && <section className="sac-card">
+            <h2>{t('Paid AI extras', 'إضافات الذكاء الاصطناعي المدفوعة')}</h2>
+            <Setting title={t('Turn recordings into text', 'حوّل التسجيلات إلى نص')} text={view.ai.textKey ? t('Costs about $0.07 for a 15-minute call, paid on your own OpenAI account. It only runs for accounts that switch it on too, and for visitors who said yes.', 'يكلّف حوالي 0.07 دولار لكل مكالمة مدتها 15 دقيقة، وتُدفع من حساب OpenAI الخاص بك. يعمل فقط للحسابات التي تفعّله أيضًا، وللزوار الذين وافقوا.') : t('Needs an OpenAI key. Choose OpenAI above and add the key first.', 'يحتاج إلى مفتاح OpenAI. اختر OpenAI بالأعلى وأضف المفتاح أولًا.')}>
+              {(view.ai.textKey || view.ai.transcripts) && <Switch on={Boolean(view.ai.transcripts)} label={t('Turn recordings into text', 'حوّل التسجيلات إلى نص')} onChange={transcripts => void save('transcripts', { ai: { transcripts } })} />}
+            </Setting>
+            <Setting title={t('Translate chats on phones and other browsers', 'ترجم المحادثات على الهواتف والمتصفحات الأخرى')} text={hasKey || view.ai.translations ? t('Usually well under $1 for 1,000 messages, paid on your own AI key. It only runs for accounts that switch it on too. Chrome on a computer translates for free without this.', 'عادة أقل بكثير من دولار لكل 1,000 رسالة، وتُدفع من مفتاح الذكاء الاصطناعي الخاص بك. يعمل فقط للحسابات التي تفعّله أيضًا. متصفح Chrome على الكمبيوتر يترجم مجانًا بدون ذلك.') : t('Needs an AI key. Add one above first.', 'يحتاج إلى مفتاح ذكاء اصطناعي. أضف واحدًا بالأعلى أولًا.')}>
+              {(hasKey || view.ai.translations) && <Switch on={Boolean(view.ai.translations)} label={t('Translate chats on phones and other browsers', 'ترجم المحادثات على الهواتف والمتصفحات الأخرى')} onChange={translations => void save('translations', { ai: { translations } })} />}
+            </Setting>
+          </section>}
           {!platform && withAi && <p className="sdk-info">{t('Each account can turn on an AI assistant that talks to visitors by voice. The usual limit is {count} minutes a month.', 'يمكن لكل حساب تفعيل مساعد ذكي يتحدث مع الزوار بالصوت. الحد المعتاد {count} دقيقة شهريًا.', { count: view.ai.minutes.toLocaleString('en-US') })}</p>}
           <section className="sac-card">
             <div className="sdk-section-head">

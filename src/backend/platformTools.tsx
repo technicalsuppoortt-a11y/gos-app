@@ -304,7 +304,7 @@ export function usePlatformTools(active = true) {
       ? ''
       : effectiveRole === 'ADMIN'
         ? authState.impersonation?.user.id ?? authState.user?.id ?? ''
-        : authState.user?.billingOwnerId || authState.user?.supportParentId || '';
+        : authState.user?.billingOwnerId || authState.user?.supportParentId || authState.user?.workspaceAdminId || '';
   // An admin's own pages are about all of their accounts. Inside one account, that account's own switch counts too.
   const accountId = authState.role === 'ADMIN' ? '' : authState.tenant?.id ?? '';
   const storeKey = `${effectiveRole ?? ''}:${adminOwnerId}:${accountId}`;

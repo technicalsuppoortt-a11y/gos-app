@@ -12,6 +12,22 @@ const RTC_CONFIG: RTCConfiguration = {
 };
 const CANDIDATE_BATCH_MS = 200;
 
+type Limits = Pick<RTCRtpEncodingParameters, 'maxBitrate' | 'maxFramerate' | 'scaleResolutionDownBy' | 'priority' | 'networkPriority'>;
+/** While a screen is shared the camera steps back, so a page they open reaches the visitor sooner. */
+const CAMERA_BESIDE_SCREEN: Limits = { maxBitrate: 200_000, maxFramerate: 15, scaleResolutionDownBy: 2, priority: 'low', networkPriority: 'low' };
+const CAMERA_ALONE: Limits = { maxBitrate: undefined, maxFramerate: undefined, scaleResolutionDownBy: 1, priority: 'low', networkPriority: 'low' };
+const SHARED_SCREEN: Limits = { maxBitrate: 2_500_000, maxFramerate: 15, priority: 'high', networkPriority: 'high' };
+
+/** A browser that does not know one of these keeps its own way, and the picture still goes through. */
+async function limit(sender: RTCRtpSender | undefined, limits: Limits) {
+  try {
+    const settings = sender?.getParameters();
+    if (!sender || !settings?.encodings?.length) return;
+    Object.assign(settings.encodings[0], limits);
+    await sender.setParameters(settings);
+  } catch (error) { console.warn('AI Sales Agent:', (error as Error).message); }
+}
+
 type PeerEvents = {
   onRemote: (stream: MediaStream) => void;
   /** The visitor's side only: the salesperson's shared screen. It stays silent until they share something. */
@@ -36,10 +52,10 @@ export class CallPeer {
   constructor(side: CallSide, local: MediaStream | null, events: PeerEvents) {
     this.events = events;
     if (side === 'guest') {
-      // Both lines are always offered, so someone without a camera still sees and hears the other side.
+      // Both lines are always open in both directions. Someone without a camera or microphone still sees and hears
+      // the other side, and can turn theirs on later with nothing to negotiate.
       for (const kind of ['audio', 'video'] as const) {
-        const track = local?.getTracks().find(item => item.kind === kind);
-        this.pc.addTransceiver(track ?? kind, { direction: track ? 'sendrecv' : 'recvonly', streams: local ? [local] : [] });
+        this.pc.addTransceiver(local?.getTracks().find(item => item.kind === kind) ?? kind, { direction: 'sendrecv', streams: [local ?? new MediaStream()] });
       }
       // A third line, kept open for the shared screen, so sharing starts at once with nothing to negotiate.
       this.pc.addTransceiver('video', { direction: 'recvonly' });
@@ -64,9 +80,17 @@ export class CallPeer {
     return this.pc.getTransceivers().filter(line => line.receiver.track.kind === 'video')[1];
   }
 
+  /** Sends this camera or microphone to the other side, or none. The first line of a kind is always theirs. */
+  async send(kind: 'audio' | 'video', track: MediaStreamTrack | null) {
+    await this.pc.getTransceivers().find(line => line.receiver.track.kind === kind)?.sender.replaceTrack(track);
+  }
+
   /** The host's side: show this screen to the visitor, or stop when there is none. */
   async shareScreen(track: MediaStreamTrack | null) {
-    await this.screenLine?.sender.replaceTrack(track);
+    const camera = this.pc.getTransceivers().find(line => line.receiver.track.kind === 'video')?.sender, screen = this.screenLine?.sender;
+    await limit(camera, track ? CAMERA_BESIDE_SCREEN : CAMERA_ALONE);
+    if (track) await limit(screen, SHARED_SCREEN);
+    await screen?.replaceTrack(track);
   }
 
   private flush() {
@@ -87,7 +111,12 @@ export class CallPeer {
     this.round = round;
     await this.pc.setRemoteDescription({ type: 'offer', sdp });
     await this.acceptWaiting(round);
+    // Open in both directions even without a camera or microphone, so they can be turned on later with nothing to negotiate.
     const screen = this.screenLine;
+    for (const kind of ['audio', 'video']) {
+      const line = this.pc.getTransceivers().find(item => item.receiver.track.kind === kind);
+      if (line && line.direction !== 'sendrecv') line.direction = 'sendrecv';
+    }
     if (screen && screen.direction !== 'sendonly') screen.direction = 'sendonly';
     const answer = await this.pc.createAnswer();
     await this.pc.setLocalDescription(answer);

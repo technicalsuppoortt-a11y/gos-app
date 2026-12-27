@@ -65,10 +65,20 @@ try {
     assert.equal((await desk.collection('calls').get()).size, 0, 'a test leaves no call'); assert.ok(!(await desk.get()).data().agent.rules.includes('politics'));
   });
 
+  await step('it learns the whole platform with one switch, and a file of the sales folder after somebody saved its text', async () => {
+    const { items = [] } = (await desk.get()).data(), url = 'https://firebasestorage.googleapis.com/v0/b/demo/o/prices.pdf?alt=media'; await desk.set({ items: [...items, { id: 'prices', kind: 'pdf', title: 'Prices.pdf', body: '', url, ai: true }] }, { merge: true });
+    await rep.getByRole('button', { name: 'See what it knows' }).click(); await rep.getByText('Free trial', { exact: true }).click(); await rep.getByText('A new Admin account gets a free trial of 14 days', { exact: false }).waitFor();
+    assert.equal(await rep.getByRole('link', { name: 'Download as a file' }).getAttribute('download'), 'UpKlick-en.md'); const business = rep.getByLabel('Your business'), written = await business.inputValue(), test = rep.getByRole('button', { name: 'Start a test' }); await business.fill(''); assert.equal(await test.isDisabled(), true, 'an assistant that knows nothing');
+    await rep.getByRole('switch', { name: 'It knows the whole platform' }).click(); assert.equal(await test.isEnabled(), true, 'the platform is enough to talk about'); await business.fill(written); await rep.getByRole('button', { name: 'Save the AI assistant' }).click(); await eventually(async () => (await desk.get()).data().agent.platform === true, 'the switch is saved');
+    const row = rep.locator('.sdk-rows li').filter({ hasText: 'Prices.pdf' }); await row.getByText('It does not know this file yet').waitFor(); await row.getByRole('button', { name: 'Read with AI' }).click(); await rep.getByText('Only files from your Media Storage can be read.', { exact: false }).waitFor();
+    await row.getByRole('button', { name: 'Write it yourself' }).click(); await row.getByLabel('What stands in the file').fill('The evening course costs 900 EGP.'); await row.getByRole('button', { name: 'Save this text' }).click(); await row.getByText('It knows this file. Letters: 33').waitFor(); await shot(rep, 'g3-knows-en');
+    await rep.getByRole('switch', { name: 'It knows the whole platform' }).click(); await rep.getByRole('button', { name: 'Save the AI assistant' }).click(); await eventually(async () => (await desk.get()).data().agent.platform === false, 'off again'); await desk.set({ items }, { merge: true });
+  });
+
   await step('the Knowledge Base is copied, and the assistant finds the answer in it', async () => {
     await rep.getByRole('button', { name: 'Copy my Knowledge Base' }).click();
     await rep.getByText('Course questions').waitFor(); await rep.getByText('No text could be read from these: Poster.png.', { exact: false }).waitFor();
-    assert.deepEqual((await desk.collection('knowledge').get()).docs.map(doc => doc.id), ['faq-1']);
+    assert.deepEqual((await desk.collection('knowledge').where('name', '!=', 'Prices.pdf').get()).docs.map(doc => doc.id), ['faq-1']);
     [visitor, session] = await visit(); callId = (await latest()).id;
     const answer = await session.act('look_up', { question: 'refund money back' }); assert.ok(JSON.stringify(answer).includes('14 days'), JSON.stringify(answer));
     await shot(rep, 'g3-knowledge-en');
@@ -79,7 +89,7 @@ try {
     await session.act('save_customer', { name: 'Mona Adel', phone: '01012345678' }); await session.act('update_notes', { need: 'Excel for her job', budget: 'About 1,000 EGP', objections: 'Worried about the time', interest: 'high' });
     await rep.getByRole('button', { name: 'Calls', exact: true }).click();
     const row = rep.getByRole('listitem').filter({ hasText: 'Mona Adel' }).first(); await row.waitFor(); await rep.getByRole('heading', { name: 'With the AI now' }).waitFor(); await row.getByText('Worried about the time').waitFor();
-    await rep.getByRole('button', { name: 'Join the call' }).waitFor(); await shot(rep, 'g4-desk-en');
+    await rep.getByRole('button', { name: 'Join with camera' }).waitFor(); await shot(rep, 'g4-desk-en');
   });
 
   await step('the assistant calls a person: it rings on any page with the summary', async () => {
@@ -88,7 +98,7 @@ try {
     assert.equal((await session.act('call_person', { reason: 'Wants to agree on the payment' })).ok, true);
     const alert = rep.getByRole('alertdialog', { name: 'Incoming call' }); await alert.getByText('Nour (AI) asks you to join').waitFor(); await alert.getByText('Wants to agree on the payment').waitFor(); await alert.getByText('Excel for her job').waitFor();
     await visitor.getByText('Asking a person to join', { exact: false }).waitFor(); await shot(rep, 'g5-ringing-en');
-    await rep.getByRole('button', { name: 'Join the call' }).click();
+    await rep.getByRole('button', { name: 'Join with camera' }).click();
   });
 
   await step('the salesperson joins the same call: the assistant leaves, and its notes and the offer are there', async () => {
@@ -142,7 +152,7 @@ try {
 
   await step('Arabic, Dutch, German, a phone and the dark theme', async () => {
     for (const [lang, name, phone, dark] of [['ar', 'المساعد الذكي', false, false], ['ar', 'المساعد الذكي', true, false], ['de', 'KI-Assistent', true, false], ['nl', 'AI-assistent', true, false], ['en', 'AI assistant', false, true]]) {
-      const page = await open(`${dashboard}?as=sara&lang=${lang}`, { phone }); if (dark) await page.evaluate(() => { document.documentElement.classList.add('dark'); document.querySelector('#root>div').style.background = '#0E0D22'; });
+      const page = await open(`${dashboard}?as=sara&lang=${lang}`, { phone }); await page.getByRole('button', { name, exact: true }).waitFor(); if (dark) await page.evaluate(() => { document.documentElement.classList.add('dark'); document.querySelector('#root>div').style.background = '#0E0D22'; });
       await page.getByRole('button', { name, exact: true }).click(); await page.locator('.sdk-try').waitFor(); assert.equal(await fits(page), true, `${lang} fits`);
       await shot(page, `g12-${lang}${phone ? '-phone' : ''}${dark ? '-dark' : ''}`);
       if (phone && lang === 'ar') { await page.locator('.sdk-try').scrollIntoViewIfNeeded(); await shot(page, 'g12-ar-phone-try'); }

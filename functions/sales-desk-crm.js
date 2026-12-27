@@ -71,7 +71,8 @@ const activity = (call, { type, kind = 'call', title, detail }, at) => ({ id: `s
 export async function recordInCrm(db, tenantId, call, { stage, forward = false, event, value, rep, extra = {}, countryCode, now }) {
   const root = db.doc(`tenants/${tenantId}`);
   const visitor = call.visitor ?? {}, at = new Date(now).toISOString();
-  const known = visitor.phone || visitor.email ? await findLead(root, visitor, countryCode) : null;
+  // Someone who sent a form just before the call is already in the CRM. The call belongs to that record.
+  const known = call.formLead ? { id: call.formLead } : visitor.phone || visitor.email ? await findLead(root, visitor, countryCode) : null;
   const key = phoneKey(visitor.phone, countryCode) || lower(visitor.email);
   const ownId = hash(`sales/${tenantId}/${call.id}`).slice(0, 32);
   const leadId = known?.id ?? (key ? hash(`sales/${tenantId}/${key}`).slice(0, 32) : call.leadId || ownId);

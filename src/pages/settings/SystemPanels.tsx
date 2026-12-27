@@ -186,10 +186,10 @@ export function TeamPanel() {
     void load();
   }, [load]);
 
-  const openAddMemberModal = useCallback((defaultToSupport = false) => {
+  const openAddMemberModal = useCallback((defaultToSupport = false, forRole = 'Manager') => {
     setError('');
     setShowPassword(false);
-    const targetRole = defaultToSupport ? 'Support' : 'Manager';
+    const targetRole = defaultToSupport ? 'Support' : forRole;
     const initial = permissionsForRole(targetRole);
     setDraft({
       id: crypto.randomUUID(),
@@ -213,9 +213,12 @@ export function TeamPanel() {
 
   useEffect(() => {
     const params = new URLSearchParams(location.search);
-    if (params.get('addSupport') === '1' && canManage) {
-      openAddMemberModal(true);
+    // Opened from another page: 'addSupport' for the lead team, 'addSales' for people who answer live calls.
+    if ((params.get('addSupport') === '1' || params.get('addSales') === '1') && canManage) {
+      if (params.get('addSales') === '1') openAddMemberModal(false, 'Sales');
+      else openAddMemberModal(true);
       params.delete('addSupport');
+      params.delete('addSales');
       const nextSearch = params.toString();
       navigate(
         {

@@ -10,3 +10,5 @@ export async function getDownloadURL(target: { fullPath: string }) {
 }
 export async function getBlob(target: { fullPath: string }) { const file = files.get(target.fullPath); if (!file) return new Blob(['Upklick demo download. No real customer files are included.'], { type: 'text/plain' }); return file; }
 export async function deleteObject(target: { fullPath: string }) { files.delete(target.fullPath); }
+/** Files of the demo stay in this browser, so there is nothing to tell a server about them. */
+export async function updateMetadata(_target: unknown, metadata: unknown) { return metadata; }

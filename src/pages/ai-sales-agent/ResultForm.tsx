@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
-import { Loader2 } from 'lucide-react';
-import { lengthOf, saveResult, skipResult, type CallRecord, type Outcome } from './desk';
+import { Loader2, Mail } from 'lucide-react';
+import { lengthOf, saveResult, skipResult, writeMail, type CallRecord, type Outcome } from './desk';
 import { deskError, lostReasons, outcomeName, visitorName } from './deskText';
 import { useCopy } from './copy';
 import { clock } from './format';
@@ -22,13 +22,14 @@ export function ResultForm({ call, currency, notes, onDone, canSkip = true }: { 
   const [nextAt, setNextAt] = useState(() => { if (!call.result?.nextAt) return ''; const at = new Date(call.result.nextAt); return new Date(at.getTime() - at.getTimezoneOffset() * 60_000).toISOString().slice(0, 16); });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const run = async (work: () => Promise<unknown>) => {
+  const run = async (work: () => Promise<unknown>, next = onDone) => {
     setBusy(true);
     setError('');
-    try { await work(); onDone(); } catch (failure) { setError(deskError(failure, t)); setBusy(false); }
+    try { await work(); next(); } catch (failure) { setError(deskError(failure, t)); setBusy(false); }
   };
-  const save = (event: FormEvent) => {
+  const save = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    const thenMail = (event.nativeEvent as SubmitEvent).submitter?.getAttribute('name') === 'mail';
     if (!outcome) return setError(t('Choose how the call went.', 'اختر نتيجة المكالمة.'));
     const sale = outcome === 'won' || outcome === 'qualified';
     const amount = sale ? Number(value.replace(/[٠-٩]/g, digit => String('٠١٢٣٤٥٦٧٨٩'.indexOf(digit))).replaceAll(',', '') || 0) : 0;
@@ -36,7 +37,11 @@ export function ResultForm({ call, currency, notes, onDone, canSkip = true }: { 
     void run(() => saveResult(call.id, {
       outcome, note, lostReason: outcome === 'lost' ? lostReason : '', nextStep, nextAt: nextAt ? new Date(nextAt).toISOString() : '',
       value: amount,
-    }, visitor));
+    }, visitor), () => {
+      // The email opens in its own window, so the next call can already ring while they write it.
+      if (thenMail) writeMail({ ...call, visitor: { ...call.visitor, ...visitor } });
+      onDone();
+    });
   };
   return (
     <form className="sdk-result" onSubmit={save} lang={language}>
@@ -63,6 +68,7 @@ export function ResultForm({ call, currency, notes, onDone, canSkip = true }: { 
       {call.agent && <details className="sdk-from-agent sdk-talk"><summary>{t('What {name} (AI) learned', 'ما عرفه {name} (ذكاء اصطناعي)', { name: call.agentName ?? '' })}</summary><NotesList notes={call.notes} seen={call.seen} /><AgentTalk call={call} /></details>}
       <footer>
         <button type="submit" className="sac-primary" disabled={busy}>{busy && <Loader2 size={17} className="sac-spin" />}{t('Save', 'حفظ')}</button>
+        {visitor.email && <button type="submit" name="mail" className="sac-secondary" disabled={busy}><Mail size={16} />{call.mails?.length ? t('Save and write another email', 'احفظ واكتب رسالة أخرى') : t('Save and write an email', 'احفظ واكتب رسالة')}</button>}
         <button type="button" className="sac-secondary" disabled={busy} onClick={() => (canSkip ? void run(() => skipResult(call.id)) : onDone())}>{canSkip ? t('Skip for now', 'تخطَّ الآن') : t('Close', 'إغلاق')}</button>
       </footer>
     </form>

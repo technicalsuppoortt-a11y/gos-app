@@ -1,22 +1,21 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { Check, Loader2, Mic, PhoneOff, Plus, RefreshCw, Trash2 } from 'lucide-react';
-import { gosApi, type GosSource } from '../../backend/gosApi';
+import { Check, Loader2, Mic, PhoneOff, Plus, Trash2 } from 'lucide-react';
 import { AgentVoice, openSpeaker, type AgentPhase, type TalkLine } from './agentVoice';
 import { CallChat } from './CallChat';
 import type { Shown } from './callStore';
 import { useCopy } from './copy';
-import { when } from './format';
-import { saveDesk, saveKnowledge, tryLink, type AgentNotes, type AgentSettings, type AgentSpeech, type AgentStyle, type AgentVoiceName, type DeskSettings, type DeskUsage } from './desk';
+import { saveDesk, tryLink, type AgentNotes, type AgentSettings, type AgentSpeech, type AgentStyle, type AgentVoiceName, type DeskSettings, type DeskUsage } from './desk';
 import { cameraError, deskError } from './deskText';
 import { AgentOrb, agentStatus, talkAsChat } from './LiveAgent';
+import { FilesCard, KnowledgeBaseCard, PlatformCard } from './KnowledgeCards';
 import { openMedia, stopMedia } from './media';
 import { NotesList } from './NotesList';
-import { Row, Switch } from './SettingsTab';
+import { Row, Switch } from './SettingsParts';
 import { isShowing, SharedView } from './SharedView';
 import type { VoiceName } from './voiceLine';
 
 const SPEECHES: Record<AgentSpeech, string> = { 'ar-EG': 'العربية (مصري)', 'ar-SA': 'العربية (خليجي)', ar: 'العربية (فصحى)', en: 'English', nl: 'Nederlands', de: 'Deutsch' };
-const FORM = 'sdk-agent-form', MOST_QUESTIONS = 40, MOST_TEXTS = 60;
+const FORM = 'sdk-agent-form', MOST_QUESTIONS = 40;
 
 /** Everything about the AI assistant: when it answers, who it is, what it knows, what it may do, and a way to try it first. */
 export function AgentTab({ desk, usage }: { desk: DeskSettings; usage: DeskUsage | null }) {
@@ -73,10 +72,10 @@ export function AgentTab({ desk, usage }: { desk: DeskSettings; usage: DeskUsage
 
         <section className="sac-card">
           <h2>{t('What it knows', 'ما يعرفه')}</h2>
-          <p>{t('It also uses the script and every item in your Sales folder. It only says what is written.', 'يستخدم أيضًا النص وكل ما في مجلد المبيعات، ولا يقول إلا ما هو مكتوب.')}</p>
+          <p>{t('It also uses the script. From your Sales folder it shows only the items you approved: {count} of {all}. It only says what is written.', 'يستخدم أيضًا النص. ومن مجلد المبيعات لا يعرض إلا ما وافقت عليه: {count} من {all}. ولا يقول إلا ما هو مكتوب.', { count: desk.items.filter(item => item.kind !== 'agreement' && item.ai !== false).length, all: desk.items.filter(item => item.kind !== 'agreement').length })}</p>
           {usage?.ai.voice === 'openai' && <p className="sdk-info">{t('A visitor with technical skills could read what you write on this page. Keep passwords and secret prices out of it.', 'يمكن لزائر لديه خبرة تقنية أن يقرأ ما تكتبه في هذه الصفحة. لا تكتب فيها كلمات مرور أو أسعارًا سرية.')}</p>}
           <div className="sdk-form">
-            <label>{t('Your business', 'نشاطك')}<textarea rows={7} maxLength={4000} dir="auto" required={value.on} placeholder={t('What you sell, for whom, how it works, how long it takes, how people pay…', 'ماذا تبيع، ولمن، وكيف يتم، وكم يستغرق، وطرق الدفع…')} value={value.business} onChange={event => set({ business: event.target.value })} /></label>
+            <label>{t('Your business', 'نشاطك')}<textarea rows={7} maxLength={4000} dir="auto" required={value.on && !value.platform} placeholder={t('What you sell, for whom, how it works, how long it takes, how people pay…', 'ماذا تبيع، ولمن، وكيف يتم، وكم يستغرق، وطرق الدفع…')} value={value.business} onChange={event => set({ business: event.target.value })} /></label>
             <label>{t('Booking, payment and refunds', 'الحجز والدفع والاسترداد')}<textarea rows={4} maxLength={2000} dir="auto" placeholder={t('Moving a booking is free until the day before. Refunds within 14 days…', 'تغيير الموعد مجاني حتى اليوم السابق. استرداد المبلغ خلال 14 يومًا…')} value={value.policies} onChange={event => set({ policies: event.target.value })} /></label>
             <label>{t('What it must never say or promise', 'ما لا يجب أن يقوله أو يعد به')}<textarea rows={3} maxLength={2000} dir="auto" placeholder={t('No discounts. No delivery dates. No talk about other companies.', 'لا خصومات. لا مواعيد تسليم. لا حديث عن شركات أخرى.')} value={value.rules} onChange={event => set({ rules: event.target.value })} /></label>
           </div>
@@ -105,7 +104,9 @@ export function AgentTab({ desk, usage }: { desk: DeskSettings; usage: DeskUsage
           <Row title={t('The deal is worth more than', 'قيمة الصفقة أكبر من')} text={t('0 means never.', 'صفر يعني أبدًا.')}><span className="sdk-number"><input type="number" form={FORM} min={0} max={1e9} required aria-label={t('The deal is worth more than', 'قيمة الصفقة أكبر من')} value={value.handoff.above} onChange={event => setHandoff({ above: Number(event.target.value) })} />{desk.currency}</span></Row>
         </section>
 
-        <Knowledge desk={desk} />
+        <PlatformCard on={value.platform} onChange={platform => set({ platform })} />
+        <FilesCard desk={desk} />
+        <KnowledgeBaseCard desk={desk} />
       </div>
 
       <footer className="sdk-save">
@@ -120,6 +121,7 @@ export function AgentTab({ desk, usage }: { desk: DeskSettings; usage: DeskUsage
 /** A real conversation with the assistant as it is written now. It shows what a visitor would see and what your team would get. */
 function TryIt({ value, off, platformVoice }: { value: AgentSettings; off: boolean; platformVoice?: VoiceName }) {
   const { t } = useCopy();
+  const empty = !value.business.trim() && !value.platform;
   const [voice, setVoice] = useState<AgentVoice | null>(null);
   const [phase, setPhase] = useState<AgentPhase>('connecting');
   const [talk, setTalk] = useState<TalkLine[]>([]);
@@ -137,7 +139,7 @@ function TryIt({ value, off, platformVoice }: { value: AgentSettings; off: boole
     setBusy(true); setError(''); setTalk([]); setShow({}); setNotes({}); setAsked(false); setPhase('connecting');
     said.current = [];
     let media: MediaStream | null = null, refused = '';
-    try { media = await openMedia(true); } catch (failure) { void speaker?.close(); setError(cameraError(failure, t)); setBusy(false); return; }
+    try { media = await openMedia({ camera: false, mic: true }); } catch (failure) { void speaker?.close(); setError(cameraError(failure, t)); setBusy(false); return; }
     const link = tryLink(value, platformVoice, () => said.current, (name, answer) => {
       if (answer.screen) setShow(answer.screen);
       setNotes(current => ({ ...current, ...answer.visitor, ...answer.notes }));
@@ -159,49 +161,11 @@ function TryIt({ value, off, platformVoice }: { value: AgentSettings; off: boole
       {voice && <div className="sdk-try-stage"><AgentOrb voice={voice} phase={phase} letter={[...(value.name || 'AI')][0]} /><b role="status">{agentStatus(phase, t)}</b></div>}
       {error && <p className="sac-error" role="alert">{error}</p>}
       {voice ? <button type="button" className="sdk-end" onClick={stop}><PhoneOff size={17} />{t('End the test', 'إنهاء التجربة')}</button>
-        : <button type="button" className="sac-primary" disabled={busy || off || !value.business.trim()} onClick={() => void begin()}>{busy ? <Loader2 size={17} className="sac-spin" /> : <Mic size={17} />}{t('Start a test', 'ابدأ تجربة')}</button>}
-      {!voice && !off && !value.business.trim() && <small>{t('Describe your business first.', 'اكتب وصفًا لنشاطك أولًا.')}</small>}
+        : <button type="button" className="sac-primary" disabled={busy || off || empty} onClick={() => void begin()}>{busy ? <Loader2 size={17} className="sac-spin" /> : <Mic size={17} />}{t('Start a test', 'ابدأ تجربة')}</button>}
+      {!voice && !off && empty && <small>{t('Describe your business first.', 'اكتب وصفًا لنشاطك أولًا.')}</small>}
       {isShowing(show) && <div className="sdk-try-show"><small>{t('On the visitor\'s screen', 'على شاشة الزائر')}</small><SharedView show={show} hostName={value.name} /></div>}
       {(Object.keys(notes).length > 0 || asked) && <div className="sdk-try-notes"><small>{t('What your team would get', 'ما سيصل إلى فريقك')}</small>{asked && <p className="sdk-info">{t('It asked for a person. On a real call your team rings now.', 'طلب شخصًا. في المكالمة الحقيقية يرن الاتصال عند فريقك الآن.')}</p>}<NotesList notes={notes} /></div>}
       {(voice || talk.length > 0) && <div className="sdk-try-talk"><CallChat messages={talkAsChat(talk)} me="guest" otherName={value.name || 'AI'} onSend={async text => voice?.write(text)} /></div>}
     </section>
   );
 }
-
-/** Copies the texts of the account's Knowledge Base, so the assistant can search them during a call. */
-function Knowledge({ desk }: { desk: DeskSettings }) {
-  const { t, language } = useCopy();
-  const [busy, setBusy] = useState('');
-  const [left, setLeft] = useState<string[]>([]);
-  const [error, setError] = useState('');
-  const copied = desk.knowledge?.texts ?? [], letters = copied.reduce((sum, row) => sum + row.letters, 0);
-  const copy = async () => {
-    setError('');
-    setLeft([]);
-    setBusy(t('Reading your Knowledge Base', 'جارٍ قراءة قاعدة المعرفة'));
-    try {
-      const { sources } = await gosApi.sources(), ready = sources.filter(source => source.status === 'ready'), keep: string[] = [], empty: string[] = [];
-      for (const [index, source] of ready.slice(0, MOST_TEXTS).entries()) {
-        setBusy(t('Copying {at} of {count}', 'جارٍ نسخ {at} من {count}', { at: index + 1, count: Math.min(ready.length, MOST_TEXTS) }));
-        const text = textOf(source) || textOf((await gosApi.source(source.id).catch(() => null))?.source), id = source.id.replace(/[^\w-]/g, '-').slice(0, 150);
-        if (!text) { empty.push(source.name); continue; }
-        await saveKnowledge({ save: { id, name: source.name.slice(0, 200), text } });
-        keep.push(id);
-      }
-      await saveKnowledge({ keep });
-      setLeft([...empty, ...ready.slice(MOST_TEXTS).map(source => source.name)]);
-    } catch (failure) { setError(deskError(failure, t)); } finally { setBusy(''); }
-  };
-  return (
-    <section className="sac-card">
-      <h2>{t('Knowledge Base', 'قاعدة المعرفة')}</h2>
-      <p>{t('It searches these texts when the answer is not on this page. Copy again after you change them.', 'يبحث في هذه النصوص عندما لا تكون الإجابة في هذه الصفحة. أعد النسخ بعد تعديلها.')}</p>
-      {copied.length > 0 && <ul className="sdk-texts">{copied.map(row => <li key={row.id}><bdi>{row.name}</bdi></li>)}</ul>}
-      {copied.length > 0 && desk.knowledge && <small>{t('Texts: {count}. Letters: {letters}. Copied {time}.', 'النصوص: {count}. الحروف: {letters}. نُسخت {time}.', { count: copied.length, letters: letters.toLocaleString('en-US'), time: when(Date.parse(desk.knowledge.at), language) })}</small>}
-      {left.length > 0 && <p className="sdk-info">{t('No text could be read from these: {names}. Paste what matters into "Your business".', 'لم يُقرأ نص من هذه: {names}. ألصق المهم منها في "نشاطك".', { names: left.join(', ') })}</p>}
-      {error && <p className="sac-error" role="alert">{error}</p>}
-      <button type="button" className="sac-secondary" disabled={Boolean(busy)} onClick={() => void copy()}>{busy ? <Loader2 size={16} className="sac-spin" /> : <RefreshCw size={16} />}{busy || (copied.length ? t('Copy again', 'انسخ مرة أخرى') : t('Copy my Knowledge Base', 'انسخ قاعدة المعرفة'))}</button>
-    </section>
-  );
-}
-const textOf = (source: GosSource | null | undefined) => (source?.content ?? '').trim().slice(0, 100_000);

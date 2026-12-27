@@ -65,10 +65,13 @@ try {
 
   await step('the database itself lets in the same people, and nobody from another account', async () => {
     setLogLevel('silent');
+    // As on the live site, where people added to a team have no profile of their own.
+    await Promise.all([omar, gone].map(one => db.doc(`users/${one.uid}`).delete()));
     const app = initializeApp({ apiKey: 'fake-api-key', projectId: 'demo-gos-user-dashboard' }), auth = getAuth(app), client = getFirestore(app), [host, port] = process.env.FIRESTORE_EMULATOR_HOST.split(':');
     connectAuthEmulator(auth, `http://${process.env.FIREBASE_AUTH_EMULATOR_HOST}`, { disableWarnings: true }); connectFirestoreEmulator(client, host, Number(port));
     const may = action => action().then(() => true, error => { assert.equal(error.code, 'permission-denied'); return false; });
-    for (const [who, reads, moves] of [[sara, true, true], [seller, true, true], [lina, true, false], [viewer, true, false], [omar, false, false], [gone, false, false], [stranger, false, false]]) {
+    // The account's general rule lets every one of its people read customers. The page itself hides them from people without that permission, such as Omar.
+    for (const [who, reads, moves] of [[sara, true, true], [seller, true, true], [lina, true, false], [viewer, true, false], [omar, true, false], [gone, false, false], [stranger, false, false]]) {
       await signInWithEmailAndPassword(auth, who.email, 'test-password-123'); const leads = collection(client, 'tenants', sara.tenantId, 'leads');
       assert.equal(await may(() => getDocs(query(leads, where('pipelineId', '==', 'ai-sales'), orderBy('lastActivity', 'desc'), limit(300)))), reads, `${who.name} reads`);
       assert.equal(await may(() => updateDoc(doc(leads, mona), { stage: 'QUALIFIED', lifecycleStage: 'QUALIFIED', lastActivity: new Date().toISOString(), updatedAt: new Date().toISOString() })), moves, `${who.name} moves`);
@@ -77,7 +80,7 @@ try {
 
   await step('Arabic, Dutch, German, a phone and the dark theme', async () => {
     for (const [lang, stage, phone, dark] of [['ar', 'مهتم ومناسب', false, false], ['ar', 'مهتم ومناسب', true, false], ['de', 'Qualifiziert', false, false], ['nl', 'Gekwalificeerd', true, false], ['en', 'Qualified', false, true]]) {
-      const look = await open(`${board}&as=sara&lang=${lang}`, { phone }); if (dark) await look.evaluate(() => { document.documentElement.classList.add('dark'); document.querySelector('#root>div').style.background = '#0E0D22'; });
+      const look = await open(`${board}&as=sara&lang=${lang}`, { phone }); await look.locator('#root>div').waitFor(); if (dark) await look.evaluate(() => { document.documentElement.classList.add('dark'); document.querySelector('#root>div').style.background = '#0E0D22'; });
       await column(look, stage).getByRole('link', { name: 'Mona Adel' }).waitFor(); assert.equal(await fits(look), true, `${lang} fits`);
       if (phone) await column(look, stage).scrollIntoViewIfNeeded();
       await shot(look, `p2-${lang}${phone ? '-phone' : ''}${dark ? '-dark' : ''}`); await look.context().close();

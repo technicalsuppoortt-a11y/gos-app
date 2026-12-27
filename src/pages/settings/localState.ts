@@ -120,7 +120,8 @@ export function permissionsForRole(role: string): { preset: RolePresetKey; permi
     return { preset: 'full', permissions: [...ROLE_PRESETS.full.permissions] };
   }
   if (norm === 'editor' || norm === 'sales') {
-    return { preset: 'commerce', permissions: [...ROLE_PRESETS.commerce.permissions] };
+    // A salesperson answers live calls. Accounts without that tool never see it, whatever is saved here.
+    return { preset: 'commerce', permissions: [...ROLE_PRESETS.commerce.permissions, ...(norm === 'sales' ? ['ai-sales-agent'] : [])] };
   }
   if (norm === 'viewer') {
     return { preset: 'viewer', permissions: [...ROLE_PRESETS.viewer.permissions] };

@@ -72,6 +72,7 @@ const SuperAdminFunnelTemplates = lazy(() => import('../pages/admin/SuperAdminFu
 const AdminPreviewPage = lazy(() => import('../pages/admin/AdminPreviewPage').then(module => ({ default: module.AdminPreviewPage })));
 const SuperAdminDashboard = lazy(() => import('../pages/super-admin/SuperAdminDashboard').then(module => ({ default: module.SuperAdminDashboard })));
 const GuestCallPage = lazy(() => import('../pages/ai-sales-agent/GuestCallPage').then(module => ({ default: module.GuestCallPage })));
+const AgreementPage = lazy(() => import('../pages/ai-sales-agent/AgreementPage').then(module => ({ default: module.AgreementPage })));
 const LivePage = lazy(() => import('../pages/ai-sales-agent/LivePage').then(module => ({ default: module.LivePage })));
 const PublicBookingPage = lazy(() => import('../pages/booking/PublicBookingPage'));
 const PublicPublishedAssetPage = lazy(() => import('../pages/PublicPublishedAssetPage').then(module => ({ default: module.PublicPublishedAssetPage })));
@@ -131,6 +132,7 @@ export const router = createBrowserRouter([
   { path: '/asset-preview/:assetId/:pageId?', element: <ProtectedRoute allowedRoles={['USER', 'ADMIN', ...platformTeamRoles]}><WorkspaceData><Suspended><AssetStandalonePreview /></Suspended></WorkspaceData></ProtectedRoute> },
   { path: '/call/:callId', element: <Suspended><GuestCallPage /></Suspended> },
   { path: '/live/:slug', element: <Suspended><LivePage /></Suspended> },
+  { path: '/agreement/:key', element: <Suspended><AgreementPage /></Suspended> },
   { path: '/book/:slug', element: <Suspended><PublicBookingPage /></Suspended> },
   { path: '/s/:assetId/*', element: <Suspended><PublicPublishedAssetPage /></Suspended> },
   { path: '/p/:assetId/*', element: <Suspended><PublicPublishedAssetPage /></Suspended> },

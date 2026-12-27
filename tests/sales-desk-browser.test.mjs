@@ -95,7 +95,7 @@ try {
   });
 
   await step('answering opens the room, and both see each other', async () => {
-    await rep.getByRole('button', { name: 'Answer', exact: true }).click();
+    await rep.getByRole('button', { name: 'Answer with camera' }).click();
     await playing(rep, '.sdk-people .sdk-face-video');
     await playing(visitor, '.slv-remote');
     callId = (await oneCall('live')).id;
@@ -105,6 +105,11 @@ try {
   });
 
   await step('a slide, a PDF and an offer with its payment button reach the visitor', async () => {
+    const ahead = await rep.evaluate(async () => {
+      const { shownFrom, pictureAhead, slidesOf } = await import('/src/pages/ai-sales-agent/desk.ts'), items = ['a', 'b', 'c'].map(id => ({ id, kind: id === 'b' ? 'offer' : 'slide', title: id, url: `https://files.example.com/${id}.png` })), desk = { items };
+      return [pictureAhead(slidesOf(desk), 0).ahead, ...items.map(item => shownFrom(item, desk, 'desk').ahead)];
+    });
+    assert.deepEqual(ahead, ['https://files.example.com/a.png', 'https://files.example.com/c.png', undefined, undefined], 'the next slide is on its way before it is shown');
     await rep.getByRole('button', { name: 'Show slides' }).click();
     await visitor.getByRole('heading', { name: 'Every visitor meets your team' }).waitFor();
     await rep.getByRole('tab', { name: 'Folder' }).click();
@@ -222,7 +227,7 @@ try {
     await rep.getByRole('button', { name: 'Pass to the next person' }).click();
     await other.getByRole('region', { name: 'مكالمة واردة' }).waitFor();
     await shot(other, 'd11-incoming-ar');
-    await other.getByRole('button', { name: 'رد', exact: true }).click();
+    await other.getByRole('button', { name: 'رد بالكاميرا' }).click();
     await playing(other, '.sdk-people .sdk-face-video');
     await other.getByRole('tab', { name: 'المجلد' }).click();
     await other.getByRole('button', { name: /Sales course/ }).click();
@@ -245,7 +250,7 @@ try {
   await step('when the network blocks video, both are told, chat still works, and it is counted', async () => {
     const blocked = await open(`/live/${slug}?lang=en`, { phone: true, network: false });
     await blocked.getByRole('button', { name: /Start a video call/ }).click();
-    await rep.getByRole('button', { name: 'Answer', exact: true }).click();
+    await rep.getByRole('button', { name: 'Answer with camera' }).click();
     await rep.getByRole('status').filter({ hasText: 'Video blocked. Use the chat.' }).waitFor({ timeout: 45_000 });
     await blocked.getByRole('textbox', { name: 'Write a message' }).fill('I can only write'); await blocked.keyboard.press('Enter');
     await rep.getByRole('button', { name: 'Chat, 1 new' }).click();

@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { fakeGoogle, KEY } from './sales-agent-google.mjs';
 import { fakeOpenAi, OPENAI_KEY } from './sales-agent-openai.mjs';
+import { appStyles } from './app-styles.mjs';
 const google = await fakeGoogle(), openai = await fakeOpenAi();
 const { db, eventually, person, start, step, switchTool, total } = await import('./sales-desk-fixture.mjs');
 const { forgetVoice } = await import('../functions/sales-desk-voice.js');
@@ -18,7 +19,7 @@ const desk = db.doc(`salesDesks/${sara.tenantId}`), { slug } = (await desk.get()
 
 const site = await start('sales-agent-openai-test', `
 import React from 'react'; import { createRoot } from 'react-dom/client'; import { BrowserRouter, Routes, Route } from 'react-router-dom';
-import { i18nReady } from '/src/i18n/i18n.ts'; import '/src/index.css'; import '/src/i18n/rtl.css';
+import { i18nReady } from '/src/i18n/i18n.ts'; ${appStyles}
 import { LivePage } from '/src/pages/ai-sales-agent/LivePage.tsx';
 await i18nReady;
 createRoot(document.getElementById('root')).render(React.createElement(BrowserRouter, null, React.createElement(Routes, null, React.createElement(Route, { path: '/live/:slug', element: React.createElement(LivePage) }), React.createElement(Route, { path: '*', element: React.createElement('h1', null, 'Another page') }))));

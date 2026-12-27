@@ -4,21 +4,41 @@ import type { Language } from '../../store/slices/uiSlice';
 import { browserStorage } from '../../utils/browserStorage';
 import { randomKey } from './callStore';
 import type { AgentLink } from './agentVoice';
+import type { TrackingIds } from './callTracking';
 import { LAST_CALL } from './saleLink';
 import type { VoiceName } from './voiceLine';
 
 export type DeskState = 'free' | 'busy' | 'away';
 export type DeskFallback = { kind: 'details' } | { kind: 'booking'; slug: string } | { kind: 'video'; url: string };
+/** The film on the first screen. 'ready' comes with the app and shows an actor; 'own' was added by the account. */
+export type PageFilm = { kind: 'drawing' | 'ready' | 'own'; url: string; poster: string; wide: boolean; seconds: number; name: string };
+/** What the page with movement shows besides the button. Without it the visitor gets the quiet page. */
+export type PageLook = { explainer: boolean; phone: boolean; film?: PageFilm };
 export type PublicDesk = {
   id: string; name: string; logoUrl: string; color: string; language: Language; headline: string;
   contact: 'none' | 'optional' | 'required'; waitSeconds: number; fallbacks: DeskFallback[];
   /** Only when the AI assistant can take a call now. `first`: it answers before the team does. */
   /** `voice`: whose voice it is, because that company hears the visitor. */
   agent?: { name: string; first: boolean; voice?: VoiceName };
+  /** The account offers a call to people who just sent one of its forms. */
+  afterForm?: boolean;
+  /** They may be asked to allow a recording of the sound. `text`: OpenAI also writes down what was said. */
+  recording?: { days: number; text: boolean };
+  /** A colleague of the salesperson may listen to the call. */
+  listening?: boolean;
+  /** Whose AI may translate the chat, when the visitor's or the salesperson's browser can't do it itself. */
+  translate?: VoiceName;
+  page?: PageLook;
+  /** The account's own ad and statistics ids. They are only used after the visitor says yes. */
+  tracking?: TrackingIds;
 };
 export type Visitor = { name?: string; phone?: string; email?: string };
 export type CallAnswer = { status: 'waiting' | 'ringing' | 'ai' | 'open' | 'ended'; reason: string; position: number; hostName: string };
 export type SavedCall = { slug: string; callId: string; deskId: string; guest: string; hostName: string; at: number; agent?: boolean };
+/** What the link in a meeting email holds. */
+export type MeetingKey = { id: string; secret: string };
+/** later: the room is not open yet. open: they can come in. */
+export type MeetingInfo = { service: string; start: string; duration: number; name: string; hostName: string; opensAt: string; state: 'later' | 'open' | 'over' | 'cancelled'; bookingPage: string; canChange: boolean };
 type Source = Record<string, string>;
 
 const DEVICE = 'gos.live.device', CALL = 'gos.live.call', SOURCE = 'gos.live.source';
@@ -79,11 +99,13 @@ function currentSource(): Source {
 const ask = <T>(operation: string, data: object) => callBackend<T>('publicSalesCall', { operation, ...data });
 
 export const openDesk = (slug: string, count: boolean) => ask<{ desk: PublicDesk; state: DeskState }>('open', { slug, device: deviceKey(), count });
-export const startCall = (slug: string, guest: string, visitor: Visitor & { language: string; device: string }) =>
-  ask<CallAnswer & { callId: string; deskId: string }>('start', { slug, device: deviceKey(), guest, visitor, source: currentSource() });
+/** `form`: the form they just sent, so its answers come along. `meeting`: the booked meeting they come for. */
+export const startCall = (slug: string, guest: string, visitor: Visitor & { language: string; device: string }, form?: string, meeting?: MeetingKey) =>
+  ask<CallAnswer & { callId: string; deskId: string }>('start', { slug, device: deviceKey(), guest, visitor, source: currentSource(), ...(form ? { form } : {}), ...(meeting ? { meeting } : {}) });
+export const openMeeting = (slug: string, meeting: MeetingKey) => ask<MeetingInfo>('meeting', { slug, meeting });
 /** A call with the AI assistant. After a call that nobody answered, what the visitor already told us comes along. */
-export const startAgentCall = (slug: string, guest: string, visitor: Visitor & { language: string; device: string }, before?: SavedCall | null) =>
-  ask<CallAnswer & { callId: string; deskId: string }>('start', { slug, device: deviceKey(), guest, visitor, source: currentSource(), agent: true, ...(before ? { before: { callId: before.callId, guest: before.guest } } : {}) });
+export const startAgentCall = (slug: string, guest: string, visitor: Visitor & { language: string; device: string }, before?: SavedCall | null, form?: string) =>
+  ask<CallAnswer & { callId: string; deskId: string }>('start', { slug, device: deviceKey(), guest, visitor, source: currentSource(), agent: true, ...(form ? { form } : {}), ...(before ? { before: { callId: before.callId, guest: before.guest } } : {}) });
 /** Everything the page asks for while the assistant is on the call. */
 export function agentLink(call: SavedCall, voice?: VoiceName): AgentLink {
   const send = <T>(act: string, data: object = {}) => ask<T>('agent', { act, deskId: call.deskId, callId: call.callId, guest: call.guest, ...data });
@@ -91,6 +113,9 @@ export function agentLink(call: SavedCall, voice?: VoiceName): AgentLink {
 }
 export const checkCall = (call: SavedCall, visitor?: Visitor) =>
   ask<CallAnswer>('check', { deskId: call.deskId, callId: call.callId, guest: call.guest, ...(visitor ? { visitor } : {}) });
+/** Yes or no to recording. A no after a yes deletes what was recorded. */
+export const answerRecording = (call: SavedCall, yes: boolean) => ask<{ ok: true }>('consent', { deskId: call.deskId, callId: call.callId, guest: call.guest, yes });
+export const translateLine = (call: SavedCall, id: string, to: Language) => ask<{ text: string }>('translate', { deskId: call.deskId, callId: call.callId, guest: call.guest, id, to });
 export const leaveCall = (call: SavedCall) => ask<CallAnswer>('leave', { deskId: call.deskId, callId: call.callId, guest: call.guest });
 export const leaveDetails = (deskId: string, visitor: Visitor & { language: string; device: string }, message: string, call?: SavedCall | null) =>
   ask<{ ok: true }>('details', { deskId, device: deviceKey(), visitor, message, source: currentSource(), ...(call ? { callId: call.callId, guest: call.guest } : {}) });

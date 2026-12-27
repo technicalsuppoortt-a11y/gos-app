@@ -5,6 +5,8 @@ import { isColorDarkHex } from './TemplateBlocks';
 import '../branding/funnel-brand.css';
 import { translateTextForLanguage } from '../i18n/display';
 import { BuilderFormCaptureContext, sendBuilderLead, type PublicCaptureConfig } from './builder-form-capture';
+import { isPaying, QuietOffer } from './ai-sales-agent/QuietOffer';
+import { keepSentForm, lastSentForm, TalkAfterForm } from './ai-sales-agent/TalkAfterForm';
 import { executeButtonAction, BuilderActionPopupModal } from './button-actions';
 import './published-page.css';
 import './step-templates-pro.css';
@@ -41,6 +43,9 @@ export function PublishedPage({ asset, pageId, onNavigate, capture, analytics = 
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [popupTrigger, setPopupTrigger] = useState<BuilderSection | null>(null);
   const [deadlineExpired, setDeadlineExpired] = useState(false);
+  // Only on a page that visitors really use: AI Sales Agent can offer a call to someone who just sent a form.
+  const talks = Boolean(capture?.tenantId) && !readOnly && !thumbnail && !templateDesign;
+  const [sentForm, setSentForm] = useState(() => (talks ? lastSentForm(asset.id) : null));
   const funnelDisabled = asset.kind === 'funnel' && asset.document.funnel?.funnelActive === false;
   const requestedPage = pageId === '__inactive__'
     ? asset.document.inactivePage
@@ -109,6 +114,12 @@ export function PublishedPage({ asset, pageId, onNavigate, capture, analytics = 
     const target = asset.document.pages.find(page => page.id === id);
     if (target && onNavigate) { onNavigate(target.id); return; }
     if (target && !readOnly) window.location.assign(new URL(target.path, window.location.origin).href);
+  };
+
+  const sendForm = async (submission: Parameters<typeof sendBuilderLead>[3]) => {
+    const answer = await sendBuilderLead(asset.id, page.id, device, submission, capture);
+    if (talks) setSentForm(keepSentForm(answer, asset.id));
+    return answer;
   };
 
   const action = (item: BuilderSection) => {
@@ -197,7 +208,7 @@ export function PublishedPage({ asset, pageId, onNavigate, capture, analytics = 
 
   return (
     <BuilderPublicTenantContext.Provider value={capture?.tenantId}>
-    <BuilderFormCaptureContext.Provider value={async submission => { if (!readOnly) return sendBuilderLead(asset.id, page.id, device, submission, capture); throw new Error('This is a read-only preview.'); }}>
+    <BuilderFormCaptureContext.Provider value={async submission => { if (!readOnly) return sendForm(submission); throw new Error('This is a read-only preview.'); }}>
       <main
         className={`fb-site-frame ${device} ${asset.formAsset ? 'is-form-page' : ''} ${isDarkBg ? 'dark-form' : ''}`}
         data-public-asset="true"
@@ -350,20 +361,14 @@ export function PublishedPage({ asset, pageId, onNavigate, capture, analytics = 
             onSubmitLead={async data => {
               if (!readOnly) {
                 try {
-                  await sendBuilderLead(
-                    asset.id,
-                    page.id,
-                    device,
-                    {
-                      formId: popupTrigger.id,
-                      requestId: crypto.randomUUID(),
-                      name: data.name,
-                      email: data.email,
-                      phone: data.phone,
-                      message: 'Popup opt-in',
-                    },
-                    capture
-                  );
+                  await sendForm({
+                    formId: popupTrigger.id,
+                    requestId: crypto.randomUUID(),
+                    name: data.name,
+                    email: data.email,
+                    phone: data.phone,
+                    message: 'Popup opt-in',
+                  });
                 } catch (err) {
                   showToast.error(err instanceof Error ? err.message : t('Could not submit your details. Please try again.', 'تعذر إرسال بياناتك. يرجى المحاولة مرة أخرى.'));
                   throw err;
@@ -377,6 +382,8 @@ export function PublishedPage({ asset, pageId, onNavigate, capture, analytics = 
             }}
           />
         )}
+        {sentForm && capture && !popupTrigger && <TalkAfterForm key={sentForm.leadId} sent={sentForm} tenantId={capture.tenantId} formAddress={capture.endpoint} title={page.name || asset.name} language={resolvedLanguage} onClose={() => setSentForm(null)} />}
+        {talks && capture && <QuietOffer key={page.id} tenantId={capture.tenantId} endpoint={capture.endpoint} assetId={asset.id} title={page.name || asset.name} language={resolvedLanguage} hold={Boolean(sentForm || popupTrigger) || isPaying(page, asset.document.steps.find(step => step.pageId === page.id)?.type)} />}
         {!thumbnail && <Toaster />}
       </main>
     </BuilderFormCaptureContext.Provider>

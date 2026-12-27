@@ -13,11 +13,15 @@ const PASSED_ON = /^(utm_\w+|fbclid|gclid|ttclid)$/;
  * The address of a call page, together with the page the visitor is on and the ad that brought them. `desk` is the
  * account's own page name, or ~ and the account id for buttons on its own pages, which keeps them working when the name changes.
  */
-export function liveCallLink(desk: string, { assetId, title }: { assetId?: string; title?: string } = {}) {
+export function liveCallLink(desk: string, { assetId, title, form, join, lang }: { assetId?: string; title?: string; /** The form they just sent, by its random id. Their name and number are never in the address. */ form?: string; join?: 'sound' | 'chat'; lang?: string } = {}) {
   const link = new URL(`/live/${encodeURIComponent(desk)}`, appOrigin());
   new URLSearchParams(window.location.search).forEach((value, name) => { if (PASSED_ON.test(name)) link.searchParams.set(name, value); });
   link.searchParams.set('from', window.location.origin + window.location.pathname);
   if (assetId) link.searchParams.set('asset', assetId);
   if (title) link.searchParams.set('title', title.slice(0, 200));
+  if (form) link.searchParams.set('form', form);
+  if (lang) link.searchParams.set('lang', lang);
+  if (join) link.searchParams.set('join', join);
   return link.href;
 }
+export const bookingPageLink = (slug: string) => new URL(`/book/${encodeURIComponent(slug)}`, appOrigin()).href;

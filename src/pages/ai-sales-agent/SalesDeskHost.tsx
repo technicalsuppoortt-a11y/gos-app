@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { thisDevice } from './alerts';
 import { CallRoom } from './CallRoom';
 import { useCopy } from './copy';
-import { closeRoom, followDesk, me, myCall, reopenRoom, ringingForMe, useDesk, watchDeskCall, type CallRecord } from './desk';
+import { closeRoom, followDesk, me, myCall, reopenRoom, ringingForMe, useDesk, watchDeskCall, writeMail, type CallRecord } from './desk';
 import { answerError, visitorName } from './deskText';
+import { FollowUp } from './FollowUp';
 import { IncomingCall } from './IncomingCall';
 import { ResultForm } from './ResultForm';
+import { TeamRoom } from './TeamRoom';
 import { ring } from './tone';
 import './ai-sales-agent.css';
 import './live.css';
@@ -28,6 +31,17 @@ export function SalesDeskHost({ deskId, uid, onDeskPage, onRoom }: { deskId: str
   const incomingId = incoming?.id ?? '', caller = incoming ? visitorName(incoming, t) : '';
   const callerNow = useRef(caller); // The visitor may add their name while it rings.
   useEffect(() => { callerNow.current = caller; }, [caller]);
+  // An alert on this device asks whether this page rings by itself (public/sw.js).
+  useEffect(() => {
+    const workers = 'serviceWorker' in navigator ? navigator.serviceWorker : null;
+    const here = (event: MessageEvent) => { if (event.data?.type === 'sales-desk') event.ports[0]?.postMessage('here'); };
+    workers?.addEventListener('message', here);
+    workers?.startMessages();
+    return () => workers?.removeEventListener('message', here);
+  }, []);
+  // A device that gets alerts from the service worker must not show the same call twice.
+  const alerted = useRef(false);
+  useEffect(() => { void thisDevice().then(id => { alerted.current = Boolean(id); }); }, [incomingId]);
   useEffect(() => {
     if (!incomingId) return;
     const stop = ring('incoming'), title = document.title;
@@ -35,7 +49,7 @@ export function SalesDeskHost({ deskId, uid, onDeskPage, onRoom }: { deskId: str
     const flash = window.setInterval(() => { on = !on; document.title = on ? `📞 ${callerNow.current}` : title; }, 1000);
     let note: Notification | null = null;
     try {
-      if (document.visibilityState === 'hidden' && 'Notification' in window && Notification.permission === 'granted') {
+      if (!alerted.current && document.visibilityState === 'hidden' && 'Notification' in window && Notification.permission === 'granted') {
         note = new Notification(t('Incoming call', 'مكالمة واردة'), { body: callerNow.current, tag: incomingId, requireInteraction: true });
         note.onclick = () => { window.focus(); note?.close(); };
       }
@@ -50,7 +64,7 @@ export function SalesDeskHost({ deskId, uid, onDeskPage, onRoom }: { deskId: str
 
   const roomId = state.room?.callId ?? '';
   // The layout keeps this mounted until the open call and its result are finished, even if the tool is switched off meanwhile.
-  const holding = Boolean(state.room || wrapUp);
+  const holding = Boolean(state.room || wrapUp || state.mail || state.coach);
   useEffect(() => { onRoom(holding); }, [holding, onRoom]);
   useEffect(() => { setSmall(false); setError(''); }, [roomId]);
   const close = useCallback(() => { setClosing(roomId); closeRoom(); }, [roomId]);
@@ -60,7 +74,10 @@ export function SalesDeskHost({ deskId, uid, onDeskPage, onRoom }: { deskId: str
   return createPortal(
     <div className="sac-page sdk-layer" dir={ar ? 'rtl' : 'ltr'} lang={language}>
       {state.room && <CallRoom key={state.room.callId} callId={state.room.callId} media={state.room.media} shown={state.room.show} deskId={deskId} desk={state.desk} small={small} onSmall={setSmall} onClose={close} />}
-      {incoming && !onDeskPage && <div className="sdk-alert" role="alertdialog" aria-label={t('Incoming call', 'مكالمة واردة')}><IncomingCall call={incoming} desk={state.desk} reps={state.reps} uid={uid} compact /></div>}
+      {state.coach && <TeamRoom key={state.coach.team.room} coach={state.coach} deskId={deskId} />}
+      {/* Hidden, not closed, while they take another call: the text they were writing is still there afterwards. */}
+      {state.mail && <div className="sdk-room sdk-room-over" hidden={Boolean(state.room)} role="dialog" aria-modal="true" aria-label={t('Email after the call', 'رسالة بعد المكالمة')}><div className="sdk-result-card"><FollowUp key={state.mail.id} call={state.mail} onDone={() => writeMail(null)} /></div></div>}
+      {incoming && (!onDeskPage || state.mail) && <div className="sdk-alert" role="alertdialog" aria-label={t('Incoming call', 'مكالمة واردة')}><IncomingCall call={incoming} desk={state.desk} reps={state.reps} uid={uid} compact /></div>}
       {!state.room && open && <div className="sdk-alert sdk-alert-open" role="status">
         <p>{t('You are on a call with {name}.', 'أنت في مكالمة مع {name}.', { name: visitorName(open, t) })}</p>
         <button type="button" className="sdk-answer" onClick={() => void again()}>{t('Return to the call', 'العودة إلى المكالمة')}</button>

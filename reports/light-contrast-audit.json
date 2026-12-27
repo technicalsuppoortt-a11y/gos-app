@@ -1,10 +1,10 @@
 {
-  "scannedStylesheets": 154,
+  "scannedStylesheets": 157,
   "correctedDeclarations": 883,
   "correctedVariables": 14,
   "referenceSurface": "#ffffff",
   "minimumRatio": 4.5,
-  "utilityOccurrences": 237,
+  "utilityOccurrences": 238,
   "utilities": [
     {
       "file": "src/components/common/PagePlaceholder.tsx",
@@ -23,72 +23,72 @@
     },
     {
       "file": "src/components/layout/Header.tsx",
-      "line": 224,
+      "line": 226,
       "utility": "text-slate-400"
     },
     {
       "file": "src/components/layout/Header.tsx",
-      "line": 248,
+      "line": 250,
       "utility": "text-slate-400"
     },
     {
       "file": "src/components/layout/Header.tsx",
-      "line": 253,
+      "line": 255,
       "utility": "text-slate-400"
     },
     {
       "file": "src/components/layout/Header.tsx",
-      "line": 258,
+      "line": 260,
       "utility": "text-slate-500"
     },
     {
       "file": "src/components/layout/Header.tsx",
-      "line": 680,
+      "line": 744,
       "utility": "text-gray-500"
     },
     {
       "file": "src/components/layout/Header.tsx",
-      "line": 765,
+      "line": 829,
       "utility": "text-slate-500"
     },
     {
       "file": "src/components/layout/Header.tsx",
-      "line": 779,
+      "line": 843,
       "utility": "text-slate-500"
     },
     {
       "file": "src/components/layout/Header.tsx",
-      "line": 814,
+      "line": 878,
       "utility": "text-gray-400"
     },
     {
       "file": "src/components/layout/Header.tsx",
-      "line": 822,
+      "line": 886,
       "utility": "text-gray-400"
     },
     {
       "file": "src/components/layout/Header.tsx",
-      "line": 871,
+      "line": 935,
       "utility": "text-gray-400"
     },
     {
       "file": "src/components/layout/Header.tsx",
-      "line": 883,
+      "line": 947,
       "utility": "text-gray-400"
     },
     {
       "file": "src/components/layout/Header.tsx",
-      "line": 948,
+      "line": 1012,
       "utility": "text-gray-400"
     },
     {
       "file": "src/components/layout/Header.tsx",
-      "line": 955,
+      "line": 1019,
       "utility": "text-gray-400"
     },
     {
       "file": "src/components/layout/Header.tsx",
-      "line": 957,
+      "line": 1021,
       "utility": "text-gray-400"
     },
     {
@@ -243,17 +243,17 @@
     },
     {
       "file": "src/pages/AssetViews.tsx",
-      "line": 899,
+      "line": 914,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/AssetViews.tsx",
-      "line": 899,
+      "line": 914,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/AssetViews.tsx",
-      "line": 899,
+      "line": 914,
       "utility": "text-slate-500"
     },
     {
@@ -628,73 +628,78 @@
     },
     {
       "file": "src/pages/dashboard/HomeDashboard.tsx",
-      "line": 35,
+      "line": 42,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/dashboard/HomeDashboard.tsx",
-      "line": 88,
+      "line": 73,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/dashboard/HomeDashboard.tsx",
-      "line": 728,
+      "line": 698,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/dashboard/HomeDashboard.tsx",
-      "line": 871,
+      "line": 853,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/dashboard/HomeDashboard.tsx",
-      "line": 1003,
+      "line": 1023,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/dashboard/HomeDashboard.tsx",
-      "line": 1118,
-      "utility": "text-slate-400"
-    },
-    {
-      "file": "src/pages/dashboard/HomeDashboard.tsx",
-      "line": 1193,
-      "utility": "text-slate-400"
-    },
-    {
-      "file": "src/pages/dashboard/HomeDashboard.tsx",
-      "line": 1205,
-      "utility": "text-slate-400"
-    },
-    {
-      "file": "src/pages/dashboard/HomeDashboard.tsx",
-      "line": 1251,
+      "line": 1066,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/dashboard/HomeDashboard.tsx",
-      "line": 1257,
+      "line": 1072,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/dashboard/HomeDashboard.tsx",
-      "line": 1271,
+      "line": 1085,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/dashboard/HomeDashboard.tsx",
-      "line": 1308,
+      "line": 1163,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/dashboard/HomeDashboard.tsx",
-      "line": 1334,
+      "line": 1189,
       "utility": "text-slate-300"
     },
     {
       "file": "src/pages/dashboard/HomeDashboard.tsx",
-      "line": 1386,
+      "line": 1253,
       "utility": "text-slate-500"
+    },
+    {
+      "file": "src/pages/dashboard/RevenueOverviewCard.tsx",
+      "line": 8,
+      "utility": "text-slate-500"
+    },
+    {
+      "file": "src/pages/dashboard/RevenueOverviewCard.tsx",
+      "line": 148,
+      "utility": "text-slate-400"
+    },
+    {
+      "file": "src/pages/dashboard/RevenueOverviewCard.tsx",
+      "line": 229,
+      "utility": "text-slate-400"
+    },
+    {
+      "file": "src/pages/dashboard/RevenueOverviewCard.tsx",
+      "line": 242,
+      "utility": "text-slate-400"
     },
     {
       "file": "src/pages/DataDeletionPage.tsx",
@@ -748,77 +753,77 @@
     },
     {
       "file": "src/pages/DiscountEditorPage.tsx",
-      "line": 66,
+      "line": 80,
       "utility": "text-slate-300"
     },
     {
       "file": "src/pages/DiscountEditorPage.tsx",
-      "line": 68,
+      "line": 82,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/DiscountEditorPage.tsx",
-      "line": 87,
+      "line": 101,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/DiscountEditorPage.tsx",
-      "line": 137,
+      "line": 151,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/DiscountEditorPage.tsx",
-      "line": 142,
+      "line": 156,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/DiscountEditorPage.tsx",
-      "line": 158,
+      "line": 172,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/DiscountEditorPage.tsx",
-      "line": 239,
+      "line": 253,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/DiscountEditorPage.tsx",
-      "line": 268,
+      "line": 282,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/DiscountEditorPage.tsx",
-      "line": 281,
+      "line": 295,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/DiscountEditorPage.tsx",
-      "line": 307,
+      "line": 321,
       "utility": "text-slate-400"
-    },
-    {
-      "file": "src/pages/DiscountEditorPage.tsx",
-      "line": 317,
-      "utility": "text-slate-400"
-    },
-    {
-      "file": "src/pages/DiscountEditorPage.tsx",
-      "line": 323,
-      "utility": "text-slate-500"
     },
     {
       "file": "src/pages/DiscountEditorPage.tsx",
       "line": 331,
+      "utility": "text-slate-400"
+    },
+    {
+      "file": "src/pages/DiscountEditorPage.tsx",
+      "line": 337,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/DiscountEditorPage.tsx",
-      "line": 341,
+      "line": 345,
+      "utility": "text-slate-500"
+    },
+    {
+      "file": "src/pages/DiscountEditorPage.tsx",
+      "line": 355,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/DiscountsWorkspace.tsx",
-      "line": 873,
+      "line": 884,
       "utility": "text-slate-500"
     },
     {
@@ -888,22 +893,22 @@
     },
     {
       "file": "src/pages/inbox/WorkspaceEvaluationReportsBanner.tsx",
-      "line": 245,
+      "line": 291,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/inbox/WorkspaceEvaluationReportsBanner.tsx",
-      "line": 261,
+      "line": 307,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/inbox/WorkspaceEvaluationReportsBanner.tsx",
-      "line": 274,
+      "line": 320,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/inbox/WorkspaceEvaluationReportsBanner.tsx",
-      "line": 313,
+      "line": 359,
       "utility": "text-slate-500"
     },
     {
@@ -923,82 +928,82 @@
     },
     {
       "file": "src/pages/Inbox.tsx",
-      "line": 349,
+      "line": 350,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/Inbox.tsx",
-      "line": 1312,
+      "line": 1349,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/Inbox.tsx",
-      "line": 1511,
+      "line": 1546,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/Inbox.tsx",
-      "line": 1683,
+      "line": 1718,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/Inbox.tsx",
-      "line": 1813,
+      "line": 1856,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/Inbox.tsx",
-      "line": 1848,
+      "line": 1891,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/Inbox.tsx",
-      "line": 1881,
+      "line": 1924,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/Inbox.tsx",
-      "line": 2131,
+      "line": 2172,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/Inbox.tsx",
-      "line": 2136,
+      "line": 2177,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/Inbox.tsx",
-      "line": 2173,
+      "line": 2214,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/Inbox.tsx",
-      "line": 2204,
+      "line": 2245,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/Inbox.tsx",
-      "line": 2236,
+      "line": 2277,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/Inbox.tsx",
-      "line": 2315,
+      "line": 2356,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/Inbox.tsx",
-      "line": 2495,
+      "line": 2536,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/Inbox.tsx",
-      "line": 2524,
+      "line": 2565,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/Inbox.tsx",
-      "line": 2563,
+      "line": 2604,
       "utility": "text-slate-300"
     },
     {
@@ -1379,7 +1384,7 @@
     },
     {
       "file": "src/components/layout/product-header.css",
-      "line": 282,
+      "line": 285,
       "selector": ".layout-header .layout-header-user small",
       "before": "#94a3b8",
       "after": "#475569",
@@ -4924,7 +4929,7 @@
     {
       "file": "src/pages/booking/booking-editor-reference.css",
       "line": 83,
-      "selector": ".bk-configurator-heading svg:first-child,\n.bk-reference-editor .bk-configurator-heading svg:first-child",
+      "selector": ".bk-configurator-heading svg:first-child,\r\n.bk-reference-editor .bk-configurator-heading svg:first-child",
       "before": "#979bb0",
       "after": "#334155",
       "contrastOnWhite": 2.75
@@ -5076,7 +5081,7 @@
     {
       "file": "src/pages/commerce/checkout-requests.css",
       "line": 409,
-      "selector": ".cr-ref-code,\n.cr-ref-tag",
+      "selector": ".cr-ref-code,\r\n.cr-ref-tag",
       "before": "#94a3b8",
       "after": "#334155",
       "contrastOnWhite": 2.56
@@ -5244,7 +5249,7 @@
     {
       "file": "src/pages/commerce/customer-portal.css",
       "line": 1904,
-      "selector": ".cportal-password-input-wrap button.cportal-password-toggle,\n.cportal-password-toggle",
+      "selector": ".cportal-password-input-wrap button.cportal-password-toggle,\r\n.cportal-password-toggle",
       "before": "#94a3b8",
       "after": "#334155",
       "contrastOnWhite": 2.56
@@ -5835,7 +5840,7 @@
     },
     {
       "file": "src/pages/crm/crm-pipeline.css",
-      "line": 80,
+      "line": 81,
       "selector": ".crm-pipeline-workspace .crm-card-person small",
       "before": "#9198ad",
       "after": "#475569",
@@ -5843,7 +5848,7 @@
     },
     {
       "file": "src/pages/crm/crm-pipeline.css",
-      "line": 83,
+      "line": 84,
       "selector": ".crm-pipeline-workspace .crm-card-tags .crm-tag",
       "before": "#EDE9FE",
       "after": "#334155",
@@ -5851,7 +5856,7 @@
     },
     {
       "file": "src/pages/crm/crm-pipeline.css",
-      "line": 92,
+      "line": 93,
       "selector": ".crm-pipeline-workspace .crm-card-time",
       "before": "#929aaf",
       "after": "#334155",
@@ -5859,7 +5864,7 @@
     },
     {
       "file": "src/pages/crm/crm-pipeline.css",
-      "line": 97,
+      "line": 98,
       "selector": ".crm-followup-none",
       "before": "#a1a9b9",
       "after": "#334155",
@@ -5867,7 +5872,7 @@
     },
     {
       "file": "src/pages/crm/crm-pipeline.css",
-      "line": 99,
+      "line": 100,
       "selector": ".crm-card-menu-button",
       "before": "#EDE9FE",
       "after": "#334155",
@@ -5875,7 +5880,7 @@
     },
     {
       "file": "src/pages/crm/crm-pipeline.css",
-      "line": 103,
+      "line": 104,
       "selector": ".crm-card-menu label",
       "before": "#EDE9FE",
       "after": "#334155",
@@ -6755,7 +6760,7 @@
     },
     {
       "file": "src/pages/funnel-builder.css",
-      "line": 166,
+      "line": 168,
       "selector": ".fb-mobile-site-menu button,.fb-preview-mobile-menu button",
       "before": "#f5f5f9",
       "after": "#334155",
@@ -6763,7 +6768,7 @@
     },
     {
       "file": "src/pages/funnel-builder.css",
-      "line": 221,
+      "line": 223,
       "selector": ".fb-mode-heading small",
       "before": "#9297a8",
       "after": "#475569",
@@ -6771,7 +6776,7 @@
     },
     {
       "file": "src/pages/funnel-builder.css",
-      "line": 223,
+      "line": 225,
       "selector": ".fb-step-arrow",
       "before": "#a2a6b5",
       "after": "#334155",
@@ -6779,7 +6784,7 @@
     },
     {
       "file": "src/pages/funnel-builder.css",
-      "line": 224,
+      "line": 226,
       "selector": ".fb-responsive-visibility>span",
       "before": "#777d91",
       "after": "#334155",
@@ -6787,7 +6792,7 @@
     },
     {
       "file": "src/pages/funnel-builder.css",
-      "line": 228,
+      "line": 230,
       "selector": ".fb-add-step-modal p",
       "before": "#82879a",
       "after": "#334155",
@@ -6795,7 +6800,7 @@
     },
     {
       "file": "src/pages/funnel-builder.css",
-      "line": 229,
+      "line": 231,
       "selector": ".fb-lead-social small",
       "before": "#7c8193",
       "after": "#475569",
@@ -6803,7 +6808,7 @@
     },
     {
       "file": "src/pages/funnel-builder.css",
-      "line": 229,
+      "line": 231,
       "selector": ".fb-lead-form-card>small",
       "before": "#9297a6",
       "after": "#475569",
@@ -6811,7 +6816,7 @@
     },
     {
       "file": "src/pages/funnel-builder.css",
-      "line": 229,
+      "line": 231,
       "selector": ".fb-lead-success>span",
       "before": "#747a8e",
       "after": "#334155",
@@ -6819,7 +6824,7 @@
     },
     {
       "file": "src/pages/funnel-builder.css",
-      "line": 229,
+      "line": 231,
       "selector": ".fb-booking-coach>p",
       "before": "#c7c8d9",
       "after": "#334155",
@@ -6827,7 +6832,7 @@
     },
     {
       "file": "src/pages/funnel-builder.css",
-      "line": 229,
+      "line": 231,
       "selector": ".fb-booking-service small,.fb-coach-profile small",
       "before": "#bdc0d4",
       "after": "#475569",
@@ -6835,7 +6840,7 @@
     },
     {
       "file": "src/pages/funnel-builder.css",
-      "line": 229,
+      "line": 231,
       "selector": ".fb-booking-secure",
       "before": "#bdc0d4",
       "after": "#334155",
@@ -6843,7 +6848,7 @@
     },
     {
       "file": "src/pages/funnel-builder.css",
-      "line": 229,
+      "line": 231,
       "selector": ".fb-booking-days>*",
       "before": "#858a9a",
       "after": "#334155",
@@ -6851,7 +6856,7 @@
     },
     {
       "file": "src/pages/funnel-builder.css",
-      "line": 229,
+      "line": 231,
       "selector": ".fb-confirm-location small",
       "before": "#777d90",
       "after": "#475569",
@@ -6859,7 +6864,7 @@
     },
     {
       "file": "src/pages/funnel-builder.css",
-      "line": 231,
+      "line": 233,
       "selector": ".fb-mini-site-nav",
       "before": "#72788b",
       "after": "#334155",
@@ -6867,7 +6872,7 @@
     },
     {
       "file": "src/pages/funnel-builder.css",
-      "line": 251,
+      "line": 253,
       "selector": ".fb-delete-step-dialog p",
       "before": "#73788b",
       "after": "#334155",
@@ -7475,7 +7480,7 @@
     },
     {
       "file": "src/pages/products-payments-overrides.css",
-      "line": 85,
+      "line": 89,
       "selector": ".pp-payment-options em",
       "before": "#7a8399",
       "after": "#334155",
@@ -7483,7 +7488,7 @@
     },
     {
       "file": "src/pages/products-payments-overrides.css",
-      "line": 134,
+      "line": 138,
       "selector": ".pp-favorite-btn",
       "before": "#94a3b8",
       "after": "#334155",
@@ -7491,7 +7496,7 @@
     },
     {
       "file": "src/pages/products-payments-overrides.css",
-      "line": 322,
+      "line": 326,
       "selector": ".pp-txn-kpi em",
       "before": "#94a3b8",
       "after": "#334155",

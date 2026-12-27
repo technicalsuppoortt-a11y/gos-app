@@ -5,6 +5,7 @@
  * instructions there, so nothing secret may ever stand in them.
  */
 export const MODEL = 'gpt-realtime-2.1-mini';
+const WRITER = 'gpt-6-luna';
 /** The connection starts with an offer from the browser. */
 export const OFFER = true;
 /** The voices an account chooses from have Google's names. These are the ones closest to them here. */
@@ -13,7 +14,7 @@ const VOICES = { Kore: 'marin', Aoede: 'coral', Leda: 'shimmer', Sulafat: 'sage'
 const base = () => process.env.SALES_OPENAI_BASE || 'https://api.openai.com';
 
 async function openai(path, key, body, { headers = {}, wait = 10_000 } = {}) {
-  const response = await fetch(`${base()}/v1/realtime/${path}`, { method: 'POST', headers: { Authorization: `Bearer ${key}`, ...headers }, signal: AbortSignal.timeout(wait), body });
+  const response = await fetch(`${base()}/v1/${path}`, { method: 'POST', headers: { Authorization: `Bearer ${key}`, ...headers }, signal: AbortSignal.timeout(wait), body });
   const answer = await response.text();
   if (response.ok) return { response, answer };
   let message = answer;
@@ -24,7 +25,7 @@ async function openai(path, key, body, { headers = {}, wait = 10_000 } = {}) {
 
 export const looksRight = key => /^sk-[\w-]{20,300}$/.test(key);
 /** Prepares a call that never starts, which is free. So this checks the key, the model and the whole setup together. */
-export const tryKey = key => openai('client_secrets', key, JSON.stringify({
+export const tryKey = key => openai('realtime/client_secrets', key, JSON.stringify({
   expires_after: { anchor: 'created_at', seconds: 10 },
   session: setup({ instructions: 'Say hello.', tools: [{ name: 'end_call', description: 'Ends the call.' }], agent: { voice: 'Kore', speech: 'en' } }),
 }), { headers: { 'Content-Type': 'application/json' } });
@@ -35,10 +36,31 @@ export async function open(key, { setup: session, offer, who }) {
   body.set('sdp', offer);
   body.set('session', JSON.stringify(session));
   // `who` is a random number of this visitor's browser. OpenAI can then block one visitor who misuses it, instead of everyone.
-  const { response, answer } = await openai('calls', key, body, { headers: { 'OpenAI-Safety-Identifier': who } });
+  const { response, answer } = await openai('realtime/calls', key, body, { headers: { 'OpenAI-Safety-Identifier': who } });
   return { answer, line: response.headers.get('location')?.split('/').pop() ?? '' };
 }
-export const close = (key, id) => openai(`calls/${encodeURIComponent(id)}/hangup`, key, undefined, { wait: 4000 });
+export const close = (key, id) => openai(`realtime/calls/${encodeURIComponent(id)}/hangup`, key, undefined, { wait: 4000 });
+
+/** A written answer in a fixed shape. OpenAI does not keep it. */
+export async function write(key, { name, instructions, input, schema, file, wait = 45_000 }) {
+  const address = file && `data:${file.type};base64,${file.data}`, shown = file && (file.type === 'application/pdf' ? { type: 'input_file', filename: 'file.pdf', file_data: address } : { type: 'input_image', image_url: address, detail: 'high' });
+  const { answer } = await openai('responses', key, JSON.stringify({
+    model: WRITER, instructions, input: shown ? [{ role: 'user', content: [{ type: 'input_text', text: input }, shown] }] : input, store: false, reasoning: { effort: 'low' }, max_output_tokens: 8000, text: { format: { type: 'json_schema', name, schema, strict: true } },
+  }), { headers: { 'Content-Type': 'application/json' }, wait });
+  const { status, output = [], incomplete_details: why } = JSON.parse(answer), part = output.find(row => row.type === 'message')?.content?.[0];
+  if (status !== 'completed' || part?.type !== 'output_text') throw new Error(`OpenAI stopped early: ${why?.reason ?? part?.type ?? status}`);
+  return part.text;
+}
+
+/** The words in one short piece of sound. OpenAI's older models for this stop on 26 February 2027; this one replaces them. */
+export async function transcribe(key, { sound, type, languages, keywords }) {
+  const body = new FormData();
+  body.set('model', 'gpt-transcribe');
+  body.set('file', new Blob([sound], { type }), `turn.${type.split('/')[1]}`);
+  for (const language of languages) body.append('languages[]', language);
+  for (const word of keywords) body.append('keywords[]', word);
+  return String(JSON.parse((await openai('audio/transcriptions', key, body, { wait: 60_000 })).answer).text ?? '');
+}
 
 /** Our tools are written the way Google wants them. The same tool here has small letters and always says what it takes. */
 const schema = ({ type, properties, ...rest }) => ({ ...rest, type: type.toLowerCase(), ...(properties ? { properties: Object.fromEntries(Object.entries(properties).map(([name, value]) => [name, schema(value)])) } : {}) });

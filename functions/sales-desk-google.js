@@ -4,12 +4,13 @@
  * assistant's instructions already sealed inside, so nobody can read them, change them, or use the key for anything else.
  */
 export const MODEL = 'gemini-4-live';
+const WRITER = 'gemini-3.8-flash';
 // Tests put their own small server here.
 const base = () => process.env.SALES_AI_BASE || 'https://generativelanguage.googleapis.com';
 
-async function google(path, key, body) {
+async function google(path, key, body, wait = 10_000) {
   const response = await fetch(`${base()}/v1beta/${path}`, {
-    method: body ? 'POST' : 'GET', headers: { 'x-goog-api-key': key, 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(10_000), ...(body ? { body: JSON.stringify(body) } : {}),
+    method: body ? 'POST' : 'GET', headers: { 'x-goog-api-key': key, 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(wait), ...(body ? { body: JSON.stringify(body) } : {}),
   });
   const answer = await response.json().catch(() => ({}));
   // Google's message can name the project behind the key, so it goes to the log and not to the page.
@@ -25,6 +26,17 @@ export const tryKey = key => google(`models/${MODEL}`, key);
 export async function open(key, { setup, until, now }) {
   const pass = await google('auth_tokens', key, { uses: 1, newSessionExpireTime: new Date(now + 60_000).toISOString(), expireTime: new Date(until).toISOString(), bidiGenerateContentSetup: setup });
   return { url: `${base().replace(/^http/, 'ws')}/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained?access_token=${encodeURIComponent(pass.name)}` };
+}
+
+/** A written answer in a fixed shape. */
+export async function write(key, { instructions, input, schema, file, wait = 45_000 }) {
+  const answer = await google(`models/${WRITER}:generateContent`, key, {
+    systemInstruction: { parts: [{ text: instructions }] }, contents: [{ role: 'user', parts: [{ text: input }, ...(file ? [{ inlineData: { mimeType: file.type, data: file.data } }] : [])] }],
+    generationConfig: { responseFormat: { text: { mimeType: 'APPLICATION_JSON', schema } } },
+  }, wait);
+  const [first] = answer.candidates ?? [];
+  if (first?.finishReason !== 'STOP') throw new Error(`Google stopped early: ${first?.finishReason ?? answer.promptFeedback?.blockReason ?? 'no answer'}`);
+  return first.content.parts.filter(part => !part.thought).map(part => part.text ?? '').join('');
 }
 
 /** Everything Google needs to know for one call. */

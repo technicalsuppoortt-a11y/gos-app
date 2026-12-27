@@ -1,6 +1,14 @@
 export const clock = (seconds: number) => `${Math.floor(Math.max(0, seconds) / 60)}:${String(Math.floor(Math.max(0, seconds)) % 60).padStart(2, '0')}`;
 export const when = (at: number, language: string) => (at ? new Date(at).toLocaleString(language === 'ar' ? 'ar-EG-u-nu-latn' : language === 'en' ? 'en-GB' : language, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '');
 
+const day = (at: number | string, language: string, month: 'short' | 'long') => new Date(at).toLocaleDateString(language === 'ar' ? 'ar-EG-u-nu-latn' : language === 'en' ? 'en-GB' : language, { day: 'numeric', month, year: 'numeric' });
+export const dateText = (at: number | string, language: string) => day(at, language, 'short');
+/** A moment that has to be exact years later, such as a signature. */
+export const momentText = (at: number, language: string) => `${day(at, language, 'long')}, ${new Date(at).toLocaleTimeString(language === 'ar' ? 'ar-EG-u-nu-latn' : language === 'en' ? 'en-GB' : language, { hour: '2-digit', minute: '2-digit' })}`;
+
+/** Words as they are searched: small letters, no marks, and one form for each Arabic letter that people write in more than one way. */
+export const plainWords = (text: string) => text.toLowerCase().normalize('NFKD').replace(/[\u064B-\u065F\u0670\u0640\u0300-\u036f]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/\s+/g, ' ').trim();
+
 /** Only secure web addresses, and pages of this same app, are ever opened from a call. */
 export function secureUrl(value: string | undefined): string {
   // The server names pages of this app without the site's address, because it does not know it.
@@ -40,3 +48,6 @@ export function whatsAppLink(phone: string, countryCode: string): string {
   const full = phone.trim().startsWith('+') ? digits : digits.startsWith('00') ? digits.slice(2) : digits.startsWith('0') ? countryCode + digits.slice(1) : digits;
   return `https://wa.me/${full}`;
 }
+
+/** The numbers in a text, written the way the server compares them (numbersIn in sales-desk-text.js). */
+export const numbersIn = (value: string): string[] => value.replace(/[٠-٩]/g, digit => String('٠١٢٣٤٥٦٧٨٩'.indexOf(digit))).replace(/(\d)[,٬.](?=\d{3}(?!\d))/g, '$1').replace(/(\d)[,٫](?=\d{1,2}(?!\d))/g, '$1.').match(/\d+(?:\.\d+)?/g) ?? [];

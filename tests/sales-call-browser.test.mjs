@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import { createServer } from 'vite';
 import react from '@vitejs/plugin-react';
+import { appStyles } from './app-styles.mjs';
 const require = createRequire(import.meta.url), functionsRequire = createRequire(new URL('../functions/package.json', import.meta.url));
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright-core');
 const { initializeApp } = functionsRequire('firebase-admin/app');
@@ -31,7 +32,7 @@ const entry = `
 import React from 'react'; import { createRoot } from 'react-dom/client';
 import { Provider } from 'react-redux'; import { configureStore } from '@reduxjs/toolkit';
 import { BrowserRouter, Routes, Route } from 'react-router-dom';
-import ui from '/src/store/slices/uiSlice.ts'; import i18n, { i18nReady } from '/src/i18n/i18n.ts'; import '/src/index.css'; import '/src/i18n/rtl.css';
+import ui from '/src/store/slices/uiSlice.ts'; import i18n, { i18nReady } from '/src/i18n/i18n.ts'; ${appStyles}
 import { signIn } from '/src/backend/firebase.ts';
 import { ConnectionTest } from '/src/pages/ai-sales-agent/ConnectionTest.tsx'; import '/src/pages/ai-sales-agent/ai-sales-agent.css'; import { GuestCallPage } from '/src/pages/ai-sales-agent/GuestCallPage.tsx';
 const direction = () => { document.documentElement.dir = i18n.language.startsWith('ar') ? 'rtl' : 'ltr'; document.documentElement.lang = i18n.language; };
@@ -71,10 +72,16 @@ async function open(path, { camera = true, phone = false, userAgent } = {}) {
   await page.goto(origin + path);
   return page;
 }
-const playing = page => page.waitForFunction(async () => {
-  const video = document.querySelector('.sac-remote'); if (!video?.videoWidth) return false;
-  const start = video.currentTime; await new Promise(done => setTimeout(done, 400)); return video.currentTime > start;
-}, null, { timeout: 20000 });
+/** Asked again and again from here, because waitForFunction takes the promise of an async check for a yes. */
+const playing = async page => {
+  for (const until = Date.now() + 20_000; Date.now() < until; await new Promise(done => setTimeout(done, 150))) {
+    if (await page.evaluate(async () => {
+      const video = document.querySelector('.sac-remote'), audio = document.querySelector('.sac-remote + audio'); if (!video?.videoWidth) return false;
+      const start = video.currentTime, heard = audio.currentTime; await new Promise(done => setTimeout(done, 400)); return video.currentTime > start && audio.currentTime > heard;
+    }).catch(() => false)) return;
+  }
+  throw new Error('The other side is not playing.');
+};
 const step = async (name, action) => {
   const start = Date.now();
   try { await action(); } catch (error) {

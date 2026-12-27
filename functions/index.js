@@ -2,6 +2,7 @@ import { checkPlatformTool } from './platform-tools.js';
 import { publicSalesCallRequest, salesDeskRequest } from './sales-desk.js';
 import { salesControlRequest } from './sales-desk-control.js';
 import { linkBooking, linkOrder } from './sales-desk-links.js';
+import { writeText } from './sales-desk-recordings.js';
 import { recordAIUsage } from './ai-usage.js';
 import { structureVoice, transcribeVoice, transcriptionMinutes, voiceAudio } from './copilot-voice.js';
 import { generateBuilderDraft as generateBuilderDraftRequest } from './ai-builders.js';
@@ -79,11 +80,18 @@ setGlobalOptions({ region: 'us-central1', serviceAccount: 'gos-app-3c7fb@appspot
 initializeApp();
 const db = getFirestore(), auth = getAuth();
 // AI Sales Agent: visitors press the call button without an account, and the account's own people answer.
-export const publicSalesCall = onCall({ cors: true, invoker: 'public', timeoutSeconds: 30 }, request => publicSalesCallRequest(request, { db }));
-export const salesDesk = onCall({ cors: true, invoker: 'public', timeoutSeconds: 30 }, request => salesDeskRequest(request, { db, workspace }));
+/** Where the recordings of calls are kept. */
+const callFiles = () => getStorage().bucket();
+export const publicSalesCall = onCall({ cors: true, invoker: 'public', timeoutSeconds: 30, secrets: [resendKey] }, request => publicSalesCallRequest(request, { db, bucket: callFiles, origin: appOrigin.value(), mail: { key: resendKey.value(), sender: portalSender.value() } }));
+export const salesDesk = onCall({ cors: true, invoker: 'public', timeoutSeconds: 60, secrets: [resendKey] }, request => salesDeskRequest(request, { db, workspace, bucket: callFiles, mail: { key: resendKey.value(), sender: portalSender.value() } }));
 export const salesControl = onCall({ cors: true, invoker: 'public', timeoutSeconds: 60 }, request => salesControlRequest(request, { actor, db }));
 // Shows payments and bookings on the sales call they came from. Only accounts that use the tool have calls to match.
 export const linkOrderToSalesCall = onDocumentWritten('tenants/{tenantId}/orders/{orderId}', event => linkOrder(db, { ...event.params, order: event.data?.after.data() }));
+// Text and summary of a recorded call. It can take minutes, so it runs by itself after the call, and only where the platform allows it.
+export const writeSalesCallText = onDocumentWritten({ document: 'salesDesks/{tenantId}/recordings/{callId}', timeoutSeconds: 540, memory: '512MiB', maxInstances: 5 }, event => {
+  if (event.data?.after.data()?.text !== 'waiting' || event.data.before.data()?.text === 'waiting') return;
+  return writeText(db, { ...event.params, bucket: callFiles() });
+});
 export const linkBookingToSalesCall = onDocumentWritten('tenants/{tenantId}/bookings/{bookingId}', event => linkBooking(db, { ...event.params, booking: event.data?.after.data() }));
 export const supportChat = createSupportCallable({ actor, db });
 export const superAdminOperations = onCall({ cors: true, invoker: 'public', timeoutSeconds: 60 }, request => superAdminRequest(request, { actor, db, auth, appOrigin: appOrigin.value() }));
