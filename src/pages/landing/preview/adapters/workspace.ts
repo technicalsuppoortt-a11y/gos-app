@@ -39,5 +39,13 @@ export function useCloudState<T>(key: string, fallback: T): [T, Dispatch<SetStat
 export function WorkspaceData({ children }: { children: ReactNode }) { return children; }
 /** Seeded synchronously, so preview cards never stream. */
 export function useWorkspaceResourcesReady(_resources?: readonly string[]) { return true; }
+export function workspaceResourcesReady(_resources?: readonly string[]) { return true; }
+export function waitForWorkspaceResource(_resource?: string, _timeoutMs?: number): Promise<boolean> { return Promise.resolve(true); }
+export function readScopedAssetSummaries<T = Record<string, unknown>>(): T[] { return readEntity<T>('assets'); }
+export function readCachedAssetsWorkspace(): { assets: unknown[]; domains: unknown[]; sig: string } {
+  const assets = readEntity('assets');
+  const domains = readEntity('domains');
+  return { assets, domains, sig: `landing-demo:${assets.length}:${domains.length}` };
+}
 export function resourceServerReady(_resource: string) { return true; }
 export function useResourceServerReady(_resource: string) { return true; }
