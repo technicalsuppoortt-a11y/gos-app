@@ -596,7 +596,7 @@ html.dark :is(
   .tw-secure,
   .tw-dates,
   .cw-pipeline-step-num,
-  .crm-followup-none,
+  .crm-card-menu-button,
   .crm-result,
   .crm-card-time,
   .crm-empty-stage,
@@ -663,7 +663,6 @@ html.dark :is(
   .aw-editor-host .funnel-builder-page,
   .aw-thumbnail.nutrition,
   .ah-pill.is-failed,
-  .ah-area.is-on,
   .bc-payment-state.payment-pending,
   .bc-modal-note.danger,
   .bc-metric-icon.cyan,
@@ -695,6 +694,7 @@ html.dark :is(
   .pdd-buyer-pill:hover,
   .tw-lesson-badge.pdf,
   .tw-checkout-option.selected,
+  .crm-stage-load-more:hover,
   .crm-workspace-summary-icon.green,
   .crm-task-card.done,
   .crm-message.outgoing,
@@ -920,6 +920,7 @@ html.dark :is(
   .crm-source-linkedin,
   .crm-source-referral,
   .crm-source-call,
+  .crm-move-error,
   .crm-source,
   .crm-stage-pill,
   .crm-feed-icon,
@@ -940,6 +941,7 @@ html.dark :is(
   .fb-form-connected-badge,
   .cfp-summary-badge,
   .cfp-error,
+  .tsm-error-banner,
   .tsm-card-thumb,
   .tsm-preview-stage,
   .fn-bar,
@@ -1024,7 +1026,6 @@ html.dark :is(
   .af-source-ready,
   .an-delta,
   .an-type,
-  .ah-error,
   .bc-day-switch,
   .bc-status,
   .bk-copy-current-tag,
@@ -1171,6 +1172,7 @@ html.dark :is(
   .tw-service-meta,
   .cw-preset-desc,
   .cw-pipeline-step-tagline,
+  .crm-followup-none,
   .crm-custom-select-chevron,
   .crm-custom-select-icon,
   .crm-contact-secondary,
@@ -1197,6 +1199,7 @@ html.dark :is(
   .cfp-crumb-link,
   .cfp-section-sub,
   .cfp-option-steps,
+  .tsm-wire-sub,
   .tsm-empty,
   .tsm-footer-hint,
   .fn-date-range,
@@ -1469,6 +1472,7 @@ html.dark :is(
   .cfp-kv-row strong,
   .tsm-header-copy h2,
   .tsm-search input,
+  .tsm-wire-body strong,
   .tsm-card-meta b,
   .tsm-empty b,
   .cfp-selected-tpl-copy b,
@@ -1648,6 +1652,7 @@ html.dark :is(
   .cw-preset-title,
   .cw-pipeline-step-title,
   .crm2-header-title,
+  .crm-card-value,
   .crm-table-person,
   .crm-table-person-name,
   .crm-contact-primary,
@@ -1662,6 +1667,7 @@ html.dark :is(
   .cfp-page,
   .cfp-crumb-current,
   .cfp-field-label,
+  .tsm-card-wireframe,
   .legal-brand-title,
   .legal-section-title,
   .legal-section-body,
@@ -1702,7 +1708,6 @@ html.dark :is(
   .af-select-popover,
   .af-perf-chart-dot,
   .sdk-slug,
-  .ah-card,
   .bc-system-week,
   .bc-system-month,
   .bc-week-grid,
@@ -1754,6 +1759,7 @@ html.dark :is(
   .tw-product-heading>.cw-back,
   .crm-pipeline-workspace .crm-search,
   .crm-workspace .crm2-subnav,
+  .crm-contacts-page .crm-contacts-card,
   .fb-block-button:hover,
   .fb-ai-action:hover,
   .tool-card:hover,
@@ -1948,6 +1954,7 @@ html.dark :is(
   .cw-pipeline-detail-info p,
   .cw-pipeline-metric-box span,
   .crm-options-popup button,
+  .crm-card-menu label,
   .crm-filter-bar label,
   .crm-stage-head small,
   .crm-card-bottom strong,
@@ -2136,6 +2143,7 @@ html.dark :is(
   .cw-pipeline-metric-box,
   .crm2-btn-secondary,
   .crm-card-menu,
+  .crm-stage-load-more,
   .crm-workspace-summary,
   .crm-view-switch,
   .crm-contacts-table,
@@ -2482,7 +2490,7 @@ html.dark :is(
   .crm-task-card:hover,
   .crm-task-quick-add .crm-custom-select-trigger,
   .crm-contacts-page .crm-contacts-table,
-  .gos-home-dashboard .gos-quick-action,
+  .crm-contacts-page .crm-custom-select-trigger,
   .forms-search-box:hover,
   .fn-domain-picker>.aw-search,
   .legal-section-card:hover,
@@ -2722,6 +2730,7 @@ html.dark :is(
   .tw-service .sw-status p,
   .crm-pipeline-workspace .crm-card-person small,
   .crm-record-summary>span:last-child,
+  .crm-contacts-table td .crm-copy-email-btn,
   .fb-page-item>svg:first-child,
   .saw-grid footer .saw-page-size-option,
   .saw-modal-form label.saw-perm-item
@@ -3290,7 +3299,6 @@ html.dark :is(
   .super-admin-shell .layout-footer-status,
   .af-filter-menu-trigger .af-select-trigger,
   .bc-link-info>.bc-link-url,
-  .crm-pipeline-workspace .crm-card-time,
   .crm-workspace .crm2-header-sub,
   .crm-workspace .crm2-subnav-btn,
   .crm-contact-primary.is-muted,
@@ -3478,8 +3486,10 @@ html.dark :is(
   .ai-funnel-dna-pill.muted,
   .pricing-pm-icon.fallback,
   .crm-pipeline-workspace .crm2-subnav-btn,
+  .crm-pipeline-workspace .crm-card-time,
   .crm-contacts-page .crm2-header-sub,
   .crm-contact-secondary.is-empty,
+  .crm-contacts-page .crm-table-person-company,
   .aw-domain-link .fn-domain-badge,
   .sys-step-icon.is-inactive,
   .ms-status-pill.is-inactive
@@ -3497,7 +3507,8 @@ html.dark :is(
   .crm-pipeline-workspace .crm-search:hover,
   .crm-pipeline-workspace .crm-search:focus-within,
   .crm-workspace .crm-search:focus-within,
-  .gos-home-dashboard [data-dashboard-section="quick-actions"].gos-quick-actions-bar,
+  .crm-contacts-page .crm-toolbar .crm-toolbar-control,
+  .crm-contacts-page .crm-toolbar .crm-search,
   .fu-kt-rail-node.is-active .fu-kt-rail-dot,
   .st-workspace .st-search:hover
 ):not([data-form-theme]):not([data-form-theme] *):not([data-public-asset]):not([data-public-asset] *):not(:where(.tb-block,.tb-form-showcase,.aw-live-preview,.aw-asset-image,.aw-step-image,.fb-site-window,.fb-live-preview-frame,.fn-focused-canvas,.pf-page,.pf-thumb,.pf-renderer,.pf-canvas,.bk-public,.bk-preview-frame,.bk-live-preview,.lp-page,.product-live-preview,.pp-live-preview,.cw-live-preview,.checkout-screen,.landing-page,[role=switch],.af-switch,.aw-default,.bk-switch-track,.aw-primary,.aw-primary-split,.button-primary,.bk-button.primary,.cw-button.primary,.st-button.primary,.crm-button.primary)):not(:where(.tb-block,.tb-form-showcase,.aw-live-preview,.aw-asset-image,.aw-step-image,.fb-site-window,.fb-live-preview-frame,.fn-focused-canvas,.pf-page,.pf-thumb,.pf-renderer,.pf-canvas,.bk-public,.bk-preview-frame,.bk-live-preview,.lp-page,.product-live-preview,.pp-live-preview,.cw-live-preview,.checkout-screen,.landing-page,[role=switch],.af-switch,.aw-default,.bk-switch-track,.aw-primary,.aw-primary-split,.button-primary,.bk-button.primary,.cw-button.primary,.st-button.primary,.crm-button.primary) *) {
@@ -3552,8 +3563,7 @@ html.dark :is(
 }
 html.dark :is(
   .adm-live .alm-ghl-preview-pill:hover,
-  .tw-service .sw-description .tw-rich-toolbar,
-  .gos-home-dashboard .gos-quick-action:hover
+  .tw-service .sw-description .tw-rich-toolbar
 ):not([data-form-theme]):not([data-form-theme] *):not([data-public-asset]):not([data-public-asset] *):not(:where(.tb-block,.tb-form-showcase,.aw-live-preview,.aw-asset-image,.aw-step-image,.fb-site-window,.fb-live-preview-frame,.fn-focused-canvas,.pf-page,.pf-thumb,.pf-renderer,.pf-canvas,.bk-public,.bk-preview-frame,.bk-live-preview,.lp-page,.product-live-preview,.pp-live-preview,.cw-live-preview,.checkout-screen,.landing-page,[role=switch],.af-switch,.aw-default,.bk-switch-track,.aw-primary,.aw-primary-split,.button-primary,.bk-button.primary,.cw-button.primary,.st-button.primary,.crm-button.primary)):not(:where(.tb-block,.tb-form-showcase,.aw-live-preview,.aw-asset-image,.aw-step-image,.fb-site-window,.fb-live-preview-frame,.fn-focused-canvas,.pf-page,.pf-thumb,.pf-renderer,.pf-canvas,.bk-public,.bk-preview-frame,.bk-live-preview,.lp-page,.product-live-preview,.pp-live-preview,.cw-live-preview,.checkout-screen,.landing-page,[role=switch],.af-switch,.aw-default,.bk-switch-track,.aw-primary,.aw-primary-split,.button-primary,.bk-button.primary,.cw-button.primary,.st-button.primary,.crm-button.primary) *) {
     background: var(--ui-surface)
 }
@@ -3628,6 +3638,7 @@ html.dark :is(
   .cfp-swatch,
   .tsm-dialog,
   .tsm-back-btn,
+  .tsm-mobile-preview-btn,
   .tsm-cancel-btn,
   .pf-select-hero-image,
   .pf-more-settings,
@@ -3706,6 +3717,7 @@ html.dark :is(
 }
 html.dark :is(
   .aff-pm-panel .st-badge.neutral,
+  .crm-pipeline-workspace .crm-card-tags .crm-tag,
   .pp-page .pp-status.draft
 ):not([data-form-theme]):not([data-form-theme] *):not([data-public-asset]):not([data-public-asset] *):not(:where(.tb-block,.tb-form-showcase,.aw-live-preview,.aw-asset-image,.aw-step-image,.fb-site-window,.fb-live-preview-frame,.fn-focused-canvas,.pf-page,.pf-thumb,.pf-renderer,.pf-canvas,.bk-public,.bk-preview-frame,.bk-live-preview,.lp-page,.product-live-preview,.pp-live-preview,.cw-live-preview,.checkout-screen,.landing-page,[role=switch],.af-switch,.aw-default,.bk-switch-track,.aw-primary,.aw-primary-split,.button-primary,.bk-button.primary,.cw-button.primary,.st-button.primary,.crm-button.primary)):not(:where(.tb-block,.tb-form-showcase,.aw-live-preview,.aw-asset-image,.aw-step-image,.fb-site-window,.fb-live-preview-frame,.fn-focused-canvas,.pf-page,.pf-thumb,.pf-renderer,.pf-canvas,.bk-public,.bk-preview-frame,.bk-live-preview,.lp-page,.product-live-preview,.pp-live-preview,.cw-live-preview,.checkout-screen,.landing-page,[role=switch],.af-switch,.aw-default,.bk-switch-track,.aw-primary,.aw-primary-split,.button-primary,.bk-button.primary,.cw-button.primary,.st-button.primary,.crm-button.primary) *) {
     background: var(--ui-surface-raised);
@@ -3963,6 +3975,7 @@ html.dark :is(
   .an-report.orange .an-report-icon,
   .ad-phone.wa .ad-msgs,
   .bk-week-column .bk-calendar-event.pending,
+  .crm-pipeline-workspace .crm-card-tags .crm-tag-more,
   .crm-pipeline-workspace .crm-card-tags .crm-tag-green,
   .crm-pipeline-workspace .crm-card-tags .crm-tag-orange,
   .crm-pipeline-workspace .crm-card-tags .crm-tag-red,
@@ -4042,7 +4055,9 @@ html.dark :is(
   .ai-funnel-advanced-toggle:hover:not(:disabled),
   .ai-funnel-step-option:hover:not(:disabled),
   .bk-qual-remove-btn:hover:not(:disabled),
-  .bk-copy-inline-action:hover:not(:disabled)
+  .bk-copy-inline-action:hover:not(:disabled),
+  .is-crm-route .layout-main:has(.crm-contacts-page),
+  .crm-contacts-page .crm-contacts-card > .crm-bulk-bar.has-selection
 ):not([data-form-theme]):not([data-form-theme] *):not([data-public-asset]):not([data-public-asset] *):not(:where(.tb-block,.tb-form-showcase,.aw-live-preview,.aw-asset-image,.aw-step-image,.fb-site-window,.fb-live-preview-frame,.fn-focused-canvas,.pf-page,.pf-thumb,.pf-renderer,.pf-canvas,.bk-public,.bk-preview-frame,.bk-live-preview,.lp-page,.product-live-preview,.pp-live-preview,.cw-live-preview,.checkout-screen,.landing-page,[role=switch],.af-switch,.aw-default,.bk-switch-track,.aw-primary,.aw-primary-split,.button-primary,.bk-button.primary,.cw-button.primary,.st-button.primary,.crm-button.primary)):not(:where(.tb-block,.tb-form-showcase,.aw-live-preview,.aw-asset-image,.aw-step-image,.fb-site-window,.fb-live-preview-frame,.fn-focused-canvas,.pf-page,.pf-thumb,.pf-renderer,.pf-canvas,.bk-public,.bk-preview-frame,.bk-live-preview,.lp-page,.product-live-preview,.pp-live-preview,.cw-live-preview,.checkout-screen,.landing-page,[role=switch],.af-switch,.aw-default,.bk-switch-track,.aw-primary,.aw-primary-split,.button-primary,.bk-button.primary,.cw-button.primary,.st-button.primary,.crm-button.primary) *) {
     background: var(--ui-surface-raised)
 }
@@ -4343,6 +4358,7 @@ html.dark :is(
   .crm-contacts-table td .crm-row-open-btn,
   .pp-discounts-page>.pp-tabs>button,
   .fb-step-thumb.booking span,
+  .tsm-price-bar .hub-price-controls small,
   .pp-select>button .pp-select-icon,
   .st-business .st-field span,
   .aw-workspace .aw-ai-template p
@@ -4555,7 +4571,6 @@ html.dark :is(
   .pricing-page .tw-checkout-option.selected,
   .pp-card-actions .pp-delete-action:hover,
   .crm-pipeline-workspace .crm-kanban-column.crm-drop-active,
-  .crm-pipeline-workspace .crm-card-tags .crm-tag,
   .crm-pipeline-workspace .crm-card-tags .crm-tag-purple,
   .layout-main:has(.pp-discounts-page),
   .fb-funnel-steps .fb-step-card.active,
@@ -4840,7 +4855,8 @@ html.dark :is(
 html.dark :is(
   .aw-workspace .crm-options-popup button:hover,
   .course-table tr:nth-child(even) .course-customer-avatar,
-  .dw-page .tw-tabs button.active
+  .dw-page .tw-tabs button.active,
+  .crm-contacts-table td .crm-copy-email-btn:hover
 ):not([data-form-theme]):not([data-form-theme] *):not([data-public-asset]):not([data-public-asset] *):not(:where(.tb-block,.tb-form-showcase,.aw-live-preview,.aw-asset-image,.aw-step-image,.fb-site-window,.fb-live-preview-frame,.fn-focused-canvas,.pf-page,.pf-thumb,.pf-renderer,.pf-canvas,.bk-public,.bk-preview-frame,.bk-live-preview,.lp-page,.product-live-preview,.pp-live-preview,.cw-live-preview,.checkout-screen,.landing-page,[role=switch],.af-switch,.aw-default,.bk-switch-track,.aw-primary,.aw-primary-split,.button-primary,.bk-button.primary,.cw-button.primary,.st-button.primary,.crm-button.primary)):not(:where(.tb-block,.tb-form-showcase,.aw-live-preview,.aw-asset-image,.aw-step-image,.fb-site-window,.fb-live-preview-frame,.fn-focused-canvas,.pf-page,.pf-thumb,.pf-renderer,.pf-canvas,.bk-public,.bk-preview-frame,.bk-live-preview,.lp-page,.product-live-preview,.pp-live-preview,.cw-live-preview,.checkout-screen,.landing-page,[role=switch],.af-switch,.aw-default,.bk-switch-track,.aw-primary,.aw-primary-split,.button-primary,.bk-button.primary,.cw-button.primary,.st-button.primary,.crm-button.primary) *) {
     background: var(--ui-surface-raised);
     color: var(--ui-accent-text)
@@ -5251,6 +5267,7 @@ html.dark :is(
   .fb-canvas-controls,
   .fb-preview-toolbar,
   .fb-funnel-steps,
+  .tsm-price-bar,
   .tsm-toolbar,
   .ob-top
 ):not([data-form-theme]):not([data-form-theme] *):not([data-public-asset]):not([data-public-asset] *):not(:where(.tb-block,.tb-form-showcase,.aw-live-preview,.aw-asset-image,.aw-step-image,.fb-site-window,.fb-live-preview-frame,.fn-focused-canvas,.pf-page,.pf-thumb,.pf-renderer,.pf-canvas,.bk-public,.bk-preview-frame,.bk-live-preview,.lp-page,.product-live-preview,.pp-live-preview,.cw-live-preview,.checkout-screen,.landing-page,[role=switch],.af-switch,.aw-default,.bk-switch-track,.aw-primary,.aw-primary-split,.button-primary,.bk-button.primary,.cw-button.primary,.st-button.primary,.crm-button.primary)):not(:where(.tb-block,.tb-form-showcase,.aw-live-preview,.aw-asset-image,.aw-step-image,.fb-site-window,.fb-live-preview-frame,.fn-focused-canvas,.pf-page,.pf-thumb,.pf-renderer,.pf-canvas,.bk-public,.bk-preview-frame,.bk-live-preview,.lp-page,.product-live-preview,.pp-live-preview,.cw-live-preview,.checkout-screen,.landing-page,[role=switch],.af-switch,.aw-default,.bk-switch-track,.aw-primary,.aw-primary-split,.button-primary,.bk-button.primary,.cw-button.primary,.st-button.primary,.crm-button.primary) *) {
@@ -5415,7 +5432,8 @@ html.dark :is(
     background: linear-gradient(115deg,var(--ui-surface) 45%,var(--ui-surface-raised))
 }
 html.dark :is(
-  .bk-week-column>button:not(.bk-calendar-event)
+  .bk-week-column>button:not(.bk-calendar-event),
+  .crm-contacts-page .crm-contacts-card .crm-contacts-table td
 ):not([data-form-theme]):not([data-form-theme] *):not([data-public-asset]):not([data-public-asset] *):not(:where(.tb-block,.tb-form-showcase,.aw-live-preview,.aw-asset-image,.aw-step-image,.fb-site-window,.fb-live-preview-frame,.fn-focused-canvas,.pf-page,.pf-thumb,.pf-renderer,.pf-canvas,.bk-public,.bk-preview-frame,.bk-live-preview,.lp-page,.product-live-preview,.pp-live-preview,.cw-live-preview,.checkout-screen,.landing-page,[role=switch],.af-switch,.aw-default,.bk-switch-track,.aw-primary,.aw-primary-split,.button-primary,.bk-button.primary,.cw-button.primary,.st-button.primary,.crm-button.primary)):not(:where(.tb-block,.tb-form-showcase,.aw-live-preview,.aw-asset-image,.aw-step-image,.fb-site-window,.fb-live-preview-frame,.fn-focused-canvas,.pf-page,.pf-thumb,.pf-renderer,.pf-canvas,.bk-public,.bk-preview-frame,.bk-live-preview,.lp-page,.product-live-preview,.pp-live-preview,.cw-live-preview,.checkout-screen,.landing-page,[role=switch],.af-switch,.aw-default,.bk-switch-track,.aw-primary,.aw-primary-split,.button-primary,.bk-button.primary,.cw-button.primary,.st-button.primary,.crm-button.primary) *) {
     border-bottom-color: var(--ui-border)
 }
@@ -5470,27 +5488,11 @@ html.dark :is(
   )
 }
 html.dark :is(
-  .aw-dashboard.aw-funnels-shell
-):not([data-form-theme]):not([data-form-theme] *):not([data-public-asset]):not([data-public-asset] *):not(:where(.tb-block,.tb-form-showcase,.aw-live-preview,.aw-asset-image,.aw-step-image,.fb-site-window,.fb-live-preview-frame,.fn-focused-canvas,.pf-page,.pf-thumb,.pf-renderer,.pf-canvas,.bk-public,.bk-preview-frame,.bk-live-preview,.lp-page,.product-live-preview,.pp-live-preview,.cw-live-preview,.checkout-screen,.landing-page,[role=switch],.af-switch,.aw-default,.bk-switch-track,.aw-primary,.aw-primary-split,.button-primary,.bk-button.primary,.cw-button.primary,.st-button.primary,.crm-button.primary)):not(:where(.tb-block,.tb-form-showcase,.aw-live-preview,.aw-asset-image,.aw-step-image,.fb-site-window,.fb-live-preview-frame,.fn-focused-canvas,.pf-page,.pf-thumb,.pf-renderer,.pf-canvas,.bk-public,.bk-preview-frame,.bk-live-preview,.lp-page,.product-live-preview,.pp-live-preview,.cw-live-preview,.checkout-screen,.landing-page,[role=switch],.af-switch,.aw-default,.bk-switch-track,.aw-primary,.aw-primary-split,.button-primary,.bk-button.primary,.cw-button.primary,.st-button.primary,.crm-button.primary) *) {
-    background: radial-gradient(ellipse 68% 48% at 14% 0%, var(--ui-surface-hover) 0%, transparent 62%),
-    radial-gradient(ellipse 56% 52% at 92% 4%, var(--ui-surface-hover) 0%, transparent 58%),
-    radial-gradient(ellipse 62% 52% at 50% 96%, var(--ui-surface-hover) 0%, transparent 66%),
-    linear-gradient(155deg, var(--ui-surface-raised) 0%, var(--ui-surface-raised) 48%, var(--ui-surface-raised) 100%)
-}
-html.dark :is(
   .fn-status-pill.is-paused,
   .fn-status-pill.is-archived
 ):not([data-form-theme]):not([data-form-theme] *):not([data-public-asset]):not([data-public-asset] *):not(:where(.tb-block,.tb-form-showcase,.aw-live-preview,.aw-asset-image,.aw-step-image,.fb-site-window,.fb-live-preview-frame,.fn-focused-canvas,.pf-page,.pf-thumb,.pf-renderer,.pf-canvas,.bk-public,.bk-preview-frame,.bk-live-preview,.lp-page,.product-live-preview,.pp-live-preview,.cw-live-preview,.checkout-screen,.landing-page,[role=switch],.af-switch,.aw-default,.bk-switch-track,.aw-primary,.aw-primary-split,.button-primary,.bk-button.primary,.cw-button.primary,.st-button.primary,.crm-button.primary)):not(:where(.tb-block,.tb-form-showcase,.aw-live-preview,.aw-asset-image,.aw-step-image,.fb-site-window,.fb-live-preview-frame,.fn-focused-canvas,.pf-page,.pf-thumb,.pf-renderer,.pf-canvas,.bk-public,.bk-preview-frame,.bk-live-preview,.lp-page,.product-live-preview,.pp-live-preview,.cw-live-preview,.checkout-screen,.landing-page,[role=switch],.af-switch,.aw-default,.bk-switch-track,.aw-primary,.aw-primary-split,.button-primary,.bk-button.primary,.cw-button.primary,.st-button.primary,.crm-button.primary) *) {
     background: var(--ui-surface-raised);
     color: var(--ui-text-secondary)
-}
-@media (max-width: 660px) {
-    html.dark :is(
-  .aw-dashboard.aw-funnels-shell
-):not([data-form-theme]):not([data-form-theme] *):not([data-public-asset]):not([data-public-asset] *):not(:where(.tb-block,.tb-form-showcase,.aw-live-preview,.aw-asset-image,.aw-step-image,.fb-site-window,.fb-live-preview-frame,.fn-focused-canvas,.pf-page,.pf-thumb,.pf-renderer,.pf-canvas,.bk-public,.bk-preview-frame,.bk-live-preview,.lp-page,.product-live-preview,.pp-live-preview,.cw-live-preview,.checkout-screen,.landing-page,[role=switch],.af-switch,.aw-default,.bk-switch-track,.aw-primary,.aw-primary-split,.button-primary,.bk-button.primary,.cw-button.primary,.st-button.primary,.crm-button.primary)):not(:where(.tb-block,.tb-form-showcase,.aw-live-preview,.aw-asset-image,.aw-step-image,.fb-site-window,.fb-live-preview-frame,.fn-focused-canvas,.pf-page,.pf-thumb,.pf-renderer,.pf-canvas,.bk-public,.bk-preview-frame,.bk-live-preview,.lp-page,.product-live-preview,.pp-live-preview,.cw-live-preview,.checkout-screen,.landing-page,[role=switch],.af-switch,.aw-default,.bk-switch-track,.aw-primary,.aw-primary-split,.button-primary,.bk-button.primary,.cw-button.primary,.st-button.primary,.crm-button.primary) *) {
-        background: radial-gradient(ellipse 92% 32% at 14% 0%, color-mix(in srgb, var(--studio-accent) 6%, transparent) 0%, transparent 72%),
-      linear-gradient(180deg, color-mix(in srgb, var(--studio-accent) 3%, var(--gos-bg, var(--ui-surface-raised))) 0%, var(--gos-bg, var(--ui-surface-raised)) 240px)
-    }
 }
 html.dark :is(
   .cp-wa,
@@ -6060,6 +6062,11 @@ html.dark :is(
     color: var(--ui-accent-text)
 }
 html.dark :is(
+  .crm-pipeline-workspace .crm-kanban.is-dragging-lead .crm-lead-card:hover
+):not([data-form-theme]):not([data-form-theme] *):not([data-public-asset]):not([data-public-asset] *):not(:where(.tb-block,.tb-form-showcase,.aw-live-preview,.aw-asset-image,.aw-step-image,.fb-site-window,.fb-live-preview-frame,.fn-focused-canvas,.pf-page,.pf-thumb,.pf-renderer,.pf-canvas,.bk-public,.bk-preview-frame,.bk-live-preview,.lp-page,.product-live-preview,.pp-live-preview,.cw-live-preview,.checkout-screen,.landing-page,[role=switch],.af-switch,.aw-default,.bk-switch-track,.aw-primary,.aw-primary-split,.button-primary,.bk-button.primary,.cw-button.primary,.st-button.primary,.crm-button.primary)):not(:where(.tb-block,.tb-form-showcase,.aw-live-preview,.aw-asset-image,.aw-step-image,.fb-site-window,.fb-live-preview-frame,.fn-focused-canvas,.pf-page,.pf-thumb,.pf-renderer,.pf-canvas,.bk-public,.bk-preview-frame,.bk-live-preview,.lp-page,.product-live-preview,.pp-live-preview,.cw-live-preview,.checkout-screen,.landing-page,[role=switch],.af-switch,.aw-default,.bk-switch-track,.aw-primary,.aw-primary-split,.button-primary,.bk-button.primary,.cw-button.primary,.st-button.primary,.crm-button.primary) *) {
+    border-color: var(--ui-border)
+}
+html.dark :is(
   .crm-workspace
 ):not([data-form-theme]):not([data-form-theme] *):not([data-public-asset]):not([data-public-asset] *):not(:where(.tb-block,.tb-form-showcase,.aw-live-preview,.aw-asset-image,.aw-step-image,.fb-site-window,.fb-live-preview-frame,.fn-focused-canvas,.pf-page,.pf-thumb,.pf-renderer,.pf-canvas,.bk-public,.bk-preview-frame,.bk-live-preview,.lp-page,.product-live-preview,.pp-live-preview,.cw-live-preview,.checkout-screen,.landing-page,[role=switch],.af-switch,.aw-default,.bk-switch-track,.aw-primary,.aw-primary-split,.button-primary,.bk-button.primary,.cw-button.primary,.st-button.primary,.crm-button.primary)):not(:where(.tb-block,.tb-form-showcase,.aw-live-preview,.aw-asset-image,.aw-step-image,.fb-site-window,.fb-live-preview-frame,.fn-focused-canvas,.pf-page,.pf-thumb,.pf-renderer,.pf-canvas,.bk-public,.bk-preview-frame,.bk-live-preview,.lp-page,.product-live-preview,.pp-live-preview,.cw-live-preview,.checkout-screen,.landing-page,[role=switch],.af-switch,.aw-default,.bk-switch-track,.aw-primary,.aw-primary-split,.button-primary,.bk-button.primary,.cw-button.primary,.st-button.primary,.crm-button.primary) *) {
     color: var(--ui-text);
@@ -6225,10 +6232,51 @@ html.dark :is(
     background: linear-gradient(90deg, var(--ui-surface-raised) 0%, var(--ui-surface-raised) 48%, var(--ui-surface-raised) 100%)
 }
 html.dark :is(
-  .gos-home-dashboard .gos-quick-action
+  .crm-contacts-page .crm-contacts-card > .crm-toolbar
 ):not([data-form-theme]):not([data-form-theme] *):not([data-public-asset]):not([data-public-asset] *):not(:where(.tb-block,.tb-form-showcase,.aw-live-preview,.aw-asset-image,.aw-step-image,.fb-site-window,.fb-live-preview-frame,.fn-focused-canvas,.pf-page,.pf-thumb,.pf-renderer,.pf-canvas,.bk-public,.bk-preview-frame,.bk-live-preview,.lp-page,.product-live-preview,.pp-live-preview,.cw-live-preview,.checkout-screen,.landing-page,[role=switch],.af-switch,.aw-default,.bk-switch-track,.aw-primary,.aw-primary-split,.button-primary,.bk-button.primary,.cw-button.primary,.st-button.primary,.crm-button.primary)):not(:where(.tb-block,.tb-form-showcase,.aw-live-preview,.aw-asset-image,.aw-step-image,.fb-site-window,.fb-live-preview-frame,.fn-focused-canvas,.pf-page,.pf-thumb,.pf-renderer,.pf-canvas,.bk-public,.bk-preview-frame,.bk-live-preview,.lp-page,.product-live-preview,.pp-live-preview,.cw-live-preview,.checkout-screen,.landing-page,[role=switch],.af-switch,.aw-default,.bk-switch-track,.aw-primary,.aw-primary-split,.button-primary,.bk-button.primary,.cw-button.primary,.st-button.primary,.crm-button.primary) *) {
-    background: linear-gradient(180deg, var(--ui-surface) 0%, var(--ui-surface-raised) 100%);
-    border-color: var(--ui-border)
+    border-bottom-color: var(--ui-border);
+    background: var(--ui-surface)
+}
+html.dark :is(
+  .crm-contacts-page .crm-contacts-card .crm-contacts-table th
+):not([data-form-theme]):not([data-form-theme] *):not([data-public-asset]):not([data-public-asset] *):not(:where(.tb-block,.tb-form-showcase,.aw-live-preview,.aw-asset-image,.aw-step-image,.fb-site-window,.fb-live-preview-frame,.fn-focused-canvas,.pf-page,.pf-thumb,.pf-renderer,.pf-canvas,.bk-public,.bk-preview-frame,.bk-live-preview,.lp-page,.product-live-preview,.pp-live-preview,.cw-live-preview,.checkout-screen,.landing-page,[role=switch],.af-switch,.aw-default,.bk-switch-track,.aw-primary,.aw-primary-split,.button-primary,.bk-button.primary,.cw-button.primary,.st-button.primary,.crm-button.primary)):not(:where(.tb-block,.tb-form-showcase,.aw-live-preview,.aw-asset-image,.aw-step-image,.fb-site-window,.fb-live-preview-frame,.fn-focused-canvas,.pf-page,.pf-thumb,.pf-renderer,.pf-canvas,.bk-public,.bk-preview-frame,.bk-live-preview,.lp-page,.product-live-preview,.pp-live-preview,.cw-live-preview,.checkout-screen,.landing-page,[role=switch],.af-switch,.aw-default,.bk-switch-track,.aw-primary,.aw-primary-split,.button-primary,.bk-button.primary,.cw-button.primary,.st-button.primary,.crm-button.primary) *) {
+    background: var(--ui-surface-raised);
+    color: var(--ui-text-secondary);
+    border-bottom-color: var(--ui-border)
+}
+html.dark :is(
+  .crm-contacts-page .crm-contacts-card > .crm-pagination
+):not([data-form-theme]):not([data-form-theme] *):not([data-public-asset]):not([data-public-asset] *):not(:where(.tb-block,.tb-form-showcase,.aw-live-preview,.aw-asset-image,.aw-step-image,.fb-site-window,.fb-live-preview-frame,.fn-focused-canvas,.pf-page,.pf-thumb,.pf-renderer,.pf-canvas,.bk-public,.bk-preview-frame,.bk-live-preview,.lp-page,.product-live-preview,.pp-live-preview,.cw-live-preview,.checkout-screen,.landing-page,[role=switch],.af-switch,.aw-default,.bk-switch-track,.aw-primary,.aw-primary-split,.button-primary,.bk-button.primary,.cw-button.primary,.st-button.primary,.crm-button.primary)):not(:where(.tb-block,.tb-form-showcase,.aw-live-preview,.aw-asset-image,.aw-step-image,.fb-site-window,.fb-live-preview-frame,.fn-focused-canvas,.pf-page,.pf-thumb,.pf-renderer,.pf-canvas,.bk-public,.bk-preview-frame,.bk-live-preview,.lp-page,.product-live-preview,.pp-live-preview,.cw-live-preview,.checkout-screen,.landing-page,[role=switch],.af-switch,.aw-default,.bk-switch-track,.aw-primary,.aw-primary-split,.button-primary,.bk-button.primary,.cw-button.primary,.st-button.primary,.crm-button.primary) *) {
+    border-top-color: var(--ui-border);
+    background: var(--ui-surface)
+}
+html.dark :is(
+  .layout-main:has(.gos-home-dashboard),
+  .is-dashboard-route .layout-main
+):not([data-form-theme]):not([data-form-theme] *):not([data-public-asset]):not([data-public-asset] *):not(:where(.tb-block,.tb-form-showcase,.aw-live-preview,.aw-asset-image,.aw-step-image,.fb-site-window,.fb-live-preview-frame,.fn-focused-canvas,.pf-page,.pf-thumb,.pf-renderer,.pf-canvas,.bk-public,.bk-preview-frame,.bk-live-preview,.lp-page,.product-live-preview,.pp-live-preview,.cw-live-preview,.checkout-screen,.landing-page,[role=switch],.af-switch,.aw-default,.bk-switch-track,.aw-primary,.aw-primary-split,.button-primary,.bk-button.primary,.cw-button.primary,.st-button.primary,.crm-button.primary)):not(:where(.tb-block,.tb-form-showcase,.aw-live-preview,.aw-asset-image,.aw-step-image,.fb-site-window,.fb-live-preview-frame,.fn-focused-canvas,.pf-page,.pf-thumb,.pf-renderer,.pf-canvas,.bk-public,.bk-preview-frame,.bk-live-preview,.lp-page,.product-live-preview,.pp-live-preview,.cw-live-preview,.checkout-screen,.landing-page,[role=switch],.af-switch,.aw-default,.bk-switch-track,.aw-primary,.aw-primary-split,.button-primary,.bk-button.primary,.cw-button.primary,.st-button.primary,.crm-button.primary) *) {
+    background: var(--ui-surface-raised)
+}
+html.dark :is(
+  .gos-home-dashboard [data-dashboard-section="hero"]
+):not([data-form-theme]):not([data-form-theme] *):not([data-public-asset]):not([data-public-asset] *):not(:where(.tb-block,.tb-form-showcase,.aw-live-preview,.aw-asset-image,.aw-step-image,.fb-site-window,.fb-live-preview-frame,.fn-focused-canvas,.pf-page,.pf-thumb,.pf-renderer,.pf-canvas,.bk-public,.bk-preview-frame,.bk-live-preview,.lp-page,.product-live-preview,.pp-live-preview,.cw-live-preview,.checkout-screen,.landing-page,[role=switch],.af-switch,.aw-default,.bk-switch-track,.aw-primary,.aw-primary-split,.button-primary,.bk-button.primary,.cw-button.primary,.st-button.primary,.crm-button.primary)):not(:where(.tb-block,.tb-form-showcase,.aw-live-preview,.aw-asset-image,.aw-step-image,.fb-site-window,.fb-live-preview-frame,.fn-focused-canvas,.pf-page,.pf-thumb,.pf-renderer,.pf-canvas,.bk-public,.bk-preview-frame,.bk-live-preview,.lp-page,.product-live-preview,.pp-live-preview,.cw-live-preview,.checkout-screen,.landing-page,[role=switch],.af-switch,.aw-default,.bk-switch-track,.aw-primary,.aw-primary-split,.button-primary,.bk-button.primary,.cw-button.primary,.st-button.primary,.crm-button.primary) *) {
+    background: linear-gradient(96deg, var(--ui-surface) 0%, var(--ui-surface) 54%, var(--ui-surface-raised) 78%, var(--ui-surface-hover) 100%)
+}
+html.dark :is(
+  html[dir="rtl"] .gos-home-dashboard [data-dashboard-section="hero"],
+  [dir="rtl"] .gos-home-dashboard [data-dashboard-section="hero"]
+):not([data-form-theme]):not([data-form-theme] *):not([data-public-asset]):not([data-public-asset] *):not(:where(.tb-block,.tb-form-showcase,.aw-live-preview,.aw-asset-image,.aw-step-image,.fb-site-window,.fb-live-preview-frame,.fn-focused-canvas,.pf-page,.pf-thumb,.pf-renderer,.pf-canvas,.bk-public,.bk-preview-frame,.bk-live-preview,.lp-page,.product-live-preview,.pp-live-preview,.cw-live-preview,.checkout-screen,.landing-page,[role=switch],.af-switch,.aw-default,.bk-switch-track,.aw-primary,.aw-primary-split,.button-primary,.bk-button.primary,.cw-button.primary,.st-button.primary,.crm-button.primary)):not(:where(.tb-block,.tb-form-showcase,.aw-live-preview,.aw-asset-image,.aw-step-image,.fb-site-window,.fb-live-preview-frame,.fn-focused-canvas,.pf-page,.pf-thumb,.pf-renderer,.pf-canvas,.bk-public,.bk-preview-frame,.bk-live-preview,.lp-page,.product-live-preview,.pp-live-preview,.cw-live-preview,.checkout-screen,.landing-page,[role=switch],.af-switch,.aw-default,.bk-switch-track,.aw-primary,.aw-primary-split,.button-primary,.bk-button.primary,.cw-button.primary,.st-button.primary,.crm-button.primary) *) {
+    background: linear-gradient(264deg, var(--ui-surface) 0%, var(--ui-surface) 54%, var(--ui-surface-raised) 78%, var(--ui-surface-hover) 100%)
+}
+html.dark :is(
+  .gos-hero-scrim
+):not([data-form-theme]):not([data-form-theme] *):not([data-public-asset]):not([data-public-asset] *):not(:where(.tb-block,.tb-form-showcase,.aw-live-preview,.aw-asset-image,.aw-step-image,.fb-site-window,.fb-live-preview-frame,.fn-focused-canvas,.pf-page,.pf-thumb,.pf-renderer,.pf-canvas,.bk-public,.bk-preview-frame,.bk-live-preview,.lp-page,.product-live-preview,.pp-live-preview,.cw-live-preview,.checkout-screen,.landing-page,[role=switch],.af-switch,.aw-default,.bk-switch-track,.aw-primary,.aw-primary-split,.button-primary,.bk-button.primary,.cw-button.primary,.st-button.primary,.crm-button.primary)):not(:where(.tb-block,.tb-form-showcase,.aw-live-preview,.aw-asset-image,.aw-step-image,.fb-site-window,.fb-live-preview-frame,.fn-focused-canvas,.pf-page,.pf-thumb,.pf-renderer,.pf-canvas,.bk-public,.bk-preview-frame,.bk-live-preview,.lp-page,.product-live-preview,.pp-live-preview,.cw-live-preview,.checkout-screen,.landing-page,[role=switch],.af-switch,.aw-default,.bk-switch-track,.aw-primary,.aw-primary-split,.button-primary,.bk-button.primary,.cw-button.primary,.st-button.primary,.crm-button.primary) *) {
+    background: linear-gradient(to right, var(--ui-surface) 0%, rgba(255, 255, 255, 0.96) 72%, rgba(252, 251, 255, 0.72) 88%, transparent 100%)
+}
+html.dark :is(
+  html[dir="rtl"] .gos-hero-scrim,
+  [dir="rtl"] .gos-hero-scrim
+):not([data-form-theme]):not([data-form-theme] *):not([data-public-asset]):not([data-public-asset] *):not(:where(.tb-block,.tb-form-showcase,.aw-live-preview,.aw-asset-image,.aw-step-image,.fb-site-window,.fb-live-preview-frame,.fn-focused-canvas,.pf-page,.pf-thumb,.pf-renderer,.pf-canvas,.bk-public,.bk-preview-frame,.bk-live-preview,.lp-page,.product-live-preview,.pp-live-preview,.cw-live-preview,.checkout-screen,.landing-page,[role=switch],.af-switch,.aw-default,.bk-switch-track,.aw-primary,.aw-primary-split,.button-primary,.bk-button.primary,.cw-button.primary,.st-button.primary,.crm-button.primary)):not(:where(.tb-block,.tb-form-showcase,.aw-live-preview,.aw-asset-image,.aw-step-image,.fb-site-window,.fb-live-preview-frame,.fn-focused-canvas,.pf-page,.pf-thumb,.pf-renderer,.pf-canvas,.bk-public,.bk-preview-frame,.bk-live-preview,.lp-page,.product-live-preview,.pp-live-preview,.cw-live-preview,.checkout-screen,.landing-page,[role=switch],.af-switch,.aw-default,.bk-switch-track,.aw-primary,.aw-primary-split,.button-primary,.bk-button.primary,.cw-button.primary,.st-button.primary,.crm-button.primary) *) {
+    background: linear-gradient(to left, var(--ui-surface) 0%, rgba(255, 255, 255, 0.96) 72%, rgba(252, 251, 255, 0.72) 88%, transparent 100%)
 }
 html.dark :is(
   .gos-home-dashboard #hero-create-list
@@ -6887,6 +6935,28 @@ html.dark :is(
         border-color: var(--ui-border);
         background: var(--ui-surface-raised);
         color: var(--ui-text-secondary)
+    }
+}
+@media (max-width: 639px) {
+    html.dark :is(
+  .pf-mobile-tile-icon
+):not([data-form-theme]):not([data-form-theme] *):not([data-public-asset]):not([data-public-asset] *):not(:where(.tb-block,.tb-form-showcase,.aw-live-preview,.aw-asset-image,.aw-step-image,.fb-site-window,.fb-live-preview-frame,.fn-focused-canvas,.pf-page,.pf-thumb,.pf-renderer,.pf-canvas,.bk-public,.bk-preview-frame,.bk-live-preview,.lp-page,.product-live-preview,.pp-live-preview,.cw-live-preview,.checkout-screen,.landing-page,[role=switch],.af-switch,.aw-default,.bk-switch-track,.aw-primary,.aw-primary-split,.button-primary,.bk-button.primary,.cw-button.primary,.st-button.primary,.crm-button.primary)):not(:where(.tb-block,.tb-form-showcase,.aw-live-preview,.aw-asset-image,.aw-step-image,.fb-site-window,.fb-live-preview-frame,.fn-focused-canvas,.pf-page,.pf-thumb,.pf-renderer,.pf-canvas,.bk-public,.bk-preview-frame,.bk-live-preview,.lp-page,.product-live-preview,.pp-live-preview,.cw-live-preview,.checkout-screen,.landing-page,[role=switch],.af-switch,.aw-default,.bk-switch-track,.aw-primary,.aw-primary-split,.button-primary,.bk-button.primary,.cw-button.primary,.st-button.primary,.crm-button.primary) *) {
+        background: var(--ui-surface)
+    }
+}
+@media (max-width: 639px) {
+    html.dark :is(
+  .pf-mobile-tile-meta
+):not([data-form-theme]):not([data-form-theme] *):not([data-public-asset]):not([data-public-asset] *):not(:where(.tb-block,.tb-form-showcase,.aw-live-preview,.aw-asset-image,.aw-step-image,.fb-site-window,.fb-live-preview-frame,.fn-focused-canvas,.pf-page,.pf-thumb,.pf-renderer,.pf-canvas,.bk-public,.bk-preview-frame,.bk-live-preview,.lp-page,.product-live-preview,.pp-live-preview,.cw-live-preview,.checkout-screen,.landing-page,[role=switch],.af-switch,.aw-default,.bk-switch-track,.aw-primary,.aw-primary-split,.button-primary,.bk-button.primary,.cw-button.primary,.st-button.primary,.crm-button.primary)):not(:where(.tb-block,.tb-form-showcase,.aw-live-preview,.aw-asset-image,.aw-step-image,.fb-site-window,.fb-live-preview-frame,.fn-focused-canvas,.pf-page,.pf-thumb,.pf-renderer,.pf-canvas,.bk-public,.bk-preview-frame,.bk-live-preview,.lp-page,.product-live-preview,.pp-live-preview,.cw-live-preview,.checkout-screen,.landing-page,[role=switch],.af-switch,.aw-default,.bk-switch-track,.aw-primary,.aw-primary-split,.button-primary,.bk-button.primary,.cw-button.primary,.st-button.primary,.crm-button.primary) *) {
+        color: var(--ui-text-secondary)
+    }
+}
+@media (max-width: 639px) {
+    html.dark :is(
+  .pf-mobile-tile-preview
+):not([data-form-theme]):not([data-form-theme] *):not([data-public-asset]):not([data-public-asset] *):not(:where(.tb-block,.tb-form-showcase,.aw-live-preview,.aw-asset-image,.aw-step-image,.fb-site-window,.fb-live-preview-frame,.fn-focused-canvas,.pf-page,.pf-thumb,.pf-renderer,.pf-canvas,.bk-public,.bk-preview-frame,.bk-live-preview,.lp-page,.product-live-preview,.pp-live-preview,.cw-live-preview,.checkout-screen,.landing-page,[role=switch],.af-switch,.aw-default,.bk-switch-track,.aw-primary,.aw-primary-split,.button-primary,.bk-button.primary,.cw-button.primary,.st-button.primary,.crm-button.primary)):not(:where(.tb-block,.tb-form-showcase,.aw-live-preview,.aw-asset-image,.aw-step-image,.fb-site-window,.fb-live-preview-frame,.fn-focused-canvas,.pf-page,.pf-thumb,.pf-renderer,.pf-canvas,.bk-public,.bk-preview-frame,.bk-live-preview,.lp-page,.product-live-preview,.pp-live-preview,.cw-live-preview,.checkout-screen,.landing-page,[role=switch],.af-switch,.aw-default,.bk-switch-track,.aw-primary,.aw-primary-split,.button-primary,.bk-button.primary,.cw-button.primary,.st-button.primary,.crm-button.primary) *) {
+        border-color: var(--ui-border);
+        background: var(--ui-surface)
     }
 }
 html.dark :is(
