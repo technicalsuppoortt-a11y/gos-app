@@ -5452,6 +5452,14 @@ html.dark :is(
     background: var(--ui-surface-raised);
     color: var(--ui-text-secondary)
 }
+@media (max-width: 660px) {
+    html.dark :is(
+  .aw-dashboard.aw-funnels-shell
+):not([data-form-theme]):not([data-form-theme] *):not([data-public-asset]):not([data-public-asset] *):not(:where(.tb-block,.tb-form-showcase,.aw-live-preview,.aw-asset-image,.aw-step-image,.fb-site-window,.fb-live-preview-frame,.fn-focused-canvas,.pf-page,.pf-thumb,.pf-renderer,.pf-canvas,.bk-public,.bk-preview-frame,.bk-live-preview,.lp-page,.product-live-preview,.pp-live-preview,.cw-live-preview,.checkout-screen,.landing-page,[role=switch],.af-switch,.aw-default,.bk-switch-track,.aw-primary,.aw-primary-split,.button-primary,.bk-button.primary,.cw-button.primary,.st-button.primary,.crm-button.primary)):not(:where(.tb-block,.tb-form-showcase,.aw-live-preview,.aw-asset-image,.aw-step-image,.fb-site-window,.fb-live-preview-frame,.fn-focused-canvas,.pf-page,.pf-thumb,.pf-renderer,.pf-canvas,.bk-public,.bk-preview-frame,.bk-live-preview,.lp-page,.product-live-preview,.pp-live-preview,.cw-live-preview,.checkout-screen,.landing-page,[role=switch],.af-switch,.aw-default,.bk-switch-track,.aw-primary,.aw-primary-split,.button-primary,.bk-button.primary,.cw-button.primary,.st-button.primary,.crm-button.primary) *) {
+        background: radial-gradient(ellipse 92% 32% at 14% 0%, color-mix(in srgb, var(--studio-accent) 6%, transparent) 0%, transparent 72%),
+      linear-gradient(180deg, color-mix(in srgb, var(--studio-accent) 3%, var(--gos-bg, var(--ui-surface-raised))) 0%, var(--gos-bg, var(--ui-surface-raised)) 240px)
+    }
+}
 html.dark :is(
   .cp-wa,
   .wt-chat
