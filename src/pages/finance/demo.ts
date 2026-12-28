@@ -1,5 +1,5 @@
-import { translateText as t } from '../../i18n/display'
-import { label, today, type Entry, type Fields } from './api'
+import { translateText as t, uiDirection } from '../../i18n/display'
+import { amounts, label, today, type Entry, type Fields } from './api'
 import { money } from './money'
 import { range } from './series'
 
@@ -124,6 +124,21 @@ function ledger(currency: string, day: string) {
     if (paid) add('payment', date(6), paid, { party: 'Delta', invoice_id, direction: 'income' })
   }
   add('expense', at(1, 1), 24000, { ...software, schedule_id }, 'upcoming')
+  if (currency === 'EGP') {
+    // Believable local amounts: the same activity at a rounded exchange rate.
+    const convert = (fields: Fields) => {
+      for (const key of Object.keys(fields)) {
+        if (key === 'items') fields.items = fields.items.map((item: Fields) => ({ ...item, price: item.price * 50 }))
+        else if (amounts.has(key) && typeof fields[key] === 'number') fields[key] *= 50
+      }
+    }
+    for (const row of rows) {
+      row.details = { ...row.details }
+      convert(row)
+      convert(row.details)
+    }
+    for (const member of members) convert(member.profile)
+  }
   return { members, rows: rows.reverse().sort((a, b) => b.date.localeCompare(a.date)) }
 }
 
@@ -132,7 +147,7 @@ export function sample(path: string) {
   const f = Object.fromEntries(new URLSearchParams(search))
   const day = today()
   const currency = f.currency || (Number(route.split('/')[1]) > 10000 ? 'EGP' : 'USD')
-  if (route === 'settings') return { currency, balances: [], colour: '#7225dc', company: { name: 'Atlas Studio' } }
+  if (route === 'settings') return { currency: uiDirection() === 'rtl' ? 'EGP' : currency, balances: [], colour: '#7225dc', company: { name: 'Atlas Studio' } }
   const { members, rows } = ledger(currency, day)
   const list = (items: unknown[]) => ({ items, last_page: 1, page: 1, total: items.length })
   if (route === 'team') return { members }
@@ -155,13 +170,27 @@ export function sample(path: string) {
       },
     ])
   if (route.startsWith('assistant/')) {
-    const topics = ['Which invoices are overdue?', 'Monthly financial summary', 'Expenses', 'Payroll']
+    const topics = [
+      'Full monthly financial report',
+      'Analyze expenses and suggest savings',
+      'Prepare next month’s budget',
+      'Create a customer invoice',
+      'Prepare team payroll',
+      'Review subscriptions and cheaper alternatives',
+    ]
     if (route === 'assistant/conversations')
       return list(topics.map((title, index) => ({ id: index + 1, details: { title: t(title) } })))
     const index = Number(route.split('/')[2]) - 1
     const summary = sample('overview?currency=' + currency) as Fields
-    const keys = [[], ['revenue', 'expenses', 'profit'], ['expenses'], ['payroll', 'pending_commissions']][index]
-    const text = index
+    const keys = [
+      ['revenue', 'expenses', 'profit'],
+      ['expenses', 'recurring_expenses'],
+      ['revenue', 'expenses', 'upcoming'],
+      [],
+      ['payroll', 'pending_commissions'],
+      ['recurring_expenses'],
+    ][index]
+    const text = keys.length
       ? keys.map((key) => label(key) + ' ' + money(summary.cards[key], currency)).join('\n')
       : t('Review the overdue invoice for Delta.')
     return list([
@@ -231,7 +260,13 @@ export function sample(path: string) {
     pending_commissions: 0,
     pending_sales: 0,
     personal: 0,
-    available_cash: null,
+    available_cash: filtered
+      .filter((r) => r.date <= to && r.status !== 'upcoming')
+      .reduce(
+        (sum, r) =>
+          sum + (['sale', 'income', 'payment'].includes(r.source) ? r.amount : r.source === 'expense' ? -r.amount : 0),
+        0
+      ),
   }
   const groups: Record<string, Record<string, number>> = { income: {}, expenses: {} }
   const monthly_summary: Record<string, typeof zero> = {}
@@ -313,7 +348,7 @@ export function sample(path: string) {
     cards,
     groups,
     alerts,
-    opening_missing: true,
+    opening_missing: false,
     latest: current.slice(0, 5),
     metrics: { profit_margin: revenue ? ((100 * profit) / revenue).toFixed(2) : null },
     reports: { ...reports, monthly_summary, profit_loss: { revenue, expenses, profit } },

@@ -322,6 +322,7 @@ export function Reports({ report, search }: { report: Fields; search: string }) 
       </div>
       {['profit_loss', 'monthly_summary', 'cash_flow', 'subscriptions', 'income', 'expenses'].includes(type) && (
         <Chart
+          wide
           title={label(type)}
           series={report.reports.monthly_summary}
           keys={

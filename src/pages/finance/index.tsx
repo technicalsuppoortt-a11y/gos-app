@@ -28,11 +28,12 @@ export default function Finance() {
       key={[auth.tenant?.id, auth.user?.id, demo].join('/')}
       writable={!demo && canWrite('finance')}
       demo={demo}
+      name={auth.user?.name?.split(' ')[0]}
     />
   )
 }
 
-function Center({ demo, writable }: { demo: boolean; writable: boolean }) {
+function Center({ demo, writable, name }: { demo: boolean; writable: boolean; name?: string }) {
   useUILanguage()
   const [params, navigate] = useSearchParams()
   const selected = params.get('tab') || 'overview'
@@ -153,6 +154,7 @@ function Center({ demo, writable }: { demo: boolean; writable: boolean }) {
         settings: settings!,
         version,
         demo,
+        name,
         writable,
         confirm,
         run,
@@ -183,12 +185,12 @@ function Center({ demo, writable }: { demo: boolean; writable: boolean }) {
           </form>
         </dialog>
         <header className="fn-row">
-          <Database size={35} />
+          <Database size={44} />
           <div>
             <h1>
-              {t('Finance')} {!writable && <span className="fn-badge">{demo ? t('Demo') : t('Read only')}</span>}
+              {t('Finance')} {!writable && !demo && <span className="fn-badge">{t('Read only')}</span>}
             </h1>
-            {t('Manage invoices, expenses, payroll and cash flow.')}
+            <p>{t('Run your company accounts, invoices, expenses, payroll and budget with your AI accountant.')}</p>
           </div>
         </header>
         {(error || success || busy) && (

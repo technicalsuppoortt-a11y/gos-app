@@ -34,6 +34,28 @@ export function money(amount: number | null, code: string) {
   return '\u2066' + format.format(decimal(amount, code) as unknown as number) + ' ' + code + '\u2069'
 }
 
+const locale = () => (typeof document === 'undefined' ? 'en' : document.documentElement.lang || 'en')
+
+export function symbol(code: string) {
+  const parts = new Intl.NumberFormat(locale(), { style: 'currency', currency: code }).formatToParts(0)
+  const text = parts.find((part) => part.type === 'currency')!.value.replace(/\u200f|\.\u200f?$/g, '')
+  // Keep mixed symbols such as US$ in order inside right-to-left text.
+  return '\u2068' + text + '\u2069'
+}
+
+// Short form for dashboard figures. The exact amount belongs in a title next to it.
+export function compact(amount: number | null, code: string, sign = '') {
+  if (amount == null) return '—'
+  const value = Number(decimal(amount, code))
+  const large = Math.abs(value) >= 10000
+  const text = new Intl.NumberFormat(locale(), {
+    notation: large ? 'compact' : 'standard',
+    maximumFractionDigits: large && Math.abs(value) < 1e6 ? 0 : 2,
+    numberingSystem: 'latn',
+  }).format(value)
+  return (sign && '\u200e' + sign) + text
+}
+
 export function totals(lines: { quantity: number; price: number }[], discount: number, taxBps: number) {
   const subtotal = lines.reduce((sum, line) => sum + BigInt(line.quantity) * BigInt(line.price), 0n)
   const base = subtotal - BigInt(discount)

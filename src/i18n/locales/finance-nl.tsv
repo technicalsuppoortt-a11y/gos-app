@@ -439,3 +439,29 @@ Finance record not found	Financiële boeking niet gevonden
 Operation conflicts with the current record state	De huidige status van de boeking staat deze actie niet toe
 Invalid finance values or dates	Ongeldige financiële waarden of datums
 Finance request failed	Financiële aanvraag mislukt
+Run your company accounts, invoices, expenses, payroll and budget with your AI accountant.	Beheer je rekeningen, facturen, uitgaven, lonen en budget met je AI-boekhouder.
+More details	Meer details
+Receivables	Vorderingen
+Net profit	Nettowinst
+Upcoming payments	Komende betalingen
+Total payroll	Totale lonen
+Commissions due	Verschuldigde commissies
+Balance available now	Nu beschikbaar saldo
+Hello	Hallo
+Top alerts	Belangrijkste meldingen
+Accountant online	Verbonden
+Dictate	Dicteren
+Attach a text or CSV file	Tekst- of CSV-bestand toevoegen
+File is too long for one message	Het bestand is te lang voor één bericht
+Write your request here…	Schrijf hier je verzoek…
+I am your AI accountant. How can I help with your finances today?	Ik ben je AI-boekhouder. Hoe kan ik je vandaag met je financiën helpen?
+Full monthly financial report	Volledig maandelijks financieel rapport
+Analyze expenses and suggest savings	Uitgaven analyseren en besparingen voorstellen
+Prepare next month’s budget	Budget voor volgende maand voorbereiden
+Create a customer invoice	Klantfactuur maken
+Prepare team payroll	Teamlonen voorbereiden
+Review subscriptions and cheaper alternatives	Abonnementen en goedkopere alternatieven bekijken
+Your largest expense is {category}: {amount}, {share} of the total. Review it first to save the most.	Je grootste uitgave is {category}: {amount}, {share} van het totaal. Bekijk die eerst om het meest te besparen.
+You still have {amount} to collect. Follow up on unpaid invoices to improve your cash flow.	Je moet nog {amount} ontvangen. Volg openstaande facturen op om je kasstroom te verbeteren.
+Expenses are higher than revenue in this period.	De uitgaven zijn in deze periode hoger dan de omzet.
+No recommendations for this period yet.	Nog geen aanbevelingen voor deze periode.

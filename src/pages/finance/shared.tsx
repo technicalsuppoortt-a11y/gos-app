@@ -123,13 +123,19 @@ export function TypeIcon({ source }: { source: string }) {
   return <Icon size={19} />
 }
 
-export function Signed({ row }: { row: Entry }) {
+export function direction(row: Entry) {
+  if (['refunded', 'pending', 'cancelled', 'void', 'failed', 'rejected'].includes(row.status))
+    return { tone: '', sign: '' }
   const out =
     ['expense', 'refund', 'payroll', 'commission'].includes(row.source) || row.details.direction === 'expense'
-  const inactive = ['refunded', 'pending', 'cancelled', 'void', 'failed', 'rejected'].includes(row.status)
+  return out ? { tone: 'fn-out', sign: '−' } : { tone: 'fn-in', sign: '+' }
+}
+
+export function Signed({ row }: { row: Entry }) {
+  const { tone, sign } = direction(row)
   return (
-    <bdi dir="ltr" className={inactive ? '' : out ? 'fn-out' : 'fn-in'}>
-      {inactive ? '' : out ? '−' : '+'}
+    <bdi dir="ltr" className={tone}>
+      {sign}
       {money(row.amount, row.currency)}
     </bdi>
   )

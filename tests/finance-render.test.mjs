@@ -469,3 +469,25 @@ test('wide reports export aligned tables with totals and a shared identifier', (
     assert.ok(table.rows.every((row) => row.length === table.headers.length))
   }
 })
+
+test('overview shows short figures with exact titles, grouped alerts and advice from its own numbers', () => {
+  const { compact } = load('./money')
+  assert.match(compact(84200000, 'USD'), /842/)
+  assert.match(compact(96824, 'USD'), /968\.24/)
+  assert.match(compact(-22676, 'USD'), /226\.76/)
+  assert.equal(compact(null, 'USD'), '—')
+  assert.deepEqual(load('./series').lastMonths('2026-02-28'), [
+    '2025-09', '2025-10', '2025-11', '2025-12', '2026-01', '2026-02',
+  ])
+  const { advice, Dashboard } = load('./Dashboard')
+  const report = { groups: { expenses: { software: 2500, marketing: 7500 } }, cards: { expenses: 10000, outstanding: 0, profit: -1 } }
+  const tips = advice(report, 'USD')
+  assert.equal(tips.length, 2)
+  assert.match(tips[0], /التسويق.*75%/)
+  assert.doesNotMatch(tips.join(), /\{\w+\}/)
+  assert.deepEqual(advice({ groups: { expenses: {} }, cards: { expenses: 0, outstanding: 0, profit: 0 } }, 'USD'), [])
+  const html = render(Dashboard, { reports: false })
+  assert.match(html, /توصية المحاسب الذكي/)
+  assert.match(html, /title="\u2066[\d,.]+ USD\u2069"/)
+  assert.match(html, /\(2\)/)
+})

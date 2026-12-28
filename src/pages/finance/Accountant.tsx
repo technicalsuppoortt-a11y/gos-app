@@ -1,6 +1,19 @@
 import { useEffect, useRef, useState } from 'react'
-import { Send, Sparkles, X } from 'lucide-react'
-import { translateText as t } from '../../i18n/display'
+import {
+  CalendarDays,
+  ChartColumn,
+  FileText,
+  History,
+  Layers,
+  Mic,
+  Paperclip,
+  RefreshCw,
+  Send,
+  Sparkles,
+  Users,
+  X,
+} from 'lucide-react'
+import { translateText as t, uiDirection } from '../../i18n/display'
 import { money } from './money'
 import { useList } from './useRead'
 import { Facts } from './shared'
@@ -94,16 +107,36 @@ function Reply({ details, edit, close }: ReplyActions & { details: Fields }) {
 }
 
 const suggestions = [
-  'Monthly financial summary',
-  'How can I reduce expenses?',
-  'Plan next month’s budget',
-  'Draft a customer invoice',
-]
+  ['Full monthly financial report', ChartColumn],
+  ['Analyze expenses and suggest savings', Layers],
+  ['Prepare next month’s budget', CalendarDays],
+  ['Create a customer invoice', FileText],
+  ['Prepare team payroll', Users],
+  ['Review subscriptions and cheaper alternatives', RefreshCw],
+] as const
+const limit = 6000
+
+// Chrome, Edge and Safari provide this under a prefix. Firefox does not have it.
+type Recognition = {
+  lang: string
+  onresult: (event: { results: { transcript: string }[][] }) => void
+  onend: () => void
+  start: () => void
+  stop: () => void
+}
+function recognizer() {
+  if (typeof window === 'undefined') return undefined
+  const scope = window as unknown as Record<string, new () => Recognition>
+  return scope.SpeechRecognition || scope.webkitSpeechRecognition
+}
+
 export function Accountant() {
-  const { writable, write, run, demo, currency } = useFinance()
+  const { writable, write, run, demo, currency, name } = useFinance()
   const [visible, show] = useState(false)
   const [thread, select] = useState('')
   const [text, set] = useState('')
+  const [listening, listen] = useState(false)
+  const speech = useRef<Recognition>(null)
   const input = useRef<HTMLTextAreaElement>(null)
   const closeButton = useRef<HTMLButtonElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
@@ -113,11 +146,34 @@ export function Accountant() {
     thread ? 'assistant/conversations/' + thread + '/messages' + (demo ? '?currency=' + currency : '') : ''
   )
   useEffect(() => {
-    if (history.current) history.current.scrollTop = history.current.scrollHeight
-  }, [messages.record])
+    if (history.current) history.current.scrollTop = thread ? history.current.scrollHeight : 0
+  }, [messages.record, thread])
   function edit(draft: string) {
     set(draft)
     input.current?.focus()
+  }
+  function dictate() {
+    if (speech.current) return speech.current.stop()
+    const Recognizer = recognizer()!
+    const session = new Recognizer()
+    session.lang = document.documentElement.lang || 'en'
+    session.onresult = ({ results }) =>
+      set((draft) => (draft + ' ' + results[0][0].transcript).trim().slice(0, limit))
+    session.onend = () => {
+      speech.current = null
+      listen(false)
+    }
+    speech.current = session
+    listen(true)
+    session.start()
+  }
+  function attach(file?: File) {
+    if (!file) return
+    run(async () => {
+      const content = await file.text()
+      if (text.length + content.length + file.name.length + 2 > limit) throw Error('File is too long for one message')
+      edit((text + '\n' + file.name + '\n' + content).trim())
+    })
   }
   function close() {
     show(false)
@@ -161,48 +217,57 @@ export function Accountant() {
           }
         }}
       >
-        <h2>
-          <Sparkles />
-          {t('AI Accountant')}
-          <small className="fn-badge">
-            {demo
-              ? t('Demo')
-              : writable
-                ? messages.record?.items[0]?.details.unavailable
-                  ? t('AI Accountant unavailable')
-                  : t('Assistant')
-                : t('Read only')}
-          </small>
+        <div className="fn-chat-head">
+          <Sparkles size={34} />
+          <h2>
+            {t('AI Accountant')}
+            {uiDirection() === 'rtl' && <small lang="en">AI Accountant</small>}
+          </h2>
+          <span className="fn-history" title={t('Conversations')}>
+            <History size={18} />
+            <select
+              aria-label={t('Conversations')}
+              value={thread}
+              onChange={(e) => {
+                select(e.target.value)
+                set('')
+              }}
+            >
+              <option value="">{t('New conversation')}</option>
+              {conversations.record?.items.map((row) => (
+                <option key={row.id} value={row.id}>
+                  {row.details.title}
+                </option>
+              ))}
+            </select>
+          </span>
+          {!demo && !writable ? (
+            <span className="fn-badge">{t('Read only')}</span>
+          ) : messages.record?.items[0]?.details.unavailable ? (
+            <span className="fn-badge fn-out">{t('AI Accountant unavailable')}</span>
+          ) : (
+            <span className="fn-badge fn-in">
+              <i /> {t('Accountant online')}
+            </span>
+          )}
           <button ref={closeButton} className="fn-close" aria-label={t('Close')} onClick={close}>
             <X />
           </button>
-        </h2>
+        </div>
         {conversations.notice}
-        <select
-          aria-label={t('Conversations')}
-          value={thread}
-          onChange={(e) => {
-            select(e.target.value)
-            set('')
-          }}
-        >
-          <option value="">{t('New conversation')}</option>
-          {conversations.record?.items.map((row) => (
-            <option key={row.id} value={row.id}>
-              {row.details.title}
-            </option>
-          ))}
-        </select>
         <div className="fn-messages" ref={history} aria-live="polite">
           {!thread && (
             <>
-              <article className="fn-tint">{t('How can I help with your finances today?')}</article>
+              <article className="fn-tint fn-hello">
+                <strong>
+                  {t('Hello')} {name && <bdi>{name}</bdi>} 👋
+                </strong>
+                <p>{t('I am your AI accountant. How can I help with your finances today?')}</p>
+              </article>
               {(writable || demo) &&
-                (demo
-                  ? ['Which invoices are overdue?', 'Monthly financial summary', 'Expenses', 'Payroll']
-                  : suggestions
-                ).map((prompt, index) => (
+                suggestions.map(([prompt, Icon], index) => (
                   <button key={prompt} onClick={() => (demo ? select(String(index + 1)) : edit(t(prompt)))}>
+                    <Icon size={22} />
                     {t(prompt)}
                   </button>
                 ))}
@@ -218,6 +283,7 @@ export function Accountant() {
         </div>
         {writable ? (
           <form
+            className="fn-composer"
             onSubmit={(e) => {
               e.preventDefault()
               if (!text.trim()) return
@@ -240,16 +306,53 @@ export function Accountant() {
                 }
               }}
               aria-label={t('Ask the accountant')}
-              placeholder={t('Ask the accountant')}
+              placeholder={t('Write your request here…')}
               required
-              maxLength={6000}
+              maxLength={limit}
               value={text}
               onChange={(e) => set(e.target.value)}
             />
+            <label className="fn-icon" title={t('Attach a text or CSV file')}>
+              <Paperclip size={20} />
+              <input
+                type="file"
+                accept=".txt,.csv,text/plain,text/csv"
+                aria-label={t('Attach a text or CSV file')}
+                onChange={(e) => {
+                  attach(e.target.files?.[0])
+                  e.target.value = ''
+                }}
+              />
+            </label>
+            {recognizer() && (
+              <button
+                type="button"
+                className="fn-icon"
+                aria-label={t('Dictate')}
+                title={t('Dictate')}
+                aria-pressed={listening}
+                onClick={dictate}
+              >
+                <Mic size={20} />
+              </button>
+            )}
             <button className="fn-primary" aria-label={t('Send')}>
-              <Send />
+              <Send size={20} />
             </button>
           </form>
+        ) : demo ? (
+          <div className="fn-composer" aria-hidden="true">
+            <p>{t('Write your request here…')}</p>
+            <span className="fn-icon">
+              <Paperclip size={20} />
+            </span>
+            <span className="fn-icon">
+              <Mic size={20} />
+            </span>
+            <span className="fn-primary">
+              <Send size={20} />
+            </span>
+          </div>
         ) : (
           <p>{t('Read only')}</p>
         )}

@@ -24,6 +24,7 @@ export const Workspace = createContext<{
   settings: Fields
   writable: boolean
   demo: boolean
+  name?: string
   version: number
   browse: (tab: string, kind?: string, from?: string, to?: string) => void
   filter?: string

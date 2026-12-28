@@ -29,6 +29,14 @@ export function trend(from: string, to: string, reports: Reports, months: Record
   return Date.parse(to) - Date.parse(from) < 45 * 86400000 ? dailySeries(from, to, reports) : months
 }
 
+// Six calendar months ending with the selected period, including months without activity.
+export function lastMonths(to: string, count = 6) {
+  const [year, month] = to.split('-').map(Number)
+  return Array.from({ length: count }, (_, i) =>
+    new Date(Date.UTC(year, month - count + i, 1)).toISOString().slice(0, 7)
+  )
+}
+
 export function growth(current: number | null, previous?: number | null) {
   if (current == null || !previous) return null
   return Math.round(((current - previous) * 1000) / Math.abs(previous)) / 10
