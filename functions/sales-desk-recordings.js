@@ -1,21 +1,23 @@
 /**
- * Recordings of calls: sound only, and only after the visitor said yes. They stay in the account's own Firebase Storage
- * and are deleted after the days the account chose, together with their text.
+ * Recordings of calls: the sound, and with a picture when the account wants that and the visitor's page said so. They stay
+ * in the platform's own Firebase Storage and are deleted after the days the account chose, together with their text.
  *   salesDesks/{tenantId}/recordings/{callId}    who talked when, the text, the summary, and when it goes
- *   storage: salesRecordings/{tenantId}/{callId}/...    the sound, in small parts
+ *   storage: salesRecordings/{tenantId}/{callId}/...    the recording, in small parts
  * Both are closed to every browser. The salesperson of the call and the managers get them from here.
  */
 import { Timestamp } from 'firebase-admin/firestore';
 import { logger } from 'firebase-functions';
 import { callFrom } from './sales-desk-crm.js';
+import { fileOf } from './sales-desk-knowledge.js';
 import { deskFrom, refuse } from './sales-desk-settings.js';
 import { askAi, transcribe, writerReady } from './sales-desk-voice.js';
 
 const DAY = 86400_000, MINUTE = 60_000;
 /** A salesperson's page that says nothing for this long has closed. What it sent until then is kept. */
 const SILENT_MS = 3 * MINUTE;
-const MOST_TAKES = 10, MOST_PARTS = 2000, MOST_BYTES = 2_000_000, MOST_TURNS = 3000, TURNS_AT_ONCE = 60;
-const TYPES = ['audio/webm', 'audio/mp4', 'audio/ogg'];
+const MOST_TAKES = 10, MOST_PARTS = 2000, MOST_BYTES = 5_000_000, MOST_TURNS = 3000, TURNS_AT_ONCE = 60;
+const TYPES = ['audio/webm', 'audio/mp4', 'audio/ogg'], FILMS = ['video/webm', 'video/mp4'];
+const isFilm = type => FILMS.includes(type), soundOnly = type => type.replace('video/', 'audio/');
 /** Shorter sounds are a cough or a click. The AI would invent a word for them. */
 const SHORTEST_MS = 400;
 const LANGUAGES = { ar: 'Arabic, simple, the way people in Egypt write', en: 'English', nl: 'Dutch', de: 'German' };
@@ -47,7 +49,7 @@ export function talkOf(turns) {
 const stuck = (row, at) => row.text === 'failed' || row.text === 'working' && at - (row.textAt ?? 0) > 15 * MINUTE;
 
 /** The short version that stands with the call itself, for the lists. */
-const shortOf = row => ({ state: row.status, seconds: row.takes.reduce((sum, take) => sum + take.seconds, 0), text: row.text });
+const shortOf = row => ({ state: row.status, seconds: row.takes.reduce((sum, take) => sum + take.seconds, 0), text: row.text, ...(row.takes.some(take => isFilm(take.type)) ? { video: true } : {}) });
 
 /** The recording is complete. If the account wants text, a separate function writes it (writeSalesCallText in index.js). */
 function close(row, desk, texts) {
@@ -61,19 +63,31 @@ export async function recordingRequest(db, root, uid, input, at, { manager, buck
   const callRef = root.collection('calls').doc(input.callId), ref = recordOf(db, root.id, input.callId);
 
   if (input.act === 'start') {
-    if (!TYPES.includes(input.type)) throw wrong();
+    if (!TYPES.includes(input.type) || input.film && input.film.replace?.('video/', 'audio/') !== input.type) throw wrong();
     return db.runTransaction(async tx => {
       const [saved, deskDoc, before] = await Promise.all([tx.get(callRef), tx.get(root), tx.get(ref)]), call = saved.exists ? callFrom(saved) : null, desk = deskFrom(deskDoc.data());
       if (!call || call.repUid !== uid || call.status !== 'live') throw refuse('failed-precondition', 'gone', 'This call is not available.');
       if (call.record !== 'yes' || !desk.recording.on || before.data()?.status === 'ready') throw refuse('failed-precondition', 'no-consent', 'This call may not be recorded.');
       const row = before.exists ? before.data() : { callId: call.id, tenantId: root.id, repUid: uid, repName: call.repName ?? '', status: 'recording', startedAt: Timestamp.fromMillis(at), takes: [], turns: [], text: '' };
       if (row.takes.length >= MOST_TAKES) throw refuse('failed-precondition', 'too-many', 'This call may not be recorded.');
-      const take = { type: input.type, at: at - row.startedAt.toMillis(), parts: 0, seconds: 0 };
+      // `film`: the kind of film their browser can make. A browser that cannot make one still records the sound.
+      const picture = isFilm(input.film) ? call.picture ?? 'none' : 'none';
+      const take = { type: picture === 'none' ? input.type : input.film, at: at - row.startedAt.toMillis(), parts: 0, seconds: 0 };
       const next = { ...row, takes: [...row.takes, take], tidyAt: Timestamp.fromMillis(at + SILENT_MS) };
       tx.set(ref, next);
       tx.update(callRef, { recording: shortOf(next) });
-      return { take: row.takes.length, at: take.at, text: desk.recording.text };
+      return { take: row.takes.length, at: take.at, text: desk.recording.text, picture };
     });
+  }
+
+  // A picture from the sales folder, for the film of the call. A page may not always read such a file from Storage by itself.
+  if (input.act === 'image') {
+    const [call, desk] = (await Promise.all([callRef.get(), root.get()])).map(doc => doc.data() ?? {});
+    const file = (desk.items ?? []).some(item => item.url === input.url) && fileOf(bucket, root.id, input.url);
+    if (call.repUid !== uid || call.status !== 'live' || call.record !== 'yes' || !file) throw refuse('failed-precondition', 'gone', 'This picture is not available.');
+    const [about] = await file.getMetadata().catch(() => [{}]), type = String(about.contentType ?? '');
+    if (!/^image\/(png|jpeg|webp|gif|avif)$/.test(type) || Number(about.size) > MOST_BYTES) throw refuse('failed-precondition', 'gone', 'This picture is not available.');
+    return { type, image: (await file.download())[0].toString('base64') };
   }
 
   if (input.act === 'part') {
@@ -89,7 +103,7 @@ export async function recordingRequest(db, root, uid, input, at, { manager, buck
     // The files go first. A record that names a sound always has it.
     await Promise.all([
       ...(sound.length ? [bucket.file(files + partName(take, n)).save(sound, { contentType: row.takes[take].type, resumable: false })] : []),
-      ...clean.flatMap((turn, index) => (wanted && turn.sound ? [bucket.file(`${files}turn-${take}-${n}-${index}`).save(turn.sound, { contentType: row.takes[take].type, resumable: false })] : [])),
+      ...clean.flatMap((turn, index) => (wanted && turn.sound ? [bucket.file(`${files}turn-${take}-${n}-${index}`).save(turn.sound, { contentType: soundOnly(row.takes[take].type), resumable: false })] : [])),
     ]);
     const texts = input.last === true && wanted && await textsAllowed(db, at);
     const kept = await db.runTransaction(async tx => {
@@ -136,11 +150,13 @@ export async function recordingRequest(db, root, uid, input, at, { manager, buck
   throw wrong();
 }
 
-/** Deletes the sound, the text and the summary. The call itself stays, without them. */
+/** Deletes the sound, the text, the summary, and the answers that were found in it and wait for a manager. The call itself stays, without them. */
 export async function forgetRecording(db, tenantId, callId, bucket) {
   const ref = recordOf(db, tenantId, callId), call = db.doc(`salesDesks/${tenantId}/calls/${callId}`);
   await bucket.deleteFiles({ prefix: folder(tenantId, callId) });
   await ref.delete();
+  const found = await db.collection(`salesDesks/${tenantId}/suggestions`).where('callId', '==', callId).get();
+  await Promise.all(found.docs.filter(doc => doc.data().state === 'new').map(doc => doc.ref.delete()));
   if ((await call.get()).data()?.recording) await call.update({ recording: { state: 'deleted', seconds: 0, text: '' } });
 }
 
@@ -206,7 +222,7 @@ export async function writeText(db, { tenantId, callId, bucket, now = Date.now }
     await Promise.all(Array.from({ length: 6 }, async () => {
       for (let job = queue.shift(); job; job = queue.shift()) {
         const [sound] = await bucket.file(files + job.turn.file).download(), { who, at, to, take } = job.turn;
-        const text = (await transcribe(db, { sound, type: row.takes[take].type, languages: spokenIn, keywords, now: now() })).replace(/\s+/g, ' ').trim().slice(0, 4000);
+        const text = (await transcribe(db, { sound, type: soundOnly(row.takes[take].type), languages: spokenIn, keywords, now: now() })).replace(/\s+/g, ' ').trim().slice(0, 4000);
         if (text) lines[job.index] = { who, at, to, take, text };
       }
     }));

@@ -16,7 +16,7 @@ if (!functionsOnly) {
   await readFile(path.join(root, 'dist/launch-brand/index.html'));
 }
 await mkdir(path.join(root, source), { recursive: true });
-for (const name of ['phoenix.js', 'bridge.js', 'phoenix-public-config.json', 'launch-brand-admin.js']) {
+for (const name of ['phoenix.js', 'bridge.js', 'phoenix-public-config.json', 'launch-brand-admin.js', 'launch-brand-plan.js']) {
   await copyFile(path.join(root, 'functions', name), path.join(root, source, name));
 }
 const backend = JSON.parse(await readFile(path.join(root, 'functions/package.json'), 'utf8'));

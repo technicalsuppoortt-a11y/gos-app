@@ -64,6 +64,13 @@ try {
     await platform.getByLabel('Price of a minute, in EUR').fill('0.05'); await platform.getByLabel('Price of a minute, in EUR').press('Enter'); await platform.getByText("Each started minute is taken from the account's Communication Wallet.", { exact: false }).waitFor();
     assert.equal((await db.doc('communicationRates/sales_call').get()).data().customer_charge, 0.05);
   });
+  await step('the super admin decides whether accounts may record video and learn from films', async () => {
+    for (const [name, field] of [['Accounts may record calls with video', 'video'], ['Let the AI assistant learn from films', 'films']]) {
+      const button = platform.getByRole('switch', { name }), saved = async () => (await db.doc('salesDeskAdmins/platform').get()).data()?.[field]; assert.equal(await button.getAttribute('aria-checked'), 'true', 'on at first');
+      await button.click(); await eventually(async () => await saved() === false, `${name} is off`); await platform.getByRole('switch', { name, checked: false }).waitFor(); await button.scrollIntoViewIfNeeded(); await shot(platform, `e8-${field}`);
+      await button.click(); await eventually(async () => await saved() === true, `${name} is on`); assert.equal(await admin.getByRole('switch', { name }).count(), 0, 'an admin does not decide this');
+    }
+  });
   await step('the super admin turns on the AI voice with a Google key, which is checked and never shown again', async () => {
     const card = platform.locator('.sdk-ai'); await card.getByText('Needs a key').waitFor(); assert.equal(await platform.getByRole('columnheader', { name: 'AI minutes a month' }).count(), 0);
     const field = card.getByLabel('Google key', { exact: true }), check = card.getByRole('button', { name: 'Check and save' });

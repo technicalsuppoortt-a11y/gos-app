@@ -6,6 +6,7 @@ import { useAppDispatch, useAppSelector } from "@/modules/brand-engine/store/hoo
 import { actions } from "@/modules/brand-engine/store/brandSlice";
 import { WorkspaceSidebar } from "./WorkspaceSidebar";
 import { DraftSync } from "./DraftSync";
+import { BusinessPlanBar } from "./BusinessPlanBar";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/modules/brand-engine/components/ui/sheet";
 import { useIsMobile } from "@/modules/brand-engine/hooks/use-mobile";
 import { useWorkspaceNavigation } from "@/modules/brand-engine/hooks/useWorkspaceNavigation";
@@ -107,6 +108,7 @@ export function AppShell({ headerTarget }: { headerTarget?: HTMLElement | null }
       <div className="workspace-column flex flex-col flex-1 overflow-hidden relative">
         <DraftSync />
         {mode === 'wizard' && <WorkspaceHeader target={headerTarget} onOpenNavigation={innerWorkspace ? () => setNavigationOpen(true) : undefined} />}
+        {mode === 'wizard' && <BusinessPlanBar />}
         <div className="workspace-layout flex-1 overflow-y-auto overflow-x-hidden relative">
           <Suspense fallback={<JoeAcademyLoader />}>
             <main

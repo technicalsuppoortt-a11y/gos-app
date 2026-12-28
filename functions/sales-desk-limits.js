@@ -36,6 +36,7 @@ export async function limitsFor(db, tenantId, adminId, now) {
   const limits = {
     reps: least('reps'), minutes: least('minutes'), price, aiPrice, walletId: payer?.ok ? payer.walletId : '',
     longestCall: Math.min(Number.isFinite(platform.longestCall) ? platform.longestCall : LONGEST_CALL_MINUTES, LONGEST_CALL_MINUTES),
+    /** Whether recordings may have a picture. They take far more room than sound. */ video: platform.video !== false,
     aiMinutes: least('aiMinutes') ?? platform.aiMinutes ?? AI_MINUTES, longestAi: platform.longestAi ?? LONGEST_AI_MINUTES,
   };
   kept.set(tenantId, { at: now, adminId, limits });

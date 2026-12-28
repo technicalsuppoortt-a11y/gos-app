@@ -591,6 +591,11 @@ service cloud.firestore {
           && request.resource.data.updatedAt == request.time;
         allow delete: if false;
       }
+      // The finished Business Builder plan of Joe Academy. Only the server writes it.
+      match /businessPlan/{documentId} {
+        allow get: if owner(uid) || admin();
+        allow list, write: if false;
+      }
       match /notifications/{notificationId} {
         allow read: if owner(uid) || admin();
         allow create: if owner(uid)

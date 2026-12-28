@@ -19,7 +19,7 @@ const STYLES = {
 };
 export const INTERESTS = ['high', 'medium', 'low'];
 const RESULTS = { interested: 'qualified', later: 'follow-up', 'not-interested': 'lost' };
-const READY_KINDS = ['services', 'courses', 'clinic', 'shop', 'property', 'software'];
+const READY_KINDS = ['services', 'courses', 'clinic', 'shop', 'property', 'software', 'restaurant', 'beauty', 'gym', 'travel', 'cars', 'events', 'marketing', 'home'];
 const MOST_ITEMS_TEXT = 7000, MOST_ANSWERS_TEXT = 5000, MOST_LINES = 400;
 
 export const agentDefaults = Object.freeze({
@@ -123,7 +123,7 @@ const itemTexts = desk => showable(desk).map(item => ({ name: item.title, text: 
 
 const quote = value => String(value ?? '').replace(/\s*\n\s*/g, ' ').trim();
 function folderText(desk) {
-  const read = new Set((desk.knowledge?.items ?? []).filter(row => sameFile(desk, row.id, row.url)).map(row => row.id));
+  const read = new Set((desk.knowledge?.items ?? []).filter(row => !row.draft && !row.problem && sameFile(desk, row.id, row.url)).map(row => row.id));
   let left = MOST_ITEMS_TEXT;
   return showable(desk).map(item => {
     const lines = (item.lines ?? []).map(line => lineText(item, line)).join('; ');

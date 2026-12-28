@@ -6,6 +6,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { PAGE_IDS, WORKSPACE_PAGE_IDS, decodeFields, validateLaunch, collectAssetIds, mergePublishedPages } from './bridge.js';
 import phoenixConfig from './phoenix-public-config.json' with { type: 'json' };
 import { launchBrandAdminSession } from './launch-brand-admin.js';
+import { readBusinessPlan, saveBusinessPlan } from './launch-brand-plan.js';
 
 let gos, phoenix, db, launchBrandDb;
 function getGosBridge() {
@@ -993,6 +994,7 @@ async function createLaunchBrandTicket(identity, bearer, body, db) {
   const status = String(profile.accountStatus || profile.status || '').toLowerCase();
   if (STAFF_ROLES.includes(role)) throw new Error('Launch Brand is for student accounts.');
   if (profile.disabled === true || ['blocked', 'suspended', 'disabled', 'inactive'].includes(status)) throw new Error('Your account cannot open Launch Brand.');
+  const businessPlan = await readBusinessPlan({ base: sourceBase, bearer, profile, decode: decodeFields });
   const ticket = randomBytes(32).toString('base64url');
   await db.doc(`launchBrandTickets/${ticketId(ticket)}`).set({
     uid: identity.uid,
@@ -1000,6 +1002,7 @@ async function createLaunchBrandTicket(identity, bearer, body, db) {
     emailVerified: identity.email_verified === true,
     name: identity.name || profile.displayName || profile.name || '',
     profile,
+    ...(businessPlan ? { businessPlan } : {}),
     language: body?.language === 'en' ? 'en' : body?.language === 'ar' ? 'ar' : null,
     theme: body?.theme === 'dark' ? 'dark' : body?.theme === 'light' ? 'light' : null,
     // Pre-deployment Launch Brand session: carry ticketType and serviceDays, but do NOT start the countdown until 'Start Deployment' completes.
@@ -1054,6 +1057,8 @@ async function exchangeLaunchBrandTicket(req, res, gos, db, launchBrandDb) {
       } : {}),
       launchBrandOpenedAt: FieldValue.serverTimestamp(),
     }, { merge: true });
+    // The student can still work in Launch Brand without the plan, so a failure here is only logged.
+    await saveBusinessPlan(profileRef, claim.businessPlan, FieldValue.serverTimestamp()).catch(error => console.warn('Business Builder plan was not saved', { message: error.message }));
     const customToken = await getAuth(gos).createCustomToken(claim.uid, {
       launchBrand: true, phoenixUid: claim.uid, sourceEmail: claim.email, sourceEmailVerified: claim.emailVerified === true,
       sourceName: String(claim.name || '').slice(0, 120),

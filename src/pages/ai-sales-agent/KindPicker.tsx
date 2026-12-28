@@ -1,17 +1,22 @@
-import { Building2, GraduationCap, HeartPulse, MonitorSmartphone, ShoppingBag, Wrench } from 'lucide-react';
+import { Building2, Car, Dumbbell, GraduationCap, HeartPulse, House, Megaphone, MonitorSmartphone, PartyPopper, Plane, Scissors, ShoppingBag, UtensilsCrossed, Wrench } from 'lucide-react';
 import { LOCALE_OPTIONS } from '../../i18n/initialLocale';
 import type { Language } from '../../store/slices/uiSlice';
 import { useCopy } from './copy';
 import type { SetKey } from './templates';
 
-const ICONS: Record<SetKey, typeof Wrench> = { services: Wrench, courses: GraduationCap, clinic: HeartPulse, shop: ShoppingBag, property: Building2, software: MonitorSmartphone };
+/** In the order in which people see them. */
+const ICONS: Record<SetKey, typeof Wrench> = {
+  services: Wrench, marketing: Megaphone, courses: GraduationCap, software: MonitorSmartphone, shop: ShoppingBag, restaurant: UtensilsCrossed, clinic: HeartPulse,
+  beauty: Scissors, gym: Dumbbell, property: Building2, home: House, cars: Car, travel: Plane, events: PartyPopper,
+};
 
 /** The two choices every ready text starts from: the kind of business and the language. */
 export function KindPicker({ kind, language, focus, onKind, onLanguage }: { kind: SetKey | null; language: Language; focus?: boolean; onKind: (kind: SetKey) => void; onLanguage: (language: Language) => void }) {
   const { t } = useCopy();
   const names: Record<SetKey, string> = {
-    services: t('Services or agency', 'خدمات أو وكالة'), courses: t('Courses', 'كورسات'), clinic: t('Clinic or beauty', 'عيادة أو تجميل'),
-    shop: t('Online shop', 'متجر إلكتروني'), property: t('Real estate', 'عقارات'), software: t('Software', 'برامج وتطبيقات'),
+    services: t('Services', 'خدمات'), courses: t('Courses', 'كورسات'), clinic: t('Clinic', 'عيادة'), shop: t('Online shop', 'متجر إلكتروني'),
+    property: t('Real estate', 'عقارات'), software: t('Software', 'برامج وتطبيقات'), restaurant: t('Restaurant', 'مطعم'), beauty: t('Beauty salon', 'صالون تجميل'), gym: t('Gym', 'جيم'),
+    travel: t('Travel', 'سياحة وسفر'), cars: t('Cars', 'سيارات'), events: t('Events', 'حفلات ومناسبات'), marketing: t('Marketing agency', 'وكالة تسويق'), home: t('Home services', 'خدمات منزلية'),
   };
   return (
     <div className="sdk-kinds">

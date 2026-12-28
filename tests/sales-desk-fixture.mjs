@@ -105,7 +105,7 @@ export async function start(name, entry, modules = {}) {
       // Keeps each connection within reach, so a test can act out a lost or blocked network.
       await context.addInitScript(allowed => { const Native = window.RTCPeerConnection; window.peers = []; window.RTCPeerConnection = class extends Native { constructor(config) { super({ ...config, iceTransportPolicy: allowed || window.networkFixed ? 'all' : 'relay' }); window.peers.push(this); } }; }, network);
       if (!camera) await context.addInitScript(() => { navigator.mediaDevices.getUserMedia = async () => { throw new DOMException('Permission denied', 'NotAllowedError'); }; });
-      context.setDefaultTimeout(10_000);
+      context.setDefaultTimeout(10_000); context.setDefaultNavigationTimeout(40_000); // The first page of a run is built while it loads.
       await context.route(url => !['127.0.0.1', 'localhost'].includes(url.hostname), route => route.abort()); // A test never reaches the live services.
     }
     const page = await context.newPage(); pages.push(page);

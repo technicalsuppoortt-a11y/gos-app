@@ -22,8 +22,8 @@ export type PublicDesk = {
   agent?: { name: string; first: boolean; voice?: VoiceName };
   /** The account offers a call to people who just sent one of its forms. */
   afterForm?: boolean;
-  /** They may be asked to allow a recording of the sound. `text`: OpenAI also writes down what was said. */
-  recording?: { days: number; text: boolean };
+  /** Calls may be recorded. `picture`: with a picture too, of what is shown and the team, or of the visitor's camera as well. `text`: OpenAI also writes down what was said. */
+  recording?: { days: number; text: boolean; picture?: 'team' | 'all'; /** Nobody asks: they read it next to the button, and starting the call is their yes. */ told?: boolean };
   /** A colleague of the salesperson may listen to the call. */
   listening?: boolean;
   /** Whose AI may translate the chat, when the visitor's or the salesperson's browser can't do it itself. */
@@ -99,13 +99,15 @@ function currentSource(): Source {
 const ask = <T>(operation: string, data: object) => callBackend<T>('publicSalesCall', { operation, ...data });
 
 export const openDesk = (slug: string, count: boolean) => ask<{ desk: PublicDesk; state: DeskState }>('open', { slug, device: deviceKey(), count });
+/** What this page has said about recording. The server never records more than that. */
+const saidBefore = (recording: PublicDesk['recording']) => ({ ...(recording?.told ? { told: true } : {}), ...(recording?.picture ? { picture: recording.picture } : {}) });
 /** `form`: the form they just sent, so its answers come along. `meeting`: the booked meeting they come for. */
-export const startCall = (slug: string, guest: string, visitor: Visitor & { language: string; device: string }, form?: string, meeting?: MeetingKey) =>
-  ask<CallAnswer & { callId: string; deskId: string }>('start', { slug, device: deviceKey(), guest, visitor, source: currentSource(), ...(form ? { form } : {}), ...(meeting ? { meeting } : {}) });
+export const startCall = (slug: string, guest: string, visitor: Visitor & { language: string; device: string }, form?: string, meeting?: MeetingKey, recording?: PublicDesk['recording']) =>
+  ask<CallAnswer & { callId: string; deskId: string }>('start', { slug, ...saidBefore(recording), device: deviceKey(), guest, visitor, source: currentSource(), ...(form ? { form } : {}), ...(meeting ? { meeting } : {}) });
 export const openMeeting = (slug: string, meeting: MeetingKey) => ask<MeetingInfo>('meeting', { slug, meeting });
 /** A call with the AI assistant. After a call that nobody answered, what the visitor already told us comes along. */
-export const startAgentCall = (slug: string, guest: string, visitor: Visitor & { language: string; device: string }, before?: SavedCall | null, form?: string) =>
-  ask<CallAnswer & { callId: string; deskId: string }>('start', { slug, device: deviceKey(), guest, visitor, source: currentSource(), agent: true, ...(form ? { form } : {}), ...(before ? { before: { callId: before.callId, guest: before.guest } } : {}) });
+export const startAgentCall = (slug: string, guest: string, visitor: Visitor & { language: string; device: string }, before?: SavedCall | null, form?: string, recording?: PublicDesk['recording']) =>
+  ask<CallAnswer & { callId: string; deskId: string }>('start', { slug, ...saidBefore(recording), device: deviceKey(), guest, visitor, source: currentSource(), agent: true, ...(form ? { form } : {}), ...(before ? { before: { callId: before.callId, guest: before.guest } } : {}) });
 /** Everything the page asks for while the assistant is on the call. */
 export function agentLink(call: SavedCall, voice?: VoiceName): AgentLink {
   const send = <T>(act: string, data: object = {}) => ask<T>('agent', { act, deskId: call.deskId, callId: call.callId, guest: call.guest, ...data });

@@ -7,11 +7,12 @@ import { useCopy } from './copy';
 import { saveDesk, tryLink, type AgentNotes, type AgentSettings, type AgentSpeech, type AgentStyle, type AgentVoiceName, type DeskSettings, type DeskUsage } from './desk';
 import { cameraError, deskError } from './deskText';
 import { AgentOrb, agentStatus, talkAsChat } from './LiveAgent';
-import { FilesCard, KnowledgeBaseCard, PlatformCard } from './KnowledgeCards';
+import { KnowsCard } from './KnowledgeCards';
 import { openMedia, stopMedia } from './media';
 import { NotesList } from './NotesList';
 import { ReadyTexts, StillOpen } from './ReadyTexts';
 import { Row, Switch } from './SettingsParts';
+import { SuggestedAnswers } from './SuggestedAnswers';
 import { isShowing, SharedView } from './SharedView';
 import type { VoiceName } from './voiceLine';
 
@@ -19,7 +20,7 @@ const SPEECHES: Record<AgentSpeech, string> = { 'ar-EG': 'العربية (مصر
 const FORM = 'sdk-agent-form', MOST_QUESTIONS = 40;
 
 /** Everything about the AI assistant: when it answers, who it is, what it knows, what it may do, and a way to try it first. */
-export function AgentTab({ desk, usage }: { desk: DeskSettings; usage: DeskUsage | null }) {
+export function AgentTab({ desk, usage, reading }: { desk: DeskSettings; usage: DeskUsage | null; /** The file of the sales folder that is being read now. */ reading: string }) {
   const { t } = useCopy();
   const [value, setValue] = useState(desk.agent);
   const [saving, setSaving] = useState(false);
@@ -46,6 +47,8 @@ export function AgentTab({ desk, usage }: { desk: DeskSettings; usage: DeskUsage
   // The form is only the first column: the test beside it has a form of its own, for writing to the assistant.
   return (
     <div className="sdk-settings">
+      <KnowsCard desk={desk} value={value} reading={reading} onPlatform={platform => set({ platform })} />
+      <SuggestedAnswers desk={desk} full={value.questions.length >= MOST_QUESTIONS} onUsed={row => setValue(current => ({ ...current, questions: [...current.questions, row] }))} />
       <form id={FORM} onSubmit={event => void save(event)}>
         <section className="sac-card">
           <h2>{t('When the AI answers', 'متى يرد المساعد الذكي')}</h2>
@@ -74,7 +77,7 @@ export function AgentTab({ desk, usage }: { desk: DeskSettings; usage: DeskUsage
         </section>
 
         <section className="sac-card">
-          <h2>{t('What it knows', 'ما يعرفه')}</h2>
+          <h2>{t('What you tell it', 'ما تخبره به أنت')}</h2>
           <p>{t('It also uses the script. From your Sales folder it shows only the items you approved: {count} of {all}. It only says what is written.', 'يستخدم أيضًا النص. ومن مجلد المبيعات لا يعرض إلا ما وافقت عليه: {count} من {all}. ولا يقول إلا ما هو مكتوب.', { count: desk.items.filter(item => item.kind !== 'agreement' && item.ai !== false).length, all: desk.items.filter(item => item.kind !== 'agreement').length })}</p>
           {usage?.ai.voice === 'openai' && <p className="sdk-info">{t('A visitor with technical skills could read what you write on this page. Keep passwords and secret prices out of it.', 'يمكن لزائر لديه خبرة تقنية أن يقرأ ما تكتبه في هذه الصفحة. لا تكتب فيها كلمات مرور أو أسعارًا سرية.')}</p>}
           <div className="sdk-form">
@@ -107,9 +110,6 @@ export function AgentTab({ desk, usage }: { desk: DeskSettings; usage: DeskUsage
           <Row title={t('The deal is worth more than', 'قيمة الصفقة أكبر من')} text={t('0 means never.', 'صفر يعني أبدًا.')}><span className="sdk-number"><input type="number" form={FORM} min={0} max={1e9} required aria-label={t('The deal is worth more than', 'قيمة الصفقة أكبر من')} value={value.handoff.above} onChange={event => setHandoff({ above: Number(event.target.value) })} />{desk.currency}</span></Row>
         </section>
 
-        <PlatformCard on={value.platform} onChange={platform => set({ platform })} />
-        <FilesCard desk={desk} />
-        <KnowledgeBaseCard desk={desk} />
       </div>
 
       <footer className="sdk-save">

@@ -9,6 +9,7 @@ import { BLANK } from './format';
 import type { DeskFallback, PageFilm, Visitor } from './liveApi';
 import { EVERYTHING, openMedia, stopMedia, type Devices } from './media';
 import { every } from './steady';
+import type { SetKey } from './templates';
 import type { VoiceName } from './voiceLine';
 
 export type ItemKind = 'slide' | 'image' | 'pdf' | 'video' | 'file' | 'offer' | 'agreement';
@@ -30,16 +31,17 @@ export type DeskSettings = {
   hours: { enabled: boolean; days: WeekDay[]; startTime: string; endTime: string };
   /** Offer a call to people who just sent a form. */ afterForm: boolean;
   /** Bookings on these pages (their ids) open in the call room. `remind`: also an email a day and an hour before. */ meetings: { on: boolean; pages: string[]; remind: boolean };
-  /** Sound only, and only after the visitor says yes. `text`: the AI writes down what was said. */ recording: { on: boolean; days: number; text: boolean };
+  /** `ask`: the visitor says yes or no; without it they read it before they start. `picture`: only the sound, also what is shown and our side, or the customer's camera too. `text`: the AI writes down what was said. */ recording: { on: boolean; ask: boolean; days: number; text: boolean; picture: 'none' | 'team' | 'all' };
   /** Managers may listen to a live call without the visitor seeing them. */ listening: { on: boolean };
   /** The platform's AI may translate the chat for browsers that can't. */ translate: { on: boolean };
   /** The team sees which pages are open now. */ visitors: { on: boolean };
   /** The quiet "Someone is free now" button. `pages`: parts of the address where it may show; none means every page. */ nudge: { on: boolean; pages: string[] };
   /** How the visitor's page looks. `compare`: half of the visitors get the quiet one. */ page: { lively: boolean; compare: boolean; explainer: boolean; phone: boolean; film: FilmSetting };
-  /** Who confirmed that the team and the law allow it, and when. */ confirmed?: Partial<Record<'recording' | 'listening', { uid: string; name: string; at: string } | null>>;
+  /** Who confirmed that the team and the law allow it, and when. */ confirmed?: Partial<Record<'recording' | 'listening' | 'told', { uid: string; name: string; at: string } | null>>;
   fallbacks: DeskFallbackSetting[]; script: ScriptStep[]; answers: TeamAnswer[]; items: FolderItem[];
   agent: AgentSettings; 
-  /** Copied texts of the Knowledge Base, and which files of the sales folder the assistant has read (`url`: that very file). */ knowledge?: { at?: string; texts?: { id: string; name: string; letters: number }[]; items?: { id: string; url: string; letters: number; at: string }[] };
+  /** Copied texts of the Knowledge Base, and which files of the sales folder the assistant has read (`url`: that very file). */ knowledge?: { at?: string; texts?: { id: string; name: string; letters: number }[]; items?: { id: string; url: string; letters: number; at: string; /** Read by the AI, and not checked by a person yet: the assistant does not use it. */ draft?: boolean; /** Only the sound of a film was used. */ heard?: boolean; /** A film that is being watched, which takes minutes. */ waiting?: boolean; /** Why it could not be read. */ problem?: string }[] };
+  /** This account sells the platform itself, as a partner or as the platform. */ sells?: boolean;
 };
 export type AgentVoiceName = 'Kore' | 'Aoede' | 'Leda' | 'Sulafat' | 'Puck' | 'Charon' | 'Orus' | 'Achird';
 export type AgentSpeech = 'ar-EG' | 'ar-SA' | 'ar' | 'en' | 'nl' | 'de';
@@ -51,7 +53,7 @@ export type AgentSettings = {
   /** The account sells the platform itself, so the assistant knows all of it. */ platform: boolean;
   /** The ready texts this account started from. Missing: nobody has seen them yet. Null: somebody took them out. */ ready?: AgentReady | null;
 };
-export type AgentReady = { kind: 'services' | 'courses' | 'clinic' | 'shop' | 'property' | 'software'; language: Language; /** The account's own details, such as a price, by the key of the open place. */ values: Record<string, string> };
+export type AgentReady = { kind: SetKey; language: Language; /** The account's own details, such as a price, by the key of the open place. */ values: Record<string, string> };
 /** What the assistant learned about the visitor. */
 export type AgentNotes = { reason?: string; need?: string; budget?: string; objections?: string; interest?: 'high' | 'medium' | 'low'; nextStep?: string };
 /** What the visitor wrote in the form they sent just before the call. */
@@ -78,7 +80,7 @@ export type CallRecord = {
   /** What the visitor answered about recording. Not there when the account does not record. */ record?: 'ask' | 'yes' | 'no';
   /** The visitor was told before the call that a colleague may listen. */ mayListen?: boolean;
   /** Whose AI may translate the chat of this call. */ translate?: VoiceName;
-  recording?: { state: 'recording' | 'ready' | 'deleted'; seconds: number; text: TextState };
+  recording?: { state: 'recording' | 'ready' | 'deleted'; seconds: number; text: TextState; video?: true };
   /** A manager who is on this call now. */ team?: CallTeam | null; coachNotes?: { text: string; at: number; by: string }[];
 };
 /** The text of a recording. Empty: nobody asked for it. */
@@ -94,7 +96,7 @@ const PHONE_REACH_MS = 12 * 3600_000;
 export const defaults: DeskSettings = {
   slug: '', live: true, name: '', logoUrl: '', color: '#7C3AED', language: 'ar', headline: '', timezone: 'Africa/Cairo', countryCode: '20', currency: 'EGP', contact: 'optional',
   mode: 'turns', ringSeconds: 20, waitSeconds: 60, useShifts: true, hours: { enabled: false, days: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu'], startTime: '10:00', endTime: '18:00' },
-  afterForm: false, meetings: { on: false, pages: [], remind: true }, recording: { on: false, days: 90, text: false }, listening: { on: false }, translate: { on: false }, visitors: { on: false }, nudge: { on: false, pages: [] }, page: { lively: true, compare: false, explainer: true, phone: true, film: { kind: 'none', url: '', poster: '', wide: false, seconds: 0, name: '' } }, fallbacks: [{ kind: 'details', on: true }, { kind: 'booking', on: false, slug: '' }, { kind: 'video', on: false, url: '' }], script: [], answers: [], items: [],
+  afterForm: false, meetings: { on: false, pages: [], remind: true }, recording: { on: false, ask: true, days: 90, text: false, picture: 'none' }, listening: { on: false }, translate: { on: false }, visitors: { on: false }, nudge: { on: false, pages: [] }, page: { lively: true, compare: false, explainer: true, phone: true, film: { kind: 'none', url: '', poster: '', wide: false, seconds: 0, name: '' } }, fallbacks: [{ kind: 'details', on: true }, { kind: 'booking', on: false, slug: '' }, { kind: 'video', on: false, url: '' }], script: [], answers: [], items: [],
   agent: { on: false, first: false, name: '', voice: 'Kore', speech: 'ar-EG', style: 'friendly', business: '', policies: '', opening: '', rules: '', questions: [], handoff: { ask: true, unsure: true, above: 0 }, platform: false },
 };
 
@@ -173,10 +175,10 @@ export type DeskUsage = { used: number; minutes: number | null; reps: number | n
   /** `off`: the platform has not set up the AI voice. */
   ai: { used: number; minutes: number; price: number; stop: '' | 'off' | 'minutes' | 'wallet'; voice?: VoiceName };
 };
-export const joinDesk = (name: string) => askDesk<{ deskId: string; full: boolean; /** Salespeople who may not open this page. Only a manager gets their names. */ closed: string[]; texts: boolean; translator: VoiceName | ''; usage: DeskUsage }>('join', { name });
-/** `confirm`: a manager has just ticked that the team and the law allow recording or listening. */
-export async function saveDesk(settings: Partial<DeskSettings>, confirm = false) {
-  await askDesk('saveSettings', { settings, ...(confirm ? { confirm } : {}) });
+export const joinDesk = (name: string) => askDesk<{ deskId: string; full: boolean; /** Salespeople who may not open this page. Only a manager gets their names. */ closed: string[]; texts: boolean; /** Recordings may have a picture. */ video: boolean; translator: VoiceName | ''; usage: DeskUsage }>('join', { name });
+/** `confirm`: a manager has just ticked that the team and the law allow recording or listening. `confirmTold`: also without asking the visitor. */
+export async function saveDesk(settings: Partial<DeskSettings>, confirm = false, confirmTold = false) {
+  await askDesk('saveSettings', { settings, ...(confirm ? { confirm } : {}), ...(confirmTold ? { confirmTold } : {}) });
   // The news from the database can come a moment later. Until then a second change would start from the old list and drop the first one.
   if (state.desk) set({ desk: deskFrom({ ...state.desk, ...settings }) });
 }
@@ -282,10 +284,16 @@ export type RecordingInfo = {
   text: TextState; canText: boolean; lines: RecordedLine[]; summary: string; next: string; questions: { line: number; text: string }[]; objections: { line: number; about: string; text: string }[];
   startedAt: number; until: number; repName: string; name: string;
 };
-export const askRecording = <T = { ok: true }>(act: 'start' | 'part' | 'open' | 'sound' | 'text' | 'delete', callId: string, data: object = {}) => askDesk<T>('recording', { act, callId, ...data });
+export const askRecording = <T = { ok: true }>(act: 'start' | 'image' | 'part' | 'open' | 'sound' | 'text' | 'delete', callId: string, data: object = {}) => askDesk<T>('recording', { act, callId, ...data });
 export type CoachRow = { callId: string; repUid: string; repName: string; name: string; outcome: Outcome | ''; at: number; seconds: number; talk: Record<Side | 'longest', number>; text: TextState; questions: { line: number; text: string }[]; objections: { line: number; about: string; text: string }[] };
 /** The recorded calls side by side. A salesperson only gets their own. */
 export const loadCoaching = (days: number) => askDesk<{ all: boolean; rows: CoachRow[] }>('coaching', { days });
+
+/** An answer that our salesperson gave on a recorded call, proposed for the assistant. `callId` is empty when the recording is gone. */
+export type Suggestion = { id: string; q: string; a: string; at: number; by: string; line: number; callId: string };
+/** `calls`: how many recordings with a text were not looked at yet. `allowed`: the platform lets calls be written down. */
+export type Suggestions = { rows: Suggestion[]; calls: number; allowed: boolean; looked?: number; found?: number };
+export const askSuggestions = <T = Suggestions>(act: 'list' | 'find' | 'use' | 'drop', data: object = {}) => askDesk<T>('suggestions', { act, ...data });
 
 export const askTeam = <T = { ok: true }>(act: 'join' | 'listen' | 'leave' | 'note' | 'beat' | 'voice', callId: string, data: object = {}) => askDesk<T>('team', { act, callId, ...data });
 /** The server lets go of a manager whose page says nothing for a minute. */

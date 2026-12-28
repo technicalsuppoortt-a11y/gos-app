@@ -15,7 +15,7 @@ import { LiveRoom, WaitingTips } from './LiveRoom';
 import { BigLine, LiveStage, SeeHow } from './LiveStage';
 import { ContactFields, LiveOptions } from './LiveOptions';
 import { meetingKey, MeetingStart, useMeeting } from './MeetingStart';
-import { privacyNote, RecordGoodbye, RecordQuestion } from './RecordQuestion';
+import { privacyNote, RecordGoodbye, RecordNotice, RecordQuestion } from './RecordQuestion';
 import { StreamVideo } from './StreamVideo';
 import { watchHere } from './here';
 import { ring } from './tone';
@@ -90,7 +90,7 @@ type LiveDeskProps = { slug: string; desk: PublicDesk; state: DeskState; languag
 function LiveDesk(props: LiveDeskProps) {
   const { slug, desk, language, form, meeting, change } = props;
   const booked = useMeeting(slug, meeting, change);
-  const call = useVisitorCall(slug, language, desk.agent?.voice, form, booked?.state === 'open' && meeting ? meeting : undefined);
+  const call = useVisitorCall(slug, language, desk.agent?.voice, form, booked?.state === 'open' && meeting ? meeting : undefined, desk.recording);
   const talking = call.stage === 'call' || call.stage === 'agent', here = !talking && call.stage !== 'line';
   // The team can see that somebody is on this page before they press the button. From then on they are a caller.
   useEffect(() => (here ? watchHere({ slug, title: desk.name }).stop : undefined), [here, slug, desk.name]);
@@ -105,7 +105,8 @@ function LiveScreen({ desk, state, language, onLanguage, join, meeting, call, bo
   useEffect(() => {
     if (!join || pressed.current || state === 'away') return;
     pressed.current = true;
-    void call.start({}, JOINS[join]);
+    // Where calls are recorded without a question, they read that here first and press the button themselves.
+    if (desk.recording?.told) call.choose(JOINS[join]); else void call.start({}, JOINS[join]);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- they pressed once, on the page before this one
   }, [join, state]);
   // The page is long and what comes after it is short. Every new screen starts at its top, and so does the reason why a button further down was refused.
@@ -173,6 +174,7 @@ function LiveScreen({ desk, state, language, onLanguage, join, meeting, call, bo
           {lead}
           {desk.contact === 'required' && <ContactFields value={contact} onChange={setContact} required />}
           <JoinSwitches call={call} />
+          <RecordNotice desk={desk} />
           <button type="submit" className="slv-cta" disabled={call.stage === 'asking' || inCall || Boolean(call.back)}>
             <b>{call.devices.camera ? t('Start a video call', 'ابدأ مكالمة فيديو') : call.devices.mic ? t('Start a voice call', 'ابدأ مكالمة صوتية') : t('Start the call', 'ابدأ المكالمة')}</b>
             <span>{call.stage === 'asking' ? <Loader2 size={17} className="sac-spin" /> : call.devices.camera ? <Video size={17} /> : <Phone size={17} />}{call.stage === 'asking' ? askingFor(call.devices, t) : look ? t('A real person answers', 'يرد عليك شخص حقيقي') : t('A real person, not AI', 'شخص حقيقي وليس ذكاءً اصطناعيًا')}</span>
@@ -187,8 +189,8 @@ function LiveScreen({ desk, state, language, onLanguage, join, meeting, call, bo
       );
   if (!look) return <>{header}{first}{bar}</>;
   const canCall = !away && !inCall && !call.back, byAi = agentFirst || away && Boolean(desk.agent);
-  // The buttons further down do the same as the first one. With a number to fill in first, they lead back to it.
-  const again = () => { if (desk.contact === 'required') window.scrollTo({ top: 0, behavior: 'smooth' }); else void (agentFirst ? call.startAgent(contact) : call.start(contact)); };
+  // The buttons further down do the same as the first one. With a number to fill in or something to read first, they lead back to it.
+  const again = () => { if (desk.contact === 'required' || desk.recording?.told) window.scrollTo({ top: 0, behavior: 'smooth' }); else void (agentFirst ? call.startAgent(contact) : call.start(contact)); };
   return (
     <>
       <LiveStage look={look} brand={desk.name} logo={desk.logoUrl} mic={call.devices.mic} by={byAi ? 'ai' : away ? 'nobody' : 'person'} camera={call.devices.camera && !byAi} still={call.stage === 'asking'} header={header}>

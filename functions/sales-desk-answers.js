@@ -6,7 +6,7 @@ import { finishedAgent, isFinished, numbersIn, refuse, text } from './sales-desk
 import { askAi } from './sales-desk-voice.js';
 
 const MOST = 40, MOST_AT_ONCE = 8, SOURCE_LETTERS = 40_000;
-const NAMES = { ar: 'Arabic, simple and warm, the way people in Egypt write to customers', en: 'English', nl: 'Dutch', de: 'German' };
+export const NAMES = { ar: 'Arabic, simple and warm, the way people in Egypt write to customers', en: 'English', nl: 'Dutch', de: 'German' };
 
 export function cleanAnswers(value) {
   const wrong = message => refuse('invalid-argument', 'answers', message);
@@ -23,7 +23,7 @@ export function cleanAnswers(value) {
 }
 
 /** Everything the account wrote about what it sells. */
-function sourceOf(desk, texts) {
+export function sourceOf(desk, texts) {
   const agent = finishedAgent(desk.agent);
   return [
     ...desk.script.map(step => `Script, ${step.title}: ${step.text}`),

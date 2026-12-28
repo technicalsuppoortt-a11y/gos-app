@@ -13,7 +13,7 @@ import type { CallRoute, CallSide } from './callPeer';
 const CALL_HOURS = 2;
 
 /** The ready design of a slide. Without one it is a name, a text and perhaps a picture. */
-export type SlideLook = 'cover' | 'steps' | 'list' | 'compare' | 'facts';
+export type SlideLook = 'cover' | 'steps' | 'list' | 'compare' | 'facts' | 'quote' | 'numbers' | 'prices';
 export type ShownFile = { id: string; kind: string; title: string; url: string };
 /** What the salesperson has put on the visitor's screen. */
 export type Shown = {
@@ -30,8 +30,8 @@ export type Shown = {
   cameraOff?: boolean;
   /** Their microphone is off, so the visitor knows why it is quiet. */
   micOff?: boolean;
-  /** The sound of the call is being recorded now. */
-  recording?: boolean;
+  /** The call is being recorded now: its sound, or also a picture. */
+  recording?: boolean | 'video';
 };
 export type Handoff = '' | 'calling' | 'nobody';
 export type SalesCall = {
@@ -45,6 +45,10 @@ export type SalesCall = {
   show?: Shown;
   /** What the visitor answered about recording, once they were asked. */
   record?: 'ask' | 'yes' | 'no';
+  /** They read about the recording before they started the call, and were not asked. */
+  told?: boolean;
+  /** The recording has a picture: of what is shown and our side, or of their camera too. */
+  picture?: 'team' | 'all';
   mayListen?: boolean;
   /** Whose AI may translate the chat, for browsers that can't do it themselves. */
   translate?: 'google' | 'openai';

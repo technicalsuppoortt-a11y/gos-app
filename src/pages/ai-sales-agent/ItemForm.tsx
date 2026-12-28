@@ -17,9 +17,10 @@ export function ItemForm({ item, desk, deskId, currency, busy, error, onSave, on
   const [value, setValue] = useState(item);
   const set = (patch: Partial<FolderItem>) => setValue(current => ({ ...current, ...patch }));
   const offer = value.kind === 'offer', slide = value.kind === 'slide', lines = value.lines ?? [], blanks = blanksIn(value);
-  const looks: [SlideLook | '', string][] = [['', t('Plain', 'بسيط')], ['cover', t('Cover', 'غلاف')], ['steps', t('Steps', 'خطوات')], ['list', t('Checklist', 'قائمة نقاط')], ['compare', t('Now and with us', 'الآن ومعنا')], ['facts', t('Numbers', 'أرقام')]];
+  const looks: [SlideLook | '', string][] = [['', t('Plain', 'بسيط')], ['cover', t('Cover', 'غلاف')], ['steps', t('Steps', 'خطوات')], ['list', t('Checklist', 'قائمة نقاط')], ['compare', t('Now and with us', 'الآن ومعنا')], ['facts', t('Facts', 'معلومات')], ['numbers', t('Big numbers', 'أرقام كبيرة')], ['prices', t('Price list', 'قائمة أسعار')], ['quote', t('Words of a customer', 'كلام عميل')]];
   // What the two halves of a line are called depends on the design.
-  const [first, second] = offer ? [t('Item', 'البند'), t('Price or detail', 'السعر أو التفاصيل')] : ({ steps: [t('Step', 'الخطوة'), t('Explanation', 'الشرح')], list: [t('Point', 'النقطة'), t('Explanation', 'الشرح')], compare: [t('How it is now', 'كيف الحال الآن'), t('How it is with you', 'كيف يصبح معك')], facts: [t('What it is', 'ما هو'), t('Number or fact', 'الرقم أو المعلومة')] } as Partial<Record<SlideLook, [string, string]>>)[value.look ?? 'cover'] ?? ['', ''];
+  const [first, second] = offer ? [t('Item', 'البند'), t('Price or detail', 'السعر أو التفاصيل')] : ({ steps: [t('Step', 'الخطوة'), t('Explanation', 'الشرح')], list: [t('Point', 'النقطة'), t('Explanation', 'الشرح')], compare: [t('How it is now', 'كيف الحال الآن'), t('How it is with you', 'كيف يصبح معك')], facts: [t('What it is', 'ما هو'), t('Number or fact', 'الرقم أو المعلومة')],
+    numbers: [t('Number', 'الرقم'), t('What it means', 'ماذا يعني')], prices: [t('Name of the item', 'اسم البند'), t('Price', 'السعر')], quote: [t('Name of the customer', 'اسم العميل'), t('What they bought', 'ماذا اشترى')] } as Partial<Record<SlideLook, [string, string]>>)[value.look ?? 'cover'] ?? ['', ''];
   const withLines = offer || slide && Boolean(first);
   const finish = (): FolderItem => ({ ...value, ...(slide && !withLines ? { lines: [] } : {}) });
   const choose = (id: string) => {
@@ -37,7 +38,7 @@ export function ItemForm({ item, desk, deskId, currency, busy, error, onSave, on
             <select value={value.productId ?? ''} onChange={event => choose(event.target.value)}><option value="">{t('No product, use my own link', 'بدون منتج، سأستخدم رابطي')}</option>{products.map(product => <option key={product.id} value={product.id}>{product.name}</option>)}</select>
             <small>{t('The customer gets a button that opens its checkout.', 'يظهر للعميل زر يفتح صفحة الدفع.')}</small></label>}
           <label>{t('Name', 'الاسم')}<input required autoFocus maxLength={120} dir="auto" value={value.title} onChange={event => set({ title: event.target.value })} /></label>
-          <label>{t('Text', 'النص')}<textarea rows={3} maxLength={600} dir="auto" value={value.body} onChange={event => set({ body: event.target.value })} /></label>
+          <label>{value.look === 'quote' && slide ? t('What they said', 'ماذا قال') : t('Text', 'النص')}<textarea rows={3} maxLength={600} dir="auto" value={value.body} onChange={event => set({ body: event.target.value })} /></label>
           {withLines && <fieldset><legend>{offer ? t('What is included', 'ماذا يشمل العرض') : t('Lines', 'السطور')}</legend>
             {lines.map((line, at) => <div key={at} className="sdk-line">
               <input aria-label={first} placeholder={offer ? t('Setup', 'الإعداد') : first} maxLength={80} dir="auto" value={line.label} onChange={event => set({ lines: lines.map((row, index) => (index === at ? { ...row, label: event.target.value } : row)) })} />

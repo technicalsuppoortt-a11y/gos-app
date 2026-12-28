@@ -1,0 +1,41 @@
+/* The Business Builder plan of Joe Academy: the bar above the workspace, and the sheet to read it. */
+.business-plan-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 10px clamp(14px, 2.4vw, 28px); border-block-end: 1px solid var(--border); background: var(--card); color: var(--card-foreground); font-size: 14px; }
+.business-plan-bar > svg { flex: none; color: var(--sa-accent-text); }
+.business-plan-bar p { flex: 1 1 280px; margin: 0; line-height: 1.55; }
+.business-plan-bar strong { display: block; font-weight: 700; }
+.business-plan-bar span { color: var(--muted-foreground); font-size: 13px; }
+.business-plan-bar.is-new { background: var(--sa-primary-soft); }
+.business-plan-bar > div { display: flex; flex-wrap: wrap; gap: 8px; }
+.business-plan-bar button { display: inline-flex; align-items: center; gap: 7px; min-height: 36px; padding: 6px 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--card); color: var(--card-foreground); font-size: 13.5px; font-weight: 600; cursor: pointer; transition: border-color .2s, transform .2s; }
+.business-plan-bar button:hover { border-color: var(--sa-primary); transform: translateY(-1px); }
+.business-plan-bar button.is-main { border-color: transparent; background: var(--primary); color: var(--primary-foreground); }
+.business-plan-bar button:focus-visible, .business-plan-sheet :is(button, summary, article):focus-visible { outline: 3px solid var(--ring); outline-offset: 2px; }
+.business-plan-bar button:disabled { opacity: .55; cursor: default; }
+.business-plan-sheet.business-plan-sheet { display: flex; flex-direction: column; gap: 14px; width: min(760px, 94vw); max-width: none; }
+.business-plan-sheet nav { display: flex; flex-wrap: wrap; gap: 6px; border-block-end: 1px solid var(--border); }
+.business-plan-sheet nav button { padding: 8px 12px; border: 0; border-block-end: 3px solid transparent; background: none; color: var(--muted-foreground); font-weight: 600; font-size: 14px; cursor: pointer; }
+.business-plan-sheet nav button[aria-current] { border-color: var(--sa-primary); color: var(--sa-accent-text); }
+.business-plan-sheet article { flex: 1; min-height: 0; overflow-y: auto; display: grid; align-content: start; gap: 10px; padding: 4px; }
+.business-plan-sheet details { border: 1px solid var(--border); border-radius: 14px; background: var(--card); }
+.business-plan-sheet summary { padding: 13px 16px; font-size: 15.5px; font-weight: 700; cursor: pointer; }
+.business-plan-blocks { display: grid; gap: 10px; padding: 0 16px 18px; font-size: 14.5px; line-height: 1.8; }
+.business-plan-blocks > * { min-width: 0; margin: 0; } .business-plan-blocks :is(h3, h4, h5) { font-weight: 700; line-height: 1.5; } .business-plan-blocks h3 { margin-block-start: 12px; font-size: 16.5px; } .business-plan-blocks h4 { color: var(--sa-accent-text); }
+.business-plan-blocks :is(ul, ol):not(.is-steps) { padding-inline-start: 22px; } .business-plan-blocks ul { list-style: disc; } .business-plan-blocks ol:not(.is-steps) { list-style: decimal; }
+.business-plan-blocks .is-lead { padding: 12px 16px; border-radius: 12px; background: var(--sa-primary-soft); font-size: 16px; font-weight: 600; }
+.business-plan-blocks :is(blockquote, .is-note, figure) { padding: 11px 15px; border-radius: 12px; background: var(--muted); } .business-plan-blocks figure p { white-space: pre-wrap; } .business-plan-blocks figure p + p { margin-block-start: 8px; padding-block-start: 8px; border-block-start: 1px dashed var(--border); text-align: left; } .business-plan-blocks figcaption { font-weight: 700; font-size: 13px; }
+.business-plan-blocks dl, .business-plan-blocks .is-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); gap: 8px; } .business-plan-blocks dl > div, .business-plan-blocks .is-cards > section, .business-plan-blocks .is-steps > li { padding: 10px 14px; border: 1px solid var(--border); border-radius: 12px; }
+.business-plan-blocks :is(dt, small) { color: var(--muted-foreground); font-size: 12.5px; font-weight: 600; } .business-plan-blocks .is-steps { display: grid; gap: 8px; list-style: none; padding: 0; }
+.business-plan-blocks .is-table { overflow-x: auto; border: 1px solid var(--border); border-radius: 12px; } .business-plan-blocks table { width: 100%; border-collapse: collapse; font-size: 13.5px; } .business-plan-blocks :is(th, td) { padding: 9px 12px; text-align: start; vertical-align: top; min-width: 90px; } .business-plan-blocks td { border-block-start: 1px solid var(--border); } .business-plan-blocks tr.is-marked td { background: var(--sa-primary-soft); font-weight: 600; }
+.business-plan-blocks .is-swatches { display: flex; flex-wrap: wrap; gap: 10px 18px; } .business-plan-blocks .is-swatches span { display: inline-flex; align-items: center; gap: 8px; } .business-plan-blocks .is-swatches i { width: 26px; height: 26px; border: 1px solid var(--border); border-radius: 8px; }
+.business-plan-copy { display: inline-flex; align-items: center; gap: 7px; min-height: 36px; margin: 0 16px 12px; padding: 6px 13px; border: 1px solid var(--border); border-radius: 10px; background: var(--card); color: var(--card-foreground); font-size: 13px; font-weight: 600; cursor: pointer; } .business-plan-copy:hover { border-color: var(--sa-primary); }
+/* The plan's marketing in the Marketing & Deployment stage. */
+.marketing-plan { display: grid; gap: 10px; flex: none; padding: 12px 14px; border: 1px solid var(--border); border-radius: 16px; background: var(--card); color: var(--card-foreground); }
+.marketing-plan header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; } .marketing-plan header > svg { flex: none; color: var(--sa-accent-text); } .marketing-plan header > div:first-of-type { flex: 1 1 260px; min-width: 0; }
+.marketing-plan h2 { margin: 0; font-size: 15px; font-weight: 750; line-height: 1.4; } .marketing-plan p { margin: 0; color: var(--muted-foreground); font-size: 13px; line-height: 1.5; }
+.marketing-plan-niche { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 6px 12px; border: 1px dashed var(--border); border-radius: 10px; font-size: 13px; font-weight: 600; } .marketing-plan-niche.is-confirmed { border-style: solid; border-color: var(--sa-primary); background: var(--sa-primary-soft); }
+.marketing-plan-niche svg { flex: none; } .marketing-plan-niche :is(small, button) { color: var(--sa-accent-text); font-size: 12.5px; font-weight: 700; } .marketing-plan-niche button { padding: 4px 0; border: 0; background: none; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.marketing-plan ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+.marketing-plan li button { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 42px; padding: 7px 11px; border: 1px solid var(--border); border-radius: 11px; background: var(--card); color: var(--card-foreground); font-size: 13px; font-weight: 600; line-height: 1.35; text-align: start; cursor: pointer; transition: border-color .2s, transform .2s; }
+.marketing-plan li button:hover { border-color: var(--sa-primary); transform: translateY(-1px); } .marketing-plan li svg { flex: none; color: var(--sa-accent-text); }
+.marketing-plan button:focus-visible, .business-plan-copy:focus-visible { outline: 3px solid var(--ring); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { :is(.business-plan-bar, .marketing-plan) button { transition: none; } :is(.business-plan-bar, .marketing-plan) button:hover { transform: none; } }

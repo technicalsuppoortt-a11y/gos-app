@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { writingModel } from '../openai-model.js';
 import { structureVoice, transcribeVoice, transcriptionMinutes, voiceAudio } from '../copilot-voice.js';
 
 test('transcription bills started minutes from the audio bytes', async () => {
@@ -40,6 +41,8 @@ test('extracts a typed response with nullable fields and rejects incomplete mode
     assert.equal(url, 'https://api.openai.com/v1/responses');
     const payload = JSON.parse(options.body);
     assert.equal(payload.store, false);
+    assert.equal(payload.model, 'gpt-6-luna');
+    assert.deepEqual(payload.reasoning, { effort: 'none' });
     assert.equal(payload.text.format.type, 'json_schema');
     assert.equal(payload.text.format.strict, true);
     assert.deepEqual(JSON.parse(payload.input), { transcript: 'Call Sara on Sunday.', focus: 'Focus on dates' });
@@ -48,4 +51,10 @@ test('extracts a typed response with nullable fields and rejects incomplete mode
   assert.deepEqual(output.extraction, extraction);
   await assert.rejects(structureVoice('Hello', '', 'test-key', 'gpt-4o', async () => reply(extraction, 'incomplete')), /incomplete/);
   await assert.rejects(structureVoice('Hello', '', 'test-key', 'gpt-4o', async () => reply({ ...extraction, actionItems: [{}] })), /invalid data/);
+});
+
+test('a model that OpenAI switches off is replaced, and any other choice stays', () => {
+  const replacement = { model: 'gpt-6-luna', reasoning: { effort: 'none' } };
+  for (const old of [undefined, '', 'gpt-4o', 'GPT-4o', 'gpt-4o-mini', 'gpt-4o-2024-08-06', 'gpt-4.1', 'gpt-4.1-mini', 'gpt-6-luna']) assert.deepEqual(writingModel(old), replacement);
+  assert.deepEqual(writingModel('gpt-5.6-sol'), { model: 'gpt-5.6-sol' });
 });

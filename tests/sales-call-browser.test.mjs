@@ -66,7 +66,7 @@ async function open(path, { camera = true, phone = false, userAgent } = {}) {
   // Keeps each connection within reach, so the test can act out a lost network.
   await context.addInitScript(() => { const Native = window.RTCPeerConnection; window.peers = []; window.RTCPeerConnection = class extends Native { constructor(...args) { super(...args); window.peers.push(this); } }; });
   if (!camera) await context.addInitScript(() => { navigator.mediaDevices.getUserMedia = async () => { throw new DOMException('Permission denied', 'NotAllowedError'); }; });
-  context.setDefaultTimeout(9000);
+  context.setDefaultTimeout(9000); context.setDefaultNavigationTimeout(40_000); // The first page of a run is built while it loads.
   const page = await context.newPage(); pages.push(page);
   page.on('pageerror', error => errors.push(error.message));
   await page.goto(origin + path);

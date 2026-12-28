@@ -43,6 +43,10 @@ function SlideLines({ look, lines }: Pick<Shown, 'look' | 'lines'>) {
   if (!lines?.length || !look || look === 'cover') return null;
   if (look === 'compare') return <table className="slv-compare"><thead><tr><th scope="col">{t('Now', 'الآن')}</th><th scope="col">{t('With us', 'معنا')}</th></tr></thead><tbody>{lines.map((line, at) => <tr key={at}><td>{words(line.label)}</td><td><Check size={16} aria-hidden="true" />{words(line.value)}</td></tr>)}</tbody></table>;
   if (look === 'facts') return <dl className="slv-facts">{lines.map((line, at) => <div key={at}><dt>{words(line.label)}</dt><dd>{words(line.value)}</dd></div>)}</dl>;
+  // A number stands large with its meaning under it, a price list reads like a menu, and a quote names who said it.
+  if (look === 'numbers') return <dl className="slv-numbers">{lines.map((line, at) => <div key={at}><dt>{words(line.value)}</dt><dd>{words(line.label)}</dd></div>)}</dl>;
+  if (look === 'prices') return <dl className="slv-prices">{lines.map((line, at) => <div key={at}><dt>{words(line.label)}</dt><dd>{words(line.value)}</dd></div>)}</dl>;
+  if (look === 'quote') return <p className="slv-said">{lines.map((line, at) => <span key={at}><b>{words(line.label)}</b>{line.value && <small>{words(line.value)}</small>}</span>)}</p>;
   const List = look === 'steps' ? 'ol' : 'ul';
   return <List className="slv-points" data-look={look}>{lines.map((line, at) => <li key={at}><i aria-hidden="true">{look === 'steps' ? at + 1 : <Check size={17} />}</i><div><b>{words(line.label)}</b>{line.value && <span>{words(line.value)}</span>}</div></li>)}</List>;
 }

@@ -6,17 +6,20 @@ import type { Language } from '../../store/slices/uiSlice';
 import type { SlideLook } from './callStore';
 import type { AgentReady, AgentSettings, AgentSpeech, FolderItem, ScriptStep } from './desk';
 
-export type SetKey = 'services' | 'courses' | 'clinic' | 'shop' | 'property' | 'software';
+export type SetKey = 'services' | 'courses' | 'clinic' | 'shop' | 'property' | 'software' | 'restaurant' | 'beauty' | 'gym' | 'travel' | 'cars' | 'events' | 'marketing' | 'home';
 /** `example` is only shown grey in the empty field. It never reaches a customer. */
-export type Blank = { key: string; label: string; example: string };
-export type TemplateItem = { kind: 'slide' | 'offer'; look?: SlideLook; title: string; body?: string; lines?: [string, string][]; price?: string; button?: string; /** When the AI assistant shows it. */ when: string };
+export type Blank = { key: string; label: string; example: string; /** Only where a whole sentence goes, instead of BLANK_LETTERS. */ letters?: number };
+export type TemplateItem = { kind: 'slide' | 'offer'; look?: SlideLook; title: string; body?: string; lines?: [string, string][]; price?: string; button?: string; /** When the AI assistant shows it. */ when: string; /** What the person who adds it has to know first. */ note?: string };
 export type TemplateSet = {
   key: SetKey; blanks: Blank[]; items: TemplateItem[];
   /** What to ask in the second step of the script. */ ask: string;
   agent: { opening: string; business: string[]; policies: string[]; rules: string[]; questions: [string, string][] };
 };
-/** Next to the sets stands what every business needs. `blanks` are the details that only the assistant asks for. `{ask}` in the script is the set's own question. */
-export type TemplateTexts = { script: [string, string][]; blanks: Blank[]; business: string[]; policies: string[]; rules: string[]; questions: [string, string][]; sets: TemplateSet[] };
+/**
+ * Next to the sets stands what every business needs. `blanks` are the details that only the assistant asks for, `extraBlanks` those that only the
+ * `extras` ask for: slides that fit any kind of business. `{ask}` in a script is the set's own question.
+ */
+export type TemplateTexts = { scripts: { name: string; steps: [string, string][] }[]; extras: TemplateItem[]; extraBlanks: Blank[]; blanks: Blank[]; business: string[]; policies: string[]; rules: string[]; questions: [string, string][]; sets: TemplateSet[] };
 export type Values = Record<string, string>;
 export type AgentStart = Pick<AgentSettings, 'opening' | 'business' | 'policies' | 'rules' | 'questions'>;
 
@@ -25,21 +28,32 @@ export const loadTemplates = (language: Language) => files[language]().then(file
 
 /** What fits in a field, so that no filled-in text grows past what the server accepts. */
 export const BLANK_LETTERS = 40;
-const given = (values: Values, key: string) => (values[key] ?? '').trim().slice(0, BLANK_LETTERS);
+const given = (values: Values, key: string, letters = BLANK_LETTERS) => (values[key] ?? '').trim().slice(0, letters);
 const openPlace = (label: string) => `[✎ ${label}]`;
-const fillWith = (blanks: Blank[], values: Values) => (text = '') => text.replace(/\{(\w+)\}/g, (_, key: string) => given(values, key) || openPlace(blanks.find(blank => blank.key === key)?.label ?? key));
+const fillWith = (blanks: Blank[], values: Values) => (text = '') => text.replace(/\{(\w+)\}/g, (_, key: string) => {
+  const blank = blanks.find(row => row.key === key);
+  return given(values, key, blank?.letters) || openPlace(blank?.label ?? key);
+});
 
+/** What a set can put in the folder: its own slides and offer, then the slides for any business. */
+export const itemsOf = (texts: TemplateTexts, set: TemplateSet) => [...set.items, ...texts.extras];
+const allBlanks = (texts: TemplateTexts, set: TemplateSet) => [...agentBlanks(texts, set), ...texts.extraBlanks];
+/** The details these items ask for, in the order of the fields. */
+export function blanksOf(texts: TemplateTexts, set: TemplateSet, items: TemplateItem[]) {
+  const asked = new Set([...JSON.stringify(items).matchAll(/\{(\w+)\}/g)].map(([, key]) => key));
+  return allBlanks(texts, set).filter(blank => asked.has(blank.key));
+}
 /** The items as they come into the folder. A place that is still open keeps its name in "[✎ …]" and holds the item back until someone fills it in. */
-export function itemsFrom(set: TemplateSet, values: Values, link: string): Omit<FolderItem, 'id' | 'ai'>[] {
-  const fill = fillWith(set.blanks, values);
-  return set.items.map(item => ({
+export function itemsFrom(texts: TemplateTexts, set: TemplateSet, values: Values, link: string): Omit<FolderItem, 'id' | 'ai'>[] {
+  const fill = fillWith(allBlanks(texts, set), values);
+  return itemsOf(texts, set).map(item => ({
     kind: item.kind, title: fill(item.title), body: fill(item.body), url: item.kind === 'offer' ? link : '', when: item.when,
     ...(item.look ? { look: item.look } : {}),
     ...(item.lines ? { lines: item.lines.map(([label, value]) => ({ label: fill(label), value: fill(value) })) } : {}),
     ...(item.kind === 'offer' ? { price: fill(item.price), button: item.button ?? '', productId: '' } : {}),
   }));
 }
-export const scriptFrom = (texts: TemplateTexts, set: TemplateSet): ScriptStep[] => texts.script.map(([title, text]) => ({ title, text: text.replace('{ask}', set.ask) }));
+export const scriptFrom = (texts: TemplateTexts, set: TemplateSet, which = 0): ScriptStep[] => texts.scripts[which].steps.map(([title, text]) => ({ title, text: text.replace('{ask}', set.ask) }));
 
 /** The details the assistant's texts ask for: those of the set, then those of every business. */
 export const agentBlanks = (texts: TemplateTexts, set: TemplateSet) => [...set.blanks, ...texts.blanks.filter(blank => !set.blanks.some(own => own.key === blank.key))];

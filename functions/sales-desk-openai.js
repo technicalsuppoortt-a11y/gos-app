@@ -53,13 +53,13 @@ export async function write(key, { name, instructions, input, schema, file, wait
 }
 
 /** The words in one short piece of sound. OpenAI's older models for this stop on 26 February 2027; this one replaces them. */
-export async function transcribe(key, { sound, type, languages, keywords }) {
+export async function transcribe(key, { sound, type, languages, keywords, wait = 60_000 }) {
   const body = new FormData();
   body.set('model', 'gpt-transcribe');
   body.set('file', new Blob([sound], { type }), `turn.${type.split('/')[1]}`);
   for (const language of languages) body.append('languages[]', language);
   for (const word of keywords) body.append('keywords[]', word);
-  return String(JSON.parse((await openai('audio/transcriptions', key, body, { wait: 60_000 })).answer).text ?? '');
+  return String(JSON.parse((await openai('audio/transcriptions', key, body, { wait })).answer).text ?? '');
 }
 
 /** Our tools are written the way Google wants them. The same tool here has small letters and always says what it takes. */

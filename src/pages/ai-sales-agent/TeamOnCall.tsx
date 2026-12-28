@@ -4,6 +4,7 @@ import { useCopy } from './copy';
 import { askTeam, type CallRecord, type CallTeam } from './desk';
 import { deskError } from './deskText';
 import { when } from './format';
+import { isRecording } from './callRecorder';
 import type { Recording } from './useCallRecorder';
 
 /** Stands at the top of the salesperson's screen for as long as a manager is there. Nobody listens unseen. */
@@ -41,8 +42,8 @@ export function RecordingLine({ recording, onStop }: { recording: Recording; onS
   const { t } = useCopy();
   if (!recording) return null;
   const words = {
-    ask: t('Asking if we may record', 'نسأل عن إذن التسجيل'), no: t('They said no to recording', 'رفض الزائر التسجيل'), on: t('Recording sound', 'يتم تسجيل الصوت'),
+    ask: t('Asking if we may record', 'نسأل عن إذن التسجيل'), no: t('They said no to recording', 'رفض الزائر التسجيل'), on: t('Recording sound', 'يتم تسجيل الصوت'), film: t('Recording sound and video', 'يتم تسجيل الصوت والفيديو'),
     done: t('The recording is saved', 'تم حفظ التسجيل'), failed: t('The recording stopped. The call goes on.', 'توقف التسجيل. المكالمة مستمرة.'),
-  }[recording];
-  return <span className="sdk-rec" data-state={recording} role="status">{recording === 'on' && <Circle size={11} fill="currentColor" aria-hidden="true" />}{words}{recording === 'on' && <button type="button" onClick={onStop}>{t('Stop recording', 'أوقف التسجيل')}</button>}</span>;
+  }[recording], on = isRecording(recording);
+  return <span className="sdk-rec" data-state={on ? 'on' : recording} role="status">{on && <Circle size={11} fill="currentColor" aria-hidden="true" />}{words}{on && <button type="button" onClick={onStop}>{t('Stop recording', 'أوقف التسجيل')}</button>}</span>;
 }

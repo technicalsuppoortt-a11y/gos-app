@@ -3,7 +3,7 @@ import { AgentVoice, openSpeaker, type AgentPhase, type TalkLine } from './agent
 import { GuestSession, type GuestPhase } from './callSession';
 import { randomKey, sendMessage, watchCall, watchMessages, type ChatMessage, type Handoff, type Shown } from './callStore';
 import { readDevice } from './device';
-import { agentLink, answerRecording, checkCall, forgetCall, leaveCall, refusal, saveCall, savedCall, startAgentCall, startCall, translateLine, type MeetingKey, type SavedCall, type Visitor } from './liveApi';
+import { agentLink, answerRecording, checkCall, forgetCall, leaveCall, refusal, saveCall, savedCall, startAgentCall, startCall, translateLine, type MeetingKey, type PublicDesk, type SavedCall, type Visitor } from './liveApi';
 import { EVERYTHING, mediaProblem, openDevice, openMedia, stopMedia, type Devices, type MediaProblem } from './media';
 import { every } from './steady';
 import { useColleague } from './useColleague';
@@ -24,8 +24,8 @@ export type VisitorStage = 'idle' | 'asking' | 'line' | 'agent' | 'call' | 'done
 export type Refusal = { reason: string; minutes?: number };
 
 const WAITING_CHECK_MS = 4_000, LIVE_CHECK_MS = 20_000;
-type Live = { status: string; reason: string; position: number; hostName: string; hostSession: string; show: Shown; handoff: Handoff; record: '' | 'ask' | 'yes' | 'no'; mayListen: boolean; translate?: VoiceName; team: { name: string; room: string } | null };
-const NOTHING: Live = { status: '', reason: '', position: 0, hostName: '', hostSession: '', show: {}, handoff: '', record: '', mayListen: false, team: null };
+type Live = { status: string; reason: string; position: number; hostName: string; hostSession: string; show: Shown; handoff: Handoff; record: '' | 'ask' | 'yes' | 'no'; told: boolean; picture?: 'team' | 'all'; mayListen: boolean; translate?: VoiceName; team: { name: string; room: string } | null };
+const NOTHING: Live = { status: '', reason: '', position: 0, hostName: '', hostSession: '', show: {}, handoff: '', record: '', told: false, mayListen: false, team: null };
 
 export function refusalText({ reason, minutes }: Refusal, t: Copy): string {
   switch (reason) {
@@ -40,7 +40,7 @@ export function refusalText({ reason, minutes }: Refusal, t: Copy): string {
 }
 
 /** Everything that happens to one visitor's call, from the button to the goodbye. The page only draws it. */
-export function useVisitorCall(slug: string, language: string, platformVoice?: VoiceName, form?: string, meeting?: MeetingKey) {
+export function useVisitorCall(slug: string, language: string, platformVoice?: VoiceName, form?: string, meeting?: MeetingKey, /** What the page says about recording. */ recording?: PublicDesk['recording']) {
   const [stage, setStage] = useState<VisitorStage>('idle');
   const [call, setCall] = useState<SavedCall | null>(null);
   const [back, setBack] = useState<SavedCall | null>(null);
@@ -100,7 +100,7 @@ export function useVisitorCall(slug: string, language: string, platformVoice?: V
     const stopWatching = watchCall(call.callId, record => {
       if (!record) return;
       if (record.status === 'ended') return ended(record.reason ?? '');
-      setLive({ status: record.status, reason: '', position: record.position ?? 0, hostName: record.hostName, hostSession: record.hostSession ?? '', show: record.show ?? {}, handoff: record.handoff ?? '', record: record.record ?? '', mayListen: record.mayListen === true, translate: record.translate, team: record.team ?? null });
+      setLive({ status: record.status, reason: '', position: record.position ?? 0, hostName: record.hostName, hostSession: record.hostSession ?? '', show: record.show ?? {}, handoff: record.handoff ?? '', record: record.record ?? '', told: record.told === true, picture: record.picture, mayListen: record.mayListen === true, translate: record.translate, team: record.team ?? null });
       if (record.status === 'open') { setStage(current => (current === 'line' || current === 'agent' ? 'call' : current)); saveCall({ ...call, hostName: record.hostName, at: Date.now() }); }
     }, () => undefined);
     const check = () => void checkCall(call).then(answer => { if (answer.status === 'ended') ended(answer.reason); })
@@ -223,7 +223,7 @@ export function useVisitorCall(slug: string, language: string, platformVoice?: V
     if (!opened) return;
     const guest = randomKey(), device = readDevice().label;
     try {
-      const answer = await startCall(slug, guest, { ...visitor, language, device: join.camera ? device : `${device} · ${join.mic ? 'sound' : 'chat'}` }, form, meeting);
+      const answer = await startCall(slug, guest, { ...visitor, language, device: join.camera ? device : `${device} · ${join.mic ? 'sound' : 'chat'}` }, form, meeting, recording);
       if (!mounted.current) return stopMedia(opened.media);
       if (!answer.callId || answer.status === 'ended') { stopMedia(opened.media); return finish(answer.reason || 'closed'); }
       enter({ slug, callId: answer.callId, deskId: answer.deskId, guest, hostName: answer.hostName, at: Date.now() }, opened.media, answer.status, answer.hostName);
@@ -240,7 +240,7 @@ export function useVisitorCall(slug: string, language: string, platformVoice?: V
     if (!opened) return;
     const guest = randomKey(), device = readDevice().label;
     try {
-      const answer = await startAgentCall(slug, guest, { ...visitor, language, device }, before, form);
+      const answer = await startAgentCall(slug, guest, { ...visitor, language, device }, before, form, recording);
       if (!mounted.current) return stopMedia(opened.media);
       if (!answer.callId || answer.status === 'ended') { stopMedia(opened.media); return finish(answer.reason || 'closed'); }
       enter({ slug, callId: answer.callId, deskId: answer.deskId, guest, hostName: answer.hostName, at: Date.now(), agent: true }, opened.media, answer.status, answer.hostName);
@@ -306,7 +306,7 @@ export function useVisitorCall(slug: string, language: string, platformVoice?: V
 
   return {
     stage, call, back, live, local, remote, screen, colleague, colleagueUnseen, video, messages, problem, refused, since, wanted, voice, talk, agentPhase, devices, turning, deviceProblem,
-    start, startAgent, resume, end, reset, turn, answerRecord,
+    start, startAgent, resume, end, reset, turn, answerRecord, choose: setDevices,
     retryVideo: () => setAttempt(value => value + 1),
     translate,
     say: (text: string) => sendMessage(callId, 'guest', text),

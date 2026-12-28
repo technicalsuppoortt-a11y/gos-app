@@ -7,6 +7,7 @@ import { useCopy, type Copy } from './copy';
 import { clock } from './format';
 import type { PublicDesk, Visitor } from './liveApi';
 import { ContactFields } from './LiveOptions';
+import { RecordNotice } from './RecordQuestion';
 import { isShowing, SharedView } from './SharedView';
 import { refusalText, type VisitorCall } from './useVisitorCall';
 import { COMPANY } from './voiceLine';
@@ -19,6 +20,7 @@ export function AgentStart({ call, desk, contact, onContact, quiet }: { call: Vi
   return (
     <form className="slv-agent-start" onSubmit={event => { event.preventDefault(); void call.startAgent(contact); }}>
       {desk.contact === 'required' && !known && <ContactFields value={contact} onChange={onContact} required />}
+      <RecordNotice desk={desk} />
       <button type="submit" className={quiet ? 'slv-cta slv-cta-quiet' : 'slv-cta'} disabled={asking || Boolean(call.back)}>
         <b>{t('Talk to {name} now', 'تحدث مع {name} الآن', { name: desk.agent.name })}</b>
         <span>{asking ? <Loader2 size={17} className="sac-spin" /> : <Sparkles size={17} />}{asking ? t('Press Allow to use your microphone', 'اضغط سماح لاستخدام الميكروفون') : t('AI assistant, by voice', 'مساعد ذكاء اصطناعي بالصوت')}</span>

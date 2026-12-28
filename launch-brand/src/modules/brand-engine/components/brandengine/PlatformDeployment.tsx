@@ -31,6 +31,7 @@ import { useAppDispatch, useAppSelector } from "@/modules/brand-engine/store/hoo
 import styles from "./PlatformDeployment.module.css";
 import { activeReadySaas } from "@/modules/brand-engine/data/readySaas";
 import { ReadySaasDeploymentSummary } from "./ReadySaasMarketplace";
+import { MarketingPlan } from "./MarketingPlan";
 
 const copy = {
   en: {
@@ -419,6 +420,8 @@ export function PlatformDeployment({ number = "04" }: { number?: string }) {
           {readySaas && readySaasBrand && (
             <ReadySaasDeploymentSummary item={readySaas.item} brand={readySaasBrand} ar={language === "ar"} />
           )}
+
+          <MarketingPlan />
 
           <div className={`${styles["deploymentGrid"]} grid grid-cols-1 lg:grid-cols-12 gap-5`}>
             {/* Left Column (7/12): Clean Step-by-Step Checklist + Integrated Launch Command Card */}

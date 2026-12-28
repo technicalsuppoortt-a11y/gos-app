@@ -1,26 +1,35 @@
 /**
- * Records the sound of a call in the salesperson's browser, after the visitor said yes, and sends it in small parts,
- * so a page that closes loses only the last seconds. It also notes who talks when. When the account wants text, every
+ * Records a call in the salesperson's browser and sends it in small parts, so a page that closes loses only the last
+ * seconds. It has a picture when the account wants that and the visitor's page said so. It also notes who talks when. When the account wants text, every
  * turn is sent by itself too: that is how each line of the text knows who said it.
  */
 import { askRecording, type Side } from './desk';
 import { refusal } from './liveApi';
+import { MeetingPicture, type Scene } from './meetingPicture';
 import { SoundMix } from './soundMix';
 import { every } from './steady';
 
-const PART_MS = 20_000, LISTEN_MS = 100;
+const PART_MS = 20_000, FILM_PART_MS = 10_000, LISTEN_MS = 100;
+/** The server takes parts up to 5 MB. */
+const MOST_BYTES = 3_500_000;
 /** A turn starts after this much talking, and ends after this much silence. */
 const START_MS = 200, SILENCE_MS = 900, LONGEST_TURN_MS = 25_000;
 /** Turns are cut from a line that runs behind, so the first word is always in. */
 const BEHIND_S = 0.6;
 const RETRY_MS = [1_000, 3_000, 8_000, 15_000, 30_000];
 const BITS = 32_000;
+/** Enough to read a shared screen, and little enough to leave room for the call itself: about 70 MB for 15 minutes. */
+const FILM_BITS = 600_000;
 
 type Turn = { who: Side; at: number; to: number; sound: Blob | null };
 type Part = { sound: Blob; seconds: number; turns: Promise<Turn>[]; last: boolean };
-export type RecorderState = 'on' | 'done' | 'failed';
+/** `film`: it records sound and picture. `on`: only the sound. */
+export type RecorderState = 'on' | 'film' | 'done' | 'failed';
+export const isRecording = (state: string) => state === 'on' || state === 'film';
 
 const recordable = () => (typeof MediaRecorder === 'undefined' ? '' : ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg'].find(type => MediaRecorder.isTypeSupported(type)) ?? '');
+/** The film that goes with this kind of sound. Empty when this browser cannot make one. */
+const filmable = (sound: string) => (!sound || typeof HTMLCanvasElement.prototype.captureStream !== 'function' ? '' : ['video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4'].find(type => type.slice(6, 9) === sound.slice(6, 9) && MediaRecorder.isTypeSupported(type)) ?? '');
 const base64 = (blob: Blob) => new Promise<string>((done, fail) => {
   const reader = new FileReader();
   reader.onload = () => done(String(reader.result).split(',')[1] ?? '');
@@ -91,6 +100,11 @@ class Ear {
 
 export class CallRecorder {
   private readonly type = recordable();
+  private readonly film = filmable(this.type);
+  private scene: Scene;
+  private picture: MeetingPicture | null = null;
+  /** The visitor was told that their own camera is in it. */
+  private withThem = false;
   private mix: SoundMix | null = null;
   private ears: Record<Side, Ear> | null = null;
   private recorder: MediaRecorder | null = null;
@@ -107,8 +121,9 @@ export class CallRecorder {
   private readonly callId: string;
   private readonly changed: (state: RecorderState) => void;
 
-  constructor(callId: string, changed: (state: RecorderState) => void) {
+  constructor(callId: string, scene: Scene, changed: (state: RecorderState) => void) {
     this.callId = callId;
+    this.scene = scene;
     this.changed = changed;
     void this.start();
   }
@@ -119,23 +134,42 @@ export class CallRecorder {
     this.mix?.put(name, stream);
   }
 
+  /** What the visitor has in front of them now, and who is on the call. */
+  show(scene: Scene) {
+    this.scene = scene;
+    this.picture?.put(this.allowed());
+  }
+  private allowed(): Scene { return this.withThem ? this.scene : { ...this.scene, people: this.scene.people.map(person => (person.who === 'them' ? { ...person, stream: null } : person)) }; }
+
+  /** The server first, because a page may not always read a file from Media Storage by itself. */
+  private readonly imageOf = async (url: string) => {
+    try {
+      const { type, image } = await askRecording<{ type: string; image: string }>('image', this.callId, { url });
+      return new Blob([Uint8Array.from(atob(image), letter => letter.charCodeAt(0))], { type });
+    } catch { return (await fetch(url)).blob(); }
+  };
+
   private async start() {
     if (!this.type) return this.changed('failed');
     try {
-      const answer = await askRecording<{ take: number; at: number; text: boolean }>('start', this.callId, { type: this.type.split(';')[0] });
+      const answer = await askRecording<{ take: number; at: number; text: boolean; picture: 'none' | 'team' | 'all' }>('start', this.callId, { type: this.type.split(';')[0], ...(this.film ? { film: this.film.split(';')[0] } : {}) }), filmed = answer.picture !== 'none';
       if (this.over) return;
       const mix = this.mix = new SoundMix(name => this.ears?.[name === 'them' ? 'them' : 'us'].input ?? null), found = (turn: Promise<Turn>) => { this.turns.push(turn); };
       this.ears = { us: new Ear(mix.context, 'us', this.type, answer.text, found), them: new Ear(mix.context, 'them', this.type, answer.text, found) };
       this.take = answer.take;
       this.offset = answer.at;
       this.voices.forEach((stream, name) => mix.put(name, stream));
-      const recorder = this.recorder = new MediaRecorder(mix.stream, { mimeType: this.type, audioBitsPerSecond: BITS });
+      this.withThem = answer.picture === 'all';
+      if (filmed) this.picture = new MeetingPicture(this.allowed(), this.imageOf);
+      const recorder = this.recorder = this.picture
+        ? new MediaRecorder(new MediaStream([...mix.stream.getAudioTracks(), this.picture.track]), { mimeType: this.film, audioBitsPerSecond: BITS, videoBitsPerSecond: FILM_BITS })
+        : new MediaRecorder(mix.stream, { mimeType: this.type, audioBitsPerSecond: BITS });
       recorder.ondataavailable = event => this.add(event.data, recorder.state === 'inactive');
       recorder.onerror = () => { if (!this.over) { void this.stop(); this.changed('failed'); } };
-      recorder.start(PART_MS);
+      recorder.start(filmed ? FILM_PART_MS : PART_MS);
       this.from = performance.now();
       this.stopListening = every(LISTEN_MS, () => { const now = this.now(); this.ears?.us.listen(now); this.ears?.them.listen(now); });
-      this.changed('on');
+      this.changed(filmed ? 'film' : 'on');
     } catch (error) {
       this.release();
       // The salesperson stopped it before this page was loaded again.
@@ -147,9 +181,13 @@ export class CallRecorder {
 
   private add(sound: Blob, last: boolean) {
     if (this.over === 'cancelled') return;
-    this.queue.push({ sound, seconds: (performance.now() - this.from) / 1000, last, turns: this.turns.splice(0) });
-    this.sending ??= this.send().finally(() => { this.sending = null; });
+    const seconds = (performance.now() - this.from) / 1000;
+    for (let from = 0; from === 0 || from < sound.size; from += MOST_BYTES) this.queue.push({ sound: sound.slice(from, from + MOST_BYTES), seconds, last: last && from + MOST_BYTES >= sound.size, turns: this.turns.splice(0) });
+    this.sending ??= this.send().finally(() => { this.sending = null; window.removeEventListener('beforeunload', this.warn); });
+    // On a slow line the end of a film is still on its way when the call is over.
+    if (last) window.addEventListener('beforeunload', this.warn);
   }
+  private readonly warn = (event: BeforeUnloadEvent) => event.preventDefault();
 
   /** One at a time and in order. A part that does not arrive is sent again, because the next one only fits after it. */
   private async send() {
@@ -194,5 +232,5 @@ export class CallRecorder {
     this.release();
   }
 
-  private release() { this.mix?.close(); this.mix = null; this.ears = null; }
+  private release() { this.picture?.close(); this.picture = null; this.mix?.close(); this.mix = null; this.ears = null; }
 }

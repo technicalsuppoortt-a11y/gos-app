@@ -26,8 +26,8 @@ const KIND_ICONS: Record<ItemKind, typeof FileText> = { slide: Presentation, ima
 const SCREEN_SIZE = { width: { max: 1920 }, height: { max: 1200 }, frameRate: { ideal: 15, max: 15 } };
 const canShareScreen = typeof navigator !== 'undefined' && typeof navigator.mediaDevices?.getDisplayMedia === 'function';
 
-/** The visitor's page also says when the salesperson's camera or microphone is off, and while the sound is recorded. */
-const shownWith = (show: Shown, media: MediaStream, recording = false): Shown => ({ ...show, ...(media.getVideoTracks().length ? {} : { cameraOff: true }), ...(trackOn(media, 'audio') ? {} : { micOff: true }), ...(recording ? { recording: true } : {}) });
+/** The visitor's page also says when the salesperson's camera or microphone is off, and while it is recorded. */
+const shownWith = (show: Shown, media: MediaStream, recording: Shown['recording'] = false): Shown => ({ ...show, ...(media.getVideoTracks().length ? {} : { cameraOff: true }), ...(trackOn(media, 'audio') ? {} : { micOff: true }), ...(recording ? { recording } : {}) });
 
 /** The salesperson's side of a call. It stays alive while they look at other pages; `small` shows it as a corner tile. */
 export function CallRoom({ callId, media, shown = {}, deskId, desk, small, onSmall, onClose }: { callId: string; media: MediaStream; shown?: Shown; deskId: string; desk: DeskSettings; small: boolean; onSmall: (small: boolean) => void; onClose: () => void }) {
@@ -59,8 +59,15 @@ export function CallRoom({ callId, media, shown = {}, deskId, desk, small, onSma
   const askTranslation = useCallback((id: string, to: string) => askDesk<{ text: string }>('translate', { callId, id, to }), [callId]);
   const translation = useChatTranslation(messages, 'host', call?.translate, askTranslation);
   const manager = useManager(call, over, media, view?.remote ?? null), { team } = manager;
-  const { recording, stop: stopRecording } = useCallRecorder(callId, call?.record, over, { us: media, them: view?.remote ?? null, team: team?.mode === 'join' ? manager.stream : null });
-  const taped = useRef(false);
+  const name = call ? visitorName(call, t) : t('Visitor', 'الزائر'), joined = team?.mode === 'join' ? team : null, [font] = useState(() => getComputedStyle(document.body).fontFamily || 'sans-serif');
+  const { recording, stop: stopRecording } = useCallRecorder(callId, call?.record, over, { us: media, them: view?.remote ?? null, team: joined ? manager.stream : null }, {
+    show, screen, people: [
+      { who: 'us', name: call?.repName || t('Salesperson', 'موظف المبيعات'), stream: media }, ...(joined ? [{ who: 'team' as const, name: joined.name, stream: manager.cameraOff ? null : manager.stream }] : []),
+      { who: 'them', name, stream: view?.remoteCamera ? view.remote : null },
+    ],
+    words: { font, now: t('Now', 'الآن'), withUs: t('With us', 'معنا'), onThisCall: t('On this call', 'سعر هذه المكالمة'), folder: t('Shared folder', 'مجلد مشترك'), film: t('Video', 'فيديو'), file: t('File', 'ملف'), link: t('Link', 'الرابط'), agreement: t('Agreement', 'اتفاق') },
+  });
+  const taped = useRef<Shown['recording']>(false);
 
   const fromAgent = Boolean(call?.agent), toldFirst = fromAgent || Boolean(call?.form);
 
@@ -106,8 +113,9 @@ export function CallRoom({ callId, media, shown = {}, deskId, desk, small, onSma
   }, [callId, media, t]);
   // The visitor sees the red dot for exactly as long as it records.
   useEffect(() => {
-    if (over || taped.current === (recording === 'on')) return;
-    taped.current = recording === 'on';
+    const now = recording === 'film' ? 'video' : recording === 'on';
+    if (over || taped.current === now) return;
+    taped.current = now;
     showToVisitor(callId, shownWith(showing.current, media, taped.current)).catch(() => undefined);
   }, [recording, over, callId, media]);
   // Off means off: the camera itself stops, so its light goes out. Turning it on asks for it again.
@@ -171,7 +179,6 @@ export function CallRoom({ callId, media, shown = {}, deskId, desk, small, onSma
   const answers = useMemo(() => desk.answers.filter(row => !row.draft), [desk.answers]);
   const booking = desk.fallbacks.find(row => row.kind === 'booking')?.slug;
   const slideAt = slides.findIndex(item => item.id === show.id && show.kind === 'slide');
-  const name = call ? visitorName(call, t) : t('Visitor', 'الزائر');
   const unread = panel === 'chat' && !small ? 0 : messages.slice(read).filter(message => message.from === 'guest').length;
   const phase = view?.phase ?? 'waiting';
   const status = {
