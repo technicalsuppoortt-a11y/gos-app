@@ -2,7 +2,7 @@ import { startTransition, useCallback, useEffect, useMemo, useRef, useState, use
 import { useKeepAliveTabActive } from '../components/layout/keepAliveActivity';
 import { useSelector } from 'react-redux';
 import { useLocation } from 'react-router-dom';
-import { isAnalyticsRoute, isAutomationOrFollowUpRoute, isDashboardHomeRoute, isMediaStorageRoute, isNonDomainsSettingsRoute, isSupportRoute, isWithoutSavesRoute, workspaceBlockingResources, workspaceResources } from './workspaceResources';
+import { isAnalyticsRoute, isAssetCreatorRoute, isAssetHubListRoute, isAutomationOrFollowUpRoute, isDashboardHomeRoute, isMediaStorageRoute, isNonDomainsSettingsRoute, isSupportRoute, isWithoutSavesRoute, workspaceBlockingResources, workspaceResources } from './workspaceResources';
 import { collection, doc, getDocs, limit, onSnapshot, query, runTransaction, setDoc, where, writeBatch, type FirestoreError, type QuerySnapshot } from 'firebase/firestore';
 import { auth, db, backendError, callBackend } from './firebase';
 import { forceSignOut, SessionError } from './session';
@@ -123,11 +123,141 @@ function nextReconnectDelayMs(attempt: number): number {
   return base + jitter;
 }
 let requestSwrSave: () => void = () => {};
+let requestWorkspaceSync: () => void = () => {};
 // True while the events listener leaves out automatic save records (dashboard home and Activity).
 let eventsWithoutSaves = false;
 
 const SWR_TTL_MS = 15 * 60 * 1000;
 const SWR_MAX_ENTRY_CHARS = 180_000;
+const ASSET_SUMMARY_SWR_TTL_MS = 30 * 60 * 1000;
+const warmAssetSummaryCache = new Map<string, { ts: number; assets: Record<string, unknown>[] }>();
+function assetSummaryStorageKey(scope: string, uid: string) {
+  return `gos.assets.summary.v1:${scope}:${uid}`;
+}
+function buildLightweightAssetSummary(asset: Record<string, unknown>): Record<string, unknown> {
+  const docObj = (asset.document && typeof asset.document === 'object' ? asset.document : {}) as Record<string, unknown>;
+  const funnelObj = (docObj.funnel && typeof docObj.funnel === 'object' ? docObj.funnel : {}) as Record<string, unknown>;
+  const rawPages = Array.isArray(docObj.pages) ? docObj.pages : [];
+  const lightPages = rawPages.map((p: unknown) => {
+    const page = (p && typeof p === 'object' ? p : {}) as Record<string, unknown>;
+    const sectionCount = Array.isArray(page.sections)
+      ? page.sections.length
+      : (typeof page.sectionCount === 'number' ? page.sectionCount : 0);
+    return {
+      id: typeof page.id === 'string' ? page.id : '',
+      name: typeof page.name === 'string' ? page.name : '',
+      path: typeof page.path === 'string' ? page.path : '',
+      status: typeof page.status === 'string' ? page.status : 'Draft',
+      ...(page.templateSelected === false ? { templateSelected: false } : {}),
+      sectionCount,
+      sections: [],
+    };
+  });
+  return {
+    id: asset.id,
+    kind: asset.kind,
+    name: asset.name ?? '',
+    domain: asset.domain ?? '',
+    ...(asset.currency ? { currency: asset.currency } : {}),
+    ...(asset.publishedUrl ? { publishedUrl: asset.publishedUrl } : {}),
+    image: typeof asset.image === 'string' && !asset.image.startsWith('data:') ? asset.image : '',
+    updated: asset.updated ?? '',
+    ...(asset.archived ? { archived: true } : {}),
+    ...(asset.sampleData ? { sampleData: true } : {}),
+    ...(asset.formAsset ? { formAsset: true } : {}),
+    description: typeof asset.description === 'string' ? asset.description.slice(0, 160) : '',
+    settings: (asset.settings && typeof asset.settings === 'object' ? asset.settings : { seo: '', navigation: '', color: '#7C3AED' }),
+    document: {
+      funnel: {
+        name: funnelObj.name ?? asset.name ?? '',
+        status: funnelObj.status ?? 'Draft',
+        ...(funnelObj.funnelActive === false ? { funnelActive: false } : {}),
+        ...(funnelObj.goalType ? { goalType: funnelObj.goalType } : {}),
+        pagesFlow: [],
+      },
+      pages: lightPages,
+      steps: [],
+      theme: (docObj.theme && typeof docObj.theme === 'object' ? docObj.theme : {}),
+    },
+  };
+}
+function writeAssetSummarySwr(scope: string, uid: string, rawAssetsJson: string | undefined) {
+  if (!scope || !uid || !rawAssetsJson) return;
+  try {
+    const parsed = JSON.parse(rawAssetsJson);
+    if (!Array.isArray(parsed)) return;
+    const summaries = parsed
+      .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object' && typeof (item as Record<string, unknown>).id === 'string'))
+      .map(buildLightweightAssetSummary);
+    const ts = Date.now();
+    warmAssetSummaryCache.set(`${scope}:${uid}`, { ts, assets: summaries });
+    if (typeof sessionStorage !== 'undefined') {
+      sessionStorage.setItem(assetSummaryStorageKey(scope, uid), JSON.stringify({ ts, assets: summaries }));
+    }
+  } catch {
+    /* ignore storage quota or parse errors */
+  }
+}
+/** Tenant+user-scoped lightweight asset summaries for instant list-hub paint before full builder docs arrive. */
+export function readScopedAssetSummaries<T = Record<string, unknown>>(): T[] {
+  const authState = store.getState().auth;
+  const scope = authState.tenant?.id || '';
+  const uid = authState.user?.id || '';
+  if (!scope || !uid) return EMPTY_ENTITIES as T[];
+  const memKey = `${scope}:${uid}`;
+  const mem = warmAssetSummaryCache.get(memKey);
+  if (mem && Date.now() - mem.ts <= ASSET_SUMMARY_SWR_TTL_MS) return mem.assets as T[];
+  try {
+    if (typeof sessionStorage === 'undefined') return EMPTY_ENTITIES as T[];
+    const raw = sessionStorage.getItem(assetSummaryStorageKey(scope, uid));
+    if (!raw) return EMPTY_ENTITIES as T[];
+    const parsed = JSON.parse(raw) as { ts?: number; assets?: Record<string, unknown>[] };
+    if (!parsed || typeof parsed.ts !== 'number' || Date.now() - parsed.ts > ASSET_SUMMARY_SWR_TTL_MS || !Array.isArray(parsed.assets)) {
+      return EMPTY_ENTITIES as T[];
+    }
+    warmAssetSummaryCache.set(memKey, { ts: parsed.ts, assets: parsed.assets });
+    return parsed.assets as T[];
+  } catch {
+    return EMPTY_ENTITIES as T[];
+  }
+}
+let cachedAssetsWorkspace: { scope: string; uid: string; rawAssets: string; rawDomains: string; value: { assets: unknown[]; domains: unknown[] } } | null = null;
+/** Memoized zero-reparse reader for `entity:assets` + `entity:domains` so unrelated Firestore snapshots never re-parse megabytes of builder JSON. */
+export function readCachedAssetsWorkspace(): { assets: unknown[]; domains: unknown[]; sig: string } | null {
+  const currentScope = store.getState().auth.tenant?.id || '';
+  const currentUid = store.getState().auth.user?.id || '';
+  if (!currentScope || !currentUid || tenantId !== currentScope || workspaceUserId !== currentUid) return null;
+  const rawAssets = cache.get('entity:assets') ?? '[]';
+  const rawDomains = cache.get('entity:domains') ?? '[]';
+  const sig = `${currentScope}:${currentUid}:${rawAssets.length}:${rawDomains.length}`;
+  if (
+    cachedAssetsWorkspace &&
+    cachedAssetsWorkspace.scope === currentScope &&
+    cachedAssetsWorkspace.uid === currentUid &&
+    cachedAssetsWorkspace.rawAssets === rawAssets &&
+    cachedAssetsWorkspace.rawDomains === rawDomains
+  ) {
+    return { ...cachedAssetsWorkspace.value, sig };
+  }
+  const parseArr = (key: string, raw: string) => {
+    const hit = parsedEntityCache.get(key);
+    if (hit && hit.raw === raw) return hit.value;
+    try {
+      const parsed = JSON.parse(raw);
+      const arr = Array.isArray(parsed) ? parsed : [];
+      parsedEntityCache.set(key, { raw, value: arr });
+      return arr;
+    } catch {
+      return [];
+    }
+  };
+  const value = {
+    assets: parseArr('entity:assets', rawAssets),
+    domains: parseArr('entity:domains', rawDomains),
+  };
+  cachedAssetsWorkspace = { scope: currentScope, uid: currentUid, rawAssets, rawDomains, value };
+  return { ...value, sig };
+}
 function swrStorageKey(scope: string, uid: string) {
   return `gos.ws.swr.v2:${scope}:${uid}`;
 }
@@ -170,6 +300,9 @@ function writeWorkspaceSwr(scope: string, uid: string, permissions?: string[]) {
       swrStorageKey(scope, uid),
       JSON.stringify({ ts: Date.now(), entries, initialized, permissions, eventsWithoutSaves })
     );
+    if (initializedResources.has('assets')) {
+      writeAssetSummarySwr(scope, uid, cache.get('entity:assets'));
+    }
   } catch {
     // Ignore storage quota errors safely.
   }
@@ -1364,6 +1497,26 @@ export function reflectAssetUnpublication(assetId: string) {
 }
 /** True once the current tenant workspace has loaded every listed resource. */
 export function workspaceResourcesReady(resources: readonly string[]) { return !!tenantId && tenantId === store.getState().auth.tenant?.id && workspaceUserId === store.getState().auth.user?.id && loaded && resources.every(resource => initializedResources.has(resource)); }
+/** Waits briefly for a workspace resource to finish initializing on shell-immediate routes (e.g. cold-start template save). */
+export function waitForWorkspaceResource(resource: string, timeoutMs = 6000): Promise<boolean> {
+  if (workspaceResourcesReady([resource])) return Promise.resolve(true);
+  requestWorkspaceSync();
+  return new Promise(resolve => {
+    let settled = false;
+    const finish = (ok: boolean) => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timer);
+      unsub();
+      resolve(ok);
+    };
+    const unsub = subscribe(() => {
+      if (workspaceResourcesReady([resource])) finish(true);
+    });
+    const timer = window.setTimeout(() => finish(workspaceResourcesReady([resource])), timeoutMs);
+    if (workspaceResourcesReady([resource])) finish(true);
+  });
+}
 /** True once a live server snapshot (not just SWR cache) has initialized this resource. */
 export function resourceServerReady(resource: string) { return !!tenantId && tenantId === store.getState().auth.tenant?.id && workspaceUserId === store.getState().auth.user?.id && liveServerInitializedResources.has(resource); }
 /** Reactive variant used to avoid flashing "not found" before the first live Firestore snapshot returns. */
@@ -1753,9 +1906,12 @@ export function WorkspaceData({ children }: { children: ReactNode }) {
   const [timedOut, setTimedOut] = useState(false);
   useEffect(() => {
     assetPersistence.reset();
-    cache.clear(); parsedEntityCache.clear(); resetRawCommerceCache(); initializedResources.clear(); liveServerInitializedResources.clear(); revisions.clear(); tenantId = ''; loaded = false;
+    cache.clear(); parsedEntityCache.clear(); cachedAssetsWorkspace = null; resetRawCommerceCache(); initializedResources.clear(); liveServerInitializedResources.clear(); revisions.clear(); tenantId = ''; loaded = false;
     notify();
-    if (!scope || !userId || !hasToken) return;
+    if (!scope || !userId || !hasToken) {
+      warmAssetSummaryCache.clear();
+      return;
+    }
     tenantId = scope;
     workspaceUserId = userId;
     let swrTimer: ReturnType<typeof setTimeout> | null = null;
@@ -1779,6 +1935,7 @@ export function WorkspaceData({ children }: { children: ReactNode }) {
       }, 1500);
     };
     requestSwrSave = scheduleSwrSave;
+    requestWorkspaceSync = () => requestResources.current();
     let crmState = store.getState().crm;
     let hydrating = false;
     const unsubscribeCrm = store.subscribe(() => {
@@ -2277,6 +2434,8 @@ export function WorkspaceData({ children }: { children: ReactNode }) {
       requestResources.current = () => {};
       recoverBlocking.current = () => {};
       requestSwrSave = () => {};
+      requestWorkspaceSync = () => {};
+      cachedAssetsWorkspace = null;
       window.removeEventListener('storage', onPendingBookingLeadEvent);
       assetPersistence.reset();
       unsubscribeCrm();
@@ -2300,9 +2459,9 @@ export function WorkspaceData({ children }: { children: ReactNode }) {
   const routeError = isCustomerSession ? '' : (status.sessionKey === sessionKey ? status.routeError : '');
   const canRenderImmediately =
     ready ||
-    ((isDashboardHomeRoute(pathname) || isNonDomainsSettingsRoute(pathname)) && Boolean(scope && userId && hasToken)) ||
-    // Support, Media Storage, Automation, and Follow-Up render their shell immediately once membership is applied.
-    ((isSupportRoute(pathname) || isMediaStorageRoute(pathname) || isAutomationOrFollowUpRoute(pathname)) && !error && status.sessionKey === sessionKey && allowedResources.current.length > 0) ||
+    ((isDashboardHomeRoute(pathname) || isNonDomainsSettingsRoute(pathname) || isAssetCreatorRoute(pathname)) && !error && Boolean(scope && userId && hasToken)) ||
+    // Support, Media Storage, Automation, Follow-Up, and Funnels/Websites list hubs render their shell immediately once membership is applied.
+    ((isSupportRoute(pathname) || isMediaStorageRoute(pathname) || isAutomationOrFollowUpRoute(pathname) || isAssetHubListRoute(pathname)) && !error && status.sessionKey === sessionKey && allowedResources.current.length > 0) ||
     (!error && everReadySession === sessionKey && initializedResources.has('workspaceState') && routeReady);
   useEffect(() => {
     if (!canRenderImmediately) {

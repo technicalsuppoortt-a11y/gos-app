@@ -50,6 +50,12 @@ export function workspaceResources(pathname: string, allowed: readonly string[])
   }
 
   // 5. Funnels, Websites & Forms routes
+  // List hubs (/dashboard/funnels, /dashboard/websites) only need lightweight workspace/asset/domain
+  // metadata so opening the Funnels list never subscribes to 6 unrelated commerce/CRM collections.
+  if (isAssetHubListRoute(pathname) || isAssetCreatorRoute(pathname)) {
+    const needed = new Set(['workspaceState', 'members', 'assets', 'domains']);
+    return allowed.filter(resource => needed.has(resource));
+  }
   if (/^\/(?:dashboard\/)?(?:funnels|websites|forms)(?:\/.*)?$/.test(pathname)) {
     const needed = new Set(['workspaceState', 'members', 'assets', 'domains', 'pipelines', 'products', 'calendars', 'leads', 'events', 'orders']);
     return allowed.filter(resource => needed.has(resource));
@@ -57,7 +63,7 @@ export function workspaceResources(pathname: string, allowed: readonly string[])
 
   // 6. Automation & AI Follow-up routes (exclude heavy builder assets collection)
   if (isAutomationOrFollowUpRoute(pathname)) {
-    const needed = new Set(['workspaceState', 'members', 'workflows', 'pipelines', 'leads', 'bookings', 'orders', 'conversations', 'events']);
+    const needed = new Set(['workspaceState', 'members', 'workflows', 'templates', 'pipelines', 'leads', 'bookings', 'orders', 'conversations', 'events']);
     return allowed.filter(resource => needed.has(resource));
   }
 
@@ -75,7 +81,7 @@ export function workspaceResources(pathname: string, allowed: readonly string[])
 
   // 7. Inbox & Activity routes
   if (/^\/(?:dashboard\/)?inbox(?:\/.*)?$/.test(pathname)) {
-    const needed = new Set(['workspaceState', 'members', 'conversations', 'messages', 'leads', 'pipelines', 'handoffLogs']);
+    const needed = new Set(['workspaceState', 'members', 'conversations', 'messages', 'templates', 'leads', 'pipelines', 'handoffLogs']);
     return allowed.filter(resource => needed.has(resource));
   }
   if (/^\/(?:dashboard\/)?activity(?:\/.*)?$/.test(pathname)) {
@@ -112,17 +118,24 @@ export function isDashboardHomeRoute(pathname: string) {
 
 /** Screens that never show automatic "Changes saved" records, so they do not download them. */
 export function isWithoutSavesRoute(pathname: string) {
-  return isDashboardHomeRoute(pathname) || /^\/(?:dashboard\/)?activity(?:\/.*)?$/.test(pathname);
+  return (
+    isDashboardHomeRoute(pathname) ||
+    isAutomationOrFollowUpRoute(pathname) ||
+    /^\/(?:dashboard\/)?activity(?:\/.*)?$/.test(pathname)
+  );
 }
 
 /** Resources that must be loaded before the route renders at all. Most User Dashboard
  * tabs render their shell immediately once `workspaceState` is ready and stream their
  * reactive collections in place without blocking behind a full-screen skeleton. */
 export function workspaceBlockingResources(pathname: string, allowed: readonly string[]): string[] {
-  if (isDashboardHomeRoute(pathname) || isNonDomainsSettingsRoute(pathname)) {
+  if (isDashboardHomeRoute(pathname) || isNonDomainsSettingsRoute(pathname) || isAssetCreatorRoute(pathname) || isMediaStorageRoute(pathname)) {
     return [];
   }
-  if (/^\/(?:dashboard\/)?(?:settings|integrations|domains|support|media-storage|analytics|ai-sales-agent)(?:\/.*)?$/.test(pathname)) {
+  if (/^\/(?:dashboard\/)?(?:settings|integrations|domains|support|analytics|ai-sales-agent)(?:\/.*)?$/.test(pathname)) {
+    return allowed.filter(resource => resource === 'workspaceState');
+  }
+  if (isAssetHubListRoute(pathname)) {
     return allowed.filter(resource => resource === 'workspaceState');
   }
   if (/^\/(?:dashboard\/)?(?:funnels|websites|forms)(?:\/.*)?$/.test(pathname)) {
@@ -149,6 +162,14 @@ export function isMediaStorageRoute(pathname: string) {
 
 export function isAutomationOrFollowUpRoute(pathname: string) {
   return /^\/(?:dashboard\/)?(?:automation|follow-up|ai-followup)(?:\/.*)?$/.test(pathname);
+}
+
+export function isAssetHubListRoute(pathname: string) {
+  return /^\/(?:dashboard\/)?(?:funnels|websites)\/?$/.test(pathname);
+}
+
+export function isAssetCreatorRoute(pathname: string) {
+  return /^\/(?:dashboard\/)?(?:(?:funnels|websites|forms)\/new|(?:funnels|websites)\/ai)\/?$/.test(pathname);
 }
 
 export function isAnalyticsRoute(pathname: string) {

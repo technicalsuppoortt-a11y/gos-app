@@ -8,8 +8,14 @@ import './template-design.css';
 
 export const templateDesktopWidth = 960;
 
+const designAssetCache = new WeakMap<PageTemplate, Asset>();
+
 export function templateDesignAsset(template: PageTemplate): Asset {
-  return { ...createPageAsset(template.mode, template.name, template), id: template.id, templateDesign: template.design };
+  const cached = designAssetCache.get(template);
+  if (cached) return cached;
+  const created: Asset = { ...createPageAsset(template.mode, template.name, template), id: template.id, templateDesign: template.design };
+  designAssetCache.set(template, created);
+  return created;
 }
 
 export function TemplateDesign({ asset, pageId, language, width, device, onNavigate, thumbnail = false }: {

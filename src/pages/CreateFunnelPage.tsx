@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { collection, onSnapshot } from 'firebase/firestore';
 import { useSelector } from 'react-redux';
 import {
@@ -20,8 +20,12 @@ import {
 import { motion } from 'framer-motion';
 import { useWorkspaceMotion } from './WorkspaceMotion';
 import { AssetSelect } from './AssetControls';
-import { TemplateSelectionModal } from './TemplateSelectionModal';
+import { preloadableLazy } from '../router/preloadableLazy';
 import { backendError, db } from '../backend/firebase';
+
+const TemplateSelectionModal = preloadableLazy(() =>
+  import('./TemplateSelectionModal').then(m => ({ default: m.TemplateSelectionModal })),
+);
 import { SITE_DOMAINS, mapFirestoreDomainToModel, normalizeHost } from '../backend/siteDomains';
 import { usePageTemplateCatalogState } from '../backend/pageTemplateCatalog';
 import { useCurrency } from '../context/CurrencyContext';
@@ -95,7 +99,7 @@ export function CreateFunnelPage({
     return () => window.clearTimeout(timer);
   }, [saving]);
 
-  const { templates: catalogTemplates } = usePageTemplateCatalogState();
+  const { templates: catalogTemplates, loading: catalogLoading } = usePageTemplateCatalogState();
 
   const funnelTemplates = useMemo(
     () => catalogTemplates.filter(tpl => tpl.mode === 'funnel'),
@@ -187,9 +191,18 @@ export function CreateFunnelPage({
       desc: ar
         ? 'اختر من مكتبة قوالب المسارات الاحترافية الجاهزة للتعديل الفوري.'
         : translateText('Start with a proven, conversion-ready multi-step funnel template.'),
-      stepsHint: ar
-        ? `${funnelTemplates.length || 12}+ قالب مسار متكامل`
-        : `${funnelTemplates.length || 12}+ ${translateText('ready-made templates')}`,
+      stepsHint:
+        catalogLoading && funnelTemplates.length === 0
+          ? ar
+            ? 'قوالب مسارات جاهزة ومتكاملة'
+            : translateText('Ready-made funnel templates')
+          : funnelTemplates.length > 0
+            ? ar
+              ? `${funnelTemplates.length} قالب مسار متكامل`
+              : `${funnelTemplates.length} ${translateText('ready-made templates')}`
+            : ar
+              ? 'لا توجد قوالب متاحة حالياً'
+              : translateText('No templates available yet'),
       icon: LayoutTemplate,
     },
     {
@@ -299,35 +312,42 @@ export function CreateFunnelPage({
         );
         return;
       }
-      await purchase.choose(selectedTemplate, async () => {
-        setError('');
-        setSaving(true);
-        try {
-          const finalName = name.trim() || selectedTemplate.name;
-          const baseAsset = createPageAsset('funnel', finalName, selectedTemplate);
-          const enriched: Asset = {
-            ...baseAsset,
-            name: finalName,
-            domain: domainVal,
-            currency,
-            document: {
-              ...baseAsset.document,
-              funnel: {
-                ...baseAsset.document.funnel,
-                name: finalName,
-                currency,
-                funnelActive: true,
+      submittingRef.current = true;
+      setError('');
+      setSaving(true);
+      try {
+        await purchase.choose(selectedTemplate, async () => {
+          try {
+            const finalName = name.trim() || selectedTemplate.name;
+            const baseAsset = createPageAsset('funnel', finalName, selectedTemplate);
+            const enriched: Asset = {
+              ...baseAsset,
+              name: finalName,
+              domain: domainVal,
+              currency,
+              document: {
+                ...baseAsset.document,
+                funnel: {
+                  ...baseAsset.document.funnel,
+                  name: finalName,
+                  currency,
+                  funnelActive: true,
+                },
               },
-            },
-          };
-          await onCreate(enriched, false);
-        } catch (err) {
-          setError(backendError(err));
-          return false;
-        } finally {
-          setSaving(false);
-        }
-      });
+            };
+            await onCreate(enriched, false);
+          } catch (err) {
+            setError(backendError(err));
+            return false;
+          }
+        });
+      } catch (err) {
+        setError(backendError(err));
+      } finally {
+        submittingRef.current = false;
+        setSaving(false);
+        setSlowSaving(false);
+      }
       return;
     }
 
@@ -444,6 +464,12 @@ export function CreateFunnelPage({
                     aria-checked={selected}
                     data-goal-option={card.id}
                     className={`cfp-option-card${selected ? ' is-selected' : ''}${card.featured ? ' is-ai-featured' : ''}`}
+                    onPointerEnter={() => {
+                      if (card.id === 'template') void TemplateSelectionModal.preload();
+                    }}
+                    onFocus={() => {
+                      if (card.id === 'template') void TemplateSelectionModal.preload();
+                    }}
                     onClick={() => {
                       setOption(card.id);
                       if (error) setError('');
@@ -583,6 +609,8 @@ export function CreateFunnelPage({
                   <button
                     type="button"
                     className="cfp-tpl-browse-btn"
+                    onPointerEnter={() => void TemplateSelectionModal.preload()}
+                    onFocus={() => void TemplateSelectionModal.preload()}
                     onClick={() => setTemplateModalOpen(true)}
                   >
                     <LayoutTemplate size={14} />
@@ -712,16 +740,22 @@ export function CreateFunnelPage({
         </aside>
       </form>
 
-      <TemplateSelectionModal
-        open={templateModalOpen}
-        category="Funnels"
-        selectedId={selectedTemplate?.id}
-        onClose={() => setTemplateModalOpen(false)}
-        onSelect={tpl => {
-          setSelectedTemplateId(tpl.id);
-          if (error) setError('');
-        }}
-      />
+      {templateModalOpen && (
+        <Suspense fallback={null}>
+          <TemplateSelectionModal
+            open
+            category="Funnels"
+            selectedId={selectedTemplate?.id}
+            prefetchedTemplates={funnelTemplates}
+            prefetchedLoading={catalogLoading}
+            onClose={() => setTemplateModalOpen(false)}
+            onSelect={tpl => {
+              setSelectedTemplateId(tpl.id);
+              if (error) setError('');
+            }}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

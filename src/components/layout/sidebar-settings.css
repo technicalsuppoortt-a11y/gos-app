@@ -78,3 +78,80 @@ html.dark[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] :is(.layou
 .layout-sidebar.is-collapsed .layout-nav-lock-icon {
   display: none !important;
 }
+
+/* Interactive Sidebar Footer Account Card Trigger */
+.layout-profile.layout-profile-trigger {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 8px;
+  border-radius: 11px;
+  cursor: pointer;
+  text-align: start;
+  transition: background-color 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+}
+
+.layout-profile.layout-profile-trigger:hover {
+  background: rgba(124, 58, 237, 0.07);
+}
+
+.layout-profile.layout-profile-trigger.is-open {
+  background: rgba(124, 58, 237, 0.11);
+  box-shadow: inset 0 0 0 1px rgba(124, 58, 237, 0.24);
+}
+
+.layout-profile.layout-profile-trigger:focus-visible {
+  outline: 2px solid #7C3AED;
+  outline-offset: 2px;
+}
+
+.layout-profile.layout-profile-trigger .layout-profile-copy {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.layout-profile-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-inline-start: auto;
+  flex: none;
+}
+
+.layout-profile-meta .layout-plan {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  white-space: nowrap;
+  max-width: 82px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.layout-profile-chevron {
+  flex: none;
+  opacity: 0.6;
+  transition: transform 0.18s ease, opacity 0.18s ease;
+}
+
+.layout-profile-trigger:hover .layout-profile-chevron,
+.layout-profile-chevron.is-open {
+  opacity: 1;
+}
+
+.layout-profile-chevron.is-open {
+  transform: rotate(180deg);
+}
+
+.layout-sidebar.is-collapsed .layout-profile.layout-profile-trigger {
+  justify-content: center;
+  padding: 6px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .layout-profile.layout-profile-trigger,
+  .layout-profile-chevron {
+    transition: none;
+  }
+}

@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { useTemplateCatalogState, type TemplateSource } from './templateCatalog';
 import type { ManagedTemplate } from '../pages/admin/managed-template';
 import type { PageTemplate } from '../pages/page-template-data';
@@ -70,7 +71,8 @@ export function pageCatalogTemplates(catalog: (ManagedTemplate & { categoryLabel
 
 export function usePageTemplateCatalogState() {
   const state = useTemplateCatalogState();
-  return { ...state, templates: pageCatalogTemplates(state.templates) };
+  const templates = useMemo(() => pageCatalogTemplates(state.templates), [state.templates]);
+  return useMemo(() => ({ ...state, templates }), [state, templates]);
 }
 
 export function usePageTemplateCatalog(): PageTemplate[] {

@@ -1,4 +1,5 @@
 import { preloadableLazy as lazy } from './preloadableLazy';
+import { registerScopedCacheClearer } from '../backend/bootCache';
 
 export const LazyUserLayout = lazy(() =>
   import('../components/layout/UserLayout').then(m => ({ default: m.UserLayout }))
@@ -67,6 +68,9 @@ function preloadSubpage(page: DashboardSubpageKey) {
 
 const PREFETCH_DEDUPE_TTL_MS = 5000;
 const recentPrefetches = new Map<string, number>();
+registerScopedCacheClearer(() => {
+  recentPrefetches.clear();
+});
 
 function prefetchRouteData(pathname: string) {
   const clean = pathname.split('?')[0].replace(/\/$/, '') || '/dashboard';
@@ -92,6 +96,10 @@ function prefetchRouteData(pathname: string) {
     void import('../backend/useGosAI').then(m => m.prefetchGosAI()).catch(() => {});
     void import('../pages/flow-builder/api').then(m => m.prefetchChannels()).catch(() => {});
     void import('../pages/AIFollowUp').then(m => m.prefetchFollowUpOverview(7)).catch(() => {});
+    return;
+  }
+  if (clean === '/dashboard/marketing') {
+    void import('../pages/ads/MarketingHub').then(m => m.prefetchMarketingSummary('last_7d')).catch(() => {});
     return;
   }
   if (clean === '/dashboard/support') {
@@ -182,12 +190,13 @@ export function preloadUserRoute(pathname: string): Promise<unknown> {
 /** Warm one module at a time. Data prefetches stay tied to explicit route intent. */
 export function warmUserDashboardRoutes() {
   if (userWarmStarted || typeof window === 'undefined') return;
+  if (import.meta.env.DEV) return;
   userWarmStarted = true;
 
   // Contacts and CRM share the same module, so only warm it once.
   const routes = [
-    'products', 'follow-up', 'contacts', 'inbox', 'booking', '', 'analytics',
-    'media-storage', 'copilot', 'marketing', 'settings', 'support', 'automation', 'funnels',
+    'follow-up', 'automation', 'marketing', 'inbox', 'contacts', 'products', 'booking', '',
+    'funnels', 'analytics', 'media-storage', 'copilot', 'settings', 'support',
   ];
   const scheduleNext = () => {
     if (!routes.length) return;

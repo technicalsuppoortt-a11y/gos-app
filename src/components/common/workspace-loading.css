@@ -76,6 +76,17 @@
 .ws-chart-bars { display: flex; align-items: flex-end; gap: 8%; height: 240px; padding-top: 30px; border-bottom: 1px solid var(--ws-border); }
 .ws-chart-bars > span { flex: 1; min-width: 0; border-radius: 6px 6px 0 0; background: var(--ws-purple); }
 .ws-activity > .ws-conversation { padding: 24px 0; }
+.ws-creator { display: flex; flex-direction: column; gap: 14px; min-height: 0; padding: 12px; }
+.ws-creator-head { display: flex; align-items: center; gap: 14px; padding: 18px 20px; }
+.ws-creator-grid { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 14px; }
+.ws-creator-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; padding: 18px; }
+.ws-creator-opt { display: grid; gap: 10px; padding: 14px; border: 1px solid var(--ws-border); border-radius: 12px; }
+.ws-creator-opt.is-accent { border-color: color-mix(in srgb, var(--gp-primary, #7C3AED) 35%, var(--ws-border)); background: color-mix(in srgb, var(--ws-purple) 30%, var(--ws-surface)); }
+.ws-creator-side { display: grid; align-content: start; gap: 12px; padding: 18px; }
+.ws-creator-cta { width: 100%; height: 40px; border-radius: 10px; margin-top: 6px; }
+.ws-creator-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; padding: 18px; }
+.ws-creator-field { display: grid; gap: 8px; }
+.ws-creator-input { width: 100%; height: 38px; border-radius: 10px; }
 .workspace-loading--spinner {
   --ws-brand-primary: var(--ws-loader-primary, var(--gp-primary, #7C3AED));
   --ws-brand-accent: var(--ws-loader-accent, var(--gp-loader-accent, #A78BFA));
@@ -133,6 +144,8 @@
   .ws-dashboard-grid { grid-template-columns: minmax(0, 1fr); }
   .ws-activity { display: none; }
   .ws-chart-bars { height: 160px; }
+  .ws-creator { padding: 2px; gap: 10px; }
+  .ws-creator-grid, .ws-creator-options, .ws-creator-fields { grid-template-columns: minmax(0, 1fr); }
 }
 @media (prefers-reduced-motion: reduce) {
   .workspace-loading, .workspace-content-enter, .ws-skeleton::after, .ws-brand-ring, .ws-brand-glow, .ws-splash-progress>span { animation: none; }

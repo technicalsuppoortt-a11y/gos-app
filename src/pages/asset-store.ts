@@ -1,24 +1,67 @@
 import { pendingDomains } from '../backend/pendingDomains';
 import { store } from '../store';
-import { cloudStorage } from '../backend/workspace';
+import { cloudStorage, readCachedAssetsWorkspace } from '../backend/workspace';
 import { useSyncExternalStore, type SetStateAction } from 'react';
-import { readWorkspace, storageKey, type Workspace } from './asset-model';
+import { readWorkspace, storageKey, type Asset, type Domain, type Workspace } from './asset-model';
 import { showToast } from '../utils/toast';
 import { backendError } from '../backend/firebase';
 
 let workspace: Workspace | null = null;
+let lastCachedAssetsRef: unknown[] | null = null;
+let lastCachedDomainsRef: unknown[] | null = null;
+let lastPendingSignature = '';
 const scope = () => store.getState().auth.tenant?.id ?? '';
 const withPending = (value: Workspace): Workspace => {
   const pending = pendingDomains(scope());
   return pending.length ? { ...value, domains: [...value.domains.filter(item => !pending.some(local => local.id === item.id)), ...pending] } : value;
 };
-const snapshot = () => workspace ?? (workspace = withPending(readWorkspace()));
+const readFastWorkspace = (): Workspace => {
+  const cached = readCachedAssetsWorkspace();
+  if (cached) {
+    return { assets: cached.assets as Asset[], domains: cached.domains as Domain[] };
+  }
+  return readWorkspace();
+};
+const refreshWorkspaceIfChanged = (): boolean => {
+  const pending = pendingDomains(scope());
+  const pendingSig = pending.length ? pending.map(d => `${d.id}:${d.status}`).join('|') : '';
+  const cached = readCachedAssetsWorkspace();
+  if (
+    cached &&
+    workspace &&
+    cached.assets === lastCachedAssetsRef &&
+    cached.domains === lastCachedDomainsRef &&
+    pendingSig === lastPendingSignature
+  ) {
+    return false;
+  }
+  const base: Workspace = cached
+    ? { assets: cached.assets as Asset[], domains: cached.domains as Domain[] }
+    : readWorkspace();
+  lastCachedAssetsRef = cached ? cached.assets : null;
+  lastCachedDomainsRef = cached ? cached.domains : null;
+  lastPendingSignature = pendingSig;
+  workspace = withPending(base);
+  return true;
+};
+const snapshot = () => {
+  if (!workspace) {
+    refreshWorkspaceIfChanged();
+  }
+  return workspace!;
+};
 const listeners = new Set<() => void>();
 if (typeof window !== 'undefined') window.addEventListener('storage', event => {
-  if (event.key === storageKey || event.key === null) { workspace = withPending(readWorkspace()); listeners.forEach(fn => fn()); }
+  if (event.key === storageKey || event.key === null) {
+    if (refreshWorkspaceIfChanged()) {
+      listeners.forEach(fn => fn());
+    }
+  }
 });
 if (typeof window !== 'undefined') window.addEventListener('gos-pending-domains-change', () => {
-  workspace = withPending(readWorkspace()); listeners.forEach(fn => fn());
+  if (refreshWorkspaceIfChanged()) {
+    listeners.forEach(fn => fn());
+  }
 });
 export function useAssetWorkspace(): [Workspace, (update: SetStateAction<Workspace>) => Promise<unknown>] {
   const state = useSyncExternalStore(fn => { listeners.add(fn); return () => { listeners.delete(fn); }; }, snapshot, snapshot);
@@ -29,7 +72,7 @@ export function useAssetWorkspace(): [Workspace, (update: SetStateAction<Workspa
     if (!currentScope) {
       return Promise.resolve();
     }
-    const current = withPending(readWorkspace());
+    const current = withPending(readFastWorkspace());
     const next = typeof update === 'function' ? update(current) : update;
     try {
       if (!next || !Array.isArray(next.assets) || !Array.isArray(next.domains)) {
@@ -41,7 +84,7 @@ export function useAssetWorkspace(): [Workspace, (update: SetStateAction<Workspa
 
       // cloudStorage publishes both collections atomically into its in-memory
       // cache before the backend write. Observe asynchronous failures as well.
-      const local = pendingDomains(currentScope), raw = readWorkspace();
+      const local = pendingDomains(currentScope), raw = readFastWorkspace();
       const persisted = { ...sanitizedNext, domains: sanitizedNext.domains.flatMap(domain => {
         if (!local.some(item => item.id === domain.id)) return [domain];
         const saved = raw.domains.find(item => item.id === domain.id);
@@ -49,6 +92,8 @@ export function useAssetWorkspace(): [Workspace, (update: SetStateAction<Workspa
       }) };
       const previousWorkspace = workspace;
       const pending = cloudStorage.setItem(storageKey, JSON.stringify(persisted));
+      lastCachedAssetsRef = null;
+      lastCachedDomainsRef = null;
       workspace = withPending(sanitizedNext);
       void pending.catch(error => {
         const code = String((error as { code?: string })?.code || '');
@@ -58,7 +103,9 @@ export function useAssetWorkspace(): [Workspace, (update: SetStateAction<Workspa
           code === 'permission-denied' ||
           code === 'unauthenticated' ||
           /permission|insufficient|unauthorized/i.test(msg);
-        workspace = isPermissionFailure && previousWorkspace ? withPending(previousWorkspace) : withPending(readWorkspace());
+        lastCachedAssetsRef = null;
+        lastCachedDomainsRef = null;
+        workspace = isPermissionFailure && previousWorkspace ? withPending(previousWorkspace) : withPending(readFastWorkspace());
         listeners.forEach(fn => fn());
         if (/workspace is still loading/i.test(msg)) {
           showToast.error('Your workspace is still loading. Please try again.');
@@ -69,7 +116,9 @@ export function useAssetWorkspace(): [Workspace, (update: SetStateAction<Workspa
       listeners.forEach(fn => fn());
       return pending;
     } catch (error) {
-      workspace = withPending(readWorkspace());
+      lastCachedAssetsRef = null;
+      lastCachedDomainsRef = null;
+      workspace = withPending(readFastWorkspace());
       listeners.forEach(fn => fn());
       const msg = error instanceof Error ? error.message : String(error || '');
       if (/workspace changed/i.test(msg)) {

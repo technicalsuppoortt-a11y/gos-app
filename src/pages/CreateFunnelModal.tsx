@@ -360,32 +360,34 @@ export function CreateFunnelModal({
           </button>
         </footer>
       </form>
-      <TemplateSelectionModal
-        open={templateModalOpen}
-        category="Funnels"
-        onClose={() => setTemplateModalOpen(false)}
-        onInstall={async tpl => {
-          const baseAsset = createPageAsset('funnel', name.trim() || tpl.name, tpl);
-          const domainVal = selectedDomain === '__default__' ? '' : selectedDomain;
-          await onCreate(
-            {
-              ...baseAsset,
-              domain: domainVal,
-              currency,
-              document: {
-                ...baseAsset.document,
-                funnel: {
-                  ...baseAsset.document.funnel,
-                  currency,
-                  funnelActive: true,
+      {templateModalOpen && (
+        <TemplateSelectionModal
+          open
+          category="Funnels"
+          onClose={() => setTemplateModalOpen(false)}
+          onInstall={async tpl => {
+            const baseAsset = createPageAsset('funnel', name.trim() || tpl.name, tpl);
+            const domainVal = selectedDomain === '__default__' ? '' : selectedDomain;
+            await onCreate(
+              {
+                ...baseAsset,
+                domain: domainVal,
+                currency,
+                document: {
+                  ...baseAsset.document,
+                  funnel: {
+                    ...baseAsset.document.funnel,
+                    currency,
+                    funnelActive: true,
+                  },
                 },
               },
-            },
-            true,
-          );
-          setTemplateModalOpen(false);
-        }}
-      />
+              true,
+            );
+            setTemplateModalOpen(false);
+          }}
+        />
+      )}
     </Modal>
   );
 }

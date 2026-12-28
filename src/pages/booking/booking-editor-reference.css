@@ -1728,6 +1728,10 @@
   .bk-toggle,
   .bk-toggle > span,
   .bk-configurator-body,
+  .bk-subrow-body,
+  .bk-accordion-chevron,
+  .bk-subrow-chevron,
+  .bk-subrow-trigger,
   .bk-advanced-collapse,
   .bk-dialog[open],
   .bk-date-popover,
@@ -2507,4 +2511,721 @@ html.dark .bk-copy-btn-cancel:hover:not(:disabled) {
 
 .bk-copy-btn-submit.is-done {
   background: linear-gradient(135deg, #059669 0%, #10b981 100%);
+}
+
+/* ==========================================================================
+   Redesigned Constrained 2-Column Booking Builder (5-Section Compact Split)
+   Higher specificity beats booking-workspace.css regardless of import order.
+   ========================================================================== */
+
+.bk-editor-page.bk-reference-editor {
+  --bk-bg: #f4f5f9;
+  --bk-card: #ffffff;
+  --bk-line: #e5e7f0;
+  --bk-text: #0f172a;
+  --bk-muted: #64748b;
+  --bk-soft: #f5f3ff;
+  --bk-accent: #7C3AED;
+  --bk-accent-hover: #6d28d9;
+  --bk-accent-soft: #f5f3ff;
+  background: var(--bk-bg);
+}
+
+.dark .bk-editor-page.bk-reference-editor {
+  --bk-bg: #0f121a;
+  --bk-card: #161b26;
+  --bk-line: #262e40;
+  --bk-text: #e2e8f0;
+  --bk-muted: #94a3b8;
+  --bk-soft: rgba(124, 58, 237, 0.14);
+  --bk-accent: #8b5cf6;
+  --bk-accent-hover: #7C3AED;
+  --bk-accent-soft: rgba(124, 58, 237, 0.18);
+  background: var(--bk-bg);
+}
+
+/* Header & Footer aligned with constrained 2-column container */
+.bk-editor-page.bk-reference-editor .bk-editor-header {
+  padding: 9px 0;
+  border-bottom: 1px solid var(--bk-line);
+  background: var(--bk-card);
+}
+
+.bk-editor-page.bk-reference-editor .bk-editor-footer {
+  padding: 9px 0;
+  border-top: 1px solid var(--bk-line);
+  background: var(--bk-card);
+}
+
+.bk-editor-page.bk-reference-editor .bk-editor-bar-inner {
+  width: 100%;
+  max-width: 1200px;
+  margin-inline-start: 0;
+  margin-inline-end: auto;
+  padding-inline: 16px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.bk-editor-page.bk-reference-editor .bk-header-titles {
+  margin-inline-end: auto;
+  min-width: 0;
+}
+
+.bk-editor-page.bk-reference-editor .bk-editor-header .bk-eyebrow {
+  display: block;
+  font-size: 9.5px;
+  line-height: 1.2;
+  letter-spacing: 0.06em;
+  color: var(--bk-muted);
+}
+
+.bk-editor-page.bk-reference-editor .bk-editor-header h1 {
+  font-size: 16.5px;
+  line-height: 1.25;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  margin: 1px 0 0;
+  color: var(--bk-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bk-editor-page.bk-reference-editor .bk-editor-header .bk-icon {
+  width: 34px;
+  height: 34px;
+  min-height: 34px;
+  flex-shrink: 0;
+}
+
+.bk-editor-page.bk-reference-editor .bk-editor-header .bk-pill {
+  font-size: 11px;
+  padding: 4px 9px;
+  flex-shrink: 0;
+}
+
+.bk-editor-page.bk-reference-editor .bk-editor-footer .bk-muted {
+  margin-inline-end: auto;
+  font-size: 11px;
+  color: var(--bk-muted);
+}
+
+.bk-editor-page.bk-reference-editor .bk-editor-header .bk-button,
+.bk-editor-page.bk-reference-editor .bk-editor-footer .bk-button {
+  min-height: 34px;
+  padding: 6px 13px;
+  font-size: 12px;
+  border-radius: 9px;
+  flex-shrink: 0;
+}
+
+[dir="rtl"] .bk-editor-page.bk-reference-editor .bk-back-icon {
+  transform: scaleX(-1);
+}
+
+/* Constrained 2-Column Split */
+.bk-editor-page.bk-reference-editor .bk-editor-split {
+  width: 100%;
+  max-width: 1200px;
+  margin-inline-start: 0;
+  margin-inline-end: auto;
+  display: grid;
+  grid-template-columns: 480px minmax(0, 680px);
+  justify-content: start;
+  gap: 20px;
+  padding: 12px 16px 10px;
+  flex: 1;
+  min-height: 0;
+  align-items: stretch;
+}
+
+@media (min-width: 640px) {
+  .bk-editor-page.bk-reference-editor .bk-editor-bar-inner,
+  .bk-editor-page.bk-reference-editor .bk-editor-split {
+    padding-inline: 24px;
+  }
+}
+
+@media (min-width: 1280px) {
+  .bk-editor-page.bk-reference-editor .bk-editor-bar-inner {
+    max-width: 1260px;
+  }
+  .bk-editor-page.bk-reference-editor .bk-editor-split {
+    max-width: 1260px;
+    grid-template-columns: 530px minmax(0, 680px);
+    gap: 24px;
+  }
+}
+
+.bk-editor-page.bk-reference-editor .bk-editor-configurator {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding-block: 0 12px;
+  padding-inline: 4px 8px;
+  scroll-padding-top: 8px;
+}
+
+.bk-editor-page.bk-reference-editor .bk-preview-column {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  position: sticky;
+  top: 0;
+  align-self: stretch;
+}
+
+.bk-editor-page.bk-reference-editor .bk-preview-column > .bk-editor-preview {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--bk-line);
+  border-radius: 14px;
+  background: var(--bk-card);
+  box-shadow: 0 4px 18px -6px rgba(15, 23, 42, 0.08);
+  overflow: hidden;
+}
+
+.dark .bk-editor-page.bk-reference-editor .bk-preview-column > .bk-editor-preview {
+  box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.45);
+}
+
+/* Preview Heading Toolbar with View / Share */
+.bk-editor-page.bk-reference-editor .bk-preview-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex: none;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--bk-line);
+  background: var(--bk-card);
+}
+
+.bk-editor-page.bk-reference-editor .bk-preview-heading b {
+  display: block;
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--bk-text);
+  line-height: 1.2;
+}
+
+.bk-editor-page.bk-reference-editor .bk-preview-heading small {
+  display: block;
+  font-size: 10.5px;
+  color: var(--bk-muted);
+  margin-top: 2px;
+}
+
+.bk-preview-toolbar {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.bk-preview-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--bk-line);
+  background: var(--bk-card);
+  color: var(--bk-text);
+  font-size: 11.5px;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease;
+}
+
+.bk-preview-action:hover {
+  border-color: color-mix(in srgb, var(--bk-accent) 45%, var(--bk-line));
+  background: var(--bk-soft);
+  color: var(--bk-accent);
+}
+
+.bk-preview-action.primary {
+  background: var(--bk-accent);
+  border-color: var(--bk-accent);
+  color: #ffffff;
+}
+
+.bk-preview-action.primary:hover {
+  background: var(--bk-accent-hover);
+  border-color: var(--bk-accent-hover);
+  color: #ffffff;
+}
+
+/* Slim AI Draft Bar */
+.bk-editor-page.bk-reference-editor .bk-ai-draft-bar {
+  width: 100%;
+  height: 34px;
+  min-height: 34px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px dashed color-mix(in srgb, var(--bk-accent) 38%, var(--bk-line));
+  background: color-mix(in srgb, var(--bk-accent) 5%, var(--bk-card));
+  color: var(--bk-accent);
+  font-size: 12px;
+  font-weight: 600;
+  transition: background-color 160ms ease, border-color 160ms ease;
+}
+
+.bk-editor-page.bk-reference-editor .bk-ai-draft-bar:hover {
+  border-style: solid;
+  border-color: color-mix(in srgb, var(--bk-accent) 60%, var(--bk-line));
+  background: var(--bk-soft);
+}
+
+/* 5 Top-Level Accordion Cards — Compact Zero-Scroll Default State */
+.bk-editor-page.bk-reference-editor .bk-configurator-card {
+  flex-shrink: 0;
+  margin-bottom: 0;
+  border-radius: 12px;
+  border: 1px solid var(--bk-line);
+  border-top: 2.5px solid color-mix(in srgb, var(--bk-accent) 42%, transparent);
+  background: var(--bk-card);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+  overflow: hidden;
+  transition: box-shadow 200ms ease, border-color 200ms ease;
+}
+
+.bk-editor-page.bk-reference-editor .bk-configurator-card:hover {
+  border-color: color-mix(in srgb, var(--bk-accent) 32%, var(--bk-line));
+  border-top-color: color-mix(in srgb, var(--bk-accent) 70%, transparent);
+}
+
+.bk-editor-page.bk-reference-editor .bk-configurator-card.expanded {
+  border-top: 2.5px solid var(--bk-accent);
+  border-color: color-mix(in srgb, var(--bk-accent) 32%, var(--bk-line));
+  border-top-color: var(--bk-accent);
+  box-shadow: 0 6px 18px -6px rgba(15, 23, 42, 0.08);
+}
+
+.dark .bk-editor-page.bk-reference-editor .bk-configurator-card {
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28);
+}
+
+.bk-editor-page.bk-reference-editor .bk-configurator-head-row {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+  gap: 0;
+}
+
+.bk-editor-page.bk-reference-editor .bk-configurator-card.expanded .bk-configurator-head-row {
+  border-bottom: 1px solid color-mix(in srgb, var(--bk-line) 75%, transparent);
+  background: color-mix(in srgb, var(--bk-accent) 3%, transparent);
+}
+
+.bk-editor-page.bk-reference-editor .bk-configurator-heading {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 13px;
+  min-height: 48px;
+  border: 0;
+  background: transparent;
+  color: var(--bk-text);
+  text-align: start;
+  cursor: pointer;
+}
+
+.bk-editor-page.bk-reference-editor .bk-configurator-heading:hover {
+  background: color-mix(in srgb, var(--bk-soft) 70%, transparent);
+}
+
+.bk-heading-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  flex-shrink: 0;
+  background: color-mix(in srgb, var(--bk-accent) 8%, var(--bk-bg));
+  color: var(--bk-muted);
+  transition: background-color 180ms ease, color 180ms ease;
+}
+
+.bk-editor-page.bk-reference-editor .bk-configurator-card.expanded .bk-heading-icon {
+  background: var(--bk-soft);
+  color: var(--bk-accent);
+}
+
+.bk-heading-copy {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.bk-editor-page.bk-reference-editor .bk-heading-copy b {
+  flex: none;
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.25;
+  color: var(--bk-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bk-section-subtitle {
+  display: block;
+  font-size: 11px;
+  font-weight: 450;
+  color: var(--bk-muted);
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bk-editor-page.bk-reference-editor .bk-section-summary {
+  font-variant-numeric: tabular-nums;
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--bk-bg);
+  color: var(--bk-muted);
+  border: 1px solid var(--bk-line);
+  max-width: 145px;
+  flex-shrink: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bk-editor-page.bk-reference-editor .bk-accordion-chevron {
+  margin-inline-start: 2px;
+  flex-shrink: 0;
+  color: var(--bk-muted);
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), color 180ms ease;
+}
+
+.bk-editor-page.bk-reference-editor .bk-accordion-chevron.rotated,
+.bk-editor-page.bk-reference-editor .bk-configurator-card.expanded .bk-configurator-heading .bk-accordion-chevron {
+  transform: rotate(180deg);
+  color: var(--bk-accent);
+}
+
+.bk-editor-page.bk-reference-editor .bk-configurator-head-actions {
+  display: inline-flex;
+  align-items: center;
+  padding-inline: 0 10px;
+  flex-shrink: 0;
+}
+
+/* Smooth GPU-Friendly Grid Transitions for Top-Level & Unified Sub-Rows */
+.bk-editor-page.bk-reference-editor .bk-configurator-card > .bk-configurator-body {
+  padding: 0;
+}
+
+.bk-editor-page.bk-reference-editor .bk-configurator-body,
+.bk-editor-page.bk-reference-editor .bk-subrow-body {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    grid-template-rows 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 180ms ease,
+    visibility 0s linear 220ms;
+}
+
+.bk-editor-page.bk-reference-editor .bk-configurator-body.open,
+.bk-editor-page.bk-reference-editor .bk-subrow-body.open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition:
+    grid-template-rows 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 200ms ease 20ms,
+    visibility 0s linear 0s;
+}
+
+.bk-editor-page.bk-reference-editor .bk-configurator-inner,
+.bk-editor-page.bk-reference-editor .bk-subrow-inner {
+  overflow: hidden;
+  min-height: 0;
+  padding: 0 !important;
+}
+
+.bk-configurator-content {
+  padding: 8px 13px 13px;
+}
+
+.bk-editor-page.bk-reference-editor .bk-configurator-card.is-unified-page .bk-configurator-content {
+  padding: 4px 13px 8px;
+}
+
+/* Unified Hairline-Divided Sub-Rows inside Booking Page */
+.bk-unified-rows {
+  display: flex;
+  flex-direction: column;
+}
+
+.bk-subrow {
+  border-bottom: 1px solid var(--bk-line);
+}
+
+.bk-subrow:last-child {
+  border-bottom: 0;
+}
+
+.bk-subrow-trigger {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 9px 4px;
+  border: 0;
+  background: transparent;
+  color: var(--bk-text);
+  text-align: start;
+  cursor: pointer;
+  border-radius: 8px;
+  transition: background-color 160ms ease;
+}
+
+.bk-subrow-trigger:hover {
+  background: color-mix(in srgb, var(--bk-soft) 65%, transparent);
+}
+
+.bk-subrow-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+  color: var(--bk-muted);
+  transition: color 160ms ease;
+}
+
+.bk-subrow.expanded .bk-subrow-icon {
+  color: var(--bk-accent);
+}
+
+.bk-subrow-copy {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.bk-subrow-copy b {
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--bk-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bk-subrow-copy small {
+  font-size: 10.5px;
+  color: var(--bk-muted);
+  line-height: 1.25;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bk-subrow-pills {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+  max-width: 48%;
+  min-width: 0;
+}
+
+.bk-subrow-pill {
+  font-size: 10.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: var(--bk-bg);
+  border: 1px solid var(--bk-line);
+  color: var(--bk-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 118px;
+}
+
+.bk-subrow-chevron {
+  flex-shrink: 0;
+  color: var(--bk-muted);
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), color 180ms ease;
+}
+
+.bk-subrow-chevron.rotated {
+  transform: rotate(180deg);
+  color: var(--bk-accent);
+}
+
+.bk-subrow-content {
+  padding: 8px 6px 14px;
+}
+
+/* Single Crisp Focus Ring (Overrides booking-workspace.css :focus-visible outline-offset: 3px) */
+.bk-editor-page.bk-reference-editor input:not([type=checkbox]):not([type=radio]):focus,
+.bk-editor-page.bk-reference-editor input:not([type=checkbox]):not([type=radio]):focus-visible,
+.bk-editor-page.bk-reference-editor textarea:focus,
+.bk-editor-page.bk-reference-editor textarea:focus-visible,
+.bk-editor-page.bk-reference-editor select:focus,
+.bk-editor-page.bk-reference-editor select:focus-visible,
+.bk-editor-page.bk-reference-editor .bk-select-trigger:focus,
+.bk-editor-page.bk-reference-editor .bk-select-trigger:focus-visible {
+  outline: none !important;
+  outline-offset: 0 !important;
+  border-color: var(--bk-accent, #7C3AED) !important;
+  box-shadow: 0 0 0 2px rgba(124, 58, 237, 0.2) !important;
+}
+
+.dark .bk-editor-page.bk-reference-editor input:not([type=checkbox]):not([type=radio]):focus,
+.dark .bk-editor-page.bk-reference-editor input:not([type=checkbox]):not([type=radio]):focus-visible,
+.dark .bk-editor-page.bk-reference-editor textarea:focus,
+.dark .bk-editor-page.bk-reference-editor textarea:focus-visible,
+.dark .bk-editor-page.bk-reference-editor select:focus,
+.dark .bk-editor-page.bk-reference-editor select:focus-visible,
+.dark .bk-editor-page.bk-reference-editor .bk-select-trigger:focus,
+.dark .bk-editor-page.bk-reference-editor .bk-select-trigger:focus-visible {
+  border-color: #a78bfa !important;
+  box-shadow: 0 0 0 2px rgba(167, 139, 250, 0.25) !important;
+}
+
+.bk-editor-page.bk-reference-editor .bk-input-prefix:focus-within {
+  border-color: var(--bk-accent, #7C3AED) !important;
+  box-shadow: 0 0 0 2px rgba(124, 58, 237, 0.2) !important;
+}
+
+.dark .bk-editor-page.bk-reference-editor .bk-input-prefix:focus-within {
+  border-color: #a78bfa !important;
+  box-shadow: 0 0 0 2px rgba(167, 139, 250, 0.25) !important;
+}
+
+.bk-editor-page.bk-reference-editor .bk-form .bk-input-prefix input:focus,
+.bk-editor-page.bk-reference-editor .bk-form .bk-input-prefix input:focus-visible {
+  outline: none !important;
+  outline-offset: 0 !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+
+/* Clean Embedded CRM Lead Routing (no overlapping fieldset legend) */
+.bk-embedded-crm-routing .crm-routing {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.bk-embedded-crm-routing .crm-routing legend {
+  display: none;
+}
+
+.bk-embedded-crm-routing .crm-routing label {
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  font-size: 11px;
+  font-weight: 550;
+  color: var(--bk-muted);
+}
+
+/* Responsive Breakpoints */
+@media (max-width: 1023px) {
+  .bk-editor-page.bk-reference-editor .bk-editor-split {
+    max-width: none;
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+    padding: 12px 14px 16px;
+    gap: 16px;
+  }
+  .bk-editor-page.bk-reference-editor .bk-editor-configurator {
+    flex: none;
+    overflow: visible;
+    padding: 0;
+  }
+  .bk-editor-page.bk-reference-editor .bk-preview-column {
+    position: static;
+    flex: none;
+    height: min(520px, 60dvh);
+    min-height: 360px;
+  }
+  .bk-editor-page.bk-reference-editor .bk-preview-column > .bk-editor-preview {
+    height: 100%;
+  }
+}
+
+@media (max-width: 760px) {
+  .bk-editor-page.bk-reference-editor .bk-editor-header {
+    padding: 9px 12px;
+  }
+  .bk-editor-page.bk-reference-editor .bk-editor-header .bk-pill,
+  .bk-editor-page.bk-reference-editor .bk-editor-header a.bk-button {
+    display: none;
+  }
+  .bk-editor-page.bk-reference-editor .bk-editor-footer {
+    padding: 9px 12px;
+  }
+  .bk-editor-page.bk-reference-editor .bk-editor-footer .bk-muted {
+    display: none;
+  }
+  .bk-editor-page.bk-reference-editor .bk-preview-column {
+    order: 0;
+  }
+  .bk-preview-toolbar .bk-preview-action span {
+    display: none;
+  }
+  .bk-subrow-pills {
+    max-width: 38%;
+  }
+}
+
+@media (max-width: 520px) {
+  .bk-embedded-crm-routing .crm-routing {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .bk-editor-page.bk-reference-editor .bk-section-summary {
+    max-width: 96px;
+  }
 }

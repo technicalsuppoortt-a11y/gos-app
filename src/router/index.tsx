@@ -345,7 +345,11 @@ export async function preloadInitialRoute(pathname: string, search = '') {
       return;
     }
     if (/^\/(?:funnels|websites|forms)(?:\/|$)/i.test(pathname) || /^\/dashboard\/(?:funnels|websites|forms)(?:\/|$)/i.test(pathname)) {
-      await Promise.all([UserLayout.preload(), FunnelBuilder.preload()]);
+      const tasks: Promise<unknown>[] = [UserLayout.preload(), FunnelBuilder.preload()];
+      if (/^\/(?:dashboard\/)?funnels\/new\/?$/i.test(pathname)) {
+        tasks.push(import('../pages/CreateFunnelPage'));
+      }
+      await Promise.all(tasks);
       return;
     }
     if (

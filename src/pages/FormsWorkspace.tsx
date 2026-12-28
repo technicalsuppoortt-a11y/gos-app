@@ -403,10 +403,12 @@ export function FormsWorkspace({ workspace, save, loading, initialSelected, onCo
   const [searchFocused, setSearchFocused] = useState(false);
   const publicationLock = React.useRef(false);
   const [publicationBusy, setPublicationBusy] = useState(false);
+  const [publishStage, setPublishStage] = useState<'idle' | 'saving' | 'publishing'>('idle');
   const busy = working || publicationBusy;
   const setPublicationPending = (pending: boolean) => {
     publicationLock.current = pending;
     setPublicationBusy(pending);
+    if (!pending) setPublishStage('idle');
   };
   const searchContainerRef = React.useRef<HTMLDivElement>(null);
 
@@ -1080,11 +1082,10 @@ export function FormsWorkspace({ workspace, save, loading, initialSelected, onCo
                 disabled={busy || !fields.length}
                 onClick={async () => {
                   if (publicationLock.current) return;
-                  const previousOptimistic = optimisticPub[asset.id];
                   setPublicationPending(true);
-                  setOptimisticPub(prev => ({ ...prev, [asset.id]: { published: true, url: asset.publishedUrl || prev[asset.id]?.url } }));
+                  setPublishStage('saving');
                   try {
-                    const res = await publishWorkspaceAsset(asset.id);
+                    const res = await publishWorkspaceAsset(asset.id, { onStage: setPublishStage });
                     setOptimisticPub(prev => ({ ...prev, [asset.id]: { published: true, url: res.url } }));
                     if (onComplete) {
                       onComplete(readWorkspace().assets.find(item => item.id === asset.id) ?? asset);
@@ -1100,12 +1101,6 @@ export function FormsWorkspace({ workspace, save, loading, initialSelected, onCo
                       showToast.success(formatDisplayMessage('Form "{{0}}" published!', asset.name));
                     }
                   } catch (error) {
-                    setOptimisticPub(prev => {
-                      const copy = { ...prev };
-                      if (previousOptimistic) copy[asset.id] = previousOptimistic;
-                      else delete copy[asset.id];
-                      return copy;
-                    });
                     showToast.error(backendError(error));
                   } finally {
                     setPublicationPending(false);
@@ -1114,7 +1109,9 @@ export function FormsWorkspace({ workspace, save, loading, initialSelected, onCo
                 style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
               >
                 {publicationBusy ? <LoaderCircle size={15} className="animate-spin" /> : <Globe size={15} />}
-                {translateText("Publish & Select Form")}
+                {publicationBusy
+                  ? translateText(publishStage === 'saving' ? 'Saving...' : 'Publishing...')
+                  : translateText("Publish & Select Form")}
               </button>
             )}
             <button
@@ -1175,20 +1172,13 @@ export function FormsWorkspace({ workspace, save, loading, initialSelected, onCo
                 disabled={busy || !fields.length}
                 onClick={async () => {
                   if (publicationLock.current) return;
-                  const previousOptimistic = optimisticPub[asset.id];
                   setPublicationPending(true);
-                  setOptimisticPub(prev => ({ ...prev, [asset.id]: { published: true, url: asset.publishedUrl || prev[asset.id]?.url } }));
+                  setPublishStage('saving');
                   try {
-                    const res = await publishWorkspaceAsset(asset.id);
+                    const res = await publishWorkspaceAsset(asset.id, { onStage: setPublishStage });
                     setOptimisticPub(prev => ({ ...prev, [asset.id]: { published: true, url: res.url } }));
                     showToast.success(res.draftChanged ? formatDisplayMessage('Published {{0}}. Newer edits remain a draft.', res.url) : formatDisplayMessage('Form live at {{0}}', res.url));
                   } catch (e) {
-                    setOptimisticPub(prev => {
-                      const copy = { ...prev };
-                      if (previousOptimistic) copy[asset.id] = previousOptimistic;
-                      else delete copy[asset.id];
-                      return copy;
-                    });
                     showToast.error(backendError(e));
                   } finally {
                     setPublicationPending(false);
@@ -1197,7 +1187,9 @@ export function FormsWorkspace({ workspace, save, loading, initialSelected, onCo
                 style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
               >
                 {publicationBusy ? <LoaderCircle size={15} className="animate-spin" /> : <Globe size={15} />}
-                {isPublished ? translateText("Republish Changes") : translateText("Publish Form")}
+                {publicationBusy
+                  ? translateText(publishStage === 'saving' ? 'Saving...' : 'Publishing...')
+                  : isPublished ? translateText("Republish Changes") : translateText("Publish Form")}
               </button>
             )}
           </div>
@@ -1224,7 +1216,8 @@ export function FormsWorkspace({ workspace, save, loading, initialSelected, onCo
                 pages: document.pages.map((page, index) => index || findFormSection(page.sections) ? page : { ...page, sections: [...page.sections, block] })
               }, name: document.funnel.name, updated: new Date().toISOString() }))}
               onPublish={async () => {
-                const res = await publishWorkspaceAsset(asset.id);
+                setPublishStage('saving');
+                const res = await publishWorkspaceAsset(asset.id, { onStage: setPublishStage });
                 setOptimisticPub(prev => ({ ...prev, [asset.id]: { published: true, url: res.url } }));
                 return res;
               }} />
@@ -2813,15 +2806,17 @@ export function FormsWorkspace({ workspace, save, loading, initialSelected, onCo
 
       {/* MODAL: PROFESSIONAL DELETE FORM CONFIRMATION */}
       {showAiDraft && <BuilderBriefDialog title={translateText("Create form with AI")} placeholder={translateText("Describe the form’s purpose and the information you need to collect.")} close={() => setShowAiDraft(false)} generate={createAiForm} />}
-      <TemplateSelectionModal
-        open={showTemplateModal}
-        category="Forms"
-        onClose={() => setShowTemplateModal(false)}
-        onInstall={async tpl => {
-          await applyTemplate(tpl.id);
-          setShowTemplateModal(false);
-        }}
-      />
+      {showTemplateModal && (
+        <TemplateSelectionModal
+          open
+          category="Forms"
+          onClose={() => setShowTemplateModal(false)}
+          onInstall={async tpl => {
+            await applyTemplate(tpl.id);
+            setShowTemplateModal(false);
+          }}
+        />
+      )}
       {formToDelete && (
         <DeleteFormModal
           form={formToDelete}

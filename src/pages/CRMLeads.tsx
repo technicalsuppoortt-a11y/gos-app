@@ -6,12 +6,13 @@ import { addLead } from '../store/slices/crmSlice';
 import { makeLead, mergeCRMLeads, leadSourceDetail } from './crm/model';
 import { isActiveWorkspaceLead, isQualifiedWorkspaceLead } from '../backend/workspaceCounts';
 import { cloudStorage, useResourceServerReady } from '../backend/workspace';
+import { backendError } from '../backend/firebase';
 import { selectUnifiedCRMLeads } from '../store/crmSelectors';
 import { CRMActionBoundary } from './crm/CRMActions';
 import { useCRMActions } from './crm/useCRMActions';
 import { useWorkspaceAccess } from './settings/useModuleAccess';
 import { useKeepAliveTabActive } from '../components/layout/UserKeepAliveOutlet';
-import { formatDisplayMessage, useUILanguage, localizeNode, translateText } from '../i18n/display';
+import { formatDisplayMessage, useUILanguage, localizeNode, translateText, uiDirection } from '../i18n/display';
 import { showToast } from '../utils/toast';
 import { lazy, memo, Suspense, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
@@ -26,12 +27,15 @@ import { useSelector } from "react-redux";
 import {
   Activity,
   ArrowDownUp,
+  ArrowLeft,
   ArrowRight,
+  Check,
   ChevronDown,
   BarChart3,
   BookOpen,
   Clock3,
   Contact,
+  Copy,
   Download,
   LayoutGrid,
   List,
@@ -108,6 +112,8 @@ type ContactRowProps = {
   stageMeta: { id: string; label: string; color: string };
   base: string;
   selected: boolean;
+  showCompanyColumn: boolean;
+  dateLocale: string;
   onOpen: (id: string) => void;
   onToggle: (id: string) => void;
 };
@@ -117,11 +123,29 @@ const ContactTableRow = memo(function ContactTableRow({
   stageMeta,
   base,
   selected,
+  showCompanyColumn,
+  dateLocale,
   onOpen,
   onToggle,
 }: ContactRowProps) {
+  const [copied, setCopied] = useState(false);
   const identity = resolveLeadContactIdentity(lead);
   const sourceDetail = leadSourceDetail(lead);
+  const companyText = lead.company && lead.company.trim() && lead.company.trim() !== '—' ? lead.company.trim() : '';
+
+  const isRtl = uiDirection() === "rtl";
+  const RowOpenArrow = isRtl ? ArrowLeft : ArrowRight;
+
+  const handleCopyEmail = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (!identity.realEmail) return;
+    void navigator.clipboard?.writeText(identity.realEmail).then(() => {
+      setCopied(true);
+      showToast.success(translateText("Email copied"));
+      window.setTimeout(() => setCopied(false), 1600);
+    }).catch(() => undefined);
+  };
+
   return (
     <tr onClick={() => onOpen(lead.id)} className={selected ? "is-selected" : ""}>
       <td className="text-center crm-checkbox-col" onClick={(e) => e.stopPropagation()}>
@@ -132,26 +156,44 @@ const ContactTableRow = memo(function ContactTableRow({
           onChange={() => onToggle(lead.id)}
         />
       </td>
-      <td className="text-start">
+      <td className="text-start crm-name-col">
         <Link
           to={`${base}/opportunities/${encodeURIComponent(lead.id)}`}
           onClick={e => { e.preventDefault(); onOpen(lead.id); }}
           className="crm-table-person"
         >
           <CRMAvatar lead={lead} />
-          <b title={lead.name} className="crm-table-person-name">{lead.name || translateText("Unnamed contact")}</b>
+          <span className="min-w-0 flex flex-col">
+            <b title={lead.name} className="crm-table-person-name">{lead.name || translateText("Unnamed contact")}</b>
+            {!showCompanyColumn && companyText && (
+              <small className="crm-table-person-company" title={companyText}>{companyText}</small>
+            )}
+          </span>
         </Link>
       </td>
       <td className="text-start crm-contact-info-cell">
         {identity.realEmail ? (
-          <span className="crm-contact-primary" title={identity.realEmail}>
-            <Mail size={12} className="crm-contact-line-icon" />
-            <span className="crm-contact-email-text" dir="ltr">{identity.realEmail}</span>
-          </span>
+          <div className="crm-contact-email-row">
+            <span className="crm-contact-primary" title={identity.realEmail}>
+              <Mail size={12} className="crm-contact-line-icon" aria-hidden="true" />
+              <span className="crm-contact-email-text truncate" dir="ltr">
+                {identity.realEmail}
+              </span>
+            </span>
+            <button
+              type="button"
+              className={`crm-copy-email-btn${copied ? ' is-copied' : ''}`}
+              onClick={handleCopyEmail}
+              title={translateText("Copy email")}
+              aria-label={translateText("Copy email")}
+            >
+              {copied ? <Check size={12} /> : <Copy size={12} />}
+            </button>
+          </div>
         ) : identity.isFacebook ? (
           <span className="crm-contact-primary is-facebook" title={identity.facebookHandle}>
             <span className="crm-contact-fb-badge"><FacebookMark size={10} /></span>
-            <span className="crm-contact-email-text" dir="ltr">{identity.facebookHandle}</span>
+            <span className="crm-contact-email-text truncate" dir="ltr">{identity.facebookHandle}</span>
           </span>
         ) : (
           <span className="crm-contact-primary is-muted is-empty">
@@ -162,8 +204,8 @@ const ContactTableRow = memo(function ContactTableRow({
         <small className={`crm-contact-secondary${!lead.phone && !(identity.isFacebook && identity.realEmail) ? ' is-empty' : ''}`}>
           {lead.phone ? (
             <>
-              <Phone size={11} className="crm-contact-line-icon" />
-              <span className="tabular-nums" dir="ltr">{lead.phone}</span>
+              <Phone size={11} className="crm-contact-line-icon" aria-hidden="true" />
+              <span className="tabular-nums truncate" dir="ltr">{lead.phone}</span>
             </>
           ) : identity.isFacebook && identity.realEmail ? (
             <span className="crm-contact-fb-sub" title={identity.facebookHandle}>
@@ -178,12 +220,14 @@ const ContactTableRow = memo(function ContactTableRow({
           )}
         </small>
       </td>
-      <td className="text-start crm-company-cell" title={lead.company || undefined}>{lead.company || "—"}</td>
+      {showCompanyColumn && (
+        <td className="text-start crm-company-cell" title={companyText || undefined}>{companyText || "—"}</td>
+      )}
       <td className="text-center crm-source-cell">
         <SourceBadge source={lead.source} />{localizeNode((lead.tags || []).filter(t => /^(course|digital product|service)$/i.test(t)).map(t => <TagBadge key={t} tag={t} />))}
         {sourceDetail ? <small className="crm-source-detail" title={sourceDetail}><bdi>{sourceDetail}</bdi></small> : null}
       </td>
-      <td className="text-center">
+      <td className="text-center crm-stage-col">
         <span
           className="crm-stage-pill"
           style={{
@@ -197,15 +241,15 @@ const ContactTableRow = memo(function ContactTableRow({
         </span>
       </td>
       <td className="text-start crm-owner-cell">
-        <span className="crm-owner-pill">{localizeNode(lead.owner)}</span>
+        <span className="crm-owner-pill" title={lead.owner}>{localizeNode(lead.owner)}</span>
       </td>
       <td className="text-center crm-date-cell tabular-nums" title={lead.lastActivity || undefined}>
         {localizeNode(compactActivity(lead.lastActivity))}
       </td>
       <td className="text-center crm-date-cell tabular-nums">
-        {localizeNode(lead.createdAt
-          ? new Date(lead.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
-          : "Not recorded")}
+        {lead.createdAt
+          ? new Date(lead.createdAt).toLocaleDateString(dateLocale, { month: 'short', day: 'numeric', year: 'numeric' })
+          : translateText("Not recorded")}
       </td>
       <td className="text-center crm-actions-col">
         <button
@@ -218,12 +262,15 @@ const ContactTableRow = memo(function ContactTableRow({
             onOpen(lead.id);
           }}
         >
-          <ArrowRight size={14} className="rtl:rotate-180" />
+          <RowOpenArrow size={14} />
         </button>
       </td>
     </tr>
   );
 });
+
+const INITIAL_COLUMN_BATCH = 30;
+const COLUMN_BATCH_STEP = 30;
 
 type KanbanColumnProps = {
   stage: import('./crm/model').Pipeline['stages'][number];
@@ -232,15 +279,17 @@ type KanbanColumnProps = {
   pipeline: import('./crm/model').Pipeline;
   base: string;
   isOver: boolean;
-  draggedId: string | null;
+  draggedCardId: string | null;
+  isViewer: boolean;
   isInitialLoading: boolean;
+  getDraggedId: () => string | null;
   onDragOverStage: (stageId: import('../types/business').LeadStage) => void;
   onDragLeaveStage: () => void;
   onDropStage: (stageId: import('../types/business').LeadStage, stageLabel: string, droppedId: string) => void;
   onOpenSettings: () => void;
   onAddLead: (stageId: import('../types/business').LeadStage) => void;
   onOpenLead: (id: string) => void;
-  onDragStartLead: (id: string) => void;
+  onDragStartLead: (id: string, stageId: import('../types/business').LeadStage) => void;
   onDragEndLead: () => void;
   onMoveLead: (id: string, stage: import('../types/business').LeadStage) => void;
 };
@@ -252,8 +301,10 @@ const KanbanColumn = memo(function KanbanColumn({
   pipeline,
   base,
   isOver,
-  draggedId,
+  draggedCardId,
+  isViewer,
   isInitialLoading,
+  getDraggedId,
   onDragOverStage,
   onDragLeaveStage,
   onDropStage,
@@ -264,30 +315,66 @@ const KanbanColumn = memo(function KanbanColumn({
   onDragEndLead,
   onMoveLead,
 }: KanbanColumnProps) {
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const loadMoreRef = useRef<HTMLDivElement>(null);
+  const [visibleCount, setVisibleCount] = useState(INITIAL_COLUMN_BATCH);
+  const effectiveVisibleCount = cards.length <= INITIAL_COLUMN_BATCH ? INITIAL_COLUMN_BATCH : visibleCount;
+  const shownCards = useMemo(
+    () => (cards.length > effectiveVisibleCount ? cards.slice(0, effectiveVisibleCount) : cards),
+    [cards, effectiveVisibleCount],
+  );
+  const remainingCount = cards.length - shownCards.length;
+
+  useEffect(() => {
+    if (remainingCount <= 0) return;
+    const root = scrollRef.current;
+    const sentinel = loadMoreRef.current;
+    if (!root || !sentinel || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setVisibleCount((prev) => Math.min(cards.length, prev + COLUMN_BATCH_STEP));
+        }
+      },
+      { root, rootMargin: '200px 0px' },
+    );
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [remainingCount, cards.length]);
+
+  const handleCardDragStart = useCallback(
+    (id: string) => onDragStartLead(id, stage.id),
+    [onDragStartLead, stage.id],
+  );
   const stageActions = useMemo(
-    () => [
-      { label: "Edit stage settings", onSelect: onOpenSettings },
-      { label: "Add lead to stage", onSelect: () => onAddLead(stage.id) },
-    ],
-    [onOpenSettings, onAddLead, stage.id],
+    () => (isViewer
+      ? []
+      : [
+          { label: "Edit stage settings", onSelect: onOpenSettings },
+          { label: "Add lead to stage", onSelect: () => onAddLead(stage.id) },
+        ]),
+    [isViewer, onOpenSettings, onAddLead, stage.id],
   );
   return (
     <section
       className={`crm-kanban-column ${isOver ? "crm-drop-active" : ""}`}
       aria-label={formatDisplayMessage('{{0}} stage', stage.label)}
       onDragOver={(e) => {
+        if (isViewer) return;
         e.preventDefault();
         e.dataTransfer.dropEffect = "move";
         onDragOverStage(stage.id);
       }}
       onDragLeave={(e) => {
+        if (isViewer) return;
         if (!e.currentTarget.contains(e.relatedTarget as Node)) {
           onDragLeaveStage();
         }
       }}
       onDrop={(e) => {
+        if (isViewer) return;
         e.preventDefault();
-        const id = e.dataTransfer.getData("text/plain") || draggedId || "";
+        const id = e.dataTransfer.getData("text/plain") || draggedCardId || getDraggedId() || "";
         onDropStage(stage.id, stage.label, id);
       }}
     >
@@ -296,22 +383,26 @@ const KanbanColumn = memo(function KanbanColumn({
           <i style={{ background: stage.color }} />
           <b>{stage.label}</b>
           <span className="tabular-nums">{localizeNode(cards.length)}</span>
-          <OptionsMenu
-            label={`Options for ${stage.label} stage`}
-            actions={stageActions}
-          />
+          {!isViewer && (
+            <OptionsMenu
+              label={`Options for ${stage.label} stage`}
+              actions={stageActions}
+            />
+          )}
         </div>
         <small>
           <span dir="ltr" className="tabular-nums">{stageTotal}</span>
         </small>
-        <button
-          className="crm-stage-add"
-          aria-label={formatDisplayMessage('Add lead to {{0}}', stage.label)}
-          onClick={() => onAddLead(stage.id)}
-        >
-          <Plus size={12} />{translateText("Add Lead")}</button>
+        {!isViewer && (
+          <button
+            className="crm-stage-add"
+            aria-label={formatDisplayMessage('Add lead to {{0}}', stage.label)}
+            onClick={() => onAddLead(stage.id)}
+          >
+            <Plus size={12} />{translateText("Add Lead")}</button>
+        )}
       </div>
-      <div className="min-h-0 overflow-y-auto crm-stage-cards">
+      <div ref={scrollRef} className="min-h-0 overflow-y-auto crm-stage-cards">
         {isInitialLoading ? (
           <div className="crm-stage-skeleton-list" aria-hidden="true">
             {[0, 1, 2].map((idx) => (
@@ -329,19 +420,32 @@ const KanbanColumn = memo(function KanbanColumn({
           </div>
         ) : (
           <>
-            {cards.map((lead) => (
+            {shownCards.map((lead) => (
               <LeadCard
                 key={lead.id}
                 lead={lead}
                 pipeline={pipeline}
                 base={base}
                 onOpen={onOpenLead}
-                dragging={draggedId === lead.id}
-                onDragStart={onDragStartLead}
+                dragging={draggedCardId === lead.id}
+                readOnly={isViewer}
+                onDragStart={handleCardDragStart}
                 onDragEnd={onDragEndLead}
                 onMove={onMoveLead}
               />
             ))}
+            {remainingCount > 0 && (
+              <>
+                <div ref={loadMoreRef} className="crm-stage-sentinel" aria-hidden="true" />
+                <button
+                  type="button"
+                  className="crm-stage-load-more"
+                  onClick={() => setVisibleCount((prev) => Math.min(cards.length, prev + COLUMN_BATCH_STEP))}
+                >
+                  +{remainingCount.toLocaleString()} {translateText("Show more")}
+                </button>
+              </>
+            )}
             {localizeNode(cards.length === 0 && (
               <div className="crm-empty-stage">
                 <Users size={20} />
@@ -359,7 +463,14 @@ const KanbanColumn = memo(function KanbanColumn({
 export function CRMLeads({ notify, isContactsPage }: { notify: (message: string) => void; isContactsPage?: boolean }) {
   const isTabActive = useKeepAliveTabActive();
   const reducedMotion = useReducedMotion();
-  useUILanguage();
+  const uiLang = useUILanguage();
+  const dateLocale = uiLang.startsWith('ar')
+    ? 'ar-EG-u-nu-latn'
+    : uiLang.startsWith('nl')
+      ? 'nl-NL'
+      : uiLang.startsWith('de')
+        ? 'de-DE'
+        : 'en-US';
   const api = useGosCRM();
   const leadsServerReady = useResourceServerReady('leads');
   const { formatPrice, convertAmount, currency: activeCurrency } = useCurrency();
@@ -510,7 +621,12 @@ export function CRMLeads({ notify, isContactsPage }: { notify: (message: string)
   const [listView, setListView] = useState(false);
   const [quickId, setQuickId] = useState<string | null>(null);
   const quickLead = leads.find(l => l.id === quickId);
-  const [dragged, setDragged] = useState<string | null>(null);
+  const [draggedMeta, setDraggedMeta] = useState<{ id: string; stageId: import('../types/business').LeadStage } | null>(null);
+  const draggedLeadRef = useRef<{ id: string; stageId: import('../types/business').LeadStage } | null>(null);
+  const [optimisticStages, setOptimisticStages] = useState<Record<string, import('../types/business').LeadStage>>({});
+  const [moveError, setMoveError] = useState('');
+  const moveSeqRef = useRef<Map<string, number>>(new Map());
+  const activeLeadMapRef = useRef<Map<string, import('../store/slices/crmSlice').CanonicalLead>>(new Map());
   const [over, setOver] = useState<string | null>(null);
   const [dialog, setDialog] = useState<
     "add" | "settings" | "import" | "bulk" | "delete" | "template" | "qa" | "message" | null
@@ -525,7 +641,15 @@ export function CRMLeads({ notify, isContactsPage }: { notify: (message: string)
     page: 1,
     scope: "",
   });
-  const [rowsPerPage, setRowsPerPage] = useState(10);
+  const [rowsPerPage, setRowsPerPage] = useState(() => {
+    if (typeof window === "undefined" || window.innerWidth < 1024) return 10;
+    if (window.innerHeight < 760) return 6;
+    if (window.innerHeight < 900) return 8;
+    return 10;
+  });
+  const userPickedPageSizeRef = useRef(false);
+  const contactsTableRef = useRef<HTMLDivElement>(null);
+  const selectAllRef = useRef<HTMLInputElement>(null);
   const [taskQuery, setTaskQuery] = useState("");
   const deferredTaskQuery = useDeferredValue(taskQuery);
   const contactScope = JSON.stringify([
@@ -563,19 +687,34 @@ export function CRMLeads({ notify, isContactsPage }: { notify: (message: string)
       }
     }
   }, [params, base, navigate, isViewer, notify]);
+  const effectiveLeads = useMemo(() => {
+    const keys = Object.keys(optimisticStages);
+    if (!keys.length) return leads;
+    return leads.map((lead) => {
+      const nextStage = optimisticStages[lead.id];
+      return nextStage && (lead.stage !== nextStage || lead.lifecycleStage !== nextStage)
+        ? { ...lead, stage: nextStage, lifecycleStage: nextStage }
+        : lead;
+    });
+  }, [leads, optimisticStages]);
   const knownPipelineIds = useMemo(() => new Set(pipelines.map((p) => p.id)), [pipelines]);
   const pipelineLeads = useMemo(
     () =>
       isContactsOnly
-        ? leads
-        : leads.filter((l) => {
+        ? effectiveLeads
+        : effectiveLeads.filter((l) => {
             const id = l.pipelineId ?? "main";
             // Leads without a valid pipeline (e.g. created by public bookings) belong to the first pipeline.
             return knownPipelineIds.has(id) ? id === pipeline.id : pipeline.id === pipelines[0]?.id;
           }),
-    [leads, isContactsOnly, knownPipelineIds, pipeline.id, pipelines],
+    [effectiveLeads, isContactsOnly, knownPipelineIds, pipeline.id, pipelines],
   );
   const active = useMemo(() => pipelineLeads.filter((l) => isActiveWorkspaceLead(l)), [pipelineLeads]);
+  useEffect(() => {
+    const map = new Map<string, import('../store/slices/crmSlice').CanonicalLead>();
+    for (const lead of active) map.set(lead.id, lead);
+    activeLeadMapRef.current = map;
+  }, [active]);
   const qualifiedCount = useMemo(
     () => active.filter((l) => isQualifiedWorkspaceLead(l)).length,
     [active],
@@ -632,6 +771,14 @@ export function CRMLeads({ notify, isContactsPage }: { notify: (message: string)
     }
     return grouped;
   }, [pipeline, visible]);
+  const stageTotals = useMemo(() => {
+    const totals = new Map<string, string>();
+    for (const stage of pipeline.stages) {
+      const cards = cardsByStage.get(stage.id) ?? [];
+      totals.set(stage.id, stageMoney(cards as { value?: number; currency?: string }[]));
+    }
+    return totals;
+  }, [pipeline.stages, cardsByStage, stageMoney]);
   const contactPages = Math.max(1, Math.ceil(visible.length / rowsPerPage));
   const currentContactPage = Math.min(contactPage, contactPages);
   const contactStart = (currentContactPage - 1) * rowsPerPage;
@@ -643,6 +790,34 @@ export function CRMLeads({ notify, isContactsPage }: { notify: (message: string)
   const visibleIdSet = useMemo(() => new Set(visible.map((l) => l.id)), [visible]);
   const chosen = useMemo(() => selected.filter((id) => visibleIdSet.has(id)), [selected, visibleIdSet]);
   const chosenSet = useMemo(() => new Set(chosen), [chosen]);
+  useEffect(() => {
+    if (!selectAllRef.current) return;
+    selectAllRef.current.indeterminate = chosen.length > 0 && chosen.length < visible.length;
+  }, [chosen.length, visible.length]);
+  useEffect(() => {
+    if (!isContactsOnly || !isTabActive) return;
+    const el = contactsTableRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const syncFit = () => {
+      if (userPickedPageSizeRef.current || window.innerWidth < 1024) return;
+      const bodyHeight = el.clientHeight - 36;
+      if (bodyHeight < 160) return;
+      const maxFit = Math.floor(bodyHeight / 48);
+      const next = maxFit >= 10 ? 10 : maxFit >= 8 ? 8 : maxFit >= 6 ? 6 : Math.max(4, maxFit);
+      setRowsPerPage((prev) => (prev === next ? prev : next));
+    };
+    syncFit();
+    const observer = new ResizeObserver(syncFit);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [isContactsOnly, isTabActive]);
+  const pageSizeOptions = useMemo(
+    () =>
+      Array.from(new Set([rowsPerPage, 6, 8, 10, 25, 50, 100]))
+        .sort((a, b) => a - b)
+        .map((n) => ({ value: String(n), label: String(n) })),
+    [rowsPerPage],
+  );
   const stageMetaById = useMemo(
     () => new Map(pipeline.stages.map((s) => [s.id, s])),
     [pipeline.stages],
@@ -650,9 +825,15 @@ export function CRMLeads({ notify, isContactsPage }: { notify: (message: string)
   const isInitialLoading = leads.length === 0 && (api.loading || !leadsServerReady);
   const close = () => { if (!actions.busy && !messageBusy) setDialog(null); };
   const openLead = useCallback((id: string) => setQuickId(id), []);
-  const handleDragStart = useCallback((id: string) => setDragged(id), []);
+  const getDraggedId = useCallback(() => draggedLeadRef.current?.id ?? null, []);
+  const handleDragStart = useCallback((id: string, stageId: import('../types/business').LeadStage) => {
+    const next = { id, stageId };
+    draggedLeadRef.current = next;
+    setDraggedMeta(next);
+  }, []);
   const handleDragEnd = useCallback(() => {
-    setDragged(null);
+    draggedLeadRef.current = null;
+    setDraggedMeta(null);
     setOver(null);
   }, []);
   const handleDragOverStage = useCallback((stageId: import('../types/business').LeadStage) => {
@@ -661,24 +842,66 @@ export function CRMLeads({ notify, isContactsPage }: { notify: (message: string)
   const handleDragLeaveStage = useCallback(() => {
     setOver(prev => (prev === null ? prev : null));
   }, []);
+  const performStageMove = useCallback(
+    async (id: string, stageId: import('../types/business').LeadStage, stageLabel?: string) => {
+      if (isViewer) {
+        setMoveError(translateText('Viewers have read-only access and cannot modify CRM records.'));
+        return;
+      }
+      const currentLead = activeLeadMapRef.current.get(id);
+      if (!currentLead) return;
+      if (displayStage(currentLead, pipeline) === stageId) return;
+
+      setMoveError('');
+      const seq = (moveSeqRef.current.get(id) ?? 0) + 1;
+      moveSeqRef.current.set(id, seq);
+      setOptimisticStages((prev) => (prev[id] === stageId ? prev : { ...prev, [id]: stageId }));
+
+      try {
+        await dispatchGosCRM(moveLead({ id, stage: stageId }));
+        if (moveSeqRef.current.get(id) === seq) {
+          setOptimisticStages((prev) => {
+            if (!(id in prev)) return prev;
+            const next = { ...prev };
+            delete next[id];
+            return next;
+          });
+          notify(stageLabel ? `Lead moved to ${stageLabel}.` : 'Lead stage updated.');
+        }
+      } catch (err) {
+        if (moveSeqRef.current.get(id) === seq) {
+          setOptimisticStages((prev) => {
+            if (!(id in prev)) return prev;
+            const next = { ...prev };
+            delete next[id];
+            return next;
+          });
+          const message = err
+            ? backendError(err)
+            : translateText('Unable to move lead. Please try again.');
+          setMoveError(message);
+        }
+      }
+    },
+    [isViewer, notify, pipeline],
+  );
   const handleDropStage = useCallback(
     (stageId: import('../types/business').LeadStage, stageLabel: string, droppedId: string) => {
-      if (droppedId && active.some((l) => l.id === droppedId)) {
-        void dispatch(moveLead({ id: droppedId, stage: stageId }));
-        notify(`Lead moved to ${stageLabel}.`);
-      }
-      setDragged(null);
+      draggedLeadRef.current = null;
+      setDraggedMeta(null);
       setOver(null);
+      if (droppedId) {
+        void performStageMove(droppedId, stageId, stageLabel);
+      }
     },
-    [active, dispatch, notify],
+    [performStageMove],
   );
   const handleOpenSettings = useCallback(() => setDialog("settings"), []);
   const handleMoveLead = useCallback(
     (id: string, stage: import('../types/business').LeadStage) => {
-      void dispatch(moveLead({ id, stage }));
-      notify("Lead stage updated.");
+      void performStageMove(id, stage);
     },
-    [dispatch, notify],
+    [performStageMove],
   );
   const newLead = useCallback((stage?: import('../types/business').LeadStage) => {
     setAddStage(stage ?? pipeline.stages[0].id);
@@ -761,6 +984,10 @@ export function CRMLeads({ notify, isContactsPage }: { notify: (message: string)
       ),
     [active, today, deferredTaskQuery, taskFilter],
   );
+  const showCompanyColumn = useMemo(
+    () => pageContacts.some(l => Boolean(l.company && l.company.trim() && l.company.trim() !== '—')),
+    [pageContacts],
+  );
   const filterPanel = (
     <div className="crm-filter-bar">
       {localizeNode((["source", "tag", "owner", "status", "stage"] as const).map((field) => (
@@ -806,7 +1033,27 @@ export function CRMLeads({ notify, isContactsPage }: { notify: (message: string)
   );
   return (
     <CRMActionBoundary busy={actions.busy}><div className={`flex flex-col overflow-hidden crm2-page crm-workspace crm-pipeline-workspace${isContactsOnly ? ' crm-contacts-page' : ''}`}>
-      {api.error && <p className="crm-error" role="alert">{api.error} <button onClick={api.retry}>{translateText("Retry")}</button></p>}
+      {api.error && (() => {
+        const displayApiError = backendError(api.error);
+        const dir = /[\u0600-\u06FF]/.test(displayApiError) ? 'rtl' : 'ltr';
+        return (
+          <p className="crm-error crm-move-error" role="alert">
+            <span dir={dir} style={{ unicodeBidi: 'isolate' }}>{displayApiError}</span>
+            <button type="button" onClick={api.retry}>{translateText("Retry")}</button>
+          </p>
+        );
+      })()}
+      {moveError && (
+        <p className="crm-error crm-move-error" role="alert">
+          <span
+            dir={/[\u0600-\u06FF]/.test(moveError) ? 'rtl' : 'ltr'}
+            style={{ unicodeBidi: 'isolate' }}
+          >
+            {moveError}
+          </span>
+          <button type="button" onClick={() => setMoveError('')}>{translateText("Dismiss")}</button>
+        </p>
+      )}
       {api.syncing && <span className="sr-only" role="status" aria-live="polite">{translateText("Loading CRM…")}</span>}
       <header className="crm2-header">
         <div className="crm2-header-left">
@@ -859,7 +1106,7 @@ export function CRMLeads({ notify, isContactsPage }: { notify: (message: string)
           )}
         </div>
       </header>
-      {dragged && <div className="crm-pipeline-transfer" aria-label={translateText("Move to another pipeline")}>{pipelines.filter(p => p.id !== pipeline.id).map(p => <button key={p.id} className="crm2-btn-secondary" onDragOver={e => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; }} onDrop={async e => { e.preventDefault(); const id = e.dataTransfer.getData('text/plain') || dragged; setDragged(null); setOver(null); if (id && p.stages[0]) { const moved = await dispatch(updateLead({ id, changes: { pipelineId: p.id, stage: p.stages[0].id, lifecycleStage: p.stages[0].id } })); if (moved) notify('Lead moved to ' + p.name); } }}>{translateText("Move to ")}{p.name}</button>)}</div>}
+      {draggedMeta && <div className="crm-pipeline-transfer" aria-label={translateText("Move to another pipeline")}>{pipelines.filter(p => p.id !== pipeline.id).map(p => <button key={p.id} className="crm2-btn-secondary" onDragOver={e => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; }} onDrop={async e => { e.preventDefault(); const id = e.dataTransfer.getData('text/plain') || draggedMeta.id; draggedLeadRef.current = null; setDraggedMeta(null); setOver(null); if (id && p.stages[0]) { const moved = await dispatch(updateLead({ id, changes: { pipelineId: p.id, stage: p.stages[0].id, lifecycleStage: p.stages[0].id } })); if (moved) notify('Lead moved to ' + p.name); } }}>{translateText("Move to ")}{p.name}</button>)}</div>}
       {!isContactsOnly && (
         <nav className="crm2-subnav" aria-label={translateText("CRM navigation")}>
           {localizeNode(tabs.map((t) => (
@@ -927,7 +1174,7 @@ export function CRMLeads({ notify, isContactsPage }: { notify: (message: string)
         </motion.div>
       )}
       {(tab === "pipeline" || tab === "contacts") && (
-        <>
+        <div className={tab === "contacts" || listView ? "crm-contacts-card" : "contents"}>
           <div className="crm-toolbar">
             <label className="crm-search outline-none shadow-none focus-within:outline-none focus-within:shadow-none">
               <Search size={16} />
@@ -1029,10 +1276,10 @@ export function CRMLeads({ notify, isContactsPage }: { notify: (message: string)
 
           {tab === "pipeline" && !listView ? (
             <div
-              className="crm-kanban"
+              className={`crm-kanban${draggedMeta ? " is-dragging-lead" : ""}`}
               aria-label={translateText("CRM pipeline board")}
               style={{
-                gridTemplateColumns: `repeat(${pipeline.stages.length}, minmax(155px, 1fr))`,
+                gridTemplateColumns: `repeat(${pipeline.stages.length}, minmax(268px, 1fr))`,
               }}
             >
               {pipeline.stages.map((stage) => {
@@ -1042,12 +1289,14 @@ export function CRMLeads({ notify, isContactsPage }: { notify: (message: string)
                     key={stage.id}
                     stage={stage}
                     cards={cards}
-                    stageTotal={stageMoney(cards as { value?: number; currency?: string }[])}
+                    stageTotal={stageTotals.get(stage.id) ?? ''}
                     pipeline={pipeline}
                     base={base}
                     isOver={over === stage.id}
-                    draggedId={dragged}
+                    draggedCardId={draggedMeta?.stageId === stage.id ? draggedMeta.id : null}
+                    isViewer={isViewer}
                     isInitialLoading={isInitialLoading}
+                    getDraggedId={getDraggedId}
                     onDragOverStage={handleDragOverStage}
                     onDragLeaveStage={handleDragLeaveStage}
                     onDropStage={handleDropStage}
@@ -1063,103 +1312,115 @@ export function CRMLeads({ notify, isContactsPage }: { notify: (message: string)
             </div>
           ) : (
             <>
-              <div className={`crm-bulk-bar${chosen.length > 0 ? ' has-selection' : ''}`}>
-                <label>
-                  <input
-                    type="checkbox"
-                    aria-label={translateText("Select all visible contacts")}
-                    checked={
-                      visible.length > 0 && chosen.length === visible.length
+              {chosen.length > 0 && (
+                <div className="crm-bulk-bar has-selection" role="region" aria-label={translateText("Select contacts for bulk actions")}>
+                  <span className="crm-bulk-count tabular-nums">
+                    {localizeNode(`${chosen.length} selected`)}
+                  </span>
+                  <button type="button" title={translateText('Prepare a WhatsApp campaign for the selected contacts')} onClick={() => {
+                    const contacts = visible.filter(lead => chosen.includes(lead.id)).map(lead => ({ id: lead.id, name: lead.name || '', phone: lead.phone || '' }));
+                    if (!contacts.some(contact => contact.phone.trim())) {
+                      notify(translateText('Select at least one contact with a phone number to send a bulk message.'));
+                      return;
                     }
-                    onChange={(e) =>
-                      setSelected(
-                        e.target.checked ? visible.map((l) => l.id) : [],
-                      )
+                    setMessageContacts(contacts);
+                    setDialog('message');
+                  }}><Send size={13} />{translateText('Bulk message')}</button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setBulkAction("tag");
+                      setBulkValue("");
+                      setDialog("bulk");
+                    }}
+                  >{translateText("Tag")}</button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setBulkAction("owner");
+                      setBulkValue(owners[0]);
+                      setDialog("bulk");
+                    }}
+                  >{translateText("Assign owner")}</button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setBulkAction("stage");
+                      setBulkValue(pipeline.stages[0].id);
+                      setDialog("bulk");
+                    }}
+                  >{translateText("Move stage")}</button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      exportCSV(visible.filter((l) => chosen.includes(l.id)))
                     }
-                  />
-                  {localizeNode(chosen.length
-                    ? `${chosen.length} selected`
-                    : "Select contacts for bulk actions")}
-                </label>
-                {localizeNode(chosen.length > 0 && (
-                  <>
-                    <button type="button" title={translateText('Prepare a WhatsApp campaign for the selected contacts')} onClick={() => {
-                      const contacts = visible.filter(lead => chosen.includes(lead.id)).map(lead => ({ id: lead.id, name: lead.name || '', phone: lead.phone || '' }));
-                      if (!contacts.some(contact => contact.phone.trim())) {
-                        notify(translateText('Select at least one contact with a phone number to send a bulk message.'));
-                        return;
-                      }
-                      setMessageContacts(contacts);
-                      setDialog('message');
-                    }}><Send size={13} />{translateText('Bulk message')}</button>
-                    <button
-                      onClick={() => {
-                        setBulkAction("tag");
-                        setBulkValue("");
-                        setDialog("bulk");
-                      }}
-                    >{translateText("Tag")}</button>
-                    <button
-                      onClick={() => {
-                        setBulkAction("owner");
-                        setBulkValue(owners[0]);
-                        setDialog("bulk");
-                      }}
-                    >{translateText("Assign owner")}</button>
-                    <button
-                      onClick={() => {
-                        setBulkAction("stage");
-                        setBulkValue(pipeline.stages[0].id);
-                        setDialog("bulk");
-                      }}
-                    >{translateText("Move stage")}</button>
-                    <button
-                      onClick={() =>
-                        exportCSV(visible.filter((l) => chosen.includes(l.id)))
-                      }
-                    >{translateText("Export")}</button>
-                    <button
-                      onClick={() => {
-                        chosen.forEach((id) =>
-                          dispatch(
-                            updateLead({
-                              id,
-                              changes: {
-                                archived: filters.status !== "archived",
-                              },
-                            }),
-                          ),
-                        );
-                        setSelected([]);
-                        notify(
-                          filters.status === "archived"
-                            ? "Contacts restored."
-                            : "Contacts archived.",
-                        );
-                      }}
-                    >
-                      {localizeNode(filters.status === "archived" ? "Restore" : "Archive")}
-                    </button>
-                    <button
-                      className="crm-danger"
-                      onClick={() => setDialog("delete")}
-                    >{translateText("Delete")}</button>
-                  </>
-                ))}
-              </div>
-              <div className="crm-contacts-table" role="region" aria-label={translateText("Contacts")} tabIndex={0}>
+                  >{translateText("Export")}</button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      chosen.forEach((id) =>
+                        dispatch(
+                          updateLead({
+                            id,
+                            changes: {
+                              archived: filters.status !== "archived",
+                            },
+                          }),
+                        ),
+                      );
+                      setSelected([]);
+                      notify(
+                        filters.status === "archived"
+                          ? "Contacts restored."
+                          : "Contacts archived.",
+                      );
+                    }}
+                  >
+                    {localizeNode(filters.status === "archived" ? "Restore" : "Archive")}
+                  </button>
+                  <button
+                    type="button"
+                    className="crm-danger"
+                    onClick={() => setDialog("delete")}
+                  >{translateText("Delete")}</button>
+                  <button
+                    type="button"
+                    className="crm-bulk-clear-btn"
+                    onClick={() => setSelected([])}
+                    title={translateText("Cancel")}
+                    aria-label={translateText("Cancel")}
+                  >
+                    <X size={13} />
+                  </button>
+                </div>
+              )}
+              <div ref={contactsTableRef} className={`crm-contacts-table${showCompanyColumn ? ' has-company-col' : ''}`} role="region" aria-label={translateText("Contacts")} tabIndex={0}>
                 <table>
                   <thead>
                     <tr>
-                      <th scope="col" className="text-center crm-checkbox-col"><span className="sr-only">{translateText("Select contacts")}</span></th>
-                      <th scope="col" className="text-start">{translateText("Name")}</th>
-                      <th scope="col" className="text-start">{translateText("Contact Info")}</th>
-                      <th scope="col" className="text-start">{translateText("Company")}</th>
-                      <th scope="col" className="text-center">{translateText("Source")}</th>
-                      <th scope="col" className="text-center">{translateText("Stage")}</th>
-                      <th scope="col" className="text-start">{translateText("Owner")}</th>
-                      <th scope="col" className="text-center">{translateText("Last Activity")}</th>
-                      <th scope="col" className="text-center">{translateText("Created Date")}</th>
+                      <th scope="col" className="text-center crm-checkbox-col">
+                        <input
+                          ref={selectAllRef}
+                          type="checkbox"
+                          aria-label={translateText("Select all visible contacts")}
+                          title={translateText("Select contacts for bulk actions")}
+                          checked={visible.length > 0 && chosen.length === visible.length}
+                          onChange={(e) =>
+                            setSelected(
+                              e.target.checked ? visible.map((l) => l.id) : [],
+                            )
+                          }
+                        />
+                      </th>
+                      <th scope="col" className="text-start crm-name-col">{translateText("Name")}</th>
+                      <th scope="col" className="text-start crm-contact-info-col">{translateText("Contact Info")}</th>
+                      {showCompanyColumn && <th scope="col" className="text-start crm-company-col">{translateText("Company")}</th>}
+                      <th scope="col" className="text-center crm-source-col">{translateText("Source")}</th>
+                      <th scope="col" className="text-center crm-stage-col">{translateText("Stage")}</th>
+                      <th scope="col" className="text-start crm-owner-col">{translateText("Owner")}</th>
+                      <th scope="col" className="text-center crm-date-col">{translateText("Last Activity")}</th>
+                      <th scope="col" className="text-center crm-date-col">{translateText("Created Date")}</th>
                       <th scope="col" className="text-center crm-actions-col">{translateText("Actions")}</th>
                     </tr>
                   </thead>
@@ -1178,7 +1439,7 @@ export function CRMLeads({ notify, isContactsPage }: { notify: (message: string)
                               <span className="crm-skel crm-skel-email" />
                               <span className="crm-skel crm-skel-phone" />
                             </td>
-                            <td className="text-start"><span className="crm-skel crm-skel-short" /></td>
+                            {showCompanyColumn && <td className="text-start"><span className="crm-skel crm-skel-short" /></td>}
                             <td className="text-center"><span className="crm-skel crm-skel-pill" /></td>
                             <td className="text-center"><span className="crm-skel crm-skel-pill" /></td>
                             <td className="text-start"><span className="crm-skel crm-skel-short" /></td>
@@ -1197,6 +1458,8 @@ export function CRMLeads({ notify, isContactsPage }: { notify: (message: string)
                               stageMeta={stageMeta}
                               base={base}
                               selected={chosenSet.has(lead.id)}
+                              showCompanyColumn={showCompanyColumn}
+                              dateLocale={dateLocale}
                               onOpen={openLead}
                               onToggle={toggleSelected}
                             />
@@ -1247,11 +1510,11 @@ export function CRMLeads({ notify, isContactsPage }: { notify: (message: string)
                     className="crm-page-size"
                     aria-label={translateText("Contacts rows per page")}
                     value={String(rowsPerPage)}
-                    onChange={(val) => setRowsPerPage(Number(val))}
-                    options={[10, 25, 50, 100].map((n) => ({
-                      value: String(n),
-                      label: String(n),
-                    }))}
+                    onChange={(val) => {
+                      userPickedPageSizeRef.current = true;
+                      setRowsPerPage(Number(val));
+                    }}
+                    options={pageSizeOptions}
                   />
                 </label>
                 <span role="status" className="tabular-nums">
@@ -1279,7 +1542,7 @@ export function CRMLeads({ notify, isContactsPage }: { notify: (message: string)
               </footer>
             </>
           )}
-        </>
+        </div>
       )}
       {tab === "templates" && (
         <Suspense fallback={null}>
