@@ -56,6 +56,13 @@ export function compact(amount: number | null, code: string, sign = '') {
   return (sign && '\u200e' + sign) + text
 }
 
+// Rates are units per US dollar, as in the site currency list. Display only.
+export function convert(amount: number, from: string, to: string, rates: Readonly<Record<string, number>>) {
+  if (from === to) return amount
+  if (!(rates[from] > 0 && rates[to] > 0)) return null
+  return Math.round((((amount / 10 ** scale(from)) * rates[to]) / rates[from]) * 10 ** scale(to))
+}
+
 export function totals(lines: { quantity: number; price: number }[], discount: number, taxBps: number) {
   const subtotal = lines.reduce((sum, line) => sum + BigInt(line.quantity) * BigInt(line.price), 0n)
   const base = subtotal - BigInt(discount)

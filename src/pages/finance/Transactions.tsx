@@ -11,7 +11,7 @@ import { range } from './series'
 import { Shares } from './Team'
 
 export function Transactions() {
-  const { currency, open, writable, from, to } = useFinance()
+  const { currency, rates, open, writable, from, to } = useFinance()
   const [creating, create] = useState(false)
   const [filters, set] = useState({
     type: '',
@@ -23,7 +23,7 @@ export function Transactions() {
     from: from || '',
     to: to || '',
   })
-  const { record, notice } = useRead<Page>('transactions' + query({ ...filters, currency }))
+  const { record, notice } = useRead<Page>('transactions' + query({ ...filters, currency: rates ? undefined : currency }))
   const [period, choose] = useState(from ? 'custom' : '')
   const states: Record<string, string[]> = {
     sale: [

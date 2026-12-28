@@ -131,7 +131,7 @@ function recognizer() {
 }
 
 export function Accountant() {
-  const { writable, write, run, demo, currency, name } = useFinance()
+  const { writable, write, run, demo, currency, rates, name, settings } = useFinance()
   const [visible, show] = useState(false)
   const [thread, select] = useState('')
   const [text, set] = useState('')
@@ -179,6 +179,26 @@ export function Accountant() {
     show(false)
     trigger.current?.focus()
   }
+  const past = !demo && !!conversations.record?.items.length && (
+    <span className="fn-history fn-icon" title={t('Conversations')}>
+      <History size={20} />
+      <select
+        aria-label={t('Conversations')}
+        value={thread}
+        onChange={(e) => {
+          select(e.target.value)
+          set('')
+        }}
+      >
+        <option value="">{t('New conversation')}</option>
+        {conversations.record?.items.map((row) => (
+          <option key={row.id} value={row.id}>
+            {row.details.title}
+          </option>
+        ))}
+      </select>
+    </span>
+  )
   return (
     <>
       <button
@@ -223,31 +243,15 @@ export function Accountant() {
             {t('AI Accountant')}
             {uiDirection() === 'rtl' && <small lang="en">AI Accountant</small>}
           </h2>
-          <span className="fn-history" title={t('Conversations')}>
-            <History size={18} />
-            <select
-              aria-label={t('Conversations')}
-              value={thread}
-              onChange={(e) => {
-                select(e.target.value)
-                set('')
-              }}
-            >
-              <option value="">{t('New conversation')}</option>
-              {conversations.record?.items.map((row) => (
-                <option key={row.id} value={row.id}>
-                  {row.details.title}
-                </option>
-              ))}
-            </select>
-          </span>
           {!demo && !writable ? (
             <span className="fn-badge">{t('Read only')}</span>
+          ) : settings?.assistant_ready === false ? (
+            <span className="fn-badge fn-out">{t('Not set up')}</span>
           ) : messages.record?.items[0]?.details.unavailable ? (
             <span className="fn-badge fn-out">{t('AI Accountant unavailable')}</span>
           ) : (
             <span className="fn-badge fn-in">
-              <i /> {t('Accountant online')}
+              <i /> {t('Connected')}
             </span>
           )}
           <button ref={closeButton} className="fn-close" aria-label={t('Close')} onClick={close}>
@@ -290,6 +294,8 @@ export function Accountant() {
               run(async () => {
                 const reply = await write('assistant/messages', {
                   text,
+                  currency,
+                  rates,
                   conversation_id: thread ? Number(thread) : undefined,
                 })
                 select(String(reply.conversation_id))
@@ -336,6 +342,7 @@ export function Accountant() {
                 <Mic size={20} />
               </button>
             )}
+            {past}
             <button className="fn-primary" aria-label={t('Send')}>
               <Send size={20} />
             </button>
@@ -354,7 +361,9 @@ export function Accountant() {
             </span>
           </div>
         ) : (
-          <p>{t('Read only')}</p>
+          <div className="fn-row">
+            {t('Read only')} {past}
+          </div>
         )}
       </aside>
     </>

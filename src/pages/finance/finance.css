@@ -361,15 +361,6 @@
 .fn button.fn-close {
   display: none;
 }
-@container (max-width:1140px) {
-  .fn-cards {
-    grid-template-columns: repeat(3, 1fr);
-  }
-  .fn-three,
-  .fn-wide {
-    grid-template-columns: repeat(2, 1fr);
-  }
-}
 @container (max-width:900px) {
   .fn-layout {
     display: block;
@@ -834,7 +825,7 @@
   margin-inline-start: -4px;
 }
 .fn .fn-kpis h4 {
-  font-size: clamp(11.5px, 11.5cqi, 15px);
+  font-size: clamp(11px, 11.5cqi, 15px);
   font-weight: 650 !important;
   margin: 4px 0 2px;
   white-space: nowrap;
@@ -1188,57 +1179,12 @@
 .fn[dir='rtl'] .fn-composer .fn-primary svg {
   transform: scaleX(-1);
 }
-@container (max-width:1300px) {
-  .fn .fn-chat-head h2 {
-    font-size: 15px;
-  }
-  .fn-chat-head h2 small {
-    font-size: 11px;
-  }
-  .fn-chat-head > svg {
-    width: 26px;
-  }
-  .fn-hello {
-    font-size: 15px;
-  }
-  .fn-chat-head {
-    gap: 6px;
-  }
-  .fn-chat-head h2 {
-    white-space: nowrap;
-  }
-  .fn .fn-messages > button {
-    font-size: 13px;
-    gap: 8px;
-  }
-}
-@container (max-width:1150px) {
-  .fn .fn-kpis {
-    grid-template-columns: repeat(12, minmax(0, 1fr));
-  }
-  .fn .fn-kpis .fn-card {
-    grid-column: span 3;
-  }
-  .fn .fn-kpis .fn-card:nth-child(n + 5) {
-    grid-column: span 4;
-  }
-  .fn .fn-three {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .fn .fn-three > :nth-child(3) {
-    grid-column: 1 / -1;
-  }
-  .fn .fn-wide {
-    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
-  }
-}
 @container (max-width:620px) {
   .fn .fn-wide {
     grid-template-columns: minmax(0, 1fr);
   }
-  .fn .fn-kpis .fn-card,
-  .fn .fn-kpis .fn-card:nth-child(n + 5) {
-    grid-column: span 6;
+  .fn .fn-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .fn .fn-kpis .fn-card:last-child {
     grid-column: 1 / -1;
@@ -1265,5 +1211,246 @@
   .fn-advice > svg {
     width: 64px;
     margin-inline-start: auto;
+  }
+}
+
+/* Desktop keeps the proportions of the 1450px design and scales with the available width (--z). */
+.fn {
+  width: calc(100% + 40px);
+  max-width: none;
+  margin-inline: -20px;
+  padding-inline: 4px;
+}
+.fn > :is(header, .fn-layout) {
+  zoom: var(--z, 1);
+}
+.fn .fn-layout {
+  grid-template-columns: minmax(0, 1fr) 327px;
+  gap: 20px;
+}
+.fn .fn-chat {
+  top: 0;
+  height: clamp(520px, calc((100dvh - 146px) / var(--z, 1)), 742px);
+  max-height: none;
+  padding: 20px;
+}
+.fn .fn-kpis .fn-card:nth-child(n + 4) .fn-tile,
+.fn .fn-kpis .fn-card:first-child .fn-tile {
+  background: transparent;
+}
+.fn .fn-chat-head h2 {
+  white-space: nowrap;
+  font-size: 18px;
+}
+.fn-chat-head .fn-badge {
+  white-space: nowrap;
+}
+.fn .fn-item > span:nth-child(2) {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.fn-extra > .fn-row {
+  margin-block: 14px;
+}
+@container (max-width:900px) {
+  .fn .fn-cash > .fn-tile {
+    width: 40px;
+    height: 40px;
+    top: 14px;
+    inset-inline-end: 14px;
+    border-radius: 12px;
+  }
+  .fn .fn-cash strong {
+    font-size: 24px;
+    padding-top: 6px;
+  }
+  .fn .fn-chat {
+    height: 100dvh;
+  }
+  .fn .fn-kpis {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+  }
+  .fn .fn-kpis .fn-card {
+    grid-column: span 3;
+  }
+  .fn .fn-kpis .fn-card:nth-child(n + 5) {
+    grid-column: span 4;
+  }
+  .fn .fn-three {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .fn .fn-three > :nth-child(3) {
+    grid-column: 1 / -1;
+  }
+}
+@container (max-width:620px) {
+  .fn .fn-kpis .fn-card,
+  .fn .fn-kpis .fn-card:nth-child(n + 5) {
+    grid-column: span 6;
+  }
+  .fn .fn-kpis .fn-card:last-child {
+    grid-column: 1 / -1;
+  }
+  .fn .fn-three {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 767px) {
+  .fn {
+    width: 100%;
+    margin-inline: 0;
+  }
+}
+/* The Arabic web font stops at weight 600; a hairline gives titles and figures the design's bold. */
+[dir='rtl'] .fn :is(h1, h2, h3, .fn-figure, nav button[aria-current], .fn-cash strong) {
+  -webkit-text-stroke: 0.4px currentColor;
+}
+.fn .fn-near {
+  display: block;
+  color: var(--subtle);
+  font-size: 0.85em;
+}
+.fn .fn-approx button {
+  display: inline-flex;
+  min-height: 0;
+  padding: 0;
+  margin-inline-start: 10px;
+}
+/* Desktop: the period sits on the title line and spacing is tight, so the overview fits one screen. */
+@container (min-width:901px) {
+  .fn .fn-layout {
+    position: relative;
+    margin-top: 6px;
+  }
+  .fn > header.fn-row {
+    margin-block: 0;
+    padding-inline-end: 347px;
+  }
+  .fn .fn-period {
+    position: absolute;
+    top: -58px;
+    inset-inline-end: 347px;
+    margin: 0;
+    z-index: 2;
+  }
+  .fn .fn-chat {
+    margin-top: -66px;
+    height: clamp(520px, calc((100dvh - 78px) / var(--z, 1)), 860px);
+    padding: 16px;
+  }
+  .fn .fn-kpis .fn-card {
+    padding-block: 9px 8px;
+  }
+  .fn .fn-kpis .fn-tile {
+    width: 28px;
+    height: 28px;
+  }
+  .fn .fn-kpis h4 {
+    margin-block: 2px 0;
+  }
+  .fn :is(.fn-wide, .fn-three) {
+    margin-block: 10px;
+  }
+  .fn .fn-kpis,
+  .fn .fn-advice {
+    margin-block: 10px 0;
+  }
+  .fn .fn-hello {
+    padding: 10px 14px;
+    margin-top: 0;
+  }
+}
+@media (min-width: 768px) {
+  .fn {
+    margin-top: -10px;
+    padding-bottom: 12px;
+  }
+}
+/* Controls in one row share a height and a baseline. */
+.fn .fn-row > details:not([open]) {
+  margin: 0;
+}
+.fn .fn-row > button,
+.fn .fn-row > details > summary,
+.fn .fn-row > label > :is(select, input:not([type='checkbox'])) {
+  box-sizing: border-box;
+  height: 42px;
+}
+.fn bdi:has(> .fn-near) {
+  display: inline-block;
+  text-align: end;
+}
+@media (min-width: 768px) {
+  .fn {
+    margin-bottom: -28px;
+  }
+}
+@media (max-height: 760px) {
+  .fn {
+    margin-top: -14px;
+    padding-bottom: 0;
+  }
+  @container (min-width:901px) {
+    .fn .fn-kpis .fn-card {
+      padding-block: 6px 4px;
+    }
+    .fn .fn-kpis .fn-figure {
+      line-height: 1.2;
+    }
+    .fn nav button {
+      padding-block: 6px;
+    }
+    .fn .fn-wide {
+      grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    }
+    .fn :is(.fn-wide, .fn-three) > .fn-card {
+      padding-block: 9px 7px;
+    }
+    .fn :is(.fn-wide, .fn-three) h3 {
+      margin-block: 0 4px;
+    }
+    .fn :is(.fn-wide, .fn-three) {
+      margin-block: 8px;
+    }
+    .fn .fn-cash {
+      min-height: 0;
+    }
+    .fn .fn-cash > .fn-tile {
+      top: 16px;
+      width: 52px;
+      height: 48px;
+    }
+    .fn .fn-cash > svg {
+      height: 54px;
+    }
+    .fn .fn-ring {
+      width: 122px;
+      height: 122px;
+    }
+    .fn .fn-item {
+      padding-block: 3px;
+      min-height: 0;
+    }
+    .fn .fn-item .fn-tile {
+      height: 27px;
+    }
+    .fn .fn-advice {
+      padding-block: 6px;
+    }
+    .fn .fn-advice > svg {
+      height: 58px;
+    }
+    .fn .fn-advice p {
+      line-height: 1.4;
+    }
+    .fn .fn-extra {
+      margin: 4px 0 0;
+    }
+    .fn .fn-extra > summary {
+      min-height: 32px;
+      padding-block: 2px;
+    }
   }
 }

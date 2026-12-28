@@ -21,6 +21,10 @@ export type Page = { items: Entry[]; page: number; total: number; last_page: num
 export type Write = (path: string, body?: unknown, method?: string) => Promise<Fields>
 export const Workspace = createContext<{
   currency: string
+  // Exchange rates sent with report requests while other currencies are included.
+  rates?: string
+  // Approximate amount in the page currency, or null when it is already in it.
+  approx?: (amount: number, code: string) => number | null
   settings: Fields
   writable: boolean
   demo: boolean

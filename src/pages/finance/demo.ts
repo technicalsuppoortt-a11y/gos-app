@@ -1,26 +1,27 @@
-import { translateText as t, uiDirection } from '../../i18n/display'
-import { amounts, label, today, type Entry, type Fields } from './api'
-import { money } from './money'
+import { translateText as t } from '../../i18n/display'
+import { label, today, type Entry, type Fields } from './api'
+import { currencies, money, scale } from './money'
 import { range } from './series'
 
 function ledger(currency: string, day: string) {
   const rows: Entry[] = []
+  const whole = (amount: number) => Math.round(amount) * 10 ** scale(currency)
   const members = ['Nora', 'Omar', 'Lina'].map((name, i) => ({
     name,
     uid: 'sample' + i,
     department: label(['Sales', 'Marketing', 'Operations'][i]),
     position: t(['Sales manager', 'Designer', 'Accountant'][i]),
     profile: {
-      amount: 80000 + i * 15000,
+      amount: whole([236000, 43000, 50000][i]),
       currency,
-      details: { frequency: 'monthly', method: t('Bank'), bps: i ? 0 : 200 },
+      details: { frequency: 'monthly', method: t('Bank'), bps: i ? 0 : 500 },
     },
   }))
   const base = new Date(day)
   const at = (offset: number, n: number) =>
     new Date(Date.UTC(base.getUTCFullYear(), base.getUTCMonth() + offset, n)).toISOString().slice(0, 10)
   function add(source: string, date: string, amount: number, details: Fields, status = 'paid') {
-    const id = (currency === 'EGP' ? 10000 : 0) + rows.length + 1
+    const id = currencies.indexOf(currency) * 10000 + rows.length + 1
     rows.push({
       id,
       source,
@@ -41,13 +42,19 @@ function ledger(currency: string, day: string) {
     direction: 'expense',
     cycle: 'monthly',
   }
-  const schedule_id = add('schedule', at(-13, 1), 24000, software, 'active')
+  const schedule_id = add('schedule', at(-13, 1), whole(118000), software, 'active')
   for (let m = -13; m <= 0; m++) {
     const last = m === 0 ? base.getUTCDate() : Number(at(m + 1, 0).slice(-2))
     const date = (n: number) => at(m, Math.min(n, last))
     const sales = members[0]
+    // The sample grows month by month: revenue and costs in whole units for a full month.
+    const revenue = 1000 * [2490, 1800, 1500, 1250, 1380, 920][-m] || 880000 + 1000 * m
+    const costs = 1000 * [842, 750, 660, 560, 590, 500][-m] || 480000 + 1000 * m
+    const slots = Math.ceil(Number(at(m + 1, 0).slice(-2)) / 3)
+    const salaries = costs / 842000
+    const software_cost = whole(costs * 0.14)
     for (let n = 1; n <= last; n += 3) {
-      const amount = 85000 + 1500 * (13 + m) + n * 500
+      const amount = whole((revenue * 0.8 * (0.8 + (0.4 * (n - 1)) / (3 * slots - 3))) / slots / 10) * 10
       const sale_id = add('sale', date(n), amount, {
         description: t('Course'),
         product_id: 'course',
@@ -56,7 +63,7 @@ function ledger(currency: string, day: string) {
         uid: sales.uid,
         department: sales.department,
       })
-      const commission = amount / 50
+      const commission = amount / 20
       const pending = m === 0 && n + 3 > last
       add(
         'commission',
@@ -72,18 +79,19 @@ function ledger(currency: string, day: string) {
           uid: sales.uid,
           department: sales.department,
         })
-      add('expense', date(Math.min(n + 1, last)), 8000 + n * 200, {
+      add('expense', date(Math.min(n + 1, last)), whole((costs * (m ? 0.24 : 0.34)) / slots), {
         description: t('Marketing'),
         category: 'marketing',
         department: members[1].department,
         party: 'Orbit',
       })
     }
-    add('expense', date(2), 24000, { ...software, schedule_id })
-    add('income', date(7), 56000, { description: t('Service'), party: 'Atlas' })
+    add('expense', date(2), software_cost, { ...software, schedule_id })
+    add('expense', date(3), whole(costs * 0.12), { description: t('Rent'), category: 'rent' })
+    add('income', date(7), whole(revenue * 0.08), { description: t('Service'), party: 'Atlas' })
     for (const person of members) {
       const { name, uid, position, department, profile } = person
-      const salary = profile.amount
+      const salary = whole((profile.amount / whole(1)) * salaries)
       const pending = m === 0 && person !== sales
       add(
         'payroll',
@@ -106,39 +114,25 @@ function ledger(currency: string, day: string) {
       if (!pending) add('expense', date(24), salary, { description: name, uid, department, category: 'salaries' })
     }
     const status = m === -1 ? 'overdue' : m === 0 ? 'partial' : 'paid'
-    const paid = status === 'paid' ? 60000 : status === 'partial' ? 20000 : 0
+    const bill = whole((revenue * 0.12) / 6) * 6
+    const paid = status === 'paid' ? bill : status === 'partial' ? bill / 3 : 0
     const invoice_id = add(
       'invoice',
       date(5),
-      60000,
+      bill,
       {
         party: 'Delta',
         due: at(m + 1, 1),
         paid,
         direction: 'income',
-        subtotal: 60000,
-        items: [{ description: t('Service'), quantity: 2, price: 30000 }],
+        subtotal: bill,
+        items: [{ description: t('Service'), quantity: 2, price: bill / 2 }],
       },
       status
     )
     if (paid) add('payment', date(6), paid, { party: 'Delta', invoice_id, direction: 'income' })
   }
-  add('expense', at(1, 1), 24000, { ...software, schedule_id }, 'upcoming')
-  if (currency === 'EGP') {
-    // Believable local amounts: the same activity at a rounded exchange rate.
-    const convert = (fields: Fields) => {
-      for (const key of Object.keys(fields)) {
-        if (key === 'items') fields.items = fields.items.map((item: Fields) => ({ ...item, price: item.price * 50 }))
-        else if (amounts.has(key) && typeof fields[key] === 'number') fields[key] *= 50
-      }
-    }
-    for (const row of rows) {
-      row.details = { ...row.details }
-      convert(row)
-      convert(row.details)
-    }
-    for (const member of members) convert(member.profile)
-  }
+  add('expense', at(1, 1), whole(118000), { ...software, schedule_id }, 'upcoming')
   return { members, rows: rows.reverse().sort((a, b) => b.date.localeCompare(a.date)) }
 }
 
@@ -146,8 +140,8 @@ export function sample(path: string) {
   const [route, search] = path.split('?')
   const f = Object.fromEntries(new URLSearchParams(search))
   const day = today()
-  const currency = f.currency || (Number(route.split('/')[1]) > 10000 ? 'EGP' : 'USD')
-  if (route === 'settings') return { currency: uiDirection() === 'rtl' ? 'EGP' : currency, balances: [], colour: '#7225dc', company: { name: 'Atlas Studio' } }
+  const currency = f.currency || currencies[Math.floor(Number(route.split('/')[1]) / 10000)] || 'USD'
+  if (route === 'settings') return { currency, balances: [], colour: '#7225dc', company: { name: 'Atlas Studio' } }
   const { members, rows } = ledger(currency, day)
   const list = (items: unknown[]) => ({ items, last_page: 1, page: 1, total: items.length })
   if (route === 'team') return { members }
@@ -251,6 +245,8 @@ export function sample(path: string) {
     recurring_revenue: 0,
     recurring_expenses: 0,
   }
+  // The sample account opens with nothing at the start of the previous month.
+  const opened = range('last_month', day).from
   const cards = {
     ...zero,
     collected: 0,
@@ -261,7 +257,7 @@ export function sample(path: string) {
     pending_sales: 0,
     personal: 0,
     available_cash: filtered
-      .filter((r) => r.date <= to && r.status !== 'upcoming')
+      .filter((r) => r.date <= to && r.date >= opened && r.status !== 'upcoming')
       .reduce(
         (sum, r) =>
           sum + (['sale', 'income', 'payment'].includes(r.source) ? r.amount : r.source === 'expense' ? -r.amount : 0),
@@ -350,7 +346,14 @@ export function sample(path: string) {
     alerts,
     opening_missing: false,
     latest: current.slice(0, 5),
-    metrics: { profit_margin: revenue ? ((100 * profit) / revenue).toFixed(2) : null },
+    metrics: Object.fromEntries(
+      Object.entries({
+        profit_margin: profit,
+        expense_ratio: cards.expenses,
+        payroll_ratio: groups.expenses.salaries || 0,
+        marketing_ratio: groups.expenses.marketing || 0,
+      }).map(([key, part]) => [key, revenue ? ((100 * part) / revenue).toFixed(2) : null])
+    ),
     reports: { ...reports, monthly_summary, profit_loss: { revenue, expenses, profit } },
   }
 }

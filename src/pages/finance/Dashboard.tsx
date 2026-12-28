@@ -1,5 +1,5 @@
 import { Product, People } from './Pickers'
-import { useId, useState } from 'react'
+import { useId, useState, type ReactNode } from 'react'
 import {
   ArrowRight,
   Bell,
@@ -11,7 +11,6 @@ import {
   Goal,
   Layers,
   Percent,
-  Settings2,
   TrendingDown,
   TrendingUp,
   TriangleAlert,
@@ -235,9 +234,9 @@ const cards = [
   ['expenses', 'Expenses', Layers],
   ['profit', 'Net profit', TrendingUp],
   ['outstanding', 'Receivables', Clock],
-  ['upcoming', 'Upcoming payments', CalendarDays],
+  ['upcoming', 'Payments due', CalendarDays],
   ['payroll', 'Total payroll', Users],
-  ['pending_commissions', 'Commissions due', Percent],
+  ['pending_commissions', 'Commission due', Percent],
 ] as const
 
 function Latest({ rows }: { rows: Entry[] }) {
@@ -256,6 +255,7 @@ function Latest({ rows }: { rows: Entry[] }) {
   if (!rows.length) return <Empty />
   return rows.slice(0, 4).map((row) => {
     const { tone, sign } = direction(row)
+    const original = (row as Entry & Fields).original || row
     const text = description(row.details) || row.details.name
     return (
       <button className="fn-item" key={row.id} onClick={() => open(row.id)}>
@@ -269,12 +269,26 @@ function Latest({ rows }: { rows: Entry[] }) {
             <time dateTime={row.date}>{day(row.date)}</time>
           </small>
         </span>
-        <bdi dir={uiDirection()} className={tone} title={money(row.amount, row.currency)}>
+        <bdi
+          dir={uiDirection()}
+          className={tone}
+          title={money(original.amount, original.currency)}
+        >
+          {original !== row && '≈ '}
           {compact(row.amount, row.currency, sign)} {symbol(row.currency)}
         </bdi>
       </button>
     )
   })
+}
+
+const alertNames: Record<string, string> = {
+  overdue: 'Overdue invoices',
+  unpaid_invoice: 'Unpaid invoices',
+  renewal: 'Subscriptions renewing soon',
+  salary: 'Salaries due for payment',
+  recurring_expense: 'Upcoming recurring expenses',
+  pending_commission: 'Commissions awaiting payment',
 }
 
 function Alerts({ alerts }: { alerts: Fields[] }) {
@@ -296,13 +310,17 @@ function Alerts({ alerts }: { alerts: Fields[] }) {
           <span className={'fn-tile ' + tone}>
             <Icon size={19} />
           </span>
-          <span>{label(kind)}</span>
+          <span>{alertNames[kind] ? t(alertNames[kind]) : label(kind)}</span>
           <bdi>({items.length})</bdi>
         </summary>
         {items.map((alert) => (
           <div key={alert.key}>
             <p>
-              <bdi>{money(alert.amount, currency)}</bdi> <time>{alert.date}</time> {alert.why && t(alert.why)}{' '}
+              <bdi title={alert.original && money(alert.original.amount, alert.original.currency)}>
+                {alert.original && '≈ '}
+                {money(alert.amount, currency)}
+              </bdi>{' '}
+              <time>{alert.date}</time> {alert.why && t(alert.why)}{' '}
               {alert.action && t(alert.action)}
             </p>
             {alert.id && <button onClick={() => open(alert.id)}>{t('Details')}</button>}
@@ -342,11 +360,11 @@ export function advice(report: Fields, currency: string) {
   return tips.slice(0, 2)
 }
 
-function Overview({ report }: { report: Fields }) {
-  const { currency, demo, open, writable, browse } = useFinance()
+function Overview({ report, toolbar }: { report: Fields; toolbar?: ReactNode }) {
+  const { currency, rates, demo, open, writable, browse } = useFinance()
   const [planning, plan] = useState(false)
   const language = useUILanguage().slice(0, 2)
-  const { record, notice } = useRead(planning ? 'plan' + query({ currency, language }) : '')
+  const { record, notice } = useRead(planning ? 'plan' + query({ currency, rates, language }) : '')
   const months = report.reports.monthly_summary
   const daily = trend(report.from, report.to, report.reports, months)
 
@@ -358,6 +376,7 @@ function Overview({ report }: { report: Fields }) {
       ? 'overview' +
           query({
             currency,
+            rates,
             period: 'custom',
             from: before(1 + (Date.parse(end) - start) / 86400000),
             to: before(1),
@@ -366,14 +385,14 @@ function Overview({ report }: { report: Fields }) {
   )
   const current = useRead(
     end >= report.from && end !== report.to
-      ? 'overview' + query({ currency, period: 'custom', from: report.from, to: end })
+      ? 'overview' + query({ currency, rates, period: 'custom', from: report.from, to: end })
       : ''
   )
   // Short periods still show six months of history. Longer ones show their own months.
   const recent = lastMonths(report.to)
   const long = report.from.slice(0, 7) < recent[0]
   const history = useRead(
-    long ? '' : 'overview' + query({ currency, period: 'custom', from: recent[0] + '-01', to: report.to })
+    long ? '' : 'overview' + query({ currency, rates, period: 'custom', from: recent[0] + '-01', to: report.to })
   )
   const past = history.record?.reports.monthly_summary
   const series: Record<string, Fields> = long
@@ -391,6 +410,7 @@ function Overview({ report }: { report: Fields }) {
     balances.map((amount, i) => [(360 * i) / (balances.length - 1 || 1), 62 - (50 * (amount - low)) / span])
   )
   const available = report.cards.available_cash
+  const near = report.converted?.length ? '≈ ' : ''
   const upcoming = upcomingAlerts(report)
   const tips = advice(report, currency)
   const viewAll = (tab: string, name = '') => (
@@ -419,7 +439,10 @@ function Overview({ report }: { report: Fields }) {
               </span>
               <h4>{t(title)}</h4>
               <strong className="fn-figure">
-                <bdi>{compact(amount, currency)}</bdi>
+                <bdi>
+                  {amount !== 0 && near}
+                  {compact(amount, currency)}
+                </bdi>
               </strong>
               {delta != null ? (
                 <span className={'fn-badge ' + growthTone(key, delta)}>
@@ -442,7 +465,10 @@ function Overview({ report }: { report: Fields }) {
           </span>
           <h3>{t('Cash flow')}</h3>
           <strong title={money(available ?? report.cards.net_cash_flow, currency)}>
-            <bdi>{compact(available ?? report.cards.net_cash_flow, currency)}</bdi> <span>{symbol(currency)}</span>
+            <bdi>
+              {near}
+              {compact(available ?? report.cards.net_cash_flow, currency)}
+            </bdi> <span>{symbol(currency)}</span>
           </strong>
           <small>{available == null ? t('Net cash flow') : t('Balance available now')}</small>
           {balances.length > 1 && (
@@ -538,6 +564,7 @@ function Overview({ report }: { report: Fields }) {
       )}
       <details className="fn-extra">
         <summary>{t('More details')}</summary>
+        {toolbar}
         <div className="fn-grid">
           {['collected', 'net_cash_flow', 'pending_sales', 'personal'].map((key) => (
             <p key={key}>
@@ -576,25 +603,16 @@ function Overview({ report }: { report: Fields }) {
   )
 }
 
-export function Dashboard({ reports, toolbar }: { reports: boolean; toolbar?: import('react').ReactNode }) {
-  const { currency, from, to } = useFinance()
+export function Dashboard({ reports, toolbar }: { reports: boolean; toolbar?: ReactNode }) {
+  const { currency, rates, from, to } = useFinance()
   const [period, select] = useState(from && to ? 'custom' : 'month')
   const [filters, apply] = useState<Fields>({ period, from, to })
-  const search = query({ ...filters, currency })
+  const search = query({ ...filters, currency, rates })
   const { record, notice } = useRead((reports ? 'reports' : 'overview') + search)
   return (
     <>
       <div className={'fn-row fn-toolbar' + (reports ? '' : ' fn-period')}>
-        {reports ? (
-          toolbar
-        ) : (
-          <details>
-            <summary aria-label={t('Finance settings')} title={t('Finance settings')}>
-              <Settings2 size={20} />
-            </summary>
-            {toolbar}
-          </details>
-        )}
+        {reports && toolbar}
         <form
           className="fn-row"
           onSubmit={(e) => {
@@ -636,7 +654,7 @@ export function Dashboard({ reports, toolbar }: { reports: boolean; toolbar?: im
               {record.from} — {record.to}
             </small>
           )}
-          {reports ? <Reports report={record} search={search} /> : <Overview report={record} />}
+          {reports ? <Reports report={record} search={search} /> : <Overview report={record} toolbar={toolbar} />}
         </>
       )}
     </>

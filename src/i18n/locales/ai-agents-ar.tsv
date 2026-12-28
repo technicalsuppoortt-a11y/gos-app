@@ -1,0 +1,41 @@
+AI agents	إيجنتات الذكاء الاصطناعي
+Each agent has its own model, key and instructions. Changing one never changes another.	كل إيجنت له الموديل والمفتاح والتعليمات بتوعه، وتغيير واحد ما بيأثرش على التاني.
+Finance reports, plans and drafts.	تقارير وخطط ومسودات المالية.
+System assistant	مساعد السيستم
+The Ask Upklick chat.	محادثة Ask Upklick.
+Customer replies and follow-up	الرد على العملاء والمتابعة
+Answers customers and writes follow-up messages.	بيرد على العملاء ويكتب رسائل المتابعة.
+Content agent	إيجنت المحتوى
+Plans and writes Facebook and Instagram posts.	بيخطط ويكتب بوستات فيسبوك وإنستجرام.
+Funnel and website builder	باني الفانلز والمواقع
+Designs pages from a description.	بيصمم صفحات من وصف مكتوب.
+Automation builder	باني الأتمتة
+Drafts automation flows.	بيجهز مسودات خطوات الأتمتة.
+Ads agent	إيجنت الإعلانات
+Manages Meta ad campaigns.	بيدير حملات إعلانات Meta.
+Connected. The key works and the model is available.	متصل. المفتاح شغال والموديل متاح.
+OpenAI rejected the key.	OpenAI رفض المفتاح.
+This key cannot use this model.	المفتاح ده مش مسموح له يستخدم الموديل ده.
+This agent is switched off.	الإيجنت ده مقفول.
+There is no usable key.	مفيش مفتاح ينفع يستخدمه.
+OpenAI did not respond. Try again.	OpenAI ما ردش. جرّب تاني.
+Key added	المفتاح موجود
+Needs a key	محتاج مفتاح
+Saved. It applies to the next message.	اتحفظ، وهيشتغل من الرسالة الجاية.
+Locked while Meta reviews the ads app. It keeps its own server settings, and no other agent uses them.	مقفول لحد ما Meta تخلّص مراجعة تطبيق الإعلانات. إعداداته على السيرفر زي ما هي، ومفيش إيجنت تاني بيستخدمها.
+Agent is on	الإيجنت شغال
+When it is off, nothing is sent to the AI.	لما يكون مقفول مفيش حاجة بتتبعت للذكاء الاصطناعي.
+Leave it empty to use the default model.	سيبه فاضي عشان يستخدم الموديل الافتراضي.
+Its own OpenAI key	مفتاح OpenAI الخاص بيه
+The saved key cannot be read. Enter it again.	المفتاح المحفوظ مش بيتقري. اكتبه تاني.
+A key is saved. Leave it empty to keep it.	فيه مفتاح محفوظ. سيب الخانة فاضية عشان يفضل.
+Empty: it uses the server key.	فاضي: بيستخدم مفتاح السيرفر.
+Empty: the server has no key either.	فاضي: والسيرفر كمان مفيهوش مفتاح.
+Remove this key when I save	امسح المفتاح ده لما أحفظ
+Extra instructions	تعليمات إضافية
+Save first	احفظ الأول
+Personal data is hidden before it is sent	المعلومات الشخصية بتتخفي قبل الإرسال
+Emails, phone numbers, bank cards and IBANs are replaced with codes for every agent below except the ads agent. The accountant, the system assistant and follow-up messages also hide the names already on record. The real values return in the answer.	الإيميلات والتليفونات والكروت وأرقام الـIBAN بتتبدل برموز مع كل الإيجنتات ما عدا إيجنت الإعلانات. والمحاسب ومساعد السيستم ورسائل المتابعة بيخفوا كمان الأسماء المسجلة. القيم الحقيقية بترجع في الرد.
+Still sent as they are: a new name typed in a chat, names inside customer conversations, and voice recordings.	لسه بيتبعت زي ما هو: اسم جديد مكتوب في الشات، والأسماء جوه محادثات العملاء، والتسجيلات الصوتية.
+Not set up	مش متظبط
+AI model	الموديل

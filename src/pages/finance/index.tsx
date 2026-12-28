@@ -5,9 +5,10 @@ import { ArrowLeftRight, ChartColumn, Database, House, Users } from 'lucide-reac
 import type { RootState } from '../../store'
 import { gosRequest } from '../../backend/gosApi'
 import { isDemoSessionActive } from '../../demo/mode'
+import { useCurrency } from '../../context/CurrencyContext'
 import { useUILanguage, translateText as t, uiDirection } from '../../i18n/display'
 import { useWorkspaceAccess } from '../settings/useModuleAccess'
-import { currencies } from './money'
+import { convert, currencies, money, scale } from './money'
 import { Workspace, forbidden, label, message, read, type Fields, type Write } from './api'
 import { Select } from './shared'
 import { Accountant } from './Accountant'
@@ -40,7 +41,9 @@ function Center({ demo, writable, name }: { demo: boolean; writable: boolean; na
   const tab = tabs.includes(selected) ? selected : 'overview'
   const entry = Number(params.get('entry'))
   const [settings, configure] = useState<Fields>()
-  const [currency, change] = useState('')
+  // Finance opens in the site currency and follows it. Amounts keep the currency they were recorded in.
+  const { currency: site, rates } = useCurrency()
+  const [currency, change] = useState<string>(site)
   const [version, refresh] = useState(0)
   const [denied, block] = useState(false)
   const deny = useCallback(() => block(true), [])
@@ -52,6 +55,19 @@ function Center({ demo, writable, name }: { demo: boolean; writable: boolean; na
     const timer = setTimeout(() => notify(''), 4000)
     return () => clearTimeout(timer)
   }, [success, version])
+  useEffect(() => change(site), [site])
+  const root = useRef<HTMLElement>(null)
+  useEffect(() => {
+    const section = root.current
+    if (!section) return
+    const observer = new ResizeObserver(([{ contentRect }]) => {
+      const width = contentRect.width
+      section.style.setProperty('--z', String(width > 900 ? Math.max(0.68, Math.min(1, width / 1450)) : 1))
+    })
+    observer.observe(section)
+    return () => observer.disconnect()
+  }, [])
+  const [separate, split] = useState(false)
   const locked = useRef(false)
   const dialog = useRef<HTMLDialogElement>(null)
   const [confirmation, ask] = useState<{ description: string; resolve: (accepted: boolean) => void }>()
@@ -69,7 +85,6 @@ function Center({ demo, writable, name }: { demo: boolean; writable: boolean; na
       (config) => {
         if (controller.signal.aborted) return
         configure(config)
-        change(config.currency)
       },
       (reason) => {
         if (controller.signal.aborted) return
@@ -78,7 +93,7 @@ function Center({ demo, writable, name }: { demo: boolean; writable: boolean; na
       }
     )
     return () => controller.abort()
-  }, [attempt, deny])
+  }, [attempt, deny, version])
 
   async function run(work: () => Promise<unknown>) {
     if (locked.current) return
@@ -120,6 +135,17 @@ function Center({ demo, writable, name }: { demo: boolean; writable: boolean; na
     else next.delete('entry')
     navigate(next)
   }
+  // Records in other currencies are shown at today's rate. What was recorded stays as it is.
+  const others: string[] = [
+    ...new Set<string>([
+      ...(settings?.currencies || []),
+      ...(settings?.balances || []).map((balance: Fields) => balance.currency),
+    ]),
+  ].filter((code) => code !== currency && rates?.[code] > 0 && rates[currency] > 0)
+  const joined = others.length > 0 && !separate
+  const table = joined
+    ? [currency, ...others].map((code) => code + ':' + Number(rates[code].toFixed(8))).join(',')
+    : undefined
   if (denied)
     return (
       <section className="fn card" role="alert">
@@ -128,7 +154,7 @@ function Center({ demo, writable, name }: { demo: boolean; writable: boolean; na
     )
   const toolbar = settings && (
     <div className="fn-row">
-      {<Select name="currency" options={demo ? ['USD', 'EGP'] : currencies} value={currency} onChange={change} />}
+      {<Select name="currency" options={currencies} value={currency} onChange={change} />}
       {writable && (
         <>
           <Preferences
@@ -151,6 +177,8 @@ function Center({ demo, writable, name }: { demo: boolean; writable: boolean; na
     <Workspace.Provider
       value={{
         currency,
+        rates: table,
+        approx: (amount, code) => (joined && code !== currency ? convert(amount, code, currency, rates) : null),
         settings: settings!,
         version,
         demo,
@@ -167,7 +195,7 @@ function Center({ demo, writable, name }: { demo: boolean; writable: boolean; na
         browse: (tab, filter = '', from = '', to = '') => navigate({ tab, filter, from, to }),
       }}
     >
-      <section className="fn" dir={uiDirection()}>
+      <section className="fn" dir={uiDirection()} ref={root}>
         <dialog
           ref={dialog}
           aria-label={t('Confirm')}
@@ -190,7 +218,19 @@ function Center({ demo, writable, name }: { demo: boolean; writable: boolean; na
             <h1>
               {t('Finance')} {!writable && !demo && <span className="fn-badge">{t('Read only')}</span>}
             </h1>
-            <p>{t('Run your company accounts, invoices, expenses, payroll and budget with your AI accountant.')}</p>
+            {others.length ? (
+              <p className="fn-approx">
+                {joined ? '≈ ' + t('Includes approximate conversions from') : t('Without records in')}{' '}
+                <bdi title={others.map((code) => money(convert(10 ** scale(code), code, currency, rates), currency) + ' / ' + code).join('\n')}>
+                  {others.join(', ')}
+                </bdi>
+                <button className="fn-link" onClick={() => split(joined)}>
+                  {joined ? t('Show only') : t('Include converted amounts')} {joined && <bdi>{currency}</bdi>}
+                </button>
+              </p>
+            ) : (
+              <p>{t('Run your company accounts, invoices, expenses, payroll and budget with your AI accountant.')}</p>
+            )}
           </div>
         </header>
         {(error || success || busy) && (
@@ -221,6 +261,18 @@ function Center({ demo, writable, name }: { demo: boolean; writable: boolean; na
           </div>
         )}
         {!settings && !error && <p role="status">{t('Loading…')}</p>}
+        {!others.length && !!settings?.currencies?.length && !settings.currencies.includes(currency) && (
+          <div className="fn-feedback" role="status">
+            <span>
+              {t('No records in this currency yet:')} <bdi>{currency}</bdi>. {t('Show records in')}
+            </span>
+            {settings.currencies.map((code: string) => (
+              <button key={code} onClick={() => change(code)}>
+                {code}
+              </button>
+            ))}
+          </div>
+        )}
         {settings && (
           <div className="fn-layout">
             <div>

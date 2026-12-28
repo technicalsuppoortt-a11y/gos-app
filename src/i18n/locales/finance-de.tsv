@@ -443,13 +443,12 @@ Run your company accounts, invoices, expenses, payroll and budget with your AI a
 More details	Weitere Details
 Receivables	Forderungen
 Net profit	Nettogewinn
-Upcoming payments	Anstehende Zahlungen
+Payments due	Zahlungen fällig
 Total payroll	Gehälter gesamt
-Commissions due	Fällige Provisionen
+Commission due	Provisionen
 Balance available now	Aktuell verfügbarer Saldo
 Hello	Hallo
 Top alerts	Wichtigste Hinweise
-Accountant online	Verbunden
 Dictate	Diktieren
 Attach a text or CSV file	Text- oder CSV-Datei anhängen
 File is too long for one message	Die Datei ist zu lang für eine Nachricht
@@ -465,3 +464,15 @@ Your largest expense is {category}: {amount}, {share} of the total. Review it fi
 You still have {amount} to collect. Follow up on unpaid invoices to improve your cash flow.	Es stehen noch {amount} aus. Fassen Sie bei offenen Rechnungen nach, um Ihren Cashflow zu verbessern.
 Expenses are higher than revenue in this period.	Die Ausgaben sind in diesem Zeitraum höher als der Umsatz.
 No recommendations for this period yet.	Noch keine Empfehlungen für diesen Zeitraum.
+Overdue invoices	Überfällige Rechnungen
+Unpaid invoices	Unbezahlte Rechnungen
+Subscriptions renewing soon	Abonnements vor der Verlängerung
+Salaries due for payment	Fällige Gehälter
+Upcoming recurring expenses	Anstehende wiederkehrende Ausgaben
+Commissions awaiting payment	Provisionen vor der Zahlung
+No records in this currency yet:	Noch keine Einträge in dieser Währung:
+Show records in	Einträge anzeigen in
+Includes approximate conversions from	Enthält ungefähr umgerechnete Beträge aus
+Without records in	Ohne Einträge in
+Show only	Nur anzeigen:
+Include converted amounts	Umgerechnete Beträge einbeziehen

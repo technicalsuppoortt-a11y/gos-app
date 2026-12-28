@@ -132,11 +132,14 @@ export function direction(row: Entry) {
 }
 
 export function Signed({ row }: { row: Entry }) {
+  const { currency, approx } = useFinance()
   const { tone, sign } = direction(row)
+  const value = approx?.(row.amount, row.currency) ?? null
   return (
     <bdi dir="ltr" className={tone}>
       {sign}
       {money(row.amount, row.currency)}
+      {value !== null && <small className="fn-near">≈ {money(value, currency)}</small>}
     </bdi>
   )
 }

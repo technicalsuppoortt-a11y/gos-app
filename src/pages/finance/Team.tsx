@@ -81,18 +81,19 @@ export function Shares({ row }: { row: Entry }) {
 }
 
 function History({ type, uid }: { type: string; uid?: string }) {
-  const { currency } = useFinance()
+  const { currency, rates, approx } = useFinance()
   const [page, go] = useState(1)
   const { record, notice } = useList(
-    'transactions' + query({ currency: type === 'product' ? undefined : currency, type, uid })
+    'transactions' + query({ currency: type === 'product' || rates ? undefined : currency, type, uid })
   )
   const rows =
     record?.items.filter((row) => !['void', 'cancelled'].includes(row.status) && !row.details.payroll_id) || []
-  const sum = (pending: boolean) =>
-    money(
-      rows.filter((row) => (row.status !== 'paid') === pending).reduce((sum, row) => sum + row.amount, 0),
-      currency
-    )
+  const total = (rows: Entry[]) => {
+    const converted = rows.some((row) => row.currency !== currency)
+    const value = (row: Entry) => (row.currency === currency ? row.amount : (approx?.(row.amount, row.currency) ?? 0))
+    return (converted ? '≈ ' : '') + money(rows.reduce((sum, row) => sum + value(row), 0), currency)
+  }
+  const sum = (pending: boolean) => total(rows.filter((row) => (row.status !== 'paid') === pending))
   return (
     <div className="fn-card">
       <h3>{label(type)}</h3>
@@ -102,10 +103,7 @@ function History({ type, uid }: { type: string; uid?: string }) {
           {uid && (
             <p>
               {t('Total earnings')}{' '}
-              {money(
-                rows.reduce((sum, row) => sum + row.amount, 0),
-                currency
-              )}{' '}
+              {total(rows)}{' '}
               {t('Paid')} {sum(false)} {t('Outstanding')} {sum(true)}
             </p>
           )}
@@ -320,9 +318,9 @@ function Payroll({ members, close }: { members: Member[]; close: () => void }) {
 }
 
 export function Team({ uid, select }: { uid: string; select: (uid: string) => void }) {
-  const { run, write, writable, currency, demo } = useFinance()
+  const { run, write, writable, currency, rates, demo } = useFinance()
   const { record, notice } = useRead<{ members: Member[] }>(demo ? 'team' + query({ currency }) : 'team')
-  const slips = useList('transactions' + query({ type: 'payroll', currency }))
+  const slips = useList('transactions' + query({ type: 'payroll', currency: rates ? undefined : currency }))
   const [creating, create] = useState(false)
   const members = record?.members || []
   const member = members.find((m) => m.uid === uid)

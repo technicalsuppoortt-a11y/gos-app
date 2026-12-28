@@ -31,6 +31,7 @@ const mocks = new Map([
   ['../../demo/mode', { isDemoSessionActive: () => true }],
   ['../../backend/gosApi', { gosRequest: () => assert.fail('Unexpected network request') }],
   ['../../backend/gosTransport', {}],
+  ['../../context/CurrencyContext', { useCurrency: () => ({ currency: 'EGP' }) }],
   ['../../utils/invoicePdf', {}],
   [
     '../../i18n/display',
@@ -107,7 +108,7 @@ test('viewer has no transaction, email, payment or AI write controls', () => {
 })
 
 test('demo dashboard reconciles to paginated entries and cash excludes unpaid invoices', () => {
-  for (const currency of ['USD', 'EGP']) {
+  for (const currency of ['USD', 'EGP', 'KWD']) {
     const report = sample('overview?currency=' + currency)
     const { from, to, cards, reports } = report
     const items = []
@@ -396,6 +397,38 @@ test('success expires after four seconds and the employee route returns to the t
   assert.deepEqual(selected, { tab: 'team', member: 'sara' })
   nodes.find((node) => node.props['aria-current'] === 'page').props.onClick()
   assert.deepEqual(selected, { tab: 'team' })
+})
+
+test('Finance opens in the site currency, follows it and offers recorded currencies', () => {
+  const changes = []
+  const context = (currency, currencies) => {
+    const values = [{ ...settings, currencies }, currency, 0, false, false, '', '']
+    let index = 0
+    return {
+      params: new URLSearchParams(),
+      navigate() {},
+      state: (initial) => {
+        if (index === 1) assert.equal(initial, 'EGP')
+        return [values[index++], (next) => changes.push(next)]
+      },
+      effect: (effect, dependencies) => dependencies?.length === 1 && dependencies[0] === 'EGP' && effect(),
+    }
+  }
+  const offers = (nodes) => nodes.filter((node) => node.type === 'button' && node.props.children === 'USD')
+  const [offer] = offers(componentTree('index', 'Center', context('EGP', ['USD'])))
+  assert.deepEqual(changes, ['EGP'])
+  offer.props.onClick()
+  assert.equal(changes[1], 'USD')
+  assert.equal(offers(componentTree('index', 'Center', context('EGP', ['EGP', 'USD']))).length, 0)
+})
+
+test('other currencies convert for display only and keep their own precision', () => {
+  const { convert } = load('./money')
+  const rates = { USD: 1, EGP: 50, KWD: 0.25 }
+  assert.equal(convert(10001, 'USD', 'EGP', rates), 500050)
+  assert.equal(convert(1000, 'KWD', 'EGP', rates), 20000)
+  assert.equal(convert(500, 'EGP', 'EGP', {}), 500)
+  assert.equal(convert(500, 'SDG', 'EGP', rates), null)
 })
 
 test('approved proposals open the created entry without exposing raw data', () => {

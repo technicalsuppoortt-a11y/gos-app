@@ -443,13 +443,12 @@ Run your company accounts, invoices, expenses, payroll and budget with your AI a
 More details	تفاصيل أكثر
 Receivables	المستحقات
 Net profit	صافي الربح
-Upcoming payments	المدفوعات القادمة
+Payments due	المدفوعات القادمة
 Total payroll	إجمالي الرواتب
-Commissions due	العمولات المستحقة
+Commission due	العمولات المستحقة
 Balance available now	الرصيد المتاح حاليًا
 Hello	مرحبًا يا
 Top alerts	أهم التنبيهات
-Accountant online	متصل
 Dictate	إملاء صوتي
 Attach a text or CSV file	إرفاق ملف نصي أو CSV
 File is too long for one message	الملف أطول من الحد المسموح لرسالة واحدة
@@ -465,3 +464,15 @@ Your largest expense is {category}: {amount}, {share} of the total. Review it fi
 You still have {amount} to collect. Follow up on unpaid invoices to improve your cash flow.	لديك مستحقات لم تُحصَّل بقيمة {amount}. تابع الفواتير غير المدفوعة لتحسين التدفق النقدي.
 Expenses are higher than revenue in this period.	المصروفات أعلى من الإيرادات في هذه الفترة.
 No recommendations for this period yet.	لا توجد توصيات لهذه الفترة بعد.
+Overdue invoices	فواتير متأخرة الدفع
+Unpaid invoices	فواتير غير مدفوعة
+Subscriptions renewing soon	اشتراكات تتجدد قريبًا
+Salaries due for payment	رواتب مستحقة الدفع
+Upcoming recurring expenses	مصروفات متكررة قادمة
+Commissions awaiting payment	عمولات بانتظار الدفع
+No records in this currency yet:	لا توجد سجلات بهذه العملة بعد:
+Show records in	اعرض السجلات بعملة
+Includes approximate conversions from	الأرقام شاملة مبالغ محوّلة تقريبيًا من
+Without records in	من غير السجلات المسجلة بعملة
+Show only	اعرض فقط
+Include converted amounts	أضف المبالغ المحوّلة

@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
-import { translateText as t } from '../../i18n/display'
+import { translateText as t, useUILanguage } from '../../i18n/display'
 import { useFinance, read, message, forbidden, type Fields, type Page } from './api'
 export function useRead<T = Fields>(path: string, load = read<T>) {
   const { version, deny } = useFinance()
   const [attempt, retry] = useState(0)
-  const key = [path, version, attempt].join('|')
+  // Sample records are written in the page language, so a language change reads them again.
+  const key = [path, version, attempt, useUILanguage()].join('|')
   const [state, set] = useState<{ key: string; record?: T; error?: string }>()
   useEffect(() => {
     if (!path) return
