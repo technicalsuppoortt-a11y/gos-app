@@ -5,8 +5,7 @@
 .aia-check{display:flex;align-items:center;gap:8px;font-size:12px}
 .saw-workspace .aia-check input{min-height:0;width:16px;height:16px;padding:0}
 .aia-bad{color:#dc2626}
-.saw-workspace .aia-lock{display:flex;gap:8px;margin:0}
-.aia-lock svg,.aia-privacy>svg{flex-shrink:0}
+.aia-privacy>svg{flex-shrink:0}
 .aia-privacy{display:flex;gap:14px;align-items:flex-start}
 .aia-privacy>svg{color:#7C3AED}
 .saw-workspace .aia-privacy p{margin:6px 0 0}

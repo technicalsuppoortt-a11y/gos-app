@@ -1125,7 +1125,6 @@
   "Key added": "Schlüssel vorhanden",
   "Needs a key": "Schlüssel fehlt",
   "Saved. It applies to the next message.": "Gespeichert. Gilt ab der nächsten Nachricht.",
-  "Locked while Meta reviews the ads app. It keeps its own server settings, and no other agent uses them.": "Gesperrt, solange Meta die Anzeigen-App prüft. Er behält seine eigenen Servereinstellungen, die kein anderer Agent nutzt.",
   "Agent is on": "Agent ist aktiv",
   "When it is off, nothing is sent to the AI.": "Wenn er aus ist, wird nichts an die KI gesendet.",
   "Leave it empty to use the default model.": "Leer lassen, um das Standardmodell zu verwenden.",

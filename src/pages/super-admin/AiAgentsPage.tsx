@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { AlertTriangle, Bot, CheckCircle2, FileText, Landmark, Lock, Megaphone, MessageCircle, PanelsTopLeft, PlugZap, RefreshCw, Save, ShieldCheck, Sparkles, Workflow } from 'lucide-react';
+import { AlertTriangle, Bot, CheckCircle2, FileText, Landmark, Megaphone, MessageCircle, PanelsTopLeft, PlugZap, RefreshCw, Save, ShieldCheck, Sparkles, Workflow } from 'lucide-react';
 import { gosRequest } from '../../backend/gosApi';
 import { translateText as t, useUILanguage } from '../../i18n/display';
 import './admin-workspace.css';
@@ -26,7 +26,6 @@ const RESULTS: Record<string, string> = {
 
 type Agent = {
   id: keyof typeof AGENTS;
-  locked: boolean;
   enabled: boolean;
   ready: boolean;
   model: string | null;
@@ -85,47 +84,35 @@ function AgentCard({ agent, serverKey, onSaved }: { agent: Agent; serverKey: boo
             <p>{t(about)}</p>
           </div>
         </div>
-        <span className={`saw-badge ${agent.locked ? '' : agent.enabled && agent.ready ? 'saw-connected' : agent.enabled ? 'saw-pending' : ''}`}>{t(agent.locked ? 'Locked' : state)}</span>
+        <span className={`saw-badge ${agent.enabled && agent.ready ? 'saw-connected' : agent.enabled ? 'saw-pending' : ''}`}>{t(state)}</span>
       </div>
 
-      {agent.locked ? (
-        <>
-          <p className="aia-lock"><Lock size={15} />{t('Locked while Meta reviews the ads app. It keeps its own server settings, and no other agent uses them.')}</p>
-          <div className="saw-meta-field">
-            <span className="saw-meta-field-label">{t('AI model')}</span>
-            <code dir="ltr">{agent.default_model}</code>
-          </div>
-        </>
-      ) : (
-        <>
-          <label className="saw-switch-row aia-switch">
-            <span><b>{t('Agent is on')}</b><small>{t('When it is off, nothing is sent to the AI.')}</small></span>
-            <input type="checkbox" role="switch" checked={enabled} onChange={event => setEnabled(event.target.checked)} />
+      <label className="saw-switch-row aia-switch">
+        <span><b>{t('Agent is on')}</b><small>{t('When it is off, nothing is sent to the AI.')}</small></span>
+        <input type="checkbox" role="switch" checked={enabled} onChange={event => setEnabled(event.target.checked)} />
+      </label>
+      <label className="saw-meta-field">
+        <span className="saw-meta-field-label">{t('AI model')}</span>
+        <input dir="ltr" autoComplete="off" maxLength={80} placeholder={agent.default_model} value={model} onChange={event => setModel(event.target.value)} />
+        <span className="saw-meta-field-hint">{t('Leave it empty to use the default model.')}</span>
+      </label>
+      <div className="saw-meta-field">
+        <label className="saw-meta-field-label" htmlFor={`aia-key-${agent.id}`}>{t('Its own OpenAI key')}</label>
+        <input id={`aia-key-${agent.id}`} dir="ltr" type="password" autoComplete="new-password" maxLength={255} disabled={removeKey} placeholder={agent.has_key ? '••••••••' : ''} value={key} onChange={event => setKey(event.target.value)} />
+        <span className={agent.key_unreadable ? 'saw-meta-field-hint aia-bad' : 'saw-meta-field-hint'}>
+          {t(agent.key_unreadable ? 'The saved key cannot be read. Enter it again.' : agent.has_key ? 'A key is saved. Leave it empty to keep it.' : serverKey ? 'Empty: it uses the server key.' : 'Empty: the server has no key either.')}
+        </span>
+        {agent.has_key && (
+          <label className="aia-check">
+            <input type="checkbox" checked={removeKey} onChange={event => { setRemoveKey(event.target.checked); setKey(''); }} />
+            {t('Remove this key when I save')}
           </label>
-          <label className="saw-meta-field">
-            <span className="saw-meta-field-label">{t('AI model')}</span>
-            <input dir="ltr" autoComplete="off" maxLength={80} placeholder={agent.default_model} value={model} onChange={event => setModel(event.target.value)} />
-            <span className="saw-meta-field-hint">{t('Leave it empty to use the default model.')}</span>
-          </label>
-          <div className="saw-meta-field">
-            <label className="saw-meta-field-label" htmlFor={`aia-key-${agent.id}`}>{t('Its own OpenAI key')}</label>
-            <input id={`aia-key-${agent.id}`} dir="ltr" type="password" autoComplete="new-password" maxLength={255} disabled={removeKey} placeholder={agent.has_key ? '••••••••' : ''} value={key} onChange={event => setKey(event.target.value)} />
-            <span className={agent.key_unreadable ? 'saw-meta-field-hint aia-bad' : 'saw-meta-field-hint'}>
-              {t(agent.key_unreadable ? 'The saved key cannot be read. Enter it again.' : agent.has_key ? 'A key is saved. Leave it empty to keep it.' : serverKey ? 'Empty: it uses the server key.' : 'Empty: the server has no key either.')}
-            </span>
-            {agent.has_key && (
-              <label className="aia-check">
-                <input type="checkbox" checked={removeKey} onChange={event => { setRemoveKey(event.target.checked); setKey(''); }} />
-                {t('Remove this key when I save')}
-              </label>
-            )}
-          </div>
-          <label className="saw-meta-field">
-            <span className="saw-meta-field-label">{t('Extra instructions')}</span>
-            <textarea dir="auto" rows={3} maxLength={2000} value={instructions} onChange={event => setInstructions(event.target.value)} />
-          </label>
-        </>
-      )}
+        )}
+      </div>
+      <label className="saw-meta-field">
+        <span className="saw-meta-field-label">{t('Extra instructions')}</span>
+        <textarea dir="auto" rows={3} maxLength={2000} value={instructions} onChange={event => setInstructions(event.target.value)} />
+      </label>
 
       {message && (
         <div className={message.ok ? 'saw-notice' : 'saw-warning'} role={message.ok ? 'status' : 'alert'}>
@@ -133,12 +120,10 @@ function AgentCard({ agent, serverKey, onSaved }: { agent: Agent; serverKey: boo
           <span>{t(message.text)}</span>
         </div>
       )}
-      {!agent.locked && (
-        <div className="saw-actions aia-actions">
-          <button type="submit" className="saw-primary" disabled={!dirty || busy !== ''}><Save size={15} />{t(busy === 'save' ? 'Saving…' : 'Save')}</button>
-          <button type="button" disabled={dirty || busy !== ''} title={dirty ? t('Save first') : undefined} onClick={() => void test()}><PlugZap size={15} />{t(busy === 'test' ? 'Checking…' : 'Test connection')}</button>
-        </div>
-      )}
+      <div className="saw-actions aia-actions">
+        <button type="submit" className="saw-primary" disabled={!dirty || busy !== ''}><Save size={15} />{t(busy === 'save' ? 'Saving…' : 'Save')}</button>
+        <button type="button" disabled={dirty || busy !== ''} title={dirty ? t('Save first') : undefined} onClick={() => void test()}><PlugZap size={15} />{t(busy === 'test' ? 'Checking…' : 'Test connection')}</button>
+      </div>
     </form>
   );
 }
