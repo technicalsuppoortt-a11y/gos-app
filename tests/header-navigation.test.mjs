@@ -21,6 +21,13 @@ test('direct links to nested records and editors have valid module parents', () 
   for (const [path, parent] of cases) assert.equal(parentWorkspaceLocation(path), parent);
 });
 
+test('Finance details return to the originating tab', () => {
+  assert.equal(parentWorkspaceLocation('/dashboard/finance', '?tab=transactions&entry=42'), '/dashboard/finance?tab=transactions');
+  assert.equal(parentWorkspaceLocation('/dashboard/finance', '?tab=team&member=alex&entry=4'), '/dashboard/finance?tab=team&member=alex');
+  assert.equal(parentWorkspaceLocation('/dashboard/finance', '?tab=team&member=alex'), '/dashboard/finance?tab=team');
+  assert.equal(parentWorkspaceLocation('/dashboard/finance', '?tab=reports'), null);
+});
+
 test('discount editors return to the discount list rather than an unmatched URL', () => {
   assert.equal(parentWorkspaceLocation('/dashboard/products-payments/discounts/new'), '/dashboard/products-payments?tab=discounts');
   assert.equal(parentWorkspaceLocation('/dashboard/products-payments/discounts/discount-1/edit'), '/dashboard/products-payments?tab=discounts');

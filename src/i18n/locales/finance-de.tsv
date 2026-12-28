@@ -1,0 +1,441 @@
+Finance	Finanzen
+Manage invoices, expenses, payroll and cash flow.	Rechnungen, Ausgaben, Gehälter und Cashflow verwalten.
+Partial	Teilweise bezahlt
+Estimate	Schätzung
+Missing opening	Anfangsbestand fehlt
+Commitments exceed cash	Verpflichtungen übersteigen die Liquidität
+Forecast deficit	Erwartetes Defizit
+Earnings	Verdienst
+Profit margin	Gewinnmarge
+Revenue growth	Umsatzwachstum
+Expense ratio	Kostenquote
+Payroll ratio	Lohnquote am Umsatz
+Marketing ratio	Marketingquote am Umsatz
+Commission ratio	Provisionsquote am Verkauf
+Average monthly expenses	Durchschnittliche Monatsausgaben
+Net cash flow	Netto-Cashflow
+Recurring revenue	Wiederkehrender Umsatz
+Recurring expenses	Wiederkehrende Ausgaben
+Cash in	Einzahlungen
+Cash out	Auszahlungen
+Payables	Verbindlichkeiten
+Remaining	Restbetrag
+Pending sales	Bestellungen mit ausstehender Zahlung
+Salary	Gehalt
+Collected	Zahlungseingänge
+Bps	Provisionssatz
+Paid on	Bezahlt am
+Sale id	Verkaufs-ID
+Order id	Bestell-ID
+Invoice id	Rechnungs-ID
+Lead id	Lead-ID
+Payroll id	Abrechnungs-ID
+Schedule id	Zeitplan-ID
+Next payment	Nächste Zahlung
+Adjustment	Anpassung
+Tax bps	Steuersatz
+Employee	Mitarbeiter
+Cancel invoice	Rechnung stornieren
+Void entry	Buchung stornieren
+Emails	E-Mails
+Colour	Farbe
+Tax id	Steuernummer
+Invoice template	Rechnungsvorlage
+Payslip template	Gehaltsvorlage
+Cycle	Abrechnungszyklus
+Kind	Rechnungsart
+Paid by	Bezahlt von
+Due	Fällig am
+Party	Kunde oder Lieferant
+Id	ID
+Source id	Quell-ID
+Recurring income	Wiederkehrende Einnahmen
+Auto renew	Automatisch verlängern
+Bonus	Bonus
+Advances	Vorschüsse
+Deductions	Abzüge
+Net	Netto
+Obligations	Verpflichtungen
+Headroom	Finanzspielraum
+Cash	Barmittel
+Quarterly	Vierteljährlich
+Profit	Nettogewinn
+Payroll	Lohnabrechnung
+Expense	Ausgabe
+Income	Einnahmen
+Sale	Verkauf
+Product id	Produkt-ID
+Department	Abteilung
+Uid	Mitarbeiter-ID
+Void	Storniert
+Reserved	Reserviert
+Product commission	Produktprovision
+Pending commissions	Offene Provisionen
+Scheduled report	Geplanter Bericht
+External approved	Externer Versand genehmigt
+Approve this proposal?	Diesen Vorschlag umsetzen?
+Revise proposal	Vorschlag überarbeiten
+AI Accountant unavailable	KI-Buchhalter nicht verfügbar
+Monthly financial summary	Monatliche Finanzübersicht
+How can I reduce expenses?	Wie kann ich Ausgaben senken?
+Plan next month’s budget	Budget für nächsten Monat planen
+Draft a customer invoice	Kundenrechnung entwerfen
+Prepare payroll	Gehaltsabrechnung vorbereiten
+Compare subscription prices	Abopreise vergleichen
+AI Accountant	KI-Buchhalter
+How can I help with your finances today?	Wie kann ich heute bei Ihren Finanzen helfen?
+Ask the accountant	Buchhalter fragen
+Request failed	Anfrage fehlgeschlagen
+Salaries	Gehälter
+Contractors	Auftragnehmer
+Rent	Miete
+Operations	Betrieb
+Equipment	Ausstattung
+Travel	Reisen
+Recurring expense	Wiederkehrende Ausgabe
+Invalid amount	Ungültiger Betrag
+Schedules	Zeitpläne
+Create Transaction	Transaktion erstellen
+Supplier	Lieferant
+Reimbursement	Kostenerstattung
+Bills	Privatrechnungen
+Auto renewal	Automatische Verlängerung
+Add item	Position hinzufügen
+Expenses	Ausgaben
+Available cash	Verfügbare Mittel
+Checkouts awaiting payment	Bestellungen mit ausstehender Zahlung
+No opening balance	Kein Anfangsbestand
+Latest transactions	Letzte Transaktionen
+AI Accountant recommendation	Empfehlung des KI-Buchhalters
+Personal expenses	Private Ausgaben
+Monthly plan	Monatsplan
+Forecast	Prognose
+Classic	Klassisch
+Modern	Modern
+Finance settings	Finanzeinstellungen
+Opening balance	Anfangsbestand
+Save settings and default currency	Einstellungen und Standardwährung speichern
+Entry	Buchung
+Skipped	Übersprungen
+Finance access denied. Contact your workspace owner.	Kein Finanzzugriff. Wenden Sie sich an den Arbeitsbereichsinhaber.
+Alert	Warnung
+Team & Payroll	Team und Gehälter
+Sync sales	Verkäufe synchronisieren
+Net salary	Nettogehalt
+Payslip	Gehaltsabrechnung
+Profit loss	Gewinn und Verlust
+Cash flow	Cashflow
+Monthly summary	Monatsübersicht
+I approve sending financial reports to these email addresses.	Ich genehmige den Versand von Finanzberichten an diese E-Mail-Adressen.
+In app	In der App
+Scheduled reports	Geplante Berichte
+Schedule report?	Bericht planen?
+Email addresses, comma separated	E-Mail-Adressen, durch Kommas getrennt
+Member IDs, comma separated	Mitglieds-IDs, durch Kommas getrennt
+Schedule report	Bericht planen
+Deliveries	Zustellungen
+Stop future deliveries?	Künftige Zustellungen stoppen?
+All reports	Alle Berichte
+No records found	Keine Einträge gefunden
+Split commission	Provision aufteilen
+Rate	Satz
+Replace commission rules for this sale?	Provisionsregeln für diesen Verkauf ersetzen?
+Page total	Seitensumme
+Biweekly	Alle zwei Wochen
+Create pending payroll?	Offene Gehaltsabrechnung erstellen?
+Set a salary in this currency first.	Legen Sie zuerst ein Gehalt in dieser Währung fest.
+Create payroll	Gehaltsabrechnung erstellen
+This only records a payment or refund. UpKlick does not move money.	Dies erfasst nur eine Zahlung oder Erstattung. UpKlick überweist kein Geld.
+Approve commission	Provision genehmigen
+Void payment	Zahlungseintrag stornieren
+Record payment	Zahlung erfassen
+Record refund	Erstattung erfassen
+Send invoice	Rechnung senden
+Preview email	E-Mail-Vorschau
+PDF logo	PDF-Logo
+Revenue vs expenses	Umsatz und Ausgaben
+Monthly profit	Monatsgewinn
+Expense breakdown	Ausgabenverteilung
+Income breakdown	Einnahmenverteilung
+Recurring revenue vs expenses	Wiederkehrende Umsätze und Ausgaben
+Low cash	Geringe Liquidität
+Cash is at or below the reserve threshold.	Die Mittel liegen an oder unter der Reservegrenze.
+Review discretionary spending before paying bills.	Prüfen Sie optionale Ausgaben vor der Rechnungszahlung.
+Pending payroll will reduce cash.	Offene Gehälter verringern die Liquidität.
+Reserve funds and verify deductions.	Mittel reservieren und Abzüge prüfen.
+Pending commission	Offene Provision
+Collected sales have unsettled commissions.	Für bezahlte Verkäufe sind Provisionen offen.
+Review approval and payroll inclusion.	Genehmigung und Aufnahme in die Abrechnung prüfen.
+Commission adjustment	Provisionskorrektur
+A settled commission differs from the current entitlement.	Die gezahlte Provision weicht vom aktuellen Anspruch ab.
+Reconcile the difference with payroll.	Differenz mit der Abrechnung abgleichen.
+Unpaid invoice	Offene Rechnung
+An issued invoice remains open.	Eine ausgestellte Rechnung ist noch offen.
+Check the due date and confirm settlement.	Fälligkeit prüfen und Zahlung bestätigen.
+An invoice is past due and affects cash planning.	Eine überfällige Rechnung beeinflusst die Liquiditätsplanung.
+Follow up with the counterparty.	Bei der Gegenpartei nachfragen.
+Outstanding sale	Offener Verkauf
+Earned sales exceed collections.	Die Umsätze übersteigen die Zahlungseingänge.
+Verify the remaining balance with the customer.	Restbetrag mit dem Kunden prüfen.
+A subscription is due for renewal.	Ein Abo muss verlängert werden.
+Review usage and renewal terms.	Nutzung und Verlängerungsbedingungen prüfen.
+A recurring charge is due.	Eine wiederkehrende Gebühr ist fällig.
+Check the bill and reserve funds.	Rechnung prüfen und Mittel reservieren.
+Expected receipts are unconfirmed.	Erwartete Eingänge sind unbestätigt.
+Check collection before recording income.	Eingang vor der Buchung prüfen.
+Unusual expense	Ungewöhnliche Ausgabe
+Expense exceeds three times the prior average.	Ausgabe übersteigt das Dreifache des bisherigen Durchschnitts.
+Verify the receipt and check for duplicates.	Beleg und mögliche Duplikate prüfen.
+Expense increase	Ausgabenanstieg
+Spending grew more than 20% over the prior period.	Ausgaben stiegen um mehr als 20 % gegenüber der Vorperiode.
+Compare the largest expense categories.	Größte Ausgabenkategorien vergleichen.
+Revenue decline	Umsatzrückgang
+Revenue fell from the prior period.	Der Umsatz sank gegenüber der Vorperiode.
+Review sales volume and refunds.	Verkaufsvolumen und Erstattungen prüfen.
+Commission change	Provisionsänderung
+Supplier invoice	Lieferantenrechnung
+Shares	Provisionsanteile
+Refund events	Erstattungen
+Origin	Ursprungsbuchung
+Paid at	Zahlungszeitpunkt
+Scheduled date	Geplantes Datum
+Settlements	Abrechnungen
+Expense id	Ausgaben-ID
+This week	Diese Woche
+This month	Dieser Monat
+This year	Dieses Jahr
+Review payment history	Zahlungsverlauf prüfen
+Total earnings	Gesamtverdienst
+Next billing date	Nächstes Rechnungsdatum
+More	Mehr
+PDF	PDF
+CSV	CSV
+Transactions	Transaktionen
+Reports	Berichte
+Overview	Übersicht
+Service	Dienst
+Software	Software
+Tax	Steuer
+Description	Beschreibung
+Price	Preis
+Quantity	Menge
+Paid	Bezahlt
+Cancelled	Storniert
+Overdue	Überfällig
+Pending	Ausstehend
+Sales	Verkäufe
+Approved	Genehmigt
+Verified	Verifiziert
+Rejected	Abgelehnt
+Amount	Betrag
+Gross	Brutto
+Refunded	Erstattet
+Next	Weiter
+Name	Name
+Position	Position
+Role	Rolle
+Calendar	Kalender
+Time	Uhrzeit
+Payment	Zahlung
+Email	E-Mail
+History	Verlauf
+End	Ende
+Type	Typ
+Frequency	Frequenz
+Scope	Geltungsbereich
+Direction	Richtung
+Category	Kategorie
+Period	Zeitraum
+Sort	Sortieren
+Order	Bestellung
+Currency	Währung
+Report	Bericht
+Status	Status
+Draft	Entwurf
+From	Von
+To	Bis
+Method	Methode
+Logo	Logo
+Phone	Telefon
+Address	Adresse
+Active	Aktiv
+Today	Heute
+Unpaid	Unbezahlt
+Customer	Kunde
+Source	Quelle
+Notes	Notizen
+Date	Datum
+Items	Elemente
+Created at	Erstellt am
+Updated at	Aktualisiert am
+Actor	Akteur
+Action	Aktion
+Before	Vorher
+After	Nachher
+Details	Details
+Result	Ergebnis
+Reason	Grund
+Options	Optionen
+Channel	Kanal
+Recipients	Empfänger
+Timezone	Zeitzone
+Subject	Betreff
+Body	Nachrichtentext
+Member	Mitglied
+Subscription	Abonnement
+Payments	Zahlungen
+Commissions	Provisionen
+Subtotal	Zwischensumme
+Budget	Budget
+Weekly	Wöchentlich
+Monthly	Monatlich
+Yearly	Jährlich
+Personal	Persönlich
+Company	Unternehmen
+Outstanding	Ausstehend
+Commission	Provision
+Invoice	Rechnung
+Refund	Rückerstattung
+Marketing	Marketing
+Product	Produkt
+Other	Sonstiges
+Sent	Gesendet
+Failed	Fehlgeschlagen
+Success	Erfolgreich
+Sending	Wird gesendet
+Approval	Freigabe
+Enabled	Aktiviert
+Disabled	Deaktiviert
+Approve	Freigeben
+Edit	Bearbeiten
+Reject	Ablehnen
+User	Benutzer
+Close	Schließen
+Conversations	Unterhaltungen
+New conversation	Neues Gespräch
+Send	Senden
+Read only	Schreibgeschützt
+Direct	Direkt
+Invoices	Rechnungen
+Custom	Benutzerdefiniert
+Purchases	Käufe
+Number	Zahl
+Text	Text
+Remove	Entfernen
+Save	Speichern
+Cancel	Abbrechen
+Plan	Tarif
+Revenue	Umsatz
+Upcoming	Bevorstehend
+Alerts	Warnungen
+Dismiss	Ausblenden
+Month	Monat
+Week	Woche
+Last month	Letzter Monat
+Year	Jahr
+Apply	Anwenden
+Settings	Einstellungen
+Team	Team
+Demo	Demo
+Minimal	Minimal
+Tab	Tab
+Sync	Synchronisieren
+Synced	Synchronisiert
+Saved	Gespeichert
+Loading…	Wird geladen…
+Page	Seite
+Discount	Rabatt
+Total	Gesamt
+Right	Rechts
+Left	Links
+Subscriptions	Abonnements
+Summary	Zusammenfassung
+Notifications	Benachrichtigungen
+Performance	Leistung
+Daily	Täglich
+All	Alle
+Yes	Ja
+No	Nein
+Previous	Zurück
+Products	Produkte
+Search	Suchen
+Schedule	Zeitplan
+Paused	Pausiert
+Refunds	Rückerstattungen
+Back	Zurück
+Attachments	Anhänge
+Upload	Hochladen
+Retry	Erneut versuchen
+Renewal	Verlängerung
+Confirm	Bestätigen
+Asc	Aufsteigend
+Desc	Absteigend
+Partially refunded	Teilweise erstattet
+Reversed	Storniert
+Succeeded	Erfolgreich
+Earned	Verdient
+Refund on	Erstattungsdatum
+Manual refund	Manuelle Erstattung
+Manual date	Manuelles Datum
+Approved by	Genehmigt von
+Mime	Dateityp
+Through	Bis
+Invoice email	Rechnungs-E-Mail
+A4 letterhead image	Briefpapier als A4-Bild
+Assistant	Assistent
+Company expense	Betriebsausgabe
+Personal expense	Private Ausgabe
+Other income	Sonstige Einnahmen
+Sales manager	Vertriebsleiterin
+Designer	Designer
+Accountant	Buchhalterin
+Bank	Bank
+Hosting	Hosting
+Review the overdue invoice for Delta.	Prüfen Sie die überfällige Rechnung für Delta.
+Which invoices are overdue?	Welche Rechnungen sind überfällig?
+Threshold	Schwellenwert
+Prefix	Präfix
+Logo unavailable. The PDF will be saved without it.	Logo nicht verfügbar. Die PDF-Datei wird ohne Logo gespeichert.
+Next run	Nächste Ausführung
+Add employee	Mitarbeiter hinzufügen
+More filters	Weitere Filter
+Finance sales	Vertrieb
+Vendor	Lieferant
+Recipient	Empfänger
+Employees	Mitarbeiter
+Profiles	Profile
+Url	URL
+Open entry	Eintrag öffnen
+Payment amount required	Zahlungsbetrag erforderlich
+Payment exceeds the remaining amount	Die Zahlung übersteigt den Restbetrag
+Payment date precedes the invoice date	Das Zahlungsdatum liegt vor dem Rechnungsdatum
+Discount must be less than the subtotal	Der Rabatt muss kleiner als die Zwischensumme sein
+Commission shares exceed 100%	Die Provisionsanteile übersteigen 100 %
+Payroll already exists for this employee and month	Für diese Person und diesen Monat liegt bereits eine Abrechnung vor
+Net salary cannot be negative	Das Nettogehalt darf nicht negativ sein
+An invoice already exists for this sale	Für diesen Verkauf gibt es bereits eine Rechnung
+Sale amount and currency must match the invoice	Verkaufsbetrag und Währung müssen mit der Rechnung übereinstimmen
+Date cannot be in the future	Das Datum darf nicht in der Zukunft liegen
+Cannot reach the Upklick API. Check your connection and try again.	Die Upklick-API ist nicht erreichbar. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut.
+The request timed out. Please try again.	Zeitüberschreitung bei der Anfrage. Bitte erneut versuchen.
+Invalid category	Ungültige Kategorie
+Use a schedule for future payments	Planen Sie zukünftige Zahlungen über einen Zeitplan
+Refund exceeds collection or predates payment	Die Erstattung übersteigt den Zahlungseingang oder liegt vor der Zahlung
+Only payments without refunds can be reversed	Nur Zahlungen ohne Erstattungen können storniert werden
+Sync in progress	Synchronisierung läuft
+Recipient needs Finance access	Der Empfänger benötigt Zugriff auf Finanzen
+Already recorded	Bereits erfasst
+Unsupported currency	Nicht unterstützte Währung
+Invoice changed. Preview again.	Rechnung geändert. Öffnen Sie die Vorschau erneut.
+Invoice email failed. Check delivery before creating a new preview.	Rechnungsversand fehlgeschlagen. Prüfen Sie die Zustellung vor einer neuen Vorschau.
+Data changed. Request a new draft.	Daten geändert. Fordern Sie einen neuen Entwurf an.
+Platform email is not configured	Plattform-E-Mail ist nicht eingerichtet
+Invoice unavailable for sending	Rechnung kann nicht versendet werden
+Salary profile required	Gehaltsprofil erforderlich
+Unknown product	Unbekanntes Produkt
+Unknown member	Unbekanntes Mitglied
+Finance access denied	Zugriff auf Finanzen verweigert
+Finance record not found	Finanzeintrag nicht gefunden
+Operation conflicts with the current record state	Der aktuelle Eintragsstatus lässt diesen Vorgang nicht zu
+Invalid finance values or dates	Ungültige Finanzwerte oder Datumsangaben
+Finance request failed	Finanzanfrage fehlgeschlagen

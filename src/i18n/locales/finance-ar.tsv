@@ -1,0 +1,441 @@
+Finance	المالية
+Manage invoices, expenses, payroll and cash flow.	إدارة الفواتير والمصروفات والرواتب والتدفق النقدي.
+Partial	مدفوع جزئيًا
+Estimate	تقدير
+Missing opening	لا يوجد رصيد افتتاحي
+Commitments exceed cash	الالتزامات تتجاوز السيولة
+Forecast deficit	عجز متوقع
+Earnings	الأرباح
+Profit margin	هامش الربح
+Revenue growth	نمو الإيرادات
+Expense ratio	نسبة المصروفات
+Payroll ratio	الرواتب إلى الإيرادات
+Marketing ratio	التسويق إلى الإيرادات
+Commission ratio	العمولات إلى المبيعات
+Average monthly expenses	متوسط المصروفات الشهرية
+Net cash flow	صافي التدفق النقدي
+Recurring revenue	الإيرادات المتكررة
+Recurring expenses	المصروفات المتكررة
+Cash in	النقد الوارد
+Cash out	النقد الصادر
+Payables	المبالغ واجبة السداد
+Remaining	المتبقي
+Pending sales	طلبات شراء بانتظار الدفع
+Salary	الراتب
+Collected	المبالغ المحصّلة
+Bps	نسبة العمولة
+Paid on	تاريخ الدفع
+Sale id	معرّف البيع
+Order id	معرّف الطلب
+Invoice id	معرّف الفاتورة
+Lead id	معرّف العميل المحتمل
+Payroll id	معرّف مسير الرواتب
+Schedule id	معرّف الجدول
+Next payment	الدفعة التالية
+Adjustment	تسوية
+Tax bps	نسبة الضريبة
+Employee	الموظف
+Cancel invoice	إلغاء الفاتورة
+Void entry	إبطال القيد
+Emails	رسائل البريد الإلكتروني
+Colour	اللون
+Tax id	الرقم الضريبي
+Invoice template	قالب الفاتورة
+Payslip template	قالب قسيمة الراتب
+Cycle	دورة الفوترة
+Kind	نوع الفاتورة
+Paid by	الدافع
+Due	تاريخ الاستحقاق
+Party	العميل أو المورّد
+Id	المعرّف
+Source id	معرّف المصدر
+Recurring income	دخل متكرر
+Auto renew	التجديد التلقائي
+Bonus	مكافأة
+Advances	السلف
+Deductions	الخصومات
+Net	الصافي
+Obligations	الالتزامات
+Headroom	المتاح بعد الالتزامات
+Cash	النقد
+Quarterly	ربع سنوي
+Profit	صافي الربح
+Payroll	الرواتب
+Expense	مصروف
+Income	الدخل
+Sale	عملية بيع
+Product id	معرّف المنتج
+Department	القسم
+Uid	معرّف الموظف
+Void	مُبطل
+Reserved	محجوز
+Product commission	عمولة المنتج
+Pending commissions	العمولات المعلقة
+Scheduled report	تقرير مجدول
+External approved	تمت الموافقة على الإرسال الخارجي
+Approve this proposal?	هل توافق على تنفيذ هذا المقترح؟
+Revise proposal	عدّل المقترح
+AI Accountant unavailable	المحاسب الذكي غير متاح
+Monthly financial summary	ملخص مالي شهري
+How can I reduce expenses?	كيف أخفض المصروفات؟
+Plan next month’s budget	خطط لميزانية الشهر المقبل
+Draft a customer invoice	أعدّ مسودة فاتورة لعميل
+Prepare payroll	جهّز مسير الرواتب
+Compare subscription prices	قارن أسعار الاشتراكات
+AI Accountant	المحاسب الذكي
+How can I help with your finances today?	كيف يمكنني مساعدتك في شؤونك المالية اليوم؟
+Ask the accountant	اسأل المحاسب
+Request failed	تعذر تنفيذ الطلب
+Salaries	الرواتب
+Contractors	المتعاقدون
+Rent	الإيجار
+Operations	التشغيل
+Equipment	المعدات
+Travel	السفر
+Recurring expense	مصروف متكرر
+Invalid amount	المبلغ غير صالح
+Schedules	الجداول
+Create Transaction	إنشاء معاملة
+Supplier	مورّد
+Reimbursement	تعويض موظف
+Bills	الفواتير الشخصية
+Auto renewal	التجديد التلقائي
+Add item	إضافة بند
+Expenses	المصروفات
+Available cash	الرصيد النقدي المتاح
+Checkouts awaiting payment	طلبات شراء بانتظار الدفع
+No opening balance	لم يُحدّد رصيد افتتاحي
+Latest transactions	أحدث المعاملات
+AI Accountant recommendation	توصية المحاسب الذكي
+Personal expenses	المصروفات الشخصية
+Monthly plan	الخطة الشهرية
+Forecast	التوقعات
+Classic	كلاسيكي
+Modern	عصري
+Finance settings	إعدادات المالية
+Opening balance	الرصيد الافتتاحي
+Save settings and default currency	حفظ الإعدادات والعملة الافتراضية
+Entry	القيد
+Skipped	تم تخطيها
+Finance access denied. Contact your workspace owner.	لا تملك صلاحية الوصول إلى المالية. تواصل مع مالك مساحة العمل.
+Alert	تنبيه
+Team & Payroll	الفريق والرواتب
+Sync sales	مزامنة المبيعات
+Net salary	صافي الراتب
+Payslip	قسيمة الراتب
+Profit loss	الأرباح والخسائر
+Cash flow	التدفق النقدي
+Monthly summary	الملخص الشهري
+I approve sending financial reports to these email addresses.	أوافق على إرسال التقارير المالية إلى عناوين البريد هذه.
+In app	داخل التطبيق
+Scheduled reports	التقارير المجدولة
+Schedule report?	هل تريد جدولة التقرير؟
+Email addresses, comma separated	عناوين البريد مفصولة بفواصل إنجليزية
+Member IDs, comma separated	معرّفات الأعضاء مفصولة بفواصل إنجليزية
+Schedule report	جدولة تقرير
+Deliveries	عمليات الإرسال
+Stop future deliveries?	هل تريد إيقاف عمليات الإرسال المقبلة؟
+All reports	كل التقارير
+No records found	لا توجد سجلات
+Split commission	توزيع العمولة
+Rate	النسبة
+Replace commission rules for this sale?	هل تريد استبدال قواعد العمولة لهذا البيع؟
+Page total	إجمالي الصفحة
+Biweekly	كل أسبوعين
+Create pending payroll?	هل تريد إنشاء مسير رواتب بانتظار الدفع؟
+Set a salary in this currency first.	حدّد راتبًا بهذه العملة أولًا.
+Create payroll	إنشاء مسير رواتب
+This only records a payment or refund. UpKlick does not move money.	هذا الإجراء يسجّل الدفعة أو الاسترداد فقط. لا تحوّل UpKlick أي أموال.
+Approve commission	اعتماد العمولة
+Void payment	إبطال تسجيل الدفعة
+Record payment	تسجيل دفعة
+Record refund	تسجيل استرداد
+Send invoice	إرسال الفاتورة
+Preview email	معاينة الرسالة
+PDF logo	شعار ملف PDF
+Revenue vs expenses	الإيرادات مقابل المصروفات
+Monthly profit	الربح الشهري
+Expense breakdown	توزيع المصروفات
+Income breakdown	توزيع الدخل
+Recurring revenue vs expenses	الإيرادات والمصروفات المتكررة
+Low cash	انخفاض السيولة
+Cash is at or below the reserve threshold.	الرصيد عند حد الاحتياطي أو أقل منه.
+Review discretionary spending before paying bills.	راجع الإنفاق الاختياري قبل سداد الفواتير.
+Pending payroll will reduce cash.	الرواتب المعلقة ستخفض السيولة.
+Reserve funds and verify deductions.	خصّص المبالغ وراجع الخصومات.
+Pending commission	عمولة معلقة
+Collected sales have unsettled commissions.	توجد عمولات لم تُسدّد عن مبيعات محصّلة.
+Review approval and payroll inclusion.	راجع الاعتماد والإدراج في مسير الرواتب.
+Commission adjustment	تسوية عمولة
+A settled commission differs from the current entitlement.	العمولة المسدّدة تختلف عن الاستحقاق الحالي.
+Reconcile the difference with payroll.	سوِّ الفرق مع الرواتب.
+Unpaid invoice	فاتورة غير مدفوعة
+An issued invoice remains open.	ما زالت فاتورة صادرة دون سداد.
+Check the due date and confirm settlement.	راجع تاريخ الاستحقاق وتأكد من السداد.
+An invoice is past due and affects cash planning.	تأخر سداد فاتورة مما يؤثر على تخطيط السيولة.
+Follow up with the counterparty.	تابع مع الطرف الآخر.
+Outstanding sale	بيع غير محصّل بالكامل
+Earned sales exceed collections.	المبيعات المستحقة تتجاوز التحصيلات.
+Verify the remaining balance with the customer.	تحقق من الرصيد المتبقي مع العميل.
+A subscription is due for renewal.	حان موعد تجديد اشتراك.
+Review usage and renewal terms.	راجع الاستخدام وشروط التجديد.
+A recurring charge is due.	حان موعد سداد مصروف متكرر.
+Check the bill and reserve funds.	راجع الفاتورة وخصّص المبلغ.
+Expected receipts are unconfirmed.	لم يتم تأكيد التحصيلات المتوقعة.
+Check collection before recording income.	تأكد من التحصيل قبل تسجيل الدخل.
+Unusual expense	مصروف غير معتاد
+Expense exceeds three times the prior average.	المصروف يتجاوز ثلاثة أضعاف المتوسط السابق.
+Verify the receipt and check for duplicates.	راجع الإيصال وتحقق من عدم التكرار.
+Expense increase	ارتفاع المصروفات
+Spending grew more than 20% over the prior period.	زاد الإنفاق بأكثر من 20% عن الفترة السابقة.
+Compare the largest expense categories.	قارن أكبر فئات المصروفات.
+Revenue decline	تراجع الإيرادات
+Revenue fell from the prior period.	انخفضت الإيرادات مقارنة بالفترة السابقة.
+Review sales volume and refunds.	راجع حجم المبيعات والمبالغ المستردة.
+Commission change	تعديل العمولة
+Supplier invoice	فاتورة مورّد
+Shares	حصص العمولة
+Refund events	سجل الاسترداد
+Origin	القيد الأصلي
+Paid at	وقت الدفع
+Scheduled date	التاريخ المجدول
+Settlements	التسويات
+Expense id	معرّف المصروف
+This week	هذا الأسبوع
+This month	هذا الشهر
+This year	هذا العام
+Review payment history	مراجعة سجل المدفوعات
+Total earnings	إجمالي المستحقات
+Next billing date	تاريخ الفوترة التالي
+More	المزيد
+PDF	ملف PDF
+CSV	ملف CSV
+Transactions	المعاملات
+Reports	التقارير
+Overview	نظرة عامة
+Service	الخدمة
+Software	البرامج
+Tax	الضريبة
+Description	الوصف
+Price	السعر
+Quantity	الكمية
+Paid	مدفوع
+Cancelled	ملغى
+Overdue	متأخر
+Pending	قيد الانتظار
+Sales	الدعم
+Approved	معتمد
+Verified	مفعل
+Rejected	مرفوض
+Amount	المبلغ
+Gross	الإجمالي
+Refunded	مسترد
+Next	التالي
+Name	الاسم
+Position	الموضع
+Role	الدور
+Calendar	التقويم
+Time	الوقت
+Payment	دفعة
+Email	البريد الإلكتروني
+History	السجل
+End	نهاية
+Type	النوع
+Frequency	معدل التكرار
+Scope	النطاق
+Direction	الاتجاه
+Category	الفئة
+Period	الفترة
+Sort	ترتيب
+Order	طلب
+Currency	العملة
+Report	تقرير
+Status	الحالة
+Draft	مسودة
+From	من
+To	إلى
+Method	الطريقة
+Logo	الشعار
+Phone	الهاتف
+Address	العنوان
+Active	نشط
+Today	اليوم
+Unpaid	غير مدفوع
+Customer	عميل
+Source	المصدر
+Notes	الملاحظات
+Date	التاريخ
+Items	العناصر
+Created at	تاريخ الإنشاء
+Updated at	تاريخ التحديث
+Actor	المنفّذ
+Action	إجراء
+Before	قبل
+After	بعد
+Details	التفاصيل
+Result	النتيجة
+Reason	السبب
+Options	الخيارات
+Channel	القناة
+Recipients	المستلمون
+Timezone	المنطقة الزمنية
+Subject	الموضوع
+Body	متن الرسالة
+Member	عضو
+Subscription	اشتراك
+Payments	المدفوعات
+Commissions	العمولات
+Subtotal	المجموع الفرعي
+Budget	الميزانية
+Weekly	أسبوعي
+Monthly	شهري
+Yearly	سنوي
+Personal	شخصي
+Company	الشركة
+Outstanding	مستحق
+Commission	العمولة
+Invoice	فاتورة
+Refund	استرداد
+Marketing	التسويق
+Product	منتج
+Other	أخرى
+Sent	أُرسلت
+Failed	فشل
+Success	نجاح
+Sending	جارٍ الإرسال
+Approval	الموافقة
+Enabled	مفعّل
+Disabled	معطّل
+Approve	الموافقة
+Edit	تعديل
+Reject	رفض
+User	مستخدم
+Close	إغلاق
+Conversations	المحادثات
+New conversation	محادثة جديدة
+Send	إرسال
+Read only	للقراءة فقط
+Direct	مباشر
+Invoices	الفواتير
+Custom	مخصص
+Purchases	عمليات الشراء
+Number	رقم
+Text	نص
+Remove	حذف
+Save	حفظ
+Cancel	إلغاء
+Plan	الباقة
+Revenue	الإيرادات
+Upcoming	قادم
+Alerts	التنبيهات
+Dismiss	تجاهل
+Month	شهر
+Week	أسبوع
+Last month	الشهر الماضي
+Year	عام
+Apply	تطبيق
+Settings	الإعدادات
+Team	الفريق
+Demo	عرض تجريبي
+Minimal	الحد الأدنى
+Tab	تبويب
+Sync	مزامنة
+Synced	تمت المزامنة
+Saved	تم الحفظ
+Loading…	جارٍ التحميل...
+Page	صفحة
+Discount	خصم
+Total	الإجمالي
+Right	يمين
+Left	يسار
+Subscriptions	الاشتراكات
+Summary	الملخص
+Notifications	الإشعارات
+Performance	الأداء
+Daily	يومي
+All	الكل
+Yes	نعم
+No	لا
+Previous	السابق
+Products	المنتجات
+Search	بحث
+Schedule	الجدول
+Paused	متوقف مؤقتًا
+Refunds	المبالغ المستردة
+Back	رجوع
+Attachments	المرفقات
+Upload	رفع
+Retry	إعادة المحاولة
+Renewal	تجديد اشتراك
+Confirm	تأكيد
+Asc	تصاعدي
+Desc	تنازلي
+Partially refunded	مسترد جزئيًا
+Reversed	مستردة
+Succeeded	ناجحة
+Earned	مكتسب
+Refund on	تاريخ الاسترداد
+Manual refund	استرداد يدوي
+Manual date	تاريخ التسجيل اليدوي
+Approved by	اعتمدها
+Mime	نوع الملف
+Through	حتى
+Invoice email	رسالة الفاتورة
+A4 letterhead image	صورة ورق الشركة بحجم A4
+Assistant	المساعد
+Company expense	مصروف الشركة
+Personal expense	مصروف شخصي
+Other income	دخل آخر
+Sales manager	مديرة المبيعات
+Designer	مصمم
+Accountant	محاسبة
+Bank	البنك
+Hosting	الاستضافة
+Review the overdue invoice for Delta.	راجع فاتورة دلتا المتأخرة.
+Which invoices are overdue?	ما الفواتير المتأخرة؟
+Threshold	الحد الأدنى
+Prefix	البادئة
+Logo unavailable. The PDF will be saved without it.	تعذّر تحميل الشعار. سيُحفظ ملف PDF بدونه.
+Next run	التشغيل التالي
+Add employee	إضافة موظف
+More filters	المزيد من الفلاتر
+Finance sales	المبيعات
+Vendor	المورّد
+Recipient	المستلم
+Employees	الموظفون
+Profiles	الملفات الشخصية
+Url	الرابط
+Open entry	فتح القيد
+Payment amount required	أدخل مبلغ الدفعة
+Payment exceeds the remaining amount	مبلغ الدفعة أكبر من المبلغ المتبقي
+Payment date precedes the invoice date	تاريخ الدفعة يسبق تاريخ الفاتورة
+Discount must be less than the subtotal	يجب أن يكون الخصم أقل من المجموع الفرعي
+Commission shares exceed 100%	مجموع نسب العمولات يتجاوز 100٪
+Payroll already exists for this employee and month	سبق إنشاء راتب لهذا الموظف عن هذا الشهر
+Net salary cannot be negative	لا يمكن أن يكون صافي الراتب سالبًا
+An invoice already exists for this sale	توجد فاتورة لهذا البيع بالفعل
+Sale amount and currency must match the invoice	يجب أن يتطابق مبلغ البيع وعملته مع الفاتورة
+Date cannot be in the future	لا يمكن اختيار تاريخ في المستقبل
+Cannot reach the Upklick API. Check your connection and try again.	تعذر الاتصال بواجهة Upklick. تحقق من اتصالك وأعد المحاولة.
+The request timed out. Please try again.	انتهت مهلة الطلب. أعد المحاولة.
+Invalid category	الفئة غير صالحة
+Use a schedule for future payments	استخدم الجدولة للدفعات المستقبلية
+Refund exceeds collection or predates payment	مبلغ الاسترداد يتجاوز المبلغ المحصّل أو تاريخه يسبق الدفعة
+Only payments without refunds can be reversed	لا يمكن إبطال دفعة سبق ردّها كليًا أو جزئيًا
+Sync in progress	المزامنة جارية
+Recipient needs Finance access	يحتاج المستلم إلى صلاحية الوصول إلى المالية
+Already recorded	تم التسجيل مسبقًا
+Unsupported currency	العملة غير مدعومة
+Invoice changed. Preview again.	تغيّرت الفاتورة. عاينها مجددًا.
+Invoice email failed. Check delivery before creating a new preview.	تعذر إرسال الفاتورة بالبريد. تحقق من التسليم قبل إنشاء معاينة جديدة.
+Data changed. Request a new draft.	تغيّرت البيانات. اطلب مسودة جديدة.
+Platform email is not configured	لم يتم إعداد بريد المنصة
+Invoice unavailable for sending	الفاتورة غير متاحة للإرسال
+Salary profile required	أعدّ بيانات الراتب أولًا
+Unknown product	المنتج غير معروف
+Unknown member	العضو غير معروف
+Finance access denied	تم رفض الوصول إلى المالية
+Finance record not found	لم يتم العثور على القيد المالي
+Operation conflicts with the current record state	لا تسمح حالة القيد الحالية بهذا الإجراء
+Invalid finance values or dates	المبالغ أو التواريخ غير صالحة
+Finance request failed	تعذر تنفيذ الطلب المالي

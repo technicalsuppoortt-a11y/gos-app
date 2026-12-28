@@ -11,6 +11,7 @@ import {
   CalendarDays,
   Contact,
   CreditCard,
+  Database,
   Filter,
   FolderOpen,
   Headphones,
@@ -69,6 +70,7 @@ const userItems: SidebarItem[] = [
   { name: 'Marketing', href: '/marketing', icon: Megaphone, activePaths: ['/dashboard/marketing', '/dashboard/ads', '/dashboard/content'], section: 'growth' },
   { name: 'Analytics', href: '/analytics', icon: BarChart3, section: 'growth' },
   { name: 'Media Storage', href: '/media-storage', icon: FolderOpen, section: 'growth' },
+  { name: 'Finance', href: '/finance', icon: Database, section: 'growth' },
   { name: 'Settings', href: '/settings', icon: Settings, end: false, activePaths: ['/dashboard/integrations', '/dashboard/domains', '/domains'], section: 'utility' },
   { name: 'Support', href: '/support', icon: Headphones, section: 'utility' },
 ];
