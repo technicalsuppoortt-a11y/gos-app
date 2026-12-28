@@ -4,14 +4,15 @@ import { collection, doc, getDocs, limit, onSnapshot, orderBy, query, serverTime
 import { auth, callBackend, db } from '../../backend/firebase';
 import type { Language } from '../../store/slices/uiSlice';
 import type { AgentLink, TalkLine } from './agentVoice';
-import type { ChatMessage, Handoff, Shown } from './callStore';
+import type { ChatMessage, Handoff, Shown, SlideLook } from './callStore';
+import { BLANK } from './format';
 import type { DeskFallback, PageFilm, Visitor } from './liveApi';
 import { EVERYTHING, openMedia, stopMedia, type Devices } from './media';
 import { every } from './steady';
 import type { VoiceName } from './voiceLine';
 
 export type ItemKind = 'slide' | 'image' | 'pdf' | 'video' | 'file' | 'offer' | 'agreement';
-export type FolderItem = { id: string; kind: ItemKind; title: string; body: string; url: string; lines?: { label: string; value: string }[]; price?: string; button?: string; productId?: string;
+export type FolderItem = { id: string; kind: ItemKind; title: string; body: string; url: string; /** The design of a slide. */ look?: SlideLook; lines?: { label: string; value: string }[]; price?: string; button?: string; productId?: string;
   /** Whether the AI assistant may show it by itself, and what the visitor asks about then. Items from before this choice have no `ai`, and it may. */ ai?: boolean; when?: string;
   /** Only on an agreement. `consumer`: the customer may withdraw within `withdrawDays` after signing. */ terms?: string; seller?: string; consumer?: boolean; withdrawDays?: number };
 /** What a call remembers about an agreement that was sent on it. */
@@ -48,13 +49,15 @@ export type AgentSettings = {
   on: boolean; first: boolean; name: string; voice: AgentVoiceName; speech: AgentSpeech; style: AgentStyle; business: string; policies: string; opening: string; rules: string;
   questions: { q: string; a: string }[]; handoff: { ask: boolean; unsure: boolean; above: number };
   /** The account sells the platform itself, so the assistant knows all of it. */ platform: boolean;
+  /** The ready texts this account started from. Missing: nobody has seen them yet. Null: somebody took them out. */ ready?: AgentReady | null;
 };
+export type AgentReady = { kind: 'services' | 'courses' | 'clinic' | 'shop' | 'property' | 'software'; language: Language; /** The account's own details, such as a price, by the key of the open place. */ values: Record<string, string> };
 /** What the assistant learned about the visitor. */
 export type AgentNotes = { reason?: string; need?: string; budget?: string; objections?: string; interest?: 'high' | 'medium' | 'low'; nextStep?: string };
 /** What the visitor wrote in the form they sent just before the call. */
 export type SentAnswers = { title: string; answers: { label: string; value: string }[] };
 export type RepStatus = 'available' | 'break' | 'offline';
-export type Rep = { uid: string; name: string; email: string; status: RepStatus; lastSeen: number; receiving: boolean; share: number | null; wrapUp: string; /** How many of their devices get an alert when a visitor calls. */ phones: number };
+export type Rep = { uid: string; name: string; email: string; status: RepStatus; lastSeen: number; receiving: boolean; share: number | null; wrapUp: string; /** How many of their devices get an alert when a visitor calls. */ phones: number; /** Added to the team, and has not opened the page yet. */ fresh?: boolean; /** Not in the account's team any more. */ gone?: boolean };
 export type Outcome = 'won' | 'qualified' | 'follow-up' | 'lost' | 'not-connected';
 export type CallOutcome = { outcome: Outcome; value: number; note: string; lostReason: string; nextStep: string; nextAt: string };
 export type CallRecord = {
@@ -130,7 +133,7 @@ export function followDesk(deskId: string, uid: string): () => void {
   const stops: Unsubscribe[] = [
     onSnapshot(root, snap => set({ desk: snap.exists() ? deskFrom(snap.data() as Partial<DeskSettings>) : null, problem: '' }), fail),
     onSnapshot(collection(root, 'reps'), snap => {
-      set({ reps: snap.docs.map(item => repFrom(item.id, item.data())) });
+      set({ reps: snap.docs.map(item => repFrom(item.id, item.data())).filter(rep => !rep.gone || rep.uid === uid) });
       const mine = me();
       if (!mine || !first) return;
       first = false;
@@ -170,7 +173,7 @@ export type DeskUsage = { used: number; minutes: number | null; reps: number | n
   /** `off`: the platform has not set up the AI voice. */
   ai: { used: number; minutes: number; price: number; stop: '' | 'off' | 'minutes' | 'wallet'; voice?: VoiceName };
 };
-export const joinDesk = (name: string) => askDesk<{ deskId: string; full: boolean; texts: boolean; translator: VoiceName | ''; usage: DeskUsage }>('join', { name });
+export const joinDesk = (name: string) => askDesk<{ deskId: string; full: boolean; /** Salespeople who may not open this page. Only a manager gets their names. */ closed: string[]; texts: boolean; translator: VoiceName | ''; usage: DeskUsage }>('join', { name });
 /** `confirm`: a manager has just ticked that the team and the law allow recording or listening. */
 export async function saveDesk(settings: Partial<DeskSettings>, confirm = false) {
   await askDesk('saveSettings', { settings, ...(confirm ? { confirm } : {}) });
@@ -335,12 +338,14 @@ export const productLink = (deskId: string, productId: string) => `${window.loca
 export const bookingLink = (slug: string) => `${window.location.origin}/book/${encodeURIComponent(slug)}`;
 export const pageLink = (slug: string) => `${window.location.origin}/live/${encodeURIComponent(slug)}`;
 
-export const slidesOf = (desk: Pick<DeskSettings, 'items'>) => desk.items.filter(item => item.kind === 'slide');
+/** What still has to be filled in. Until then nobody can show the item, and the server gives it to no assistant either (sales-desk-text.js). */
+export const blanksIn = (item: FolderItem) => [...new Set([item.title, item.body, item.price, item.button, ...(item.lines ?? []).flatMap(line => [line.label, line.value])].flatMap(text => [...(text ?? '').matchAll(BLANK)].map(found => found[1])))];
+export const slidesOf = (desk: Pick<DeskSettings, 'items'>) => desk.items.filter(item => item.kind === 'slide' && !blanksIn(item).length);
 /** Exactly what the visitor's page needs to draw an item, and nothing more. */
 export function shownFrom(item: FolderItem, desk: DeskSettings, deskId: string): Shown {
   const slides = slidesOf(desk), place = slides.indexOf(item);
   return {
-    kind: item.kind, id: item.id, title: item.title,
+    kind: item.kind, id: item.id, title: item.title, ...(item.look ? { look: item.look } : {}),
     ...(item.body ? { body: item.body } : {}),
     ...(item.productId ? { url: productLink(deskId, item.productId) } : item.url ? { url: item.url } : {}),
     ...(item.button ? { button: item.button } : {}),

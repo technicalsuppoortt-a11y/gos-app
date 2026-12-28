@@ -10,6 +10,15 @@ export function text(value, max, reason) {
   return value.trim();
 }
 
+/** A ready template leaves "[✎ price]" where the account's own words belong. Until they are filled in, nobody can show the item. The pages have the same rule (desk.ts). */
+const isOpen = value => Boolean(value?.includes('[✎'));
+export const isFinished = item => ![item.title, item.body, item.price, item.button, ...(item.lines ?? []).flatMap(line => [line.label, line.value])].some(isOpen);
+/** The same for what the account tells its assistant: a line or an answer that is still open is left out, because the assistant would read it aloud. */
+export function finishedAgent(agent) {
+  const lines = value => value.split('\n').filter(line => !isOpen(line)).join('\n').trim();
+  return { ...agent, business: lines(agent.business), policies: lines(agent.policies), rules: lines(agent.rules), opening: isOpen(agent.opening) ? '' : agent.opening, questions: agent.questions.filter(({ q, a }) => !isOpen(q) && !isOpen(a)) };
+}
+
 /** Numbers as they are compared: Arabic digits as Latin ones, 1,500 and 1.500 as 1500, and 12,50 as 12.50. The email form has the same rule (format.ts). */
 export const numbersIn = value => String(value).replace(/[٠-٩]/g, digit => String('٠١٢٣٤٥٦٧٨٩'.indexOf(digit))).replace(/(\d)[,٬.](?=\d{3}(?!\d))/g, '$1').replace(/(\d)[,٫](?=\d{1,2}(?!\d))/g, '$1.').match(/\d+(?:\.\d+)?/g) ?? [];
 

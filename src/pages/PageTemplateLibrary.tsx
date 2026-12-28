@@ -5,17 +5,34 @@ import { AssetAsyncButton } from './AssetAsyncButton';
 import { useUILanguage, localizeNode, translateText, translateTextForLanguage } from '../i18n/display';
 import { motion } from 'framer-motion';
 import { useActiveLine, useWorkspaceMotion } from './WorkspaceMotion';
-import { memo, useState, useMemo } from 'react';
+import { memo, useEffect, useState, useMemo } from 'react';
 import { TemplatePriceControls, TemplatePriceBadge } from './admin/TemplatePriceControls';
 import { DEFAULT_TEMPLATE_FILTER, matchesTemplatePrice, compareTemplatePrice } from '../backend/templatePricing';
 import { useTemplatePurchase } from './admin/TemplateCheckout';
-import { Eye, ArrowRight, Search, LoaderCircle, X, RotateCcw, Layers3, LayoutTemplate, CloudDownload } from 'lucide-react';
+import { Eye, ArrowRight, Search, LoaderCircle, X, RotateCcw, Layers3, LayoutTemplate, CloudDownload, Globe } from 'lucide-react';
 import { usePageTemplateCatalogState } from '../backend/pageTemplateCatalog';
 import type { PageTemplate } from './page-templates';
 import { TemplateDesignThumbnail, templateDesignAsset } from './TemplateDesign';
 import { UserStepTemplatesCatalog } from './UserStepTemplatesCatalog';
 import './pagefly-editor.css';
 import { matchesLocalizedSearch } from '../utils/arabicSearch';
+
+export function useIsMobileTemplateGrid() {
+  const [isMobile, setIsMobile] = useState(() =>
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(max-width: 639px)').matches
+      : false,
+  );
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(max-width: 639px)');
+    const onChange = (e: MediaQueryListEvent) => setIsMobile(e.matches);
+    setIsMobile(mq.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+  return isMobile;
+}
 
 const DesignCover = memo(function DesignCover({ template, language }: { template: PageTemplate; language: string }) {
   return <TemplateDesignThumbnail asset={templateDesignAsset(template)} language={language}/>;
@@ -25,11 +42,66 @@ export function PageTemplateCards({templates=[],install}:{templates?:PageTemplat
   const language = useUILanguage();
   const purchase = useTemplatePurchase();
   const { card } = useWorkspaceMotion();
+  const isMobile = useIsMobileTemplateGrid();
   return <>{purchase.checkout}{localizeNode(templates.map(template => {
     const isBlank = template.id === 'blank-form-template';
+    const previewHref = `/template-preview/${encodeURIComponent(template.id)}?${new URLSearchParams({ source: template.previewSource || 'catalog', lang: language })}`;
+    if (isMobile) {
+      const TileIcon = template.mode === 'website' ? Globe : template.mode === 'funnel' ? Layers3 : LayoutTemplate;
+      return (
+        <article
+          key={`${template.previewSource || 'catalog'}:${template.id}`}
+          className={`pf-template-entry pf-mobile-tile${isBlank ? ' pf-mobile-tile-blank' : ''}`}
+          data-template-id={template.id}
+        >
+          <div className="pf-mobile-tile-head">
+            <span className="pf-mobile-tile-icon" aria-hidden="true">
+              <TileIcon size={16} strokeWidth={1.9} />
+            </span>
+            <div className="pf-mobile-tile-badges">
+              <TemplatePriceBadge value={template} order={purchase.orderFor(template)} />
+            </div>
+          </div>
+          <div className="pf-mobile-tile-body">
+            <b className="pf-mobile-tile-title" title={template.name}>{template.name}</b>
+            <small className="pf-mobile-tile-meta">
+              <span className="truncate">{localizeNode(template.categoryLabel || template.industry)}</span>
+              {(template.popularity ?? 0) > 0 && (
+                <span className="pf-mobile-tile-pop tabular-nums">
+                  <CloudDownload size={10} aria-hidden="true" />
+                  {(template.popularity ?? 0).toLocaleString(language)}
+                </span>
+              )}
+            </small>
+          </div>
+          <div className="pf-mobile-tile-actions">
+            <a
+              className="pf-mobile-tile-preview"
+              href={previewHref}
+              target="_blank"
+              rel="noopener"
+              aria-label={translateText('Preview') + ' · ' + template.name}
+              title={translateText('Preview')}
+            >
+              <Eye size={14} aria-hidden="true" />
+            </a>
+            <AssetAsyncButton
+              busyText="Creating..."
+              className="pf-mobile-tile-use"
+              data-template-id={template.id}
+              onClick={() => purchase.choose(template, () => install(template))}
+              aria-label={translateText('Use Template') + ' · ' + template.name}
+            >
+              {busy => busy
+                ? <LoaderCircle size={13} className="animate-spin" aria-hidden="true" />
+                : <span>{translateText(isBlank ? 'Start' : 'Use')}</span>}
+            </AssetAsyncButton>
+          </div>
+        </article>
+      );
+    }
     const hasDesign = !!template.design || (!!template.previewSource && !isBlank);
     const cover = !isBlank && (!hasDesign || template.useThumbnail) && template.thumbnail;
-    const previewHref = `/template-preview/${encodeURIComponent(template.id)}?${new URLSearchParams({ source: template.previewSource || 'catalog', lang: language })}`;
     return (
       <motion.article {...card} key={`${template.previewSource || 'catalog'}:${template.id}`} className={`pf-template-entry ${hasDesign || cover ? 'has-template-design' : ''}`}>
       {(hasDesign || cover) && <div className="pf-template-design-cover">

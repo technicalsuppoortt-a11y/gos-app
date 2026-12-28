@@ -5,6 +5,7 @@ import { MessagingWindowStatus } from './inbox/MessagingWindowStatus';
 import { lastCustomerMessageAt, metaMessagingWindow } from '../../functions/meta-messaging-window.js';
 import { useGosAI } from '../backend/useGosAI';
 import { useGosInbox } from '../backend/useGosInbox';
+import { useKeepAliveTabActive } from '../components/layout/keepAliveActivity';
 import { api as channelsApi } from './flow-builder/api';
 import { ConversationFields } from './flow-builder/ConversationFields';
 import { localDemoEnabled, useDemoState } from '../backend/localDemo';
@@ -542,8 +543,9 @@ export const Inbox: React.FC<Props> = ({ aiMode, setAiMode, setSent }) => {
   }, [workspaceMembers, currentUser.id, currentUser.name, currentUser.avatar, authUser?.email, authUser?.teamRole, getShiftStatus]);
   const liveTemplates = useEntities<{ title: string; prompt?: string; content?: string }>('templates').map(item => ({ title: item.title, body: item.prompt || item.content || '' }));
   const [apiSelectedId, setApiSelectedId] = useState('');
+  const isTabActive = useKeepAliveTabActive();
   const explicitDemo = import.meta.env.VITE_LOCAL_DEMO === 'true';
-  const gosAI = useGosAI();
+  const gosAI = useGosAI(isTabActive && !explicitDemo);
   const inboxApi = useGosInbox(!explicitDemo, apiSelectedId);
   const initialConversations = inboxApi.conversations;
   const demoInbox = explicitDemo;

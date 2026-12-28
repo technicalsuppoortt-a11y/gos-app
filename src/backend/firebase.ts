@@ -305,6 +305,14 @@ export function backendError(error: unknown): string {
       de: 'Zu viele Versuche. Bitte versuchen Sie es später erneut.',
     });
   }
+  if (/firestore.*could not be reached|firestore.*unavailable|cannot reach.*firestore/i.test(lower)) {
+    return msgByLang({
+      en: 'Could not reach the cloud database right now. Please check your connection and try again.',
+      ar: 'تعذّر الاتصال بقاعدة البيانات حالياً. يرجى التحقق من الاتصال والمحاولة مرة أخرى.',
+      nl: 'Kan de clouddatabase momenteel niet bereiken. Controleer uw verbinding en probeer het opnieuw.',
+      de: 'Die Cloud-Datenbank konnte derzeit nicht erreicht werden. Bitte prüfen Sie Ihre Verbindung und versuchen Sie es erneut.',
+    });
+  }
   if (['auth/network-request-failed', 'unavailable', 'deadline-exceeded', 'functions/unavailable', 'functions/deadline-exceeded'].includes(code ?? '')) {
     return msgByLang({
       en: 'Connection interrupted. Please check your internet connection and try again.',

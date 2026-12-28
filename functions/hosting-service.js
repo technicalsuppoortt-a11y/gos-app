@@ -1,6 +1,7 @@
 import { encodeFirestoreValue } from './firestore-codec.js';
 import { captureForms } from './lead-capture.js';
 import { createHash, randomUUID, randomBytes } from 'node:crypto';
+import { gzipSync } from 'node:zlib';
 import { HttpsError } from 'firebase-functions/v2/https';
 import { buildPublicationFiles, domainVerification, domainIssueGuidance, hostingSiteId, publicationResourcePaths } from './hosting-client.js';
 
@@ -60,9 +61,12 @@ function decode(value) {
 }
 
 // Bounded in-memory cache of immutable Vite content-hashed runtime assets (`/assets/...`)
-// inside warm Cloud Function instances so repeated publishes skip redundant HTTP downloads.
+// and short-lived published entry/manifest metadata inside warm Cloud Function instances
+// so repeated publishes skip redundant HTTP downloads and synchronous gzip/hash work.
 const MAX_CACHED_RUNTIME_RESOURCES = 150;
+const PUBLISHED_ENTRY_TTL_MS = 60_000;
 const immutableRuntimeResourceCache = new Map();
+const publishedEntryCache = new Map();
 
 function getCachedImmutableResource(url) {
   const hit = immutableRuntimeResourceCache.get(url);
@@ -72,14 +76,34 @@ function getCachedImmutableResource(url) {
   return hit;
 }
 
-function setCachedImmutableResource(url, bytes) {
+function setCachedImmutableResource(url, entry) {
   if (immutableRuntimeResourceCache.has(url)) immutableRuntimeResourceCache.delete(url);
-  immutableRuntimeResourceCache.set(url, bytes);
+  immutableRuntimeResourceCache.set(url, entry);
   while (immutableRuntimeResourceCache.size > MAX_CACHED_RUNTIME_RESOURCES) {
     const oldest = immutableRuntimeResourceCache.keys().next().value;
     if (!oldest) break;
     immutableRuntimeResourceCache.delete(oldest);
   }
+}
+
+async function fetchPublishedEntry(cleanAppOrigin, fetcher, allowCache) {
+  if (allowCache) {
+    const hit = publishedEntryCache.get(cleanAppOrigin);
+    if (hit && Date.now() - hit.at < PUBLISHED_ENTRY_TTL_MS) {
+      return { template: hit.template, manifest: hit.manifest, fromCache: true };
+    }
+  }
+  const [response, manifestResponse] = await Promise.all([
+    fetcher(`${cleanAppOrigin}/published.html`, { signal: AbortSignal.timeout(30000) }),
+    fetcher(`${cleanAppOrigin}/hosting-manifest.json`, { signal: AbortSignal.timeout(30000) }),
+  ]);
+  if (!response.ok) throw new Error('Deploy the published-page frontend entry before publishing assets.');
+  if (!manifestResponse.ok) throw new Error('Deploy the Hosting runtime manifest before publishing assets.');
+  const [template, manifest] = await Promise.all([response.text(), manifestResponse.json()]);
+  if (allowCache) {
+    publishedEntryCache.set(cleanAppOrigin, { template, manifest, at: Date.now() });
+  }
+  return { template, manifest, fromCache: false };
 }
 
 export async function publishAssetRequest(request, { workspace, db, hosting, appOrigin, projectId = 'gos-app-3c7fb', fetcher = fetch }) {
@@ -88,54 +112,84 @@ export async function publishAssetRequest(request, { workspace, db, hosting, app
   if (!validId(assetId)) throw new HttpsError('invalid-argument', 'Choose an existing asset.');
   const ref = root.collection('assets').doc(assetId), stateRef = root.collection('hosting').doc(assetId);
   const lease = randomUUID();
-  const saved = await db.runTransaction(async tx => {
+  const { saved, previousHosting } = await db.runTransaction(async tx => {
     const [record, state] = await Promise.all([tx.get(ref), tx.get(stateRef)]);
     if (!record.exists || record.data().archived) throw new HttpsError('not-found', 'This asset is unavailable.');
     if (state.data()?.lease && Date.now() - state.data().startedAt < 300000) throw new HttpsError('aborted', 'Publishing is already in progress.');
     tx.set(stateRef, { lease, startedAt: Date.now() }, { merge: true });
-    return record.data();
+    return { saved: record.data(), previousHosting: state.data() || null };
   });
   try {
     const asset = { ...decode(saved), id: assetId };
     const cleanAppOrigin = new URL(appOrigin).origin;
-    const [response, manifestResponse] = await Promise.all([
-      fetcher(`${cleanAppOrigin}/published.html`, { signal: AbortSignal.timeout(30000) }),
-      fetcher(`${cleanAppOrigin}/hosting-manifest.json`, { signal: AbortSignal.timeout(30000) }),
-    ]);
-    if (!response.ok) throw new Error('Deploy the published-page frontend entry before publishing assets.');
-    if (!manifestResponse.ok) throw new Error('Deploy the Hosting runtime manifest before publishing assets.');
-    const [template, manifest] = await Promise.all([response.text(), manifestResponse.json()]);
     const captureToken = randomBytes(32).toString('base64url');
     const analyticsToken = randomBytes(32).toString('base64url');
     const capture = { tenantId: root.id, captureToken, endpoint: `https://us-central1-${projectId}.cloudfunctions.net/captureAssetLead` };
-    const files = buildPublicationFiles(asset, template, appOrigin, true, capture);
-    const resources = publicationResourcePaths(asset, manifest, template);
     const useRuntimeCache = fetcher === fetch;
-    let totalBytes = 0;
-    for (let offset = 0; offset < resources.length; offset += 12) {
-      await Promise.all(resources.slice(offset, offset + 12).map(async path => {
-        const resourceUrl = new URL(path, appOrigin).href;
-        const isImmutableBundle = useRuntimeCache && /^\/assets\/.+-[A-Za-z0-9_-]{6,}\.[a-z0-9]+$/i.test(path);
-        let bytes = isImmutableBundle ? getCachedImmutableResource(resourceUrl) : undefined;
-        if (!bytes) {
-          const res = await fetcher(resourceUrl, { signal: AbortSignal.timeout(45000) });
-          if (!res.ok) throw new Error(`A required publication resource is unavailable: ${path}`);
-          if (res.headers.get('content-type')?.includes('text/html')) throw new Error(`A publication resource returned the dashboard fallback instead of a file: ${path}`);
-          bytes = Buffer.from(await res.arrayBuffer());
-          if (isImmutableBundle && bytes.length <= 4 * 1024 * 1024) {
-            setCachedImmutableResource(resourceUrl, bytes);
-          }
+
+    const assembleFiles = async (allowCachedEntry) => {
+      const { template, manifest, fromCache } = await fetchPublishedEntry(cleanAppOrigin, fetcher, allowCachedEntry);
+      const files = buildPublicationFiles(asset, template, appOrigin, true, capture);
+      const resources = publicationResourcePaths(asset, manifest, template);
+      let totalBytes = 0;
+      const resourceBatchSize = 16;
+      try {
+        for (let offset = 0; offset < resources.length; offset += resourceBatchSize) {
+          await Promise.all(resources.slice(offset, offset + resourceBatchSize).map(async path => {
+            const resourceUrl = new URL(path, appOrigin).href;
+            const isImmutableBundle = useRuntimeCache && /^\/assets\/.+-[A-Za-z0-9_-]{6,}\.[a-z0-9]+$/i.test(path);
+            let cached = isImmutableBundle ? getCachedImmutableResource(resourceUrl) : undefined;
+            let rawBytes;
+            if (!cached) {
+              const res = await fetcher(resourceUrl, { signal: AbortSignal.timeout(45000) });
+              if (!res.ok) throw new Error(`A required publication resource is unavailable: ${path}`);
+              if (res.headers.get('content-type')?.includes('text/html')) throw new Error(`A publication resource returned the dashboard fallback instead of a file: ${path}`);
+              rawBytes = Buffer.from(await res.arrayBuffer());
+              if (isImmutableBundle && rawBytes.length <= 4 * 1024 * 1024) {
+                const gzipped = gzipSync(rawBytes);
+                const hash = createHash('sha256').update(gzipped).digest('hex');
+                cached = { rawLength: rawBytes.length, gzipped, hash };
+                setCachedImmutableResource(resourceUrl, cached);
+              }
+            }
+            const size = cached ? cached.rawLength : rawBytes.length;
+            totalBytes += size;
+            if (size > 10 * 1024 * 1024 || totalBytes > 50 * 1024 * 1024) throw new Error('This publication exceeds the supported runtime resource size.');
+            files[path] = cached
+              ? { __precompressed: true, gzipped: cached.gzipped, hash: cached.hash }
+              : rawBytes;
+          }));
         }
-        totalBytes += bytes.length;
-        if (bytes.length > 10 * 1024 * 1024 || totalBytes > 50 * 1024 * 1024) throw new Error('This publication exceeds the supported runtime resource size.');
-        files[path] = bytes;
-      }));
-    }
+      } catch (err) {
+        if (fromCache && /unavailable|dashboard fallback/i.test(String(err?.message || ''))) {
+          publishedEntryCache.delete(cleanAppOrigin);
+          return assembleFiles(false);
+        }
+        throw err;
+      }
+      return files;
+    };
+
+    const files = await assembleFiles(useRuntimeCache);
     const siteId = hostingSiteId(root.id, assetId);
+    const knownExistingSite =
+      previousHosting?.siteId === siteId &&
+      Boolean(previousHosting?.version) &&
+      previousHosting.version !== 'cloud-live';
     let release;
     try {
-      await hosting.ensureSite(siteId);
-      release = await hosting.deploy(siteId, files);
+      if (!knownExistingSite) {
+        await hosting.ensureSite(siteId);
+        release = await hosting.deploy(siteId, files);
+      } else {
+        try {
+          release = await hosting.deploy(siteId, files);
+        } catch (deployErr) {
+          if (deployErr?.status !== 404) throw deployErr;
+          await hosting.ensureSite(siteId);
+          release = await hosting.deploy(siteId, files);
+        }
+      }
     } catch (hostingErr) {
       const isQuotaOrHostingError =
         hostingErr?.status === 429 ||

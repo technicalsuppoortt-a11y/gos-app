@@ -7,10 +7,10 @@ import { CallChat } from './CallChat';
 import { useChatTranslation } from './chatTranslation';
 import { HostSession, type HostView } from './callSession';
 import { openHost, randomKey, sendMessage, showToVisitor, watchMessages, type ChatMessage, type Shown } from './callStore';
-import { askDesk, bookingLink, isFile, pictureAhead, rememberDevice, shownFrom, slidesOf, watchDeskCall, type CallRecord, type DeskSettings, type FolderItem, type ItemKind } from './desk';
+import { askDesk, blanksIn, bookingLink, isFile, pictureAhead, rememberDevice, shownFrom, slidesOf, watchDeskCall, type CallRecord, type DeskSettings, type FolderItem, type ItemKind } from './desk';
 import { agreementsOf, cameraError, deskError, money, sourceName, visitorName } from './deskText';
 import { useCopy } from './copy';
-import { clock, secureUrl } from './format';
+import { BLANK, clock, secureUrl } from './format';
 import { openDevice, trackOn } from './media';
 import { AgentTalk, NotesList } from './NotesList';
 import { ResultForm, type Notes } from './ResultForm';
@@ -298,7 +298,7 @@ function FolderPanel({ items, shown, customer, onShow, onAgreement, onLink }: { 
   return (
     <div className="sdk-folder">
       {!items.length && <p className="sdk-none">{t('The sales folder is empty. Add prices, files and offers in Sales folder.', 'مجلد المبيعات فارغ. أضف الأسعار والملفات والعروض من مجلد المبيعات.')}</p>}
-      <ul>{items.map(item => { const Icon = KIND_ICONS[item.kind]; return <li key={item.id}><button type="button" aria-pressed={shown === item.id} onClick={() => press(item)}><span className="slv-file-icon"><Icon size={17} /></span><b><bdi>{item.title}</bdi></b><small>{shown === item.id ? t('Showing', 'معروض') : item.kind === 'offer' ? item.price || t('Offer', 'عرض') : item.kind === 'agreement' ? t('To sign', 'للتوقيع') : t('Show', 'اعرض')}</small></button>
+      <ul>{items.map(item => { const Icon = KIND_ICONS[item.kind]; const open = item.kind !== 'agreement' && blanksIn(item).length > 0; return <li key={item.id}><button type="button" aria-pressed={shown === item.id} disabled={open} onClick={() => press(item)}><span className="slv-file-icon"><Icon size={17} /></span><b><bdi>{item.title.replace(BLANK, '$1')}</bdi></b><small>{open ? t('Not finished', 'غير مكتمل') : shown === item.id ? t('Showing', 'معروض') : item.kind === 'offer' ? item.price || t('Offer', 'عرض') : item.kind === 'agreement' ? t('To sign', 'للتوقيع') : t('Show', 'اعرض')}</small></button>
         {filling?.item.id === item.id && <form onSubmit={event => void fill(event)}>
           <button type="button" className="slv-close" aria-label={t('Close', 'إغلاق')} onClick={() => setFilling(null)}><X size={17} /></button>
           <label>{t('Customer\'s name', 'اسم العميل')}<input required autoFocus maxLength={120} dir="auto" value={filling.name} onChange={event => setFilling({ ...filling, name: event.target.value })} /></label>

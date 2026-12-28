@@ -11,6 +11,8 @@ export const FALLBACK_KINDS = ['booking', 'video', 'details'];
 /** The film on the visitor's page. */
 export const FILMS = ['none', 'drawing', 'ready', 'own'];
 export const ITEM_KINDS = ['slide', 'image', 'pdf', 'video', 'file', 'offer', 'agreement'];
+/** The ready designs of a slide. Without one it is a name, a text and perhaps a picture. */
+export const SLIDE_LOOKS = ['cover', 'steps', 'list', 'compare', 'facts'];
 const MAX_ITEMS = 60, MAX_AGREEMENTS = 10, MAX_SCRIPT = 20, MAX_LINES = 8, MAX_PAGES = 100, MAX_ADDRESSES = 20;
 
 export const deskDefaults = Object.freeze({
@@ -85,9 +87,11 @@ export function cleanItem(row) {
     const when = text(row.when, 200, 'when');
     if (when) item.when = when;
   }
+  if (item.kind === 'offer' || item.kind === 'slide' && row.look) {
+    if (!Array.isArray(row.lines ?? []) || (row.lines ?? []).length > MAX_LINES) throw invalid('items', `Use up to ${MAX_LINES} lines.`);
+    item.lines = (row.lines ?? []).map(line => ({ label: text(line?.label, 80, 'items'), value: text(line?.value, item.kind === 'offer' ? 60 : 140, 'items') })).filter(line => line.label || line.value);
+  }
   if (item.kind === 'offer') {
-    if (!Array.isArray(row.lines ?? []) || (row.lines ?? []).length > MAX_LINES) throw invalid('items', `Use up to ${MAX_LINES} lines in an offer.`);
-    item.lines = (row.lines ?? []).map(line => ({ label: text(line?.label, 80, 'items'), value: text(line?.value, 60, 'items') })).filter(line => line.label || line.value);
     item.price = text(row.price, 60, 'price');
     item.button = text(row.button, 40, 'items');
     item.productId = text(row.productId, 150, 'items');
@@ -96,7 +100,9 @@ export function cleanItem(row) {
     Object.assign(item, { terms: text(row.terms, 10_000, 'terms'), price: text(row.price, 60, 'price'), seller: text(row.seller, 300, 'seller'), consumer: flag(row.consumer, 'consumer'), withdrawDays: whole(row.withdrawDays, 14, 365, 'withdrawDays'), url: '' });
     if (!item.terms) throw invalid('terms', 'Write the text of the agreement.');
     if (!item.seller) throw invalid('seller', 'Enter the name and address of your company.');
-  } else if (item.kind !== 'slide' && !item.url) {
+  } else if (item.kind === 'slide') {
+    if (row.look) item.look = pick(row.look, SLIDE_LOOKS, 'items');
+  } else if (!item.url) {
     throw invalid('link', 'Add the file first.');
   }
   return item;

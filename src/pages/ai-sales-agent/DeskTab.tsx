@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Check, Code2, Copy as CopyIcon, ExternalLink, Link2, Loader2, MessageCircle, Phone, QrCode, Video } from 'lucide-react';
+import { Check, Code2, Copy as CopyIcon, ExternalLink, Link2, Loader2, MessageCircle, Phone, QrCode, UserPlus, Video } from 'lucide-react';
 import { QrCodeSvg } from '../../components/common/QrCodeSvg';
 import { useCopy, type Copy } from './copy';
 import { AlertsCard } from './AlertsCard';
@@ -53,6 +53,7 @@ export function DeskTab({ canManage }: { canManage: boolean }) {
         <section className="sac-card sdk-team">
           <header><h2>{t('Team now', 'الفريق الآن')}</h2><span>{t('Available: {count}', 'المتاحون: {count}', { count: available.length })}</span></header>
           <ul>{team.map(rep => <TeamRow key={rep.uid} rep={rep} you={rep.uid === uid} call={live.find(call => call.repUid === rep.uid)} today={today.get(rep.uid) ?? 0} t={t} />)}</ul>
+          {canManage && <Link className="sac-secondary" to="/dashboard/settings/team?addSales=1"><UserPlus size={16} />{t('Add a salesperson', 'أضف موظف مبيعات')}</Link>}
         </section>
       </div>
 
@@ -110,7 +111,7 @@ export function DeskTab({ canManage }: { canManage: boolean }) {
 function TeamRow({ rep, you, call, today, t }: { rep: Rep; you: boolean; call?: CallRecord; today: number; t: Copy }) {
   const online = isOnline(rep);
   const state = call ? 'busy' : !online || !rep.receiving ? 'off' : rep.status === 'break' ? 'break' : rep.wrapUp ? 'break' : 'free';
-  const label = call ? t('On a call', 'في مكالمة') : !rep.receiving ? t('No calls', 'بدون مكالمات') : !online ? t('Off', 'غير متاح') : rep.status === 'break' ? t('Break', 'استراحة') : rep.wrapUp ? t('Writing the result', 'يسجل النتيجة') : onPhone(rep) ? t('Available by phone', 'متاح عبر الهاتف') : t('Available', 'متاح');
+  const label = call ? t('On a call', 'في مكالمة') : !rep.receiving ? t('No calls', 'بدون مكالمات') : rep.fresh ? t('Not signed in yet', 'لم يسجل الدخول بعد') : !online ? t('Off', 'غير متاح') : rep.status === 'break' ? t('Break', 'استراحة') : rep.wrapUp ? t('Writing the result', 'يسجل النتيجة') : onPhone(rep) ? t('Available by phone', 'متاح عبر الهاتف') : t('Available', 'متاح');
   return <li><span className="sdk-avatar" aria-hidden="true">{[...(rep.name || rep.email || '?')][0].toUpperCase()}</span><div><b><bdi>{rep.name || rep.email}</bdi>{you && ` (${t('you', 'أنت')})`}</b><small>{call ? t('With {name}', 'مع {name}', { name: visitorName(call, t) }) : t('Calls today: {count}', 'مكالمات اليوم: {count}', { count: today })}</small></div><span className="sdk-state" data-state={state}>{label}</span></li>;
 }
 function WaitingRow({ call, reps, t }: { call: CallRecord; reps: Rep[]; t: Copy }) {

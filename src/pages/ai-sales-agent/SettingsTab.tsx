@@ -17,7 +17,7 @@ const CURRENCIES = ['EGP', 'SAR', 'AED', 'KWD', 'QAR', 'BHD', 'OMR', 'JOD', 'USD
 const dayName = (day: WeekDay, language: string) => new Intl.DateTimeFormat(language === 'ar' ? 'ar-EG' : language, { weekday: 'short', timeZone: 'UTC' }).format(new Date(Date.UTC(1970, 0, 4 + ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(day))));
 const timezones = (): string[] => { try { return Intl.supportedValuesOf('timeZone'); } catch { return ['Africa/Cairo', 'Asia/Riyadh', 'Asia/Dubai', 'Europe/Amsterdam', 'Europe/Berlin', 'Europe/London', 'UTC']; } };
 
-export function SettingsTab({ desk, reps, usage, texts, translator }: { desk: DeskSettings; reps: Rep[]; usage: DeskUsage | null; /** The platform pays for turning sound into text. */ texts: boolean; /** Whose AI translates the chat, when the platform pays for that. */ translator: string }) {
+export function SettingsTab({ desk, reps, closed, usage, texts, translator }: { desk: DeskSettings; reps: Rep[]; /** Salespeople who may not open this page. */ closed: string[]; usage: DeskUsage | null; /** The platform pays for turning sound into text. */ texts: boolean; /** Whose AI translates the chat, when the platform pays for that. */ translator: string }) {
   const { t, language } = useCopy();
   const [value, setValue] = useState(desk);
   const [saving, setSaving] = useState(false);
@@ -32,6 +32,7 @@ export function SettingsTab({ desk, reps, usage, texts, translator }: { desk: De
 
   const save = async (event: FormEvent) => {
     event.preventDefault();
+    if (event.target !== event.currentTarget) return; // Media Storage opens from here and has forms of its own.
     setSaving(true);
     setError('');
     const { slug, ...rest } = value;
@@ -70,9 +71,10 @@ export function SettingsTab({ desk, reps, usage, texts, translator }: { desk: De
 
       <section className="sac-card">
         <header className="sdk-team-head"><h2>{t('Sales team', 'فريق المبيعات')}</h2><Link className="sac-secondary" to="/dashboard/settings/team?addSales=1"><UserPlus size={16} />{t('Add a salesperson', 'أضف موظف مبيعات')}</Link></header>
-        <p>{t('Add each person with their own email and password. They show here after they sign in and open this page once.', 'أضف كل شخص ببريده الإلكتروني وكلمة مرور خاصة به. يظهر هنا بعد أن يسجل الدخول ويفتح هذه الصفحة مرة واحدة.')}</p>
+        <p>{t('Add each person with their own email and password. They show here at once. To take calls, they sign in on their own computer or phone, open AI Sales Agent and press Available.', 'أضف كل شخص ببريده الإلكتروني وكلمة مرور خاصة به، ويظهر هنا فورًا. ليستقبل المكالمات يسجل الدخول من جهازه، ويفتح AI Sales Agent، ويضغط «متاح».')}</p>
+        {closed.length > 0 && <p className="sac-error">{t('No access to AI Sales Agent yet: {names}. Open Settings, Team, press Edit and turn on AI Sales Agent for them.', 'ليس لديهم وصول إلى AI Sales Agent بعد: {names}. افتح الإعدادات، الفريق والأدوار، واضغط تعديل وفعّل لهم AI Sales Agent.', { names: closed.join(', ') })}</p>}
         <ul className="sdk-rows">{reps.map(rep => <li key={rep.uid}>
-          <div><b><bdi>{rep.name || rep.email}</bdi></b><small><bdi dir="ltr">{rep.email}</bdi></small></div>
+          <div><b><bdi>{rep.name || rep.email}</bdi></b><small><bdi dir="ltr">{rep.email}</bdi>{rep.fresh && ` · ${t('Not signed in yet', 'لم يسجل الدخول بعد')}`}</small></div>
           <div className="sdk-row-actions">
             {value.mode === 'turns' && rep.receiving && <label className="sdk-share">{t('Share', 'النصيب')}<input key={rep.share} type="number" min={1} max={100} placeholder={t('equal', 'متساوٍ')} defaultValue={rep.share ?? ''} onBlur={event => { const share = event.target.value === '' ? null : Number(event.target.value); if (share !== rep.share) void saveRep(rep, { share }); }} />%</label>}
             <Switch on={rep.receiving} label={t('Calls ring for {name}', 'المكالمات ترن عند {name}', { name: rep.name || rep.email })} onChange={receiving => void saveRep(rep, { receiving })} />
@@ -120,7 +122,7 @@ export function SettingsTab({ desk, reps, usage, texts, translator }: { desk: De
 
       {usage && (usage.reps !== null || usage.minutes !== null || usage.price > 0) && <section className="sac-card">
         <h2>{t('Your plan', 'باقتك')}</h2>
-        {usage.reps !== null && <Row title={t('Salespeople', 'موظفو المبيعات')}><span className="sdk-number">{t('{used} of {most}', '{used} من {most}', { used: reps.filter(rep => rep.receiving).length, most: usage.reps })}</span></Row>}
+        {usage.reps !== null && <Row title={t('Salespeople', 'موظفو المبيعات')}><span className="sdk-number">{t('{used} of {most}', '{used} من {most}', { used: reps.filter(rep => rep.receiving && !rep.fresh).length, most: usage.reps })}</span></Row>}
         {usage.minutes !== null && <Row title={t('Minutes this month', 'دقائق هذا الشهر')}><span className="sdk-number">{t('{used} of {most}', '{used} من {most}', { used: usage.used.toLocaleString('en-US'), most: usage.minutes.toLocaleString('en-US') })}</span></Row>}
         {usage.price > 0 && <Row title={t('Price of a minute', 'سعر الدقيقة')} text={t('Taken from the Communication Wallet. Calls whose video never connected are free.', 'تُخصم من محفظة الاتصالات. المكالمات التي لم يتصل فيها الفيديو مجانية.')}><span className="sdk-number" dir="ltr">{usage.price} {usage.currency}</span></Row>}
         {usage.balance !== null && <Row title={t('Wallet balance', 'رصيد المحفظة')}><span className="sdk-number" dir="ltr">{usage.balance.toLocaleString('en-US')} {usage.currency}</span></Row>}

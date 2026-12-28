@@ -1,8 +1,9 @@
 import { AutomationLoading } from './AutomationLoading'
-import { useCloudState, useEntities } from '../backend/workspace';
+import { useCloudState, useEntities, useWorkspaceResourcesReady, waitForWorkspaceResource } from '../backend/workspace';
 import { useBusinessMetrics } from '../backend/metrics';
 import { callBackend, backendError } from '../backend/firebase';
 import { cloudStorage } from '../backend/workspace';
+import { useWorkspaceAccess } from './settings/useModuleAccess';
 import { formatDisplayMessage, useUILanguage, translateText, localizeNode } from '../i18n/display';
 import React from "react";
 import { gosApi, type FollowUpOverviewData, type FollowUpOverviewRecentConversation, type GosSourceInput } from '../backend/gosApi';
@@ -99,6 +100,9 @@ import { useKeepAliveTabActive } from '../components/layout/UserKeepAliveOutlet'
 
 const OVERVIEW_SWR_PREFIX = 'gos.followup.overview.v1:';
 const OVERVIEW_SWR_TTL_MS = 10 * 60 * 1000;
+const OVERVIEW_FRESH_SKIP_MS = 20_000;
+const FOLLOW_UP_KPI_RESOURCES = ['leads', 'bookings', 'transactions', 'conversations'] as const;
+const FOLLOW_UP_METRICS_FILTER = { days: 30, excludeSaves: true } as const;
 const warmOverviewCache = new Map<string, { data: FollowUpOverviewData; ts: number }>();
 const inFlightOverview = new Map<string, Promise<FollowUpOverviewData>>();
 
@@ -700,10 +704,12 @@ const Modal = ({
 export const AIFollowUp: React.FC<Props> = ({ notify: notifyParent, section = "follow-up" }) => {
   const isAutomation = section === "automation";
   const isTabActive = useKeepAliveTabActive();
+  const { isViewer, canWrite } = useWorkspaceAccess();
+  const followUpReadOnly = isViewer || !canWrite('follow-up');
   useUILanguage();
   const dispatch = useDispatch<AppDispatch>();
   const navigate = useNavigate();
-  const metrics = useBusinessMetrics();
+  const metrics = useBusinessMetrics(FOLLOW_UP_METRICS_FILTER);
   const explicitDemoMode = import.meta.env.VITE_LOCAL_DEMO === 'true';
   // ?tab=flows / ?tab=channels (also where Facebook Login returns) open the Flow Builder tab.
   const query = new URLSearchParams(window.location.search);
@@ -723,6 +729,7 @@ export const AIFollowUp: React.FC<Props> = ({ notify: notifyParent, section = "f
   const [selectedId, setSelectedId] = React.useState<string | null>(null);
   const needsLiveInbox = isTabActive && !explicitDemoMode && (tab === 'Conversations' || tab === 'Settings & Analysis' || tab === 'Analytics' || Boolean(selectedId));
   const liveGosInbox = useGosInbox(needsLiveInbox, '');
+  const needsSupportRouting = isTabActive && !isAutomation && (tab === 'Conversations' || tab === 'Settings & Analysis' || Boolean(selectedId));
   const {
     members: workspaceMembers,
     getShiftStatus,
@@ -730,7 +737,7 @@ export const AIFollowUp: React.FC<Props> = ({ notify: notifyParent, section = "f
     routeRecord,
     manualAssign,
     updateMeta,
-  } = useSupportRouting();
+  } = useSupportRouting({ enabled: needsSupportRouting });
   const channels = React.useMemo(
     () =>
       channelDefinitions.map(channel => {
@@ -761,8 +768,9 @@ export const AIFollowUp: React.FC<Props> = ({ notify: notifyParent, section = "f
   const [overviewRefreshSeq, setOverviewRefreshSeq] = React.useState(0);
   const workspaceScopeKey = useSelector((s: RootState) => `${s.auth.user?.id ?? ''}:${s.auth.tenant?.id ?? ''}`);
   const overviewScopeKey = `${workspaceScopeKey}:${overviewDays}`;
+  const followUpWorkspaceReady = useWorkspaceResourcesReady(FOLLOW_UP_KPI_RESOURCES);
   const [overviewRemote, setOverviewRemote] = React.useState<FollowUpOverviewData | null>(() => readWarmOverview(overviewScopeKey));
-  const [overviewLoading, setOverviewLoading] = React.useState<boolean>(() => !isAutomation && !readWarmOverview(overviewScopeKey));
+  const [overviewLoading, setOverviewLoading] = React.useState<boolean>(() => !isAutomation && !readWarmOverview(overviewScopeKey) && !followUpWorkspaceReady);
   const [overviewError, setOverviewError] = React.useState('');
   const [liveChannels, setLiveChannels] = React.useState<LiveChannel[]>(() => (isAutomation ? [] : (readWarmChannels(workspaceScopeKey) ?? [])));
   const lang = useUILanguage();
@@ -858,6 +866,7 @@ export const AIFollowUp: React.FC<Props> = ({ notify: notifyParent, section = "f
     };
   }, [isTabActive, explicitDemoMode, isAutomation, workspaceScopeKey, overviewRefreshSeq]);
 
+  const lastPublishedAiSigRef = React.useRef('');
   React.useEffect(() => {
     if (!isTabActive || explicitDemoMode || isAutomation || api.loading) return;
     const st = store.getState().auth;
@@ -865,8 +874,12 @@ export const AIFollowUp: React.FC<Props> = ({ notify: notifyParent, section = "f
     const tid = st.tenant?.id || st.user?.id || '';
     const uid = st.user?.id || '';
     if (!uid) return;
+    const scope = `${normalizedRole}:${uid}:${tid}:${Boolean(st.impersonation)}:`;
+    const sig = `${scope}|${Boolean(api.assistant.live_enabled)}|${JSON.stringify(api.assistant.channels)}|${api.sources.map(s => `${s.id}:${s.status}`).join(',')}|${liveChannels.map(c => `${c.channel}:${c.status}:${c.enabled}`).join(',')}`;
+    if (lastPublishedAiSigRef.current === sig) return;
+    lastPublishedAiSigRef.current = sig;
     publishAssistantToUnifiedAIStore(
-      `${normalizedRole}:${uid}:${tid}:${Boolean(st.impersonation)}:`,
+      scope,
       api.assistant as unknown as Record<string, unknown>,
       api.sources,
       normalizedRole,
@@ -883,22 +896,36 @@ export const AIFollowUp: React.FC<Props> = ({ notify: notifyParent, section = "f
     }
     if (!isTabActive) return;
     let active = true;
+    const memEntry = warmOverviewCache.get(overviewScopeKey);
     const warm = readWarmOverview(overviewScopeKey);
     if (warm) {
       setOverviewRemote(warm);
       setOverviewLoading(false);
+      // Skip redundant network refetch on rapid tab switches when fresh (< 20s) and not manually refreshed.
+      if (overviewRefreshSeq === 0 && memEntry && Date.now() - memEntry.ts < OVERVIEW_FRESH_SKIP_MS) {
+        return;
+      }
+    } else if (followUpWorkspaceReady) {
+      // Workspace snapshot already has live KPI counts — hydrate immediately and reconcile silently.
+      setOverviewLoading(false);
     } else {
       setOverviewLoading(true);
     }
+    // Never allow KPI cards to hang on skeletons if the remote endpoint is slow.
+    const safetyTimer = window.setTimeout(() => {
+      if (active) setOverviewLoading(false);
+    }, 3500);
     setOverviewError('');
     fetchOverviewDeduplicated(overviewScopeKey, overviewDays, overviewRefreshSeq > 0)
       .then(data => {
         if (!active) return;
+        window.clearTimeout(safetyTimer);
         setOverviewRemote(data);
         setOverviewLoading(false);
       })
       .catch(err => {
         if (!active) return;
+        window.clearTimeout(safetyTimer);
         setOverviewLoading(false);
         if (!warm) {
           // Only show banner for real server errors; fall back smoothly if route is unavailable.
@@ -908,8 +935,11 @@ export const AIFollowUp: React.FC<Props> = ({ notify: notifyParent, section = "f
           }
         }
       });
-    return () => { active = false; };
-  }, [isTabActive, isAutomation, explicitDemoMode, overviewDays, overviewScopeKey, overviewRefreshSeq]);
+    return () => {
+      active = false;
+      window.clearTimeout(safetyTimer);
+    };
+  }, [isTabActive, isAutomation, explicitDemoMode, overviewDays, overviewScopeKey, overviewRefreshSeq, followUpWorkspaceReady]);
 
   const handleToggleChannelTopBar = async (channelId: TopBarChannelItem['id'], next: boolean) => {
     const apiKey = channelId === 'website' ? 'webchat' : channelId;
@@ -965,7 +995,7 @@ export const AIFollowUp: React.FC<Props> = ({ notify: notifyParent, section = "f
     }
   };
   const [engineEnabled, setEngineEnabled] = useCloudState('gos.ai-followup.engine-enabled.v1', false);
-  const agentConfig = useAgentConfiguration(isTabActive && (!isAutomation || tab !== 'Overview'));
+  const agentConfig = useAgentConfiguration(isTabActive && !isAutomation && tab !== 'Overview');
   const assistantProfile = agentConfig.profile;
   const [newAssistantName, setNewAssistantName] = React.useState(
     assistantProfile.name,
@@ -1009,7 +1039,8 @@ export const AIFollowUp: React.FC<Props> = ({ notify: notifyParent, section = "f
   const knowledgeItems: KnowledgeSource[] = api.sources.map(source => ({ ...source, detail: source.error || source.content?.slice(0, 90) || (source.chunk_count ? source.chunk_count + ' indexed chunks' : 'Knowledge source') }));
   const [knowledgeFile, setKnowledgeFile] = React.useState<File | null>(null);
   const [uploading, setUploading] = React.useState(false);
-  const [templates, setTemplates] = useCloudState<TemplateItem[]>(TEMPLATES_KEY, []);
+  const [templates] = useCloudState<TemplateItem[]>(TEMPLATES_KEY, []);
+  const [savingTemplate, setSavingTemplate] = React.useState(false);
   const [templateTitle, setTemplateTitle] = React.useState("");
   const [templateCategory, setTemplateCategory] = React.useState("Follow-up");
   const [templatePrompt, setTemplatePrompt] = React.useState("");
@@ -1197,20 +1228,34 @@ export const AIFollowUp: React.FC<Props> = ({ notify: notifyParent, section = "f
     assignedTo?: string;
     takenOver?: boolean;
   };
+  const needsConversationRows =
+    Boolean(selectedId) ||
+    (!isAutomation && tab !== 'Overview') ||
+    (tab === 'Overview' && !overviewRemote && !isAutomation);
+
   const rows: MergedConversationRow[] = React.useMemo(() => {
+    if (!needsConversationRows) return [];
     const merged: MergedConversationRow[] = [];
     const seenConvIds = new Set<string>();
     const seenLeadChannels = new Set<string>();
+
+    // Index leads once in O(L) instead of running O(C * L) nested `.find()` scans.
+    const leadsByEmail = new Map<string, CanonicalLead>();
+    const leadsByPhone = new Map<string, CanonicalLead>();
+    for (const l of leads) {
+      const em = (l.email || '').trim().toLowerCase();
+      if (em && !leadsByEmail.has(em)) leadsByEmail.set(em, l);
+      const ph = (l.phone || '').replace(/[^\d+]/g, '');
+      if (ph.length >= 6 && !leadsByPhone.has(ph)) leadsByPhone.set(ph, l);
+    }
 
     for (const c of liveGosInbox.conversations) {
       seenConvIds.add(c.id);
       const cleanEmail = (c.email || '').trim().toLowerCase();
       const cleanPhone = (c.phone || '').replace(/[^\d+]/g, '');
-      const matchedLead = leads.find(l => {
-        if (cleanEmail && l.email?.trim().toLowerCase() === cleanEmail) return true;
-        if (cleanPhone && cleanPhone.length >= 6 && (l.phone || '').replace(/[^\d+]/g, '') === cleanPhone) return true;
-        return false;
-      });
+      const matchedLead =
+        (cleanEmail ? leadsByEmail.get(cleanEmail) : undefined) ??
+        (cleanPhone.length >= 6 ? leadsByPhone.get(cleanPhone) : undefined);
       const unified = findAssignment({
         conversationId: c.id,
         leadId: matchedLead?.id,
@@ -1327,7 +1372,7 @@ export const AIFollowUp: React.FC<Props> = ({ notify: notifyParent, section = "f
     }
 
     return merged;
-  }, [liveGosInbox.conversations, entityConversationRows, leads, findAssignment]);
+  }, [needsConversationRows, liveGosInbox.conversations, entityConversationRows, leads, findAssignment]);
 
   const selectedRow = selectedId ? rows.find(r => r.lead.id === selectedId || r.conversationId === selectedId) ?? null : null;
   const selectedLead = (selectedId ? leads.find(lead => lead.id === selectedId) : null) ?? selectedRow?.lead ?? null;
@@ -1518,7 +1563,12 @@ export const AIFollowUp: React.FC<Props> = ({ notify: notifyParent, section = "f
     } catch (e) { showToast.error((e as Error).message); }
     finally { setUploading(false); }
   };
-  const saveTemplate = () => {
+  const saveTemplate = async () => {
+    if (savingTemplate) return;
+    if (followUpReadOnly) {
+      showToast.error(translateText("You have read-only access and cannot modify templates."));
+      return;
+    }
     if (!templateTitle.trim() || !templatePrompt.trim()) {
       tell("Add a template title and prompt instructions before saving.");
       return;
@@ -1546,26 +1596,44 @@ export const AIFollowUp: React.FC<Props> = ({ notify: notifyParent, section = "f
             (template) => template.id === "custom-template-action",
           ),
         ];
-    setTemplates(next);
-    writeLocal(
-      TEMPLATES_KEY,
-      next.filter((template) => template.custom),
-    );
-    setEditingTemplateId(null);
-    setTemplateTitle("");
-    setTemplatePrompt("");
-    setTemplateVariables("{customer_name}");
-    setModal("");
-    tell(`Template “${item.title}” saved.`);
+    const customPayload = next.filter((template) => template.custom);
+    setSavingTemplate(true);
+    try {
+      const ready = await waitForWorkspaceResource('templates', 5000);
+      if (!ready) {
+        showToast.error(translateText("Your workspace is still loading. Please try again."));
+        return;
+      }
+      await cloudStorage.setItem(TEMPLATES_KEY, JSON.stringify(customPayload));
+      setEditingTemplateId(null);
+      setTemplateTitle("");
+      setTemplatePrompt("");
+      setTemplateVariables("{customer_name}");
+      setModal("");
+      tell(`Template “${item.title}” saved.`);
+    } catch (error) {
+      showToast.error(backendError(error));
+    } finally {
+      setSavingTemplate(false);
+    }
   };
-  const deleteTemplate = (id: string) => {
-    const next = templates.filter((template) => template.id !== id);
-    setTemplates(next);
-    writeLocal(
-      TEMPLATES_KEY,
-      next.filter((template) => template.custom),
-    );
-    tell("Custom template deleted.");
+  const deleteTemplate = async (id: string) => {
+    if (followUpReadOnly) {
+      showToast.error(translateText("You have read-only access and cannot modify templates."));
+      return;
+    }
+    const next = templates.filter((template) => template.id !== id && template.custom);
+    try {
+      const ready = await waitForWorkspaceResource('templates', 5000);
+      if (!ready) {
+        showToast.error(translateText("Your workspace is still loading. Please try again."));
+        return;
+      }
+      await cloudStorage.setItem(TEMPLATES_KEY, JSON.stringify(next));
+      tell("Custom template deleted.");
+    } catch (error) {
+      showToast.error(backendError(error));
+    }
   };
   const saveSettings = () => {
     writeLocal(SETTINGS_KEY, followUpSettings);
@@ -2247,7 +2315,7 @@ export const AIFollowUp: React.FC<Props> = ({ notify: notifyParent, section = "f
                   <button
                     className="af-icon-button"
                     title={translateText("Delete template")}
-                    onClick={() => deleteTemplate(item.id)}
+                    onClick={() => void deleteTemplate(item.id)}
                   >
                     <Trash2 size={14} />
                   </button>
@@ -2676,7 +2744,8 @@ export const AIFollowUp: React.FC<Props> = ({ notify: notifyParent, section = "f
     return null;
   };
 
-  const overviewFallback = React.useMemo<FollowUpOverviewData>(() => {
+  const overviewFallback = React.useMemo<FollowUpOverviewData | null>(() => {
+    if (overviewRemote) return null;
     const now = new Date();
     const trend = Array.from({ length: overviewDays }, (_, i) => {
       const d = new Date(now);
@@ -2772,10 +2841,10 @@ export const AIFollowUp: React.FC<Props> = ({ notify: notifyParent, section = "f
       ],
       recent_conversations: recentConvs,
     };
-  }, [overviewDays, metrics, rows, api.assistant.channels, api.assistant.live_enabled, masterFollowUpEnabled, readySourcesCount, liveChannelByKey]);
+  }, [overviewRemote, overviewDays, metrics, rows, api.assistant.channels, api.assistant.live_enabled, masterFollowUpEnabled, readySourcesCount, liveChannelByKey]);
 
   const effectiveOverview = React.useMemo(() => {
-    if (!overviewRemote) return overviewFallback;
+    if (!overviewRemote) return overviewFallback!;
     const workspaceLeadsCount = metrics.leads.length;
     const workspaceBookingsCount = metrics.activeBookingsCount;
     if (
@@ -2929,14 +2998,9 @@ export const AIFollowUp: React.FC<Props> = ({ notify: notifyParent, section = "f
           </React.Suspense>
         ) : null}
       </div>
-      <AnimatePresence mode="wait">
-        {tab !== 'Knowledge' && <motion.div
+      {tab !== 'Knowledge' && (
+        <div
           className={`flex-1 w-full flex flex-col ${isAutomation || isSingleViewport ? 'min-h-0 h-full overflow-hidden' : 'min-h-0'}`}
-          key={tab}
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -10 }}
-          transition={{ duration: 0.2 }}
         >
           {localizeNode(tab === "Overview"
             ? isAutomation
@@ -2948,7 +3012,7 @@ export const AIFollowUp: React.FC<Props> = ({ notify: notifyParent, section = "f
                   days={overviewDays}
                   onDaysChange={setOverviewDays}
                   overview={effectiveOverview}
-                  loading={overviewLoading}
+                  loading={overviewLoading && !overviewRemote && !followUpWorkspaceReady}
                   error={overviewError}
                   onRetry={handleRetryOverview}
                   onOpenConversation={handleOpenRecentConversation}
@@ -2973,8 +3037,8 @@ export const AIFollowUp: React.FC<Props> = ({ notify: notifyParent, section = "f
             : tab === "Conversations"
               ? renderConversationTab()
               : renderOtherTab())}
-        </motion.div>}
-      </AnimatePresence>
+        </div>
+      )}
       {selectedLead && (
         <div
           className="af-drawer-backdrop"
@@ -3632,11 +3696,18 @@ export const AIFollowUp: React.FC<Props> = ({ notify: notifyParent, section = "f
                 />
               </label>
               <div className="af-modal-copy">{translateText("Use variable tags such as ")}<code>{"{customer_name}"}</code>{translateText(" in your prompt. Consent is checked when a message is sent.")}</div>
-              <button className="af-button-primary" onClick={saveTemplate}>
+              <button
+                type="button"
+                className="af-button-primary"
+                disabled={savingTemplate || followUpReadOnly}
+                onClick={() => void saveTemplate()}
+              >
                 <Save size={14} />{localizeNode(" ")}
-                {localizeNode(editingTemplateId
-                  ? "Save template changes"
-                  : "Create prompt template")}
+                {localizeNode(savingTemplate
+                  ? "Saving..."
+                  : editingTemplateId
+                    ? "Save template changes"
+                    : "Create prompt template")}
               </button>
             </div>
           ))}

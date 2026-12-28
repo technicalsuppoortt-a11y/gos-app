@@ -16,6 +16,11 @@ import { registerScopedCacheClearer } from './bootCache';
 const missingApiLead = (error: unknown) => error instanceof GosApiError &&
   (error.code === 'lead_not_found' || error.status === 404 && /lead.*not.found|lead_not_found/i.test(error.message));
 
+const isApiFirestoreBridgeError = (error: unknown) =>
+  error instanceof GosApiError &&
+  error.status >= 500 &&
+  /firestore/i.test(`${error.code || ''} ${error.message || ''}`);
+
 async function moveWorkspaceLead(id: string, stage: string) {
   const state = store.getState();
   const scope = state.auth.tenant?.id;
@@ -433,14 +438,15 @@ export async function dispatchGosCRM(action: { type: string; payload?: any }): P
       if (existing.leads && scope) hydrateAPILeadList(existing.leads, scope);
       if (!existing.lead) return await moveWorkspaceLead(p.id, p.stage);
     } catch (error) {
-      if (!missingApiLead(error)) throw error;
+      if (!missingApiLead(error) && !isApiFirestoreBridgeError(error)) throw error;
       return await moveWorkspaceLead(p.id, p.stage);
     }
     let data: { lead: ApiRecord };
     try { data = await gosApi.moveLead(p.id, p.stage) as { lead: ApiRecord }; }
     catch (error) {
-      // The record may have disappeared between the lookup and the stage write.
-      if (!missingApiLead(error)) throw error;
+      // The record may have disappeared between the lookup and the stage write,
+      // or the API's server-side Firestore bridge may be unreachable (5xx).
+      if (!missingApiLead(error) && !isApiFirestoreBridgeError(error)) throw error;
       return await moveWorkspaceLead(p.id, p.stage);
     }
     const canonical = normalizeLead(data.lead);
@@ -476,13 +482,18 @@ export async function dispatchGosCRM(action: { type: string; payload?: any }): P
         const data = await gosApi.updateLead(p.id, body) as { lead: ApiRecord };
         canonical = normalizeLead(data.lead);
       } catch (error) {
-        if (!missingApiLead(error)) throw error;
+        if (!missingApiLead(error) && !isApiFirestoreBridgeError(error)) throw error;
         return updateWorkspaceLead(p.id, changes);
       }
     }
     if (changes.lifecycleStage !== undefined) {
-      const data = await gosApi.moveLead(p.id, changes.lifecycleStage) as { lead: ApiRecord };
-      canonical = normalizeLead(data.lead);
+      try {
+        const data = await gosApi.moveLead(p.id, changes.lifecycleStage) as { lead: ApiRecord };
+        canonical = normalizeLead(data.lead);
+      } catch (error) {
+        if (!missingApiLead(error) && !isApiFirestoreBridgeError(error)) throw error;
+        return updateWorkspaceLead(p.id, changes);
+      }
     }
     // Tasks, consent and follow-up fields are not in the Laravel contract.
     // Await their tenant-scoped Firestore write before reporting a successful save.

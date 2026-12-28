@@ -26,6 +26,11 @@ import { showToast } from '../../utils/toast';
 import { SubAccountSwitcher } from './SubAccountSwitcher';
 import { PlatformAccountSwitcher } from './PlatformAccountSwitcher';
 import { preloadUserRoute } from '../../router/userPreload';
+import {
+  isAnyProfileMenuOpen,
+  ProfileDropdownMenu,
+  useProfileMenuController,
+} from './ProfileDropdownMenu';
 
 export interface SidebarItem {
   name: string;
@@ -286,6 +291,16 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(function Sidebar({ ite
   const isRtl = uiDirection() === 'rtl';
   const reducedMotion = useReducedMotion();
   const drawerRef = useRef<HTMLElement>(null);
+  const desktopProfileTriggerRef = useRef<HTMLButtonElement>(null);
+  const mobileProfileTriggerRef = useRef<HTMLButtonElement>(null);
+  const desktopProfileMenu = useProfileMenuController('sidebar-desktop-profile');
+  const mobileProfileMenu = useProfileMenuController('sidebar-mobile-profile');
+
+  useEffect(() => {
+    if (!isOpen && mobileProfileMenu.isOpen) {
+      mobileProfileMenu.close();
+    }
+  }, [isOpen, mobileProfileMenu]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -295,7 +310,10 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(function Sidebar({ ite
     const controls = () => Array.from(drawerRef.current?.querySelectorAll<HTMLElement>('a[href],button:not(:disabled),[tabindex="0"]') ?? []).filter(node => node.getClientRects().length);
     const frame = requestAnimationFrame(() => controls()[0]?.focus());
     const keydown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') dispatch(setSidebarOpen(false));
+      if (event.key === 'Escape') {
+        if (isAnyProfileMenuOpen()) return;
+        dispatch(setSidebarOpen(false));
+      }
       if (event.key !== 'Tab') return;
       const nodes = controls(), first = nodes[0], last = nodes.at(-1);
       if (!nodes.length) return;
@@ -322,7 +340,11 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(function Sidebar({ ite
     navigate('/auth/login', { replace: true });
   };
 
-  const renderContent = (collapsed: boolean) => (
+  const renderContent = (collapsed: boolean, isMobileDrawer: boolean) => {
+    const profileCtrl = isMobileDrawer ? mobileProfileMenu : desktopProfileMenu;
+    const profileTriggerRef = isMobileDrawer ? mobileProfileTriggerRef : desktopProfileTriggerRef;
+    const profileMenuId = isMobileDrawer ? 'sidebar-mobile-profile-menu' : 'sidebar-desktop-profile-menu';
+    return (
     <div className={`layout-sidebar-content${collapsed ? ' is-collapsed' : ''}`}>
       {/* Top brand header with collapse toggle */}
       <div className="layout-brand-row">
@@ -417,7 +439,14 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(function Sidebar({ ite
       {/* Bottom section */}
       <div className="layout-sidebar-bottom">
         <button
-          className="layout-profile"
+          type="button"
+          ref={profileTriggerRef}
+          onClick={profileCtrl.toggle}
+          aria-haspopup="menu"
+          aria-expanded={profileCtrl.isOpen}
+          aria-controls={profileCtrl.isOpen ? profileMenuId : undefined}
+          aria-label={translateText("Profile menu")}
+          className={`layout-profile layout-profile-trigger${profileCtrl.isOpen ? ' is-open' : ''}`}
           title={collapsed ? (currentUser?.name || translateText("Mohamed Joe")) : undefined}
         >
           {currentUser?.avatar ? (
@@ -439,10 +468,20 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(function Sidebar({ ite
                 : translateText("Business Owner")}
             </small>
           </span>
-          <span className="layout-plan"><Crown size={12}/>{translateText(` ${planBadgeLabel}`)}</span>
+          {!collapsed && (
+            <span className="layout-profile-meta">
+              <span className="layout-plan"><Crown size={11} aria-hidden="true" /><span>{translateText(` ${planBadgeLabel}`)}</span></span>
+              <ChevronDown
+                size={13}
+                aria-hidden="true"
+                className={`layout-profile-chevron${profileCtrl.isOpen ? ' is-open' : ''}`}
+              />
+            </span>
+          )}
         </button>
 
         <button
+          type="button"
           className="layout-logout"
           onClick={signOut}
           title={collapsed ? translateText("Log out") : undefined}
@@ -452,7 +491,8 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(function Sidebar({ ite
         </button>
       </div>
     </div>
-  );
+    );
+  };
 
   return (
     <>
@@ -460,8 +500,16 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(function Sidebar({ ite
         className={`layout-sidebar shrink-0${isCollapsed ? ' is-collapsed' : ''}${basePath === '/dashboard' ? ' reference-user-sidebar' : ''}`}
         aria-label={translateText("Workspace sidebar")}
       >
-        {localizeNode(renderContent(isCollapsed))}
+        {localizeNode(renderContent(isCollapsed, false))}
       </aside>
+
+      <ProfileDropdownMenu
+        id="sidebar-desktop-profile-menu"
+        open={desktopProfileMenu.isOpen}
+        onClose={desktopProfileMenu.close}
+        triggerRef={desktopProfileTriggerRef}
+        placement={isCollapsed ? 'sidebar-collapsed' : 'sidebar-expanded'}
+      />
 
       <AnimatePresence>
         {localizeNode(isOpen && (
@@ -485,7 +533,7 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(function Sidebar({ ite
               exit={reducedMotion ? { opacity: 0 } : { x: isRtl ? 280 : -280 }}
               transition={reducedMotion ? { duration: 0.08 } : { duration: 0.2, ease: "easeOut" }}
             >
-              {localizeNode(renderContent(false))}
+              {localizeNode(renderContent(false, true))}
               <button className="layout-mobile-close" onClick={close} aria-label={translateText("Close menu")}>
                 <X size={18}/>
               </button>
@@ -493,6 +541,15 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(function Sidebar({ ite
           </>
         ))}
       </AnimatePresence>
+
+      <ProfileDropdownMenu
+        id="sidebar-mobile-profile-menu"
+        open={mobileProfileMenu.isOpen}
+        onClose={mobileProfileMenu.close}
+        triggerRef={mobileProfileTriggerRef}
+        placement="sidebar-mobile"
+        onAfterAction={close}
+      />
     </>
   );
 });

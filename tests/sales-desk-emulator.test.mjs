@@ -266,6 +266,28 @@ try {
     await refused(owner.ask('saveRep', { uid: omar.uid, receiving: true }), 'rep-limit');
     await desk(A).collection('state').doc('limits').delete(); forgetLimits();
   });
+  await step('Someone added to the account’s team is in the sales team at once, and leaves it when they are removed', async () => {
+    const owner = await person('boss'), team = db.collection(`settings/team_${owner.tenantId}/members`), reps = async () => Object.fromEntries((await desk(owner.tenantId).collection('reps').get()).docs.map(row => [row.id, row.data()]));
+    await desk(owner.tenantId).collection('state').doc('limits').set({ reps: 2 });
+    const add = (id, row) => team.doc(id).set({ id, authUid: id, name: id, email: `${id}@example.com`, active: true, tenantId: owner.tenantId, ...row });
+    const seller = await person('seller', owner.tenantId, { member: members });
+    await Promise.all([add('helper', { role: 'Support', permissions: ['*'] }), add('writer', { role: 'Editor', permissions: ['ai-sales-agent'] }), add('locked', { role: 'Sales', permissions: ['crm'] }), add('left', { ...members, active: false })]);
+    const joined = await owner.ask('join', { name: 'Boss' }), first = await reps();
+    assert.deepEqual(Object.keys(first).sort(), [owner.uid, seller.uid, 'helper'].sort()); assert.deepEqual(joined.closed, ['locked']);
+    assert.deepEqual([first[seller.uid].fresh, first[seller.uid].status, first[seller.uid].receiving, first[owner.uid].fresh], [true, 'offline', true, undefined]);
+    assert.equal(joined.full, false, 'people who never signed in take no place from those who do');
+    // The manager can decide before the first sign-in, and the person takes calls after it.
+    await owner.ask('saveRep', { uid: 'helper', receiving: false }); await seller.clock();
+    const { [seller.uid]: mine } = await reps(); assert.deepEqual([mine.fresh, mine.status, mine.receiving, mine.name], [false, 'available', true, 'seller']);
+    const guest = visitor(await slugOf(owner.tenantId)); await guest.press({ visitor: { name: 'Mona' } });
+    assert.deepEqual((await record(owner.tenantId, guest.callId)).ringing, [seller.uid]); await guest.ask('leave');
+    assert.deepEqual((await seller.ask('join', { name: 'seller' })).closed, [], 'only a manager reads who has no access');
+    // Removed from the team, and added again.
+    await team.doc('helper').delete(); await team.doc(seller.uid).update({ active: false }); await owner.ask('join', { name: 'Boss' });
+    const later = await reps(); assert.equal('helper' in later, false); assert.deepEqual([later[seller.uid].gone, later[seller.uid].status], [true, 'offline']);
+    await team.doc(seller.uid).update({ active: true }); await owner.ask('join', { name: 'Boss' }); assert.equal((await reps())[seller.uid].gone, false);
+  });
+
   await step('Settings are checked before they are saved, and an old address keeps working', async () => {
     for (const [settings, reason] of [[{ slug: 'a' }, 'slug'], [{ ringSeconds: 5 }, 'ringSeconds'], [{ logoUrl: 'javascript:alert(1)' }, 'logo'], [{ tenantId: B }, 'settings'],
       [{ fallbacks: [{ kind: 'video', on: true, url: '' }, { kind: 'booking', on: false }, { kind: 'details', on: true }] }, 'video'], [{ items: [{ id: 'one', kind: 'pdf', title: 'Prices', url: 'http://x.example' }] }, 'link']]) await refused(owner.ask('saveSettings', { settings }), reason);

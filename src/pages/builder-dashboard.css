@@ -22,9 +22,7 @@
   width: 100%;
   padding: clamp(10px, 1.55vw, 24px);
   border-radius: 20px;
-  background:
-    radial-gradient(ellipse at 8% 0%, color-mix(in srgb, var(--studio-accent) 10%, transparent), transparent 60%),
-    linear-gradient(155deg, transparent, #d797ff0e 45%, #728eff13);
+  background: transparent;
   color: var(--studio-ink);
 }
 .aw-dashboard:has(.form-studio) { background: none; padding: 0; }
@@ -145,12 +143,10 @@
   gap: 14px;
   margin-block: 14px 4px;
   padding: 16px 20px;
-  border: 1px solid color-mix(in srgb, var(--studio-accent) 26%, var(--studio-border));
+  border: 1px solid var(--studio-border);
   border-radius: 15px;
-  background:
-    radial-gradient(ellipse at 0% 50%, color-mix(in srgb, var(--studio-accent) 12%, transparent), transparent 62%),
-    var(--studio-surface);
-  box-shadow: var(--studio-shadow);
+  background: var(--studio-surface);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
 }
 .aw-ai-banner-copy {
   display: flex;
@@ -1128,26 +1124,17 @@
   min-height: 100%;
   border-radius: 0;
   padding: 0;
-  background:
-    radial-gradient(ellipse 68% 48% at 14% 0%, #ede6ff 0%, transparent 62%),
-    radial-gradient(ellipse 56% 52% at 92% 4%, #f5defd 0%, transparent 58%),
-    radial-gradient(ellipse 62% 52% at 50% 96%, #e7ecff 0%, transparent 66%),
-    linear-gradient(155deg, #f5f2ff 0%, #f3f0ff 48%, #f8f5ff 100%);
+  background: var(--gos-bg, var(--app-canvas, #f8fafc));
 }
 :is(.dark, [data-theme="dark"]) .aw-dashboard.aw-funnels-shell {
-  background:
-    radial-gradient(ellipse 68% 48% at 14% 0%, color-mix(in srgb, var(--studio-accent) 20%, transparent) 0%, transparent 62%),
-    radial-gradient(ellipse 56% 52% at 92% 4%, color-mix(in srgb, #a855f7 14%, transparent) 0%, transparent 58%),
-    var(--gos-bg, #0b1020);
+  background: var(--gos-bg, #0b1020);
 }
 .aw-dashboard.aw-funnels-shell > .aw-topbar {
   margin: 0;
   padding: 0 clamp(16px, 2.8vw, 36px);
   min-height: 48px;
-  background: color-mix(in srgb, var(--studio-surface) 82%, transparent);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border-block-end: 1px solid color-mix(in srgb, var(--studio-border) 88%, transparent);
+  background: var(--studio-surface);
+  border-block-end: 1px solid var(--studio-border);
   align-items: stretch;
 }
 .aw-dashboard.aw-funnels-shell > .aw-topbar nav {
@@ -1209,7 +1196,7 @@
   font-weight: 800;
   letter-spacing: -0.035em;
   line-height: 1.15;
-  color: color-mix(in srgb, var(--studio-ink) 80%, #2e1065);
+  color: var(--studio-ink);
 }
 :is(.dark, [data-theme="dark"]) .aw-dashboard.aw-funnels-shell :is(.aw-library-heading-copy h1, .forms-hub-title h1) {
   color: var(--studio-ink);
@@ -1263,7 +1250,7 @@
   font-weight: 800;
   letter-spacing: -0.04em;
   line-height: 1.1;
-  color: color-mix(in srgb, var(--studio-ink) 80%, #2e1065);
+  color: var(--studio-ink);
 }
 :is(.dark, [data-theme="dark"]) .fn-page-title-block h1 {
   color: var(--studio-ink);
@@ -1291,7 +1278,7 @@
   background: var(--studio-surface);
   color: var(--studio-ink);
   font-weight: 600;
-  box-shadow: 0 2px 8px color-mix(in srgb, #2e1065 6%, transparent);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
 }
 .fn-templates-btn:hover {
   border-color: color-mix(in srgb, var(--studio-accent) 42%, var(--studio-border));
@@ -1318,12 +1305,13 @@
   padding: 16px 20px;
   border-radius: 16px;
   background: var(--studio-surface);
-  border: 1px solid color-mix(in srgb, var(--studio-accent) 16%, var(--studio-border));
-  box-shadow: 0 6px 24px color-mix(in srgb, #2e1065 6%, transparent);
+  border: 1px solid var(--studio-border);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
 }
 :is(.dark, [data-theme="dark"]) .fn-hub .fn-ai-banner {
-  background: color-mix(in srgb, var(--studio-surface) 92%, var(--studio-accent) 8%);
-  box-shadow: 0 8px 28px #0004;
+  background: var(--studio-surface);
+  border-color: var(--studio-border);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.24);
 }
 .fn-hub .fn-ai-cta {
   display: inline-flex;
@@ -1430,11 +1418,11 @@
   border: 1px solid var(--studio-border);
   border-radius: 18px;
   background: var(--studio-surface);
-  box-shadow: 0 10px 30px color-mix(in srgb, #2e1065 6%, transparent);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04), 0 4px 12px -4px rgba(15, 23, 42, 0.04);
   overflow: hidden;
 }
 :is(.dark, [data-theme="dark"]) .fn-table-card {
-  box-shadow: 0 12px 34px #0004;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.28);
 }
 .fn-table-toolbar {
   display: flex;
@@ -1863,17 +1851,13 @@
   color: var(--studio-link);
 }
 
-/* Mobile shell gradient refinement (targets container itself) */
+/* Mobile shell neutral canvas parity */
 @media (max-width: 660px) {
   .aw-dashboard.aw-funnels-shell {
-    background:
-      radial-gradient(ellipse 92% 32% at 14% 0%, color-mix(in srgb, var(--studio-accent) 6%, transparent) 0%, transparent 72%),
-      linear-gradient(180deg, color-mix(in srgb, var(--studio-accent) 3%, var(--gos-bg, #f8fafc)) 0%, var(--gos-bg, #f8fafc) 240px);
+    background: var(--gos-bg, var(--app-canvas, #f8fafc));
   }
   :is(.dark, [data-theme="dark"]) .aw-dashboard.aw-funnels-shell {
-    background:
-      radial-gradient(ellipse 92% 32% at 14% 0%, color-mix(in srgb, var(--studio-accent) 12%, transparent) 0%, transparent 72%),
-      var(--gos-bg, #0b1020);
+    background: var(--gos-bg, #0b1020);
   }
 }
 
@@ -2333,5 +2317,28 @@
     width: 100%;
     justify-content: space-between;
     flex-wrap: wrap;
+  }
+}
+
+/* Mobile-only (<640px) override beating @container library (max-width: 660px) 1-col rule. */
+@media (max-width: 639px) {
+  .aw-dashboard .aw-templates,
+  .aw-dashboard.aw-funnels-shell .aw-template-section .aw-templates,
+  .aw-dashboard .pf-template-library,
+  .aw-dashboard .pf-template-library.sys-step-portrait-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 10px !important;
+  }
+
+  .aw-dashboard .aw-templates .aw-ai-template,
+  .aw-dashboard.aw-funnels-shell .aw-templates .aw-ai-template {
+    grid-column: 1 / -1 !important;
+    padding: 12px 14px !important;
+    min-height: 0 !important;
+  }
+
+  .aw-dashboard .aw-templates .aw-ai-template .aw-ai-spark,
+  .aw-dashboard .aw-templates .aw-ai-template .aw-ai-features {
+    display: none !important;
   }
 }

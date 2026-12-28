@@ -13,6 +13,20 @@ import {
   type AdminBusinessAssetRecord,
 } from './adminBusinessAssets';
 export type TemplateSource = 'catalog' | 'admin' | 'business_asset';
+
+type ListCatalogSnapshot = {
+  general: ManagedTemplate[];
+  pricing: Record<string, import('./templatePricing').TemplatePricing>;
+  hidden: string[];
+  own: ManagedTemplate[];
+  exportedBiz: ManagedTemplate[];
+  parent: string;
+  isAgencyAccount: boolean;
+  hiddenFor: string | undefined;
+  ownedFor: string | undefined;
+  bizFor: string | undefined;
+};
+const listSessionCache = new Map<string, ListCatalogSnapshot>();
 /**
  * Templates a workspace can use: the super admin's general library (minus the ones the user's admin hid)
  * plus the published templates the user's own admin created, plus (for Admin & Agency users only)
@@ -23,25 +37,38 @@ export function useTemplateCatalogState(language?: string, selection?: { id: str
   const uiLanguage = useUILanguage();
   const arabic = (language || uiLanguage).startsWith('ar');
   const uid = user?.id || '';
-  const [general, setGeneral] = useState<ManagedTemplate[]>([]);
-  const [pricing, setPricing] = useState<Record<string, import('./templatePricing').TemplatePricing>>({});
-  const [loading, setLoading] = useState(true), [error, setError] = useState('');
-  const [parent, setParent] = useState<string>();
-  const [isAgencyAccount, setIsAgencyAccount] = useState(false);
-  const [hidden, setHidden] = useState<string[]>([]), [own, setOwn] = useState<ManagedTemplate[]>([]);
-  const [exportedBiz, setExportedBiz] = useState<ManagedTemplate[]>([]);
-  const [hiddenFor, setHiddenFor] = useState<string>();
-  const [ownedFor, setOwnedFor] = useState<string>();
-  const [bizFor, setBizFor] = useState<string>();
   const id = selection?.id;
   const source = selection?.source;
+  const listCacheKey = !id && !source && uid ? `${uid}:${role || ''}:${arabic ? 'ar' : 'en'}` : '';
+  const initialCache = listCacheKey ? listSessionCache.get(listCacheKey) : undefined;
+  const [general, setGeneral] = useState<ManagedTemplate[]>(() => initialCache?.general ?? []);
+  const [pricing, setPricing] = useState<Record<string, import('./templatePricing').TemplatePricing>>(() => initialCache?.pricing ?? {});
+  const [loading, setLoading] = useState(() => !initialCache), [error, setError] = useState('');
+  const [parent, setParent] = useState<string | undefined>(() => initialCache?.parent);
+  const [isAgencyAccount, setIsAgencyAccount] = useState(() => initialCache?.isAgencyAccount ?? false);
+  const [hidden, setHidden] = useState<string[]>(() => initialCache?.hidden ?? []);
+  const [own, setOwn] = useState<ManagedTemplate[]>(() => initialCache?.own ?? []);
+  const [exportedBiz, setExportedBiz] = useState<ManagedTemplate[]>(() => initialCache?.exportedBiz ?? []);
+  const [hiddenFor, setHiddenFor] = useState<string | undefined>(() => initialCache?.hiddenFor);
+  const [ownedFor, setOwnedFor] = useState<string | undefined>(() => initialCache?.ownedFor);
+  const [bizFor, setBizFor] = useState<string | undefined>(() => initialCache?.bizFor);
   const validSelection = id === undefined || (!!id && !id.includes('/') && (!source || source === 'admin' || source === 'catalog' || source === 'business_asset'));
   useEffect(() => {
-    setGeneral([]); setError('');
+    const cached = listCacheKey ? listSessionCache.get(listCacheKey) : undefined;
+    if (cached) {
+      setGeneral(cached.general);
+      setLoading(false);
+    } else {
+      setGeneral([]);
+      setLoading(validSelection && source !== 'admin' && source !== 'business_asset');
+    }
+    setError('');
     const readGeneral = validSelection && source !== 'admin' && source !== 'business_asset';
-    setLoading(readGeneral);
     if (!readGeneral) return;
-    const fail = (cause: unknown) => { const message = backendError(cause); setGeneral([]); setLoading(false); setError(message); if (!id) showToast.error(message); };
+    const fail = (cause: unknown) => {
+      if (listCacheKey) listSessionCache.delete(listCacheKey);
+      const message = backendError(cause); setGeneral([]); setLoading(false); setError(message); if (!id) showToast.error(message);
+    };
     if (id) return onSnapshot(doc(db, 'templateCatalog', id), { includeMetadataChanges: true }, snapshot => {
       if (snapshot.metadata.fromCache) return;
       const data = snapshot.data();
@@ -52,10 +79,16 @@ export function useTemplateCatalogState(language?: string, selection?: { id: str
       setGeneral(snapshot.docs.filter(item => templateIsActive(item.data())).map(item => ({ ...decodeFirestoreValue(item.data()), id: item.id }) as ManagedTemplate));
       setLoading(false); setError('');
     }, fail);
-  }, [id, source, validSelection]);
+  }, [id, source, validSelection, listCacheKey]);
   useEffect(() => {
-    setParent(undefined);
-    setIsAgencyAccount(false);
+    const cached = listCacheKey ? listSessionCache.get(listCacheKey) : undefined;
+    if (cached) {
+      setParent(cached.parent);
+      setIsAgencyAccount(cached.isAgencyAccount);
+    } else {
+      setParent(undefined);
+      setIsAgencyAccount(false);
+    }
     if (!uid || (role !== 'ADMIN' && role !== 'USER')) { setParent(''); return; }
     if (role === 'ADMIN') { setParent(uid); setIsAgencyAccount(true); return; }
     return onSnapshot(doc(db, 'users', uid), { includeMetadataChanges: !!id }, snapshot => {
@@ -70,9 +103,15 @@ export function useTemplateCatalogState(language?: string, selection?: { id: str
       );
       setParent(resolvedParent);
     }, () => setParent(''));
-  }, [uid, role, id, user?.accountType]);
+  }, [uid, role, id, user?.accountType, listCacheKey]);
   useEffect(() => {
-    setHidden([]); setPricing({}); setOwn([]); setExportedBiz([]); setHiddenFor(undefined); setOwnedFor(undefined); setBizFor(undefined);
+    const cached = listCacheKey ? listSessionCache.get(listCacheKey) : undefined;
+    if (cached && cached.parent === parent) {
+      setHidden(cached.hidden); setPricing(cached.pricing); setOwn(cached.own); setExportedBiz(cached.exportedBiz);
+      setHiddenFor(cached.hiddenFor); setOwnedFor(cached.ownedFor); setBizFor(cached.bizFor);
+    } else {
+      setHidden([]); setPricing({}); setOwn([]); setExportedBiz([]); setHiddenFor(undefined); setOwnedFor(undefined); setBizFor(undefined);
+    }
     if (!parent) return;
     const stops: (() => void)[] = [];
     if (source !== 'admin' && source !== 'business_asset') stops.push(onSnapshot(doc(db, 'adminTemplateSettings', parent), { includeMetadataChanges: !!id }, snapshot => {
@@ -150,7 +189,7 @@ export function useTemplateCatalogState(language?: string, selection?: { id: str
       setBizFor(parent);
     }
     return () => stops.forEach(stop => stop());
-  }, [parent, id, source, validSelection, isAgencyAccount, arabic]);
+  }, [parent, id, source, validSelection, isAgencyAccount, arabic, listCacheKey]);
   const templates = useMemo(() => [
     ...(id && (!parent || bizFor !== parent) ? [] : exportedBiz).map(template => ({ ...localizeManagedTemplate(template, arabic), previewSource: 'business_asset' as const })),
     ...(id && (!parent || ownedFor !== parent) ? [] : own).map(template => ({ ...localizeManagedTemplate(template, arabic), previewSource: 'admin' as const })),
@@ -163,6 +202,21 @@ export function useTemplateCatalogState(language?: string, selection?: { id: str
   // Do not briefly advertise the base catalog as free while the admin's prices are loading.
   const pricingPending = source !== 'admin' && source !== 'business_asset' &&
     (parent === undefined || !!parent && hiddenFor !== parent);
+  useEffect(() => {
+    if (!listCacheKey || loading || waiting || pricingPending || error || parent === undefined) return;
+    listSessionCache.set(listCacheKey, {
+      general,
+      pricing,
+      hidden,
+      own,
+      exportedBiz,
+      parent,
+      isAgencyAccount,
+      hiddenFor,
+      ownedFor,
+      bizFor,
+    });
+  }, [listCacheKey, loading, waiting, pricingPending, error, general, pricing, hidden, own, exportedBiz, parent, isAgencyAccount, hiddenFor, ownedFor, bizFor]);
   return { templates: waiting || pricingPending ? [] : templates, loading: !error && (waiting || pricingPending || loading), error };
 }
 export function useTemplateCatalog() { return useTemplateCatalogState().templates; }

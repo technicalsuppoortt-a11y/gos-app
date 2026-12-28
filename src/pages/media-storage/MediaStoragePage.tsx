@@ -1,5 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowUpDown,
   Check,
@@ -47,21 +46,330 @@ import { matchesLocalizedSearch } from '../../utils/arabicSearch';
 import { showToast } from '../../utils/toast';
 import { useMediaText } from './mediaStorageI18n';
 import { MediaSelect } from './MediaSelect';
-import { MediaPreviewModal } from './MediaPreviewModal';
-import {
-  ACCEPTED_ALL_MEDIA_INPUT,
-  MediaDeleteDialog,
-  MediaEditModal,
-  MediaUploadModal,
-} from './MediaUploadEditModal';
 import { renderMediaThumbVisual } from './mediaThumbVisual';
 import { useWorkspaceAccess } from '../settings/useModuleAccess';
 import './media-storage.css';
+
+const LazyMediaPreviewModal = React.lazy(() =>
+  import('./MediaPreviewModal').then(m => ({ default: m.MediaPreviewModal })),
+);
+const LazyMediaUploadModal = React.lazy(() =>
+  import('./MediaUploadEditModal').then(m => ({ default: m.MediaUploadModal })),
+);
+const LazyMediaEditModal = React.lazy(() =>
+  import('./MediaUploadEditModal').then(m => ({ default: m.MediaEditModal })),
+);
+const LazyMediaDeleteDialog = React.lazy(() =>
+  import('./MediaUploadEditModal').then(m => ({ default: m.MediaDeleteDialog })),
+);
 
 type TypeFilterValue = 'all' | WorkspaceMediaKind;
 type StatusFilterValue = 'all' | 'active' | 'inactive';
 type SortValue = 'newest' | 'oldest' | 'name_asc' | 'size_desc' | 'size_asc';
 type ViewMode = 'grid' | 'table';
+
+interface MediaCardLabels {
+  preview: string;
+  active: string;
+  inactive: string;
+  activate: string;
+  deactivateTitle: string;
+  activateTitle: string;
+  edit: string;
+  copyUrl: string;
+  delete: string;
+  download: string;
+  mediaTypes: Record<WorkspaceMediaKind, string>;
+}
+
+const MediaGridCard = React.memo(function MediaGridCard({
+  item,
+  priority,
+  isToggling,
+  isCopied,
+  labels,
+  onPreview,
+  onEdit,
+  onDelete,
+  onToggleStatus,
+  onCopyUrl,
+}: {
+  item: WorkspaceMediaItem;
+  priority: boolean;
+  isToggling: boolean;
+  isCopied: boolean;
+  labels: MediaCardLabels;
+  onPreview: (item: WorkspaceMediaItem) => void;
+  onEdit: (item: WorkspaceMediaItem) => void;
+  onDelete: (item: WorkspaceMediaItem) => void;
+  onToggleStatus: (item: WorkspaceMediaItem) => void;
+  onCopyUrl: (item: WorkspaceMediaItem) => void;
+}) {
+  return (
+    <article className={`ms-card${item.active ? '' : ' is-inactive'}`}>
+      <div
+        className="ms-card-thumb"
+        onClick={() => onPreview(item)}
+        role="button"
+        tabIndex={0}
+        aria-label={`${labels.preview} ${item.name}`}
+        onKeyDown={e => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            onPreview(item);
+          }
+        }}
+      >
+        {renderMediaThumbVisual(item, false, priority)}
+
+        <div className="ms-card-badges-top">
+          <span className="ms-format-pill" dir="ltr">
+            {item.fileFormat}
+          </span>
+          <span className={`ms-status-pill ${item.active ? 'is-active' : 'is-inactive'}`}>
+            {item.active ? <CheckCircle2 size={10} /> : <PauseCircle size={10} />}
+            <span>{item.active ? labels.active : labels.inactive}</span>
+          </span>
+        </div>
+
+        {item.duration && (
+          <span className="ms-duration-pill" dir="ltr">
+            {item.duration}
+          </span>
+        )}
+
+        <div className="ms-card-thumb-overlay">
+          <span className="ms-thumb-play-circle">
+            {item.mediaType === 'video' || item.mediaType === 'audio' ? (
+              <Play size={16} fill="currentColor" />
+            ) : (
+              <Eye size={17} />
+            )}
+          </span>
+        </div>
+      </div>
+
+      <div className="ms-card-body">
+        <strong className="ms-card-title" title={item.name}>
+          {item.name}
+        </strong>
+        <div className="ms-card-specs">
+          <span>{labels.mediaTypes[item.mediaType]}</span>
+          <span>·</span>
+          <span dir="ltr">{item.fileSizeLabel}</span>
+          {item.dimensions && (
+            <>
+              <span>·</span>
+              <span dir="ltr">{item.dimensions}</span>
+            </>
+          )}
+        </div>
+        {(item.category || item.tags.length > 0) && (
+          <div className="ms-card-tags">
+            {item.category && <span className="ms-tag-chip">{item.category}</span>}
+            {item.tags.slice(0, 2).map(tag => (
+              <span key={tag} className="ms-tag-chip">
+                #{tag}
+              </span>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <footer className="ms-card-actions">
+        <button
+          type="button"
+          className={`ms-toggle-btn ${item.active ? 'is-active' : 'is-inactive'}`}
+          disabled={isToggling}
+          onClick={() => onToggleStatus(item)}
+          title={item.active ? labels.deactivateTitle : labels.activateTitle}
+        >
+          <Power size={11} />
+          <span>{item.active ? labels.active : labels.activate}</span>
+        </button>
+
+        <div className="ms-action-group">
+          <button
+            type="button"
+            className="ms-icon-btn"
+            onClick={() => onPreview(item)}
+            title={labels.preview}
+            aria-label={`${labels.preview} ${item.name}`}
+          >
+            <Eye size={14} />
+          </button>
+          <button
+            type="button"
+            className="ms-icon-btn"
+            onClick={() => onEdit(item)}
+            title={labels.edit}
+            aria-label={`${labels.edit} ${item.name}`}
+          >
+            <Pencil size={13.5} />
+          </button>
+          {item.url && !item.url.startsWith('data:') && (
+            <button
+              type="button"
+              className="ms-icon-btn"
+              onClick={() => onCopyUrl(item)}
+              title={labels.copyUrl}
+              aria-label={`${labels.copyUrl} ${item.name}`}
+            >
+              {isCopied ? <Check size={13.5} color="#10b981" /> : <Copy size={13.5} />}
+            </button>
+          )}
+          <button
+            type="button"
+            className="ms-icon-btn is-danger"
+            onClick={() => onDelete(item)}
+            title={labels.delete}
+            aria-label={`${labels.delete} ${item.name}`}
+          >
+            <Trash2 size={13.5} />
+          </button>
+        </div>
+      </footer>
+    </article>
+  );
+});
+
+const MediaTableRow = React.memo(function MediaTableRow({
+  item,
+  priority,
+  isToggling,
+  isCopied,
+  locale,
+  labels,
+  onPreview,
+  onEdit,
+  onDelete,
+  onToggleStatus,
+  onCopyUrl,
+  onDownload,
+}: {
+  item: WorkspaceMediaItem;
+  priority: boolean;
+  isToggling: boolean;
+  isCopied: boolean;
+  locale: string;
+  labels: MediaCardLabels;
+  onPreview: (item: WorkspaceMediaItem) => void;
+  onEdit: (item: WorkspaceMediaItem) => void;
+  onDelete: (item: WorkspaceMediaItem) => void;
+  onToggleStatus: (item: WorkspaceMediaItem) => void;
+  onCopyUrl: (item: WorkspaceMediaItem) => void;
+  onDownload: (item: WorkspaceMediaItem) => void;
+}) {
+  return (
+    <tr style={{ opacity: item.active ? 1 : 0.78 }}>
+      <td>
+        <div className="ms-table-item-cell">
+          <div
+            className="ms-table-thumb"
+            onClick={() => onPreview(item)}
+            title={labels.preview}
+          >
+            {renderMediaThumbVisual(item, true, priority)}
+          </div>
+          <div style={{ minWidth: 0 }}>
+            <strong
+              style={{
+                display: 'block',
+                color: 'var(--ms-text)',
+                fontSize: 12.5,
+                maxWidth: 260,
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              {item.name}
+            </strong>
+            {(item.category || item.tags.length > 0) && (
+              <div className="ms-card-tags">
+                {item.category && <span className="ms-tag-chip">{item.category}</span>}
+                {item.tags.slice(0, 2).map(tag => (
+                  <span key={tag} className="ms-tag-chip">
+                    #{tag}
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      </td>
+      <td>
+        <span style={{ fontWeight: 600 }}>{labels.mediaTypes[item.mediaType]}</span>{' '}
+        <small style={{ color: 'var(--ms-text-muted)' }} dir="ltr">
+          ({item.fileFormat})
+        </small>
+      </td>
+      <td dir="ltr" style={{ whiteSpace: 'nowrap' }}>
+        {[item.fileSizeLabel, item.dimensions, item.duration].filter(Boolean).join(' · ')}
+      </td>
+      <td>
+        <button
+          type="button"
+          className={`ms-toggle-btn ${item.active ? 'is-active' : 'is-inactive'}`}
+          disabled={isToggling}
+          onClick={() => onToggleStatus(item)}
+        >
+          <Power size={11} />
+          <span>{item.active ? labels.active : labels.inactive}</span>
+        </button>
+      </td>
+      <td style={{ whiteSpace: 'nowrap', fontSize: 11.5 }}>
+        {formatMediaTimestamp(item.createdAt, locale)}
+      </td>
+      <td>
+        <div className="ms-action-group" style={{ justifyContent: 'flex-end', width: '100%' }}>
+          <button
+            type="button"
+            className="ms-icon-btn"
+            onClick={() => onPreview(item)}
+            title={labels.preview}
+          >
+            <Eye size={14} />
+          </button>
+          <button
+            type="button"
+            className="ms-icon-btn"
+            onClick={() => onEdit(item)}
+            title={labels.edit}
+          >
+            <Pencil size={13.5} />
+          </button>
+          {item.url && !item.url.startsWith('data:') && (
+            <button
+              type="button"
+              className="ms-icon-btn"
+              onClick={() => onCopyUrl(item)}
+              title={labels.copyUrl}
+            >
+              {isCopied ? <Check size={13.5} color="#10b981" /> : <Copy size={13.5} />}
+            </button>
+          )}
+          <button
+            type="button"
+            className="ms-icon-btn"
+            onClick={() => onDownload(item)}
+            title={labels.download}
+          >
+            <Download size={13.5} />
+          </button>
+          <button
+            type="button"
+            className="ms-icon-btn is-danger"
+            onClick={() => onDelete(item)}
+            title={labels.delete}
+          >
+            <Trash2 size={13.5} />
+          </button>
+        </div>
+      </td>
+    </tr>
+  );
+});
 
 export const MediaStoragePage: React.FC = () => {
   const { dir, isRtl, locale, tr } = useMediaText();
@@ -170,21 +478,26 @@ export const MediaStoragePage: React.FC = () => {
     return pages;
   }, [safePage, totalPages]);
 
-  const handleToggleStatus = async (item: WorkspaceMediaItem) => {
-    if (togglingId === item.id) return;
+  const togglingIdRef = useRef(togglingId);
+  togglingIdRef.current = togglingId;
+  const trRef = useRef(tr);
+  trRef.current = tr;
+
+  const handleToggleStatus = useCallback(async (item: WorkspaceMediaItem) => {
+    if (togglingIdRef.current === item.id) return;
     setTogglingId(item.id);
     try {
       const next = !item.active;
       await toggleWorkspaceMediaActive(item, next);
       showToast.success(
         next
-          ? tr(
+          ? trRef.current(
               `"${item.name}" is now Active across workspace builders`,
               `تم تفعيل "${item.name}" ليظهر في جميع أدوات البناء`,
               `"${item.name}" is nu actief in builders`,
               `"${item.name}" ist jetzt in Buildern aktiv`,
             )
-          : tr(
+          : trRef.current(
               `"${item.name}" deactivated — safely stored in Media Storage`,
               `تم إيقاف "${item.name}" مع الاحتفاظ به بأمان في تخزين الوسائط`,
               `"${item.name}" gedeactiveerd`,
@@ -196,15 +509,52 @@ export const MediaStoragePage: React.FC = () => {
     } finally {
       setTogglingId('');
     }
-  };
+  }, []);
 
-  const handleCopyUrl = async (item: WorkspaceMediaItem) => {
+  const handleCopyUrl = useCallback(async (item: WorkspaceMediaItem) => {
     if (!item.url) return;
     await copyTextToClipboardReliable(item.url);
     setCopiedId(item.id);
-    showToast.success(tr('Asset URL copied', 'تم نسخ رابط الملف', 'URL gekopieerd', 'URL kopiert'));
+    showToast.success(trRef.current('Asset URL copied', 'تم نسخ رابط الملف', 'URL gekopieerd', 'URL kopiert'));
     window.setTimeout(() => setCopiedId(prev => (prev === item.id ? '' : prev)), 1600);
-  };
+  }, []);
+
+  const handlePreview = useCallback((item: WorkspaceMediaItem) => setPreviewItem(item), []);
+  const handleEdit = useCallback((item: WorkspaceMediaItem) => setEditItem(item), []);
+  const handleDelete = useCallback((item: WorkspaceMediaItem) => setDeleteItem(item), []);
+  const handleToggleStatusClick = useCallback((item: WorkspaceMediaItem) => {
+    void handleToggleStatus(item);
+  }, [handleToggleStatus]);
+  const handleCopyUrlClick = useCallback((item: WorkspaceMediaItem) => {
+    void handleCopyUrl(item);
+  }, [handleCopyUrl]);
+  const handleDownloadClick = useCallback((item: WorkspaceMediaItem) => {
+    void downloadWorkspaceMediaItem(item);
+  }, []);
+
+  const cardLabels = useMemo<MediaCardLabels>(
+    () => ({
+      preview: tr('Preview', 'معاينة', 'Voorbeeld', 'Vorschau'),
+      active: tr('Active', 'نشط', 'Actief', 'Aktiv'),
+      inactive: tr('Inactive', 'متوقف', 'Inactief', 'Inaktiv'),
+      activate: tr('Activate', 'تفعيل', 'Activeren', 'Aktivieren'),
+      deactivateTitle: tr('Deactivate from builders', 'إيقاف من أدوات البناء', 'Deactiveren', 'Deaktivieren'),
+      activateTitle: tr('Activate for builders', 'تفعيل في أدوات البناء', 'Activeren', 'Aktivieren'),
+      edit: tr('Edit', 'تعديل', 'Bewerken', 'Bearbeiten'),
+      copyUrl: tr('Copy URL', 'نسخ الرابط', 'URL kopiëren', 'URL kopieren'),
+      delete: tr('Delete', 'حذف', 'Verwijderen', 'Löschen'),
+      download: tr('Download', 'تحميل', 'Downloaden', 'Herunterladen'),
+      mediaTypes: {
+        image: tr('Image', 'صورة', 'Afbeelding', 'Bild'),
+        video: tr('Video', 'فيديو', 'Video', 'Video'),
+        audio: tr('Audio', 'صوت', 'Audio', 'Audio'),
+        file: tr('File', 'ملف', 'Bestand', 'Datei'),
+      },
+    }),
+    // Recompute only when UI language changes so memoized cards stay stable across filters/modals.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [locale],
+  );
 
   const handleQuickDropFiles = async (fileList: FileList | null) => {
     if (!fileList?.length || quickUploading.active || quickUploadLock.current) return;
@@ -248,13 +598,6 @@ export const MediaStoragePage: React.FC = () => {
     }
   };
 
-  const mediaTypeLabel = (kind: WorkspaceMediaKind) => {
-    if (kind === 'image') return tr('Image', 'صورة', 'Afbeelding', 'Bild');
-    if (kind === 'video') return tr('Video', 'فيديو', 'Video', 'Video');
-    if (kind === 'audio') return tr('Audio', 'صوت', 'Audio', 'Audio');
-    return tr('File', 'ملف', 'Bestand', 'Datei');
-  };
-
   return (
     <section
       className="ms-page"
@@ -286,26 +629,19 @@ export const MediaStoragePage: React.FC = () => {
         }
       }}
     >
-      <AnimatePresence>
-        {pageDragging && !uploadOpen && (
-          <motion.div
-            initial={{ opacity: 0, scale: 0.98 }}
-            animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0 }}
-            className="ms-drop-overlay"
-          >
-            <UploadCloud size={38} color="var(--ms-accent)" />
-            <strong style={{ fontSize: 16 }}>
-              {tr(
-                'Drop files anywhere to upload directly to Media Storage',
-                'أفلت الملفات في أي مكان لرفعها فوراً إلى تخزين الوسائط',
-                'Laat bestanden los om direct te uploaden',
-                'Dateien loslassen, um sie direkt hochzuladen',
-              )}
-            </strong>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {pageDragging && !uploadOpen && (
+        <div className="ms-drop-overlay">
+          <UploadCloud size={38} color="var(--ms-accent)" />
+          <strong style={{ fontSize: 16 }}>
+            {tr(
+              'Drop files anywhere to upload directly to Media Storage',
+              'أفلت الملفات في أي مكان لرفعها فوراً إلى تخزين الوسائط',
+              'Laat bestanden los om direct te uploaden',
+              'Dateien loslassen, um sie direkt hochzuladen',
+            )}
+          </strong>
+        </div>
+      )}
 
       {/* 1. Compact Header Card */}
       <header className="ms-header-card">
@@ -573,13 +909,6 @@ export const MediaStoragePage: React.FC = () => {
             aria-pressed={viewMode === 'grid'}
             title={tr('Grid view', 'عرض شبكي', 'Rasterweergave', 'Rasteransicht')}
           >
-            {viewMode === 'grid' && (
-              <motion.span
-                layoutId="msViewModePill"
-                className="ms-view-pill"
-                transition={{ type: 'spring', bounce: 0.18, duration: 0.35 }}
-              />
-            )}
             <LayoutGrid size={14} />
           </button>
           <button
@@ -589,13 +918,6 @@ export const MediaStoragePage: React.FC = () => {
             aria-pressed={viewMode === 'table'}
             title={tr('Table view', 'عرض جدولي', 'Lijstweergave', 'Tabellenansicht')}
           >
-            {viewMode === 'table' && (
-              <motion.span
-                layoutId="msViewModePill"
-                className="ms-view-pill"
-                transition={{ type: 'spring', bounce: 0.18, duration: 0.35 }}
-              />
-            )}
             <ListIcon size={14} />
           </button>
         </div>
@@ -605,19 +927,35 @@ export const MediaStoragePage: React.FC = () => {
       <div className="ms-viewport-stage">
         <div className="ms-scroll-area">
           {loading && items.length === 0 ? (
-            <div className="ms-empty-state">
-              <LoaderCircle size={28} className="animate-spin" color="var(--ms-accent)" />
-              <p>
-                {tr(
-                  'Loading your Media Storage…',
-                  'جارٍ تحميل مكتبة الوسائط…',
-                  'Je mediaopslag wordt geladen…',
-                  'Ihr Medienspeicher wird geladen…',
-                )}
-              </p>
+            <div
+              key="grid-skeleton"
+              className="ms-grid"
+              aria-busy="true"
+              aria-label={tr(
+                'Loading your Media Storage…',
+                'جارٍ تحميل مكتبة الوسائط…',
+                'Je mediaopslag wordt geladen…',
+                'Ihr Medienspeicher wird geladen…',
+              )}
+            >
+              {Array.from({ length: Math.min(rowsPerPage, 8) }).map((_, i) => (
+                <div key={i} className="ms-card ms-card-skeleton" aria-hidden="true">
+                  <div className="ms-card-thumb">
+                    <span className="ms-thumb-skeleton" />
+                  </div>
+                  <div className="ms-card-body">
+                    <span className="ms-skel-line is-title" />
+                    <span className="ms-skel-line is-meta" />
+                  </div>
+                  <div className="ms-card-actions">
+                    <span className="ms-skel-pill" />
+                    <span className="ms-skel-dots" />
+                  </div>
+                </div>
+              ))}
             </div>
           ) : error && items.length === 0 ? (
-            <div className="ms-empty-state">
+            <div className="ms-empty-state" role="alert">
               <p style={{ color: '#ef4444', fontWeight: 600 }}>{error}</p>
             </div>
           ) : filteredItems.length === 0 ? (
@@ -694,177 +1032,25 @@ export const MediaStoragePage: React.FC = () => {
               </div>
             </div>
           ) : viewMode === 'grid' ? (
-            <motion.div
-              key="grid"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              transition={{ duration: 0.16 }}
-              className="ms-grid"
-            >
-              {paginatedItems.map(item => (
-                <motion.article
+            <div key="grid" className="ms-grid">
+              {paginatedItems.map((item, idx) => (
+                <MediaGridCard
                   key={item.id}
-                  layout="position"
-                  initial={{ opacity: 0, y: 6 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.16 }}
-                  className={`ms-card${item.active ? '' : ' is-inactive'}`}
-                >
-                  <div
-                    className="ms-card-thumb"
-                    onClick={() => setPreviewItem(item)}
-                    role="button"
-                    tabIndex={0}
-                    aria-label={`${tr('Preview', 'معاينة')} ${item.name}`}
-                    onKeyDown={e => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        setPreviewItem(item);
-                      }
-                    }}
-                  >
-                    {renderMediaThumbVisual(item)}
-
-                    <div className="ms-card-badges-top">
-                      <span className="ms-format-pill" dir="ltr">
-                        {item.fileFormat}
-                      </span>
-                      <span
-                        className={`ms-status-pill ${item.active ? 'is-active' : 'is-inactive'}`}
-                      >
-                        {item.active ? (
-                          <CheckCircle2 size={10} />
-                        ) : (
-                          <PauseCircle size={10} />
-                        )}
-                        <span>
-                          {item.active
-                            ? tr('Active', 'نشط', 'Actief', 'Aktiv')
-                            : tr('Inactive', 'متوقف', 'Inactief', 'Inaktiv')}
-                        </span>
-                      </span>
-                    </div>
-
-                    {item.duration && (
-                      <span className="ms-duration-pill" dir="ltr">
-                        {item.duration}
-                      </span>
-                    )}
-
-                    <div className="ms-card-thumb-overlay">
-                      <span className="ms-thumb-play-circle">
-                        {item.mediaType === 'video' || item.mediaType === 'audio' ? (
-                          <Play size={16} fill="currentColor" />
-                        ) : (
-                          <Eye size={17} />
-                        )}
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="ms-card-body">
-                    <strong className="ms-card-title" title={item.name}>
-                      {item.name}
-                    </strong>
-                    <div className="ms-card-specs">
-                      <span>{mediaTypeLabel(item.mediaType)}</span>
-                      <span>·</span>
-                      <span dir="ltr">{item.fileSizeLabel}</span>
-                      {item.dimensions && (
-                        <>
-                          <span>·</span>
-                          <span dir="ltr">{item.dimensions}</span>
-                        </>
-                      )}
-                    </div>
-                    {(item.category || item.tags.length > 0) && (
-                      <div className="ms-card-tags">
-                        {item.category && <span className="ms-tag-chip">{item.category}</span>}
-                        {item.tags.slice(0, 2).map(tag => (
-                          <span key={tag} className="ms-tag-chip">
-                            #{tag}
-                          </span>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-
-                  <footer className="ms-card-actions">
-                    <button
-                      type="button"
-                      className={`ms-toggle-btn ${item.active ? 'is-active' : 'is-inactive'}`}
-                      disabled={togglingId === item.id}
-                      onClick={() => void handleToggleStatus(item)}
-                      title={
-                        item.active
-                          ? tr('Deactivate from builders', 'إيقاف من أدوات البناء', 'Deactiveren', 'Deaktivieren')
-                          : tr('Activate for builders', 'تفعيل في أدوات البناء', 'Activeren', 'Aktivieren')
-                      }
-                    >
-                      <Power size={11} />
-                      <span>
-                        {item.active
-                          ? tr('Active', 'نشط', 'Actief', 'Aktiv')
-                          : tr('Activate', 'تفعيل', 'Activeren', 'Aktivieren')}
-                      </span>
-                    </button>
-
-                    <div className="ms-action-group">
-                      <button
-                        type="button"
-                        className="ms-icon-btn"
-                        onClick={() => setPreviewItem(item)}
-                        title={tr('Preview', 'معاينة', 'Voorbeeld', 'Vorschau')}
-                        aria-label={`${tr('Preview', 'معاينة')} ${item.name}`}
-                      >
-                        <Eye size={14} />
-                      </button>
-                      <button
-                        type="button"
-                        className="ms-icon-btn"
-                        onClick={() => setEditItem(item)}
-                        title={tr('Edit', 'تعديل', 'Bewerken', 'Bearbeiten')}
-                        aria-label={`${tr('Edit', 'تعديل')} ${item.name}`}
-                      >
-                        <Pencil size={13.5} />
-                      </button>
-                      {item.url && !item.url.startsWith('data:') && (
-                        <button
-                          type="button"
-                          className="ms-icon-btn"
-                          onClick={() => void handleCopyUrl(item)}
-                          title={tr('Copy URL', 'نسخ الرابط', 'URL kopiëren', 'URL kopieren')}
-                          aria-label={`${tr('Copy URL', 'نسخ الرابط')} ${item.name}`}
-                        >
-                          {copiedId === item.id ? (
-                            <Check size={13.5} color="#10b981" />
-                          ) : (
-                            <Copy size={13.5} />
-                          )}
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        className="ms-icon-btn is-danger"
-                        onClick={() => setDeleteItem(item)}
-                        title={tr('Delete', 'حذف', 'Verwijderen', 'Löschen')}
-                        aria-label={`${tr('Delete', 'حذف')} ${item.name}`}
-                      >
-                        <Trash2 size={13.5} />
-                      </button>
-                    </div>
-                  </footer>
-                </motion.article>
+                  item={item}
+                  priority={idx < 4}
+                  isToggling={togglingId === item.id}
+                  isCopied={copiedId === item.id}
+                  labels={cardLabels}
+                  onPreview={handlePreview}
+                  onEdit={handleEdit}
+                  onDelete={handleDelete}
+                  onToggleStatus={handleToggleStatusClick}
+                  onCopyUrl={handleCopyUrlClick}
+                />
               ))}
-            </motion.div>
+            </div>
           ) : (
-            <motion.div
-              key="table"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              transition={{ duration: 0.16 }}
-              className="ms-table-wrap"
-            >
+            <div key="table" className="ms-table-wrap">
               <table className="ms-table">
                 <thead>
                   <tr>
@@ -879,133 +1065,26 @@ export const MediaStoragePage: React.FC = () => {
                   </tr>
                 </thead>
                 <tbody>
-                  {paginatedItems.map(item => (
-                    <tr key={item.id} style={{ opacity: item.active ? 1 : 0.78 }}>
-                      <td>
-                        <div className="ms-table-item-cell">
-                          <div
-                            className="ms-table-thumb"
-                            onClick={() => setPreviewItem(item)}
-                            title={tr('Preview', 'معاينة')}
-                          >
-                            {renderMediaThumbVisual(item, true)}
-                          </div>
-                          <div style={{ minWidth: 0 }}>
-                            <strong
-                              style={{
-                                display: 'block',
-                                color: 'var(--ms-text)',
-                                fontSize: 12.5,
-                                maxWidth: 260,
-                                overflow: 'hidden',
-                                textOverflow: 'ellipsis',
-                                whiteSpace: 'nowrap',
-                              }}
-                            >
-                              {item.name}
-                            </strong>
-                            {(item.category || item.tags.length > 0) && (
-                              <div className="ms-card-tags">
-                                {item.category && (
-                                  <span className="ms-tag-chip">{item.category}</span>
-                                )}
-                                {item.tags.slice(0, 2).map(tag => (
-                                  <span key={tag} className="ms-tag-chip">
-                                    #{tag}
-                                  </span>
-                                ))}
-                              </div>
-                            )}
-                          </div>
-                        </div>
-                      </td>
-                      <td>
-                        <span style={{ fontWeight: 600 }}>{mediaTypeLabel(item.mediaType)}</span>{' '}
-                        <small style={{ color: 'var(--ms-text-muted)' }} dir="ltr">
-                          ({item.fileFormat})
-                        </small>
-                      </td>
-                      <td dir="ltr" style={{ whiteSpace: 'nowrap' }}>
-                        {[item.fileSizeLabel, item.dimensions, item.duration]
-                          .filter(Boolean)
-                          .join(' · ')}
-                      </td>
-                      <td>
-                        <button
-                          type="button"
-                          className={`ms-toggle-btn ${item.active ? 'is-active' : 'is-inactive'}`}
-                          disabled={togglingId === item.id}
-                          onClick={() => void handleToggleStatus(item)}
-                        >
-                          <Power size={11} />
-                          <span>
-                            {item.active
-                              ? tr('Active', 'نشط', 'Actief', 'Aktiv')
-                              : tr('Inactive', 'متوقف', 'Inactief', 'Inaktiv')}
-                          </span>
-                        </button>
-                      </td>
-                      <td style={{ whiteSpace: 'nowrap', fontSize: 11.5 }}>
-                        {formatMediaTimestamp(item.createdAt, locale)}
-                      </td>
-                      <td>
-                        <div
-                          className="ms-action-group"
-                          style={{ justifyContent: 'flex-end', width: '100%' }}
-                        >
-                          <button
-                            type="button"
-                            className="ms-icon-btn"
-                            onClick={() => setPreviewItem(item)}
-                            title={tr('Preview', 'معاينة', 'Voorbeeld', 'Vorschau')}
-                          >
-                            <Eye size={14} />
-                          </button>
-                          <button
-                            type="button"
-                            className="ms-icon-btn"
-                            onClick={() => setEditItem(item)}
-                            title={tr('Edit', 'تعديل', 'Bewerken', 'Bearbeiten')}
-                          >
-                            <Pencil size={13.5} />
-                          </button>
-                          {item.url && !item.url.startsWith('data:') && (
-                            <button
-                              type="button"
-                              className="ms-icon-btn"
-                              onClick={() => void handleCopyUrl(item)}
-                              title={tr('Copy URL', 'نسخ الرابط')}
-                            >
-                              {copiedId === item.id ? (
-                                <Check size={13.5} color="#10b981" />
-                              ) : (
-                                <Copy size={13.5} />
-                              )}
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            className="ms-icon-btn"
-                            onClick={() => void downloadWorkspaceMediaItem(item)}
-                            title={tr('Download', 'تحميل', 'Downloaden', 'Herunterladen')}
-                          >
-                            <Download size={13.5} />
-                          </button>
-                          <button
-                            type="button"
-                            className="ms-icon-btn is-danger"
-                            onClick={() => setDeleteItem(item)}
-                            title={tr('Delete', 'حذف', 'Verwijderen', 'Löschen')}
-                          >
-                            <Trash2 size={13.5} />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
+                  {paginatedItems.map((item, idx) => (
+                    <MediaTableRow
+                      key={item.id}
+                      item={item}
+                      priority={idx < 4}
+                      isToggling={togglingId === item.id}
+                      isCopied={copiedId === item.id}
+                      locale={locale}
+                      labels={cardLabels}
+                      onPreview={handlePreview}
+                      onEdit={handleEdit}
+                      onDelete={handleDelete}
+                      onToggleStatus={handleToggleStatusClick}
+                      onCopyUrl={handleCopyUrlClick}
+                      onDownload={handleDownloadClick}
+                    />
                   ))}
                 </tbody>
               </table>
-            </motion.div>
+            </div>
           )}
         </div>
 
@@ -1100,28 +1179,37 @@ export const MediaStoragePage: React.FC = () => {
         )}
       </div>
 
-      {/* Upload, Preview, Edit & Delete Modals */}
-      <MediaUploadModal
-        open={Boolean(uploadOpen)}
-        initialMode={uploadOpen || 'file'}
-        acceptInput={ACCEPTED_ALL_MEDIA_INPUT}
-        onClose={() => setUploadOpen(false)}
-      />
+      {/* Upload, Preview, Edit & Delete Modals (lazy-loaded on demand) */}
+      <React.Suspense fallback={null}>
+        {uploadOpen && (
+          <LazyMediaUploadModal
+            open
+            initialMode={uploadOpen}
+            onClose={() => setUploadOpen(false)}
+          />
+        )}
 
-      <MediaPreviewModal
-        item={previewItem}
-        onClose={() => setPreviewItem(null)}
-      />
+        {previewItem && (
+          <LazyMediaPreviewModal
+            item={previewItem}
+            onClose={() => setPreviewItem(null)}
+          />
+        )}
 
-      <MediaEditModal
-        item={editItem}
-        onClose={() => setEditItem(null)}
-      />
+        {editItem && (
+          <LazyMediaEditModal
+            item={editItem}
+            onClose={() => setEditItem(null)}
+          />
+        )}
 
-      <MediaDeleteDialog
-        item={deleteItem}
-        onClose={() => setDeleteItem(null)}
-      />
+        {deleteItem && (
+          <LazyMediaDeleteDialog
+            item={deleteItem}
+            onClose={() => setDeleteItem(null)}
+          />
+        )}
+      </React.Suspense>
     </section>
   );
 };

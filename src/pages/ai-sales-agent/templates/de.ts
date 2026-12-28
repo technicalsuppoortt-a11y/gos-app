@@ -1,0 +1,137 @@
+import type { TemplateTexts } from '../templates';
+
+const texts: TemplateTexts = {
+  script: [
+    ['Begrüßen', 'Nenne deinen Namen und den Namen des Unternehmens. Frag dann: „Warum hast du heute auf den Knopf gedrückt?“'],
+    ['Nach dem Bedarf fragen', '{ask} Hör zu, bis alles gesagt ist, und wiederhole es dann in eigenen Worten.'],
+    ['Zeigen, was passt', 'Zeig eine einzige Folie: die, die auf das zuletzt Gesagte antwortet. Frag: „Meinst du das?“'],
+    ['Das Angebot zeigen', 'Sag, was enthalten ist, und dann den Preis. Schweig danach und lass die andere Seite zuerst sprechen.'],
+    ['Den nächsten Schritt vereinbaren', 'Bei einem Ja: Sag, welcher Knopf zu drücken ist. Sonst vereinbare einen Tag für das nächste Gespräch und schreib ihn auf.'],
+  ],
+  questions: [
+    ['Das ist teuer', 'Das verstehe ich. Womit vergleichst du es? Dann zeige ich dir genau, was in diesem Preis enthalten ist.'],
+    ['Ich muss noch darüber nachdenken', 'Natürlich. Was möchtest du noch wissen, bevor du dich entscheidest? Wir können dich auch an einem Tag zurückrufen, der dir passt.'],
+    ['Bekomme ich einen Rabatt?', 'Den Preis, den ich dir geben kann, siehst du auf deinem Bildschirm. Ich kann im Team fragen, ob etwas anderes möglich ist.'],
+    ['Ich habe es woanders günstiger gesehen', 'Das kann sein. Frag dort, was enthalten ist. Ich kann dir zeigen, was hier enthalten ist, dann kannst du beides vergleichen.'],
+    ['Woher weiß ich, dass ich euch vertrauen kann?', 'Eine gute Frage. Du siehst alles auf deinem Bildschirm, bevor du dich entscheidest, und jemand aus dem Team kann zu diesem Anruf dazukommen.'],
+    ['Ich muss erst jemanden fragen', 'Natürlich. Was wird die Person wissen wollen? Ich kann es dir jetzt zeigen, und wir können zurückrufen, wenn ihr zusammen seid.'],
+    ['Wie bezahle ich?', 'Du zahlst selbst auf der Zahlungsseite. Zahlungsarten: {pay}.'],
+    ['Was ist, wenn ich es mir anders überlege?', 'Ändern oder absagen: {change}. Rückerstattung: {refund}.'],
+    ['Wann habt ihr geöffnet?', 'Wir haben geöffnet: {hours}.'],
+  ],
+  blanks: [{ key: 'who', label: 'Für wen es ist', example: 'Kleine Läden und Restaurants' }, { key: 'hours', label: 'Wann ihr geöffnet habt', example: 'Montag bis Freitag, 9 bis 17 Uhr' }, { key: 'pay', label: 'Zahlungsarten', example: 'Karte, PayPal oder Überweisung' }, { key: 'change', label: 'Ändern oder absagen', example: 'Kostenlos bis zum Vortag' }, { key: 'refund', label: 'Rückerstattung', example: 'Innerhalb von 14 Tagen' }],
+  business: ['Es ist gedacht für: {who}.', 'Wir haben geöffnet: {hours}.'],
+  policies: ['Bezahlt wird selbst auf der Zahlungsseite. Frag nie nach einer Kartennummer, einem Passwort oder einem Code.', 'Will jemand Geld zurück oder gibt es eine Beschwerde: Sag, dass es dir leid tut, frag, was passiert ist, und ruf jemanden aus dem Team dazu. Versprich selbst nie eine Rückzahlung.'],
+  rules: ['Versprich keinen Rabatt, kein Datum und kein Ergebnis, das hier nicht steht.', 'Sag nichts über andere Unternehmen.'],
+  sets: [
+    {
+      key: 'services',
+      blanks: [{ key: 'business', label: 'Name deines Unternehmens', example: 'Studio Nil' }, { key: 'service', label: 'Deine Leistung', example: 'Eine neue Website' }, { key: 'time', label: 'Fertig in', example: '3 Wochen' }, { key: 'price', label: 'Preis', example: '1.500 {currency}' }],
+      items: [
+        { kind: 'slide', look: 'cover', title: '{service}', body: 'Mit {business}. Wir schauen, was du brauchst, und du siehst den Preis, bevor du dich entscheidest.', when: 'wer ihr seid und was ihr macht' },
+        { kind: 'slide', look: 'steps', title: 'So arbeiten wir', lines: [['Wir hören zu', 'Du sagst, was du brauchst und was du schon versucht hast.'], ['Du bekommst einen klaren Plan', 'Was wir tun, wann es fertig ist und was es kostet.'], ['Wir machen die Arbeit', 'Du siehst, wie weit sie ist, und kannst Fragen stellen.'], ['Wir sehen es uns zusammen an', 'Du prüfst das Ergebnis mit uns, bevor wir fertig sind.']], when: 'wie ihr arbeitet, was nach einem Ja passiert' },
+        { kind: 'slide', look: 'compare', title: 'Was sich für dich ändert', lines: [['Du machst alles selbst', 'Ein Team macht es für dich'], ['Jede Frage geht an jemand anderen', 'Eine Person, die dein Projekt kennt'], ['Den Preis hörst du am Ende', 'Der Preis steht fest, bevor wir anfangen']], when: 'warum sie euch wählen sollen, was der Unterschied ist' },
+        { kind: 'offer', title: '{service}', body: 'Alles in einem Preis.', lines: [['Was du bekommst', '{service}'], ['Fertig in', '{time}']], price: '{price}', button: 'Jetzt bestellen', when: 'der Preis, oder wenn sie anfangen wollen' },
+      ],
+      ask: 'Frag, was gebraucht wird, bis wann, und was schon versucht wurde.',
+      agent: {
+        opening: 'Willkommen bei {business}. Was können wir für dich tun?',
+        business: ['{business} bietet: {service}.', 'Der Preis ist {price}.', 'Es ist fertig in {time}.', 'Zuerst fragen wir, was gebraucht wird. Dann schreiben wir auf, was wir tun, wann es fertig ist und was es kostet. Wir sehen uns das Ergebnis zusammen an, bevor wir fertig sind.'],
+        policies: ['Zahlungsarten: {pay}.', 'Einen Auftrag ändern oder stoppen: {change}.', 'Rückerstattung: {refund}.', 'Wir beginnen, nachdem Plan und Preis bestätigt sind.'],
+        rules: ['Frag, was gebraucht wird und bis wann, bevor du den Preis zeigst.'],
+        questions: [['Wie lange dauert es?', 'Es ist fertig in {time}.'], ['Was passiert, wenn ich Ja sage?', 'Wir schreiben auf, was wir tun, wann es fertig ist und was es kostet. Dann fangen wir an.']],
+      },
+    },
+    {
+      key: 'courses',
+      blanks: [{ key: 'business', label: 'Name deines Unternehmens', example: 'Nil Akademie' }, { key: 'course', label: 'Name des Kurses', example: 'Englisch für den Beruf' }, { key: 'lessons', label: 'Anzahl der Lektionen', example: '24 Lektionen' }, { key: 'start', label: 'Beginn', example: '1. Februar' }, { key: 'price', label: 'Preis', example: '1.500 {currency}' }],
+      items: [
+        { kind: 'slide', look: 'cover', title: '{course}', body: 'Ein Kurs von {business}. Frag uns alles über die Lektionen, die Lehrkraft oder dein Niveau.', when: 'worum es im Kurs geht' },
+        { kind: 'slide', look: 'steps', title: 'Von der ersten Lektion bis zur letzten', lines: [['Du nennst uns dein Niveau', 'So beginnst du an der richtigen Stelle.'], ['Du folgst den Lektionen', 'Schritt für Schritt.'], ['Du übst', 'Mit Übungen zu jeder Lektion.'], ['Du fragst, wenn du nicht weiterkommst', 'Deine Lehrkraft hilft dir weiter.']], when: 'wie der Kurs läuft, wie eine Woche aussieht' },
+        { kind: 'slide', look: 'facts', title: 'Der Kurs in Kürze', lines: [['Lektionen', '{lessons}'], ['Beginn', '{start}'], ['Preis', '{price}']], when: 'wie viele Lektionen es gibt, wann es beginnt' },
+        { kind: 'offer', title: '{course}', body: 'Dein Platz in der nächsten Gruppe.', lines: [['Lektionen', '{lessons}'], ['Beginn', '{start}']], price: '{price}', button: 'Meinen Platz buchen', when: 'der Preis, oder wenn sie mitmachen wollen' },
+      ],
+      ask: 'Frag nach dem Grund, nach dem Vorwissen und wie viel Zeit in der Woche da ist.',
+      agent: {
+        opening: 'Willkommen bei {business}. Was möchtest du lernen?',
+        business: ['{business} gibt den Kurs {course}.', 'Umfang: {lessons}.', 'Beginn: {start}.', 'Der Preis ist {price}.', 'Alle nennen zuerst ihr Niveau, damit sie an der richtigen Stelle beginnen.'],
+        policies: ['Zahlungsarten: {pay}.', 'In eine andere Gruppe wechseln oder aufhören: {change}.', 'Rückerstattung: {refund}.'],
+        rules: ['Frag nach dem Grund und dem Vorwissen, bevor du den Preis zeigst.', 'Versprich kein Zertifikat und keine Stelle.'],
+        questions: [['Ich habe keine Zeit', 'Gut zu wissen. Wie viel Zeit hast du in der Woche? Dann sehen wir zusammen, ob dieser Kurs passt.'], ['Wann geht es los?', 'Beginn: {start}.'], ['Wie viele Lektionen gibt es?', 'Umfang: {lessons}.']],
+      },
+    },
+    {
+      key: 'clinic',
+      blanks: [{ key: 'business', label: 'Name deiner Praxis', example: 'Praxis Nil' }, { key: 'treatment', label: 'Behandlung', example: 'Zahnreinigung' }, { key: 'length', label: 'Dauer', example: '45 Minuten' }, { key: 'place', label: 'Ort', example: 'Mitte, Berlin' }, { key: 'price', label: 'Preis', example: '90 {currency}' }],
+      items: [
+        { kind: 'slide', look: 'cover', title: '{treatment}', body: 'Bei {business}. Du erfährst jeden Schritt, bevor etwas beginnt.', when: 'was die Behandlung ist' },
+        { kind: 'slide', look: 'steps', title: 'So läuft dein Besuch ab', lines: [['Du sagst, was du möchtest', 'Und was wir über deine Gesundheit wissen müssen.'], ['Eine Fachkraft sieht es sich mit dir an', 'Und sagt, ob es zu dir passt.'], ['Du hörst den Plan und den Preis', 'Bevor du dich entscheidest.'], ['Du wählst einen Tag', 'Der dir passt.']], when: 'was bei einem Besuch passiert, ob es weh tut oder sicher ist' },
+        { kind: 'slide', look: 'facts', title: 'Dein Termin', lines: [['Dauer', '{length}'], ['Ort', '{place}'], ['Preis', '{price}']], when: 'wo die Praxis ist, wie lange es dauert' },
+        { kind: 'offer', title: '{treatment}', body: 'Wähle einen Tag, der dir passt.', lines: [['Dauer', '{length}'], ['Ort', '{place}']], price: '{price}', button: 'Termin buchen', when: 'der Preis, oder wenn sie einen Termin wollen' },
+      ],
+      ask: 'Frag, was sich ändern soll, ob es schon eine Behandlung gab und welche Tage passen.',
+      agent: {
+        opening: 'Willkommen bei {business}. Wie können wir dir helfen?',
+        business: ['{business} bietet: {treatment}.', 'Dauer: {length}.', 'Die Adresse ist {place}.', 'Der Preis ist {price}.', 'Zuerst sieht sich eine Fachkraft an, ob die Behandlung passt. Plan und Preis werden vor der Entscheidung genannt.'],
+        policies: ['Zahlungsarten: {pay}.', 'Einen Termin verschieben oder absagen: {change}.', 'Rückerstattung: {refund}.', 'Eine Fachkraft entscheidet, ob eine Behandlung möglich ist. Das kann niemand in einem Gespräch versprechen.'],
+        rules: ['Gib keinen medizinischen Rat und keine Diagnose. Sag, dass eine Fachkraft es sich ansieht.', 'Versprich kein Ergebnis und sag nie, dass etwas ohne Risiko ist.', 'Berichtet jemand von starken Schmerzen, Blut oder einem Notfall, sag, dass jetzt ein Arzt oder der Notruf anzurufen ist.'],
+        questions: [['Tut es weh?', 'Das ist bei jedem anders. Eine Fachkraft erklärt es dir, bevor etwas beginnt.'], ['Wo seid ihr?', 'Die Adresse ist {place}.'], ['Wie lange dauert es?', 'Dauer: {length}.']],
+      },
+    },
+    {
+      key: 'shop',
+      blanks: [{ key: 'business', label: 'Name deines Shops', example: 'Nil Wohnen' }, { key: 'product', label: 'Produkt', example: 'Esstisch aus Eiche' }, { key: 'delivery', label: 'Lieferung', example: '3 bis 5 Tage' }, { key: 'returns', label: 'Rückgabe', example: 'Innerhalb von 14 Tagen' }, { key: 'price', label: 'Preis', example: '420 {currency}' }],
+      items: [
+        { kind: 'slide', look: 'cover', title: '{product}', body: 'Von {business}. Frag uns alles über die Größe, die Farbe oder die Nutzung.', when: 'das Produkt' },
+        { kind: 'slide', look: 'list', title: 'Bestelle mit jemandem an deiner Seite', lines: [['Du siehst es zuerst', 'Wir zeigen es auf deinem Bildschirm.'], ['Wir helfen dir bei der Wahl', 'Größe, Farbe und was dazu passt.'], ['Du zahlst auf der Zahlungsseite', 'Nenne nie deine Kartennummer in einem Gespräch.']], when: 'wie man bestellt, ob das Bezahlen sicher ist' },
+        { kind: 'slide', look: 'facts', title: 'Lieferung und Rückgabe', lines: [['Lieferung', '{delivery}'], ['Rückgabe', '{returns}']], when: 'Lieferung, Rückgabe, Umtausch' },
+        { kind: 'offer', title: '{product}', body: 'Bestelle es jetzt, während wir dir helfen.', lines: [['Lieferung', '{delivery}'], ['Rückgabe', '{returns}']], price: '{price}', button: 'Jetzt kaufen', when: 'der Preis, oder wenn sie kaufen wollen' },
+      ],
+      ask: 'Frag, für wen es ist, wie es genutzt wird und welche Größe oder Farbe gewünscht ist.',
+      agent: {
+        opening: 'Willkommen bei {business}. Was suchst du?',
+        business: ['{business} verkauft: {product}.', 'Der Preis ist {price}.', 'Lieferung: {delivery}.', 'Rückgabe: {returns}.', 'Das Produkt ist während des Gesprächs auf dem Bildschirm zu sehen, bezahlt wird auf der Zahlungsseite.'],
+        policies: ['Zahlungsarten: {pay}.', 'Lieferung: {delivery}.', 'Rückgabe: {returns}.', 'Eine Bestellung ändern oder stornieren: {change}.', 'Rückerstattung: {refund}.'],
+        rules: ['Frag, für wen es ist und wie es genutzt wird, bevor du den Preis zeigst.', 'Sag nie, dass etwas vorrätig ist, wenn es hier nicht steht.'],
+        questions: [['Wann bekomme ich es?', 'Lieferung: {delivery}.'], ['Kann ich es zurückgeben?', 'Rückgabe: {returns}.']],
+      },
+    },
+    {
+      key: 'property',
+      blanks: [{ key: 'business', label: 'Name deines Unternehmens', example: 'Nil Immobilien' }, { key: 'place', label: 'Projekt oder Wohnung', example: 'Gartenresidenz' }, { key: 'area', label: 'Fläche', example: '140 m²' }, { key: 'rooms', label: 'Zimmer', example: '3 Schlafzimmer' }, { key: 'pay', label: 'Zahlung', example: '10 % jetzt, Rest in 6 Jahren' }, { key: 'price', label: 'Preis', example: '450.000 {currency}' }],
+      items: [
+        { kind: 'slide', look: 'cover', title: '{place}', body: 'Mit {business}. Sieh dir jetzt die Details mit uns an und wähle dann einen Termin für die Besichtigung.', when: 'das Projekt oder die Wohnung' },
+        { kind: 'slide', look: 'facts', title: 'Die Wohnung in Zahlen', lines: [['Fläche', '{area}'], ['Zimmer', '{rooms}'], ['Preis', '{price}'], ['Zahlung', '{pay}']], when: 'die Größe, die Zimmer, die Zahlung' },
+        { kind: 'slide', look: 'steps', title: 'Von diesem Gespräch bis zum Schlüssel', lines: [['Du sagst, was du suchst', 'Die Größe, das Budget und wann du umziehen möchtest.'], ['Du siehst es auf deinem Bildschirm', 'Die Details und die Preise.'], ['Du besichtigst es selbst', 'Jemand von uns führt dich herum.'], ['Du liest die Unterlagen, dann unterschreibst du', 'Nimm dir die Zeit, die du brauchst.']], when: 'wie der Kauf abläuft, wie man besichtigt' },
+        { kind: 'offer', title: '{place}', body: 'Komm und sieh es dir an, bevor du dich entscheidest.', lines: [['Fläche', '{area}'], ['Zimmer', '{rooms}'], ['Zahlung', '{pay}']], price: '{price}', button: 'Besichtigung buchen', when: 'der Preis, oder wenn sie besichtigen wollen' },
+      ],
+      ask: 'Frag, ob es zum Wohnen oder zum Vermieten ist, welche Gegend und Größe gewünscht ist, nach dem Budget und dem Umzugstermin.',
+      agent: {
+        opening: 'Willkommen bei {business}. Was für ein Zuhause suchst du?',
+        business: ['{business} bietet: {place}.', 'Die Fläche ist {area}, mit {rooms}.', 'Der Preis ist {price}.', 'Zahlung: {pay}.', 'Eine Besichtigung mit jemandem aus unserem Team ist vor der Entscheidung möglich.'],
+        policies: ['Zahlungsarten: {pay}.', 'Eine Besichtigung verschieben oder absagen: {change}.', 'Rückzahlung einer Anzahlung: {refund}.', 'Preise, Unterlagen und Verträge bestätigt jemand aus dem Team. Tu das nie in diesem Gespräch.'],
+        rules: ['Frag nach Größe, Budget und Umzugstermin, bevor du den Preis zeigst.', 'Versprich nie, dass der Wert steigt oder was die Miete einbringt. Gib keinen Rat zu Krediten oder Steuern.'],
+        questions: [['Kann ich in Raten zahlen?', 'Zahlung: {pay}.'], ['Kann ich es besichtigen?', 'Ja. Sag mir, welcher Tag dir passt, dann ruft dich jemand aus unserem Team an, um die Uhrzeit zu vereinbaren.']],
+      },
+    },
+    {
+      key: 'software',
+      blanks: [{ key: 'business', label: 'Name deines Unternehmens', example: 'Nil Apps' }, { key: 'product', label: 'Name des Programms', example: 'Nil CRM' }, { key: 'trial', label: 'Kostenlos testen', example: '14 Tage kostenlos' }, { key: 'users', label: 'Anzahl der Personen', example: 'Bis zu 5 Personen' }, { key: 'price', label: 'Preis', example: '29 {currency} im Monat' }],
+      items: [
+        { kind: 'slide', look: 'cover', title: '{product}', body: 'Von {business}. Erzähl uns, wie du heute arbeitest, und wir zeigen dir den Teil, der hilft.', when: 'was das Programm macht' },
+        { kind: 'slide', look: 'compare', title: 'Dein Tag, jetzt und dann', lines: [['Du suchst an vielen Stellen', 'Du öffnest ein Programm'], ['Du tippst immer wieder dasselbe', 'Du tippst es einmal'], ['Alle führen eine eigene Liste', 'Das ganze Team sieht dieselbe Liste']], when: 'warum sie es brauchen, was der Unterschied ist' },
+        { kind: 'slide', look: 'steps', title: 'Starte in vier Schritten', lines: [['Erstelle dein Konto', 'Mit deiner E-Mail-Adresse.'], ['Füge dein Team hinzu', 'Alle bekommen einen eigenen Zugang.'], ['Übernimm deine Daten', 'Wir zeigen dir, wie.'], ['Teste es mit deiner echten Arbeit', '{trial}']], when: 'wie man anfängt, wie lange es dauert' },
+        { kind: 'offer', title: '{product}', body: 'Teste es zuerst mit deiner eigenen Arbeit.', lines: [['Kostenlos testen', '{trial}'], ['Für', '{users}']], price: '{price}', button: 'Jetzt starten', when: 'der Preis, oder wenn sie anfangen wollen' },
+      ],
+      ask: 'Frag, wie diese Arbeit heute gemacht wird, was am meisten Zeit kostet und wie viele Personen es nutzen würden.',
+      agent: {
+        opening: 'Willkommen bei {business}. Was möchtest du dir leichter machen?',
+        business: ['{business} macht das Programm {product}.', 'Der Preis ist {price}.', 'Kostenlos testen: {trial}.', 'Personen: {users}.', 'Man startet mit einem Konto, fügt das Team hinzu, übernimmt die Daten und testet es mit der echten Arbeit.'],
+        policies: ['Zahlungsarten: {pay}.', 'Kostenlos testen: {trial}.', 'Den Tarif ändern oder kündigen: {change}.', 'Rückerstattung: {refund}.'],
+        rules: ['Frag, wie diese Arbeit heute gemacht wird und wie viele Personen es nutzen würden, bevor du den Preis zeigst.', 'Sag nie, dass es etwas kann, das hier nicht steht. Biete an, im Team nachzufragen.'],
+        questions: [['Kann ich es zuerst testen?', 'Kostenlos testen: {trial}.'], ['Ist es schwer zu lernen?', 'Du fängst mit einer Sache an, und wir zeigen dir, wie. Was möchtest du als Erstes damit machen?']],
+      },
+    },
+  ],
+};
+export default texts;

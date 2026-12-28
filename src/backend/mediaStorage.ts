@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSelector } from 'react-redux';
 import {
   collection,
@@ -9,18 +9,17 @@ import {
   serverTimestamp,
   setDoc,
 } from 'firebase/firestore';
-import {
-  deleteObject,
-  getBlob,
-  getDownloadURL,
-  ref,
-  uploadBytes,
-  uploadBytesResumable,
-} from 'firebase/storage';
 import { auth, backendError, db, storage } from './firebase';
+import { registerScopedCacheClearer } from './bootCache';
 import { decodeFirestoreValue, encodeFirestoreValue } from './firestoreCodec';
 import { cloudStorage } from './workspace';
 import { store, type RootState } from '../store';
+
+let storageSdkPromise: Promise<typeof import('firebase/storage')> | null = null;
+function loadStorageSdk() {
+  if (!storageSdkPromise) storageSdkPromise = import('firebase/storage');
+  return storageSdkPromise;
+}
 
 export type WorkspaceMediaKind = 'image' | 'video' | 'audio' | 'file';
 export type WorkspaceMediaStatus = 'Active' | 'Inactive';
@@ -33,7 +32,9 @@ export interface WorkspaceMediaItem {
   status: WorkspaceMediaStatus;
   active: boolean;
   url: string;
+  thumbnailUrl?: string;
   storagePath?: string;
+  thumbnailStoragePath?: string;
   sourceFileName?: string;
   mimeType?: string;
   fileFormat: string;
@@ -360,7 +361,9 @@ function normalizeMediaDoc(
     url: sessionBlobCache.get(id) && (!url || url.includes('/product-access?token=demo'))
       ? sessionBlobCache.get(id)!
       : url,
+    ...(decoded.thumbnailUrl ? { thumbnailUrl: String(decoded.thumbnailUrl) } : {}),
     ...(decoded.storagePath ? { storagePath: String(decoded.storagePath) } : {}),
+    ...(decoded.thumbnailStoragePath ? { thumbnailStoragePath: String(decoded.thumbnailStoragePath) } : {}),
     ...(sourceFileName ? { sourceFileName } : {}),
     ...(mimeType ? { mimeType } : {}),
     fileFormat,
@@ -465,6 +468,76 @@ function fileToDataUrl(file: File): Promise<string> {
   });
 }
 
+const THUMB_MAX_EDGE = 480;
+const THUMB_MIN_SOURCE_BYTES = 45 * 1024;
+const THUMB_SUPPORTED_MIMES = new Set(['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'image/bmp']);
+
+/** Generates a lightweight preview thumbnail for newly uploaded raster images without mutating the original file. */
+async function generateImagePreviewThumbnail(
+  file: File,
+): Promise<{ blob: Blob; contentType: string; ext: string } | null> {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return null;
+  const mime = (file.type || '').toLowerCase();
+  if (!THUMB_SUPPORTED_MIMES.has(mime) || file.size < THUMB_MIN_SOURCE_BYTES) return null;
+
+  const objUrl = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement | null>(resolve => {
+      const el = new Image();
+      const timer = window.setTimeout(() => resolve(null), 4000);
+      el.onload = () => {
+        window.clearTimeout(timer);
+        resolve(el);
+      };
+      el.onerror = () => {
+        window.clearTimeout(timer);
+        resolve(null);
+      };
+      el.decoding = 'async';
+      el.src = objUrl;
+    });
+    if (!img || !img.naturalWidth || !img.naturalHeight) return null;
+    const maxDim = Math.max(img.naturalWidth, img.naturalHeight);
+    if (maxDim <= THUMB_MAX_EDGE && file.size < 120 * 1024) return null;
+
+    const scale = Math.min(1, THUMB_MAX_EDGE / maxDim);
+    const width = Math.max(1, Math.round(img.naturalWidth * scale));
+    const height = Math.max(1, Math.round(img.naturalHeight * scale));
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(img, 0, 0, width, height);
+
+    const toBlob = (type: string, quality: number) =>
+      new Promise<Blob | null>(resolve => {
+        try {
+          canvas.toBlob(blob => resolve(blob), type, quality);
+        } catch {
+          resolve(null);
+        }
+      });
+
+    let blob = await toBlob('image/webp', 0.78);
+    let contentType = 'image/webp';
+    let ext = 'webp';
+    if (!blob || blob.type !== 'image/webp') {
+      blob = await toBlob('image/jpeg', 0.8);
+      contentType = 'image/jpeg';
+      ext = 'jpg';
+    }
+    if (!blob || blob.size <= 0 || blob.size >= file.size * 0.85) return null;
+    return { blob, contentType, ext };
+  } catch {
+    return null;
+  } finally {
+    URL.revokeObjectURL(objUrl);
+  }
+}
+
 function sanitizeStorageFileName(fileName: string): string {
   const clean = fileName
     .trim()
@@ -506,6 +579,8 @@ export async function uploadWorkspaceMediaFile(
     await auth.currentUser.getIdToken().catch(() => {});
   }
 
+  const { deleteObject, getDownloadURL, ref, uploadBytes, uploadBytesResumable } =
+    await loadStorageSdk();
   const id = `ms-${crypto.randomUUID().replace(/-/g, '').slice(0, 16)}`;
   const safeName = sanitizeStorageFileName(file.name);
   const storagePath = `tenants/${tenantId}/commerce/media/${id}_${safeName}`;
@@ -515,14 +590,21 @@ export async function uploadWorkspaceMediaFile(
   const mediaType = detectMediaKind(file.name, file.type, fileFormat);
 
   const metaPromise = probeClientMediaMetadata(file, mediaType);
+  const thumbPromise =
+    mediaType === 'image'
+      ? generateImagePreviewThumbnail(file).catch(() => null)
+      : Promise.resolve(null);
 
   let downloadUrl = '';
+  let thumbnailUrl = '';
+  let thumbnailStoragePath = '';
   let persistedInCloudStorage = false;
 
   try {
+    const uploadMetadata = { contentType, cacheControl: 'public, max-age=31536000, immutable' };
     const resumable = typeof uploadBytesResumable === 'function' ? uploadBytesResumable : null;
     if (resumable) {
-      const task = resumable(target, file, { contentType });
+      const task = resumable(target, file, uploadMetadata);
       await new Promise<void>((resolve, reject) =>
         task.on(
           'state_changed',
@@ -537,7 +619,7 @@ export async function uploadWorkspaceMediaFile(
         ),
       );
     } else {
-      await uploadBytes(target, file, { contentType });
+      await uploadBytes(target, file, uploadMetadata);
       options.onProgress?.(100);
     }
     persistedInCloudStorage = true;
@@ -557,6 +639,27 @@ export async function uploadWorkspaceMediaFile(
       const localObj = URL.createObjectURL(file);
       sessionBlobCache.set(id, localObj);
       downloadUrl = localObj;
+    } else {
+      // Best-effort lightweight thumbnail upload for fast card grids; never blocks or fails original upload.
+      const thumb = await thumbPromise;
+      if (thumb) {
+        try {
+          const thumbPath = `tenants/${tenantId}/commerce/media/thumbs/${id}_thumb.${thumb.ext}`;
+          const thumbRef = ref(storage, thumbPath);
+          await uploadBytes(thumbRef, thumb.blob, {
+            contentType: thumb.contentType,
+            cacheControl: 'public, max-age=31536000, immutable',
+          });
+          const resolvedThumbUrl =
+            typeof getDownloadURL === 'function' ? await getDownloadURL(thumbRef) : '';
+          if (resolvedThumbUrl && !resolvedThumbUrl.includes('/product-access?token=demo')) {
+            thumbnailUrl = resolvedThumbUrl;
+            thumbnailStoragePath = thumbPath;
+          }
+        } catch {
+          /* ignore best-effort thumbnail errors */
+        }
+      }
     }
   } catch (err) {
     // Graceful inline fallback for small assets if cloud bucket is unreachable in local/offline env
@@ -586,7 +689,9 @@ export async function uploadWorkspaceMediaFile(
     status: isActive ? 'Active' : 'Inactive',
     active: isActive,
     url: downloadUrl,
+    ...(thumbnailUrl ? { thumbnailUrl } : {}),
     ...(persistedInCloudStorage ? { storagePath } : {}),
+    ...(thumbnailStoragePath ? { thumbnailStoragePath } : {}),
     sourceFileName: file.name.slice(0, 200),
     mimeType: contentType,
     fileFormat,
@@ -623,6 +728,9 @@ export async function uploadWorkspaceMediaFile(
   } catch (err) {
     if (persistedInCloudStorage) {
       await deleteObject(target).catch(() => {});
+    }
+    if (thumbnailStoragePath) {
+      await deleteObject(ref(storage, thumbnailStoragePath)).catch(() => {});
     }
     throw new Error(sanitizeCloudMessage(backendError(err)));
   }
@@ -813,8 +921,14 @@ export async function deleteWorkspaceMediaItem(item: WorkspaceMediaItem): Promis
     sessionBlobCache.delete(item.id);
   }
 
-  if (item.storagePath) {
-    await deleteObject(ref(storage, item.storagePath)).catch(() => {});
+  if (item.storagePath || item.thumbnailStoragePath) {
+    const { deleteObject, ref } = await loadStorageSdk();
+    if (item.storagePath) {
+      await deleteObject(ref(storage, item.storagePath)).catch(() => {});
+    }
+    if (item.thumbnailStoragePath) {
+      await deleteObject(ref(storage, item.thumbnailStoragePath)).catch(() => {});
+    }
   }
 }
 
@@ -823,6 +937,7 @@ export async function resolveMediaBlobForPreview(
 ): Promise<Blob | null> {
   if (item.storagePath) {
     try {
+      const { getBlob, ref } = await loadStorageSdk();
       return await getBlob(ref(storage, item.storagePath));
     } catch {
       /* fallback to fetch */
@@ -869,7 +984,287 @@ export async function downloadWorkspaceMediaItem(item: WorkspaceMediaItem): Prom
   }
 }
 
+const MEDIA_META_SWR_PREFIX = 'gos.media.meta.v1:';
+const MEDIA_META_SWR_TTL_MS = 15 * 60 * 1000;
 const warmMediaCloudCache = new Map<string, WorkspaceMediaItem[]>();
+
+interface SharedMediaScopeEntry {
+  items: WorkspaceMediaItem[];
+  loading: boolean;
+  error: string;
+  settled: boolean;
+  listeners: Set<() => void>;
+  unsub: (() => void) | null;
+  settleTimer: number | null;
+  fallbackGetDocsTimer: number | null;
+  active: boolean;
+}
+
+const sharedMediaScopes = new Map<string, SharedMediaScopeEntry>();
+const pendingSwrWrites = new Map<string, { kind: 'idle' | 'timeout'; id: number }>();
+
+function cancelPendingSwrWrite(cacheScope: string) {
+  const pending = pendingSwrWrites.get(cacheScope);
+  if (!pending) return;
+  pendingSwrWrites.delete(cacheScope);
+  if (pending.kind === 'idle' && typeof window !== 'undefined' && typeof window.cancelIdleCallback === 'function') {
+    window.cancelIdleCallback(pending.id);
+  } else if (typeof window !== 'undefined') {
+    window.clearTimeout(pending.id);
+  }
+}
+
+registerScopedCacheClearer(() => {
+  for (const key of [...pendingSwrWrites.keys()]) {
+    cancelPendingSwrWrite(key);
+  }
+  warmMediaCloudCache.clear();
+  for (const entry of sharedMediaScopes.values()) {
+    entry.active = false;
+    if (entry.settleTimer !== null) {
+      window.clearTimeout(entry.settleTimer);
+      entry.settleTimer = null;
+    }
+    if (entry.fallbackGetDocsTimer !== null) {
+      window.clearTimeout(entry.fallbackGetDocsTimer);
+      entry.fallbackGetDocsTimer = null;
+    }
+    if (entry.unsub) {
+      try { entry.unsub(); } catch { /* ignore */ }
+      entry.unsub = null;
+    }
+  }
+  sharedMediaScopes.clear();
+});
+
+function readWarmMediaMeta(cacheScope: string): WorkspaceMediaItem[] | undefined {
+  if (!cacheScope) return undefined;
+  const mem = warmMediaCloudCache.get(cacheScope);
+  if (mem) return mem;
+  try {
+    if (typeof sessionStorage === 'undefined') return undefined;
+    const raw = sessionStorage.getItem(`${MEDIA_META_SWR_PREFIX}${cacheScope}`);
+    if (!raw) return undefined;
+    const parsed = JSON.parse(raw) as { ts?: number; items?: WorkspaceMediaItem[] };
+    if (!parsed || typeof parsed.ts !== 'number' || Date.now() - parsed.ts > MEDIA_META_SWR_TTL_MS || !Array.isArray(parsed.items)) {
+      return undefined;
+    }
+    warmMediaCloudCache.set(cacheScope, parsed.items);
+    return parsed.items;
+  } catch {
+    return undefined;
+  }
+}
+
+function writeWarmMediaMeta(cacheScope: string, items: WorkspaceMediaItem[]) {
+  if (!cacheScope) return;
+  warmMediaCloudCache.set(cacheScope, items);
+  if (typeof window === 'undefined' || typeof sessionStorage === 'undefined') return;
+  cancelPendingSwrWrite(cacheScope);
+  const persist = () => {
+    pendingSwrWrites.delete(cacheScope);
+    try {
+      const latest = warmMediaCloudCache.get(cacheScope);
+      if (!latest) return;
+      // Only persist lightweight metadata entries (skip large inline data: URIs).
+      const compact = latest
+        .filter(item => !(item.url && item.url.startsWith('data:') && item.url.length > 8192))
+        .map(item =>
+          item.thumbnailUrl && item.thumbnailUrl.startsWith('data:') && item.thumbnailUrl.length > 8192
+            ? { ...item, thumbnailUrl: undefined }
+            : item,
+        );
+      sessionStorage.setItem(`${MEDIA_META_SWR_PREFIX}${cacheScope}`, JSON.stringify({ ts: Date.now(), items: compact }));
+    } catch {
+      /* ignore storage quota errors */
+    }
+  };
+  if (typeof window.requestIdleCallback === 'function') {
+    const id = window.requestIdleCallback(persist, { timeout: 1500 });
+    pendingSwrWrites.set(cacheScope, { kind: 'idle', id });
+  } else {
+    const id = window.setTimeout(persist, 0);
+    pendingSwrWrites.set(cacheScope, { kind: 'timeout', id });
+  }
+}
+
+function summarizeUrlForSig(url?: string): string {
+  if (!url) return '';
+  if (url.startsWith('data:') && url.length > 128) {
+    return `data:${url.length}:${url.slice(0, 48)}:${url.slice(-24)}`;
+  }
+  return url;
+}
+
+function mediaListSignature(list: WorkspaceMediaItem[]): string {
+  return list
+    .map(i => `${i.id}|${i.name}|${i.active ? 1 : 0}|${summarizeUrlForSig(i.url)}|${summarizeUrlForSig(i.thumbnailUrl)}|${mediaTimestampToMillis(i.updatedAt || i.createdAt)}`)
+    .join('\n');
+}
+
+function subscribeSharedMediaScope(
+  cacheScope: string,
+  tenantId: string,
+  onChange: () => void,
+): { entry: SharedMediaScopeEntry; release: () => void } {
+  let entry = sharedMediaScopes.get(cacheScope);
+  if (!entry) {
+    const warm = readWarmMediaMeta(cacheScope);
+    entry = {
+      items: warm ?? [],
+      loading: !warm,
+      error: '',
+      settled: Boolean(warm),
+      listeners: new Set(),
+      unsub: null,
+      settleTimer: null,
+      fallbackGetDocsTimer: null,
+      active: true,
+    };
+    sharedMediaScopes.set(cacheScope, entry);
+
+    const currentEntry = entry;
+    let retriedAuth = false;
+    let lastSig = warm ? mediaListSignature(warm) : '';
+    const colRef = collection(db, 'tenants', tenantId, 'mediaStorage');
+    const emit = () => {
+      for (const fn of currentEntry.listeners) {
+        try { fn(); } catch { /* ignore */ }
+      }
+    };
+    const clearFallbackGetDocsTimer = () => {
+      if (currentEntry.fallbackGetDocsTimer !== null) {
+        window.clearTimeout(currentEntry.fallbackGetDocsTimer);
+        currentEntry.fallbackGetDocsTimer = null;
+      }
+    };
+    const applySnap = (docs: Array<{ id: string; data: () => Record<string, unknown> }>) => {
+      if (!currentEntry.active) return;
+      currentEntry.settled = true;
+      clearFallbackGetDocsTimer();
+      const list = docs.map(d => normalizeMediaDoc(d.id, d.data(), tenantId));
+      list.sort(
+        (a, b) =>
+          mediaTimestampToMillis(b.updatedAt || b.createdAt) -
+          mediaTimestampToMillis(a.updatedAt || a.createdAt),
+      );
+      const nextSig = mediaListSignature(list);
+      const changed = nextSig !== lastSig || currentEntry.loading || Boolean(currentEntry.error);
+      lastSig = nextSig;
+      writeWarmMediaMeta(cacheScope, list);
+      if (changed) {
+        currentEntry.items = list;
+        currentEntry.loading = false;
+        currentEntry.error = '';
+        emit();
+      }
+    };
+
+    currentEntry.settleTimer = window.setTimeout(() => {
+      if (!currentEntry.active || currentEntry.settled) return;
+      currentEntry.settled = true;
+      currentEntry.loading = false;
+      emit();
+    }, 4500);
+
+    const attachListener = () => {
+      if (!currentEntry.active) return;
+      if (currentEntry.unsub) {
+        currentEntry.unsub();
+        currentEntry.unsub = null;
+      }
+      currentEntry.unsub = onSnapshot(
+        colRef,
+        snap => applySnap(snap.docs),
+        err => {
+          if (!currentEntry.active) return;
+          const code = (err as { code?: string })?.code || '';
+          if (code === 'permission-denied') {
+            if (!retriedAuth && auth.currentUser) {
+              retriedAuth = true;
+              void auth.currentUser
+                .getIdToken(true)
+                .then(() => {
+                  if (currentEntry.active) attachListener();
+                })
+                .catch(() => {
+                  if (!currentEntry.active) return;
+                  currentEntry.settled = true;
+                  clearFallbackGetDocsTimer();
+                  warmMediaCloudCache.set(cacheScope, []);
+                  currentEntry.items = [];
+                  currentEntry.loading = false;
+                  currentEntry.error = '';
+                  emit();
+                });
+              return;
+            }
+            currentEntry.settled = true;
+            clearFallbackGetDocsTimer();
+            warmMediaCloudCache.set(cacheScope, []);
+            currentEntry.items = [];
+            currentEntry.loading = false;
+            currentEntry.error = '';
+            emit();
+            return;
+          }
+          currentEntry.settled = true;
+          clearFallbackGetDocsTimer();
+          currentEntry.error = sanitizeCloudMessage(backendError(err));
+          currentEntry.loading = false;
+          emit();
+        },
+      );
+    };
+
+    const readyPromise =
+      typeof auth.authStateReady === 'function' ? auth.authStateReady() : Promise.resolve();
+    void readyPromise
+      .catch(() => {})
+      .then(() => {
+        if (!currentEntry.active) return;
+        attachListener();
+        if (!currentEntry.settled && typeof getDocs === 'function') {
+          currentEntry.fallbackGetDocsTimer = window.setTimeout(() => {
+            currentEntry.fallbackGetDocsTimer = null;
+            if (!currentEntry.active || currentEntry.settled) return;
+            void getDocs(colRef)
+              .then(snap => {
+                if (currentEntry.active && !currentEntry.settled) applySnap(snap.docs);
+              })
+              .catch(() => {});
+          }, 2500);
+        }
+      });
+  }
+
+  entry.listeners.add(onChange);
+  const current = entry;
+  return {
+    entry: current,
+    release: () => {
+      current.listeners.delete(onChange);
+      if (current.listeners.size === 0) {
+        current.active = false;
+        if (current.settleTimer !== null) {
+          window.clearTimeout(current.settleTimer);
+          current.settleTimer = null;
+        }
+        if (current.fallbackGetDocsTimer !== null) {
+          window.clearTimeout(current.fallbackGetDocsTimer);
+          current.fallbackGetDocsTimer = null;
+        }
+        if (current.unsub) {
+          try { current.unsub(); } catch { /* ignore */ }
+          current.unsub = null;
+        }
+        if (sharedMediaScopes.get(cacheScope) === current) {
+          sharedMediaScopes.delete(cacheScope);
+        }
+      }
+    },
+  };
+}
 
 export function useWorkspaceMediaStorage() {
   const authState = useSelector((s: RootState) => s.auth);
@@ -879,18 +1274,22 @@ export function useWorkspaceMediaStorage() {
   const cacheScope = tenantId && uid ? `${tenantId}:${uid}` : '';
 
   const [cloudItems, setCloudItems] = useState<WorkspaceMediaItem[]>(
-    () => (cacheScope ? warmMediaCloudCache.get(cacheScope) : undefined) ?? [],
+    () => (cacheScope ? readWarmMediaMeta(cacheScope) : undefined) ?? [],
   );
   const [fallbackItems, setFallbackItems] = useState<WorkspaceMediaItem[]>(() =>
     readFallbackItems(tenantId),
   );
+  const initialFallbackTenantRef = useRef(tenantId);
   const [loading, setLoading] = useState<boolean>(
-    () => Boolean(tenantId && uid && hasToken && !warmMediaCloudCache.has(cacheScope)),
+    () => Boolean(tenantId && uid && hasToken && !readWarmMediaMeta(cacheScope)),
   );
   const [error, setError] = useState<string>('');
 
   useEffect(() => {
-    setFallbackItems(readFallbackItems(tenantId));
+    if (initialFallbackTenantRef.current !== tenantId) {
+      initialFallbackTenantRef.current = tenantId;
+      setFallbackItems(readFallbackItems(tenantId));
+    }
     const syncFallback = () => setFallbackItems(readFallbackItems(tenantId));
     fallbackSubscribers.add(syncFallback);
     return () => {
@@ -906,108 +1305,20 @@ export function useWorkspaceMediaStorage() {
       return;
     }
 
-    const warm = warmMediaCloudCache.get(cacheScope);
-    if (warm) {
-      setCloudItems(warm);
-      setLoading(false);
-    } else {
-      setLoading(true);
-    }
-    setError('');
-
-    let active = true;
-    let settled = Boolean(warm);
-    let retriedAuth = false;
-    let currentUnsub: (() => void) | null = null;
-    const colRef = collection(db, 'tenants', tenantId, 'mediaStorage');
-    const applySnap = (docs: Array<{ id: string; data: () => Record<string, unknown> }>) => {
-      if (!active) return;
-      settled = true;
-      const list = docs.map(d => normalizeMediaDoc(d.id, d.data(), tenantId));
-      list.sort(
-        (a, b) =>
-          mediaTimestampToMillis(b.updatedAt || b.createdAt) -
-          mediaTimestampToMillis(a.updatedAt || a.createdAt),
-      );
-      warmMediaCloudCache.set(cacheScope, list);
-      setCloudItems(list);
-      setLoading(false);
-      setError('');
+    const syncFromEntry = (entry: SharedMediaScopeEntry) => {
+      setCloudItems(entry.items);
+      setLoading(entry.loading);
+      setError(entry.error);
     };
-
-    const settleTimer = window.setTimeout(() => {
-      if (!active || settled) return;
-      settled = true;
-      setLoading(false);
-    }, 4500);
-
-    const attachListener = () => {
-      if (!active) return;
-      if (currentUnsub) {
-        currentUnsub();
-        currentUnsub = null;
-      }
-      currentUnsub = onSnapshot(
-        colRef,
-        snap => applySnap(snap.docs),
-        err => {
-          if (!active) return;
-          const code = (err as { code?: string })?.code || '';
-          if (code === 'permission-denied') {
-            if (!retriedAuth && auth.currentUser) {
-              retriedAuth = true;
-              void auth.currentUser
-                .getIdToken(true)
-                .then(() => {
-                  if (active) attachListener();
-                })
-                .catch(() => {
-                  if (!active) return;
-                  settled = true;
-                  warmMediaCloudCache.set(cacheScope, []);
-                  setCloudItems([]);
-                  setLoading(false);
-                  setError('');
-                });
-              return;
-            }
-            settled = true;
-            warmMediaCloudCache.set(cacheScope, []);
-            setCloudItems([]);
-            setLoading(false);
-            setError('');
-            return;
-          }
-          settled = true;
-          setError(sanitizeCloudMessage(backendError(err)));
-          setLoading(false);
-        },
-      );
-    };
-
-    const readyPromise =
-      typeof auth.authStateReady === 'function' ? auth.authStateReady() : Promise.resolve();
-    void readyPromise
-      .catch(() => {})
-      .then(() => {
-        if (!active) return;
-        if (typeof getDocs === 'function') {
-          void getDocs(colRef)
-            .then(snap => {
-              if (!settled) applySnap(snap.docs);
-            })
-            .catch(() => {});
-        }
-        attachListener();
-      });
+    let handle: { entry: SharedMediaScopeEntry; release: () => void } | null = null;
+    handle = subscribeSharedMediaScope(cacheScope, tenantId, () => {
+      if (handle) syncFromEntry(handle.entry);
+    });
+    syncFromEntry(handle.entry);
 
     return () => {
-      active = false;
-      window.clearTimeout(settleTimer);
-      if (currentUnsub) {
-        currentUnsub();
-        currentUnsub = null;
-      }
+      handle?.release();
+      handle = null;
     };
   }, [cacheScope, tenantId, uid, hasToken]);
 

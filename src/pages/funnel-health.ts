@@ -13,9 +13,11 @@ export function isFunnelPaused(item: Asset): boolean {
 export function getFunnelStepHealth(item: Asset): FunnelStepHealth {
   const pages = item.document.pages ?? [];
   const total = pages.length;
-  const ready = pages.filter(
-    page => page.templateSelected !== false && (page.sections?.length ?? 0) > 0,
-  ).length;
+  const ready = pages.filter(page => {
+    const summaryCount = (page as { sectionCount?: unknown }).sectionCount;
+    const sectionCount = typeof summaryCount === 'number' ? summaryCount : (page.sections?.length ?? 0);
+    return page.templateSelected !== false && sectionCount > 0;
+  }).length;
   return {
     ready,
     total,
