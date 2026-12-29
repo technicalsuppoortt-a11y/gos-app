@@ -1,3 +1,4 @@
+import { stripCalendarAutomation } from '../../functions/booking-automation.js';
 import { encodeFirestoreValue } from './firestoreCodec';
 import { collection, deleteDoc, doc, getDoc, getDocs, onSnapshot, query, setDoc, where } from 'firebase/firestore';
 import { db, callBackend, backendError } from './firebase';
@@ -380,6 +381,7 @@ export async function toggleSiteDomainStatus(
 
 export async function syncAssetToPublishedSites(asset: Asset, ownerUid = ''): Promise<void> {
   if (!asset?.id) return;
+  asset = stripCalendarAutomation(asset);
   const steps = (asset.document?.pages || []).map((page, idx) => ({
     id: page.id,
     name: page.name || 'Page',

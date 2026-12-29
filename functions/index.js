@@ -42,8 +42,9 @@ import { initializeApp, applicationDefault } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { getFirestore, FieldValue, Timestamp } from 'firebase-admin/firestore';
 import { onCall, onRequest, HttpsError } from 'firebase-functions/v2/https';
+import { forwardWorkspaceWrite } from './workspace-events.js';
 import { onDocumentWritten } from 'firebase-functions/v2/firestore';
-import { mayManageUser, maySend, validateBooking } from './policy.js';
+import { mayManageUser, maySend, staffBookingDecision, bookingPhone } from './policy.js';
 import { createHash } from 'node:crypto';
 import { defineSecret, defineString } from 'firebase-functions/params';
 import { setGlobalOptions } from 'firebase-functions/v2';
@@ -75,11 +76,21 @@ const openaiModel = defineString('OPENAI_MODEL', { default: 'gpt-6-luna' });
 const gosApiBase = defineString('GOS_API_BASE_URL', { default: 'https://api.upklick.net' });
 const gosMeteringSecret = process.env.ENABLE_GOS_METERING_BRIDGE === 'true' ? defineSecret('GOS_METERING_SECRET') : null;
 const gosSecrets = gosMeteringSecret ? [gosMeteringSecret] : [];
+const workspaceEventsSecret = process.env.ENABLE_WORKSPACE_EVENTS === 'true' ? defineSecret('WORKSPACE_EVENTS_SECRET') : null;
 const appOrigin = defineString('APP_ORIGIN', { default: 'https://app.upklick.net' });
 const hostingProject = defineString('HOSTING_PROJECT_ID', { default: 'gos-app-3c7fb' });
 setGlobalOptions({ region: 'us-central1', serviceAccount: 'gos-app-3c7fb@appspot.gserviceaccount.com', maxInstances: 10 });
 
 initializeApp();
+const workspaceTrigger = collection => workspaceEventsSecret ? onDocumentWritten({
+  document: 'tenants/{scope}/' + collection + '/{id}', retry: true, secrets: [workspaceEventsSecret],
+}, event => forwardWorkspaceWrite(collection, event, {
+  baseUrl: gosApiBase.value(), secret: workspaceEventsSecret.value(),
+})) : undefined;
+
+export const workspaceBookingEvents = workspaceTrigger('bookings');
+export const workspaceLeadEvents = workspaceTrigger('leads');
+
 const db = getFirestore(), auth = getAuth();
 // AI Sales Agent: visitors press the call button without an account, and the account's own people answer.
 /** Where the recordings of calls are kept. */
@@ -930,20 +941,21 @@ export const saveBookings = onCall(async request => {
       if (!/^[\w-]{1,150}$/.test(booking.id) || !/^[\w-]{1,150}$/.test(booking.calendarId) || typeof booking.name !== 'string' || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(booking.email)) throw new HttpsError('invalid-argument', 'Enter a valid booking and contact email.');
       const calendar = (await tx.get(root.collection('calendars').doc(booking.calendarId))).data();
       if (!calendar) throw new HttpsError('not-found', 'This calendar no longer exists.');
-      if (booking.status !== 'Canceled') {
-        const failure = validateBooking(calendar, booking, existing);
-        if (failure) throw new HttpsError('failed-precondition', failure);
-      }
+      const previous = originals.get(booking.id);
+      const { status, failure } = staffBookingDecision(calendar, booking, existing, previous);
+      if (failure) throw new HttpsError('failed-precondition', failure);
       const email = booking.email.trim().toLowerCase();
       const leadId = createHash('sha256').update(email).digest('hex').slice(0, 32);
       const leadRef = root.collection('leads').doc(leadId);
       const lead = (await tx.get(leadRef)).data();
-      const status = booking.status === 'Canceled' ? 'Canceled' : calendar.requireApproval || !calendar.free ? 'Pending' : 'Confirmed';
-      const { qualificationResponses, managementTokenHash, ...details } = booking;
-      const previous = originals.get(booking.id);
+      const { qualificationResponses, managementTokenHash, automationResult, automationOrigin, automationWriteId, ...details } = booking;
       const sameCalendar = previous?.calendarId === booking.calendarId;
       operations.push({ booking: {
         ...details, email, status, leadId,
+        ...(!previous ? bookingPhone(calendar, booking) : {}),
+        ...(previous?.automationWriteId ? { automationWriteId: previous.automationWriteId } : {}),
+        ...(previous?.automationOrigin ? { automationOrigin: previous.automationOrigin } : {}),
+        ...(sameCalendar && previous.automationResult ? { automationResult: previous.automationResult } : {}),
         ...(sameCalendar && previous.qualificationResponses?.length ? { qualificationResponses: previous.qualificationResponses } : {}),
         ...(sameCalendar && previous.managementTokenHash ? { managementTokenHash: previous.managementTokenHash } : {}),
         ...(!calendar.free ? { payment: { amount: calendar.price, currency: calendar.currency, status: 'Pending' } } : {}),

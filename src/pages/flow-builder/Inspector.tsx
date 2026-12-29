@@ -1,12 +1,15 @@
-import { MessageSquare, Tag } from 'lucide-react'
+import { CalendarDays, ClipboardCheck, Contact, MessageSquare, Tag } from 'lucide-react'
 import { translateText } from '../../i18n/display';
 import { useId, useRef, useState } from 'react'
-import type { ActionItem, FlowNode, Limits, Rule, Trigger } from './types'
+import type { ActionItem, AgentAction, FlowNode, Limits, Rule, Trigger } from './types'
 import { formatSize, uploadToLibrary, useLibraryFiles } from './files'
 import { NODE_META } from './types'
-import { uid } from './graph'
+import { isWorkspaceStep, uid } from './graph'
+import { AnswerCondition, EventTriggerFields, InsertVariable, WorkspaceStepFields } from './WorkspaceInspector'
 import { waitNodeError } from './waitValidation'
 import { ruleError } from './graphValidation'
+
+const AGENT_ACTIONS: [AgentAction, string][] = [['book', 'Book appointments'], ['reschedule', 'Reschedule appointments'], ['cancel', 'Cancel appointments']]
 
 type Props =
   | { kind: 'start'; triggers: Trigger[]; onTriggers: (t: Trigger[]) => void; limits: Limits | null; onLimits: (l: Limits | null) => void }
@@ -26,6 +29,7 @@ export function Inspector(props: Props) {
       {(node.type === 'send_message' || node.type === 'question' || node.type === 'comment') && (
         <Field label={node.type === 'comment' ? translateText("Note") : translateText("Message")} id={`${id}-text`}>
           <textarea id={`${id}-text`} dir="auto" rows={4} value={node.text ?? ''} onChange={e => set({ text: e.target.value })} />
+          {node.type !== 'comment' && <InsertVariable onInsert={token => set({ text: node.text ? `${node.text} ${token}` : token })} />}
           {node.type !== 'comment' && <small className="fb-muted">{translateText("Use ")}{'{{first_name}}'}, {'{{fields.phone}}'}{translateText(" or a date field as time: ")}{'{{fields.booking_at|time}}'}</small>}
         </Field>
       )}
@@ -83,6 +87,14 @@ export function Inspector(props: Props) {
       )}
 
       {node.type === 'condition' && (
+        <Field label={translateText("Check")} id={`${id}-src`}>
+          <select id={`${id}-src`} value={node.source ?? 'contact'} onChange={e => set(e.target.value === 'answers' ? { source: 'answers', rules: undefined, answerRules: { match: 'all', questions: [] } } : { source: undefined, answerRules: undefined, rules: [{ op: 'has_tag', key: '' }] })}>
+            <option value="contact">{translateText("Labels and fields")}</option><option value="answers">{translateText("Booking form answers")}</option>
+          </select>
+        </Field>
+      )}
+      {node.type === 'condition' && node.source === 'answers' && <AnswerCondition node={node} set={set} />}
+      {node.type === 'condition' && node.source !== 'answers' && (
         <fieldset className="fb-group">
           <legend>{translateText("Rules")}</legend>
           {!node.rules?.length && <small className="fb-error" role="alert">{translateText('Add at least one rule to the If / Else step.')}</small>}
@@ -135,21 +147,32 @@ export function Inspector(props: Props) {
         </>
       )}
 
+      {isWorkspaceStep(node.type) && <WorkspaceStepFields node={node} set={set} />}
+
       {node.type === 'send_file' && <FilePicker id={id} node={node} set={set} />}
 
       {node.type === 'ai_agent' && (
         <>
           <Field label={translateText("Agent endpoint (https)")} id={`${id}-ep`}>
-            <input id={`${id}-ep`} placeholder={translateText("Leave empty to use the placeholder agent")} value={node.endpoint ?? ''} onChange={e => set({ endpoint: e.target.value })} />
+            <input id={`${id}-ep`} placeholder={translateText("Leave empty to use your workspace AI agent")} value={node.endpoint ?? ''} onChange={e => set({ endpoint: e.target.value })} />
           </Field>
-          <Field label={translateText("Agent id")} id={`${id}-ag`}><input id={`${id}-ag`} value={node.agentId ?? ''} onChange={e => set({ agentId: e.target.value })} /></Field>
+          {node.endpoint
+            ? <Field label={translateText("Agent id")} id={`${id}-ag`}><input id={`${id}-ag`} value={node.agentId ?? ''} onChange={e => set({ agentId: e.target.value })} /></Field>
+            : <fieldset className="fb-group">
+                <legend>{translateText("The agent may")}</legend>
+                {AGENT_ACTIONS.map(([action, label]) => {
+                  const allowed = node.allow ?? AGENT_ACTIONS.map(([a]) => a)
+                  return <label key={action} className="fb-check"><input type="checkbox" checked={allowed.includes(action)} onChange={e => set({ allow: e.target.checked ? [...allowed, action] : allowed.filter(a => a !== action) })} />{translateText(label)}</label>
+                })}
+                <small className="fb-muted">{translateText("The agent asks the booking questions, offers real open times, and changes an appointment only after the customer confirms. Your AI Follow-Up settings still apply, such as team approval for cancellations.")}</small>
+              </fieldset>}
           <Field label={translateText("Instructions sent to the agent")} id={`${id}-ins`}>
             <textarea id={`${id}-ins`} dir="auto" rows={4} value={node.instructions ?? ''} onChange={e => set({ instructions: e.target.value })} />
           </Field>
           <Field label={translateText("Hand off after this many replies")} id={`${id}-mt`}>
             <input id={`${id}-mt`} type="number" min={1} max={50} value={node.maxTurns ?? 10} onChange={e => set({ maxTurns: Number(e.target.value) })} />
           </Field>
-          <p className="fb-muted">{translateText("The agent answers ")}<code>{'{ reply, fields, exit }'}</code>. <code>exit</code>{translateText(" “done” or “handoff” moves the flow on.")}</p>
+          {node.endpoint && <p className="fb-muted">{translateText("The agent answers ")}<code>{'{ reply, fields, exit }'}</code>. <code>exit</code>{translateText(" “done” or “handoff” moves the flow on.")}</p>}
         </>
       )}
 
@@ -163,7 +186,7 @@ function TriggerEditor({ triggers, onChange, limits, onLimits }: { triggers: Tri
   return (
     <div className="fb-inspector-body">
       <p className="fb-eyebrow">{translateText("Trigger")}</p>
-      <p className="fb-muted">{translateText("Start this flow when a message matches, or when a conversation’s labels or fields change.")}</p>
+      <p className="fb-muted">{translateText("Start this flow from a message, a conversation update, an appointment or a CRM change.")}</p>
       {triggers.map((t, i) => (
         <div key={i} className="fb-row-card fb-trigger-card">
           <div className="fb-trigger-top"><strong>{translateText("Trigger")} {i + 1}</strong><button type="button" className="fb-link-danger" onClick={() => onChange(triggers.filter((_, j) => j !== i))}>{translateText("Remove")}</button></div>
@@ -209,7 +232,20 @@ export function TriggerFields({ trigger: t, onChange }: { trigger: Trigger; onCh
         onClick={() => t.type !== 'contact_updated' && onChange({ type: 'contact_updated', rules: t.rules?.length ? t.rules : [{ op: 'has_tag', key: '' }], ruleMatch: t.ruleMatch })}>
         <Tag size={18} /><span><b>{translateText("Conversation updated")}</b><small>{translateText("A label or field changes")}</small></span>
       </button>
+      <button type="button" role="radio" aria-checked={t.type === 'booking'} className={t.type === 'booking' ? 'on' : ''}
+        onClick={() => t.type !== 'booking' && onChange({ type: 'booking', event: 'created', rules: t.rules, ruleMatch: t.ruleMatch })}>
+        <CalendarDays size={18} /><span><b>{translateText("Appointment")}</b><small>{translateText("Booked, confirmed, moved or canceled")}</small></span>
+      </button>
+      <button type="button" role="radio" aria-checked={t.type === 'booking_answers'} className={t.type === 'booking_answers' ? 'on' : ''}
+        onClick={() => t.type !== 'booking_answers' && onChange({ type: 'booking_answers', result: 'passed', rules: t.rules, ruleMatch: t.ruleMatch })}>
+        <ClipboardCheck size={18} /><span><b>{translateText("Booking answers")}</b><small>{translateText("Budget or other questions match")}</small></span>
+      </button>
+      <button type="button" role="radio" aria-checked={t.type === 'crm'} className={t.type === 'crm' ? 'on' : ''}
+        onClick={() => t.type !== 'crm' && onChange({ type: 'crm', event: 'lead_created', rules: t.rules, ruleMatch: t.ruleMatch })}>
+        <Contact size={18} /><span><b>{translateText("CRM")}</b><small>{translateText("New lead, stage, tag or owner")}</small></span>
+      </button>
     </div>
+    {(t.type === 'booking' || t.type === 'booking_answers' || t.type === 'crm') && <EventTriggerFields trigger={t} onChange={onChange} />}
     {t.type === 'keyword' && (
       <div className="fb-seg" role="radiogroup" aria-label={translateText("Match")}>
         {([['contains', 'Contains'], ['equals', 'Is exactly'], ['any_message', 'Any message']] as const).map(([v, l]) => (

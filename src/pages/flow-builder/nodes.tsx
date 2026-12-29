@@ -4,6 +4,8 @@ import { NODE_META } from './types'
 import { NodeIcon } from './nodeIcon'
 import { outputs, type StartData, type StepData } from './graph'
 import { useLibraryFiles } from './files'
+import { stepLook, triggerTitle } from './canvas/icons'
+import { stepTitle } from './canvas/tree'
 
 export function StartNode({ data, selected }: NodeProps) {
   useUILanguage()
@@ -19,7 +21,7 @@ export function StartNode({ data, selected }: NodeProps) {
       )}
       {triggers.map((t, i) => (
         <div key={i} className="fb-chip-row">
-          <span className="fb-chip-label" dir="auto">{translateText(t.type === 'contact_updated' ? 'Conversation updated' : t.match === 'any_message' ? 'Any message' : t.match === 'contains' ? 'Message contains' : 'Message equals')}</span>
+          <span className="fb-chip-label" dir="auto">{translateText(triggerTitle(t))}</span>
           {t.type === 'keyword' && <span className="fb-chips">{t.keywords.map(k => <span key={k} className="fb-chip">{k}</span>)}</span>}
           {(t.rules ?? []).length > 0 && <ul className="fb-list">{t.rules!.map((r, k) => <li key={k}>{r.op === 'has_tag' || r.op === 'not_has_tag' ? <>{translateText(r.op === 'has_tag' ? 'Has label' : 'Has no label')} <bdi className="fb-chip">{r.key || '…'}</bdi></> : <><bdi>{r.key}</bdi> {translateText(r.op.replaceAll('_', ' '))} <bdi>{r.value ?? ''}</bdi></>}</li>)}</ul>}
         </div>
@@ -71,7 +73,9 @@ function Summary({ data: { node } }: { data: StepData }) {
     case 'send_file':
       return <FileSummary fileId={node.fileId} caption={node.caption} />
     case 'ai_agent':
-      return <p className="fb-text">{node.endpoint ? translateText("External agent") : <span className="fb-muted">{translateText("Placeholder agent (no endpoint yet)")}</span>}</p>
+      return <p className="fb-text">{translateText(node.endpoint ? 'External agent' : 'Your workspace AI agent')}</p>
+    default:
+      return <p className="fb-text">{translateText(stepLook(node).label)} <bdi>{stepTitle(node)}</bdi></p>
   }
 }
 

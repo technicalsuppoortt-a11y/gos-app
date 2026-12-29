@@ -1,3 +1,4 @@
+import { stripCalendarAutomation } from './booking-automation.js';
 import { normalizeHost, isPlatformHostname } from './domain-verification.js';
 
 export function pickPublishedStep(site, path = '/') {
@@ -151,7 +152,7 @@ export async function handleDomainProxy(req, res, { db, appOrigin = 'https://app
   </head>
   <body>
     <div id="root"></div>
-    <script id="gos-publication-data" type="application/json">${JSON.stringify(publicationPayload)}</script>
+    <script id="gos-publication-data" type="application/json">${JSON.stringify(stripCalendarAutomation(publicationPayload))}</script>
     <script type="module" src="${appOrigin}/src/published.tsx"></script>
   </body>
 </html>`;

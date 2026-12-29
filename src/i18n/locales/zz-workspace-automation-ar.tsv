@@ -1,0 +1,175 @@
+A lead gets a tag	يحصل العميل المحتمل على وسم
+A lead is added to the CRM	يُضاف عميل محتمل إلى CRM
+A lead is assigned to a teammate	يُسند العميل المحتمل إلى أحد أعضاء الفريق
+A lead moves to another stage	ينتقل العميل المحتمل إلى مرحلة أخرى
+A notification inside the app	إشعار داخل التطبيق
+A number of conditions match	تحقق عدد محدد من الشروط
+Add at least one field in the CRM step.	أضف حقلًا واحدًا على الأقل في خطوة CRM.
+Add at least one question condition.	أضف شرط سؤال واحدًا على الأقل.
+Add lead note	إضافة ملاحظة للعميل
+Add lead tag	إضافة وسم للعميل
+Add question condition	إضافة شرط سؤال
+Add questions to the booking form first.	أضف أسئلة إلى نموذج الحجز أولًا.
+All conditions match	تحققت كل الشروط
+An appointment is approved or paid	تمت الموافقة على الموعد أو دفع قيمته
+An approved template, also outside the 24-hour window	قالب معتمد، حتى خارج نافذة الـ24 ساعة
+An automation condition uses a question that is no longer on the booking form.	أحد شروط الأتمتة يستخدم سؤالًا لم يعد موجودًا في نموذج الحجز.
+Another address	عنوان آخر
+Answers, comma separated	الإجابات مفصولة بفواصل
+Any condition matches	تحقق أي شرط
+Any pipeline	أي مسار
+Any stage	أي مرحلة
+Appointment booked	تم حجز موعد
+Appointment canceled	تم إلغاء موعد
+Appointment rescheduled	تم تغيير موعد
+Approve a pending appointment	الموافقة على موعد معلّق
+Approved template	القالب المعتمد
+Assign the lead to a teammate	إسناد العميل إلى أحد أعضاء الفريق
+At the date and time saved on the contact	في التاريخ والوقت المحفوظين لجهة الاتصال
+At the saved date and time	في التاريخ والوقت المحفوظين
+Automation to run	الأتمتة التي ستعمل
+Automation to run instead (optional)	أتمتة بديلة (اختياري)
+Book, reschedule, confirm or cancel	حجز أو تغيير أو تأكيد أو إلغاء
+Booked, confirmed, moved or canceled	حجز أو تأكيد أو تغيير أو إلغاء
+Booking answers	إجابات الحجز
+Booking answers don’t match	إجابات الحجز غير مطابقة
+Booking answers match	إجابات الحجز مطابقة
+Booking code	رمز الحجز
+Booking form answers	إجابات نموذج الحجز
+Budget or other questions match	تطابق الميزانية أو أسئلة أخرى
+Budget, company or any field	الميزانية أو الشركة أو أي حقل
+Button link (optional)	رابط الزر (اختياري)
+Button text (optional)	نص الزر (اختياري)
+By the customer or your team	من العميل أو من فريقك
+Calendar or CRM event	حدث من التقويم أو CRM
+Cancel appointments	إلغاء المواعيد
+Cancel it and free the slot	إلغاؤه وإتاحة الوقت من جديد
+Change the lead’s pipeline stage	تغيير مرحلة العميل في المسار
+Check	التحقق من
+Check the answers and run an automation	التحقق من الإجابات وتشغيل أتمتة
+Check the answers, then confirm and run an automation	تحقق من الإجابات، ثم أكّد الحجز وشغّل أتمتة
+Choose a pipeline first	اختر المسار أولًا
+Choose a question	اختر سؤالًا
+Choose a stage	اختر مرحلة
+Choose a stage in the Move to stage step.	اختر مرحلة في خطوة النقل إلى مرحلة.
+Choose an answer	اختر إجابة
+Choose an approved template in the WhatsApp template step.	اختر قالبًا معتمدًا في خطوة قالب واتساب.
+Choose an owner in the CRM step.	اختر المسؤول في خطوة CRM.
+Choose who gets the notification in the Notify team step.	اختر من يصله الإشعار في خطوة إشعار الفريق.
+Chosen teammates	أعضاء محددون
+Complete every question condition: choose the question and enter its value.	أكمل كل شرط: اختر السؤال وأدخل قيمته.
+Confirm appointment	تأكيد الموعد
+Could not be done	تعذّر التنفيذ
+Could not load your automations.	تعذّر تحميل الأتمتة الخاصة بك.
+Create or update lead	إنشاء عميل أو تحديثه
+Customer phone numbers	أرقام هواتف العملاء
+Deleted automation	أتمتة محذوفة
+Do this	الإجراء
+Don’t accept the booking	عدم قبول الحجز
+Don’t match the conditions	لا تطابق الشروط
+Enter a country code like 20 or 966, without + or zeros.	أدخل رمز دولة مثل 20 أو 966 دون + أو أصفار.
+Enter a subject and a message in the Send email step.	أدخل العنوان والرسالة في خطوة إرسال البريد.
+Enter a tag in the CRM step.	أدخل الوسم في خطوة CRM.
+Enter a title and a text in the Notify team step.	أدخل العنوان والنص في خطوة إشعار الفريق.
+Enter the note in the CRM step.	أدخل الملاحظة في خطوة CRM.
+Field with the date	الحقل الذي يحتوي على التاريخ
+Field with the time	الحقل الذي يحتوي على الوقت
+Field, e.g. company or budget	الحقل، مثل company أو budget
+Fill in every value of the WhatsApp template.	أدخل كل قيم قالب واتساب.
+For example, the budget is high enough	مثلًا، عندما تكون الميزانية كافية
+For example: run a confirmation automation only when the budget is high enough, or when a number of questions match.	مثال: تشغيل أتمتة التأكيد فقط عندما تكون الميزانية كافية، أو عند تطابق عدد من الأسئلة.
+Goes to the customer’s WhatsApp number. It is not sent to people who opted out.	تُرسل إلى رقم واتساب العميل، ولا تُرسل إلى من ألغوا الاشتراك.
+How many must match	عدد الشروط المطلوب تحققها
+If it is empty, use	إذا كانت فارغة، استخدم
+Insert a value	إدراج قيمة
+Keep it pending for my team to review	إبقاؤه معلّقًا ليراجعه فريقي
+Keep the stage	الإبقاء على المرحلة
+Labels and fields	التصنيفات والحقول
+Lead email	بريد العميل
+Lead fields	حقول العميل
+Lead name	اسم العميل
+Lead owner changed	تغيّر مسؤول العميل
+Lead stage changed	تغيّرت مرحلة العميل
+Lead tag added	أُضيف وسم للعميل
+Lead, stage, tag, note or owner	عميل أو مرحلة أو وسم أو ملاحظة أو مسؤول
+Leave empty to use your workspace AI agent	اتركه فارغًا لاستخدام الوكيل الذكي لمساحة العمل
+Match the conditions	تطابق الشروط
+Media link (https)	رابط الوسائط (https)
+Move it to the date and time saved on the contact	نقله إلى التاريخ والوقت المحفوظين لجهة الاتصال
+Must match, whatever the count	يجب أن يتحقق مهما كان العدد
+Name every field in the CRM step.	اكتب اسم كل حقل في خطوة CRM.
+New lead, stage, tag or owner	عميل جديد أو مرحلة أو وسم أو مسؤول
+No approved WhatsApp templates yet. Create one in Campaigns.	لا توجد قوالب واتساب معتمدة بعد. أنشئ قالبًا من الحملات.
+No automation	بدون أتمتة
+No teammates in this workspace yet.	لا يوجد أعضاء في مساحة العمل بعد.
+Opens	يفتح
+Out of {{0}}	من {{0}}
+Owner (optional)	المسؤول (اختياري)
+Passes when	ينجح عند
+Question conditions	شروط الأسئلة
+Remove lead tag	إزالة وسم من العميل
+Replies, and can book, reschedule or cancel	يرد، ويمكنه الحجز أو تغيير الموعد أو إلغاؤه
+Reschedule appointments	تغيير المواعيد
+Run event	تشغيل الحدث
+Run the event below to start the draft.	شغّل الحدث أدناه لبدء المسودة.
+Save the contact in the CRM	حفظ جهة الاتصال في CRM
+Save the customer’s answers to these fields with an “Ask a question” step first. Date like 2026-11-25, time like 14:30.	احفظ إجابات العميل في هذين الحقلين أولًا بخطوة «طرح سؤال». التاريخ مثل 2026-11-25 والوقت مثل 14:30.
+Send to	إرسال إلى
+Set lead owner	تعيين مسؤول العميل
+Set them here	تحديدها هنا
+Someone books a new appointment	يحجز شخص موعدًا جديدًا
+Split by label, field or booking answers	تفرّع حسب التصنيف أو الحقل أو إجابات الحجز
+Start this flow from a message, a conversation update, an appointment or a CRM change.	ابدأ هذا التدفق من رسالة أو تحديث محادثة أو موعد أو تغيير في CRM.
+Start when the answers	يبدأ عندما تكون الإجابات
+Suggested times	المواعيد المقترحة
+Tag (empty = any tag)	الوسم (فارغ = أي وسم)
+Tag the lead in the CRM	إضافة وسم للعميل في CRM
+Take a tag off the lead	إزالة وسم من العميل
+Teammates	أعضاء الفريق
+Test a failure	اختبار حالة فشل
+The agent asks the booking questions, offers real open times, and changes an appointment only after the customer confirms. Your AI Follow-Up settings still apply, such as team approval for cancellations.	يطرح الوكيل أسئلة الحجز ويعرض المواعيد المتاحة فعليًا، ولا يغيّر أي موعد إلا بعد تأكيد العميل. تظل إعدادات AI Follow-Up سارية، مثل موافقة الفريق على الإلغاء.
+The agent may	يمكن للوكيل
+The answers miss your conditions	الإجابات لا تحقق شروطك
+The appointment is confirmed, then this automation starts.	يُؤكَّد الموعد، ثم تبدأ هذه الأتمتة.
+The booking	الحجز
+The booking stays pending, because this calendar needs approval or payment. The confirmation is sent after that.	يبقى الحجز معلّقًا لأن هذا التقويم يتطلب موافقة أو دفعًا. ويُرسل التأكيد بعد ذلك.
+The customer	العميل
+The customer’s next appointment	الموعد القادم للعميل
+The date or time changes	يتغير التاريخ أو الوقت
+The email button link must start with https://	يجب أن يبدأ رابط زر البريد بـ https://
+The flow did not start: the answers don’t fit the trigger.	لم يبدأ التدفق: الإجابات لا تناسب المشغّل.
+The flow did not start: the trigger or its run limits don’t allow it.	لم يبدأ التدفق: المشغّل أو حدود التشغيل لا تسمح بذلك.
+The lead’s own pipeline	مسار العميل نفسه
+The one in this automation	الموعد الخاص بهذه الأتمتة
+The one that started this automation	التقويم الذي بدأ هذه الأتمتة
+The ones set in the calendar’s Automation step	الشروط المحددة في خطوة الأتمتة بالتقويم
+The whole team	الفريق بأكمله
+The workspace owner	مالك مساحة العمل
+This automation is not published yet, so it will not run.	هذه الأتمتة غير منشورة بعد، لذلك لن تعمل.
+This automation was deleted. Choose another one.	حُذفت هذه الأتمتة. اختر أتمتة أخرى.
+This template is no longer approved.	لم يعد هذا القالب معتمدًا.
+To the customer or another address	إلى العميل أو عنوان آخر
+Update lead fields	تحديث حقول العميل
+Used when a customer types a local number, so WhatsApp messages reach the right number.	يُستخدم عندما يكتب العميل رقمًا محليًا، لتصل رسائل واتساب إلى الرقم الصحيح.
+Value of {{0}}	قيمة {{0}}
+WhatsApp template	قالب واتساب
+When the answers don’t match	عندما لا تطابق الإجابات
+When the answers match	عندما تطابق الإجابات
+Which appointment	أي موعد
+Who gets it	من يصله الإشعار
+Working hours, busy times and the booking rules of the calendar still apply. If it can’t be done, the flow continues on “Could not be done”.	تظل ساعات العمل والأوقات المشغولة وقواعد التقويم سارية. إذا تعذّر التنفيذ، يكمل التدفق من «تعذّر التنفيذ».
+Write a note on the lead	كتابة ملاحظة على العميل
+Your workspace AI agent	الوكيل الذكي لمساحة العمل
+contains	يحتوي على
+is answered	تمت الإجابة عنه
+is at least	على الأقل
+is at most	على الأكثر
+is exactly	يساوي
+is less than	أقل من
+is more than	أكبر من
+is not	لا يساوي
+is one of	أحد القيم
+no longer on the form	لم يعد موجودًا في النموذج
+you chose to test its failure	اخترت اختبار فشلها
+✓ {{0}} (test: nothing was really done)	✓ {{0}} (اختبار: لم يُنفَّذ شيء فعليًا)
+✗ {{0}} could not be done: {{1}}	✗ تعذّر تنفيذ {{0}}: {{1}}

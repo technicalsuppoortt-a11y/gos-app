@@ -1,5 +1,5 @@
 import { newNode, outputs, uid } from '../graph'
-import type { ActionItem, FlowNode, Graph, NodeType } from '../types'
+import { NODE_META, type ActionItem, type FlowNode, type Graph, type NodeType } from '../types'
 
 /** The start of the flow: its one output is `rootId`. */
 export const START = '__start'
@@ -20,6 +20,7 @@ export function getLink(graph: Graph, { source, handle }: Slot): string | null {
   if (handle === 'true') return n.trueId ?? null
   if (handle === 'false') return n.falseId ?? null
   if (handle === 'passed') return n.pastId ?? null
+  if (handle === 'fail') return n.failId ?? null
   if (handle === 'done' || handle === 'handoff') return n.exits?.[handle] ?? null
   if (handle.startsWith('btn:')) return n.buttons?.find(b => `btn:${b.id}` === handle)?.targetId ?? null
   return null
@@ -30,6 +31,7 @@ function linkNode(n: FlowNode, handle: string, target: string | null): FlowNode 
   if (handle === 'true') return { ...n, trueId: target }
   if (handle === 'false') return { ...n, falseId: target }
   if (handle === 'passed') return { ...n, pastId: target }
+  if (handle === 'fail') return { ...n, failId: target }
   if (handle === 'done' || handle === 'handoff') return { ...n, exits: { ...n.exits, [handle]: target } }
   if (handle.startsWith('btn:')) return { ...n, buttons: n.buttons?.map(b => `btn:${b.id}` === handle ? { ...b, targetId: target } : b) }
   return n
@@ -96,17 +98,30 @@ export const PICK_ITEMS: PickItem[] = [
   { key: 'send_message', type: 'send_message', label: 'Send message', hint: 'Text and up to 3 buttons', group: 'Messages' },
   { key: 'question', type: 'question', label: 'Ask a question', hint: 'Save the answer to a field', group: 'Messages' },
   { key: 'send_file', type: 'send_file', label: 'Send file', hint: 'Video, PDF or image from the library', group: 'Messages' },
-  { key: 'condition', type: 'condition', label: 'If / Else', hint: 'Split by label or field', group: 'Logic' },
+  { key: 'send_template', type: 'send_template', label: 'WhatsApp template', hint: 'An approved template, also outside the 24-hour window', group: 'Messages' },
+  { key: 'send_email', type: 'send_email', label: 'Send email', hint: 'To the customer or another address', group: 'Messages' },
+  { key: 'notify_team', type: 'notify_team', label: 'Notify team', hint: 'A notification inside the app', group: 'Messages' },
+  { key: 'book', type: 'booking_action', label: 'Book appointment', hint: 'At the date and time saved on the contact', preset: { action: 'create' }, group: 'Calendar' },
+  { key: 'confirm_booking', type: 'booking_action', label: 'Confirm appointment', hint: 'Approve a pending appointment', preset: { action: 'confirm' }, group: 'Calendar' },
+  { key: 'reschedule', type: 'booking_action', label: 'Reschedule appointment', hint: 'Move it to the date and time saved on the contact', preset: { action: 'reschedule' }, group: 'Calendar' },
+  { key: 'cancel_booking', type: 'booking_action', label: 'Cancel appointment', hint: 'Cancel it and free the slot', preset: { action: 'cancel' }, group: 'Calendar' },
+  { key: 'upsert_lead', type: 'crm_action', label: 'Create or update lead', hint: 'Save the contact in the CRM', preset: { action: 'upsert_lead' }, group: 'CRM' },
+  { key: 'move_stage', type: 'crm_action', label: 'Move to stage', hint: 'Change the lead’s pipeline stage', preset: { action: 'move_stage' }, group: 'CRM' },
+  { key: 'crm_add_tag', type: 'crm_action', label: 'Add lead tag', hint: 'Tag the lead in the CRM', preset: { action: 'add_tag' }, group: 'CRM' },
+  { key: 'crm_remove_tag', type: 'crm_action', label: 'Remove lead tag', hint: 'Take a tag off the lead', preset: { action: 'remove_tag' }, group: 'CRM' },
+  { key: 'add_note', type: 'crm_action', label: 'Add lead note', hint: 'Write a note on the lead', preset: { action: 'add_note' }, group: 'CRM' },
+  { key: 'set_owner', type: 'crm_action', label: 'Set lead owner', hint: 'Assign the lead to a teammate', preset: { action: 'set_owner' }, group: 'CRM' },
+  { key: 'set_lead_fields', type: 'crm_action', label: 'Update lead fields', hint: 'Budget, company or any field', preset: { action: 'set_fields' }, group: 'CRM' },
+  { key: 'condition', type: 'condition', label: 'If / Else', hint: 'Split by label, field or booking answers', group: 'Logic' },
   { key: 'smart_delay', type: 'smart_delay', label: 'Wait', hint: 'Minutes, hours or days', group: 'Logic' },
   { key: 'wait_until', type: 'wait_until', label: 'Wait until date', hint: 'Before or after a date field', group: 'Logic' },
   { key: 'add_tag', type: 'actions', label: 'Add label', hint: 'Tag the contact', preset: action({ type: 'add_tag', tag: '' }), group: 'Contact' },
   { key: 'remove_tag', type: 'actions', label: 'Remove label', hint: 'Take a label off the contact', preset: action({ type: 'remove_tag', tag: '' }), group: 'Contact' },
   { key: 'set_field', type: 'actions', label: 'Set field', hint: 'Save a value on the contact', preset: action({ type: 'set_field', field: '', value: '' }), group: 'Contact' },
-  { key: 'notify_admin', type: 'actions', label: 'Notify team', hint: 'Alert the workspace admins', preset: action({ type: 'notify_admin', text: '' }), group: 'Contact' },
   { key: 'webhook', type: 'actions', label: 'Send webhook', hint: 'Post the contact to a URL', preset: action({ type: 'webhook', url: '' }), group: 'Contact' },
-  { key: 'ai_agent', type: 'ai_agent', label: 'AI agent', hint: 'Reply until done or handoff', group: 'AI & more' },
+  { key: 'ai_agent', type: 'ai_agent', label: 'AI agent', hint: 'Replies, and can book, reschedule or cancel', group: 'AI & more' },
 ]
-export const PICK_GROUPS = ['Messages', 'Logic', 'Contact', 'AI & more']
+export const PICK_GROUPS = ['Messages', 'Calendar', 'CRM', 'Logic', 'Contact', 'AI & more']
 
 export function nodeFromPick(item: PickItem): FlowNode {
   return { ...newNode(item.type), ...item.preset }
@@ -134,6 +149,9 @@ export function layoutTree(graph: Graph): { main: LayoutItem | null; unconnected
 /** A readable name for a step (cards, "Go to" pills, the step list). */
 export function stepTitle(n: FlowNode): string {
   const text = (n.text ?? '').trim()
+  if (n.type === 'send_template') return n.templateName ?? ''
+  if (n.type === 'send_email') return n.subject ?? ''
+  if (n.type === 'notify_team') return n.title ?? ''
   if ((n.type === 'send_message' || n.type === 'question' || n.type === 'comment') && text) return text.length > 40 ? text.slice(0, 40) + '…' : text
   return ''
 }
@@ -143,16 +161,16 @@ export function cleanGraph(raw: unknown): Graph | null {
   if (!raw || typeof raw !== 'object') return null
   const g = raw as Partial<Graph>
   if (!g.nodes || typeof g.nodes !== 'object') return null
-  const types = new Set(['send_message', 'question', 'actions', 'condition', 'smart_delay', 'wait_until', 'send_file', 'ai_agent', 'comment'])
+  const types = new Set(Object.keys(NODE_META))
   const nodes: Graph['nodes'] = {}
   for (const [id, n] of Object.entries(g.nodes)) if (/^[\w-]{1,64}$/.test(id) && n && types.has((n as FlowNode).type)) nodes[id] = n as FlowNode
   const exists = (id: unknown) => typeof id === 'string' && id in nodes ? id : null
   for (const n of Object.values(nodes)) {
-    for (const k of ['targetId', 'trueId', 'falseId', 'pastId'] as const) if (k in n) n[k] = exists(n[k])
+    for (const k of ['targetId', 'trueId', 'falseId', 'pastId', 'failId'] as const) if (k in n) n[k] = exists(n[k])
     if (n.exits) n.exits = { done: exists(n.exits.done), handoff: exists(n.exits.handoff) }
     n.buttons = n.buttons?.slice(0, 3).map(b => ({ ...b, targetId: exists(b.targetId) }))
   }
-  const triggers = Array.isArray(g.triggers) ? g.triggers.filter(t => t && (t.type === 'keyword' || t.type === 'contact_updated')) : []
+  const triggers = Array.isArray(g.triggers) ? g.triggers.filter(t => t && ['keyword', 'contact_updated', 'booking', 'booking_answers', 'crm'].includes(t.type)) : []
   return { triggers, rootId: exists(g.rootId), nodes, coordinates: g.coordinates && typeof g.coordinates === 'object' ? g.coordinates : {}, limits: g.limits ?? null }
 }
 
