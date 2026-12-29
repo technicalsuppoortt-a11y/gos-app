@@ -25,7 +25,7 @@ function ReadyTracking() {
 function isPublicLandingPath(pathname: string): boolean {
   return (
     pathname === '/' ||
-    /^\/(?:affiliate\/apply|partners\/apply|ref\/|r\/|signup(?:\/|$))/i.test(pathname)
+    /^\/(?:upklick-official(?:\/|$)|affiliate\/apply|partners\/apply|ref\/|r\/|signup(?:\/|$))/i.test(pathname)
   );
 }
 

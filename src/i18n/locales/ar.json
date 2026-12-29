@@ -23,5 +23,7 @@
   "orders": "الطلبات",
   "requests": "طلبات إتمام الشراء",
   "affiliates": "إدارة المسوقين بالعمولة",
-  "partner_portal": "بوابة الشركاء"
+  "partner_portal": "بوابة الشركاء",
+  "official_landing_short": "الصفحة الرسمية",
+  "official_landing_tooltip": "فتح صفحة UpKlick الرسمية"
 }

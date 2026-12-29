@@ -1,8 +1,8 @@
 import { useUILanguage, translateText, translateTextForLanguage, localizeNode } from '../../i18n/display';
 import { ensureDisplayLocale } from '../../i18n/translate';
 import React, { useState, useRef, useEffect, useMemo } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
-import { ArrowLeft, ChevronDown, Menu, Search, Sparkles, X } from 'lucide-react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { ArrowLeft, ArrowUpRight, ChevronDown, Globe, Menu, Search, Sparkles, X } from 'lucide-react';
 import { matchesLocalizedSearch } from '../../utils/arabicSearch';
 import { useDispatch, useSelector } from 'react-redux';
 import type { RootState } from '../../store';
@@ -263,7 +263,12 @@ export const Header: React.FC<HeaderProps> = React.memo(function Header({ title,
   const dispatch = useDispatch();
   const currentUser = useSelector((state: RootState) => state.auth.user);
   const role = useSelector((state: RootState) => state.auth.role);
+  const impersonation = useSelector((state: RootState) => state.auth.impersonation);
   const canAccess = useModuleAccess();
+  const isOfficialUpklickAccount =
+    !impersonation &&
+    !currentUser?.isTeamMember &&
+    currentUser?.email?.trim().toLowerCase() === 'upklickofficial@gmail.com';
 
   const agency = String(currentUser?.accountType ?? '').toLowerCase() === 'agency';
   const initials = (currentUser?.name || 'MJ').slice(0, 2).toUpperCase();
@@ -515,6 +520,21 @@ export const Header: React.FC<HeaderProps> = React.memo(function Header({ title,
       ))}
 
       {isAdminSurface && <AdminTrialCountdownBadge/>}
+      {isOfficialUpklickAccount && (
+        <Link
+          id="header-official-landing-shortcut"
+          to="/upklick-official"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="layout-official-landing-btn"
+          aria-label={translateText('Open Official UpKlick Landing Page')}
+          title={translateText('Open Official UpKlick Landing Page')}
+        >
+          <Globe size={13.5} className="layout-official-landing-btn__icon" aria-hidden="true" />
+          <span className="layout-official-landing-btn__label">{translateText('Official Page')}</span>
+          <ArrowUpRight size={12} className="layout-official-landing-btn__ext" aria-hidden="true" />
+        </Link>
+      )}
       <DemoAccountControl/>
       {localizeNode(
         isTeamMember && ownerDisplayName && (

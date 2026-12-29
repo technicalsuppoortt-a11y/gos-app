@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 250">
+<defs>
+  <linearGradient id="bg" x2="1" y2=".8"><stop stop-color="#dbdbe7"/><stop offset="1" stop-color="#fcfbff"/></linearGradient>
+  <filter id="blur" x="-50%" y="-100%" width="200%" height="300%"><feGaussianBlur stdDeviation="7"/></filter>
+</defs>
+<rect width="400" height="250" fill="url(#bg)"/>
+<g transform="rotate(8 200 125)">
+<rect x="149" y="26" width="139" height="209" rx="3" fill="#282034" opacity=".32" filter="url(#blur)"/>
+<path fill="#0a1332" d="M123 30 138 18H277v201l-15 12H123z"/>
+<path fill="#f6f2eb" d="m123 30 15-11h137l-15 11Z"/>
+<path fill="#526387" d="m264 31 13-12v200l-13 12Z"/>
+<rect x="123" y="30" width="141" height="201" rx="3" fill="#142849"/>
+<path stroke="#384c65" stroke-width="3" d="M132 32v196"/>
+<path stroke="#bcab85" fill="none" stroke-width="2" d="M147 53h93m-93 154h93m-75-36 29-29 29 29-29 29zm8 0 21-21 21 21-21 21z"/>
+<text x="196" y="90" text-anchor="middle" fill="#ffedc6" font-family="Georgia,serif" font-size="19" letter-spacing="1">GROWTH<tspan x="196" dy="23">GUIDE</tspan></text>
+</g>
+</svg>

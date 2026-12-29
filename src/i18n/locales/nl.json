@@ -23,5 +23,7 @@
   "orders": "Bestellingen",
   "requests": "Betaalverzoeken",
   "affiliates": "Affiliatebeheer",
-  "partner_portal": "Partnerportaal"
+  "partner_portal": "Partnerportaal",
+  "official_landing_short": "Officiële pagina",
+  "official_landing_tooltip": "Open officiële UpKlick-landingspagina"
 }

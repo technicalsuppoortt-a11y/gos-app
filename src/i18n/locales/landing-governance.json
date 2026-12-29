@@ -35,7 +35,9 @@
     "Survey": "استبيان",
     "Submit survey": "إرسال الاستبيان",
     "Add survey templates": "إضافة قوالب الاستبيانات",
-    "Survey templates added. Existing templates were preserved.": "تمت إضافة قوالب الاستبيانات مع الحفاظ على القوالب الحالية."
+    "Survey templates added. Existing templates were preserved.": "تمت إضافة قوالب الاستبيانات مع الحفاظ على القوالب الحالية.",
+    "Official Page": "الصفحة الرسمية",
+    "Open Official UpKlick Landing Page": "فتح صفحة UpKlick الرسمية"
   },
   "nl": {
     "Platform appearance": "Platformweergave",
@@ -75,7 +77,9 @@
     "Survey": "Enquête",
     "Submit survey": "Enquête verzenden",
     "Add survey templates": "Enquêtesjablonen toevoegen",
-    "Survey templates added. Existing templates were preserved.": "Enquêtesjablonen toegevoegd. Bestaande sjablonen zijn behouden."
+    "Survey templates added. Existing templates were preserved.": "Enquêtesjablonen toegevoegd. Bestaande sjablonen zijn behouden.",
+    "Official Page": "Officiële pagina",
+    "Open Official UpKlick Landing Page": "Open officiële UpKlick-landingspagina"
   },
   "de": {
     "Platform appearance": "Plattformdarstellung",
@@ -115,6 +119,8 @@
     "Survey": "Umfrage",
     "Submit survey": "Umfrage absenden",
     "Add survey templates": "Umfragevorlagen hinzufügen",
-    "Survey templates added. Existing templates were preserved.": "Umfragevorlagen hinzugefügt. Bestehende Vorlagen wurden beibehalten."
+    "Survey templates added. Existing templates were preserved.": "Umfragevorlagen hinzugefügt. Bestehende Vorlagen wurden beibehalten.",
+    "Official Page": "Offizielle Seite",
+    "Open Official UpKlick Landing Page": "Offizielle UpKlick-Landingpage öffnen"
   }
 }

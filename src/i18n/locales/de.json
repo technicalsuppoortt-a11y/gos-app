@@ -23,5 +23,7 @@
   "orders": "Bestellungen",
   "requests": "Zahlungsanfragen",
   "affiliates": "Affiliate-Verwaltung",
-  "partner_portal": "Partnerportal"
+  "partner_portal": "Partnerportal",
+  "official_landing_short": "Offizielle Seite",
+  "official_landing_tooltip": "Offizielle UpKlick-Landingpage öffnen"
 }

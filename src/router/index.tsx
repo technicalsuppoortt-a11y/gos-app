@@ -63,6 +63,7 @@ const AffiliatePartnerDashboard = lazy(() => import('../pages/affiliate/Affiliat
 const SuperAdminAffiliatesPage = lazy(() => import('../pages/super-admin/SuperAdminAffiliatesPage').then(module => ({ default: module.SuperAdminAffiliatesPage })));
 const ForgotPasswordPage = lazy(() => import('../pages/auth/ForgotPasswordPage').then(module => ({ default: module.ForgotPasswordPage })));
 const LandingPage = lazy(() => import('../pages/landing/LandingPage').then(module => ({ default: module.LandingPage })));
+const OfficialLandingPage = lazy(() => import('../pages/officialLanding/OfficialLandingPage').then(module => ({ default: module.OfficialLandingPage })));
 function controlToolRoute(route: RouteObject): RouteObject {
   return { ...route, ...(route.element ? { element: <PlatformToolBoundary>{route.element}</PlatformToolBoundary> } : {}), ...(route.children ? { children: route.children.map(controlToolRoute) } : {}) } as RouteObject;
 }
@@ -161,6 +162,7 @@ export const router = createBrowserRouter([
   { path: '/settings/*', element: <Navigate to="/dashboard/settings" replace /> },
   // Public marketing landing page — intentionally NOT wrapped in ProtectedRoute/GuardedLayout.
   { path: '/', element: new URLSearchParams(window.location.search).has('oobCode') ? <Suspended><EmailActionPage /></Suspended> : <Suspended><LandingPage /></Suspended> },
+  { path: '/upklick-official', element: <Suspended><OfficialLandingPage /></Suspended> },
   { path: '/login', element: <Suspended><LoginPage /></Suspended> },
   { path: '/auth/login', element: <Suspended><LoginPage /></Suspended> },
   { path: '/affiliate/apply', element: <Suspended><AffiliateApplyPage /></Suspended> },
@@ -314,6 +316,10 @@ export async function preloadInitialRoute(pathname: string, search = '') {
   try {
     if (pathname === '/' && !new URLSearchParams(search).has('oobCode')) {
       await LandingPage.preload();
+      return;
+    }
+    if (/^\/upklick-official(?:\/|$)/i.test(pathname)) {
+      await OfficialLandingPage.preload();
       return;
     }
     if (/^\/(?:affiliate\/apply|partners\/apply)(?:\/|$)/i.test(pathname)) {
