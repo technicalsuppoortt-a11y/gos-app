@@ -1,9 +1,10 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Check, Loader2, MessageCircleQuestion, Pencil, Plus, Sparkles, Trash2 } from 'lucide-react';
+import { Check, Loader2, Pencil, Plus, Sparkles, Trash2 } from 'lucide-react';
 import { useAiOpen } from './aiOpen';
 import { answerUse, askDesk, isOld, useDesk, type AnswerUse, type DeskSettings, type TeamAnswer } from './desk';
 import { deskError } from './deskText';
 import { useCopy } from './copy';
+import { Icon3D } from './Icon3D';
 import { dateText } from './format';
 
 const today = () => new Date().toISOString();
@@ -56,7 +57,7 @@ export function AnswersCard({ desk, busy, save }: { desk: DeskSettings; busy: bo
       {answers.length > 0 && <ul className="sdk-rows sdk-answers">{answers.map(row => {
         const used = use.get(row.id);
         return <li key={row.id} data-draft={row.draft}>
-          <span className="slv-file-icon"><MessageCircleQuestion size={18} /></span>
+          <Icon3D name="answers" size={36} />
           <div>
             <b dir="auto">{row.title}</b><p dir="auto">{row.hint}</p>{row.fact && <p dir="auto" className="sdk-fact">{row.fact}</p>}
             <small data-old={!row.draft && isOld(row)}>{row.draft ? t('Draft by AI', 'مسودة من الذكاء الاصطناعي') : [isOld(row) ? t('Last checked {date}. Is it still right?', 'آخر مراجعة {date}. هل ما زالت صحيحة؟', { date: dateText(row.checkedAt, language) }) : t('Checked {date}', 'رُوجعت {date}', { date: dateText(row.checkedAt, language) }), used && t('used in {calls} calls, {won} of them won', 'استُخدمت في {calls} مكالمات، نجح منها {won}', { calls: used.calls, won: used.won })].filter(Boolean).join(' · ')}</small>

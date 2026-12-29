@@ -1,14 +1,11 @@
-import { Building2, Car, Dumbbell, GraduationCap, HeartPulse, House, Megaphone, MonitorSmartphone, PartyPopper, Plane, Scissors, ShoppingBag, UtensilsCrossed, Wrench } from 'lucide-react';
 import { LOCALE_OPTIONS } from '../../i18n/initialLocale';
 import type { Language } from '../../store/slices/uiSlice';
 import { useCopy } from './copy';
+import { Icon3D } from './Icon3D';
 import type { SetKey } from './templates';
 
 /** In the order in which people see them. */
-const ICONS: Record<SetKey, typeof Wrench> = {
-  services: Wrench, marketing: Megaphone, courses: GraduationCap, software: MonitorSmartphone, shop: ShoppingBag, restaurant: UtensilsCrossed, clinic: HeartPulse,
-  beauty: Scissors, gym: Dumbbell, property: Building2, home: House, cars: Car, travel: Plane, events: PartyPopper,
-};
+const KINDS: SetKey[] = ['services', 'marketing', 'courses', 'software', 'shop', 'restaurant', 'clinic', 'beauty', 'gym', 'property', 'home', 'cars', 'travel', 'events'];
 
 /** The two choices every ready text starts from: the kind of business and the language. */
 export function KindPicker({ kind, language, focus, onKind, onLanguage }: { kind: SetKey | null; language: Language; focus?: boolean; onKind: (kind: SetKey) => void; onLanguage: (language: Language) => void }) {
@@ -20,7 +17,7 @@ export function KindPicker({ kind, language, focus, onKind, onLanguage }: { kind
   };
   return (
     <div className="sdk-kinds">
-      <div role="radiogroup" aria-label={t('Kind of business', 'نوع النشاط')}>{(Object.keys(ICONS) as SetKey[]).map((key, at) => { const Icon = ICONS[key]; return <button key={key} type="button" role="radio" autoFocus={focus && !at} aria-checked={kind === key} onClick={() => onKind(key)}><Icon size={20} />{names[key]}</button>; })}</div>
+      <div role="radiogroup" aria-label={t('Kind of business', 'نوع النشاط')}>{KINDS.map((key, at) => <button key={key} type="button" role="radio" autoFocus={focus && !at} aria-checked={kind === key} onClick={() => onKind(key)}><Icon3D name={key} size={36} />{names[key]}</button>)}</div>
       <label>{t('Language of the texts', 'لغة النصوص')}<select value={language} onChange={event => onLanguage(event.target.value as Language)}>{LOCALE_OPTIONS.map(option => <option key={option.code} value={option.code}>{option.nativeLabel}</option>)}</select></label>
     </div>
   );

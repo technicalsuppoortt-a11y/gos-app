@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useSelector } from 'react-redux';
 import { useSearchParams } from 'react-router-dom';
-import { AudioLines, BarChart3, FolderOpen, Kanban, Loader2, Settings2, Sparkles, Video, Wifi } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import type { RootState } from '../../store';
 import { useWorkspaceAccess } from '../settings/useModuleAccess';
 import { AgentTab } from './AgentTab';
@@ -14,6 +14,7 @@ import { joinDesk, me, myCall, ringingForMe, setStatus, useDesk, type DeskUsage,
 import { deskError } from './deskText';
 import { DeskTab } from './DeskTab';
 import { FolderTab } from './FolderTab';
+import { Icon3D } from './Icon3D';
 import { PipelineTab } from './PipelineTab';
 import { ResultsTab } from './ResultsTab';
 import { SettingsTab } from './SettingsTab';
@@ -62,15 +63,15 @@ export function AISalesAgentPage() {
   // Until the server has answered, nobody knows whether the AI is open for this account. A link to its page waits for that.
   const asked = params.get('tab') as Tab, withAi = usage !== null && usage.ai.stop !== 'closed';
   const tabs = ([
-    ['desk', t('Calls', 'المكالمات'), Video],
-    ['pipeline', t('Pipeline', 'مسار المبيعات'), Kanban],
-    ['results', t('Results', 'النتائج'), BarChart3],
-    ['coaching', t('Coaching', 'التدريب'), AudioLines],
-    ['folder', t('Sales folder', 'مجلد المبيعات'), FolderOpen],
-    ['agent', t('AI assistant', 'المساعد الذكي'), Sparkles],
-    ['settings', t('Settings', 'الإعدادات'), Settings2],
-    ['test', t('Connection test', 'اختبار الاتصال'), Wifi],
-  ] as [Tab, string, typeof Video][]).filter(([key]) => (key === 'agent' ? canManage && (withAi || !usage && asked === 'agent') : key === 'pipeline' ? canSeeCustomers : key === 'coaching' ? canManage || Boolean(state.desk?.recording.on) : canManage || key === 'desk' || key === 'test'));
+    ['desk', t('Calls', 'المكالمات')],
+    ['pipeline', t('Pipeline', 'مسار المبيعات')],
+    ['results', t('Results', 'النتائج')],
+    ['coaching', t('Coaching', 'التدريب')],
+    ['folder', t('Sales folder', 'مجلد المبيعات')],
+    ['agent', t('AI assistant', 'المساعد الذكي')],
+    ['settings', t('Settings', 'الإعدادات')],
+    ['test', t('Connection test', 'اختبار الاتصال')],
+  ] as [Tab, string][]).filter(([key]) => (key === 'agent' ? canManage && (withAi || !usage && asked === 'agent') : key === 'pipeline' ? canSeeCustomers : key === 'coaching' ? canManage || Boolean(state.desk?.recording.on) : canManage || key === 'desk' || key === 'test'));
   const tab = tabs.some(([key]) => key === asked) ? asked : 'desk';
   // Without an assistant nobody needs the text of a file, so nothing is read then.
   const reading = useFileReader(state.desk, canManage && withAi && usage.ai.stop !== 'off' && (tab === 'agent' || tab === 'folder' && Boolean(state.desk?.agent.on)));
@@ -101,7 +102,7 @@ export function AISalesAgentPage() {
         </div>}
       </header>
       <nav ref={row} className="sdk-nav" aria-label="AI Sales Agent">
-        {tabs.map(([key, label, Icon]) => <button key={key} type="button" aria-current={tab === key ? 'page' : undefined} onClick={() => setParams(key === 'desk' ? {} : { tab: key }, { replace: true })}><Icon size={16} />{label}</button>)}
+        {tabs.map(([key, label]) => <button key={key} type="button" aria-current={tab === key ? 'page' : undefined} onClick={() => setParams(key === 'desk' ? {} : { tab: key }, { replace: true })}><Icon3D name={key === 'desk' ? 'calls' : key} size={30} />{label}</button>)}
       </nav>
       {error && <p className="sac-error" role="alert">{error}</p>}
       {state.problem && !error && <p className="sac-error" role="alert">{t('The call desk could not load. Reload the page.', 'تعذر تحميل مكتب المكالمات. أعد تحميل الصفحة.')}</p>}

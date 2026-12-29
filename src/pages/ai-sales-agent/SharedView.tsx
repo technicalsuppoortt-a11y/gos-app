@@ -1,11 +1,12 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { ArrowRight, Check, ExternalLink, FileText, Film, Image as ImageIcon, Package } from 'lucide-react';
+import { ArrowRight, Check, ExternalLink } from 'lucide-react';
 import type { Shown } from './callStore';
 import { useCopy } from './copy';
+import type { ItemKind } from './desk';
+import { Icon3D } from './Icon3D';
 import { BLANK, secureUrl, videoPlayer } from './format';
 import { StreamVideo } from './StreamVideo';
 
-const ICONS: Record<string, typeof FileText> = { image: ImageIcon, video: Film, offer: Package };
 
 export function VideoPlayer({ url, title }: { url: string; title: string }) {
   const player = videoPlayer(url), file = secureUrl(url);
@@ -76,8 +77,8 @@ export function SharedView({ show, screen, hostName, agreement, onOpenFile }: { 
         <p>{t('Open any file. The call stays on.', 'افتح أي ملف. المكالمة مستمرة.')}</p>
         <ul className="slv-files">
           {(show.files ?? []).map(file => {
-            const Icon = ICONS[file.kind] ?? FileText, address = secureUrl(file.url);
-            const inside = <><span className="slv-file-icon"><Icon size={17} /></span><b><bdi>{file.title}</bdi></b><ArrowRight size={16} className="slv-flip" /></>;
+            const address = secureUrl(file.url);
+            const inside = <><Icon3D name={file.kind as ItemKind} size={36} /><b><bdi>{file.title}</bdi></b><ArrowRight size={16} className="slv-flip" /></>;
             return <li key={file.id}>{address ? <a href={address} target="_blank" rel="noopener noreferrer" onClick={() => onOpenFile?.(file.id)}>{inside}</a> : <span>{inside}</span>}</li>;
           })}
         </ul>

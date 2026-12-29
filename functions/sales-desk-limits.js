@@ -25,10 +25,10 @@ const kept = new Map();
 /** Forgets what this server remembered, after a change. Other servers follow within 30 seconds. */
 export const forgetLimits = () => kept.clear();
 
-/** The lower of the two limits counts. A missing limit means there is none. */
-export async function limitsFor(db, tenantId, adminId, now) {
+/** The lower of the two limits counts. A missing limit means there is none. `fresh`: also what was changed in the last 30 seconds, on whichever server. */
+export async function limitsFor(db, tenantId, adminId, now, fresh = false) {
   const saved = kept.get(tenantId);
-  if (saved && saved.adminId === adminId && now >= saved.at && now - saved.at < 30_000) return saved.limits;
+  if (!fresh && saved && saved.adminId === adminId && now >= saved.at && now - saved.at < 30_000) return saved.limits;
   const [own, above, platform, rate, aiRate] = (await db.getAll(
     db.doc(`salesDesks/${tenantId}/state/limits`), db.doc(`salesDeskAdmins/${adminId || NO_ADMIN}`), db.doc('salesDeskAdmins/platform'), db.doc(`communicationRates/${CALL_RATE}`), db.doc(`communicationRates/${AI_RATE}`),
   )).map(doc => doc.data() ?? {});

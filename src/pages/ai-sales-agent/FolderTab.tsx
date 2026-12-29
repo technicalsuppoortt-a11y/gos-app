@@ -1,6 +1,6 @@
 import { lazy, Suspense, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowDown, ArrowUp, FileSignature, FileText, Film, Image as ImageIcon, LayoutTemplate, Loader2, Package, Pencil, Plus, Presentation, Sparkles, Trash2, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, FileSignature, LayoutTemplate, Loader2, Package, Pencil, Plus, Presentation, Sparkles, Trash2, X } from 'lucide-react';
 import type { WorkspaceMediaItem } from '../../backend/mediaStorage';
 import { WorkspaceMediaPickerButton } from '../../components/media-storage/WorkspaceMediaPicker';
 import { LOCALE_OPTIONS } from '../../i18n/initialLocale';
@@ -11,13 +11,13 @@ import { AgreementSheet } from './AgreementSheet';
 import { useAiOpen } from './aiOpen';
 import { AnswersCard } from './AnswersCard';
 import { CopyLanguage, useCopy } from './copy';
+import { Icon3D } from './Icon3D';
 import { blanksIn, saveDesk, shownFrom, useDesk, type DeskSettings, type FolderItem, type ItemKind, type ScriptStep } from './desk';
 import { deskError } from './deskText';
 import { BLANK } from './format';
 import { ItemForm, kindName } from './ItemForm';
 import { VisitorScreen } from './VisitorScreen';
 
-const ICONS: Record<ItemKind, typeof FileText> = { slide: Presentation, image: ImageIcon, pdf: FileText, video: Film, file: FileText, offer: Package, agreement: FileSignature };
 // Only opened now and then, and its texts are long.
 const TemplateGallery = lazy(() => import('./TemplateGallery').then(file => ({ default: file.TemplateGallery })));
 const newId = () => crypto.randomUUID().slice(0, 12);
@@ -83,8 +83,8 @@ export function FolderTab({ desk }: { desk: DeskSettings }) {
             <button type="button" className="sac-primary" onClick={() => setEditing({ id: newId(), kind: 'offer', title: '', body: '', url: '', lines: [], price: '', button: '', productId: '', ai: false })}><Package size={16} />{t('Add an offer', 'أضف عرضًا')}</button>
           </div>
         </div>
-        {!desk.items.length ? <div className="sdk-first"><p>{t('Nothing here yet. Start from a ready template for your kind of business, and see how it looks to a customer before you add it.', 'لا يوجد شيء بعد. ابدأ من قالب جاهز لنوع نشاطك، وشاهد كيف يراه العميل قبل أن تضيفه.')}</p><button type="button" className="sac-primary" onClick={() => setGallery(true)}><LayoutTemplate size={16} />{t('See the templates', 'شاهد القوالب')}</button></div> : <ul className="sdk-rows">{desk.items.map((item, at) => { const Icon = ICONS[item.kind], blanks = item.kind === 'agreement' ? [] : blanksIn(item); return <li key={item.id}>
-          <span className="slv-file-icon"><Icon size={18} /></span>
+        {!desk.items.length ? <div className="sdk-first"><p>{t('Nothing here yet. Start from a ready template for your kind of business, and see how it looks to a customer before you add it.', 'لا يوجد شيء بعد. ابدأ من قالب جاهز لنوع نشاطك، وشاهد كيف يراه العميل قبل أن تضيفه.')}</p><button type="button" className="sac-primary" onClick={() => setGallery(true)}><LayoutTemplate size={16} />{t('See the templates', 'شاهد القوالب')}</button></div> : <ul className="sdk-rows">{desk.items.map((item, at) => { const blanks = item.kind === 'agreement' ? [] : blanksIn(item); return <li key={item.id}>
+          <Icon3D name={item.kind} size={38} />
           <div><b><bdi>{item.title.replace(BLANK, '$1')}</bdi></b>{blanks.length > 0 ? <small className="sdk-unfinished">{t('Fill in first: {blanks}', 'أكمل أولًا: {blanks}', { blanks: blanks.join(', ') })}</small> : <small>{[kindName(item.kind, t), item.price, withAi && item.kind !== 'agreement' && (item.ai === false ? t('Not for the AI', 'ليس للمساعد الذكي') : t('The AI may show it', 'يمكن للمساعد الذكي عرضه'))].filter(Boolean).join(' · ')}</small>}</div>
           <div className="sdk-row-actions">
             <button type="button" className="sdk-text" onClick={() => setPreview(item)}>{t('Preview', 'معاينة')}</button>

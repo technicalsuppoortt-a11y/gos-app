@@ -10,7 +10,7 @@ import { chime } from './tone';
 const FIRST = 5 * 60, LAST = 60, SHOWN_MS = 20_000;
 export type Ending = { last: boolean; left: number; open: boolean; close: () => void };
 
-/** Null until the first reminder. It opens with a soft sound, steps aside after 20 seconds, and comes back once for the last minute. `on`: they are in the call now. */
+/** Null until the first reminder. It opens with a soft sound, steps aside after 20 seconds on the screen, and comes back once for the last minute. `on`: they are in the call now. */
 export function useEndingSoon(endsAt: number | undefined, on: boolean): Ending | null {
   const [left, setLeft] = useState(Infinity), [open, setOpen] = useState(false);
   useEffect(() => {
@@ -25,8 +25,12 @@ export function useEndingSoon(endsAt: number | undefined, on: boolean): Ending |
     if (!mark) return;
     chime();
     setOpen(true);
-    const timer = window.setTimeout(() => setOpen(false), SHOWN_MS);
-    return () => { window.clearTimeout(timer); setOpen(false); };
+    let timer = 0;
+    // Somebody who is on another tab hears it, and still finds it here when they come back.
+    const count = () => { window.clearTimeout(timer); if (!document.hidden) timer = window.setTimeout(() => setOpen(false), SHOWN_MS); };
+    count();
+    document.addEventListener('visibilitychange', count);
+    return () => { document.removeEventListener('visibilitychange', count); window.clearTimeout(timer); setOpen(false); };
   }, [mark]);
   return mark ? { last: mark === LAST, left, open, close: () => setOpen(false) } : null;
 }

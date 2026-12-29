@@ -145,7 +145,11 @@ try {
   await step('The longest call is set for the whole platform', async () => {
     await boss.control('save', { longestCall: 10 });
     const open = await call(cairo), saved = await open.read(); assert.equal(Math.round((saved.expiresAt.toMillis() - saved.createdAt.toMillis()) / 60_000), 11);
-    await open.visit('leave', { callId: open.callId });
+    // The time starts when somebody answers, however long the visitor waited, and with a number that another server saved a second ago.
+    await db.doc('salesDeskAdmins/platform').set({ longestCall: 7 }, { merge: true }); await cairo.ready(); await cairo.ask('accept', { callId: open.callId });
+    const live = await open.read(); assert.equal(live.status, 'live'); assert.equal(live.expiresAt.toMillis() - live.answeredAt.toMillis(), 7 * 60_000);
+    assert.equal((await db.doc(`salesCalls/${open.callId}`).get()).data().expiresAt.toMillis(), live.expiresAt.toMillis(), 'the visitor’s page has the same end');
+    await cairo.ask('finish', { callId: open.callId }); await cairo.ask('result', { callId: open.callId, skip: true }); await cairo.ready();
   });
   await step('Nobody has the AI until the platform opens it for an admin, and that admin for an account', async () => {
     const stops = async () => Promise.all([cairo, giza, luxor, direct, bossClient].map(async account => (await account.ask('join')).usage.ai.stop));

@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { BookOpen, Check, Download, FileText, FileUp, Film, Globe, Image, LayoutTemplate, ListOrdered, Loader2, NotebookPen, RefreshCw, ScanText, Search } from 'lucide-react';
+import { Check, Download, FileUp, Loader2, RefreshCw, ScanText, Search } from 'lucide-react';
 import { gosApi, type GosSource } from '../../backend/gosApi';
 import { useCopy } from './copy';
 import { askDesk, blanksIn, saveDesk, saveKnowledge, type AgentSettings, type DeskSettings, type FolderItem } from './desk';
 import { deskError } from './deskText';
 import { BLANK, plainWords, when } from './format';
+import { Icon3D, type IconName } from './Icon3D';
 import { Row, Switch } from './SettingsParts';
 import { openPlaces } from './templates';
 import { filesOf, knownOf } from './useFileReader';
@@ -36,13 +37,13 @@ export function KnowsCard({ desk, value, reading, onPlatform }: { desk: DeskSett
   const shows = desk.items.filter(item => item.kind === 'slide' || item.kind === 'offer'), used = shows.filter(item => item.ai !== false && !blanksIn(item).length);
   const page = [value.opening, value.business, value.policies, value.rules].filter(text => text.trim()).length + value.questions.length, copied = desk.knowledge?.texts ?? [], lost = base.left.filter(row => row.why !== 'people');
   const [part, setPart] = useState<Part>(() => (waiting.length ? 'files' : value.platform || desk.sells ? 'platform' : 'page'));
-  const parts: { key: Part; icon: typeof FileText; name: string; count: string; good: boolean; wait?: boolean }[] = [
-    { key: 'platform', icon: Globe, name: t('The platform', 'المنصة'), count: !value.platform ? t('Off', 'مغلق') : guide ? t('Topics: {count}', 'المواضيع: {count}', { count: guide.texts.length }) : t('On', 'مفعّل'), good: value.platform },
-    { key: 'files', icon: FileText, name: t('Sales files', 'ملفات المبيعات'), count: reading ? t('Reading a file now', 'يقرأ ملفًا الآن') : waiting.length ? t('To check: {count}', 'تحتاج مراجعتك: {count}', { count: waiting.length }) : t('{used} of {most}', '{used} من {most}', { used: known.length, most: files.length }), good: known.length > 0, wait: waiting.length > 0 },
-    { key: 'items', icon: LayoutTemplate, name: t('Slides and offers', 'الشرائح والعروض'), count: t('{used} of {most}', '{used} من {most}', { used: used.length, most: shows.length }), good: used.length > 0 },
-    { key: 'page', icon: NotebookPen, name: t('What you wrote here', 'ما كتبته هنا'), count: t('Texts: {count}', 'النصوص: {count}', { count: page }), good: page > 0 },
-    { key: 'script', icon: ListOrdered, name: t('Sales script', 'نص المبيعات'), count: t('Steps: {count}', 'الخطوات: {count}', { count: desk.script.length }), good: desk.script.length > 0 },
-    { key: 'base', icon: BookOpen, name: t('Knowledge Base', 'قاعدة المعرفة'), count: base.busy || (lost.length && !copied.length ? t('Without text: {count}', 'بلا نص: {count}', { count: lost.length }) : t('Texts: {count}', 'النصوص: {count}', { count: copied.length })), good: copied.length > 0, wait: lost.length > 0 && !copied.length },
+  const parts: { key: Part; icon: IconName; name: string; count: string; good: boolean; wait?: boolean }[] = [
+    { key: 'platform', icon: 'globe', name: t('The platform', 'المنصة'), count: !value.platform ? t('Off', 'مغلق') : guide ? t('Topics: {count}', 'المواضيع: {count}', { count: guide.texts.length }) : t('On', 'مفعّل'), good: value.platform },
+    { key: 'files', icon: 'folder', name: t('Sales files', 'ملفات المبيعات'), count: reading ? t('Reading a file now', 'يقرأ ملفًا الآن') : waiting.length ? t('To check: {count}', 'تحتاج مراجعتك: {count}', { count: waiting.length }) : t('{used} of {most}', '{used} من {most}', { used: known.length, most: files.length }), good: known.length > 0, wait: waiting.length > 0 },
+    { key: 'items', icon: 'slide', name: t('Slides and offers', 'الشرائح والعروض'), count: t('{used} of {most}', '{used} من {most}', { used: used.length, most: shows.length }), good: used.length > 0 },
+    { key: 'page', icon: 'agreement', name: t('What you wrote here', 'ما كتبته هنا'), count: t('Texts: {count}', 'النصوص: {count}', { count: page }), good: page > 0 },
+    { key: 'script', icon: 'script', name: t('Sales script', 'نص المبيعات'), count: t('Steps: {count}', 'الخطوات: {count}', { count: desk.script.length }), good: desk.script.length > 0 },
+    { key: 'base', icon: 'text', name: t('Knowledge Base', 'قاعدة المعرفة'), count: base.busy || (lost.length && !copied.length ? t('Without text: {count}', 'بلا نص: {count}', { count: lost.length }) : t('Texts: {count}', 'النصوص: {count}', { count: copied.length })), good: copied.length > 0, wait: lost.length > 0 && !copied.length },
   ];
 
   return (
@@ -50,7 +51,7 @@ export function KnowsCard({ desk, value, reading, onPlatform }: { desk: DeskSett
       <h2>{t('Everything it knows', 'كل ما يعرفه')}</h2>
       <p>{t('The assistant answers only from these texts. Choose a part to read every word of it.', 'يجيب المساعد من هذه النصوص فقط. اختر جزءًا لتقرأ كل كلمة فيه.')}</p>
       <div className="sdk-knows-parts" role="group" aria-label={t('Everything it knows', 'كل ما يعرفه')}>
-        {parts.map(({ key, icon: Icon, name, count, good, wait }) => <button key={key} type="button" aria-pressed={part === key} data-state={wait ? 'wait' : good ? 'good' : 'empty'} onClick={() => setPart(key)}><Icon size={18} aria-hidden="true" /><b>{name}</b><span>{count}</span></button>)}
+        {parts.map(({ key, icon, name, count, good, wait }) => <button key={key} type="button" aria-pressed={part === key} data-state={wait ? 'wait' : good ? 'good' : 'empty'} onClick={() => setPart(key)}><Icon3D name={icon} size={34} /><b>{name}</b><span>{count}</span></button>)}
       </div>
       <div className="sdk-knows-part">
         {part === 'platform' && <PlatformPart guide={guide} error={guideError} on={value.platform} onChange={onPlatform} />}
@@ -100,14 +101,14 @@ function FilesPart({ desk, reading }: { desk: DeskSettings; reading: string }) {
     {!files.length && <p className="sdk-none">{t('No files yet. Add them in the Sales folder from Media Storage.', 'لا توجد ملفات بعد. أضفها في مجلد المبيعات من مكتبة الوسائط.')}</p>}
     {closed.length > 1 && <div className="sdk-row-actions"><button type="button" className="sac-secondary" disabled={Boolean(busy)} onClick={() => void allow(closed.map(item => item.id))}><Check size={16} />{t('Let the AI use all files', 'اسمح للمساعد باستخدام كل الملفات')}</button></div>}
     {files.length > 0 && <ul className="sdk-rows">{files.map(item => {
-      const saved = knownOf(desk, item), old = !saved && (desk.knowledge?.items ?? []).some(row => row.id === item.id), Icon = item.kind === 'image' ? Image : item.kind === 'video' ? Film : FileText, watching = Boolean(saved?.waiting), now = reading === item.id || busy === item.id || watching;
+      const saved = knownOf(desk, item), old = !saved && (desk.knowledge?.items ?? []).some(row => row.id === item.id), watching = Boolean(saved?.waiting), now = reading === item.id || busy === item.id || watching;
       const good = isKnown(desk, item), state = item.ai === false ? t('The AI may not use this file yet', 'غير مسموح للمساعد باستخدام هذا الملف بعد') : reading === item.id ? t('The AI is reading it now', 'يقرؤه الذكاء الاصطناعي الآن')
         : watching ? t('The AI is watching this film. It takes a few minutes, and you can leave this page.', 'يشاهد الذكاء الاصطناعي هذا الفيديو. يستغرق ذلك بضع دقائق، ويمكنك ترك هذه الصفحة.')
         : saved?.draft && saved.heard ? t('Heard, not seen: only the spoken words are in it. Check the text, then the assistant uses it.', 'سمعه ولم يره: فيه الكلام المنطوق فقط. راجع النص ثم يستخدمه المساعد.')
         : saved?.draft ? t('Read. Check the text, then the assistant uses it.', 'تمت قراءته. راجع النص ثم يستخدمه المساعد.') : saved?.problem ? deskError({ details: { reason: saved.problem } }, t)
         : saved ? t('It knows this file. Letters: {count}', 'يعرف هذا الملف. الحروف: {count}', { count: saved.letters.toLocaleString('en-US') }) : old ? t('The file has changed. Read it again.', 'تغير الملف. اقرأه مرة أخرى.') : t('It does not know this file yet', 'لا يعرف هذا الملف بعد');
       return <li key={item.id}>
-        <span className="slv-file-icon">{now ? <Loader2 size={18} className="sac-spin" /> : <Icon size={18} />}</span>
+        {now ? <span className="slv-file-icon"><Loader2 size={18} className="sac-spin" /></span> : <Icon3D name={item.kind} size={38} />}
         <div><b><bdi>{item.title}</bdi></b><small data-old={!good}>{state}</small></div>
         <div className="sdk-row-actions">
           {item.ai === false ? <button type="button" className="sac-secondary" disabled={Boolean(busy)} onClick={() => void allow([item.id])}><Check size={16} />{t('Let the AI use it', 'اسمح للمساعد باستخدامه')}</button> : <>
@@ -258,7 +259,7 @@ function BasePart({ desk, base: { busy, left, error, copy, give, add, drop } }: 
     {left.length > 0 && <>
       <p className="sdk-info">{t('Your Knowledge Base passes on only the names of uploaded files. Choose the same files from your computer, or paste their text. Leave out lists of customers: the assistant could tell a visitor what is in them.', 'تعطينا قاعدة المعرفة أسماء الملفات المرفوعة فقط. اختر الملفات نفسها من جهازك أو ألصق نصها. لا تضف قوائم العملاء، فقد يخبر المساعد الزائر بما فيها.')}</p>
       <ul className="sdk-rows">{left.map(row => <li key={row.name}>
-        <span className="slv-file-icon"><FileText size={18} /></span>
+        <Icon3D name="text" size={38} />
         <div><b><bdi>{row.name}</bdi></b><small data-old>{why[row.why]}</small></div>
         <div className="sdk-row-actions">
           {row.why === 'people' ? <button type="button" className="sdk-text" disabled={Boolean(busy)} onClick={() => void give([{ name: row.name, text: row.text ?? '' }], [], true)}>{t('It has no customer data, add it', 'لا توجد فيه بيانات عملاء، أضفه')}</button>

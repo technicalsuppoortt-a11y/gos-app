@@ -1391,5 +1391,6 @@
  "This call ends within a minute.": "Dit gesprek eindigt binnen een minuut.",
  "Agree on the next step before it ends.": "Spreek de volgende stap af voordat het eindigt.",
  "Time left: {time}": "Resterende tijd: {time}",
- "Everyone in a call gets a reminder 5 minutes and 1 minute before the longest call ends.": "Iedereen in een gesprek krijgt 5 minuten en 1 minuut voor het einde van het langste gesprek een herinnering."
+ "Everyone in a call gets a reminder 5 minutes and 1 minute before the longest call ends.": "Iedereen in een gesprek krijgt 5 minuten en 1 minuut voor het einde van het langste gesprek een herinnering.",
+ "The time starts when the call is answered. A new number counts from the next call.": "De tijd begint zodra het gesprek wordt beantwoord. Een nieuw getal geldt vanaf het volgende gesprek."
 }

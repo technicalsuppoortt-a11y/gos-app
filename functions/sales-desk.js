@@ -650,7 +650,7 @@ export async function salesDeskRequest(request, { db, workspace, now = Date.now,
     }
     case 'accept': {
       if (!isKey(input.callId)) throw refuse('invalid-argument', 'gone', 'This call is no longer waiting.');
-      const { longestCall } = await limitsFor(db, tenantId, adminId, at);
+      const { longestCall } = await limitsFor(db, tenantId, adminId, at, true);
       const { calls, desk } = await onDesk(db, tenantId, at, async state => {
         const call = state.calls.find(row => row.id === input.callId), rep = state.reps.find(row => row.uid === uid);
         if (!rep) throw refuse('failed-precondition', 'join', 'Open the AI Sales Agent page first.');
@@ -660,7 +660,9 @@ export async function salesDeskRequest(request, { db, workspace, now = Date.now,
         if (call.status === 'live') throw refuse('failed-precondition', 'taken', 'Someone else has just answered this call.');
         // Anyone on the team can step into a call the AI assistant is having.
         if (!call.ringing?.includes(uid) && !((state.desk.mode === 'queue' || call.agent) && rep.receiving !== false)) throw refuse('failed-precondition', 'moved', 'This call has moved to someone else.');
-        state.setCall(call, { status: 'live', reason: '', repUid: uid, repName: rep.name, ringing: [], position: 0, answeredAt: at, visitorSeen: at, waitSeconds: call.agent && !call.lineAt ? 0 : Math.max(0, Math.round((at - (call.lineAt ?? call.createdAt)) / 1000)), ...(call.agent ? { expiresAt: at + longestCall * 60_000 } : {}) });
+        state.setCall(call, { status: 'live', reason: '', repUid: uid, repName: rep.name, ringing: [], position: 0, answeredAt: at, visitorSeen: at, waitSeconds: call.agent && !call.lineAt ? 0 : Math.max(0, Math.round((at - (call.lineAt ?? call.createdAt)) / 1000)),
+          // The time they waited, or talked with the assistant, does not count.
+          expiresAt: at + longestCall * 60_000 });
         if (call.agent) state.count('ai_handed');
         state.setRep(rep, { lastSeen: at, wrapUp: '', ...(rep.unanswered ? { unanswered: 0 } : {}) });
         state.count('answered');
