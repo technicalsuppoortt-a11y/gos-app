@@ -129,7 +129,7 @@ function ledgerToTransaction(
 function summarizeUsage(rows: WalletLedgerRow[]) {
   const today = new Date(),
     start = new Date(today.getFullYear(), today.getMonth(), 1);
-  const groups = new Map<string, { amount: number; count: number }>();
+  const groups = new Map<string, { amount: number; count: number; minutes: boolean }>();
   for (const row of rows) {
     if (
       ENTRY_TYPES[row.usage_type] ||
@@ -143,6 +143,7 @@ function summarizeUsage(rows: WalletLedgerRow[]) {
     groups.set(label, {
       amount: group.amount + (row.customer_charge || 0),
       count: group.count + (row.quantity || 1),
+      minutes: row.channel === "sales_call",
     });
   }
   const total = [...groups.values()].reduce(
@@ -155,7 +156,8 @@ function summarizeUsage(rows: WalletLedgerRow[]) {
     usageRows: [...groups.entries()].map(([service, group]) => ({
       service,
       amount: group.amount,
-      detail: `${group.count} ${group.count === 1 ? "message" : "messages"}`,
+      // Calls are counted in minutes, everything else in messages.
+      detail: `${group.count} ${group.minutes ? "min" : group.count === 1 ? "message" : "messages"}`,
       percentage: total ? Math.round((group.amount / total) * 100) : 0,
     })),
     usagePeriod: `${day(start)} – ${day(today)}, ${today.getFullYear()}`,
