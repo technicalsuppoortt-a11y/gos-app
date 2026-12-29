@@ -474,6 +474,9 @@
       #app-preloader.is-neutral-preview .pre-sub {
         display: none !important;
       }
+      #app-preloader.is-standalone-landing .pre-caption {
+        display: none !important;
+      }
       .pre-title {
         font-size: 26px;
         font-weight: 800;
@@ -589,7 +592,11 @@
         var pl = document.getElementById('app-preloader');
         if (pl) {
           var l = document.documentElement.lang;
-          if (l === 'ar') pl.setAttribute('aria-label', 'جاري تجهيز مساحة عملك');
+          var isStandaloneOfficial = /^\/upklick-official(\/|$)/i.test(location.pathname || '/');
+          if (isStandaloneOfficial) {
+            pl.classList.add('is-standalone-landing');
+            pl.setAttribute('aria-label', l === 'ar' ? 'جارٍ التحميل...' : 'Loading...');
+          } else if (l === 'ar') pl.setAttribute('aria-label', 'جاري تجهيز مساحة عملك');
           else if (l === 'nl') pl.setAttribute('aria-label', 'Je werkruimte wordt voorbereid...');
           else if (l === 'de') pl.setAttribute('aria-label', 'Dein Arbeitsbereich wird vorbereitet...');
           var bb = window.__gosBootBrand;

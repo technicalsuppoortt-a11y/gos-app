@@ -163,6 +163,7 @@ export const router = createBrowserRouter([
   // Public marketing landing page — intentionally NOT wrapped in ProtectedRoute/GuardedLayout.
   { path: '/', element: new URLSearchParams(window.location.search).has('oobCode') ? <Suspended><EmailActionPage /></Suspended> : <Suspended><LandingPage /></Suspended> },
   { path: '/upklick-official', element: <Suspended><OfficialLandingPage /></Suspended> },
+  { path: '/upklick-official/*', element: <Navigate to="/upklick-official" replace /> },
   { path: '/login', element: <Suspended><LoginPage /></Suspended> },
   { path: '/auth/login', element: <Suspended><LoginPage /></Suspended> },
   { path: '/affiliate/apply', element: <Suspended><AffiliateApplyPage /></Suspended> },

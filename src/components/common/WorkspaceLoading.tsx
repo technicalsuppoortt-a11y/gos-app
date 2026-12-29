@@ -117,6 +117,7 @@ export function WorkspaceSkeleton({ variant = 'dashboard', fullScreen = false }:
     displayName.toLowerCase() !== DEFAULT_BRAND_NAME.toLowerCase(),
   );
   const neutralPreviewBoot = variant === 'spinner' && isPreviewLoaderPath(pathname) && !loaderBrand?.isCustom;
+  const standaloneOfficialLanding = variant === 'spinner' && /^\/upklick-official(?:\/|$)/i.test(pathname);
   const displayTagline = loaderBrand?.isCustom
     ? loaderBrand.tagline
     : (ar ? 'من الأفكار إلى الأثر' : translateText('Ideas to impact'));
@@ -126,7 +127,9 @@ export function WorkspaceSkeleton({ variant = 'dashboard', fullScreen = false }:
     : variant === 'creator'
     ? (ar ? 'جارٍ تجهيز منشئ المسار' : translateText('Loading creator'))
     : variant === 'spinner'
-    ? (ar ? 'جاري تجهيز مساحة عملك' : translateText('Preparing your workspace...'))
+    ? (standaloneOfficialLanding
+        ? (ar ? 'جارٍ التحميل...' : translateText('Loading...'))
+        : (ar ? 'جاري تجهيز مساحة عملك' : translateText('Preparing your workspace...')))
     : (ar ? 'جارٍ تحميل المحتوى' : translateText('Loading content'));
   return <div className={`workspace-loading workspace-loading--${variant}${theme === 'dark' ? ' is-dark' : ''}${fullScreen ? ' workspace-loading--fullscreen' : ''}`}
     style={loaderStyle}
@@ -136,7 +139,7 @@ export function WorkspaceSkeleton({ variant = 'dashboard', fullScreen = false }:
       <div className="ws-brand-loader"><span className="ws-brand-glow"/><span className="ws-brand-ring"/>{!neutralPreviewBoot ? <span className={`ws-brand-mark${loaderBrand?.customLogo ? ' is-custom-logo' : ''}`}>{showCustomInitial ? <span className="ws-brand-mark-initial">{displayName.trim().slice(0, 1).toUpperCase()}</span> : <img src={displayLogo} width="56" height="60" alt=""/>}</span> : null}</div>
       {!neutralPreviewBoot ? <div className="ws-splash-brand"><b dir="auto">{displayName}</b>{displayTagline ? <span dir="auto">{displayTagline}</span> : null}</div> : null}
       <div className="ws-splash-progress"><span/></div>
-      {!neutralPreviewBoot ? <p className="ws-splash-caption">{ar ? 'جاري تجهيز مساحة عملك' : translateText('Preparing your workspace...')}</p> : null}
+      {!neutralPreviewBoot && !standaloneOfficialLanding ? <p className="ws-splash-caption">{ar ? 'جاري تجهيز مساحة عملك' : translateText('Preparing your workspace...')}</p> : null}
     </div> :
       <div className="ws-skeleton-content" aria-hidden="true">
         <div className="ws-toolbar ws-panel"><div className="ws-toolbar-tabs">{[0, 1, 2, 3].map(i => <span className={`ws-skeleton ws-tab${i === 0 ? ' ws-accent' : ''}`} key={i}/>)}</div><span className="ws-skeleton ws-toolbar-action"/></div>
