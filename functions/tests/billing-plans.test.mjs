@@ -193,7 +193,14 @@ test('provider pricing is isolated and usage charges the correct account and cre
   assert.equal(rows.get('billingWallets/client').aiCredits, before - 7);
   assert.deepEqual(await use(user.uid, 'copilot_chat', 'chat'), { duplicate: true });
   await assert.rejects(use(user.uid, 'inbox_smart_reply', 'disabled'), { code: 'failed-precondition' });
-  await assert.rejects(use(user.uid, 'email_send_single', 'unfunded'), { code: 'resource-exhausted' });
+  // Empty email buckets can draw from workspace credits. Reject only beyond both balances.
+  const fallback = await use(user.uid, 'email_send_single', 'fallback');
+  assert.equal(fallback.fallbackFromAiCredits, 2);
+  assert.equal(rows.get('billingWallets/client').balance, before - 9);
+  assert.deepEqual(await call('refundEmailUsage', { entryId: fallback.entryId }, system), { refunded: true });
+  assert.equal(rows.get('billingWallets/client').balance, before - 7);
+  assert.equal(rows.get('billingWallets/client').emailCredits, 0);
+  await assert.rejects(use(user.uid, 'email_send_single', 'unfunded', Math.floor((before - 7) / 2) + 1), { code: 'resource-exhausted' });
   await call('adjustCredits', { subscriberId: user.uid, bucket: 'email', amount: 5, reason: 'Email allocation' }, platform);
   const email = await use(user.uid, 'email_send_single', 'bulk', 2);
   assert.equal(email.balance, 1);

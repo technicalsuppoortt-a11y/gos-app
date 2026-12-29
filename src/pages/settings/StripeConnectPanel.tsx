@@ -6,6 +6,7 @@ import { auth, backendError, callBackend, firebaseConfig } from '../../backend/f
 import { registerScopedCacheClearer } from '../../backend/bootCache';
 import type { PaymentScope } from '../../backend/paymentMethods';
 import { translateText, useUILanguage } from '../../i18n/display';
+import { finishStripeReturn, storageKey, type ReturnResult } from './stripeConnectReturn';
 
 type Mode = 'sandbox' | 'live';
 type ConfirmAction = 'enable' | 'disable' | 'disconnect';
@@ -16,7 +17,6 @@ type Status = {
   link?: { active: boolean; name: string; account: string; charges: boolean; payouts: boolean;
     requirements: string[]; legacy?: boolean; disconnecting?: boolean };
 };
-const storageKey = 'upklick.stripe.connect';
 const app = 'https://app.upklick.net';
 const endpoint = 'https://' + (import.meta.env.VITE_FIREBASE_FUNCTIONS_REGION || 'us-central1') + '-' + firebaseConfig.projectId + '.cloudfunctions.net/stripeConnectWebhook';
 
@@ -344,41 +344,33 @@ function CopyAddress({ label, url, ar }: { label: string; url: string; ar: boole
 }
 
 // Reuse the same promise across React StrictMode effect replays. OAuth codes are single-use.
-type ReturnResult = { status: 'complete' | 'failed' | 'expired'; back: string };
-let completion: Promise<ReturnResult> | undefined;
-
 async function finish(): Promise<ReturnResult> {
-  const params = new URLSearchParams(location.search);
-  history.replaceState(null, '', location.pathname);
-  let back = '/dashboard/settings/payment-methods';
+  const { search, origin, pathname } = location;
   try {
-    const saved = JSON.parse(sessionStorage.getItem(storageKey) || 'null');
-    if (typeof saved?.back === 'string') {
-      const target = new URL(saved.back, location.origin);
-      if (target.origin === location.origin && target.pathname !== location.pathname) back = target.href;
-    }
-    if (!saved?.state || params.get('state') !== saved.state) return { status: 'expired', back };
-    sessionStorage.removeItem(storageKey);
-    if (params.get('error') === 'access_denied') return { status: 'complete', back };
-    const code = params.get('code');
-    if (params.has('error') || !code) return { status: 'failed', back };
-    await auth.authStateReady();
-    await callBackend('stripeConnect', { action: 'finish', scope: saved.scope, ownerId: saved.ownerId, state: saved.state, code });
-    return { status: 'complete', back };
+    history.replaceState(history.state, '', pathname);
+    return await finishStripeReturn({ search, origin, pathname }, sessionStorage, async () => {
+      await auth.authStateReady();
+      return auth.currentUser?.uid;
+    }, async ({ scope, ownerId, state }, code) => {
+      const result = await callBackend<Status>('stripeConnect', { action: 'finish', scope, ownerId, state, code });
+      writeStripeConnectSwr(scope, ownerId, result);
+      return result;
+    });
   } catch {
-    return { status: 'failed', back };
+    return { status: 'failed', back: '/dashboard/settings/payment-methods' };
   }
 }
 
 export function StripeConnectReturn() {
+  const completion = useRef<Promise<ReturnResult> | null>(null);
   const [result, setResult] = useState<ReturnResult>();
   const ar = useUILanguage().startsWith('ar');
   const t = (en: string, arabic: string) => ar ? arabic : en;
 
   useEffect(() => {
     let active = true;
-    completion ||= finish();
-    void completion.then(next => {
+    completion.current ??= finish();
+    void completion.current.then(next => {
       if (!active) return;
       if (next.status === 'complete') location.replace(next.back);
       else setResult(next);
@@ -386,7 +378,16 @@ export function StripeConnectReturn() {
     return () => { active = false; };
   }, []);
 
-  const expired = result?.status === 'expired';
+  const title = {
+    cancelled: t('Stripe authorization was cancelled', 'لم تتم الموافقة على ربط Stripe'),
+    expired: t('Connection session missing or expired', 'جلسة الربط غير موجودة أو انتهت صلاحيتها'),
+    session: t('Sign back in to your original Upklick account', 'سجّل الدخول بنفس حساب Upklick اللي بدأت منه الربط'),
+    assigned: t('This Stripe account is linked to another workspace', 'حساب Stripe مربوط بمساحة عمل أخرى'),
+    interrupted: t('Connection interrupted', 'انقطع الاتصال أثناء تأكيد الربط'),
+    unconfirmed: t('Account connection not confirmed', 'لم يتم تأكيد ربط الحساب'),
+    failed: t('Stripe connection couldn’t be completed', 'ربط حساب Stripe ما اكتملش'),
+    complete: '',
+  };
   return <main className="sc-return" dir={ar ? 'rtl' : 'ltr'}>
     <section className="sc-return-card" aria-labelledby="stripe-return-title">
       <header className="sc-return-header">
@@ -398,10 +399,15 @@ export function StripeConnectReturn() {
         <span className={'sc-return-icon' + (result ? ' sc-return-icon-warning' : '')} aria-hidden="true">
           {result ? <AlertCircle size={25}/> : <LoaderCircle className="sc-return-spinner" size={25}/>}
         </span>
-        <h1 id="stripe-return-title">{expired ? t('This connection link has expired', 'رابط الربط انتهت صلاحيته')
-          : result ? t('Stripe connection couldn’t be completed', 'ربط حساب Stripe ما اكتملش')
+        <h1 id="stripe-return-title">{result ? title[result.status]
           : t('Confirming your Stripe connection', 'جارٍ تأكيد ربط حساب Stripe')}</h1>
-        <p>{result
+        <p>{result?.status === 'expired'
+          ? t('Start again in Payment Methods and finish in the same tab within 15 minutes.', 'ابدأ من طرق الدفع وكمّل الربط في نفس التبويب خلال ١٥ دقيقة.')
+          : result?.status === 'assigned'
+          ? t('Choose another Stripe account or contact support.', 'اختار حساب Stripe مختلف أو تواصل مع الدعم.')
+          : result?.status === 'interrupted' || result?.status === 'unconfirmed'
+          ? t('Return to Payment Methods and refresh the account status before retrying.', 'ارجع لطرق الدفع وحدّث حالة الحساب قبل إعادة المحاولة.')
+          : result
           ? t('Go back to Payment Methods and select Connect with Stripe to start a new attempt.', 'ارجع لطرق الدفع واضغط «ربط حساب Stripe» عشان تبدأ محاولة جديدة.')
           : t('Keep this page open. You’ll return to Upklick when Stripe confirms the connection.', 'سيب الصفحة مفتوحة. هترجع لـ Upklick تلقائيًا لما Stripe يأكّد الربط.')}</p>
       </div>
