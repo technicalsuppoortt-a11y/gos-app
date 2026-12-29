@@ -16,7 +16,7 @@ await sara.ask('saveSettings', { settings: { language: 'en', name: 'Nile Academy
 const desk = db.doc(`salesDesks/${sara.tenantId}`), { slug } = (await desk.get()).data();
 const site = await startDashboard('sales-agent-desk-test', { people: { sara, omar }, owner: sara }, {
   '/src/backend/gosApi.ts': `
-    const rows = [{ id: 'faq/1', name: 'Course questions', type: 'faq', status: 'ready' }, { id: 'pic', name: 'Poster.png', type: 'file', status: 'ready' }, { id: 'new', name: 'Still loading', type: 'url', status: 'processing' }];
+    const rows = [{ id: 'faq/1', name: 'Course questions', type: 'faq', status: 'ready' }, { id: 'pic', name: 'Poster.png', type: 'file', status: 'ready' }, { id: 'kb7', name: '[General] KB_07_Bookings.txt', type: 'file', status: 'ready' }, { id: 'kb6', name: 'KB_06_Roles_Privacy_and_Multi_Tenancy.txt.txt', type: 'file', status: 'ready' }, { id: 'new', name: 'Still loading', type: 'url', status: 'processing' }];
     export const gosApi = { sources: async () => ({ sources: rows }), source: async id => ({ source: { ...rows.find(row => row.id === id), content: id === 'faq/1' ? 'Refunds: you can ask for your money back within 14 days.' : '' } }) };`,
 });
 const { open, playing, shot } = site, dashboard = '/dashboard/ai-sales-agent';
@@ -106,10 +106,33 @@ try {
   });
 
   await step('the Knowledge Base comes along by itself, and the assistant finds the answer in it', async () => {
-    await rep.locator('.sdk-knows').getByRole('button', { name: /^Knowledge Base/ }).click(); await rep.locator('.sdk-knows summary', { hasText: 'Course questions' }).click(); await rep.locator('.sdk-knows details[open] p').first().waitFor(); await rep.getByRole('button', { name: 'Copy again' }).click(); await rep.getByText('No text could be read from these: Poster.png.', { exact: false }).waitFor();
+    await rep.locator('.sdk-knows').getByRole('button', { name: /^Knowledge Base/ }).click(); await rep.locator('.sdk-knows summary', { hasText: 'Course questions' }).click(); await rep.locator('.sdk-knows details[open] p').first().waitFor(); await rep.getByRole('button', { name: 'Copy again' }).click(); await rep.getByText('passes on only the names of uploaded files', { exact: false }).waitFor();
     assert.deepEqual((await desk.collection('knowledge').where('name', '!=', 'Prices.pdf').get()).docs.map(doc => doc.id), ['faq-1']);
+  });
+
+  await step('files that the Knowledge Base holds only by name are given by hand, and a list of customers stays out', async () => {
+    const card = rep.locator('.sdk-knows'), rows = card.locator('.sdk-rows > li'), texts = async () => (await desk.get()).data().knowledge.texts.map(row => row.name).sort();
+    const tile = card.getByRole('button', { name: /^Knowledge Base/ }); await tile.getByText('Texts: 1').waitFor();
+    const { texts: before } = (await desk.get()).data().knowledge; await desk.set({ knowledge: { texts: [] } }, { merge: true }); await tile.getByText('Without text: 3').waitFor(); await desk.set({ knowledge: { texts: before } }, { merge: true }); await tile.getByText('Texts: 1').waitFor();
+    assert.deepEqual(await rows.locator('b').allInnerTexts(), ['Poster.png', '[General] KB_07_Bookings.txt', 'KB_06_Roles_Privacy_and_Multi_Tenancy.txt.txt']); await shot(rep, 'g5-names-only-en');
+    const file = (name, text) => ({ name, mimeType: 'text/plain', buffer: Buffer.isBuffer(text) ? text : Buffer.from(text) });
+    await card.locator('input[type=file]').setInputFiles([
+      file('KB_07_Bookings.txt.txt', 'Move an appointment: up to 24 hours before it starts.'), file('people.csv', Array.from({ length: 25 }, (_, at) => `Guest ${at},guest${at}@example.com`).join('\n')), file('Guide.pdf', '%PDF'),
+      // "سعر" as Excel writes it on an Arabic computer.
+      file('prices.csv', Buffer.from([0xd3, 0xda, 0xd1, 0x2c, 0x39, 0x30, 0x30])),
+    ]);
+    await rows.filter({ hasText: 'people.csv' }).getByText('Left out, because it looks like a list of customers').waitFor(); await rows.filter({ hasText: 'Guide.pdf' }).getByText('in the Sales folder', { exact: false }).waitFor();
+    await eventually(async () => await rows.filter({ hasText: 'KB_07' }).count() === 0, 'the file has its text'); assert.deepEqual(await texts(), ['Course questions', '[General] KB_07_Bookings.txt', 'prices.csv']);
+    assert.equal((await desk.collection('knowledge').where('name', '==', 'prices.csv').get()).docs[0].data().text, 'سعر,900');
+    await rows.filter({ hasText: 'Poster.png' }).getByRole('button', { name: 'Paste the text' }).click(); await card.getByLabel('What stands in the file').fill('Open day on 5 May.'); await card.getByRole('button', { name: 'Save this text' }).click(); await eventually(async () => (await texts()).length === 4, 'the pasted text');
+    await card.getByRole('button', { name: 'Copy again' }).click(); await eventually(async () => await card.getByRole('button', { name: 'Copy again' }).isEnabled(), 'the copy'); assert.equal((await texts()).length, 4, 'copying again leaves them alone'); await shot(rep, 'g6-given-en');
+    await card.locator('summary', { hasText: 'prices.csv' }).click(); await card.locator('details[open]').getByRole('button', { name: 'Remove it from the assistant' }).click(); await eventually(async () => (await texts()).length === 3, 'it is gone');
+  });
+
+  await step('a visitor hears what stands in the Knowledge Base', async () => {
     [visitor, session] = await visit(); callId = (await latest()).id;
     const answer = await session.act('look_up', { question: 'refund money back' }); assert.ok(JSON.stringify(answer).includes('14 days'), JSON.stringify(answer));
+    const given = await session.act('look_up', { question: 'Can I move my appointment?' }); assert.ok(JSON.stringify(given).includes('24 hours'), JSON.stringify(given));
     await shot(rep, 'g3-knowledge-en');
   });
 
@@ -184,6 +207,8 @@ try {
       const page = await open(`${dashboard}?as=sara&lang=${lang}`, { phone }); await page.getByRole('button', { name, exact: true }).waitFor(); if (dark) await page.evaluate(() => { document.documentElement.classList.add('dark'); document.querySelector('#root>div').style.background = '#0E0D22'; });
       await page.getByRole('button', { name, exact: true }).click(); await page.locator('.sdk-try').waitFor(); assert.equal(await fits(page), true, `${lang} fits`);
       await shot(page, `g12-${lang}${phone ? '-phone' : ''}${dark ? '-dark' : ''}`);
+      // A file that is still without a text shows on every visit.
+      await page.locator('.sdk-knows-parts button').last().click(); await page.locator('.sdk-knows .sdk-rows > li').first().waitFor(); assert.equal(await fits(page), true, `${lang} fits with the files`); await page.locator('.sdk-knows-part').scrollIntoViewIfNeeded(); await shot(page, `g14-files-${lang}${phone ? '-phone' : ''}${dark ? '-dark' : ''}`);
       await page.locator('.sdk-suggestion').waitFor(); await page.locator('.sdk-suggested').scrollIntoViewIfNeeded(); await shot(page, `g13-suggest-${lang}${phone ? '-phone' : ''}${dark ? '-dark' : ''}`);
       if (phone && lang === 'ar') { await page.locator('.sdk-try').scrollIntoViewIfNeeded(); await shot(page, 'g12-ar-phone-try'); }
       await page.context().close();

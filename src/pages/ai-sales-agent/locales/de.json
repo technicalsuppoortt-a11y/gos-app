@@ -557,7 +557,6 @@
  "Copying {at} of {count}": "{at} von {count} wird kopiert",
  "Knowledge Base": "Wissensdatenbank",
  "Texts: {count}. Letters: {letters}. Copied {time}.": "Texte: {count}. Zeichen: {letters}. Kopiert {time}.",
- "No text could be read from these: {names}. Paste what matters into \"Your business\".": "Hieraus konnte kein Text gelesen werden: {names}. Füge das Wichtige bei \"Dein Unternehmen\" ein.",
  "Copy again": "Noch einmal kopieren",
  "Their camera is off": "Die Kamera des Besuchers ist aus",
  "What {name} (AI) learned": "Was {name} (KI) erfahren hat",
@@ -1368,5 +1367,17 @@
  "First switch on recording and the text of calls in Settings, under Recording and listening.": "Schalte zuerst in den Einstellungen unter Aufnehmen und Mithören die Aufnahme und den Text der Gespräche ein.",
  "Go through the answers that are waiting first.": "Geh zuerst die wartenden Antworten durch.",
  "Somebody has already handled this suggestion. Reload the page to see the newest list.": "Jemand hat diesen Vorschlag schon bearbeitet. Lade die Seite neu, um die neueste Liste zu sehen.",
- "Write the question and the answer.": "Schreibe die Frage und die Antwort."
+ "Write the question and the answer.": "Schreibe die Frage und die Antwort.",
+ "The assistant has only the name of this file": "Der Assistent hat nur den Namen dieser Datei",
+ "Left out, because it looks like a list of customers": "Weggelassen, weil es wie eine Kundenliste aussieht",
+ "Paste the text here. The AI can read a PDF for you in the Sales folder.": "Füge den Text hier ein. Ein PDF kann die KI im Verkaufsordner für dich lesen.",
+ "There is no text in this file": "In dieser Datei steht kein Text",
+ "There is room for {count} texts. Remove one first.": "Es ist Platz für {count} Texte. Entferne zuerst einen.",
+ "Remove it from the assistant": "Beim Assistenten entfernen",
+ "Your Knowledge Base passes on only the names of uploaded files. Choose the same files from your computer, or paste their text. Leave out lists of customers: the assistant could tell a visitor what is in them.": "Deine Wissensdatenbank gibt von hochgeladenen Dateien nur die Namen weiter. Wähle dieselben Dateien auf deinem Computer oder füge ihren Text ein. Lass Kundenlisten weg: Der Assistent könnte Besuchern sagen, was darin steht.",
+ "It has no customer data, add it": "Keine Kundendaten darin, hinzufügen",
+ "Paste the text": "Text einfügen",
+ "Choose text files": "Textdateien wählen",
+ "Without text: {count}": "Ohne Text: {count}",
+ "Saving": "Wird gespeichert"
 }

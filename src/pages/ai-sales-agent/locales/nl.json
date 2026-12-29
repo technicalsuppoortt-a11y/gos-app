@@ -557,7 +557,6 @@
  "Copying {at} of {count}": "{at} van {count} kopiëren",
  "Knowledge Base": "Kennisbank",
  "Texts: {count}. Letters: {letters}. Copied {time}.": "Teksten: {count}. Letters: {letters}. Gekopieerd {time}.",
- "No text could be read from these: {names}. Paste what matters into \"Your business\".": "Hieruit kon geen tekst worden gelezen: {names}. Plak het belangrijkste in \"Je bedrijf\".",
  "Copy again": "Opnieuw kopiëren",
  "Their camera is off": "De camera van de bezoeker is uit",
  "What {name} (AI) learned": "Wat {name} (AI) te weten kwam",
@@ -1368,5 +1367,17 @@
  "First switch on recording and the text of calls in Settings, under Recording and listening.": "Zet eerst het opnemen en de tekst van gesprekken aan in Instellingen, bij Opnemen en meeluisteren.",
  "Go through the answers that are waiting first.": "Ga eerst door de antwoorden die nog wachten.",
  "Somebody has already handled this suggestion. Reload the page to see the newest list.": "Iemand heeft dit voorstel al afgehandeld. Laad de pagina opnieuw om de nieuwste lijst te zien.",
- "Write the question and the answer.": "Schrijf de vraag en het antwoord."
+ "Write the question and the answer.": "Schrijf de vraag en het antwoord.",
+ "The assistant has only the name of this file": "De assistent heeft alleen de naam van dit bestand",
+ "Left out, because it looks like a list of customers": "Weggelaten, omdat het op een klantenlijst lijkt",
+ "Paste the text here. The AI can read a PDF for you in the Sales folder.": "Plak de tekst hier. De AI kan een pdf voor je lezen in de Verkoopmap.",
+ "There is no text in this file": "Er staat geen tekst in dit bestand",
+ "There is room for {count} texts. Remove one first.": "Er is plaats voor {count} teksten. Verwijder er eerst een.",
+ "Remove it from the assistant": "Verwijder het bij de assistent",
+ "Your Knowledge Base passes on only the names of uploaded files. Choose the same files from your computer, or paste their text. Leave out lists of customers: the assistant could tell a visitor what is in them.": "Je Kennisbank geeft van geüploade bestanden alleen de namen door. Kies dezelfde bestanden op je computer, of plak de tekst. Laat klantenlijsten weg: de assistent kan een bezoeker vertellen wat erin staat.",
+ "It has no customer data, add it": "Er staan geen klantgegevens in, voeg het toe",
+ "Paste the text": "Plak de tekst",
+ "Choose text files": "Kies tekstbestanden",
+ "Without text: {count}": "Zonder tekst: {count}",
+ "Saving": "Wordt opgeslagen"
 }
