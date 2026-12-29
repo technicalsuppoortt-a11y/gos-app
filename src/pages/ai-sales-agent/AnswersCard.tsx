@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Check, Loader2, MessageCircleQuestion, Pencil, Plus, Sparkles, Trash2 } from 'lucide-react';
+import { useAiOpen } from './aiOpen';
 import { answerUse, askDesk, isOld, useDesk, type AnswerUse, type DeskSettings, type TeamAnswer } from './desk';
 import { deskError } from './deskText';
 import { useCopy } from './copy';
@@ -8,9 +9,9 @@ import { dateText } from './format';
 const today = () => new Date().toISOString();
 const blank = (): TeamAnswer => ({ id: crypto.randomUUID().slice(0, 12), title: '', hint: '', fact: '', checkedAt: today() });
 
-/** What customers often say, and a short hint for each. The AI can write a first version, and a manager approves every row. */
+/** What customers often say, and a short hint for each. Where it is open the AI can write a first version, and a manager approves every row. */
 export function AnswersCard({ desk, busy, save }: { desk: DeskSettings; busy: boolean; save: (patch: Partial<DeskSettings>) => Promise<boolean> }) {
-  const { t, language } = useCopy();
+  const { t, language } = useCopy(), withAi = useAiOpen();
   const { deskId } = useDesk();
   const [editing, setEditing] = useState<TeamAnswer | null>(null);
   const [removing, setRemoving] = useState('');
@@ -45,13 +46,13 @@ export function AnswersCard({ desk, busy, save }: { desk: DeskSettings; busy: bo
       <div className="sdk-section-head">
         <div><h2>{t('Answers for your team', 'إجابات لفريقك')}</h2><p>{t('What customers often say, and a short hint for each. Your team finds them during a call. The customer never sees them.', 'ما يقوله العملاء كثيرًا، مع تلميح قصير لكل منها. يجدها فريقك أثناء المكالمة ولا يراها العميل أبدًا.')}</p></div>
         <div className="sdk-row-actions">
-          <button type="button" className="sac-secondary" disabled={writing || busy} onClick={() => void draft()}>{writing ? <Loader2 size={16} className="sac-spin" /> : <Sparkles size={16} />}{writing ? t('Writing…', 'جارٍ الكتابة…') : t('Draft answers with AI', 'اكتب مسودات بالذكاء الاصطناعي')}</button>
+          {withAi && <button type="button" className="sac-secondary" disabled={writing || busy} onClick={() => void draft()}>{writing ? <Loader2 size={16} className="sac-spin" /> : <Sparkles size={16} />}{writing ? t('Writing…', 'جارٍ الكتابة…') : t('Draft answers with AI', 'اكتب مسودات بالذكاء الاصطناعي')}</button>}
           <button type="button" className="sac-primary" onClick={() => setEditing(blank())}><Plus size={16} />{t('Add an answer', 'أضف إجابة')}</button>
         </div>
       </div>
       {note && <p className={note.bad ? 'sac-error' : 'sdk-info'} role={note.bad ? 'alert' : 'status'}>{note.text}</p>}
       {drafts > 0 && (!note || note.bad) && <p className="sdk-info">{t('Drafts wait for you: {count}. Your team sees an answer only after you approve it.', 'مسودات في انتظارك: {count}. لا يرى فريقك الإجابة إلا بعد موافقتك.', { count: drafts })}</p>}
-      {!answers.length && !editing && <p className="sdk-none">{t('No answers yet. Start with "It is too expensive". The AI uses only your script, your sales folder and what you told the AI assistant.', 'لا توجد إجابات بعد. ابدأ بـ "السعر مرتفع". يستخدم الذكاء الاصطناعي فقط نص المبيعات ومجلد المبيعات وما كتبته للمساعد الذكي.')}</p>}
+      {!answers.length && !editing && <p className="sdk-none">{!withAi ? t('No answers yet. Start with "It is too expensive".', 'لا توجد إجابات بعد. ابدأ بـ "السعر مرتفع".') : t('No answers yet. Start with "It is too expensive". The AI uses only your script, your sales folder and what you told the AI assistant.', 'لا توجد إجابات بعد. ابدأ بـ "السعر مرتفع". يستخدم الذكاء الاصطناعي فقط نص المبيعات ومجلد المبيعات وما كتبته للمساعد الذكي.')}</p>}
       {answers.length > 0 && <ul className="sdk-rows sdk-answers">{answers.map(row => {
         const used = use.get(row.id);
         return <li key={row.id} data-draft={row.draft}>

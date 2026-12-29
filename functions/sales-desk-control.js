@@ -7,6 +7,7 @@ import { FieldValue } from 'firebase-admin/firestore';
 import { logger } from 'firebase-functions';
 import { WALLET_CURRENCY } from './billing-engine.js';
 import { accountAdmin, NO_ADMIN, pickedFor, toolAvailable } from './platform-tools.js';
+import { noAi } from './sales-desk-ai-access.js';
 import { fromStore } from './sales-desk-crm.js';
 import { AI_MINUTES, AI_RATE, CALL_RATE, forgetLimits, LONGEST_AI_MINUTES, LONGEST_CALL_MINUTES, monthOf } from './sales-desk-limits.js';
 import { deskDefaults, refuse } from './sales-desk-settings.js';
@@ -56,7 +57,7 @@ async function platformView(db, now) {
     ai: { ...voices, on: Boolean(voices.keys[voices.voice]), price: Number(aiRate.data()?.customer_charge) || 0, longest: platform.data()?.longestAi ?? LONGEST_AI_MINUTES, minutes: platform.data()?.aiMinutes ?? AI_MINUTES, transcripts: platform.data()?.transcripts === true, translations: platform.data()?.translations === true, films: platform.data()?.films !== false, textKey: Boolean(voices.keys.openai), used: sumOf(used, desks, 'aiUsed') },
     rows: people.map((row, index) => {
       const theirs = desks.filter(desk => (desk.adminId || NO_ADMIN) === row.id), saved = limits[index].data() ?? {};
-      return { ...row, on: pickedFor(tool, 'admins', row.id), reps: limit(saved.reps), minutes: limit(saved.minutes), aiMinutes: limit(saved.aiMinutes), accounts: theirs.length, used: sumOf(used, theirs, 'used'), aiUsed: sumOf(used, theirs, 'aiUsed') };
+      return { ...row, on: pickedFor(tool, 'admins', row.id), ai: saved.ai === true, reps: limit(saved.reps), minutes: limit(saved.minutes), aiMinutes: limit(saved.aiMinutes), accounts: theirs.length, used: sumOf(used, theirs, 'used'), aiUsed: sumOf(used, theirs, 'aiUsed') };
     }).sort((a, b) => Number(a.id === NO_ADMIN) - Number(b.id === NO_ADMIN) || b.used - a.used || a.name.localeCompare(b.name)),
     live: (await liveCalls(db, () => true, now)).map(call => ({ ...call, account: names.get(call.account) || '' })),
   };
@@ -75,7 +76,7 @@ async function accountsOf(db, adminId) {
   });
   return [...accounts.values()];
 }
-async function adminView(db, adminId, now) {
+async function adminView(db, adminId, role, now) {
   const [platformTools, adminTools, accounts, caps, platform, { voice, keys }] = await Promise.all([db.doc('settings/platformTools').get(), db.doc(`settings/platformTools_admin_${adminId}`).get(), accountsOf(db, adminId), db.doc(`salesDeskAdmins/${adminId}`).get(), db.doc('salesDeskAdmins/platform').get(), voiceKeys(db)]);
   const above = platformTools.data()?.tools?.[TOOL], tool = adminTools.data()?.tools?.[TOOL];
   const [deskDocs, limits] = await Promise.all([getAll(db, accounts.map(row => db.doc(`salesDesks/${row.id}`))), getAll(db, accounts.map(row => db.doc(`salesDesks/${row.id}/state/limits`)))]);
@@ -83,9 +84,10 @@ async function adminView(db, adminId, now) {
   const names = new Map(accounts.map(row => [row.id, row.name]));
   return {
     allowed: Boolean(above) && toolAvailable(above) && pickedFor(above, 'admins', adminId), caps: { reps: limit(caps.data()?.reps), minutes: limit(caps.data()?.minutes) },
-    ai: { on: Boolean(keys[voice]), minutes: caps.data()?.aiMinutes ?? platform.data()?.aiMinutes ?? AI_MINUTES },
+    // `open`: the platform opened the AI for this admin. Without that, no switch below does anything.
+    ai: { on: Boolean(keys[voice]), keyed: Object.values(keys).some(Boolean), open: caps.data()?.ai === true, minutes: caps.data()?.aiMinutes ?? platform.data()?.aiMinutes ?? AI_MINUTES },
     on: Boolean(tool) && toolAvailable(tool), everyone: tool?.settings?.accountsDefault !== 'off',
-    rows: accounts.map((row, index) => { const saved = limits[index].data() ?? {}; return { ...row, on: pickedFor(tool, 'accounts', row.id), reps: limit(saved.reps), minutes: limit(saved.minutes), aiMinutes: limit(saved.aiMinutes), accounts: used.has(row.id) ? 1 : 0, used: 0, aiUsed: 0, ...used.get(row.id) }; })
+    rows: accounts.map((row, index) => { const saved = limits[index].data() ?? {}; return { ...row, on: pickedFor(tool, 'accounts', row.id), ai: saved.ai ?? role === 'SUPER_ADMIN', reps: limit(saved.reps), minutes: limit(saved.minutes), aiMinutes: limit(saved.aiMinutes), accounts: used.has(row.id) ? 1 : 0, used: 0, aiUsed: 0, ...used.get(row.id) }; })
       .sort((a, b) => b.used - a.used || a.name.localeCompare(b.name)),
     live: (await liveCalls(db, id => names.has(id), now)).map(call => ({ ...call, account: names.get(call.account) })),
   };
@@ -119,19 +121,20 @@ export async function salesControlRequest(request, { actor, db, now = Date.now }
     const saved = (await db.doc(`settings/adminUserPermissions/users/${user.uid}`).get()).data(), allowed = saved && !saved.deleted && Array.isArray(saved.permissions) ? saved.permissions : user.adminPermissions;
     if (Array.isArray(allowed) && allowed.length && !allowed.includes('*') && !allowed.includes('tools')) throw refuse('permission-denied', 'not-allowed', 'Admin access is required.');
   }
-  const input = request.data ?? {}, view = () => (platform ? platformView(db, now()) : adminView(db, user.uid, now()));
+  const input = request.data ?? {}, view = () => (platform ? platformView(db, now()) : adminView(db, user.uid, role, now()));
   if (input.operation === 'list') return view();
   if (input.operation !== 'save') throw refuse('invalid-argument', 'reload', 'Reload the page and try again.');
 
   const { on, everyone, row, longestCall, price, video, ai } = input;
-  if ([on, everyone, row?.on].some(value => value !== undefined && typeof value !== 'boolean') || row && !validId(row.id)) throw refuse('invalid-argument', 'reload', 'Reload the page and try again.');
+  if ([on, everyone, row?.on, row?.ai].some(value => value !== undefined && typeof value !== 'boolean') || row && !validId(row.id)) throw refuse('invalid-argument', 'reload', 'Reload the page and try again.');
   if (!platform && [longestCall, price, video, ai].some(value => value !== undefined)) throw refuse('permission-denied', 'not-allowed', 'Only the platform can change this.');
   if (row && !platform) {
     const tenant = await db.doc(`tenants/${row.id}`).get(), owner = tenant.data()?.ownerId;
     const profile = validId(owner) ? (await db.doc(`users/${owner}`).get()).data() : null;
     if (!tenant.exists || accountAdmin(tenant.data(), profile ? { ...profile, id: owner } : null) !== user.uid) throw refuse('permission-denied', 'not-allowed', 'This account is not yours.');
   }
-  const limits = {};
+  if (row?.ai && !platform && (await db.doc(`salesDeskAdmins/${user.uid}`).get()).data()?.ai !== true) throw noAi();
+  const limits = row?.ai === undefined ? {} : { ai: row.ai };
   if (row?.reps !== undefined) limits.reps = whole(row.reps, 1, 1000, 'reps');
   if (row?.minutes !== undefined) limits.minutes = whole(row.minutes, 1, 1_000_000, 'minutes');
   if (row?.aiMinutes !== undefined) limits.aiMinutes = whole(row.aiMinutes, 0, 1_000_000, 'aiMinutes');

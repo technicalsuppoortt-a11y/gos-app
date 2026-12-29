@@ -3,6 +3,7 @@ import { Loader2, Plus, X } from 'lucide-react';
 import { useEntities } from '../../backend/workspace';
 import { WorkspaceMediaPickerButton } from '../../components/media-storage/WorkspaceMediaPicker';
 import type { Product } from '../../types/business';
+import { useAiOpen } from './aiOpen';
 import type { SlideLook } from './callStore';
 import { useCopy, type Copy } from './copy';
 import { blanksIn, shownFrom, type DeskSettings, type FolderItem, type ItemKind } from './desk';
@@ -12,7 +13,7 @@ export const kindName = (kind: ItemKind, t: Copy) => ({ slide: t('Slide', 'شر�
 
 /** A slide, an offer or a file, with the customer's screen beside it. Media Storage opens on top and has forms of its own: neither its Enter nor its Escape may reach this one. */
 export function ItemForm({ item, desk, deskId, currency, busy, error, onSave, onClose }: { item: FolderItem; desk: DeskSettings; deskId: string; currency: string; busy: boolean; error: string; onSave: (item: FolderItem) => void; onClose: () => void }) {
-  const { t, language } = useCopy();
+  const { t, language } = useCopy(), withAi = useAiOpen();
   const products = useEntities<Product & { archived?: boolean }>('products').filter(product => product.status === 'Published' && !product.archived);
   const [value, setValue] = useState(item);
   const set = (patch: Partial<FolderItem>) => setValue(current => ({ ...current, ...patch }));
@@ -53,8 +54,8 @@ export function ItemForm({ item, desk, deskId, currency, busy, error, onSave, on
           </div>}
           {!value.productId && (value.kind === 'slide' ? <div className="sdk-file"><label>{t('Picture (optional)', 'صورة (اختياري)')}<input type="url" dir="ltr" placeholder="https://" value={value.url} onChange={event => set({ url: event.target.value })} /></label><WorkspaceMediaPickerButton accept="image" className="sac-secondary" label={t('Media Storage', 'مكتبة الوسائط')} onSelectUrl={url => set({ url })} /></div>
             : <label>{offer ? t('Payment link', 'رابط الدفع') : t('Link', 'الرابط')}<input type="url" dir="ltr" required={!offer} placeholder="https://" value={value.url} onChange={event => set({ url: event.target.value })} /></label>)}
-          <label className="sdk-check"><input type="checkbox" checked={value.ai !== false} onChange={event => set({ ai: event.target.checked })} /><span>{t('The AI assistant may show this by itself', 'يمكن للمساعد الذكي عرض هذا بنفسه')}</span></label>
-          {value.ai !== false && <label>{t('Show it when they ask about (optional)', 'اعرضه عندما يسألون عن (اختياري)')}<input maxLength={200} dir="auto" placeholder={t('the price of a website', 'سعر الموقع')} value={value.when ?? ''} onChange={event => set({ when: event.target.value })} /><small>{t('If nothing fits what they ask, the assistant shows nothing.', 'إذا لم يوجد ما يناسب سؤالهم، فلن يعرض المساعد شيئًا.')}</small></label>}
+          {withAi && <label className="sdk-check"><input type="checkbox" checked={value.ai !== false} onChange={event => set({ ai: event.target.checked })} /><span>{t('The AI assistant may show this by itself', 'يمكن للمساعد الذكي عرض هذا بنفسه')}</span></label>}
+          {withAi && value.ai !== false && <label>{t('Show it when they ask about (optional)', 'اعرضه عندما يسألون عن (اختياري)')}<input maxLength={200} dir="auto" placeholder={t('the price of a website', 'سعر الموقع')} value={value.when ?? ''} onChange={event => set({ when: event.target.value })} /><small>{t('If nothing fits what they ask, the assistant shows nothing.', 'إذا لم يوجد ما يناسب سؤالهم، فلن يعرض المساعد شيئًا.')}</small></label>}
           {error && <p className="sac-error" role="alert">{error}</p>}
           <footer><button type="submit" className="sac-primary" disabled={busy}>{busy && <Loader2 size={16} className="sac-spin" />}{t('Save', 'حفظ')}</button><button type="button" className="sac-secondary" onClick={onClose}>{t('Cancel', 'إلغاء')}</button></footer>
         </div>

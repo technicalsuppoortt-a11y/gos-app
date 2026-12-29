@@ -8,6 +8,7 @@ import type { ChatMessage, Handoff, Shown, SlideLook } from './callStore';
 import { BLANK } from './format';
 import type { DeskFallback, PageFilm, Visitor } from './liveApi';
 import { EVERYTHING, openMedia, stopMedia, type Devices } from './media';
+import { hearTime } from './serverClock';
 import { every } from './steady';
 import type { SetKey } from './templates';
 import type { VoiceName } from './voiceLine';
@@ -169,11 +170,11 @@ function report() {
 }
 export const setStatus = (status: RepStatus) => updateDoc(repRef(), { status, lastSeen: serverTimestamp() });
 
-export const askDesk = <T = { ok: true }>(operation: string, data: object = {}) => callBackend<T>('salesDesk', { operation, ...data });
+export const askDesk = <T = { ok: true }>(operation: string, data: object = {}) => callBackend<T>('salesDesk', { operation, ...data }).then(hearTime);
 /** What this account may use, set by its admin and the platform. `null` means no limit. */
 export type DeskUsage = { used: number; minutes: number | null; reps: number | null; price: number; currency: string; balance: number | null; stop: '' | 'minutes' | 'wallet';
-  /** `off`: the platform has not set up the AI voice. */
-  ai: { used: number; minutes: number; price: number; stop: '' | 'off' | 'minutes' | 'wallet'; voice?: VoiceName };
+  /** `closed`: nobody opened the AI for this account. `off`: the platform has not set up the AI voice. */
+  ai: { used: number; minutes: number; price: number; stop: '' | 'closed' | 'off' | 'minutes' | 'wallet'; voice?: VoiceName };
 };
 export const joinDesk = (name: string) => askDesk<{ deskId: string; full: boolean; /** Salespeople who may not open this page. Only a manager gets their names. */ closed: string[]; texts: boolean; /** Recordings may have a picture. */ video: boolean; translator: VoiceName | ''; usage: DeskUsage }>('join', { name });
 /** `confirm`: a manager has just ticked that the team and the law allow recording or listening. `confirmTold`: also without asking the visitor. */
@@ -271,7 +272,7 @@ export const watchVisitors = (deskId: string, next: (rows: PageVisitor[]) => voi
   onSnapshot(query(collection(db, 'salesDesks', deskId, 'visitors'), where('seen', '>=', Timestamp.fromMillis(Date.now() - 10 * 60_000)), orderBy('seen', 'desc'), limit(300)), snap => next(snap.docs.map(item => ({ ...numbers(item.data()), id: item.id }) as PageVisitor)), () => next([]));
 export const meetingLink = (slug: string, meeting: Meeting) => `${pageLink(slug)}?meet=${meeting.id}.${meeting.secret}&lang=${meeting.language}`;
 
-export type MailDraft = { subject: string; body: string; /** Numbers that stand nowhere in the call or the offers. */ check: string[]; language: Language };
+export type MailDraft = { subject: string; body: string; /** Numbers that stand nowhere in the call or the offers. */ check: string[]; language: Language; /** The AI is not open for this account, so the salesperson writes it. */ ai?: false };
 export const draftFollowUp = (callId: string, language?: Language) => askDesk<MailDraft>('followUp', { act: 'draft', callId, ...(language ? { language } : {}) });
 export const writeMail = (call: CallRecord | null) => set({ mail: call });
 export const sendFollowUp = (callId: string, mail: { subject: string; body: string; language: Language }) => askDesk('followUp', { act: 'send', callId, ...mail });

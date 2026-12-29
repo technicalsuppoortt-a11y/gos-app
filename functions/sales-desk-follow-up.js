@@ -2,6 +2,7 @@
  * The email after a call. The AI writes a first version from what happened on that call and from the account's own offers.
  * A person reads it, changes it and sends it. Nothing here sends by itself.
  */
+import { aiOpen } from './sales-desk-ai-access.js';
 import { callFrom, syncCrm } from './sales-desk-crm.js';
 import { letter, mailerFor } from './sales-desk-mail.js';
 import { deskFrom, LANGUAGES, refuse, text } from './sales-desk-settings.js';
@@ -43,10 +44,12 @@ export async function followUpRequest(db, root, uid, input, at, { manager, mail,
   const language = LANGUAGES.includes(input.language) ? input.language : LANGUAGES.includes(call.visitor?.language) ? call.visitor.language : desk.language;
 
   if (input.act === 'draft') {
+    // Without the AI the salesperson starts from an empty page.
+    if (!await aiOpen(db, root.id)) return { subject: '', body: '', check: [], language, ai: false };
     await limit('follow-up-drafts', DRAFTS_A_DAY);
     const facts = factsOf(desk, call, language);
     const written = await askAi(db, {
-      name: 'follow_up', schema: SCHEMA, now: at,
+      tenantId: root.id, name: 'follow_up', schema: SCHEMA, now: at,
       instructions: `You write the first version of one short email that a salesperson sends to a customer after a live call. The salesperson reads and changes it before it leaves.
 Write in ${NAMES[language]}.
 - 60 to 140 words. Friendly, clear and calm. Start with what the customer wanted, then what was agreed, then the one next step.

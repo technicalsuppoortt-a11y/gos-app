@@ -8194,6 +8194,10 @@
 :scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .slv-person button{border:1px solid color-mix(in srgb, var(--gp-border, #FFFFFF59) 35%, transparent) !important}
 :scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .slv-person button:hover{background:color-mix(in srgb, var(--gp-surface, #FFFFFF2E) 18%, transparent) !important}
 :scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .slv-colleague{background:var(--gp-action-bg, var(--gp-primary, #1E1B4B)) !important;color:var(--gp-on-action, #ffffff) !important}
+:scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .slv-ending{border:1px solid color-mix(in srgb, var(--gp-border, #FFFFFF33) 20%, transparent) !important}
+:scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .slv-ending>span{color:var(--gp-accent-text, var(--gp-primary, #1E1B4B)) !important}
+:scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .slv-ending>button:hover{background:color-mix(in srgb, var(--gp-surface, #FFFFFF1F) 12%, transparent) !important}
+:scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .slv-left{color:var(--gp-accent-text, var(--gp-primary, #1E1B4B)) !important}
 }
 @scope (html[data-gp-brand="true"]) to (.aw-live-preview, .aw-thumbnail, .fb-live-preview-frame, .fn-focused-canvas, .pf-page, .pf-thumb, .pf-renderer, .pf-canvas, .bk-public, .bk-preview-frame, .bk-live-preview, .lp-page, .product-live-preview, .pp-live-preview, .cw-live-preview, .checkout-screen, .landing-page, .lp, [data-form-theme], [data-public-asset]) {
 :scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .talk-after{border:1px solid var(--gp-border, #E4DFF7) !important;background:var(--gp-surface, #fff) !important;color:var(--gp-text, #0E1033) !important;box-shadow:0 26px 60px -22px color-mix(in srgb, var(--gp-primary, #1E1B4B80) 50%, transparent) !important}

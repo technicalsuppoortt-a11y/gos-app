@@ -10,18 +10,18 @@ import './ai-sales-agent.css';
 import './live.css';
 import './desk.css';
 
-type Row = { id: string; name: string; email: string; on: boolean; reps: number | null; minutes: number | null; aiMinutes: number | null; accounts: number; used: number; aiUsed: number };
+type Row = { id: string; name: string; email: string; on: boolean; /** The AI is open for them. */ ai: boolean; reps: number | null; minutes: number | null; aiMinutes: number | null; accounts: number; used: number; aiUsed: number };
 type LiveNow = { account: string; rep: string; since: number; ai?: boolean };
 type View = {
   on: boolean; everyone: boolean; rows: Row[]; live: LiveNow[];
   longestCall?: number; price?: number; currency?: string; /** Accounts may record calls with a picture. */ video?: boolean;
-  /** `on`: the AI voice can be used. Only the platform sees whose voice it is, and the end of each key. */
-  ai: { voice?: VoiceName; keys?: Record<VoiceName, string>; on?: boolean; price?: number; longest?: number; minutes: number; used?: number; /** The platform pays for turning recordings into text. */ transcripts?: boolean; textKey?: boolean; /** And for translating chats. */ translations?: boolean; /** And for reading films of the Sales folder. */ films?: boolean };
+  /** `on`: the AI voice can be used. `keyed`: the platform has a key, for the voice or only for reading and writing. `open`: it opened the AI for this admin. Only the platform sees whose voice it is, and the end of each key. */
+  ai: { voice?: VoiceName; keys?: Record<VoiceName, string>; on?: boolean; keyed?: boolean; open?: boolean; price?: number; longest?: number; minutes: number; used?: number; /** The platform pays for turning recordings into text. */ transcripts?: boolean; textKey?: boolean; /** And for translating chats. */ translations?: boolean; /** And for reading films of the Sales folder. */ films?: boolean };
   allowed?: boolean; caps?: { reps: number | null; minutes: number | null };
 };
 type Change = {
   on?: boolean; everyone?: boolean; longestCall?: number; price?: number; video?: boolean; ai?: { voice?: VoiceName; key?: string; price?: number; longest?: number; minutes?: number; transcripts?: boolean; translations?: boolean; films?: boolean };
-  row?: { id: string; on?: boolean; reps?: number | null; minutes?: number | null; aiMinutes?: number | null };
+  row?: { id: string; on?: boolean; ai?: boolean; reps?: number | null; minutes?: number | null; aiMinutes?: number | null };
 };
 const SHOWN = 50;
 
@@ -68,7 +68,7 @@ export function ControlPage({ scope }: { scope: 'platform' | 'admin' }) {
   const rowName = useCallback((row: Row) => (row.id === 'none' ? t('Accounts with no admin', 'حسابات بلا مسؤول') : row.name || row.email), [t]);
   const rows = useMemo(() => (view?.rows ?? []).filter(row => !words || `${rowName(row)} ${row.email}`.toLowerCase().includes(words)), [view, words, rowName]);
 
-  const withAi = Boolean(view?.ai.on), hasKey = Object.values(view?.ai.keys ?? {}).some(Boolean);
+  const hasKey = Object.values(view?.ai.keys ?? {}).some(Boolean), withAi = platform ? hasKey : Boolean(view?.ai.keyed && view.ai.open), withVoice = withAi && Boolean(view?.ai.on);
   return (
     <div className="sac-page sdk-page sdk-control">
       <header className="sac-head">
@@ -102,7 +102,7 @@ export function ControlPage({ scope }: { scope: 'platform' | 'admin' }) {
               {platform && <div className="sdk-hero-fields">
                 <NumberField label={t('Longest call, in minutes', 'أطول مكالمة، بالدقائق')} value={view.longestCall ?? 120} min={5} max={120} busy={saving === 'longestCall'} onSave={longestCall => save('longestCall', { longestCall: longestCall! })} />
                 <NumberField label={t('Price of a minute, in {currency}', 'سعر الدقيقة، بعملة {currency}', { currency: view.currency ?? 'EUR' })} value={view.price ?? 0} min={0} max={100} step={0.0001} busy={saving === 'price'} onSave={price => save('price', { price: price! })} />
-                <small>{view.price ? t('Each started minute is taken from the account\'s Communication Wallet. An account with an empty wallet gets no new calls.', 'تُخصم كل دقيقة تبدأ من محفظة الاتصالات للحساب. الحساب ذو المحفظة الفارغة لا يستقبل مكالمات جديدة.') : t('0 means calls are free.', 'صفر يعني أن المكالمات مجانية.')}</small>
+                <small>{t('Everyone in a call gets a reminder 5 minutes and 1 minute before the longest call ends.', 'يصل تنبيه لكل من في المكالمة قبل انتهاء أطول مكالمة بـ 5 دقائق ثم بدقيقة.')} {view.price ? t('Each started minute is taken from the account\'s Communication Wallet. An account with an empty wallet gets no new calls.', 'تُخصم كل دقيقة تبدأ من محفظة الاتصالات للحساب. الحساب ذو المحفظة الفارغة لا يستقبل مكالمات جديدة.') : t('0 means calls are free.', 'صفر يعني أن المكالمات مجانية.')}</small>
               </div>}
             </section>
             <section className="sac-card sdk-team">
@@ -122,14 +122,15 @@ export function ControlPage({ scope }: { scope: 'platform' | 'admin' }) {
             <Setting title={t('Turn recordings into text', 'حوّل التسجيلات إلى نص')} text={view.ai.textKey ? t('Costs about $0.07 for a 15-minute call, paid on your own OpenAI account. It only runs for accounts that switch it on too, and only for recorded calls.', 'يكلّف حوالي 0.07 دولار لكل مكالمة مدتها 15 دقيقة، وتُدفع من حساب OpenAI الخاص بك. يعمل فقط للحسابات التي تفعّله أيضًا، وللمكالمات المسجلة فقط.') : t('Needs an OpenAI key. Choose OpenAI above and add the key first.', 'يحتاج إلى مفتاح OpenAI. اختر OpenAI بالأعلى وأضف المفتاح أولًا.')}>
               {(view.ai.textKey || view.ai.transcripts) && <Switch on={Boolean(view.ai.transcripts)} label={t('Turn recordings into text', 'حوّل التسجيلات إلى نص')} onChange={transcripts => void save('transcripts', { ai: { transcripts } })} />}
             </Setting>
-            <Setting title={t('Translate chats on phones and other browsers', 'ترجم المحادثات على الهواتف والمتصفحات الأخرى')} text={hasKey || view.ai.translations ? t('Usually well under $1 for 1,000 messages, paid on your own AI key. It only runs for accounts that switch it on too. Chrome on a computer translates for free without this.', 'عادة أقل بكثير من دولار لكل 1,000 رسالة، وتُدفع من مفتاح الذكاء الاصطناعي الخاص بك. يعمل فقط للحسابات التي تفعّله أيضًا. متصفح Chrome على الكمبيوتر يترجم مجانًا بدون ذلك.') : t('Needs an AI key. Add one above first.', 'يحتاج إلى مفتاح ذكاء اصطناعي. أضف واحدًا بالأعلى أولًا.')}>
+            <Setting title={t('Translate chats on phones and other browsers', 'ترجم المحادثات على الهواتف والمتصفحات الأخرى')} text={hasKey || view.ai.translations ? t('About $0.15 for 1,000 messages with OpenAI and up to $2.50 with Google, paid on your own AI key. It only runs for accounts that switch it on too. Chrome on a computer translates for free without this.', 'حوالي 0.15 دولار لكل 1,000 رسالة مع OpenAI وحتى 2.50 دولار مع Google، وتُدفع من مفتاح الذكاء الاصطناعي الخاص بك. يعمل فقط للحسابات التي تفعّله أيضًا. متصفح Chrome على الكمبيوتر يترجم مجانًا بدون ذلك.') : t('Needs an AI key. Add one above first.', 'يحتاج إلى مفتاح ذكاء اصطناعي. أضف واحدًا بالأعلى أولًا.')}>
               {(hasKey || view.ai.translations) && <Switch on={Boolean(view.ai.translations)} label={t('Translate chats on phones and other browsers', 'ترجم المحادثات على الهواتف والمتصفحات الأخرى')} onChange={translations => void save('translations', { ai: { translations } })} />}
             </Setting>
-            <Setting title={t('Let the AI assistant learn from films', 'دع المساعد الذكي يتعلم من الفيديوهات')} text={t('Films in the Sales folder cost about one cent a minute, up to 20 minutes each and 15 films a day for one account, paid on your own AI key. With a Google key the AI sees and hears them. With only an OpenAI key it hears them, up to 25 MB.', 'فيديوهات مجلد المبيعات تكلف حوالي سنت لكل دقيقة، حتى 20 دقيقة للفيديو و15 فيديو يوميًا للحساب، وتُدفع من مفتاح الذكاء الاصطناعي الخاص بك. مع مفتاح Google يراها ويسمعها. ومع مفتاح OpenAI فقط يسمعها، حتى 25 ميجابايت.')}>
+            <Setting title={t('Let the AI assistant learn from films', 'دع المساعد الذكي يتعلم من الفيديوهات')} text={t('Films in the Sales folder cost about one to two cents a minute, up to 20 minutes each and 15 films a day for one account, paid on your own AI key. With a Google key the AI sees and hears them. With only an OpenAI key it hears them, up to 25 MB.', 'فيديوهات مجلد المبيعات تكلف من سنت إلى سنتين تقريبًا لكل دقيقة، حتى 20 دقيقة للفيديو و15 فيديو يوميًا للحساب، وتُدفع من مفتاح الذكاء الاصطناعي الخاص بك. مع مفتاح Google يراها ويسمعها. ومع مفتاح OpenAI فقط يسمعها، حتى 25 ميجابايت.')}>
               <Switch on={view.ai.films !== false} label={t('Let the AI assistant learn from films', 'دع المساعد الذكي يتعلم من الفيديوهات')} onChange={films => void save('films', { ai: { films } })} />
             </Setting>
           </section>}
-          {!platform && withAi && <p className="sdk-info">{t('Each account can turn on an AI assistant that talks to visitors by voice. The usual limit is {count} minutes a month.', 'يمكن لكل حساب تفعيل مساعد ذكي يتحدث مع الزوار بالصوت. الحد المعتاد {count} دقيقة شهريًا.', { count: view.ai.minutes.toLocaleString('en-US') })}</p>}
+          {!platform && view.ai.keyed && !view.ai.open && <p className="sdk-info">{t('The platform has not opened the AI for you yet. Ask support to open it.', 'لم تفتح المنصة الذكاء الاصطناعي لك بعد. اطلب من الدعم فتحه.')}</p>}
+          {!platform && withAi && <p className="sdk-info">{t('Choose below which accounts may use the AI. They get the AI assistant page, where they can turn on an assistant that talks to visitors by voice. For the others it stays hidden. The usual limit is {count} minutes a month.', 'اختر بالأسفل الحسابات التي يمكنها استخدام الذكاء الاصطناعي. تظهر لها صفحة المساعد الذكي، ومنها يمكنها تفعيل مساعد يتحدث مع الزوار بالصوت. وتبقى مخفية عن الباقين. الحد المعتاد {count} دقيقة شهريًا.', { count: view.ai.minutes.toLocaleString('en-US') })}</p>}
           <section className="sac-card">
             <div className="sdk-section-head">
               <div>
@@ -141,13 +142,14 @@ export function ControlPage({ scope }: { scope: 'platform' | 'admin' }) {
             </div>
             {!view.rows.length ? <p className="sdk-none">{t('Accounts show here once you add them in Sub Accounts.', 'تظهر الحسابات هنا بعد إضافتها من الحسابات الفرعية.')}</p> : !rows.length ? <p className="sdk-none">{t('No match for this search.', 'لا توجد نتائج لهذا البحث.')}</p> : <div className="sac-table-wrap">
               <table className="sac-table sdk-control-table">
-                <thead><tr><th>{platform ? t('Admin', 'المسؤول') : t('Account', 'الحساب')}</th><th>AI Sales Agent</th><th>{t('Salespeople', 'موظفو المبيعات')}</th><th>{t('Minutes a month', 'الدقائق شهريًا')}</th>{withAi && <th>{t('AI minutes a month', 'دقائق الذكاء الاصطناعي شهريًا')}</th>}<th>{t('Used this month', 'المستخدم هذا الشهر')}</th></tr></thead>
+                <thead><tr><th>{platform ? t('Admin', 'المسؤول') : t('Account', 'الحساب')}</th><th>AI Sales Agent</th><th>{t('Salespeople', 'موظفو المبيعات')}</th><th>{t('Minutes a month', 'الدقائق شهريًا')}</th>{withAi && <th>{t('AI', 'الذكاء الاصطناعي')}</th>}{withVoice && <th>{t('AI minutes a month', 'دقائق الذكاء الاصطناعي شهريًا')}</th>}<th>{t('Used this month', 'المستخدم هذا الشهر')}</th></tr></thead>
                 <tbody>{rows.slice(0, count).map(row => <tr key={row.id}>
                   <td><b><bdi>{rowName(row)}</bdi></b>{row.email && row.email !== rowName(row) && <small><bdi dir="ltr">{row.email}</bdi></small>}</td>
                   <td data-label="AI Sales Agent"><button type="button" role="switch" className="sdk-switch" aria-checked={row.on} aria-label={t('AI Sales Agent for {name}', 'AI Sales Agent لـ {name}', { name: rowName(row) })} disabled={saving === `${row.id}on`} onClick={() => void save(`${row.id}on`, { row: { id: row.id, on: !row.on } })}><i /></button></td>
                   <td data-label={t('Salespeople', 'موظفو المبيعات')}><NumberField hidden label={t('Salespeople for {name}', 'موظفو المبيعات لـ {name}', { name: rowName(row) })} value={row.reps} min={1} max={1000} empty={t('No limit', 'بلا حد')} busy={saving === `${row.id}reps`} onSave={reps => save(`${row.id}reps`, { row: { id: row.id, reps } })} /></td>
                   <td data-label={t('Minutes a month', 'الدقائق شهريًا')}><NumberField hidden label={t('Minutes a month for {name}', 'الدقائق شهريًا لـ {name}', { name: rowName(row) })} value={row.minutes} min={1} max={1000000} empty={t('No limit', 'بلا حد')} busy={saving === `${row.id}minutes`} onSave={minutes => save(`${row.id}minutes`, { row: { id: row.id, minutes } })} /></td>
-                  {withAi && <td data-label={t('AI minutes a month', 'دقائق الذكاء الاصطناعي شهريًا')}><NumberField hidden label={t('AI minutes a month for {name}', 'دقائق الذكاء الاصطناعي شهريًا لـ {name}', { name: rowName(row) })} value={row.aiMinutes} min={0} max={1000000} empty={t('Usual: {count}', 'المعتاد: {count}', { count: view.ai.minutes.toLocaleString('en-US') })} busy={saving === `${row.id}aiMinutes`} onSave={aiMinutes => save(`${row.id}aiMinutes`, { row: { id: row.id, aiMinutes } })} /></td>}
+                  {withAi && <td data-label={t('AI', 'الذكاء الاصطناعي')}><button type="button" role="switch" className="sdk-switch" aria-checked={row.ai} aria-label={t('AI for {name}', 'الذكاء الاصطناعي لـ {name}', { name: rowName(row) })} disabled={saving === `${row.id}ai`} onClick={() => void save(`${row.id}ai`, { row: { id: row.id, ai: !row.ai } })}><i /></button></td>}
+                  {withVoice && <td data-label={t('AI minutes a month', 'دقائق الذكاء الاصطناعي شهريًا')}>{row.ai ? <NumberField hidden label={t('AI minutes a month for {name}', 'دقائق الذكاء الاصطناعي شهريًا لـ {name}', { name: rowName(row) })} value={row.aiMinutes} min={0} max={1000000} empty={t('Usual: {count}', 'المعتاد: {count}', { count: view.ai.minutes.toLocaleString('en-US') })} busy={saving === `${row.id}aiMinutes`} onSave={aiMinutes => save(`${row.id}aiMinutes`, { row: { id: row.id, aiMinutes } })} /> : <small>{t('Not open', 'غير مفتوح')}</small>}</td>}
                   <td data-label={t('Used this month', 'المستخدم هذا الشهر')}>{row.accounts ? <span>{t('{count} min', '{count} دقيقة', { count: row.used.toLocaleString('en-US') })}{row.aiUsed > 0 && <small>{t('AI: {count} min', 'المساعد الذكي: {count} دقيقة', { count: row.aiUsed.toLocaleString('en-US') })}</small>}{platform && <small>{t('In {count} accounts', 'عدد الحسابات: {count}', { count: row.accounts })}</small>}</span> : <small>{t('Not used yet', 'لم تُستخدم بعد')}</small>}</td>
                 </tr>)}</tbody>
               </table>
@@ -188,6 +190,7 @@ function AiCard({ ai, currency, saving, save }: { ai: View['ai']; currency: stri
         <div><h2><Sparkles size={18} />{t('AI assistant', 'المساعد الذكي')}</h2><p>{t('It talks to visitors by voice when the account turns it on. The company you choose charges your key for every minute.', 'يتحدث مع الزوار بالصوت عندما يفعّله الحساب. تحاسب الشركة التي تختارها مفتاحك على كل دقيقة.')}</p></div>
         <span className="sdk-pill" data-tone={ai.on ? 'good' : 'plain'}>{ai.on ? t('Ready with {company}', 'جاهز مع {company}', { company: COMPANY[chosen] }) : t('Needs a key', 'يحتاج مفتاحًا')}</span>
       </div>
+      {Object.values(ai.keys ?? {}).some(Boolean) && <p className="sdk-info">{t('Nobody has the AI until you open it. Turn on "AI" next to an admin in the list below. That admin then opens it for the accounts they choose.', 'لا أحد لديه الذكاء الاصطناعي حتى تفتحه أنت. فعّل «الذكاء الاصطناعي» بجانب المسؤول في القائمة بالأسفل، ثم يفتحه هذا المسؤول للحسابات التي يختارها.')}</p>}
       <div className="sdk-choices" role="radiogroup" aria-label={t('Whose voice', 'صوت أي شركة')}>
         {(Object.keys(COMPANY) as VoiceName[]).map(voice => <button key={voice} type="button" role="radio" aria-checked={picked === voice} disabled={busy} onClick={() => void pick(voice)}>{COMPANY[voice]}</button>)}
       </div>

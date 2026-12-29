@@ -10,6 +10,7 @@ import { openHost, randomKey, sendMessage, showToVisitor, watchMessages, type Ch
 import { askDesk, blanksIn, bookingLink, isFile, pictureAhead, rememberDevice, shownFrom, slidesOf, watchDeskCall, type CallRecord, type DeskSettings, type FolderItem, type ItemKind } from './desk';
 import { agreementsOf, cameraError, deskError, money, sourceName, visitorName } from './deskText';
 import { useCopy } from './copy';
+import { EndingSoon, TimeLeft, useEndingSoon } from './EndingSoon';
 import { BLANK, clock, secureUrl } from './format';
 import { openDevice, trackOn } from './media';
 import { AgentTalk, NotesList } from './NotesList';
@@ -56,6 +57,7 @@ export function CallRoom({ callId, media, shown = {}, deskId, desk, small, onSma
   const showing = useRef(show), closed = useRef(false);
   useEffect(() => { showing.current = show; }, [show]);
   const over = call === null || call?.status === 'ended';
+  const soon = useEndingSoon(call?.expiresAt, !over), reminder = <EndingSoon ending={soon} tip={t('Agree on the next step before it ends.', 'اتفق على الخطوة التالية قبل أن تنتهي.')} />;
   const askTranslation = useCallback((id: string, to: string) => askDesk<{ text: string }>('translate', { callId, id, to }), [callId]);
   const translation = useChatTranslation(messages, 'host', call?.translate, askTranslation);
   const manager = useManager(call, over, media, view?.remote ?? null), { team } = manager;
@@ -200,7 +202,7 @@ export function CallRoom({ callId, media, shown = {}, deskId, desk, small, onSma
       </div>
     </div>
   );
-  if (small) return (
+  if (small) return (<>{reminder}
     <button type="button" className="sdk-mini" data-sound-only={!view?.remoteCamera} onClick={() => onSmall(false)} aria-label={t('Return to the call with {name}', 'العودة إلى المكالمة مع {name}', { name })}>
       {view?.remote && <StreamVideo stream={view.remote} className="sdk-mini-video" />}
       {!(view?.remote && view.remoteCamera) && <span className="slv-letter">{[...name][0]}</span>}
@@ -208,15 +210,17 @@ export function CallRoom({ callId, media, shown = {}, deskId, desk, small, onSma
       {team && (team.mode === 'join' || team.voice) && manager.stream && <StreamVideo stream={manager.stream} className="sdk-hidden" />}
       <span data-live={phase === 'live'}>{status}{unread > 0 && <i>{unread}</i>}</span>
     </button>
-  );
+  </>);
 
   const tabs: [Panel, string][] = [['script', t('Script', 'النص')], ...(answers.length ? [['answers', t('Answers', 'الإجابات')] as [Panel, string]] : []), ['folder', t('Folder', 'المجلد')], ['chat', t('Chat', 'المحادثة')], ['customer', t('Customer', 'العميل')]];
   const current = desk.script[Math.min(step, desk.script.length - 1)];
   return (
     <div className="sdk-room" role="dialog" aria-modal="true" aria-label={t('On a call with {name}', 'مكالمة مع {name}', { name })}>
+      {reminder}
       <header className="sdk-room-head">
         <b>{t('On a call with {name}', 'مكالمة مع {name}', { name })}</b>
         <span className="sdk-live" data-live={phase === 'live'} role="status">{status}</span>
+        <TimeLeft ending={soon} />
         <RecordingLine recording={recording} onStop={stopRecording} />
         {paid && <span className="sdk-paid" role="status"><BadgeCheck size={17} />{paid}</span>}
         {signed && <span className="sdk-paid" role="status"><FileSignature size={17} />{t('Signed: {title}', 'تم التوقيع: {title}', { title: signed.title })}</span>}

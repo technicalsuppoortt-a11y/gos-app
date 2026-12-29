@@ -5,6 +5,7 @@
  * What was read is put aside, like the text of any other file: the assistant uses it after a manager has checked it.
  */
 import { logger } from 'firebase-functions';
+import { needAi } from './sales-desk-ai-access.js';
 import { fileOf, ITEM_LETTERS, mark, note } from './sales-desk-knowledge.js';
 import { deskFrom, refuse } from './sales-desk-settings.js';
 import { watchFilm, watcherOf } from './sales-desk-voice.js';
@@ -40,6 +41,7 @@ const allowed = async db => (await db.doc('salesDeskAdmins/platform').get()).dat
 
 /** A manager's page asks for a film to be read. `limit` counts the films of a day. */
 export async function askForFilm(db, root, tenantId, item, now, { bucket, limit }) {
+  await needAi(db, tenantId);
   const watcher = await watcherOf(db, now);
   if (!watcher) throw refuse('failed-precondition', 'ai-off', 'The platform has no AI key yet.');
   try {
@@ -82,7 +84,7 @@ export async function readFilm(db, { tenantId, itemId, bucket, now = Date.now })
     const item = await itemNow(), desk = deskFrom((await root.get()).data());
     if (item) {
       const film = await sourceOf(bucket, tenantId, url, await watcherOf(db, now()));
-      const seen = await watchFilm(db, { ...film, now: now(), minutes: MINUTES, schema: SCHEMA, instructions: INSTRUCTIONS, input: `The film is called "${item.title.replace(/\s+/g, ' ').slice(0, 120)}".`, languages: [...new Set([desk.language, 'ar', 'en'])], keywords: [desk.name, item.title].map(word => word.replace(/[<>\r\n]/g, ' ').trim()).filter(Boolean) });
+      const seen = await watchFilm(db, { tenantId, ...film, now: now(), minutes: MINUTES, schema: SCHEMA, instructions: INSTRUCTIONS, input: `The film is called "${item.title.replace(/\s+/g, ' ').slice(0, 120)}".`, languages: [...new Set([desk.language, 'ar', 'en'])], keywords: [desk.name, item.title].map(word => word.replace(/[<>\r\n]/g, ' ').trim()).filter(Boolean) });
       text = seen.text.trim().slice(0, ITEM_LETTERS);
       result = text ? { draft: true, ...(seen.heard ? { heard: true } : {}) } : { problem: 'film-empty' };
     }

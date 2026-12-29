@@ -48,7 +48,8 @@ try {
   await Promise.all(touched.map(path => db.doc(path).delete()));
   const [boss, partner, plain] = [await person('boss', { role: 'SUPER_ADMIN' }), await person('partner', { role: 'ADMIN' }), await person('plain', { role: 'ADMIN' })];
   await db.doc('settings/platformTools').set({ tools: { 'ai-sales-agent': { enabled: true, status: 'Active', admins: null, accounts: null } }, revision: 1 });
-  const under = async admin => { const one = await person(`shop-${admin?.uid.slice(0, 4) ?? 'own'}`, admin ? { supportParentId: admin.uid } : {}, admin ? { supportParentId: admin.uid, billingOwnerId: admin.uid } : {}); if (admin) await db.doc(`settings/platformTools_admin_${admin.uid}`).set({ tools: { 'ai-sales-agent': { enabled: true, status: 'Active' } } }); return one; };
+  for (const id of ['none', partner.uid, plain.uid, boss.uid]) await db.doc(`salesDeskAdmins/${id}`).set({ ai: true });
+  const under = async admin => { const one = await person(`shop-${admin?.uid.slice(0, 4) ?? 'own'}`, admin ? { supportParentId: admin.uid } : {}, admin ? { supportParentId: admin.uid, billingOwnerId: admin.uid } : {}); if (admin) await db.doc(`settings/platformTools_admin_${admin.uid}`).set({ tools: { 'ai-sales-agent': { enabled: true, status: 'Active' } } }); await db.doc(`salesDesks/${one.tenantId}/state/limits`).set({ ai: true }); return one; };
   const own = await under(null), shop = await under(partner), other = await under(plain);
   await db.doc(`dashboardBrands/${partner.uid}`).set({ values: { name: 'Orbit Cloud' } });
   await Promise.all([

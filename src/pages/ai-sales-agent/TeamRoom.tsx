@@ -5,6 +5,7 @@ import { openHost, randomKey, showToVisitor } from './callStore';
 import { useCopy } from './copy';
 import { askTeam, leaveCoaching, watchDeskCall, type CallRecord, type CallTeam } from './desk';
 import { cameraError, deskError, visitorName } from './deskText';
+import { EndingSoon, TimeLeft, useEndingSoon } from './EndingSoon';
 import { when } from './format';
 import { useSince } from './IncomingCall';
 import { refusal } from './liveApi';
@@ -38,7 +39,7 @@ export function TeamRoom({ coach, deskId }: { coach: { call: CallRecord; team: C
   // Another page of this manager may have taken over, or the server let go of a page that was quiet for too long.
   const mine = call?.team?.room === team.room;
   useEffect(() => { if (mine) here.current = true; else if (here.current) setGone(true); }, [mine]);
-  const over = gone || !call || call.status !== 'live';
+  const over = gone || !call || call.status !== 'live', ending = useEndingSoon(call?.expiresAt, !over);
 
   const rooms = useCallback(() => [team.room, team.guestRoom].filter(Boolean), [team.room, team.guestRoom]);
   useEffect(() => {
@@ -103,9 +104,11 @@ export function TeamRoom({ coach, deskId }: { coach: { call: CallRecord; team: C
   );
   return (
     <div className="sdk-room sdk-coaching" role="dialog" aria-modal="true" aria-label={t('On {rep}\'s call with {name}', 'في مكالمة {rep} مع {name}', { rep, name: visitor })}>
+      <EndingSoon ending={ending} />
       <header className="sdk-room-head">
         <b>{t('On {rep}\'s call with {name}', 'في مكالمة {rep} مع {name}', { rep, name: visitor })}</b>
         <span className="sdk-live" data-live={connected} role="status">{connected ? since : t('Connecting…', 'جارٍ الاتصال…')}</span>
+        <TimeLeft ending={ending} />
         <button type="button" className="sdk-end" onClick={leaveCoaching}><LogOut size={17} className="slv-flip" />{joined ? t('Leave the call', 'مغادرة المكالمة') : t('Stop listening', 'إيقاف الاستماع')}</button>
       </header>
       {error && <p className="sac-error" role="alert">{error}</p>}

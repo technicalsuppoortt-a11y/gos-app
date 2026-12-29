@@ -307,3 +307,21 @@ html[dir=rtl] .slv-flip.slv-flip{scale:1}
 .slv-translate>svg{flex:none}
 .slv-translate>span{flex:1;min-width:0}
 .slv-translate button{flex:none;min-height:40px;padding:0 13px;border:1px solid var(--sac-line);border-radius:10px;background:var(--sac-card);color:var(--sac-ink);font:inherit;font-weight:700;cursor:pointer}
+
+/* The reminder before a call reaches its longest time. It stands on top of the call, of a page with the call in its corner, and of any window. */
+.slv-ending{position:fixed;inset-block-start:max(12px,env(safe-area-inset-top));inset-inline:12px;z-index:2147482000;display:flex;align-items:center;gap:12px;width:fit-content;max-width:min(520px,calc(100% - 24px));margin-inline:auto;padding:11px 14px;box-sizing:border-box;border:1px solid #FFFFFF33;border-radius:16px;background:var(--sac-night);color:#fff;box-shadow:0 18px 50px -14px #0E1033;animation:slv-ending .35s ease-out}
+.slv-ending>svg{flex:none;color:#FCD34D;transform-origin:50% 60%;animation:slv-ending-ring .5s ease-in-out .3s 3}
+.slv-ending p{margin:0;color:#fff;font-size:15px;line-height:1.45}
+.slv-ending p b{display:block}
+.slv-ending p small{color:var(--sac-pale);font-size:13.5px}
+.slv-ending>span{flex:none;padding:4px 11px;border-radius:99px;background:#FCD34D;color:#1E1B4B;font-weight:700;font-variant-numeric:tabular-nums}
+.slv-ending[data-last=true]>span{background:#D92D20;color:#fff}
+.slv-ending>button{flex:none;display:grid;place-items:center;width:40px;height:40px;margin-inline-end:-6px;padding:0;border:0;border-radius:50%;background:none;color:#fff;cursor:pointer}
+.slv-ending>button:hover{background:#FFFFFF1F}
+.slv-left{display:inline-flex;align-items:center;gap:6px;padding:4px 11px;border-radius:99px;background:#FCD34D;color:#1E1B4B;font-size:13px;font-weight:700;font-variant-numeric:tabular-nums}
+.slv-left[data-last=true]{background:#D92D20;color:#fff}
+.slv-video header .slv-left{margin-inline-start:0;padding:6px 11px;background:#FCD34D;font-size:13px}
+.slv-video header .slv-left[data-last=true]{background:#D92D20}
+@keyframes slv-ending{from{opacity:0;transform:translateY(-14px)}}
+@keyframes slv-ending-ring{25%{transform:rotate(14deg)}75%{transform:rotate(-14deg)}}
+@media (prefers-reduced-motion:reduce){.slv-ending,.slv-ending>svg{animation:none}}

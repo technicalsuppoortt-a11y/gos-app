@@ -4,6 +4,7 @@ import { AgreementSign } from './AgreementSign';
 import { CallChat } from './CallChat';
 import { useChatTranslation } from './chatTranslation';
 import { useCopy } from './copy';
+import { TimeLeft, type Ending } from './EndingSoon';
 import { clock } from './format';
 import { canOpenDevices } from './media';
 import { DeviceButtons, deviceWords } from './JoinSwitches';
@@ -14,7 +15,7 @@ import { RecordMark, RecordQuestion } from './RecordQuestion';
 import type { VisitorCall } from './useVisitorCall';
 
 /** The visitor's call: the salesperson on top, and what they show, or the chat, below. */
-export function LiveCall({ call, desk, onMinimise }: { call: VisitorCall; desk: PublicDesk; onMinimise: () => void }) {
+export function LiveCall({ call, desk, ending, onMinimise }: { call: VisitorCall; desk: PublicDesk; ending: Ending | null; onMinimise: () => void }) {
   const { t } = useCopy();
   const { local, remote, screen, live, video, messages, since } = call;
   const translation = useChatTranslation(messages, 'guest', live.translate, call.translate);
@@ -47,6 +48,7 @@ export function LiveCall({ call, desk, onMinimise }: { call: VisitorCall; desk: 
           <b><bdi>{name}</bdi></b>
           {live.show.micOff && !broken && <span className="slv-quiet"><MicOff size={14} aria-hidden="true" />{t('Microphone off', 'الميكروفون مغلق')}</span>}
           <span role="status" data-live={video === 'live'}>{status}</span>
+          <TimeLeft ending={ending} />
         </header>
         {local && call.devices.camera && !broken && <div className="slv-self"><StreamVideo stream={local} muted className="slv-self-video" /></div>}
         {call.deviceProblem && <p className="slv-device-note" role="alert">{deviceWords(call.deviceProblem, t)}</p>}

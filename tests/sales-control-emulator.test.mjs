@@ -43,7 +43,7 @@ async function call(account, { seconds = 0, video = 'connected' } = {}, rep = ac
   return { ...started, opened, visit, read: async () => (await record.get()).data() };
 }
 
-const touched = ['settings/platformTools', 'salesDeskAdmins/platform', 'communicationRates/sales_call', 'salesDeskAdmins/none'], before = await Promise.all(touched.map(async path => [path, (await db.doc(path).get()).data()]));
+const touched = ['settings/platformTools', 'salesDeskAdmins/platform', 'salesDeskAdmins/google', 'communicationRates/sales_call', 'salesDeskAdmins/none'], before = await Promise.all(touched.map(async path => [path, (await db.doc(path).get()).data()]));
 await Promise.all(touched.map(path => db.doc(path).delete()));
 await db.doc('settings/platformTools').set({ tools: { 'crm-pipeline': { enabled: true, status: 'Active', settings: { seats: 4 } } }, revision: 7 });
 try {
@@ -146,6 +146,36 @@ try {
     await boss.control('save', { longestCall: 10 });
     const open = await call(cairo), saved = await open.read(); assert.equal(Math.round((saved.expiresAt.toMillis() - saved.createdAt.toMillis()) / 60_000), 11);
     await open.visit('leave', { callId: open.callId });
+  });
+  await step('Nobody has the AI until the platform opens it for an admin, and that admin for an account', async () => {
+    const stops = async () => Promise.all([cairo, giza, luxor, direct, bossClient].map(async account => (await account.ask('join')).usage.ai.stop));
+    await boss.control('save', { row: { id: north.uid, on: true } });
+    let view = await boss.control(); assert.ok(view.rows.every(row => row.ai === false)); assert.deepEqual(await stops(), ['closed', 'closed', 'closed', 'closed', 'closed']);
+    let mine = await north.control(); assert.equal(mine.ai.open, false); assert.ok(mine.rows.every(row => row.ai === false));
+    await refused(north.control('save', { row: { id: cairo.tenantId, ai: true } }), 'ai-closed'); await refused(cairo.control('save', { row: { id: cairo.tenantId, ai: true } }), 'not-allowed');
+    await refused(boss.control('save', { row: { id: north.uid, ai: 'yes' } }), 'reload');
+    // Every paid use says no before a word goes to the AI company.
+    const { callId } = await call(cairo, { seconds: 61 });
+    await db.doc('salesDeskAdmins/google').set({ key: 'no-test-may-use-this-key', ending: '-key' });
+    await cairo.desk.set({ items: [{ id: 'prices', kind: 'pdf', title: 'Prices', url: 'https://files.example.com/prices.pdf' }] }, { merge: true });
+    await refused(cairo.ask('draftAnswers'), 'ai-closed'); await refused(cairo.ask('itemText', { act: 'read', item: 'prices' }), 'ai-closed'); await refused(cairo.ask('tryAgent', { act: 'join', offer: `v=0\r\n${'a=x\r\n'.repeat(20)}`, agent: {} }), 'ai-closed');
+    await cairo.desk.collection('calls').doc(callId).set({ visitor: { email: 'mona@example.com' } }, { merge: true });
+    const letter = await cairo.ask('followUp', { act: 'draft', callId }); assert.deepEqual([letter.ai, letter.subject, letter.body], [false, '', ''], 'the email starts empty');
+    // The first switch alone opens nothing for the admin's accounts, only for the admin's own workspace.
+    view = await boss.control('save', { row: { id: north.uid, ai: true } }); assert.equal(rowOf(view, north.uid).ai, true); assert.equal(rowOf(view, south.uid).ai, false);
+    assert.deepEqual(await stops(), ['closed', 'closed', 'closed', 'closed', 'closed']);
+    await db.doc(`salesDesks/${north.tenantId}`).set({ adminId: north.uid }, { merge: true }); const { aiOpen } = await import('../functions/sales-desk-ai-access.js'); assert.equal(await aiOpen(db, north.tenantId), true);
+    mine = await north.control('save', { row: { id: cairo.tenantId, ai: true } }); assert.equal(mine.ai.open, true); assert.equal(rowOf(mine, cairo.tenantId).ai, true); assert.equal(rowOf(mine, giza.tenantId).ai, false);
+    const [first, ...others] = await stops(); assert.notEqual(first, 'closed'); assert.deepEqual(others, ['closed', 'closed', 'closed', 'closed']);
+    await refused(south.control('save', { row: { id: cairo.tenantId, ai: false } }), 'not-allowed'); await refused(giza.ask('draftAnswers'), 'ai-closed');
+    // Accounts with no admin, and those right under the super admin, need the first switch only.
+    await boss.control('save', { row: { id: 'none', ai: true } }); await boss.control('save', { row: { id: boss.uid, ai: true } }); assert.deepEqual((await stops()).map(stop => stop === 'closed'), [false, true, true, false, false]);
+    await boss.control('save', { view: 'admin', row: { id: bossClient.tenantId, ai: false } }); assert.equal((await stops())[4], 'closed');
+    // Closed above: closed below at once. The admin's own choice is still there when it opens again.
+    await boss.control('save', { row: { id: north.uid, ai: false } }); assert.equal((await stops())[0], 'closed'); await refused(cairo.ask('draftAnswers'), 'ai-closed');
+    await north.control('save', { row: { id: cairo.tenantId, reps: 5 } });
+    await boss.control('save', { row: { id: north.uid, ai: true } }); assert.notEqual((await stops())[0], 'closed');
+    await north.control('save', { row: { id: cairo.tenantId, ai: false } }); assert.equal((await stops())[0], 'closed');
   });
   await step('Switched off during a call: that call can be finished and written up, and no new one starts', async () => {
     await cairo.ready(); const open = await call(cairo); await cairo.ask('accept', { callId: open.callId });

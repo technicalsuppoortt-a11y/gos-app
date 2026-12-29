@@ -55,6 +55,7 @@ export function deskError(error: unknown, t: Copy): string {
     case 'answers': return t('Write what they say and a short hint. You can keep up to 40 answers.', 'اكتب ما يقوله العميل وتلميحًا قصيرًا. يمكنك حفظ 40 إجابة كحد أقصى.');
     case 'no-texts': return t('Add your script or an offer first. The AI writes only from your own texts.', 'أضف نص المبيعات أو عرضًا أولًا. يكتب الذكاء الاصطناعي من نصوصك فقط.');
     case 'ai-off': return t('The platform has no AI key yet, so the AI cannot write. You can still add answers yourself.', 'لا يوجد مفتاح ذكاء اصطناعي في المنصة بعد، لذلك لا يمكنه الكتابة. ما زال بإمكانك إضافة الإجابات بنفسك.');
+    case 'ai-closed': return t('The AI is not open for this account. Ask your admin to open it.', 'المساعد الذكي غير مفتوح لهذا الحساب. اطلب من المسؤول فتحه.');
     case 'ai': return t('The AI did not answer. Try again in a minute.', 'لم يرد الذكاء الاصطناعي. حاول مرة أخرى بعد دقيقة.');
     case 'customer': return t('Enter the customer\'s name.', 'اكتب اسم العميل.');
     case 'terms': return t('Write the text of the agreement.', 'اكتب نص الاتفاق.');
@@ -98,6 +99,7 @@ export function controlError(error: unknown, t: Copy): string {
     case 'key': return t('This does not look like a key for this voice. Copy it again from the page where you made it.', 'هذا لا يبدو مفتاحًا لهذا الصوت. انسخه مرة أخرى من الصفحة التي أنشأته فيها.');
     case 'key-refused': return t('This key was not accepted. Check that it is active, then try again.', 'لم يُقبل هذا المفتاح. تأكد أنه مفعّل ثم حاول مرة أخرى.');
     case 'price': return t('Enter a price from 0 to 100.', 'اكتب سعرًا من 0 إلى 100.');
+    case 'ai-closed': return t('The platform has not opened the AI for you yet. Ask support to open it.', 'لم تفتح المنصة الذكاء الاصطناعي لك بعد. اطلب من الدعم فتحه.');
     case 'not-allowed': return t('You do not have access to change this.', 'ليست لديك صلاحية لتغيير هذا.');
     default: return deskError(error, t);
   }

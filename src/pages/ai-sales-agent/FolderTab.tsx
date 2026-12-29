@@ -8,6 +8,7 @@ import type { Language } from '../../store/slices/uiSlice';
 import { AgreementForm } from './AgreementForm';
 import { exampleFrom } from './agreements';
 import { AgreementSheet } from './AgreementSheet';
+import { useAiOpen } from './aiOpen';
 import { AnswersCard } from './AnswersCard';
 import { CopyLanguage, useCopy } from './copy';
 import { blanksIn, saveDesk, shownFrom, useDesk, type DeskSettings, type FolderItem, type ItemKind, type ScriptStep } from './desk';
@@ -30,7 +31,7 @@ function kindOf(media: WorkspaceMediaItem): ItemKind {
 
 /** What the team can put on the customer's screen, and the lines they say. Every change is saved at once. */
 export function FolderTab({ desk }: { desk: DeskSettings }) {
-  const { t } = useCopy();
+  const { t } = useCopy(), withAi = useAiOpen();
   const { deskId } = useDesk();
   const [editing, setEditing] = useState<FolderItem | null>(null);
   const [preview, setPreview] = useState<FolderItem | null>(null);
@@ -84,7 +85,7 @@ export function FolderTab({ desk }: { desk: DeskSettings }) {
         </div>
         {!desk.items.length ? <div className="sdk-first"><p>{t('Nothing here yet. Start from a ready template for your kind of business, and see how it looks to a customer before you add it.', 'لا يوجد شيء بعد. ابدأ من قالب جاهز لنوع نشاطك، وشاهد كيف يراه العميل قبل أن تضيفه.')}</p><button type="button" className="sac-primary" onClick={() => setGallery(true)}><LayoutTemplate size={16} />{t('See the templates', 'شاهد القوالب')}</button></div> : <ul className="sdk-rows">{desk.items.map((item, at) => { const Icon = ICONS[item.kind], blanks = item.kind === 'agreement' ? [] : blanksIn(item); return <li key={item.id}>
           <span className="slv-file-icon"><Icon size={18} /></span>
-          <div><b><bdi>{item.title.replace(BLANK, '$1')}</bdi></b>{blanks.length > 0 ? <small className="sdk-unfinished">{t('Fill in first: {blanks}', 'أكمل أولًا: {blanks}', { blanks: blanks.join(', ') })}</small> : <small>{[kindName(item.kind, t), item.price, item.kind !== 'agreement' && (item.ai === false ? t('Not for the AI', 'ليس للمساعد الذكي') : t('The AI may show it', 'يمكن للمساعد الذكي عرضه'))].filter(Boolean).join(' · ')}</small>}</div>
+          <div><b><bdi>{item.title.replace(BLANK, '$1')}</bdi></b>{blanks.length > 0 ? <small className="sdk-unfinished">{t('Fill in first: {blanks}', 'أكمل أولًا: {blanks}', { blanks: blanks.join(', ') })}</small> : <small>{[kindName(item.kind, t), item.price, withAi && item.kind !== 'agreement' && (item.ai === false ? t('Not for the AI', 'ليس للمساعد الذكي') : t('The AI may show it', 'يمكن للمساعد الذكي عرضه'))].filter(Boolean).join(' · ')}</small>}</div>
           <div className="sdk-row-actions">
             <button type="button" className="sdk-text" onClick={() => setPreview(item)}>{t('Preview', 'معاينة')}</button>
             <button type="button" className="sdk-icon" aria-label={t('Edit {name}', 'تعديل {name}', { name: item.title })} onClick={() => setEditing(item)}><Pencil size={16} /></button>
