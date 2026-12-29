@@ -7,10 +7,10 @@ import { CallChat } from './CallChat';
 import { useChatTranslation } from './chatTranslation';
 import { HostSession, type HostView } from './callSession';
 import { openHost, randomKey, sendMessage, showToVisitor, watchMessages, type ChatMessage, type Shown } from './callStore';
-import { askDesk, bookingLink, isFile, pictureAhead, rememberDevice, shownFrom, slidesOf, watchDeskCall, type CallRecord, type DeskSettings, type FolderItem, type ItemKind } from './desk';
+import { askDesk, blanksIn, bookingLink, isFile, pictureAhead, rememberDevice, shownFrom, slidesOf, watchDeskCall, type CallRecord, type DeskSettings, type FolderItem, type ItemKind } from './desk';
 import { agreementsOf, cameraError, deskError, money, sourceName, visitorName } from './deskText';
 import { useCopy } from './copy';
-import { clock, secureUrl } from './format';
+import { BLANK, clock, secureUrl } from './format';
 import { openDevice, trackOn } from './media';
 import { AgentTalk, NotesList } from './NotesList';
 import { ResultForm, type Notes } from './ResultForm';
@@ -26,8 +26,8 @@ const KIND_ICONS: Record<ItemKind, typeof FileText> = { slide: Presentation, ima
 const SCREEN_SIZE = { width: { max: 1920 }, height: { max: 1200 }, frameRate: { ideal: 15, max: 15 } };
 const canShareScreen = typeof navigator !== 'undefined' && typeof navigator.mediaDevices?.getDisplayMedia === 'function';
 
-/** The visitor's page also says when the salesperson's camera or microphone is off, and while the sound is recorded. */
-const shownWith = (show: Shown, media: MediaStream, recording = false): Shown => ({ ...show, ...(media.getVideoTracks().length ? {} : { cameraOff: true }), ...(trackOn(media, 'audio') ? {} : { micOff: true }), ...(recording ? { recording: true } : {}) });
+/** The visitor's page also says when the salesperson's camera or microphone is off, and while it is recorded. */
+const shownWith = (show: Shown, media: MediaStream, recording: Shown['recording'] = false): Shown => ({ ...show, ...(media.getVideoTracks().length ? {} : { cameraOff: true }), ...(trackOn(media, 'audio') ? {} : { micOff: true }), ...(recording ? { recording } : {}) });
 
 /** The salesperson's side of a call. It stays alive while they look at other pages; `small` shows it as a corner tile. */
 export function CallRoom({ callId, media, shown = {}, deskId, desk, small, onSmall, onClose }: { callId: string; media: MediaStream; shown?: Shown; deskId: string; desk: DeskSettings; small: boolean; onSmall: (small: boolean) => void; onClose: () => void }) {
@@ -59,8 +59,15 @@ export function CallRoom({ callId, media, shown = {}, deskId, desk, small, onSma
   const askTranslation = useCallback((id: string, to: string) => askDesk<{ text: string }>('translate', { callId, id, to }), [callId]);
   const translation = useChatTranslation(messages, 'host', call?.translate, askTranslation);
   const manager = useManager(call, over, media, view?.remote ?? null), { team } = manager;
-  const { recording, stop: stopRecording } = useCallRecorder(callId, call?.record, over, { us: media, them: view?.remote ?? null, team: team?.mode === 'join' ? manager.stream : null });
-  const taped = useRef(false);
+  const name = call ? visitorName(call, t) : t('Visitor', 'الزائر'), joined = team?.mode === 'join' ? team : null, [font] = useState(() => getComputedStyle(document.body).fontFamily || 'sans-serif');
+  const { recording, stop: stopRecording } = useCallRecorder(callId, call?.record, over, { us: media, them: view?.remote ?? null, team: joined ? manager.stream : null }, {
+    show, screen, people: [
+      { who: 'us', name: call?.repName || t('Salesperson', 'موظف المبيعات'), stream: media }, ...(joined ? [{ who: 'team' as const, name: joined.name, stream: manager.cameraOff ? null : manager.stream }] : []),
+      { who: 'them', name, stream: view?.remoteCamera ? view.remote : null },
+    ],
+    words: { font, now: t('Now', 'الآن'), withUs: t('With us', 'معنا'), onThisCall: t('On this call', 'سعر هذه المكالمة'), folder: t('Shared folder', 'مجلد مشترك'), film: t('Video', 'فيديو'), file: t('File', 'ملف'), link: t('Link', 'الرابط'), agreement: t('Agreement', 'اتفاق') },
+  });
+  const taped = useRef<Shown['recording']>(false);
 
   const fromAgent = Boolean(call?.agent), toldFirst = fromAgent || Boolean(call?.form);
 
@@ -106,8 +113,9 @@ export function CallRoom({ callId, media, shown = {}, deskId, desk, small, onSma
   }, [callId, media, t]);
   // The visitor sees the red dot for exactly as long as it records.
   useEffect(() => {
-    if (over || taped.current === (recording === 'on')) return;
-    taped.current = recording === 'on';
+    const now = recording === 'film' ? 'video' : recording === 'on';
+    if (over || taped.current === now) return;
+    taped.current = now;
     showToVisitor(callId, shownWith(showing.current, media, taped.current)).catch(() => undefined);
   }, [recording, over, callId, media]);
   // Off means off: the camera itself stops, so its light goes out. Turning it on asks for it again.
@@ -171,7 +179,6 @@ export function CallRoom({ callId, media, shown = {}, deskId, desk, small, onSma
   const answers = useMemo(() => desk.answers.filter(row => !row.draft), [desk.answers]);
   const booking = desk.fallbacks.find(row => row.kind === 'booking')?.slug;
   const slideAt = slides.findIndex(item => item.id === show.id && show.kind === 'slide');
-  const name = call ? visitorName(call, t) : t('Visitor', 'الزائر');
   const unread = panel === 'chat' && !small ? 0 : messages.slice(read).filter(message => message.from === 'guest').length;
   const phase = view?.phase ?? 'waiting';
   const status = {
@@ -298,7 +305,7 @@ function FolderPanel({ items, shown, customer, onShow, onAgreement, onLink }: { 
   return (
     <div className="sdk-folder">
       {!items.length && <p className="sdk-none">{t('The sales folder is empty. Add prices, files and offers in Sales folder.', 'مجلد المبيعات فارغ. أضف الأسعار والملفات والعروض من مجلد المبيعات.')}</p>}
-      <ul>{items.map(item => { const Icon = KIND_ICONS[item.kind]; return <li key={item.id}><button type="button" aria-pressed={shown === item.id} onClick={() => press(item)}><span className="slv-file-icon"><Icon size={17} /></span><b><bdi>{item.title}</bdi></b><small>{shown === item.id ? t('Showing', 'معروض') : item.kind === 'offer' ? item.price || t('Offer', 'عرض') : item.kind === 'agreement' ? t('To sign', 'للتوقيع') : t('Show', 'اعرض')}</small></button>
+      <ul>{items.map(item => { const Icon = KIND_ICONS[item.kind]; const open = item.kind !== 'agreement' && blanksIn(item).length > 0; return <li key={item.id}><button type="button" aria-pressed={shown === item.id} disabled={open} onClick={() => press(item)}><span className="slv-file-icon"><Icon size={17} /></span><b><bdi>{item.title.replace(BLANK, '$1')}</bdi></b><small>{open ? t('Not finished', 'غير مكتمل') : shown === item.id ? t('Showing', 'معروض') : item.kind === 'offer' ? item.price || t('Offer', 'عرض') : item.kind === 'agreement' ? t('To sign', 'للتوقيع') : t('Show', 'اعرض')}</small></button>
         {filling?.item.id === item.id && <form onSubmit={event => void fill(event)}>
           <button type="button" className="slv-close" aria-label={t('Close', 'إغلاق')} onClick={() => setFilling(null)}><X size={17} /></button>
           <label>{t('Customer\'s name', 'اسم العميل')}<input required autoFocus maxLength={120} dir="auto" value={filling.name} onChange={event => setFilling({ ...filling, name: event.target.value })} /></label>

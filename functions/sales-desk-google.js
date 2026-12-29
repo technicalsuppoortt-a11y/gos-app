@@ -29,15 +29,35 @@ export async function open(key, { setup, until, now }) {
 }
 
 /** A written answer in a fixed shape. */
-export async function write(key, { instructions, input, schema, file, wait = 45_000 }) {
+export async function write(key, { instructions, input, schema, file, film, wait = 45_000 }) {
   const answer = await google(`models/${WRITER}:generateContent`, key, {
-    systemInstruction: { parts: [{ text: instructions }] }, contents: [{ role: 'user', parts: [{ text: input }, ...(file ? [{ inlineData: { mimeType: file.type, data: file.data } }] : [])] }],
+    systemInstruction: { parts: [{ text: instructions }] }, contents: [{ role: 'user', parts: [...(film ? [{ fileData: { fileUri: film.uri, ...(film.type ? { mimeType: film.type } : {}) }, videoMetadata: { endOffset: `${film.minutes * 60}s` } }] : []), { text: input }, ...(file ? [{ inlineData: { mimeType: file.type, data: file.data } }] : [])] }],
     generationConfig: { responseFormat: { text: { mimeType: 'APPLICATION_JSON', schema } } },
   }, wait);
   const [first] = answer.candidates ?? [];
   if (first?.finishReason !== 'STOP') throw new Error(`Google stopped early: ${first?.finishReason ?? answer.promptFeedback?.blockReason ?? 'no answer'}`);
   return first.content.parts.filter(part => !part.thought).map(part => part.text ?? '').join('');
 }
+
+const PIECE = 8 * 1024 * 1024;
+/** Lends Google a film in pieces, so the server never holds all of it. Google itself forgets it after two days; `forget` does so at once. */
+export async function upload(key, { type, size, part }) {
+  const send = async (address, headers, body) => {
+    const answer = await fetch(address, { method: 'POST', headers: { 'x-goog-api-key': key, ...headers }, body, signal: AbortSignal.timeout(90_000) });
+    if (!answer.ok) throw new Error(`Google answered ${answer.status} to a film`);
+    return answer;
+  };
+  const place = (await send(`${base()}/upload/v1beta/files`, { 'X-Goog-Upload-Protocol': 'resumable', 'X-Goog-Upload-Command': 'start', 'X-Goog-Upload-Header-Content-Length': String(size), 'X-Goog-Upload-Header-Content-Type': type, 'Content-Type': 'application/json' }, JSON.stringify({ file: { display_name: 'film' } }))).headers.get('x-goog-upload-url');
+  let file;
+  for (let from = 0; from < size; from += PIECE) {
+    const to = Math.min(size, from + PIECE), answer = await send(place, { 'X-Goog-Upload-Offset': String(from), 'X-Goog-Upload-Command': to === size ? 'upload, finalize' : 'upload' }, await part(from, to));
+    if (to === size) ({ file } = await answer.json());
+  }
+  for (let tries = 0; file.state === 'PROCESSING' && tries < 40; tries += 1) { await new Promise(done => setTimeout(done, Number(process.env.SALES_AI_PATIENCE) || 4000)); file = await google(file.name, key); }
+  if (file.state && file.state !== 'ACTIVE') { await forget(key, file.name); throw new Error(`Google could not open a film: ${file.state}`); }
+  return { uri: file.uri, name: file.name, type };
+}
+export const forget = (key, name) => fetch(`${base()}/v1beta/${name}`, { method: 'DELETE', headers: { 'x-goog-api-key': key }, signal: AbortSignal.timeout(10_000) }).catch(() => undefined);
 
 /** Everything Google needs to know for one call. */
 export function setup({ instructions, tools, agent }) {

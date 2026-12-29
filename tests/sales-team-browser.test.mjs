@@ -40,6 +40,10 @@ try {
     const saved = (await members()).filter(row => row.role === 'Sales');
     assert.deepEqual(saved.map(row => row.name).sort(), ['Lina Samir', 'Omar Adel']);
     assert.ok(saved.every(row => row.permissions.includes('ai-sales-agent') && row.authUid));
+    // Both stand in the sales team before they have signed in.
+    await owner.goto(`${site.origin}${page}?tab=settings&as=sara`); await owner.getByRole('switch', { name: 'Calls ring for Lina Samir' }).waitFor();
+    assert.equal(await owner.locator('.sdk-rows li').filter({ hasText: 'Not signed in yet' }).count(), 2); await owner.getByRole('heading', { name: 'Sales team' }).scrollIntoViewIfNeeded(); await shot(owner, 't3b-team-at-once-en');
+    await owner.goto(`${site.origin}${page}?as=sara`); await owner.locator('.sdk-team li').filter({ hasText: 'Omar Adel' }).getByText('Not signed in yet').waitFor(); await shot(owner, 't3c-team-now-en');
     slug = (await desk.get()).data().slug;
   });
 

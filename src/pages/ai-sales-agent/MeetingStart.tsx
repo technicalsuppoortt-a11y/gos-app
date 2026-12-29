@@ -4,7 +4,7 @@ import { browserStorage } from '../../utils/browserStorage';
 import { useCopy } from './copy';
 import { askingFor, joinNote, JoinSwitches } from './JoinSwitches';
 import { openMeeting, refusal, type MeetingInfo, type MeetingKey, type PublicDesk } from './liveApi';
-import { privacyNote } from './RecordQuestion';
+import { privacyNote, RecordNotice } from './RecordQuestion';
 import { refusalText, type VisitorCall } from './useVisitorCall';
 
 const MEETING = 'gos.live.meeting', CHECK_MS = 60_000;
@@ -63,12 +63,14 @@ export function MeetingStart({ desk, info, meeting, call, canTalkNow }: { desk: 
       <div className="slv-card slv-meeting">{info.service && <b><bdi>{info.service}</bdi></b>}<span><CalendarClock size={18} />{day}</span><strong><bdi>{hour(start)}</bdi> – <bdi>{hour(new Date(start.getTime() + info.duration * 60_000))}</bdi></strong></div>
       {open ? <>
         <JoinSwitches call={call} />
+        <RecordNotice desk={desk} />
         <button type="button" className="slv-cta" disabled={busy} onClick={() => void call.start({ name: info.name })}>
           <b>{t('Join the meeting', 'ادخل الموعد')}</b><span>{busy ? <Loader2 size={17} className="sac-spin" /> : <Video size={17} />}{busy ? askingFor(call.devices, t) : t('Opens here, nothing to install', 'يفتح هنا، دون تثبيت أي شيء')}</span>
         </button>
         <p className="slv-small">{joinNote(call.devices, t)} {privacyNote(desk, t)}</p>
       </> : <p>{t('The room opens here at {time}. Keep this page or the email.', 'تفتح الغرفة هنا الساعة {time}. احتفظ بهذه الصفحة أو بالرسالة.', { time: hour(new Date(info.opensAt)) })}</p>}
       {call.refused && <p className="sac-error" role="alert">{refusalText(call.refused, t)}</p>}
+      {!open && canTalkNow && <RecordNotice desk={desk} />}
       <div className="slv-meeting-more">
         {info.canChange && <button type="button" className="sac-secondary" onClick={() => changeMeeting(meeting, info)}><CalendarClock size={17} />{t('Move or cancel', 'غيّر الموعد أو ألغه')}</button>}
         {!open && canTalkNow && <button type="button" className="sac-secondary" disabled={busy} onClick={() => void call.start({ name: info.name })}><Video size={17} />{t('Talk to someone now', 'تحدث مع شخص الآن')}</button>}

@@ -1,0 +1,14 @@
+.aia-card textarea{width:100%;border:1px solid #353e54;border-radius:7px;padding:10px 12px;background:#101725;color:#eef0fa;font:inherit;font-size:13px;resize:vertical}
+.aia-card code{font-size:13px;text-align:start}
+.aia-switch.saw-switch-row{padding:0;border:0}
+.aia-actions{margin-top:auto}
+.aia-check{display:flex;align-items:center;gap:8px;font-size:12px}
+.saw-workspace .aia-check input{min-height:0;width:16px;height:16px;padding:0}
+.aia-bad{color:#dc2626}
+.aia-privacy>svg{flex-shrink:0}
+.aia-privacy{display:flex;gap:14px;align-items:flex-start}
+.aia-privacy>svg{color:#7C3AED}
+.saw-workspace .aia-privacy p{margin:6px 0 0}
+html:not(.dark) .aia-card .saw-pending{background:#fff5df;color:#815d26}
+html:not(.dark) .aia-card .saw-connected{background:#e7f8ef;color:#237554}
+html:not(.dark) .aia-card .saw-badge:not(.saw-pending,.saw-connected){background:#eef0f5;color:#535c73}

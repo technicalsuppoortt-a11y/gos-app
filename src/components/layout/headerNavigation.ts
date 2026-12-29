@@ -4,6 +4,10 @@ export function parentWorkspaceLocation(pathname: string, search = ''): string |
   if (!['dashboard', 'admin', 'super-admin'].includes(parts[0])) return null;
   const base = '/' + parts.slice(0, 2).join('/');
   const params = new URLSearchParams(search);
+  if (base === '/dashboard/finance' && (params.has('entry') || params.has('member'))) {
+    params.delete(params.has('entry') ? 'entry' : 'member');
+    return base + (params.size ? '?' + params.toString() : '');
+  }
   if (parts[0] === 'dashboard' && ['automation', 'follow-up', 'ai-followup'].includes(parts[1])) {
     if (params.has('flow') || params.has('draft')) {
       params.delete('flow'); params.delete('draft');

@@ -31,7 +31,7 @@ export const PLATFORM_SIDEBAR_TABS: readonly PlatformTabDefinition[] = [
   { key: 'templates', label: 'Templates', ar: 'القوالب', pages: ['dashboard-management', 'templates', 'funnel-templates'], defaultPath: '/super-admin/dashboard-management' },
   { key: 'usage_revenue', label: 'Usage & Revenue', ar: 'الاستخدام والإيرادات', pages: ['analytics'], defaultPath: '/super-admin/analytics' },
   { key: 'team_management', label: 'Team Management', ar: 'إدارة الفريق', pages: ['users'], defaultPath: '/super-admin/users' },
-  { key: 'system_settings', label: 'System Settings', ar: 'إعدادات النظام', pages: ['settings', 'ai-sales-agent'], defaultPath: '/super-admin/settings' },
+  { key: 'system_settings', label: 'System Settings', ar: 'إعدادات النظام', pages: ['settings', 'ai-sales-agent', 'ai-agents'], defaultPath: '/super-admin/settings' },
   {
     key: 'integrations',
     label: 'Integrations / Payment Methods / Meta App',
@@ -88,8 +88,8 @@ export function canOpenPlatformPage(
     && ((nested === 'new' && !leaf) || (Boolean(nested) && leaf === 'edit'));
   const validSubRoute = !nested || templateEditor || (page === 'clients' && Boolean(nested) && leaf === 'sub-users' && !extra);
   if (base !== 'super-admin' || !validSubRoute) return false;
-  // Only the super admin can change who gets a tool, whatever tabs a team member was given.
-  if (page === 'ai-sales-agent' && role !== 'SUPER_ADMIN') return false;
+  // Only the super admin can change who gets a tool or an AI agent's settings, whatever tabs a team member was given.
+  if (['ai-sales-agent', 'ai-agents'].includes(page) && role !== 'SUPER_ADMIN') return false;
 
   const activeTabKeys = resolveAllowedTabKeys(role, allowedTabs);
   const allowedPages = new Set(

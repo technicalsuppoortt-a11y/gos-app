@@ -24,6 +24,7 @@ export const platformModulePermissions: PermissionItem[] = [
   { id: 'booking', label: 'Booking & Calendar', path: '/dashboard/booking', category: 'module', description: 'Appointments & schedules' },
   { id: 'products', label: 'Products & Payments', path: '/dashboard/products-payments', category: 'module', description: 'Catalog, orders, requests & discounts' },
   { id: 'media-storage', label: 'Media Storage', path: '/dashboard/media-storage', category: 'module', description: 'Images, videos, audio & workspace files' },
+  { id: 'finance', label: 'Finance', path: '/dashboard/finance', category: 'module', description: 'Manage invoices, expenses, payroll and cash flow.' },
   { id: 'ads', label: 'Meta Ads', path: '/dashboard/ads', category: 'module', description: 'Facebook & Instagram ads, insights and the AI ads manager' },
   { id: 'analytics', label: 'Analytics', path: '/dashboard/analytics', category: 'module', description: 'Traffic & revenue reports' },
   { id: 'ai-sales-agent', label: 'AI Sales Agent', path: '/dashboard/ai-sales-agent', category: 'module', description: 'Live video calls with your sales team' },
@@ -315,6 +316,14 @@ export function normalizeMemberRecord(raw: Partial<Member> & Record<string, any>
       .map(([k]) => k);
   } else {
     perms = allIds;
+  }
+
+  // Legacy defaults and wildcard expansion must never grant Finance implicitly.
+  if (!isOwner) {
+    const modules = raw.allowedModules ?? raw.permissions;
+    const explicit = raw.tabPermissions?.finance ?? (/^admin$/i.test(raw.role ?? '') || (Array.isArray(modules) && modules.includes('finance')));
+    perms = perms.filter(key => key !== 'finance');
+    if (explicit) perms.push('finance');
   }
 
   // Expand legacy 'settings' into all settings:* tabs if no specific settings:* keys are present

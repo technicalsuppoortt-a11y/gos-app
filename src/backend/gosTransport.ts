@@ -144,7 +144,7 @@ export function createGosStreamTransport(
 }
 
 export function createGosTransport(baseUrl: string, token: TokenProvider, fetcher: typeof fetch = fetch, beforeRequest?: (path: string, method: string) => Promise<void>) {
-  return async function request<T>(path: string, options: { method?: string; body?: unknown; signal?: AbortSignal; public?: boolean; csv?: boolean; retries?: number; timeoutMs?: number; onResponse?: (status: number) => void } = {}): Promise<T> {
+  return async function request<T>(path: string, options: { method?: string; body?: unknown; signal?: AbortSignal; public?: boolean; csv?: boolean; responseType?: 'direct' | 'blob'; retries?: number; timeoutMs?: number; onResponse?: (status: number) => void } = {}): Promise<T> {
     const maxTransientRetries = Math.max(0, Math.min(4, options.retries ?? 0));
     const waitRetry = (ms: number) => new Promise<void>((resolve, reject) => {
       if (options.signal?.aborted) { reject(options.signal.reason || new DOMException('Aborted', 'AbortError')); return; }
@@ -189,6 +189,7 @@ export function createGosTransport(baseUrl: string, token: TokenProvider, fetche
           }
           options.onResponse?.(response.status);
           if (response.status === 204 && response.ok) return undefined as T;
+          if (options.responseType === 'blob' && response.ok) return await response.blob() as T;
           if (options.csv && response.ok) return await response.text() as T;
           const payload = await response.json().catch(() => null);
           if (!response.ok || payload?.success === false) {
@@ -201,6 +202,7 @@ export function createGosTransport(baseUrl: string, token: TokenProvider, fetche
               { ...(errors && typeof errors === 'object' && !Array.isArray(errors) ? errors : {}), ...(response.status === 429 ? { retryAfterMs: Math.max(0, Number(response.headers.get('Retry-After')) * 1000 || Date.parse(response.headers.get('Retry-After') || '') - Date.now() || 30000) } : {}) },
             );
           }
+          if (options.responseType === 'direct' && payload != null) return payload as T;
           if (payload?.data === undefined) throw new Error('The Upklick API returned an unexpected response.');
           return payload.data as T;
         }

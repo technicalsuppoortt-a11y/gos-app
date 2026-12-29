@@ -88,6 +88,7 @@ function currencyHelpers(currency: CurrencyCode, locale: string, rates: Exchange
   };
   return {
     currency,
+    rates,
     convertPrice: (amountInUSD: number) => amountInUSD * rates[currency],
     convertAmount: (amount: number, source = 'USD', target: string = currency) =>
       convertCurrency(amount, source, target, rates) ?? amount,

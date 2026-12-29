@@ -1,0 +1,478 @@
+Finance	Financiën
+Manage invoices, expenses, payroll and cash flow.	Beheer facturen, uitgaven, lonen en kasstromen.
+Partial	Deels betaald
+Estimate	Schatting
+Missing opening	Beginsaldo ontbreekt
+Commitments exceed cash	Verplichtingen overschrijden de liquiditeit
+Forecast deficit	Verwacht tekort
+Earnings	Verdiensten
+Profit margin	Winstmarge
+Revenue growth	Omzetgroei
+Expense ratio	Kostenratio
+Payroll ratio	Lonen als percentage van omzet
+Marketing ratio	Marketing als percentage van omzet
+Commission ratio	Commissies als percentage van verkoop
+Average monthly expenses	Gemiddelde maanduitgaven
+Net cash flow	Netto kasstroom
+Recurring revenue	Terugkerende omzet
+Recurring expenses	Terugkerende uitgaven
+Cash in	Ontvangsten
+Cash out	Uitgaande betalingen
+Payables	Te betalen bedragen
+Remaining	Resterend
+Pending sales	Bestellingen in afwachting van betaling
+Salary	Salaris
+Collected	Geïnde bedragen
+Bps	Commissiepercentage
+Paid on	Betaald op
+Sale id	Verkoop-ID
+Order id	Bestel-ID
+Invoice id	Factuur-ID
+Lead id	Lead-ID
+Payroll id	Loonlijst-ID
+Schedule id	Schema-ID
+Next payment	Volgende betaling
+Adjustment	Correctie
+Tax bps	Belastingtarief
+Employee	Medewerker
+Cancel invoice	Factuur annuleren
+Void entry	Boeking terugdraaien
+Emails	E-mails
+Colour	Kleur
+Tax id	Belastingnummer
+Invoice template	Factuursjabloon
+Payslip template	Loonstrooksjabloon
+Cycle	Facturatiecyclus
+Kind	Factuurtype
+Paid by	Betaald door
+Due	Vervaldatum
+Party	Klant of leverancier
+Id	ID
+Source id	Bron-ID
+Recurring income	Terugkerende inkomsten
+Auto renew	Automatisch verlengen
+Bonus	Bonus
+Advances	Voorschotten
+Deductions	Inhoudingen
+Net	Netto
+Obligations	Verplichtingen
+Headroom	Bestedingsruimte
+Cash	Kasgeld
+Quarterly	Per kwartaal
+Profit	Nettowinst
+Payroll	Loonadministratie
+Expense	Uitgave
+Income	Inkomsten
+Sale	Verkoop
+Product id	Product-ID
+Department	Afdeling
+Uid	Medewerker-ID
+Void	Teruggedraaid
+Reserved	Gereserveerd
+Product commission	Productcommissie
+Pending commissions	Openstaande commissies
+Scheduled report	Gepland rapport
+External approved	Externe verzending goedgekeurd
+Approve this proposal?	Dit voorstel uitvoeren?
+Revise proposal	Voorstel aanpassen
+AI Accountant unavailable	AI-boekhouder niet beschikbaar
+Monthly financial summary	Maandelijks financieel overzicht
+How can I reduce expenses?	Hoe kan ik uitgaven verlagen?
+Plan next month’s budget	Plan het budget voor volgende maand
+Draft a customer invoice	Maak een conceptfactuur voor een klant
+Prepare payroll	Bereid de loonlijst voor
+Compare subscription prices	Vergelijk abonnementsprijzen
+AI Accountant	AI-boekhouder
+How can I help with your finances today?	Hoe kan ik vandaag helpen met uw financiën?
+Ask the accountant	Vraag de boekhouder
+Request failed	Verzoek mislukt
+Salaries	Salarissen
+Contractors	Opdrachtnemers
+Rent	Huur
+Operations	Operaties
+Equipment	Apparatuur
+Travel	Reizen
+Recurring expense	Terugkerende uitgave
+Invalid amount	Ongeldig bedrag
+Schedules	Schema’s
+Create Transaction	Transactie aanmaken
+Supplier	Leverancier
+Reimbursement	Kostenvergoeding
+Bills	Privérekeningen
+Auto renewal	Automatische verlenging
+Add item	Regel toevoegen
+Expenses	Uitgaven
+Available cash	Beschikbare middelen
+Checkouts awaiting payment	Bestellingen in afwachting van betaling
+No opening balance	Geen beginsaldo
+Latest transactions	Laatste transacties
+AI Accountant recommendation	Advies van de AI-boekhouder
+Personal expenses	Privé-uitgaven
+Monthly plan	Maandplan
+Forecast	Prognose
+Classic	Klassiek
+Modern	Modern
+Finance settings	Financiële instellingen
+Opening balance	Beginsaldo
+Save settings and default currency	Instellingen en standaardvaluta opslaan
+Entry	Boeking
+Skipped	Overgeslagen
+Finance access denied. Contact your workspace owner.	Geen toegang tot Financiën. Neem contact op met de eigenaar.
+Alert	Melding
+Team & Payroll	Team en lonen
+Sync sales	Verkopen synchroniseren
+Net salary	Nettoloon
+Payslip	Loonstrook
+Profit loss	Winst en verlies
+Cash flow	Kasstroom
+Monthly summary	Maandoverzicht
+I approve sending financial reports to these email addresses.	Ik geef toestemming om financiële rapporten naar deze e-mailadressen te sturen.
+In app	In de app
+Scheduled reports	Geplande rapporten
+Schedule report?	Rapport inplannen?
+Email addresses, comma separated	E-mailadressen, gescheiden door komma’s
+Member IDs, comma separated	Lid-ID’s, gescheiden door komma’s
+Schedule report	Rapport inplannen
+Deliveries	Verzendingen
+Stop future deliveries?	Toekomstige verzendingen stoppen?
+All reports	Alle rapporten
+No records found	Geen gegevens gevonden
+Split commission	Commissie verdelen
+Rate	Percentage
+Replace commission rules for this sale?	Commissieregels voor deze verkoop vervangen?
+Page total	Paginatotaal
+Biweekly	Elke twee weken
+Create pending payroll?	Openstaande loonlijst aanmaken?
+Set a salary in this currency first.	Stel eerst een salaris in deze valuta in.
+Create payroll	Loonlijst aanmaken
+This only records a payment or refund. UpKlick does not move money.	Dit registreert alleen een betaling of terugbetaling. UpKlick maakt geen geld over.
+Approve commission	Commissie goedkeuren
+Void payment	Betalingsregistratie terugdraaien
+Record payment	Betaling registreren
+Record refund	Terugbetaling registreren
+Send invoice	Factuur versturen
+Preview email	E-mailvoorbeeld
+PDF logo	PDF-logo
+Revenue vs expenses	Omzet en uitgaven
+Monthly profit	Maandwinst
+Expense breakdown	Verdeling van uitgaven
+Income breakdown	Verdeling van inkomsten
+Recurring revenue vs expenses	Terugkerende omzet en uitgaven
+Low cash	Lage liquiditeit
+Cash is at or below the reserve threshold.	Het saldo ligt op of onder de reservegrens.
+Review discretionary spending before paying bills.	Controleer optionele uitgaven voordat u rekeningen betaalt.
+Pending payroll will reduce cash.	Openstaande lonen verlagen de liquiditeit.
+Reserve funds and verify deductions.	Reserveer geld en controleer inhoudingen.
+Pending commission	Openstaande commissie
+Collected sales have unsettled commissions.	Er staan commissies open voor betaalde verkopen.
+Review approval and payroll inclusion.	Controleer goedkeuring en opname in de loonlijst.
+Commission adjustment	Commissiecorrectie
+A settled commission differs from the current entitlement.	De betaalde commissie wijkt af van het huidige recht.
+Reconcile the difference with payroll.	Verreken het verschil met de loonlijst.
+Unpaid invoice	Onbetaalde factuur
+An issued invoice remains open.	Een uitgereikte factuur staat nog open.
+Check the due date and confirm settlement.	Controleer de vervaldatum en bevestig de betaling.
+An invoice is past due and affects cash planning.	Een achterstallige factuur beïnvloedt de liquiditeitsplanning.
+Follow up with the counterparty.	Neem contact op met de tegenpartij.
+Outstanding sale	Openstaande verkoop
+Earned sales exceed collections.	De omzet is hoger dan de ontvangsten.
+Verify the remaining balance with the customer.	Controleer het resterende bedrag met de klant.
+A subscription is due for renewal.	Een abonnement moet worden verlengd.
+Review usage and renewal terms.	Controleer gebruik en verlengingsvoorwaarden.
+A recurring charge is due.	Een terugkerende betaling is verschuldigd.
+Check the bill and reserve funds.	Controleer de rekening en reserveer geld.
+Expected receipts are unconfirmed.	Verwachte ontvangsten zijn onbevestigd.
+Check collection before recording income.	Controleer ontvangst voordat u inkomsten boekt.
+Unusual expense	Ongebruikelijke uitgave
+Expense exceeds three times the prior average.	De uitgave is meer dan driemaal het eerdere gemiddelde.
+Verify the receipt and check for duplicates.	Controleer de bon en zoek naar dubbele boekingen.
+Expense increase	Stijgende uitgaven
+Spending grew more than 20% over the prior period.	Uitgaven stegen met meer dan 20% ten opzichte van de vorige periode.
+Compare the largest expense categories.	Vergelijk de grootste uitgavencategorieën.
+Revenue decline	Omzetdaling
+Revenue fell from the prior period.	De omzet daalde ten opzichte van de vorige periode.
+Review sales volume and refunds.	Controleer verkoopvolume en terugbetalingen.
+Commission change	Commissiewijziging
+Supplier invoice	Leveranciersfactuur
+Shares	Commissieaandelen
+Refund events	Terugbetalingen
+Origin	Oorspronkelijke boeking
+Paid at	Betaaltijd
+Scheduled date	Geplande datum
+Settlements	Afrekeningen
+Expense id	Uitgave-ID
+This week	Deze week
+This month	Deze maand
+This year	Dit jaar
+Review payment history	Betalingsgeschiedenis controleren
+Total earnings	Totale verdiensten
+Next billing date	Volgende factuurdatum
+More	Meer
+PDF	PDF
+CSV	CSV
+Transactions	Transacties
+Reports	Rapporten
+Overview	Overzicht
+Service	Service
+Software	Software
+Tax	Belasting
+Description	Beschrijving
+Price	Prijs
+Quantity	Aantal
+Paid	Betaald
+Cancelled	Geannuleerd
+Overdue	Achterstallig
+Pending	In afwachting
+Sales	Verkopen
+Approved	Goedgekeurd
+Verified	Geverifieerd
+Rejected	Afgewezen
+Amount	Bedrag
+Gross	Bruto
+Refunded	Terugbetaald
+Next	Volgende
+Name	Naam
+Position	Positie
+Role	Rol
+Calendar	Agenda
+Time	Tijd
+Payment	Betaling
+Email	E-mail
+History	Geschiedenis
+End	Einde
+Type	Type
+Frequency	Frequentie
+Scope	Bereik
+Direction	Richting
+Category	Categorie
+Period	Periode
+Sort	Sorteren
+Order	Bestelling
+Currency	Valuta
+Report	Rapport
+Status	Status
+Draft	Concept
+From	Van
+To	Tot
+Method	Methode
+Logo	Logo
+Phone	Telefoon
+Address	Adres
+Active	Actief
+Today	Vandaag
+Unpaid	Onbetaald
+Customer	Klant
+Source	Bron
+Notes	Notities
+Date	Datum
+Items	Items
+Created at	Aangemaakt op
+Updated at	Bijgewerkt op
+Actor	Uitvoerder
+Action	Actie
+Before	Vooraf
+After	Achteraf
+Details	Details
+Result	Resultaat
+Reason	Reden
+Options	Opties
+Channel	Kanaal
+Recipients	Ontvangers
+Timezone	Tijdzone
+Subject	Onderwerp
+Body	Berichttekst
+Member	Lid
+Subscription	Abonnement
+Payments	Betalingen
+Commissions	Commissies
+Subtotal	Subtotaal
+Budget	Budget
+Weekly	Wekelijks
+Monthly	Maandelijks
+Yearly	Jaarlijks
+Personal	Persoonlijk
+Company	Bedrijf
+Outstanding	Openstaand
+Commission	Commissie
+Invoice	Factuur
+Refund	Terugbetaling
+Marketing	Marketing
+Product	Product
+Other	Overig
+Sent	Verzonden
+Failed	Mislukt
+Success	Gelukt
+Sending	Bezig met verzenden
+Approval	Goedkeuring
+Enabled	Ingeschakeld
+Disabled	Uitgeschakeld
+Approve	Goedkeuren
+Edit	Bewerken
+Reject	Afwijzen
+User	Gebruiker
+Close	Sluiten
+Conversations	Gesprekken
+New conversation	Nieuw gesprek
+Send	Versturen
+Read only	Alleen-lezen
+Direct	Direct
+Invoices	Facturen
+Custom	Aangepast
+Purchases	Aankopen
+Number	Getal
+Text	Tekst
+Remove	Verwijderen
+Save	Opslaan
+Cancel	Annuleren
+Plan	Pakket
+Revenue	Omzet
+Upcoming	Aankomend
+Alerts	Meldingen
+Dismiss	Sluiten
+Month	Maand
+Week	Week
+Last month	Vorige maand
+Year	Jaar
+Apply	Toepassen
+Settings	Instellingen
+Team	Team
+Demo	Demo
+Minimal	Minimaal
+Tab	Tabblad
+Sync	Synchroniseren
+Synced	Gesynchroniseerd
+Saved	Opgeslagen
+Loading…	Laden…
+Page	Pagina
+Discount	Korting
+Total	Totaal
+Right	Rechts
+Left	Links
+Subscriptions	Abonnementen
+Summary	Samenvatting
+Notifications	Meldingen
+Performance	Prestaties
+Daily	Dagelijks
+All	Alle
+Yes	Ja
+No	Nee
+Previous	Vorige
+Products	Producten
+Search	Zoeken
+Schedule	Planning
+Paused	Gepauzeerd
+Refunds	Terugbetalingen
+Back	Terug
+Attachments	Bijlagen
+Upload	Uploaden
+Retry	Opnieuw proberen
+Renewal	Verlenging
+Confirm	Bevestigen
+Asc	Oplopend
+Desc	Aflopend
+Partially refunded	Deels terugbetaald
+Reversed	Teruggedraaid
+Succeeded	Geslaagd
+Earned	Verdiend
+Refund on	Terugbetalingsdatum
+Manual refund	Handmatige terugbetaling
+Manual date	Handmatige datum
+Approved by	Goedgekeurd door
+Mime	Bestandstype
+Through	Tot en met
+Invoice email	Factuurmail
+A4 letterhead image	Afbeelding van A4-briefpapier
+Assistant	Assistent
+Company expense	Zakelijke uitgave
+Personal expense	Privé-uitgave
+Other income	Overige inkomsten
+Sales manager	Verkoopmanager
+Designer	Ontwerper
+Accountant	Boekhouder
+Bank	Bank
+Hosting	Hosting
+Review the overdue invoice for Delta.	Bekijk de achterstallige factuur van Delta.
+Which invoices are overdue?	Welke facturen zijn achterstallig?
+Threshold	Drempelwaarde
+Prefix	Voorvoegsel
+Logo unavailable. The PDF will be saved without it.	Logo niet beschikbaar. De pdf wordt zonder logo opgeslagen.
+Next run	Volgende uitvoering
+Add employee	Medewerker toevoegen
+More filters	Meer filters
+Finance sales	Verkoop
+Vendor	Leverancier
+Recipient	Ontvanger
+Employees	Medewerkers
+Profiles	Profielen
+Url	URL
+Open entry	Boeking openen
+Payment amount required	Vul het betalingsbedrag in
+Payment exceeds the remaining amount	De betaling is hoger dan het resterende bedrag
+Payment date precedes the invoice date	De betaaldatum ligt vóór de factuurdatum
+Discount must be less than the subtotal	De korting moet lager zijn dan het subtotaal
+Commission shares exceed 100%	De commissiepercentages zijn samen meer dan 100%
+Payroll already exists for this employee and month	Voor deze medewerker en maand bestaat al een loonberekening
+Net salary cannot be negative	Het nettoloon mag niet negatief zijn
+An invoice already exists for this sale	Er bestaat al een factuur voor deze verkoop
+Sale amount and currency must match the invoice	Het verkoopbedrag en de valuta moeten overeenkomen met de factuur
+Date cannot be in the future	De datum mag niet in de toekomst liggen
+Cannot reach the Upklick API. Check your connection and try again.	De Upklick-API is niet bereikbaar. Controleer je verbinding en probeer het opnieuw.
+The request timed out. Please try again.	De aanvraag duurde te lang. Probeer het opnieuw.
+Invalid category	Ongeldige categorie
+Use a schedule for future payments	Gebruik een schema voor toekomstige betalingen
+Refund exceeds collection or predates payment	De terugbetaling is hoger dan het ontvangen bedrag of dateert van vóór de betaling
+Only payments without refunds can be reversed	Alleen betalingen zonder terugbetalingen kunnen worden teruggedraaid
+Sync in progress	Synchronisatie bezig
+Recipient needs Finance access	De ontvanger heeft toegang tot Financiën nodig
+Already recorded	Al geregistreerd
+Unsupported currency	Niet-ondersteunde valuta
+Invoice changed. Preview again.	De factuur is gewijzigd. Bekijk het voorbeeld opnieuw.
+Invoice email failed. Check delivery before creating a new preview.	De factuurmail is mislukt. Controleer de bezorging voordat je een nieuw voorbeeld maakt.
+Data changed. Request a new draft.	De gegevens zijn gewijzigd. Vraag een nieuw concept aan.
+Platform email is not configured	E-mail voor het platform is niet ingesteld
+Invoice unavailable for sending	De factuur kan niet worden verzonden
+Salary profile required	Salarisprofiel vereist
+Unknown product	Onbekend product
+Unknown member	Onbekend lid
+Finance access denied	Toegang tot Financiën geweigerd
+Finance record not found	Financiële boeking niet gevonden
+Operation conflicts with the current record state	De huidige status van de boeking staat deze actie niet toe
+Invalid finance values or dates	Ongeldige financiële waarden of datums
+Finance request failed	Financiële aanvraag mislukt
+Run your company accounts, invoices, expenses, payroll and budget with your AI accountant.	Beheer je rekeningen, facturen, uitgaven, lonen en budget met je AI-boekhouder.
+More details	Meer details
+Receivables	Vorderingen
+Net profit	Nettowinst
+Payments due	Betalingen
+Total payroll	Totale lonen
+Commission due	Commissies
+Balance available now	Nu beschikbaar saldo
+Hello	Hallo
+Top alerts	Belangrijkste meldingen
+Dictate	Dicteren
+Attach a text or CSV file	Tekst- of CSV-bestand toevoegen
+File is too long for one message	Het bestand is te lang voor één bericht
+Write your request here…	Schrijf hier je verzoek…
+I am your AI accountant. How can I help with your finances today?	Ik ben je AI-boekhouder. Hoe kan ik je vandaag met je financiën helpen?
+Full monthly financial report	Volledig maandelijks financieel rapport
+Analyze expenses and suggest savings	Uitgaven analyseren en besparingen voorstellen
+Prepare next month’s budget	Budget voor volgende maand voorbereiden
+Create a customer invoice	Klantfactuur maken
+Prepare team payroll	Teamlonen voorbereiden
+Review subscriptions and cheaper alternatives	Abonnementen en goedkopere alternatieven bekijken
+Your largest expense is {category}: {amount}, {share} of the total. Review it first to save the most.	Je grootste uitgave is {category}: {amount}, {share} van het totaal. Bekijk die eerst om het meest te besparen.
+You still have {amount} to collect. Follow up on unpaid invoices to improve your cash flow.	Je moet nog {amount} ontvangen. Volg openstaande facturen op om je kasstroom te verbeteren.
+Expenses are higher than revenue in this period.	De uitgaven zijn in deze periode hoger dan de omzet.
+No recommendations for this period yet.	Nog geen aanbevelingen voor deze periode.
+Overdue invoices	Achterstallige facturen
+Unpaid invoices	Onbetaalde facturen
+Subscriptions renewing soon	Abonnementen die binnenkort verlengen
+Salaries due for payment	Te betalen salarissen
+Upcoming recurring expenses	Komende terugkerende uitgaven
+Commissions awaiting payment	Commissies in afwachting van betaling
+No records in this currency yet:	Nog geen gegevens in deze valuta:
+Show records in	Toon gegevens in
+Includes approximate conversions from	Bevat bij benadering omgerekende bedragen uit
+Without records in	Zonder gegevens in
+Show only	Toon alleen
+Include converted amounts	Omgerekende bedragen meenemen

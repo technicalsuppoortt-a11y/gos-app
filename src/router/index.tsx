@@ -36,6 +36,7 @@ import {
   LazyCRMRecord as CRMRecord,
   LazyDashboardPage as DashboardPage,
   LazyFunnelBuilder as FunnelBuilder,
+  LazyFinance as Finance,
   LazyMarketingHub as MarketingHub,
   LazyProductWorkspace as ProductWorkspace,
   LazySettingsWorkspace as SettingsWorkspace,
@@ -79,6 +80,7 @@ const PublicPublishedAssetPage = lazy(() => import('../pages/PublicPublishedAsse
 
 const ContentRoute = lazy(() => import('../pages/content/ContentRoute').then(module => ({ default: module.ContentRoute })));
 const PagePlaceholder = lazy(() => import('../components/common/PagePlaceholder').then(module => ({ default: module.PagePlaceholder })));
+const AiAgentsPage = lazy(() => import('../pages/super-admin/AiAgentsPage').then(m => ({ default: m.AiAgentsPage })));
 const MetaAppSettings = lazy(() => import('../pages/super-admin/MetaAppSettings').then(m => ({ default: m.MetaAppSettings })));
 const MarketingTracking = lazy(() => import('../pages/MarketingTracking').then(module => ({ default: module.MarketingTracking })));
 const PaymentMethodsPanel = lazy(() => import('../pages/settings/PaymentMethodsPanel').then(module => ({ default: module.PaymentMethodsPanel })));
@@ -229,6 +231,7 @@ export const router = createBrowserRouter([
       { path: 'products-payments/discounts/:id/edit', element: <Suspended><DiscountEditorPage /></Suspended> },
       { path: 'media-storage', element: <Suspended><DashboardPage page="media-storage" /></Suspended> },
       { path: 'analytics', element: <Suspended><DashboardPage page="analytics" /></Suspended> },
+      { path: 'finance', element: <Suspended><Finance /></Suspended> },
       { path: 'marketing', element: <Suspended><MarketingHub /></Suspended> },
       { path: 'ads', element: <Suspended><AdsManager /></Suspended> },
       { path: 'ai-sales-agent', element: <Suspended><AISalesAgentPage /></Suspended> },
@@ -296,6 +299,7 @@ export const router = createBrowserRouter([
       { path: 'domains', element: <Suspended><DomainsPage scope="super_admin" /></Suspended> },
       { path: 'email', element: <Suspended><EmailProviderPage scope="super_admin" /></Suspended> },
       { path: 'payment-methods', element: <Suspended><PaymentMethodsPanel scope="super_admin" /></Suspended> },
+      { path: 'ai-agents', element: <Suspended><AiAgentsPage /></Suspended> },
       { path: 'meta-app', element: <Suspended><MetaAppSettings /></Suspended> },
       { path: 'payments', element: <Suspended><SuperAdminWorkspace /></Suspended> },
       { path: 'marketing-tracking', element: <Suspended><MarketingTracking /></Suspended> },

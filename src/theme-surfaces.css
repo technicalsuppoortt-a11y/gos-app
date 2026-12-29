@@ -132,6 +132,7 @@ html.dark :is(
   .st-scope-list svg,
   .st-support-label svg,
   .st-support-number-wrap span,
+  .aia-privacy>svg,
   .support-empty svg,
   .support-page>a,
   .support-assignments summary,
@@ -4357,6 +4358,7 @@ html.dark :is(
   .crm-pipeline-workspace .crm-search input,
   .crm-contacts-table td .crm-row-open-btn,
   .pp-discounts-page>.pp-tabs>button,
+  .fn .fn-paper dt,
   .fb-step-thumb.booking span,
   .tsm-price-bar .hub-price-controls small,
   .pp-select>button .pp-select-icon,
@@ -5057,7 +5059,8 @@ html.dark :is(
 }
 html.dark :is(
   .aw-preview-content .fb-program-card,
-  .bk-koalendar-brand-panel .bk-troubleshoot-toggle
+  .bk-koalendar-brand-panel .bk-troubleshoot-toggle,
+  .fn .fn-paper
 ):not([data-form-theme]):not([data-form-theme] *):not([data-public-asset]):not([data-public-asset] *):not(:where(.tb-block,.tb-form-showcase,.aw-live-preview,.aw-asset-image,.aw-step-image,.fb-site-window,.fb-live-preview-frame,.fn-focused-canvas,.pf-page,.pf-thumb,.pf-renderer,.pf-canvas,.bk-public,.bk-preview-frame,.bk-live-preview,.lp-page,.product-live-preview,.pp-live-preview,.cw-live-preview,.checkout-screen,.landing-page,[role=switch],.af-switch,.aw-default,.bk-switch-track,.aw-primary,.aw-primary-split,.button-primary,.bk-button.primary,.cw-button.primary,.st-button.primary,.crm-button.primary)):not(:where(.tb-block,.tb-form-showcase,.aw-live-preview,.aw-asset-image,.aw-step-image,.fb-site-window,.fb-live-preview-frame,.fn-focused-canvas,.pf-page,.pf-thumb,.pf-renderer,.pf-canvas,.bk-public,.bk-preview-frame,.bk-live-preview,.lp-page,.product-live-preview,.pp-live-preview,.cw-live-preview,.checkout-screen,.landing-page,[role=switch],.af-switch,.aw-default,.bk-switch-track,.aw-primary,.aw-primary-split,.button-primary,.bk-button.primary,.cw-button.primary,.st-button.primary,.crm-button.primary) *) {
     background: var(--ui-surface);
     color: var(--ui-text)

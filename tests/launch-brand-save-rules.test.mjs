@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { initializeApp, deleteApp } from 'firebase/app';
 import { getAuth, connectAuthEmulator, signInWithEmailAndPassword } from 'firebase/auth';
-import { getFirestore, connectFirestoreEmulator, collection, doc, getDocs, serverTimestamp, writeBatch, setDoc, terminate } from 'firebase/firestore';
+import { getFirestore, connectFirestoreEmulator, collection, doc, getDoc, getDocs, serverTimestamp, writeBatch, setDoc, terminate } from 'firebase/firestore';
 import { PAGE_IDS, WORKSPACE_PAGE_IDS } from '../functions/bridge.js';
 
 if (!process.env.FIRESTORE_EMULATOR_HOST || !process.env.FIREBASE_AUTH_EMULATOR_HOST)
@@ -61,7 +61,13 @@ try {
     pageId: 'branding', pageName: 'Branding', schemaVersion: 1, parameters: {},
     revision: 'uncommitted-revision', updatedAt: serverTimestamp(),
   }));
-  console.log('PASS five-page migration, untouched legacy pages, ownership, launch claim, supported manifest scope and atomic revisions.');
+  // The Business Builder plan of Joe Academy: only its owner reads it, and no browser writes it.
+  await database.doc(`users/${owner.uid}/businessPlan/current`).set({ planId: 'student_1', version: 1, json: '{}' });
+  const plan = session => doc(session.db, 'users', owner.uid, 'businessPlan', 'current');
+  assert.equal((await getDoc(plan(owner))).data().version, 1);
+  for (const session of [other, withoutClaim]) await denied(() => getDoc(plan(session)));
+  await denied(() => setDoc(plan(owner), { planId: 'student_1', version: 2, json: '{}' }));
+  console.log('PASS five-page migration, untouched legacy pages, ownership, launch claim, supported manifest scope, atomic revisions and the read-only Business Builder plan.');
 } finally {
   for (const session of sessions) { await terminate(session.db); await deleteApp(session.app); }
   await deleteAdmin(admin);

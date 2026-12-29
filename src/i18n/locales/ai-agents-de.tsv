@@ -1,0 +1,40 @@
+AI agents	KI-Agenten
+Each agent has its own model, key and instructions. Changing one never changes another.	Jeder Agent hat sein eigenes Modell, seinen eigenen Schlüssel und eigene Anweisungen. Änderungen betreffen nie einen anderen.
+Finance reports, plans and drafts.	Finanzberichte, Pläne und Entwürfe.
+System assistant	Systemassistent
+The Ask Upklick chat.	Der Chat „Ask Upklick“.
+Customer replies and follow-up	Kundenantworten und Nachfassen
+Answers customers and writes follow-up messages.	Antwortet Kunden und schreibt Folgenachrichten.
+Content agent	Content-Agent
+Plans and writes Facebook and Instagram posts.	Plant und schreibt Facebook- und Instagram-Beiträge.
+Funnel and website builder	Funnel- und Website-Builder
+Designs pages from a description.	Gestaltet Seiten aus einer Beschreibung.
+Automation builder	Automatisierungs-Builder
+Drafts automation flows.	Entwirft Automatisierungsabläufe.
+Ads agent	Anzeigen-Agent
+Manages Meta ad campaigns.	Verwaltet Meta-Werbekampagnen.
+Connected. The key works and the model is available.	Verbunden. Der Schlüssel funktioniert und das Modell ist verfügbar.
+OpenAI rejected the key.	OpenAI hat den Schlüssel abgelehnt.
+This key cannot use this model.	Dieser Schlüssel kann dieses Modell nicht verwenden.
+This agent is switched off.	Dieser Agent ist ausgeschaltet.
+There is no usable key.	Es gibt keinen verwendbaren Schlüssel.
+OpenAI did not respond. Try again.	OpenAI hat nicht geantwortet. Bitte erneut versuchen.
+Key added	Schlüssel vorhanden
+Needs a key	Schlüssel fehlt
+Saved. It applies to the next message.	Gespeichert. Gilt ab der nächsten Nachricht.
+Agent is on	Agent ist aktiv
+When it is off, nothing is sent to the AI.	Wenn er aus ist, wird nichts an die KI gesendet.
+Leave it empty to use the default model.	Leer lassen, um das Standardmodell zu verwenden.
+Its own OpenAI key	Eigener OpenAI-Schlüssel
+The saved key cannot be read. Enter it again.	Der gespeicherte Schlüssel ist nicht lesbar. Bitte erneut eingeben.
+A key is saved. Leave it empty to keep it.	Ein Schlüssel ist gespeichert. Leer lassen, um ihn zu behalten.
+Empty: it uses the server key.	Leer: Der Serverschlüssel wird verwendet.
+Empty: the server has no key either.	Leer: Der Server hat auch keinen Schlüssel.
+Remove this key when I save	Diesen Schlüssel beim Speichern entfernen
+Extra instructions	Zusätzliche Anweisungen
+Save first	Zuerst speichern
+Personal data is hidden before it is sent	Personenbezogene Daten werden vor dem Senden verborgen
+Emails, phone numbers, bank cards and IBANs are replaced with codes for every agent below except the ads agent. The accountant, the system assistant and follow-up messages also hide the names already on record. The real values return in the answer.	E-Mails, Telefonnummern, Bankkarten und IBANs werden bei allen Agenten außer dem Anzeigen-Agenten durch Codes ersetzt. Buchhalter, Systemassistent und Folgenachrichten verbergen auch bereits erfasste Namen. Die echten Werte erscheinen wieder in der Antwort.
+Still sent as they are: a new name typed in a chat, names inside customer conversations, and voice recordings.	Weiterhin unverändert gesendet: ein neuer Name im Chat, Namen in Kundengesprächen und Sprachaufnahmen.
+Not set up	Nicht eingerichtet
+AI model	KI-Modell

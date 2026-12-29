@@ -16,6 +16,7 @@ export const LazyAICopilot = lazy(() =>
 export const LazyFunnelBuilder = lazy(() =>
   import('../pages/FunnelBuilder').then(m => ({ default: m.FunnelBuilder }))
 );
+export const LazyFinance = lazy(() => import('../pages/finance'));
 export const LazyMarketingHub = lazy(() =>
   import('../pages/ads/MarketingHub').then(m => ({ default: m.MarketingHub }))
 );
@@ -141,6 +142,7 @@ function preloadRouteCode(clean: string): Promise<unknown> {
   if (clean.startsWith('/dashboard/media-storage') || clean === '/media-storage') {
     return preloadSubpage('media-storage');
   }
+  if (clean === '/dashboard/finance') return LazyFinance.preload();
   if (clean === '/dashboard/marketing') return LazyMarketingHub.preload();
   if (clean === '/dashboard/ads') return LazyAdsManager.preload();
   if (clean === '/dashboard/ai-sales-agent') return LazyAISalesAgent.preload();
@@ -196,7 +198,7 @@ export function warmUserDashboardRoutes() {
   // Contacts and CRM share the same module, so only warm it once.
   const routes = [
     'follow-up', 'automation', 'marketing', 'inbox', 'contacts', 'products', 'booking', '',
-    'funnels', 'analytics', 'media-storage', 'copilot', 'settings', 'support',
+    'funnels', 'analytics', 'media-storage', 'copilot', 'finance', 'settings', 'support',
   ];
   const scheduleNext = () => {
     if (!routes.length) return;

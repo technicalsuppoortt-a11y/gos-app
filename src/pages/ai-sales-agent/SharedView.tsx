@@ -1,8 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { ArrowRight, ExternalLink, FileText, Film, Image as ImageIcon, Package } from 'lucide-react';
+import { ArrowRight, Check, ExternalLink, FileText, Film, Image as ImageIcon, Package } from 'lucide-react';
 import type { Shown } from './callStore';
 import { useCopy } from './copy';
-import { secureUrl, videoPlayer } from './format';
+import { BLANK, secureUrl, videoPlayer } from './format';
 import { StreamVideo } from './StreamVideo';
 
 const ICONS: Record<string, typeof FileText> = { image: ImageIcon, video: Film, offer: Package };
@@ -34,6 +34,23 @@ function SharedScreen({ stream }: { stream: MediaStream | null | undefined }) {
   </>;
 }
 
+/** The places a template leaves open stand out, so nobody takes them for finished text. */
+const words = (text: string | undefined) => (text?.includes('[✎') ? text.split(BLANK).map((part, at) => (at % 2 ? <mark key={at} className="slv-blank">{part}</mark> : part)) : text);
+
+/** The lines of a slide with a ready design. A cover has none. */
+function SlideLines({ look, lines }: Pick<Shown, 'look' | 'lines'>) {
+  const { t } = useCopy();
+  if (!lines?.length || !look || look === 'cover') return null;
+  if (look === 'compare') return <table className="slv-compare"><thead><tr><th scope="col">{t('Now', 'الآن')}</th><th scope="col">{t('With us', 'معنا')}</th></tr></thead><tbody>{lines.map((line, at) => <tr key={at}><td>{words(line.label)}</td><td><Check size={16} aria-hidden="true" />{words(line.value)}</td></tr>)}</tbody></table>;
+  if (look === 'facts') return <dl className="slv-facts">{lines.map((line, at) => <div key={at}><dt>{words(line.label)}</dt><dd>{words(line.value)}</dd></div>)}</dl>;
+  // A number stands large with its meaning under it, a price list reads like a menu, and a quote names who said it.
+  if (look === 'numbers') return <dl className="slv-numbers">{lines.map((line, at) => <div key={at}><dt>{words(line.value)}</dt><dd>{words(line.label)}</dd></div>)}</dl>;
+  if (look === 'prices') return <dl className="slv-prices">{lines.map((line, at) => <div key={at}><dt>{words(line.label)}</dt><dd>{words(line.value)}</dd></div>)}</dl>;
+  if (look === 'quote') return <p className="slv-said">{lines.map((line, at) => <span key={at}><b>{words(line.label)}</b>{line.value && <small>{words(line.value)}</small>}</span>)}</p>;
+  const List = look === 'steps' ? 'ol' : 'ul';
+  return <List className="slv-points" data-look={look}>{lines.map((line, at) => <li key={at}><i aria-hidden="true">{look === 'steps' ? at + 1 : <Check size={17} />}</i><div><b>{words(line.label)}</b>{line.value && <span>{words(line.value)}</span>}</div></li>)}</List>;
+}
+
 /** True when there is something to look at, so the page can make room for it. */
 export const isShowing = (show: Shown | undefined) => Boolean(show?.screen || show?.kind);
 
@@ -51,7 +68,7 @@ export function SharedView({ show, screen, hostName, agreement, onOpenFile }: { 
   const url = secureUrl(show.url), title = show.title ?? '';
   const open = url && <a className="sac-primary slv-open" href={url} target="_blank" rel="noopener noreferrer">{show.button || t('Open', 'افتح')}{show.kind === 'offer' ? <ArrowRight size={17} className="slv-flip" /> : <ExternalLink size={16} />}</a>;
   return (
-    <section className="slv-show" data-kind={show.kind} aria-live="polite">
+    <section className="slv-show" data-kind={show.kind} data-look={show.look} aria-live="polite">
       {show.steps ? <span className="slv-progress" aria-hidden="true"><i style={{ inlineSize: `${Math.round(100 * (show.step ?? 1) / show.steps)}%` }} /></span> : null}
       {show.kind === 'folder' && <>
         <span className="slv-eyebrow">{t('Shared folder', 'مجلد مشترك')}</span>
@@ -68,12 +85,13 @@ export function SharedView({ show, screen, hostName, agreement, onOpenFile }: { 
       {(show.kind === 'image' || show.kind === 'slide') && url && <img className="slv-image" src={url} alt={title} />}
       {show.kind === 'video' && url && <VideoPlayer url={url} title={title} />}
       {show.kind === 'pdf' && url && <iframe className="slv-pdf" src={url} title={title} />}
-      {show.kind !== 'folder' && title && <h2><bdi>{title}</bdi></h2>}
-      {show.body && <p className="slv-body">{show.body}</p>}
+      {show.kind !== 'folder' && title && <h2><bdi>{words(title)}</bdi></h2>}
+      {show.body && <p className="slv-body">{words(show.body)}</p>}
+      {show.kind === 'slide' && <SlideLines look={show.look} lines={show.lines} />}
       {show.kind === 'offer' && <>
         <dl className="slv-offer">
-          {(show.lines ?? []).map((line, index) => <div key={index}><dt>{line.label}</dt><dd>{line.value}</dd></div>)}
-          {show.price && <div data-total="true"><dt>{t('On this call', 'سعر هذه المكالمة')}</dt><dd>{show.price}</dd></div>}
+          {(show.lines ?? []).map((line, index) => <div key={index}><dt>{words(line.label)}</dt><dd>{words(line.value)}</dd></div>)}
+          {show.price && <div data-total="true"><dt>{t('On this call', 'سعر هذه المكالمة')}</dt><dd>{words(show.price)}</dd></div>}
         </dl>
         {open}
       </>}

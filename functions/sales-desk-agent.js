@@ -2,7 +2,7 @@
  * The AI salesperson: what it is told, what it may do on a call, and how it finds an answer in the account's own texts.
  * Nothing here reads or writes data or talks to the voice. The server passes in the desk and the call, and saves what this returns.
  */
-import { refuse, text } from './sales-desk-text.js';
+import { finishedAgent, isFinished, refuse, text } from './sales-desk-text.js';
 
 /** The voices to choose from, with Google's names, and how each one speaks about itself. Arabic, Dutch and German change words with it. */
 export const VOICES = { Kore: 'woman', Aoede: 'woman', Leda: 'woman', Sulafat: 'woman', Puck: 'man', Charon: 'man', Orus: 'man', Achird: 'man' };
@@ -19,6 +19,7 @@ const STYLES = {
 };
 export const INTERESTS = ['high', 'medium', 'low'];
 const RESULTS = { interested: 'qualified', later: 'follow-up', 'not-interested': 'lost' };
+const READY_KINDS = ['services', 'courses', 'clinic', 'shop', 'property', 'software', 'restaurant', 'beauty', 'gym', 'travel', 'cars', 'events', 'marketing', 'home'];
 const MOST_ITEMS_TEXT = 7000, MOST_ANSWERS_TEXT = 5000, MOST_LINES = 400;
 
 export const agentDefaults = Object.freeze({
@@ -28,6 +29,12 @@ export const agentDefaults = Object.freeze({
   handoff: { ask: true, unsure: true, above: 0 },
 });
 export const agentFrom = data => ({ ...agentDefaults, ...data, handoff: { ...agentDefaults.handoff, ...data?.handoff } });
+
+/** The ready texts the page started from, with the account's own details, so that a new price goes into every text at once. The assistant itself never reads this. */
+function cleanReady({ kind, language, values }) {
+  if (!READY_KINDS.includes(kind) || !['ar', 'en', 'nl', 'de'].includes(language) || !values || typeof values !== 'object' || Array.isArray(values) || Object.keys(values).length > 20 || Object.keys(values).some(key => !/^[a-z]{1,20}$/.test(key))) throw refuse('invalid-argument', 'agent', 'Check the AI assistant settings.');
+  return { kind, language, values: Object.fromEntries(Object.entries(values).map(([key, value]) => [key, text(value, 40, 'agent')]).filter(([, value]) => value)) };
+}
 
 /** Checks what the settings page sends. */
 export function cleanAgent(input) {
@@ -41,12 +48,12 @@ export function cleanAgent(input) {
     on: row.on, first: row.first, name: text(row.name, 40, 'agentName'), voice: row.voice, speech: row.speech, style: row.style,
     business: text(row.business, 4000, 'business'), policies: text(row.policies, 2000, 'policies'), opening: text(row.opening, 300, 'opening'), rules: text(row.rules, 2000, 'rules'),
     questions: row.questions.map(item => ({ q: text(item?.q, 300, 'questions'), a: text(item?.a, 1000, 'questions') })).filter(item => item.q && item.a),
-    platform: row.platform,
+    platform: row.platform, ...(row.ready === undefined ? {} : { ready: row.ready === null ? null : cleanReady(row.ready) }),
     handoff: { ask: row.handoff.ask, unsure: row.handoff.unsure, above: row.handoff.above },
   };
   // An assistant that knows nothing about the business would have to guess, so it cannot be switched on.
   if (saved.on && !saved.name) throw wrong('agentName', 'Give the AI assistant a name.');
-  if (saved.on && !saved.business && !saved.platform) throw wrong('business', 'Describe the business first.');
+  if (saved.on && !finishedAgent(saved).business && !saved.platform) throw wrong('business', 'Describe the business first.');
   return saved;
 }
 
@@ -92,9 +99,9 @@ export function findAnswers(texts, question, most = 3) {
 
 /** An item of the sales folder, as the visitor's page draws it. Addresses inside this app start with a slash. */
 export function shownItem(desk, deskId, item) {
-  const slides = desk.items.filter(row => row.kind === 'slide'), place = slides.indexOf(item);
+  const slides = desk.items.filter(row => row.kind === 'slide' && isFinished(row)), place = slides.indexOf(item);
   return {
-    kind: item.kind, id: item.id, title: item.title, ...(item.body ? { body: item.body } : {}),
+    kind: item.kind, id: item.id, title: item.title, ...(item.look ? { look: item.look } : {}), ...(item.body ? { body: item.body } : {}),
     ...(item.productId ? { url: `/product-preview/${encodeURIComponent(`product-${item.productId}`)}?workspace=${encodeURIComponent(deskId)}&view=checkout` } : item.url ? { url: item.url } : {}),
     ...(item.button ? { button: item.button } : {}), ...(item.price ? { price: item.price } : {}), ...(item.lines?.length ? { lines: item.lines } : {}),
     ...(place >= 0 && slides.length > 1 ? { step: place + 1, steps: slides.length } : {}),
@@ -102,8 +109,9 @@ export function shownItem(desk, deskId, item) {
 }
 export const bookingSlug = desk => desk.fallbacks.find(row => row.kind === 'booking')?.slug ?? '';
 const CALENDAR = { ar: ['اختر موعدًا', 'افتح التقويم'], en: ['Pick a time', 'Open the calendar'], nl: ['Kies een tijd', 'Agenda openen'], de: ['Termin auswählen', 'Kalender öffnen'] };
-/** Only what the team approved for it. An agreement needs a person: the assistant neither sees nor sends one. */
-const showable = desk => desk.items.filter(item => item.kind !== 'agreement' && item.ai !== false);
+/** Only what the team approved for it, and finished. An agreement needs a person: the assistant neither sees nor sends one. */
+const showable = desk => desk.items.filter(item => item.kind !== 'agreement' && item.ai !== false && isFinished(item));
+const lineText = (item, line) => [line.label, line.value].filter(Boolean).join(item.look === 'compare' ? ' → ' : ': ');
 const inApp = value => String(value).slice(0, 2);
 
 // ── What it is told ───────────────────────────────────────────────────
@@ -111,14 +119,14 @@ const inApp = value => String(value).slice(0, 2);
 /** What was read from a file counts while the assistant may show that very file. */
 const sameFile = (desk, id, url) => showable(desk).some(item => item.id === id && item.url === url);
 /** The whole of what stands on the approved items, for look_up. The list in the instructions is shorter. */
-const itemTexts = desk => showable(desk).map(item => ({ name: item.title, text: [item.price && `Price: ${item.price}.`, ...(item.lines ?? []).map(row => `${row.label}: ${row.value}.`), item.body].filter(Boolean).join(' ') })).filter(row => row.text);
+const itemTexts = desk => showable(desk).map(item => ({ name: item.title, text: [item.price && `Price: ${item.price}.`, ...(item.lines ?? []).map(row => `${lineText(item, row)}.`), item.body].filter(Boolean).join(' ') })).filter(row => row.text);
 
 const quote = value => String(value ?? '').replace(/\s*\n\s*/g, ' ').trim();
 function folderText(desk) {
-  const read = new Set((desk.knowledge?.items ?? []).filter(row => sameFile(desk, row.id, row.url)).map(row => row.id));
+  const read = new Set((desk.knowledge?.items ?? []).filter(row => !row.draft && !row.problem && sameFile(desk, row.id, row.url)).map(row => row.id));
   let left = MOST_ITEMS_TEXT;
   return showable(desk).map(item => {
-    const lines = (item.lines ?? []).map(line => `${line.label}: ${line.value}`).join('; ');
+    const lines = (item.lines ?? []).map(line => lineText(item, line)).join('; ');
     const row = `- id "${item.id}" (${item.kind}${item.productId || item.kind === 'offer' && item.url ? ', with a pay button' : ''}): ${quote(item.title)}${item.price ? ` | price ${quote(item.price)}` : ''}${lines ? ` | ${quote(lines)}` : ''}${item.body ? ` | ${quote(item.body).slice(0, 240)}` : ''}${read.has(item.id) ? ' | look_up knows what stands in it' : ''}${item.when ? ` | SHOW IT WHEN: ${quote(item.when)}` : ''}`;
     left -= row.length;
     return left > 0 ? row : '';
@@ -134,7 +142,7 @@ export const notesText = (notes = {}) => [['Need', notes.need], ['Budget', notes
 
 /** The assistant's instructions for one call. Nothing secret may stand here: with OpenAI's voice, a technical visitor could read them. */
 export function instructions(desk, call, now, platform = '') {
-  const agent = agentFrom(desk.agent), visitor = call.visitor ?? {}, talked = (call.talk ?? []).slice(-14);
+  const agent = finishedAgent(agentFrom(desk.agent)), visitor = call.visitor ?? {}, talked = (call.talk ?? []).slice(-14);
   const language = SPEECH[agent.speech], when = new Intl.DateTimeFormat('en-GB', { timeZone: desk.timezone, dateStyle: 'full', timeStyle: 'short' }).format(new Date(now));
   const known = [visitor.name && `name ${quote(visitor.name)}`, visitor.phone && 'a phone number (saved)', visitor.email && 'an email address (saved)'].filter(Boolean).join(', ');
   const pass = [agent.handoff.ask && 'they ask to talk to a person', agent.handoff.above > 0 && `the deal is worth more than ${agent.handoff.above} ${desk.currency}`, agent.handoff.unsure && 'you do not know the answer to something they need before they can decide, even after look_up', 'they are upset or have a complaint'].filter(Boolean).join('; ');
@@ -234,7 +242,7 @@ export function actAs(desk, deskId, call, act, input, { texts = [], people = fal
   if (act === 'update_notes') { const notes = notesFrom(args); return { reply: { ok: true }, ...(Object.keys(notes).length ? { notes } : {}) }; }
   if (act === 'look_up') {
     const known = texts.filter(row => !row.item || sameFile(desk, row.item, row.url));
-    const found = findAnswers([...agentFrom(desk.agent).questions.map(({ q, a }) => ({ name: q, text: a })), ...itemTexts(desk), ...known], short(args.question, 400), 4);
+    const found = findAnswers([...finishedAgent(agentFrom(desk.agent)).questions.map(({ q, a }) => ({ name: q, text: a })), ...itemTexts(desk), ...known], short(args.question, 400), 4);
     return { reply: found.length ? { ok: true, found } : { ok: false, problem: 'Nothing is written about this. Say that you do not have this information.' } };
   }
   if (act === 'call_person') {

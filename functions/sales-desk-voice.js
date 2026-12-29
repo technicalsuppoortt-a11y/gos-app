@@ -100,6 +100,16 @@ export async function closeVoice(db, line, now) {
   try { await VOICES[name].close((await current(db, now)).saved[name].key, id); } catch (error) { logger.warn('AI Sales Agent could not close an AI voice.', { voice: name, problem: error.message }); }
 }
 
+/** Whose AI takes a film: Google's when there is a key, because it sees the picture too. */
+export const watcherOf = async (db, now) => { const { saved } = await current(db, now); return saved.google.key ? 'google' : saved.openai.key ? 'openai' : ''; };
+/** `youtube`: the address of a public film. `file`: its kind, its size and a way to get a part of it. `heard`: only the sound was used. */
+export async function watchFilm(db, { now, youtube, file, minutes, languages, keywords, ...ask }) {
+  const { saved } = await current(db, now);
+  if (!saved.google.key) return { text: await openai.transcribe(saved.openai.key, { sound: await file.part(0, file.size), type: file.type, languages, keywords, wait: 240_000 }), heard: true };
+  const film = youtube ? { uri: youtube } : await google.upload(saved.google.key, file);
+  try { return { text: String(JSON.parse(await google.write(saved.google.key, { ...ask, film: { ...film, minutes }, wait: 280_000 })).text ?? '') }; } finally { if (film.name) await google.forget(saved.google.key, film.name); }
+}
+
 /** Text from sound comes from OpenAI only, also when the voice is Google's. */
 export const writerReady = async (db, now) => Boolean((await current(db, now)).saved.openai.key);
 export async function transcribe(db, { now, ...piece }) {

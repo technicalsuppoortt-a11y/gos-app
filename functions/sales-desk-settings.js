@@ -8,9 +8,13 @@ export { refuse, text };
 export const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 export const LANGUAGES = ['ar', 'en', 'nl', 'de'];
 export const FALLBACK_KINDS = ['booking', 'video', 'details'];
+/** What a recording holds besides the sound: nothing, what is shown and our own side, or the customer's camera too. */
+export const PICTURES = ['none', 'team', 'all'];
 /** The film on the visitor's page. */
 export const FILMS = ['none', 'drawing', 'ready', 'own'];
 export const ITEM_KINDS = ['slide', 'image', 'pdf', 'video', 'file', 'offer', 'agreement'];
+/** The ready designs of a slide. Without one it is a name, a text and perhaps a picture. */
+export const SLIDE_LOOKS = ['cover', 'steps', 'list', 'compare', 'facts', 'quote', 'numbers', 'prices'];
 const MAX_ITEMS = 60, MAX_AGREEMENTS = 10, MAX_SCRIPT = 20, MAX_LINES = 8, MAX_PAGES = 100, MAX_ADDRESSES = 20;
 
 export const deskDefaults = Object.freeze({
@@ -21,7 +25,7 @@ export const deskDefaults = Object.freeze({
   hours: { enabled: false, days: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu'], startTime: '10:00', endTime: '18:00' },
   afterForm: false, meetings: { on: false, pages: [], remind: true },
   /** Both are off until a manager confirms that the team and the law allow them. */
-  recording: { on: false, days: 90, text: false }, listening: { on: false },
+  recording: { on: false, ask: true, days: 90, text: false, picture: 'none' }, listening: { on: false },
   /** The pages people are on now, and the quiet button there. `pages`: parts of the address where it may show; none means every page. */
   translate: { on: false }, visitors: { on: false }, nudge: { on: false, pages: [] },
   /**
@@ -85,9 +89,11 @@ export function cleanItem(row) {
     const when = text(row.when, 200, 'when');
     if (when) item.when = when;
   }
+  if (item.kind === 'offer' || item.kind === 'slide' && row.look) {
+    if (!Array.isArray(row.lines ?? []) || (row.lines ?? []).length > MAX_LINES) throw invalid('items', `Use up to ${MAX_LINES} lines.`);
+    item.lines = (row.lines ?? []).map(line => ({ label: text(line?.label, 80, 'items'), value: text(line?.value, item.kind === 'offer' ? 60 : 140, 'items') })).filter(line => line.label || line.value);
+  }
   if (item.kind === 'offer') {
-    if (!Array.isArray(row.lines ?? []) || (row.lines ?? []).length > MAX_LINES) throw invalid('items', `Use up to ${MAX_LINES} lines in an offer.`);
-    item.lines = (row.lines ?? []).map(line => ({ label: text(line?.label, 80, 'items'), value: text(line?.value, 60, 'items') })).filter(line => line.label || line.value);
     item.price = text(row.price, 60, 'price');
     item.button = text(row.button, 40, 'items');
     item.productId = text(row.productId, 150, 'items');
@@ -96,7 +102,9 @@ export function cleanItem(row) {
     Object.assign(item, { terms: text(row.terms, 10_000, 'terms'), price: text(row.price, 60, 'price'), seller: text(row.seller, 300, 'seller'), consumer: flag(row.consumer, 'consumer'), withdrawDays: whole(row.withdrawDays, 14, 365, 'withdrawDays'), url: '' });
     if (!item.terms) throw invalid('terms', 'Write the text of the agreement.');
     if (!item.seller) throw invalid('seller', 'Enter the name and address of your company.');
-  } else if (item.kind !== 'slide' && !item.url) {
+  } else if (item.kind === 'slide') {
+    if (row.look) item.look = pick(row.look, SLIDE_LOOKS, 'items');
+  } else if (!item.url) {
     throw invalid('link', 'Add the file first.');
   }
   return item;
@@ -127,7 +135,8 @@ export function cleanSettings(input) {
       if (on && !pages.length) throw invalid('meetings', 'Choose the booking pages.');
       return { on, pages, remind: flag(value.remind, 'meetings') };
     },
-    recording: value => ({ on: flag(value?.on, 'recording'), days: whole(value?.days, 1, 730, 'recordingDays'), text: flag(value?.text, 'recording') }),
+    // `ask`: the visitor says yes or no. Without it they read it next to the button, and starting the call is their yes.
+    recording: value => ({ on: flag(value?.on, 'recording'), ask: value?.ask === undefined ? true : flag(value.ask, 'recording'), days: whole(value?.days, 1, 730, 'recordingDays'), text: flag(value?.text, 'recording'), picture: value?.picture === undefined ? 'none' : pick(value.picture, PICTURES, 'recording') }),
     listening: value => ({ on: flag(value?.on, 'listening') }),
     translate: value => ({ on: flag(value?.on, 'translate') }),
     visitors: value => ({ on: flag(value?.on, 'visitors') }),
@@ -179,12 +188,12 @@ export function deskFrom(data = {}) {
   return { ...desk, agent: agentFrom(data.agent), meetings: { ...deskDefaults.meetings, ...data.meetings }, recording: { ...deskDefaults.recording, ...data.recording }, listening: { ...deskDefaults.listening, ...data.listening }, translate: { ...deskDefaults.translate, ...data.translate }, visitors: { ...deskDefaults.visitors, ...data.visitors }, nudge: { ...deskDefaults.nudge, ...data.nudge }, page: { ...deskDefaults.page, ...data.page, film: { ...deskDefaults.page.film, ...data.page?.film } }, hours: { ...deskDefaults.hours, ...data.hours, timezone: desk.timezone } };
 }
 /** `quiet`: this visitor is in the half that gets the page without movement. */
-export const publicDesk = (id, desk, { agent = false, voice = '', translate = '', quiet = false } = {}) => ({
+export const publicDesk = (id, desk, { agent = false, voice = '', translate = '', quiet = false, video = false } = {}) => ({
   id, name: desk.name, logoUrl: desk.logoUrl, color: desk.color, language: desk.language, headline: desk.headline, contact: desk.contact,
   waitSeconds: desk.waitSeconds, ...(desk.afterForm ? { afterForm: true } : {}),
   ...(desk.page.lively && !quiet ? { page: { explainer: desk.page.explainer, phone: desk.page.phone, ...(desk.page.film.kind === 'none' ? {} : { film: desk.page.film }) } } : {}),
   // Said on the page before anyone calls.
-  ...(desk.recording.on ? { recording: { days: desk.recording.days, text: desk.recording.text } } : {}), ...(desk.listening.on ? { listening: true } : {}), ...(translate ? { translate } : {}),
+  ...(desk.recording.on ? { recording: { days: desk.recording.days, text: desk.recording.text, ...(video && desk.recording.picture !== 'none' ? { picture: desk.recording.picture } : {}), ...(desk.recording.ask ? {} : { told: true }) } } : {}), ...(desk.listening.on ? { listening: true } : {}), ...(translate ? { translate } : {}),
   fallbacks: desk.fallbacks.filter(row => row.on).map(({ on, ...row }) => row),
   // Only when the AI assistant can really take a call now. The page also says whose voice it is, because that company hears the visitor.
   ...(agent ? { agent: { name: desk.agent.name, first: desk.agent.first, voice } } : {}),

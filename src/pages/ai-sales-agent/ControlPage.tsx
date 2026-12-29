@@ -14,13 +14,13 @@ type Row = { id: string; name: string; email: string; on: boolean; reps: number 
 type LiveNow = { account: string; rep: string; since: number; ai?: boolean };
 type View = {
   on: boolean; everyone: boolean; rows: Row[]; live: LiveNow[];
-  longestCall?: number; price?: number; currency?: string;
+  longestCall?: number; price?: number; currency?: string; /** Accounts may record calls with a picture. */ video?: boolean;
   /** `on`: the AI voice can be used. Only the platform sees whose voice it is, and the end of each key. */
-  ai: { voice?: VoiceName; keys?: Record<VoiceName, string>; on?: boolean; price?: number; longest?: number; minutes: number; used?: number; /** The platform pays for turning recordings into text. */ transcripts?: boolean; textKey?: boolean; /** And for translating chats. */ translations?: boolean };
+  ai: { voice?: VoiceName; keys?: Record<VoiceName, string>; on?: boolean; price?: number; longest?: number; minutes: number; used?: number; /** The platform pays for turning recordings into text. */ transcripts?: boolean; textKey?: boolean; /** And for translating chats. */ translations?: boolean; /** And for reading films of the Sales folder. */ films?: boolean };
   allowed?: boolean; caps?: { reps: number | null; minutes: number | null };
 };
 type Change = {
-  on?: boolean; everyone?: boolean; longestCall?: number; price?: number; ai?: { voice?: VoiceName; key?: string; price?: number; longest?: number; minutes?: number; transcripts?: boolean; translations?: boolean };
+  on?: boolean; everyone?: boolean; longestCall?: number; price?: number; video?: boolean; ai?: { voice?: VoiceName; key?: string; price?: number; longest?: number; minutes?: number; transcripts?: boolean; translations?: boolean; films?: boolean };
   row?: { id: string; on?: boolean; reps?: number | null; minutes?: number | null; aiMinutes?: number | null };
 };
 const SHOWN = 50;
@@ -112,12 +112,21 @@ export function ControlPage({ scope }: { scope: 'platform' | 'admin' }) {
           </div>
           {platform && <AiCard ai={view.ai} currency={view.currency ?? 'EUR'} saving={saving} save={save} />}
           {platform && <section className="sac-card">
+            <h2>{t('Recordings', 'التسجيلات')}</h2>
+            <Setting title={t('Accounts may record calls with video', 'يمكن للحسابات تسجيل المكالمات بالفيديو')} text={t('About 70 MB for a 15-minute call, kept in your own Firebase Storage and deleted after the days each account chose. Without it, accounts can still record the sound.', 'حوالي 70 ميجابايت لكل مكالمة مدتها 15 دقيقة، تُحفظ في Firebase Storage الخاص بك وتُحذف بعد الأيام التي اختارها كل حساب. بدون ذلك ما زال بإمكان الحسابات تسجيل الصوت.')}>
+              <Switch on={view.video !== false} label={t('Accounts may record calls with video', 'يمكن للحسابات تسجيل المكالمات بالفيديو')} onChange={video => void save('video', { video })} />
+            </Setting>
+          </section>}
+          {platform && <section className="sac-card">
             <h2>{t('Paid AI extras', 'إضافات الذكاء الاصطناعي المدفوعة')}</h2>
-            <Setting title={t('Turn recordings into text', 'حوّل التسجيلات إلى نص')} text={view.ai.textKey ? t('Costs about $0.07 for a 15-minute call, paid on your own OpenAI account. It only runs for accounts that switch it on too, and for visitors who said yes.', 'يكلّف حوالي 0.07 دولار لكل مكالمة مدتها 15 دقيقة، وتُدفع من حساب OpenAI الخاص بك. يعمل فقط للحسابات التي تفعّله أيضًا، وللزوار الذين وافقوا.') : t('Needs an OpenAI key. Choose OpenAI above and add the key first.', 'يحتاج إلى مفتاح OpenAI. اختر OpenAI بالأعلى وأضف المفتاح أولًا.')}>
+            <Setting title={t('Turn recordings into text', 'حوّل التسجيلات إلى نص')} text={view.ai.textKey ? t('Costs about $0.07 for a 15-minute call, paid on your own OpenAI account. It only runs for accounts that switch it on too, and only for recorded calls.', 'يكلّف حوالي 0.07 دولار لكل مكالمة مدتها 15 دقيقة، وتُدفع من حساب OpenAI الخاص بك. يعمل فقط للحسابات التي تفعّله أيضًا، وللمكالمات المسجلة فقط.') : t('Needs an OpenAI key. Choose OpenAI above and add the key first.', 'يحتاج إلى مفتاح OpenAI. اختر OpenAI بالأعلى وأضف المفتاح أولًا.')}>
               {(view.ai.textKey || view.ai.transcripts) && <Switch on={Boolean(view.ai.transcripts)} label={t('Turn recordings into text', 'حوّل التسجيلات إلى نص')} onChange={transcripts => void save('transcripts', { ai: { transcripts } })} />}
             </Setting>
             <Setting title={t('Translate chats on phones and other browsers', 'ترجم المحادثات على الهواتف والمتصفحات الأخرى')} text={hasKey || view.ai.translations ? t('Usually well under $1 for 1,000 messages, paid on your own AI key. It only runs for accounts that switch it on too. Chrome on a computer translates for free without this.', 'عادة أقل بكثير من دولار لكل 1,000 رسالة، وتُدفع من مفتاح الذكاء الاصطناعي الخاص بك. يعمل فقط للحسابات التي تفعّله أيضًا. متصفح Chrome على الكمبيوتر يترجم مجانًا بدون ذلك.') : t('Needs an AI key. Add one above first.', 'يحتاج إلى مفتاح ذكاء اصطناعي. أضف واحدًا بالأعلى أولًا.')}>
               {(hasKey || view.ai.translations) && <Switch on={Boolean(view.ai.translations)} label={t('Translate chats on phones and other browsers', 'ترجم المحادثات على الهواتف والمتصفحات الأخرى')} onChange={translations => void save('translations', { ai: { translations } })} />}
+            </Setting>
+            <Setting title={t('Let the AI assistant learn from films', 'دع المساعد الذكي يتعلم من الفيديوهات')} text={t('Films in the Sales folder cost about one cent a minute, up to 20 minutes each and 15 films a day for one account, paid on your own AI key. With a Google key the AI sees and hears them. With only an OpenAI key it hears them, up to 25 MB.', 'فيديوهات مجلد المبيعات تكلف حوالي سنت لكل دقيقة، حتى 20 دقيقة للفيديو و15 فيديو يوميًا للحساب، وتُدفع من مفتاح الذكاء الاصطناعي الخاص بك. مع مفتاح Google يراها ويسمعها. ومع مفتاح OpenAI فقط يسمعها، حتى 25 ميجابايت.')}>
+              <Switch on={view.ai.films !== false} label={t('Let the AI assistant learn from films', 'دع المساعد الذكي يتعلم من الفيديوهات')} onChange={films => void save('films', { ai: { films } })} />
             </Setting>
           </section>}
           {!platform && withAi && <p className="sdk-info">{t('Each account can turn on an AI assistant that talks to visitors by voice. The usual limit is {count} minutes a month.', 'يمكن لكل حساب تفعيل مساعد ذكي يتحدث مع الزوار بالصوت. الحد المعتاد {count} دقيقة شهريًا.', { count: view.ai.minutes.toLocaleString('en-US') })}</p>}

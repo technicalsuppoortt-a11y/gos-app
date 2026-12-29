@@ -257,6 +257,11 @@ export function useWorkspaceAccess() {
     (key: string): boolean => {
       // Workspace Owner bypass: 100% full access always
       if (isOwner) return true;
+      if (key === 'finance') {
+        if (!matchedMember?.active || matchedMember.tabPermissions?.finance === false) return false;
+        return /^admin$/i.test(matchedMember.role) || matchedMember.tabPermissions?.finance === true ||
+          (matchedMember.allowedModules ?? matchedMember.permissions ?? []).includes(key);
+      }
       if (isViewer && matchedMember?.preset !== 'custom' && !VIEWER_ALLOWED_MODULES.has(key)) {
         return false;
       }

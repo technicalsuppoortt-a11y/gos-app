@@ -2,11 +2,13 @@
  * What the assistant knows beyond its own page: the platform itself, for an account that sells it, and what stands in the files of
  * the Sales folder. The assistant searches all of it with look_up. A file's text counts only after a manager has read and saved it.
  */
+import { logger } from 'firebase-functions';
 import { refuse } from './sales-desk-text.js';
 import { askAi } from './sales-desk-voice.js';
 import { PLATFORM_KNOWLEDGE } from './sales-platform-knowledge.js';
 
-const OWNER = 'UpKlick', KEEP_MS = 5 * 60_000, ITEM_LETTERS = 20_000, READ_LETTERS = 12_000, MOST_BYTES = 10 * 1024 * 1024;
+export const ITEM_LETTERS = 20_000;
+const OWNER = 'UpKlick', KEEP_MS = 5 * 60_000, READ_LETTERS = 12_000, MOST_BYTES = 10 * 1024 * 1024;
 const line = (value, most) => String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, most);
 
 // ── The platform ──────────────────────────────────────────────────────
@@ -25,6 +27,12 @@ function planText({ name = {}, description = {}, price = 0, currency = 'USD', bi
     en: [free ? `Free${days ? `, ${days} days` : ''}.` : `${price} ${currency} ${every}`.trim() + '.', who, ai > 0 && `${ai} AI credits.`, emailCredits > 0 && `${emailCredits} emails.`, seats && `${seats} team seats.`, clients && `Up to ${clients} client accounts.`, line(description.en, 160), list(features.en, 8).join('; ')].filter(Boolean).join(' ').slice(0, 690),
     ar: [free ? `مجانًا${days ? ` لمدة ${days} يومًا` : ''}.` : `${price} ${currency} ${everyAr}`.trim() + '.', whoAr, ai > 0 && `رصيد الذكاء الاصطناعي: ${ai}.`, emailCredits > 0 && `رسائل البريد: ${emailCredits}.`, seats && `مقاعد الفريق: ${seats}.`, clients && `حتى ${clients} حساب عميل.`, line(description.ar, 160), list(features.ar, 8).join('؛ ')].filter(Boolean).join(' ').slice(0, 690),
   };
+}
+
+/** An account that a partner or the platform itself runs sells the platform. All others sell something of their own. */
+export async function sellsPlatform(db, tenant) {
+  const owner = typeof tenant.ownerId === 'string' && tenant.ownerId && !tenant.ownerId.includes('/') ? (await db.doc(`users/${tenant.ownerId}`).get()).data() : null;
+  return ['ADMIN', 'SUPER_ADMIN'].includes(String(owner?.role ?? '').toUpperCase());
 }
 
 const guides = new Map();
@@ -65,7 +73,7 @@ const READABLE = { 'application/pdf': 'application/pdf', 'image/png': 'image/png
 const textId = itemId => `item_${itemId}`;
 
 /** The file behind an address, when it lies in this account's own folder. The server never opens an address from anywhere else. */
-function fileOf(bucket, tenantId, url) {
+export function fileOf(bucket, tenantId, url) {
   let address;
   try { address = new URL(url); } catch { return null; }
   const [, kept, path] = address.pathname.match(/^\/v0\/b\/([^/]+)\/o\/(.+)$/) ?? [];
@@ -101,26 +109,49 @@ async function readFile(db, tenantId, item, bucket, now) {
   return String(answer.text ?? '').trim().slice(0, ITEM_LETTERS);
 }
 
-/** Reads a file of the Sales folder, or keeps what a manager approved. `limit` counts the readings of a day. */
+/** Says something about a file and leaves the text that is known of it alone: `waiting`, or the `problem` that came instead of a new text. */
+export async function mark(db, root, item, state, now) {
+  await db.runTransaction(async tx => {
+    const before = (await tx.get(root)).data()?.knowledge?.items ?? [], { waiting, problem, ...old } = before.find(other => other.id === item.id && other.url === item.url) ?? { letters: 0 };
+    tx.set(root, { knowledge: { items: [...before.filter(other => other.id !== item.id), { ...old, id: item.id, url: item.url, at: new Date(now).toISOString(), ...state }] } }, { merge: true });
+  });
+}
+
+/** What the list says about a file that was read. `draft`: nobody has checked it yet, so the assistant does not use it. `problem`: why it could not be read. */
+export async function note(db, root, item, row, text, now) {
+  const ref = root.collection('knowledge').doc(textId(item.id)), at = new Date(now).toISOString();
+  await db.runTransaction(async tx => {
+    const { items = [], knowledge = {} } = (await tx.get(root)).data() ?? {}, there = new Set(items.map(other => other.id)), before = knowledge.items ?? [];
+    // What was known about an item that is gone goes with it.
+    before.filter(other => !there.has(other.id)).forEach(other => tx.delete(root.collection('knowledge').doc(textId(other.id))));
+    if (text) tx.set(ref, { id: ref.id, item: item.id, url: item.url, name: item.title, text, at, ...(row?.draft ? { draft: true } : {}) }); else tx.delete(ref);
+    tx.set(root, { knowledge: { items: [...before.filter(other => other.id !== item.id && there.has(other.id)), ...(row ? [{ id: item.id, url: item.url, letters: text.length, at, ...row }] : [])] } }, { merge: true });
+  });
+}
+
+/** Reads a file of the Sales folder, or keeps what a manager approved. `keep` puts what was read aside until they have checked it. `limit` counts the readings of a day. */
 export async function itemTextRequest(db, root, tenantId, desk, input, now, { bucket, limit }) {
   const item = desk.items.find(row => row.id === input.item);
   if (!item || item.kind === 'agreement') throw refuse('not-found', 'reload', 'Reload the page and try again.');
   const ref = root.collection('knowledge').doc(textId(item.id));
-  if (input.act === 'get') return { text: (await ref.get()).data()?.text ?? '' };
+  if (input.act === 'get') { const { text = '', draft = false } = (await ref.get()).data() ?? {}; return { text, ...(draft ? { draft } : {}) }; }
   if (input.act === 'read') {
     await limit();
-    const text = await readFile(db, tenantId, item, bucket(), now);
-    if (!text) throw refuse('failed-precondition', 'file-empty', 'Nothing could be read in this file.');
-    return { text };
+    try {
+      const text = await readFile(db, tenantId, item, bucket(), now);
+      if (!text) throw refuse('failed-precondition', 'file-empty', 'Nothing could be read in this file.');
+      if (input.keep === true) await note(db, root, item, { draft: true }, text, now);
+      return { text };
+    } catch (error) {
+      // The page reads new files by itself. One that cannot be read says why, and is not tried again and again. An AI that did not answer may be asked again.
+      const problem = error.details?.reason;
+      if (input.keep === true && ['file-place', 'file-gone', 'file-type', 'file-size', 'file-empty'].includes(problem)) await note(db, root, item, { problem }, '', now);
+      else if (!problem) logger.error('AI Sales Agent could not read a file of the sales folder.', { tenantId, item: item.id, problem: error.message });
+      throw error;
+    }
   }
   if (input.act !== 'save' || typeof input.text !== 'string' || input.text.length > ITEM_LETTERS) throw refuse('invalid-argument', 'knowledge', 'This text could not be saved.');
-  const text = input.text.trim(), at = new Date(now).toISOString();
-  await db.runTransaction(async tx => {
-    const { items = [], knowledge = {} } = (await tx.get(root)).data() ?? {}, there = new Set(items.map(row => row.id)), before = knowledge.items ?? [];
-    // What was known about an item that is gone goes with it.
-    before.filter(row => !there.has(row.id)).forEach(row => tx.delete(root.collection('knowledge').doc(textId(row.id))));
-    if (text) tx.set(ref, { id: ref.id, item: item.id, url: item.url, name: item.title, text, at }); else tx.delete(ref);
-    tx.set(root, { knowledge: { items: [...before.filter(row => row.id !== item.id && there.has(row.id)), ...(text ? [{ id: item.id, url: item.url, letters: text.length, at }] : [])] } }, { merge: true });
-  });
+  const text = input.text.trim();
+  await note(db, root, item, text ? {} : null, text, now);
   return { ok: true };
 }

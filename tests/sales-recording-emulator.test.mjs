@@ -97,7 +97,7 @@ try {
     const id = first.callId;
     await refused(rec(omar, 'start', id, { type: 'audio/webm' }), 'no-consent').catch(() => refused(rec(omar, 'start', id, { type: 'audio/webm' }), 'gone')); await refused(rec(rival, 'start', id, { type: 'audio/webm' }), 'gone');
     await refused(rec(sara, 'start', id, { type: 'text/html' }), 'reload');
-    assert.deepEqual(await rec(sara, 'start', id, { type: 'audio/webm' }), { take: 0, at: 0, text: true });
+    assert.deepEqual(await rec(sara, 'start', id, { type: 'audio/webm' }), { take: 0, at: 0, text: true, picture: 'none' });
     const part = { take: 0, n: 0, sound: sound('AAAA'), seconds: 20, turns: [{ who: 'us', at: 0, to: 6000, sound: sound('say:Hello Mona, what are you looking for?') }, { who: 'them', at: 7000, to: 15_000, sound: sound('say:Your course for my daughter') }] };
     await Promise.all([rec(sara, 'part', id, part), rec(sara, 'part', id, part)]);
     await rec(sara, 'part', id, { take: 0, n: 1, sound: sound('BBBB'), seconds: 40, turns: [{ who: 'them', at: 21_000, to: 27_000, sound: sound('say:It is too expensive for me') }, { who: 'us', at: 28_000, to: 28_200, sound: sound('say:hm') }] });
@@ -160,6 +160,41 @@ try {
   await step('A manager can delete a recording by hand', async () => {
     const v = await talk(), id = v.callId; await v.ask('consent', { yes: true }); await rec(sara, 'start', id, { type: 'audio/webm' }); await rec(sara, 'part', id, { take: 0, n: 0, sound: sound('IIII'), seconds: 3, turns: [], last: true }); await over(v);
     await rec(owner, 'delete', id); assert.equal(await row(id), undefined); assert.deepEqual(await filesOf(id), []);
+  });
+  await step('Without a question: a manager confirms the law, the page says it first, and the visitor cannot take it back', async () => {
+    const told = { on: true, ask: false, days: 60, text: false }, before = { on: true, days: 60, text: false };
+    await refused(owner.ask('saveSettings', { settings: { recording: told }, confirm: true }), 'confirm'); await owner.ask('saveSettings', { settings: { recording: told }, confirmTold: true });
+    assert.equal((await desk.get()).data().confirmed.told.name, 'Owner'); assert.deepEqual((await visitor(slug).ask('open')).desk.recording, { days: 60, text: false, told: true });
+    await sara.clock(); const v = visitor(slug), answer = await v.ask('start', { visitor: { name: 'Mona', language: 'en' }, told: true }), id = answer.callId; Object.assign(v, { callId: id, deskId: answer.deskId }); assert.equal(answer.record, 'yes'); assert.equal(answer.told, true);
+    await sara.ask('accept', { callId: id }); assert.equal((await shared(id)).told, true); assert.ok((await callOf(id)).recordAt); await rec(sara, 'start', id, { type: 'audio/webm' }); await rec(sara, 'part', id, { take: 0, n: 0, sound: sound('JJJJ'), seconds: 3, turns: [], last: true });
+    await refused(v.ask('consent', { yes: false }), 'told'); await over(v); await refused(v.ask('consent', { yes: false }), 'told'); assert.equal((await row(id)).status, 'ready'); assert.equal((await filesOf(id)).length, 1); await rec(owner, 'delete', id); assert.deepEqual(await filesOf(id), []);
+    // A page that was open before the change never said it, so it asks.
+    const old = await talk(); assert.equal((await shared(old.callId)).record, 'ask'); assert.equal((await shared(old.callId)).told, undefined); await refused(rec(sara, 'start', old.callId, { type: 'audio/webm' }), 'no-consent'); await over(old);
+    // Asking again forgets the confirmation, and a page cannot claim more than the account chose.
+    await owner.ask('saveSettings', { settings: { recording: before } }); assert.equal((await desk.get()).data().confirmed.told, null); await sara.clock(); const next = visitor(slug), asked = await next.ask('start', { visitor: { name: 'Mona', language: 'en' }, told: true }); assert.equal(asked.record, 'ask'); Object.assign(next, { callId: asked.callId, deskId: asked.deskId }); await next.ask('leave');
+  });
+  await step('With a picture: a new yes from the manager, never more than the page said, and a film that only the team can open', async () => {
+    const film = picture => ({ on: true, ask: false, days: 60, text: true, picture }), url = name => `https://firebasestorage.googleapis.com/v0/b/${bucket.name}/o/${encodeURIComponent(name)}?alt=media`;
+    await owner.ask('saveSettings', { settings: { recording: { ...film('none') } }, confirmTold: true });
+    await refused(owner.ask('saveSettings', { settings: { recording: film('film') }, confirm: true, confirmTold: true }), 'recording'); await refused(owner.ask('saveSettings', { settings: { recording: film('team') } }), 'confirm'); await refused(owner.ask('saveSettings', { settings: { recording: film('team') }, confirm: true }), 'confirm');
+    await owner.ask('saveSettings', { settings: { recording: film('team') }, confirm: true, confirmTold: true }); assert.deepEqual((await visitor(slug).ask('open')).desk.recording, { days: 60, text: true, picture: 'team', told: true });
+    await refused(owner.ask('saveSettings', { settings: { recording: film('all') } }), 'confirm'); await owner.ask('saveSettings', { settings: { recording: film('all') }, confirm: true, confirmTold: true });
+    const call = async data => { await sara.clock(); const v = visitor(slug), answer = await v.ask('start', { visitor: { name: 'Mona', language: 'en' }, ...data }); Object.assign(v, { callId: answer.callId, deskId: answer.deskId }); await sara.ask('accept', { callId: v.callId }); return Object.assign(v, { picture: answer.picture }); };
+    // A page that was open before the change spoke of less, so it gets less.
+    let v = await call({ told: true }); assert.equal(v.picture, undefined); assert.deepEqual(await rec(sara, 'start', v.callId, { type: 'audio/webm', film: 'video/webm' }), { take: 0, at: 0, text: true, picture: 'none' }); assert.equal((await row(v.callId)).takes[0].type, 'audio/webm'); await over(v);
+    v = await call({ told: true, picture: 'team' }); assert.equal(v.picture, 'team'); await over(v); v = await call({ told: true, picture: 'everything' }); assert.equal(v.picture, undefined); await over(v);
+    v = await call({ told: true, picture: 'all' }); const id = v.callId; assert.equal((await shared(id)).picture, 'all'); await refused(rec(sara, 'start', id, { type: 'audio/webm', film: 'video/mp4' }), 'reload'); await refused(rec(sara, 'start', id, { type: 'audio/webm', film: 'text/html' }), 'reload');
+    // The pictures of the sales folder come through the server, and nothing else does.
+    const slide = `tenants/${A}/media/slide.png`, hidden = `tenants/${A}/media/private.png`; await Promise.all([slide, hidden].map(name => bucket.file(name).save(Buffer.from('PNG'), { contentType: 'image/png', resumable: false }))); await desk.update({ items: [{ id: 'one', kind: 'slide', title: 'One', url: url(slide) }] });
+    const image = await rec(sara, 'image', id, { url: url(slide) }); assert.equal(image.type, 'image/png'); assert.equal(Buffer.from(image.image, 'base64').toString(), 'PNG'); await refused(rec(sara, 'image', id, { url: url(hidden) }), 'gone'); await refused(rec(omar, 'image', id, { url: url(slide) }), 'gone'); await refused(rec(sara, 'image', id, { url: 'https://example.com/a.png' }), 'gone');
+    assert.deepEqual(await rec(sara, 'start', id, { type: 'audio/webm', film: 'video/webm' }), { take: 0, at: 0, text: true, picture: 'all' }); await rec(sara, 'part', id, { take: 0, n: 0, sound: sound('FILM'), seconds: 10, turns: [{ who: 'them', at: 0, to: 3000, sound: sound('say:Hello') }], last: true });
+    const [voice] = await bucket.file(`salesRecordings/${A}/${id}/turn-0-0-0`).getMetadata(), [part] = await bucket.file(`salesRecordings/${A}/${id}/sound-0-0000`).getMetadata(); assert.equal(voice.contentType, 'audio/webm'); assert.equal(part.contentType, 'video/webm');
+    assert.equal((await callOf(id)).recording.video, true); assert.equal((await rec(sara, 'open', id)).takes[0].type, 'video/webm'); await refused(rec(omar, 'sound', id, { take: 0, n: 0 }), 'permission-denied'); await refused(v.ask('consent', { yes: false }), 'told'); await over(v); assert.ok(await row(id)); await rec(owner, 'delete', id); assert.deepEqual(await filesOf(id), []);
+    // Where the account asks first, the question also says that there is a picture.
+    await owner.ask('saveSettings', { settings: { recording: { ...film('all'), ask: true } } }); v = await call({ picture: 'all' }); assert.equal((await shared(v.callId)).record, 'ask'); assert.equal((await shared(v.callId)).picture, 'all'); await refused(rec(sara, 'start', v.callId, { type: 'audio/webm', film: 'video/webm' }), 'no-consent'); await v.ask('consent', { yes: true }); assert.equal((await rec(sara, 'start', v.callId, { type: 'audio/webm', film: 'video/webm' })).picture, 'all'); await v.ask('consent', { yes: false }); assert.equal(await row(v.callId), undefined); await over(v);
+    // The platform can switch the picture off for everyone. The sound stays.
+    await refused(owner.control('save', { video: false }), 'not-allowed'); assert.equal((await boss.control('list')).video, true); assert.equal((await boss.control('save', { video: false })).video, false); assert.equal((await owner.ask('join', { name: 'Owner' })).video, false); assert.deepEqual((await visitor(slug).ask('open')).desk.recording, { days: 60, text: true });
+    v = await call({ picture: 'all' }); assert.equal((await shared(v.callId)).record, 'ask'); assert.equal((await shared(v.callId)).picture, undefined); await over(v); await boss.control('save', { video: true }); await owner.ask('saveSettings', { settings: { recording: { on: true, days: 60, text: false } } });
   });
 
   const team = (who, act, callId, data = {}) => who.ask('team', { act, callId, ...data });

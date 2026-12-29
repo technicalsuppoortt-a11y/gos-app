@@ -12,18 +12,21 @@ import { PageCard } from './PageCard';
 import { Row, Switch } from './SettingsParts';
 
 const WEEK: WeekDay[] = ['Sat', 'Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
+/** From the least to the most that a recording holds. */
+const PICTURES: DeskSettings['recording']['picture'][] = ['none', 'team', 'all'];
 const CURRENCIES = ['EGP', 'SAR', 'AED', 'KWD', 'QAR', 'BHD', 'OMR', 'JOD', 'USD', 'EUR', 'GBP'];
 /** Sunday 4 January 1970 plus the day's number, so the browser names the day in any language. */
 const dayName = (day: WeekDay, language: string) => new Intl.DateTimeFormat(language === 'ar' ? 'ar-EG' : language, { weekday: 'short', timeZone: 'UTC' }).format(new Date(Date.UTC(1970, 0, 4 + ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(day))));
 const timezones = (): string[] => { try { return Intl.supportedValuesOf('timeZone'); } catch { return ['Africa/Cairo', 'Asia/Riyadh', 'Asia/Dubai', 'Europe/Amsterdam', 'Europe/Berlin', 'Europe/London', 'UTC']; } };
 
-export function SettingsTab({ desk, reps, usage, texts, translator }: { desk: DeskSettings; reps: Rep[]; usage: DeskUsage | null; /** The platform pays for turning sound into text. */ texts: boolean; /** Whose AI translates the chat, when the platform pays for that. */ translator: string }) {
+export function SettingsTab({ desk, reps, closed, usage, texts, video, translator }: { desk: DeskSettings; reps: Rep[]; /** Salespeople who may not open this page. */ closed: string[]; usage: DeskUsage | null; /** The platform pays for turning sound into text. */ texts: boolean; /** The platform lets recordings have a picture. */ video: boolean; /** Whose AI translates the chat, when the platform pays for that. */ translator: string }) {
   const { t, language } = useCopy();
   const [value, setValue] = useState(desk);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState('');
   const [sure, setSure] = useState(false);
+  const [sureTold, setSureTold] = useState(false);
   useCloudState<unknown[]>(KEYS.pages, []); // Draws this again when the booking calendars arrive.
   const calendars = readPages().filter(page => page.slug), zones = useMemo(timezones, []);
   const set = (patch: Partial<DeskSettings>) => { setValue(current => ({ ...current, ...patch })); setSaved(false); };
@@ -32,6 +35,7 @@ export function SettingsTab({ desk, reps, usage, texts, translator }: { desk: De
 
   const save = async (event: FormEvent) => {
     event.preventDefault();
+    if (event.target !== event.currentTarget) return; // Media Storage opens from here and has forms of its own.
     setSaving(true);
     setError('');
     const { slug, ...rest } = value;
@@ -40,11 +44,13 @@ export function SettingsTab({ desk, reps, usage, texts, translator }: { desk: De
       live: rest.live, name: rest.name, logoUrl: rest.logoUrl, color: rest.color, language: rest.language, headline: rest.headline, timezone: rest.timezone, countryCode: rest.countryCode, currency: rest.currency,
       contact: rest.contact, mode: rest.mode, ringSeconds: Number(rest.ringSeconds), waitSeconds: Number(rest.waitSeconds), useShifts: rest.useShifts, hours: rest.hours, afterForm: rest.afterForm, meetings: rest.meetings, recording: { ...rest.recording, days: Number(rest.recording.days) }, listening: rest.listening, translate: rest.translate, visitors: rest.visitors, page: rest.page, nudge: { ...rest.nudge, pages: rest.nudge.pages.map(part => part.trim()).filter(Boolean) }, fallbacks: rest.fallbacks, ...(slug !== desk.slug ? { slug } : {}),
     };
-    try { await saveDesk(known, sure); setSaved(true); setSure(false); } catch (failure) { setError(deskError(failure, t)); } finally { setSaving(false); }
+    try { await saveDesk(known, sure, sureTold); setSaved(true); setSure(false); setSureTold(false); } catch (failure) { setError(deskError(failure, t)); } finally { setSaving(false); }
   };
   const saveRep = async (rep: Rep, patch: { receiving?: boolean; share?: number | null }) => { setError(''); try { await askDesk('saveRep', { uid: rep.uid, ...patch }); } catch (failure) { setError(deskError(failure, t)); } };
-  // Confirmed once by a manager, for each of the two. Switching one off and on again asks again.
-  const unconfirmed = (['recording', 'listening'] as const).filter(what => value[what].on && !(desk[what].on && desk.confirmed?.[what])), confirmed = (['recording', 'listening'] as const).map(what => value[what].on && desk[what].on && desk.confirmed?.[what]).find(Boolean) || null;
+  // Confirmed once by a manager, for each of the two. Switching one off and on again asks again, and so does recording more than before.
+  const more = PICTURES.indexOf(value.recording.picture) > PICTURES.indexOf(desk.recording.picture);
+  const unconfirmed = (['recording', 'listening'] as const).filter(what => value[what].on && (what === 'recording' && more || !(desk[what].on && desk.confirmed?.[what]))), confirmed = (['recording', 'listening'] as const).map(what => value[what].on && desk[what].on && desk.confirmed?.[what]).find(Boolean) || null;
+  const mustAgree = value.recording.on && !value.recording.ask, toldBy = mustAgree && !more && desk.recording.on && !desk.recording.ask ? desk.confirmed?.told : null;
   const fallbackName = { details: t('Leave a number', 'ترك رقم'), booking: t('Pick a time', 'اختيار موعد'), video: t('Watch a video', 'مشاهدة فيديو') };
 
   return (
@@ -70,9 +76,10 @@ export function SettingsTab({ desk, reps, usage, texts, translator }: { desk: De
 
       <section className="sac-card">
         <header className="sdk-team-head"><h2>{t('Sales team', 'فريق المبيعات')}</h2><Link className="sac-secondary" to="/dashboard/settings/team?addSales=1"><UserPlus size={16} />{t('Add a salesperson', 'أضف موظف مبيعات')}</Link></header>
-        <p>{t('Add each person with their own email and password. They show here after they sign in and open this page once.', 'أضف كل شخص ببريده الإلكتروني وكلمة مرور خاصة به. يظهر هنا بعد أن يسجل الدخول ويفتح هذه الصفحة مرة واحدة.')}</p>
+        <p>{t('Add each person with their own email and password. They show here at once. To take calls, they sign in on their own computer or phone, open AI Sales Agent and press Available.', 'أضف كل شخص ببريده الإلكتروني وكلمة مرور خاصة به، ويظهر هنا فورًا. ليستقبل المكالمات يسجل الدخول من جهازه، ويفتح AI Sales Agent، ويضغط «متاح».')}</p>
+        {closed.length > 0 && <p className="sac-error">{t('No access to AI Sales Agent yet: {names}. Open Settings, Team, press Edit and turn on AI Sales Agent for them.', 'ليس لديهم وصول إلى AI Sales Agent بعد: {names}. افتح الإعدادات، الفريق والأدوار، واضغط تعديل وفعّل لهم AI Sales Agent.', { names: closed.join(', ') })}</p>}
         <ul className="sdk-rows">{reps.map(rep => <li key={rep.uid}>
-          <div><b><bdi>{rep.name || rep.email}</bdi></b><small><bdi dir="ltr">{rep.email}</bdi></small></div>
+          <div><b><bdi>{rep.name || rep.email}</bdi></b><small><bdi dir="ltr">{rep.email}</bdi>{rep.fresh && ` · ${t('Not signed in yet', 'لم يسجل الدخول بعد')}`}</small></div>
           <div className="sdk-row-actions">
             {value.mode === 'turns' && rep.receiving && <label className="sdk-share">{t('Share', 'النصيب')}<input key={rep.share} type="number" min={1} max={100} placeholder={t('equal', 'متساوٍ')} defaultValue={rep.share ?? ''} onBlur={event => { const share = event.target.value === '' ? null : Number(event.target.value); if (share !== rep.share) void saveRep(rep, { share }); }} />%</label>}
             <Switch on={rep.receiving} label={t('Calls ring for {name}', 'المكالمات ترن عند {name}', { name: rep.name || rep.email })} onChange={receiving => void saveRep(rep, { receiving })} />
@@ -108,19 +115,24 @@ export function SettingsTab({ desk, reps, usage, texts, translator }: { desk: De
 
       <section className="sac-card">
         <h2>{t('Recording and listening', 'التسجيل والاستماع')}</h2>
-        <Row title={t('Record the sound of calls', 'سجّل صوت المكالمات')} text={t('We ask the visitor first. If they say no, the call goes on and nothing is kept. The picture is never recorded.', 'نسأل الزائر أولًا. إذا رفض تستمر المكالمة ولا يُحفظ شيء. لا يتم تسجيل الصورة أبدًا.')}><Switch on={value.recording.on} label={t('Record the sound of calls', 'سجّل صوت المكالمات')} onChange={on => set({ recording: { ...value.recording, on } })} /></Row>
+        <Row title={t('Record the calls', 'سجّل المكالمات')} text={t('The visitor always knows about it and sees a recording sign the whole time.', 'يعرف الزائر بذلك دائمًا ويرى علامة التسجيل طوال الوقت.')}><Switch on={value.recording.on} label={t('Record the calls', 'سجّل المكالمات')} onChange={on => set({ recording: { ...value.recording, on, picture: on && video && !desk.recording.on && value.recording.picture === 'none' ? 'team' : value.recording.picture } })} /></Row>
         {value.recording.on && <>
+          <Row title={t('What is recorded', 'ما الذي يُسجَّل')} text={!video ? t('The platform records only the sound.', 'المنصة تسجّل الصوت فقط.') : { none: t('Everyone is heard. No picture is kept.', 'يُسمع الجميع. لا تُحفظ أي صورة.'), team: t('The video shows what you share, the salesperson and a colleague who joined. The customer is heard but not seen. About 70 MB for 15 minutes.', 'يعرض الفيديو ما تشاركه وموظف المبيعات والزميل الذي انضم. العميل يُسمع ولا يُرى. حوالي 70 ميجابايت لكل 15 دقيقة.'), all: t('The video shows what you share, your team, and the customer when their camera is on. About 70 MB for 15 minutes.', 'يعرض الفيديو ما تشاركه وفريقك، والعميل عندما تكون كاميرته مفتوحة. حوالي 70 ميجابايت لكل 15 دقيقة.') }[value.recording.picture]}>
+            {video && <select aria-label={t('What is recorded', 'ما الذي يُسجَّل')} value={value.recording.picture} onChange={event => set({ recording: { ...value.recording, picture: event.target.value as DeskSettings['recording']['picture'] } })}><option value="none">{t('Only the sound', 'الصوت فقط')}</option><option value="team">{t('Sound and video', 'صوت وفيديو')}</option><option value="all">{t('Customer\'s camera too', 'وكاميرا العميل أيضًا')}</option></select>}</Row>
+          <Row title={t('What the visitor can do', 'ماذا يستطيع الزائر')} text={value.recording.ask ? t('A question on every call. If they say no, the call goes on and nothing is kept. They can also stop it and delete it.', 'سؤال في كل مكالمة. إذا رفض تستمر المكالمة ولا يُحفظ شيء. ويمكنه أيضًا إيقافه وحذفه.') : t('They read above the start button that the call is recorded, and starting it is their yes. During the call they only see the sign. No question, no stop and no delete button. Only you can delete a recording.', 'يقرأ فوق زر البدء أن المكالمة تُسجَّل، وبدؤها هو موافقته. أثناء المكالمة يرى العلامة فقط. لا سؤال ولا إيقاف ولا زر حذف. أنت فقط من يستطيع حذف التسجيل.')}>
+            <select aria-label={t('What the visitor can do', 'ماذا يستطيع الزائر')} value={value.recording.ask ? 'ask' : 'told'} onChange={event => set({ recording: { ...value.recording, ask: event.target.value === 'ask' } })}><option value="ask">{t('Say yes or no', 'يوافق أو يرفض')}</option><option value="told">{t('Only read about it', 'قراءة التنبيه فقط')}</option></select></Row>
           <Row title={t('Delete recordings after', 'احذف التسجيلات بعد')} text={t('The text goes with them. A change also counts for the recordings you have now.', 'يُحذف النص معها. أي تغيير يسري على التسجيلات الحالية أيضًا.')}><span className="sdk-number"><input type="number" min={1} max={730} required aria-label={t('Delete recordings after', 'احذف التسجيلات بعد')} value={value.recording.days} onChange={event => set({ recording: { ...value.recording, days: Number(event.target.value) } })} />{t('days', 'يوم')}</span></Row>
-          <Row title={t('Write down what was said', 'اكتب ما قيل')} text={texts ? t('OpenAI turns the sound into text and a short summary. The visitor is told before they say yes.', 'تحوّل OpenAI الصوت إلى نص وملخص قصير. يُخبر الزائر بذلك قبل أن يوافق.') : t('The platform has not switched this on yet. You can still listen to the sound.', 'لم تفعّل المنصة هذه الميزة بعد. ما زال بإمكانك الاستماع إلى الصوت.')}>{(texts || value.recording.text) && <Switch on={value.recording.text} label={t('Write down what was said', 'اكتب ما قيل')} onChange={text => set({ recording: { ...value.recording, text } })} />}</Row>
+          <Row title={t('Write down what was said', 'اكتب ما قيل')} text={texts ? t('OpenAI turns the sound into text and a short summary. The visitor reads that first.', 'تحوّل OpenAI الصوت إلى نص وملخص قصير. ويقرأ الزائر ذلك أولًا.') : t('The platform has not switched this on yet. You can still play the recording.', 'لم تفعّل المنصة هذه الميزة بعد. ما زال بإمكانك تشغيل التسجيل.')}>{(texts || value.recording.text) && <Switch on={value.recording.text} label={t('Write down what was said', 'اكتب ما قيل')} onChange={text => set({ recording: { ...value.recording, text } })} />}</Row>
         </>}
         <Row title={t('Managers may listen to live calls', 'يمكن للمديرين الاستماع إلى المكالمات المباشرة')} text={t('Visitors read this before they call, and the salesperson sees it the whole time. Joining a call openly is always possible.', 'يقرأ الزائر ذلك قبل الاتصال، ويراه الموظف طوال الوقت. الانضمام العلني إلى المكالمة متاح دائمًا.')}><Switch on={value.listening.on} label={t('Managers may listen to live calls', 'يمكن للمديرين الاستماع إلى المكالمات المباشرة')} onChange={on => set({ listening: { on } })} /></Row>
         {unconfirmed.length > 0 && <label className="sdk-sure"><input type="checkbox" required checked={sure} onChange={event => setSure(event.target.checked)} /><span>{t('I confirm that my team knows about this and that our local law allows it. In Germany and some other countries the works council has to agree first.', 'أؤكد أن فريقي يعلم بذلك وأن القانون المحلي يسمح به. في ألمانيا وبعض الدول الأخرى يجب أن يوافق مجلس العاملين أولًا.')}</span></label>}
+        {mustAgree && !toldBy && <label className="sdk-sure"><input type="checkbox" required checked={sureTold} onChange={event => setSureTold(event.target.checked)} /><span>{t('I have checked that the law allows this where my customers are. Egypt and Germany want the customer to agree, and in Germany a notice alone may not be enough. I will ask a lawyer when I am not sure.', 'تأكدت أن القانون يسمح بذلك في بلد عملائي. في مصر وألمانيا يجب أن يوافق العميل، وفي ألمانيا قد لا يكفي الإشعار وحده. سأسأل محاميًا إذا لم أكن متأكدًا.')}</span></label>}
         {!unconfirmed.length && confirmed && <p className="sdk-hint">{t('Confirmed by {name} on {date}.', 'أكّده {name} في {date}.', { name: confirmed.name, date: dateText(confirmed.at, language) })}</p>}
       </section>
 
       {usage && (usage.reps !== null || usage.minutes !== null || usage.price > 0) && <section className="sac-card">
         <h2>{t('Your plan', 'باقتك')}</h2>
-        {usage.reps !== null && <Row title={t('Salespeople', 'موظفو المبيعات')}><span className="sdk-number">{t('{used} of {most}', '{used} من {most}', { used: reps.filter(rep => rep.receiving).length, most: usage.reps })}</span></Row>}
+        {usage.reps !== null && <Row title={t('Salespeople', 'موظفو المبيعات')}><span className="sdk-number">{t('{used} of {most}', '{used} من {most}', { used: reps.filter(rep => rep.receiving && !rep.fresh).length, most: usage.reps })}</span></Row>}
         {usage.minutes !== null && <Row title={t('Minutes this month', 'دقائق هذا الشهر')}><span className="sdk-number">{t('{used} of {most}', '{used} من {most}', { used: usage.used.toLocaleString('en-US'), most: usage.minutes.toLocaleString('en-US') })}</span></Row>}
         {usage.price > 0 && <Row title={t('Price of a minute', 'سعر الدقيقة')} text={t('Taken from the Communication Wallet. Calls whose video never connected are free.', 'تُخصم من محفظة الاتصالات. المكالمات التي لم يتصل فيها الفيديو مجانية.')}><span className="sdk-number" dir="ltr">{usage.price} {usage.currency}</span></Row>}
         {usage.balance !== null && <Row title={t('Wallet balance', 'رصيد المحفظة')}><span className="sdk-number" dir="ltr">{usage.balance.toLocaleString('en-US')} {usage.currency}</span></Row>}

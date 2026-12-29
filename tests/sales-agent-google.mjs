@@ -41,7 +41,7 @@ function tone(milliseconds) {
 /** Starts the stand-in and points the server code at it. */
 export async function fakeGoogle() {
   const passes = new Map(), sessions = [];
-  const google = { passes, sessions, down: false, checks: 0, written: [], writes: null };
+  const google = { passes, sessions, down: false, checks: 0, written: [], writes: null, /** Films that were lent to it. */ films: [] };
   const server = createServer(async (req, res) => {
     const chunks = [];
     for await (const chunk of req) chunks.push(chunk);
@@ -53,6 +53,19 @@ export async function fakeGoogle() {
       const name = `auth_tokens/${randomUUID()}`, body = JSON.parse(Buffer.concat(chunks).toString());
       passes.set(name, { ...body, left: body.uses });
       return answer(200, { name });
+    }
+    if (req.method === 'POST' && req.url === '/upload/v1beta/files') {
+      const film = { name: `files/${randomUUID().slice(0, 8)}`, type: req.headers['x-goog-upload-header-content-type'], size: Number(req.headers['x-goog-upload-header-content-length']), bytes: 0, pieces: 0, looks: 0, gone: false };
+      google.films.push(film); res.writeHead(200, { 'x-goog-upload-url': `http://${req.headers.host}/upload/${film.name}`, 'content-type': 'application/json' }); return res.end('{}');
+    }
+    const film = google.films.find(row => req.url === `/upload/${row.name}` || req.url === `/v1beta/${row.name}`);
+    if (film) {
+      const about = () => ({ name: film.name, uri: `https://google.test/${film.name}`, mimeType: film.type, state: film.looks > 1 ? 'ACTIVE' : 'PROCESSING' });
+      if (req.method === 'DELETE') { film.gone = true; return answer(200, {}); }
+      if (req.method === 'GET') { film.looks += 1; return answer(200, about()); }
+      if (Number(req.headers['x-goog-upload-offset']) !== film.bytes) return answer(400, { error: { message: 'Wrong place' } });
+      film.bytes += Buffer.concat(chunks).length; film.pieces += 1; const last = req.headers['x-goog-upload-command'] === 'upload, finalize';
+      return last === (film.bytes === film.size) ? answer(200, last ? { file: about() } : {}) : answer(400, { error: { message: 'Wrong size' } });
     }
     if (req.method === 'POST' && req.url.endsWith(':generateContent')) {
       const asked = JSON.parse(Buffer.concat(chunks).toString()); google.written.push({ ...asked, model: req.url.split('/').pop().split(':')[0] });

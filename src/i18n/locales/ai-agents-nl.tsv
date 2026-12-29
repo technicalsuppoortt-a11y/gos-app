@@ -1,0 +1,40 @@
+AI agents	AI-agents
+Each agent has its own model, key and instructions. Changing one never changes another.	Elke agent heeft een eigen model, sleutel en instructies. Een wijziging raakt nooit een andere agent.
+Finance reports, plans and drafts.	Financiële rapporten, plannen en concepten.
+System assistant	Systeemassistent
+The Ask Upklick chat.	De chat Ask Upklick.
+Customer replies and follow-up	Klantantwoorden en opvolging
+Answers customers and writes follow-up messages.	Beantwoordt klanten en schrijft opvolgberichten.
+Content agent	Contentagent
+Plans and writes Facebook and Instagram posts.	Plant en schrijft Facebook- en Instagram-berichten.
+Funnel and website builder	Funnel- en websitebouwer
+Designs pages from a description.	Ontwerpt pagina's op basis van een beschrijving.
+Automation builder	Automatiseringsbouwer
+Drafts automation flows.	Maakt concepten voor automatiseringen.
+Ads agent	Advertentieagent
+Manages Meta ad campaigns.	Beheert Meta-advertentiecampagnes.
+Connected. The key works and the model is available.	Verbonden. De sleutel werkt en het model is beschikbaar.
+OpenAI rejected the key.	OpenAI heeft de sleutel geweigerd.
+This key cannot use this model.	Deze sleutel kan dit model niet gebruiken.
+This agent is switched off.	Deze agent staat uit.
+There is no usable key.	Er is geen bruikbare sleutel.
+OpenAI did not respond. Try again.	OpenAI reageerde niet. Probeer het opnieuw.
+Key added	Sleutel toegevoegd
+Needs a key	Sleutel nodig
+Saved. It applies to the next message.	Opgeslagen. Geldt vanaf het volgende bericht.
+Agent is on	Agent staat aan
+When it is off, nothing is sent to the AI.	Als hij uit staat, wordt er niets naar de AI gestuurd.
+Leave it empty to use the default model.	Laat leeg om het standaardmodel te gebruiken.
+Its own OpenAI key	Eigen OpenAI-sleutel
+The saved key cannot be read. Enter it again.	De opgeslagen sleutel is niet leesbaar. Voer hem opnieuw in.
+A key is saved. Leave it empty to keep it.	Er is een sleutel opgeslagen. Laat leeg om die te behouden.
+Empty: it uses the server key.	Leeg: de serversleutel wordt gebruikt.
+Empty: the server has no key either.	Leeg: de server heeft ook geen sleutel.
+Remove this key when I save	Deze sleutel verwijderen bij opslaan
+Extra instructions	Extra instructies
+Save first	Eerst opslaan
+Personal data is hidden before it is sent	Persoonsgegevens worden verborgen vóór verzending
+Emails, phone numbers, bank cards and IBANs are replaced with codes for every agent below except the ads agent. The accountant, the system assistant and follow-up messages also hide the names already on record. The real values return in the answer.	E-mails, telefoonnummers, bankkaarten en IBAN's worden bij elke agent behalve de advertentieagent door codes vervangen. De accountant, de systeemassistent en opvolgberichten verbergen ook al geregistreerde namen. De echte waarden komen terug in het antwoord.
+Still sent as they are: a new name typed in a chat, names inside customer conversations, and voice recordings.	Nog steeds ongewijzigd verzonden: een nieuwe naam in een chat, namen in klantgesprekken en spraakopnamen.
+Not set up	Niet ingesteld
+AI model	AI-model

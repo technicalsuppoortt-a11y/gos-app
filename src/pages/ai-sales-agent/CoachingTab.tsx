@@ -50,7 +50,7 @@ export function CoachingTab({ desk, canManage }: { desk: DeskSettings; canManage
       </div>
       {error && <p className="sac-error" role="alert">{error}</p>}
       {!data && !error && <p className="sdk-loading" role="status"><Loader2 size={22} className="sac-spin" />{t('Loading', 'جارٍ التحميل')}</p>}
-      {data && !rows.length && <section className="sac-card"><p>{desk.recording.on ? t('No recorded calls in this period. A call is only recorded when the visitor says yes.', 'لا توجد مكالمات مسجلة في هذه الفترة. لا تُسجل المكالمة إلا إذا وافق الزائر.') : canManage ? t('Recording is off. You can switch it on in Settings, under Recording and listening.', 'التسجيل متوقف. يمكنك تشغيله من الإعدادات، في التسجيل والاستماع.') : t('Recording is off.', 'التسجيل متوقف.')}</p></section>}
+      {data && !rows.length && <section className="sac-card"><p>{desk.recording.on ? desk.recording.ask ? t('No recorded calls in this period. A call is only recorded when the visitor says yes.', 'لا توجد مكالمات مسجلة في هذه الفترة. لا تُسجل المكالمة إلا إذا وافق الزائر.') : t('No recorded calls in this period.', 'لا توجد مكالمات مسجلة في هذه الفترة.') : canManage ? t('Recording is off. You can switch it on in Settings, under Recording and listening.', 'التسجيل متوقف. يمكنك تشغيله من الإعدادات، في التسجيل والاستماع.') : t('Recording is off.', 'التسجيل متوقف.')}</p></section>}
       {rows.length > 0 && <>
         <div className="sdk-people-cards">{people.filter(row => !person || row.uid === person).map(row => { const all = add(row.rows); return (
           <section key={row.uid} className="sac-card">

@@ -3,10 +3,13 @@
 import assert from 'node:assert/strict';
 import { fakeGoogle, KEY } from './sales-agent-google.mjs';
 const google = await fakeGoogle();
-const { db, eventually, person, startDashboard, step, switchTool, total } = await import('./sales-desk-fixture.mjs');
+const { db, eventually, person, startDashboard, step, switchTool, Timestamp, total } = await import('./sales-desk-fixture.mjs');
 await switchTool();
 const keyRef = db.doc('salesDeskAdmins/google'), keyBefore = (await keyRef.get()).data();
 await keyRef.set({ key: KEY, ending: KEY.slice(-4) });
+// The text of calls comes from OpenAI, so that key has to be there. Nothing in this test goes to it.
+const others = ['salesDeskAdmins/openai', 'salesDeskAdmins/platform'].map(path => db.doc(path)), othersBefore = await Promise.all(others.map(async ref => (await ref.get()).data()));
+await others[0].set({ key: 'sk-test-nothing-goes-there', ending: 'here' }); await others[1].set({ voice: 'google', transcripts: true }, { merge: true });
 const sara = await person('Sara'), omar = await person('Omar', { scope: sara.tenantId });
 await sara.ask('join', { name: 'Sara' });
 await sara.ask('saveSettings', { settings: { language: 'en', name: 'Nile Academy', items: [{ id: 'plan', kind: 'offer', title: 'Excel course', price: '900 EGP', body: 'Six weeks with a certificate', productId: 'excel-1', button: 'Pay now', lines: [{ label: 'Length', value: '6 weeks' }] }] } });
@@ -32,6 +35,8 @@ try {
     rep = await open(`${dashboard}?as=sara`);
     await rep.getByRole('button', { name: 'AI assistant', exact: true }).click();
     await rep.getByText('0 of 100').waitFor();
+    // The page opens with ready texts (sales-templates-browser.test.mjs). This account writes its own.
+    await rep.getByRole('button', { name: 'Remove the ready texts' }).click();
     assert.equal(await rep.getByRole('button', { name: 'Start a test' }).isDisabled(), true);
     await rep.getByRole('switch', { name: 'AI assistant' }).click();
     await rep.getByRole('button', { name: 'Save the AI assistant' }).click();
@@ -65,19 +70,43 @@ try {
     assert.equal((await desk.collection('calls').get()).size, 0, 'a test leaves no call'); assert.ok(!(await desk.get()).data().agent.rules.includes('politics'));
   });
 
-  await step('it learns the whole platform with one switch, and a file of the sales folder after somebody saved its text', async () => {
+  await step('one card shows everything it knows. A new file is read by itself, and used after somebody checked its text', async () => {
     const { items = [] } = (await desk.get()).data(), url = 'https://firebasestorage.googleapis.com/v0/b/demo/o/prices.pdf?alt=media'; await desk.set({ items: [...items, { id: 'prices', kind: 'pdf', title: 'Prices.pdf', body: '', url, ai: true }] }, { merge: true });
-    await rep.getByRole('button', { name: 'See what it knows' }).click(); await rep.getByText('Free trial', { exact: true }).click(); await rep.getByText('A new Admin account gets a free trial of 14 days', { exact: false }).waitFor();
+    const card = rep.locator('.sdk-knows'), part = name => card.getByRole('button', { name }).first().click();
+    await part(/^The platform/); await rep.getByText('Free trial', { exact: true }).click(); await rep.getByText('A new Admin account gets a free trial of 14 days', { exact: false }).waitFor();
     assert.equal(await rep.getByRole('link', { name: 'Download as a file' }).getAttribute('download'), 'UpKlick-en.md'); const business = rep.getByLabel('Your business'), written = await business.inputValue(), test = rep.getByRole('button', { name: 'Start a test' }); await business.fill(''); assert.equal(await test.isDisabled(), true, 'an assistant that knows nothing');
     await rep.getByRole('switch', { name: 'It knows the whole platform' }).click(); assert.equal(await test.isEnabled(), true, 'the platform is enough to talk about'); await business.fill(written); await rep.getByRole('button', { name: 'Save the AI assistant' }).click(); await eventually(async () => (await desk.get()).data().agent.platform === true, 'the switch is saved');
-    const row = rep.locator('.sdk-rows li').filter({ hasText: 'Prices.pdf' }); await row.getByText('It does not know this file yet').waitFor(); await row.getByRole('button', { name: 'Read with AI' }).click(); await rep.getByText('Only files from your Media Storage can be read.', { exact: false }).waitFor();
+    await part(/^Sales files/); const row = rep.locator('.sdk-rows li').filter({ hasText: 'Prices.pdf' }); await row.getByText('Only files from your Media Storage can be read.', { exact: false }).waitFor(); await shot(rep, 'g3-files-en');
     await row.getByRole('button', { name: 'Write it yourself' }).click(); await row.getByLabel('What stands in the file').fill('The evening course costs 900 EGP.'); await row.getByRole('button', { name: 'Save this text' }).click(); await row.getByText('It knows this file. Letters: 33').waitFor(); await shot(rep, 'g3-knows-en');
-    await rep.getByRole('switch', { name: 'It knows the whole platform' }).click(); await rep.getByRole('button', { name: 'Save the AI assistant' }).click(); await eventually(async () => (await desk.get()).data().agent.platform === false, 'off again'); await desk.set({ items }, { merge: true });
+    await part(/^What you wrote here/); await card.getByText('Booking, payment and refunds').click(); await card.getByText('Money back within 14 days.', { exact: false }).first().waitFor();
+    await card.getByLabel('Would it find the answer?').fill('How much is the evening course?'); await card.getByRole('button', { name: 'Search' }).click(); await card.getByRole('status').getByText('The evening course costs 900 EGP.').waitFor(); await shot(rep, 'g3-find-en');
+    await part(/^The platform/); await rep.getByRole('switch', { name: 'It knows the whole platform' }).click(); await rep.getByRole('button', { name: 'Save the AI assistant' }).click(); await eventually(async () => (await desk.get()).data().agent.platform === false, 'off again'); await desk.set({ items }, { merge: true });
   });
 
-  await step('the Knowledge Base is copied, and the assistant finds the answer in it', async () => {
-    await rep.getByRole('button', { name: 'Copy my Knowledge Base' }).click();
-    await rep.getByText('Course questions').waitFor(); await rep.getByText('No text could be read from these: Poster.png.', { exact: false }).waitFor();
+  await step('a film is watched in the background, and the list says so', async () => {
+    const { items = [], knowledge = {} } = (await desk.get()).data(), url = 'https://firebasestorage.googleapis.com/v0/b/demo/o/tour.mp4?alt=media', state = row => desk.set({ items: [...items, { id: 'tour', kind: 'video', title: 'Course tour.mp4', body: '', url, ai: true }], knowledge: { ...knowledge, items: [{ id: 'tour', url, letters: 0, at: new Date().toISOString(), ...row }] } }, { merge: true });
+    await state({ waiting: true }); await rep.locator('.sdk-knows').getByRole('button', { name: /^Sales files/ }).first().click(); const row = rep.locator('.sdk-rows li').filter({ hasText: 'Course tour.mp4' }); await row.getByText('The AI is watching this film.', { exact: false }).waitFor(); await shot(rep, 'g3-film-watching-en');
+    await state({ draft: true, heard: true, letters: 240 }); await row.getByText('Heard, not seen:', { exact: false }).waitFor(); await rep.getByText('To check: 1').waitFor(); await shot(rep, 'g3-film-heard-en');
+    await state({ problem: 'film-size' }); await row.getByText('This film is larger than 500 MB.', { exact: false }).waitFor(); await desk.set({ items, knowledge: { items: [] } }, { merge: true });
+  });
+
+  await step('the AI suggests what the team answered on recorded calls, and a manager takes it over', async () => {
+    const id = 'c'.repeat(40), startedAt = Timestamp.fromMillis(Date.now() - 3600_000), lines = [['them', 'Do I get a certificate?'], ['us', 'Yes, after the last test.'], ['them', 'And can I join from my phone?'], ['us', 'Yes, but a computer is better.']].map(([who, text], at) => ({ who, text, at: at * 1000, to: at * 1000 + 900, take: 0 }));
+    await desk.collection('calls').doc(id).set({ status: 'ended', repUid: sara.uid, repName: 'Sara', visitor: { name: 'Mona' }, startedAt }); await desk.collection('recordings').doc(id).set({ status: 'ready', text: 'done', repUid: sara.uid, repName: 'Sara', startedAt, tidyAt: Timestamp.fromMillis(Date.now() + 86400_000), talk: { us: 2, them: 2, longest: 1 }, takes: [{ at: 0, seconds: 4, parts: 1, type: 'audio/webm' }], turns: [], lines, questions: [], objections: [], summary: 'Mona asked about the certificate.', next: '' });
+    await rep.reload(); await rep.getByRole('button', { name: 'AI assistant', exact: true }).click(); const card = rep.locator('.sdk-suggested'); await card.getByText('Recorded calls it has not read yet: 1').waitFor(); await shot(rep, 'g4-suggest-empty-en');
+    google.writes = { found: [{ call: 0, line: 0, question: 'Do I get a certificate?', answer: 'Yes, after the last test.' }, { call: 0, line: 2, question: 'Can I join from my phone?', answer: 'Yes, but a computer is better.' }] };
+    await card.getByRole('button', { name: 'Look for new answers' }).click(); await card.getByText('Calls read: 1. New answers: 2.').waitFor(); await shot(rep, 'g4-suggest-en');
+    await card.getByRole('button', { name: 'Hear it in the call' }).first().click(); await rep.getByRole('dialog', { name: 'Recording of a call' }).getByText('And can I join from my phone?').waitFor(); await rep.keyboard.press('Escape');
+    const rows = card.locator('.sdk-suggestion'), number = await rep.locator('.sdk-question').count(); await rows.first().getByLabel('The answer').fill('Yes, a certified one, after the last test.'); await rows.first().getByRole('button', { name: 'Use it', exact: true }).click(); await card.getByText('Added to Questions and doubts.', { exact: false }).waitFor();
+    assert.equal(await rep.getByLabel(`Answer ${number + 1}`).inputValue(), 'Yes, a certified one, after the last test.'); assert.equal((await desk.get()).data().agent.questions.at(-1).a, 'Yes, a certified one, after the last test.');
+    await rep.getByRole('button', { name: 'Save the AI assistant' }).click(); await rep.getByText('Saved', { exact: true }).waitFor(); assert.equal((await desk.get()).data().agent.questions.length, number + 1, 'saving the form keeps it');
+    await rows.getByRole('button', { name: 'No, do not suggest it again' }).click(); await eventually(async () => await rows.count() === 0, 'nothing waits'); assert.equal(await card.getByRole('button', { name: 'Look for new answers' }).isDisabled(), true); google.writes = null;
+    // One is left for the pictures in the other languages.
+    await desk.collection('suggestions').doc('ab'.repeat(8)).set({ q: 'هل أحصل على شهادة؟', a: 'نعم، بعد الاختبار الأخير.', callId: id, line: 0, by: 'Sara', calledAt: startedAt.toMillis(), at: Date.now(), order: 0, state: 'new' });
+  });
+
+  await step('the Knowledge Base comes along by itself, and the assistant finds the answer in it', async () => {
+    await rep.locator('.sdk-knows').getByRole('button', { name: /^Knowledge Base/ }).click(); await rep.locator('.sdk-knows summary', { hasText: 'Course questions' }).click(); await rep.locator('.sdk-knows details[open] p').first().waitFor(); await rep.getByRole('button', { name: 'Copy again' }).click(); await rep.getByText('No text could be read from these: Poster.png.', { exact: false }).waitFor();
     assert.deepEqual((await desk.collection('knowledge').where('name', '!=', 'Prices.pdf').get()).docs.map(doc => doc.id), ['faq-1']);
     [visitor, session] = await visit(); callId = (await latest()).id;
     const answer = await session.act('look_up', { question: 'refund money back' }); assert.ok(JSON.stringify(answer).includes('14 days'), JSON.stringify(answer));
@@ -155,6 +184,7 @@ try {
       const page = await open(`${dashboard}?as=sara&lang=${lang}`, { phone }); await page.getByRole('button', { name, exact: true }).waitFor(); if (dark) await page.evaluate(() => { document.documentElement.classList.add('dark'); document.querySelector('#root>div').style.background = '#0E0D22'; });
       await page.getByRole('button', { name, exact: true }).click(); await page.locator('.sdk-try').waitFor(); assert.equal(await fits(page), true, `${lang} fits`);
       await shot(page, `g12-${lang}${phone ? '-phone' : ''}${dark ? '-dark' : ''}`);
+      await page.locator('.sdk-suggestion').waitFor(); await page.locator('.sdk-suggested').scrollIntoViewIfNeeded(); await shot(page, `g13-suggest-${lang}${phone ? '-phone' : ''}${dark ? '-dark' : ''}`);
       if (phone && lang === 'ar') { await page.locator('.sdk-try').scrollIntoViewIfNeeded(); await shot(page, 'g12-ar-phone-try'); }
       await page.context().close();
     }
@@ -164,6 +194,6 @@ try {
   assert.deepEqual(site.errors, []);
   console.log(`${total()} checks passed`);
 } catch (error) { await site.report(error); process.exitCode = 1; } finally {
-  await (keyBefore ? keyRef.set(keyBefore) : keyRef.delete()); await site.close(); await google.close();
+  await (keyBefore ? keyRef.set(keyBefore) : keyRef.delete()); await Promise.all(others.map((ref, at) => (othersBefore[at] ? ref.set(othersBefore[at]) : ref.delete()))); await site.close(); await google.close();
 }
 process.exit(process.exitCode ?? 0);

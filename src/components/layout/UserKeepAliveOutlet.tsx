@@ -87,6 +87,7 @@ function resolveUserDashboardTabKey(pathname: string): string | null {
     return 'products';
   }
   if (clean === '/dashboard/media-storage') return 'media-storage';
+  if (clean === '/dashboard/finance') return 'finance';
   if (clean === '/dashboard/marketing') return 'marketing';
   if (clean === '/dashboard/ads') return 'ads';
   if (clean === '/dashboard/content') return 'content';

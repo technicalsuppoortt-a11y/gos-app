@@ -2,11 +2,11 @@
  * The team's answers to what customers say, and the first draft of them by the platform's AI.
  * The AI may only use what the account wrote itself, and nothing it writes reaches the team before a manager approves it.
  */
-import { numbersIn, refuse, text } from './sales-desk-text.js';
+import { finishedAgent, isFinished, numbersIn, refuse, text } from './sales-desk-text.js';
 import { askAi } from './sales-desk-voice.js';
 
 const MOST = 40, MOST_AT_ONCE = 8, SOURCE_LETTERS = 40_000;
-const NAMES = { ar: 'Arabic, simple and warm, the way people in Egypt write to customers', en: 'English', nl: 'Dutch', de: 'German' };
+export const NAMES = { ar: 'Arabic, simple and warm, the way people in Egypt write to customers', en: 'English', nl: 'Dutch', de: 'German' };
 
 export function cleanAnswers(value) {
   const wrong = message => refuse('invalid-argument', 'answers', message);
@@ -23,11 +23,11 @@ export function cleanAnswers(value) {
 }
 
 /** Everything the account wrote about what it sells. */
-function sourceOf(desk, texts) {
-  const { agent } = desk;
+export function sourceOf(desk, texts) {
+  const agent = finishedAgent(desk.agent);
   return [
     ...desk.script.map(step => `Script, ${step.title}: ${step.text}`),
-    ...desk.items.map(item => [`Sales folder, ${item.title}`, item.price && `price ${item.price}`, ...(item.lines ?? []).map(line => `${line.label}: ${line.value}`), item.body].filter(Boolean).join('. ')),
+    ...desk.items.filter(isFinished).map(item => [`Sales folder, ${item.title}`, item.price && `price ${item.price}`, ...(item.lines ?? []).map(line => `${line.label}: ${line.value}`), item.body].filter(Boolean).join('. ')),
     agent.business && `The business: ${agent.business}`, agent.policies && `Booking, payment and refunds: ${agent.policies}`,
     ...agent.questions.map(({ q, a }) => `Question: ${q} Answer: ${a}`), ...texts.map(row => `${row.name}: ${row.text}`),
   ].filter(Boolean).join('\n\n').slice(0, SOURCE_LETTERS);

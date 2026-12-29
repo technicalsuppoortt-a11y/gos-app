@@ -3,6 +3,7 @@ import { HttpsError } from 'firebase-functions/v2/https';
 import { executeUsage, toHttpsError } from './billing-service.js';
 import { chargeAction } from './gos-metering.js';
 import { recordAIUsage } from './ai-usage.js';
+import { writingModel } from './openai-model.js';
 
 const pageSchema = {
   headline: 'string', description: 'string', cta: 'string',
@@ -409,7 +410,7 @@ function coerceDraftToSchema(kind, candidate, fallback) {
   return pageDraft;
 }
 
-export async function generateBuilderDraft(request, { db, workspace, apiKey, model = 'gpt-4o', gosApiBase, gatewaySecret, fetcher = fetch }) {
+export async function generateBuilderDraft(request, { db, workspace, apiKey, model, gosApiBase, gatewaySecret, fetcher = fetch }) {
   const { kind, brief } = request.data ?? {};
   if (typeof kind !== 'string' || !Object.hasOwn(builders, kind) || typeof brief !== 'string' || !brief.trim() || brief.length > 4000) {
     throw new HttpsError('invalid-argument', 'Enter a brief for a supported draft type.');
@@ -443,7 +444,7 @@ export async function generateBuilderDraft(request, { db, workspace, apiKey, mod
       headers: { Authorization: `Bearer ${resolvedOpenAiKey}`, 'Content-Type': 'application/json' },
       signal: AbortSignal.timeout(55000),
       body: JSON.stringify({
-        model: model || 'gpt-4o',
+        ...writingModel(model),
         store: false,
         max_output_tokens: 2200,
         instructions: builder.instruction + ' Write in the language of the brief. Do not invent testimonials, pricing, locations, or business claims. Produce editable plain text without HTML.',

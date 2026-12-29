@@ -7,10 +7,12 @@ import { useCopy } from './copy';
 import { saveDesk, tryLink, type AgentNotes, type AgentSettings, type AgentSpeech, type AgentStyle, type AgentVoiceName, type DeskSettings, type DeskUsage } from './desk';
 import { cameraError, deskError } from './deskText';
 import { AgentOrb, agentStatus, talkAsChat } from './LiveAgent';
-import { FilesCard, KnowledgeBaseCard, PlatformCard } from './KnowledgeCards';
+import { KnowsCard } from './KnowledgeCards';
 import { openMedia, stopMedia } from './media';
 import { NotesList } from './NotesList';
+import { ReadyTexts, StillOpen } from './ReadyTexts';
 import { Row, Switch } from './SettingsParts';
+import { SuggestedAnswers } from './SuggestedAnswers';
 import { isShowing, SharedView } from './SharedView';
 import type { VoiceName } from './voiceLine';
 
@@ -18,7 +20,7 @@ const SPEECHES: Record<AgentSpeech, string> = { 'ar-EG': 'العربية (مصر
 const FORM = 'sdk-agent-form', MOST_QUESTIONS = 40;
 
 /** Everything about the AI assistant: when it answers, who it is, what it knows, what it may do, and a way to try it first. */
-export function AgentTab({ desk, usage }: { desk: DeskSettings; usage: DeskUsage | null }) {
+export function AgentTab({ desk, usage, reading }: { desk: DeskSettings; usage: DeskUsage | null; /** The file of the sales folder that is being read now. */ reading: string }) {
   const { t } = useCopy();
   const [value, setValue] = useState(desk.agent);
   const [saving, setSaving] = useState(false);
@@ -45,6 +47,8 @@ export function AgentTab({ desk, usage }: { desk: DeskSettings; usage: DeskUsage
   // The form is only the first column: the test beside it has a form of its own, for writing to the assistant.
   return (
     <div className="sdk-settings">
+      <KnowsCard desk={desk} value={value} reading={reading} onPlatform={platform => set({ platform })} />
+      <SuggestedAnswers desk={desk} full={value.questions.length >= MOST_QUESTIONS} onUsed={row => setValue(current => ({ ...current, questions: [...current.questions, row] }))} />
       <form id={FORM} onSubmit={event => void save(event)}>
         <section className="sac-card">
           <h2>{t('When the AI answers', 'متى يرد المساعد الذكي')}</h2>
@@ -57,6 +61,8 @@ export function AgentTab({ desk, usage }: { desk: DeskSettings; usage: DeskUsage
           {usage && !off && <Row title={t('AI minutes this month', 'دقائق الذكاء الاصطناعي هذا الشهر')} text={usage.ai.price > 0 ? t('A minute costs {price} {currency} from the Communication Wallet.', 'سعر الدقيقة {price} {currency} من محفظة الاتصالات.', { price: usage.ai.price, currency: usage.currency }) : undefined}><span className="sdk-number">{t('{used} of {most}', '{used} من {most}', { used: usage.ai.used.toLocaleString('en-US'), most: usage.ai.minutes.toLocaleString('en-US') })}</span></Row>}
         </section>
 
+        <ReadyTexts desk={desk} value={value} onChange={change => { setValue(change); setSaved(false); }} />
+
         <section className="sac-card">
           <h2>{t('Who it is', 'شخصيته')}</h2>
           <div className="sdk-form">
@@ -66,18 +72,18 @@ export function AgentTab({ desk, usage }: { desk: DeskSettings; usage: DeskUsage
             </div>
             <label>{t('Way of speaking', 'أسلوب الكلام')}<select value={value.style} onChange={event => set({ style: event.target.value as AgentStyle })}>{styles.map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
             <label>{t('Language and dialect', 'اللغة واللهجة')}<select value={value.speech} onChange={event => set({ speech: event.target.value as AgentSpeech })}>{Object.entries(SPEECHES).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select><small>{t('If a visitor speaks another language, it answers in theirs.', 'إذا تحدث الزائر بلغة أخرى يرد عليه بلغته.')}</small></label>
-            <label>{t('First words (optional)', 'أول كلامه (اختياري)')}<input maxLength={300} dir="auto" placeholder={t('Welcome to our academy. What would you like to learn?', 'أهلًا بيك في الأكاديمية، تحب تتعلم إيه؟')} value={value.opening} onChange={event => set({ opening: event.target.value })} /></label>
+            <label>{t('First words (optional)', 'أول كلامه (اختياري)')}<input maxLength={300} dir="auto" placeholder={t('Welcome to our academy. What would you like to learn?', 'أهلًا بيك في الأكاديمية، تحب تتعلم إيه؟')} value={value.opening} onChange={event => set({ opening: event.target.value })} /><StillOpen text={value.opening} /></label>
           </div>
         </section>
 
         <section className="sac-card">
-          <h2>{t('What it knows', 'ما يعرفه')}</h2>
+          <h2>{t('What you tell it', 'ما تخبره به أنت')}</h2>
           <p>{t('It also uses the script. From your Sales folder it shows only the items you approved: {count} of {all}. It only says what is written.', 'يستخدم أيضًا النص. ومن مجلد المبيعات لا يعرض إلا ما وافقت عليه: {count} من {all}. ولا يقول إلا ما هو مكتوب.', { count: desk.items.filter(item => item.kind !== 'agreement' && item.ai !== false).length, all: desk.items.filter(item => item.kind !== 'agreement').length })}</p>
           {usage?.ai.voice === 'openai' && <p className="sdk-info">{t('A visitor with technical skills could read what you write on this page. Keep passwords and secret prices out of it.', 'يمكن لزائر لديه خبرة تقنية أن يقرأ ما تكتبه في هذه الصفحة. لا تكتب فيها كلمات مرور أو أسعارًا سرية.')}</p>}
           <div className="sdk-form">
-            <label>{t('Your business', 'نشاطك')}<textarea rows={7} maxLength={4000} dir="auto" required={value.on && !value.platform} placeholder={t('What you sell, for whom, how it works, how long it takes, how people pay…', 'ماذا تبيع، ولمن، وكيف يتم، وكم يستغرق، وطرق الدفع…')} value={value.business} onChange={event => set({ business: event.target.value })} /></label>
-            <label>{t('Booking, payment and refunds', 'الحجز والدفع والاسترداد')}<textarea rows={4} maxLength={2000} dir="auto" placeholder={t('Moving a booking is free until the day before. Refunds within 14 days…', 'تغيير الموعد مجاني حتى اليوم السابق. استرداد المبلغ خلال 14 يومًا…')} value={value.policies} onChange={event => set({ policies: event.target.value })} /></label>
-            <label>{t('What it must never say or promise', 'ما لا يجب أن يقوله أو يعد به')}<textarea rows={3} maxLength={2000} dir="auto" placeholder={t('No discounts. No delivery dates. No talk about other companies.', 'لا خصومات. لا مواعيد تسليم. لا حديث عن شركات أخرى.')} value={value.rules} onChange={event => set({ rules: event.target.value })} /></label>
+            <label>{t('Your business', 'نشاطك')}<textarea rows={8} maxLength={4000} dir="auto" required={value.on && !value.platform} placeholder={t('What you sell, for whom, how it works, how long it takes, how people pay…', 'ماذا تبيع، ولمن، وكيف يتم، وكم يستغرق، وطرق الدفع…')} value={value.business} onChange={event => set({ business: event.target.value })} /><StillOpen text={value.business} /></label>
+            <label>{t('Booking, payment and refunds', 'الحجز والدفع والاسترداد')}<textarea rows={7} maxLength={2000} dir="auto" placeholder={t('Moving a booking is free until the day before. Refunds within 14 days…', 'تغيير الموعد مجاني حتى اليوم السابق. استرداد المبلغ خلال 14 يومًا…')} value={value.policies} onChange={event => set({ policies: event.target.value })} /><StillOpen text={value.policies} /></label>
+            <label>{t('What it must never say or promise', 'ما لا يجب أن يقوله أو يعد به')}<textarea rows={5} maxLength={2000} dir="auto" placeholder={t('No discounts. No delivery dates. No talk about other companies.', 'لا خصومات. لا مواعيد تسليم. لا حديث عن شركات أخرى.')} value={value.rules} onChange={event => set({ rules: event.target.value })} /></label>
           </div>
         </section>
 
@@ -86,7 +92,7 @@ export function AgentTab({ desk, usage }: { desk: DeskSettings; usage: DeskUsage
           <p>{t('What people often ask or say before they buy, and your answer.', 'ما يسأله الناس أو يقولونه قبل الشراء، وردك عليه.')}</p>
           {value.questions.map((row, at) => <div key={at} className="sdk-question">
             <label><span className="sdk-hidden">{t('Question {at}', 'سؤال {at}', { at: at + 1 })}</span><input maxLength={300} dir="auto" placeholder={t('It is expensive', 'السعر غالي')} value={row.q} onChange={event => setQuestion(at, { q: event.target.value })} /></label>
-            <label><span className="sdk-hidden">{t('Answer {at}', 'رد {at}', { at: at + 1 })}</span><textarea rows={2} maxLength={1000} dir="auto" placeholder={t('You can pay in three parts, without interest.', 'يمكنك الدفع على ثلاثة أقساط بدون فوائد.')} value={row.a} onChange={event => setQuestion(at, { a: event.target.value })} /></label>
+            <label><span className="sdk-hidden">{t('Answer {at}', 'رد {at}', { at: at + 1 })}</span><textarea rows={2} maxLength={1000} dir="auto" placeholder={t('You can pay in three parts, without interest.', 'يمكنك الدفع على ثلاثة أقساط بدون فوائد.')} value={row.a} onChange={event => setQuestion(at, { a: event.target.value })} /><StillOpen text={row.a} /></label>
             <button type="button" className="sdk-icon" aria-label={t('Remove question {at}', 'حذف سؤال {at}', { at: at + 1 })} onClick={() => set({ questions: value.questions.filter((_, index) => index !== at) })}><Trash2 size={16} /></button>
           </div>)}
           {value.questions.length < MOST_QUESTIONS && <button type="button" className="sac-secondary" onClick={() => set({ questions: [...value.questions, { q: '', a: '' }] })}><Plus size={16} />{t('Add a question', 'أضف سؤالًا')}</button>}
@@ -104,9 +110,6 @@ export function AgentTab({ desk, usage }: { desk: DeskSettings; usage: DeskUsage
           <Row title={t('The deal is worth more than', 'قيمة الصفقة أكبر من')} text={t('0 means never.', 'صفر يعني أبدًا.')}><span className="sdk-number"><input type="number" form={FORM} min={0} max={1e9} required aria-label={t('The deal is worth more than', 'قيمة الصفقة أكبر من')} value={value.handoff.above} onChange={event => setHandoff({ above: Number(event.target.value) })} />{desk.currency}</span></Row>
         </section>
 
-        <PlatformCard on={value.platform} onChange={platform => set({ platform })} />
-        <FilesCard desk={desk} />
-        <KnowledgeBaseCard desk={desk} />
       </div>
 
       <footer className="sdk-save">

@@ -66,7 +66,7 @@ async function loadLogo(src: string): Promise<HTMLImageElement | null> {
 }
 
 /** Each canvas is a full A4 page (1654x2339 @ ~200 DPI). Keeps every line item across continuation pages. */
-function encodePdf(pages: HTMLCanvasElement[]): Blob {
+export function encodePdf(pages: HTMLCanvasElement[]): Blob {
   const encoder = new TextEncoder();
   const chunks: Uint8Array[] = [];
   const offsets: number[] = [0];
