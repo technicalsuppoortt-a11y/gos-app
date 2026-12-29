@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { finishStripeReturn } from '../src/pages/settings/stripeConnectReturn.ts';
+import { connectRequest, connectRoute } from '../functions/stripe-connect.js';
 
 const origin = 'https://app.upklick.net';
 const back = origin + '/admin/plans?area=payment-methods';
@@ -40,4 +41,52 @@ for (const [label, expected, opts, submits = 0] of [
   assert.equal(calls, submits);
   assert.equal(removed, saved?.state === 'abc');
   assert.equal(result.back, saved?.back === back ? back : '/dashboard/settings/payment-methods');
+});
+
+test('Live simulation: admin returns from Stripe, confirms once and refreshes the same account', async t => {
+  const values = { UPKLICK_STRIPE_LIVE_KEY: 'sk_live_mock', UPKLICK_STRIPE_LIVE_CLIENT_ID: 'ca_mock', UPKLICK_STRIPE_LIVE_WEBHOOK: 'whsec_mock' };
+  for (const [key, value] of Object.entries(values)) {
+    const original = process.env[key];
+    t.after(() => { if (original === undefined) delete process.env[key]; else process.env[key] = original; });
+    process.env[key] = value;
+  }
+  const docs = new Map([['stripeConnectConfig/platform', { enabled: true, mode: 'live' }]]);
+  const db = {
+    doc: path => ({
+      path, get: async () => ({ data: () => docs.get(path) }),
+      set: (value, opts) => docs.set(path, opts?.merge ? { ...docs.get(path), ...value } : value),
+    }),
+    runTransaction: async fn => fn({ get: ref => ref.get(), set: (ref, ...args) => ref.set(...args) }),
+  };
+  let tokens = 0;
+  const merchant = { id: 'acct_demo', charges_enabled: true, payouts_enabled: true };
+  const fetcher = async (url, options) => {
+    if (url === 'https://connect.stripe.com/oauth/token') {
+      tokens++;
+      assert.equal(options.body.get('code'), 'mockCode');
+      return { ok: true, json: async () => ({ stripe_user_id: merchant.id, scope: 'read_write', livemode: true }) };
+    }
+    assert.equal(url, 'https://api.stripe.com/v1/accounts/' + merchant.id);
+    return { ok: true, json: async () => merchant };
+  };
+  const owner = { scope: 'admin', ownerId: 'merchant' };
+  const run = (action, extra) => connectRequest({ data: { ...owner, action, ...extra } },
+    { db, actor: async () => ({ role: 'ADMIN', uid: owner.ownerId }), fetcher });
+  const { url, state } = await run('start');
+  const params = new URL(url).searchParams;
+  assert.equal(params.get('client_id'), 'ca_mock');
+  assert.equal(params.get('state'), state);
+  const page = new URL(params.get('redirect_uri'));
+  assert.equal(page.href, origin + '/stripe/connect/return');
+  page.search = '?code=mockCode&state=' + state;
+  const storage = new Map([['upklick.stripe.connect', JSON.stringify({ ...owner, state, back })]]);
+  const finish = () => finishStripeReturn(page, {
+    getItem: k => storage.get(k), removeItem: k => storage.delete(k),
+  }, async () => owner.ownerId, (saved, code) => run('finish', { ...saved, code }));
+  assert.deepEqual(await finish(), { status: 'complete', back });
+  assert.equal((await finish()).status, 'expired');
+  await assert.rejects(run('finish', { state, code: 'mockCode' }), /Expired/);
+  assert.equal(tokens, 1);
+  assert.equal((await run('refresh')).link.account, merchant.id);
+  assert.equal((await connectRoute(db, owner)).available, true);
 });
