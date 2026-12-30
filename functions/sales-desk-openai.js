@@ -52,17 +52,6 @@ export async function write(key, { name, instructions, input, schema, file, wait
   return part.text;
 }
 
-/** Draws one square picture. With `first` it changes that picture instead of making a new one; the stronger model keeps the rest of it the same. */
-export async function draw(key, { prompt, first, who, wait = 55_000 }) {
-  const { answer } = await openai(first ? 'images/edits' : 'images/generations', key, JSON.stringify({
-    model: first ? 'gpt-image-2.6-sunburst' : 'gpt-image-2.6-flare', prompt, ...(first ? { images: [{ image_url: `data:image/webp;base64,${first.toString('base64')}` }] } : {}),
-    size: '1024x1024', quality: 'medium', background: 'opaque', output_format: 'webp', output_compression: 85, n: 1, safety_identifier: who,
-  }), { headers: { 'Content-Type': 'application/json' }, wait });
-  const picture = JSON.parse(answer).data?.[0]?.b64_json;
-  if (!picture) throw new Error('OpenAI sent no picture.');
-  return Buffer.from(picture, 'base64');
-}
-
 /** The words in one short piece of sound. OpenAI's older models for this stop on 26 February 2027; this one replaces them. */
 export async function transcribe(key, { sound, type, languages, keywords, wait = 60_000 }) {
   const body = new FormData();

@@ -167,6 +167,7 @@ else {
 }
 `, {
   '/src/backend/workspace.tsx': `
+    export const readCachedAssetsWorkspace = () => null;
     const rows = { 'entity:products': [{ id: 'course-1', name: 'Sales course', price: 1500, currency: 'EGP', status: 'Published' }, { id: 'x', name: 'Draft product', price: 1, currency: 'EGP', status: 'Draft' }], 'gos.booking-links.v1': [{ id: 'b1', name: 'Intro call', slug: 'intro-call' }] };
     export const cloudStorage = { getItem: key => rows[key] ? JSON.stringify(rows[key]) : null, setItem: async () => {} };
     export const flushAssetWrites = async () => undefined, readEntities = name => rows['entity:' + name] ?? [];

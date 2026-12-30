@@ -112,8 +112,8 @@ try {
   await step('the link before the time: when, with whom, and the key leaves the address', async () => {
     const page = await open(link); await page.getByRole('heading', { name: 'Your meeting with Lina' }).waitFor(); assert.equal(page.url().includes(secret), false); await page.getByRole('button', { name: 'Move or cancel' }).waitFor(); assert.equal(await page.getByRole('button', { name: 'Join the meeting' }).count(), 0); await shot(page, 'c5-meeting-later-en');
     await page.reload(); await page.getByRole('heading', { name: 'Your meeting with Lina' }).waitFor();
-    await page.getByRole('button', { name: 'Move or cancel' }).click(); { const frame = page.locator('.slv-sheet iframe'); await frame.waitFor(); const at = new URL(await frame.getAttribute('src'), site.origin); assert.equal(at.pathname, `/book/${calendar.slug}`); assert.equal(at.searchParams.get('bookingId'), 'm1'); assert.ok(page.url().includes('/live/'), 'no other page'); } assert.equal(await page.evaluate(() => sessionStorage.getItem('gos.booking.token.m1')), secret); await page.context().close();
-    const direct = await open(`${link}&change=1`); await direct.locator('.slv-sheet iframe').waitFor(); await direct.context().close();
+    await page.getByRole('button', { name: 'Move or cancel' }).click(); { const frame = page.locator('.slv-inplace iframe'); await frame.waitFor(); const at = new URL(await frame.getAttribute('src'), site.origin); assert.equal(at.pathname, `/book/${calendar.slug}`); assert.equal(at.searchParams.get('bookingId'), 'm1'); assert.ok(page.url().includes('/live/'), 'no other page'); } assert.equal(await page.evaluate(() => sessionStorage.getItem('gos.booking.token.m1')), secret); await page.context().close();
+    const direct = await open(`${link}&change=1`); await direct.locator('.slv-inplace iframe').waitFor(); await direct.context().close();
   });
 
   await step('at the time: it rings for the right salesperson first, with the customer\'s name', async () => {

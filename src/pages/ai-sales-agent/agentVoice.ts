@@ -199,9 +199,9 @@ export class AgentVoice {
   private end(reason: 'agent' | 'time-limit' | 'over') { if (this.stopped) return; this.stop(); this.events.onEnd(reason); }
   private watchTime(endsAt: number) {
     // The server's clock and this device's clock can differ by minutes, but a call is never longer than half an hour.
-    const left = Math.min(30 * 60_000, Math.max(30_000, endsAt - Date.now()));
+    const left = Math.min(30 * 60_000, Math.max(30_000, endsAt - Date.now())), wrapUp = Math.min(WRAP_UP_MS, left / 3);
     this.timers.push(
-      window.setTimeout(() => this.note('One minute is left. Finish what you are saying, make sure you have their name and phone number, tell them what happens next, say goodbye and call end_call.'), Math.max(5_000, left - WRAP_UP_MS)),
+      window.setTimeout(() => this.note(`${wrapUp === WRAP_UP_MS ? 'One minute is' : `Only ${Math.round(wrapUp / 1000)} seconds are`} left. Finish what you are saying, make sure you have their name and phone number, tell them what happens next, say goodbye and call end_call.`), left - wrapUp),
       window.setTimeout(() => this.end('time-limit'), left),
     );
   }

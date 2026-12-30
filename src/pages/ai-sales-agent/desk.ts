@@ -178,7 +178,7 @@ export const askDesk = <T = { ok: true }>(operation: string, data: object = {}) 
 /** What this account may use, set by its admin and the platform. `null` means no limit. */
 export type DeskUsage = { used: number; minutes: number | null; reps: number | null; price: number; currency: string; balance: number | null; stop: '' | 'minutes' | 'wallet';
   /** `closed`: nobody opened the AI for this account. `off`: the platform has not set up the AI voice. */
-  ai: { used: number; minutes: number; price: number; stop: '' | 'closed' | 'off' | 'minutes' | 'wallet'; voice?: VoiceName };
+  ai: { used: number; minutes: number; price: number; stop: '' | 'closed' | 'off' | 'minutes' | 'wallet'; voice?: VoiceName; /** How long the platform lets a test last. 0: no tests. */ tryMinutes?: number; /** How many tests this account gets in all, and how many it started. */ tryTimes?: number; tryUsed?: number };
 };
 export const joinDesk = (name: string) => askDesk<{ deskId: string; full: boolean; /** Salespeople who may not open this page. Only a manager gets their names. */ closed: string[]; texts: boolean; /** Recordings may have a picture. */ video: boolean; translator: VoiceName | ''; usage: DeskUsage }>('join', { name });
 /** `confirm`: a manager has just ticked that the team and the law allow recording or listening. `confirmTold`: also without asking the visitor. */
@@ -192,9 +192,10 @@ export const skipResult = (callId: string) => askDesk('result', { callId, skip: 
 
 /** Talking to the assistant as it is written on the page now, saved or not. Nothing about it is kept. */
 export type TryAnswer = { reply?: unknown; end?: object; screen?: Shown; notes?: AgentNotes; visitor?: Visitor; person?: boolean; wanted?: boolean };
-export function tryLink(agent: AgentSettings, voice: VoiceName | undefined, talk: () => TalkLine[], onDone: (name: string, answer: TryAnswer) => void): AgentLink {
+export function tryLink(agent: AgentSettings, voice: VoiceName | undefined, talk: () => TalkLine[], onDone: (name: string, answer: TryAnswer) => void, onCount: (used: number, most: number) => void): AgentLink {
+  const test = crypto.randomUUID(); // The server counts a test once, also when its line drops and comes back.
   return {
-    voice, join: (again, offer) => askDesk('tryAgent', { act: 'join', agent, again, talk: talk().slice(-14), ...(offer ? { offer } : {}) }).then(answer => ({ ...(answer as object), again })),
+    voice, join: (again, offer) => askDesk<{ tests?: { used: number; most: number } }>('tryAgent', { act: 'join', test, agent, again, talk: talk().slice(-14), ...(offer ? { offer } : {}) }).then(({ tests, ...answer }) => { if (tests) onCount(tests.used, tests.most); return { ...answer, again }; }),
     act: async (name, args) => { const answer = await askDesk<TryAnswer>('tryAgent', { act: name, args, agent }); onDone(name, answer); return { reply: answer.reply, end: Boolean(answer.end) }; },
     say: async () => undefined,
   };

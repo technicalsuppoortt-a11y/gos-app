@@ -10,18 +10,18 @@ import './ai-sales-agent.css';
 import './live.css';
 import './desk.css';
 
-type Row = { id: string; name: string; email: string; on: boolean; /** The AI is open for them. */ ai: boolean; reps: number | null; minutes: number | null; aiMinutes: number | null; accounts: number; used: number; aiUsed: number };
+type Row = { id: string; name: string; email: string; on: boolean; /** The AI is open for them. */ ai: boolean; reps: number | null; minutes: number | null; aiMinutes: number | null; /** How long one test of the assistant may last. */ tryMinutes: number | null; /** How many tests each account gets in all. */ tryTimes: number | null; /** Tests this account started. */ tryUsed?: number; accounts: number; used: number; aiUsed: number };
 type LiveNow = { account: string; rep: string; since: number; ai?: boolean };
 type View = {
   on: boolean; everyone: boolean; rows: Row[]; live: LiveNow[];
   longestCall?: number; price?: number; currency?: string; /** Accounts may record calls with a picture. */ video?: boolean;
   /** `on`: the AI voice can be used. `keyed`: the platform has a key, for the voice or only for reading and writing. `open`: it opened the AI for this admin. Only the platform sees whose voice it is, and the end of each key. */
-  ai: { voice?: VoiceName; keys?: Record<VoiceName, string>; on?: boolean; keyed?: boolean; open?: boolean; price?: number; longest?: number; minutes: number; used?: number; /** The platform pays for turning recordings into text. */ transcripts?: boolean; textKey?: boolean; /** And for translating chats. */ translations?: boolean; /** And for reading films of the Sales folder. */ films?: boolean; /** Accounts may have faces for the assistant drawn. */ faces?: boolean };
+  ai: { voice?: VoiceName; keys?: Record<VoiceName, string>; on?: boolean; keyed?: boolean; open?: boolean; price?: number; longest?: number; minutes: number; used?: number; /** The platform pays for turning recordings into text. */ transcripts?: boolean; textKey?: boolean; /** And for translating chats. */ translations?: boolean; /** And for reading films of the Sales folder. */ films?: boolean; /** Tests of the assistant on its own page. `ownTests`: this person may change them. */ tryMinutes?: number; tryTimes?: number; ownTests?: boolean };
   allowed?: boolean; caps?: { reps: number | null; minutes: number | null };
 };
 type Change = {
-  on?: boolean; everyone?: boolean; longestCall?: number; price?: number; video?: boolean; ai?: { voice?: VoiceName; key?: string; price?: number; longest?: number; minutes?: number; transcripts?: boolean; translations?: boolean; films?: boolean; /** Accounts may have faces for the assistant drawn. */ faces?: boolean };
-  row?: { id: string; on?: boolean; ai?: boolean; reps?: number | null; minutes?: number | null; aiMinutes?: number | null };
+  on?: boolean; everyone?: boolean; longestCall?: number; price?: number; video?: boolean; ai?: { voice?: VoiceName; key?: string; price?: number; longest?: number; minutes?: number; transcripts?: boolean; translations?: boolean; films?: boolean; tryMinutes?: number; tryTimes?: number };
+  row?: { id: string; on?: boolean; ai?: boolean; reps?: number | null; minutes?: number | null; aiMinutes?: number | null; tryMinutes?: number | null; tryTimes?: number | null };
 };
 const SHOWN = 50;
 
@@ -68,7 +68,7 @@ export function ControlPage({ scope }: { scope: 'platform' | 'admin' }) {
   const rowName = useCallback((row: Row) => (row.id === 'none' ? t('Accounts with no admin', 'حسابات بلا مسؤول') : row.name || row.email), [t]);
   const rows = useMemo(() => (view?.rows ?? []).filter(row => !words || `${rowName(row)} ${row.email}`.toLowerCase().includes(words)), [view, words, rowName]);
 
-  const hasKey = Object.values(view?.ai.keys ?? {}).some(Boolean), withAi = platform ? hasKey : Boolean(view?.ai.keyed && view.ai.open), withVoice = withAi && Boolean(view?.ai.on);
+  const hasKey = Object.values(view?.ai.keys ?? {}).some(Boolean), withAi = platform ? hasKey : Boolean(view?.ai.keyed && view.ai.open), withVoice = withAi && Boolean(view?.ai.on), withTests = withVoice && (platform || Boolean(view?.ai.ownTests)), seesTests = withVoice && !withTests;
   return (
     <div className="sac-page sdk-page sdk-control">
       <header className="sac-head">
@@ -111,6 +111,15 @@ export function ControlPage({ scope }: { scope: 'platform' | 'admin' }) {
             </section>
           </div>
           {platform && <AiCard ai={view.ai} currency={view.currency ?? 'EUR'} saving={saving} save={save} />}
+          {platform && hasKey && <section className="sac-card">
+            <h2>{t('Trying the AI assistant', 'تجربة المساعد الذكي')}</h2>
+            <p>{t('This is the "Start a test" button on the AI assistant page. A test is paid on your own AI key and is not taken from the account\'s AI minutes. The list below can give one admin other numbers.', 'هذا هو زر «ابدأ تجربة» في صفحة المساعد الذكي. تُدفع التجربة من مفتاح الذكاء الاصطناعي الخاص بك ولا تُخصم من دقائق الحساب. ومن القائمة بالأسفل يمكنك إعطاء أي مسؤول أرقامًا مختلفة.')}</p>
+            <div className="sdk-ai-fields sdk-tests">
+              <NumberField label={t('Longest test, in minutes', 'أطول تجربة، بالدقائق')} value={view.ai.tryMinutes ?? 5} min={0} max={30} busy={saving === 'tryMinutes'} onSave={tryMinutes => save('tryMinutes', { ai: { tryMinutes: tryMinutes! } })} />
+              <NumberField label={t('Tests for each account, in total', 'عدد التجارب الكلي لكل حساب')} value={view.ai.tryTimes ?? 30} min={1} max={1000} busy={saving === 'tryTimes'} onSave={tryTimes => save('tryTimes', { ai: { tryTimes: tryTimes! } })} />
+              <small>{t('With 2, an account can start two tests in all, not two a day. A higher number gives it more. The admin and the account both see the number.', 'لو كتبت 2 يستطيع الحساب بدء تجربتين فقط طوال استخدامه للخدمة، وليس تجربتين يوميًا. لو رفعت الرقم يحصل على المزيد. ويرى المسؤول والحساب هذا العدد.')} {t('0 minutes switches the test off. A new number counts from the next test.', 'صفر دقيقة يوقف التجربة. الرقم الجديد يُطبق من التجربة التالية.')}</small>
+            </div>
+          </section>}
           {platform && <section className="sac-card">
             <h2>{t('Recordings', 'التسجيلات')}</h2>
             <Setting title={t('Accounts may record calls with video', 'يمكن للحسابات تسجيل المكالمات بالفيديو')} text={t('About 70 MB for a 15-minute call, kept in your own Firebase Storage and deleted after the days each account chose. Without it, accounts can still record the sound.', 'حوالي 70 ميجابايت لكل مكالمة مدتها 15 دقيقة، تُحفظ في Firebase Storage الخاص بك وتُحذف بعد الأيام التي اختارها كل حساب. بدون ذلك ما زال بإمكان الحسابات تسجيل الصوت.')}>
@@ -128,12 +137,10 @@ export function ControlPage({ scope }: { scope: 'platform' | 'admin' }) {
             <Setting title={t('Let the AI assistant learn from films', 'دع المساعد الذكي يتعلم من الفيديوهات')} text={t('Films in the Sales folder cost about one to two cents a minute, up to 20 minutes each and 15 films a day for one account, paid on your own AI key. With a Google key the AI sees and hears them. With only an OpenAI key it hears them, up to 25 MB.', 'فيديوهات مجلد المبيعات تكلف من سنت إلى سنتين تقريبًا لكل دقيقة، حتى 20 دقيقة للفيديو و15 فيديو يوميًا للحساب، وتُدفع من مفتاح الذكاء الاصطناعي الخاص بك. مع مفتاح Google يراها ويسمعها. ومع مفتاح OpenAI فقط يسمعها، حتى 25 ميجابايت.')}>
               <Switch on={view.ai.films !== false} label={t('Let the AI assistant learn from films', 'دع المساعد الذكي يتعلم من الفيديوهات')} onChange={films => void save('films', { ai: { films } })} />
             </Setting>
-            <Setting title={t('Make faces for the AI assistant', 'اصنع وجوهًا للمساعد الذكي')} text={view.ai.textKey || view.ai.faces ? t('An account describes a person who does not exist, and OpenAI draws five pictures of that face. About $0.25 to $0.50 for one face, paid on your own OpenAI account, up to 15 new faces in 30 days for one account. Calls with it cost nothing extra. The 3D people are free and do not need this.', 'يصف الحساب شخصًا غير حقيقي، ويرسم OpenAI خمس صور لهذا الوجه. حوالي 0.25 إلى 0.50 دولار للوجه الواحد، وتُدفع من حساب OpenAI الخاص بك، وبحد أقصى 15 وجهًا جديدًا كل 30 يومًا للحساب. المكالمات نفسها لا تكلف شيئًا إضافيًا. أما أشخاص 3D فمجانيون ولا يحتاجون إلى ذلك.') : t('Needs an OpenAI key. The 3D people are free and do not need this.', 'يحتاج إلى مفتاح OpenAI. أما أشخاص 3D فمجانيون ولا يحتاجون إلى ذلك.')}>
-              {(view.ai.textKey || view.ai.faces) && <Switch on={Boolean(view.ai.faces)} label={t('Make faces for the AI assistant', 'اصنع وجوهًا للمساعد الذكي')} onChange={faces => void save('faces', { ai: { faces } })} />}
-            </Setting>
           </section>}
           {!platform && view.ai.keyed && !view.ai.open && <p className="sdk-info">{t('The platform has not opened the AI for you yet. Ask support to open it.', 'لم تفتح المنصة الذكاء الاصطناعي لك بعد. اطلب من الدعم فتحه.')}</p>}
           {!platform && withAi && <p className="sdk-info">{t('Choose below which accounts may use the AI. They get the AI assistant page, where they can turn on an assistant that talks to visitors by voice. For the others it stays hidden. The usual limit is {count} minutes a month.', 'اختر بالأسفل الحسابات التي يمكنها استخدام الذكاء الاصطناعي. تظهر لها صفحة المساعد الذكي، ومنها يمكنها تفعيل مساعد يتحدث مع الزوار بالصوت. وتبقى مخفية عن الباقين. الحد المعتاد {count} دقيقة شهريًا.', { count: view.ai.minutes.toLocaleString('en-US') })}</p>}
+          {seesTests && <p className="sdk-info" role="status"><b>{t('Trying the AI assistant', 'تجربة المساعد الذكي')}:</b> {view.ai.tryMinutes ? <>{t('The platform gives each of your accounts this many tests in total, not for one day: {count}.', 'تعطي المنصة لكل حساب من حساباتك هذا العدد من التجارب، وهو العدد الكلي وليس اليومي: {count}.', { count: view.ai.tryTimes ?? 0 })} {t('Longest test, in minutes: {count}.', 'أطول تجربة، بالدقائق: {count}.', { count: view.ai.tryMinutes })}</> : t('The platform has switched off the test.', 'أوقفت المنصة التجربة.')}</p>}
           <section className="sac-card">
             <div className="sdk-section-head">
               <div>
@@ -145,7 +152,7 @@ export function ControlPage({ scope }: { scope: 'platform' | 'admin' }) {
             </div>
             {!view.rows.length ? <p className="sdk-none">{t('Accounts show here once you add them in Sub Accounts.', 'تظهر الحسابات هنا بعد إضافتها من الحسابات الفرعية.')}</p> : !rows.length ? <p className="sdk-none">{t('No match for this search.', 'لا توجد نتائج لهذا البحث.')}</p> : <div className="sac-table-wrap">
               <table className="sac-table sdk-control-table">
-                <thead><tr><th>{platform ? t('Admin', 'المسؤول') : t('Account', 'الحساب')}</th><th>AI Sales Agent</th><th>{t('Salespeople', 'موظفو المبيعات')}</th><th>{t('Minutes a month', 'الدقائق شهريًا')}</th>{withAi && <th>{t('AI', 'الذكاء الاصطناعي')}</th>}{withVoice && <th>{t('AI minutes a month', 'دقائق الذكاء الاصطناعي شهريًا')}</th>}<th>{t('Used this month', 'المستخدم هذا الشهر')}</th></tr></thead>
+                <thead><tr><th>{platform ? t('Admin', 'المسؤول') : t('Account', 'الحساب')}</th><th>AI Sales Agent</th><th>{t('Salespeople', 'موظفو المبيعات')}</th><th>{t('Minutes a month', 'الدقائق شهريًا')}</th>{withAi && <th>{t('AI', 'الذكاء الاصطناعي')}</th>}{withVoice && <th>{t('AI minutes a month', 'دقائق الذكاء الاصطناعي شهريًا')}</th>}{withTests && <th>{t('Minutes for a test', 'دقائق التجربة')}</th>}{withTests && <th>{t('Tests in total', 'عدد التجارب الكلي')}</th>}{seesTests && <th>{t('Tests used', 'التجارب المستخدمة')}</th>}<th>{t('Used this month', 'المستخدم هذا الشهر')}</th></tr></thead>
                 <tbody>{rows.slice(0, count).map(row => <tr key={row.id}>
                   <td><b><bdi>{rowName(row)}</bdi></b>{row.email && row.email !== rowName(row) && <small><bdi dir="ltr">{row.email}</bdi></small>}</td>
                   <td data-label="AI Sales Agent"><button type="button" role="switch" className="sdk-switch" aria-checked={row.on} aria-label={t('AI Sales Agent for {name}', 'AI Sales Agent لـ {name}', { name: rowName(row) })} disabled={saving === `${row.id}on`} onClick={() => void save(`${row.id}on`, { row: { id: row.id, on: !row.on } })}><i /></button></td>
@@ -153,6 +160,9 @@ export function ControlPage({ scope }: { scope: 'platform' | 'admin' }) {
                   <td data-label={t('Minutes a month', 'الدقائق شهريًا')}><NumberField hidden label={t('Minutes a month for {name}', 'الدقائق شهريًا لـ {name}', { name: rowName(row) })} value={row.minutes} min={1} max={1000000} empty={t('No limit', 'بلا حد')} busy={saving === `${row.id}minutes`} onSave={minutes => save(`${row.id}minutes`, { row: { id: row.id, minutes } })} /></td>
                   {withAi && <td data-label={t('AI', 'الذكاء الاصطناعي')}><button type="button" role="switch" className="sdk-switch" aria-checked={row.ai} aria-label={t('AI for {name}', 'الذكاء الاصطناعي لـ {name}', { name: rowName(row) })} disabled={saving === `${row.id}ai`} onClick={() => void save(`${row.id}ai`, { row: { id: row.id, ai: !row.ai } })}><i /></button></td>}
                   {withVoice && <td data-label={t('AI minutes a month', 'دقائق الذكاء الاصطناعي شهريًا')}>{row.ai ? <NumberField hidden label={t('AI minutes a month for {name}', 'دقائق الذكاء الاصطناعي شهريًا لـ {name}', { name: rowName(row) })} value={row.aiMinutes} min={0} max={1000000} empty={t('Usual: {count}', 'المعتاد: {count}', { count: view.ai.minutes.toLocaleString('en-US') })} busy={saving === `${row.id}aiMinutes`} onSave={aiMinutes => save(`${row.id}aiMinutes`, { row: { id: row.id, aiMinutes } })} /> : <small>{t('Not open', 'غير مفتوح')}</small>}</td>}
+                  {withTests && <td data-label={t('Minutes for a test', 'دقائق التجربة')}>{row.ai ? <NumberField hidden label={t('Minutes for a test for {name}', 'دقائق التجربة لـ {name}', { name: rowName(row) })} value={row.tryMinutes} min={0} max={30} empty={t('Usual: {count}', 'المعتاد: {count}', { count: view.ai.tryMinutes! })} busy={saving === `${row.id}tryMinutes`} onSave={tryMinutes => save(`${row.id}tryMinutes`, { row: { id: row.id, tryMinutes } })} /> : <small>{t('Not open', 'غير مفتوح')}</small>}</td>}
+                  {withTests && <td data-label={t('Tests in total', 'عدد التجارب الكلي')}>{row.ai ? <><NumberField hidden label={t('Tests in total for {name}', 'عدد التجارب الكلي لـ {name}', { name: rowName(row) })} value={row.tryTimes} min={1} max={1000} empty={t('Usual: {count}', 'المعتاد: {count}', { count: view.ai.tryTimes! })} busy={saving === `${row.id}tryTimes`} onSave={tryTimes => save(`${row.id}tryTimes`, { row: { id: row.id, tryTimes } })} />{row.tryUsed !== undefined && <small>{t('Used: {count}', 'المستخدم: {count}', { count: row.tryUsed })}</small>}</> : <small>{t('Not open', 'غير مفتوح')}</small>}</td>}
+                  {seesTests && <td data-label={t('Tests used', 'التجارب المستخدمة')}>{row.ai ? <span>{t('{used} of {most}', '{used} من {most}', { used: row.tryUsed ?? 0, most: view.ai.tryTimes ?? 0 })}</span> : <small>{t('Not open', 'غير مفتوح')}</small>}</td>}
                   <td data-label={t('Used this month', 'المستخدم هذا الشهر')}>{row.accounts ? <span>{t('{count} min', '{count} دقيقة', { count: row.used.toLocaleString('en-US') })}{row.aiUsed > 0 && <small>{t('AI: {count} min', 'المساعد الذكي: {count} دقيقة', { count: row.aiUsed.toLocaleString('en-US') })}</small>}{platform && <small>{t('In {count} accounts', 'عدد الحسابات: {count}', { count: row.accounts })}</small>}</span> : <small>{t('Not used yet', 'لم تُستخدم بعد')}</small>}</td>
                 </tr>)}</tbody>
               </table>

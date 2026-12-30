@@ -9,7 +9,7 @@ import { ease, SHUT, type Mouth, type MouthSource } from './lips';
  */
 type Patch = { picture: HTMLCanvasElement; x: number; y: number };
 type Spot = { x: number; y: number; width: number; height: number };
-const SMALL = 96, SIZE = 768, PICTURE_MS = 1000 / 30;
+const SMALL = 96, SIZE = 768, PICTURE_MS = 1000 / 30, BANDS = 64;
 
 const picture = (url: string) => new Promise<HTMLImageElement>((done, failed) => { const image = new Image(); image.crossOrigin = 'anonymous'; image.onload = () => done(image); image.onerror = () => failed(new Error('No picture')); image.src = url; });
 const sheet = (width: number, height = width) => Object.assign(document.createElement('canvas'), { width, height });
@@ -22,12 +22,13 @@ export function spotOf(one: ArrayLike<number>, other: ArrayLike<number>, size: n
   let most = 0;
   for (let y = top; y < bottom; y += 1) for (let x = left; x < right; x += 1) most = Math.max(most, change(x, y));
   if (most < 40) return null;
-  let sum = 0, atX = 0, atY = 0;
-  const strong: [number, number, number][] = [];
-  for (let y = top; y < bottom; y += 1) for (let x = left; x < right; x += 1) { const value = change(x, y); if (value > most * 0.35) { strong.push([x, y, value]); sum += value; atX += x * value; atY += y * value; } }
-  atX /= sum; atY /= sum;
-  const spread = (axis: 0 | 1, middle: number) => Math.sqrt(strong.reduce((all, row) => all + row[2] * (row[axis] - middle) ** 2, 0) / sum);
-  return { x: (atX + 0.5) / size, y: (atY + 0.5) / size, width: Math.min(0.5, spread(0, atX) / size * 5 + 0.05), height: Math.min(0.34, spread(1, atY) / size * 5 + 0.05) };
+  // The middle between the outer edges, so both corners of a smile are inside even when one side changes more.
+  const across: number[] = [], down: number[] = [];
+  for (let y = top; y < bottom; y += 1) for (let x = left; x < right; x += 1) if (change(x, y) > most * 0.3) { across.push(x); down.push(y); }
+  across.sort((a, b) => a - b); down.sort((a, b) => a - b);
+  const edges = (all: number[]) => [all[Math.floor((all.length - 1) * 0.03)], all[Math.ceil((all.length - 1) * 0.97)] + 1];
+  const [x1, x2] = edges(across), [y1, y2] = edges(down);
+  return { x: (x1 + x2) / 2 / size, y: (y1 + y2) / 2 / size, width: Math.min(0.56, (x2 - x1) / size * 1.75 + 0.04), height: Math.min(0.4, (y2 - y1) / size * 1.75 + 0.04) };
 }
 
 /** One part of a picture, with edges that fade out. */
@@ -58,6 +59,10 @@ export class MadeStage implements FaceStage {
   private frame = 0;
   private last = 0;
   private blinkAt = 1.5;
+  /** Just below the chin, from 0 to 1. Everything above moves with the head; the shoulders stay. */
+  private neck = 0.68;
+  /** How much the person is talking, slower than the lips. */
+  private life = 0;
   private closed = false;
   private readonly sizes = new ResizeObserver(() => this.fit());
   private readonly calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -70,6 +75,7 @@ export class MadeStage implements FaceStage {
     if (this.closed) return;
     const flat = pixels(base), mouth = spotOf(flat, pixels(open), SMALL, 0.42, 0.95), eyes = spotOf(flat, pixels(blink), SMALL, 0.18, 0.62);
     this.base = base;
+    if (mouth) { this.neck = Math.min(0.78, mouth.y + 0.1); mouth.width = Math.max(0.36, mouth.width); mouth.height = Math.max(0.28, mouth.height); }
     // One place for all three mouths, so they never jump.
     if (mouth) this.patches = { open: patchOf(open, mouth), round: patchOf(round, mouth), wide: patchOf(wide, mouth) };
     if (eyes) this.patches.blink = patchOf(blink, eyes);
@@ -110,16 +116,26 @@ export class MadeStage implements FaceStage {
     const { aa, E, I, O, U, SS } = this.mouth;
     // The strongest mouth goes on last, so it is the one that is seen.
     const mouths: ['open' | 'round' | 'wide', number][] = [['open', aa * 1.5], ['round', (O + U) * 1.5], ['wide', (E + I) * 1.3 + SS * 0.9]];
-    for (const [name, much] of mouths.sort((one, other) => one[1] - other[1])) this.lay(name, much);
+    mouths.sort((one, other) => one[1] - other[1]);
+    // A real voice is a little of every shape at once. The strongest one takes it all, so there are never two mouths.
+    mouths[2][1] = Math.min(1, mouths[0][1] + mouths[1][1] + mouths[2][1]);
+    for (const [name, much] of mouths) this.lay(name, much);
     if (time > this.blinkAt + 0.18) this.blinkAt = time + 2 + Math.random() * 3.4;
     this.lay('blink', Math.max(0, 1.4 - Math.abs(time - this.blinkAt - 0.09) / 0.065));
-    const sway = this.calm ? 0 : this.mood === 'speaking' ? 1.4 : 1, { width, height } = canvas, wide = width > height * 1.15, side = (wide ? height : Math.max(width, height)) * 1.035;
+    const sway = this.calm ? 0 : this.mood === 'speaking' ? 1.4 : 1, { width, height } = canvas, wide = width > height * 1.15, side = (wide ? height : Math.max(width, height)) * 1.055;
     ctx.save();
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-    ctx.translate(canvas.width / 2 + Math.sin(time * 0.53) * side * 0.003 * sway, canvas.height / 2 + Math.sin(time * 0.81) * side * 0.002 * sway);
-    ctx.rotate(Math.sin(time * 0.41) * 0.006 * sway);
+    ctx.translate(canvas.width / 2, canvas.height / 2);
     ctx.scale(1 + Math.sin(time * 1.4) * 0.0018 * sway, 1 + Math.sin(time * 1.4) * 0.0018 * sway);
-    ctx.drawImage(this.face, -side / 2, -side / 2, side, side);
+    // The head leans and nods a little on shoulders that stay, and more while it talks. The picture is laid down in thin
+    // bands for that, each one moved a bit more than the one below it.
+    this.life += (Math.min(1, aa + E + I + O + U + SS) - this.life) * (1 - Math.exp(-passed * 3));
+    const lean = (Math.sin(time * 0.53) * 0.006 + Math.sin(time * 1.27) * 0.006 * this.life) * side * sway, nod = (Math.sin(time * 0.81) * 0.002 + Math.sin(time * 2.3) * 0.005 * this.life) * side * sway;
+    const free = (y: number) => { const from = Math.max(0, Math.min(1, (this.neck + 0.2 - y) / 0.2)); return from * from * (3 - 2 * from); };
+    for (let band = 0; band < BANDS; band += 1) {
+      const y = band / BANDS, next = (band + 1) / BANDS, top = y * side + nod * free(y), height = next * side + nod * free(next) - top;
+      ctx.drawImage(this.face, 0, y * SIZE, SIZE, SIZE / BANDS, -side / 2 + lean * free(y) * (1 + Math.max(0, this.neck - y)), top - side / 2, side, height + (band < BANDS - 1 ? 0.7 : 0));
+    }
     ctx.restore();
     // In a wide room the whole head stays in the picture, and its two sides fade into the room.
     if (!wide) return;

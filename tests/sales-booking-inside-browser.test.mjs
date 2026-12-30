@@ -25,11 +25,11 @@ const known = async book => Promise.all(['name', 'email', 'whatsapp'].map(id => 
 
 try {
   let page, rep;
-  await step('on the live page the calendar opens over the page, and closing it brings them back', async () => {
-    page = await open(`/live/${live}?lang=en`, { phone: true }); const address = page.url(); await page.getByRole('button', { name: /Pick a time/ }).first().click(); const sheet = page.getByRole('dialog', { name: 'Pick a time' }); await sheet.waitFor(); const book = await pick(page); await shot(page, 'b1-live-page-phone');
+  await step('on the live page the calendar is a part of the page, without a window over it', async () => {
+    page = await open(`/live/${live}?lang=en`, { phone: true }); const address = page.url(); const place = page.getByRole('region', { name: 'Pick a time' }); await place.scrollIntoViewIfNeeded(); assert.equal(await page.getByRole('dialog').count(), 0); const book = await pick(page); await shot(page, 'b1-live-page-phone');
     await form(book); await book.locator('#question-name').fill('Mona Adel'); await book.locator('#question-email').fill('mona@example.com'); await book.locator('#question-whatsapp').fill('+201012345678'); await shot(page, 'b2-live-page-form'); await book.getByRole('button', { name: /Confirm|Book/ }).last().click();
-    await sheet.getByRole('button', { name: 'Done' }).waitFor({ timeout: 15000 }); await shot(page, 'b3-live-page-booked'); assert.equal(page.url(), address, 'no other page'); assert.equal((await tenant.collection('bookings').get()).size, 1); await sheet.getByRole('button', { name: 'Done' }).click(); await sheet.waitFor({ state: 'detached' }); await page.context().close();
-    const wide = await open(`/live/${live}?lang=en`); await wide.getByRole('button', { name: /Pick a time/ }).first().click(); await wide.frameLocator('.slv-booking iframe').locator('.bk-date-grid button:not(:disabled)').first().waitFor(); await wide.waitForTimeout(400); await shot(wide, 'b4-live-page-computer'); await wide.context().close();
+    await eventually(async () => (await tenant.collection('bookings').get()).size === 1, 'the booking', 15000); await page.waitForTimeout(800); await shot(page, 'b3-live-page-booked'); assert.equal(page.url(), address, 'no other page'); assert.equal((await tenant.collection('bookings').get()).size, 1); await page.context().close();
+    const wide = await open(`/live/${live}?lang=en`); await wide.getByRole('region', { name: 'Pick a time' }).scrollIntoViewIfNeeded(); await wide.frameLocator('.slv-booking iframe').locator('.bk-date-grid button:not(:disabled)').first().waitFor(); await wide.waitForTimeout(400); await shot(wide, 'b4-live-page-computer'); await wide.context().close();
   });
 
   await step('in a call: the salesperson sends it, the visitor picks and books, and the salesperson follows it', async () => {

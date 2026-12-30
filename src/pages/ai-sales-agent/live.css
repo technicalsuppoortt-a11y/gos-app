@@ -44,9 +44,12 @@ html[dir=rtl] .slv-flip.slv-flip{scale:1}
 .slv-options,.slv-ways{display:grid;gap:12px;width:100%}
 .slv-card{display:grid;gap:13px;width:100%;padding:18px;border:1px solid var(--sac-line);border-radius:16px;background:var(--sac-card);color:var(--sac-ink);text-align:start;box-sizing:border-box}
 .slv-card>b{font-size:16px}
-.slv-book{grid-template-columns:auto 1fr auto;align-items:center;width:100%;color:inherit;font:inherit;text-align:start;cursor:pointer}
+.slv-book>header{display:flex;align-items:center;gap:12px}
+.slv-book>header>span{flex:1;min-width:0}
 .slv-book b,.slv-book small{display:block}.slv-book small{color:var(--sac-text);font-size:13.5px}
-.slv-book:hover{border-color:var(--sac-accent)}
+/* The booking calendar is a part of the page. In a narrow place it shows one step at a time, like on a phone. */
+.slv-inplace{display:flex;min-height:600px;overflow:hidden;border:1px solid var(--sac-line);border-radius:14px}
+@media (max-width:640px){.slv-card.slv-book{padding:14px 10px 10px}.slv-inplace{min-height:640px}}
 .slv-fields{display:grid;gap:12px;width:100%;text-align:start}
 .slv-fields label,label.slv-fields{display:grid;gap:6px;font-size:13.5px;font-weight:600;color:var(--sac-text)}
 .slv-fields input,.slv-fields textarea{width:100%;box-sizing:border-box;min-height:48px;padding:10px 13px;border:1px solid #C9C5E0;border-radius:11px;background:var(--sac-card);color:var(--sac-ink);font:inherit;font-size:16px;font-weight:500}
@@ -342,13 +345,6 @@ html[dir=rtl] .slv-flip.slv-flip{scale:1}
   /* The small picture has no room for the question, so it lies at the bottom of the screen. */
   .slv-call[data-split=true] .slv-video>.slv-record{position:fixed;z-index:40;inset-block-end:max(10px,env(safe-area-inset-bottom))}
 }
-.slv-sheet{width:min(1080px,calc(100vw - 32px));max-width:none;height:min(780px,calc(100dvh - 32px));max-height:none;padding:0;border:0;border-radius:20px;background:var(--sac-card);color:var(--sac-ink);overflow:hidden;box-shadow:0 30px 90px #1E1B4B59}
-.slv-sheet[open]{display:flex;flex-direction:column}
-.slv-sheet::backdrop{background:#1E1B4B8C}
-.slv-sheet>header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex:none;min-height:60px;box-sizing:border-box;padding:8px 18px;border-bottom:1px solid var(--sac-line);font-size:17px}
-.slv-sheet .slv-booking{min-height:0;border-radius:0}
-.slv-sheet-close{display:grid;place-items:center;width:44px;height:44px;border:0;border-radius:12px;background:var(--sac-soft);color:var(--sac-ink);cursor:pointer}
-@media (max-width:640px){.slv-sheet{width:100vw;height:100dvh;border-radius:0}}
 /* The salesperson follows it step by step. */
 .sdk-picking{justify-content:center;padding:18px}
 .sdk-picking ol{display:grid;gap:4px;margin:0;padding:0;list-style:none}

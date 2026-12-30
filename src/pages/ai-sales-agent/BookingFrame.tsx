@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { CalendarCheck, CalendarDays, ExternalLink, Loader2, PencilLine, X } from 'lucide-react';
+import { CalendarCheck, CalendarDays, ExternalLink, Loader2, PencilLine } from 'lucide-react';
 import { bookingFrameUrl, handVisitor, useBookingNews, type BookingNews } from './bookingInCall';
 import { useCopy } from './copy';
 import type { CallRecord } from './desk';
@@ -22,16 +22,16 @@ export function BookingFrame({ slug, visitor, bookingId, onNews }: { slug: strin
   );
 }
 
-/** The same calendar over the page, for a visitor who is not on a call. Closing it brings them back to where they were. */
-export function BookingSheet({ slug, bookingId, onNews, onClose }: { slug: string; bookingId?: string; onNews?: (news: BookingNews) => void; onClose: () => void }) {
-  const { t } = useCopy(), sheet = useRef<HTMLDialogElement>(null), [done, setDone] = useState(false);
-  useEffect(() => { sheet.current?.showModal(); }, []);
-  return (
-    <dialog ref={sheet} className="slv-sheet" aria-label={t('Pick a time', 'اختر موعدًا')} onClose={onClose}>
-      <header><b>{t('Pick a time', 'اختر موعدًا')}</b><button type="button" className={done ? 'sac-primary' : 'slv-sheet-close'} aria-label={done ? undefined : t('Close', 'إغلاق')} onClick={() => sheet.current?.close()}>{done ? t('Done', 'تم') : <X size={20} />}</button></header>
-      <BookingFrame slug={slug} bookingId={bookingId} onNews={news => { setDone(news.step === 'booked' || news.step === 'cancelled'); onNews?.(news); }} />
-    </dialog>
-  );
+/** The same calendar as a part of the page, for a visitor who is not on a call. It loads when they come near it, so the page itself opens fast. */
+export function BookingInPage({ slug, bookingId, onNews }: { slug: string; bookingId?: string; onNews?: (news: BookingNews) => void }) {
+  const place = useRef<HTMLDivElement>(null), [near, setNear] = useState(false);
+  useEffect(() => {
+    if (near || !place.current) return;
+    const eye = new IntersectionObserver(rows => { if (rows.some(row => row.isIntersecting)) setNear(true); }, { rootMargin: '500px' });
+    eye.observe(place.current);
+    return () => eye.disconnect();
+  }, [near]);
+  return <div ref={place} className="slv-inplace">{near && <BookingFrame slug={slug} bookingId={bookingId} onNews={onNews} />}</div>;
 }
 
 /** What the salesperson sees while the visitor has the calendar in front of them. */

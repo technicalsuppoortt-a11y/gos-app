@@ -7987,8 +7987,8 @@
 :scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .sdk-control-table input{border:1px solid var(--gp-border, #C9C5E0) !important}
 :scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand].dark .sdk-control-table input{border-color:var(--gp-primary, #4A4778) !important}
 :scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .sdk-try-stage{background:radial-gradient(110% 130% at 100% 0%,var(--gp-action-bg, var(--gp-primary, #6D28D9)),var(--gp-action-bg, var(--gp-primary, #1E1B4B)) 62%) !important;color:var(--gp-on-action, #ffffff) !important}
-:scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .sdk-ai input{border:1px solid var(--gp-border, #C9C5E0) !important}
-:scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand].dark .sdk-ai input{border-color:var(--gp-primary, #4A4778) !important}
+:scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] :is(.sdk-ai,.sdk-ai-fields) input{border:1px solid var(--gp-border, #C9C5E0) !important}
+:scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand].dark :is(.sdk-ai,.sdk-ai-fields) input{border-color:var(--gp-primary, #4A4778) !important}
 :scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .sdk-pipe>section[data-over=true]{outline:3px solid var(--gp-primary, #A78BFA) !important}
 :scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .sdk-pipe li select{border:1px solid var(--gp-border, #C9C5E0) !important}
 :scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand].dark .sdk-pipe li select{border-color:var(--gp-primary, #4A4778) !important}
@@ -8008,6 +8008,7 @@
 :scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .sdk-look-list li>button:first-child{background:linear-gradient(160deg,var(--gp-soft, color-mix(in srgb, var(--gp-primary) 10%, var(--gp-surface))),var(--gp-soft, color-mix(in srgb, var(--gp-primary) 10%, var(--gp-surface)))) !important}
 :scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .sdk-look-list b{background:color-mix(in srgb, var(--gp-surface, #FFFFFFD9) 85%, transparent) !important}
 :scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .sdk-look-bin{background:color-mix(in srgb, var(--gp-surface, #FFFFFFE6) 90%, transparent) !important}
+:scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .sdk-look-list li>span{background:linear-gradient(160deg,var(--gp-soft, color-mix(in srgb, var(--gp-primary) 10%, var(--gp-surface))),var(--gp-soft, color-mix(in srgb, var(--gp-primary) 10%, var(--gp-surface)))) !important}
 }
 @scope (html[data-gp-brand="true"]) to (.aw-live-preview, .aw-thumbnail, .fb-live-preview-frame, .fn-focused-canvas, .pf-page, .pf-thumb, .pf-renderer, .pf-canvas, .bk-public, .bk-preview-frame, .bk-live-preview, .lp-page, .product-live-preview, .pp-live-preview, .cw-live-preview, .checkout-screen, .landing-page, .lp, [data-form-theme], [data-public-asset]) {
 :scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .slv[data-look=lively]{--sac-accent:var(--gp-primary, #7612DC) !important;--sac-gradient:linear-gradient(90deg,var(--gp-action-bg, var(--gp-primary, #5E0FCB)) 0%,var(--gp-action-bg, var(--gp-primary, #7412DB)) 55%,var(--gp-action-bg, var(--gp-primary, #8C04EC)) 100%) !important;--sac-ink:var(--gp-text, #07042F) !important;--sac-line:var(--gp-border, #E7DCFA) !important}
@@ -8079,8 +8080,6 @@
 :scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .slv-ending>span{color:var(--gp-accent-text, var(--gp-primary, #1E1B4B)) !important}
 :scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .slv-ending>button:hover{background:color-mix(in srgb, var(--gp-surface, #FFFFFF1F) 12%, transparent) !important}
 :scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .slv-left{color:var(--gp-accent-text, var(--gp-primary, #1E1B4B)) !important}
-:scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .slv-sheet{box-shadow:0 30px 90px color-mix(in srgb, var(--gp-primary, #1E1B4B59) 35%, transparent) !important}
-:scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .slv-sheet::backdrop{background:color-mix(in srgb, var(--gp-action-bg, var(--gp-primary, #1E1B4B8C)) 55%, transparent) !important}
 :scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .sdk-picking li[data-state=done]>svg{background:var(--gp-surface, #DCFCE7) !important}
 :scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .slv-cover[data-face=true]::after{background:linear-gradient(color-mix(in srgb, var(--gp-action-bg, var(--gp-primary, #1E1B4B00)) 0%, transparent),color-mix(in srgb, var(--gp-action-bg, var(--gp-primary, #1E1B4BB3)) 70%, transparent) 62%,color-mix(in srgb, var(--gp-action-bg, var(--gp-primary, #1E1B4BE6)) 90%, transparent)) !important}
 }

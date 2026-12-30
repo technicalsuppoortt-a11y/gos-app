@@ -67,13 +67,13 @@ export function DeskTab({ canManage, status, onSettings }: { canManage: boolean;
         {mine?.receiving && <AlertsCard />}
       </div>
 
+      <CallLink slug={desk.slug} />
+
       <MeetingsCard deskId={deskId} desk={desk} reps={reps} uid={uid} canManage={canManage} />
 
       <CallBacksCard deskId={deskId} countryCode={desk.countryCode} onEdit={setEditing} />
 
       <RecentCallsCard deskId={deskId} uid={uid} canManage={canManage} onEdit={setEditing} />
-
-      <CallLink slug={desk.slug} />
       {editing && <div className="sdk-room sdk-room-over" role="dialog" aria-modal="true" aria-label={t('Call result', 'نتيجة المكالمة')} onKeyDown={event => { if (event.key === 'Escape') setEditing(null); }}><div className="sdk-result-card"><ResultForm call={editing} currency={desk.currency} canSkip={false} onDone={() => setEditing(null)} /></div></div>}
     </>
   );

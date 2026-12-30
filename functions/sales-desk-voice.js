@@ -2,7 +2,6 @@
  * The voice of the AI salesperson. Two companies can give it: Google and OpenAI. The super admin chooses one for the
  * whole platform and saves its key here, on the server. The assistant knows and does the same with either of them.
  */
-import { createHash } from 'node:crypto';
 import { logger } from 'firebase-functions';
 import { needAi } from './sales-desk-ai-access.js';
 import * as google from './sales-desk-google.js';
@@ -113,13 +112,6 @@ export async function watchFilm(db, { tenantId, now, youtube, file, minutes, lan
   if (!saved.google.key) return { text: await openai.transcribe(saved.openai.key, { sound: await file.part(0, file.size), type: file.type, languages, keywords, wait: 240_000 }), heard: true };
   const film = youtube ? { uri: youtube } : await google.upload(saved.google.key, file);
   try { return { text: String(JSON.parse(await google.write(saved.google.key, { ...ask, film: { ...film, minutes }, wait: 280_000 })).text ?? '') }; } finally { if (film.name) await google.forget(saved.google.key, film.name); }
-}
-
-/** A picture always comes from OpenAI, also when the voice is Google's. `who`: the account, as a code that says nothing about it. The caller has looked at its AI switch. */
-export async function drawPicture(db, { now, who, ...ask }) {
-  const { saved } = await current(db, now);
-  if (!saved.openai.key) throw refuse('failed-precondition', 'ai-off', 'The platform has no AI key yet.');
-  return openai.draw(saved.openai.key, { ...ask, who: createHash('sha256').update(who).digest('hex') });
 }
 
 /** Text from sound comes from OpenAI only, also when the voice is Google's. */

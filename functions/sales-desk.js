@@ -23,7 +23,7 @@ import { availability, deskOpen, MANAGER_SILENT_MS, MEETING_PATIENCE_MS, OPEN_ST
 import { cleanSettings, cleanSlug, deskDefaults, deskFrom, LANGUAGES, PICTURES, publicDesk, recordingLevel, agentPicture, refuse, text, timezone } from './sales-desk-settings.js';
 import { callFrom, fromStore, syncCrm } from './sales-desk-crm.js';
 import { linkSale } from './sales-desk-links.js';
-import { chargeCall, limitsFor, monthOf, usageOf } from './sales-desk-limits.js';
+import { chargeCall, countTest, limitsFor, monthOf, testsRef, usageOf } from './sales-desk-limits.js';
 import { syncTeam, takesPlace } from './sales-desk-team.js';
 import { actAs, addTalk, agentFrom, cleanAgent, cleanTalk, instructions, resultOf, toolsFor } from './sales-desk-agent.js';
 import { closeVoice, needsOffer, openVoice } from './sales-desk-voice.js';
@@ -64,7 +64,7 @@ const visitorView = call => ({
 });
 const VIEW_FIELDS = ['status', 'reason', 'position', 'repUid', 'repName', 'expiresAt', 'handoff', 'record', 'team'];
 /** The most AI calls one account can have at the same moment. */
-const FORM_LIFE_MS = 24 * 3600_000, TRY_MS = 5 * 60_000, MOST_AI_CALLS = 10, MOST_PASSES = 12, MOST_KNOWLEDGE = 60, KNOWLEDGE_LETTERS = 100_000;
+const FORM_LIFE_MS = 24 * 3600_000, MOST_AI_CALLS = 10, MOST_PASSES = 12, MOST_KNOWLEDGE = 60, KNOWLEDGE_LETTERS = 100_000;
 
 const shiftCache = new Map();
 /** Working hours come from the team list the account already keeps. They change rarely, so they are read every 30 seconds at most. */
@@ -663,7 +663,7 @@ export async function salesDeskRequest(request, { db, workspace, now = Date.now,
       const full = limits.reps !== null && taking >= limits.reps;
       const name = text(input.name, 80, 'name') || mine?.name || user.name || user.email || '';
       await root.collection('reps').doc(uid).set({ uid, name, email: user.email || '', ...(mine ? {} : { status: 'offline', receiving: !full, share: null, turn: 0, createdAt: Timestamp.fromMillis(at) }), ...(mine && full ? { receiving: false } : {}), ...(mine?.fresh ? { fresh: false } : {}) }, { merge: true });
-      return { deskId: tenantId, full, closed: closed.length ? await manager().then(() => closed, () => []) : [], texts: await textsAllowed(db, tenantId, at), video: limits.video, translator: await translatorName(db, tenantId, at), usage: { used, minutes: limits.minutes, reps: limits.reps, price: limits.price?.customer_charge ?? 0, currency: (limits.price ?? limits.aiPrice)?.currency ?? '', balance, stop, ai } };
+      return { deskId: tenantId, full, closed: closed.length ? await manager().then(() => closed, () => []) : [], texts: await textsAllowed(db, tenantId, at), video: limits.video, translator: await translatorName(db, tenantId, at), usage: { used, minutes: limits.minutes, reps: limits.reps, price: limits.price?.customer_charge ?? 0, currency: (limits.price ?? limits.aiPrice)?.currency ?? '', balance, stop, ai: { ...ai, tryUsed: (await testsRef(db, tenantId).get()).data()?.used ?? 0 } } };
     }
     case 'accept': {
       if (!isKey(input.callId)) throw refuse('invalid-argument', 'gone', 'This call is no longer waiting.');
@@ -864,10 +864,10 @@ export async function salesDeskRequest(request, { db, workspace, now = Date.now,
       });
       return { added: drafts.length };
     }
-    // Faces for the assistant, drawn with OpenAI.
+    // Faces an account once had drawn. The realistic people of the platform come with the website.
     case 'faces': {
       await manager();
-      return facesRequest(db, root, input, at, { bucket: bucket(), limit: (name, most) => db.runTransaction(async tx => { (await rateLimit(tx, root, name, { device: tenantId }, at, { perDevice: most, minutes: 30 * 24 * 60 }))(tx); }).catch(error => { throw error.details?.reason === 'too-many' ? refuse('resource-exhausted', 'faces-month', 'No more new faces this month.') : error; }) });
+      return facesRequest(root, input, { bucket: bucket() });
     }
     // Talking to the assistant before it is switched on. Nothing is saved and nobody rings.
     case 'tryAgent': {
@@ -877,10 +877,11 @@ export async function salesDeskRequest(request, { db, workspace, now = Date.now,
       if (input.act !== 'join') return actAs(desk, tenantId, call, input.act, input.args, { texts: input.act === 'look_up' ? await knowledgeOf(db, tenantId, desk, at) : [] });
       const first = await needsOffer(db, input.offer, at);
       if (first) return first;
-      await db.runTransaction(async tx => { (await rateLimit(tx, root, 'try', { device: tenantId }, at, { perDevice: 30, minutes: 24 * 60 }))(tx); });
-      const until = at + TRY_MS;
-      const { way } = await openVoice(db, { tenantId, instructions: instructions(desk, call, at, await platformBrief(db, desk, at)), tools: toolsFor(desk), agent: desk.agent, offer: input.offer, who: hash(uid), now: at, until });
-      return { ...way, endsAt: until };
+      const { tryMinutes, tryTimes } = await limitsFor(db, tenantId, adminId, at, true);
+      if (!tryMinutes) throw refuse('failed-precondition', 'try-off', 'The platform has switched off the test.');
+      const { until, tests, undo } = await countTest(db, tenantId, input.test, { tryMinutes, tryTimes }, at);
+      const { way } = await openVoice(db, { tenantId, instructions: instructions(desk, call, at, await platformBrief(db, desk, at)), tools: toolsFor(desk), agent: desk.agent, offer: input.offer, who: hash(uid), now: at, until }).catch(async error => { await undo(); throw error; });
+      return { ...way, endsAt: until, tests };
     }
     case 'saveRep': {
       await manager();

@@ -35,12 +35,18 @@ test('every 3D person has a small file, a picture, a name in two languages, and 
   assert.equal(files.size, 63); assert.match(await readFile(new URL('LICENSE.txt', folder), 'utf8'), /MIT/);
 });
 
+test('every realistic person has five small pictures and is known to the server', async () => {
+  const folder = new URL('../src/assets/sales-people/', import.meta.url), text = await source('realPeople.ts'), ids = [...text.matchAll(/id: '([a-z]+)'/g)].map(([, id]) => id), known = /PEOPLE = \[([^\]]*)\]/.exec(await readFile(new URL('../functions/sales-desk-agent.js', import.meta.url), 'utf8'))[1].match(/[a-z]+/g);
+  assert.deepEqual(ids, ['salma']); assert.deepEqual(known, ids); for (const id of ids) for (const part of ['base', 'open', 'round', 'wide', 'blink']) assert.ok((await stat(new URL(`${id}-${part}.webp`, folder))).size < 80_000, `${id} ${part}`);
+});
+
 test('only a complete face can be switched on, and visitors get no more than they need', () => {
   const agent = { ...agentDefaults, on: true, name: 'Noor', business: 'Courses' }, face = row => cleanAgent({ ...agent, face: row }).face, secure = 'https://firebasestorage.googleapis.com/v0/b/x/o/face.webp?alt=media&token=1';
   assert.deepEqual(agentDefaults.face, { on: false, kind: '3d', id: '', url: '' }); assert.deepEqual(face({ on: true, kind: '3d', id: 'noor', url: '' }), { on: true, kind: '3d', id: 'noor', url: '' });
   assert.equal(face(undefined).on, false, 'a page that was open before the faces existed can still save');
   for (const wrong of [{ on: true, kind: '3d', id: '', url: '' }, { on: true, kind: '3d', id: '../x', url: '' }, { on: true, kind: 'photo', id: '', url: '' }, { on: true, kind: 'photo', id: '', url: 'javascript:alert(1)' }, { on: true, kind: 'made', id: 'a', url: '' }, { on: true, kind: 'made', id: 'a', url: '', parts: { base: secure } }, { on: 'yes', kind: '3d', id: 'noor', url: '' }, { on: true, kind: 'film', id: 'noor', url: '' }]) assert.throws(() => face(wrong), JSON.stringify(wrong));
   const parts = Object.fromEntries(['base', 'open', 'round', 'wide', 'blink'].map(part => [part, secure])); assert.deepEqual(shownFace(face({ on: true, kind: 'made', id: 'abc', url: '', parts })), { face: { kind: 'made', id: 'abc', parts } });
+  assert.deepEqual(shownFace(face({ on: true, kind: 'made', id: 'salma', url: '' })), { face: { kind: 'made', id: 'salma' } }, 'one of the platform is known by name');
   assert.deepEqual(shownFace(face({ on: false, kind: '3d', id: 'noor', url: '' })), {}); assert.deepEqual(shownFace(face({ on: true, kind: 'photo', id: '', url: secure })), { face: { kind: 'photo', url: secure } });
 });
 

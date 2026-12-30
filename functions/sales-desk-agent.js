@@ -33,16 +33,18 @@ export const agentDefaults = Object.freeze({
 export const agentFrom = data => ({ ...agentDefaults, ...data, handoff: { ...agentDefaults.handoff, ...data?.handoff }, face: { ...agentDefaults.face, ...data?.face } });
 
 const FACES = ['3d', 'made', 'photo'], PARTS = ['base', 'open', 'round', 'wide', 'blink'];
-/** A free 3D person by name, a face made with OpenAI in five pictures, or a picture of the account's own. */
+/** The realistic people that come with the website, src/pages/ai-sales-agent/realPeople.ts. */
+const PEOPLE = ['salma'];
+/** A free 3D person by name, a realistic person by name or in five pictures, or a picture of the account's own. */
 function cleanFace(face) {
   const wrong = () => refuse('invalid-argument', 'face', 'Choose how the AI assistant looks.');
   if (typeof face?.on !== 'boolean' || !FACES.includes(face.kind) || typeof face.id !== 'string' || !/^[a-z0-9-]{0,40}$/i.test(face.id)) throw wrong();
   const url = webAddress(face.url, 'face'), parts = face.parts ? Object.fromEntries(PARTS.map(part => [part, webAddress(face.parts[part], 'face')])) : null;
-  if (face.on && !(face.kind === '3d' ? face.id : face.kind === 'photo' ? url : parts && PARTS.every(part => parts[part]))) throw wrong();
+  if (face.on && !(face.kind === '3d' ? face.id : face.kind === 'photo' ? url : PEOPLE.includes(face.id) || parts && PARTS.every(part => parts[part]))) throw wrong();
   return { on: face.on, kind: face.kind, id: face.id, url, ...(parts && Object.values(parts).every(Boolean) ? { parts } : {}) };
 }
 /** What the visitor's page needs to draw it. */
-export const shownFace = ({ on, kind, id, url, parts }) => (on ? { face: { kind, ...(kind === '3d' ? { id } : kind === 'photo' ? { url } : { id, parts }) } } : {});
+export const shownFace = ({ on, kind, id, url, parts }) => (on ? { face: { kind, ...(kind === '3d' ? { id } : kind === 'photo' ? { url } : { id, ...(parts ? { parts } : {}) }) } } : {});
 
 /** The ready texts the page started from, with the account's own details, so that a new price goes into every text at once. The assistant itself never reads this. */
 function cleanReady({ kind, language, values }) {

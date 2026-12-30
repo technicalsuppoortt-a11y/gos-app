@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { CalendarClock, Loader2, Video } from 'lucide-react';
 import { browserStorage } from '../../utils/browserStorage';
-import { BookingSheet } from './BookingFrame';
+import { BookingInPage } from './BookingFrame';
 import { useCopy } from './copy';
 import { askingFor, joinNote, JoinSwitches } from './JoinSwitches';
 import { openMeeting, refusal, type MeetingInfo, type MeetingKey, type PublicDesk } from './liveApi';
@@ -49,8 +49,13 @@ export function useMeeting(slug: string, key: MeetingKey | null): [meeting: Meet
 }
 
 export function MeetingStart({ desk, info, meeting, call, canTalkNow, change, onChanged }: { desk: PublicDesk; info: MeetingInfo; meeting: MeetingKey; call: VisitorCall; canTalkNow: boolean; /** They pressed "move or cancel" in the email. */ change: boolean; onChanged: () => void }) {
-  const { t, language } = useCopy(), [calendar, setCalendar] = useState<'' | 'change' | 'new'>(change && info.canChange ? 'change' : '');
-  const sheet = calendar && <BookingSheet slug={info.bookingPage} bookingId={calendar === 'change' ? (handKey(meeting), meeting.id) : undefined} onClose={() => { setCalendar(''); onChanged(); }} />;
+  const { t, language } = useCopy(), [calendar, setCalendar] = useState<'' | 'change' | 'new'>(change && info.canChange ? 'change' : ''), place = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (calendar) place.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, [calendar]);
+  // A part of this page. What they change there shows at once in the lines above it.
+  const sheet = calendar && <div className="slv-card slv-book" ref={place}>
+    <header><span><b>{calendar === 'change' ? t('Move or cancel', 'غيّر الموعد أو ألغه') : t('Pick a time', 'اختر موعدًا')}</b></span><button type="button" className="sac-secondary" onClick={() => { setCalendar(''); onChanged(); }}>{t('Close', 'إغلاق')}</button></header>
+    <BookingInPage key={calendar} slug={info.bookingPage} bookingId={calendar === 'change' ? (handKey(meeting), meeting.id) : undefined} onNews={({ step }) => { if (step === 'booked' || step === 'cancelled') onChanged(); }} />
+  </div>;
   const locale = language === 'ar' ? 'ar-EG-u-nu-latn' : language === 'en' ? 'en-GB' : language, start = new Date(info.start);
   const day = start.toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' }), hour = (at: Date) => at.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
   const again = info.bookingPage && <button type="button" className="sac-secondary" onClick={() => setCalendar('new')}><CalendarClock size={17} />{t('Pick another time', 'اختر موعدًا آخر')}</button>;

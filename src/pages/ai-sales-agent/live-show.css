@@ -332,6 +332,8 @@ video.slw-film[data-on=true]{opacity:1}
 .slw-end-call{display:grid;justify-items:center;gap:12px;text-align:center}
 .slw-end-call .slw-go{margin-top:8px}
 .slw-end .slw-other{display:grid;gap:14px;width:min(100%,560px);margin-top:12px}
+.slw-end .slw-other:has(.slv-inplace){width:min(100%,1040px)}
+.slw-other .slv-card:not(.slv-book){max-width:560px;margin-inline:auto}
 .slw-other>h3{margin:0;font-size:17px;font-weight:750;text-align:center}
 .slw-bar{position:fixed;inset:auto 0 0;z-index:4;padding:10px 16px calc(10px + env(safe-area-inset-bottom));background:var(--sac-card);box-shadow:0 -14px 30px -20px #0E103380;animation:slw-up .25s ease-out}
 .slw-bar .slw-go{width:100%}
