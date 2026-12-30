@@ -104,7 +104,7 @@ export async function transcribeCopilotVoice(
   }
 
   try {
-    return await callBackend<{ transcript: string }>('transcribeCopilotVoice', { ...encoded, requestId }, 90_000);
+    return await callBackend<{ transcript: string }>('transcribeCopilotVoice', { ...encoded, requestId, ...(language ? { language } : {}) }, 90_000);
   } catch (error) {
     if (!shouldFallbackToGosVoice(error) || typeof gosApi?.transcribeCopilotAudio !== 'function') {
       throw error;

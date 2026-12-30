@@ -251,21 +251,6 @@ function parseStepSpecsFromValues(v: Record<string, string>, isAr: boolean): Fun
   }
   return buildDefaultStepSpecs(v.funnelType || 'audience', v.stepsCount || '3', isAr, wantsAuth);
 }
-type BrowserSpeechRecognitionResultEvent = {
-  results: ArrayLike<{ isFinal: boolean; 0?: { transcript?: string } }>;
-};
-type BrowserSpeechRecognition = {
-  lang: string;
-  continuous: boolean;
-  interimResults: boolean;
-  onresult: ((event: BrowserSpeechRecognitionResultEvent) => void) | null;
-  onerror: (() => void) | null;
-  onend: (() => void) | null;
-  start: () => void;
-  stop: () => void;
-};
-type BrowserSpeechRecognitionCtor = new () => BrowserSpeechRecognition;
-
 type MediaAttachment = { id: string; name: string; type: string; size: number; url: string; kind: 'image' | 'file' | 'audio' };
 type BrainCitation = { title?: string; url: string };
 type BrainToolCall = { tool: string; status?: string; ok?: boolean; summary?: string; verification?: { passed?: boolean; issues?: string[] } | null };
@@ -529,7 +514,7 @@ export const AICopilot: React.FC = () => {
   const [recordingSeconds, setRecordingSeconds] = useState(0);
   const [voiceError, setVoiceError] = useState('');
   const [transcribing, setTranscribing] = useState(false);
-  const [liveTranscript, setLiveTranscript] = useState('');
+  const [voiceDictationLang, setVoiceDictationLang] = useState<'auto' | 'en' | 'ar'>('auto');
   const [hasFailedRecording, setHasFailedRecording] = useState(false);
   const composerLocked = busy || recording || requestingMic || transcribing;
 
@@ -553,8 +538,7 @@ export const AICopilot: React.FC = () => {
   const recordingStartedAtRef = useRef(0);
   const cancelRecordingRef = useRef(false);
   const failedRecordingRef = useRef<File | null>(null);
-  const speechRecRef = useRef<BrowserSpeechRecognition | null>(null);
-  const liveTranscriptRef = useRef('');
+  const voiceDictationLangRef = useRef<'auto' | 'en' | 'ar'>('auto');
   const objectUrlsRef = useRef<string[]>([]);
   const pendingFileRef = useRef<File | null>(null);
   const mountedRef = useRef(true);
@@ -658,15 +642,6 @@ export const AICopilot: React.FC = () => {
         window.speechSynthesis.cancel();
       }
       if (recordingTimerRef.current !== null) window.clearInterval(recordingTimerRef.current);
-      if (speechRecRef.current) {
-        try {
-          speechRecRef.current.onresult = null;
-          speechRecRef.current.onerror = null;
-          speechRecRef.current.onend = null;
-          speechRecRef.current.stop();
-        } catch { /* ignore */ }
-        speechRecRef.current = null;
-      }
       const recorder = recorderRef.current;
       if (recorder) {
         recorder.onstop = null;
@@ -1625,16 +1600,9 @@ export const AICopilot: React.FC = () => {
     }
   };
 
-  const stopLiveSpeechRecognition = () => {
-    const rec = speechRecRef.current;
-    speechRecRef.current = null;
-    if (!rec) return;
-    try {
-      rec.onresult = null;
-      rec.onerror = null;
-      rec.onend = null;
-      rec.stop();
-    } catch { /* ignore */ }
+  const setDictationLang = (lang: 'auto' | 'en' | 'ar') => {
+    voiceDictationLangRef.current = lang;
+    setVoiceDictationLang(lang);
   };
 
   const insertTranscriptIntoPrompt = (rawText: string) => {
@@ -1650,21 +1618,23 @@ export const AICopilot: React.FC = () => {
     });
   };
 
-  const transcribeRecordedAudio = async (file: File, fallbackLiveText = '') => {
+  const transcribeRecordedAudio = async (file: File, explicitLang?: 'auto' | 'en' | 'ar') => {
     if (!mountedRef.current) return;
+    const lang = explicitLang ?? voiceDictationLangRef.current;
     setVoiceError('');
     setHasFailedRecording(false);
     failedRecordingRef.current = null;
     setTranscribing(true);
     try {
-      // Omit language so OpenAI Whisper / gpt-transcribe auto-detects Arabic, English, and mixed speech.
-      const { transcript } = await transcribeCopilotVoice(file, crypto.randomUUID(), { api: gosApi });
+      // Omit language in 'auto' mode so gpt-4o-transcribe detects English, Arabic, and mixed speech verbatim.
+      const { transcript } = await transcribeCopilotVoice(file, crypto.randomUUID(), {
+        api: gosApi,
+        ...(lang !== 'auto' ? { language: lang } : {}),
+      });
       if (!mountedRef.current) return;
       const clean = (transcript || '').trim();
       if (clean) {
         insertTranscriptIntoPrompt(clean);
-      } else if (fallbackLiveText.trim()) {
-        insertTranscriptIntoPrompt(fallbackLiveText);
       } else {
         failedRecordingRef.current = file;
         setHasFailedRecording(true);
@@ -1672,17 +1642,11 @@ export const AICopilot: React.FC = () => {
       }
     } catch (error) {
       if (!mountedRef.current) return;
-      if (fallbackLiveText.trim()) {
-        insertTranscriptIntoPrompt(fallbackLiveText);
-      } else {
-        failedRecordingRef.current = file;
-        setHasFailedRecording(true);
-        setVoiceError(voiceErrorMessage(error));
-      }
+      failedRecordingRef.current = file;
+      setHasFailedRecording(true);
+      setVoiceError(voiceErrorMessage(error));
     } finally {
-      liveTranscriptRef.current = '';
       if (mountedRef.current) {
-        setLiveTranscript('');
         setTranscribing(false);
       }
     }
@@ -1691,14 +1655,11 @@ export const AICopilot: React.FC = () => {
   const stopRecording = () => {
     if (recordingTimerRef.current !== null) window.clearInterval(recordingTimerRef.current);
     recordingTimerRef.current = null;
-    stopLiveSpeechRecognition();
     if (recorderRef.current?.state === 'recording') recorderRef.current.stop();
   };
 
   const cancelRecording = () => {
     cancelRecordingRef.current = true;
-    liveTranscriptRef.current = '';
-    setLiveTranscript('');
     setVoiceError('');
     stopRecording();
   };
@@ -1714,8 +1675,6 @@ export const AICopilot: React.FC = () => {
     setHasFailedRecording(false);
     failedRecordingRef.current = null;
     cancelRecordingRef.current = false;
-    liveTranscriptRef.current = '';
-    setLiveTranscript('');
     setRequestingMic(true);
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
@@ -1729,7 +1688,6 @@ export const AICopilot: React.FC = () => {
       const release = () => {
         if (recordingTimerRef.current !== null) window.clearInterval(recordingTimerRef.current);
         recordingTimerRef.current = null;
-        stopLiveSpeechRecognition();
         stream.getTracks().forEach(track => track.stop());
         recordingStreamRef.current = null;
         recorderRef.current = null;
@@ -1738,57 +1696,22 @@ export const AICopilot: React.FC = () => {
       recorder.onerror = () => {
         recorder.onstop = null;
         release();
-        liveTranscriptRef.current = '';
-        setLiveTranscript('');
         setVoiceError(isUiArabic ? 'توقف التسجيل بسبب خطأ في الصوت من المتصفح.' : 'Recording stopped because the browser reported an audio error.');
       };
       recorder.onstop = () => {
-        const liveTextSnapshot = liveTranscriptRef.current.trim();
         const wasCancelled = cancelRecordingRef.current;
         cancelRecordingRef.current = false;
         release();
-        if (wasCancelled) {
-          liveTranscriptRef.current = '';
-          setLiveTranscript('');
+        if (wasCancelled) return;
+        const actualMime = recorder.mimeType || mimeType || 'audio/webm';
+        const ext = actualMime.includes('mp4') ? 'mp4' : actualMime.includes('ogg') ? 'ogg' : 'webm';
+        const file = new File(chunks, `voice-note.${ext}`, { type: actualMime });
+        if (!file.size || file.size < 400) {
+          setVoiceError(isUiArabic ? 'التسجيل قصير جداً أو لم يتم التقاط صوت واضح. حاول مرة أخرى.' : 'Recording was too short or no clear audio was captured. Try recording again.');
           return;
         }
-        const file = new File(chunks, 'voice-note', { type: recorder.mimeType || mimeType || 'audio/webm' });
-        if (!file.size) {
-          liveTranscriptRef.current = '';
-          setLiveTranscript('');
-          setVoiceError(isUiArabic ? 'لم يتم تسجيل أي صوت. حاول التسجيل مرة أخرى.' : 'No audio was recorded. Try recording again.');
-          return;
-        }
-        void transcribeRecordedAudio(file, liveTextSnapshot);
+        void transcribeRecordedAudio(file);
       };
-
-      // Progressive-enhancement live preview while MediaRecorder captures high-quality audio.
-      try {
-        const w = window as unknown as { SpeechRecognition?: BrowserSpeechRecognitionCtor; webkitSpeechRecognition?: BrowserSpeechRecognitionCtor };
-        const SpeechRec = w.SpeechRecognition || w.webkitSpeechRecognition;
-        if (SpeechRec) {
-          const rec = new SpeechRec();
-          rec.lang = isUiArabic ? 'ar-EG' : 'en-US';
-          rec.continuous = true;
-          rec.interimResults = true;
-          rec.onresult = (event) => {
-            let combined = '';
-            for (let i = 0; i < event.results.length; i++) {
-              const part = event.results[i]?.[0]?.transcript;
-              if (typeof part === 'string') combined += `${part} `;
-            }
-            const clean = combined.trim();
-            liveTranscriptRef.current = clean;
-            if (mountedRef.current) setLiveTranscript(clean);
-          };
-          rec.onerror = () => { /* Safe fallback: MediaRecorder + Whisper still runs */ };
-          rec.onend = () => { speechRecRef.current = null; };
-          speechRecRef.current = rec;
-          rec.start();
-        }
-      } catch {
-        speechRecRef.current = null;
-      }
 
       setRecordingSeconds(0);
       recordingStartedAtRef.current = Date.now();
@@ -1800,7 +1723,6 @@ export const AICopilot: React.FC = () => {
         if (elapsed >= 300) stopRecording();
       }, 1000);
     } catch (error) {
-      stopLiveSpeechRecognition();
       recordingStreamRef.current?.getTracks().forEach(track => track.stop());
       recordingStreamRef.current = null;
       recorderRef.current = null;
@@ -2319,7 +2241,7 @@ export const AICopilot: React.FC = () => {
                       disabled={transcribing}
                       onClick={() => {
                         const file = failedRecordingRef.current;
-                        if (file) void transcribeRecordedAudio(file);
+                        if (file) void transcribeRecordedAudio(file, voiceDictationLang);
                       }}
                     >
                       {isUiArabic ? 'إعادة المحاولة' : 'Retry'}
@@ -2354,11 +2276,27 @@ export const AICopilot: React.FC = () => {
                   {Array.from({ length: 18 }, (_, index) => <i key={index} style={{ animationDelay: `${index * 45}ms` }} />)}
                 </span>
                 <time>{formatTime(recordingSeconds)}</time>
-                {liveTranscript && (
-                  <span className="ai-recording-live-text" dir="auto" title={liveTranscript}>
-                    {liveTranscript}
-                  </span>
-                )}
+                <div
+                  className="ai-recording-lang-toggle"
+                  role="group"
+                  aria-label={isUiArabic ? 'لغة التسجيل الصوتي' : 'Voice dictation language'}
+                >
+                  {([
+                    ['auto', isUiArabic ? 'تلقائي' : 'Auto'],
+                    ['en', 'EN'],
+                    ['ar', 'AR'],
+                  ] as const).map(([code, label]) => (
+                    <button
+                      key={code}
+                      type="button"
+                      className={voiceDictationLang === code ? 'active' : undefined}
+                      aria-pressed={voiceDictationLang === code}
+                      onClick={() => setDictationLang(code)}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
                 <div className="ai-recording-actions">
                   <button
                     type="button"

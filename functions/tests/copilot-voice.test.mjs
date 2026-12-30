@@ -23,7 +23,10 @@ test('validates audio payloads before calling the provider and sends a supported
   const audio = voiceAudio(source);
   const transcript = await transcribeVoice(audio, 'test-key', async (url, options) => {
     assert.equal(url, 'https://api.openai.com/v1/audio/transcriptions');
-    assert.equal(options.body.get('model'), 'gpt-transcribe');
+    assert.equal(options.body.get('model'), 'gpt-4o-transcribe');
+    assert.equal(options.body.get('temperature'), '0');
+    assert.equal(options.body.get('language'), null);
+    assert.match(String(options.body.get('prompt')), /Do not translate/i);
     const file = options.body.get('file');
     assert.equal(file.name, 'voice.webm');
     assert.equal(file.type, 'audio/webm');
@@ -31,7 +34,16 @@ test('validates audio payloads before calling the provider and sends a supported
     return Response.json({ text: '   اتصل بسارة يوم الأحد.   ' });
   });
   assert.equal(transcript, 'اتصل بسارة يوم الأحد.');
+  const englishTranscript = await transcribeVoice(audio, 'test-key', async (url, options) => {
+    assert.equal(options.body.get('language'), 'en');
+    assert.equal(options.body.get('prompt'), 'Verbatim transcription in English. Do not translate.');
+    return Response.json({ text: 'Create a new product.' });
+  }, { language: 'en' });
+  assert.equal(englishTranscript, 'Create a new product.');
   await assert.rejects(transcribeVoice(audio, 'test-key', async () => Response.json({ text: ' ' })), { code: 'invalid-argument' });
+  await assert.rejects(transcribeVoice(audio, 'test-key', async () => Response.json({ text: '###' })), { code: 'invalid-argument' });
+  await assert.rejects(transcribeVoice(audio, 'test-key', async () => Response.json({ text: 'context:' })), { code: 'invalid-argument' });
+  await assert.rejects(transcribeVoice(audio, 'test-key', async () => Response.json({ text: 'context: ### Verbatim transcription in the exact spoken language (English or Arabic). Do not translate.' })), { code: 'invalid-argument' });
 });
 
 test('extracts a typed response with nullable fields and rejects incomplete model output', async () => {

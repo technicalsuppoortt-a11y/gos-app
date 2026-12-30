@@ -6948,11 +6948,30 @@
   background: var(--gp-surface, #fff) !important;
   color: var(--gp-text, #0f172a) !important;
 }
-:scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .ai-recording-live-text {
-  color: var(--gp-text, #475569) !important;
+:scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .ai-recording-lang-toggle {
+  border: 1px solid color-mix(in srgb, var(--gp-border, rgba(148, 163, 184, 0.3)) 30%, transparent) !important;
+  background: color-mix(in srgb, var(--gp-surface, rgba(255, 255, 255, 0.85)) 85%, transparent) !important;
 }
-:scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand].dark .ai-recording-live-text {
+:scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .ai-recording-lang-toggle button {
+  color: var(--gp-muted-text, #64748b) !important;
+}
+:scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .ai-recording-lang-toggle button:hover {
+  color: var(--gp-accent-text, var(--gp-primary, #4c1d95)) !important;
+}
+:scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .ai-recording-lang-toggle button.active {
+  background: var(--gp-action-bg, var(--gp-primary, #7c3aed)) !important;
+  color: var(--gp-on-action, #ffffff) !important;
+}
+:scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand].dark .ai-recording-lang-toggle {
+  background: color-mix(in srgb, var(--gp-surface, rgba(23, 28, 54, 0.9)) 90%, transparent) !important;
+  border-color: color-mix(in srgb, var(--gp-border, rgba(148, 163, 184, 0.25)) 25%, transparent) !important;
+}
+:scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand].dark .ai-recording-lang-toggle button {
   color: var(--gp-muted-text, #cbd5e1) !important;
+}
+:scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand].dark .ai-recording-lang-toggle button.active {
+  background: var(--gp-action-bg, var(--gp-primary, #7c3aed)) !important;
+  color: var(--gp-on-action, #ffffff) !important;
 }
 :scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .ai-recording-cancel {
   border: 1px solid color-mix(in srgb, var(--gp-border, rgba(148, 163, 184, 0.35)) 35%, transparent) !important;

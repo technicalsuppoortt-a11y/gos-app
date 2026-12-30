@@ -851,8 +851,10 @@ export const transcribeCopilotVoice = onCall({
   }
   const audio = voiceAudio(request.data);
   const usageKey = createHash('sha256').update(JSON.stringify(['copilot-transcription', user.uid, requestId])).digest('hex');
+  const rawLang = typeof request.data?.language === 'string' ? request.data.language.trim().toLowerCase() : '';
+  const language = /^[a-z]{2}$/.test(rawLang) ? rawLang : undefined;
   await chargeAction(db, user, 'voice_transcribe', 'ai-copilot', { idempotencyKey: usageKey, quantity: await transcriptionMinutes(audio) });
-  return { transcript: await transcribeVoice(audio, openaiKey.value()) };
+  return { transcript: await transcribeVoice(audio, openaiKey.value(), fetch, language ? { language } : {}) };
 });
 
 export const extractCopilotVoice = openaiKey ? onCall({ secrets: [openaiKey], timeoutSeconds: 120, memory: '512MiB', concurrency: 4 }, async request => {

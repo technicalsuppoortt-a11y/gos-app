@@ -2619,17 +2619,45 @@ html.dark .ai-iform-autofill-btn:hover:not(:disabled) {
 .ai-recording-state {
   flex-wrap: wrap;
 }
-.ai-recording-live-text {
-  flex: 1 1 140px;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 11.5px;
-  color: #475569;
+.ai-recording-lang-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 7px;
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  background: rgba(255, 255, 255, 0.85);
 }
-html.dark .ai-recording-live-text {
+.ai-recording-lang-toggle button {
+  height: 20px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: #64748b;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color 0.15s, color 0.15s;
+}
+.ai-recording-lang-toggle button:hover {
+  color: #4c1d95;
+}
+.ai-recording-lang-toggle button.active {
+  background: #7c3aed;
+  color: #fff;
+}
+html.dark .ai-recording-lang-toggle {
+  background: rgba(23, 28, 54, 0.9);
+  border-color: rgba(148, 163, 184, 0.25);
+}
+html.dark .ai-recording-lang-toggle button {
   color: #cbd5e1;
+}
+html.dark .ai-recording-lang-toggle button.active {
+  background: #7c3aed;
+  color: #fff;
 }
 .ai-recording-actions {
   margin-inline-start: auto;
@@ -2716,8 +2744,10 @@ html.dark .ai-recording-cancel {
   color: #cbd5e1;
 }
 @media (max-width: 560px) {
-  .ai-recording-live-text {
+  .ai-recording-lang-toggle {
+    order: 4;
+  }
+  .ai-recording-actions {
     order: 5;
-    flex-basis: 100%;
   }
 }
