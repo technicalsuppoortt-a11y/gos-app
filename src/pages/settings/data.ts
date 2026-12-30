@@ -1,6 +1,6 @@
 import { cloudStorage } from '../../backend/workspace';
 import { firebaseSettingsRequest } from '../../backend/settings';
-import { auth } from '../../backend/firebase';
+import { auth, backendError } from '../../backend/firebase';
 import { store } from '../../store';
 import { demoIntegrationRequest, localDemoEnabled, readDemo } from '../../backend/localDemo';
 import { getPhoenixBrand } from '../../backend/phoenixBrand';
@@ -145,6 +145,16 @@ export async function settingsRequest<T>(path: string, body?: unknown, method = 
   return result;
 }
 export function friendlyError(error: unknown) {
+  const detailsCode = (error as { details?: { code?: string } } | null)?.details?.code;
+  const code = (error as { code?: string } | null)?.code;
+  if (
+    detailsCode === 'EMAIL_ALREADY_EXISTS_IN_SCOPE' ||
+    detailsCode === 'EMAIL_ALREADY_REGISTERED_GLOBALLY' ||
+    code === 'already-exists' ||
+    code === 'functions/already-exists'
+  ) {
+    return backendError(error);
+  }
   return error instanceof Error && !['TypeError', 'TimeoutError', 'AbortError', 'SyntaxError'].includes(error.name) ? error.message : 'We could not reach the service. Check your connection and try again.';
 }
 export function safeExternalUrl(value: string) {

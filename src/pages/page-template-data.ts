@@ -1249,19 +1249,19 @@ const flagshipSellFunnelDoc: BuilderDocument = {
           items: '256-Bit SSL Encrypted · Instant Portal Login · 14-Day Refund Guarantee · 2,840+ Verified Buyers',
         }, { backgroundColor: '#EEF2FF', padding: '20' }),
         sec('sell-order-stack', 'Core Values', 'Your Order Includes ($591 Total Value → $97 Today)', '6 Implementation Modules ($297) · 12 Conversion Templates ($197) · Follow-Up Swipe Pack ($97) · Priority Support & Updates ($0)', {}, { backgroundColor: '#ffffff', padding: '26' }),
-        sec('sell-order-contact', 'Form', 'Step 1 · Customer & Delivery Information', 'Enter the name and email address where we should send your receipt and instant login details.', {
+        sec('sell-order-contact', 'Form', 'Step 1 · Customer & Delivery Information', 'Enter the name and email address where we should send your receipt and portal access details.', {
           fields: JSON.stringify(['Name', 'Email', 'Phone']),
-          button: 'Confirm Details & Proceed →',
-          successMessage: 'Customer details verified! Redirecting to confirmation...',
-          nextPage: 'sell-thank-you',
-          destinationType: 'Next Step',
-          destination: 'sell-thank-you',
+          button: 'Continue to Payment →',
+          successMessage: 'Details saved! Complete Step 2 below to finalize your order.',
+          destinationType: 'Scroll to Section',
+          destination: 'sell-order-payment',
         }, { backgroundColor: '#ffffff', padding: '30' }),
-        sec('sell-order-payment', 'Payment', 'Step 2 · Order Summary & Secure Payment', 'One-time payment of $97 · Backed by our 14-day 100% satisfaction guarantee.', {
+        sec('sell-order-payment', 'Payment', 'Step 2 · Order Summary & Secure Payment', 'One-time payment of {{price}} · Backed by our 14-day 100% satisfaction guarantee.', {
           productId: 'Complete Growth System Bundle',
-          price: '$97.00',
-          gateway: 'Stripe · Visa / Mastercard / Apple Pay',
-          button: 'Complete Secure Order ($97) →',
+          price: '97',
+          currency: '$',
+          gateway: 'auto',
+          button: 'Complete Secure Order ({{price}}) →',
           destinationType: 'Next Step',
           destination: 'sell-thank-you',
         }, { backgroundColor: '#ffffff', padding: '30' }),
@@ -1272,10 +1272,10 @@ const flagshipSellFunnelDoc: BuilderDocument = {
       name: 'Thank You Page',
       status: 'Draft',
       path: '/thank-you',
-      seoTitle: 'Order Confirmed! Welcome to the Program',
-      seoDescription: 'Your payment is verified and your member portal access is ready.',
+      seoTitle: 'Order Confirmation',
+      seoDescription: 'Your order status and customer portal access details.',
       headline: 'Order Confirmed! Your Access Is Live',
-      subheadline: 'Thank you for your order! Your payment of $97 was verified securely and your login credentials are on their way to your inbox.',
+      subheadline: 'Thank you for your order! Your order summary and portal access details are shown below.',
       cta: 'Access Member Portal Now →',
       showHeader: false,
       header: 'Minimal header',
@@ -1287,8 +1287,9 @@ const flagshipSellFunnelDoc: BuilderDocument = {
       templateSelected: true,
       stepCategory: 'Thank You',
       sections: [
-        sec('sell-ty-banner', 'Heading', 'Order Confirmed! Your Access Is Live', 'Thank you for your order! Your payment of $97 was verified securely and your login credentials have been sent to your email.', {
+        sec('sell-ty-banner', 'Heading', 'Order Confirmed! Your Access Is Live', 'Thank you for your order! Your order summary and portal access instructions are shown below.', {
           headingTag: 'H1',
+          eyebrow: 'ORDER CONFIRMED',
           template: 'thank-you',
         }, { backgroundColor: '#ffffff', padding: '38', textAlign: 'Center' }),
         sec('sell-ty-cta', 'Button', '', '', {
@@ -1298,9 +1299,9 @@ const flagshipSellFunnelDoc: BuilderDocument = {
           openInNewTab: 'false',
         }, { backgroundColor: '#ffffff', padding: '18', textAlign: 'Center' }),
         cols3('sell-ty-steps', [
-          ['01 · Check Your Inbox (2 Mins)', 'Open our welcome email containing your receipt #ORD-2026 and one-click portal login link.'],
-          ['02 · Start Quick-Win Module 1', 'Watch the 12-minute kickoff walkthrough and import your first ready-made conversion funnel.'],
-          ['03 · Join Live Office Hours', 'Bring your offer to Thursday live Q&A for direct feedback from our senior growth strategists.'],
+          ['01 · Check Your Inbox (2 Mins)', 'Look for your confirmation email with your verified order receipt and Customer Portal login link.'],
+          ['02 · Start Quick-Win Module 1', 'Open the Member Portal to access your product files, lessons, and onboarding steps.'],
+          ['03 · Need Assistance?', 'Reply to your confirmation email anytime if you need help accessing your purchase.'],
         ], '#F8FAFC'),
       ],
     },

@@ -1433,6 +1433,7 @@ service cloud.firestore {
       match /visitors/{visitorId} { allow read: if salesStaff(scope); }
     }
 
+    match /scopedEmailLocks/{lockId} { allow read, write: if false; }
     match /userMfaSecrets/{uid} { allow read, write: if false; }
     match /{document=**} { allow read, write: if false; }
   }

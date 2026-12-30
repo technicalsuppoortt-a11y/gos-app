@@ -11,7 +11,14 @@ import {
   resolveOfficialAffiliateAdmin,
 } from './affiliate-service.js';
 import { executeBilling, isLive, RESELLER_ADMIN_TAB_IDS, sanitizeResellerAdminTabs } from './billing-engine.js';
-import { assertEmailNotRegistered } from './email-uniqueness.js';
+import {
+  buildActiveScopedEmailLock,
+  claimScopedEmailLock,
+  classifyAuthEmailConflictError,
+  createScopedEmailError,
+  EMAIL_ALREADY_EXISTS_IN_SCOPE,
+  releaseScopedEmailLock,
+} from './email-uniqueness.js';
 import {
   ensureOfficialCatalogForAdmin,
   isOfficialLinkSlug,
@@ -266,33 +273,73 @@ export async function registerFromAdminLinkRequest(request, { db, auth }) {
       };
     }
 
-    await assertEmailNotRegistered(db, auth, email, uid);
+    // Pre-read link metadata to resolve the owning Admin scope BEFORE incrementing `usedCount`
+    // or creating a Firebase Auth user, so duplicate emails deduct 0 credits and 0 link slots.
+    const preLinkSnap = await linkRef.get();
+    const preLinkData = preLinkSnap.exists ? preLinkSnap.data() : null;
+    if (!preLinkSnap.exists || !preLinkData || preLinkData.deleted) {
+      throw new HttpsError(
+        'not-found',
+        'This registration link is unavailable or has been deleted.',
+      );
+    }
+    if (preLinkData.active === false) {
+      throw new HttpsError(
+        'failed-precondition',
+        'Registrations through this link are currently paused.',
+      );
+    }
+    const preOwnerId = String(preLinkData.ownerId || '').trim();
+    if (!preOwnerId || preOwnerId.includes('/')) {
+      throw new HttpsError(
+        'failed-precondition',
+        'This registration link has an invalid workspace owner.',
+      );
+    }
+    const preAccountType = String(preLinkData.accountType || 'USER').toUpperCase();
+    const preTargetRole =
+      preAccountType === 'AFFILIATE'
+        ? 'AFFILIATE'
+        : preAccountType === 'ADMIN'
+          ? 'ADMIN'
+          : 'USER';
+
+    const emailClaim = await claimScopedEmailLock(db, auth, {
+      scopeOwnerId: preOwnerId,
+      email,
+      uid,
+      role: preTargetRole,
+      excludeUid: uid,
+    });
+    let lockFinalized = false;
 
     const now = new Date().toISOString();
 
     // 1. Atomically validate link state, owner Admin status, and reserve 1 capacity slot
-    const reserved = await db.runTransaction(async tx => {
-      const linkSnap = await tx.get(linkRef);
-      const linkData = linkSnap.data();
-      if (!linkSnap.exists || !linkData || linkData.deleted) {
-        throw new HttpsError(
-          'not-found',
-          'This registration link is unavailable or has been deleted.',
-        );
-      }
-      if (linkData.active === false) {
-        throw new HttpsError(
-          'failed-precondition',
-          'Registrations through this link are currently paused.',
-        );
-      }
-      const ownerId = String(linkData.ownerId || '').trim();
-      if (!ownerId || ownerId.includes('/')) {
-        throw new HttpsError(
-          'failed-precondition',
-          'This registration link has an invalid workspace owner.',
-        );
-      }
+    let reserved;
+    try {
+      reserved = await db.runTransaction(async tx => {
+        const linkSnap = await tx.get(linkRef);
+        const linkData = linkSnap.data();
+        if (!linkSnap.exists || !linkData || linkData.deleted) {
+          throw new HttpsError(
+            'not-found',
+            'This registration link is unavailable or has been deleted.',
+          );
+        }
+        if (linkData.active === false) {
+          throw new HttpsError(
+            'failed-precondition',
+            'Registrations through this link are currently paused.',
+          );
+        }
+        const ownerId = String(linkData.ownerId || '').trim();
+        if (!ownerId || ownerId.includes('/') || ownerId !== preOwnerId) {
+          throw new HttpsError(
+            'failed-precondition',
+            'This registration link has an invalid workspace owner.',
+          );
+        }
 
       if (ownerId !== 'platform') {
         const ownerSnap = await tx.get(db.doc(`users/${ownerId}`));
@@ -457,7 +504,11 @@ export async function registerFromAdminLinkRequest(request, { db, auth }) {
             : null,
         adminPermissions: linkData.adminPermissions,
       };
-    });
+      });
+    } catch (error) {
+      await releaseScopedEmailLock(db, emailClaim);
+      throw error;
+    }
 
     const rollbackSlot = async () => {
       await db
@@ -490,6 +541,7 @@ export async function registerFromAdminLinkRequest(request, { db, auth }) {
       const officialAdmin = await resolveOfficialAffiliateAdmin(db, auth);
       if (!officialAdmin?.uid || ownerId !== officialAdmin.uid) {
         await rollbackSlot();
+        await releaseScopedEmailLock(db, emailClaim);
         throw new HttpsError(
           'permission-denied',
           'Affiliate registration links are restricted to the official UpKlick account.',
@@ -498,6 +550,7 @@ export async function registerFromAdminLinkRequest(request, { db, auth }) {
       const progSnap = await db.doc('settings/affiliateProgram').get();
       if (progSnap.exists && progSnap.data()?.programActive === false) {
         await rollbackSlot();
+        await releaseScopedEmailLock(db, emailClaim);
         throw new HttpsError(
           'failed-precondition',
           'Affiliate applications are temporarily paused.',
@@ -510,10 +563,8 @@ export async function registerFromAdminLinkRequest(request, { db, auth }) {
         .get();
       if (!existingAffSnap.empty) {
         await rollbackSlot();
-        throw new HttpsError(
-          'already-exists',
-          'This email address already has an affiliate account.',
-        );
+        await releaseScopedEmailLock(db, emailClaim);
+        throw createScopedEmailError(EMAIL_ALREADY_EXISTS_IN_SCOPE);
       }
     }
 
@@ -537,14 +588,16 @@ export async function registerFromAdminLinkRequest(request, { db, auth }) {
       authCreated = true;
     } catch (err) {
       await rollbackSlot();
+      await releaseScopedEmailLock(db, emailClaim);
       if (
         err?.code === 'auth/email-already-exists' ||
         err?.code === 'auth/uid-already-exists'
       ) {
-        throw new HttpsError(
-          'already-exists',
-          'This email address already has an account. Please sign in instead.',
-        );
+        throw await classifyAuthEmailConflictError(db, err, {
+          scopeOwnerId: ownerId,
+          email,
+          excludeUid: uid,
+        });
       }
       throw err;
     }
@@ -628,6 +681,8 @@ export async function registerFromAdminLinkRequest(request, { db, auth }) {
           uid,
           name,
           email,
+          normalizedEmail: email,
+          scopeOwnerId: ownerId,
           ...(phone ? { phone } : {}),
           role: 'AFFILIATE',
           status: 'Active',
@@ -694,6 +749,8 @@ export async function registerFromAdminLinkRequest(request, { db, auth }) {
         batch.create(userRef, {
           id: uid,
           email,
+          normalizedEmail: email,
+          scopeOwnerId: ownerId,
           name,
           role: 'USER',
           accountType: 'agency',
@@ -777,6 +834,8 @@ export async function registerFromAdminLinkRequest(request, { db, auth }) {
         batch.create(userRef, {
           id: uid,
           email,
+          normalizedEmail: email,
+          scopeOwnerId: ownerId,
           name,
           ...(businessName ? { businessName } : {}),
           ...(phone ? { phone } : {}),
@@ -954,6 +1013,8 @@ export async function registerFromAdminLinkRequest(request, { db, auth }) {
         batch.create(userRef, {
           id: uid,
           email,
+          normalizedEmail: email,
+          scopeOwnerId: ownerId,
           name,
           ...(businessName ? { businessName } : {}),
           ...(phone ? { phone } : {}),
@@ -1032,6 +1093,13 @@ export async function registerFromAdminLinkRequest(request, { db, auth }) {
         });
       }
 
+      if (emailClaim.lockRef) {
+        batch.set(
+          emailClaim.lockRef,
+          buildActiveScopedEmailLock(emailClaim, uid, { role: targetRole }),
+        );
+      }
+
       batch.create(db.collection('userManagementAudit').doc(), {
         actorId: ownerId,
         userId: uid,
@@ -1053,7 +1121,11 @@ export async function registerFromAdminLinkRequest(request, { db, auth }) {
       });
 
       await batch.commit();
+      lockFinalized = true;
     } catch (error) {
+      if (!lockFinalized) {
+        await releaseScopedEmailLock(db, emailClaim);
+      }
       if (authCreated) {
         await auth.deleteUser(uid).catch(() => null);
       }

@@ -1,7 +1,12 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { HttpsError } from 'firebase-functions/v2/https';
 import { agencyLandingWrites } from './agency-workspace.js';
-import { assertEmailNotRegistered } from './email-uniqueness.js';
+import {
+  buildActiveScopedEmailLock,
+  claimScopedEmailLock,
+  classifyAuthEmailConflictError,
+  releaseScopedEmailLock,
+} from './email-uniqueness.js';
 import {
   addDays,
   CHANNEL_IDS,
@@ -39,7 +44,7 @@ async function withSignupLock(db, id, action) {
   }
 }
 
-async function createDisabledAuthUser(auth, values) {
+async function createDisabledAuthUser(db, auth, values, scopeOwnerId = PLATFORM) {
   try {
     await auth.createUser({ ...values, disabled: true });
   } catch (error) {
@@ -52,7 +57,11 @@ async function createDisabledAuthUser(auth, values) {
         await auth.updateUser(values.uid, values);
         return;
       }
-      throw new HttpsError('already-exists', 'This email already has an account.');
+      throw await classifyAuthEmailConflictError(db, error, {
+        scopeOwnerId,
+        email: values.email || '',
+        excludeUid: values.uid || '',
+      });
     }
     throw error;
   }
@@ -191,16 +200,26 @@ export async function registerTrialAdminRequest(request, { db, auth }) {
       };
     }
 
-    await assertEmailNotRegistered(db, auth, email, id);
+    const scopeOwnerId = PLATFORM;
+    const emailClaim = await claimScopedEmailLock(db, auth, {
+      scopeOwnerId,
+      email,
+      uid: id,
+      role: 'ADMIN',
+      excludeUid: id,
+    });
 
     const tenantId = `workspace-${id}`;
     const agencyId = `agency-${id}`;
     const agencyTenantId = `workspace-${agencyId}`;
 
-    await createDisabledAuthUser(auth, { uid: id, email, password, displayName: name });
+    let authCreated = false;
+    let lockFinalized = false;
     try {
+      await createDisabledAuthUser(db, auth, { uid: id, email, password, displayName: name }, scopeOwnerId);
+      authCreated = true;
       await auth.setCustomUserClaims(id, { role: 'ADMIN', tenantId });
-      await createDisabledAuthUser(auth, { uid: agencyId, displayName: name });
+      await createDisabledAuthUser(db, auth, { uid: agencyId, displayName: name }, id);
       await auth.setCustomUserClaims(agencyId, {
         role: 'USER',
         tenantId: agencyTenantId,
@@ -217,6 +236,8 @@ export async function registerTrialAdminRequest(request, { db, auth }) {
         id,
         name,
         email,
+        normalizedEmail: email,
+        scopeOwnerId,
         ...(phone ? { phone } : {}),
         role: 'ADMIN',
         status: 'Active',
@@ -229,6 +250,9 @@ export async function registerTrialAdminRequest(request, { db, auth }) {
         supportParentId: PLATFORM,
         signupSource: 'landing_free_trial',
       });
+      if (emailClaim.lockRef) {
+        batch.set(emailClaim.lockRef, buildActiveScopedEmailLock(emailClaim, id, { role: 'ADMIN' }));
+      }
 
       const agencyWorkspaceTitle = `${workspaceName} Agency`;
       batch.create(db.doc(`users/${agencyId}`), {
@@ -362,9 +386,15 @@ export async function registerTrialAdminRequest(request, { db, auth }) {
       });
 
       await batch.commit();
+      lockFinalized = true;
     } catch (error) {
-      await auth.deleteUser(agencyId).catch(() => null);
-      await auth.deleteUser(id).catch(() => null);
+      if (!lockFinalized) {
+        await releaseScopedEmailLock(db, emailClaim);
+      }
+      if (authCreated) {
+        await auth.deleteUser(agencyId).catch(() => null);
+        await auth.deleteUser(id).catch(() => null);
+      }
       throw error;
     }
 

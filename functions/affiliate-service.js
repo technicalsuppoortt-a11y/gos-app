@@ -4,7 +4,14 @@ import { HttpsError } from 'firebase-functions/v2/https';
 import { convertMoney, executeBilling } from './billing-engine.js';
 import { readPlatformConfig } from './email-provider.js';
 import { sendWithProvider } from './email/ses.js';
-import { assertEmailNotRegistered } from './email-uniqueness.js';
+import {
+  buildActiveScopedEmailLock,
+  claimScopedEmailLock,
+  classifyAuthEmailConflictError,
+  createScopedEmailError,
+  EMAIL_ALREADY_EXISTS_IN_SCOPE,
+  releaseScopedEmailLock,
+} from './email-uniqueness.js';
 
 export const OFFICIAL_AFFILIATE_ADMIN_EMAIL = 'upklickofficial@gmail.com';
 
@@ -645,20 +652,35 @@ export async function affiliatePublicRequest(request, { db, auth }) {
         };
       }
 
-      await assertEmailNotRegistered(db, auth, email, uid);
+      const scopeOwnerId = officialAdmin.uid;
+      const emailClaim = await claimScopedEmailLock(db, auth, {
+        scopeOwnerId,
+        email,
+        uid,
+        role: 'USER',
+        excludeUid: uid,
+      });
 
       let authCreated = false;
-      await auth.createUser({
-        uid,
-        email,
-        password,
-        displayName: name,
-        disabled: true,
-      });
-      authCreated = true;
-
-      const now = new Date().toISOString();
+      let lockFinalized = false;
       try {
+        try {
+          await auth.createUser({
+            uid,
+            email,
+            password,
+            displayName: name,
+            disabled: true,
+          });
+          authCreated = true;
+        } catch (err) {
+          if (err?.code === 'auth/email-already-exists' || err?.code === 'auth/uid-already-exists') {
+            throw await classifyAuthEmailConflictError(db, err, { scopeOwnerId, email, excludeUid: uid });
+          }
+          throw err;
+        }
+
+        const now = new Date().toISOString();
         await auth.setCustomUserClaims(uid, { role: 'USER', tenantId });
         const batch = db.batch();
         const root = db.doc(`tenants/${tenantId}`);
@@ -667,6 +689,8 @@ export async function affiliatePublicRequest(request, { db, auth }) {
           id: uid,
           name,
           email,
+          normalizedEmail: email,
+          scopeOwnerId,
           role: 'USER',
           status: 'Active',
           created: now,
@@ -689,6 +713,9 @@ export async function affiliatePublicRequest(request, { db, auth }) {
               }
             : {}),
         });
+        if (emailClaim.lockRef) {
+          batch.set(emailClaim.lockRef, buildActiveScopedEmailLock(emailClaim, uid, { role: 'USER' }));
+        }
 
         batch.create(root, {
           name: workspaceName,
@@ -740,7 +767,11 @@ export async function affiliatePublicRequest(request, { db, auth }) {
         }
 
         await batch.commit();
+        lockFinalized = true;
       } catch (err) {
+        if (!lockFinalized) {
+          await releaseScopedEmailLock(db, emailClaim);
+        }
         if (authCreated) {
           await auth.deleteUser(uid).catch(() => null);
         }
@@ -921,25 +952,43 @@ export async function affiliatePublicRequest(request, { db, auth }) {
         return { id: uid, status: existingData.status || 'pending' };
       }
 
-      await assertEmailNotRegistered(db, auth, email, uid);
-      const existingAffSnap = await db
-        .collection('affiliates')
-        .where('email', '==', email)
-        .limit(1)
-        .get();
-      if (!existingAffSnap.empty) {
-        throw new HttpsError('already-exists', 'This email already has an account.');
-      }
-
-      await auth.createUser({
-        uid,
+      const scopeOwnerId = officialAdmin.uid;
+      const emailClaim = await claimScopedEmailLock(db, auth, {
+        scopeOwnerId,
         email,
-        password,
-        displayName: name,
-        disabled: true,
+        uid,
+        role: 'AFFILIATE',
+        excludeUid: uid,
       });
 
+      let authCreated = false;
+      let lockFinalized = false;
       try {
+        const existingAffSnap = await db
+          .collection('affiliates')
+          .where('email', '==', email)
+          .limit(1)
+          .get();
+        if (!existingAffSnap.empty) {
+          throw createScopedEmailError(EMAIL_ALREADY_EXISTS_IN_SCOPE);
+        }
+
+        try {
+          await auth.createUser({
+            uid,
+            email,
+            password,
+            displayName: name,
+            disabled: true,
+          });
+          authCreated = true;
+        } catch (err) {
+          if (err?.code === 'auth/email-already-exists' || err?.code === 'auth/uid-already-exists') {
+            throw await classifyAuthEmailConflictError(db, err, { scopeOwnerId, email, excludeUid: uid });
+          }
+          throw err;
+        }
+
         await auth.setCustomUserClaims(uid, { role: 'AFFILIATE' });
         const now = new Date().toISOString();
         const batch = db.batch();
@@ -949,6 +998,8 @@ export async function affiliatePublicRequest(request, { db, auth }) {
           uid,
           name,
           email,
+          normalizedEmail: email,
+          scopeOwnerId,
           ...(phone ? { phone } : {}),
           role: 'AFFILIATE',
           status: 'Active',
@@ -962,6 +1013,9 @@ export async function affiliatePublicRequest(request, { db, auth }) {
           activatedAt: now,
           createdBy: uid,
         });
+        if (emailClaim.lockRef) {
+          batch.set(emailClaim.lockRef, buildActiveScopedEmailLock(emailClaim, uid, { role: 'AFFILIATE' }));
+        }
 
         batch.create(affRef, {
           id: uid,
@@ -1011,8 +1065,14 @@ export async function affiliatePublicRequest(request, { db, auth }) {
         });
 
         await batch.commit();
+        lockFinalized = true;
       } catch (err) {
-        await auth.deleteUser(uid).catch(() => null);
+        if (!lockFinalized) {
+          await releaseScopedEmailLock(db, emailClaim);
+        }
+        if (authCreated) {
+          await auth.deleteUser(uid).catch(() => null);
+        }
         throw err;
       }
 

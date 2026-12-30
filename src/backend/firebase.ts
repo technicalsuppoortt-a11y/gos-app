@@ -270,8 +270,12 @@ export async function callBackend<T>(name: string, data: unknown, timeout?: numb
 }
 
 export function backendError(error: unknown): string {
-  const errObj = (error ?? {}) as { code?: string; details?: { creditBucket?: 'ai' | 'email'; shared?: boolean } };
+  const errObj = (error ?? {}) as {
+    code?: string;
+    details?: { code?: string; scope?: string; creditBucket?: 'ai' | 'email'; shared?: boolean };
+  };
   const code = errObj.code;
+  const detailCode = errObj.details?.code;
   const rawMessage = error instanceof Error ? error.message : String(error ?? '');
   const cleanMessage = unwrapRawErrorMessage(rawMessage);
   const lower = cleanMessage.toLowerCase();
@@ -282,6 +286,22 @@ export function backendError(error: unknown): string {
       ar: 'البريد الإلكتروني أو كلمة المرور غير صحيحة.',
       nl: 'Het e-mailadres of wachtwoord is onjuist.',
       de: 'Die E-Mail-Adresse oder das Passwort ist falsch.',
+    });
+  }
+  if (detailCode === 'EMAIL_ALREADY_EXISTS_IN_SCOPE') {
+    return msgByLang({
+      en: 'This email address is already registered under this admin.',
+      ar: 'هذا البريد الإلكتروني مسجّل بالفعل تحت نفس المسؤول.',
+      nl: 'Dit e-mailadres is al geregistreerd onder deze beheerder.',
+      de: 'Diese E-Mail-Adresse ist bereits unter diesem Administrator registriert.',
+    });
+  }
+  if (detailCode === 'EMAIL_ALREADY_REGISTERED_GLOBALLY') {
+    return msgByLang({
+      en: 'This email address is already registered to another account on the platform. Please sign in with it or use a different email address.',
+      ar: 'هذا البريد الإلكتروني مسجّل بالفعل في حساب آخر على المنصة. يرجى تسجيل الدخول به أو استخدام بريد إلكتروني مختلف.',
+      nl: 'Dit e-mailadres is al geregistreerd bij een ander account op het platform. Log hiermee in of gebruik een ander e-mailadres.',
+      de: 'Diese E-Mail-Adresse ist bereits für ein anderes Konto auf der Plattform registriert. Bitte melden Sie sich damit an oder verwenden Sie eine andere E-Mail-Adresse.',
     });
   }
   if (

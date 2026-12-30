@@ -8702,16 +8702,25 @@
 @scope (html[data-gp-brand="true"]) to (.aw-live-preview, .aw-thumbnail, .fb-live-preview-frame, .fn-focused-canvas, .pf-page, .pf-thumb, .pf-renderer, .pf-canvas, .bk-public, .bk-preview-frame, .bk-live-preview, .lp-page, .product-live-preview, .pp-live-preview, .cw-live-preview, .checkout-screen, .landing-page, .lp, [data-form-theme], [data-public-asset]) {
 :scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .ah-root {
   --primary: var(--gp-primary, #7C3AED) !important; --primary-deep: var(--gp-primary, #6D28D9) !important; --secondary: var(--gp-primary, #A78BFA) !important; --tint-soft: var(--gp-soft, color-mix(in srgb, var(--gp-primary) 10%, var(--gp-surface))) !important;
-  --canvas: var(--gp-background, #F2F4F8) !important; --panel: var(--gp-surface, #FFFFFF) !important; --ink: var(--gp-text, #1E293B) !important; --muted: var(--gp-muted-text, #64748B) !important;
-  --line: var(--gp-border, #E2E8F0) !important; --line-soft: var(--gp-soft, color-mix(in srgb, var(--gp-primary) 10%, var(--gp-surface))) !important; --control-border: var(--gp-border, #CBD5E1) !important;
+  --panel: var(--gp-surface, #FFFFFF) !important; --ink: var(--gp-text, #27263C) !important; --muted: var(--gp-muted-text, #6E6D82) !important;
+  --line: var(--gp-border, #EDECF3) !important; --line-soft: var(--gp-soft, color-mix(in srgb, var(--gp-primary) 10%, var(--gp-surface))) !important; --control-border: var(--gp-border, #D8D7E3) !important;
 }
 :scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand].dark .ah-root {
-  --primary: var(--gp-primary, #A78BFA) !important; --primary-deep: var(--gp-primary, #8B5CF6) !important; --tint: color-mix(in srgb, var(--gp-primary, rgba(124, 58, 237, 0.22)) 22%, transparent) !important; --tint-soft: var(--gp-soft, color-mix(in srgb, var(--gp-primary) 10%, var(--gp-surface))) !important; --on-primary: var(--gp-primary, #FFFFFF) !important;
-  --canvas: var(--gp-background, #0B1120) !important; --panel: var(--gp-surface, #131B2E) !important; --ink: var(--gp-text, #E2E8F0) !important; --muted: var(--gp-muted-text, #94A3B8) !important;
-  --line: var(--gp-border, #23304A) !important; --line-soft: var(--gp-soft, color-mix(in srgb, var(--gp-primary) 10%, var(--gp-surface))) !important; --control-border: var(--gp-border, #334155) !important;
+  --primary: var(--gp-primary, #A78BFA) !important; --primary-deep: var(--gp-primary, #8B5CF6) !important; --tint: var(--gp-primary, #35264F) !important; --tint-soft: var(--gp-soft, color-mix(in srgb, var(--gp-primary) 10%, var(--gp-surface))) !important; --on-primary: var(--gp-primary, #FFFFFF) !important;
+  --panel: var(--gp-surface, #192033) !important; --ink: var(--gp-text, #F1F5F9) !important; --muted: var(--gp-muted-text, #A3A9BE) !important;
+  --line: var(--gp-border, #2C2F45) !important; --line-soft: var(--gp-soft, color-mix(in srgb, var(--gp-primary) 10%, var(--gp-surface))) !important; --control-border: var(--gp-border, #514367) !important;
 }
+
+:scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .ah-btn {
+  background: linear-gradient(90deg, var(--gp-action-bg, var(--gp-primary, #7C3AED)), var(--gp-action-bg, var(--gp-primary, #8B5CF6))) !important; box-shadow: 0 6px 16px color-mix(in srgb, var(--gp-primary, #7c3aed40) 25%, transparent) !important;
+}
+
+:scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .ah-card { border: 1px solid var(--gp-border, #ECE9F6) !important; box-shadow: 0 4px 18px color-mix(in srgb, var(--gp-primary, #2a1a6a0d) 5%, transparent) !important; }
+:scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .ah-area.is-on { background: var(--gp-surface, #F3EEFF) !important; }
 :scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .ah-pill.is-failed { background: var(--gp-surface, #FDECEC) !important; }
 :scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand].dark .ah-pill.is-failed { background: var(--gp-surface, #3B1D24) !important; }
+
+:scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .ah-error { background: var(--gp-surface, #FFF4E5) !important; }
 :scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .ak-section { --primary: var(--gp-primary, #7C3AED) !important; --secondary: var(--gp-primary, #A78BFA) !important; --panel: var(--gp-surface, #FFFFFF) !important; --ink: var(--gp-text, #27263C) !important; --muted: var(--gp-muted-text, #6E6D82) !important; --line: var(--gp-border, #ECE9F6) !important; }
 :scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand].dark .ak-section { --primary: var(--gp-primary, #A78BFA) !important; --tint: var(--gp-primary, #35264F) !important; --panel: var(--gp-surface, #192033) !important; --ink: var(--gp-text, #F1F5F9) !important; --muted: var(--gp-muted-text, #A3A9BE) !important; --line: var(--gp-border, #2C2F45) !important; }
 :scope:is(html)[data-gp-brand][data-gp-brand][data-gp-brand][data-gp-brand] .ak-btn {

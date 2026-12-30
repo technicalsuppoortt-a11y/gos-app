@@ -25,7 +25,7 @@ import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { ArrowRight, CalendarX2, Lock, RefreshCw } from 'lucide-react';
 import { Empty } from './ui';
 import { safeHttpUrl } from './booking-section-schema';
-import { readVisitorAnswers, readVisitorPhone, saveVisitorAnswers } from './visitorPrefill';
+import { clearVisitorAnswers } from './visitorPrefill';
 import { recordPendingScreeningLead } from './pendingLeadSync';
 import {
   BookingTemplateShell,
@@ -370,16 +370,12 @@ function PublicBookingFlow({
   const [duration, setDuration] = useState(page?.duration || 30);
   const [timezone, setTimezone] = useState(() => Intl.DateTimeFormat().resolvedOptions().timeZone);
   const [location, setLocation] = useState(page?.locationOptions[0] || 'Google Meet');
-  const returningVisitor = () => readVisitorAnswers(page?.id, page?.afterBooking.prefill === true);
-  const [answers, setAnswers] = useState<Record<string, string>>(returningVisitor);
+  // Never pre-fill previous guest PII across bookings on public pages (P2).
+  const [answers, setAnswers] = useState<Record<string, string>>({});
   const [guests, setGuests] = useState<{ name: string; email: string }[]>([]);
   const [source, setSource] = useState('');
   const [fromAd, setFromAd] = useState<boolean | null>(null);
-  const [inviteeLocation, setInviteeLocation] = useState(() =>
-    page?.locations.find(item => item.label === location)?.type === 'phone'
-      ? readVisitorPhone(page.id, page.afterBooking.prefill)
-      : ''
-  );
+  const [inviteeLocation, setInviteeLocation] = useState('');
   const [rescheduleId, setRescheduleId] = useState<string>();
   const bookingAttempt = useRef<string | null>(null);
   const [screeningQuestions, setScreeningQuestions] = useState<ScreeningQuestion[]>(() =>
@@ -415,16 +411,19 @@ function PublicBookingFlow({
     setMonth(new Date(d.getFullYear(), d.getMonth(), 1));
     setDuration(page?.duration || 30);
     setLocation(page?.locationOptions[0] || 'None');
-    const savedAnswers = returningVisitor();
     setGuests([]);
     setSource('');
     setFromAd(null);
-    setInviteeLocation(
-      page?.locations.find(item => item.label === page.locationOptions[0])?.type === 'phone'
-        ? readVisitorPhone(page.id, page.afterBooking.prefill)
-        : ''
-    );
-    setAnswers(savedAnswers);
+    setInviteeLocation('');
+    setAnswers({});
+    clearVisitorAnswers(page?.id);
+    if (slug) {
+      void callBackend<PublicAvailability>('publicBooking', { slug, password })
+        .then(res => {
+          if (res?.bookings) setBookings(res.bookings);
+        })
+        .catch(() => null);
+    }
   };
 
   if (!page) {
@@ -634,19 +633,12 @@ function PublicBookingFlow({
         setBookings(current => [...current.filter(b => b.id !== booking.id), result.booking]);
         setParams({ bookingId: booking.id });
         setRescheduleId(undefined);
-        try {
-          const prefillAnswers = Object.fromEntries(
-            Object.entries(answers).filter(([id]) => !screeningIds.has(id))
-          );
-          saveVisitorAnswers(
-            currentPage.id,
-            currentPage.afterBooking.prefill,
-            prefillAnswers,
-            meetingLocation?.type === 'phone' ? inviteeLocation : undefined
-          );
-        } catch {
-          // Contact enrichment or prefill must not report failure after a booking was saved.
-        }
+        // Clear guest PII after a completed submission so a subsequent booking starts empty.
+        setAnswers({});
+        setGuests([]);
+        setInviteeLocation('');
+        bookingAttempt.current = null;
+        clearVisitorAnswers(currentPage.id);
         const redirect =
           currentPage.templateSettings.redirectUrl || currentPage.afterBooking.redirectUrl;
         if (currentPage.templateSettings.postBookingMode === 'custom_url' && safeHttpUrl(redirect)) {

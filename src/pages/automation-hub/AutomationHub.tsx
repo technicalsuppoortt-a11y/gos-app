@@ -42,6 +42,7 @@ type ChannelDef = {
   title: string
   text: string
   icon: React.ElementType
+  color: string
   target: HubTarget
   soon?: boolean
 }
@@ -50,11 +51,11 @@ const FLOWS_FRESH_SKIP_MS = 15_000
 const lastFlowsLoadByScope = new Map<string, number>()
 
 const CHANNEL_DEFS: ChannelDef[] = [
-  { key: 'flows', title: 'Automation', text: 'Build automated flows across multiple channels.', icon: Zap, target: 'Flow Builder' },
-  { key: 'follow', title: 'Follow-Up', text: 'Never miss a lead. Automate your follow-up.', icon: RefreshCw, target: 'Automations' },
-  { key: 'wa', title: 'WhatsApp', text: 'Manage WhatsApp templates and messages.', icon: WhatsAppLogo, target: 'Campaign' },
-  { key: 'email', title: 'Email Marketing', text: 'Send campaigns, newsletters and automations.', icon: Mail, target: 'Email', soon: true },
-  { key: 'sms', title: 'SMS', text: 'Send text messages and automated alerts.', icon: MessageSquareText, target: 'SMS', soon: true },
+  { key: 'flows', title: 'Automation', text: 'Build automated flows across multiple channels.', icon: Zap, color: '#7C3AED', target: 'Flow Builder' },
+  { key: 'follow', title: 'Follow-Up', text: 'Never miss a lead. Automate your follow-up.', icon: RefreshCw, color: '#7C3AED', target: 'Automations' },
+  { key: 'wa', title: 'WhatsApp', text: 'Manage WhatsApp templates and messages.', icon: WhatsAppLogo, color: '#25D366', target: 'Campaign' },
+  { key: 'email', title: 'Email Marketing', text: 'Send campaigns, newsletters and automations.', icon: Mail, color: '#2563EB', target: 'Email', soon: true },
+  { key: 'sms', title: 'SMS', text: 'Send text messages and automated alerts.', icon: MessageSquareText, color: '#EA580C', target: 'SMS', soon: true },
 ]
 
 const num = (value: number) => value.toLocaleString('en-US')
@@ -82,55 +83,25 @@ function readSavedWorkflows(): SavedWorkflow[] {
 
 const ChannelRail = memo(function ChannelRail({
   selected,
-  liveCount,
-  totalFlows,
-  activeWorkflows,
-  loadingFlows,
   onSelect,
   onOpen,
 }: {
   selected: ChannelKey
-  liveCount: number
-  totalFlows: number
-  activeWorkflows: number
-  loadingFlows: boolean
   onSelect: (key: ChannelKey) => void
   onOpen: (target: HubTarget) => void
 }) {
   return (
-    <section className="ah-rail" role="tablist" aria-label={t('Automation areas')}>
+    <section className="ah-areas" role="tablist" aria-label={t('Automation areas')}>
       {CHANNEL_DEFS.map(channel => {
         const isSelected = selected === channel.key
         const Icon = channel.icon
-        let badge = ''
-        let badgeTone: 'live' | 'neutral' | 'soon' = 'neutral'
-        if (channel.soon) {
-          badge = t('Coming soon')
-          badgeTone = 'soon'
-        } else if (channel.key === 'flows') {
-          if (loadingFlows) {
-            badge = '…'
-          } else if (liveCount > 0) {
-            badge = `${num(liveCount)} ${t('Live')}`
-            badgeTone = 'live'
-          } else {
-            badge = num(totalFlows)
-          }
-        } else if (channel.key === 'follow') {
-          badge = activeWorkflows > 0 ? `${num(activeWorkflows)} ${t('Active')}` : t('Active')
-          badgeTone = activeWorkflows > 0 ? 'live' : 'neutral'
-        } else if (channel.key === 'wa') {
-          badge = t('Active')
-          badgeTone = 'live'
-        }
-
         return (
           <div
             key={channel.key}
             role="tab"
             tabIndex={0}
             aria-selected={isSelected}
-            className={`ah-rail-card${isSelected ? ' is-on' : ''}${channel.soon ? ' is-soon' : ''}`}
+            className={`ah-card ah-area${isSelected ? ' is-on' : ''}`}
             onClick={() => onSelect(channel.key)}
             onDoubleClick={() => onOpen(channel.target)}
             onKeyDown={e => {
@@ -140,28 +111,23 @@ const ChannelRail = memo(function ChannelRail({
               }
             }}
           >
-            <div className="ah-rail-top">
-              <span className={`ah-rail-ic${channel.key === 'wa' ? ' is-wa' : ''}`} aria-hidden="true">
-                {channel.key === 'wa' ? <WhatsAppLogo size={18} /> : <Icon size={16} strokeWidth={1.9} />}
-              </span>
-              <span className={`ah-rail-badge is-${badgeTone} tabular-nums`}>{badge}</span>
-              <button
-                type="button"
-                className="ah-rail-open"
-                aria-label={`${t('Open')} · ${t(channel.title)}`}
-                title={`${t('Open')} · ${t(channel.title)}`}
-                onClick={e => {
-                  e.stopPropagation()
-                  onOpen(channel.target)
-                }}
-              >
-                <ArrowUpRight size={14} aria-hidden="true" />
-              </button>
-            </div>
-            <div className="ah-rail-copy">
-              <b>{t(channel.title)}</b>
-              <small>{t(channel.text)}</small>
-            </div>
+            <span className="ah-ic" style={{ color: channel.color }} aria-hidden="true">
+              {channel.key === 'wa' ? <WhatsAppLogo size={34} /> : <Icon size={30} strokeWidth={1.8} aria-hidden="true" />}
+            </span>
+            <b>{t(channel.title)}</b>
+            <small>{t(channel.text)}</small>
+            <button
+              type="button"
+              className="ah-go"
+              aria-label={`${t('Open')} · ${t(channel.title)}`}
+              title={`${t('Open')} · ${t(channel.title)}`}
+              onClick={e => {
+                e.stopPropagation()
+                onOpen(channel.target)
+              }}
+            >
+              <Settings2 size={16} aria-hidden="true" />
+            </button>
           </div>
         )
       })}
@@ -174,33 +140,56 @@ const KpiStrip = memo(function KpiStrip({
   rateValue,
   totalFlowsValue,
   liveCount,
+  spark,
+  loading,
+  statsLoading,
+  hasError,
 }: {
   sentValue: string
   rateValue: string
   totalFlowsValue: string
   liveCount: number
+  spark: string
+  loading: boolean
+  statsLoading: boolean
+  hasError: boolean
 }) {
-  const items: { label: string; value: string; hint?: string; badge?: string; icon: React.ElementType }[] = [
+  const items: { label: string; value: string; hint: string; icon: React.ElementType }[] = [
     { label: 'Messages Sent', value: sentValue, hint: `${num(liveCount)} ${t('active flows')}`, icon: Send },
-    { label: 'Completion Rate', value: rateValue, icon: CheckCircle2 },
-    { label: 'Total Flows', value: totalFlowsValue, icon: Layers },
-    { label: 'Conversions', value: '—', badge: t('Coming soon'), icon: Target },
+    { label: 'Completion Rate', value: rateValue, hint: '', icon: CheckCircle2 },
+    { label: 'Total Flows', value: totalFlowsValue, hint: '', icon: Layers },
+    { label: 'Conversions', value: '—', hint: t('Coming soon'), icon: Target },
   ]
   return (
-    <section className="ah-kpi-strip" aria-label={t('Key numbers')}>
+    <section className="ah-kpis" aria-label={t('Key numbers')}>
       {items.map(item => (
-        <div key={item.label} className="ah-kpi-cell">
-          <div className="ah-kpi-label">
-            <span className="ah-kpi-ic" aria-hidden="true"><item.icon size={15} strokeWidth={1.9} /></span>
-            <span>{t(item.label)}</span>
-            {item.badge && <span className="ah-micro-badge">{item.badge}</span>}
-          </div>
-          <div className="ah-kpi-value-row">
+        <div key={item.label} className="ah-card ah-kpi">
+          <span className="ah-ic" aria-hidden="true"><item.icon size={20} aria-hidden="true" /></span>
+          <div>
+            <span className="ah-muted">{t(item.label)}</span>
             <b className="tabular-nums">{item.value}</b>
-            {item.hint && <small className="tabular-nums">{item.hint}</small>}
+            {item.hint && <small className="ah-muted tabular-nums">{item.hint}</small>}
           </div>
         </div>
       ))}
+      <div className="ah-card ah-spark">
+        {!loading && !statsLoading && !hasError && spark ? (
+          <svg viewBox="0 0 300 100" preserveAspectRatio="none" role="img" aria-label={t('Messages Sent')}>
+            <defs>
+              <linearGradient id="ah-sg" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stopColor="#A78BFA" stopOpacity=".5" />
+                <stop offset="1" stopColor="#A78BFA" stopOpacity="0" />
+              </linearGradient>
+            </defs>
+            <polygon points={`0,100 ${spark} 300,100`} fill="url(#ah-sg)" />
+            <polyline points={spark} />
+          </svg>
+        ) : (
+          <small className="ah-muted">
+            {t(loading || statsLoading ? 'Loading…' : hasError ? 'Some numbers could not be loaded.' : 'Publish a flow to see its results here.')}
+          </small>
+        )}
+      </div>
     </section>
   )
 })
@@ -242,7 +231,7 @@ const FlowBreakdownPanel = memo(function FlowBreakdownPanel({
   const peak = ranked.length > 0 ? Math.max(1, ranked[0].sent) : 1
 
   return (
-    <aside className="ah-panel ah-cockpit-side" aria-label={t('Flow Performance')}>
+    <aside className="ah-card ah-panel ah-cockpit-side" aria-label={t('Flow Performance')}>
       <div className="ah-panel-head">
         <h3>{t('Flow Performance')}</h3>
         {!loading && !statsLoading && !error && (
@@ -314,10 +303,6 @@ export function AutomationHub({ onOpen }: { onOpen: (target: HubTarget, action?:
     [setParams],
   )
   const savedWorkflows = useMemo(() => readSavedWorkflows(), [])
-  const activeWorkflowsCount = useMemo(
-    () => savedWorkflows.filter(w => w.active).length,
-    [savedWorkflows],
-  )
   const loadedScopeRef = useRef('')
 
   const load = useCallback(
@@ -370,6 +355,19 @@ export function AutomationHub({ onOpen }: { onOpen: (target: HubTarget, action?:
     [flows],
   )
 
+  const series = useMemo(
+    () =>
+      [...(flows ?? [])]
+        .sort((a, b) => String(a.updated_at ?? '').localeCompare(String(b.updated_at ?? '')))
+        .map(flow => statistics.totals[flow.id]?.sent ?? 0)
+        .slice(-12),
+    [flows, statistics.totals],
+  )
+  const sparkPeak = Math.max(1, ...series)
+  const spark = series.length > 1
+    ? series.map((v, i) => `${(i / (series.length - 1)) * 300},${96 - (v / sparkPeak) * 86}`).join(' ')
+    : ''
+
   const handleOpenShowcase = useCallback(() => {
     setParams(previous => {
       const next = new URLSearchParams(previous)
@@ -397,21 +395,21 @@ export function AutomationHub({ onOpen }: { onOpen: (target: HubTarget, action?:
   return (
     <div className="ah-root">
       <header className="ah-head">
-        <div className="ah-title-wrap">
-          <span className="ah-title-ic" aria-hidden="true"><Zap size={18} strokeWidth={2} /></span>
-          <div className="min-w-0">
+        <div className="ak-title">
+          <span className="ak-title-ic" aria-hidden="true"><Zap size={34} strokeWidth={1.8} /></span>
+          <div>
             <h2>{t('Automation')}</h2>
             <p>{t('Automate your marketing, follow-up, and communication in one place.')}</p>
           </div>
         </div>
         <div className="ah-head-actions">
           <button type="button" className="ah-btn ah-btn-ghost" onClick={handleOpenShowcase}>
-            <PlayCircle size={15} aria-hidden="true" />
+            <PlayCircle size={16} aria-hidden="true" />
             <span>{t('Watch demo')}</span>
           </button>
           {!readOnly && (
             <button type="button" className="ah-btn" onClick={() => onOpen('Flow Builder', 'new')}>
-              <Plus size={15} aria-hidden="true" />
+              <Plus size={16} aria-hidden="true" />
               <span>{t('Create Automation')}</span>
             </button>
           )}
@@ -420,10 +418,6 @@ export function AutomationHub({ onOpen }: { onOpen: (target: HubTarget, action?:
 
       <ChannelRail
         selected={selectedChannel}
-        liveCount={live}
-        totalFlows={totalFlowsCount}
-        activeWorkflows={activeWorkflowsCount}
-        loadingFlows={loading}
         onSelect={setSelectedChannel}
         onOpen={onOpen}
       />
@@ -440,10 +434,19 @@ export function AutomationHub({ onOpen }: { onOpen: (target: HubTarget, action?:
         rateValue={showStats(`${statistics.rate}%`)}
         totalFlowsValue={loading ? '…' : error ? '—' : num(totalFlowsCount)}
         liveCount={live}
+        spark={spark}
+        loading={loading}
+        statsLoading={statistics.loading}
+        hasError={Boolean(error || statistics.error)}
       />
 
+      <p className="ah-foot ah-muted">
+        <Clock size={13} aria-hidden="true" />
+        <span>{t('Conversions, Email and SMS are coming soon.')}</span>
+      </p>
+
       <section className="ah-cockpit" aria-label={t('Automation areas')}>
-        <div className="ah-panel ah-cockpit-main" role="tabpanel">
+        <div className="ah-card ah-panel ah-cockpit-main" role="tabpanel">
           {selectedChannel === 'flows' && (
             <>
               <div className="ah-panel-head">
@@ -648,11 +651,6 @@ export function AutomationHub({ onOpen }: { onOpen: (target: HubTarget, action?:
           error={Boolean(error || statistics.error)}
         />
       </section>
-
-      <p className="ah-foot ah-muted">
-        <Clock size={13} aria-hidden="true" />
-        <span>{t('Conversions, Email and SMS are coming soon.')}</span>
-      </p>
     </div>
   )
 }

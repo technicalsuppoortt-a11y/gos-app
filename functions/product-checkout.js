@@ -174,7 +174,7 @@ async function buildQuote(read, db, root, data, now, verifiedEmail) {
   const terms = { termsUrl: text(checkout.termsUrl, 2000), privacyUrl: text(checkout.privacyUrl, 2000), termsMode: checkout.termsMode || null, privacyMode: checkout.privacyMode || null };
   const guestAllowed = checkout.guest !== false;
   const frequency = totals.selected === 'Payment plan' ? c.experience?.paymentInterval || 'Monthly' : c.frequency || 'Monthly';
-  const quote = { totals, methods: filteredMethods, bump, fields, requiresTerms, guestAllowed, terms, installments: c.installments || 3, frequency, trialDays: c.trialDays || 0 };
+  const quote = { productName: product.name || '', totals, methods: filteredMethods, bump, fields, requiresTerms, guestAllowed, terms, installments: c.installments || 3, frequency, trialDays: c.trialDays || 0 };
   return { product, promo, quote: { ...quote, revision: hash(JSON.stringify(quote)) } };
 }
 
@@ -198,6 +198,35 @@ export async function productCheckoutRequest(request, { db, workspace, bucket, f
   const authEmail = text(request.auth?.token?.email, 254).toLowerCase();
   const verifiedEmail = request.auth?.token?.email_verified === true ? authEmail : '';
   if (data.action === 'quote') return (await buildQuote(ref => ref.get(), db, root, data, at, verifiedEmail)).quote;
+  if (data.action === 'orderStatus') {
+    const orderId = text(data.orderId, 150);
+    if (!validId(orderId)) throw new HttpsError('invalid-argument', 'Invalid order reference.');
+    const [orderSnap, reqSnap] = await Promise.all([
+      root.collection('orders').doc(orderId).get(),
+      root.collection('checkoutRequests').doc(orderId).get(),
+    ]);
+    const order = orderSnap.exists ? orderSnap.data() : null;
+    const reqDoc = reqSnap.exists ? reqSnap.data() : null;
+    const src = order || reqDoc;
+    if (!src) throw new HttpsError('not-found', 'Order not found.');
+    const rawStatus = String(order?.status || reqDoc?.status || 'Pending').trim();
+    const isPaid = /^(paid|completed|succeeded|approved)$/i.test(rawStatus);
+    const isRejected = /^(rejected|canceled|cancelled|failed|refunded)$/i.test(rawStatus);
+    const pid = text(src.productId || data.productId, 150);
+    const purchaseId = pid ? `${root.id}_${pid}`.replace(/[^a-zA-Z0-9_-]/g, '_') : '';
+    return {
+      orderId,
+      status: isPaid ? 'paid' : isRejected ? 'rejected' : 'pending',
+      rawStatus,
+      productName: text(src.productName, 180),
+      amount: Number(src.amount ?? src.total ?? 0),
+      currency: text(src.currency, 10) || 'USD',
+      method: text(src.method, 80),
+      verified: isPaid,
+      portalPath: isPaid && purchaseId ? `/portal/${purchaseId}` : '',
+      loginPortalPath: isPaid && purchaseId ? `/auth/login?portal=1&redirect=${encodeURIComponent(`/portal/${purchaseId}`)}` : '',
+    };
+  }
   if (data.action !== 'submit' || !/^[a-f0-9-]{36}$/i.test(data.submissionId || '')) throw new HttpsError('invalid-argument', 'Invalid checkout request.');
   const customer = { name: text(data.name, 150), email: text(data.email, 254).toLowerCase(), phone: text(data.phone, 50) };
   if (!customer.name || !emailPattern.test(customer.email)) throw new HttpsError('invalid-argument', 'Enter your name and email address.');
@@ -221,7 +250,14 @@ export async function productCheckoutRequest(request, { db, workspace, bucket, f
     if (data.revision !== quote.revision) throw new HttpsError('aborted', 'Checkout details changed. Review the latest total and payment instructions.');
     if (!quote.guestAllowed && customer.email !== authEmail) throw new HttpsError('failed-precondition', 'Sign in with the email address used at checkout.');
     const method = quote.totals.dueToday > 0 ? findQuoteMethod(quote.methods, data.methodId) : undefined;
-    if (quote.totals.dueToday > 0 && !method) throw new HttpsError('failed-precondition', 'Choose an available transfer method.');
+    if (quote.totals.dueToday > 0 && !method) {
+      throw new HttpsError(
+        'failed-precondition',
+        quote.methods.length === 0
+          ? 'Online checkout is temporarily unavailable for this offer. Please contact the seller or try again later.'
+          : 'Choose an available payment method.',
+      );
+    }
     if (method?.provider === 'paymob' && method?.paymentOption === 'wallet' && customer.phone.replace(/\D/g, '').length < 8) {
       throw new HttpsError('invalid-argument', 'Enter a valid mobile wallet phone number.');
     }
@@ -266,7 +302,7 @@ export async function productCheckoutRequest(request, { db, workspace, bucket, f
     const ownerId = root.id.replace(/^workspace-/, '');
     const record = {
       id, orderId: id, tenantId: root.id, workspaceId: root.id, ownerId,
-      source: 'Product checkout', productId: data.productId, productName: product.name, items, contactId: contactRef.id,
+      source: data.source === 'Funnel checkout' ? 'Funnel checkout' : 'Product checkout', productId: data.productId, productName: product.name, items, contactId: contactRef.id,
       customerName: customer.name, customerEmail: customer.email, customerPhone: customer.phone,
       currency: quote.totals.currency, amount: quote.totals.dueToday, total: quote.totals.dueToday,
       discountCode: text(data.discountCode, 100), discount: quote.totals.discount,

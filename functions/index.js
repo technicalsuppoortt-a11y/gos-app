@@ -66,7 +66,15 @@ import { handleDomainProxy } from './domain-proxy.js';
 import { domainProviderRequest, createDomainProviderApiHandler } from './domain-provider.js';
 import { emailProviderRequest } from './email-provider.js';
 import { createMfaService } from './mfa.js';
-import { assertEmailNotRegistered } from './email-uniqueness.js';
+import {
+  buildActiveScopedEmailLock,
+  claimScopedEmailLock,
+  classifyAuthEmailConflictError,
+  finalizeScopedEmailLock,
+  normalizeAccountEmail,
+  releaseScopedEmailLock,
+  resolveExistingUserScopeOwnerId,
+} from './email-uniqueness.js';
 import { recordFirstLoginWelcomeRequest } from './welcome-email.js';
 import {
   affiliatePublicRequest,
@@ -463,13 +471,22 @@ export const manageUser = onCall({ cors: true, invoker: 'public' }, async reques
     if (agency && role !== 'USER') throw new HttpsError('invalid-argument', 'An Agency user account must use the user role.');
     if (agency && (typeof password !== 'string' || password.length < 8 || password.length > 128)) throw new HttpsError('invalid-argument', 'Enter a password between 8 and 128 characters.');
     if (!['USER', 'ADMIN'].includes(role)) throw new HttpsError('permission-denied', 'You cannot assign this role.');
-    if (typeof email !== 'string' || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new HttpsError('invalid-argument', 'Enter a valid email.');
-    const cleanEmail = await assertEmailNotRegistered(db, auth, email);
+    if (typeof email !== 'string' || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) throw new HttpsError('invalid-argument', 'Enter a valid email.');
+    const scopeOwnerId = user.role === 'SUPER_ADMIN' ? 'platform' : user.uid;
+    const emailClaim = await claimScopedEmailLock(db, auth, {
+      scopeOwnerId,
+      email,
+      role,
+    });
+    const cleanEmail = emailClaim.normalizedEmail;
     let account;
     try {
       account = await auth.createUser({ email: cleanEmail, displayName: String(name || cleanEmail.split('@')[0]).slice(0, 150), ...(agency ? { password, emailVerified: true } : {}) });
     } catch (error) {
-      if (error?.code === 'auth/email-already-exists') throw new HttpsError('already-exists', 'This email already has an account.');
+      await releaseScopedEmailLock(db, emailClaim);
+      if (error?.code === 'auth/email-already-exists') {
+        throw await classifyAuthEmailConflictError(db, error, { scopeOwnerId, email: cleanEmail });
+      }
       throw error;
     }
     const tenantId = `workspace-${account.uid}`;
@@ -491,6 +508,8 @@ export const manageUser = onCall({ cors: true, invoker: 'public' }, async reques
       batch.create(db.doc(`users/${account.uid}`), {
         id: account.uid,
         email: account.email,
+        normalizedEmail: cleanEmail,
+        scopeOwnerId,
         name: account.displayName,
         role,
         tenantId,
@@ -507,6 +526,9 @@ export const manageUser = onCall({ cors: true, invoker: 'public' }, async reques
           ? { accountType: 'agency', activatedAt: createdAt, billingOwnerId: user.uid, tenantName: workspaceName }
           : { applyFreePlan: role === 'ADMIN' ? false : request.data?.applyFreePlan !== false }),
       });
+      if (emailClaim.lockRef) {
+        batch.set(emailClaim.lockRef, buildActiveScopedEmailLock(emailClaim, account.uid, { role }));
+      }
       const root = db.doc(`tenants/${tenantId}`);
       batch.create(root, { name: workspaceName, ownerId: account.uid, created: createdAt, createdAt, ...(agency ? { accountType: 'agency', billingOwnerId: user.uid, agencyLandingSeeded: true } : {}) });
       batch.create(db.doc(`tenants/${tenantId}/members/${account.uid}`), { name: account.displayName, email: account.email, role: 'Owner', status, active: agency, permissions: ['*'], ...(agency ? { activatedAt: createdAt } : {}) });
@@ -533,7 +555,11 @@ export const manageUser = onCall({ cors: true, invoker: 'public' }, async reques
       }
       batch.create(db.collection('userManagementAudit').doc(), { actorId: user.uid, type: agency ? 'user.agency_created' : 'user.created', userId: account.uid, createdAt: FieldValue.serverTimestamp() });
       await batch.commit();
-    } catch (error) { await auth.deleteUser(account.uid); throw error; }
+    } catch (error) {
+      await releaseScopedEmailLock(db, emailClaim);
+      await auth.deleteUser(account.uid).catch(() => null);
+      throw error;
+    }
     if (role === 'ADMIN') {
       await ensureDefaultAgencySubAccount(db, auth, account.uid).catch(err => {
         console.warn('ensureDefaultAgencySubAccount after admin create failed:', account.uid, err?.message);
@@ -629,6 +655,13 @@ export const manageUser = onCall({ cors: true, invoker: 'public' }, async reques
       if (err?.code !== 'auth/user-not-found') throw err;
     }
     await ref.delete();
+    if (target.email) {
+      await releaseScopedEmailLock(db, {
+        scopeOwnerId: resolveExistingUserScopeOwnerId(target),
+        email: normalizeAccountEmail(target.email),
+        uid: id,
+      });
+    }
     if (target.tenantId) {
       await db.doc(`tenants/${target.tenantId}/members/${id}`).delete().catch(() => {});
     }
@@ -904,20 +937,46 @@ export const settingsService = onCall(async request => {
     let id = path.split('/')[2];
     if (path === '/team' && method === 'POST') {
       if (typeof body.email !== 'string' || !body.name?.trim()) throw new HttpsError('invalid-argument', 'Enter a name and email.');
-      const cleanTeamEmail = await assertEmailNotRegistered(db, auth, body.email);
+      const teamScopeOwnerId = user.role === 'SUPER_ADMIN' ? 'platform' : user.role === 'ADMIN' ? user.uid : user.tenantId;
+      const teamEmailClaim = await claimScopedEmailLock(db, auth, {
+        scopeOwnerId: teamScopeOwnerId,
+        email: body.email,
+        role: 'USER',
+      });
+      const cleanTeamEmail = teamEmailClaim.normalizedEmail;
       let account;
       try {
         account = await auth.createUser({ email: cleanTeamEmail, displayName: body.name.trim() });
       } catch (error) {
-        if (error?.code === 'auth/email-already-exists') throw new HttpsError('already-exists', 'This email already has an account.');
+        await releaseScopedEmailLock(db, teamEmailClaim);
+        if (error?.code === 'auth/email-already-exists') {
+          throw await classifyAuthEmailConflictError(db, error, { scopeOwnerId: teamScopeOwnerId, email: cleanTeamEmail });
+        }
         throw error;
       }
       id = account.uid;
       body.email = cleanTeamEmail;
       try {
         await auth.setCustomUserClaims(id, { role: 'USER', tenantId: user.tenantId });
-        await db.doc(`users/${id}`).create({ id, name: body.name.trim(), email: cleanTeamEmail, role: 'USER', tenantId: user.tenantId, status: 'Pending', created: new Date().toISOString(), mfa: false });
-      } catch (error) { await auth.deleteUser(id); throw error; }
+        await db.doc(`users/${id}`).create({
+          id,
+          name: body.name.trim(),
+          email: cleanTeamEmail,
+          normalizedEmail: cleanTeamEmail,
+          scopeOwnerId: teamScopeOwnerId,
+          createdBy: user.uid,
+          role: 'USER',
+          tenantId: user.tenantId,
+          status: 'Pending',
+          created: new Date().toISOString(),
+          mfa: false,
+        });
+        await finalizeScopedEmailLock(db, teamEmailClaim, id, { role: 'USER' });
+      } catch (error) {
+        await releaseScopedEmailLock(db, teamEmailClaim);
+        await auth.deleteUser(id).catch(() => null);
+        throw error;
+      }
     } else {
       if (!id || id === user.uid || id.includes('/')) throw new HttpsError('permission-denied', 'You cannot change your own access.');
       const target = (await root.collection('members').doc(id).get()).data();

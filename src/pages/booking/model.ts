@@ -23,7 +23,7 @@ export type BookingPage = {
   id: string; name: string; slug: string; duration: number; durationOptions: number[];
   location: string; locationOptions: string[]; active: boolean; color: string; note: string;
   description: string; hostName: string; hostTimezone: string; availability: Hours[];
-  minNotice: number; maxAdvanceBooking: number; bufferTime: number; startIncrement: number | 'use-duration';
+  minNotice: number; maxAdvanceBooking: number; bufferTime: number; bufferBefore?: number; bufferAfter?: number; startIncrement: number | 'use-duration';
   groupCapacity: number; dailyLimit: number; fixedDateRange: { start: string; end: string };
   questions: Question[]; requireApproval: boolean;
   defaultCountryCode?: string;
@@ -65,14 +65,14 @@ export function blankPage(): BookingPage {
     locationOptions: ['None'], active: true, color: 'violet', note: '', description: '',
     hostName: '', hostTimezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     availability: Array.from({ length: 7 }, (_, day) => ({ day, enabled: day > 0 && day < 6, start: '09:00', end: '17:00' })),
-    minNotice: 30, maxAdvanceBooking: 60, bufferTime: 15, startIncrement: 'use-duration', groupCapacity: 1, dailyLimit: 12,
+    minNotice: 30, maxAdvanceBooking: 60, bufferTime: 0, startIncrement: 'use-duration', groupCapacity: 1, dailyLimit: 12,
     fixedDateRange: { start: '', end: '' }, requireApproval: false,
     questions: [
       { id: 'name', label: 'Name', type: 'text', required: true, options: [] },
       { id: 'email', label: 'Email', type: 'email', required: true, options: [] },
       { id: 'whatsapp', label: 'Phone / WhatsApp', type: 'tel', required: false, options: [] },
     ],
-    afterBooking: { confirmationBody: 'Your booking is confirmed. We look forward to meeting you.', allowCancelReschedule: true, scheduleAnother: false, prefill: true, redirectEnabled: false, redirectUrl: '', webhookEnabled: false, webhookUrl: '' },
+    afterBooking: { confirmationBody: 'Your booking is confirmed. We look forward to meeting you.', allowCancelReschedule: true, scheduleAnother: false, prefill: false, redirectEnabled: false, redirectUrl: '', webhookEnabled: false, webhookUrl: '' },
   };
 }
 const defaults: BookingPage[] = [];
@@ -240,27 +240,51 @@ export function bookingLimitReached(page: BookingPage, date: string, records: Ap
     }).length >= limit.limit;
   });
 }
+function slotBuffersMs(page: BookingPage) {
+  const rawBefore = page.bufferBefore ?? page.bufferTime ?? 0;
+  const rawAfter = page.bufferAfter ?? page.bufferTime ?? 0;
+  return {
+    before: Number.isFinite(Number(rawBefore)) && Number(rawBefore) > 0 ? Number(rawBefore) * 60000 : 0,
+    after: Number.isFinite(Number(rawAfter)) && Number(rawAfter) > 0 ? Number(rawAfter) * 60000 : 0,
+  };
+}
+
+function slotOverlapsRecord(
+  candidateStartMs: number,
+  candidateEndMs: number,
+  record: Appointment,
+  beforeMs: number,
+  afterMs: number,
+): boolean {
+  const existingStartMs = Date.parse(record.start);
+  if (!Number.isFinite(existingStartMs)) return false;
+  const existingEndMs = existingStartMs + Number(record.duration) * 60000;
+  return candidateStartMs < existingEndMs + afterMs && candidateEndMs + beforeMs > existingStartMs;
+}
+
 export function availableSlots(page: BookingPage, date: string, duration: number, bookings: Appointment[], now = new Date(), excludeId?: string, email = '') {
   const today = dateKey(now, page.hostTimezone);
   const max = parseDate(today); max.setDate(max.getDate() + page.maxAdvanceBooking);
   if (!page.active || date < today || date > dateKey(max) || (page.fixedDateRange.start && date < page.fixedDateRange.start) || (page.fixedDateRange.end && date > page.fixedDateRange.end)) return [];
-  const existing = bookings.filter(b => b.calendarId === page.id && b.status !== 'Canceled' && b.id !== excludeId);
-  if (existing.filter(b => dateKey(new Date(b.start), page.hostTimezone) === date).length >= page.dailyLimit || bookingLimitReached(page, date, bookings, email, excludeId)) return [];
+  // Match server-side `functions/policy.js` identically: host-level collisions across ALL active calendars,
+  // while daily limits and group capacity remain per-calendar.
+  const allActive = bookings.filter(b => b.status !== 'Canceled' && b.id !== excludeId);
+  const sameCalendar = allActive.filter(b => b.calendarId === page.id);
+  if (sameCalendar.filter(b => dateKey(new Date(b.start), page.hostTimezone) === date).length >= page.dailyLimit || bookingLimitReached(page, date, bookings, email, excludeId)) return [];
   const intervals = availabilityIntervals(page,date);
   const candidates = new Set<number>();
   const increment = page.startIncrement === 'use-duration' ? duration : Math.max(5, page.startIncrement);
   for (const hours of intervals) for (let minute = minutes(hours.start); minute + duration <= minutes(hours.end); minute += increment) candidates.add(minute);
+  const { before: beforeMs, after: afterMs } = slotBuffersMs(page);
   let slots: { time: string; start: string }[] = [];
   for (const minute of [...candidates].sort((a, b) => a - b)) {
     const start = hostInstant(date, clock(minute), page.hostTimezone);
-    if (start.getTime() < now.getTime() + page.minNotice * 60000) continue;
-    const end = start.getTime() + duration * 60000;
+    const startMs = start.getTime();
+    if (startMs < now.getTime() + page.minNotice * 60000) continue;
+    const endMs = startMs + duration * 60000;
     if (page.breaks.some(b => (!b.date || b.date === date) && minute < minutes(b.end) && minute + duration > minutes(b.start))) continue;
-    const collisions = existing.filter(b => {
-      const bStart = Date.parse(b.start);
-      return start.getTime() < bStart + (b.duration + page.bufferTime) * 60000 && end + page.bufferTime * 60000 > bStart;
-    });
-    if (collisions.length >= page.groupCapacity) continue;
+    const collisions = allActive.filter(b => slotOverlapsRecord(startMs, endMs, b, beforeMs, afterMs));
+    if (collisions.some(b => b.calendarId !== page.id) || collisions.length >= page.groupCapacity) continue;
     slots.push({ time: clock(minute), start: start.toISOString() });
   }
   if (page.lookBusy.enabled && slots.length > 1) {
@@ -288,8 +312,10 @@ export function firstAvailableDate(page: BookingPage, bookings: Appointment[], d
 export function remainingSpots(page: BookingPage, start: string, duration: number, bookings: Appointment[], excludeId?: string) {
   const instant = Date.parse(start);
   const end = instant + duration * 60000;
-  const used = bookings.filter(b => b.calendarId === page.id && b.status !== 'Canceled' && b.id !== excludeId && instant < Date.parse(b.start) + (b.duration + page.bufferTime) * 60000 && end + page.bufferTime * 60000 > Date.parse(b.start)).length;
-  return Math.max(0, page.groupCapacity - used);
+  const { before: beforeMs, after: afterMs } = slotBuffersMs(page);
+  const collisions = bookings.filter(b => b.status !== 'Canceled' && b.id !== excludeId && slotOverlapsRecord(instant, end, b, beforeMs, afterMs));
+  if (collisions.some(b => b.calendarId !== page.id)) return 0;
+  return Math.max(0, page.groupCapacity - collisions.length);
 }
 export function displayedSlots(page: BookingPage, date: string, duration: number, bookings: Appointment[], now = new Date(), excludeId?: string) {
   const available = availableSlots(page, date, duration, bookings, now, excludeId);
@@ -365,7 +391,9 @@ export function troubleshootSlots(page: BookingPage, date: string, duration: num
   if (!Number.isFinite(duration) || duration <= 0 || !Number.isFinite(increment)) return [];
   const candidates = new Set<number>();
   for (const interval of intervals) for(let minute=minutes(interval.start);minute+duration<=minutes(interval.end);minute+=increment)candidates.add(minute);
-  const records=bookings.filter(b=>b.calendarId===page.id&&b.status!=='Canceled'&&b.id!==excludeId);
+  const allActive = bookings.filter(b => b.status !== 'Canceled' && b.id !== excludeId);
+  const records = allActive.filter(b => b.calendarId === page.id);
+  const { before: beforeMs, after: afterMs } = slotBuffersMs(page);
   const today=dateKey(now,page.hostTimezone);
   const max=parseDate(today);max.setDate(max.getDate()+page.maxAdvanceBooking);
   const limit=records.filter(b=>dateKey(new Date(b.start),page.hostTimezone)===date).length>=page.dailyLimit||bookingLimitReached(page,date,bookings,email,excludeId);
@@ -373,8 +401,9 @@ export function troubleshootSlots(page: BookingPage, date: string, duration: num
   return [...candidates].sort((a,b)=>a-b).map(minute=>{
     const time=clock(minute), start=hostInstant(date,time,page.hostTimezone).toISOString();
     const instant=Date.parse(start), end=instant+duration*60000;
-    const overlaps=records.filter(b=>instant<Date.parse(b.start)+b.duration*60000&&end>Date.parse(b.start));
-    const buffered=records.filter(b=>instant<Date.parse(b.start)+(b.duration+page.bufferTime)*60000&&end+page.bufferTime*60000>Date.parse(b.start));
+    const overlaps=allActive.filter(b=>slotOverlapsRecord(instant,end,b,0,0));
+    const buffered=allActive.filter(b=>slotOverlapsRecord(instant,end,b,beforeMs,afterMs));
+    const crossBlocked=buffered.some(b=>b.calendarId!==page.id);
     const spotsLeft=remainingSpots(page,start,duration,bookings,excludeId);
     let reason:TroubleshootReason|undefined, detail='';
     if((page.fixedDateRange.start&&date<page.fixedDateRange.start)||(page.fixedDateRange.end&&date>page.fixedDateRange.end)){
@@ -389,13 +418,13 @@ export function troubleshootSlots(page: BookingPage, date: string, duration: num
       reason='AVAILABILITY';detail=!page.active?'This booking page is turned off.':!configured.length?'No working hours are configured for this weekday or date.':'This time is in the past or within the '+page.minNotice+' minute minimum-notice window.';
     }else if(page.breaks.some(b=>(!b.date||b.date===date)&&minute<minutes(b.end)&&minute+duration>minutes(b.start))){
       reason='BREAK';detail='This appointment would overlap a configured break.';
-    }else if(buffered.length>=page.groupCapacity){
-      if(overlaps.filter(b=>Date.parse(b.start)===instant).length>=page.groupCapacity){
+    }else if(crossBlocked||buffered.length>=page.groupCapacity){
+      if(overlaps.some(b=>b.calendarId!==page.id)||overlaps.filter(b=>Date.parse(b.start)===instant).length>=page.groupCapacity){
         reason='BOOKING';detail='This start time is already booked; no places remain.';
       }else if(overlaps.length>=page.groupCapacity){
         reason='DURATION';detail='The appointment duration overlaps another booking.';
       }else{
-        reason='BUFFER';detail='This time falls within a booking’s before/after buffer of '+page.bufferTime+' minutes.';
+        reason='BUFFER';detail='This time falls within a booking’s before/after buffer of '+Math.max(beforeMs,afterMs)/60000+' minutes.';
       }
     }else if(!available.has(start)){
       reason='BUSY';detail='This slot is hidden by the configured Look busy setting.';

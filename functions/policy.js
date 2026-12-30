@@ -26,11 +26,29 @@ export function maySend({ lead, conversation, integration, ai = false }) {
   return { allowed: true };
 }
 
+export function bookingSlotBuffersMs(page) {
+  const rawBefore = page?.bufferBefore ?? page?.bufferTime ?? 0;
+  const rawAfter = page?.bufferAfter ?? page?.bufferTime ?? 0;
+  const before = Number.isFinite(Number(rawBefore)) && Number(rawBefore) > 0 ? Number(rawBefore) * 60000 : 0;
+  const after = Number.isFinite(Number(rawAfter)) && Number(rawAfter) > 0 ? Number(rawAfter) * 60000 : 0;
+  return { before, after };
+}
+
+export function bookingSlotOverlaps(candidateStartMs, candidateDurationMin, existingStartMs, existingDurationMin, bufferBeforeMs = 0, bufferAfterMs = 0) {
+  if (!Number.isFinite(candidateStartMs) || !Number.isFinite(existingStartMs)) return false;
+  const candidateEndMs = candidateStartMs + Number(candidateDurationMin) * 60000;
+  const existingEndMs = existingStartMs + Number(existingDurationMin) * 60000;
+  // Half-open interval overlap in UTC epoch ms (when buffers are 0: existingStart < candidateEnd && existingEnd > candidateStart).
+  return candidateStartMs < existingEndMs + bufferAfterMs && candidateEndMs + bufferBeforeMs > existingStartMs;
+}
+
 function bookingConflict(page, booking, existing) {
   const start = Date.parse(booking.start), duration = Number(booking.duration);
   const records = existing.filter(row => row.id !== booking.id && row.status !== 'Canceled');
-  const before = (page.bufferBefore ?? page.bufferTime ?? 0) * 60000, after = (page.bufferAfter ?? page.bufferTime ?? 0) * 60000;
-  const overlaps = records.filter(row => start < Date.parse(row.start) + row.duration * 60000 + after && start + duration * 60000 + before > Date.parse(row.start));
+  const { before, after } = bookingSlotBuffersMs(page);
+  const overlaps = records.filter(row =>
+    bookingSlotOverlaps(start, duration, Date.parse(row.start), Number(row.duration), before, after),
+  );
   if (overlaps.some(row => row.calendarId !== booking.calendarId) || overlaps.length >= (page.groupCapacity ?? 1)) return 'This time is already booked. Choose another slot.';
   return null;
 }

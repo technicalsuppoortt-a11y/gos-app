@@ -284,7 +284,19 @@ export function LandingBookingWidget({
     setStep('select-slot');
     setConfirmedBooking(null);
     setDisqualified(false);
+    setAnswers({});
+    setGuests([]);
+    setInviteeLocation('');
     setError('');
+    if (isPublicAsset && effectiveSlug) {
+      void callBackend<EmbeddedAvailability>('publicBooking', { slug: effectiveSlug })
+        .then(res => {
+          if (res?.page) {
+            setRemoteData({ ...res, page: normalizeBookingPage(res.page) });
+          }
+        })
+        .catch(() => null);
+    }
   };
 
   const submit = async (event: React.FormEvent) => {
@@ -404,11 +416,25 @@ export function LandingBookingWidget({
           return;
         }
         Tracking.bookMeeting({ calendarId: page.id, status: result.booking.status });
+        setRemoteData(prev =>
+          prev
+            ? {
+                ...prev,
+                bookings: [...prev.bookings.filter(b => b.id !== result.booking.id), result.booking],
+              }
+            : prev,
+        );
+        setAnswers({});
+        setGuests([]);
+        setInviteeLocation('');
         setConfirmedBooking(result.booking);
         onCompleted?.();
         return;
       }
 
+      setAnswers({});
+      setGuests([]);
+      setInviteeLocation('');
       setConfirmedBooking(draftBooking);
       onCompleted?.();
     } catch (e) {

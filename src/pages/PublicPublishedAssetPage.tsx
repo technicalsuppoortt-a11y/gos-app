@@ -253,6 +253,7 @@ export function PublicPublishedAssetPage() {
       language={resolvedLang}
       capture={capture}
       analytics={analytics}
+      livePublic
       onNavigate={nextId => {
         const target = asset.document.pages.find(p => p.id === nextId);
         if (target) {

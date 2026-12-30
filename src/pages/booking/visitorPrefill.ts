@@ -20,6 +20,14 @@ export function readVisitorPhone(pageId: string | undefined, enabled: boolean): 
   catch { return ''; }
 }
 
+export function clearVisitorAnswers(pageId?: string): void {
+  if (!pageId) return;
+  try {
+    browserStorage.removeItem(key(pageId));
+    browserStorage.removeItem(key(pageId) + '.phone');
+  } catch { /* ignore storage errors */ }
+}
+
 export function saveVisitorAnswers(pageId: string, enabled: boolean, answers: Record<string, string>, phone?: string): void {
   if (!enabled) return;
   try {

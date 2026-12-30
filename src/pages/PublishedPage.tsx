@@ -13,13 +13,23 @@ import './step-templates-pro.css';
 import './template-blocks.css';
 import { Menu, X, ArrowRight, ShieldCheck, Sparkles } from 'lucide-react';
 
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { callBackend } from '../backend/firebase';
+import { verifyCheckoutSession } from '../backend/stripeService';
+import { extractPaymobReturnParams, verifyPaymobCheckoutSession } from '../backend/paymobService';
 import { recordAnalyticsView } from '../backend/publicAnalytics';
 import { Toaster } from 'sonner';
 import { showToast } from '../utils/toast';
 import { SectionPreview } from './BuilderWorkspace';
 import { HtmlLiquidElement } from './HtmlLiquidElement';
 import { BuilderPublicTenantContext } from './BuilderEnhancedElements';
+import {
+  FunnelCheckoutContext,
+  readStoredFunnelOrder,
+  writeStoredFunnelOrder,
+  type FunnelBuyerInfo,
+  type FunnelOrderConfirmation,
+} from './funnelCheckoutState';
 import { columnCount, columnGrid, deviceElement, elementHidden, elementStyle } from './element-properties';
 import type { BuilderSection } from './BuilderWorkspace';
 import type { Asset } from './asset-model';
@@ -29,7 +39,17 @@ import { findSection } from './funnel-tree';
 import { resolveFormTheme } from './form-theme';
 import { resolveAssetLanguage } from './asset-language';
 
-export function PublishedPage({ asset, pageId, onNavigate, capture, analytics = capture, viewportWidth, viewportDevice, productSection, readOnly = false, language, thumbnail = false, templateDesign = false }: { readOnly?: boolean; productSection?: React.ReactNode; asset: Asset; pageId: string; onNavigate?: (id: string) => void; capture?: PublicCaptureConfig; analytics?: PublicCaptureConfig; viewportWidth?: number; viewportDevice?: 'desktop' | 'tablet' | 'mobile'; language?: string; thumbnail?: boolean; templateDesign?: boolean }) {
+function sectionsContainPayment(sections: BuilderSection[] | undefined): boolean {
+  for (const sec of sections ?? []) {
+    if (sec?.type === 'Payment') return true;
+    for (const col of sec?.children ?? []) {
+      if (sectionsContainPayment(col)) return true;
+    }
+  }
+  return false;
+}
+
+export function PublishedPage({ asset, pageId, onNavigate, capture, analytics = capture, viewportWidth, viewportDevice, productSection, readOnly = false, livePublic = false, language, thumbnail = false, templateDesign = false }: { readOnly?: boolean; livePublic?: boolean; productSection?: React.ReactNode; asset: Asset; pageId: string; onNavigate?: (id: string) => void; capture?: PublicCaptureConfig; analytics?: PublicCaptureConfig; viewportWidth?: number; viewportDevice?: 'desktop' | 'tablet' | 'mobile'; language?: string; thumbnail?: boolean; templateDesign?: boolean }) {
   if (!templateDesign) asset = hydrateBuilderAsset(asset);
   const [width, setWidth] = useState(window.innerWidth);
   useEffect(() => {
@@ -43,6 +63,11 @@ export function PublishedPage({ asset, pageId, onNavigate, capture, analytics = 
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [popupTrigger, setPopupTrigger] = useState<BuilderSection | null>(null);
   const [deadlineExpired, setDeadlineExpired] = useState(false);
+  const [buyer, setBuyerState] = useState<FunnelBuyerInfo>({ name: '', email: '', phone: '' });
+  const [orderConfirmation, setOrderConfirmationState] = useState<FunnelOrderConfirmation | null>(() =>
+    readStoredFunnelOrder(asset.id),
+  );
+  const [orderVerifying, setOrderVerifying] = useState(false);
   // Only on a page that visitors really use: AI Sales Agent can offer a call to someone who just sent a form.
   const talks = Boolean(capture?.tenantId) && !readOnly && !thumbnail && !templateDesign;
   const [sentForm, setSentForm] = useState(() => (talks ? lastSentForm(asset.id) : null));
@@ -107,16 +132,146 @@ export function PublishedPage({ asset, pageId, onNavigate, capture, analytics = 
     trackedPage.current = key;
     void recordAnalyticsView({ ...analytics, assetId: asset.id, pageId: page.id });
   }, [asset.id, analytics, page, readOnly, templateDesign, thumbnail]);
-  if (!page) return <p>Page not found.</p>;
 
   const navigate = (id: string) => {
     setMobileNavOpen(false);
-    const target = asset.document.pages.find(page => page.id === id);
+    const target = asset.document.pages.find(p => p.id === id);
     if (target && onNavigate) { onNavigate(target.id); return; }
     if (target && !readOnly) window.location.assign(new URL(target.path, window.location.origin).href);
   };
 
+  const hasPaymentOnPage = useMemo(() => sectionsContainPayment(page?.sections), [page?.sections]);
+  const hasPaymentInFunnel = useMemo(
+    () => asset.document.pages.some(p => sectionsContainPayment(p.sections)),
+    [asset.document.pages],
+  );
+
+  const setOrderConfirmation = (next: FunnelOrderConfirmation | null) => {
+    setOrderConfirmationState(next);
+    writeStoredFunnelOrder(asset.id, next);
+  };
+
+  // Handle gateway return query parameters (Stripe / Paymob / order_id) on live funnel pages.
+  const verifiedReturnKey = useRef('');
+  useEffect(() => {
+    if (readOnly || thumbnail || templateDesign || !capture?.tenantId || !page || typeof window === 'undefined') return;
+    const sp = new URLSearchParams(window.location.search);
+    const paymentParam = sp.get('payment') || '';
+    const sessionId = sp.get('session_id') || '';
+    const orderIdParam = sp.get('order_id') || sp.get('gos_order_id') || '';
+    const productIdParam = sp.get('product_id') || '';
+    if (!orderIdParam && !sessionId) return;
+    const runKey = `${capture.tenantId}:${paymentParam}:${sessionId}:${orderIdParam}`;
+    if (verifiedReturnKey.current === runKey) return;
+    verifiedReturnKey.current = runKey;
+
+    let active = true;
+    setOrderVerifying(true);
+    const ownerId = capture.tenantId.replace(/^workspace-/, '');
+    void (async () => {
+      try {
+        if (paymentParam === 'success' && sessionId) {
+          await verifyCheckoutSession(sessionId, { scope: 'user', ownerId }).catch(() => null);
+        } else if (paymentParam === 'paymob_return' || sp.get('provider') === 'paymob') {
+          const paymobParams = extractPaymobReturnParams(window.location.search);
+          const paymobSessionId = paymobParams?.sessionId || paymobParams?.orderId || orderIdParam;
+          if (paymobSessionId) {
+            await verifyPaymobCheckoutSession(
+              paymobSessionId,
+              paymobParams?.callbackParams,
+              { scope: 'user', ownerId },
+            ).catch(() => null);
+          }
+        }
+        if (orderIdParam) {
+          const statusRes = await callBackend<{
+            orderId: string;
+            status: 'paid' | 'pending' | 'rejected';
+            rawStatus?: string;
+            productName?: string;
+            amount?: number;
+            currency?: string;
+            method?: string;
+            verified: boolean;
+            portalPath?: string;
+            loginPortalPath?: string;
+          }>('productCheckout', {
+            action: 'orderStatus',
+            tenantId: capture.tenantId,
+            orderId: orderIdParam,
+            productId: productIdParam || undefined,
+          });
+          if (!active) return;
+          const confirmed: FunnelOrderConfirmation = {
+            ...statusRes,
+            productId: productIdParam || undefined,
+            credentialsEmailed: statusRes.verified,
+            savedAt: Date.now(),
+          };
+          setOrderConfirmation(confirmed);
+          // Navigate to Thank You step after gateway return if still on the order step
+          const flow = asset.document.funnel.pagesFlow || asset.document.pages.map(p => p.id);
+          const nextId = flow[flow.indexOf(page.id) + 1];
+          if (hasPaymentOnPage && nextId) {
+            navigate(nextId);
+          }
+        }
+      } catch {
+        /* ignore invalid or expired order_id parameter */
+      } finally {
+        if (active) setOrderVerifying(false);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [capture?.tenantId, asset.id, page?.id, hasPaymentOnPage, readOnly, thumbnail, templateDesign]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const funnelCheckoutCtx = useMemo(
+    () => ({
+      assetId: asset.id,
+      tenantId: capture?.tenantId,
+      hasPaymentOnPage,
+      hasPaymentInFunnel,
+      buyer,
+      setBuyer: (patch: Partial<FunnelBuyerInfo>) =>
+        setBuyerState(prev => ({ ...prev, ...patch })),
+      orderConfirmation,
+      setOrderConfirmation,
+      orderVerifying,
+      navigateToOrderOffer: () => {
+        const orderPage =
+          asset.document.pages.find(p => sectionsContainPayment(p.sections)) ??
+          asset.document.pages[0];
+        if (orderPage) navigate(orderPage.id);
+      },
+      navigateToThankYou: (order: FunnelOrderConfirmation, nextStepOverride?: string) => {
+        setOrderConfirmation(order);
+        const flow = asset.document.funnel.pagesFlow || asset.document.pages.map(p => p.id);
+        const targetId =
+          (nextStepOverride && asset.document.pages.some(p => p.id === nextStepOverride)
+            ? nextStepOverride
+            : '') ||
+          (page ? flow[flow.indexOf(page.id) + 1] : '') ||
+          asset.document.pages.find(p => /thank/i.test(p.path || p.name || p.id))?.id ||
+          '';
+        if (targetId) navigate(targetId);
+      },
+    }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [asset.id, capture?.tenantId, hasPaymentOnPage, hasPaymentInFunnel, buyer, orderConfirmation, orderVerifying, page?.id],
+  );
+
+  if (!page) return <p>Page not found.</p>;
+
   const sendForm = async (submission: Parameters<typeof sendBuilderLead>[3]) => {
+    if (hasPaymentOnPage) {
+      setBuyerState(prev => ({
+        name: submission.name?.trim() || prev.name,
+        email: submission.email?.trim() || prev.email,
+        phone: submission.phone?.trim() || prev.phone,
+      }));
+    }
     const answer = await sendBuilderLead(asset.id, page.id, device, submission, capture);
     if (talks) setSentForm(keepSentForm(answer, asset.id));
     return answer;
@@ -128,7 +283,7 @@ export function PublishedPage({ asset, pageId, onNavigate, capture, analytics = 
       pagesFlow: asset.document.funnel.pagesFlow,
       pages: asset.document.pages,
       readOnly,
-      isPreview: Boolean(onNavigate),
+      isPreview: Boolean(onNavigate) && !livePublic,
       tenantId: analytics?.tenantId,
       assetId: asset.id,
       pageName: page.name || asset.name,
@@ -208,6 +363,7 @@ export function PublishedPage({ asset, pageId, onNavigate, capture, analytics = 
 
   return (
     <BuilderPublicTenantContext.Provider value={capture?.tenantId}>
+    <FunnelCheckoutContext.Provider value={funnelCheckoutCtx}>
     <BuilderFormCaptureContext.Provider value={async submission => { if (!readOnly) return sendForm(submission); throw new Error('This is a read-only preview.'); }}>
       <main
         className={`fb-site-frame ${device} ${asset.formAsset ? 'is-form-page' : ''} ${isDarkBg ? 'dark-form' : ''}`}
@@ -387,6 +543,7 @@ export function PublishedPage({ asset, pageId, onNavigate, capture, analytics = 
         {!thumbnail && <Toaster />}
       </main>
     </BuilderFormCaptureContext.Provider>
+    </FunnelCheckoutContext.Provider>
     </BuilderPublicTenantContext.Provider>
   );
 }

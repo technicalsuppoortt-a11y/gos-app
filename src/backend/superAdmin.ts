@@ -303,12 +303,18 @@ export async function updatePlatform(input: Operation): Promise<PlatformOperatio
           item => item.email.trim().toLowerCase() === cleanEmail,
         )
       ) {
-        throw Object.assign(new Error('This email already has an account.'), { code: 'already-exists' });
+        throw Object.assign(new Error('This email address is already registered under this admin.'), {
+          code: 'already-exists',
+          details: { code: 'EMAIL_ALREADY_EXISTS_IN_SCOPE', scope: 'same_admin' },
+        });
       }
       const inviteOnly = !input.password;
       const created = await createClientAuthUser(cleanEmail, input.password);
       if (created.alreadyExists) {
-        throw Object.assign(new Error('This email already has an account.'), { code: 'already-exists' });
+        throw Object.assign(new Error('This email address is already registered to another account on the platform.'), {
+          code: 'already-exists',
+          details: { code: 'EMAIL_ALREADY_REGISTERED_GLOBALLY', scope: 'global_auth' },
+        });
       }
       const id = created.uid || `admin-${crypto.randomUUID().slice(0, 12)}`;
       const now = new Date().toISOString();
@@ -360,11 +366,17 @@ export async function updatePlatform(input: Operation): Promise<PlatformOperatio
           item => item.email.trim().toLowerCase() === cleanEmail,
         )
       ) {
-        throw Object.assign(new Error('This email already has an account.'), { code: 'already-exists' });
+        throw Object.assign(new Error('This email address is already registered under this admin.'), {
+          code: 'already-exists',
+          details: { code: 'EMAIL_ALREADY_EXISTS_IN_SCOPE', scope: 'same_admin' },
+        });
       }
       const created = await createClientAuthUser(cleanEmail, input.password);
       if (created.alreadyExists) {
-        throw Object.assign(new Error('This email already has an account.'), { code: 'already-exists' });
+        throw Object.assign(new Error('This email address is already registered to another account on the platform.'), {
+          code: 'already-exists',
+          details: { code: 'EMAIL_ALREADY_REGISTERED_GLOBALLY', scope: 'global_auth' },
+        });
       }
       const id = created.uid || `team-${crypto.randomUUID().slice(0, 12)}`;
       const now = new Date().toISOString();

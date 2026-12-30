@@ -3,7 +3,15 @@ import { FieldValue } from 'firebase-admin/firestore';
 import { HttpsError } from 'firebase-functions/v2/https';
 import { buildActivationLink } from './activation-links.js';
 import { agencyLandingWrites } from './agency-workspace.js';
-import { assertEmailNotRegistered } from './email-uniqueness.js';
+import {
+  buildActiveScopedEmailLock,
+  claimScopedEmailLock,
+  classifyAuthEmailConflictError,
+  normalizeAccountEmail,
+  releaseScopedEmailLock,
+  resolveExistingUserScopeOwnerId,
+  scopedEmailLockRef,
+} from './email-uniqueness.js';
 import {
   addDays,
   CHANNEL_IDS,
@@ -91,69 +99,83 @@ async function provisionAccount(db, auth, user, input, role, appOrigin = 'https:
     const workspaceName = `${name}'s workspace`;
     const initialStatus = inviteMode ? 'Pending' : 'Active';
     if (!existing) {
-      await assertEmailNotRegistered(db, auth, email, id);
-      await createDisabledIdentity(auth, {
+      const scopeOwnerId = PLATFORM;
+      const emailClaim = await claimScopedEmailLock(db, auth, {
+        scopeOwnerId,
+        email,
         uid: id,
-        email,
-        displayName: name,
-        ...(hasPassword ? { password } : {}),
-      });
-      await auth.setCustomUserClaims(id, { role, ...(role === 'ADMIN' ? { tenantId } : {}), ...(allowedTabs ? { allowedTabs } : {}) });
-      if (agencyId) {
-        await createDisabledIdentity(auth, { uid: agencyId, displayName: name });
-        await auth.setCustomUserClaims(agencyId, { role: 'USER', tenantId: `workspace-${agencyId}`, accountType: 'agency' });
-      }
-      const now = new Date().toISOString();
-      const trialSnap = agencyId ? await db.doc(`billingPlans/${PLATFORM}__trial`).get() : null;
-      const configuredTrial = trialSnap?.exists ? trialSnap.data() : null;
-      const activeTrial = configuredTrial && configuredTrial.status === 'active' && configuredTrial.enabled !== false
-        ? (() => {
-            const durationDays = Math.max(1, Math.min(365, Math.trunc(Number(configuredTrial.durationDays) || DEFAULT_TRIAL.admin.days)));
-            const aiCredits = Math.max(0, Math.trunc(Number(configuredTrial.aiCredits ?? configuredTrial.credits ?? DEFAULT_TRIAL.admin.credits)));
-            const emailCredits = Math.max(0, Math.trunc(Number(configuredTrial.emailCredits ?? 0)));
-            const rawChannels = Array.isArray(configuredTrial.channels)
-              ? configuredTrial.channels.filter(ch => CHANNEL_IDS.includes(ch))
-              : [];
-            const channels = rawChannels.length > 0 && aiCredits > 0 && !rawChannels.includes('ai')
-              ? ['ai', ...rawChannels]
-              : rawChannels;
-            return {
-              ...configuredTrial,
-              id: configuredTrial.id || `${PLATFORM}__trial`,
-              kind: 'trial',
-              billingType: 'fixed',
-              durationDays,
-              price: 0,
-              currency: configuredTrial.currency || 'USD',
-              credits: aiCredits,
-              aiCredits,
-              emailCredits,
-              tools: Array.isArray(configuredTrial.tools) && configuredTrial.tools.length ? configuredTrial.tools : [...TOOL_IDS],
-              channels,
-              limits: configuredTrial.limits || { seats: 1, clients: 3 },
-              name: configuredTrial.name?.en ? configuredTrial.name : { en: 'Free trial', ar: 'تجربة مجانية' },
-            };
-          })()
-        : null;
-      const batch = db.batch();
-      const base = {
-        name,
-        status: initialStatus,
-        created: now,
-        createdAt: now,
-        ...(inviteMode ? {} : { activatedAt: now }),
-        createdBy: user.uid,
-      };
-      batch.create(ref, {
-        ...base,
-        id,
-        email,
         role,
-        tenantId,
-        ...(agencyId
-          ? { defaultAgencyUserId: agencyId, supportParentId: user.uid, applyFreePlan: Boolean(activeTrial) }
-          : { platformTeamOwnerId: user.uid, ...(allowedTabs ? { allowedTabs } : {}) }),
+        excludeUid: id,
       });
+      let lockFinalized = false;
+      try {
+        await createDisabledIdentity(db, auth, {
+          uid: id,
+          email,
+          displayName: name,
+          ...(hasPassword ? { password } : {}),
+        }, scopeOwnerId);
+        await auth.setCustomUserClaims(id, { role, ...(role === 'ADMIN' ? { tenantId } : {}), ...(allowedTabs ? { allowedTabs } : {}) });
+        if (agencyId) {
+          await createDisabledIdentity(db, auth, { uid: agencyId, displayName: name }, id);
+          await auth.setCustomUserClaims(agencyId, { role: 'USER', tenantId: `workspace-${agencyId}`, accountType: 'agency' });
+        }
+        const now = new Date().toISOString();
+        const trialSnap = agencyId ? await db.doc(`billingPlans/${PLATFORM}__trial`).get() : null;
+        const configuredTrial = trialSnap?.exists ? trialSnap.data() : null;
+        const activeTrial = configuredTrial && configuredTrial.status === 'active' && configuredTrial.enabled !== false
+          ? (() => {
+              const durationDays = Math.max(1, Math.min(365, Math.trunc(Number(configuredTrial.durationDays) || DEFAULT_TRIAL.admin.days)));
+              const aiCredits = Math.max(0, Math.trunc(Number(configuredTrial.aiCredits ?? configuredTrial.credits ?? DEFAULT_TRIAL.admin.credits)));
+              const emailCredits = Math.max(0, Math.trunc(Number(configuredTrial.emailCredits ?? 0)));
+              const rawChannels = Array.isArray(configuredTrial.channels)
+                ? configuredTrial.channels.filter(ch => CHANNEL_IDS.includes(ch))
+                : [];
+              const channels = rawChannels.length > 0 && aiCredits > 0 && !rawChannels.includes('ai')
+                ? ['ai', ...rawChannels]
+                : rawChannels;
+              return {
+                ...configuredTrial,
+                id: configuredTrial.id || `${PLATFORM}__trial`,
+                kind: 'trial',
+                billingType: 'fixed',
+                durationDays,
+                price: 0,
+                currency: configuredTrial.currency || 'USD',
+                credits: aiCredits,
+                aiCredits,
+                emailCredits,
+                tools: Array.isArray(configuredTrial.tools) && configuredTrial.tools.length ? configuredTrial.tools : [...TOOL_IDS],
+                channels,
+                limits: configuredTrial.limits || { seats: 1, clients: 3 },
+                name: configuredTrial.name?.en ? configuredTrial.name : { en: 'Free trial', ar: 'تجربة مجانية' },
+              };
+            })()
+          : null;
+        const batch = db.batch();
+        const base = {
+          name,
+          status: initialStatus,
+          created: now,
+          createdAt: now,
+          ...(inviteMode ? {} : { activatedAt: now }),
+          createdBy: user.uid,
+        };
+        batch.create(ref, {
+          ...base,
+          id,
+          email,
+          normalizedEmail: email,
+          scopeOwnerId,
+          role,
+          tenantId,
+          ...(agencyId
+            ? { defaultAgencyUserId: agencyId, supportParentId: user.uid, applyFreePlan: Boolean(activeTrial) }
+            : { platformTeamOwnerId: user.uid, ...(allowedTabs ? { allowedTabs } : {}) }),
+        });
+        if (emailClaim.lockRef) {
+          batch.set(emailClaim.lockRef, buildActiveScopedEmailLock(emailClaim, id, { role }));
+        }
       if (agencyId) {
         const agencyTenantId = `workspace-${agencyId}`;
         const tenantName = `${name}'s Agency workspace`;
@@ -242,8 +264,15 @@ async function provisionAccount(db, auth, user, input, role, appOrigin = 'https:
         batch.create(db.doc(`communicationWallets/${id}`), newCommunicationWallet(id, role, PLATFORM, now));
         for (const [asset, value] of agencyLandingWrites(root, id, now, input.language)) batch.create(asset, value);
       }
-      audit(db, batch, user, agencyId ? 'admin.created' : 'team.created', { userId: id, role, ...(agencyId ? { agencyUserId: agencyId } : {}) });
-      await batch.commit();
+        audit(db, batch, user, agencyId ? 'admin.created' : 'team.created', { userId: id, role, ...(agencyId ? { agencyUserId: agencyId } : {}) });
+        await batch.commit();
+        lockFinalized = true;
+      } catch (error) {
+        if (!lockFinalized) {
+          await releaseScopedEmailLock(db, emailClaim);
+        }
+        throw error;
+      }
     }
     if (agencyId) await auth.updateUser(agencyId, { disabled: false });
     await auth.updateUser(id, { disabled: false });
@@ -284,7 +313,7 @@ async function provisionAccount(db, auth, user, input, role, appOrigin = 'https:
   });
 }
 
-async function createDisabledIdentity(auth, values) {
+async function createDisabledIdentity(db, auth, values, scopeOwnerId = PLATFORM) {
   try { await auth.createUser({ ...values, disabled: true }); }
   catch (error) {
     if (['auth/uid-already-exists', 'auth/email-already-exists'].includes(error.code)) {
@@ -293,7 +322,11 @@ async function createDisabledIdentity(auth, values) {
         await auth.updateUser(values.uid, values);
         return;
       }
-      throw new HttpsError('already-exists', 'This email already has an account.');
+      throw await classifyAuthEmailConflictError(db, error, {
+        scopeOwnerId,
+        email: values.email || '',
+        excludeUid: values.uid || '',
+      });
     }
     throw error;
   }
@@ -343,25 +376,68 @@ async function changeAccount(db, auth, user, input) {
       if (allowedTabs !== undefined && (!allowedTabs || !allowedTabs.length)) {
         throw new HttpsError('invalid-argument', 'Select at least one permitted sidebar tab.');
       }
-      if (email !== String(target.email || '').trim().toLowerCase()) {
-        await assertEmailNotRegistered(db, auth, email, id);
+      const previousEmail = normalizeAccountEmail(target.email);
+      const emailChanged = email !== previousEmail;
+      const scopeOwnerId = resolveExistingUserScopeOwnerId(target);
+      let emailClaim = null;
+      let oldLockRef = null;
+      let oldLockOwnedByTarget = false;
+      if (emailChanged) {
+        emailClaim = await claimScopedEmailLock(db, auth, {
+          scopeOwnerId,
+          email,
+          uid: id,
+          role: nextRole,
+          excludeUid: id,
+        });
+        if (previousEmail) {
+          oldLockRef = scopedEmailLockRef(db, scopeOwnerId, previousEmail);
+          if (oldLockRef) {
+            const oldLockSnap = await oldLockRef.get().catch(() => null);
+            const oldLockUid = String(oldLockSnap?.data()?.uid || '').trim();
+            oldLockOwnedByTarget = Boolean(oldLockSnap?.exists && (!oldLockUid || oldLockUid === id));
+          }
+        }
       }
-      try { await auth.updateUser(id, { displayName: name, ...(email !== target.email ? { email, emailVerified: false } : {}) }); }
-      catch (error) {
-        if (error.code === 'auth/email-already-exists') throw new HttpsError('already-exists', 'This email already has an account.');
+      try {
+        await auth.updateUser(id, { displayName: name, ...(emailChanged ? { email, emailVerified: false } : {}) });
+      } catch (error) {
+        if (emailClaim) await releaseScopedEmailLock(db, emailClaim);
+        if (error.code === 'auth/email-already-exists') {
+          throw await classifyAuthEmailConflictError(db, error, { scopeOwnerId, email, excludeUid: id });
+        }
         throw error;
       }
-      if (teamMember && (nextRole !== target.role || allowedTabs !== undefined)) {
-        const finalTabs = allowedTabs ?? target.allowedTabs;
-        await auth.setCustomUserClaims(id, { role: nextRole, ...(Array.isArray(finalTabs) ? { allowedTabs: finalTabs } : {}) });
+      try {
+        if (teamMember && (nextRole !== target.role || allowedTabs !== undefined)) {
+          const finalTabs = allowedTabs ?? target.allowedTabs;
+          await auth.setCustomUserClaims(id, { role: nextRole, ...(Array.isArray(finalTabs) ? { allowedTabs: finalTabs } : {}) });
+        }
+        batch.update(ref, {
+          name,
+          email,
+          normalizedEmail: email,
+          scopeOwnerId,
+          ...(teamMember && nextRole ? { role: nextRole } : {}),
+          ...(allowedTabs ? { allowedTabs } : {}),
+        });
+        if (accounts.length > 1) batch.update(linkedRef, { name, contactEmail: email });
+        if (emailClaim?.lockRef) {
+          batch.set(emailClaim.lockRef, buildActiveScopedEmailLock(emailClaim, id, { role: nextRole }));
+        }
+        if (oldLockOwnedByTarget && oldLockRef) {
+          batch.delete(oldLockRef);
+        }
+        audit(db, batch, user, 'admin.edited', { userId: id });
+        await batch.commit();
+        return { id };
+      } catch (error) {
+        if (emailClaim) await releaseScopedEmailLock(db, emailClaim);
+        if (emailChanged && previousEmail) {
+          await auth.updateUser(id, { email: previousEmail }).catch(() => null);
+        }
+        throw error;
       }
-      batch.update(ref, {
-        name,
-        email,
-        ...(teamMember && nextRole ? { role: nextRole } : {}),
-        ...(allowedTabs ? { allowedTabs } : {}),
-      });
-      if (accounts.length > 1) batch.update(linkedRef, { name, contactEmail: email });
     } else {
       const deleting = operation === 'deleteAdmin';
       if (!deleting && typeof input.active !== 'boolean') throw new HttpsError('invalid-argument', 'Choose an account status.');
@@ -386,12 +462,20 @@ async function changeAccount(db, auth, user, input) {
             else { await auth.updateUser(accountRef.id, { disabled: true }); await auth.revokeRefreshTokens(accountRef.id); }
           } catch (error) { if (!deleting || error.code !== 'auth/user-not-found') throw error; }
         }
+        const targetEmail = normalizeAccountEmail(target.email);
+        const targetScopeOwnerId = resolveExistingUserScopeOwnerId(target);
+        const targetLockRef = deleting && targetEmail ? scopedEmailLockRef(db, targetScopeOwnerId, targetEmail) : null;
         await db.runTransaction(async tx => {
+          const subscription = deleting ? db.doc(`billingSubscriptions/${id}`) : null;
+          const previous = subscription ? (await tx.get(subscription)).data() : null;
+          const lockSnap = targetLockRef ? await tx.get(targetLockRef) : null;
           if (deleting) {
-            const subscription = db.doc(`billingSubscriptions/${id}`);
-            const previous = (await tx.get(subscription)).data();
             if (['active', 'trialing'].includes(previous?.status)) tx.update(subscription, { status: 'cancelled', updatedAt: new Date().toISOString() });
             for (const [accountRef, account] of accounts) tx.set(accountRef, { role: account.role, status: 'Deleted', deletedAt: FieldValue.serverTimestamp() });
+            if (lockSnap?.exists) {
+              const lockUid = String(lockSnap.data()?.uid || '').trim();
+              if (!lockUid || lockUid === id) tx.delete(targetLockRef);
+            }
           }
           audit(db, tx, user, deleting ? 'admin.deleted' : 'account.suspended', { userId: id, severity: 'Warning' });
         });

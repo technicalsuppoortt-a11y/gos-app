@@ -1,6 +1,7 @@
-import React, { useContext, useMemo, useRef, useState } from 'react';
+import React, { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
+  AlertCircle,
   ArrowLeft,
   ArrowRight,
   Check,
@@ -8,6 +9,7 @@ import {
   CreditCard,
   ExternalLink,
   Layers,
+  Loader2,
   Lock,
   Music2,
   Plus,
@@ -18,6 +20,10 @@ import {
   Upload,
   Wallet,
 } from 'lucide-react';
+import { backendError, callBackend } from '../backend/firebase';
+import { sha256Hex } from '../backend/customerPortal';
+import { createCheckoutSession } from '../backend/stripeService';
+import { createPaymobCheckoutSession, type PaymobPaymentOption } from '../backend/paymobService';
 import { usePaymentMethods, type PaymentMethod, type PaymentScope } from '../backend/paymentMethods';
 import { useEntities } from '../backend/workspace';
 import type { Product } from './commerce/model';
@@ -27,6 +33,15 @@ import { readCompactImageDataUrl } from '../utils/compactImage';
 import { localizeNode, translateText, useDisplayLanguage, useUILanguage } from '../i18n/display';
 import { WorkspaceMediaPickerButton } from '../components/media-storage/WorkspaceMediaPicker';
 import type { BuilderPage, BuilderSection } from './BuilderWorkspace';
+import {
+  currencySymbolOrCode,
+  formatCheckoutMoney,
+  FunnelCheckoutContext,
+  normalizeCurrencyCode,
+  parseNumericPrice,
+  resolveProductAmountAndCurrency,
+  syncTemplatePriceLabel,
+} from './funnelCheckoutState';
 
 export const BuilderPublicTenantContext = React.createContext<string | undefined>(undefined);
 
@@ -881,6 +896,45 @@ export function BuilderEnhancedPreview({
   );
 }
 
+type ServerCheckoutQuoteMethod = {
+  id: string;
+  provider?: string;
+  paymentOption?: PaymobPaymentOption;
+  type?: 'manual' | 'gateway';
+  name: string;
+  account?: string;
+  instructions?: string;
+  bankName?: string;
+  accountHolder?: string;
+  iban?: string;
+};
+
+type ServerCheckoutQuote = {
+  revision: string;
+  productName?: string;
+  totals: {
+    price: number;
+    subtotal: number;
+    discount: number;
+    tax: number;
+    total: number;
+    dueToday: number;
+    currency: string;
+    selected?: string;
+  };
+  methods: ServerCheckoutQuoteMethod[];
+  requiresTerms?: boolean;
+};
+
+function encodeReceiptFile(file: File): Promise<{ name: string; type: string; data: string }> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('The receipt file could not be read. Please try again.'));
+    reader.onload = () => resolve({ name: file.name, type: file.type, data: String(reader.result || '').split(',')[1] || '' });
+    reader.readAsDataURL(file);
+  });
+}
+
 function PaymentElementPreview({
   item,
   isDark,
@@ -907,23 +961,114 @@ function PaymentElementPreview({
   mutedColor: string;
 }) {
   const { translateText: t, localizeNode: loc } = useDisplayLanguage(language);
+  const publicTenantId = useContext(BuilderPublicTenantContext);
+  const funnelCheckout = useContext(FunnelCheckoutContext);
   const { activeMethods, methods, products, loading: gatewaysLoading, settingsRoute } =
     useBuilderPaymentGateways();
 
+  const rawProductId = String(item.content.productId || '').trim();
+  const isValidProductDocId = /^[\w-]{1,150}$/.test(rawProductId);
+  const effectiveTenantId = (publicTenantId || funnelCheckout?.tenantId || '').trim();
+
+  const [remoteQuote, setRemoteQuote] = useState<ServerCheckoutQuote | null>(null);
+  const [quoteLoading, setQuoteLoading] = useState(false);
+  const [quoteError, setQuoteError] = useState('');
+  const [buyerName, setBuyerName] = useState(funnelCheckout?.buyer.name || '');
+  const [buyerEmail, setBuyerEmail] = useState(funnelCheckout?.buyer.email || '');
+  const [buyerPhone, setBuyerPhone] = useState(funnelCheckout?.buyer.phone || '');
+  const [receiptFile, setReceiptFile] = useState<File | null>(null);
+  const [submitBusy, setSubmitBusy] = useState(false);
+  const [submitError, setSubmitError] = useState('');
+  const submissionIdRef = useRef<string>('');
+
+  // Sync buyer fields from Step 1 Form on the same page whenever the visitor fills Step 1.
+  useEffect(() => {
+    if (!funnelCheckout?.buyer) return;
+    if (funnelCheckout.buyer.name && !buyerName) setBuyerName(funnelCheckout.buyer.name);
+    if (funnelCheckout.buyer.email && !buyerEmail) setBuyerEmail(funnelCheckout.buyer.email);
+    if (funnelCheckout.buyer.phone && !buyerPhone) setBuyerPhone(funnelCheckout.buyer.phone);
+  }, [funnelCheckout?.buyer?.name, funnelCheckout?.buyer?.email, funnelCheckout?.buyer?.phone]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // On live published pages, always fetch the server-authoritative product price, currency, and active gateways.
+  useEffect(() => {
+    if (editorMode || !effectiveTenantId || !isValidProductDocId) {
+      setRemoteQuote(null);
+      setQuoteError('');
+      setQuoteLoading(false);
+      return;
+    }
+    let active = true;
+    setQuoteLoading(true);
+    setQuoteError('');
+    callBackend<ServerCheckoutQuote>('productCheckout', {
+      action: 'quote',
+      tenantId: effectiveTenantId,
+      productId: rawProductId,
+    })
+      .then(q => {
+        if (active) {
+          setRemoteQuote(q);
+          setQuoteError('');
+        }
+      })
+      .catch(err => {
+        if (active) {
+          setRemoteQuote(null);
+          setQuoteError(backendError(err));
+        }
+      })
+      .finally(() => {
+        if (active) setQuoteLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [editorMode, effectiveTenantId, isValidProductDocId, rawProductId]);
+
   const linkedProduct = products.find(
-    p => p.id === item.content.productId || p.name === item.content.productId,
+    p => p.id === rawProductId || p.name === rawProductId,
   );
+  const productPricing = resolveProductAmountAndCurrency(linkedProduct);
+  const parsedElementPrice = parseNumericPrice(item.content.price);
+
   const displayProductName =
-    linkedProduct?.name || item.content.productName || item.content.productId || item.content.title || t('Featured Offer');
-  const displayPrice =
-    item.content.price ||
-    (linkedProduct && typeof linkedProduct.price === 'number' ? String(linkedProduct.price) : '49');
-  const displayCurrency = item.content.currency || '$';
+    remoteQuote?.productName ||
+    linkedProduct?.name ||
+    item.content.productName ||
+    item.content.productId ||
+    item.content.title ||
+    t('Featured Offer');
+
+  // Single source of truth: live server quote > linked workspace product > parsed element price.
+  const effectiveAmount: number =
+    remoteQuote?.totals
+      ? Number(remoteQuote.totals.dueToday ?? remoteQuote.totals.total ?? 0)
+      : productPricing
+        ? productPricing.amount
+        : parsedElementPrice ?? 49;
+
+  const effectiveCurrency: string =
+    remoteQuote?.totals?.currency
+      ? normalizeCurrencyCode(remoteQuote.totals.currency)
+      : productPricing
+        ? productPricing.currency
+        : normalizeCurrencyCode(item.content.currency || '$');
+
+  const formattedPrice = formatCheckoutMoney(effectiveAmount, effectiveCurrency, language || 'en');
   const gatewayPref = item.content.gateway || 'auto';
 
-  const displayedMethods: PaymentMethod[] = (() => {
-    if (gatewayPref && gatewayPref !== 'auto' && gatewayPref !== 'All active gateways') {
-      const matched = activeMethods.filter(
+  const sourceMethods: Array<ServerCheckoutQuoteMethod | PaymentMethod> = !editorMode && remoteQuote
+    ? remoteQuote.methods
+    : activeMethods;
+
+  const displayedMethods = useMemo(() => {
+    if (
+      gatewayPref &&
+      gatewayPref !== 'auto' &&
+      gatewayPref !== 'All active gateways' &&
+      !/^stripe\s*[·-]/i.test(gatewayPref)
+    ) {
+      const matched = sourceMethods.filter(
         m =>
           m.id === gatewayPref ||
           m.provider?.toLowerCase() === gatewayPref.toLowerCase() ||
@@ -931,18 +1076,224 @@ function PaymentElementPreview({
       );
       if (matched.length > 0) return matched;
     }
-    return activeMethods;
-  })();
+    return sourceMethods;
+  }, [sourceMethods, gatewayPref]);
 
   const activeChoice =
     displayedMethods.find(m => m.id === selectedPayMethodId) ?? displayedMethods[0] ?? null;
 
-  const fallbackGatewayLabel =
-    gatewayPref && gatewayPref !== 'auto' ? gatewayPref : t('Secure Checkout');
+  const isFreeOffer = effectiveAmount <= 0;
+  const loadingReadiness = editorMode ? gatewaysLoading : quoteLoading || (!remoteQuote && gatewaysLoading);
+  const hasLinkedLiveProduct = Boolean(!editorMode && effectiveTenantId && isValidProductDocId && remoteQuote);
+  const checkoutUnavailableLive =
+    !editorMode &&
+    !loadingReadiness &&
+    (!hasLinkedLiveProduct || (!isFreeOffer && displayedMethods.length === 0));
+
+  const isManualWithReceipt = Boolean(
+    !isFreeOffer &&
+      activeChoice &&
+      activeChoice.type === 'manual' &&
+      'account' in activeChoice &&
+      activeChoice.account,
+  );
+  const needsPhone = Boolean(
+    activeChoice?.provider === 'paymob' &&
+      ('paymentOption' in activeChoice && activeChoice.paymentOption === 'wallet' ||
+        activeChoice.id === 'paymob_wallet'),
+  );
+
+  const displayBody = item.content.body
+    ? syncTemplatePriceLabel(item.content.body, formattedPrice, '')
+    : '';
+
+  const rawButtonLabel = syncTemplatePriceLabel(
+    item.content.button,
+    formattedPrice,
+    isFreeOffer ? t('Complete Free Order') : t('Complete Secure Order'),
+  );
+
+  const handleLiveCheckout = async () => {
+    if (editorMode) {
+      onAction(item);
+      return;
+    }
+    setSubmitError('');
+    if (checkoutUnavailableLive) {
+      setSubmitError(
+        quoteError ||
+          t('Online checkout is temporarily unavailable for this offer. Please contact the seller or try again later.'),
+      );
+      return;
+    }
+    if (!remoteQuote || !effectiveTenantId || !isValidProductDocId) {
+      setSubmitError(
+        t('Online checkout is temporarily unavailable for this offer. Please contact the seller or try again later.'),
+      );
+      return;
+    }
+
+    const cleanName = buyerName.trim();
+    const cleanEmail = buyerEmail.trim().toLowerCase();
+    const cleanPhone = buyerPhone.trim();
+
+    if (cleanName.length < 2) {
+      setSubmitError(t('Please enter your full name.'));
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setSubmitError(t('Please enter a valid email address.'));
+      return;
+    }
+    if (needsPhone && cleanPhone.replace(/\D/g, '').length < 8) {
+      setSubmitError(t('Please enter a valid mobile wallet phone number.'));
+      return;
+    }
+    if (isManualWithReceipt && !receiptFile) {
+      setSubmitError(t('Please upload your payment receipt (PNG, JPG, or PDF) to submit your order request.'));
+      return;
+    }
+
+    funnelCheckout?.setBuyer({ name: cleanName, email: cleanEmail, phone: cleanPhone });
+    setSubmitBusy(true);
+    try {
+      submissionIdRef.current ||= crypto.randomUUID();
+      const computedOrderId = await sha256Hex(JSON.stringify([rawProductId, submissionIdRef.current]));
+      const effectiveOwnerId = effectiveTenantId.replace(/^workspace-/, '');
+      const isGateway = activeChoice?.type === 'gateway';
+
+      // Build Thank You return URL on the same funnel when redirecting out to Stripe/Paymob
+      const thankYouReturnBase = (() => {
+        if (typeof window === 'undefined') return '';
+        const u = new URL(window.location.href);
+        u.searchParams.delete('payment');
+        u.searchParams.delete('session_id');
+        u.searchParams.delete('order_id');
+        u.searchParams.delete('gos_order_id');
+        u.searchParams.delete('provider');
+        return `${u.origin}${u.pathname}${u.search}`;
+      })();
+      const sep = thankYouReturnBase.includes('?') ? '&' : '?';
+
+      let gatewayRedirectUrl = '';
+      if (!isFreeOffer && isGateway && activeChoice?.provider === 'stripe') {
+        const stripeSession = await createCheckoutSession({
+          scope: 'user',
+          ownerId: effectiveOwnerId || effectiveTenantId,
+          kind: 'product',
+          productOrderId: computedOrderId,
+          tenantId: effectiveTenantId,
+          customerEmail: cleanEmail,
+          buyerSessionId: submissionIdRef.current,
+          planId: rawProductId,
+          planName: displayProductName,
+          amount: effectiveAmount,
+          currency: effectiveCurrency,
+          requestId: computedOrderId,
+          successUrl: `${thankYouReturnBase}${sep}payment=success&order_id=${encodeURIComponent(computedOrderId)}&product_id=${encodeURIComponent(rawProductId)}&session_id={CHECKOUT_SESSION_ID}`,
+          cancelUrl: `${thankYouReturnBase}${sep}payment=cancelled`,
+        });
+        if (!stripeSession?.url) {
+          throw new Error(t('Could not start Stripe checkout session.'));
+        }
+        gatewayRedirectUrl = stripeSession.url;
+      } else if (!isFreeOffer && isGateway && activeChoice?.provider === 'paymob') {
+        const paymobOption: PaymobPaymentOption =
+          ('paymentOption' in activeChoice && activeChoice.paymentOption) ||
+          (activeChoice.id === 'paymob_wallet' ? 'wallet' : activeChoice.id === 'paymob_card' ? 'card' : 'any');
+        const paymobSession = await createPaymobCheckoutSession({
+          scope: 'user',
+          ownerId: effectiveOwnerId || effectiveTenantId,
+          kind: 'product',
+          paymentOption: paymobOption,
+          productOrderId: computedOrderId,
+          tenantId: effectiveTenantId,
+          customerEmail: cleanEmail,
+          customerName: cleanName,
+          customerPhone: cleanPhone,
+          buyerSessionId: submissionIdRef.current,
+          planId: rawProductId,
+          planName: displayProductName,
+          amount: effectiveAmount,
+          currency: effectiveCurrency,
+          requestId: computedOrderId,
+          successUrl: `${thankYouReturnBase}${sep}payment=paymob_return&provider=paymob&gos_order_id=${encodeURIComponent(computedOrderId)}&product_id=${encodeURIComponent(rawProductId)}`,
+          cancelUrl: `${thankYouReturnBase}${sep}payment=cancelled&provider=paymob`,
+        });
+        if (!paymobSession?.url) {
+          throw new Error(t('Could not start Paymob checkout session.'));
+        }
+        gatewayRedirectUrl = paymobSession.url;
+      }
+
+      const encodedReceipt = receiptFile ? await encodeReceiptFile(receiptFile) : undefined;
+      const submitRes = await callBackend<{ id: string }>('productCheckout', {
+        action: 'submit',
+        source: 'Funnel checkout',
+        tenantId: effectiveTenantId,
+        productId: rawProductId,
+        submissionId: submissionIdRef.current,
+        revision: remoteQuote.revision,
+        name: cleanName,
+        email: cleanEmail,
+        phone: cleanPhone,
+        methodId: !isFreeOffer ? activeChoice?.id : undefined,
+        ...(encodedReceipt ? { receipt: encodedReceipt } : {}),
+        acceptedTerms: true,
+      });
+
+      const orderId = submitRes?.id || computedOrderId;
+      if (gatewayRedirectUrl) {
+        window.location.assign(gatewayRedirectUrl);
+        return;
+      }
+
+      const purchaseId = `${effectiveTenantId}_${rawProductId}`.replace(/[^a-zA-Z0-9_-]/g, '_');
+      const orderSummary = {
+        orderId,
+        status: isFreeOffer ? ('paid' as const) : ('pending' as const),
+        productId: rawProductId,
+        productName: displayProductName,
+        amount: effectiveAmount,
+        currency: effectiveCurrency,
+        method: activeChoice?.name || t('Free'),
+        verified: isFreeOffer,
+        portalPath: isFreeOffer ? `/portal/${purchaseId}` : '',
+        loginPortalPath: isFreeOffer
+          ? `/auth/login?portal=1&email=${encodeURIComponent(cleanEmail)}&redirect=${encodeURIComponent(`/portal/${purchaseId}`)}`
+          : '',
+        credentialsEmailed: isFreeOffer,
+        savedAt: Date.now(),
+      };
+      submissionIdRef.current = '';
+      if (funnelCheckout) {
+        funnelCheckout.navigateToThankYou(orderSummary, item.content.destination);
+      } else {
+        onAction(item);
+      }
+    } catch (err) {
+      submissionIdRef.current = '';
+      setSubmitError(backendError(err));
+    } finally {
+      setSubmitBusy(false);
+    }
+  };
+
+  const inputStyle: React.CSSProperties = {
+    width: '100%',
+    padding: '9px 11px',
+    borderRadius: 9,
+    border: `1px solid ${surfaceBorder}`,
+    background: isDark ? 'rgba(15,23,42,0.75)' : '#ffffff',
+    color: headingColor,
+    fontSize: 13,
+    outline: 'none',
+  };
 
   return (
     <div
       className="fb-enhanced-payment"
+      data-funnel-payment="true"
       style={{
         maxWidth: 580,
         marginInline: item.styles.textAlign === 'Center' ? 'auto' : undefined,
@@ -983,160 +1334,262 @@ function PaymentElementPreview({
           <h3 style={{ margin: '4px 0 0', fontSize: 19, fontWeight: 800, color: headingColor }}>
             {loc(displayProductName)}
           </h3>
-          {item.content.body && (
+          {displayBody && (
             <p style={{ margin: '4px 0 0', fontSize: 13, color: mutedColor }}>
-              {loc(item.content.body)}
+              {loc(displayBody)}
             </p>
           )}
         </div>
         <div style={{ textAlign: 'end', flexShrink: 0 }} dir="ltr">
           <strong style={{ fontSize: 24, fontWeight: 800, color: headingColor }}>
-            {/^[A-Z]{3}$/.test(displayCurrency)
-              ? `${displayPrice} ${displayCurrency}`
-              : `${displayCurrency}${displayPrice}`}
+            {formattedPrice}
           </strong>
         </div>
       </div>
 
       {/* Active Configured Gateways Selector */}
-      <div style={{ marginTop: 14 }}>
-        <span style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: mutedColor, marginBottom: 8 }}>
-          {t('Payment Method')}
-        </span>
+      {!isFreeOffer && (
+        <div style={{ marginTop: 14 }}>
+          <span style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: mutedColor, marginBottom: 8 }}>
+            {t('Payment Method')}
+          </span>
 
-        {displayedMethods.length > 0 ? (
-          <div style={{ display: 'grid', gap: 8 }}>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-              {displayedMethods.map(m => {
-                const selected = activeChoice?.id === m.id;
-                return (
-                  <button
-                    key={m.id}
-                    type="button"
-                    onClick={e => {
-                      e.stopPropagation();
-                      setSelectedPayMethodId(m.id);
-                    }}
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: 7,
-                      padding: '8px 13px',
-                      borderRadius: 10,
-                      border: selected
-                        ? '1.5px solid var(--fb-accent, #7c3aed)'
-                        : `1px solid ${surfaceBorder}`,
-                      background: selected ? 'rgba(124, 58, 237, 0.08)' : 'transparent',
-                      color: headingColor,
-                      fontSize: 12.5,
-                      fontWeight: 700,
-                      cursor: 'pointer',
-                    }}
-                  >
-                    {m.type === 'manual' ? <Wallet size={14} /> : <CreditCard size={14} />}
-                    <span>{m.name}</span>
-                    {selected && <Check size={13} color="var(--fb-accent, #7c3aed)" />}
-                  </button>
-                );
-              })}
-            </div>
-
-            {activeChoice?.type === 'manual' && (activeChoice.account || activeChoice.instructions) && (
-              <div
-                style={{
-                  padding: '10px 12px',
-                  borderRadius: 10,
-                  background: isDark ? 'rgba(30, 41, 59, 0.7)' : '#f8fafc',
-                  border: `1px solid ${surfaceBorder}`,
-                  fontSize: 12,
-                  color: mutedColor,
-                }}
-              >
-                {activeChoice.account && (
-                  <div>
-                    <strong style={{ color: headingColor }}>{t('Account')}:</strong>{' '}
-                    <span dir="ltr">{activeChoice.account}</span>
-                  </div>
-                )}
-                {activeChoice.instructions && (
-                  <div style={{ marginTop: 3 }}>{activeChoice.instructions}</div>
-                )}
+          {displayedMethods.length > 0 ? (
+            <div style={{ display: 'grid', gap: 8 }}>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                {displayedMethods.map(m => {
+                  const selected = activeChoice?.id === m.id;
+                  return (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={e => {
+                        e.stopPropagation();
+                        setSelectedPayMethodId(m.id);
+                        setSubmitError('');
+                      }}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 7,
+                        padding: '8px 13px',
+                        borderRadius: 10,
+                        border: selected
+                          ? '1.5px solid var(--fb-accent, #7c3aed)'
+                          : `1px solid ${surfaceBorder}`,
+                        background: selected ? 'rgba(124, 58, 237, 0.08)' : 'transparent',
+                        color: headingColor,
+                        fontSize: 12.5,
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      {m.type === 'manual' ? <Wallet size={14} /> : <CreditCard size={14} />}
+                      <span>{m.name}</span>
+                      {selected && <Check size={13} color="var(--fb-accent, #7c3aed)" />}
+                    </button>
+                  );
+                })}
               </div>
-            )}
+
+              {activeChoice?.type === 'manual' && ('account' in activeChoice && activeChoice.account || 'instructions' in activeChoice && activeChoice.instructions) && (
+                <div
+                  style={{
+                    padding: '10px 12px',
+                    borderRadius: 10,
+                    background: isDark ? 'rgba(30, 41, 59, 0.7)' : '#f8fafc',
+                    border: `1px solid ${surfaceBorder}`,
+                    fontSize: 12,
+                    color: mutedColor,
+                  }}
+                >
+                  {'account' in activeChoice && activeChoice.account && (
+                    <div>
+                      <strong style={{ color: headingColor }}>{t('Account')}:</strong>{' '}
+                      <span dir="ltr">{activeChoice.account}</span>
+                    </div>
+                  )}
+                  {'instructions' in activeChoice && activeChoice.instructions && (
+                    <div style={{ marginTop: 3 }}>{activeChoice.instructions}</div>
+                  )}
+                </div>
+              )}
+            </div>
+          ) : (
+            <div
+              role="status"
+              style={{
+                padding: '11px 13px',
+                borderRadius: 10,
+                border: `1px dashed ${!editorMode && !loadingReadiness ? '#f59e0b' : surfaceBorder}`,
+                background: !editorMode && !loadingReadiness
+                  ? (isDark ? 'rgba(245, 158, 11, 0.12)' : '#fffbeb')
+                  : 'transparent',
+                fontSize: 12.5,
+                color: !editorMode && !loadingReadiness ? (isDark ? '#fde68a' : '#92400e') : mutedColor,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 8,
+                flexWrap: 'wrap',
+              }}
+            >
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                {!loadingReadiness && <AlertCircle size={14} style={{ flexShrink: 0 }} />}
+                {loadingReadiness
+                  ? t('Checking available payment gateways…')
+                  : editorMode
+                    ? t('No active payment gateway enabled yet — enable Stripe, Paymob, or Manual payment in Payment Methods.')
+                    : t('Online checkout is temporarily unavailable for this offer. Please contact the seller or try again later.')}
+              </span>
+              {editorMode && !loadingReadiness && (
+                <a
+                  href={settingsRoute}
+                  onClick={e => e.stopPropagation()}
+                  style={{
+                    fontSize: 12,
+                    fontWeight: 700,
+                    color: 'var(--fb-accent, #7c3aed)',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 4,
+                  }}
+                >
+                  {t('Configure')} <ExternalLink size={11} />
+                </a>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Live Customer Details & Receipt Upload (only when live checkout is available) */}
+      {!editorMode && !loadingReadiness && !checkoutUnavailableLive && (
+        <div style={{ display: 'grid', gap: 9, marginTop: 14 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 8 }}>
+            <input
+              type="text"
+              required
+              autoComplete="name"
+              placeholder={t('Full name')}
+              value={buyerName}
+              onChange={e => setBuyerName(e.target.value)}
+              style={inputStyle}
+            />
+            <input
+              type="email"
+              required
+              autoComplete="email"
+              placeholder={t('Email address')}
+              value={buyerEmail}
+              onChange={e => setBuyerEmail(e.target.value)}
+              style={inputStyle}
+            />
           </div>
-        ) : (
-          <div
-            style={{
-              padding: '10px 12px',
-              borderRadius: 10,
-              border: `1px dashed ${surfaceBorder}`,
-              fontSize: 12.5,
-              color: mutedColor,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: 8,
-              flexWrap: 'wrap',
-            }}
-          >
-            <span>
-              {gatewaysLoading
-                ? t('Loading configured payment gateways…')
-                : editorMode
-                  ? t('No active payment gateway enabled yet — enable Stripe, Paymob, or a manual method in Payment Methods.')
-                  : fallbackGatewayLabel}
-            </span>
-            {editorMode && !gatewaysLoading && (
-              <a
-                href={settingsRoute}
-                onClick={e => e.stopPropagation()}
-                style={{
-                  fontSize: 12,
-                  fontWeight: 700,
-                  color: 'var(--fb-accent, #7c3aed)',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 4,
+          {(needsPhone || buyerPhone) && (
+            <input
+              type="tel"
+              required={needsPhone}
+              autoComplete="tel"
+              placeholder={needsPhone ? t('Mobile wallet phone number') : t('Phone number (optional)')}
+              value={buyerPhone}
+              onChange={e => setBuyerPhone(e.target.value)}
+              style={inputStyle}
+            />
+          )}
+          {isManualWithReceipt && (
+            <label
+              style={{
+                display: 'grid',
+                gap: 5,
+                fontSize: 12,
+                fontWeight: 600,
+                color: headingColor,
+              }}
+            >
+              <span>{t('Upload transfer receipt (PNG, JPG, or PDF)')}</span>
+              <input
+                type="file"
+                accept="image/png,image/jpeg,application/pdf"
+                onChange={e => {
+                  const f = e.target.files?.[0] || null;
+                  setReceiptFile(f);
+                  setSubmitError('');
                 }}
-              >
-                {t('Configure')} <ExternalLink size={11} />
-              </a>
-            )}
-          </div>
-        )}
-      </div>
+                style={{ fontSize: 12, color: mutedColor }}
+              />
+            </label>
+          )}
+        </div>
+      )}
+
+      {submitError && (
+        <p
+          role="alert"
+          style={{
+            margin: '12px 0 0',
+            padding: '9px 11px',
+            borderRadius: 9,
+            background: isDark ? 'rgba(239, 68, 68, 0.16)' : '#fef2f2',
+            border: '1px solid rgba(239, 68, 68, 0.35)',
+            color: isDark ? '#fecaca' : '#b91c1c',
+            fontSize: 12.5,
+            fontWeight: 600,
+          }}
+        >
+          {submitError}
+        </p>
+      )}
 
       <button
         type="button"
         className="fb-site-primary"
-        onClick={() => onAction(item)}
-        style={{ width: '100%', justifyContent: 'center', marginTop: 16 }}
-      >
-        <Lock size={13} />
-        <span>{loc(item.content.button || t('Complete Checkout'))}</span>
-        <ArrowRight size={14} />
-      </button>
-
-      <div
+        disabled={submitBusy || (!editorMode && (loadingReadiness || checkoutUnavailableLive))}
+        aria-busy={submitBusy}
+        onClick={() => void handleLiveCheckout()}
         style={{
-          marginTop: 10,
-          display: 'flex',
-          alignItems: 'center',
+          width: '100%',
           justifyContent: 'center',
-          gap: 6,
-          fontSize: 11.5,
-          color: mutedColor,
+          marginTop: 16,
+          opacity: !editorMode && (loadingReadiness || checkoutUnavailableLive) ? 0.55 : 1,
+          cursor: !editorMode && (loadingReadiness || checkoutUnavailableLive) ? 'not-allowed' : 'pointer',
         }}
       >
-        <ShieldCheck size={13} color="#10b981" />
+        {submitBusy ? <Loader2 size={14} className="animate-spin" /> : <Lock size={13} />}
         <span>
-          {displayedMethods.length > 0
-            ? `${t('Encrypted checkout')} · ${displayedMethods.map(m => m.name).join(' · ')}`
-            : methods.length > 0 && editorMode
-              ? t('Gateways found — toggle Enable in Payment Methods to accept live payments')
-              : t('256-bit SSL encrypted checkout')}
+          {submitBusy
+            ? t('Processing…')
+            : !editorMode && checkoutUnavailableLive
+              ? t('Checkout Unavailable')
+              : loc(rawButtonLabel)}
         </span>
-      </div>
+        {!submitBusy && !checkoutUnavailableLive && <ArrowRight size={14} />}
+      </button>
+
+      {(displayedMethods.length > 0 || isFreeOffer || editorMode) && (
+        <div
+          style={{
+            marginTop: 10,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 6,
+            fontSize: 11.5,
+            color: mutedColor,
+          }}
+        >
+          <ShieldCheck size={13} color={displayedMethods.length > 0 || isFreeOffer ? '#10b981' : '#94a3b8'} />
+          <span>
+            {isFreeOffer
+              ? t('Free enrollment — no card required')
+              : displayedMethods.length > 0
+                ? `${t('Secure checkout')} · ${displayedMethods.map(m => m.name).join(' · ')}`
+                : methods.length > 0 && editorMode
+                  ? t('Gateways found — toggle Enable in Payment Methods to accept live payments')
+                  : t('Enable a payment gateway in Payment Methods before publishing checkout')}
+          </span>
+        </div>
+      )}
     </div>
   );
 }
@@ -1764,33 +2217,91 @@ export function BuilderEnhancedInspector({
             </div>
           </div>
 
-          {products.length > 0 && (
-            <label>
-              {translateText('Workspace product')}
-              <AssetSelect
-                label="Workspace product"
-                value={products.some(p => p.id === value('productId')) ? value('productId') : ''}
-                options={[
-                  { value: '', label: translateText('Custom offer / manual price') },
-                  ...products.map(p => ({
-                    value: p.id,
-                    label: `${p.name} (${p.price})`,
-                    preserveLabel: true,
-                  })),
-                ]}
-                onChange={prodId => {
-                  const found = products.find(p => p.id === prodId);
-                  if (found) {
-                    onChange('productId', found.id);
-                    onChange('productName', found.name);
-                    if (typeof found.price === 'number') onChange('price', String(found.price));
-                  } else {
-                    onChange('productId', '');
-                  }
-                }}
-              />
-            </label>
-          )}
+          {products.length > 0 && (() => {
+            const linkedProduct = products.find(p => p.id === value('productId'));
+            const syncedPricing = resolveProductAmountAndCurrency(linkedProduct);
+            return (
+              <>
+                <label>
+                  {translateText('Workspace product')}
+                  <AssetSelect
+                    label="Workspace product"
+                    value={linkedProduct ? linkedProduct.id : ''}
+                    options={[
+                      { value: '', label: translateText('Custom offer / manual price') },
+                      ...products.map(p => ({
+                        value: p.id,
+                        label: `${p.name} (${p.price})`,
+                        preserveLabel: true,
+                      })),
+                    ]}
+                    onChange={prodId => {
+                      const found = products.find(p => p.id === prodId);
+                      if (found) {
+                        const resolved = resolveProductAmountAndCurrency(found);
+                        onChange('productId', found.id);
+                        onChange('productName', found.name);
+                        if (resolved) {
+                          const numericStr = String(resolved.amount);
+                          const sym = currencySymbolOrCode(resolved.currency);
+                          const formatted = formatCheckoutMoney(resolved.amount, resolved.currency);
+                          onChange('price', numericStr);
+                          onChange('currency', sym);
+                          if (value('button')) {
+                            onChange('button', syncTemplatePriceLabel(value('button'), formatted, 'Complete Secure Order'));
+                          }
+                          if (value('body')) {
+                            onChange('body', syncTemplatePriceLabel(value('body'), formatted, ''));
+                          }
+                        }
+                      } else {
+                        onChange('productId', '');
+                      }
+                    }}
+                  />
+                </label>
+
+                {linkedProduct && syncedPricing && (
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 8,
+                      padding: '8px 10px',
+                      borderRadius: 8,
+                      background: 'rgba(124, 58, 237, 0.08)',
+                      border: '1px solid rgba(124, 58, 237, 0.22)',
+                      fontSize: 12,
+                    }}
+                  >
+                    <span>
+                      <strong>{translateText('Synced from product')}:</strong>{' '}
+                      <span dir="ltr">{formatCheckoutMoney(syncedPricing.amount, syncedPricing.currency)}</span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => navigate('/dashboard/products')}
+                      style={{
+                        background: 'transparent',
+                        border: 0,
+                        padding: 0,
+                        color: 'var(--fb-accent, #7c3aed)',
+                        fontWeight: 700,
+                        fontSize: 11.5,
+                        cursor: 'pointer',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 4,
+                      }}
+                    >
+                      {translateText('Edit in Products')} <ExternalLink size={11} />
+                    </button>
+                  </div>
+                )}
+              </>
+            );
+          })()}
 
           <label>
             {translateText('Offer / Product title')}
@@ -1820,28 +2331,45 @@ export function BuilderEnhancedInspector({
             />
           </label>
 
-          <div className="fb-price-config">
-            <label>
-              {translateText('Price')}
-              <input
-                type="number"
-                min="0"
-                step="0.01"
-                value={value('price', '49')}
-                onChange={e => onChange('price', e.target.value)}
-                placeholder="49.00"
-              />
-            </label>
-            <label>
-              {translateText('Currency')}
-              <AssetSelect
-                label="Checkout currency"
-                value={value('currency', '$')}
-                options={['$', '€', '£', 'EGP', 'SAR', 'AED']}
-                onChange={next => onChange('currency', next)}
-              />
-            </label>
-          </div>
+          {(() => {
+            const linkedProduct = products.find(p => p.id === value('productId'));
+            const syncedPricing = resolveProductAmountAndCurrency(linkedProduct);
+            const numericPrice = syncedPricing
+              ? String(syncedPricing.amount)
+              : String(parseNumericPrice(value('price', '49')) ?? 49);
+            const normalizedCurrency = syncedPricing
+              ? currencySymbolOrCode(syncedPricing.currency)
+              : currencySymbolOrCode(value('currency', '$'));
+            const currencyOptions = ['$', '€', '£', 'EGP', 'SAR', 'AED'];
+            if (!currencyOptions.includes(normalizedCurrency)) currencyOptions.push(normalizedCurrency);
+            return (
+              <div className="fb-price-config">
+                <label>
+                  {translateText('Price')}
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    disabled={Boolean(linkedProduct)}
+                    value={numericPrice}
+                    onChange={e => onChange('price', e.target.value)}
+                    placeholder="49.00"
+                  />
+                </label>
+                <label>
+                  {translateText('Currency')}
+                  <AssetSelect
+                    label="Checkout currency"
+                    value={normalizedCurrency}
+                    options={currencyOptions}
+                    onChange={next => {
+                      if (!linkedProduct) onChange('currency', next);
+                    }}
+                  />
+                </label>
+              </div>
+            );
+          })()}
 
           <label>
             {translateText('Supporting description (optional)')}

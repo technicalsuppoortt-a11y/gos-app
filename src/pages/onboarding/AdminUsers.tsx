@@ -2866,15 +2866,12 @@ export function AdminUsers() {
                 )
               ) {
                 setError(
-                  isAgency || (currentAdminEmail && currentAdminEmail === email)
-                    ? t(
-                        'This email already has an account.',
-                        'هذا البريد مسجل بحساب بالفعل.',
-                      )
-                    : t(
-                        'This email already has an invitation. Use its existing activation link.',
-                        'توجد دعوة لهذا البريد. استخدم رابط التفعيل الحالي.',
-                      ),
+                  t4(uiLang, {
+                    en: 'This email address is already registered under this admin.',
+                    ar: 'هذا البريد الإلكتروني مسجّل بالفعل تحت نفس المسؤول.',
+                    nl: 'Dit e-mailadres is al geregistreerd onder deze beheerder.',
+                    de: 'Diese E-Mail-Adresse ist bereits unter diesem Administrator registriert.',
+                  }),
                 );
                 return;
               }

@@ -60,7 +60,8 @@ import { FunnelCanvas } from './FunnelCanvas';
 import { changeSection, findSection, insertSection, moveSection, sectionPlacement } from './funnel-tree';
 import type { DropTarget } from './funnel-tree';
 import { AssetSelect, AssetSearch } from './AssetControls';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { formatCheckoutMoney, FunnelCheckoutContext } from './funnelCheckoutState';
 import { LoaderCircle, ArrowDown, ArrowLeft, ArrowRight, Check, CheckCircle2, ChevronDown, ChevronRight, CreditCard, Eye, FileText, Globe2, Heading, Image, LayoutGrid, Link2, List, Menu, Monitor, MoreHorizontal, MousePointer2, PanelTop, Play, Plus, Redo2, Save,  ShieldCheck, Smartphone, Sparkles, Tablet, Trash2, Type, Undo2, Upload, Users, Video, WandSparkles, X, Zap, Clock3, CalendarDays, MessageSquare, Layers, Dumbbell, Heart, Star, Trophy, Flame, Target, CircleCheck, ArrowUpRight, Bell, Leaf } from 'lucide-react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useActiveLine, usePaneReveal, useWorkspaceMotion } from './WorkspaceMotion';
@@ -1223,6 +1224,7 @@ export function SectionPreview({ item:source, onAction, onImagePick, onImageDrop
   }
   const [leadSent,setLeadSent] = useState(false);
   const formCapture = useBuilderFormCapture(item);
+  const funnelCheckout = useContext(FunnelCheckoutContext);
   const title = item.content.title || '';
   const body = item.content.body || '';
   if((item.type==='Columns'||item.type==='Section')&&item.children) return orderedCompositeOutput(item, <div className="fn-column-layout" style={{gridTemplateColumns:columnGrid(item),gap:(item.content.gap||'16')+'px'}}>{item.children.map((column,index)=><div key={index}>{column.map(child=><section key={child.id} data-section-id={child.id} id={child.content.trackingId || undefined} className={'fb-canvas-section anim-'+child.styles.animation.toLowerCase()} style={{padding:child.styles.padding+'px',backgroundColor:child.styles.backgroundColor && !['#ffffff', '#fff', 'white', 'rgb(255, 255, 255)', 'rgb(255,255,255)'].includes(child.styles.backgroundColor.trim().toLowerCase()) ? child.styles.backgroundColor : (isDark ? 'transparent' : child.styles.backgroundColor),textAlign:child.styles.textAlign.toLowerCase() as React.CSSProperties['textAlign'],...elementStyle(child,device),display:elementHidden(child,device)?'none':undefined}}><SectionPreview editorMode={editorMode} device={device} item={child} isDark={isDark} onAction={onAction} onImagePick={onImagePick} onImageDrop={onImageDrop} onNotify={onNotify}/></section>)}</div>)}</div>);
@@ -1266,9 +1268,66 @@ export function SectionPreview({ item:source, onAction, onImagePick, onImageDrop
     })}<button className="fb-site-primary" type="submit" disabled={formCapture.busy}>{formCapture.busy ? translateText("Submitting…") : item.content.button || translateText("Submit")}</button></form></>);
     const fields = parseContentArray<string>(item.content.fields);
     if(item.content.template==='lead-capture') return orderedCompositeOutput(item, <div className="fb-lead-capture"><div className="fb-lead-copy">{localizeNode(item.content.eyebrow && <span className="fb-section-eyebrow">{item.content.eyebrow}</span>)}<h1>{localizeNode(leadSent?(item.content.successTitle || 'Thank you!'):title || 'Get in touch')}</h1><p>{localizeNode(leadSent?'':body || '')}</p>{localizeNode(!leadSent&&<><ul>{localizeNode(parseContentArray<string>(item.content.benefits).map(benefit=><li key={benefit}><CheckCircle2 size={15}/>{localizeNode(benefit)}</li>))}</ul></>)}</div>{leadSent?<div className="fb-lead-form-card fb-lead-success"><CheckCircle2 size={35}/><b>{translateText("Application received")}</b><span>{item.content.successMessage || translateText('We will be in touch shortly.')}</span></div>:<form className="fb-lead-form-card" onSubmit={event=>formCapture.submit(event,()=>{setLeadSent(true);})}>{localizeNode(item.content.formEyebrow && <span className="fb-lead-form-eyebrow">{item.content.formEyebrow}</span>)}<h2>{translateText("Tell us where to reach you")}</h2><label>{translateText("Full name")}<input name="name" required placeholder={translateText("Your full name")}/></label><label>{translateText("Email address")}<input name="email" required type="email" placeholder={translateText("you@example.com")}/></label><label>{translateText("Phone number")}<input name="phone" required type="tel" placeholder={translateText("Phone number")}/></label><button className="fb-site-primary" type="submit" disabled={formCapture.busy} aria-busy={formCapture.busy}>{formCapture.busy ? <><LoaderCircle size={14} className="animate-spin"/>{translateText("Submitting...")}</> : <>{item.content.button || translateText("Get Started Now")} <ArrowRight size={14}/></>}</button><small><ShieldCheck size={12}/>{translateText(" Your information stays private and secure.")}</small></form>}</div>);
-    return orderedCompositeOutput(item, <>{localizeNode(title && <EditableElementPart device={device} item={item} part="title" tag="h2">{title}</EditableElementPart>)}{localizeNode(body && <EditableElementPart device={device} item={item} part="body" tag="p">{body}</EditableElementPart>)}{fields.length ? <form className="fb-demo-form" onSubmit={event => formCapture.submit(event, () => { onNotify(item.content.successMessage || 'Thanks! Your details have been received.');if(item.content.nextPage)onAction({...item,content:{...item.content,destinationType:'Next Step',destination:item.content.nextPage}}); })}>{localizeNode(fields.map((field,index) => field === 'Message' ? <textarea name="message" key={`${field}-${index}`} placeholder={translateText("Your message")}/> : field === 'Dropdowns' ? <AssetSelect name={`dropdown_${index + 1}`} key={`${field}-${index}`} label="Fitness goals" defaultValue={""} options={[{value:"",label:item.content.dropdownPlaceholder || "What are your goals?",disabled:true},...((item.content.dropdownOptions || "Lose weight\nBuild strength\nImprove overall fitness").split('\n').map(s=>s.trim()).filter(Boolean).map(opt=>({value:opt,label:opt})))]}/> : <input name={field.toLowerCase().replace(/\s+/g, '_')} key={`${field}-${index}`} type={field === 'Email' ? 'email' : field === 'Phone' ? 'tel' : 'text'} placeholder={translateText(field === 'Name' ? 'Your name' : field)}/>))}<button className="fb-site-primary" type="submit" disabled={formCapture.busy} aria-busy={formCapture.busy}>{formCapture.busy ? <><LoaderCircle size={12} className="animate-spin"/>{translateText("Submitting...")}</> : <>{item.content.button || translateText("Submit")} <ArrowRight size={12}/></>}</button></form> : <form className="fb-demo-form fb-custom-form" onSubmit={event => formCapture.submit(event, () => onNotify(item.content.successMessage || 'Thanks! Your message has been received.'))}><label className="fb-custom-field"><span className="fb-field-label">{translateText("Full name")} *</span><input name="name" required placeholder={translateText("Enter your full name")}/></label><label className="fb-custom-field"><span className="fb-field-label">{translateText("Email address")} *</span><input name="email" type="email" required placeholder={translateText("you@example.com")}/></label><label className="fb-custom-field"><span className="fb-field-label">{translateText("Message")} *</span><textarea name="message" required placeholder={translateText("How can we help you?")}/></label><button className="fb-site-primary" type="submit" disabled={formCapture.busy}>{formCapture.busy ? <><LoaderCircle size={12} className="animate-spin"/>{translateText("Submitting...")}</> : <>{item.content.button || translateText("Send message")} <ArrowRight size={12}/></>}</button></form>}</>);
+    return orderedCompositeOutput(item, <>{localizeNode(title && <EditableElementPart device={device} item={item} part="title" tag="h2">{title}</EditableElementPart>)}{localizeNode(body && <EditableElementPart device={device} item={item} part="body" tag="p">{body}</EditableElementPart>)}{fields.length ? <form className="fb-demo-form" onSubmit={event => formCapture.submit(event, () => {
+      if (!editorMode && funnelCheckout?.hasPaymentOnPage) {
+        onNotify(translateText('Details saved — complete payment below to confirm your order.'));
+        const payEl = document.querySelector<HTMLElement>('[data-funnel-payment="true"]');
+        payEl?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        return;
+      }
+      onNotify(item.content.successMessage || 'Thanks! Your details have been received.');
+      if (item.content.nextPage) onAction({ ...item, content: { ...item.content, destinationType: 'Next Step', destination: item.content.nextPage } });
+    })}>{localizeNode(fields.map((field,index) => field === 'Message' ? <textarea name="message" key={`${field}-${index}`} placeholder={translateText("Your message")}/> : field === 'Dropdowns' ? <AssetSelect name={`dropdown_${index + 1}`} key={`${field}-${index}`} label="Fitness goals" defaultValue={""} options={[{value:"",label:item.content.dropdownPlaceholder || "What are your goals?",disabled:true},...((item.content.dropdownOptions || "Lose weight\nBuild strength\nImprove overall fitness").split('\n').map(s=>s.trim()).filter(Boolean).map(opt=>({value:opt,label:opt})))]}/> : <input name={field.toLowerCase().replace(/\s+/g, '_')} key={`${field}-${index}`} type={field === 'Email' ? 'email' : field === 'Phone' ? 'tel' : 'text'} placeholder={translateText(field === 'Name' ? 'Your name' : field)}/>))}<button className="fb-site-primary" type="submit" disabled={formCapture.busy} aria-busy={formCapture.busy}>{formCapture.busy ? <><LoaderCircle size={12} className="animate-spin"/>{translateText("Submitting...")}</> : <>{item.content.button || translateText("Submit")} <ArrowRight size={12}/></>}</button></form> : <form className="fb-demo-form fb-custom-form" onSubmit={event => formCapture.submit(event, () => onNotify(item.content.successMessage || 'Thanks! Your message has been received.'))}><label className="fb-custom-field"><span className="fb-field-label">{translateText("Full name")} *</span><input name="name" required placeholder={translateText("Enter your full name")}/></label><label className="fb-custom-field"><span className="fb-field-label">{translateText("Email address")} *</span><input name="email" type="email" required placeholder={translateText("you@example.com")}/></label><label className="fb-custom-field"><span className="fb-field-label">{translateText("Message")} *</span><textarea name="message" required placeholder={translateText("How can we help you?")}/></label><button className="fb-site-primary" type="submit" disabled={formCapture.busy}>{formCapture.busy ? <><LoaderCircle size={12} className="animate-spin"/>{translateText("Submitting...")}</> : <>{item.content.button || translateText("Send message")} <ArrowRight size={12}/></>}</button></form>}</>);
   }
-  if(item.type==='Heading' && item.content.template==='thank-you') return orderedCompositeOutput(item, <div className="fb-thank-you-banner"><motion.span className="fb-thank-you-check" initial={{scale:.65,opacity:0}} animate={{scale:1,opacity:1}} transition={{type:'spring',stiffness:250,damping:15}}><Check size={24}/></motion.span><span className="fb-section-eyebrow">{translateText("APPLICATION RECEIVED")}</span><EditableElementPart device={device} item={item} part="title" tag="h1">{title}</EditableElementPart><EditableElementPart device={device} item={item} part="body" tag="p">{body}</EditableElementPart></div>);
+  if(item.type==='Heading' && item.content.template==='thank-you') {
+    const isOrderFunnel = Boolean(funnelCheckout?.hasPaymentInFunnel || /order|payment/i.test(`${title} ${body}`));
+    const order = !editorMode ? funnelCheckout?.orderConfirmation : null;
+    const verifying = Boolean(!editorMode && funnelCheckout?.orderVerifying);
+    let eyebrow = item.content.eyebrow || translateText(isOrderFunnel ? 'ORDER CONFIRMED' : 'APPLICATION RECEIVED');
+    let resolvedTitle = title;
+    let resolvedBody = body;
+    let statusBadge: string | null = null;
+    if (!editorMode && isOrderFunnel) {
+      if (verifying) {
+        eyebrow = translateText('VERIFYING ORDER');
+        resolvedTitle = translateText('Confirming your order status…');
+        resolvedBody = translateText('Please wait a moment while we verify your payment.');
+      } else if (order && order.status === 'paid' && order.verified) {
+        const money = typeof order.amount === 'number' ? formatCheckoutMoney(order.amount, order.currency, language || 'en') : '';
+        const shortRef = order.orderId ? `#${order.orderId.slice(0, 10).toUpperCase()}` : '';
+        eyebrow = translateText('ORDER CONFIRMED');
+        resolvedTitle = title || translateText('Order Confirmed! Your Access Is Live');
+        resolvedBody = [
+          order.productName && money
+            ? `${translateText('Thank you for your order of')} ${order.productName} (${money}).`
+            : translateText('Thank you for your order! Your payment has been verified.'),
+          shortRef ? `${translateText('Order ID')}: ${shortRef}.` : '',
+          order.credentialsEmailed
+            ? translateText('Check your email for your access details, or open the Customer Portal below.')
+            : '',
+        ].filter(Boolean).join(' ');
+        statusBadge = `${translateText('Paid')}${shortRef ? ` · ${shortRef}` : ''}`;
+      } else if (order && order.status === 'pending') {
+        const money = typeof order.amount === 'number' ? formatCheckoutMoney(order.amount, order.currency, language || 'en') : '';
+        const shortRef = order.orderId ? `#${order.orderId.slice(0, 10).toUpperCase()}` : '';
+        eyebrow = translateText('ORDER REQUEST RECEIVED');
+        resolvedTitle = translateText('Order Request Received — Pending Payment Verification');
+        resolvedBody = [
+          order.productName && money
+            ? `${translateText('We received your order request for')} ${order.productName} (${money}).`
+            : translateText('We received your order request.'),
+          shortRef ? `${translateText('Order reference')}: ${shortRef}.` : '',
+          translateText('Your access will be activated as soon as the seller confirms payment.'),
+        ].filter(Boolean).join(' ');
+        statusBadge = `${translateText('Pending verification')}${shortRef ? ` · ${shortRef}` : ''}`;
+      } else {
+        eyebrow = translateText('ORDER STATUS');
+        resolvedTitle = translateText('No Confirmed Payment Found');
+        resolvedBody = translateText('We could not verify a completed payment for this visit. If you already purchased this offer, sign in to the Customer Portal below.');
+      }
+    }
+    return orderedCompositeOutput(item, <div className="fb-thank-you-banner"><motion.span className="fb-thank-you-check" initial={{scale:.65,opacity:0}} animate={{scale:1,opacity:1}} transition={{type:'spring',stiffness:250,damping:15}}><Check size={24}/></motion.span><span className="fb-section-eyebrow">{eyebrow}</span>{statusBadge && <span style={{display:'inline-flex',alignItems:'center',gap:6,padding:'4px 12px',borderRadius:999,fontSize:12,fontWeight:700,marginBottom:8,background:order?.status==='paid'?'rgba(16,185,129,0.14)':'rgba(245,158,11,0.15)',color:order?.status==='paid'?'#047857':'#b45309'}}>{statusBadge}</span>}<EditableElementPart device={device} item={item} part="title" tag="h1">{resolvedTitle}</EditableElementPart><EditableElementPart device={device} item={item} part="body" tag="p">{resolvedBody}</EditableElementPart></div>);
+  }
   // Sample testimonials from templates ("Alex M. · Sample customer story") stay visible in the editor as a hint, but never reach a live page (QA P21/P32).
   if (item.type === 'Testimonials') { const reviews = parseContentArray<Testimonial>(item.content.testimonials).filter(review => editorMode || !/^sample customer story$/i.test(String((review as { role?: string }).role || '').trim())); if (!editorMode && !reviews.length) return null; return orderedCompositeOutput(item, <><span className="fb-section-eyebrow">{translateText("MEMBER STORIES")}</span>{localizeNode(title && <EditableElementPart device={device} item={item} part="title" tag="h2">{title}</EditableElementPart>)}{localizeNode(reviews.length ? <div className="fb-review-grid">{localizeNode(reviews.map(review => <article key={review.id}>{localizeNode(review.avatar && <img src={review.avatar} alt={translateText("")}/>)}<div className="fb-review-stars">{localizeNode('★'.repeat(Math.max(0,Math.min(5,review.rating))))}</div><blockquote>{localizeNode(review.quote)}</blockquote><b>{localizeNode(review.author)}</b><small>{localizeNode(review.role)}</small></article>))}</div> : body ? <blockquote>{body}</blockquote> : <div className="fb-empty-widget">{translateText("Customer testimonials will appear here.")}</div>)}</>); }
   if (item.type === 'Team') return orderedCompositeOutput(item, <>{localizeNode(title && <EditableElementPart device={device} item={item} part="title" tag="h2">{title}</EditableElementPart>)}{localizeNode(body && <EditableElementPart device={device} item={item} part="body" tag="p">{body}</EditableElementPart>)}{item.content.items ? <div className="fb-inline-cards">{item.content.items.split('|').filter(person=>person.trim()).map(person => <article key={person}><Users size={18}/><b>{localizeNode(person.split('·')[0])}</b><small>{localizeNode(person.split('·')[1] || '')}</small></article>)}</div> : <div className="fb-empty-widget">{translateText("Add team members in Content settings.")}</div>}</>);
@@ -1290,7 +1349,80 @@ export function SectionPreview({ item:source, onAction, onImagePick, onImageDrop
       return <article key={index}><strong>{localizeNode(stat.number)}</strong><span>{localizeNode(stat.label)}</span></article>;
     })}</div> : <div className="fb-empty-widget">{translateText("Add stats in Content settings.")}</div>}</>);
   }
-  if (item.type === 'Button') return orderedCompositeOutput(item, item.content.button ? <button className="fb-site-primary" style={item.content.buttonVariant==='Outline'?{background:'transparent',color:'#7C3AED',border:'1px solid #7C3AED'}:undefined} onClick={() => onAction(item)}>{item.content.button}<ArrowRight size={13}/></button> : <div className="fb-empty-widget">{translateText("Button preview · set a label in the Content panel")}</div>);
+  if (item.type === 'Button') {
+    const isPortalCta =
+      String(item.content.destination || '').trim().startsWith('/portal') ||
+      /member portal|customer portal/i.test(String(item.content.button || ''));
+    const alignJustify =
+      item.styles.textAlign === 'Center'
+        ? 'center'
+        : item.styles.textAlign === 'Right'
+          ? 'flex-end'
+          : 'flex-start';
+
+    if (!editorMode && isPortalCta) {
+      const order = funnelCheckout?.orderConfirmation;
+      if (order && order.status === 'pending') {
+        return orderedCompositeOutput(
+          item,
+          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: alignJustify, gap: 10, maxWidth: 640, marginInline: 'auto' }}>
+            <button type="button" className="fb-site-primary" disabled style={{ opacity: 0.6, cursor: 'not-allowed' }}>
+              {translateText('Awaiting Payment Confirmation')}
+            </button>
+            <button
+              type="button"
+              className="fb-site-primary"
+              style={{ background: 'transparent', color: 'var(--fb-accent, #7C3AED)', border: '1px solid var(--fb-accent, #7C3AED)' }}
+              onClick={() => funnelCheckout?.navigateToOrderOffer()}
+            >
+              {translateText('Back to Offer')}
+            </button>
+          </div>,
+        );
+      }
+      const targetHref =
+        order?.status === 'paid' && order.verified
+          ? (order.loginPortalPath || order.portalPath || '/auth/login?portal=1')
+          : '/auth/login?portal=1';
+      return orderedCompositeOutput(
+        item,
+        <div style={{ display: 'flex', justifyContent: alignJustify, maxWidth: 640, marginInline: 'auto' }}>
+          <a
+            href={targetHref}
+            className="fb-site-primary"
+            style={{
+              textDecoration: 'none',
+              ...(item.content.buttonVariant === 'Outline'
+                ? { background: 'transparent', color: '#7C3AED', border: '1px solid #7C3AED' }
+                : {}),
+            }}
+          >
+            {item.content.button || translateText('Access Member Portal')}
+            {!String(item.content.button || '').includes('→') && <ArrowRight size={13} />}
+          </a>
+        </div>,
+      );
+    }
+
+    return orderedCompositeOutput(
+      item,
+      item.content.button ? (
+        <div style={{ display: 'flex', justifyContent: alignJustify, maxWidth: 640, marginInline: 'auto' }}>
+          <button
+            type="button"
+            className="fb-site-primary"
+            style={item.content.buttonVariant === 'Outline' ? { background: 'transparent', color: '#7C3AED', border: '1px solid #7C3AED' } : undefined}
+            onClick={() => onAction(item)}
+          >
+            {item.content.button}
+            {!String(item.content.button).includes('→') && <ArrowRight size={13} />}
+          </button>
+        </div>
+      ) : (
+        <div className="fb-empty-widget">{translateText("Button preview · set a label in the Content panel")}</div>
+      ),
+    );
+  }
   if (item.type === 'Text' || item.type === 'Heading' || item.type === 'Paragraph') {
     const tag = item.content.headingTag || (item.type === 'Heading' ? 'H2' : 'Paragraph');
     if (tag === 'Paragraph') return orderedCompositeOutput(item, body ? <p className="fb-custom-text" style={textStyle(item,device)} onClick={()=>{if(item.content.destinationType&&item.content.destinationType!=='None')onAction(item);}}>{body}</p> : <div className="fb-empty-widget">{translateText("Empty text · edit in Content settings")}</div>);

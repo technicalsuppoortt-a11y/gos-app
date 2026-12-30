@@ -16,20 +16,55 @@ import { TemplatePriceBadge } from '../../admin/TemplatePriceControls'
 const SOURCE_LABEL: Record<FlowTemplate['source'], string> = { 'built-in': 'upklick', catalog: 'Platform', admin: 'Your team' }
 
 /** "Choose a template": search and categories on the left, cards in the middle, a preview of the picked one. */
-/** Categories as on the Create Automation design. Channel ones match nothing until templates carry a channel. */
-type Cat = { key: string; icon: React.ReactNode; match: (category: string) => boolean; channel?: boolean }
-const PURPOSE: Record<string, string> = { 'Follow-Up': 'Retention', 'Lead Generation': 'Lead capture', 'Booking & Appointments': 'Bookings', 'Sales & Offers': 'Sales', 'Customer Support': 'Support' }
+type Cat = { key: string; icon: React.ReactNode; match: (template: FlowTemplate) => boolean; channel?: boolean }
+
+function normCat(value: string): string {
+  return String(value || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
+}
+
+const PURPOSE_ALIASES: Record<string, string[]> = {
+  'Follow-Up': ['retention', 'follow up', 'followup', 'nurture'],
+  'Lead Generation': ['lead capture', 'lead generation', 'leads', 'capture'],
+  'Booking & Appointments': ['bookings', 'booking', 'booking appointments', 'appointments'],
+  'Sales & Offers': ['sales', 'sales offers', 'offers', 'commerce'],
+  'Customer Support': ['support', 'customer support', 'service', 'help'],
+}
+
+function templateNodeTypes(template: FlowTemplate): Set<string> {
+  const nodes = Object.values(template.graph?.en?.nodes ?? {})
+  return new Set(nodes.map(n => String(n?.type || '')))
+}
+
+function matchesPurpose(template: FlowTemplate, purposeKey: string): boolean {
+  const norm = normCat(template.category)
+  const aliases = PURPOSE_ALIASES[purposeKey] ?? [normCat(purposeKey)]
+  return aliases.includes(norm)
+}
+
+function matchesChannel(template: FlowTemplate, channel: 'whatsapp' | 'instagram' | 'messenger' | 'ads'): boolean {
+  const types = templateNodeTypes(template)
+  const hasInteractiveChat = types.has('send_message') || types.has('question') || types.has('ai_agent')
+  const hasWhatsAppTemplate = types.has('send_template')
+  if (channel === 'whatsapp') return hasWhatsAppTemplate || hasInteractiveChat
+  if (channel === 'instagram' || channel === 'messenger') return hasInteractiveChat && !hasWhatsAppTemplate
+  if (channel === 'ads') {
+    const norm = normCat(template.category)
+    return norm === 'lead capture' || norm === 'lead generation' || norm === 'sales'
+  }
+  return false
+}
+
 const CATS: Cat[] = [
   { key: 'All Templates', icon: <LayoutGrid size={18} />, match: () => true },
-  { key: 'Instagram', icon: <InstagramIcon size={20} />, match: () => false, channel: true },
-  { key: 'Messenger', icon: <MessengerIcon size={20} />, match: () => false, channel: true },
-  { key: 'WhatsApp', icon: <WhatsAppIcon size={20} />, match: () => false, channel: true },
-  { key: 'Ads (Facebook & Instagram)', icon: <FacebookIcon size={20} />, match: () => false, channel: true },
-  { key: 'Follow-Up', icon: <RefreshCw size={18} />, match: c => c === PURPOSE['Follow-Up'] },
-  { key: 'Lead Generation', icon: <UserPlus size={18} />, match: c => c === PURPOSE['Lead Generation'] },
-  { key: 'Booking & Appointments', icon: <CalendarDays size={18} />, match: c => c === PURPOSE['Booking & Appointments'] },
-  { key: 'Sales & Offers', icon: <Tag size={18} />, match: c => c === PURPOSE['Sales & Offers'] },
-  { key: 'Customer Support', icon: <Headphones size={18} />, match: c => c === PURPOSE['Customer Support'] },
+  { key: 'Instagram', icon: <InstagramIcon size={20} />, match: t => matchesChannel(t, 'instagram'), channel: true },
+  { key: 'Messenger', icon: <MessengerIcon size={20} />, match: t => matchesChannel(t, 'messenger'), channel: true },
+  { key: 'WhatsApp', icon: <WhatsAppIcon size={20} />, match: t => matchesChannel(t, 'whatsapp'), channel: true },
+  { key: 'Ads (Facebook & Instagram)', icon: <FacebookIcon size={20} />, match: t => matchesChannel(t, 'ads'), channel: true },
+  { key: 'Follow-Up', icon: <RefreshCw size={18} />, match: t => matchesPurpose(t, 'Follow-Up') },
+  { key: 'Lead Generation', icon: <UserPlus size={18} />, match: t => matchesPurpose(t, 'Lead Generation') },
+  { key: 'Booking & Appointments', icon: <CalendarDays size={18} />, match: t => matchesPurpose(t, 'Booking & Appointments') },
+  { key: 'Sales & Offers', icon: <Tag size={18} />, match: t => matchesPurpose(t, 'Sales & Offers') },
+  { key: 'Customer Support', icon: <Headphones size={18} />, match: t => matchesPurpose(t, 'Customer Support') },
 ]
 
 export function TemplateLibrary({ onUse, onClose, onScratch, onAI }: { onUse: (name: string, graph: Graph) => Promise<void>; onClose: () => void; onScratch?: () => void; onAI?: () => void }) {
@@ -57,13 +92,13 @@ export function TemplateLibrary({ onUse, onClose, onScratch, onAI }: { onUse: (n
 
   // Categories on templates that the design list doesn't name stay reachable under their own name.
   const cats = useMemo<Cat[]>(() => {
-    const known = new Set(Object.values(PURPOSE))
-    const extra = Array.from(new Set(templates.map(t => t.category))).filter(c => !known.has(c))
-    return [...CATS, ...extra.map(c => ({ key: c, icon: <LayoutGrid size={18} />, match: (x: string) => x === c }))]
+    const known = new Set(Object.values(PURPOSE_ALIASES).flat())
+    const extra = Array.from(new Set(templates.map(t => t.category))).filter(c => c && !known.has(normCat(c)))
+    return [...CATS, ...extra.map(c => ({ key: c, icon: <LayoutGrid size={18} />, match: (tpl: FlowTemplate) => normCat(tpl.category) === normCat(c) }))]
   }, [templates])
   const cat = cats.find(c => c.key === category) ?? cats[0]
   const s = q.trim().toLowerCase()
-  const list = templates.filter(t => cat.match(t.category) &&
+  const list = templates.filter(t => cat.match(t) &&
     (!s || [t.name.en, t.name.ar, t.description.en, t.description.ar].some(x => x.toLowerCase().includes(s))))
   const current = picked && templates.find(t => t.id === picked.id) || null
 
@@ -113,7 +148,7 @@ export function TemplateLibrary({ onUse, onClose, onScratch, onAI }: { onUse: (n
             <h3 className="fbt-cats-title">{translateText('Template Categories')}</h3>
             {cats.map((c, i) => (
               <button key={c.key} type="button" className={i === 5 ? 'fbt-cat-sep' : undefined} aria-current={category === c.key ? 'true' : undefined} onClick={() => setCategory(c.key)}>
-                <span className="fbt-cat-name"><span className="fbt-cat-ic" aria-hidden="true">{c.icon}</span>{translateText(c.key)}</span><small>{templates.filter(t => c.match(t.category)).length}</small>
+                <span className="fbt-cat-name"><span className="fbt-cat-ic" aria-hidden="true">{c.icon}</span>{translateText(c.key)}</span><small>{templates.filter(t => c.match(t)).length}</small>
               </button>
             ))}
           </nav>

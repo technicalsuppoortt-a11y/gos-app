@@ -493,7 +493,7 @@ export function BookingPageView({
               </div>
             </div>
           ) : (
-            <form className="bk-form bk-confirm-form" onSubmit={submit}>
+            <form className="bk-form bk-confirm-form" autoComplete="off" onSubmit={submit}>
               <div className="bk-confirm-head">
                 <h2>{translateText('Your details')}</h2>
                 <div className="bk-selected-slot bk-koalendar-selected-slot">
