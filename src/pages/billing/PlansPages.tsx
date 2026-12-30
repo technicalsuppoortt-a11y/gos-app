@@ -1,8 +1,12 @@
 import { useEffect } from 'react';
+import { useSelector } from 'react-redux';
 import { useLocation, useSearchParams } from 'react-router-dom';
 import { AlertTriangle, CreditCard, Coins, Crown, FileText, Gem, Gift, Inbox, Layers, Package, Sparkles, Store, Users, Wallet } from 'lucide-react';
 import { isLive, isPendingGatewayRequest, offerableTools, PLATFORM, useBillingIdentity, useBillingRefresh, useCommunicationWallet, useOwnedClientBilling, usePlans, useProviderWallets, useRequests, useSubscribers, useSubscription, useWallet, WALLET_CURRENCY } from '../../backend/billing';
 import { useAdminUsers } from '../../backend/adminUsers';
+import { isOfficialAffiliateAdminUser } from '../../backend/affiliates';
+import { useEnsureOfficialCatalog } from '../../backend/officialCatalog';
+import type { RootState } from '../../store';
 import { PaymentMethodsPanel } from '../settings/PaymentMethodsPanel';
 import { MySubscription } from './MySubscription';
 import { InvoicesPanel } from './InvoicesPanel';
@@ -137,6 +141,9 @@ export function SuperAdminPlansPage() {
 export function AdminPlansPage() {
   const c = useCopy();
   const identity = useBillingIdentity();
+  const authImpersonation = useSelector((s: RootState) => s.auth.impersonation);
+  const isOfficialOwner = isOfficialAffiliateAdminUser(identity.role, identity.email, authImpersonation);
+  useEnsureOfficialCatalog(isOfficialOwner, identity.uid || 'official');
   useBillingRefresh(!!identity.uid);
   const [params, setParams] = useSearchParams();
   const location = useLocation();

@@ -638,6 +638,7 @@ export function RegistrationLinkModal({
   defaultTrialCredits = 100,
   adminWalletCredits = null,
   isPlatformOwner = false,
+  isOfficialAffiliateOwner = false,
   onClose,
   onSave,
 }: {
@@ -653,6 +654,7 @@ export function RegistrationLinkModal({
   defaultTrialCredits?: number;
   adminWalletCredits?: number | null;
   isPlatformOwner?: boolean;
+  isOfficialAffiliateOwner?: boolean;
   onClose: () => void;
   onSave: (values: {
     id?: string;
@@ -793,8 +795,10 @@ export function RegistrationLinkModal({
       ? 'trial_grant_only'
       : planBillingMode;
 
+  const supportsPlanBilling =
+    accountType === 'USER' || accountType === 'ADMIN';
   const perSignupWalletCost =
-    accountType !== 'USER'
+    !supportsPlanBilling
       ? 0
       : effectiveMode === 'complimentary' && selectedPlan
         ? selectedPlanCredits + Math.max(0, Math.trunc(Number(initialCredits) || 0))
@@ -809,7 +813,19 @@ export function RegistrationLinkModal({
     perSignupWalletCost > adminWalletCredits;
 
   const targetRouteOptions =
-    accountType === 'ADMIN'
+    accountType === 'AFFILIATE'
+      ? [
+          {
+            value: '/affiliate',
+            label: t4(lang, {
+              en: 'Affiliate Partner Portal (/affiliate)',
+              ar: 'بوابة الشركاء والمسوقين (/affiliate)',
+              nl: 'Partnerportaal (/affiliate)',
+              de: 'Partnerportal (/affiliate)',
+            }),
+          },
+        ]
+      : accountType === 'ADMIN'
       ? [
           {
             value: '/admin/dashboard',
@@ -968,6 +984,26 @@ export function RegistrationLinkModal({
         de: 'Angepasste Admin-Tabs',
       }),
     },
+    ...(isOfficialAffiliateOwner || editingLink?.accountType === 'AFFILIATE'
+      ? [
+          {
+            type: 'AFFILIATE' as RegistrationAccountType,
+            icon: <Sparkles size={17} />,
+            title: t4(lang, {
+              en: 'Affiliate Partner',
+              ar: 'شريك بالعمولة',
+              nl: 'Affiliate partner',
+              de: 'Affiliate-Partner',
+            }),
+            hint: t4(lang, {
+              en: 'Free affiliate enrollment',
+              ar: 'تسجيل مجاني كمسوّق بالعمولة',
+              nl: 'Gratis affiliate-registratie',
+              de: 'Kostenlose Affiliate-Anmeldung',
+            }),
+          },
+        ]
+      : []),
   ];
 
   return (
@@ -1065,7 +1101,7 @@ export function RegistrationLinkModal({
             return;
           }
         }
-        if (accountType === 'USER' && effectiveMode === 'complimentary' && !assignedPlanId) {
+        if (supportsPlanBilling && effectiveMode === 'complimentary' && !assignedPlanId) {
           setFormError(
             t4(lang, {
               en: 'Select a specific plan to enable Complimentary / Admin-Granted mode.',
@@ -1102,13 +1138,15 @@ export function RegistrationLinkModal({
                   });
 
           const normalizedTarget =
-            accountType === 'ADMIN'
-              ? targetRoute.startsWith('/admin')
-                ? targetRoute
-                : '/admin/dashboard'
-              : targetRoute.startsWith('/dashboard')
-                ? targetRoute
-                : '/dashboard';
+            accountType === 'AFFILIATE'
+              ? '/affiliate'
+              : accountType === 'ADMIN'
+                ? targetRoute.startsWith('/admin')
+                  ? targetRoute
+                  : '/admin/dashboard'
+                : targetRoute.startsWith('/dashboard')
+                  ? targetRoute
+                  : '/dashboard';
           const parsedTrialDays = Math.max(
             0,
             Math.min(365, Math.trunc(Number(trialDays) || 0)),
@@ -1129,33 +1167,33 @@ export function RegistrationLinkModal({
             existingUsedCount: editingLink?.usedCount,
             active,
             applyFreeTrial:
-              accountType === 'USER'
+              supportsPlanBilling
                 ? effectiveMode === 'complimentary'
                   ? false
                   : applyFreeTrial
                 : false,
             trialDays:
-              accountType === 'USER'
+              supportsPlanBilling
                 ? effectiveMode === 'complimentary'
                   ? null
                   : applyFreeTrial
                     ? Math.max(1, parsedTrialDays || defaultTrialDays)
                     : 0
-                : null,
+                : 0,
             initialCredits:
-              accountType === 'USER'
+              supportsPlanBilling
                 ? effectiveMode === 'complimentary'
                   ? parsedInitialCredits
                   : applyFreeTrial
                     ? parsedInitialCredits
                     : 0
-                : null,
+                : 0,
             assignedPlanId:
-              accountType === 'USER' && assignedPlanId ? assignedPlanId : null,
+              (supportsPlanBilling || accountType === 'AFFILIATE') && assignedPlanId ? assignedPlanId : null,
             assignedPlanName:
-              accountType === 'USER' && assignedPlanId ? selectedPlanName : '',
+              (supportsPlanBilling || accountType === 'AFFILIATE') && assignedPlanId ? selectedPlanName : '',
             planBillingMode:
-              accountType === 'USER' ? effectiveMode : 'trial_grant_only',
+              supportsPlanBilling ? effectiveMode : 'trial_grant_only',
             userPermissions,
             userTemplateId,
             adminPermissions,
@@ -1250,6 +1288,9 @@ export function RegistrationLinkModal({
                 onClick={() => {
                   setAccountType(card.type);
                   setTargetRoute((curr) => {
+                    if (card.type === 'AFFILIATE') {
+                      return '/affiliate';
+                    }
                     if (card.type === 'ADMIN') {
                       return curr.startsWith('/admin') ? curr : '/admin/dashboard';
                     }
@@ -1499,7 +1540,7 @@ export function RegistrationLinkModal({
               onChange={(val) => setTargetRoute(val)}
             />
             <small className="au-reg-limit-hint">
-              {accountType === 'USER' && effectiveMode === 'payment_required'
+              {supportsPlanBilling && effectiveMode === 'payment_required'
                 ? t4(lang, {
                     en: 'Note: "Requires Payment / Approval" opens Checkout first before entering workspace.',
                     ar: 'ملاحظة: وضع "يتطلب الدفع / الموافقة" يوجّه المسجل إلى الدفع أولاً قبل تفعيل الباقة.',
@@ -1518,7 +1559,7 @@ export function RegistrationLinkModal({
       </div>
 
       {/* 3. Conditional Fields by Account Type */}
-      {accountType === 'USER' && (
+      {supportsPlanBilling && (
         <div className="au-reg-entitlements-card">
           {/* 3A. Plan Assignment */}
           <div className="au-modal-field">
@@ -2047,6 +2088,7 @@ export function RegistrationLinksView({
   const userTypeCount = links.filter((l) => l.accountType === 'USER').length;
   const agencyTypeCount = links.filter((l) => l.accountType === 'AGENCY').length;
   const adminTypeCount = links.filter((l) => l.accountType === 'ADMIN').length;
+  const affiliateTypeCount = links.filter((l) => l.accountType === 'AFFILIATE').length;
   const activeCount = links.filter((l) => getEffectiveStatus(l) === 'ACTIVE').length;
   const inactiveCount = links.filter((l) => getEffectiveStatus(l) === 'INACTIVE').length;
   const fullCount = links.filter((l) => getEffectiveStatus(l) === 'FULL').length;
@@ -2085,6 +2127,14 @@ export function RegistrationLinksView({
   };
 
   const roleBadgeLabel = (type: RegistrationAccountType) => {
+    if (type === 'AFFILIATE') {
+      return t4(lang, {
+        en: 'Affiliate Partner',
+        ar: 'شريك بالعمولة',
+        nl: 'Affiliate partner',
+        de: 'Affiliate-Partner',
+      });
+    }
     if (type === 'AGENCY') {
       return t4(lang, {
         en: 'Agency User',
@@ -2199,6 +2249,15 @@ export function RegistrationLinksView({
                     label: roleBadgeLabel('ADMIN'),
                     badge: String(adminTypeCount),
                   },
+                  ...(affiliateTypeCount > 0
+                    ? [
+                        {
+                          value: 'AFFILIATE',
+                          label: roleBadgeLabel('AFFILIATE'),
+                          badge: String(affiliateTypeCount),
+                        },
+                      ]
+                    : []),
                 ]}
                 onChange={(val) => {
                   setTypeFilter(val);
@@ -2439,7 +2498,7 @@ export function RegistrationLinksView({
                               <span>{roleBadgeLabel(link.accountType)}</span>
                             </span>
 
-                            {link.accountType === 'USER' && (
+                            {(link.accountType === 'USER' || link.accountType === 'ADMIN') && (
                               <>
                                 {link.planBillingMode === 'complimentary' && link.assignedPlanId ? (
                                   <span className="au-perm-mini-tag">
@@ -2528,6 +2587,20 @@ export function RegistrationLinksView({
                                   {ALL_AGENCY_TAB_IDS.length}
                                 </span>
                               </button>
+                            )}
+
+                            {link.accountType === 'AFFILIATE' && (
+                              <span className="au-perm-mini-tag">
+                                <Sparkles size={11} />
+                                <span>
+                                  {t4(lang, {
+                                    en: 'Free Affiliate Enrollment · $0 MRR',
+                                    ar: 'تسجيل مجاني كمسوّق بالعمولة · $0 MRR',
+                                    nl: 'Gratis affiliate-registratie · $0 MRR',
+                                    de: 'Kostenlose Affiliate-Anmeldung · $0 MRR',
+                                  })}
+                                </span>
+                              </span>
                             )}
 
                             {link.accountType === 'ADMIN' && (

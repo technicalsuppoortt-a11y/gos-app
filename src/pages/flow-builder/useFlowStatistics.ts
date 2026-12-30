@@ -6,7 +6,7 @@ import { api } from './api'
 
 export type FlowTotals = Record<string, { sent: number; completed: number }>
 
-const STATS_SWR_PREFIX = 'gos.automation.stats.v1:'
+const STATS_SWR_PREFIX = 'gos.automation.stats.v2:'
 const STATS_SWR_TTL_MS = 10 * 60 * 1000
 const STATS_FRESH_SKIP_MS = 20_000
 const MAX_STAT_FLOWS = 24
@@ -138,7 +138,8 @@ export function useFlowStatistics(flows: { id: string; status?: string }[] | nul
           const settledBatch = await Promise.allSettled(
             batch.map(async flow => {
               const nodes = await retryOnRateLimit(() => api.stats(flow.id))
-              const total = Object.values(nodes ?? {}).reduce(
+              const total = // Only steps that message the customer count; CRM, condition and wait steps are not messages.
+                Object.values(nodes ?? {}).filter(node => node.message !== false).reduce(
                 (sum, node) => ({
                   sent: sum.sent + (node.sent || 0),
                   completed: sum.completed + (node.completed || 0),

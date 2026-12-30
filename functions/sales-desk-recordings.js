@@ -10,6 +10,7 @@ import { logger } from 'firebase-functions';
 import { callFrom } from './sales-desk-crm.js';
 import { fileOf } from './sales-desk-knowledge.js';
 import { deskFrom, refuse } from './sales-desk-settings.js';
+import { aiOpen, needAi } from './sales-desk-ai-access.js';
 import { askAi, transcribe, writerReady } from './sales-desk-voice.js';
 
 const DAY = 86400_000, MINUTE = 60_000;
@@ -33,9 +34,9 @@ function bytesOf(value) {
   return Buffer.from(value, 'base64');
 }
 
-/** Whether the platform pays for text, and has the key for it. The account's own switch comes on top of this. */
-export async function textsAllowed(db, now) {
-  return (await db.doc('salesDeskAdmins/platform').get()).data()?.transcripts === true && writerReady(db, now);
+/** Whether the platform pays for text, has the key for it and opened the AI for this account. The account's own switch comes on top of this. */
+export async function textsAllowed(db, tenantId, now) {
+  return (await db.doc('salesDeskAdmins/platform').get()).data()?.transcripts === true && await writerReady(db, now) && aiOpen(db, tenantId);
 }
 
 /** Who talked how much. This is only counted, so it costs nothing. */
@@ -105,7 +106,7 @@ export async function recordingRequest(db, root, uid, input, at, { manager, buck
       ...(sound.length ? [bucket.file(files + partName(take, n)).save(sound, { contentType: row.takes[take].type, resumable: false })] : []),
       ...clean.flatMap((turn, index) => (wanted && turn.sound ? [bucket.file(`${files}turn-${take}-${n}-${index}`).save(turn.sound, { contentType: soundOnly(row.takes[take].type), resumable: false })] : [])),
     ]);
-    const texts = input.last === true && wanted && await textsAllowed(db, at);
+    const texts = input.last === true && wanted && await textsAllowed(db, root.id, at);
     const kept = await db.runTransaction(async tx => {
       const [now, callNow] = (await Promise.all([tx.get(ref), tx.get(callRef)])).map(doc => doc.data());
       if (!now || callNow?.record !== 'yes') return false;
@@ -131,7 +132,7 @@ export async function recordingRequest(db, root, uid, input, at, { manager, buck
   if (call.repUid !== uid) await manager();
   if (input.act === 'open') {
     const { takes, talk, text, lines = [], summary = '', next = '', questions = [], objections = [], startedAt, tidyAt, status } = row;
-    const until = status === 'ready' ? tidyAt.toMillis() : 0, canText = stuck(row, at) && await textsAllowed(db, at);
+    const until = status === 'ready' ? tidyAt.toMillis() : 0, canText = stuck(row, at) && await textsAllowed(db, root.id, at);
     return { status, takes, talk: talk ?? talkOf(row.turns), text, lines, summary, next, questions, objections, startedAt: startedAt.toMillis(), until, canText, repName: row.repName, name: call.visitor?.name ?? '' };
   }
   if (input.act === 'sound') {
@@ -141,7 +142,7 @@ export async function recordingRequest(db, root, uid, input, at, { manager, buck
     return { sound: sound.toString('base64') };
   }
   if (input.act === 'text') {
-    if (!stuck(row, at) || !await textsAllowed(db, at)) throw refuse('failed-precondition', 'text', 'The text could not be written.');
+    if (!stuck(row, at) || !await textsAllowed(db, root.id, at)) throw refuse('failed-precondition', 'text', 'The text could not be written.');
     await limit('recording-texts', 50);
     await ref.update({ text: 'waiting' });
     await callRef.update({ 'recording.text': 'waiting' });
@@ -167,7 +168,7 @@ export async function tidyRecordings(db, { bucket, now = Date.now() }) {
     const root = doc.ref.parent.parent;
     try {
       if (doc.data().status !== 'recording') { await forgetRecording(db, root.id, doc.id, bucket); continue; }
-      const texts = await textsAllowed(db, now), desk = deskFrom((await root.get()).data());
+      const texts = await textsAllowed(db, root.id, now), desk = deskFrom((await root.get()).data());
       await db.runTransaction(async tx => {
         const row = (await tx.get(doc.ref)).data();
         if (row?.status !== 'recording' || row.tidyAt.toMillis() > now) return;
@@ -216,6 +217,7 @@ export async function writeText(db, { tenantId, callId, bucket, now = Date.now }
     return kept ? state : '';
   };
   try {
+    await needAi(db, tenantId);
     const [deskDoc, callDoc] = await Promise.all([db.doc(`salesDesks/${tenantId}`).get(), callRef.get()]), desk = deskFrom(deskDoc.data()), call = callFrom(callDoc);
     const spokenIn = [...new Set([call.visitor?.language, desk.language, 'ar', 'en'].filter(Boolean))], keywords = [...new Set([desk.name, call.repName, call.visitor?.name, ...desk.items.map(item => item.title)].map(word => String(word ?? '').replace(/[<>\r\n]/g, ' ').trim()).filter(Boolean))].slice(0, 40);
     const lines = new Array(spoken.length), queue = spoken.map((turn, index) => ({ turn, index }));
@@ -230,7 +232,7 @@ export async function writeText(db, { tenantId, callId, bucket, now = Date.now }
     if (!said.length) return await save('empty', { lines: [] });
     const numbered = said.map((line, index) => `${index}. ${line.who === 'us' ? 'Our salesperson' : 'Customer'}: ${line.text}`).join('\n').slice(0, 200_000);
     const insight = await askAi(db, {
-      name: 'call_summary', schema: SCHEMA, now: now(), input: numbered,
+      tenantId, name: 'call_summary', schema: SCHEMA, now: now(), input: numbered,
       instructions: `You read the text of one sales call and write a short summary for the sales team, in ${LANGUAGES[desk.language]}.
 - Use only what the lines say. Never add a price, a date, a name or a promise that is not there. The text was written by a machine and can have mistakes; leave out what makes no sense.
 - Describe what was said. Never judge or score our salesperson, and never guess at anyone's feelings, health, faith or origin.

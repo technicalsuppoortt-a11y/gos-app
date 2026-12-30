@@ -3,6 +3,7 @@
  * the Sales folder. The assistant searches all of it with look_up. A file's text counts only after a manager has read and saved it.
  */
 import { logger } from 'firebase-functions';
+import { needAi } from './sales-desk-ai-access.js';
 import { refuse } from './sales-desk-text.js';
 import { askAi } from './sales-desk-voice.js';
 import { PLATFORM_KNOWLEDGE } from './sales-platform-knowledge.js';
@@ -96,7 +97,7 @@ async function readFile(db, tenantId, item, bucket, now) {
   const [data] = await file.download();
   if (!READABLE[type]) return data.toString('utf8').replace(/^\uFEFF/, '').trim().slice(0, ITEM_LETTERS);
   const answer = await askAi(db, {
-    name: 'file', schema: SCHEMA, now, wait: 50_000, file: { type: READABLE[type], data: data.toString('base64') },
+    tenantId, name: 'file', schema: SCHEMA, now, wait: 50_000, file: { type: READABLE[type], data: data.toString('base64') },
     instructions: `You write down what a sales file says, so that a salesperson who cannot open it can answer questions about it.
 - Write in the language of the file. Keep every name, number, price, currency, date and condition exactly as it stands there.
 - Write a table row by row, each row as one line that can be understood alone.
@@ -136,6 +137,7 @@ export async function itemTextRequest(db, root, tenantId, desk, input, now, { bu
   const ref = root.collection('knowledge').doc(textId(item.id));
   if (input.act === 'get') { const { text = '', draft = false } = (await ref.get()).data() ?? {}; return { text, ...(draft ? { draft } : {}) }; }
   if (input.act === 'read') {
+    await needAi(db, tenantId);
     await limit();
     try {
       const text = await readFile(db, tenantId, item, bucket(), now);

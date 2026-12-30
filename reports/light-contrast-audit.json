@@ -1,10 +1,10 @@
 {
-  "scannedStylesheets": 159,
+  "scannedStylesheets": 160,
   "correctedDeclarations": 880,
   "correctedVariables": 14,
   "referenceSurface": "#ffffff",
   "minimumRatio": 4.5,
-  "utilityOccurrences": 237,
+  "utilityOccurrences": 258,
   "utilities": [
     {
       "file": "src/components/common/PagePlaceholder.tsx",
@@ -322,68 +322,143 @@
       "utility": "text-slate-100"
     },
     {
+      "file": "src/pages/auth/OfficialPlanRegistrationView.tsx",
+      "line": 579,
+      "utility": "text-slate-400"
+    },
+    {
+      "file": "src/pages/auth/OfficialPlanRegistrationView.tsx",
+      "line": 600,
+      "utility": "text-slate-400"
+    },
+    {
+      "file": "src/pages/auth/OfficialPlanRegistrationView.tsx",
+      "line": 618,
+      "utility": "text-slate-400"
+    },
+    {
+      "file": "src/pages/auth/OfficialPlanRegistrationView.tsx",
+      "line": 642,
+      "utility": "text-slate-400"
+    },
+    {
+      "file": "src/pages/auth/OfficialPlanRegistrationView.tsx",
+      "line": 662,
+      "utility": "text-slate-400"
+    },
+    {
+      "file": "src/pages/auth/OfficialPlanRegistrationView.tsx",
+      "line": 676,
+      "utility": "text-slate-400"
+    },
+    {
+      "file": "src/pages/auth/OfficialPlanRegistrationView.tsx",
+      "line": 700,
+      "utility": "text-slate-400"
+    },
+    {
+      "file": "src/pages/auth/OfficialPlanRegistrationView.tsx",
+      "line": 735,
+      "utility": "text-slate-400"
+    },
+    {
+      "file": "src/pages/auth/OfficialPlanRegistrationView.tsx",
+      "line": 752,
+      "utility": "text-slate-400"
+    },
+    {
+      "file": "src/pages/auth/OfficialPlanRegistrationView.tsx",
+      "line": 762,
+      "utility": "text-slate-400"
+    },
+    {
+      "file": "src/pages/auth/OfficialPlanRegistrationView.tsx",
+      "line": 779,
+      "utility": "text-slate-400"
+    },
+    {
+      "file": "src/pages/auth/OfficialPlanRegistrationView.tsx",
+      "line": 788,
+      "utility": "text-slate-400"
+    },
+    {
+      "file": "src/pages/auth/OfficialPlanRegistrationView.tsx",
+      "line": 791,
+      "utility": "text-slate-400"
+    },
+    {
+      "file": "src/pages/auth/OfficialPlanRegistrationView.tsx",
+      "line": 820,
+      "utility": "text-slate-500"
+    },
+    {
+      "file": "src/pages/auth/OfficialPlanRegistrationView.tsx",
+      "line": 830,
+      "utility": "text-slate-400"
+    },
+    {
       "file": "src/pages/auth/PublicRegistrationLinkPage.tsx",
-      "line": 435,
+      "line": 572,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/auth/PublicRegistrationLinkPage.tsx",
-      "line": 465,
+      "line": 602,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/auth/PublicRegistrationLinkPage.tsx",
-      "line": 497,
+      "line": 634,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/auth/PublicRegistrationLinkPage.tsx",
-      "line": 524,
-      "utility": "text-slate-400"
-    },
-    {
-      "file": "src/pages/auth/PublicRegistrationLinkPage.tsx",
-      "line": 560,
-      "utility": "text-slate-400"
-    },
-    {
-      "file": "src/pages/auth/PublicRegistrationLinkPage.tsx",
-      "line": 576,
-      "utility": "text-slate-400"
-    },
-    {
-      "file": "src/pages/auth/PublicRegistrationLinkPage.tsx",
-      "line": 614,
-      "utility": "text-slate-400"
-    },
-    {
-      "file": "src/pages/auth/PublicRegistrationLinkPage.tsx",
-      "line": 631,
-      "utility": "text-slate-400"
-    },
-    {
-      "file": "src/pages/auth/PublicRegistrationLinkPage.tsx",
-      "line": 648,
+      "line": 661,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/auth/PublicRegistrationLinkPage.tsx",
       "line": 697,
-      "utility": "text-slate-500"
-    },
-    {
-      "file": "src/pages/auth/PublicRegistrationLinkPage.tsx",
-      "line": 717,
-      "utility": "text-slate-500"
-    },
-    {
-      "file": "src/pages/auth/PublicRegistrationLinkPage.tsx",
-      "line": 733,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/auth/PublicRegistrationLinkPage.tsx",
-      "line": 759,
+      "line": 713,
+      "utility": "text-slate-400"
+    },
+    {
+      "file": "src/pages/auth/PublicRegistrationLinkPage.tsx",
+      "line": 751,
+      "utility": "text-slate-400"
+    },
+    {
+      "file": "src/pages/auth/PublicRegistrationLinkPage.tsx",
+      "line": 768,
+      "utility": "text-slate-400"
+    },
+    {
+      "file": "src/pages/auth/PublicRegistrationLinkPage.tsx",
+      "line": 785,
+      "utility": "text-slate-400"
+    },
+    {
+      "file": "src/pages/auth/PublicRegistrationLinkPage.tsx",
+      "line": 834,
+      "utility": "text-slate-500"
+    },
+    {
+      "file": "src/pages/auth/PublicRegistrationLinkPage.tsx",
+      "line": 854,
+      "utility": "text-slate-500"
+    },
+    {
+      "file": "src/pages/auth/PublicRegistrationLinkPage.tsx",
+      "line": 870,
+      "utility": "text-slate-400"
+    },
+    {
+      "file": "src/pages/auth/PublicRegistrationLinkPage.tsx",
+      "line": 896,
       "utility": "text-slate-100"
     },
     {
@@ -519,6 +594,36 @@
     {
       "file": "src/pages/billing/InvoicesPanel.tsx",
       "line": 889,
+      "utility": "text-slate-500"
+    },
+    {
+      "file": "src/pages/billing/OfficialUpgradeSection.tsx",
+      "line": 291,
+      "utility": "text-slate-500"
+    },
+    {
+      "file": "src/pages/billing/OfficialUpgradeSection.tsx",
+      "line": 388,
+      "utility": "text-slate-500"
+    },
+    {
+      "file": "src/pages/billing/OfficialUpgradeSection.tsx",
+      "line": 463,
+      "utility": "text-slate-500"
+    },
+    {
+      "file": "src/pages/billing/OfficialUpgradeSection.tsx",
+      "line": 471,
+      "utility": "text-slate-500"
+    },
+    {
+      "file": "src/pages/billing/OfficialUpgradeSection.tsx",
+      "line": 479,
+      "utility": "text-slate-500"
+    },
+    {
+      "file": "src/pages/billing/OfficialUpgradeSection.tsx",
+      "line": 532,
       "utility": "text-slate-500"
     },
     {
@@ -1138,22 +1243,22 @@
     },
     {
       "file": "src/pages/settings/BillingPanel.tsx",
-      "line": 609,
+      "line": 611,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/settings/BillingPanel.tsx",
-      "line": 728,
+      "line": 730,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/settings/BillingPanel.tsx",
-      "line": 806,
+      "line": 808,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/settings/BillingPanel.tsx",
-      "line": 828,
+      "line": 830,
       "utility": "text-slate-500"
     },
     {

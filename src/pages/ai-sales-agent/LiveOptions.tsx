@@ -1,6 +1,7 @@
 import { useMemo, useState, type FormEvent } from 'react';
-import { ArrowRight, CalendarDays, Check, Loader2 } from 'lucide-react';
+import { ArrowRight, Check, Loader2 } from 'lucide-react';
 import { useCopy } from './copy';
+import { Icon3D } from './Icon3D';
 import { readDevice } from './device';
 import { countChoice, leaveDetails, refusal, type DeskFallback, type PublicDesk, type SavedCall, type Visitor } from './liveApi';
 import { VideoPlayer } from './SharedView';
@@ -30,7 +31,7 @@ export function LiveOptions({ desk, call }: { desk: PublicDesk; call: SavedCall 
   const one = (option: DeskFallback) => {
     if (option.kind === 'booking') return (
       <a key="booking" className="slv-card slv-book" href={`/book/${encodeURIComponent(option.slug)}`} onClick={() => countChoice(desk.id, 'booking', call)}>
-        <span className="slv-file-icon"><CalendarDays size={20} /></span><span><b>{t('Pick a time', 'اختر موعدًا')}</b><small>{t('Book a call for when it suits you.', 'احجز مكالمة في الوقت المناسب لك.')}</small></span><ArrowRight size={18} className="slv-flip" />
+        <Icon3D name="calendar" size={38} /><span><b>{t('Pick a time', 'اختر موعدًا')}</b><small>{t('Book a call for when it suits you.', 'احجز مكالمة في الوقت المناسب لك.')}</small></span><ArrowRight size={18} className="slv-flip" />
       </a>
     );
     if (option.kind === 'video') return (

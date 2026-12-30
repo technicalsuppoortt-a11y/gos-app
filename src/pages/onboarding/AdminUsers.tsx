@@ -52,6 +52,8 @@ import { backendError } from '../../backend/firebase';
 import { showToast } from '../../utils/toast';
 import { safeDate } from '../../utils/safeDate';
 import { switchToUser } from '../../backend/impersonation';
+import { isOfficialAffiliateAdminUser } from '../../backend/affiliates';
+import { useEnsureOfficialCatalog } from '../../backend/officialCatalog';
 import {
   PLATFORM,
   effectiveStatus,
@@ -470,6 +472,13 @@ export function AdminUsers() {
 
   // Admin workspace branding & Registration Page Links
   const currentUser = useSelector((s: RootState) => s.auth.user);
+  const authImpersonation = useSelector((s: RootState) => s.auth.impersonation);
+  const isOfficialAffiliateOwner = isOfficialAffiliateAdminUser(
+    identity.role,
+    currentUser?.email || identity.email,
+    authImpersonation,
+  );
+  useEnsureOfficialCatalog(isOfficialAffiliateOwner, identity.uid || 'official');
   const phoenixBrand = usePhoenixBrand();
   const { effective: workspaceBrand, hasWorkspaceTheme } = useWorkspacePreferences();
   const adminBrandName =
@@ -2529,6 +2538,7 @@ export function AdminUsers() {
         defaultTrialCredits={trialDoc?.aiCredits ?? trialDoc?.credits ?? 100}
         adminWalletCredits={adminOwnWallet?.balance ?? null}
         isPlatformOwner={identity.role === 'SUPER_ADMIN'}
+        isOfficialAffiliateOwner={isOfficialAffiliateOwner}
         onClose={() => {
           setRegLinkModalOpen(false);
           setEditingRegLink(null);

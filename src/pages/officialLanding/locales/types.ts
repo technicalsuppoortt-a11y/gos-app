@@ -225,6 +225,7 @@ export interface OfficialLandingCopy {
     oneTime: string;
     subAccountsLabel: string;
     subAccountsHint: string;
+    noCreditCard: string;
     direct: {
       name: string;
       tagline: string;

@@ -1,6 +1,6 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   ArrowRight,
   BadgeCheck,
@@ -37,14 +37,22 @@ import { showToast } from '../../utils/toast';
 import { LegalLinks } from '../legal/LegalLinks';
 import { readPersistedReferralCode } from '../../backend/affiliates';
 import {
+  ensureOfficialPublicLink,
+  isOfficialPlanSlug,
+  type OfficialPlanKey,
+} from '../../backend/officialCatalog';
+import {
   registerAccountViaLink,
   t4,
   usePublicRegistrationLink,
+  type RegisterFromLinkResult,
 } from '../onboarding/adminPermissionsAndLinks';
+import { OfficialPlanRegistrationView } from './OfficialPlanRegistrationView';
 import './login-page.css';
 
 export const PublicRegistrationLinkPage: React.FC = () => {
   const { linkId = '' } = useParams<{ linkId: string }>();
+  const [searchParams] = useSearchParams();
   const uiLang = useUILanguage();
   const dispatch = useDispatch();
   const navigate = useNavigate();
@@ -58,6 +66,22 @@ export const PublicRegistrationLinkPage: React.FC = () => {
 
   const { link, loading, notFound, error: linkLoadError } =
     usePublicRegistrationLink(linkId);
+  const [autoSeedingOfficial, setAutoSeedingOfficial] = useState(false);
+  const triedSeedRef = useRef<string>('');
+  const officialSlugMatch = isOfficialPlanSlug(linkId)
+    ? (linkId.trim().toLowerCase() as OfficialPlanKey)
+    : null;
+
+  useEffect(() => {
+    if (!notFound || !officialSlugMatch || triedSeedRef.current === officialSlugMatch) return;
+    triedSeedRef.current = officialSlugMatch;
+    setAutoSeedingOfficial(true);
+    void ensureOfficialPublicLink(officialSlugMatch)
+      .catch(() => null)
+      .finally(() => {
+        setAutoSeedingOfficial(false);
+      });
+  }, [notFound, officialSlugMatch]);
 
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
@@ -287,6 +311,119 @@ export const PublicRegistrationLinkPage: React.FC = () => {
     }
   };
 
+  const navigateAfterRegistration = (result: RegisterFromLinkResult) => {
+    if (!link) return;
+    if (result.role === 'AFFILIATE') {
+      navigate('/affiliate', { replace: true });
+    } else if (result.role === 'ADMIN') {
+      const adminDest =
+        result.targetRoute?.startsWith('/admin')
+          ? result.targetRoute
+          : link.targetRoute?.startsWith('/admin')
+            ? link.targetRoute
+            : '/admin/dashboard';
+      navigate(adminDest, { replace: true });
+    } else if (
+      result.requiresCheckout ||
+      (link.accountType === 'USER' &&
+        link.planBillingMode === 'payment_required') ||
+      (link.accountType === 'USER' &&
+        !link.applyFreeTrial &&
+        result.planAssigned === false)
+    ) {
+      const planParam = result.checkoutPlanId || link.assignedPlanId;
+      const billingUrl = planParam
+        ? `/dashboard/settings/billing?tab=plans&checkoutPlan=${encodeURIComponent(planParam)}`
+        : '/dashboard/settings/billing?tab=plans';
+      navigate(billingUrl, { replace: true });
+    } else {
+      const userDest =
+        result.targetRoute?.startsWith('/dashboard')
+          ? result.targetRoute
+          : link.targetRoute?.startsWith('/dashboard')
+            ? link.targetRoute
+            : '/dashboard';
+      navigate(userDest, { replace: true });
+    }
+  };
+
+  const submitOfficialRegistration = async (payload: {
+    name: string;
+    email: string;
+    password: string;
+    businessName?: string;
+    phone?: string;
+    selectedSubAccountsTier?: number;
+    businessNiche?: string;
+    setupCallNotes?: string;
+    promotionChannel?: string;
+    promotionPlan?: string;
+  }): Promise<RegisterFromLinkResult | null> => {
+    if (busy || !link || unavailableReason) return null;
+    setBusy(true);
+    setSubmitError('');
+    try {
+      if (authState.isAuthenticated) {
+        await logoutFirebase().catch(() => {});
+      }
+      const refCode = readPersistedReferralCode();
+      const result = await registerAccountViaLink({
+        linkId: link.id,
+        ...payload,
+        language: lang,
+        requestId,
+        ...(refCode ? { refCode } : {}),
+      });
+      dispatch(loginSuccess(result.session));
+      showToast.success(
+        t4(lang, {
+          en: `Welcome, ${result.session.user.name}! Your account is ready.`,
+          ar: `مرحباً ${result.session.user.name}! تم إنشاء حسابك بنجاح.`,
+          nl: `Welkom, ${result.session.user.name}! Uw account is klaar.`,
+          de: `Willkommen, ${result.session.user.name}! Ihr Konto ist bereit.`,
+        }),
+      );
+      return result;
+    } catch (err) {
+      setRequestId(crypto.randomUUID().replace(/-/g, ''));
+      const message = backendError(err);
+      setSubmitError(message);
+      showToast.error(message);
+      return null;
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const resolvedOfficialKey: OfficialPlanKey | null =
+    link && !unavailableReason
+      ? isOfficialPlanSlug(link.officialPlanKey)
+        ? link.officialPlanKey
+        : isOfficialPlanSlug(link.id)
+          ? link.id
+          : null
+      : null;
+
+  if (!loading && !autoSeedingOfficial && link && resolvedOfficialKey) {
+    return (
+      <OfficialPlanRegistrationView
+        planKey={resolvedOfficialKey}
+        link={link}
+        initialAccountsParam={searchParams.get('accounts')}
+        lang={lang}
+        currentLang={currentLang}
+        currentTheme={currentTheme === 'dark' ? 'dark' : 'light'}
+        busy={busy}
+        submitError={submitError}
+        onClearError={() => setSubmitError('')}
+        onToggleTheme={() => dispatch(toggleTheme())}
+        onLanguageChange={handleLanguageChange}
+        onSubmitRegistration={submitOfficialRegistration}
+        onNavigateAfterSuccess={navigateAfterRegistration}
+      />
+    );
+  }
+
   return (
     <main
       lang={lang}
@@ -357,7 +494,7 @@ export const PublicRegistrationLinkPage: React.FC = () => {
 
         {/* Body Content */}
         <div className="login-form-content mx-auto my-auto w-full max-w-md py-6">
-          {loading ? (
+          {loading || autoSeedingOfficial ? (
             <div
               role="status"
               className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-slate-200/80 bg-slate-50/70 px-6 py-12 text-center dark:border-slate-800 dark:bg-[#191a27]"

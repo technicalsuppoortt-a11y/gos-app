@@ -525,6 +525,7 @@ export const ar: OfficialLandingCopy = {
     oneTime: 'دفعة واحدة',
     subAccountsLabel: 'حسابات العملاء (الحسابات الفرعية)',
     subAccountsHint: 'توسّع بسلاسة من 50 حتى 1,000 حساب عميل في أي وقت.',
+    noCreditCard: 'لا يحتاج لحفظ بيانات بطاقة ائتمان',
     direct: {
       name: 'المبيعات المباشرة',
       tagline: 'كل ما يحتاجه مشروعك في منصة واحدة.',

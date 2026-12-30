@@ -26,6 +26,8 @@ export type BookingPage = {
   minNotice: number; maxAdvanceBooking: number; bufferTime: number; startIncrement: number | 'use-duration';
   groupCapacity: number; dailyLimit: number; fixedDateRange: { start: string; end: string };
   questions: Question[]; requireApproval: boolean;
+  defaultCountryCode?: string;
+  automation?: import('../../../functions/booking-automation.js').CalendarAutomation;
   qualificationQuestions?: QualificationQuestion[];
   afterBooking: AfterBooking;
   brandSnapshot?: BookingBrandSnapshot;

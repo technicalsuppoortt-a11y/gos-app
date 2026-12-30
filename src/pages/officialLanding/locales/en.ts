@@ -525,6 +525,7 @@ export const en: OfficialLandingCopy = {
     oneTime: 'one-time',
     subAccountsLabel: 'Client Accounts (Sub-Accounts)',
     subAccountsHint: 'Scale from 50 to 1,000 client sub-accounts anytime.',
+    noCreditCard: 'No credit card required',
     direct: {
       name: 'Direct Sales',
       tagline: 'All-in-one for your own business.',

@@ -525,6 +525,7 @@ export const de: OfficialLandingCopy = {
     oneTime: 'einmalig',
     subAccountsLabel: 'Kundenkonten (Unterkonten)',
     subAccountsHint: 'Jederzeit von 50 auf bis zu 1.000 Konten skalieren.',
+    noCreditCard: 'Keine Kreditkarte erforderlich',
     direct: {
       name: 'Direct Sales',
       tagline: 'All-in-One für Ihr eigenes Unternehmen.',

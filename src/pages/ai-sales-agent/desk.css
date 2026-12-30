@@ -19,8 +19,10 @@
 .sdk-status button[aria-checked=true][data-status=break]::before{background:#F59E0B}
 .sdk-status button[aria-checked=true][data-status=offline]::before{background:var(--sac-dot-off)}
 .sdk-nav{display:flex;gap:4px;overflow-x:auto;border-bottom:1px solid var(--sac-line);scrollbar-width:none}
-.sdk-nav button{display:inline-flex;align-items:center;gap:8px;flex:none;min-height:46px;padding:0 14px;border:0;border-bottom:3px solid transparent;background:none;color:var(--sac-text);font-size:14px;font-weight:700;cursor:pointer}
+.sdk-nav button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;flex:1 0 auto;padding:8px 14px 8px;border:0;border-bottom:3px solid transparent;background:none;color:var(--sac-text);font-size:14px;font-weight:700;cursor:pointer}
 .sdk-nav button[aria-current=page]{border-color:var(--sac-accent);color:var(--sac-accent)}
+.sdk-nav button:is(:hover,:focus-visible,[aria-current=page]) .sac-3d{transform:translateY(-2px) scale(1.08)}
+@media (prefers-reduced-motion:reduce){.sac-3d{transition:none!important}}
 
 .sdk-top{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:18px}
 .sdk-layer{font-family:Inter,'DM Sans',system-ui,sans-serif} /* Same letters as the dashboard, which it floats over. */
@@ -396,7 +398,7 @@ body:has(.sdk-room)>.ms-modal-backdrop{z-index:2147481500}
 .sdk-suggestion small{color:var(--sac-text);font-size:13px}
 .sdk-knows-parts{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:9px;margin-top:14px}
 .sdk-knows-parts button{position:relative;display:grid;gap:3px;justify-items:start;min-height:92px;padding:13px 14px;border:1px solid var(--sac-line);border-radius:14px;background:var(--sac-card);color:var(--sac-ink);font:inherit;font-size:14px;text-align:start;cursor:pointer}
-.sdk-knows-parts svg{margin-bottom:3px;color:var(--sac-accent)}
+.sdk-knows-parts img{margin-bottom:3px}
 .sdk-knows-parts span{color:var(--sac-text);font-size:13px}
 .sdk-knows-parts button::after{content:'';position:absolute;inset-block-start:16px;inset-inline-end:14px;width:9px;height:9px;border-radius:50%;background:var(--sac-switch)}
 .sdk-knows-parts button[data-state=good]::after{background:#16A34A}
@@ -655,8 +657,7 @@ body:has(.sdk-room)>.ms-modal-backdrop{z-index:2147481500}
 .sdk-kinds{display:flex;flex-wrap:wrap;align-items:flex-end;gap:14px}
 .sdk-kinds>div{flex:1 1 560px;display:grid;grid-template-columns:repeat(auto-fit,minmax(116px,1fr));gap:8px}
 .sdk-kinds>label{flex:0 1 170px}
-.sdk-kinds button{display:flex;align-items:center;justify-content:center;gap:9px;min-height:54px;padding:8px 10px;border:1px solid var(--sac-line);border-radius:13px;background:var(--sac-card);color:var(--sac-ink);font-size:13.5px;font-weight:700;line-height:1.3;cursor:pointer}
-.sdk-kinds button svg{flex:none;color:var(--sac-accent)}
+.sdk-kinds button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;min-height:82px;padding:9px 6px;overflow-wrap:anywhere;hyphens:auto;border:1px solid var(--sac-line);border-radius:13px;background:var(--sac-card);color:var(--sac-ink);font-size:13.5px;font-weight:700;line-height:1.3;cursor:pointer}
 .sdk-kinds button[aria-checked=true]{border-color:var(--sac-accent);background:var(--sac-soft);box-shadow:inset 0 0 0 1px var(--sac-accent)}
 .sdk-settings .sdk-kinds>div{grid-template-columns:repeat(3,minmax(0,1fr))}
 .sdk-details{min-width:0}
@@ -694,4 +695,4 @@ body:has(.sdk-room)>.ms-modal-backdrop{z-index:2147481500}
   .sdk-gallery-own{grid-column:1;grid-row:3}
   .sdk-gallery>footer{position:sticky;inset-block-end:0;z-index:2}
 }
-@media (max-width:560px){.sdk-kinds>div,.sdk-settings .sdk-kinds>div{flex-basis:100%;grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:560px){.sdk-kinds>div,.sdk-settings .sdk-kinds>div{flex-basis:100%;grid-template-columns:repeat(3,minmax(0,1fr))}}

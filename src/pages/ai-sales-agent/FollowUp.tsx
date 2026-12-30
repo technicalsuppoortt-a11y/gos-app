@@ -10,7 +10,7 @@ import { refusal } from './liveApi';
 
 const languageOf = (call: CallRecord, own: Language) => LOCALE_OPTIONS.find(option => option.code === call.visitor.language)?.code ?? own;
 
-/** The email after a call. The AI fills it in once, the salesperson changes what they like, and only their press sends it. */
+/** The email after a call. Where the AI is open it fills this in once, the salesperson changes what they like, and only their press sends it. */
 export function FollowUp({ call, onDone }: { call: CallRecord; onDone: () => void }) {
   const { t, language: own } = useCopy();
   const [language, setLanguage] = useState<Language>(() => languageOf(call, own));
@@ -20,11 +20,13 @@ export function FollowUp({ call, onDone }: { call: CallRecord; onDone: () => voi
   const [busy, setBusy] = useState<'' | 'draft' | 'send' | 'sent'>('draft');
   const [error, setError] = useState('');
   const [offline, setOffline] = useState(false);
+  /** Without the AI the salesperson writes it, so nothing may replace their words. */
+  const [byHand, setByHand] = useState(false);
   const [copied, setCopied] = useState(false);
   const draft = useCallback(async (wanted: Language) => {
     setBusy('draft');
     setError('');
-    try { const mail = await draftFollowUp(call.id, wanted); setSubject(mail.subject); setBody(mail.body); setCheck(mail.check); } catch (failure) { setError(deskError(failure, t)); }
+    try { const mail = await draftFollowUp(call.id, wanted); setSubject(mail.subject); setBody(mail.body); setCheck(mail.check); setByHand(mail.ai === false); } catch (failure) { setError(deskError(failure, t)); }
     setBusy('');
     // eslint-disable-next-line react-hooks/exhaustive-deps -- a new language of the page must not write the email again
   }, [call.id]);
@@ -47,7 +49,7 @@ export function FollowUp({ call, onDone }: { call: CallRecord; onDone: () => voi
         <p>{t('To', 'إلى')} <bdi dir="ltr">{call.visitor.email}</bdi></p>
       </header>
       {call.mails?.map(mail => <p key={mail.at} className="sdk-mailed"><Check size={15} />{t('Sent {date}: {subject}', 'أُرسلت {date}: {subject}', { date: when(mail.at, own), subject: mail.subject })}</p>)}
-      <label>{t('Language', 'اللغة')}<select value={language} disabled={Boolean(busy)} onChange={event => { const next = event.target.value as Language; setLanguage(next); void draft(next); }}>{LOCALE_OPTIONS.map(option => <option key={option.code} value={option.code}>{option.nativeLabel}</option>)}</select></label>
+      <label>{t('Language', 'اللغة')}<select value={language} disabled={Boolean(busy)} onChange={event => { const next = event.target.value as Language; setLanguage(next); if (!byHand) void draft(next); }}>{LOCALE_OPTIONS.map(option => <option key={option.code} value={option.code}>{option.nativeLabel}</option>)}</select></label>
       {busy === 'draft' ? <p className="sdk-drafting" role="status"><Loader2 size={18} className="sac-spin" />{t('The AI is writing a first version…', 'الذكاء الاصطناعي يكتب نسخة أولى…')}</p> : <>
         <label>{t('Subject', 'العنوان')}<input required dir="auto" maxLength={150} value={subject} onChange={event => setSubject(event.target.value)} /></label>
         <label>{t('Message', 'الرسالة')}<textarea required rows={11} dir="auto" maxLength={5000} value={body} onChange={event => setBody(event.target.value)} /></label>
@@ -58,7 +60,7 @@ export function FollowUp({ call, onDone }: { call: CallRecord; onDone: () => voi
       <footer>
         <button type="submit" className="sac-primary" disabled={Boolean(busy) || !subject.trim() || !body.trim()}>{busy === 'send' ? <Loader2 size={17} className="sac-spin" /> : <Send size={16} className="slv-flip" />}{t('Send', 'إرسال')}</button>
         {offline ? <button type="button" className="sac-secondary" onClick={() => void copy()}>{copied ? <Check size={16} /> : <CopyIcon size={16} />}{copied ? t('Copied', 'تم النسخ') : t('Copy the text', 'انسخ النص')}</button>
-          : <button type="button" className="sac-secondary" disabled={Boolean(busy)} onClick={() => void draft(language)}><Sparkles size={16} />{t('Write it again', 'اكتبها من جديد')}</button>}
+          : !byHand && <button type="button" className="sac-secondary" disabled={Boolean(busy)} onClick={() => void draft(language)}><Sparkles size={16} />{t('Write it again', 'اكتبها من جديد')}</button>}
         <button type="button" className="sac-secondary" disabled={busy === 'send'} onClick={onDone}>{t('Not now', 'ليس الآن')}</button>
       </footer>
     </form>

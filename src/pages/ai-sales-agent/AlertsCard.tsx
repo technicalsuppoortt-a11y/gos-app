@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import { BellRing, Loader2, Smartphone, X } from 'lucide-react';
+import { Loader2, Smartphone, X } from 'lucide-react';
 import { alertsHere, listAlerts, testAlert, thisDevice, turnOffAlerts, turnOnAlerts, type AlertList } from './alerts';
 import { useCopy } from './copy';
+import { Icon3D } from './Icon3D';
 import { deskError } from './deskText';
 
 /** Alerts on this person's own phone or computer, so a call reaches them with the page closed. */
@@ -33,7 +34,7 @@ export function AlertsCard() {
   return (
     <section className="sac-card sdk-alerts">
       <div className="sdk-alerts-head">
-        <span className="sdk-avatar" aria-hidden="true"><BellRing size={18} /></span>
+        <Icon3D name="alerts" size={40} />
         <div>
           <h2>{t('Alerts on your phone', 'تنبيهات على هاتفك')}</h2>
           <p>{isOn ? t('While you are Available, this device gets an alert when a visitor calls, even with the page closed.', 'طالما حالتك متاح، يصلك تنبيه على هذا الجهاز عند اتصال زائر، حتى والصفحة مغلقة.') : t('Get an alert when a visitor calls, even with this page closed. Turn it on from the phone you carry with you.', 'يصلك تنبيه عند اتصال زائر، حتى والصفحة مغلقة. فعّله من الهاتف الذي تحمله معك.')}</p>

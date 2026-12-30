@@ -132,7 +132,23 @@ export function offerableTools(sub, now) {
 }
 export function planSnapshot(plan) {
   const aiCredits = plan.aiCredits ?? plan.credits ?? 0;
-  return { id: plan.id, kind: plan.kind, name: plan.name, billingType: plan.billingType, durationDays: plan.durationDays ?? null, price: plan.price, currency: plan.currency, credits: aiCredits, aiCredits, emailCredits: plan.emailCredits ?? 0, tools: plan.tools ?? [], channels: plan.channels ?? [], limits: plan.limits ?? {} };
+  return {
+    id: plan.id,
+    kind: plan.kind,
+    name: plan.name,
+    billingType: plan.billingType,
+    durationDays: plan.durationDays ?? null,
+    price: plan.price,
+    currency: plan.currency,
+    credits: aiCredits,
+    aiCredits,
+    emailCredits: plan.emailCredits ?? 0,
+    tools: plan.tools ?? [],
+    channels: plan.channels ?? [],
+    limits: plan.limits ?? {},
+    ...(plan.businessSetupPackage ? { businessSetupPackage: true } : {}),
+    ...(plan.officialPlanKey ? { officialPlanKey: plan.officialPlanKey } : {}),
+  };
 }
 
 // ───────────────────────── validation ─────────────────────────
@@ -167,9 +183,13 @@ export function normalizePlan(input, { ownerId, allowedTools = null, existing = 
   const name = pair(input.name, 80, 'Plan name', true);
   const features = { en: lines(input.features?.en, 'Feature'), ar: lines(input.features?.ar, 'Feature') };
   const price = kind === 'trial' ? 0 : amount(input.price, 'Price');
+  const rawTargetType = input.targetAccountType ?? existing?.targetAccountType ?? null;
+  const targetAccountType = ['USER', 'ADMIN', 'AFFILIATE'].includes(rawTargetType) ? rawTargetType : null;
+  const isFreeJoin = Boolean(input.isFreeJoin ?? existing?.isFreeJoin ?? (targetAccountType === 'AFFILIATE'));
+  const allowFreePlanPrice = isFreeJoin || targetAccountType === 'AFFILIATE';
   if (kind === 'plan') {
     name.ar = text(input.name?.ar, 80, 'Plan name (Arabic)', true);
-    if (price <= 0) fail('invalid-argument', 'Price is required and must be greater than zero.');
+    if (price <= 0 && !allowFreePlanPrice) fail('invalid-argument', 'Price is required and must be greater than zero.');
     if (!features.en.length) fail('invalid-argument', 'Add at least one English feature.');
     if (!features.ar.length) fail('invalid-argument', 'Add at least one Arabic feature.');
   }
@@ -180,7 +200,7 @@ export function normalizePlan(input, { ownerId, allowedTools = null, existing = 
     ? (Array.isArray(input.tools) && input.tools.length ? [...new Set(input.tools.map(mapTool).filter(tool => TOOL_IDS.includes(tool)))] : [...TOOL_IDS])
     : [...new Set((Array.isArray(input.tools) ? input.tools : []).map(mapTool).filter(tool => TOOL_IDS.includes(tool)))];
   const billingType = kind === 'plan' ? (BILLING_TYPES.includes(input.billingType) ? input.billingType : fail('invalid-argument', 'Choose a billing type.')) : kind === 'trial' ? 'fixed' : 'once';
-  if (kind === 'plan' && !tools.length) fail('invalid-argument', 'Total assets: 0. Select at least one tool before saving.');
+  if (kind === 'plan' && !tools.length && targetAccountType !== 'AFFILIATE') fail('invalid-argument', 'Total assets: 0. Select at least one tool before saving.');
   const durationDays = kind === 'trial' ? int(input.durationDays, 'Trial duration (days)', 1, 365) : billingType === 'fixed' ? int(input.durationDays, 'Duration (days)', 1, 3650) : null;
   const addonType = kind === 'addon' ? (ADDON_TYPES.includes(input.addonType) ? input.addonType : fail('invalid-argument', 'Choose an add-on type.')) : null;
   const credits = int(input.aiCredits ?? input.credits ?? existing?.aiCredits ?? existing?.credits ?? 0, 'AI credits', 0, 10000000);
@@ -193,8 +213,20 @@ export function normalizePlan(input, { ownerId, allowedTools = null, existing = 
     const blocked = requested.filter(tool => !allowedTools.includes(tool));
     if (blocked.length) fail('failed-precondition', 'Some selected tools are not included in your platform subscription. Upgrade your plan to offer them.');
   }
+  const officialPlanKey = input.officialPlanKey ?? existing?.officialPlanKey ?? null;
+  const compareAtPriceRaw = input.compareAtPrice !== undefined ? input.compareAtPrice : existing?.compareAtPrice;
+  const compareAtPrice = compareAtPriceRaw === null || compareAtPriceRaw === undefined || compareAtPriceRaw === '' ? null : amount(compareAtPriceRaw, 'Compare at price');
+  const trialDaysRaw = input.trialDays !== undefined ? input.trialDays : existing?.trialDays;
+  const trialDays = trialDaysRaw === null || trialDaysRaw === undefined || trialDaysRaw === '' ? null : int(trialDaysRaw, 'Trial days', 0, 365);
+  const businessSetupPackage = Boolean(input.businessSetupPackage ?? existing?.businessSetupPackage ?? false);
+  const subAccountTiers = Array.isArray(input.subAccountTiers)
+    ? input.subAccountTiers
+    : Array.isArray(existing?.subAccountTiers)
+      ? existing.subAccountTiers
+      : undefined;
+  const affiliateCommissionCopy = input.affiliateCommissionCopy !== undefined ? input.affiliateCommissionCopy : existing?.affiliateCommissionCopy;
   return {
-    id, ownerId, audience, kind,
+    id, ownerId, audience: targetAccountType === 'ADMIN' ? 'admin' : audience, kind,
     name,
     description: pair(input.description, 300, 'Description'),
     badge: pair(input.badge, 30, 'Badge'),
@@ -205,7 +237,7 @@ export function normalizePlan(input, { ownerId, allowedTools = null, existing = 
     billingType, durationDays, credits, aiCredits: credits, emailCredits,
     tools: kind === 'addon' ? [] : tools,
     channels: ownerId === PLATFORM ? [...new Set((Array.isArray(input.channels) ? input.channels : existing?.channels ?? []).filter(channel => CHANNEL_IDS.includes(channel)))] : [],
-    limits: kind === 'addon' ? {} : { clients: audience === 'admin' ? int(input.limits?.clients ?? 0, 'Client limit', 0, 100000) : 0, seats: int(input.limits?.seats ?? 1, 'Team seats', 0, 10000) },
+    limits: kind === 'addon' ? {} : { clients: (audience === 'admin' || targetAccountType === 'ADMIN') ? int(input.limits?.clients ?? 0, 'Client limit', 0, 100000) : 0, seats: int(input.limits?.seats ?? 1, 'Team seats', 0, 10000) },
     addonType, addonSeats, addonTool,
     visible: input.visible !== false,
     enabled: kind === 'trial' ? input.enabled !== false : true,
@@ -214,6 +246,14 @@ export function normalizePlan(input, { ownerId, allowedTools = null, existing = 
     createdAt: existing?.createdAt ?? now,
     updatedAt: now,
     revision: (existing?.revision ?? 0) + 1,
+    ...(officialPlanKey ? { officialPlanKey } : {}),
+    ...(compareAtPrice !== null ? { compareAtPrice } : {}),
+    ...(trialDays !== null ? { trialDays } : {}),
+    ...(targetAccountType ? { targetAccountType } : {}),
+    ...(isFreeJoin ? { isFreeJoin: true } : {}),
+    ...(businessSetupPackage ? { businessSetupPackage: true } : {}),
+    ...(subAccountTiers ? { subAccountTiers } : {}),
+    ...(affiliateCommissionCopy ? { affiliateCommissionCopy } : {}),
   };
 }
 
@@ -524,7 +564,7 @@ export async function executeBilling(operation, data, actor, base, now = new Dat
     return { uid, role: owner.role };
   }
 
-  const providerOf = account => account.role === 'ADMIN' ? PLATFORM : account.role === 'USER' ? (account.supportParentId || PLATFORM) : PLATFORM;
+  const providerOf = account => account.role === 'ADMIN' ? (account.resellerParentId || PLATFORM) : account.role === 'USER' ? (account.supportParentId || PLATFORM) : PLATFORM;
   const ownerOf = () => role === 'SUPER_ADMIN' ? PLATFORM : role === 'ADMIN' ? actor.uid : fail('permission-denied', 'Only administrators can manage plans.');
   const canDecide = providerId => providerId === PLATFORM ? role === 'SUPER_ADMIN' : actor.uid === providerId || role === 'SUPER_ADMIN';
   const identifier = (value, label, max = 200) => (typeof value === 'string' && value && !value.includes('/') && value.length <= max) ? value : fail('invalid-argument', `Provide a valid ${label}.`);
@@ -1161,7 +1201,7 @@ export async function executeBilling(operation, data, actor, base, now = new Dat
     const target = await store.get(`users/${identifier(subscriberId, 'account')}`);
     if (!target) fail('not-found', 'Account not found.');
     requireIndependentBilling(target);
-    const account = { uid: subscriberId, role: target.role, name: target.name, email: target.email, supportParentId: target.supportParentId };
+    const account = { uid: subscriberId, role: target.role, name: target.name, email: target.email, supportParentId: target.supportParentId, resellerParentId: target.resellerParentId };
     const providerId = providerOf(account);
     if (!canDecide(providerId)) fail('permission-denied', 'You can only manage your own clients.');
     return { account, providerId };
@@ -1207,7 +1247,7 @@ export async function executeBilling(operation, data, actor, base, now = new Dat
 
     // 2. Query published plans for ownerId === providerId where price === 0
     const plans = await store.query('billingPlans', 'ownerId', providerId);
-    const freePlan = plans.find(p => p.status === 'active' && p.visible !== false && (p.kind === 'trial' ? p.enabled !== false : p.price === 0));
+    const freePlan = plans.find(p => p.status === 'active' && p.visible !== false && !p.isFreeJoin && p.targetAccountType !== 'AFFILIATE' && (p.kind === 'trial' ? p.enabled !== false : p.price === 0));
     if (freePlan) return freePlan;
 
     // If provider explicitly turned off trial, do not fall back to platform trial
@@ -1438,8 +1478,13 @@ export async function executeBilling(operation, data, actor, base, now = new Dat
         name: target.name || '',
         email: target.email || '',
         supportParentId: target.supportParentId,
+        resellerParentId: target.resellerParentId,
       };
-      const providerId = providerOf(account);
+      const overrideProviderId =
+        role === 'SYSTEM' && typeof data.providerIdOverride === 'string' && data.providerIdOverride.trim() && !data.providerIdOverride.includes('/')
+          ? data.providerIdOverride.trim()
+          : '';
+      const providerId = overrideProviderId || providerOf(account);
       if (role !== 'SYSTEM' && actor.uid !== targetUid && !canDecide(providerId)) {
         fail('permission-denied', 'Not authorized to provision billing for this account.');
       }
@@ -1460,6 +1505,10 @@ export async function executeBilling(operation, data, actor, base, now = new Dat
       const hasCustomDays = Number.isInteger(data.trialDays) && data.trialDays >= 0 && data.trialDays <= 365;
       const hasCustomCredits = Number.isInteger(data.initialCredits) && data.initialCredits >= 0 && data.initialCredits <= 10000000;
       const applyFreeTrial = data.applyFreeTrial === true;
+      const requestedTierClients = [50, 100, 250, 500, 1000].includes(Number(data.selectedSubAccountsTier))
+        ? Number(data.selectedSubAccountsTier)
+        : null;
+      const hasBusinessSetup = Boolean(data.businessSetupPackage);
 
       let candidatePlan = null;
       if (rawPlanId) {
@@ -1468,6 +1517,7 @@ export async function executeBilling(operation, data, actor, base, now = new Dat
           candidatePlan = loadedPlan;
         }
       }
+      const isBusinessSetup = Boolean(hasBusinessSetup || candidatePlan?.businessSetupPackage);
 
       // 1. Explicit Complimentary / Admin-Granted Plan Activation ($0 revenue, respects Admin wallet & client limits)
       if (mode === 'complimentary') {
@@ -1499,6 +1549,8 @@ export async function executeBilling(operation, data, actor, base, now = new Dat
         const end = periodEndFor(candidatePlan, now);
         const snapshot = {
           ...planSnapshot(candidatePlan),
+          ...(requestedTierClients ? { limits: { ...(candidatePlan.limits || {}), clients: requestedTierClients } } : {}),
+          ...(isBusinessSetup ? { businessSetupPackage: true } : {}),
           originalPrice: candidatePlan.price,
           isComplimentary: true,
         };
@@ -1605,7 +1657,7 @@ export async function executeBilling(operation, data, actor, base, now = new Dat
       const syntheticTrialPlan = {
         id: baseFree?.id || `${providerId}__trial`,
         ownerId: providerId,
-        audience: 'user',
+        audience: account.role === 'ADMIN' ? 'admin' : 'user',
         kind: 'trial',
         name:
           mode === 'trial_grant_only' && candidatePlan
@@ -1625,7 +1677,12 @@ export async function executeBilling(operation, data, actor, base, now = new Dat
         emailCredits: grantEmailCredits,
         tools: trialTools,
         channels: baseFree?.channels ?? [],
-        limits: candidatePlan?.limits || baseFree?.limits || { seats: 1, clients: 0 },
+        limits: {
+          ...(candidatePlan?.limits || baseFree?.limits || { seats: 1, clients: 0 }),
+          ...(requestedTierClients ? { clients: requestedTierClients } : {}),
+        },
+        ...(isBusinessSetup ? { businessSetupPackage: true } : {}),
+        ...(candidatePlan?.officialPlanKey ? { officialPlanKey: candidatePlan.officialPlanKey } : {}),
       };
 
       await enforceClientLimit(providerId, account.uid);
@@ -1791,7 +1848,19 @@ export async function executeBilling(operation, data, actor, base, now = new Dat
         return { success: true };
       }
       const isDynamic = request.planId === 'dynamic_units';
-      const plan = isDynamic ? request.plan : await providerPlan(request.planId, request.providerId, request.type === 'addon' ? ['addon'] : ['plan']);
+      const basePlan = isDynamic ? request.plan : await providerPlan(request.planId, request.providerId, request.type === 'addon' ? ['addon'] : ['plan']);
+      const plan =
+        !isDynamic && request.type !== 'addon' && (request.requestedTierAccounts || request.businessSetupPackage)
+          ? {
+              ...basePlan,
+              price: request.total ?? basePlan.price,
+              limits: {
+                ...(basePlan.limits || {}),
+                ...(request.requestedTierAccounts ? { clients: Number(request.requestedTierAccounts) } : {}),
+              },
+              ...(request.businessSetupPackage ? { businessSetupPackage: true } : {}),
+            }
+          : basePlan;
       const account = { uid: request.requesterId, role: request.requesterRole, name: request.requesterName, email: request.requesterEmail };
       const ref = { refType: 'request', refId: request.id };
 

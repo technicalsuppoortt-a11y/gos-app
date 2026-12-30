@@ -4,6 +4,7 @@ import { getFirestore } from 'firebase-admin/firestore';
 import { randomUUID } from 'node:crypto';
 import { BillingError, executeBilling } from './billing-engine.js';
 import { processAffiliateCommissionForRequest } from './affiliate-service.js';
+import { applyOfficialResellerRoleUpgrade } from './official-catalog.js';
 
 /** Firestore rejects `undefined` values — drop them recursively before writing. */
 export function stripUndefined(value) {
@@ -64,7 +65,7 @@ export function toHttpsError(error) {
   return new HttpsError('internal', error?.message || 'An internal billing error occurred.');
 }
 
-export async function billingServiceRequest(request, { actor, db }) {
+export async function billingServiceRequest(request, { actor, db, auth = null }) {
   const user = await actor(request);
   if (['PLATFORM_FINANCE', 'PLATFORM_SUPPORT', 'AFFILIATE'].includes(user.role)) throw new HttpsError('permission-denied', 'This role has reporting access only.');
   const operation = request.data?.operation;
@@ -89,6 +90,13 @@ export async function billingServiceRequest(request, { actor, db }) {
       await processAffiliateCommissionForRequest(db, approvedRequestId).catch(err => {
         console.error('processAffiliateCommissionForRequest failed:', approvedRequestId, err);
       });
+      const approvedSnap = await db.doc(`billingRequests/${approvedRequestId}`).get().catch(() => null);
+      const approvedDoc = approvedSnap?.exists ? { ...approvedSnap.data(), id: approvedSnap.id } : null;
+      if (approvedDoc?.upgradeTargetAccountType === 'ADMIN') {
+        await applyOfficialResellerRoleUpgrade(db, auth, approvedDoc).catch(err => {
+          console.error('applyOfficialResellerRoleUpgrade failed:', approvedRequestId, err);
+        });
+      }
     }
     return result;
   } catch (error) {

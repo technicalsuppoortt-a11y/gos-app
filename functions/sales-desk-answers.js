@@ -2,6 +2,7 @@
  * The team's answers to what customers say, and the first draft of them by the platform's AI.
  * The AI may only use what the account wrote itself, and nothing it writes reaches the team before a manager approves it.
  */
+import { needAi } from './sales-desk-ai-access.js';
 import { finishedAgent, isFinished, numbersIn, refuse, text } from './sales-desk-text.js';
 import { askAi } from './sales-desk-voice.js';
 
@@ -40,12 +41,13 @@ const SCHEMA = {
 };
 
 /** New drafts for this desk. `newId` names each one. */
-export async function draftAnswers(db, desk, { texts, language, newId, now }) {
+export async function draftAnswers(db, desk, { tenantId, texts, language, newId, now }) {
+  await needAi(db, tenantId);
   const source = sourceOf(desk, texts), room = Math.min(MOST_AT_ONCE, MOST - desk.answers.length);
   if (!source) throw refuse('failed-precondition', 'no-texts', 'Add your script or an offer first.');
   if (room < 1) throw refuse('failed-precondition', 'answers', `Keep up to ${MOST} answers.`);
   const { answers } = await askAi(db, {
-    name: 'answers', schema: SCHEMA, now,
+    tenantId, name: 'answers', schema: SCHEMA, now,
     instructions: `You help a sales team prepare for live calls. Write up to ${room} doubts a customer of this business is likely to say on a call, such as about price, timing, trust or another company, and for each one a short hint for the salesperson.
 Write in ${NAMES[language] ?? NAMES.en}.
 - A hint is not a line to read out. It says what to ask, show or explain, in one or two short sentences.

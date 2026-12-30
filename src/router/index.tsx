@@ -331,6 +331,10 @@ export async function preloadInitialRoute(pathname: string, search = '') {
       await AffiliateReferralSignupPage.preload();
       return;
     }
+    if (/^\/(?:register|signup)\//i.test(pathname)) {
+      await PublicRegistrationLinkPage.preload();
+      return;
+    }
     if (/^\/affiliate(?:\/|$)/i.test(pathname)) {
       await AffiliatePartnerDashboard.preload();
       return;

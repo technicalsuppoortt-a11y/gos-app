@@ -29,7 +29,9 @@ export async function person(name, { scope, member, profile } = {}) {
   const ask = (operation, data = {}) => functions.salesDesk.run({ data: { operation, ...data }, auth: { uid: user.uid, token: { email } } });
   return { uid: user.uid, id: user.uid, name, email, tenantId, role: 'USER', permissions: member?.permissions ?? ['ai-sales-agent'], ...profile, ask };
 }
-export const switchTool = (enabled = true) => db.doc('settings/platformTools').set({ tools: { 'ai-sales-agent': { enabled, status: enabled ? 'Active' : 'Disabled' } }, revision: 1 });
+/** The AI starts closed for everybody. The accounts of these tests have no admin, so the platform opens it for them. */
+export const openAi = (ai = true) => db.doc('salesDeskAdmins/none').set({ ai }, { merge: true });
+export const switchTool = async (enabled = true) => { await db.doc('settings/platformTools').set({ tools: { 'ai-sales-agent': { enabled, status: enabled ? 'Active' : 'Disabled' } }, revision: 1 }); await openAi(); };
 
 const [firestoreHost, firestorePort] = process.env.FIRESTORE_EMULATOR_HOST.split(':');
 const backend = `

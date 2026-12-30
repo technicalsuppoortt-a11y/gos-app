@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { ArrowLeft, ArrowRight, BadgeCheck, CalendarDays, Ear, FileSignature, FileText, Film, FolderOpen, Image as ImageIcon, Link2, Loader2, MessageCircle, Mic, MicOff, MonitorUp, Package, PhoneOff, Presentation, StopCircle, UserRound, Video, VideoOff, Volume2, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, BadgeCheck, CalendarDays, Ear, FileSignature, FolderOpen, Link2, Loader2, MessageCircle, Mic, MicOff, MonitorUp, PhoneOff, StopCircle, UserRound, Video, VideoOff, Volume2, X } from 'lucide-react';
 import { sendAgreement } from './agreements';
 import { TeamAgreement } from './AgreementSheet';
 import { AnswersPanel } from './AnswersPanel';
@@ -7,9 +7,11 @@ import { CallChat } from './CallChat';
 import { useChatTranslation } from './chatTranslation';
 import { HostSession, type HostView } from './callSession';
 import { openHost, randomKey, sendMessage, showToVisitor, watchMessages, type ChatMessage, type Shown } from './callStore';
-import { askDesk, blanksIn, bookingLink, isFile, pictureAhead, rememberDevice, shownFrom, slidesOf, watchDeskCall, type CallRecord, type DeskSettings, type FolderItem, type ItemKind } from './desk';
+import { askDesk, blanksIn, bookingLink, isFile, pictureAhead, rememberDevice, shownFrom, slidesOf, watchDeskCall, type CallRecord, type DeskSettings, type FolderItem } from './desk';
 import { agreementsOf, cameraError, deskError, money, sourceName, visitorName } from './deskText';
 import { useCopy } from './copy';
+import { Icon3D } from './Icon3D';
+import { EndingSoon, TimeLeft, useEndingSoon } from './EndingSoon';
 import { BLANK, clock, secureUrl } from './format';
 import { openDevice, trackOn } from './media';
 import { AgentTalk, NotesList } from './NotesList';
@@ -21,7 +23,6 @@ import { useCallRecorder } from './useCallRecorder';
 import { useManager } from './useColleague';
 
 type Panel = 'script' | 'answers' | 'folder' | 'chat' | 'customer';
-const KIND_ICONS: Record<ItemKind, typeof FileText> = { slide: Presentation, image: ImageIcon, pdf: FileText, video: Film, file: FileText, offer: Package, agreement: FileSignature };
 /** A bigger picture than this takes much longer to arrive and is no easier to read on the visitor's side. */
 const SCREEN_SIZE = { width: { max: 1920 }, height: { max: 1200 }, frameRate: { ideal: 15, max: 15 } };
 const canShareScreen = typeof navigator !== 'undefined' && typeof navigator.mediaDevices?.getDisplayMedia === 'function';
@@ -56,6 +57,7 @@ export function CallRoom({ callId, media, shown = {}, deskId, desk, small, onSma
   const showing = useRef(show), closed = useRef(false);
   useEffect(() => { showing.current = show; }, [show]);
   const over = call === null || call?.status === 'ended';
+  const soon = useEndingSoon(call?.expiresAt, !over), reminder = <EndingSoon ending={soon} tip={t('Agree on the next step before it ends.', 'اتفق على الخطوة التالية قبل أن تنتهي.')} />;
   const askTranslation = useCallback((id: string, to: string) => askDesk<{ text: string }>('translate', { callId, id, to }), [callId]);
   const translation = useChatTranslation(messages, 'host', call?.translate, askTranslation);
   const manager = useManager(call, over, media, view?.remote ?? null), { team } = manager;
@@ -200,7 +202,7 @@ export function CallRoom({ callId, media, shown = {}, deskId, desk, small, onSma
       </div>
     </div>
   );
-  if (small) return (
+  if (small) return (<>{reminder}
     <button type="button" className="sdk-mini" data-sound-only={!view?.remoteCamera} onClick={() => onSmall(false)} aria-label={t('Return to the call with {name}', 'العودة إلى المكالمة مع {name}', { name })}>
       {view?.remote && <StreamVideo stream={view.remote} className="sdk-mini-video" />}
       {!(view?.remote && view.remoteCamera) && <span className="slv-letter">{[...name][0]}</span>}
@@ -208,15 +210,17 @@ export function CallRoom({ callId, media, shown = {}, deskId, desk, small, onSma
       {team && (team.mode === 'join' || team.voice) && manager.stream && <StreamVideo stream={manager.stream} className="sdk-hidden" />}
       <span data-live={phase === 'live'}>{status}{unread > 0 && <i>{unread}</i>}</span>
     </button>
-  );
+  </>);
 
   const tabs: [Panel, string][] = [['script', t('Script', 'النص')], ...(answers.length ? [['answers', t('Answers', 'الإجابات')] as [Panel, string]] : []), ['folder', t('Folder', 'المجلد')], ['chat', t('Chat', 'المحادثة')], ['customer', t('Customer', 'العميل')]];
   const current = desk.script[Math.min(step, desk.script.length - 1)];
   return (
     <div className="sdk-room" role="dialog" aria-modal="true" aria-label={t('On a call with {name}', 'مكالمة مع {name}', { name })}>
+      {reminder}
       <header className="sdk-room-head">
         <b>{t('On a call with {name}', 'مكالمة مع {name}', { name })}</b>
         <span className="sdk-live" data-live={phase === 'live'} role="status">{status}</span>
+        <TimeLeft ending={soon} />
         <RecordingLine recording={recording} onStop={stopRecording} />
         {paid && <span className="sdk-paid" role="status"><BadgeCheck size={17} />{paid}</span>}
         {signed && <span className="sdk-paid" role="status"><FileSignature size={17} />{t('Signed: {title}', 'تم التوقيع: {title}', { title: signed.title })}</span>}
@@ -305,7 +309,7 @@ function FolderPanel({ items, shown, customer, onShow, onAgreement, onLink }: { 
   return (
     <div className="sdk-folder">
       {!items.length && <p className="sdk-none">{t('The sales folder is empty. Add prices, files and offers in Sales folder.', 'مجلد المبيعات فارغ. أضف الأسعار والملفات والعروض من مجلد المبيعات.')}</p>}
-      <ul>{items.map(item => { const Icon = KIND_ICONS[item.kind]; const open = item.kind !== 'agreement' && blanksIn(item).length > 0; return <li key={item.id}><button type="button" aria-pressed={shown === item.id} disabled={open} onClick={() => press(item)}><span className="slv-file-icon"><Icon size={17} /></span><b><bdi>{item.title.replace(BLANK, '$1')}</bdi></b><small>{open ? t('Not finished', 'غير مكتمل') : shown === item.id ? t('Showing', 'معروض') : item.kind === 'offer' ? item.price || t('Offer', 'عرض') : item.kind === 'agreement' ? t('To sign', 'للتوقيع') : t('Show', 'اعرض')}</small></button>
+      <ul>{items.map(item => { const open = item.kind !== 'agreement' && blanksIn(item).length > 0; return <li key={item.id}><button type="button" aria-pressed={shown === item.id} disabled={open} onClick={() => press(item)}><Icon3D name={item.kind} size={34} /><b><bdi>{item.title.replace(BLANK, '$1')}</bdi></b><small>{open ? t('Not finished', 'غير مكتمل') : shown === item.id ? t('Showing', 'معروض') : item.kind === 'offer' ? item.price || t('Offer', 'عرض') : item.kind === 'agreement' ? t('To sign', 'للتوقيع') : t('Show', 'اعرض')}</small></button>
         {filling?.item.id === item.id && <form onSubmit={event => void fill(event)}>
           <button type="button" className="slv-close" aria-label={t('Close', 'إغلاق')} onClick={() => setFilling(null)}><X size={17} /></button>
           <label>{t('Customer\'s name', 'اسم العميل')}<input required autoFocus maxLength={120} dir="auto" value={filling.name} onChange={event => setFilling({ ...filling, name: event.target.value })} /></label>

@@ -48,6 +48,18 @@ test('publish uses the stored document, decodes columns and marks Published afte
   assert.equal(typeof h.records.get('published_sites/asset').steps[0].publishedCanvas[0].children[0].gosNestedArrayV1, 'string');
 });
 
+test('embedded calendar decisions stay in the draft and out of both public copies', async () => {
+  const draft = asset();
+  draft.document.pages[0].sections.push({
+    id: 'book', type: 'Booking', content: { calendar: { slug: 'call', automation: { enabled: true, rules: { questions: [] } } } },
+  });
+  const h = fixture({ 'tenants/tenant-a/assets/asset': draft });
+  await publishAssetRequest({ data: { assetId: 'asset' } }, h.deps);
+  assert.equal(h.records.get('tenants/tenant-a/assets/asset').document.pages[0].sections[1].content.calendar.automation.enabled, true);
+  assert.doesNotMatch(h.calls[1][2]['/index.html'], /"automation"/);
+  assert.deepEqual(h.records.get('published_sites/asset').steps[0].publishedCanvas[1].content.calendar, { slug: 'call' });
+});
+
 test('unpublish removes live content and capture capability while retaining the editable draft', async () => {
   const h = fixture({ 'tenants/tenant-a/assets/asset': asset() });
   await publishAssetRequest({ data: { assetId: 'asset' } }, h.deps);

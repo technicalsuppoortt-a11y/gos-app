@@ -53,6 +53,7 @@ function visitor(slug) {
 }
 const kept = ['settings/platformTools', 'salesDeskAdmins/platform', 'salesDeskAdmins/openai', 'salesDeskAdmins/google'], before = await Promise.all(kept.map(async path => [path, (await db.doc(path).get()).data()]));
 await db.doc('settings/platformTools').set({ tools: { 'ai-sales-agent': { enabled: true, status: 'Active' } }, revision: 1 });
+await db.doc('salesDeskAdmins/none').set({ ai: true }, { merge: true }); // These accounts have no admin.
 await db.doc('salesDeskAdmins/platform').set({ translations: false, voice: 'openai' }, { merge: true });
 await db.doc('salesDeskAdmins/openai').set({ key: OPENAI_KEY, ending: OPENAI_KEY.slice(-4) }); await db.doc('salesDeskAdmins/google').delete(); forgetVoice();
 try {

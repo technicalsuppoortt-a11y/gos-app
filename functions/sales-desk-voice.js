@@ -3,6 +3,7 @@
  * whole platform and saves its key here, on the server. The assistant knows and does the same with either of them.
  */
 import { logger } from 'firebase-functions';
+import { needAi } from './sales-desk-ai-access.js';
 import * as google from './sales-desk-google.js';
 import * as openai from './sales-desk-openai.js';
 import { refuse } from './sales-desk-text.js';
@@ -59,7 +60,8 @@ export async function saveVoice(db, { voice: name, key: value }, { uid, now }) {
  * connection (OpenAI). That second kind starts with an `offer` from the browser; without one, only the name goes back,
  * and the browser asks again. `line` stays on the server and is what `closeVoice` needs.
  */
-export async function openVoice(db, { instructions, tools, agent, offer, who, until, now }) {
+export async function openVoice(db, { tenantId, instructions, tools, agent, offer, who, until, now }) {
+  await needAi(db, tenantId);
   const { voice, saved } = await current(db, now), { key } = saved[voice];
   if (!key) throw refuse('failed-precondition', 'voice-off', 'The AI voice is not set up.');
   try {
@@ -83,7 +85,8 @@ export async function needsOffer(db, offer, now) {
 const writerOf = ({ voice, saved }) => [voice, ...VOICE_NAMES].find(company => saved[company].key) ?? '';
 /** Whose AI writes, or nothing when the platform has no key. */
 export const writerName = async (db, now) => writerOf(await current(db, now));
-export async function askAi(db, { now, ...ask }) {
+export async function askAi(db, { tenantId, now, ...ask }) {
+  await needAi(db, tenantId);
   const known = await current(db, now), { saved } = known, from = writerOf(known);
   if (!from) throw refuse('failed-precondition', 'ai-off', 'The platform has no AI key yet.');
   try { return JSON.parse(await VOICES[from].write(saved[from].key, ask)); } catch (error) {
@@ -103,7 +106,8 @@ export async function closeVoice(db, line, now) {
 /** Whose AI takes a film: Google's when there is a key, because it sees the picture too. */
 export const watcherOf = async (db, now) => { const { saved } = await current(db, now); return saved.google.key ? 'google' : saved.openai.key ? 'openai' : ''; };
 /** `youtube`: the address of a public film. `file`: its kind, its size and a way to get a part of it. `heard`: only the sound was used. */
-export async function watchFilm(db, { now, youtube, file, minutes, languages, keywords, ...ask }) {
+export async function watchFilm(db, { tenantId, now, youtube, file, minutes, languages, keywords, ...ask }) {
+  await needAi(db, tenantId);
   const { saved } = await current(db, now);
   if (!saved.google.key) return { text: await openai.transcribe(saved.openai.key, { sound: await file.part(0, file.size), type: file.type, languages, keywords, wait: 240_000 }), heard: true };
   const film = youtube ? { uri: youtube } : await google.upload(saved.google.key, file);
@@ -112,6 +116,7 @@ export async function watchFilm(db, { now, youtube, file, minutes, languages, ke
 
 /** Text from sound comes from OpenAI only, also when the voice is Google's. */
 export const writerReady = async (db, now) => Boolean((await current(db, now)).saved.openai.key);
+/** `writeText` looks at the account's AI switch once for the whole call, not for each of its many pieces. */
 export async function transcribe(db, { now, ...piece }) {
   const { key } = (await current(db, now)).saved.openai;
   if (!key) throw new Error('There is no OpenAI key any more.');

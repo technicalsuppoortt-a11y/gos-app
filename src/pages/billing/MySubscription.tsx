@@ -8,6 +8,7 @@ import { showToast } from '../../utils/toast';
 import { LedgerTable, RequestsPanel } from './ProviderPanels';
 import { CheckoutModal } from './CheckoutModal';
 import { InvoicesPanel } from './InvoicesPanel';
+import { OfficialUpgradeSection } from './OfficialUpgradeSection';
 import { SubscriberWalletPanel } from './SubscriberWalletPanel';
 import { Empty, Modal, Spinner, StatusPill, Tabs, Toggle, billingLabel, toolName, useAction, useCopy } from './ui';
 
@@ -115,7 +116,17 @@ export function MySubscription({ audience, section, onSectionChange }: {
     }, { replace: true });
   }, [checkoutPlanParam, plans, plansLoading, setSearchParams]);
   const trial = plans.find(plan => plan.kind === 'trial' && plan.enabled);
-  const paidPlans = plans.filter(plan => plan.kind === 'plan' && (cycle === 'all' || plan.billingType === cycle));
+  const directCheckoutPlans = useMemo(
+    () =>
+      plans.filter(plan => {
+        if (plan.kind !== 'plan') return false;
+        if (plan.isFreeJoin || plan.targetAccountType === 'AFFILIATE') return false;
+        if (audience === 'user' && plan.targetAccountType === 'ADMIN') return false;
+        return true;
+      }),
+    [plans, audience],
+  );
+  const paidPlans = directCheckoutPlans.filter(plan => cycle === 'all' || plan.billingType === cycle);
   const addons = plans.filter(plan => plan.kind === 'addon');
   const pending = requests.filter(request => request.status === 'pending' && !isPendingGatewayRequest(request));
   const tools = entitledTools(sub);
@@ -155,7 +166,7 @@ export function MySubscription({ audience, section, onSectionChange }: {
     <div className="bl" dir={c.dir}>
       {(!section || section === 'overview') && <Tabs<View> label={c.t('Subscription sections', 'أقسام الاشتراك')} value={view} onChange={setView} tabs={[
         { id: 'overview', label: c.t('Overview', 'نظرة عامة'), icon: <LayoutGrid size={14} /> },
-        ...(!section ? [{ id: 'plans' as const, label: c.t('Plans', 'الباقات'), icon: <Gem size={14} />, count: plans.filter(plan => plan.kind === 'plan').length }] : []),
+        ...(!section ? [{ id: 'plans' as const, label: c.t('Plans', 'الباقات'), icon: <Gem size={14} />, count: directCheckoutPlans.length }] : []),
         { id: 'addons', label: c.t('Add-ons', 'الإضافات'), icon: <Package size={14} />, count: addons.length },
         ...(!section ? [{ id: 'wallet' as const, label: c.t('Wallet', 'المحفظة'), icon: <Wallet size={14} /> }] : []),
         { id: 'invoices', label: c.t('Invoices', 'الفواتير'), icon: <FileText size={14} /> },
@@ -341,6 +352,7 @@ export function MySubscription({ audience, section, onSectionChange }: {
           <div className="bl-card-head"><div><h3><Sparkles size={16} />{audience === 'admin' ? c.t('Platform channels', 'قنوات المنصة') : c.t('Included tools', 'الأدوات المتاحة')} <span className="bl-count">{audience === 'admin' ? (sub?.plan.channels?.length ?? 0) : tools.length}</span></h3><p>{audience === 'admin' ? c.t('Channel capabilities included in your platform plan.', 'إمكانات القنوات المشمولة في باقتك.') : c.t('Tools unlocked by your plan and add-ons.', 'الأدوات المفتوحة بباقتك وإضافاتك.')}</p></div></div>
           <div className="bl-card-body">{audience === 'admin' ? <div className="bl-tags">{(sub?.plan.channels ?? []).map(channel => <span key={channel} className="bl-pill violet plain">{channel}</span>)}{!sub?.plan.channels?.length && c.t('No channel capabilities specified.', 'لم يتم تحديد إمكانات القنوات.')}</div> : tools.length ? <div className="bl-tags">{tools.map(id => <span key={id} className="bl-pill violet plain"><Check size={12} />{toolName(id, c.ar)}</span>)}</div> : <p style={{ margin: 0, color: 'var(--bl-muted)', fontSize: 13 }}>{c.t('No tools unlocked yet.', 'لا توجد أدوات مفتوحة بعد.')}</p>}</div>
         </section>
+        {section === 'overview' && <OfficialUpgradeSection />}
       </>}
 
       {(view === 'plans' || (!section && audience === 'user' && view === 'overview')) && <>
@@ -484,6 +496,7 @@ export function MySubscription({ audience, section, onSectionChange }: {
             })}
           </div>
         ) : <section className="bl-card"><Empty icon={<Gem size={22} />} title={c.t('No plans available', 'لا توجد باقات متاحة')} text={c.t(`No plans have been published by ${audience === 'admin' ? 'the platform' : 'your provider'} for this filter.`, `لم يتم نشر باقات من ${providerLabel} لهذا الفلتر.`)} /></section>}
+        <OfficialUpgradeSection />
       </>}
 
       {view === 'addons' && (() => {

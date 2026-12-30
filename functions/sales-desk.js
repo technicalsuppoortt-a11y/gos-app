@@ -349,7 +349,7 @@ async function agentRequest({ db, input, at }) {
       return before;
     });
     const { way, line } = await openVoice(db, {
-      instructions: instructions(desk, { ...call, joins }, at, await platformBrief(db, desk, at)), tools: toolsFor(desk), agent: desk.agent, offer: input.offer, who: call.deviceHash, now: at, until: Math.max(call.expiresAt + 20_000, at + 90_000),
+      tenantId, instructions: instructions(desk, { ...call, joins }, at, await platformBrief(db, desk, at)), tools: toolsFor(desk), agent: desk.agent, offer: input.offer, who: call.deviceHash, now: at, until: Math.max(call.expiresAt + 20_000, at + 90_000),
     });
     if (line) {
       // The call can end while the voice is being opened. Then nobody else would close it.
@@ -414,7 +414,7 @@ export async function publicSalesCallRequest(request, { db, now = Date.now, mail
       }).catch(() => undefined);
     }
     const tracking = await trackingOf(db, tenantId, at);
-    return { desk: { ...publicDesk(tenantId, desk, { agent: desk.agent.on && !usage.ai.stop, voice: usage.ai.voice, translate: desk.translate.on ? await translatorName(db, at) : '', quiet: look === 'quiet', video: usage.limits.video }), ...(tracking ? { tracking } : {}) }, state };
+    return { desk: { ...publicDesk(tenantId, desk, { agent: desk.agent.on && !usage.ai.stop, voice: usage.ai.voice, translate: desk.translate.on ? await translatorName(db, tenantId, at) : '', quiet: look === 'quiet', video: usage.limits.video }), ...(tracking ? { tracking } : {}) }, state };
   }
   if (input.operation === 'here') {
     const tenantId = typeof input.slug === 'string' && input.slug.length <= 200 ? await hereDesk(db, input.slug, at) : '';
@@ -445,7 +445,7 @@ export async function publicSalesCallRequest(request, { db, now = Date.now, mail
     if (agent && (!settings.agent.on || ai.stop)) return { callId: '', deskId: tenantId, status: 'ended', reason: 'closed' };
     // Never more than the page has said: one that only spoke of the sound gets a recording of the sound.
     const picture = PICTURES[Math.min(limits.video ? PICTURES.indexOf(settings.recording.picture) : 0, Math.max(0, PICTURES.indexOf(input.picture)))];
-    const callId = randomBytes(20).toString('hex'), translate = !agent && settings.translate.on ? await translatorName(db, at) : '';
+    const callId = randomBytes(20).toString('hex'), translate = !agent && settings.translate.on ? await translatorName(db, tenantId, at) : '';
     const { result, desk, calls } = await onDesk(db, tenantId, at, async state => {
       const mine = state.calls.find(call => call.deviceHash === hash(device) && Boolean(call.agent) === agent);
       if (mine) {
@@ -478,7 +478,7 @@ export async function publicSalesCallRequest(request, { db, now = Date.now, mail
     if (!result.again && customerKnown(call) && OPEN_STATUSES.includes(call.status)) {
       await syncCrm(db, tenantId, desk, call, at, { stage: agent ? 'CONVERSATION' : 'CONTACT_CREATED', event: { type: 'start', title: agent ? 'Talked to the AI assistant' : 'Pressed Talk to us', detail: source.title || source.page || '' } });
     }
-    return { callId: call.id, deskId: tenantId, ...visitorView(call), expiresAt: undefined };
+    return { callId: call.id, deskId: tenantId, ...visitorView(call), expiresAt: undefined, now: at };
   }
 
   if (input.operation === 'agent') return agentRequest({ db, input, at });
@@ -569,7 +569,7 @@ export async function publicSalesCallRequest(request, { db, now = Date.now, mail
     const visitor = given ? { ...saved.visitor, ...given } : saved.visitor;
     if (input.operation === 'check' && (saved.status === 'live' || saved.status === 'ai' && at < saved.expiresAt.toMillis())) {
       await ref.update({ visitorSeen: Timestamp.fromMillis(at), ...(given ? { visitor } : {}) });
-      return { ...visitorView(saved), expiresAt: undefined };
+      return { ...visitorView(saved), expiresAt: undefined, now: at };
     }
     const { calls, desk } = await onDesk(db, input.deskId, at, async state => {
       const call = state.calls.find(row => row.id === input.callId);
@@ -581,7 +581,7 @@ export async function publicSalesCallRequest(request, { db, now = Date.now, mail
     });
     const call = calls.find(row => row.id === input.callId);
     if (call && given && customerKnown(call)) await syncCrm(db, input.deskId, desk, call, at, { stage: 'CONTACT_CREATED', forward: Boolean(call.agent), event: { type: 'start', title: 'Pressed Talk to us', detail: call.source?.title || call.source?.page || '' } });
-    return call ? { ...visitorView(call), expiresAt: undefined } : { status: 'ended', reason: '' };
+    return call ? { ...visitorView(call), expiresAt: undefined, now: at } : { status: 'ended', reason: '' };
   }
   throw refuse('invalid-argument', 'reload', 'Reload the page and try again.');
 }
@@ -646,11 +646,11 @@ export async function salesDeskRequest(request, { db, workspace, now = Date.now,
       const full = limits.reps !== null && taking >= limits.reps;
       const name = text(input.name, 80, 'name') || mine?.name || user.name || user.email || '';
       await root.collection('reps').doc(uid).set({ uid, name, email: user.email || '', ...(mine ? {} : { status: 'offline', receiving: !full, share: null, turn: 0, createdAt: Timestamp.fromMillis(at) }), ...(mine && full ? { receiving: false } : {}), ...(mine?.fresh ? { fresh: false } : {}) }, { merge: true });
-      return { deskId: tenantId, full, closed: closed.length ? await manager().then(() => closed, () => []) : [], texts: await textsAllowed(db, at), video: limits.video, translator: await translatorName(db, at), usage: { used, minutes: limits.minutes, reps: limits.reps, price: limits.price?.customer_charge ?? 0, currency: (limits.price ?? limits.aiPrice)?.currency ?? '', balance, stop, ai } };
+      return { deskId: tenantId, full, closed: closed.length ? await manager().then(() => closed, () => []) : [], texts: await textsAllowed(db, tenantId, at), video: limits.video, translator: await translatorName(db, tenantId, at), usage: { used, minutes: limits.minutes, reps: limits.reps, price: limits.price?.customer_charge ?? 0, currency: (limits.price ?? limits.aiPrice)?.currency ?? '', balance, stop, ai } };
     }
     case 'accept': {
       if (!isKey(input.callId)) throw refuse('invalid-argument', 'gone', 'This call is no longer waiting.');
-      const { longestCall } = await limitsFor(db, tenantId, adminId, at);
+      const { longestCall } = await limitsFor(db, tenantId, adminId, at, true);
       const { calls, desk } = await onDesk(db, tenantId, at, async state => {
         const call = state.calls.find(row => row.id === input.callId), rep = state.reps.find(row => row.uid === uid);
         if (!rep) throw refuse('failed-precondition', 'join', 'Open the AI Sales Agent page first.');
@@ -660,7 +660,9 @@ export async function salesDeskRequest(request, { db, workspace, now = Date.now,
         if (call.status === 'live') throw refuse('failed-precondition', 'taken', 'Someone else has just answered this call.');
         // Anyone on the team can step into a call the AI assistant is having.
         if (!call.ringing?.includes(uid) && !((state.desk.mode === 'queue' || call.agent) && rep.receiving !== false)) throw refuse('failed-precondition', 'moved', 'This call has moved to someone else.');
-        state.setCall(call, { status: 'live', reason: '', repUid: uid, repName: rep.name, ringing: [], position: 0, answeredAt: at, visitorSeen: at, waitSeconds: call.agent && !call.lineAt ? 0 : Math.max(0, Math.round((at - (call.lineAt ?? call.createdAt)) / 1000)), ...(call.agent ? { expiresAt: at + longestCall * 60_000 } : {}) });
+        state.setCall(call, { status: 'live', reason: '', repUid: uid, repName: rep.name, ringing: [], position: 0, answeredAt: at, visitorSeen: at, waitSeconds: call.agent && !call.lineAt ? 0 : Math.max(0, Math.round((at - (call.lineAt ?? call.createdAt)) / 1000)),
+          // The time they waited, or talked with the assistant, does not count.
+          expiresAt: at + longestCall * 60_000 });
         if (call.agent) state.count('ai_handed');
         state.setRep(rep, { lastSeen: at, wrapUp: '', ...(rep.unanswered ? { unanswered: 0 } : {}) });
         state.count('answered');
@@ -668,7 +670,7 @@ export async function salesDeskRequest(request, { db, workspace, now = Date.now,
       });
       const call = calls.find(row => row.id === input.callId);
       await syncCrm(db, tenantId, desk, call, at, { stage: 'CONVERSATION', rep: { uid, name: call.repName }, event: { type: 'call', title: 'Sales call', detail: call.repName } });
-      return { ok: true, leadId: call.leadId };
+      return { ok: true, leadId: call.leadId, now: at };
     }
     // The switch for alerts on this person's own phone or computer.
     case 'alerts': return alertsRequest(db, root, uid, input, at);
@@ -713,7 +715,7 @@ export async function salesDeskRequest(request, { db, workspace, now = Date.now,
     case 'followUp': return followUpRequest(db, root, uid, input, at, { manager, mail, limit });
     case 'recording': return recordingRequest(db, root, uid, input, at, { manager, bucket: bucket(), limit });
     // A manager who joins a call, listens to it, or writes a note that only the salesperson sees.
-    case 'team': return teamRequest(db, root, uid, input, at, { manager, onDesk: work => onDesk(db, tenantId, at, work) });
+    case 'team': return { ...await teamRequest(db, root, uid, input, at, { manager, onDesk: work => onDesk(db, tenantId, at, work) }), now: at };
     case 'coaching': return coachingRequest(db, root, uid, input, at, { isManager: () => manager().then(() => true, () => false) });
     // Answers for the assistant that were found in recorded calls. A manager takes each one over, or not.
     case 'suggestions': return suggestionRequest(db, root, input, at, { manager, limit });
@@ -733,7 +735,7 @@ export async function salesDeskRequest(request, { db, workspace, now = Date.now,
         const change = { [`video_${input.outcome}`]: FieldValue.increment(1), ...(call.video === 'blocked' ? { video_blocked: FieldValue.increment(-1) } : {}) };
         tx.set(root.collection('days').doc(date), { date, ...change }, { merge: true });
       });
-      return { ok: true };
+      return { ok: true, now: at };
     }
     case 'finish': {
       await onDesk(db, tenantId, at, async state => {
@@ -819,7 +821,7 @@ export async function salesDeskRequest(request, { db, workspace, now = Date.now,
       await manager();
       const desk = deskFrom((await root.get()).data()), language = LANGUAGES.includes(input.language) ? input.language : desk.language;
       await db.runTransaction(async tx => { (await rateLimit(tx, root, 'drafts', { device: tenantId }, at, { perDevice: 10, minutes: 24 * 60 }))(tx); });
-      const drafts = await draftAnswers(db, desk, { texts: await knowledgeOf(db, tenantId, desk, at), language, newId: () => randomBytes(6).toString('hex'), now: at });
+      const drafts = await draftAnswers(db, desk, { tenantId, texts: await knowledgeOf(db, tenantId, desk, at), language, newId: () => randomBytes(6).toString('hex'), now: at });
       // The manager may have changed the list while the AI was writing.
       await db.runTransaction(async tx => {
         const { answers = [] } = (await tx.get(root)).data();
@@ -837,7 +839,7 @@ export async function salesDeskRequest(request, { db, workspace, now = Date.now,
       if (first) return first;
       await db.runTransaction(async tx => { (await rateLimit(tx, root, 'try', { device: tenantId }, at, { perDevice: 30, minutes: 24 * 60 }))(tx); });
       const until = at + TRY_MS;
-      const { way } = await openVoice(db, { instructions: instructions(desk, call, at, await platformBrief(db, desk, at)), tools: toolsFor(desk), agent: desk.agent, offer: input.offer, who: hash(uid), now: at, until });
+      const { way } = await openVoice(db, { tenantId, instructions: instructions(desk, call, at, await platformBrief(db, desk, at)), tools: toolsFor(desk), agent: desk.agent, offer: input.offer, who: hash(uid), now: at, until });
       return { ...way, endsAt: until };
     }
     case 'saveRep': {

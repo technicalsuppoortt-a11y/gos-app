@@ -10,6 +10,7 @@
 import { chargeUsage, findPayer } from './communication-ledger.js';
 import { round4 } from './billing-engine.js';
 import { NO_ADMIN } from './platform-tools.js';
+import { aiFrom } from './sales-desk-ai-access.js';
 import { voiceState } from './sales-desk-voice.js';
 
 export const LONGEST_CALL_MINUTES = 120;
@@ -24,10 +25,10 @@ const kept = new Map();
 /** Forgets what this server remembered, after a change. Other servers follow within 30 seconds. */
 export const forgetLimits = () => kept.clear();
 
-/** The lower of the two limits counts. A missing limit means there is none. */
-export async function limitsFor(db, tenantId, adminId, now) {
+/** The lower of the two limits counts. A missing limit means there is none. `fresh`: also what was changed in the last 30 seconds, on whichever server. */
+export async function limitsFor(db, tenantId, adminId, now, fresh = false) {
   const saved = kept.get(tenantId);
-  if (saved && saved.adminId === adminId && now >= saved.at && now - saved.at < 30_000) return saved.limits;
+  if (!fresh && saved && saved.adminId === adminId && now >= saved.at && now - saved.at < 30_000) return saved.limits;
   const [own, above, platform, rate, aiRate] = (await db.getAll(
     db.doc(`salesDesks/${tenantId}/state/limits`), db.doc(`salesDeskAdmins/${adminId || NO_ADMIN}`), db.doc('salesDeskAdmins/platform'), db.doc(`communicationRates/${CALL_RATE}`), db.doc(`communicationRates/${AI_RATE}`),
   )).map(doc => doc.data() ?? {});
@@ -37,13 +38,14 @@ export async function limitsFor(db, tenantId, adminId, now) {
     reps: least('reps'), minutes: least('minutes'), price, aiPrice, walletId: payer?.ok ? payer.walletId : '',
     longestCall: Math.min(Number.isFinite(platform.longestCall) ? platform.longestCall : LONGEST_CALL_MINUTES, LONGEST_CALL_MINUTES),
     /** Whether recordings may have a picture. They take far more room than sound. */ video: platform.video !== false,
+    /** The AI is open for this account. */ ai: await aiFrom(db, { tenantId, adminId, own, above }),
     aiMinutes: least('aiMinutes') ?? platform.aiMinutes ?? AI_MINUTES, longestAi: platform.longestAi ?? LONGEST_AI_MINUTES,
   };
   kept.set(tenantId, { at: now, adminId, limits });
   return limits;
 }
 
-/** What is used and what is left this month. `stop` says why no new call can start. */
+/** What is used and what is left this month. `stop` says why no new call can start. For the AI, `closed` means that nobody opened it for this account, and `off` that the platform has no key. */
 export async function usageOf(db, tenantId, desk, now) {
   const limits = await limitsFor(db, tenantId, desk.adminId ?? '', now);
   const [month, wallet, voice] = await Promise.all([
@@ -55,7 +57,7 @@ export async function usageOf(db, tenantId, desk, now) {
   const balance = limits.price || limits.aiPrice ? round4((money?.balance ?? 0) - (money?.held ?? 0)) : null;
   const stop = limits.minutes !== null && used >= limits.minutes ? 'minutes' : limits.price && balance < limits.price.customer_charge ? 'wallet' : '';
   const aiUsed = Math.round((month.data()?.aiSeconds ?? 0) / 60);
-  const aiStop = !voice.ready ? 'off' : aiUsed >= limits.aiMinutes ? 'minutes' : limits.aiPrice && balance < limits.aiPrice.customer_charge ? 'wallet' : '';
+  const aiStop = !limits.ai ? 'closed' : !voice.ready ? 'off' : aiUsed >= limits.aiMinutes ? 'minutes' : limits.aiPrice && balance < limits.aiPrice.customer_charge ? 'wallet' : '';
   return { limits, used, balance, stop, ai: { used: aiUsed, minutes: limits.aiMinutes, price: limits.aiPrice?.customer_charge ?? 0, stop: aiStop, voice: voice.voice } };
 }
 

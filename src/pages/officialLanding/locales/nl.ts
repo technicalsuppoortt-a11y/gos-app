@@ -525,6 +525,7 @@ export const nl: OfficialLandingCopy = {
     oneTime: 'eenmalig',
     subAccountsLabel: 'Klantaccounts (subaccounts)',
     subAccountsHint: 'Schaal op elk moment door van 50 naar 1.000 subaccounts.',
+    noCreditCard: 'Geen creditcard vereist',
     direct: {
       name: 'Direct Sales',
       tagline: 'Alles-in-één voor uw eigen bedrijf.',

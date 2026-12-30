@@ -216,9 +216,9 @@ export function useBillingIdentity() {
   const { user, role } = useSelector((state: RootState) => state.auth);
   const uid = user?.id || auth.currentUser?.uid || null;
   const email = user?.email || auth.currentUser?.email || '';
-  const profile = useDoc<{ supportParentId?: string }>(uid && role === 'USER' ? `users/${uid}` : null);
-  const providerId = role === 'ADMIN' ? PLATFORM : role === 'USER' ? (profile.data?.supportParentId || (isDemoAccount ? 'demo-admin' : '')) : '';
-  return { uid, role, name: user?.name ?? '', email, providerId, loading: role === 'USER' && profile.loading };
+  const profile = useDoc<{ supportParentId?: string; resellerParentId?: string }>(uid && (role === 'USER' || role === 'ADMIN') ? `users/${uid}` : null);
+  const providerId = role === 'ADMIN' ? (profile.data?.resellerParentId || PLATFORM) : role === 'USER' ? (profile.data?.supportParentId || (isDemoAccount ? 'demo-admin' : '')) : '';
+  return { uid, role, name: user?.name ?? '', email, providerId, loading: (role === 'USER' || role === 'ADMIN') && profile.loading };
 }
 
 export const useSubscription = (uid: string | null) => useDoc<BillingSubscription>(uid ? `billingSubscriptions/${uid}` : null);

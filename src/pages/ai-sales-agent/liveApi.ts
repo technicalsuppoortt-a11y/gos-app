@@ -6,6 +6,7 @@ import { randomKey } from './callStore';
 import type { AgentLink } from './agentVoice';
 import type { TrackingIds } from './callTracking';
 import { LAST_CALL } from './saleLink';
+import { hearTime } from './serverClock';
 import type { VoiceName } from './voiceLine';
 
 export type DeskState = 'free' | 'busy' | 'away';
@@ -96,7 +97,7 @@ function currentSource(): Source {
   return { ...first, ...pressed };
 }
 
-const ask = <T>(operation: string, data: object) => callBackend<T>('publicSalesCall', { operation, ...data });
+const ask = <T>(operation: string, data: object) => callBackend<T>('publicSalesCall', { operation, ...data }).then(hearTime);
 
 export const openDesk = (slug: string, count: boolean) => ask<{ desk: PublicDesk; state: DeskState }>('open', { slug, device: deviceKey(), count });
 /** What this page has said about recording. The server never records more than that. */

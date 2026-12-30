@@ -46,14 +46,15 @@ export function PlanEditor({ kind, plan, isPlatform, allowedTools, onClose }: { 
   const [submitted, setSubmitted] = useState(false);
   // A tool that is switched off stays in the plan, so the plan still has it when it comes back.
   const selectedTools = TOOL_IDS.filter(id => draft.tools.includes(id) && (!allowedTools || allowedTools.includes(id)));
+  const isFreeJoinAffiliate = Boolean(plan?.isFreeJoin || plan?.targetAccountType === 'AFFILIATE');
   const errors = {
     ar: !addon && !draft.name.ar.trim() ? c.t('Plan name (Arabic) is required.', 'اسم الباقة بالعربية مطلوب.') : '',
     en: !draft.name.en.trim() ? c.t('Plan name (English) is required.', 'اسم الباقة بالإنجليزية مطلوب.') : '',
-    price: !addon && (!draft.price.trim() || !Number.isFinite(Number(draft.price)) || Number(draft.price) < 0.01 || Number(draft.price) > 10000000)
+    price: !addon && !isFreeJoinAffiliate && (!draft.price.trim() || !Number.isFinite(Number(draft.price)) || Number(draft.price) < 0.01 || Number(draft.price) > 10000000)
       ? c.t('Enter a price between 0.01 and 10,000,000.', 'أدخل سعرًا بين 0.01 و10,000,000.') : '',
     featuresEn: !addon && !draft.features.en.some(item => item.trim()) ? c.t('Add at least one English feature.', 'أضف ميزة واحدة على الأقل بالإنجليزية.') : '',
     featuresAr: !addon && !draft.features.ar.some(item => item.trim()) ? c.t('Add at least one Arabic feature.', 'أضف ميزة واحدة على الأقل بالعربية.') : '',
-    tools: !addon && !isPlatform && !selectedTools.length ? c.t('Total assets: 0. Select at least one tool before saving. This plan currently grants no tool access.', 'إجمالي الأدوات: 0. اختر أداة واحدة على الأقل قبل الحفظ. هذه الباقة لا تمنح صلاحية الوصول لأي أداة حاليًا.') : '',
+    tools: !addon && !isPlatform && !isFreeJoinAffiliate && !selectedTools.length ? c.t('Total assets: 0. Select at least one tool before saving. This plan currently grants no tool access.', 'إجمالي الأدوات: 0. اختر أداة واحدة على الأقل قبل الحفظ. هذه الباقة لا تمنح صلاحية الوصول لأي أداة حاليًا.') : '',
   };
   const requiredLabel = <small>{c.t('(Required)', '(مطلوب)')}</small>;
   const fieldError = (key: keyof typeof errors) => submitted && errors[key] ? <small className="bl-field-error" id={`${formId}-${key}-error`} role="alert">{errors[key]}</small> : null;
@@ -75,6 +76,14 @@ export function PlanEditor({ kind, plan, isPlatform, allowedTools, onClose }: { 
         emailCredits: addon && draft.addonType !== 'credits' ? 0 : Number(draft.emailCredits || 0),
         tools: selectedTools, channels: draft.channels, limits: { seats: Number(draft.seats || 0), clients: Number(draft.clients || 0) },
         addonType: draft.addonType, addonSeats: Number(draft.addonSeats || 0), addonTool: draft.addonTool, sortOrder: Number(draft.sortOrder || 0),
+        ...(plan?.officialPlanKey ? { officialPlanKey: plan.officialPlanKey } : {}),
+        ...(plan?.targetAccountType ? { targetAccountType: plan.targetAccountType } : {}),
+        ...(plan?.isFreeJoin ? { isFreeJoin: true } : {}),
+        ...(plan?.compareAtPrice !== undefined ? { compareAtPrice: plan.compareAtPrice } : {}),
+        ...(plan?.trialDays !== undefined ? { trialDays: plan.trialDays } : {}),
+        ...(plan?.businessSetupPackage ? { businessSetupPackage: true } : {}),
+        ...(plan?.subAccountTiers ? { subAccountTiers: plan.subAccountTiers } : {}),
+        ...(plan?.affiliateCommissionCopy ? { affiliateCommissionCopy: plan.affiliateCommissionCopy } : {}),
       },
     }), editing ? c.t('Plan updated.', 'تم تحديث الباقة.') : c.t('Plan created.', 'تم إنشاء الباقة.')).then(ok => { if (ok) onClose(); });
   };
@@ -144,7 +153,7 @@ export function PlanEditor({ kind, plan, isPlatform, allowedTools, onClose }: { 
         )}
 
         <div className="bl-grid-3">
-          <label className="bl-field"><span>$ {c.t('Price', 'السعر')}{!addon && requiredLabel}</span><input className="bl-input" type="number" required={!addon} min={addon ? 0 : 0.01} max={10000000} aria-invalid={submitted && !!errors.price} aria-describedby={submitted && errors.price ? `${formId}-price-error` : undefined} step="0.01" inputMode="decimal" value={draft.price} placeholder="100" onChange={event => set('price', event.target.value)} />{fieldError('price')}</label>
+          <label className="bl-field"><span>$ {c.t('Price', 'السعر')}{!addon && !isFreeJoinAffiliate && requiredLabel}</span><input className="bl-input" type="number" required={!addon && !isFreeJoinAffiliate} min={addon || isFreeJoinAffiliate ? 0 : 0.01} max={10000000} aria-invalid={submitted && !!errors.price} aria-describedby={submitted && errors.price ? `${formId}-price-error` : undefined} step="0.01" inputMode="decimal" value={draft.price} placeholder="100" onChange={event => set('price', event.target.value)} />{fieldError('price')}</label>
           <label className="bl-field"><span>{c.t('Currency', 'العملة')}</span><DashboardSelect className="bl-input" value={draft.currency} onChange={event => set('currency', event.target.value)}>{CURRENCIES.map(currency => <option key={currency} value={currency}>{currency}</option>)}</DashboardSelect></label>
           {!addon && draft.billingType === 'fixed' && <label className="bl-field"><span>{c.t('Duration (days)', 'المدة (أيام)')}</span><input className="bl-input" type="number" min={1} max={3650} value={draft.durationDays} onChange={event => set('durationDays', event.target.value)} /></label>}
           {(!addon || draft.addonType === 'credits') && <>

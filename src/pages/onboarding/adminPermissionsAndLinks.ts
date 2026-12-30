@@ -525,7 +525,7 @@ export function useCurrentAdminAccess() {
    Admin-Scoped Registration Page Links (روابط صفحات التسجيل)
    ========================================================================== */
 
-export type RegistrationAccountType = 'USER' | 'AGENCY' | 'ADMIN';
+export type RegistrationAccountType = 'USER' | 'AGENCY' | 'ADMIN' | 'AFFILIATE';
 export type RegistrationRoutePrefix = 'register' | 'signup';
 export type RegistrationPlanBillingMode =
   | 'trial_grant_only'
@@ -550,6 +550,7 @@ export interface AdminRegistrationLink {
   initialCredits: number | null;
   assignedPlanId: string | null;
   assignedPlanName: string;
+  officialPlanKey?: string | null;
   planBillingMode: RegistrationPlanBillingMode;
   userPermissions: string[];
   userTemplateId?: string | null;
@@ -607,13 +608,24 @@ function parseRegistrationLinkDoc(
 ): AdminRegistrationLink {
   const rawType = String(data.accountType || 'USER').toUpperCase();
   const accountType: RegistrationAccountType =
-    rawType === 'AGENCY' ? 'AGENCY' : rawType === 'ADMIN' ? 'ADMIN' : 'USER';
+    rawType === 'AGENCY'
+      ? 'AGENCY'
+      : rawType === 'ADMIN'
+        ? 'ADMIN'
+        : rawType === 'AFFILIATE'
+          ? 'AFFILIATE'
+          : 'USER';
   const maxAccounts = normalizeRegistrationMaxAccounts(data.maxAccounts, 10);
   const usedCount = Math.max(0, Math.trunc(Number(data.usedCount) || 0));
   const routePrefix: RegistrationRoutePrefix =
     data.routePrefix === 'signup' ? 'signup' : 'register';
   const rawTargetRoute = typeof data.targetRoute === 'string' ? data.targetRoute.trim() : '';
-  const defaultTarget = accountType === 'ADMIN' ? '/admin/dashboard' : '/dashboard';
+  const defaultTarget =
+    accountType === 'ADMIN'
+      ? '/admin/dashboard'
+      : accountType === 'AFFILIATE'
+        ? '/affiliate'
+        : '/dashboard';
   const targetRoute =
     rawTargetRoute.startsWith('/') && !rawTargetRoute.startsWith('//')
       ? rawTargetRoute
@@ -666,6 +678,10 @@ function parseRegistrationLinkDoc(
     initialCredits,
     assignedPlanId,
     assignedPlanName,
+    officialPlanKey:
+      typeof data.officialPlanKey === 'string' && data.officialPlanKey.trim()
+        ? data.officialPlanKey.trim()
+        : null,
     planBillingMode,
     userPermissions: normalizeAgencyPermissions(data.userPermissions),
     userTemplateId: typeof data.userTemplateId === 'string' ? data.userTemplateId : null,
@@ -790,21 +806,28 @@ export async function saveAdminRegistrationLink(params: {
       : [...ALL_ADMIN_TAB_IDS];
   const routePrefix: RegistrationRoutePrefix =
     params.routePrefix === 'signup' ? 'signup' : 'register';
-  const defaultTarget = params.accountType === 'ADMIN' ? '/admin/dashboard' : '/dashboard';
+  const defaultTarget =
+    params.accountType === 'ADMIN'
+      ? '/admin/dashboard'
+      : params.accountType === 'AFFILIATE'
+        ? '/affiliate'
+        : '/dashboard';
   const rawTarget = (params.targetRoute || '').trim();
   const targetRoute =
     rawTarget.startsWith('/') && !rawTarget.startsWith('//') ? rawTarget : defaultTarget;
 
-  const isUserType = params.accountType === 'USER';
+  const supportsPlanBilling =
+    params.accountType === 'USER' || params.accountType === 'ADMIN';
+  const isAffiliateType = params.accountType === 'AFFILIATE';
   const assignedPlanId =
-    isUserType && params.assignedPlanId && params.assignedPlanId.trim()
+    (supportsPlanBilling || isAffiliateType) && params.assignedPlanId && params.assignedPlanId.trim()
       ? params.assignedPlanId.trim()
       : null;
   const assignedPlanName =
-    isUserType && assignedPlanId && params.assignedPlanName
+    (supportsPlanBilling || isAffiliateType) && assignedPlanId && params.assignedPlanName
       ? params.assignedPlanName.trim()
       : '';
-  const planBillingMode: RegistrationPlanBillingMode = !isUserType
+  const planBillingMode: RegistrationPlanBillingMode = !supportsPlanBilling
     ? 'trial_grant_only'
     : params.planBillingMode === 'complimentary' && assignedPlanId
       ? 'complimentary'
@@ -812,13 +835,17 @@ export async function saveAdminRegistrationLink(params: {
         ? 'payment_required'
         : 'trial_grant_only';
   const trialDays =
-    isUserType && params.trialDays !== null && params.trialDays !== undefined && Number.isFinite(Number(params.trialDays))
+    supportsPlanBilling && params.trialDays !== null && params.trialDays !== undefined && Number.isFinite(Number(params.trialDays))
       ? Math.max(0, Math.min(365, Math.trunc(Number(params.trialDays))))
-      : null;
+      : isAffiliateType
+        ? 0
+        : null;
   const initialCredits =
-    isUserType && params.initialCredits !== null && params.initialCredits !== undefined && Number.isFinite(Number(params.initialCredits))
+    supportsPlanBilling && params.initialCredits !== null && params.initialCredits !== undefined && Number.isFinite(Number(params.initialCredits))
       ? Math.max(0, Math.min(10000000, Math.trunc(Number(params.initialCredits))))
-      : null;
+      : isAffiliateType
+        ? 0
+        : null;
 
   const payload: Record<string, unknown> = {
     id: linkId,
@@ -832,7 +859,7 @@ export async function saveAdminRegistrationLink(params: {
     targetRoute,
     maxAccounts,
     active: Boolean(params.active),
-    applyFreeTrial: isUserType ? Boolean(params.applyFreeTrial) : false,
+    applyFreeTrial: supportsPlanBilling ? Boolean(params.applyFreeTrial) : false,
     trialDays,
     initialCredits,
     assignedPlanId,
@@ -985,9 +1012,15 @@ export function usePublicRegistrationLink(linkId: string | undefined) {
 
 export interface RegisterFromLinkResult {
   id: string;
-  role: 'USER' | 'ADMIN';
+  role: 'USER' | 'ADMIN' | 'AFFILIATE';
   accountType?: 'agency';
-  tenantId: string;
+  affiliateStatus?: 'pending' | 'active';
+  refCode?: string;
+  requiresApproval?: boolean;
+  setupRequestCreated?: boolean;
+  selectedSubAccountsTier?: number;
+  businessSetupPackage?: boolean;
+  tenantId?: string;
   planAssigned?: boolean;
   planBillingMode?: RegistrationPlanBillingMode;
   requiresCheckout?: boolean;
@@ -1004,14 +1037,27 @@ export async function registerAccountViaLink(params: {
   language: string;
   requestId: string;
   refCode?: string;
+  businessName?: string;
+  phone?: string;
+  selectedSubAccountsTier?: number;
+  businessNiche?: string;
+  setupCallNotes?: string;
+  promotionChannel?: string;
+  promotionPlan?: string;
 }): Promise<RegisterFromLinkResult> {
   const cleanEmail = params.email.trim().toLowerCase();
   const cleanName = params.name.trim();
   const res = await firebaseBackend.callBackend<{
     id: string;
-    role: 'USER' | 'ADMIN';
+    role: 'USER' | 'ADMIN' | 'AFFILIATE';
     accountType?: 'agency';
-    tenantId: string;
+    affiliateStatus?: 'pending' | 'active';
+    refCode?: string;
+    requiresApproval?: boolean;
+    setupRequestCreated?: boolean;
+    selectedSubAccountsTier?: number;
+    businessSetupPackage?: boolean;
+    tenantId?: string;
     planAssigned?: boolean;
     planBillingMode?: RegistrationPlanBillingMode;
     requiresCheckout?: boolean;
@@ -1025,6 +1071,13 @@ export async function registerAccountViaLink(params: {
     language: params.language,
     requestId: params.requestId,
     ...(params.refCode ? { refCode: params.refCode } : {}),
+    ...(params.businessName ? { businessName: params.businessName.trim() } : {}),
+    ...(params.phone ? { phone: params.phone.trim() } : {}),
+    ...(params.selectedSubAccountsTier ? { selectedSubAccountsTier: params.selectedSubAccountsTier } : {}),
+    ...(params.businessNiche ? { businessNiche: params.businessNiche.trim() } : {}),
+    ...(params.setupCallNotes ? { setupCallNotes: params.setupCallNotes.trim() } : {}),
+    ...(params.promotionChannel ? { promotionChannel: params.promotionChannel.trim() } : {}),
+    ...(params.promotionPlan ? { promotionPlan: params.promotionPlan.trim() } : {}),
   });
 
   const session = await login(cleanEmail, params.password);

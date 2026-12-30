@@ -1,0 +1,175 @@
+A lead gets a tag	Ein Lead erhält einen Tag
+A lead is added to the CRM	Ein Lead wird dem CRM hinzugefügt
+A lead is assigned to a teammate	Ein Lead wird einem Teammitglied zugewiesen
+A lead moves to another stage	Ein Lead wechselt in eine andere Phase
+A notification inside the app	Eine Benachrichtigung in der App
+A number of conditions match	Eine bestimmte Anzahl von Bedingungen erfüllt ist
+Add at least one field in the CRM step.	Füge im CRM-Schritt mindestens ein Feld hinzu.
+Add at least one question condition.	Füge mindestens eine Fragebedingung hinzu.
+Add lead note	Lead-Notiz hinzufügen
+Add lead tag	Lead-Tag hinzufügen
+Add question condition	Fragebedingung hinzufügen
+Add questions to the booking form first.	Füge zuerst Fragen zum Buchungsformular hinzu.
+All conditions match	Alle Bedingungen erfüllt sind
+An appointment is approved or paid	Ein Termin wird genehmigt oder bezahlt
+An approved template, also outside the 24-hour window	Eine genehmigte Vorlage, auch außerhalb des 24-Stunden-Fensters
+An automation condition uses a question that is no longer on the booking form.	Eine Automatisierungsbedingung verwendet eine Frage, die nicht mehr im Buchungsformular steht.
+Another address	Eine andere Adresse
+Answers, comma separated	Antworten, durch Kommas getrennt
+Any condition matches	Eine beliebige Bedingung erfüllt ist
+Any pipeline	Beliebige Pipeline
+Any stage	Beliebige Phase
+Appointment booked	Termin gebucht
+Appointment canceled	Termin storniert
+Appointment rescheduled	Termin verschoben
+Approve a pending appointment	Einen ausstehenden Termin genehmigen
+Approved template	Genehmigte Vorlage
+Assign the lead to a teammate	Den Lead einem Teammitglied zuweisen
+At the date and time saved on the contact	Zum beim Kontakt gespeicherten Datum und Uhrzeit
+At the saved date and time	Zum gespeicherten Datum und Uhrzeit
+Automation to run	Auszuführende Automatisierung
+Automation to run instead (optional)	Stattdessen auszuführende Automatisierung (optional)
+Book, reschedule, confirm or cancel	Buchen, verschieben, bestätigen oder stornieren
+Booked, confirmed, moved or canceled	Gebucht, bestätigt, verschoben oder storniert
+Booking answers	Buchungsantworten
+Booking answers don’t match	Buchungsantworten passen nicht
+Booking answers match	Buchungsantworten passen
+Booking code	Buchungscode
+Booking form answers	Antworten des Buchungsformulars
+Budget or other questions match	Budget oder andere Fragen passen
+Budget, company or any field	Budget, Firma oder ein beliebiges Feld
+Button link (optional)	Button-Link (optional)
+Button text (optional)	Button-Text (optional)
+By the customer or your team	Vom Kunden oder deinem Team
+Calendar or CRM event	Kalender- oder CRM-Ereignis
+Cancel appointments	Termine stornieren
+Cancel it and free the slot	Stornieren und den Zeitraum freigeben
+Change the lead’s pipeline stage	Die Pipeline-Phase des Leads ändern
+Check	Prüfen
+Check the answers and run an automation	Antworten prüfen und eine Automatisierung ausführen
+Check the answers, then confirm and run an automation	Antworten prüfen, dann bestätigen und eine Automatisierung ausführen
+Choose a pipeline first	Wähle zuerst eine Pipeline
+Choose a question	Frage auswählen
+Choose a stage	Phase auswählen
+Choose a stage in the Move to stage step.	Wähle eine Phase im Schritt zum Verschieben.
+Choose an answer	Antwort auswählen
+Choose an approved template in the WhatsApp template step.	Wähle im Schritt WhatsApp-Vorlage eine genehmigte Vorlage.
+Choose an owner in the CRM step.	Wähle im CRM-Schritt einen Verantwortlichen.
+Choose who gets the notification in the Notify team step.	Wähle im Schritt Team benachrichtigen die Empfänger.
+Chosen teammates	Ausgewählte Teammitglieder
+Complete every question condition: choose the question and enter its value.	Vervollständige jede Fragebedingung: Frage wählen und Wert eingeben.
+Confirm appointment	Termin bestätigen
+Could not be done	Nicht möglich
+Could not load your automations.	Deine Automatisierungen konnten nicht geladen werden.
+Create or update lead	Lead erstellen oder aktualisieren
+Customer phone numbers	Telefonnummern der Kunden
+Deleted automation	Gelöschte Automatisierung
+Do this	Aktion
+Don’t accept the booking	Die Buchung nicht annehmen
+Don’t match the conditions	Die Bedingungen nicht erfüllen
+Enter a country code like 20 or 966, without + or zeros.	Gib eine Ländervorwahl wie 20 oder 966 ein, ohne + oder Nullen.
+Enter a subject and a message in the Send email step.	Gib im Schritt E-Mail senden Betreff und Nachricht ein.
+Enter a tag in the CRM step.	Gib im CRM-Schritt einen Tag ein.
+Enter a title and a text in the Notify team step.	Gib im Schritt Team benachrichtigen Titel und Text ein.
+Enter the note in the CRM step.	Gib im CRM-Schritt die Notiz ein.
+Field with the date	Feld mit dem Datum
+Field with the time	Feld mit der Uhrzeit
+Field, e.g. company or budget	Feld, z. B. company oder budget
+Fill in every value of the WhatsApp template.	Fülle alle Werte der WhatsApp-Vorlage aus.
+For example, the budget is high enough	Zum Beispiel, wenn das Budget hoch genug ist
+For example: run a confirmation automation only when the budget is high enough, or when a number of questions match.	Zum Beispiel: eine Bestätigung nur ausführen, wenn das Budget hoch genug ist oder mehrere Fragen passen.
+Goes to the customer’s WhatsApp number. It is not sent to people who opted out.	Geht an die WhatsApp-Nummer des Kunden. Nicht an Personen, die sich abgemeldet haben.
+How many must match	Wie viele erfüllt sein müssen
+If it is empty, use	Falls leer, verwenden
+Insert a value	Wert einfügen
+Keep it pending for my team to review	Ausstehend lassen, damit mein Team prüft
+Keep the stage	Phase beibehalten
+Labels and fields	Labels und Felder
+Lead email	Lead-E-Mail
+Lead fields	Lead-Felder
+Lead name	Lead-Name
+Lead owner changed	Lead-Verantwortlicher geändert
+Lead stage changed	Lead-Phase geändert
+Lead tag added	Lead-Tag hinzugefügt
+Lead, stage, tag, note or owner	Lead, Phase, Tag, Notiz oder Verantwortlicher
+Leave empty to use your workspace AI agent	Leer lassen, um den KI-Agenten deines Arbeitsbereichs zu verwenden
+Match the conditions	Die Bedingungen erfüllen
+Media link (https)	Medienlink (https)
+Move it to the date and time saved on the contact	Auf das beim Kontakt gespeicherte Datum und die Uhrzeit verschieben
+Must match, whatever the count	Muss erfüllt sein, unabhängig von der Anzahl
+Name every field in the CRM step.	Benenne jedes Feld im CRM-Schritt.
+New lead, stage, tag or owner	Neuer Lead, Phase, Tag oder Verantwortlicher
+No approved WhatsApp templates yet. Create one in Campaigns.	Noch keine genehmigten WhatsApp-Vorlagen. Erstelle eine unter Kampagnen.
+No automation	Keine Automatisierung
+No teammates in this workspace yet.	Noch keine Teammitglieder in diesem Arbeitsbereich.
+Opens	Öffnet
+Out of {{0}}	Von {{0}}
+Owner (optional)	Verantwortlicher (optional)
+Passes when	Erfüllt, wenn
+Question conditions	Fragebedingungen
+Remove lead tag	Lead-Tag entfernen
+Replies, and can book, reschedule or cancel	Antwortet und kann buchen, verschieben oder stornieren
+Reschedule appointments	Termine verschieben
+Run event	Ereignis ausführen
+Run the event below to start the draft.	Führe das Ereignis unten aus, um den Entwurf zu starten.
+Save the contact in the CRM	Den Kontakt im CRM speichern
+Save the customer’s answers to these fields with an “Ask a question” step first. Date like 2026-11-25, time like 14:30.	Speichere die Antworten des Kunden zuerst mit einem Schritt „Frage stellen“ in diesen Feldern. Datum wie 2026-11-25, Uhrzeit wie 14:30.
+Send to	Senden an
+Set lead owner	Lead-Verantwortlichen festlegen
+Set them here	Hier festlegen
+Someone books a new appointment	Jemand bucht einen neuen Termin
+Split by label, field or booking answers	Nach Label, Feld oder Buchungsantworten aufteilen
+Start this flow from a message, a conversation update, an appointment or a CRM change.	Starte diesen Ablauf durch eine Nachricht, ein Konversationsupdate, einen Termin oder eine CRM-Änderung.
+Start when the answers	Starten, wenn die Antworten
+Suggested times	Vorgeschlagene Zeiten
+Tag (empty = any tag)	Tag (leer = beliebiger Tag)
+Tag the lead in the CRM	Den Lead im CRM taggen
+Take a tag off the lead	Einen Tag vom Lead entfernen
+Teammates	Teammitglieder
+Test a failure	Einen Fehler testen
+The agent asks the booking questions, offers real open times, and changes an appointment only after the customer confirms. Your AI Follow-Up settings still apply, such as team approval for cancellations.	Der Agent stellt die Buchungsfragen, bietet echte freie Zeiten an und ändert einen Termin erst nach Bestätigung des Kunden. Deine AI-Follow-Up-Einstellungen gelten weiterhin, etwa die Teamfreigabe für Stornierungen.
+The agent may	Der Agent darf
+The answers miss your conditions	Die Antworten erfüllen deine Bedingungen nicht
+The appointment is confirmed, then this automation starts.	Der Termin wird bestätigt, dann startet diese Automatisierung.
+The booking	Die Buchung
+The booking stays pending, because this calendar needs approval or payment. The confirmation is sent after that.	Die Buchung bleibt ausstehend, da dieser Kalender Genehmigung oder Zahlung erfordert. Die Bestätigung folgt danach.
+The customer	Der Kunde
+The customer’s next appointment	Der nächste Termin des Kunden
+The date or time changes	Datum oder Uhrzeit ändert sich
+The email button link must start with https://	Der Button-Link der E-Mail muss mit https:// beginnen
+The flow did not start: the answers don’t fit the trigger.	Der Ablauf wurde nicht gestartet: Die Antworten passen nicht zum Auslöser.
+The flow did not start: the trigger or its run limits don’t allow it.	Der Ablauf wurde nicht gestartet: Auslöser oder Ausführungslimits lassen es nicht zu.
+The lead’s own pipeline	Die eigene Pipeline des Leads
+The one in this automation	Der Termin dieser Automatisierung
+The one that started this automation	Der, der diese Automatisierung gestartet hat
+The ones set in the calendar’s Automation step	Die im Automatisierungsschritt des Kalenders
+The whole team	Das ganze Team
+The workspace owner	Der Inhaber des Arbeitsbereichs
+This automation is not published yet, so it will not run.	Diese Automatisierung ist noch nicht veröffentlicht und wird daher nicht ausgeführt.
+This automation was deleted. Choose another one.	Diese Automatisierung wurde gelöscht. Wähle eine andere.
+This template is no longer approved.	Diese Vorlage ist nicht mehr genehmigt.
+To the customer or another address	An den Kunden oder eine andere Adresse
+Update lead fields	Lead-Felder aktualisieren
+Used when a customer types a local number, so WhatsApp messages reach the right number.	Wird verwendet, wenn ein Kunde eine lokale Nummer eingibt, damit WhatsApp-Nachrichten richtig ankommen.
+Value of {{0}}	Wert von {{0}}
+WhatsApp template	WhatsApp-Vorlage
+When the answers don’t match	Wenn die Antworten nicht passen
+When the answers match	Wenn die Antworten passen
+Which appointment	Welcher Termin
+Who gets it	Wer erhält sie
+Working hours, busy times and the booking rules of the calendar still apply. If it can’t be done, the flow continues on “Could not be done”.	Arbeitszeiten, belegte Zeiten und Buchungsregeln des Kalenders gelten weiterhin. Falls es nicht klappt, geht der Ablauf bei „Nicht möglich“ weiter.
+Write a note on the lead	Eine Notiz zum Lead schreiben
+Your workspace AI agent	Der KI-Agent deines Arbeitsbereichs
+contains	enthält
+is answered	ist beantwortet
+is at least	ist mindestens
+is at most	ist höchstens
+is exactly	ist genau
+is less than	ist kleiner als
+is more than	ist größer als
+is not	ist nicht
+is one of	ist eines von
+no longer on the form	nicht mehr im Formular
+you chose to test its failure	du hast den Fehlerfall gewählt
+✓ {{0}} (test: nothing was really done)	✓ {{0}} (Test: nichts wurde wirklich ausgeführt)
+✗ {{0}} could not be done: {{1}}	✗ {{0}} konnte nicht ausgeführt werden: {{1}}

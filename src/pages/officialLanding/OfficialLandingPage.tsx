@@ -46,7 +46,20 @@ export const OfficialLandingPage: React.FC = () => {
   const [videoOpen, setVideoOpen] = useState(false);
   const [trialOpen, setTrialOpen] = useState(false);
 
-  const openTrial = useCallback(() => setTrialOpen(true), []);
+  const openTrial = useCallback(() => {
+    const pricing = document.getElementById('pricing');
+    if (pricing) {
+      const reduced =
+        typeof window !== 'undefined' &&
+        window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      pricing.scrollIntoView({
+        behavior: reduced ? 'auto' : 'smooth',
+        block: 'start',
+      });
+      return;
+    }
+    setTrialOpen(true);
+  }, []);
   const closeTrial = useCallback(() => setTrialOpen(false), []);
   const openVideo = useCallback(() => setVideoOpen(true), []);
   const closeVideo = useCallback(() => setVideoOpen(false), []);

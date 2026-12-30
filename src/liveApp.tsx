@@ -19,7 +19,8 @@ import './styles/compact-workspace.css';
 // Overlap initial route downloads with Firebase Auth/session startup for target dashboard and standalone landing routes.
 if (
   /^\/dashboard(?:\/(?:automation|follow-up|ai-followup|support|media-storage))?\/?$/.test(location.pathname) ||
-  /^\/upklick-official(?:\/|$)/i.test(location.pathname)
+  /^\/upklick-official(?:\/|$)/i.test(location.pathname) ||
+  /^\/(?:register|signup)\//i.test(location.pathname)
 ) {
   void preloadInitialRoute(location.pathname, location.search);
 }

@@ -7,6 +7,7 @@ import { AdsConsent } from './AdsConsent';
 import { CopyLanguage, useCopy } from './copy';
 import { chromeLink, readDevice } from './device';
 import { AgreementSign } from './AgreementSign';
+import { EndingSoon, useEndingSoon, type Ending } from './EndingSoon';
 import { brandStyle, clock } from './format';
 import { openDesk, refusal, rememberSource, type DeskState, type MeetingKey, type PublicDesk, type Visitor } from './liveApi';
 import { AgentStart, LiveAgent } from './LiveAgent';
@@ -94,10 +95,12 @@ function LiveDesk(props: LiveDeskProps) {
   const talking = call.stage === 'call' || call.stage === 'agent', here = !talking && call.stage !== 'line';
   // The team can see that somebody is on this page before they press the button. From then on they are a caller.
   useEffect(() => (here ? watchHere({ slug, title: desk.name }).stop : undefined), [here, slug, desk.name]);
-  return <><LiveScreen {...props} call={call} booked={booked} /><AdsConsent desk={desk} call={call.call} talking={talking} hidden={talking} /></>;
+  // Also while they read the page during the call. The AI assistant says by itself that the time is nearly over.
+  const ending = useEndingSoon(call.live.endsAt, call.stage === 'call');
+  return <><LiveScreen {...props} call={call} booked={booked} ending={ending} /><EndingSoon ending={ending} /><AdsConsent desk={desk} call={call.call} talking={talking} hidden={talking} /></>;
 }
 
-function LiveScreen({ desk, state, language, onLanguage, join, meeting, call, booked }: LiveDeskProps & { call: VisitorCall; booked: ReturnType<typeof useMeeting> }) {
+function LiveScreen({ desk, state, language, onLanguage, join, meeting, call, booked, ending }: LiveDeskProps & { call: VisitorCall; ending: Ending | null; booked: ReturnType<typeof useMeeting> }) {
   const { t } = useCopy();
   const [contact, setContact] = useState<Visitor>({});
   const [minimised, setMinimised] = useState(false);
@@ -125,7 +128,7 @@ function LiveScreen({ desk, state, language, onLanguage, join, meeting, call, bo
   );
   const inCall = call.stage === 'call' || call.stage === 'agent';
   if (call.stage === 'agent' && !minimised) return <LiveAgent call={call} deskName={desk.name} onMinimise={() => setMinimised(true)} />;
-  if (inCall && !minimised) return <LiveCall call={call} desk={desk} onMinimise={() => setMinimised(true)} />;
+  if (inCall && !minimised) return <LiveCall call={call} desk={desk} ending={ending} onMinimise={() => setMinimised(true)} />;
   if (call.stage === 'line') return <InLine call={call} desk={desk} header={header} expecting={booked?.state === 'open' ? booked.hostName : undefined} />;
 
   const bar = (inCall || call.back) && (

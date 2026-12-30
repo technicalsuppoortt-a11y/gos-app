@@ -1,0 +1,958 @@
+import React, { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { motion, MotionConfig } from 'framer-motion';
+import {
+  ArrowRight,
+  Building2,
+  CalendarDays,
+  Check,
+  CheckCircle2,
+  Coins,
+  Crown,
+  Eye,
+  EyeOff,
+  Globe,
+  Layers,
+  LoaderCircle,
+  LockKeyhole,
+  Mail,
+  Moon,
+  Phone,
+  Rocket,
+  ShieldCheck,
+  ShoppingCart,
+  Sparkles,
+  Sun,
+  User as UserIcon,
+  Users,
+} from 'lucide-react';
+import { LanguageSwitcher } from '../../components/ui/LanguageSwitcher';
+import { AGENCY_SUBACCOUNT_TIERS, type OfficialPlanKey } from '../../backend/officialCatalog';
+import type { Language } from '../../store/slices/uiSlice';
+import { LegalLinks } from '../legal/LegalLinks';
+import {
+  t4,
+  type AdminRegistrationLink,
+  type RegisterFromLinkResult,
+} from '../onboarding/adminPermissionsAndLinks';
+import './login-page.css';
+
+interface OfficialPlanRegistrationViewProps {
+  planKey: OfficialPlanKey;
+  link: AdminRegistrationLink;
+  initialAccountsParam: string | null;
+  lang: string;
+  currentLang: Language;
+  currentTheme: 'light' | 'dark';
+  busy: boolean;
+  submitError: string;
+  onClearError: () => void;
+  onToggleTheme: () => void;
+  onLanguageChange: (newLang: Language) => void;
+  onSubmitRegistration: (payload: {
+    name: string;
+    email: string;
+    password: string;
+    businessName?: string;
+    phone?: string;
+    selectedSubAccountsTier?: number;
+    businessNiche?: string;
+    setupCallNotes?: string;
+    promotionChannel?: string;
+    promotionPlan?: string;
+  }) => Promise<RegisterFromLinkResult | null>;
+  onNavigateAfterSuccess: (result: RegisterFromLinkResult) => void;
+}
+
+const PLAN_ICONS: Record<OfficialPlanKey, React.FC<{ size?: number; className?: string }>> = {
+  'direct-sales': ShoppingCart,
+  'saas-agency': Layers,
+  'business-setup': Rocket,
+  'affiliate-partner': Users,
+};
+
+export const OfficialPlanRegistrationView: React.FC<OfficialPlanRegistrationViewProps> = ({
+  planKey,
+  link,
+  initialAccountsParam,
+  lang,
+  currentLang,
+  currentTheme,
+  busy,
+  submitError,
+  onClearError,
+  onToggleTheme,
+  onLanguageChange,
+  onSubmitRegistration,
+  onNavigateAfterSuccess,
+}) => {
+  const ar = lang.startsWith('ar');
+  const dir: 'rtl' | 'ltr' = ar ? 'rtl' : 'ltr';
+
+  const initialTier = useMemo(() => {
+    const parsed = Number(initialAccountsParam);
+    return (
+      AGENCY_SUBACCOUNT_TIERS.find(t => t.accounts === parsed)?.accounts ??
+      AGENCY_SUBACCOUNT_TIERS[0].accounts
+    );
+  }, [initialAccountsParam]);
+
+  const [selectedTierAccounts, setSelectedTierAccounts] = useState<number>(initialTier);
+  const [fullName, setFullName] = useState('');
+  const [businessName, setBusinessName] = useState('');
+  const [email, setEmail] = useState('');
+  const [phone, setPhone] = useState('');
+  const [businessNiche, setBusinessNiche] = useState('');
+  const [setupCallNotes, setSetupCallNotes] = useState('');
+  const [promotionChannel, setPromotionChannel] = useState('');
+  const [promotionPlan, setPromotionPlan] = useState('');
+  const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [localError, setLocalError] = useState('');
+  const [completedResult, setCompletedResult] = useState<RegisterFromLinkResult | null>(null);
+
+  const activeTier =
+    AGENCY_SUBACCOUNT_TIERS.find(t => t.accounts === selectedTierAccounts) ??
+    AGENCY_SUBACCOUNT_TIERS[0];
+
+  const trialDays =
+    link.trialDays !== null && link.trialDays !== undefined
+      ? link.trialDays
+      : planKey === 'business-setup'
+        ? 30
+        : planKey === 'affiliate-partner'
+          ? 0
+          : 14;
+  const bonusCredits = Math.max(0, Number(link.initialCredits) || 0);
+
+  const noCardCopy = t4(lang, {
+    en: 'No credit card required',
+    ar: 'لا يحتاج لحفظ بيانات بطاقة ائتمان',
+    nl: 'Geen creditcard vereist',
+    de: 'Keine Kreditkarte erforderlich',
+  });
+
+  const passwordValid = password.length >= 8 && password.length <= 128;
+  const passwordsMatch = confirmPassword.length > 0 && password === confirmPassword;
+  const displayError = localError || submitError;
+  const PlanIcon = PLAN_ICONS[planKey];
+  const isAgencyHero = planKey === 'saas-agency';
+
+  const planMeta = useMemo(() => {
+    if (planKey === 'direct-sales') {
+      return {
+        badge: t4(lang, {
+          en: 'Direct Sales',
+          ar: 'المبيعات المباشرة',
+          nl: 'Direct Sales',
+          de: 'Direct Sales',
+        }),
+        heading: t4(lang, {
+          en: 'Launch your business workspace',
+          ar: 'أطلق مساحة عمل مشروعك الآن',
+          nl: 'Start uw bedrijfsomgeving',
+          de: 'Starten Sie Ihren Arbeitsbereich',
+        }),
+        subheading: t4(lang, {
+          en: 'Everything you need to capture leads, close sales with AI, book appointments, and get paid.',
+          ar: 'كل ما تحتاجه لاستقطاب العملاء وإغلاق المبيعات بالذكاء الاصطناعي والحجوزات والمدفوعات.',
+          nl: 'Alles om leads vast te leggen, te verkopen met AI, afspraken te boeken en betaald te worden.',
+          de: 'Alles, um Leads zu gewinnen, mit KI zu verkaufen, Termine zu buchen und Zahlungen zu erhalten.',
+        }),
+        ctaLabel: t4(lang, {
+          en: `Start ${trialDays || 14}-Day Free Trial`,
+          ar: `ابدأ تجربة ${trialDays || 14} يومًا مجانًا`,
+          nl: `Start ${trialDays || 14} dagen gratis`,
+          de: `${trialDays || 14} Tage kostenlos starten`,
+        }),
+        highlights: [
+          t4(lang, { en: '1 business account with full core tools', ar: 'حساب عمل واحد بكافة الأدوات الأساسية', nl: '1 bedrijfsaccount met alle kerntools', de: '1 Geschäftskonto mit allen Kerntools' }),
+          t4(lang, { en: 'AI Marketing Agent & live AI sales calls', ar: 'وكيل التسويق الذكي ومكالمات المبيعات المباشرة', nl: 'AI-marketingagent & live AI-verkoopgesprekken', de: 'KI-Marketing-Agent & Live-KI-Verkaufsgespräche' }),
+          t4(lang, { en: 'Funnels, websites, forms & drag-and-drop builder', ar: 'المسارات والمواقع والنماذج بالسحب والإفلات', nl: 'Funnels, websites & drag-and-drop builder', de: 'Funnels, Websites & Drag-and-Drop-Builder' }),
+          t4(lang, { en: 'Ads, email, SMS, Mini Chat & automations', ar: 'الإعلانات والبريد والرسائل وMini Chat والأتمتة', nl: 'Advertenties, e-mail, sms & automatiseringen', de: 'Ads, E-Mail, SMS & Automatisierungen' }),
+          t4(lang, { en: 'Calendar bookings, products & ROI reports', ar: 'التقويم والحجوزات والمنتجات وتقارير العائد ROI', nl: 'Agenda, boekingen, producten & ROI-rapporten', de: 'Kalender, Buchungen, Produkte & ROI-Berichte' }),
+        ],
+      };
+    }
+    if (planKey === 'saas-agency') {
+      return {
+        badge: t4(lang, {
+          en: 'SaaS Mode / Agency · Most Popular',
+          ar: 'وضع SaaS / الوكالات · الأكثر اختياراً',
+          nl: 'SaaS-modus / Agency · Meest gekozen',
+          de: 'SaaS-Modus / Agency · Am beliebtesten',
+        }),
+        heading: t4(lang, {
+          en: 'Run your own white-label SaaS & agency',
+          ar: 'أطلق منصتك الخاصة بعلامتك التجارية',
+          nl: 'Run uw eigen white-label SaaS & bureau',
+          de: 'Starten Sie Ihre eigene White-Label-SaaS',
+        }),
+        subheading: t4(lang, {
+          en: 'Create client sub-accounts under your brand, logo, and custom domain — with your own recurring billing.',
+          ar: 'أنشئ حسابات عملائك تحت شعارك واسمك ونطاقك المخصص مع خطط اشتراك وفوترة متكررة خاصة بك.',
+          nl: 'Maak klantaccounts aan onder uw eigen merk, logo en domein met terugkerende facturatie.',
+          de: 'Erstellen Sie Kundenkonten unter Ihrer Marke, Ihrem Logo und Ihrer Domain mit eigener Abrechnung.',
+        }),
+        ctaLabel: t4(lang, {
+          en: `Start ${trialDays || 14}-Day Free Trial`,
+          ar: `ابدأ تجربة ${trialDays || 14} يومًا مجانًا`,
+          nl: `Start ${trialDays || 14} dagen gratis`,
+          de: `${trialDays || 14} Tage kostenlos starten`,
+        }),
+        highlights: [
+          t4(lang, { en: 'White-label brand name, logo & custom domain', ar: 'علامة بيضاء كاملة: شعارك واسمك ونطاقك', nl: 'Volledig white-label merk, logo & domein', de: 'White-Label-Marke, Logo & eigene Domain' }),
+          t4(lang, { en: `Up to ${activeTier.accounts.toLocaleString('en-US')} client sub-accounts`, ar: `حتى ${activeTier.accounts.toLocaleString('en-US')} حساب عميل فرعي`, nl: `Tot ${activeTier.accounts.toLocaleString('en-US')} klant-subaccounts`, de: `Bis zu ${activeTier.accounts.toLocaleString('en-US')} Kunden-Unterkonten` }),
+          t4(lang, { en: 'Team members, custom roles & permissions', ar: 'أعضاء الفريق والأدوار والصلاحيات المخصصة', nl: 'Teamleden, rollen & rechten', de: 'Teammitglieder, Rollen & Berechtigungen' }),
+          t4(lang, { en: 'Recurring billing, plans & resell toolbox', ar: 'فوترة متكررة وخطط اشتراك وصندوق القوالب', nl: 'Terugkerende facturatie & sjablonen', de: 'Wiederkehrende Abrechnung & Vorlagen' }),
+          t4(lang, { en: 'Cross-account automation & priority support', ar: 'أتمتة عبر الحسابات ودعم فني ذو أولوية', nl: 'Cross-account automatisering & support', de: 'Kontoübergreifende Automatisierung & Support' }),
+        ],
+      };
+    }
+    if (planKey === 'business-setup') {
+      return {
+        badge: t4(lang, {
+          en: 'Business Setup · Done-With-You',
+          ar: 'تأسيس الأعمال · تنفيذ معك',
+          nl: 'Business Setup · Samen gerealiseerd',
+          de: 'Business Setup · Gemeinsam umgesetzt',
+        }),
+        heading: t4(lang, {
+          en: 'Book your 30-day implementation & setup',
+          ar: 'احجز برنامج التأسيس التنفيذي لمدة 30 يوماً',
+          nl: 'Plan uw 30-daagse implementatie',
+          de: 'Buchen Sie Ihre 30-Tage-Umsetzung',
+        }),
+        subheading: t4(lang, {
+          en: 'Go from idea to launch with 4 private 1-on-1 coaching calls and hands-on platform setup.',
+          ar: 'من الفكرة إلى الإطلاق الكامل مع 4 جلسات تدريب فردية وتنفيذ عملي لكل أدوات المنصة.',
+          nl: 'Van idee tot lancering met 4 privé 1-op-1 coachingsessies en volledige inrichting.',
+          de: 'Von der Idee bis zum Launch mit 4 privaten 1-zu-1-Coaching-Calls und vollem Setup.',
+        }),
+        ctaLabel: t4(lang, {
+          en: 'Book Your Setup Call',
+          ar: 'احجز مكالمة التأسيس',
+          nl: 'Boek uw setup-gesprek',
+          de: 'Setup-Gespräch buchen',
+        }),
+        highlights: [
+          t4(lang, { en: '30-day guided implementation program', ar: 'برنامج تأسيس وتنفيذ لمدة 30 يوماً', nl: '30-daags begeleid implementatieprogramma', de: '30-tägiges begleitetes Umsetzungsprogramm' }),
+          t4(lang, { en: '4 private 1-on-1 strategy & coaching calls', ar: '4 جلسات تدريب واستشارة فردية (1-on-1)', nl: '4 privé 1-op-1 coachingsessies', de: '4 private 1-zu-1-Coaching-Calls' }),
+          t4(lang, { en: 'Done-for-you funnel, website & branding assets', ar: 'بناء المسار والموقع والشعار وأصول العلامة التجارية', nl: 'Funnel, website & branding volledig ingericht', de: 'Funnel, Website & Branding-Assets inklusive' }),
+          t4(lang, { en: 'Ads, email, booking, payments & AI agents setup', ar: 'إعداد الإعلانات والبريد والحجز والمدفوعات ووكلاء AI', nl: 'Advertenties, e-mail, boekingen, betalingen & AI', de: 'Ads, E-Mail, Buchungen, Zahlungen & KI-Setup' }),
+          t4(lang, { en: 'Team training, handover & 30 days hands-on support', ar: 'تدريب الفريق والتسليم مع دعم عملي لمدة 30 يوماً', nl: 'Teamtraining & 30 dagen directe ondersteuning', de: 'Teamschulung & 30 Tage Hands-on-Support' }),
+        ],
+      };
+    }
+    return {
+      badge: t4(lang, {
+        en: 'Affiliate Partner · Free to Join',
+        ar: 'شريك التسويق بالعمولة · انضمام مجاني',
+        nl: 'Affiliate Partner · Gratis aanmelden',
+        de: 'Affiliate-Partner · Kostenlos beitreten',
+      }),
+      heading: t4(lang, {
+        en: 'Promote UpKlick & earn recurring income',
+        ar: 'سوّق لمنصة UpKlick وحقق دخلاً متكرراً',
+        nl: 'Promoot UpKlick & verdien terugkerend',
+        de: 'UpKlick empfehlen & wiederkehrend verdienen',
+      }),
+      subheading: t4(lang, {
+        en: 'No setup cost. Get your referral link, marketing assets, and real-time tracking — up to 25% recurring commission.',
+        ar: 'بدون أي تكلفة تأسيس. احصل على رابط إحالة مخصص ومواد تسويقية وتتبع لحظي بعمولة متكررة تصل إلى 25%.',
+        nl: 'Geen opstartkosten. Eigen verwijzingslink, materiaal en realtime tracking — tot 25% commissie.',
+        de: 'Keine Einrichtungskosten. Eigener Link, Marketingmaterial & Tracking — bis zu 25% Provision.',
+      }),
+      ctaLabel: t4(lang, {
+        en: 'Join as an Affiliate',
+        ar: 'انضم كشريك مسوّق',
+        nl: 'Word Affiliate Partner',
+        de: 'Als Affiliate beitreten',
+      }),
+      highlights: [
+        t4(lang, { en: 'Free registration with zero monthly fees', ar: 'انضمام مجاني بالكامل بدون رسوم شهرية', nl: 'Gratis registratie zonder maandelijkse kosten', de: 'Kostenlose Anmeldung ohne Monatsgebühren' }),
+        t4(lang, { en: 'Earn up to 25% recurring commission*', ar: 'عمولة متكررة تصل إلى 25%*', nl: 'Tot 25% terugkerende commissie*', de: 'Bis zu 25% wiederkehrende Provision*' }),
+        t4(lang, { en: 'Unique referral link & real-time dashboard', ar: 'رابط إحالة فريد ولوحة تتبع لحظية', nl: 'Unieke verwijzingslink & realtime dashboard', de: 'Eigener Empfehlungslink & Echtzeit-Dashboard' }),
+        t4(lang, { en: 'Ready-to-use banners, emails & landing pages', ar: 'مواد تسويقية جاهزة وبنرات وصفحات هبوط', nl: 'Kant-en-klaar marketingmateriaal', de: 'Fertige Banner, E-Mails & Landingpages' }),
+        t4(lang, { en: 'Partner training & dedicated UpKlick support', ar: 'تدريب وموارد ودعم مستمر من فريق UpKlick', nl: 'Training, bronnen & UpKlick-ondersteuning', de: 'Training, Ressourcen & UpKlick-Support' }),
+      ],
+    };
+  }, [planKey, lang, trialDays, activeTier.accounts]);
+
+  const handleSubmit = async (ev: React.FormEvent<HTMLFormElement>) => {
+    ev.preventDefault();
+    if (busy) return;
+    setLocalError('');
+    onClearError();
+
+    const cleanName = fullName.trim();
+    const cleanEmail = email.trim().toLowerCase();
+
+    if (cleanName.length < 2) {
+      setLocalError(
+        t4(lang, {
+          en: 'Please enter your full name (at least 2 characters).',
+          ar: 'يرجى إدخال الاسم الكامل (حرفان على الأقل).',
+          nl: 'Vul uw volledige naam in (minimaal 2 tekens).',
+          de: 'Bitte geben Sie Ihren vollständigen Namen ein (mind. 2 Zeichen).',
+        }),
+      );
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setLocalError(
+        t4(lang, {
+          en: 'Please enter a valid email address.',
+          ar: 'يرجى إدخال بريد إلكتروني صحيح.',
+          nl: 'Vul een geldig e-mailadres in.',
+          de: 'Bitte geben Sie eine gültige E-Mail-Adresse ein.',
+        }),
+      );
+      return;
+    }
+    if (!passwordValid) {
+      setLocalError(
+        t4(lang, {
+          en: 'Password must be between 8 and 128 characters.',
+          ar: 'يجب أن تتكون كلمة المرور من 8 إلى 128 حرفاً.',
+          nl: 'Wachtwoord moet tussen 8 en 128 tekens lang zijn.',
+          de: 'Das Passwort muss zwischen 8 und 128 Zeichen lang sein.',
+        }),
+      );
+      return;
+    }
+    if (password !== confirmPassword) {
+      setLocalError(
+        t4(lang, {
+          en: 'Passwords do not match.',
+          ar: 'كلمتا المرور غير متطابقتين.',
+          nl: 'Wachtwoorden komen niet overeen.',
+          de: 'Die Passwörter stimmen nicht überein.',
+        }),
+      );
+      return;
+    }
+    if (planKey === 'affiliate-partner' && promotionChannel.trim().length < 3) {
+      setLocalError(
+        t4(lang, {
+          en: 'Please enter your website, social profile, or promotion channel.',
+          ar: 'يرجى إدخال رابط موقعك أو حسابك التسويقي.',
+          nl: 'Vul uw website of promotiekanaal in.',
+          de: 'Bitte geben Sie Ihre Website oder Ihren Werbekanal an.',
+        }),
+      );
+      return;
+    }
+
+    const res = await onSubmitRegistration({
+      name: cleanName,
+      email: cleanEmail,
+      password,
+      ...(businessName.trim() ? { businessName: businessName.trim() } : {}),
+      ...(phone.trim() ? { phone: phone.trim() } : {}),
+      ...(planKey === 'saas-agency' ? { selectedSubAccountsTier: selectedTierAccounts } : {}),
+      ...(businessNiche.trim() ? { businessNiche: businessNiche.trim() } : {}),
+      ...(setupCallNotes.trim() ? { setupCallNotes: setupCallNotes.trim() } : {}),
+      ...(promotionChannel.trim() ? { promotionChannel: promotionChannel.trim() } : {}),
+      ...(promotionPlan.trim() ? { promotionPlan: promotionPlan.trim() } : {}),
+    });
+
+    if (!res) return;
+    if (planKey === 'business-setup' || planKey === 'affiliate-partner') {
+      setCompletedResult(res);
+    } else {
+      onNavigateAfterSuccess(res);
+    }
+  };
+
+  return (
+    <MotionConfig reducedMotion="user">
+      <main
+        lang={lang}
+        dir={dir}
+        className="login-page grid min-h-[100dvh] bg-[#f7f8fc] text-slate-900 dark:bg-[#0e0f18] dark:text-white lg:grid-cols-[1.08fr_0.92fr]"
+      >
+        {/* Form Column */}
+        <section className="flex min-h-[100dvh] flex-col justify-between bg-white px-5 py-4 dark:bg-[#141522] sm:px-9 lg:px-12 xl:px-16">
+          <header className="flex w-full items-center justify-between gap-3">
+            <Link to="/upklick-official" className="flex min-w-0 items-center gap-2.5 no-underline">
+              <span
+                className="grid h-9 w-9 shrink-0 place-items-center rounded-xl font-bold text-white shadow-lg"
+                style={{
+                  background: '#7C3AED',
+                  boxShadow: '0 7px 20px rgba(124,58,237,0.25)',
+                }}
+              >
+                <img src="/upclick-mark.svg" width="32" height="32" alt="" />
+              </span>
+              <span className="truncate text-[20px] font-extrabold tracking-tight text-slate-900 dark:text-white">
+                UpKlick
+              </span>
+            </Link>
+
+            <div className="flex shrink-0 items-center gap-2">
+              <LanguageSwitcher onLanguageChange={onLanguageChange} />
+              <button
+                type="button"
+                onClick={onToggleTheme}
+                aria-label={t4(lang, {
+                  en: currentTheme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode',
+                  ar: currentTheme === 'dark' ? 'التبديل إلى الوضع النهاري' : 'التبديل إلى الوضع الليلي',
+                  nl: currentTheme === 'dark' ? 'Schakel naar lichte modus' : 'Schakel naar donkere modus',
+                  de: currentTheme === 'dark' ? 'In den hellen Modus wechseln' : 'In den dunklen Modus wechseln',
+                })}
+                className="grid h-8 w-8 cursor-pointer place-items-center rounded-xl border border-slate-200 bg-slate-50 text-slate-600 shadow-sm transition hover:bg-slate-100 dark:border-slate-700/80 dark:bg-[#1b1c2c] dark:text-amber-400 dark:hover:bg-slate-800"
+              >
+                {currentTheme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
+              </button>
+            </div>
+          </header>
+
+          <motion.div
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.28 }}
+            className="mx-auto my-auto w-full max-w-lg py-7"
+          >
+            {completedResult ? (
+              <div className="rounded-2xl border border-purple-200/80 bg-purple-50/50 p-6 shadow-sm dark:border-purple-500/30 dark:bg-[#1a1830] sm:p-8">
+                <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+                  <CheckCircle2 size={26} />
+                </div>
+                <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
+                  {planKey === 'business-setup'
+                    ? t4(lang, {
+                        en: 'Your setup call request is confirmed!',
+                        ar: 'تم استلام طلب مكالمة التأسيس بنجاح!',
+                        nl: 'Uw setup-aanvraag is bevestigd!',
+                        de: 'Ihre Setup-Anfrage ist bestätigt!',
+                      })
+                    : t4(lang, {
+                        en: 'Affiliate application submitted!',
+                        ar: 'تم تقديم طلب الانضمام كشريك مسوّق!',
+                        nl: 'Affiliate-aanvraag ingediend!',
+                        de: 'Affiliate-Bewerbung eingereicht!',
+                      })}
+                </h1>
+                <p className="mt-2 text-sm leading-6 text-slate-600 dark:text-slate-300">
+                  {planKey === 'business-setup'
+                    ? t4(lang, {
+                        en: 'Your workspace is ready and our team has logged your Business Setup call request ($500 one-time · no credit card charged upfront).',
+                        ar: 'مساحة عملك جاهزة وتم تسجيل طلب مكالمة تأسيس الأعمال ($500 دفعة واحدة · بدون خصم أي بطاقة الآن).',
+                        nl: 'Uw werkruimte staat klaar en ons team heeft uw aanvraag ontvangen ($500 eenmalig · geen kaart vereist).',
+                        de: 'Ihr Arbeitsbereich ist bereit und unser Team hat Ihre Anfrage erhalten ($500 einmalig · keine Karte nötig).',
+                      })
+                    : t4(lang, {
+                        en:
+                          completedResult.affiliateStatus === 'active' && completedResult.refCode
+                            ? `You are approved! Your referral link is ready: ${window.location.origin}/ref/${completedResult.refCode}`
+                            : 'Your account is active in Pending Review status. Once our team approves your profile in Affiliate Management, your unique referral link will appear in your Partner Dashboard.',
+                        ar:
+                          completedResult.affiliateStatus === 'active' && completedResult.refCode
+                            ? `تمت الموافقة! رابط الإحالة الخاص بك جاهز: ${window.location.origin}/ref/${completedResult.refCode}`
+                            : 'حسابك مسجّل الآن بحالة قيد المراجعة. فور اعتماد طلبك من إدارة المسوقين بالعمولة سيظهر رابط الإحالة الخاص بك مباشرة في لوحة الشركاء.',
+                        nl: 'Uw account heeft de status In behandeling. Zodra uw profiel is goedgekeurd, verschijnt uw verwijzingslink in uw partnerdashboard.',
+                        de: 'Ihr Konto hat den Status Ausstehend. Sobald unser Team Ihr Profil freigibt, erscheint Ihr Empfehlungslink im Partner-Dashboard.',
+                      })}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => onNavigateAfterSuccess(completedResult)}
+                  className="login-submit mt-6 flex h-12 w-full items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold text-white transition hover:opacity-95"
+                >
+                  <span>
+                    {planKey === 'business-setup'
+                      ? t4(lang, {
+                          en: 'Open My Workspace',
+                          ar: 'الدخول إلى مساحة العمل',
+                          nl: 'Open mijn werkruimte',
+                          de: 'Meinen Arbeitsbereich öffnen',
+                        })
+                      : t4(lang, {
+                          en: 'Open Partner Dashboard',
+                          ar: 'فتح لوحة الشركاء',
+                          nl: 'Open partnerdashboard',
+                          de: 'Partner-Dashboard öffnen',
+                        })}
+                  </span>
+                  <ArrowRight size={16} className={ar ? 'rotate-180' : undefined} />
+                </button>
+              </div>
+            ) : (
+              <>
+                <div className="mb-5">
+                  <div className="mb-3 flex flex-wrap items-center gap-2">
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-purple-200 bg-purple-50 px-3 py-1 text-[11px] font-bold text-purple-700 dark:border-purple-500/30 dark:bg-purple-500/15 dark:text-purple-200">
+                      <PlanIcon size={13} />
+                      <span>{planMeta.badge}</span>
+                    </span>
+                    {trialDays > 0 && (
+                      <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300">
+                        <CalendarDays size={12} />
+                        <span>
+                          {t4(lang, {
+                            en: `${trialDays}-day trial`,
+                            ar: `تجربة ${trialDays} يوم`,
+                            nl: `${trialDays} dagen proef`,
+                            de: `${trialDays} Tage Test`,
+                          })}
+                        </span>
+                      </span>
+                    )}
+                    {bonusCredits > 0 && (
+                      <span className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300">
+                        <Coins size={12} />
+                        <span>
+                          +{bonusCredits.toLocaleString('en-US')}{' '}
+                          {t4(lang, { en: 'bonus cr', ar: 'رصيد هدية', nl: 'bonus cr', de: 'Bonus-Cr' })}
+                        </span>
+                      </span>
+                    )}
+                  </div>
+
+                  <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white sm:text-[28px]">
+                    {planMeta.heading}
+                  </h1>
+                  <p className="mt-1.5 text-sm leading-6 text-slate-600 dark:text-slate-300">
+                    {planMeta.subheading}
+                  </p>
+                </div>
+
+                {/* Inline tier selector on mobile/desktop for SaaS Agency */}
+                {planKey === 'saas-agency' && (
+                  <div className="mb-4 rounded-xl border border-purple-200/90 bg-purple-50/60 p-3 dark:border-purple-500/30 dark:bg-purple-500/10">
+                    <div className="mb-2 flex items-center justify-between gap-2 text-xs font-semibold text-slate-800 dark:text-purple-100">
+                      <span>
+                        {t4(lang, {
+                          en: 'Client Sub-Accounts Tier',
+                          ar: 'شريحة حسابات العملاء الفرعية',
+                          nl: 'Klant-subaccounts pakket',
+                          de: 'Kunden-Unterkonten-Stufe',
+                        })}
+                      </span>
+                      <span className="font-extrabold text-purple-700 dark:text-purple-300" dir="ltr">
+                        ${activeTier.priceMonthly}/mo
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-5 gap-1.5">
+                      {AGENCY_SUBACCOUNT_TIERS.map(tier => {
+                        const active = tier.accounts === selectedTierAccounts;
+                        return (
+                          <button
+                            key={tier.accounts}
+                            type="button"
+                            onClick={() => setSelectedTierAccounts(tier.accounts)}
+                            className={`rounded-lg border px-1.5 py-2 text-center text-[11px] font-bold transition ${
+                              active
+                                ? 'border-[#7C3AED] bg-[#7C3AED] text-white shadow-sm'
+                                : 'border-slate-200 bg-white text-slate-700 hover:border-purple-300 dark:border-slate-700 dark:bg-[#1b1c2c] dark:text-slate-200'
+                            }`}
+                          >
+                            <div dir="ltr">{tier.accounts === 1000 ? '1K' : tier.accounts}</div>
+                            <div dir="ltr" className="text-[10px] font-medium opacity-85">
+                              ${tier.priceMonthly}
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {displayError && (
+                  <div
+                    role="alert"
+                    className="mb-4 flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-3 text-xs leading-5 text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300"
+                  >
+                    <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-rose-500" />
+                    <span>{displayError}</span>
+                  </div>
+                )}
+
+                <form onSubmit={ev => void handleSubmit(ev)} className="space-y-3">
+                  <div className={planKey === 'affiliate-partner' ? 'space-y-3' : 'grid gap-3 sm:grid-cols-2'}>
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200">
+                      {t4(lang, { en: 'Full Name', ar: 'الاسم الكامل', nl: 'Volledige naam', de: 'Vollständiger Name' })}
+                      <span className="login-input-wrap mt-1 flex h-11 items-center gap-2.5 rounded-xl border border-slate-200 bg-white px-3 dark:border-slate-700 dark:bg-[#191a27]">
+                        <UserIcon size={16} className="shrink-0 text-slate-400" />
+                        <input
+                          className="w-full border-0 bg-transparent text-sm text-slate-900 outline-none placeholder:text-slate-400 dark:text-white"
+                          type="text"
+                          required
+                          minLength={2}
+                          maxLength={80}
+                          autoComplete="name"
+                          value={fullName}
+                          onChange={e => { setFullName(e.target.value); if (localError) setLocalError(''); onClearError(); }}
+                          placeholder={t4(lang, { en: 'Jane Smith', ar: 'أحمد محمد', nl: 'Jan Jansen', de: 'Max Mustermann' })}
+                        />
+                      </span>
+                    </label>
+
+                    {planKey !== 'affiliate-partner' && (
+                      <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200">
+                        {planKey === 'saas-agency'
+                          ? t4(lang, { en: 'Agency / Brand Name', ar: 'اسم الوكالة / العلامة', nl: 'Bureau / merknaam', de: 'Agentur- / Markenname' })
+                          : t4(lang, { en: 'Business Name', ar: 'اسم النشاط التجاري', nl: 'Bedrijfsnaam', de: 'Firmenname' })}
+                        <span className="login-input-wrap mt-1 flex h-11 items-center gap-2.5 rounded-xl border border-slate-200 bg-white px-3 dark:border-slate-700 dark:bg-[#191a27]">
+                          <Building2 size={16} className="shrink-0 text-slate-400" />
+                          <input
+                            className="w-full border-0 bg-transparent text-sm text-slate-900 outline-none placeholder:text-slate-400 dark:text-white"
+                            type="text"
+                            maxLength={100}
+                            value={businessName}
+                            onChange={e => setBusinessName(e.target.value)}
+                            placeholder={planKey === 'saas-agency' ? 'Nova Agency' : 'Apex Studio'}
+                          />
+                        </span>
+                      </label>
+                    )}
+                  </div>
+
+                  <div className={planKey === 'affiliate-partner' ? 'space-y-3' : 'grid gap-3 sm:grid-cols-2'}>
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200">
+                      {t4(lang, { en: 'Email', ar: 'البريد الإلكتروني', nl: 'E-mailadres', de: 'E-Mail-Adresse' })}
+                      <span className="login-input-wrap mt-1 flex h-11 items-center gap-2.5 rounded-xl border border-slate-200 bg-white px-3 dark:border-slate-700 dark:bg-[#191a27]">
+                        <Mail size={16} className="shrink-0 text-slate-400" />
+                        <input
+                          className="w-full border-0 bg-transparent text-sm text-slate-900 outline-none placeholder:text-slate-400 dark:text-white"
+                          type="email"
+                          dir="ltr"
+                          required
+                          maxLength={160}
+                          autoComplete="email"
+                          value={email}
+                          onChange={e => { setEmail(e.target.value); if (localError) setLocalError(''); onClearError(); }}
+                          placeholder="name@company.com"
+                        />
+                      </span>
+                    </label>
+
+                    {planKey !== 'affiliate-partner' && (
+                      <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200">
+                        {t4(lang, {
+                          en: planKey === 'business-setup' ? 'WhatsApp / Phone' : 'Phone / WhatsApp (Optional)',
+                          ar: planKey === 'business-setup' ? 'واتساب / رقم التواصل' : 'الهاتف / واتساب (اختياري)',
+                          nl: planKey === 'business-setup' ? 'WhatsApp / Telefoon' : 'Telefoon / WhatsApp',
+                          de: planKey === 'business-setup' ? 'WhatsApp / Telefon' : 'Telefon / WhatsApp',
+                        })}
+                        <span className="login-input-wrap mt-1 flex h-11 items-center gap-2.5 rounded-xl border border-slate-200 bg-white px-3 dark:border-slate-700 dark:bg-[#191a27]">
+                          <Phone size={16} className="shrink-0 text-slate-400" />
+                          <input
+                            className="w-full border-0 bg-transparent text-sm text-slate-900 outline-none placeholder:text-slate-400 dark:text-white"
+                            type="tel"
+                            dir="ltr"
+                            maxLength={40}
+                            value={phone}
+                            onChange={e => setPhone(e.target.value)}
+                            placeholder="+20 100 000 0000"
+                          />
+                        </span>
+                      </label>
+                    )}
+                  </div>
+
+                  {planKey === 'business-setup' && (
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200">
+                        {t4(lang, { en: 'Niche / Goal', ar: 'المجال / الهدف', nl: 'Niche / doel', de: 'Nische / Ziel' })}
+                        <span className="login-input-wrap mt-1 flex h-11 items-center gap-2.5 rounded-xl border border-slate-200 bg-white px-3 dark:border-slate-700 dark:bg-[#191a27]">
+                          <Sparkles size={16} className="shrink-0 text-slate-400" />
+                          <input
+                            className="w-full border-0 bg-transparent text-sm text-slate-900 outline-none placeholder:text-slate-400 dark:text-white"
+                            type="text"
+                            maxLength={180}
+                            value={businessNiche}
+                            onChange={e => setBusinessNiche(e.target.value)}
+                            placeholder={t4(lang, { en: 'e.g. Coaching, E-commerce', ar: 'مثال: استشارات، متجر', nl: 'bijv. Coaching', de: 'z. B. Coaching' })}
+                          />
+                        </span>
+                      </label>
+                      <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200">
+                        {t4(lang, { en: 'Preferred Call Time (Optional)', ar: 'الوقت المفضل للمكالمة (اختياري)', nl: 'Voorkeurstijd (optioneel)', de: 'Wunschzeit (optional)' })}
+                        <span className="login-input-wrap mt-1 flex h-11 items-center gap-2.5 rounded-xl border border-slate-200 bg-white px-3 dark:border-slate-700 dark:bg-[#191a27]">
+                          <CalendarDays size={16} className="shrink-0 text-slate-400" />
+                          <input
+                            className="w-full border-0 bg-transparent text-sm text-slate-900 outline-none placeholder:text-slate-400 dark:text-white"
+                            type="text"
+                            maxLength={240}
+                            value={setupCallNotes}
+                            onChange={e => setSetupCallNotes(e.target.value)}
+                            placeholder={t4(lang, { en: 'e.g. Weekdays 2–5 PM', ar: 'مثال: مساءً بتوقيت القاهرة', nl: 'bijv. Werkdagen middag', de: 'z. B. Werktags nachmittags' })}
+                          />
+                        </span>
+                      </label>
+                    </div>
+                  )}
+
+                  {planKey === 'affiliate-partner' && (
+                    <>
+                      <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200">
+                        {t4(lang, {
+                          en: 'Promotion Channel / Website or Social Handle',
+                          ar: 'قناة الترويج / الموقع أو حساب التواصل',
+                          nl: 'Promotiekanaal / Website of social profiel',
+                          de: 'Werbekanal / Website oder Social-Profil',
+                        })}
+                        <span className="login-input-wrap mt-1 flex h-11 items-center gap-2.5 rounded-xl border border-slate-200 bg-white px-3 dark:border-slate-700 dark:bg-[#191a27]">
+                          <Globe size={16} className="shrink-0 text-slate-400" />
+                          <input
+                            className="w-full border-0 bg-transparent text-sm text-slate-900 outline-none placeholder:text-slate-400 dark:text-white"
+                            type="text"
+                            required
+                            maxLength={300}
+                            value={promotionChannel}
+                            onChange={e => { setPromotionChannel(e.target.value); if (localError) setLocalError(''); }}
+                            placeholder="https://youtube.com/@yourchannel"
+                          />
+                        </span>
+                      </label>
+                      <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200">
+                        {t4(lang, {
+                          en: 'How will you promote UpKlick? (Optional)',
+                          ar: 'كيف ستسوّق لمنصة UpKlick؟ (اختياري)',
+                          nl: 'Hoe wilt u UpKlick promoten? (optioneel)',
+                          de: 'Wie möchten Sie UpKlick bewerben? (optional)',
+                        })}
+                        <input
+                          className="mt-1 h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-900 outline-none transition focus:border-[#7C3AED] dark:border-slate-700 dark:bg-[#191a27] dark:text-white"
+                          type="text"
+                          maxLength={500}
+                          value={promotionPlan}
+                          onChange={e => setPromotionPlan(e.target.value)}
+                          placeholder={t4(lang, { en: 'YouTube tutorials, agency clients, email list…', ar: 'فيديوهات تعليمية، عملاء الوكالة، قائمة بريدية…', nl: 'Video’s, klanten, e-maillijst…', de: 'Videos, Kunden, E-Mail-Liste…' })}
+                        />
+                      </label>
+                    </>
+                  )}
+
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200">
+                      {t4(lang, { en: 'Password', ar: 'كلمة المرور', nl: 'Wachtwoord', de: 'Passwort' })}
+                      <span className="login-input-wrap mt-1 flex h-11 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 dark:border-slate-700 dark:bg-[#191a27]">
+                        <LockKeyhole size={16} className="shrink-0 text-slate-400" />
+                        <input
+                          className="w-full border-0 bg-transparent text-sm text-slate-900 outline-none placeholder:text-slate-400 dark:text-white"
+                          type={showPassword ? 'text' : 'password'}
+                          dir="ltr"
+                          required
+                          minLength={8}
+                          maxLength={128}
+                          autoComplete="new-password"
+                          value={password}
+                          onChange={e => { setPassword(e.target.value); if (localError) setLocalError(''); }}
+                          placeholder="••••••••"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowPassword(v => !v)}
+                          aria-label={showPassword ? 'Hide password' : 'Show password'}
+                          className="grid h-7 w-7 shrink-0 place-items-center rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700"
+                        >
+                          {showPassword ? <EyeOff size={15} /> : <Eye size={15} />}
+                        </button>
+                      </span>
+                    </label>
+
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200">
+                      {t4(lang, { en: 'Confirm Password', ar: 'تأكيد كلمة المرور', nl: 'Bevestig wachtwoord', de: 'Passwort bestätigen' })}
+                      <span className="login-input-wrap mt-1 flex h-11 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 dark:border-slate-700 dark:bg-[#191a27]">
+                        <LockKeyhole size={16} className="shrink-0 text-slate-400" />
+                        <input
+                          className="w-full border-0 bg-transparent text-sm text-slate-900 outline-none placeholder:text-slate-400 dark:text-white"
+                          type={showConfirmPassword ? 'text' : 'password'}
+                          dir="ltr"
+                          required
+                          minLength={8}
+                          maxLength={128}
+                          autoComplete="new-password"
+                          value={confirmPassword}
+                          onChange={e => { setConfirmPassword(e.target.value); if (localError) setLocalError(''); }}
+                          placeholder="••••••••"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowConfirmPassword(v => !v)}
+                          aria-label={showConfirmPassword ? 'Hide password' : 'Show password'}
+                          className="grid h-7 w-7 shrink-0 place-items-center rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700"
+                        >
+                          {showConfirmPassword ? <EyeOff size={15} /> : <Eye size={15} />}
+                        </button>
+                      </span>
+                    </label>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-4 text-[11px]">
+                    <span className={`inline-flex items-center gap-1 ${passwordValid ? 'font-semibold text-emerald-600 dark:text-emerald-400' : 'text-slate-400'}`}>
+                      <Check size={12} /> {t4(lang, { en: '8+ characters', ar: '8 أحرف على الأقل', nl: '8+ tekens', de: 'Mind. 8 Zeichen' })}
+                    </span>
+                    <span className={`inline-flex items-center gap-1 ${passwordsMatch ? 'font-semibold text-emerald-600 dark:text-emerald-400' : confirmPassword ? 'font-semibold text-rose-500' : 'text-slate-400'}`}>
+                      <Check size={12} /> {t4(lang, { en: 'Passwords match', ar: 'تطابق كلمتي المرور', nl: 'Komen overeen', de: 'Stimmen überein' })}
+                    </span>
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={busy}
+                    className="login-submit mt-2 flex h-12 w-full items-center justify-center gap-2 rounded-xl px-4 text-sm font-bold text-white transition active:scale-[0.99] disabled:cursor-wait disabled:opacity-80"
+                  >
+                    {busy ? (
+                      <>
+                        <LoaderCircle size={17} className="animate-spin" />
+                        <span>{t4(lang, { en: 'Creating your account…', ar: 'جارٍ إنشاء الحساب…', nl: 'Account aanmaken…', de: 'Konto wird erstellt…' })}</span>
+                      </>
+                    ) : (
+                      <>
+                        <span>{planMeta.ctaLabel}</span>
+                        {planKey === 'business-setup' ? <CalendarDays size={16} /> : <ArrowRight size={16} className={ar ? 'rotate-180' : undefined} />}
+                      </>
+                    )}
+                  </button>
+
+                  <p className="flex items-center justify-center gap-1.5 pt-1 text-center text-[11.5px] font-medium text-slate-600 dark:text-slate-300">
+                    <ShieldCheck size={14} className="shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+                    <span>{noCardCopy}</span>
+                  </p>
+                </form>
+
+                <p className="mt-4 text-center text-xs text-slate-500 dark:text-slate-400">
+                  {t4(lang, { en: 'Already have an account?', ar: 'لديك حساب بالفعل؟', nl: 'Heeft u al een account?', de: 'Haben Sie bereits ein Konto?' })}{' '}
+                  <Link to="/auth/login" className="font-semibold text-[#7C3AED] hover:underline dark:text-[#A78BFA]">
+                    {t4(lang, { en: 'Sign in', ar: 'تسجيل الدخول', nl: 'Aanmelden', de: 'Anmelden' })}
+                  </Link>
+                </p>
+              </>
+            )}
+          </motion.div>
+
+          <footer className="mt-4 flex flex-wrap items-center justify-between gap-y-2 text-[11px] text-slate-400">
+            <span>© 2026 UpKlick</span>
+            <LegalLinks language={currentLang} />
+            <Link to="/data-deletion">
+              {t4(lang, { en: 'Data Deletion', ar: 'حذف البيانات', nl: 'Gegevens verwijderen', de: 'Datenlöschung' })}
+            </Link>
+          </footer>
+        </section>
+
+        {/* Right Tailored Summary Showcase Panel */}
+        <aside
+          className={`relative hidden min-h-[100dvh] flex-col justify-between overflow-hidden px-10 py-8 text-white lg:flex xl:px-14 ${
+            isAgencyHero
+              ? 'bg-gradient-to-br from-[#3B0764] via-[#5B21B6] to-[#1E1B4B]'
+              : 'bg-gradient-to-br from-[#191632] via-[#241B4D] to-[#0F172A]'
+          }`}
+        >
+          <div className="pointer-events-none absolute -right-32 -top-36 h-[480px] w-[480px] rounded-full bg-purple-400/15 blur-3xl" />
+          <div className="pointer-events-none absolute -bottom-32 -left-24 h-[420px] w-[420px] rounded-full bg-indigo-400/15 blur-3xl" />
+
+          <div className="relative z-10 flex items-center justify-between">
+            <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-[11px] font-bold tracking-wide text-purple-100">
+              {isAgencyHero && <Crown size={13} className="text-amber-300" />}
+              <span>{planMeta.badge}</span>
+            </span>
+            <Link
+              to="/upklick-official#pricing"
+              className="text-xs font-semibold text-purple-100/90 hover:text-white hover:underline"
+            >
+              {t4(lang, { en: 'Compare plans', ar: 'مقارنة الباقات', nl: 'Pakketten vergelijken', de: 'Pläne vergleichen' })}
+            </Link>
+          </div>
+
+          <div className="relative z-10 my-auto max-w-md py-8">
+            <div className="mb-5 rounded-2xl border border-white/15 bg-white/10 p-5 backdrop-blur-sm">
+              <div className="flex items-center gap-3">
+                <span className="grid h-11 w-11 place-items-center rounded-xl bg-white/15 text-white">
+                  <PlanIcon size={22} />
+                </span>
+                <div>
+                  <div className="text-sm font-bold text-purple-100">{planMeta.badge}</div>
+                  {planKey === 'direct-sales' && (
+                    <div className="flex items-baseline gap-2" dir="ltr">
+                      <s className="text-sm text-purple-200/75">$149</s>
+                      <strong className="text-3xl font-extrabold">$49</strong>
+                      <span className="text-xs text-purple-100">/month</span>
+                    </div>
+                  )}
+                  {planKey === 'saas-agency' && (
+                    <div className="flex items-baseline gap-2" dir="ltr">
+                      <s className="text-sm text-purple-200/75">${activeTier.strikeMonthly.toLocaleString('en-US')}</s>
+                      <strong className="text-3xl font-extrabold">${activeTier.priceMonthly}</strong>
+                      <span className="text-xs text-purple-100">/month · {activeTier.accounts.toLocaleString('en-US')} accounts</span>
+                    </div>
+                  )}
+                  {planKey === 'business-setup' && (
+                    <div className="flex items-baseline gap-2" dir="ltr">
+                      <s className="text-sm text-purple-200/75">$2,000</s>
+                      <strong className="text-3xl font-extrabold">$500</strong>
+                      <span className="text-xs text-purple-100">one-time</span>
+                    </div>
+                  )}
+                  {planKey === 'affiliate-partner' && (
+                    <div className="text-2xl font-extrabold text-white">
+                      {t4(lang, { en: 'Free to Join', ar: 'انضمام مجاني', nl: 'Gratis aanmelden', de: 'Kostenlos beitreten' })}
+                    </div>
+                  )}
+                </div>
+              </div>
+              {trialDays > 0 && (
+                <div className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-emerald-400/20 px-3 py-1.5 text-xs font-semibold text-emerald-100">
+                  <ShieldCheck size={14} />
+                  <span>
+                    {t4(lang, {
+                      en: `${trialDays}-day free access · ${noCardCopy}`,
+                      ar: `وصول مجاني لمدة ${trialDays} يوماً · ${noCardCopy}`,
+                      nl: `${trialDays} dagen gratis · ${noCardCopy}`,
+                      de: `${trialDays} Tage kostenlos · ${noCardCopy}`,
+                    })}
+                  </span>
+                </div>
+              )}
+              {bonusCredits > 0 && (
+                <div className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-amber-300/20 px-3 py-1.5 text-xs font-semibold text-amber-100">
+                  <Coins size={14} />
+                  <span>+{bonusCredits.toLocaleString('en-US')} {t4(lang, { en: 'initial bonus credits', ar: 'رصيد إضافي عند التسجيل', nl: 'startcredits', de: 'Bonus-Credits' })}</span>
+                </div>
+              )}
+            </div>
+
+            <ul className="space-y-3 text-sm text-indigo-50">
+              {planMeta.highlights.map(item => (
+                <li key={item} className="flex items-start gap-2.5">
+                  <span className="mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full bg-emerald-400/20 text-emerald-300">
+                    <Check size={12} strokeWidth={3} />
+                  </span>
+                  <span className="leading-5">{item}</span>
+                </li>
+              ))}
+            </ul>
+
+            {planKey === 'affiliate-partner' && (
+              <p className="mt-5 text-[11px] leading-5 text-purple-200/80">
+                {t4(lang, {
+                  en: '*Up to 25% is the maximum partner commission tier; active commission rates are configured inside Affiliate Management.',
+                  ar: '*نسبة 25% تمثل الحد الأقصى لشريحة الشركاء؛ وتُضبط النسبة الفعلية من إعدادات إدارة المسوقين بالعمولة.',
+                  nl: '*Tot 25% is het maximale commissietarief; actieve tarieven worden beheerd in Affiliate Management.',
+                  de: '*Bis zu 25% ist die maximale Provisionsstufe; aktive Sätze werden im Affiliate-Management verwaltet.',
+                })}
+              </p>
+            )}
+          </div>
+
+          <div className="relative z-10 flex items-center gap-2 text-xs text-purple-100/80">
+            <ShieldCheck size={15} className="text-emerald-300" />
+            <span>
+              {t4(lang, {
+                en: 'Encrypted workspace provisioning · Owned & operated by UpKlick',
+                ar: 'تجهيز آمن ومشفّر لمساحة العمل · بإدارة UpKlick الرسمية',
+                nl: 'Beveiligde werkruimte-inrichting door UpKlick',
+                de: 'Verschlüsselte Arbeitsbereichs-Bereitstellung durch UpKlick',
+              })}
+            </span>
+          </div>
+        </aside>
+      </main>
+    </MotionConfig>
+  );
+};

@@ -12,6 +12,12 @@ import {
 } from './affiliate-service.js';
 import { executeBilling, isLive } from './billing-engine.js';
 import { assertEmailNotRegistered } from './email-uniqueness.js';
+import {
+  ensureOfficialCatalogForAdmin,
+  isOfficialLinkSlug,
+  OFFICIAL_PLAN_IDS,
+  resolveAgencyTier,
+} from './official-catalog.js';
 import { isSuspended } from './super-admin.js';
 
 export const ALL_ADMIN_PERMISSION_IDS = [
@@ -177,13 +183,23 @@ export async function registerFromAdminLinkRequest(request, { db, auth }) {
   const input = request?.data ?? {};
   const linkId = cleanText(input.linkId, 80);
   const name = cleanText(input.name, 80);
+  const businessName = cleanText(input.businessName, 100);
+  const phone = cleanText(input.phone, 40);
+  const businessNiche = cleanText(input.businessNiche, 200);
+  const setupCallNotes = cleanText(input.setupCallNotes, 600);
+  const promotionChannel = cleanText(input.promotionChannel, 300);
+  const promotionPlan = cleanText(input.promotionPlan, 800);
+  const selectedTierInput = input.selectedSubAccountsTier;
   const email = cleanText(input.email, 160).toLowerCase();
   const password = input.password;
   const requestId = input.requestId;
   const candidateRefCode = normalizeRefCode(input.refCode);
   const rawLang =
     typeof input.language === 'string' ? input.language.toLowerCase() : 'en';
-  const brandLang = rawLang.startsWith('ar') ? 'ar' : 'en';
+  const normalizedLang = ['ar', 'en', 'nl', 'de'].includes(rawLang.slice(0, 2))
+    ? rawLang.slice(0, 2)
+    : 'en';
+  const brandLang = normalizedLang === 'ar' ? 'ar' : 'en';
 
   if (!linkId || !/^[a-zA-Z0-9_-]{3,80}$/.test(linkId)) {
     throw new HttpsError('invalid-argument', 'Invalid registration link.');
@@ -221,6 +237,13 @@ export async function registerFromAdminLinkRequest(request, { db, auth }) {
   const userRef = db.doc(`users/${uid}`);
   const linkRef = db.doc(`settings/adminRegistrationLinks/links/${linkId}`);
 
+  if (isOfficialLinkSlug(linkId)) {
+    const preSnap = await linkRef.get();
+    if (!preSnap.exists) {
+      await ensureOfficialCatalogForAdmin(db, auth).catch(() => null);
+    }
+  }
+
   return withRegistrationLock(db, uid, async () => {
     const existing = (await userRef.get()).data();
     if (existing) {
@@ -235,10 +258,11 @@ export async function registerFromAdminLinkRequest(request, { db, auth }) {
       }
       return {
         id: uid,
-        role: existing.role === 'ADMIN' ? 'ADMIN' : 'USER',
+        role: existing.role === 'AFFILIATE' ? 'AFFILIATE' : existing.role === 'ADMIN' ? 'ADMIN' : 'USER',
         ...(existing.accountType === 'agency' ? { accountType: 'agency' } : {}),
+        ...(existing.role === 'AFFILIATE' ? { affiliateStatus: existing.affiliateStatus || 'pending', requiresApproval: true } : {}),
         tenantId: existing.tenantId,
-        planAssigned: true,
+        planAssigned: existing.role !== 'AFFILIATE',
       };
     }
 
@@ -340,7 +364,7 @@ export async function registerFromAdminLinkRequest(request, { db, auth }) {
           : '';
 
       // Pre-validate complimentary plan & Admin wallet/subscription guards before creating Firebase Auth user
-      if (parsedAccountType === 'USER' && planBillingMode === 'complimentary') {
+      if ((parsedAccountType === 'USER' || parsedAccountType === 'ADMIN') && planBillingMode === 'complimentary') {
         if (!assignedPlanId) {
           throw new HttpsError(
             'failed-precondition',
@@ -381,6 +405,27 @@ export async function registerFromAdminLinkRequest(request, { db, auth }) {
             );
           }
         }
+      } else if (
+        (parsedAccountType === 'USER' || parsedAccountType === 'ADMIN') &&
+        ownerId !== 'platform' &&
+        linkData.applyFreeTrial !== false &&
+        (initialCredits ?? 0) > 0
+      ) {
+        const providerSub = (await tx.get(db.doc(`billingSubscriptions/${ownerId}`))).data();
+        if (!isLive(providerSub, now)) {
+          throw new HttpsError(
+            'failed-precondition',
+            'The administrator subscription is currently inactive and cannot grant bonus credits.',
+          );
+        }
+        const providerWallet = (await tx.get(db.doc(`billingWallets/${ownerId}`))).data();
+        const availAi = providerWallet?.balance ?? providerWallet?.aiCredits ?? 0;
+        if (availAi < initialCredits) {
+          throw new HttpsError(
+            'failed-precondition',
+            `This registration link cannot grant ${initialCredits} bonus credits right now because the administrator wallet balance is insufficient.`,
+          );
+        }
       }
 
       const nextUsed = usedCount + 1;
@@ -401,6 +446,10 @@ export async function registerFromAdminLinkRequest(request, { db, auth }) {
         assignedPlanId,
         planBillingMode,
         targetRoute,
+        officialPlanKey:
+          typeof linkData.officialPlanKey === 'string' && linkData.officialPlanKey.trim()
+            ? linkData.officialPlanKey.trim()
+            : null,
         userPermissions: linkData.userPermissions,
         userTemplateId:
           typeof linkData.userTemplateId === 'string'
@@ -429,12 +478,47 @@ export async function registerFromAdminLinkRequest(request, { db, auth }) {
     const ownerId = reserved.ownerId;
     const isAgency = reserved.accountType === 'AGENCY';
     const isAdmin = reserved.accountType === 'ADMIN';
-    const targetRole = isAdmin ? 'ADMIN' : 'USER';
+    const isAffiliate = reserved.accountType === 'AFFILIATE';
+    const targetRole = isAffiliate ? 'AFFILIATE' : isAdmin ? 'ADMIN' : 'USER';
     const tenantId = `workspace-${uid}`;
-    const workspaceName = `${name}'s workspace`;
+    const workspaceName = businessName || `${name}'s workspace`;
+    const isOfficialAgencyPlan = reserved.officialPlanKey === 'saas-agency' || linkId === 'saas-agency';
+    const isBusinessSetupPlan = reserved.officialPlanKey === 'business-setup' || linkId === 'business-setup';
+    const resolvedTier = isOfficialAgencyPlan ? resolveAgencyTier(selectedTierInput) : null;
+
+    if (isAffiliate) {
+      const officialAdmin = await resolveOfficialAffiliateAdmin(db, auth);
+      if (!officialAdmin?.uid || ownerId !== officialAdmin.uid) {
+        await rollbackSlot();
+        throw new HttpsError(
+          'permission-denied',
+          'Affiliate registration links are restricted to the official UpKlick account.',
+        );
+      }
+      const progSnap = await db.doc('settings/affiliateProgram').get();
+      if (progSnap.exists && progSnap.data()?.programActive === false) {
+        await rollbackSlot();
+        throw new HttpsError(
+          'failed-precondition',
+          'Affiliate applications are temporarily paused.',
+        );
+      }
+      const existingAffSnap = await db
+        .collection('affiliates')
+        .where('email', '==', email)
+        .limit(1)
+        .get();
+      if (!existingAffSnap.empty) {
+        await rollbackSlot();
+        throw new HttpsError(
+          'already-exists',
+          'This email address already has an affiliate account.',
+        );
+      }
+    }
 
     let attribution = null;
-    if (!isAgency && !isAdmin && candidateRefCode) {
+    if (!isAgency && !isAdmin && !isAffiliate && candidateRefCode) {
       const officialAdmin = await resolveOfficialAffiliateAdmin(db, auth);
       if (officialAdmin?.uid && ownerId === officialAdmin.uid) {
         attribution = await resolveActiveAffiliateForSignup(db, candidateRefCode, officialAdmin.uid);
@@ -479,22 +563,86 @@ export async function registerFromAdminLinkRequest(request, { db, auth }) {
     );
 
     try {
-      await auth.setCustomUserClaims(uid, {
-        role: targetRole,
-        tenantId,
-        ...(isAgency ? { accountType: 'agency' } : {}),
-        ...(isAdmin
-          ? {
-              parentAdminId: ownerId,
-              allowedAdminTabs: cleanAdminPerms,
-            }
-          : {}),
-      });
+      await auth.setCustomUserClaims(
+        uid,
+        isAffiliate
+          ? { role: 'AFFILIATE' }
+          : {
+              role: targetRole,
+              tenantId,
+              ...(isAgency ? { accountType: 'agency' } : {}),
+              ...(isAdmin
+                ? {
+                    parentAdminId: ownerId,
+                    ...(reserved.officialPlanKey ? { resellerParentId: ownerId } : {}),
+                    allowedAdminTabs: cleanAdminPerms,
+                  }
+                : {}),
+            },
+      );
 
       const batch = db.batch();
       const root = db.doc(`tenants/${tenantId}`);
 
-      if (isAgency) {
+      if (isAffiliate) {
+        batch.create(userRef, {
+          id: uid,
+          uid,
+          name,
+          email,
+          ...(phone ? { phone } : {}),
+          role: 'AFFILIATE',
+          status: 'Active',
+          affiliateStatus: 'pending',
+          ownerAdminId: ownerId,
+          ownerAdminEmail: OFFICIAL_AFFILIATE_ADMIN_EMAIL,
+          supportParentId: ownerId,
+          registrationLinkId: linkId,
+          signupSource: 'official_affiliate_link',
+          language: normalizedLang,
+          created: now,
+          createdAt: now,
+          activatedAt: now,
+          createdBy: ownerId,
+        });
+
+        batch.create(db.doc(`affiliates/${uid}`), {
+          id: uid,
+          uid,
+          name,
+          email,
+          phone,
+          niche: businessNiche || 'other',
+          experience: 'Registered via official Affiliate Partner link',
+          socialUrl: promotionChannel,
+          heardFrom: 'upklick_official_landing',
+          promotionPlan: promotionPlan || (promotionChannel ? `Promoting via ${promotionChannel}` : 'Promoting UpKlick'),
+          bio: '',
+          payoutMethod: 'bank_transfer',
+          payoutDetails: '',
+          agreedToTerms: true,
+          agreedAt: now,
+          status: 'pending',
+          ownerAdminId: ownerId,
+          ownerAdminEmail: OFFICIAL_AFFILIATE_ADMIN_EMAIL,
+          refCode: '',
+          commissionRate: null,
+          commissionType: 'inherit',
+          totalClicks: 0,
+          totalSignups: 0,
+          activePaidAdmins: 0,
+          paidConversionsCount: 0,
+          grossRevenueUsd: 0,
+          totalCommissionUsd: 0,
+          pendingCommissionUsd: 0,
+          paidCommissionUsd: 0,
+          netPlatformRevenueUsd: 0,
+          language: normalizedLang,
+          registrationLinkId: linkId,
+          createdAt: now,
+          updatedAt: now,
+        });
+      } else if (isAgency) {
         const hasAnySettings = cleanUserPerms.some(id =>
           id.startsWith('settings:'),
         );
@@ -592,10 +740,18 @@ export async function registerFromAdminLinkRequest(request, { db, auth }) {
           id: uid,
           email,
           name,
+          ...(businessName ? { businessName } : {}),
+          ...(phone ? { phone } : {}),
+          ...(businessNiche ? { businessNiche } : {}),
           role: 'ADMIN',
           tenantId,
           tenantName: workspaceName,
           parentAdminId: ownerId,
+          ...(reserved.officialPlanKey ? { resellerParentId: ownerId, officialPlanKey: reserved.officialPlanKey } : {}),
+          ...(resolvedTier ? { selectedSubAccountsTier: resolvedTier.accounts } : {}),
+          ...(isBusinessSetupPlan ? { businessSetupPackage: true } : {}),
+          ...(reserved.assignedPlanId ? { assignedPlanId: reserved.assignedPlanId } : {}),
+          planBillingMode: reserved.planBillingMode,
           supportParentId: ownerId,
           createdBy: ownerId,
           ownerId,
@@ -604,6 +760,7 @@ export async function registerFromAdminLinkRequest(request, { db, auth }) {
           created: now,
           activatedAt: now,
           mfa: false,
+          language: normalizedLang,
           registrationLinkId: linkId,
           signupSource: 'admin_registration_link',
         });
@@ -612,6 +769,7 @@ export async function registerFromAdminLinkRequest(request, { db, auth }) {
           name: workspaceName,
           ownerId: uid,
           supportParentId: ownerId,
+          ...(isBusinessSetupPlan ? { businessSetupPackage: true } : {}),
         });
 
         batch.create(db.doc(`tenants/${tenantId}/members/${uid}`), {
@@ -640,6 +798,104 @@ export async function registerFromAdminLinkRequest(request, { db, auth }) {
           },
           { merge: true },
         );
+
+        if (isBusinessSetupPlan) {
+          const setupReqRef = db.collection('billingRequests').doc();
+          const setupReqId = setupReqRef.id;
+          const invoiceId = `inv_${setupReqId}`;
+          const day = now.slice(0, 10).replace(/-/g, '');
+          const invoiceNumber = `INV-${day}-${setupReqId.replace(/[^a-zA-Z0-9]/g, '').slice(-5).toUpperCase().padStart(5, '0')}`;
+          const noteSummary = [
+            'Business Setup call request ($500 one-time · 30-day program)',
+            businessName ? `Business: ${businessName}` : '',
+            phone ? `WhatsApp/Phone: ${phone}` : '',
+            businessNiche ? `Niche/Goal: ${businessNiche}` : '',
+            setupCallNotes ? `Preferred slot/notes: ${setupCallNotes}` : '',
+          ].filter(Boolean).join(' · ');
+
+          batch.set(setupReqRef, {
+            id: setupReqId,
+            invoiceId,
+            invoiceNumber,
+            requesterId: uid,
+            requesterRole: 'ADMIN',
+            requesterName: name,
+            requesterEmail: email,
+            providerId: ownerId,
+            type: 'plan',
+            planId: reserved.assignedPlanId || OFFICIAL_PLAN_IDS['business-setup'],
+            quantity: 1,
+            currency: 'USD',
+            plan: {
+              name: { en: 'Business Setup', ar: 'تأسيس الأعمال المتكامل' },
+              kind: 'plan',
+              price: 500,
+              currency: 'USD',
+              credits: 0,
+              emailCredits: 0,
+              billingType: 'fixed',
+              addonType: null,
+            },
+            mainPlanPrice: 500,
+            addons: [],
+            subtotal: 500,
+            discount: 0,
+            totalAmount: 500,
+            total: 500,
+            note: noteSummary,
+            status: 'pending',
+            createdAt: now,
+            paymentType: 'manual',
+            paymentMethod: 'Business Setup Call Request (No Card Required)',
+            receiptUrl: '',
+            receiptName: '',
+            transactionId: setupReqId,
+            businessSetupPackage: true,
+            officialPlanKey: 'business-setup',
+            requestedTierAccounts: 50,
+          });
+          batch.set(db.doc(`billingInvoices/${invoiceId}`), {
+            id: invoiceId,
+            invoiceNumber,
+            requestId: setupReqId,
+            subscriberId: uid,
+            subscriberRole: 'ADMIN',
+            providerId: ownerId,
+            type: 'plan',
+            status: 'pending',
+            currency: 'USD',
+            subtotal: 500,
+            discount: 0,
+            total: 500,
+            paymentType: 'manual',
+            paymentMethod: 'Business Setup Call Request (No Card Required)',
+            transactionId: setupReqId,
+            couponCode: null,
+            issuer: {
+              id: ownerId,
+              role: 'ADMIN',
+              name: 'UpKlick',
+              brandName: 'UpKlick',
+              logoUrl: '/upclick-logo.svg',
+              email: OFFICIAL_AFFILIATE_ADMIN_EMAIL,
+            },
+            customer: { id: uid, role: 'ADMIN', name, email },
+            items: [
+              {
+                description: { en: 'Business Setup', ar: 'تأسيس الأعمال المتكامل' },
+                quantity: 1,
+                unitPrice: 500,
+                total: 500,
+                credits: 0,
+                emailCredits: 0,
+              },
+            ],
+            issuedAt: now,
+            paidAt: null,
+            updatedAt: now,
+            note: noteSummary,
+          });
+        }
       } else {
         // Standard USER sub-account strictly under ownerId
         const effectiveApplyFreePlan =
@@ -661,6 +917,8 @@ export async function registerFromAdminLinkRequest(request, { db, auth }) {
           id: uid,
           email,
           name,
+          ...(businessName ? { businessName } : {}),
+          ...(phone ? { phone } : {}),
           role: 'USER',
           tenantId,
           tenantName: workspaceName,
@@ -671,9 +929,11 @@ export async function registerFromAdminLinkRequest(request, { db, auth }) {
           created: now,
           activatedAt: now,
           mfa: false,
+          language: normalizedLang,
           applyFreePlan: effectiveApplyFreePlan,
           registrationLinkId: linkId,
           signupSource: attribution ? 'affiliate_referral' : 'admin_registration_link',
+          ...(reserved.officialPlanKey ? { officialPlanKey: reserved.officialPlanKey } : {}),
           ...(attribution
             ? {
                 referredByAffiliateId: attribution.affiliateId,
@@ -763,11 +1023,11 @@ export async function registerFromAdminLinkRequest(request, { db, auth }) {
       throw error;
     }
 
-    // Provision configured registration-link billing & entitlements for USER accounts
+    // Provision configured registration-link billing & entitlements for USER and official reseller ADMIN accounts
     let planAssigned = false;
     let requiresCheckout = false;
     let checkoutPlanId = reserved.assignedPlanId || null;
-    if (!isAgency && !isAdmin) {
+    if (!isAgency && !isAffiliate && (!isAdmin || Boolean(reserved.assignedPlanId || reserved.officialPlanKey))) {
       try {
         await db.runTransaction(async tx => {
           const store = transactionStore(db, tx);
@@ -782,12 +1042,15 @@ export async function registerFromAdminLinkRequest(request, { db, auth }) {
             'provisionRegistrationLinkBilling',
             {
               subscriberId: uid,
+              providerIdOverride: ownerId,
               registrationLinkId: linkId,
               planBillingMode: reserved.planBillingMode,
               assignedPlanId: reserved.assignedPlanId,
               applyFreeTrial: reserved.applyFreeTrial,
               trialDays: reserved.trialDays,
               initialCredits: reserved.initialCredits,
+              ...(resolvedTier ? { selectedSubAccountsTier: resolvedTier.accounts } : {}),
+              ...(isBusinessSetupPlan ? { businessSetupPackage: true } : {}),
             },
             billingActor,
             store,
@@ -810,6 +1073,18 @@ export async function registerFromAdminLinkRequest(request, { db, auth }) {
       }
     }
 
+    if (isAffiliate) {
+      return {
+        id: uid,
+        role: 'AFFILIATE',
+        affiliateStatus: 'pending',
+        refCode: '',
+        requiresApproval: true,
+        targetRoute: '/affiliate',
+        planAssigned: false,
+      };
+    }
+
     return {
       id: uid,
       role: targetRole,
@@ -819,6 +1094,8 @@ export async function registerFromAdminLinkRequest(request, { db, auth }) {
       planBillingMode: reserved.planBillingMode,
       requiresCheckout,
       checkoutPlanId,
+      ...(resolvedTier ? { selectedSubAccountsTier: resolvedTier.accounts } : {}),
+      ...(isBusinessSetupPlan ? { businessSetupPackage: true, setupRequestCreated: true } : {}),
       ...(reserved.targetRoute ? { targetRoute: reserved.targetRoute } : {}),
     };
   });

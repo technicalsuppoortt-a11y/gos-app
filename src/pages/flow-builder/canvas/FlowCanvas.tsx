@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { CornerDownRight, Maximize2, MessageSquare, Plus, Search, Tag, X, Zap, ZoomIn, ZoomOut } from 'lucide-react'
+import { CalendarDays, Contact, CornerDownRight, Maximize2, MessageSquare, Plus, Search, Tag, X, Zap, ZoomIn, ZoomOut } from 'lucide-react'
 import { ACTION_ICONS as PICK_ICONS, ACTION_LABELS, STEP_ICONS as ICONS, stepLook, triggerTitle } from './icons'
 import { formatDisplayMessage, translateText, useUILanguage } from '../../../i18n/display'
+import type { AnswerRule } from '../../../../functions/booking-automation.js'
 import { Inspector, TriggerFields } from '../Inspector'
+import { useCalendars, usePipelines } from '../workspaceData'
 import { ConfirmStepDelete } from '../ConfirmStepDelete'
 import { NODE_META, type FlowNode, type Graph, type NodeType, type Trigger } from '../types'
 import { PICK_GROUPS, PICK_ITEMS, START, deleteStep, getLink, insertStep, layoutTree, nodeFromPick, setLink, stepTitle, type LayoutItem, type PickItem, type Slot } from './tree'
@@ -212,11 +214,18 @@ function TriggerSummary({ trigger: t }: { trigger: Trigger }) {
   if (t.type === 'keyword' && t.match !== 'any_message' && !t.keywords.length) return <span className="fbc-sum fbc-muted">{translateText('Add keywords')}</span>
   return (
     <span className="fbc-sum">
+      {t.type === 'booking_answers' && t.answerRules?.questions.map((q, i) => <span key={`q${i}`} className="fbc-rule">{answerText(q)}</span>)}
+      {(t.type === 'booking' || t.type === 'booking_answers') && <CalendarNames ids={t.calendarIds} />}
+      {t.type === 'crm' && !t.tag && (t.stageId ? <StageName pipelineId={t.pipelineId} stageId={t.stageId} /> : translateText(t.event === 'stage_changed' ? 'Any stage' : t.event === 'tag_added' ? 'Any tag' : 'Any pipeline'))}
+      {t.type === 'crm' && t.tag && <bdi className="fbc-chip">{t.tag}</bdi>}
       {t.type === 'keyword' && t.keywords.length > 0 && <span className="fbc-chips">{t.keywords.slice(0, 4).map(k => <bdi key={k} className="fbc-chip">{k}</bdi>)}{t.keywords.length > 4 && <span className="fbc-muted">+{t.keywords.length - 4}</span>}</span>}
       {rules.map((r, i) => <span key={i} className="fbc-rule">{ruleText(r)}</span>)}
     </span>
   )
 }
+
+const ANSWER_OPS: Record<AnswerRule['op'], string> = { gte: '≥', lte: '≤', gt: '>', lt: '<', equals: '=', not_equals: '≠', contains: 'contains', in: 'is one of', is_set: 'is answered' }
+const answerText = (q: AnswerRule) => <><bdi>{q.label || '…'}</bdi> {translateText(ANSWER_OPS[q.op])} <bdi>{q.op === 'in' ? (q.values ?? []).join(', ') : q.op === 'is_set' ? '' : q.value}</bdi></>
 
 function ruleText(r: NonNullable<FlowNode['rules']>[number]) {
   const key = r.key || '…'
@@ -253,6 +262,7 @@ function StepSummary({ node }: { node: FlowNode }) {
     case 'actions':
       return <span className="fbc-sum">{(node.items ?? []).length ? node.items!.map((a, i) => <span key={i} className="fbc-rule">{(node.items!.length > 1) && <>{translateText(ACTION_LABELS[a.type])}: </>}<bdi>{a.tag || a.field || a.text || a.url || '…'}</bdi>{a.type === 'set_field' && a.value ? <> = <bdi>{a.value}</bdi></> : null}</span>) : empty}</span>
     case 'condition':
+      if (node.source === 'answers') return <span className="fbc-sum">{node.answerRules?.questions.length ? node.answerRules.questions.map((q, i) => <span key={i} className="fbc-rule">{answerText(q)}</span>) : empty}</span>
       return <span className="fbc-sum">{(node.rules ?? []).length ? node.rules!.map((r, i) => <span key={i} className="fbc-rule">{i > 0 && <b>{translateText(node.match === 'any' ? 'or' : 'and')} </b>}{ruleText(r)}</span>) : empty}</span>
     case 'smart_delay':
       return <span className="fbc-sum">{formatDisplayMessage('Wait {{0}} {{1}}', node.value ?? 1, translateText(node.unit ?? 'hours'))}</span>
@@ -261,8 +271,26 @@ function StepSummary({ node }: { node: FlowNode }) {
     case 'send_file':
       return <span className="fbc-sum" dir="auto">{node.fileId ? (node.caption || translateText('File from the library')) : empty}</span>
     case 'ai_agent':
-      return <span className="fbc-sum">{translateText(node.endpoint ? 'External agent' : 'Placeholder agent (no endpoint yet)')}</span>
+      return <span className="fbc-sum">{translateText(node.endpoint ? 'External agent' : 'Your workspace AI agent')}</span>
+    case 'send_template': case 'send_email': case 'notify_team':
+      return <span className="fbc-sum" dir="auto">{stepTitle(node).trim() || empty}</span>
+    case 'booking_action':
+      return <span className="fbc-sum">{translateText(node.action === 'create' ? 'At the saved date and time' : node.bookingRef === 'next' ? 'The customer’s next appointment' : 'The one in this automation')}</span>
+    case 'crm_action': {
+      const text = node.tag || node.note || node.owner || Object.keys(node.fields ?? {}).join(', ')
+      return <span className="fbc-sum" dir="auto">{node.stageId ? <StageName pipelineId={node.pipelineId} stageId={node.stageId} /> : text || (node.action === 'upsert_lead' ? translateText('Save the contact in the CRM') : empty)}</span>
+    }
   }
+}
+
+function CalendarNames({ ids }: { ids?: string[] }) {
+  const names = useCalendars().filter(c => ids?.includes(c.id)).map(c => c.name)
+  return <bdi>{names.join(', ') || translateText('All calendars')}</bdi>
+}
+
+function StageName({ pipelineId, stageId }: { pipelineId?: string; stageId: string }) {
+  const label = usePipelines().find(p => p.id === pipelineId)?.stages.find(s => s.id === stageId)?.label
+  return <>{label ? translateText(label) : <bdi>{stageId}</bdi>}</>
 }
 
 function DrawerHead({ title, hint, icon, onClose }: { title: string; hint?: string; icon?: NodeType; onClose: () => void }) {
@@ -319,6 +347,16 @@ const TRIGGER_CHOICES: { group: string; label: string; hint: string; make: () =>
   { group: 'Messages', label: 'Message contains', hint: 'A keyword anywhere in the message', make: () => ({ type: 'keyword', match: 'contains', keywords: [] }) },
   { group: 'Messages', label: 'Message is exactly', hint: 'The whole message matches a keyword', make: () => ({ type: 'keyword', match: 'equals', keywords: [] }) },
   { group: 'Messages', label: 'Any message', hint: 'Every incoming message', make: () => ({ type: 'keyword', match: 'any_message', keywords: [] }) },
+  { group: 'Calendar', label: 'Appointment booked', hint: 'Someone books a new appointment', make: () => ({ type: 'booking', event: 'created' }) },
+  { group: 'Calendar', label: 'Appointment confirmed', hint: 'An appointment is approved or paid', make: () => ({ type: 'booking', event: 'confirmed' }) },
+  { group: 'Calendar', label: 'Appointment rescheduled', hint: 'The date or time changes', make: () => ({ type: 'booking', event: 'rescheduled' }) },
+  { group: 'Calendar', label: 'Appointment canceled', hint: 'By the customer or your team', make: () => ({ type: 'booking', event: 'canceled' }) },
+  { group: 'Calendar', label: 'Booking answers match', hint: 'For example, the budget is high enough', make: () => ({ type: 'booking_answers', result: 'passed' }) },
+  { group: 'Calendar', label: 'Booking answers don’t match', hint: 'The answers miss your conditions', make: () => ({ type: 'booking_answers', result: 'failed' }) },
+  { group: 'CRM', label: 'New lead', hint: 'A lead is added to the CRM', make: () => ({ type: 'crm', event: 'lead_created' }) },
+  { group: 'CRM', label: 'Lead stage changed', hint: 'A lead moves to another stage', make: () => ({ type: 'crm', event: 'stage_changed' }) },
+  { group: 'CRM', label: 'Lead tag added', hint: 'A lead gets a tag', make: () => ({ type: 'crm', event: 'tag_added' }) },
+  { group: 'CRM', label: 'Lead owner changed', hint: 'A lead is assigned to a teammate', make: () => ({ type: 'crm', event: 'owner_changed' }) },
   { group: 'Contact', label: 'Label added', hint: 'The conversation gets a label', make: () => ({ type: 'contact_updated', rules: [{ op: 'has_tag', key: '' }] }) },
   { group: 'Contact', label: 'Field is set', hint: 'A contact field gets a value', make: () => ({ type: 'contact_updated', rules: [{ op: 'is_set', key: '' }] }) },
   { group: 'Contact', label: 'Field equals', hint: 'A contact field gets a given value', make: () => ({ type: 'contact_updated', rules: [{ op: 'equals', key: '', value: '' }] }) },
@@ -333,11 +371,11 @@ function TriggerPicker({ onPick, onClose }: { onPick: (t: Trigger) => void; onCl
       <DrawerHead title={translateText('Add a trigger')} hint={translateText('Choose what starts this automation')} onClose={onClose} />
       <div className="fbc-search"><Search size={16} aria-hidden="true" /><input autoFocus value={q} onChange={e => setQ(e.target.value)} placeholder={translateText('Search triggers')} aria-label={translateText('Search triggers')} dir="auto" /></div>
       <div className="fbc-drawer-body fbc-pick-list">
-        {['Messages', 'Contact'].map(g => list.some(c => c.group === g) && (
+        {['Messages', 'Calendar', 'CRM', 'Contact'].map(g => list.some(c => c.group === g) && (
           <div key={g} role="group" aria-label={translateText(g)}>
             <p className="fbc-group">{translateText(g)}</p>
             {list.filter(c => c.group === g).map(c => {
-              const Icon = c.group === 'Messages' ? MessageSquare : Tag
+              const Icon = { Messages: MessageSquare, Calendar: CalendarDays, CRM: Contact }[c.group] ?? Tag
               return <button key={c.label} type="button" className="fbc-pick" onClick={() => onPick(c.make())}><span className="fbc-tile"><Icon size={16} /></span><span><b>{translateText(c.label)}</b><small>{translateText(c.hint)}</small></span></button>
             })}
           </div>

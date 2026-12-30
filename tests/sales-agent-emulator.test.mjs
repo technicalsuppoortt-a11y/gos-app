@@ -68,6 +68,7 @@ const agent = { on: true, first: false, name: 'نور', voice: 'Aoede', speech: 
 const touched = ['settings/platformTools', 'salesDeskAdmins/platform', 'salesDeskAdmins/google', 'salesDeskAdmins/openai', 'communicationRates/sales_call', 'communicationRates/sales_call_ai', 'salesDeskAdmins/none'], before = await Promise.all(touched.map(async path => [path, (await db.doc(path).get()).data()]));
 await Promise.all(touched.map(path => db.doc(path).delete()));
 await db.doc('settings/platformTools').set({ tools: { 'ai-sales-agent': { enabled: true, status: 'Active' } }, revision: 1 });
+await db.doc('salesDeskAdmins/none').set({ ai: true }, { merge: true }); // These accounts have no admin.
 try {
   const [boss, north, owner, rival] = [await person('boss', { role: 'SUPER_ADMIN' }), await person('north', { role: 'ADMIN' }), await person('owner'), await person('rival')];
   const sara = await person('sara', {}, owner.tenantId), omar = await person('omar', {}, owner.tenantId);

@@ -1238,11 +1238,18 @@ export async function affiliateServiceRequest(
         ? aff.refCode
         : await generateUniqueReferralCode(db, aff.name, input.customCode);
 
+    let hasWorkspaceRole = Boolean(aff.linkedWorkspaceRole && ['USER', 'ADMIN'].includes(String(aff.linkedWorkspaceRole).toUpperCase()));
     await db.runTransaction(async tx => {
       const codeRef = db.doc(`affiliateCodes/${refCode}`);
-      const codeSnap = await tx.get(codeRef);
+      const userRef = db.doc(`users/${affiliateId}`);
+      const [codeSnap, userSnap] = await Promise.all([tx.get(codeRef), tx.get(userRef)]);
       if (codeSnap.exists && codeSnap.data()?.affiliateId !== affiliateId) {
         throw new HttpsError('already-exists', 'Referral code is already assigned to another partner.');
+      }
+      const userData = userSnap.exists ? userSnap.data() || {} : {};
+      const existingRole = String(userData.role || '').toUpperCase();
+      if (['USER', 'ADMIN'].includes(existingRole)) {
+        hasWorkspaceRole = true;
       }
       tx.update(affRef, {
         status: 'active',
@@ -1272,20 +1279,27 @@ export async function affiliateServiceRequest(
         { merge: true },
       );
       tx.set(
-        db.doc(`users/${affiliateId}`),
-        {
-          role: 'AFFILIATE',
-          status: 'Active',
-          affiliateStatus: 'active',
-          affiliateCode: refCode,
-          updatedAt: now,
-        },
+        userRef,
+        hasWorkspaceRole
+          ? {
+              affiliateEnrolled: true,
+              affiliateStatus: 'active',
+              affiliateCode: refCode,
+              updatedAt: now,
+            }
+          : {
+              role: 'AFFILIATE',
+              status: 'Active',
+              affiliateStatus: 'active',
+              affiliateCode: refCode,
+              updatedAt: now,
+            },
         { merge: true },
       );
       tx.create(db.collection('userManagementAudit').doc(), {
         actorId: user.uid,
         userId: affiliateId,
-        role: 'AFFILIATE',
+        role: hasWorkspaceRole ? existingRole || aff.linkedWorkspaceRole || 'USER' : 'AFFILIATE',
         type: 'affiliate.approved',
         refCode,
         commissionRate: customRate ?? prog.defaultCommissionRate,
@@ -1294,7 +1308,15 @@ export async function affiliateServiceRequest(
     });
 
     if (auth && typeof auth.setCustomUserClaims === 'function') {
-      await auth.setCustomUserClaims(affiliateId, { role: 'AFFILIATE' }).catch(() => null);
+      if (hasWorkspaceRole) {
+        const authUser = await auth.getUser(affiliateId).catch(() => null);
+        const existingClaims = authUser?.customClaims || {};
+        await auth
+          .setCustomUserClaims(affiliateId, { ...existingClaims, affiliateActive: true })
+          .catch(() => null);
+      } else {
+        await auth.setCustomUserClaims(affiliateId, { role: 'AFFILIATE' }).catch(() => null);
+      }
     }
 
     const effectiveRate = customRate !== null ? customRate : prog.defaultCommissionRate;
@@ -1405,9 +1427,14 @@ export async function affiliateServiceRequest(
           { merge: true },
         );
       }
+      const userRef = db.doc(`users/${affiliateId}`);
+      const userSnap = await tx.get(userRef);
+      const existingRole = String(userSnap.exists ? userSnap.data()?.role || '' : '').toUpperCase();
+      const preservesWorkspace = ['USER', 'ADMIN'].includes(existingRole) || Boolean(currentData.linkedWorkspaceRole);
       tx.set(
-        db.doc(`users/${affiliateId}`),
+        userRef,
         {
+          ...(preservesWorkspace ? { affiliateEnrolled: true } : {}),
           affiliateStatus: targetStatus,
           ...(refCode ? { affiliateCode: refCode } : {}),
           updatedAt: now,
@@ -1417,7 +1444,7 @@ export async function affiliateServiceRequest(
       tx.create(db.collection('userManagementAudit').doc(), {
         actorId: user.uid,
         userId: affiliateId,
-        role: 'AFFILIATE',
+        role: preservesWorkspace ? existingRole || currentData.linkedWorkspaceRole || 'USER' : 'AFFILIATE',
         type: targetStatus === 'active' ? 'affiliate.activated' : 'affiliate.suspended',
         ...(reason ? { reason } : {}),
         createdAt: FieldValue.serverTimestamp(),

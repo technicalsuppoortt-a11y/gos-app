@@ -35,7 +35,7 @@ async function unread(root, at) {
 }
 
 async function list(db, root, at) {
-  const [saved, calls, allowed] = await Promise.all([root.collection('suggestions').where('state', '==', 'new').limit(MOST_OPEN * 2).get(), unread(root, at), textsAllowed(db, at)]);
+  const [saved, calls, allowed] = await Promise.all([root.collection('suggestions').where('state', '==', 'new').limit(MOST_OPEN * 2).get(), unread(root, at), textsAllowed(db, root.id, at)]);
   const rows = saved.docs.map(doc => ({ ...doc.data(), id: doc.id })).sort((one, other) => other.at - one.at || one.order - other.order);
   // What waits here is deleted with its recording. Between the two there is no way back to the call.
   const ids = [...new Set(rows.map(row => row.callId))], there = new Set((ids.length ? await db.getAll(...ids.map(id => root.collection('recordings').doc(id)), { fieldMask: ['status'] }) : []).filter(doc => doc.exists).map(doc => doc.id));
@@ -43,7 +43,7 @@ async function list(db, root, at) {
 }
 
 async function find(db, root, language, at, limit) {
-  if (!await textsAllowed(db, at)) throw refuse('failed-precondition', 'texts-off', 'The platform has switched off the text of calls.');
+  if (!await textsAllowed(db, root.id, at)) throw refuse('failed-precondition', 'texts-off', 'The platform has switched off the text of calls.');
   const desk = deskFrom((await root.get()).data()), known = (await root.collection('suggestions').orderBy('at', 'desc').limit(200).get()).docs.map(doc => doc.data());
   const room = Math.min(MOST_AT_ONCE, MOST_OPEN - known.filter(row => row.state === 'new').length);
   if (room < 1) throw refuse('failed-precondition', 'suggestions-full', 'Go through the answers that are waiting first.');
@@ -54,7 +54,7 @@ async function find(db, root, language, at, limit) {
   const read = recordings.map((doc, index) => ({ id: doc.id, ref: doc.ref, ...doc.data(), visitor: calls[index].data()?.visitor?.name ?? '' })).filter(row => row.lines?.length);
   const source = sourceOf(desk, []), taken = [...desk.agent.questions.map(row => row.q), ...known.map(row => row.q)];
   const { found } = await askAi(db, {
-    name: 'found_answers', schema: SCHEMA, now: at,
+    tenantId: root.id, name: 'found_answers', schema: SCHEMA, now: at,
     instructions: `You read what was said on sales calls and help to prepare the business's assistant for the next customers. Write up to ${room} questions or doubts that other customers are likely to have too, each with the answer our salesperson gave.
 Write in ${NAMES[language] ?? NAMES[desk.language]}.
 - Only take an answer that our salesperson really gave on that call, right after the customer said it. Leave a question out when the answer is missing, unclear, or only true for that one customer, such as a special price or a promise made to them.

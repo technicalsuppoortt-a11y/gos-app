@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { AnimatePresence, motion, MotionConfig } from 'framer-motion';
 import {
   ArrowRight, CalendarDays, Check, ChevronDown, Crown, Gift, Info, Infinity as InfinityIcon,
-  Layers, Rocket, Settings, ShoppingCart, Users, Zap,
+  Layers, Rocket, Settings, ShieldCheck, ShoppingCart, Users, Zap,
 } from 'lucide-react';
 import type { OfficialLandingCopy } from '../locales';
 import { ease, spring, viewport } from './commerceMotion';
@@ -131,7 +131,7 @@ function Benefits({ lines, summary = false }: { lines: string[]; summary?: boole
   );
 }
 
-export function OfficialPricingFaqSection({ copy, onStartNow }: { copy: Pricing; onStartNow: () => void }) {
+export function OfficialPricingFaqSection({ copy }: { copy: Pricing; onStartNow?: () => void }) {
   const [selected, setSelected] = useState(0);
   const [openFaq, setOpenFaq] = useState<number | null>(0);
   const tier = copy.saas.tiers[selected];
@@ -178,11 +178,19 @@ export function OfficialPricingFaqSection({ copy, onStartNow }: { copy: Pricing;
                   </>}
                   <b className="olp-plan-list-head">{plan.listHeading}</b>
                   <Benefits lines={plan.features} />
-                  {key === 'setup'
-                    ? <Link to="/contact-us?plan=business-setup" className="olp-plan-cta">{plan.cta}<CalendarDays size={17} aria-hidden /></Link>
-                    : key === 'affiliate'
-                      ? <Link to="/affiliate/apply" className="olp-plan-cta">{plan.cta}{trialArrow}</Link>
-                      : <button type="button" className="olp-plan-cta" onClick={onStartNow}>{plan.cta}{trialArrow}</button>}
+                  <div className="olp-plan-cta-wrap">
+                    {key === 'setup'
+                      ? <Link to="/register/business-setup" className="olp-plan-cta">{plan.cta}<CalendarDays size={17} aria-hidden /></Link>
+                      : key === 'affiliate'
+                        ? <Link to="/register/affiliate-partner" className="olp-plan-cta">{plan.cta}{trialArrow}</Link>
+                        : key === 'saas'
+                          ? <Link to={`/register/saas-agency?accounts=${tier.accounts}`} className="olp-plan-cta">{plan.cta}{trialArrow}</Link>
+                          : <Link to="/register/direct-sales" className="olp-plan-cta">{plan.cta}{trialArrow}</Link>}
+                    <p className="olp-plan-microcopy">
+                      <ShieldCheck size={13} strokeWidth={2.2} aria-hidden="true" />
+                      <span>{copy.noCreditCard}</span>
+                    </p>
+                  </div>
                 </motion.article>
               );
             })}

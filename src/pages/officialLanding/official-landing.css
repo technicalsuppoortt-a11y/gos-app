@@ -3182,6 +3182,7 @@
 }
 /* Four-plan comparison */
 .olp #pricing {
+  scroll-margin-top: 96px;
   --plan-accent: #6820bf;
   --plan-text: #28334e;
   --plan-card: linear-gradient(145deg, #fff 53%, #fdfbff);
@@ -3310,12 +3311,18 @@
     gap: 10px 8px;
     & li { gap: 5px; }
   }
+  & .olp-plan-cta-wrap {
+    margin-top: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
   & .olp-plan-cta {
     display: flex;
     justify-content: center;
     align-items: center;
     gap: 8px;
-    margin-top: auto;
+    margin-top: 0;
     padding: 12px 8px;
     min-height: 48px;
     width: 100%;
@@ -3330,12 +3337,29 @@
     cursor: pointer;
     &:hover { background: var(--olp-lavender-2); }
   }
+  & .olp-plan-microcopy {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    margin: 0;
+    font-size: 11.5px;
+    font-weight: 500;
+    line-height: 1.35;
+    text-align: center;
+    color: #475569;
+    & svg { flex-shrink: 0; color: #059669; }
+  }
   & .is-popular .olp-plan-cta {
     background: white;
     color: #5219a4;
     font-weight: 800;
     box-shadow: 0 8px 22px #28023f50;
     &:hover { background: #f4edff; }
+  }
+  & .is-popular .olp-plan-microcopy {
+    color: #f3e8ff;
+    & svg { color: #a7f3d0; }
   }
   & .olp-subacct-box {
     position: relative;
@@ -3412,6 +3436,14 @@
   --plan-line: #ffffff1c;
   --plan-highlight: #8b5cf61a;
   & .olp-plan-price span:first-child { color: #d6c8ec; }
+  & .olp-plan-microcopy {
+    color: #cbd5e1;
+    & svg { color: #6ee7b7; }
+  }
+  & .is-popular .olp-plan-microcopy {
+    color: #f3e8ff;
+    & svg { color: #a7f3d0; }
+  }
 }
 .olp[dir=rtl] #pricing :is(.olp-pricing-head h2, .olp-plan-head h3) { letter-spacing: normal; line-height: 1.35; }
 @media (min-width: 1024px) and (max-width: 1199px) {

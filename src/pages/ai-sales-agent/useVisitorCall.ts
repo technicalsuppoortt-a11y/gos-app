@@ -24,7 +24,7 @@ export type VisitorStage = 'idle' | 'asking' | 'line' | 'agent' | 'call' | 'done
 export type Refusal = { reason: string; minutes?: number };
 
 const WAITING_CHECK_MS = 4_000, LIVE_CHECK_MS = 20_000;
-type Live = { status: string; reason: string; position: number; hostName: string; hostSession: string; show: Shown; handoff: Handoff; record: '' | 'ask' | 'yes' | 'no'; told: boolean; picture?: 'team' | 'all'; mayListen: boolean; translate?: VoiceName; team: { name: string; room: string } | null };
+type Live = { status: string; /** When the call reaches its longest time. */ endsAt?: number; reason: string; position: number; hostName: string; hostSession: string; show: Shown; handoff: Handoff; record: '' | 'ask' | 'yes' | 'no'; told: boolean; picture?: 'team' | 'all'; mayListen: boolean; translate?: VoiceName; team: { name: string; room: string } | null };
 const NOTHING: Live = { status: '', reason: '', position: 0, hostName: '', hostSession: '', show: {}, handoff: '', record: '', told: false, mayListen: false, team: null };
 
 export function refusalText({ reason, minutes }: Refusal, t: Copy): string {
@@ -100,7 +100,7 @@ export function useVisitorCall(slug: string, language: string, platformVoice?: V
     const stopWatching = watchCall(call.callId, record => {
       if (!record) return;
       if (record.status === 'ended') return ended(record.reason ?? '');
-      setLive({ status: record.status, reason: '', position: record.position ?? 0, hostName: record.hostName, hostSession: record.hostSession ?? '', show: record.show ?? {}, handoff: record.handoff ?? '', record: record.record ?? '', told: record.told === true, picture: record.picture, mayListen: record.mayListen === true, translate: record.translate, team: record.team ?? null });
+      setLive({ status: record.status, endsAt: record.expiresAt?.toMillis(), reason: '', position: record.position ?? 0, hostName: record.hostName, hostSession: record.hostSession ?? '', show: record.show ?? {}, handoff: record.handoff ?? '', record: record.record ?? '', told: record.told === true, picture: record.picture, mayListen: record.mayListen === true, translate: record.translate, team: record.team ?? null });
       if (record.status === 'open') { setStage(current => (current === 'line' || current === 'agent' ? 'call' : current)); saveCall({ ...call, hostName: record.hostName, at: Date.now() }); }
     }, () => undefined);
     const check = () => void checkCall(call).then(answer => { if (answer.status === 'ended') ended(answer.reason); })

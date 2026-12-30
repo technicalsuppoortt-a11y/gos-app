@@ -1,8 +1,9 @@
+import { evaluateAnswerRules, validAnswerRules } from './booking-automation.js';
 import { resolveCRMRoute } from './crm-routing.js';
 import { getFirestore, FieldValue } from 'firebase-admin/firestore';
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
-import { validateBooking } from './policy.js';
-import { createHash } from 'node:crypto';
+import { bookingPhone, validateBooking } from './policy.js';
+import { createHash, randomUUID } from 'node:crypto';
 import { opensBooking } from './sales-desk-meetings.js';
 import {
   evaluateQualification,
@@ -11,6 +12,10 @@ import {
   sanitizePublicFormQuestions,
   validQualificationQuestions,
 } from './booking-qualification.js';
+
+function publicConfirmation({ managementTokenHash, automation, automationResult, automationOrigin, automationWriteId, ...confirmation }) {
+  return confirmation;
+}
 
 function screeningRules(calendar) {
   const value = extractCalendarQualificationRules(calendar);
@@ -92,7 +97,7 @@ export const publicBooking = onCall({ region: 'us-central1', cors: true, invoker
     return publicQualification(evaluateQualification(questions, screeningAnswers), questions);
   }
   if (operation === 'availability') {
-    const { password: hidden, notificationWorkflows, qualificationQuestions: _qq, ...page } = initial;
+    const { password: hidden, notificationWorkflows, qualificationQuestions: _qq, automation: _automation, ...page } = initial;
     const screeningQuestions = publicScreeningQuestions(screeningRules(initial));
     page.questions = sanitizePublicFormQuestions(page.questions);
     const records = await root.collection('bookings').where('status', 'in', ['Confirmed', 'Pending']).get();
@@ -103,7 +108,7 @@ export const publicBooking = onCall({ region: 'us-central1', cors: true, invoker
     if (typeof bookingId === 'string' && /^[\w-]{1,150}$/.test(bookingId) && typeof token === 'string') {
       const own = (await root.collection('bookings').doc(bookingId).get()).data();
       if (own?.calendarId === calendarRef.id && (own.managementTokenHash === createHash('sha256').update(token).digest('hex') || await opensBooking(ref => ref.get(), root, bookingId, token))) {
-        const { managementTokenHash, ...confirmation } = own;
+        const confirmation = publicConfirmation(own);
         return { page: { ...page, id: calendarRef.id }, bookings: [...bookings.filter(b => b.id !== bookingId), confirmation], screeningQuestions };
       }
     }
@@ -131,8 +136,9 @@ export const publicBooking = onCall({ region: 'us-central1', cors: true, invoker
     if (old && (!owns || old.calendarId !== calendarRef.id) || !old && operation !== 'create') throw new HttpsError('permission-denied', 'Open the original booking confirmation to manage it.');
     if (old && operation !== 'create' && !calendar.afterBooking?.allowCancelReschedule) throw new HttpsError('failed-precondition', 'Contact the host to change this booking.');
     if (old && operation !== 'create' && calendar.cancellationHours > 0 && Date.parse(old.start) - Date.now() < calendar.cancellationHours * 3600000) throw new HttpsError('failed-precondition', 'The cancellation or rescheduling notice period has passed. Contact the host.');
-    if (old && operation === 'create') return { booking: Object.fromEntries(Object.entries(old).filter(([key]) => key !== 'managementTokenHash')) };
+    if (old && operation === 'create') return { booking: publicConfirmation(old) };
     let qualificationResponses = old?.qualificationResponses;
+    let automationResult = old?.automationResult;
     if (operation === 'create') {
       const questions = screeningRules(calendar);
       const mergedAnswers = Object.assign(
@@ -142,6 +148,17 @@ export const publicBooking = onCall({ region: 'us-central1', cors: true, invoker
       );
       const result = evaluateQualification(questions, questions.length ? mergedAnswers : screeningAnswers);
       if (result.status === 'incomplete') return { qualification: publicQualification(result, questions) };
+      if (result.status === 'qualified' && calendar.automation?.enabled === true) {
+        const { rules, onFail } = calendar.automation;
+        if (!validAnswerRules(rules) || !['block', 'pending'].includes(onFail?.booking)) {
+          throw new HttpsError('failed-precondition', 'This booking page is unavailable. Contact the host.');
+        }
+        automationResult = {
+          ...evaluateAnswerRules(rules, { customAnswers: booking.customAnswers, qualificationResponses: result.responses }),
+          evaluatedAt: new Date().toISOString(),
+        };
+        if (!automationResult.passed && onFail.booking === 'block') result.status = 'ineligible';
+      }
       if (result.status === 'ineligible') {
         if (typeof booking.name === 'string' && booking.name.trim() && booking.name.length <= 150 && typeof booking.email === 'string' && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(booking.email)) {
           const email = booking.email.trim().toLowerCase();
@@ -165,9 +182,10 @@ export const publicBooking = onCall({ region: 'us-central1', cors: true, invoker
             ...(lead ?? { id: leadRef.id, source: 'Booking', hasWhatsAppConsent: false, hasMessagingConsent: false, hasEmailConsent: false, createdAt: now }),
             name,
             email,
-            phone: String(booking.whatsapp || lead?.phone || '').slice(0, 80),
+            phone: String(bookingPhone(calendar, booking).whatsapp || booking.whatsapp || lead?.phone || '').slice(0, 80),
             interest: calendar.name || lead?.interest || 'Booking inquiry',
             ...(!lead || effectiveCrmRoute?.pipelineId ? routing : {}),
+            ...(automationResult?.passed === false ? { blockedAutomation: { id: randomUUID(), calendarId: calendarRef.id } } : {}),
             qualificationStatus: 'Unqualified',
             bookingStatus: keepBooked ? lead.bookingStatus : 'Pending Booking',
             followUpState: keepBooked ? (lead.followUpState || 'BOOKED') : (lead?.followUpState || 'QUALIFYING'),
@@ -178,7 +196,9 @@ export const publicBooking = onCall({ region: 'us-central1', cors: true, invoker
             lastActivity: now,
             updatedAt: now,
           });
-          tx.create(root.collection('events').doc(), { type: 'booking.pending_screening', resourceId: leadRef.id, actorId: 'public', createdAt: FieldValue.serverTimestamp() });
+          tx.create(root.collection('events').doc(), {
+            type: 'booking.pending_screening', resourceId: leadRef.id, actorId: 'public', createdAt: FieldValue.serverTimestamp(),
+          });
         }
         return { qualification: publicQualification(result, questions) };
       }
@@ -203,10 +223,12 @@ export const publicBooking = onCall({ region: 'us-central1', cors: true, invoker
       });
       if (missing) throw new HttpsError('invalid-argument', `Please answer: ${missing.label}`);
       saved = Object.fromEntries(['id', 'name', 'email', 'whatsapp', 'date', 'time', 'start', 'duration', 'timezone', 'location', 'source', 'fromAd', 'customAnswers', 'guests'].map(key => [key, booking[key] ?? null]));
+      if (!old) Object.assign(saved, bookingPhone(calendar, booking));
       saved.calendarId = calendarRef.id; saved.serviceName = calendar.name;
       if (qualificationResponses?.length) saved.qualificationResponses = qualificationResponses;
       saved.email = booking.email.trim().toLowerCase();
-      saved.status = calendar.requireApproval || !calendar.free ? 'Pending' : 'Confirmed';
+      if (automationResult) saved.automationResult = automationResult;
+      saved.status = automationResult?.passed === false || calendar.requireApproval || !calendar.free ? 'Pending' : 'Confirmed';
       if (!calendar.free) saved.payment = { amount: calendar.priceType === 'hourly' ? calendar.price * booking.duration / 60 : calendar.priceType === 'per_attendee' ? calendar.price * (1 + (booking.guests?.length ?? 0)) : calendar.price, currency: calendar.currency, status: 'Pending' };
     }
     const leadRef = root.collection('leads').doc(createHash('sha256').update(saved.email).digest('hex').slice(0, 32));
@@ -253,7 +275,6 @@ export const publicBooking = onCall({ region: 'us-central1', cors: true, invoker
     tx.set(lock, { version: (lockDoc.data()?.version ?? 0) + 1 });
     tx.set(ref, { ...saved, managementTokenHash: old?.managementTokenHash ?? digest });
     tx.create(root.collection('events').doc(), { type: `booking.${operation}`, resourceId: booking.id, actorId: 'public', createdAt: FieldValue.serverTimestamp() });
-    const { managementTokenHash, ...result } = saved;
-    return { booking: result };
+    return { booking: publicConfirmation(saved) };
   });
 });

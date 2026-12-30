@@ -35,6 +35,14 @@ export interface BillingPlan {
   createdAt: string;
   updatedAt: string;
   revision: number;
+  officialPlanKey?: 'direct-sales' | 'saas-agency' | 'business-setup' | 'affiliate-partner' | null;
+  compareAtPrice?: number | null;
+  trialDays?: number | null;
+  targetAccountType?: 'USER' | 'ADMIN' | 'AFFILIATE' | null;
+  isFreeJoin?: boolean;
+  businessSetupPackage?: boolean;
+  subAccountTiers?: Array<{ accounts: number; priceMonthly: number; strikeMonthly: number }>;
+  affiliateCommissionCopy?: { maxRatePercent: number; type: 'recurring' | 'first_payment' } | null;
 }
 
 export interface PlanSnapshot {
@@ -43,6 +51,8 @@ export interface PlanSnapshot {
   channels?: string[];
   originalPrice?: number;
   isComplimentary?: boolean;
+  businessSetupPackage?: boolean;
+  officialPlanKey?: string | null;
 }
 
 export interface BillingSubscription {
@@ -249,6 +259,10 @@ export interface BillingRequest {
   paymentMethod?: string; paymentType?: 'wallet' | 'manual' | 'gateway';
   receiptUrl?: string; receiptPath?: string; imageUrl?: string; fileUrl?: string;
   receiptName?: string; fileName?: string; transactionId?: string;
+  upgradeTargetAccountType?: 'ADMIN' | null;
+  officialPlanKey?: string | null;
+  requestedTierAccounts?: number | null;
+  businessSetupPackage?: boolean;
 }
 
 export interface InvoiceParty {

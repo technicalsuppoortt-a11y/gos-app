@@ -898,7 +898,8 @@ service cloud.firestore {
       allow list: if (featureAdmin() || superAdmin()) && (resource.data.ownerId == request.auth.uid || platformSuperadmin());
       allow create: if (featureAdmin() || superAdmin())
         && request.resource.data.ownerId == request.auth.uid
-        && request.resource.data.accountType in ['USER', 'AGENCY', 'ADMIN']
+        && (request.resource.data.accountType in ['USER', 'AGENCY', 'ADMIN']
+          || (request.resource.data.accountType == 'AFFILIATE' && affiliateOwnerAdmin()))
         && request.resource.data.maxAccounts is int
         && request.resource.data.maxAccounts >= 0
         && request.resource.data.get('usedCount', 0) == 0;
