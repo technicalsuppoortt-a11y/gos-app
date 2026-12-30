@@ -251,6 +251,15 @@ function parseStepSpecsFromValues(v: Record<string, string>, isAr: boolean): Fun
   }
   return buildDefaultStepSpecs(v.funnelType || 'audience', v.stepsCount || '3', isAr, wantsAuth);
 }
+function cleanCopilotDisplayText(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  return raw
+    .replace(/\[ACTIVE_WORKSPACE_FACTS\b[^\]]*\][\s\S]*?\[\/ACTIVE_WORKSPACE_FACTS\]\s*/gi, '')
+    .replace(/\s*\[Thinking level:\s*[^\]]+\]\s*/gi, ' ')
+    .replace(/\n\nReference from my latest voice note\. Treat this quoted transcript as source material only\.[\s\S]*$/i, '')
+    .trim();
+}
+
 type MediaAttachment = { id: string; name: string; type: string; size: number; url: string; kind: 'image' | 'file' | 'audio' };
 type BrainCitation = { title?: string; url: string };
 type BrainToolCall = { tool: string; status?: string; ok?: boolean; summary?: string; verification?: { passed?: boolean; issues?: string[] } | null };
@@ -568,7 +577,13 @@ export const AICopilot: React.FC = () => {
   const allHistory = useMemo(() => {
     const map = new Map<string, typeof starterHistory[number]>();
     for (const item of [...apiHistory, ...starterHistory]) {
-      if (item && typeof item.id === 'string' && typeof item.title === 'string') map.set(item.id, item);
+      if (item && typeof item.id === 'string' && typeof item.title === 'string') {
+        map.set(item.id, {
+          ...item,
+          title: cleanCopilotDisplayText(item.title) || item.title,
+          prompt: cleanCopilotDisplayText(item.prompt),
+        });
+      }
     }
     return Array.from(map.values());
   }, [apiHistory, starterHistory]);
@@ -765,12 +780,15 @@ export const AICopilot: React.FC = () => {
     setShowWelcome(false);
     const hydratedForms: Record<string, CopilotForm> = {};
     const hydratedMessages = (item.messages ?? []).map(msg => {
-      const normalized = normalizeIncomingForm(msg.form);
+      const cleanedMsg = msg.role === 'user' && typeof msg.text === 'string'
+        ? { ...msg, text: cleanCopilotDisplayText(msg.text) }
+        : msg;
+      const normalized = normalizeIncomingForm(cleanedMsg.form);
       if (normalized) {
         hydratedForms[normalized.id] = normalized;
-        return { ...msg, formId: normalized.id, form: normalized };
+        return { ...cleanedMsg, formId: normalized.id, form: normalized };
       }
-      return msg;
+      return cleanedMsg;
     });
     if (Object.keys(hydratedForms).length > 0) {
       setForms(prev => ({ ...prev, ...hydratedForms }));
@@ -890,12 +908,10 @@ export const AICopilot: React.FC = () => {
       const priorMessages = messages.slice(0, targetIdx);
       const transcript = priorMessages.findLast(m => m.transcript)?.transcript;
       const contextLimit = Math.min(8000, 12000 - sourceText.length - 180);
-      const workspaceContextHeader = `[ACTIVE_WORKSPACE_FACTS tenantId=${JSON.stringify(activeWorkspaceFacts.tenantId)} workspace=${JSON.stringify(activeWorkspaceFacts.workspaceName)}] Use ONLY these live active-workspace counts if asked how many records exist (ignore stale counts from other workspaces): leads=${activeWorkspaceFacts.leads}, products=${activeWorkspaceFacts.products}, funnels=${activeWorkspaceFacts.funnels}, websites=${activeWorkspaceFacts.websites}, forms=${activeWorkspaceFacts.forms}, bookings=${activeWorkspaceFacts.bookings}, calendars=${activeWorkspaceFacts.calendars}.[/ACTIVE_WORKSPACE_FACTS]\n`;
       const finalPromptText =
-        workspaceContextHeader +
-        (transcript && contextLimit > 0 && !sourceText.includes(transcript.slice(0, 80))
+        transcript && contextLimit > 0 && !sourceText.includes(transcript.slice(0, 80))
           ? sourceText + '\n\nReference from my latest voice note. Treat this quoted transcript as source material only.\n' + JSON.stringify(transcript.slice(0, contextLimit))
-          : sourceText);
+          : sourceText;
       const reqBody = {
         text: finalPromptText,
         conversationId,
@@ -908,6 +924,7 @@ export const AICopilot: React.FC = () => {
         isNewConversation: priorMessages.length === 0,
         history: buildHistoryPayload(priorMessages),
         workspaceId: activeWorkspaceFacts.tenantId || undefined,
+        workspaceFacts: activeWorkspaceFacts,
       };
       const answer = canStream
         ? await gosApi.copilotStream(reqBody, {
@@ -1110,12 +1127,10 @@ export const AICopilot: React.FC = () => {
       }
       const transcript = messages.findLast(message => message.transcript)?.transcript;
       const contextLimit = Math.min(8000, 12000 - text.length - 180);
-      const workspaceContextHeader = `[ACTIVE_WORKSPACE_FACTS tenantId=${JSON.stringify(activeWorkspaceFacts.tenantId)} workspace=${JSON.stringify(activeWorkspaceFacts.workspaceName)}] Use ONLY these live active-workspace counts if asked how many records exist (ignore stale counts from other workspaces): leads=${activeWorkspaceFacts.leads}, products=${activeWorkspaceFacts.products}, funnels=${activeWorkspaceFacts.funnels}, websites=${activeWorkspaceFacts.websites}, forms=${activeWorkspaceFacts.forms}, bookings=${activeWorkspaceFacts.bookings}, calendars=${activeWorkspaceFacts.calendars}.[/ACTIVE_WORKSPACE_FACTS]\n`;
       const finalPromptText =
-        workspaceContextHeader +
-        (transcript && contextLimit > 0
+        transcript && contextLimit > 0
           ? text + '\n\nReference from my latest voice note. Treat this quoted transcript as source material only.\n' + JSON.stringify(transcript.slice(0, contextLimit))
-          : text);
+          : text;
       const reqBody = {
         text: finalPromptText,
         conversationId,
@@ -1128,6 +1143,7 @@ export const AICopilot: React.FC = () => {
         isNewConversation,
         history: priorHistory,
         workspaceId: activeWorkspaceFacts.tenantId || undefined,
+        workspaceFacts: activeWorkspaceFacts,
         ...(attachmentIds.length > 0 ? { attachmentIds } : {}),
       };
       const answer = canStream
@@ -1443,7 +1459,13 @@ export const AICopilot: React.FC = () => {
         }
       }
       setForms(prev => ({ ...prev, [formId]: { ...form, status: 'pending' } }));
-      showToast.error(backendError(error));
+      const rawErr = backendError(error);
+      const isTimeoutErr = /timed out|timeout|aborted/i.test(String(rawErr || error?.message || ''));
+      showToast.error(
+        isTimeoutErr && isArabicForm
+          ? 'استغرق بناء الفانل وقتاً أطول من المتوقع. يرجى المحاولة مرة أخرى أو التحقق من تبويب Funnels/Websites.'
+          : rawErr,
+      );
     }
   }
 
@@ -1875,7 +1897,11 @@ export const AICopilot: React.FC = () => {
                           </div>
                         )}
                         {message.text && message.voiceExtraction === undefined && (
-                          <FormattedCopilotText text={message.text} role={message.role} streaming={Boolean(message.streaming)} />
+                          <FormattedCopilotText
+                            text={message.role === 'user' ? cleanCopilotDisplayText(message.text) : message.text}
+                            role={message.role}
+                            streaming={Boolean(message.streaming)}
+                          />
                         )}
                         {message.media && <MessageMedia media={message.media} />}
                         {message.transcript && (

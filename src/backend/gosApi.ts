@@ -322,7 +322,18 @@ export type CopilotForm = {
   resultSummary?: CopilotAssetSummary | null;
 };
 export type CopilotHistoryMessage = { id?: string; role: 'user' | 'assistant'; text: string; transcript?: string };
-export type CopilotInput = { text: string; conversationId?: string; webSearch?: boolean; deepResearch?: boolean; thinkingLevel?: CopilotThinkingLevel; replyStyle?: CopilotReplyStyle; useEmojis?: boolean; uiLanguage?: string; isNewConversation?: boolean; history?: CopilotHistoryMessage[]; attachmentKind?: 'image' | 'document' | 'video' | 'audio'; includeCreditSummary?: boolean };
+export type CopilotWorkspaceFacts = {
+  tenantId?: string;
+  workspaceName?: string;
+  leads?: number;
+  products?: number;
+  funnels?: number;
+  websites?: number;
+  forms?: number;
+  bookings?: number;
+  calendars?: number;
+};
+export type CopilotInput = { text: string; conversationId?: string; webSearch?: boolean; deepResearch?: boolean; thinkingLevel?: CopilotThinkingLevel; replyStyle?: CopilotReplyStyle; useEmojis?: boolean; uiLanguage?: string; isNewConversation?: boolean; history?: CopilotHistoryMessage[]; attachmentKind?: 'image' | 'document' | 'video' | 'audio'; includeCreditSummary?: boolean; workspaceId?: string; workspaceFacts?: CopilotWorkspaceFacts };
 export type CopilotResponse = { text?: string; grounded?: boolean; followUps?: string[]; conversationId?: string; leads?: ApiRecord[]; href?: string; hrefLabel?: string; form?: CopilotForm | null; draft?: ApiRecord | null; conversation?: ApiRecord; creditsDeducted?: number; remainingCredits?: number | null };
 export type CopilotActionInput = { kind: CopilotFormKind; values: Record<string, string>; conversationId?: string; formId?: string; record?: ApiRecord; requestId?: string; uiLanguage?: string; replyStyle?: CopilotReplyStyle; useEmojis?: boolean };
 export type TrackId = 'bookings' | 'products' | 'funnels' | 'meta' | 'copilot' | 'webchat';
@@ -635,7 +646,7 @@ export const gosApi = {
     }
   },
   submitCopilotAction: async (body: CopilotActionInput, signal?: AbortSignal) => {
-    const res = await gosRequest<{ ok: boolean; kind: CopilotFormKind; formId?: string | null; recordId?: string; message: string; href?: string; hrefLabel?: string; leads?: ApiRecord[] | null; asset?: ApiRecord | null; summary?: CopilotAssetSummary | null; createdProducts?: ApiRecord[] | null; createdCalendar?: ApiRecord | null; conversation?: ApiRecord | null }>('/ai/copilot/action', { method: 'POST', body, signal, timeoutMs: 180000 });
+    const res = await gosRequest<{ ok: boolean; kind: CopilotFormKind; formId?: string | null; recordId?: string; message: string; href?: string; hrefLabel?: string; leads?: ApiRecord[] | null; asset?: ApiRecord | null; summary?: CopilotAssetSummary | null; createdProducts?: ApiRecord[] | null; createdCalendar?: ApiRecord | null; conversation?: ApiRecord | null }>('/ai/copilot/action', { method: 'POST', body, signal, timeoutMs: 240000 });
     if (typeof window !== 'undefined' && (body.kind === 'update_assistant' || body.kind === 'create_knowledge')) {
       window.dispatchEvent(new Event('gos:ai-status-changed'));
     }
@@ -657,7 +668,7 @@ export const gosApi = {
   submitFunnelFeedback: (assetId: string, body: { rating: -1 | 0 | 1; note?: string }) =>
     gosRequest<{ ok: boolean; rating: number; lessonsCount: number }>(`/ai/copilot/funnels/${id(assetId)}/feedback`, { method: 'POST', body }),
   evolveFunnel: (assetId: string, body: { instruction: string; brief?: Record<string, string>; uiLanguage?: string }) =>
-    gosRequest<{ ok: boolean; asset?: ApiRecord | null; summary?: CopilotAssetSummary | null; message: string }>(`/ai/copilot/funnels/${id(assetId)}/evolve`, { method: 'POST', body, timeoutMs: 180000 }),
+    gosRequest<{ ok: boolean; asset?: ApiRecord | null; summary?: CopilotAssetSummary | null; message: string }>(`/ai/copilot/funnels/${id(assetId)}/evolve`, { method: 'POST', body, timeoutMs: 240000 }),
   conversations: (signal?: AbortSignal) => statusRead<{ conversations: ApiRecord[] }>('/inbox/conversations', 3000, signal),
   conversation: (conversationId: string, signal?: AbortSignal) => {
     signal?.throwIfAborted();
