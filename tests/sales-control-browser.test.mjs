@@ -103,6 +103,13 @@ try {
     await choice('Google').click(); await card.getByText('Ready with Google').waitFor(); assert.equal(await saved(), 'google'); await card.getByText('Google key ending in 1234').waitFor(); assert.equal(await card.getByText('could read what an account wrote', { exact: false }).count(), 0);
     await platform.reload(); await card.getByText('Ready with Google').waitFor(); await choice('OpenAI').click(); await card.getByText('Ready with OpenAI').waitFor();
   });
+  await step('faces made by OpenAI are off until the super admin turns them on, and only the super admin has the switch', async () => {
+    const faces = platform.getByRole('switch', { name: 'Make faces for the AI assistant' }), kept = async () => (await db.doc('salesDeskAdmins/platform').get()).data()?.faces;
+    assert.equal(await faces.getAttribute('aria-checked'), 'false'); assert.ok(!await kept()); assert.equal(await admin.getByText('Make faces for the AI assistant').count(), 0);
+    await faces.click(); await platform.locator('[role=switch][aria-label="Make faces for the AI assistant"][aria-checked=true]').waitFor(); await eventually(async () => await kept() === true, 'the saved switch'); await faces.scrollIntoViewIfNeeded(); await shot(platform, 'f3-faces-on');
+    const arabic = await open('/super?as=boss&lang=ar'); await arabic.getByRole('switch', { name: 'اصنع وجوهًا للمساعد الذكي' }).scrollIntoViewIfNeeded(); await shot(arabic, 'f3-faces-on-ar'); await arabic.close();
+    await platform.reload(); await faces.waitFor(); await faces.click(); await eventually(async () => await kept() === false, 'the switch off again');
+  });
   await step('both see a call that is live now, without the visitor’s name', async () => {
     await db.doc(`communicationWallets/${cairo.uid}`).set({ id: cairo.uid, currency: 'EUR', balance: 5, held: 0 });
     const { Timestamp } = await import('./sales-desk-fixture.mjs'), key = letter => letter.repeat(40), ask = (operation, data) => functions.publicSalesCall.run({ data: { operation, slug: `~${cairo.tenantId}`, device: key('a'), guest: key('b'), ...data }, rawRequest: { ip: '10.1.1.1' } });

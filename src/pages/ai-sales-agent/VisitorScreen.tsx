@@ -7,7 +7,9 @@ import type { Shown } from './callStore';
 import { CopyLanguage, useCopy } from './copy';
 import type { DeskSettings } from './desk';
 import { brandStyle } from './format';
-import { AgentOrb, agentStatus } from './LiveAgent';
+import { AgentFace, moves } from './AgentFace';
+import { lookOf } from './FacePicker';
+import { agentStatus } from './LiveAgent';
 import { SellerDrawing } from './SellerDrawing';
 import { SharedView } from './SharedView';
 import './live.css';
@@ -67,7 +69,7 @@ function CallPicture({ desk, language, show, talk }: ScreenProps) {
     <main className="sac-full slv" lang={language} dir={localeDirection(language)} style={brandStyle(desk.color) as CSSProperties} onClickCapture={event => { event.preventDefault(); event.stopPropagation(); }}>
       <section className={talk ? 'slv-call slv-agent' : 'slv-call'} data-split="true">
         <div className="slv-video" data-live={!talk}>
-          {talk ? <div className="slv-cover"><AgentOrb voice={null} phase="speaking" letter={[...(name || 'AI')][0]} /><p className="slv-agent-now">{agentStatus('speaking', t)}</p>{talk.opening && <p className="slv-caption" dir="auto">{talk.opening}</p>}</div>
+          {talk ? <div className="slv-cover" data-face={moves(lookOf(desk.agent.face))}><AgentFace still look={lookOf(desk.agent.face)} voice={null} phase="speaking" name={name || 'AI'} /><p className="slv-agent-now">{agentStatus('speaking', t)}</p>{talk.opening && <p className="slv-caption" dir="auto">{talk.opening}</p>}</div>
             : <div className="slv-cover sdk-screen-seller"><SellerDrawing /></div>}
           <header>
             <button type="button" className="slv-minimise"><ChevronDown size={18} /></button>

@@ -56,7 +56,7 @@ function SlideLines({ look, lines }: Pick<Shown, 'look' | 'lines'>) {
 export const isShowing = (show: Shown | undefined) => Boolean(show?.screen || show?.kind);
 
 /** What the salesperson has put in front of the visitor. Both sides draw it from here, so they see the same thing. */
-export function SharedView({ show, screen, hostName, agreement, onOpenFile }: { show: Shown; screen?: MediaStream | null; hostName: string; /** Each side has its own: one signs it, the other waits. */ agreement?: ReactNode; onOpenFile?: (id: string) => void }) {
+export function SharedView({ show, screen, hostName, agreement, booking, onOpenFile }: { show: Shown; screen?: MediaStream | null; hostName: string; /** Each side has its own: one signs it, the other waits. */ agreement?: ReactNode; /** The visitor gets the calendar itself, the salesperson sees how far they are. */ booking?: ReactNode; onOpenFile?: (id: string) => void }) {
   const { t } = useCopy();
   if (show.screen) {
     return (
@@ -66,6 +66,7 @@ export function SharedView({ show, screen, hostName, agreement, onOpenFile }: { 
     );
   }
   if (show.kind === 'agreement') return <section className="slv-show" data-kind="agreement" aria-label={t('Agreement', 'اتفاق')}>{agreement}</section>;
+  if (show.kind === 'booking' && booking) return booking;
   const url = secureUrl(show.url), title = show.title ?? '';
   const open = url && <a className="sac-primary slv-open" href={url} target="_blank" rel="noopener noreferrer">{show.button || t('Open', 'افتح')}{show.kind === 'offer' ? <ArrowRight size={17} className="slv-flip" /> : <ExternalLink size={16} />}</a>;
   return (

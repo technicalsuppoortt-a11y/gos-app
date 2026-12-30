@@ -42,12 +42,12 @@ const middle = (page, target) => page.locator(target).evaluate(element => elemen
 let failed = false;
 try {
   await on();
-  const boss = await open(`${dashboard}?as=omar&tab=settings`), card = boss.locator('.sac-card').filter({ has: boss.getByRole('heading', { name: 'How the page looks' }) });
+  const boss = await open(`${dashboard}?as=omar&tab=settings&part=look`), card = boss.locator('.sac-card').filter({ has: boss.getByRole('heading', { name: 'How the page looks' }) });
   await card.waitFor();
   const saved = async () => { await boss.getByRole('button', { name: 'Save settings' }).click(); await boss.getByText('Saved', { exact: true }).waitFor(); return (await desk.get()).data().page; };
   // The film to keep takes as long as it plays, so it is made while the other steps go on.
   await card.getByText('Save it as a video file').click(); await card.getByLabel('Language').selectOption('de'); await card.getByLabel('Shape').selectOption('tall');
-  const maker = await open(`${dashboard}?as=omar&tab=settings`); await maker.getByText('Save it as a video file').click(); await maker.getByLabel('Shape').selectOption('tall'); await maker.locator('.sdk-save-film').getByLabel('Language').selectOption('ar');
+  const maker = await open(`${dashboard}?as=omar&tab=settings&part=look`); await maker.getByText('Save it as a video file').click(); await maker.getByLabel('Shape').selectOption('tall'); await maker.locator('.sdk-save-film').getByLabel('Language').selectOption('ar');
   const kept = maker.waitForEvent('download', { timeout: 120_000 }); kept.catch(() => undefined); await maker.getByRole('button', { name: 'Make the file' }).click(); await maker.getByText('Keep this page open and in front.').waitFor();
 
   await step('the first screen: the button is there without scrolling, and the five steps move', async () => {

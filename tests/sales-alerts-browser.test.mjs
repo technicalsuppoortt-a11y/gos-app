@@ -113,7 +113,7 @@ try {
     await rep(sara).set({ status: 'offline' }, { merge: true });
     let page = await site.open('/dashboard/ai-sales-agent?as=sara', { context });
     await page.getByRole('button', { name: 'Turn on for this device' }).click();
-    await page.getByText('This device', { exact: true }).waitFor(); await page.getByRole('radio', { name: 'Available' }).click();
+    await page.getByText('This device', { exact: true }).waitFor(); await page.getByRole('radio', { name: 'Available', exact: true }).click();
     await page.getByText('your phone gets an alert when this page is closed').waitFor();
     await page.getByRole('button', { name: 'Send a test' }).click(); await page.getByText('Sent. It appears in a few seconds.').waitFor();
     assert.equal(sent.at(-1).message.title, 'Alerts work on this device');

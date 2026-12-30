@@ -132,7 +132,7 @@ try {
     const { show } = await mona.shared();
     assert.equal(show.kind, 'offer'); assert.equal(show.url, `/product-preview/product-excel-1?workspace=${owner.tenantId}&view=checkout`); assert.deepEqual(show.lines, items[0].lines);
     await mona.does('show_booking');
-    assert.equal((await mona.shared()).show.url, '/book/intro-call'); assert.equal((await mona.shared()).show.title, 'اختر موعدًا');
+    { const { kind, slug: page, title } = (await mona.shared()).show; assert.deepEqual([kind, page, title], ['booking', 'intro-call', 'اختر موعدًا']); }
     await mona.does('hide_item'); assert.deepEqual((await mona.shared()).show, {});
     await mona.does('update_notes', { need: 'كورس إكسل للشغل', interest: 'high', nonsense: 'x'.repeat(5000) });
     await mona.does('update_notes', { budget: '1000 جنيه' });

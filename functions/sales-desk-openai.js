@@ -17,10 +17,10 @@ async function openai(path, key, body, { headers = {}, wait = 10_000 } = {}) {
   const response = await fetch(`${base()}/v1/${path}`, { method: 'POST', headers: { Authorization: `Bearer ${key}`, ...headers }, signal: AbortSignal.timeout(wait), body });
   const answer = await response.text();
   if (response.ok) return { response, answer };
-  let message = answer;
-  try { message = JSON.parse(answer).error.message; } catch { /* It was not the usual kind of answer. */ }
+  let message = answer, code = '';
+  try { ({ message, code } = JSON.parse(answer).error); } catch { /* It was not the usual kind of answer. */ }
   // The message can name the project behind the key, so it goes to the log and not to the page.
-  throw Object.assign(new Error(`OpenAI answered ${response.status}: ${String(message).slice(0, 300)}`), { refused: [401, 403, 404].includes(response.status) });
+  throw Object.assign(new Error(`OpenAI answered ${response.status}: ${String(message).slice(0, 300)}`), { refused: [401, 403, 404].includes(response.status), blocked: code === 'moderation_blocked' });
 }
 
 export const looksRight = key => /^sk-[\w-]{20,300}$/.test(key);
@@ -50,6 +50,17 @@ export async function write(key, { name, instructions, input, schema, file, wait
   const { status, output = [], incomplete_details: why } = JSON.parse(answer), part = output.find(row => row.type === 'message')?.content?.[0];
   if (status !== 'completed' || part?.type !== 'output_text') throw new Error(`OpenAI stopped early: ${why?.reason ?? part?.type ?? status}`);
   return part.text;
+}
+
+/** Draws one square picture. With `first` it changes that picture instead of making a new one; the stronger model keeps the rest of it the same. */
+export async function draw(key, { prompt, first, who, wait = 55_000 }) {
+  const { answer } = await openai(first ? 'images/edits' : 'images/generations', key, JSON.stringify({
+    model: first ? 'gpt-image-2.6-sunburst' : 'gpt-image-2.6-flare', prompt, ...(first ? { images: [{ image_url: `data:image/webp;base64,${first.toString('base64')}` }] } : {}),
+    size: '1024x1024', quality: 'medium', background: 'opaque', output_format: 'webp', output_compression: 85, n: 1, safety_identifier: who,
+  }), { headers: { 'Content-Type': 'application/json' }, wait });
+  const picture = JSON.parse(answer).data?.[0]?.b64_json;
+  if (!picture) throw new Error('OpenAI sent no picture.');
+  return Buffer.from(picture, 'base64');
 }
 
 /** The words in one short piece of sound. OpenAI's older models for this stop on 26 February 2027; this one replaces them. */

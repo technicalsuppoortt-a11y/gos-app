@@ -221,8 +221,8 @@ try {
     await sara.ask('decline', { callId: id });
     await waiting.getByRole('heading', { name: 'Everyone is busy right now' }).waitFor();
     await shot(waiting, 'v14-options-en');
-    await waiting.getByRole('link', { name: /Pick a time/ }).click();
-    await waiting.waitForURL('**/book/intro-call');
+    await waiting.getByRole('button', { name: /Pick a time/ }).click();
+    { const frame = waiting.locator('.slv-sheet iframe'); await frame.waitFor(); assert.match(await frame.getAttribute('src'), /^\/book\/intro-call\?in=call/); }
     await eventually(async () => calls.some(call => call.operation === 'chose' && call.kind === 'booking'), 'the choice being counted');
     await waiting.context().close();
   });

@@ -1,5 +1,6 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { ArrowRight, Check, Loader2 } from 'lucide-react';
+import { BookingSheet } from './BookingFrame';
 import { useCopy } from './copy';
 import { Icon3D } from './Icon3D';
 import { readDevice } from './device';
@@ -27,19 +28,19 @@ export function ContactFields({ value, onChange, required }: { value: Visitor; o
 
 /** What a visitor can do when nobody can take the call, in the order the account chose. */
 export function LiveOptions({ desk, call }: { desk: PublicDesk; call: SavedCall | null }) {
-  const { t } = useCopy();
+  const { t } = useCopy(), [booking, setBooking] = useState('');
   const one = (option: DeskFallback) => {
     if (option.kind === 'booking') return (
-      <a key="booking" className="slv-card slv-book" href={`/book/${encodeURIComponent(option.slug)}`} onClick={() => countChoice(desk.id, 'booking', call)}>
+      <button key="booking" type="button" className="slv-card slv-book" onClick={() => { countChoice(desk.id, 'booking', call); setBooking(option.slug); }}>
         <Icon3D name="calendar" size={38} /><span><b>{t('Pick a time', 'اختر موعدًا')}</b><small>{t('Book a call for when it suits you.', 'احجز مكالمة في الوقت المناسب لك.')}</small></span><ArrowRight size={18} className="slv-flip" />
-      </a>
+      </button>
     );
     if (option.kind === 'video') return (
       <div key="video" className="slv-card" onClickCapture={() => countChoice(desk.id, 'video', call)}><b>{t('Watch how it works', 'شاهد كيف يعمل')}</b><VideoPlayer url={option.url} title={desk.name} /></div>
     );
     return <CallMeBack key="details" desk={desk} call={call} />;
   };
-  return <div className="slv-options">{desk.fallbacks.map(one)}</div>;
+  return <div className="slv-options">{desk.fallbacks.map(one)}{booking && <BookingSheet slug={booking} onClose={() => setBooking('')} />}</div>;
 }
 
 function CallMeBack({ desk, call }: { desk: PublicDesk; call: SavedCall | null }) {

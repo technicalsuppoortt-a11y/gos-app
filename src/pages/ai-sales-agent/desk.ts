@@ -1,8 +1,9 @@
 /** The account's side of the call centre: its settings, its salespeople and its open calls, kept up to date in one place. */
 import { useSyncExternalStore } from 'react';
-import { collection, doc, getDocs, limit, onSnapshot, orderBy, query, serverTimestamp, Timestamp, updateDoc, where, type Unsubscribe } from 'firebase/firestore';
+import { collection, doc, getCountFromServer, getDocs, limit, onSnapshot, orderBy, query, serverTimestamp, startAfter, Timestamp, updateDoc, where, type QueryDocumentSnapshot, type Unsubscribe } from 'firebase/firestore';
 import { auth, callBackend, db } from '../../backend/firebase';
 import type { Language } from '../../store/slices/uiSlice';
+import type { MadeParts } from './AgentFace';
 import type { AgentLink, TalkLine } from './agentVoice';
 import type { ChatMessage, Handoff, Shown, SlideLook } from './callStore';
 import { BLANK } from './format';
@@ -32,7 +33,7 @@ export type DeskSettings = {
   hours: { enabled: boolean; days: WeekDay[]; startTime: string; endTime: string };
   /** Offer a call to people who just sent a form. */ afterForm: boolean;
   /** Bookings on these pages (their ids) open in the call room. `remind`: also an email a day and an hour before. */ meetings: { on: boolean; pages: string[]; remind: boolean };
-  /** `ask`: the visitor says yes or no; without it they read it before they start. `picture`: only the sound, also what is shown and our side, or the customer's camera too. `text`: the AI writes down what was said. */ recording: { on: boolean; ask: boolean; days: number; text: boolean; picture: 'none' | 'team' | 'all' };
+  /** `ask`: the visitor says yes or no; without it they read it before they start. `picture`: only the sound, also what is shown and our side, or the customer's camera too. `text`: the AI writes down what was said. */ recording: { on: boolean; ask: boolean; days: number; text: boolean; picture: 'none' | 'team' | 'all'; /** Calls with the AI assistant, apart from the ones with people: nothing, the sound, or also a film of the screen. */ ai: 'none' | 'sound' | 'film' };
   /** Managers may listen to a live call without the visitor seeing them. */ listening: { on: boolean };
   /** The platform's AI may translate the chat for browsers that can't. */ translate: { on: boolean };
   /** The team sees which pages are open now. */ visitors: { on: boolean };
@@ -41,7 +42,7 @@ export type DeskSettings = {
   /** Who confirmed that the team and the law allow it, and when. */ confirmed?: Partial<Record<'recording' | 'listening' | 'told', { uid: string; name: string; at: string } | null>>;
   fallbacks: DeskFallbackSetting[]; script: ScriptStep[]; answers: TeamAnswer[]; items: FolderItem[];
   agent: AgentSettings; 
-  /** Copied texts of the Knowledge Base, and which files of the sales folder the assistant has read (`url`: that very file). */ knowledge?: { at?: string; texts?: { id: string; name: string; letters: number }[]; items?: { id: string; url: string; letters: number; at: string; /** Read by the AI, and not checked by a person yet: the assistant does not use it. */ draft?: boolean; /** Only the sound of a film was used. */ heard?: boolean; /** A film that is being watched, which takes minutes. */ waiting?: boolean; /** Why it could not be read. */ problem?: string }[] };
+  /** Copied texts of the Knowledge Base, and which files of the sales folder the assistant has read (`url`: that very file). */ knowledge?: { at?: string; texts?: { id: string; name: string; letters: number; /** Switched off: it stays here, but the assistant does not use it. */ off?: true }[]; /** Files of the Knowledge Base that a manager took away from the assistant. */ skip?: { id: string; name: string }[]; items?: { id: string; url: string; letters: number; at: string; /** Read by the AI, and not checked by a person yet: the assistant does not use it. */ draft?: boolean; /** Only the sound of a film was used. */ heard?: boolean; /** A film that is being watched, which takes minutes. */ waiting?: boolean; /** Why it could not be read. */ problem?: string }[] };
   /** This account sells the platform itself, as a partner or as the platform. */ sells?: boolean;
 };
 export type AgentVoiceName = 'Kore' | 'Aoede' | 'Leda' | 'Sulafat' | 'Puck' | 'Charon' | 'Orus' | 'Achird';
@@ -51,9 +52,11 @@ export type AgentStyle = 'friendly' | 'formal' | 'lively' | 'brief';
 export type AgentSettings = {
   on: boolean; first: boolean; name: string; voice: AgentVoiceName; speech: AgentSpeech; style: AgentStyle; business: string; policies: string; opening: string; rules: string;
   questions: { q: string; a: string }[]; handoff: { ask: boolean; unsure: boolean; above: number };
+  /** How it looks during a call. Off: a circle with its first letter. */ face: AgentFaceSetting;
   /** The account sells the platform itself, so the assistant knows all of it. */ platform: boolean;
   /** The ready texts this account started from. Missing: nobody has seen them yet. Null: somebody took them out. */ ready?: AgentReady | null;
 };
+export type AgentFaceSetting = { on: boolean; kind: '3d' | 'made' | 'photo'; id: string; url: string; parts?: MadeParts };
 export type AgentReady = { kind: SetKey; language: Language; /** The account's own details, such as a price, by the key of the open place. */ values: Record<string, string> };
 /** What the assistant learned about the visitor. */
 export type AgentNotes = { reason?: string; need?: string; budget?: string; objections?: string; interest?: 'high' | 'medium' | 'low'; nextStep?: string };
@@ -71,6 +74,7 @@ export type CallRecord = {
   seconds?: number; waitSeconds?: number; result?: CallOutcome; video?: 'connected' | 'blocked'; callBack?: 'open' | 'done';
   details?: { message: string; at: string }; chat?: Omit<ChatMessage, 'id'>[]; payment?: { amount: number; currency: string; status: 'Pending' | 'Paid' | 'Refunded' | 'Rejected'; name: string };
   booking?: { id: string; startsAt: string; name: string; status: 'Booked' | 'Canceled' };
+  /** How far they are on the calendar that is on their screen. */ picking?: { step: 'choosing' | 'form' | 'booked' | 'cancelled'; at: number; start?: string };
   /** The booked meeting this customer came for. */ meeting?: { id: string; start: string; service: string };
   /** The emails a person sent after the call. */ mails?: { subject: string; body: string; to: string; by: string; at: number }[];
   /** Set on every call that started with the AI assistant, also after a person took over. */
@@ -78,7 +82,7 @@ export type CallRecord = {
   notes?: AgentNotes; seen?: string[]; screen?: Shown; usedAnswers?: string[]; form?: SentAnswers; agreements?: Record<string, SentAgreement>;
   /** The last offer the visitor saw, and the last way to pay or book they got. */
   shown?: { offer?: string; sent?: string }; talk?: { from: 'agent' | 'guest'; text: string; at: number }[];
-  /** What the visitor answered about recording. Not there when the account does not record. */ record?: 'ask' | 'yes' | 'no';
+  /** What the visitor answered about recording. Not there when the account does not record. */ record?: 'ask' | 'yes' | 'no'; /** Only the part with the assistant is recorded. */ recordTeam?: false;
   /** The visitor was told before the call that a colleague may listen. */ mayListen?: boolean;
   /** Whose AI may translate the chat of this call. */ translate?: VoiceName;
   recording?: { state: 'recording' | 'ready' | 'deleted'; seconds: number; text: TextState; video?: true };
@@ -97,11 +101,11 @@ const PHONE_REACH_MS = 12 * 3600_000;
 export const defaults: DeskSettings = {
   slug: '', live: true, name: '', logoUrl: '', color: '#7C3AED', language: 'ar', headline: '', timezone: 'Africa/Cairo', countryCode: '20', currency: 'EGP', contact: 'optional',
   mode: 'turns', ringSeconds: 20, waitSeconds: 60, useShifts: true, hours: { enabled: false, days: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu'], startTime: '10:00', endTime: '18:00' },
-  afterForm: false, meetings: { on: false, pages: [], remind: true }, recording: { on: false, ask: true, days: 90, text: false, picture: 'none' }, listening: { on: false }, translate: { on: false }, visitors: { on: false }, nudge: { on: false, pages: [] }, page: { lively: true, compare: false, explainer: true, phone: true, film: { kind: 'none', url: '', poster: '', wide: false, seconds: 0, name: '' } }, fallbacks: [{ kind: 'details', on: true }, { kind: 'booking', on: false, slug: '' }, { kind: 'video', on: false, url: '' }], script: [], answers: [], items: [],
-  agent: { on: false, first: false, name: '', voice: 'Kore', speech: 'ar-EG', style: 'friendly', business: '', policies: '', opening: '', rules: '', questions: [], handoff: { ask: true, unsure: true, above: 0 }, platform: false },
+  afterForm: false, meetings: { on: false, pages: [], remind: true }, recording: { on: false, ask: true, days: 90, text: false, picture: 'none', ai: 'none' }, listening: { on: false }, translate: { on: false }, visitors: { on: false }, nudge: { on: false, pages: [] }, page: { lively: true, compare: false, explainer: true, phone: true, film: { kind: 'none', url: '', poster: '', wide: false, seconds: 0, name: '' } }, fallbacks: [{ kind: 'details', on: true }, { kind: 'booking', on: false, slug: '' }, { kind: 'video', on: false, url: '' }], script: [], answers: [], items: [],
+  agent: { on: false, first: false, name: '', voice: 'Kore', speech: 'ar-EG', style: 'friendly', business: '', policies: '', opening: '', rules: '', questions: [], handoff: { ask: true, unsure: true, above: 0 }, face: { on: false, kind: '3d', id: '', url: '' }, platform: false },
 };
 
-const deskFrom = (saved: Partial<DeskSettings>): DeskSettings => ({ ...defaults, ...saved, meetings: { ...defaults.meetings, ...saved.meetings }, recording: { ...defaults.recording, ...saved.recording }, listening: { ...defaults.listening, ...saved.listening }, translate: { ...defaults.translate, ...saved.translate }, visitors: { ...defaults.visitors, ...saved.visitors }, nudge: { ...defaults.nudge, ...saved.nudge }, page: { ...defaults.page, ...saved.page, film: { ...defaults.page.film, ...saved.page?.film } }, agent: { ...defaults.agent, ...saved.agent, handoff: { ...defaults.agent.handoff, ...saved.agent?.handoff } } });
+const deskFrom = (saved: Partial<DeskSettings>): DeskSettings => ({ ...defaults, ...saved, meetings: { ...defaults.meetings, ...saved.meetings }, recording: { ...defaults.recording, ...(saved.recording?.on ? { ai: 'sound' as const } : {}), ...saved.recording }, listening: { ...defaults.listening, ...saved.listening }, translate: { ...defaults.translate, ...saved.translate }, visitors: { ...defaults.visitors, ...saved.visitors }, nudge: { ...defaults.nudge, ...saved.nudge }, page: { ...defaults.page, ...saved.page, film: { ...defaults.page.film, ...saved.page?.film } }, agent: { ...defaults.agent, ...saved.agent, handoff: { ...defaults.agent.handoff, ...saved.agent?.handoff }, face: { ...defaults.agent.face, ...saved.agent?.face } } });
 
 type State = {
   deskId: string; uid: string;
@@ -195,7 +199,7 @@ export function tryLink(agent: AgentSettings, voice: VoiceName | undefined, talk
     say: async () => undefined,
   };
 }
-export const saveKnowledge = (data: { save?: { id: string; name: string; text: string }; keep?: string[] }) => askDesk('knowledge', data);
+export const saveKnowledge = (data: { save?: { id: string; name: string; text: string }; keep?: string[]; use?: { id: string; on: boolean }; skip?: { id: string; name: string }[] }) => askDesk('knowledge', data);
 /** How long a call took in all: with the assistant and with a person. */
 export const lengthOf = (call: Pick<CallRecord, 'seconds' | 'aiSeconds'>) => (call.seconds ?? 0) + (call.aiSeconds ?? 0);
 
@@ -237,8 +241,16 @@ export const watchDeskCall = (deskId: string, callId: string, next: (call: CallR
   onSnapshot(doc(db, 'salesDesks', deskId, 'calls', callId), snap => next(snap.exists() ? callFrom(snap.id, snap.data()) : null), () => next(null));
 export const watchRecentCalls = (deskId: string, count: number, next: (calls: CallRecord[]) => void, fail: (error: Error) => void) =>
   onSnapshot(query(collection(db, 'salesDesks', deskId, 'calls'), orderBy('createdAt', 'desc'), limit(count)), snap => next(snap.docs.map(item => callFrom(item.id, item.data()))), fail);
+/** The last call of a page. The next page starts after it. */
+export type CallPageEnd = QueryDocumentSnapshot;
+export const watchCallPage = (deskId: string, size: number, after: CallPageEnd | null, next: (calls: CallRecord[], end: CallPageEnd | null) => void, fail: (error: Error) => void) =>
+  onSnapshot(query(collection(db, 'salesDesks', deskId, 'calls'), orderBy('createdAt', 'desc'), ...(after ? [startAfter(after)] : []), limit(size)), snap => next(snap.docs.map(item => callFrom(item.id, item.data())), snap.docs.at(-1) ?? null), fail);
+export const countCalls = async (deskId: string) => (await getCountFromServer(collection(db, 'salesDesks', deskId, 'calls'))).data().count;
+/** Every call since a moment, for the numbers of today. */
+export const watchCallsSince = (deskId: string, from: number, next: (calls: CallRecord[]) => void) =>
+  onSnapshot(query(collection(db, 'salesDesks', deskId, 'calls'), where('createdAt', '>=', Timestamp.fromMillis(from)), orderBy('createdAt', 'desc'), limit(MOST_CALLS)), snap => next(snap.docs.map(item => callFrom(item.id, item.data()))), () => next([]));
 export const watchCallBacks = (deskId: string, next: (calls: CallRecord[]) => void) =>
-  onSnapshot(query(collection(db, 'salesDesks', deskId, 'calls'), where('callBack', '==', 'open'), limit(50)), snap => next(snap.docs.map(item => callFrom(item.id, item.data())).sort((a, b) => a.createdAt - b.createdAt)), () => next([]));
+  onSnapshot(query(collection(db, 'salesDesks', deskId, 'calls'), where('callBack', '==', 'open'), limit(MOST_CALLS)), snap => next(snap.docs.map(item => callFrom(item.id, item.data())).sort((a, b) => b.createdAt - a.createdAt)), () => next([]));
 
 /** The counters the server keeps for one day, in the account's own time zone. */
 export type DayNumbers = { date: string } & Partial<Record<'views' | 'presses' | 'answered' | 'waited' | 'missed' | 'seconds' | 'video_connected' | 'video_blocked' | 'nudge_shown' | 'nudge_pressed' | 'nudge_closed' | 'views_lively' | 'views_quiet' | 'presses_lively' | 'presses_quiet' | 'chose_details' | 'chose_booking' | 'chose_video' | 'ai_answered' | 'ai_handoffs' | 'ai_handed' | 'ai_seconds', number>>;
@@ -281,9 +293,9 @@ export const sendFollowUp = (callId: string, mail: { subject: string; body: stri
 export type Side = 'us' | 'them';
 export type RecordedLine = { who: Side; at: number; to: number; take: number; text: string };
 export type RecordingInfo = {
-  status: 'recording' | 'ready'; takes: { type: string; at: number; parts: number; seconds: number }[]; talk: Record<Side | 'longest', number>;
+  status: 'recording' | 'ready'; takes: { type: string; at: number; parts: number; seconds: number; /** The part with the AI assistant. */ agent?: true }[]; talk: Record<Side | 'longest', number>;
   text: TextState; canText: boolean; lines: RecordedLine[]; summary: string; next: string; questions: { line: number; text: string }[]; objections: { line: number; about: string; text: string }[];
-  startedAt: number; until: number; repName: string; name: string;
+  startedAt: number; until: number; repName: string; agentName: string; name: string; /** What was said with the assistant, before a person took over. */ before: RecordedLine[];
 };
 export const askRecording = <T = { ok: true }>(act: 'start' | 'image' | 'part' | 'open' | 'sound' | 'text' | 'delete', callId: string, data: object = {}) => askDesk<T>('recording', { act, callId, ...data });
 export type CoachRow = { callId: string; repUid: string; repName: string; name: string; outcome: Outcome | ''; at: number; seconds: number; talk: Record<Side | 'longest', number>; text: TextState; questions: { line: number; text: string }[]; objections: { line: number; about: string; text: string }[] };
@@ -344,7 +356,6 @@ export const watchLeadCalls = (deskId: string, leadId: string, next: (calls: Cal
   onSnapshot(query(collection(db, 'salesDesks', deskId, 'calls'), where('leadId', '==', leadId), limit(50)), snap => next(snap.docs.map(item => callFrom(item.id, item.data())).sort((a, b) => b.createdAt - a.createdAt)), () => next([]));
 
 export const productLink = (deskId: string, productId: string) => `${window.location.origin}/product-preview/${encodeURIComponent(`product-${productId}`)}?workspace=${encodeURIComponent(deskId)}&view=checkout`;
-export const bookingLink = (slug: string) => `${window.location.origin}/book/${encodeURIComponent(slug)}`;
 export const pageLink = (slug: string) => `${window.location.origin}/live/${encodeURIComponent(slug)}`;
 
 /** What still has to be filled in. Until then nobody can show the item, and the server gives it to no assistant either (sales-desk-text.js). */

@@ -37,6 +37,16 @@ function tone(milliseconds) {
   for (let at = 0; at < samples.length / 2; at += 1) samples.writeInt16LE(Math.round(9000 * Math.sin(at / RATE * 440 * 2 * Math.PI)), at * 2);
   return samples.toString('base64');
 }
+/** Vowels after each other with short pauses, for a mouth that has something to follow: a buzz with the two strong tones of each vowel. */
+function vowels(milliseconds, from) {
+  const rows = [[780, 1300], [330, 760], [320, 2400], [480, 900]], count = Math.round(RATE * milliseconds / 1000), samples = Buffer.alloc(count * 2);
+  for (let at = 0; at < count; at += 1) {
+    const time = (from + at / RATE * 1000) / 180, [first, second] = rows[Math.floor(time) % rows.length], loud = Math.sin(Math.PI * (time % 1)) ** 0.5; let value = 0;
+    for (let tone = 1; tone < 20; tone += 1) value += Math.sin(at / RATE * 150 * tone * 2 * Math.PI) * [first, second].reduce((sum, middle) => sum + Math.exp(-(((tone * 150 - middle) / 160) ** 2)), 0);
+    samples.writeInt16LE(Math.max(-32000, Math.min(32000, Math.round(value * loud * 5200))), at * 2);
+  }
+  return samples.toString('base64');
+}
 
 /** Starts the stand-in and points the server code at it. */
 export async function fakeGoogle() {
@@ -83,9 +93,9 @@ export async function fakeGoogle() {
       setup: pass.bidiGenerateContentSetup, instructions: pass.bidiGenerateContentSetup.systemInstruction.parts[0].text, sent: null, texts: [], audio: 0, loud: 0, open: true,
       send: message => socket.write(frame(2, Buffer.from(JSON.stringify(message)))),
       /** The assistant speaks: its words and its voice, then the end of its turn. */
-      speak(text, milliseconds = 400) {
+      speak(text, milliseconds = 400, clear = false) {
         session.send({ serverContent: { outputTranscription: { text } } });
-        for (let left = milliseconds; left > 0; left -= 200) session.send({ serverContent: { modelTurn: { parts: [{ inlineData: { mimeType: `audio/pcm;rate=${RATE}`, data: tone(Math.min(200, left)) } }] } } });
+        for (let left = milliseconds; left > 0; left -= 200) session.send({ serverContent: { modelTurn: { parts: [{ inlineData: { mimeType: `audio/pcm;rate=${RATE}`, data: clear ? vowels(Math.min(200, left), milliseconds - left) : tone(Math.min(200, left)) } }] } } });
         session.send({ serverContent: { generationComplete: true } });
         session.send({ serverContent: { turnComplete: true } });
       },

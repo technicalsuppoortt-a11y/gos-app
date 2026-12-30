@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { Check, Loader2, Mic, PhoneOff, Plus, Trash2 } from 'lucide-react';
+import { CalendarDays, Check, Loader2, Mic, PhoneOff, Plus, Trash2 } from 'lucide-react';
 import { AgentVoice, openSpeaker, type AgentPhase, type TalkLine } from './agentVoice';
+import { AgentFace, moves } from './AgentFace';
 import { CallChat } from './CallChat';
 import type { Shown } from './callStore';
 import { useCopy } from './copy';
 import { saveDesk, tryLink, type AgentNotes, type AgentSettings, type AgentSpeech, type AgentStyle, type AgentVoiceName, type DeskSettings, type DeskUsage } from './desk';
 import { cameraError, deskError } from './deskText';
-import { AgentOrb, agentStatus, talkAsChat } from './LiveAgent';
+import { agentStatus, talkAsChat } from './LiveAgent';
+import { FacePicker, lookOf } from './FacePicker';
 import { KnowsCard } from './KnowledgeCards';
 import { openMedia, stopMedia } from './media';
 import { NotesList } from './NotesList';
@@ -47,6 +49,7 @@ export function AgentTab({ desk, usage, reading }: { desk: DeskSettings; usage: 
   // The form is only the first column: the test beside it has a form of its own, for writing to the assistant.
   return (
     <div className="sdk-settings">
+      <FacePicker value={value} onChange={set} />
       <KnowsCard desk={desk} value={value} reading={reading} onPlatform={platform => set({ platform })} />
       <SuggestedAnswers desk={desk} full={value.questions.length >= MOST_QUESTIONS} onUsed={row => setValue(current => ({ ...current, questions: [...current.questions, row] }))} />
       <form id={FORM} onSubmit={event => void save(event)}>
@@ -161,12 +164,12 @@ function TryIt({ value, off, platformVoice }: { value: AgentSettings; off: boole
     <section className="sac-card sdk-try" data-on={Boolean(voice)}>
       <h2>{t('Try it yourself', 'جرّبه بنفسك')}</h2>
       <p>{t('Talk to it the way a visitor would. It uses what is on this page now, saved or not. A test lasts up to 5 minutes and nothing is kept.', 'تحدث معه كأنك زائر. يستخدم ما هو مكتوب في هذه الصفحة الآن، محفوظًا أو لا. تستمر التجربة حتى 5 دقائق ولا يُحفظ منها شيء.')}</p>
-      {voice && <div className="sdk-try-stage"><AgentOrb voice={voice} phase={phase} letter={[...(value.name || 'AI')][0]} /><b role="status">{agentStatus(phase, t)}</b></div>}
+      {voice && <div className="sdk-try-stage" data-face={moves(lookOf(value.face))}><AgentFace look={lookOf(value.face)} voice={voice} phase={phase} name={value.name || 'AI'} /><b role="status">{agentStatus(phase, t)}</b></div>}
       {error && <p className="sac-error" role="alert">{error}</p>}
       {voice ? <button type="button" className="sdk-end" onClick={stop}><PhoneOff size={17} />{t('End the test', 'إنهاء التجربة')}</button>
         : <button type="button" className="sac-primary" disabled={busy || off || empty} onClick={() => void begin()}>{busy ? <Loader2 size={17} className="sac-spin" /> : <Mic size={17} />}{t('Start a test', 'ابدأ تجربة')}</button>}
       {!voice && !off && empty && <small>{t('Describe your business first.', 'اكتب وصفًا لنشاطك أولًا.')}</small>}
-      {isShowing(show) && <div className="sdk-try-show"><small>{t('On the visitor\'s screen', 'على شاشة الزائر')}</small><SharedView show={show} hostName={value.name} /></div>}
+      {isShowing(show) && <div className="sdk-try-show"><small>{t('On the visitor\'s screen', 'على شاشة الزائر')}</small><SharedView show={show} hostName={value.name} booking={<p className="sdk-try-calendar"><CalendarDays size={18} />{t('Your booking calendar. The visitor picks a time and books right here, during the call.', 'تقويم الحجز. يختار الزائر الموعد ويحجز هنا مباشرةً أثناء المكالمة.')}</p>} /></div>}
       {(Object.keys(notes).length > 0 || asked) && <div className="sdk-try-notes"><small>{t('What your team would get', 'ما سيصل إلى فريقك')}</small>{asked && <p className="sdk-info">{t('It asked for a person. On a real call your team rings now.', 'طلب شخصًا. في المكالمة الحقيقية يرن الاتصال عند فريقك الآن.')}</p>}<NotesList notes={notes} /></div>}
       {(voice || talk.length > 0) && <div className="sdk-try-talk"><CallChat messages={talkAsChat(talk)} me="guest" otherName={value.name || 'AI'} onSend={async text => voice?.write(text)} /></div>}
     </section>

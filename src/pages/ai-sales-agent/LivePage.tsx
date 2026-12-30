@@ -23,6 +23,7 @@ import { ring } from './tone';
 import { canOpenDevices } from './media';
 import { askingFor, DeviceButtons, deviceWords, joinNote, JoinSwitches } from './JoinSwitches';
 import { JOINS, refusalText, useVisitorCall, type JoinWith, type VisitorCall } from './useVisitorCall';
+import { useAgentRecorder } from './useAgentRecorder';
 import './ai-sales-agent.css';
 import './live.css';
 
@@ -89,18 +90,19 @@ function Before({ missing, offline }: { missing: boolean; offline: boolean }) {
 
 type LiveDeskProps = { slug: string; desk: PublicDesk; state: DeskState; language: Language; onLanguage: (next: Language) => void; form: string; join: JoinWith | null; meeting: MeetingKey | null; change: boolean };
 function LiveDesk(props: LiveDeskProps) {
-  const { slug, desk, language, form, meeting, change } = props;
-  const booked = useMeeting(slug, meeting, change);
-  const call = useVisitorCall(slug, language, desk.agent?.voice, form, booked?.state === 'open' && meeting ? meeting : undefined, desk.recording);
+  const { slug, desk, language, form, meeting } = props;
+  const [booked, lookAgain] = useMeeting(slug, meeting);
+  const call = useVisitorCall(slug, language, desk.agent?.voice, form, booked?.state === 'open' && meeting ? meeting : undefined, desk.recording, desk.agent?.recording);
+  const recorded = useAgentRecorder(call);
   const talking = call.stage === 'call' || call.stage === 'agent', here = !talking && call.stage !== 'line';
   // The team can see that somebody is on this page before they press the button. From then on they are a caller.
   useEffect(() => (here ? watchHere({ slug, title: desk.name }).stop : undefined), [here, slug, desk.name]);
   // Also while they read the page during the call. The AI assistant says by itself that the time is nearly over.
   const ending = useEndingSoon(call.live.endsAt, call.stage === 'call');
-  return <><LiveScreen {...props} call={call} booked={booked} ending={ending} /><EndingSoon ending={ending} /><AdsConsent desk={desk} call={call.call} talking={talking} hidden={talking} /></>;
+  return <><LiveScreen {...props} call={call} recorded={recorded} booked={booked} onMeeting={lookAgain} ending={ending} /><EndingSoon ending={ending} /><AdsConsent desk={desk} call={call.call} talking={talking} hidden={talking} /></>;
 }
 
-function LiveScreen({ desk, state, language, onLanguage, join, meeting, call, booked, ending }: LiveDeskProps & { call: VisitorCall; ending: Ending | null; booked: ReturnType<typeof useMeeting> }) {
+function LiveScreen({ desk, state, language, onLanguage, join, meeting, change, call, recorded, booked, onMeeting, ending }: LiveDeskProps & { onMeeting: () => void; call: VisitorCall; recorded: ReturnType<typeof useAgentRecorder>; ending: Ending | null; booked: ReturnType<typeof useMeeting>[0] }) {
   const { t } = useCopy();
   const [contact, setContact] = useState<Visitor>({});
   const [minimised, setMinimised] = useState(false);
@@ -127,7 +129,7 @@ function LiveScreen({ desk, state, language, onLanguage, join, meeting, call, bo
     </header>
   );
   const inCall = call.stage === 'call' || call.stage === 'agent';
-  if (call.stage === 'agent' && !minimised) return <LiveAgent call={call} deskName={desk.name} onMinimise={() => setMinimised(true)} />;
+  if (call.stage === 'agent' && !minimised) return <LiveAgent call={call} desk={desk} recorded={recorded} onMinimise={() => setMinimised(true)} />;
   if (inCall && !minimised) return <LiveCall call={call} desk={desk} ending={ending} onMinimise={() => setMinimised(true)} />;
   if (call.stage === 'line') return <InLine call={call} desk={desk} header={header} expecting={booked?.state === 'open' ? booked.hostName : undefined} />;
 
@@ -144,7 +146,7 @@ function LiveScreen({ desk, state, language, onLanguage, join, meeting, call, bo
   if (call.stage === 'done' || call.stage === 'asking' && call.live.status === 'ended') return <LiveRoom lively={lively} part="bye">{header}<Goodbye call={call} desk={desk} contact={contact} onContact={setContact} /></LiveRoom>;
   if (problem) return <LiveRoom lively={lively} part="ask">{header}{problem}{bar}</LiveRoom>;
   if (booked === undefined) return <LiveRoom lively={lively} part="ask">{header}<div className="slv-center"><Loader2 size={30} className="sac-spin" aria-label={t('Loading', 'جارٍ التحميل')} /></div></LiveRoom>;
-  if (booked && meeting && !call.back && !inCall) return <LiveRoom lively={lively} part="ask">{header}<MeetingStart desk={desk} info={booked} meeting={meeting} call={call} canTalkNow={state !== 'away' && desk.contact !== 'required'} /></LiveRoom>;
+  if (booked && meeting && !call.back && !inCall) return <LiveRoom lively={lively} part="ask">{header}<MeetingStart desk={desk} info={booked} meeting={meeting} call={call} canTalkNow={state !== 'away' && desk.contact !== 'required'} change={change} onChanged={onMeeting} /></LiveRoom>;
 
   const away = state === 'away' && !call.back && !inCall;
   const agent = <AgentStart call={call} desk={desk} contact={contact} onContact={setContact} />, agentFirst = Boolean(desk.agent?.first) && !call.back && !inCall;

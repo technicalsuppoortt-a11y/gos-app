@@ -18,6 +18,7 @@ import { Icon3D } from './Icon3D';
 import { PipelineTab } from './PipelineTab';
 import { ResultsTab } from './ResultsTab';
 import { SettingsTab } from './SettingsTab';
+import { StatusButtons, StatusSign } from './StatusButtons';
 import { COMPANY } from './voiceLine';
 import './ai-sales-agent.css';
 import './live.css';
@@ -88,21 +89,19 @@ export function AISalesAgentPage() {
     return () => window.clearTimeout(timer);
   }, [alerted, caught, ready, setParams]);
   const taking = mine?.receiving !== false && !full;
-  const statuses: [RepStatus, string][] = [['available', t('Available', 'متاح')], ['break', t('Break', 'استراحة')], ['offline', t('Off', 'غير متاح')]];
+  const go = (key: Tab, part?: string) => setParams(key === 'desk' ? {} : { tab: key, ...(part && { part }) }, { replace: true });
 
   return (
-    <div className="sac-page sdk-page">
+    <div className="sac-page sdk-page sdk-main">
       <header className="sac-head">
         <div>
           <h1>AI Sales Agent</h1>
           <p>{t('Answer visitors the moment they press your button.', 'رد على الزوار لحظة ضغطهم على الزر.')}</p>
         </div>
-        {mine && taking && <div className="sdk-status" role="radiogroup" aria-label={t('Your status', 'حالتك')}>
-          {statuses.map(([key, label]) => <button key={key} type="button" role="radio" aria-checked={mine.status === key} data-status={key} disabled={changing} onClick={() => void change(key)}>{label}</button>)}
-        </div>}
+        {mine && taking && tab !== 'desk' && <StatusSign status={mine.status} onOpen={() => go('desk')} />}
       </header>
       <nav ref={row} className="sdk-nav" aria-label="AI Sales Agent">
-        {tabs.map(([key, label]) => <button key={key} type="button" aria-current={tab === key ? 'page' : undefined} onClick={() => setParams(key === 'desk' ? {} : { tab: key }, { replace: true })}><Icon3D name={key === 'desk' ? 'calls' : key} size={30} />{label}</button>)}
+        {tabs.map(([key, label]) => <button key={key} type="button" aria-current={tab === key ? 'page' : undefined} onClick={() => go(key)}><Icon3D name={key === 'desk' ? 'calls' : key} size={30} />{label}</button>)}
       </nav>
       {error && <p className="sac-error" role="alert">{error}</p>}
       {state.problem && !error && <p className="sac-error" role="alert">{t('The call desk could not load. Reload the page.', 'تعذر تحميل مكتب المكالمات. أعد تحميل الصفحة.')}</p>}
@@ -110,7 +109,7 @@ export function AISalesAgentPage() {
       {mine && !taking && <p className="sdk-info">{full && !canManage ? t('This account has no more salesperson places, so calls do not ring for you.', 'لا توجد أماكن أخرى لموظفي المبيعات في هذا الحساب، لذلك لا ترن المكالمات لديك.') : t('Calls do not ring for you. A manager can turn them on in Settings, under Sales team.', 'المكالمات لا ترن لديك. يمكن للمدير تفعيلها من الإعدادات، في فريق المبيعات.')}</p>}
       {usage?.stop && <p className="sac-error" role="alert">{usage.stop === 'minutes' ? t('This month\'s minutes are used up, so visitors only see the other ways to reach you. Ask your admin for more.', 'انتهت دقائق هذا الشهر، لذلك يرى الزوار الطرق الأخرى للتواصل فقط. اطلب المزيد من المسؤول.') : t('The Communication Wallet is empty, so visitors only see the other ways to reach you. Top it up in Settings, Billing.', 'محفظة الاتصالات فارغة، لذلك يرى الزوار الطرق الأخرى للتواصل فقط. اشحنها من الإعدادات، الفواتير.')}</p>}
       {tab === 'test' ? <ConnectionTest /> : state.desk && (joined || mine) && (tab !== 'agent' || usage) ? <AiOpen value={withAi}>{
-        tab === 'pipeline' ? <PipelineTab desk={state.desk} canMove={canWrite('crm')} /> : tab === 'folder' ? <FolderTab desk={state.desk} /> : tab === 'results' ? <ResultsTab desk={state.desk} /> : tab === 'coaching' ? <CoachingTab desk={state.desk} canManage={canManage} /> : tab === 'agent' ? <AgentTab desk={state.desk} usage={usage} reading={reading} /> : tab === 'settings' ? <SettingsTab desk={state.desk} reps={state.reps} closed={closed} usage={usage} texts={texts} video={video} translator={translator} /> : <DeskTab canManage={canManage} />
+        tab === 'pipeline' ? <PipelineTab desk={state.desk} canMove={canWrite('crm')} /> : tab === 'folder' ? <FolderTab desk={state.desk} /> : tab === 'results' ? <ResultsTab desk={state.desk} /> : tab === 'coaching' ? <CoachingTab desk={state.desk} canManage={canManage} /> : tab === 'agent' ? <AgentTab desk={state.desk} usage={usage} reading={reading} /> : tab === 'settings' ? <SettingsTab desk={state.desk} reps={state.reps} closed={closed} usage={usage} texts={texts} video={video} translator={translator} /> : <DeskTab canManage={canManage} onSettings={part => go('settings', part)} status={mine && taking && <StatusButtons status={mine.status} busy={changing} onChange={status => void change(status)} />} />
       }</AiOpen> : visiting ? <p className="sdk-info">{t('You are looking at this account as an admin. Calls and settings open only for its own team.', 'أنت تتصفح هذا الحساب كمسؤول. المكالمات والإعدادات تفتح لفريق الحساب فقط.')}</p> : !error && !state.problem && <p className="sdk-loading" role="status"><Loader2 size={22} className="sac-spin" />{t('Loading', 'جارٍ التحميل')}</p>}
     </div>
   );

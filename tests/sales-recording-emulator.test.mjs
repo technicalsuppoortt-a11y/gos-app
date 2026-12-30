@@ -78,7 +78,7 @@ try {
   await step('A manager has to confirm once that the team and the law allow it, and their name is kept', async () => {
     await refused(sara.ask('saveSettings', { settings: { recording: { on: true, days: 30, text: false } } }), 'permission-denied');
     await refused(owner.ask('saveSettings', { settings: { recording: { on: true, days: 30, text: false } } }), 'confirm'); await refused(owner.ask('saveSettings', { settings: { listening: { on: true } } }), 'confirm');
-    await refused(owner.ask('saveSettings', { settings: { recording: { on: true, days: 0, text: false } }, confirm: true }), 'recordingDays'); assert.equal((await desk.get()).data().recording.on, false);
+    await refused(owner.ask('saveSettings', { settings: { recording: { on: true, days: 800, text: false } }, confirm: true }), 'recordingDays'); assert.equal((await desk.get()).data().recording.on, false);
     await owner.ask('saveSettings', { settings: { recording: { on: true, days: 30, text: false } }, confirm: true });
     const saved = (await desk.get()).data(); assert.equal(saved.confirmed.recording.uid, owner.uid); assert.equal(saved.confirmed.recording.name, 'Owner'); assert.ok(!saved.confirmed.listening);
     await owner.ask('saveSettings', { settings: { recording: { on: true, days: 60, text: false } } }); await owner.ask('saveSettings', { settings: { recording: { on: false, days: 60, text: false } } });

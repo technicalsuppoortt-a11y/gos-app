@@ -55,6 +55,13 @@ export function deskError(error: unknown, t: Copy): string {
     case 'answers': return t('Write what they say and a short hint. You can keep up to 40 answers.', 'اكتب ما يقوله العميل وتلميحًا قصيرًا. يمكنك حفظ 40 إجابة كحد أقصى.');
     case 'no-texts': return t('Add your script or an offer first. The AI writes only from your own texts.', 'أضف نص المبيعات أو عرضًا أولًا. يكتب الذكاء الاصطناعي من نصوصك فقط.');
     case 'ai-off': return t('The platform has no AI key yet, so the AI cannot write. You can still add answers yourself.', 'لا يوجد مفتاح ذكاء اصطناعي في المنصة بعد، لذلك لا يمكنه الكتابة. ما زال بإمكانك إضافة الإجابات بنفسك.');
+    case 'face': return t('Choose how the AI assistant looks.', 'اختر شكل المساعد الذكي.');
+    case 'face-about': return t('Describe the person in a few words.', 'صف الشخص في كلمات قليلة.');
+    case 'face-refused': return t('OpenAI did not draw this. Describe an invented person, without the name of a real one.', 'لم يرسم OpenAI هذا الوصف. صف شخصًا غير حقيقي، دون اسم شخص معروف.');
+    case 'face-used': return t('Visitors see this face now. Choose another one and save first.', 'يرى الزوار هذا الوجه الآن. اختر وجهًا آخر واحفظ أولًا.');
+    case 'faces-full': return t('You have the most faces that fit. Delete one first.', 'وصلت إلى الحد الأقصى من الوجوه. احذف وجهًا أولًا.');
+    case 'faces-month': return t('You have made the most new faces for now. Try again next month.', 'وصلت إلى الحد الأقصى من الوجوه الجديدة حاليًا. حاول الشهر القادم.');
+    case 'faces-off': return t('The platform has not switched this on.', 'لم تفعّل المنصة هذه الميزة.');
     case 'ai-closed': return t('The AI is not open for this account. Ask your admin to open it.', 'المساعد الذكي غير مفتوح لهذا الحساب. اطلب من المسؤول فتحه.');
     case 'ai': return t('The AI did not answer. Try again in a minute.', 'لم يرد الذكاء الاصطناعي. حاول مرة أخرى بعد دقيقة.');
     case 'customer': return t('Enter the customer\'s name.', 'اكتب اسم العميل.');

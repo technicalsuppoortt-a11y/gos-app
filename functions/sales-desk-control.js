@@ -54,7 +54,7 @@ async function platformView(db, now) {
     on: Boolean(tool) && toolAvailable(tool), everyone: tool?.settings?.adminsDefault !== 'off',
     longestCall: platform.data()?.longestCall ?? LONGEST_CALL_MINUTES, price: Number(rate.data()?.customer_charge) || 0, currency: WALLET_CURRENCY,
     video: platform.data()?.video !== false,
-    ai: { ...voices, on: Boolean(voices.keys[voices.voice]), price: Number(aiRate.data()?.customer_charge) || 0, longest: platform.data()?.longestAi ?? LONGEST_AI_MINUTES, minutes: platform.data()?.aiMinutes ?? AI_MINUTES, transcripts: platform.data()?.transcripts === true, translations: platform.data()?.translations === true, films: platform.data()?.films !== false, textKey: Boolean(voices.keys.openai), used: sumOf(used, desks, 'aiUsed') },
+    ai: { ...voices, on: Boolean(voices.keys[voices.voice]), price: Number(aiRate.data()?.customer_charge) || 0, longest: platform.data()?.longestAi ?? LONGEST_AI_MINUTES, minutes: platform.data()?.aiMinutes ?? AI_MINUTES, transcripts: platform.data()?.transcripts === true, translations: platform.data()?.translations === true, films: platform.data()?.films !== false, faces: platform.data()?.faces === true, textKey: Boolean(voices.keys.openai), used: sumOf(used, desks, 'aiUsed') },
     rows: people.map((row, index) => {
       const theirs = desks.filter(desk => (desk.adminId || NO_ADMIN) === row.id), saved = limits[index].data() ?? {};
       return { ...row, on: pickedFor(tool, 'admins', row.id), ai: saved.ai === true, reps: limit(saved.reps), minutes: limit(saved.minutes), aiMinutes: limit(saved.aiMinutes), accounts: theirs.length, used: sumOf(used, theirs, 'used'), aiUsed: sumOf(used, theirs, 'aiUsed') };
@@ -141,11 +141,11 @@ export async function salesControlRequest(request, { actor, db, now = Date.now }
   if (longestCall !== undefined && whole(longestCall, 5, LONGEST_CALL_MINUTES, 'longestCall') === null) throw refuse('invalid-argument', 'longestCall', 'Enter a number.');
   if (price !== undefined && (typeof price !== 'number' || !(price >= 0 && price <= 100))) throw refuse('invalid-argument', 'price', 'Enter a price from 0 to 100.');
 
-  if (video !== undefined && typeof video !== 'boolean' || ['transcripts', 'translations', 'films'].some(name => ai?.[name] !== undefined && typeof ai[name] !== 'boolean')) throw refuse('invalid-argument', 'reload', 'Reload the page and try again.');
+  if (video !== undefined && typeof video !== 'boolean' || ['transcripts', 'translations', 'films', 'faces'].some(name => ai?.[name] !== undefined && typeof ai[name] !== 'boolean')) throw refuse('invalid-argument', 'reload', 'Reload the page and try again.');
   if (ai?.price !== undefined && (typeof ai.price !== 'number' || !(ai.price >= 0 && ai.price <= 100))) throw refuse('invalid-argument', 'price', 'Enter a price from 0 to 100.');
   const usual = {
     ...(ai?.longest === undefined ? {} : { longestAi: whole(ai.longest, 2, 30, 'longestAi') ?? LONGEST_AI_MINUTES }), ...(ai?.minutes === undefined ? {} : { aiMinutes: whole(ai.minutes, 0, 1_000_000, 'aiMinutes') ?? AI_MINUTES }),
-    ...(longestCall === undefined ? {} : { longestCall }), ...(video === undefined ? {} : { video }), ...(ai?.transcripts === undefined ? {} : { transcripts: ai.transcripts }), ...(ai?.translations === undefined ? {} : { translations: ai.translations }), ...(ai?.films === undefined ? {} : { films: ai.films }),
+    ...(longestCall === undefined ? {} : { longestCall }), ...(video === undefined ? {} : { video }), ...(ai?.transcripts === undefined ? {} : { transcripts: ai.transcripts }), ...(ai?.translations === undefined ? {} : { translations: ai.translations }), ...(ai?.films === undefined ? {} : { films: ai.films }), ...(ai?.faces === undefined ? {} : { faces: ai.faces }),
   };
   // Tries the key first, so one that does not work never replaces one that does.
   if (ai?.key !== undefined || ai?.voice !== undefined) await saveVoice(db, { voice: ai.voice, key: ai.key }, { uid: user.uid, now: now() });

@@ -64,7 +64,7 @@ export const calls = [];
 export async function start(name, entry, modules = {}) {
   const server = await createServer({
     configFile: false, cacheDir: `node_modules/.vite-${name}`, logLevel: 'error', appType: 'custom', server: { host: '127.0.0.1', port: 0, hmr: false },
-    optimizeDeps: { entries: [], include: ['react', 'react-dom/client', 'react/jsx-runtime', 'react/jsx-dev-runtime', 'react-router-dom', 'react-redux', '@reduxjs/toolkit', 'lucide-react', 'i18next', 'react-i18next', 'firebase/app', 'firebase/auth', 'firebase/firestore', 'firebase/storage', 'sonner'] },
+    optimizeDeps: { entries: [], include: ['react', 'react-dom/client', 'react/jsx-runtime', 'react/jsx-dev-runtime', 'react-router-dom', 'react-redux', '@reduxjs/toolkit', 'lucide-react', 'i18next', 'react-i18next', 'firebase/app', 'firebase/auth', 'firebase/firestore', 'firebase/storage', 'sonner', 'three', 'three/addons/loaders/GLTFLoader.js', 'three/addons/libs/meshopt_decoder.module.js'] },
     plugins: [react(), {
       name, enforce: 'pre',
       resolveId: id => id === '/@test-entry' ? id : undefined,
@@ -98,7 +98,7 @@ export async function start(name, entry, modules = {}) {
   });
   await server.listen();
   const origin = `http://127.0.0.1:${server.httpServer.address().port}`;
-  const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH, channel: process.env.CHROME_PATH ? undefined : 'chrome', args: ['--no-sandbox', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--auto-select-desktop-capture-source=Entire screen', '--autoplay-policy=no-user-gesture-required'] });
+  const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH, channel: process.env.CHROME_PATH ? undefined : 'chrome', args: ['--enable-unsafe-swiftshader', '--no-sandbox', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--auto-select-desktop-capture-source=Entire screen', '--autoplay-policy=no-user-gesture-required'] });
   const shots = process.env.SCREENSHOT_DIR; if (shots) fs.mkdirSync(shots, { recursive: true });
   const errors = [], pages = [];
   async function open(path, { camera = true, phone = false, userAgent, context: shared, network = true } = {}) {
@@ -144,7 +144,8 @@ import { AgreementPage } from '/src/pages/ai-sales-agent/AgreementPage.tsx';
 await i18nReady;
 const h = React.createElement;
 const Settings = React.lazy(() => import('/src/pages/settings/SettingsWorkspace.tsx').then(all => ({ default: all.SettingsWorkspace })));
-if (/^\\/(live|agreement)\\//.test(location.pathname)) createRoot(document.getElementById('root')).render(h(BrowserRouter, null, h(Routes, null, h(Route, { path: '/live/:slug', element: h(LivePage) }), h(Route, { path: '/agreement/:key', element: h(AgreementPage) }))));
+const Book = React.lazy(() => import('/src/pages/booking/PublicBookingPage.tsx').then(all => ({ default: all.PublicBookingPage ?? all.default })));
+if (/^\\/(live|agreement|book)\\//.test(location.pathname)) createRoot(document.getElementById('root')).render(h(BrowserRouter, null, h(Routes, null, h(Route, { path: '/live/:slug', element: h(LivePage) }), h(Route, { path: '/agreement/:key', element: h(AgreementPage) }), h(Route, { path: '/book/:slug', element: h(React.Suspense, null, h(Provider, { store: configureStore({ reducer: () => ({ ui: { language: 'en' }, auth: {} }) }) }, h(Book))) }))));
 else {
   const people = ${JSON.stringify(Object.fromEntries(Object.entries(people).map(([key, row]) => [key, { id: row.uid, name: row.name, email: row.email }])))};
   const search = new URLSearchParams(location.search), who = search.get('as') || sessionStorage.who, lang = search.get('lang') || sessionStorage.lang || 'en';
@@ -168,6 +169,7 @@ else {
   '/src/backend/workspace.tsx': `
     const rows = { 'entity:products': [{ id: 'course-1', name: 'Sales course', price: 1500, currency: 'EGP', status: 'Published' }, { id: 'x', name: 'Draft product', price: 1, currency: 'EGP', status: 'Draft' }], 'gos.booking-links.v1': [{ id: 'b1', name: 'Intro call', slug: 'intro-call' }] };
     export const cloudStorage = { getItem: key => rows[key] ? JSON.stringify(rows[key]) : null, setItem: async () => {} };
+    export const flushAssetWrites = async () => undefined, readEntities = name => rows['entity:' + name] ?? [];
     export const useEntities = name => rows['entity:' + name] ?? []; export const useCloudState = (key, fallback) => [rows[key] ?? fallback, () => {}];`,
   '/src/components/media-storage/WorkspaceMediaPicker.tsx': `
     import React from 'react'; const media = { id: 'm1', name: 'Price list.pdf', mediaType: 'file', fileFormat: 'PDF', mimeType: 'application/pdf', url: 'https://files.example.com/prices.pdf' };

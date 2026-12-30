@@ -16,11 +16,11 @@ type View = {
   on: boolean; everyone: boolean; rows: Row[]; live: LiveNow[];
   longestCall?: number; price?: number; currency?: string; /** Accounts may record calls with a picture. */ video?: boolean;
   /** `on`: the AI voice can be used. `keyed`: the platform has a key, for the voice or only for reading and writing. `open`: it opened the AI for this admin. Only the platform sees whose voice it is, and the end of each key. */
-  ai: { voice?: VoiceName; keys?: Record<VoiceName, string>; on?: boolean; keyed?: boolean; open?: boolean; price?: number; longest?: number; minutes: number; used?: number; /** The platform pays for turning recordings into text. */ transcripts?: boolean; textKey?: boolean; /** And for translating chats. */ translations?: boolean; /** And for reading films of the Sales folder. */ films?: boolean };
+  ai: { voice?: VoiceName; keys?: Record<VoiceName, string>; on?: boolean; keyed?: boolean; open?: boolean; price?: number; longest?: number; minutes: number; used?: number; /** The platform pays for turning recordings into text. */ transcripts?: boolean; textKey?: boolean; /** And for translating chats. */ translations?: boolean; /** And for reading films of the Sales folder. */ films?: boolean; /** Accounts may have faces for the assistant drawn. */ faces?: boolean };
   allowed?: boolean; caps?: { reps: number | null; minutes: number | null };
 };
 type Change = {
-  on?: boolean; everyone?: boolean; longestCall?: number; price?: number; video?: boolean; ai?: { voice?: VoiceName; key?: string; price?: number; longest?: number; minutes?: number; transcripts?: boolean; translations?: boolean; films?: boolean };
+  on?: boolean; everyone?: boolean; longestCall?: number; price?: number; video?: boolean; ai?: { voice?: VoiceName; key?: string; price?: number; longest?: number; minutes?: number; transcripts?: boolean; translations?: boolean; films?: boolean; /** Accounts may have faces for the assistant drawn. */ faces?: boolean };
   row?: { id: string; on?: boolean; ai?: boolean; reps?: number | null; minutes?: number | null; aiMinutes?: number | null };
 };
 const SHOWN = 50;
@@ -127,6 +127,9 @@ export function ControlPage({ scope }: { scope: 'platform' | 'admin' }) {
             </Setting>
             <Setting title={t('Let the AI assistant learn from films', 'دع المساعد الذكي يتعلم من الفيديوهات')} text={t('Films in the Sales folder cost about one to two cents a minute, up to 20 minutes each and 15 films a day for one account, paid on your own AI key. With a Google key the AI sees and hears them. With only an OpenAI key it hears them, up to 25 MB.', 'فيديوهات مجلد المبيعات تكلف من سنت إلى سنتين تقريبًا لكل دقيقة، حتى 20 دقيقة للفيديو و15 فيديو يوميًا للحساب، وتُدفع من مفتاح الذكاء الاصطناعي الخاص بك. مع مفتاح Google يراها ويسمعها. ومع مفتاح OpenAI فقط يسمعها، حتى 25 ميجابايت.')}>
               <Switch on={view.ai.films !== false} label={t('Let the AI assistant learn from films', 'دع المساعد الذكي يتعلم من الفيديوهات')} onChange={films => void save('films', { ai: { films } })} />
+            </Setting>
+            <Setting title={t('Make faces for the AI assistant', 'اصنع وجوهًا للمساعد الذكي')} text={view.ai.textKey || view.ai.faces ? t('An account describes a person who does not exist, and OpenAI draws five pictures of that face. About $0.25 to $0.50 for one face, paid on your own OpenAI account, up to 15 new faces in 30 days for one account. Calls with it cost nothing extra. The 3D people are free and do not need this.', 'يصف الحساب شخصًا غير حقيقي، ويرسم OpenAI خمس صور لهذا الوجه. حوالي 0.25 إلى 0.50 دولار للوجه الواحد، وتُدفع من حساب OpenAI الخاص بك، وبحد أقصى 15 وجهًا جديدًا كل 30 يومًا للحساب. المكالمات نفسها لا تكلف شيئًا إضافيًا. أما أشخاص 3D فمجانيون ولا يحتاجون إلى ذلك.') : t('Needs an OpenAI key. The 3D people are free and do not need this.', 'يحتاج إلى مفتاح OpenAI. أما أشخاص 3D فمجانيون ولا يحتاجون إلى ذلك.')}>
+              {(view.ai.textKey || view.ai.faces) && <Switch on={Boolean(view.ai.faces)} label={t('Make faces for the AI assistant', 'اصنع وجوهًا للمساعد الذكي')} onChange={faces => void save('faces', { ai: { faces } })} />}
             </Setting>
           </section>}
           {!platform && view.ai.keyed && !view.ai.open && <p className="sdk-info">{t('The platform has not opened the AI for you yet. Ask support to open it.', 'لم تفتح المنصة الذكاء الاصطناعي لك بعد. اطلب من الدعم فتحه.')}</p>}

@@ -13,7 +13,7 @@ const tab = (page, name) => page.getByRole('navigation', { name: 'AI Sales Agent
 try {
   let page;
   await step('without the AI there is no such page, not even from a link to it', async () => {
-    page = await open(`${dashboard}?as=sara&tab=agent`); await page.getByRole('heading', { name: 'Sales team', exact: true }).or(page.getByRole('button', { name: 'Start taking calls' })).or(page.getByRole('radio', { name: 'Available' })).first().waitFor();
+    page = await open(`${dashboard}?as=sara&tab=agent`); await page.getByRole('heading', { name: 'Sales team', exact: true }).or(page.getByRole('radio', { name: 'Available', exact: true })).or(page.getByRole('radio', { name: 'Available', exact: true })).first().waitFor();
     await eventually(async () => await tab(page, 'Calls').getAttribute('aria-current') === 'page', 'they land on the calls'); assert.equal(await tab(page, 'AI assistant').count(), 0); assert.equal(await tab(page, 'Settings').count(), 1);
     await shot(page, 's1-no-ai-en');
   });

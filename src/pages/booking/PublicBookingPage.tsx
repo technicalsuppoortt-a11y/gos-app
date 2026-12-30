@@ -11,6 +11,7 @@ import {
   type ScreeningQuestion,
 } from '../../../functions/booking-qualification.js';
 import { Tracking } from '../../backend/marketingTracking';
+import { answersFromCall, useTellCall } from '../ai-sales-agent/bookingInCall';
 import { tellSalesCall } from '../ai-sales-agent/saleLink';
 import { useUILanguage, translateText } from '../../i18n/display';
 import i18n from '../../i18n/i18n';
@@ -393,6 +394,9 @@ function PublicBookingFlow({
   const success = bookings.find(
     b => b.id === params.get('bookingId') && b.calendarId === page?.id && !!b.email
   );
+  const inCall = useTellCall({ step: success ? (success.status === 'Canceled' ? 'cancelled' : 'booked') : step === 'confirm-form' ? 'form' : 'choosing', start: success?.start });
+  // Inside a sales call the visitor has often given their name and number already, in this same tab. Nothing comes from an earlier visitor.
+  useEffect(() => { if (inCall && step === 'confirm-form') setAnswers(current => ({ ...answersFromCall(page?.questions ?? []), ...current })); }, [inCall, step, page?.questions]);
   const changeMonth = (by: number) => {
     setMonth(d => new Date(d.getFullYear(), d.getMonth() + by, 1));
     setDate('');
@@ -641,7 +645,8 @@ function PublicBookingFlow({
         clearVisitorAnswers(currentPage.id);
         const redirect =
           currentPage.templateSettings.redirectUrl || currentPage.afterBooking.redirectUrl;
-        if (currentPage.templateSettings.postBookingMode === 'custom_url' && safeHttpUrl(redirect)) {
+        // Another website would open inside the call, so there they stay on the confirmation.
+        if (!inCall && currentPage.templateSettings.postBookingMode === 'custom_url' && safeHttpUrl(redirect)) {
           window.location.assign(redirect);
         }
       };
@@ -749,7 +754,7 @@ function PublicBookingFlow({
               {translateText('Book another appointment')}
             </Link>
           )}
-          {auth.currentUser && (
+          {auth.currentUser && !inCall && (
             <Link className="bk-button" to="/dashboard/booking?tab=bookings">
               {translateText('Go to Dashboard')}
             </Link>
@@ -819,7 +824,8 @@ function PublicBookingFlow({
       {...locale}
       className={
         'bk-public h-screen overflow-hidden flex flex-col' +
-        (activeDesign ? ' is-template-framed' : '')
+        (activeDesign ? ' is-template-framed' : '') +
+        (inCall ? ' bk-in-call' : '')
       }
       style={{ '--booking-color': effectiveBrandColor } as React.CSSProperties}
     >

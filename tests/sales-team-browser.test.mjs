@@ -15,7 +15,7 @@ const page = '/dashboard/ai-sales-agent', members = () => db.collection(`setting
 try {
   let owner, slug;
   const add = async ({ name, email }, picture) => {
-    await owner.goto(`${site.origin}${page}?tab=settings&as=sara`);
+    await owner.goto(`${site.origin}${page}?tab=settings&part=team&as=sara`);
     await owner.getByRole('link', { name: 'Add a salesperson' }).click();
     const form = owner.getByRole('dialog');
     await form.getByPlaceholder('e.g. Sarah Ahmed').fill(name);
@@ -30,7 +30,7 @@ try {
   };
 
   await step('the owner adds two salespeople, each with their own sign-in', async () => {
-    owner = await open(`${page}?tab=settings&as=sara`);
+    owner = await open(`${page}?tab=settings&part=team&as=sara`);
     await owner.getByRole('heading', { name: 'Sales team' }).waitFor();
     await owner.getByRole('heading', { name: 'Sales team' }).scrollIntoViewIfNeeded();
     await shot(owner, 't1-sales-team-en');
@@ -41,7 +41,7 @@ try {
     assert.deepEqual(saved.map(row => row.name).sort(), ['Lina Samir', 'Omar Adel']);
     assert.ok(saved.every(row => row.permissions.includes('ai-sales-agent') && row.authUid));
     // Both stand in the sales team before they have signed in.
-    await owner.goto(`${site.origin}${page}?tab=settings&as=sara`); await owner.getByRole('switch', { name: 'Calls ring for Lina Samir' }).waitFor();
+    await owner.goto(`${site.origin}${page}?tab=settings&part=team&as=sara`); await owner.getByRole('switch', { name: 'Calls ring for Lina Samir' }).waitFor();
     assert.equal(await owner.locator('.sdk-rows li').filter({ hasText: 'Not signed in yet' }).count(), 2); await owner.getByRole('heading', { name: 'Sales team' }).scrollIntoViewIfNeeded(); await shot(owner, 't3b-team-at-once-en');
     await owner.goto(`${site.origin}${page}?as=sara`); await owner.locator('.sdk-team li').filter({ hasText: 'Omar Adel' }).getByText('Not signed in yet').waitFor(); await shot(owner, 't3c-team-now-en');
     slug = (await desk.get()).data().slug;
@@ -50,15 +50,15 @@ try {
   await step('each of them opens the page and takes calls', async () => {
     for (const who of ['omar', 'lina']) {
       const mine = await open(`${page}?as=${who}`);
-      await mine.getByRole('button', { name: 'Start taking calls' }).click();
+      await mine.getByRole('radio', { name: 'Available', exact: true }).click();
       await mine.getByRole('radio', { name: 'Available', checked: true }).waitFor();
       people[who].page = mine;
     }
     await owner.goto(`${site.origin}${page}?as=sara`);
-    await owner.getByRole('button', { name: 'Start taking calls' }).click();
+    await owner.getByRole('radio', { name: 'Available', exact: true }).click();
     await owner.getByText('Available: 3').waitFor();
     await shot(owner, 't4-three-available-en');
-    await owner.goto(`${site.origin}${page}?tab=settings&as=sara`);
+    await owner.goto(`${site.origin}${page}?tab=settings&part=team&as=sara`);
     await owner.getByRole('switch', { name: 'Calls ring for Lina Samir' }).waitFor();
     await owner.getByRole('heading', { name: 'Sales team' }).scrollIntoViewIfNeeded();
     await shot(owner, 't5-sales-team-full-en');

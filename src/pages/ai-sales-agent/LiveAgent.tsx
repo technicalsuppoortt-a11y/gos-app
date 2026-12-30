@@ -1,13 +1,15 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ChevronDown, Loader2, MessageCircle, Mic, MicOff, PhoneOff, RefreshCw, Sparkles, UserRound, X } from 'lucide-react';
-import type { AgentPhase, AgentVoice, TalkLine } from './agentVoice';
+import { AgentFace, moves } from './AgentFace';
+import type { AgentPhase, TalkLine } from './agentVoice';
 import { CallChat } from './CallChat';
 import type { ChatMessage } from './callStore';
 import { useCopy, type Copy } from './copy';
 import { clock } from './format';
 import type { PublicDesk, Visitor } from './liveApi';
 import { ContactFields } from './LiveOptions';
-import { RecordNotice } from './RecordQuestion';
+import { RecordMark, RecordNotice, RecordQuestion } from './RecordQuestion';
+import { BookingFrame } from './BookingFrame';
 import { isShowing, SharedView } from './SharedView';
 import { refusalText, type VisitorCall } from './useVisitorCall';
 import { COMPANY } from './voiceLine';
@@ -20,7 +22,7 @@ export function AgentStart({ call, desk, contact, onContact, quiet }: { call: Vi
   return (
     <form className="slv-agent-start" onSubmit={event => { event.preventDefault(); void call.startAgent(contact); }}>
       {desk.contact === 'required' && !known && <ContactFields value={contact} onChange={onContact} required />}
-      <RecordNotice desk={desk} />
+      <RecordNotice desk={desk} recording={desk.agent.recording} />
       <button type="submit" className={quiet ? 'slv-cta slv-cta-quiet' : 'slv-cta'} disabled={asking || Boolean(call.back)}>
         <b>{t('Talk to {name} now', 'تحدث مع {name} الآن', { name: desk.agent.name })}</b>
         <span>{asking ? <Loader2 size={17} className="sac-spin" /> : <Sparkles size={17} />}{asking ? t('Press Allow to use your microphone', 'اضغط سماح لاستخدام الميكروفون') : t('AI assistant, by voice', 'مساعد ذكاء اصطناعي بالصوت')}</span>
@@ -36,24 +38,11 @@ export const agentStatus = (phase: AgentPhase, t: Copy) => ({
   reconnecting: t('Reconnecting…', 'جارٍ إعادة الاتصال…'), failed: t('The AI did not answer', 'لم يرد المساعد'),
 }[phase]);
 
-/** The assistant's face: a circle that moves with its voice. */
-export function AgentOrb({ voice, phase, letter }: { voice: AgentVoice | null; phase: AgentPhase; letter: string }) {
-  const orb = useRef<HTMLSpanElement>(null);
-  useEffect(() => {
-    if (!voice || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    let frame = 0, level = 0;
-    const draw = () => { level += (voice.level() - level) * 0.3; orb.current?.style.setProperty('--level', level.toFixed(3)); frame = requestAnimationFrame(draw); };
-    draw();
-    return () => cancelAnimationFrame(frame);
-  }, [voice]);
-  return <span ref={orb} className="slv-orb" data-phase={phase} aria-hidden="true"><i /><i /><b>{letter}</b></span>;
-}
-
 /** What was said, in the shape the chat draws. */
 export const talkAsChat = (talk: TalkLine[]): ChatMessage[] => talk.map((line, index) => ({ id: String(index), from: line.from === 'agent' ? 'host' : 'guest', text: line.text, at: 0 }));
 
 /** The visitor's call with the AI assistant: its face and last words on top, and what it shows, or the text, below. */
-export function LiveAgent({ call, deskName, onMinimise }: { call: VisitorCall; deskName: string; onMinimise: () => void }) {
+export function LiveAgent({ call, desk, recorded, onMinimise }: { call: VisitorCall; desk: PublicDesk; /** This browser records the call now. */ recorded: false | true | 'video'; onMinimise: () => void }) {
   const { t } = useCopy();
   const { local, live, voice, talk, agentPhase: phase, since } = call;
   const { mic } = call.devices;
@@ -62,18 +51,18 @@ export function LiveAgent({ call, deskName, onMinimise }: { call: VisitorCall; d
   const [seconds, setSeconds] = useState(0);
   const [asked, setAsked] = useState(false);
   const [calling, setCalling] = useState(false);
-  const name = live.hostName || deskName, showing = isShowing(live.show), last = talk.at(-1), failed = phase === 'failed';
+  const name = live.hostName || desk.name, showing = isShowing(live.show), last = talk.at(-1), failed = phase === 'failed';
   useEffect(() => { const timer = window.setInterval(() => setSeconds((Date.now() - since) / 1000), 1000); return () => window.clearInterval(timer); }, [since]);
   // Something new on the screen comes before the text. Without a microphone the text stays, below it.
-  const shown = `${live.show.id ?? ''}${live.show.url ?? ''}`;
+  const booking = live.show.kind === 'booking' && live.show.slug, shown = `${live.show.id ?? ''}${live.show.url ?? ''}${live.show.slug ?? ''}`;
   useEffect(() => { if (shown && hasMic) setTextOpen(false); }, [shown, hasMic]);
   const person = async () => { setCalling(true); try { await voice?.person(); } finally { setCalling(false); } };
   const ringing = live.handoff === 'calling';
   return (
-    <section className="slv-call slv-agent" data-split={showing || textOpen} aria-label={t('Call with the AI assistant', 'مكالمة مع المساعد الذكي')}>
+    <section className="slv-call slv-agent" data-split={showing || textOpen} data-booking={Boolean(booking)} aria-label={t('Call with the AI assistant', 'مكالمة مع المساعد الذكي')}>
       <div className="slv-video">
-        <div className="slv-cover">
-          <AgentOrb voice={voice} phase={phase} letter={[...name][0] ?? ''} />
+        <div className="slv-cover" data-face={moves(desk.agent?.face)}>
+          <AgentFace look={desk.agent?.face} voice={voice} phase={phase} name={name} filmed={live.recordAi === 'film'} />
           <p className="slv-agent-now" role="status">{agentStatus(phase, t)}</p>
           {last && !textOpen && <p className="slv-caption" data-mine={last.from === 'guest'} dir="auto">{last.text.length > 180 ? `… ${last.text.slice(-170)}` : last.text}</p>}
           {failed && <button type="button" className="sac-secondary" onClick={() => voice?.again()}><RefreshCw size={16} />{t('Try again', 'حاول مرة أخرى')}</button>}
@@ -84,6 +73,8 @@ export function LiveAgent({ call, deskName, onMinimise }: { call: VisitorCall; d
           <span className="slv-ai-tag"><Sparkles size={13} />{t('AI assistant', 'مساعد ذكي')}</span>
           <span dir="ltr">{clock(seconds)}</span>
         </header>
+        <div className="slv-notes"><RecordMark call={call} recorded={recorded} /></div>
+        <RecordQuestion call={call} desk={desk} />
         <div className="slv-person" role="status">
           {ringing ? <span><Loader2 size={16} className="sac-spin" />{t('Asking a person to join. Keep talking meanwhile.', 'نطلب من شخص الانضمام. أكمل حديثك الآن.')}</span>
             : <>
@@ -104,7 +95,7 @@ export function LiveAgent({ call, deskName, onMinimise }: { call: VisitorCall; d
         </div>}
       </div>
       {(showing || textOpen) && <div className="slv-panel">
-        {showing && (!textOpen || !hasMic) && <SharedView show={live.show} hostName={name} />}
+        {showing && (booking || !textOpen || !hasMic) && <div className="slv-kept" hidden={textOpen && hasMic}><SharedView show={live.show} hostName={name} booking={booking && <BookingFrame key={booking} slug={booking} visitor={live.show.visitor} onNews={call.onBooking} />} /></div>}
         {textOpen && <div className="slv-chat-wrap">
           <button type="button" className="slv-close" aria-label={t('Close the text', 'إغلاق النص')} onClick={() => setTextOpen(false)}><X size={18} /></button>
           <CallChat messages={talkAsChat(talk)} me="guest" otherName={name} onSend={async text => voice?.write(text)} autoFocus={!hasMic} />

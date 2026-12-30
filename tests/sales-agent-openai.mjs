@@ -42,7 +42,7 @@ const FAR_END = () => {
 /** Starts the stand-in and points the server code at it. `usePage` gives it a browser page for the far end. */
 export async function fakeOpenAi() {
   const sessions = [], byId = new Map();
-  const openai = { sessions, checks: 0, hungUp: [], written: [], writes: null, heard: [], hears: null, down: false, page: null };
+  const openai = { sessions, checks: 0, hungUp: [], written: [], writes: null, heard: [], hears: null, drawn: [], draws: null, down: false, page: null };
   const server = createServer(async (req, res) => {
     const chunks = [];
     for await (const chunk of req) chunks.push(chunk);
@@ -60,6 +60,13 @@ export async function fakeOpenAi() {
       if (asked.store !== false || asked.text?.format?.type !== 'json_schema' || asked.text.format.strict !== true || !asked.model || 'temperature' in asked) return refuse(400, 'Invalid request');
       res.writeHead(200, { 'content-type': 'application/json' });
       return res.end(JSON.stringify(openai.writes ? { status: 'completed', output: [{ type: 'reasoning', summary: [] }, { type: 'message', content: [{ type: 'output_text', text: JSON.stringify(typeof openai.writes === 'function' ? openai.writes(asked) : openai.writes) }] }] } : { status: 'incomplete', incomplete_details: { reason: 'max_output_tokens' }, output: [] }));
+    }
+    // Pictures: `draws` gives the picture for a request, as base64. A description with "famous" in it is refused, the way real ones are.
+    if (['/v1/images/generations', '/v1/images/edits'].includes(req.url)) {
+      const asked = JSON.parse(body), changes = req.url.endsWith('edits');
+      if (!/^gpt-image-/.test(asked.model) || asked.size !== '1024x1024' || asked.output_format !== 'webp' || !asked.safety_identifier || changes !== /^data:image\/webp;base64,.+/.test(asked.images?.[0]?.image_url ?? '')) return refuse(400, 'Invalid request');
+      if (/\bfamous singer\b/.test(asked.prompt)) return refuse(400, 'Your request was rejected by the safety system.', 'moderation_blocked');
+      openai.drawn.push(asked); res.writeHead(200, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ created: 1, data: [{ b64_json: await openai.draws(asked) }] }));
     }
     // Text from sound. A test can send "say:some words" as the sound, or decide itself what was heard.
     if (req.url === '/v1/audio/transcriptions') {

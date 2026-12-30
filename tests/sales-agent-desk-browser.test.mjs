@@ -17,7 +17,7 @@ const desk = db.doc(`salesDesks/${sara.tenantId}`), { slug } = (await desk.get()
 const site = await startDashboard('sales-agent-desk-test', { people: { sara, omar }, owner: sara }, {
   '/src/backend/gosApi.ts': `
     const rows = [{ id: 'faq/1', name: 'Course questions', type: 'faq', status: 'ready' }, { id: 'pic', name: 'Poster.png', type: 'file', status: 'ready' }, { id: 'kb7', name: '[General] KB_07_Bookings.txt', type: 'file', status: 'ready' }, { id: 'kb6', name: 'KB_06_Roles_Privacy_and_Multi_Tenancy.txt.txt', type: 'file', status: 'ready' }, { id: 'new', name: 'Still loading', type: 'url', status: 'processing' }];
-    export const gosApi = { sources: async () => ({ sources: rows }), source: async id => ({ source: { ...rows.find(row => row.id === id), content: id === 'faq/1' ? 'Refunds: you can ask for your money back within 14 days.' : '' } }) };`,
+    export const gosApi = { sources: async () => ({ sources: rows }), source: async id => ({ source: { ...rows.find(row => row.id === id), content: id === 'faq/1' ? 'Refunds: you can ask for your money back within 14 days.' : '' } }), deleteSource: async id => { rows.splice(rows.findIndex(row => row.id === id), 1); (window.deleted ??= []).push(id); return {}; } };`,
 });
 const { open, playing, shot } = site, dashboard = '/dashboard/ai-sales-agent';
 const latest = async () => { const [row] = (await desk.collection('calls').orderBy('createdAt', 'desc').limit(1).get()).docs; return { id: row.id, ...row.data() }; };
@@ -106,32 +106,48 @@ try {
   });
 
   await step('the Knowledge Base comes along by itself, and the assistant finds the answer in it', async () => {
-    await rep.locator('.sdk-knows').getByRole('button', { name: /^Knowledge Base/ }).click(); await rep.locator('.sdk-knows summary', { hasText: 'Course questions' }).click(); await rep.locator('.sdk-knows details[open] p').first().waitFor(); await rep.getByRole('button', { name: 'Copy again' }).click(); await rep.getByText('passes on only the names of uploaded files', { exact: false }).waitFor();
+    await rep.locator('.sdk-knows').getByRole('button', { name: /^Knowledge Base/ }).click(); await rep.locator('.sdk-texts > li', { hasText: 'Course questions' }).getByRole('button', { name: 'See the text' }).click(); await rep.locator('.sdk-knows .sdk-preview', { hasText: '14 days' }).waitFor(); await rep.getByRole('button', { name: 'Copy again' }).click(); await rep.getByText('passes on only the names of uploaded files', { exact: false }).waitFor();
     assert.deepEqual((await desk.collection('knowledge').where('name', '!=', 'Prices.pdf').get()).docs.map(doc => doc.id), ['faq-1']);
   });
 
   await step('files that the Knowledge Base holds only by name are given by hand, and a list of customers stays out', async () => {
-    const card = rep.locator('.sdk-knows'), rows = card.locator('.sdk-rows > li'), texts = async () => (await desk.get()).data().knowledge.texts.map(row => row.name).sort();
+    const card = rep.locator('.sdk-knows'), rows = card.locator('.sdk-rows:not(.sdk-texts) > li'), given = card.locator('.sdk-texts > li'), texts = async () => (await desk.get()).data().knowledge.texts.map(row => row.name).sort();
     const tile = card.getByRole('button', { name: /^Knowledge Base/ }); await tile.getByText('Texts: 1').waitFor();
     const { texts: before } = (await desk.get()).data().knowledge; await desk.set({ knowledge: { texts: [] } }, { merge: true }); await tile.getByText('Without text: 3').waitFor(); await desk.set({ knowledge: { texts: before } }, { merge: true }); await tile.getByText('Texts: 1').waitFor();
-    assert.deepEqual(await rows.locator('b').allInnerTexts(), ['Poster.png', '[General] KB_07_Bookings.txt', 'KB_06_Roles_Privacy_and_Multi_Tenancy.txt.txt']); await shot(rep, 'g5-names-only-en');
+    assert.deepEqual(await rows.locator('div > b:first-child').allInnerTexts(), ['Poster.png', '[General] KB_07_Bookings.txt', 'KB_06_Roles_Privacy_and_Multi_Tenancy.txt.txt']); await shot(rep, 'g5-names-only-en');
     const file = (name, text) => ({ name, mimeType: 'text/plain', buffer: Buffer.isBuffer(text) ? text : Buffer.from(text) });
     await card.locator('input[type=file]').setInputFiles([
       file('KB_07_Bookings.txt.txt', 'Move an appointment: up to 24 hours before it starts.'), file('people.csv', Array.from({ length: 25 }, (_, at) => `Guest ${at},guest${at}@example.com`).join('\n')), file('Guide.pdf', '%PDF'),
       // "سعر" as Excel writes it on an Arabic computer.
       file('prices.csv', Buffer.from([0xd3, 0xda, 0xd1, 0x2c, 0x39, 0x30, 0x30])),
+      // Nothing in it, only empty lines, and two bytes for each letter without the mark that says so.
+      file('Tasks.txt', ''), file('Lines.txt', ' \r\n\r\n'), file('Hours.txt', Buffer.from('Open from 9 to 5. مفتوح', 'utf16le')),
     ]);
     await rows.filter({ hasText: 'people.csv' }).getByText('Left out, because it looks like a list of customers').waitFor(); await rows.filter({ hasText: 'Guide.pdf' }).getByText('in the Sales folder', { exact: false }).waitFor();
-    await eventually(async () => await rows.filter({ hasText: 'KB_07' }).count() === 0, 'the file has its text'); assert.deepEqual(await texts(), ['Course questions', '[General] KB_07_Bookings.txt', 'prices.csv']);
+    await eventually(async () => await rows.filter({ hasText: 'KB_07' }).count() === 0, 'the file has its text'); assert.deepEqual(await texts(), ['Course questions', 'Hours.txt', '[General] KB_07_Bookings.txt', 'prices.csv']);
+    assert.equal((await desk.collection('knowledge').where('name', '==', 'Hours.txt').get()).docs[0].data().text, 'Open from 9 to 5. مفتوح');
+    await rows.filter({ hasText: 'Tasks.txt' }).getByText('This file is empty: 0 bytes.', { exact: false }).waitFor(); await rows.filter({ hasText: 'Lines.txt' }).getByText('Its size is 5 B.', { exact: false }).waitFor(); await rows.filter({ hasText: 'Tasks.txt' }).evaluate(row => row.scrollIntoView({ block: 'center' })); await shot(rep, 'g6-empty-file-en');
+    for (const name of ['Tasks.txt', 'Lines.txt']) { await rows.filter({ hasText: name }).getByRole('button', { name: `Delete ${name}` }).click(); await rows.getByRole('button', { name: 'Delete', exact: true }).click(); await eventually(async () => await rows.filter({ hasText: name }).count() === 0, 'the empty file goes'); }
     assert.equal((await desk.collection('knowledge').where('name', '==', 'prices.csv').get()).docs[0].data().text, 'سعر,900');
-    await rows.filter({ hasText: 'Poster.png' }).getByRole('button', { name: 'Paste the text' }).click(); await card.getByLabel('What stands in the file').fill('Open day on 5 May.'); await card.getByRole('button', { name: 'Save this text' }).click(); await eventually(async () => (await texts()).length === 4, 'the pasted text');
-    await card.getByRole('button', { name: 'Copy again' }).click(); await eventually(async () => await card.getByRole('button', { name: 'Copy again' }).isEnabled(), 'the copy'); assert.equal((await texts()).length, 4, 'copying again leaves them alone'); await shot(rep, 'g6-given-en');
-    await card.locator('summary', { hasText: 'prices.csv' }).click(); await card.locator('details[open]').getByRole('button', { name: 'Remove it from the assistant' }).click(); await eventually(async () => (await texts()).length === 3, 'it is gone');
+    await rows.filter({ hasText: 'Poster.png' }).getByRole('button', { name: 'Paste the text' }).click(); await card.getByLabel('What stands in the file').fill('Open day on 5 May.'); await card.getByRole('button', { name: 'Save this text' }).click(); await eventually(async () => (await texts()).length === 5, 'the pasted text');
+    await card.getByRole('button', { name: 'Copy again' }).click(); await eventually(async () => await card.getByRole('button', { name: 'Copy again' }).isEnabled(), 'the copy'); assert.equal((await texts()).length, 5, 'copying again leaves them alone'); await shot(rep, 'g6-given-en');
+    for (const name of ['prices.csv', 'Hours.txt']) { await given.getByRole('button', { name: `Delete ${name}` }).click(); await given.getByRole('button', { name: 'Delete', exact: true }).click(); await eventually(async () => !(await texts()).includes(name), 'it is gone'); }
+  });
+
+  await step('a text can be switched off, taken away from the assistant only, or deleted from the Knowledge Base', async () => {
+    const card = rep.locator('.sdk-knows'), given = card.locator('.sdk-texts > li'), saved = async () => (await desk.get()).data().knowledge, find = async question => { await card.getByLabel('Would it find the answer?').fill(question); await card.getByRole('button', { name: 'Search', exact: true }).click(); await card.locator('.sdk-find [role=status]').waitFor(); return card.locator('.sdk-find [role=status]').innerText(); };
+    assert.ok((await find('refund money back')).includes('you can ask for your money back')); await given.getByRole('switch', { name: 'The assistant uses Course questions' }).click(); await given.getByText('Off: the assistant does not use it').waitFor(); assert.equal((await saved()).texts.find(row => row.name === 'Course questions').off, true);
+    assert.ok(!(await find('refund money back')).includes('you can ask for your money back'), 'the assistant does not find it'); await shot(rep, 'g7-switched-off-en'); await card.getByRole('button', { name: 'Copy again' }).click(); await eventually(async () => await card.getByRole('button', { name: 'Copy again' }).isEnabled(), 'the copy'); assert.equal((await saved()).texts.find(row => row.name === 'Course questions').off, true, 'a new copy does not switch it on');
+    await given.getByRole('switch', { name: 'The assistant uses Course questions' }).click(); await eventually(async () => !(await saved()).texts.some(row => row.off), 'on again'); assert.ok((await find('refund money back')).includes('you can ask for your money back'));
+    await given.getByRole('button', { name: 'Delete Course questions' }).click(); await shot(rep, 'g8-delete-en'); await given.getByRole('button', { name: 'Only from the assistant' }).click(); await card.getByText('Taken away from the assistant: 1').waitFor(); await eventually(async () => !(await saved()).texts.some(row => row.name === 'Course questions'), 'the text goes'); assert.deepEqual(await rep.evaluate(() => window.deleted ?? []), []);
+    await card.getByRole('button', { name: 'Copy again' }).click(); await eventually(async () => await card.getByRole('button', { name: 'Copy again' }).isEnabled(), 'the copy'); assert.ok(!(await saved()).texts.some(row => row.name === 'Course questions'), 'it does not come back by itself');
+    await card.getByText('Taken away from the assistant: 1').click(); await card.getByRole('button', { name: 'Bring it back' }).click(); await eventually(async () => (await saved()).texts.some(row => row.name === 'Course questions'), 'it is back'); assert.deepEqual((await saved()).skip, []);
+    const roles = card.locator('.sdk-rows:not(.sdk-texts) > li').filter({ hasText: 'KB_06_Roles' }); await roles.getByRole('button', { name: /^Delete KB_06/ }).click(); await roles.getByRole('button', { name: 'From the Knowledge Base too' }).click(); await eventually(async () => await roles.count() === 0, 'the file goes'); assert.equal((await rep.evaluate(() => window.deleted)).length, 1);
   });
 
   await step('a visitor hears what stands in the Knowledge Base', async () => {
     [visitor, session] = await visit(); callId = (await latest()).id;
-    const answer = await session.act('look_up', { question: 'refund money back' }); assert.ok(JSON.stringify(answer).includes('14 days'), JSON.stringify(answer));
+    const answer = await session.act('look_up', { question: 'refund money back' }); assert.ok(JSON.stringify(answer).includes('you can ask for your money back'), JSON.stringify(answer));
     const given = await session.act('look_up', { question: 'Can I move my appointment?' }); assert.ok(JSON.stringify(given).includes('24 hours'), JSON.stringify(given));
     await shot(rep, 'g3-knowledge-en');
   });
@@ -145,7 +161,7 @@ try {
   });
 
   await step('the assistant calls a person: it rings on any page with the summary', async () => {
-    await rep.getByRole('button', { name: 'Start taking calls' }).click(); await rep.getByRole('radio', { name: 'Available', checked: true }).waitFor();
+    await rep.getByRole('radio', { name: 'Available', exact: true }).click(); await rep.getByRole('radio', { name: 'Available', checked: true }).waitFor();
     await rep.getByRole('link', { name: 'Go to CRM' }).click(); await rep.getByRole('heading', { name: 'Another page' }).waitFor();
     assert.equal((await session.act('call_person', { reason: 'Wants to agree on the payment' })).ok, true);
     const alert = rep.getByRole('alertdialog', { name: 'Incoming call' }); await alert.getByText('Nour (AI) asks you to join').waitFor(); await alert.getByText('Wants to agree on the payment').waitFor(); await alert.getByText('Excel for her job').waitFor();

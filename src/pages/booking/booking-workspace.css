@@ -2520,3 +2520,10 @@ button.bk-meta-badge:hover {
 .bk-public-brand b{max-width:min(320px,50vw);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;unicode-bidi:plaintext}
 .bk-preview-frame .bk-public,.bk-public{--bk-soft:color-mix(in srgb,var(--booking-color,#7C3AED) 10%,#fff)}
 .dark .bk-preview-frame .bk-public,.dark .bk-public{--bk-soft:color-mix(in srgb,var(--booking-color,#A78BFA) 18%,#1c2030)}
+
+/* Inside a sales call the page has no edges of its own: the call around it is the frame. */
+.bk-public.bk-in-call{height:100dvh}
+.bk-public.bk-in-call > .bk-public-scroll{align-items:stretch;justify-content:stretch;padding:0}
+.bk-public.bk-in-call .bk-public-shell{max-width:none;margin:0;border:0;border-radius:0;box-shadow:none}
+@media (min-width:761px){.bk-public.bk-in-call .bk-public-shell{height:100%}.bk-public.bk-in-call .bk-public-shell > .bk-public-grid.bk-koalendar-grid{min-height:0}.bk-public.bk-in-call .bk-koalendar-slots-panel .bk-slot-list{max-height:none}}
+@media (max-width:760px){.bk-public.bk-in-call .bk-public-shell{min-height:100%}}

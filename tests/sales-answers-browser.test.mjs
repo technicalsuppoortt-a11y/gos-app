@@ -69,7 +69,7 @@ try {
   });
   await step('in a call: search in Arabic, one press opens it, and the visitor sees nothing', async () => {
     await db.doc(`salesDesks/${sara.tenantId}/reps/${omar.uid}`).set({ status: 'available' }, { merge: true });
-    const page = await site.open('/dashboard/ai-sales-agent?as=omar'); await page.getByRole('radio', { name: 'Available' }).click();
+    const page = await site.open('/dashboard/ai-sales-agent?as=omar'); await page.getByRole('radio', { name: 'Available', exact: true }).click();
     const visitor = await site.open(`/live/${(await desk.get()).data().slug}?lang=en`); await visitor.getByRole('button', { name: 'Start a video call' }).click();
     await page.getByRole('button', { name: 'Answer with camera' }).click(); const room = page.getByRole('dialog', { name: /On a call with/ }); await room.waitFor();
     await room.getByRole('tab', { name: 'Answers' }).click();

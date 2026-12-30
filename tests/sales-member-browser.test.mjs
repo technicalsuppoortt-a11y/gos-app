@@ -27,7 +27,7 @@ try {
   let boss, seller;
   await step('the owner opens the page and adds a salesperson on the Team page', async () => {
     boss = await open(`/dashboard/ai-sales-agent?as=${owner.email}`);
-    await boss.getByRole('button', { name: 'Start taking calls' }).waitFor({ timeout: 45_000 });
+    await boss.getByRole('radio', { name: 'Available', exact: true }).waitFor({ timeout: 45_000 });
     await shot(boss, 'm1-owner-en');
     await boss.goto(`${site.origin}/dashboard/settings/team?addSales=1`);
     const form = boss.getByRole('dialog');
@@ -39,7 +39,7 @@ try {
   await step('the salesperson finds the page in the menu, takes calls, and the owner sees them', async () => {
     seller = await open(`/dashboard?as=${member.email}`);
     await menu(seller).click({ timeout: 45_000 });
-    await seller.getByRole('button', { name: 'Start taking calls' }).click();
+    await seller.getByRole('radio', { name: 'Available', exact: true }).click();
     await seller.getByRole('radio', { name: 'Available', checked: true }).waitFor();
     await shot(seller, 'm2-member-en');
     await boss.goto(`${site.origin}/dashboard/ai-sales-agent`);
