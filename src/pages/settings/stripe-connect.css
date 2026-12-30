@@ -1,3 +1,9 @@
+.sc-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(260px,100%), 1fr)); gap: 12px; }
+.sc-choices button { display: grid; grid-template-columns: auto 1fr; align-content: start; gap: 6px 12px; text-align: start; padding: 18px; border: 1px solid var(--sc-line); border-radius: 12px; background: var(--sc-wash); color: inherit; font: inherit; cursor: pointer; }
+.sc-choices svg { grid-row: span 2; color: var(--sc-accent); }
+.sc-choices span { color: var(--sc-muted); font-size: 12px; }
+.sc-choices button:disabled { opacity: .68; cursor: not-allowed; }
+.sc-choices button:is(:hover,:focus-visible):enabled { border-color: var(--sc-accent); background: color-mix(in srgb, var(--sc-accent) 6%, var(--st-surface)); }
 .sc-panel {
   --sc-muted: color-mix(in srgb, var(--st-ink) 70%, var(--st-surface));
   --sc-line: color-mix(in srgb, var(--st-ink) 13%, var(--st-surface));

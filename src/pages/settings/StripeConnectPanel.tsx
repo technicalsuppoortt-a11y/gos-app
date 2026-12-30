@@ -2,19 +2,20 @@ import { AlertCircle, ArrowLeft, Building2, Check, Copy, CreditCard, ExternalLin
 import './stripe-connect.css';
 import { GatewayBrandIcon } from '../../components/payments/GatewayBrandIcon';
 import React, { useEffect, useId, useRef, useState } from 'react';
-import { auth, backendError, callBackend, firebaseConfig } from '../../backend/firebase';
+import { auth, backendError, callBackend, firebaseConfig, primaryAuth, primaryFunctions } from '../../backend/firebase';
 import { registerScopedCacheClearer } from '../../backend/bootCache';
 import type { PaymentScope } from '../../backend/paymentMethods';
 import { translateText, useUILanguage } from '../../i18n/display';
 import { finishStripeReturn, storageKey, type ReturnResult } from './stripeConnectReturn';
 
 type Mode = 'sandbox' | 'live';
-type ConfirmAction = 'enable' | 'disable' | 'disconnect';
-type Owner = { scope: PaymentScope; ownerId: string; partnerPayoutMode?: boolean };
+type ConfirmAction = 'enable' | 'disable' | 'disconnect' | 'useAdmin' | 'detach';
+type Owner = { scope: PaymentScope; ownerId: string; partnerPayoutMode?: boolean; agencyAdmin?: string };
 type Status = {
   enabled: boolean; mode: Mode; ready?: Record<Mode, boolean>; count?: number; attention?: number;
   health?: { lastEvent?: string; lastAt?: string; lastError?: string; errorAt?: string };
-  link?: { active: boolean; name: string; account: string; charges: boolean; payouts: boolean;
+  agency?: boolean; adminAvailable?: boolean;
+  link?: { active: boolean; shared?: boolean; name: string; account: string; charges: boolean; payouts: boolean;
     requirements: string[]; legacy?: boolean; disconnecting?: boolean };
 };
 const app = 'https://app.upklick.net';
@@ -98,13 +99,13 @@ const STRIPE_RIBBON_SVG = (
   </svg>
 );
 
-export const StripeConnectPanel = React.memo(function StripeConnectPanel({ scope, ownerId, partnerPayoutMode = false, onManaged }: Owner & { onManaged: (managed: boolean) => void }) {
+export const StripeConnectPanel = React.memo(function StripeConnectPanel({ scope, ownerId, agencyAdmin, partnerPayoutMode = false, onManaged }: Owner & { onManaged: (managed: boolean) => void }) {
   const ar = useUILanguage().startsWith('ar');
   const t = (en: string, arabic: string) => ar ? arabic : translateText(en);
   const platform = !partnerPayoutMode && scope === 'super_admin';
   const [info, setInfo] = useState<Status | undefined>(() => {
     if (partnerPayoutMode) return { enabled: false, mode: 'sandbox' };
-    return readStripeConnectSwr(scope, ownerId);
+    return agencyAdmin ? undefined : readStripeConnectSwr(scope, ownerId);
   });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -120,19 +121,22 @@ export const StripeConnectPanel = React.memo(function StripeConnectPanel({ scope
       onManaged(false);
       return;
     }
-    const cached = readStripeConnectSwr(scope, ownerId);
+    const cached = !agencyAdmin && readStripeConnectSwr(scope, ownerId);
     if (cached) {
       onManaged(!platform && cached.enabled && !cached.link?.legacy);
     }
     let active = true;
-    void fetchStripeConnectStatus(scope, ownerId).then(result => {
+    const request = agencyAdmin
+      ? callBackend<Status>('stripeConnect', { scope, ownerId, action: 'status' }, undefined, primaryFunctions)
+      : fetchStripeConnectStatus(scope, ownerId);
+    void request.then(result => {
       if (!active) return;
       setInfo(result);
       setMode(result.mode);
       onManaged(!platform && result.enabled && !result.link?.legacy);
     }).catch(err => { if (active) setError(backendError(err)); });
     return () => { active = false; };
-  }, [scope, ownerId, platform, partnerPayoutMode, onManaged]);
+  }, [scope, ownerId, agencyAdmin, platform, partnerPayoutMode, onManaged]);
 
   async function run(action: string, enabled?: boolean) {
     if (partnerPayoutMode) {
@@ -145,13 +149,13 @@ export const StripeConnectPanel = React.memo(function StripeConnectPanel({ scope
     try {
       if (action === 'start') {
         if (location.origin !== app) throw new Error(t('Open Payment Methods on app.upklick.net to connect.', 'افتح طرق الدفع على app.upklick.net للربط.'));
-        const result = await callBackend<{ state: string; url: string }>('stripeConnect', { action, scope, ownerId });
-        sessionStorage.setItem(storageKey, JSON.stringify({ scope, ownerId, state: result.state, back: location.href }));
+        const result = await callBackend<{ state: string; url: string }>('stripeConnect', { action, scope, ownerId }, undefined, agencyAdmin ? primaryFunctions : undefined);
+        sessionStorage.setItem(storageKey, JSON.stringify({ scope, ownerId, agencyAdmin, state: result.state, back: location.href }));
         location.assign(result.url);
         return;
       }
-      const result = await callBackend<Status>('stripeConnect', { scope, ownerId, action, mode, enabled });
-      writeStripeConnectSwr(scope, ownerId, result);
+      const result = await callBackend<Status>('stripeConnect', { scope, ownerId, action, mode, enabled }, undefined, agencyAdmin ? primaryFunctions : undefined);
+      if (!agencyAdmin) writeStripeConnectSwr(scope, ownerId, result);
       setInfo(result);
       setMode(result.mode);
       onManaged(!platform && result.enabled && !result.link?.legacy);
@@ -161,7 +165,8 @@ export const StripeConnectPanel = React.memo(function StripeConnectPanel({ scope
 
   const ready = info?.ready?.[mode];
   const active = info?.enabled && (platform || link?.active);
-  const restricted = !platform && active && (!link?.charges || link.disconnecting);
+  const choose = Boolean(info?.enabled && info.agency && agencyAdmin && !link?.active && !link?.shared);
+  const restricted = !platform && info?.enabled && (active || link?.shared) && (!link?.charges || link.disconnecting);
   const status = !info ? (error ? t('Unavailable','غير متاح') : t('Loading','جارٍ التحميل'))
     : restricted ? t('Action needed','يحتاج متابعة')
     : active ? (platform ? t('Enabled','مفعّل') : t('Connected','متصل'))
@@ -186,6 +191,8 @@ export const StripeConnectPanel = React.memo(function StripeConnectPanel({ scope
           <span role="status" className={'sc-tag ' + (restricted ? 'sc-warn' : active ? 'sc-good' : '')}>{status}</span>
         </div>
         <p>{platform ? t('Manage how merchants connect their Stripe accounts.','إدارة ربط حسابات التجار بالمنصة.')
+          : link?.shared ? t('Payments go to the admin’s Stripe account.', 'المدفوعات بتروح لحساب Stripe الخاص بالأدمن.')
+          : choose ? t('Choose where this agency receives payments.', 'اختار الحساب اللي هيستقبل مدفوعات الوكالة دي.')
           : t('Receive customer payments directly in your Stripe account.','استقبل مدفوعات عملائك مباشرة على حسابك في Stripe.')}</p></div>
       </div>
       {info && (platform ? <div className="sc-switch" role="group" aria-label={t('Environment','بيئة التشغيل')}>
@@ -215,6 +222,7 @@ export const StripeConnectPanel = React.memo(function StripeConnectPanel({ scope
         <p>{platform ? t('Configure the ' + (sandbox ? 'test' : 'live') + ' API key, OAuth client ID and webhook secret on the server, then refresh.',
           'اضبط مفتاح المنصة ومعرّف OAuth وسر توقيع الإشعارات على السيرفر لبيئة ' + (sandbox ? 'الاختبار' : 'التشغيل الفعلي') + '، ثم اضغط تحديث.')
           : !info.enabled ? t('Your platform administrator must enable Stripe Connect before you can link an account.','مسؤول المنصة لازم يفعّل Stripe Connect قبل ربط حسابك.')
+          : link?.shared ? t('Check the admin’s Stripe connection or unlink this workspace to choose another account.', 'راجع ربط الأدمن أو افصل الوكالة دي عشان تختار حساب تاني.')
           : link?.disconnecting ? t('Retry disconnecting to finish.','أعد محاولة فصل الحساب لإكمال العملية.')
           : t('Review your account in Stripe and refresh the status.','راجع بياناتك في Stripe ثم حدّث الحالة.')}</p>
         </div></div>}
@@ -223,12 +231,22 @@ export const StripeConnectPanel = React.memo(function StripeConnectPanel({ scope
         <CopyAddress label={t('Webhook endpoint','رابط استقبال الإشعارات')} url={endpoint} ar={ar}/>
       </div> : info.enabled && link?.active ? <>
         <div className="sc-stats">
-          {metric(<Building2 size={18}/>,link.name,<bdi>{link.account}</bdi>)}
+          {metric(<Building2 size={18}/>,link.shared ? t('Admin’s Stripe account','حساب Stripe الخاص بالأدمن') : link.name,<bdi>{link.account}</bdi>)}
           {metric(<CreditCard size={18}/>,t('Payments','المدفوعات'),link.charges && !link.disconnecting ? t('Enabled','مفعّلة') : t('Paused','متوقفة'))}
           {metric(<Landmark size={18}/>,t('Payouts','التحويلات البنكية'),link.payouts ? t('Enabled','مفعّلة') : t('Pending','قيد المراجعة'))}
         </div>
         {!!link.requirements.length && <p>{t('Required by Stripe','مطلوب من Stripe')} · <bdi>{link.requirements.join(', ')}</bdi></p>}
-      </> : info.enabled ? <ol className="sc-steps">
+      </> : choose ? <div className="sc-choices">
+        <button type="button" disabled={busy || !info.adminAvailable} onClick={() => setConfirmation('useAdmin')}>
+          <Building2 size={20}/><strong>{t('Use admin’s Stripe account','استخدام حساب Stripe الخاص بالأدمن')}</strong>
+          <span>{info.adminAvailable ? t('Send payments to the admin without signing in again.', 'المدفوعات هتروح للأدمن من غير تسجيل دخول جديد.')
+            : t('First connect an admin account that can accept payments.', 'اربط حساب الأدمن وفعّل استقبال المدفوعات عليه الأول.')}</span>
+        </button>
+        <button type="button" disabled={busy} onClick={() => void run('start')}>
+          <ExternalLink size={20}/><strong>{t('Connect another Stripe account','ربط حساب Stripe منفصل')}</strong>
+          <span>{t('Sign in to Stripe and select a different account for this agency.', 'سجّل الدخول على Stripe واختار حساب خاص بالوكالة دي.')}</span>
+        </button>
+      </div> : info.enabled && !link?.shared ? <ol className="sc-steps">
         {[t('Sign in on Stripe','سجّل الدخول على Stripe'), t('Choose your account','اختار حسابك'), t('Approve access','وافق على الربط')].map((title, index) =>
           <li key={title}><span>{index + 1}</span>{title}</li>)}
       </ol> : null}
@@ -238,20 +256,23 @@ export const StripeConnectPanel = React.memo(function StripeConnectPanel({ scope
         ? info.enabled ? t('Disable Connect before switching modes.','أوقف الربط قبل تغيير البيئة.')
         : sandbox ? t('Test mode applies to the entire platform.','وضع الاختبار ينطبق على المنصة بالكامل.') : t('Live mode accepts real payments.','الوضع الفعلي يستقبل مدفوعات حقيقية.')
         : sandbox && info.enabled ? t('Test payments only. No live orders or credits.','دفع تجريبي فقط من غير تفعيل طلبات أو رصيد.')
+        : choose || link?.shared ? t('Orders stay in this workspace.', 'الطلبات بتفضل منفصلة في مساحة العمل دي.')
         : t('Sign in on Stripe. No API keys required.','سجّل الدخول على Stripe من غير نسخ مفاتيح.')}</span></div>}
       <div className="sc-actions">
         {refreshButton}
         {info && (platform ? <button type="button" className={'sc-btn ' + (info.enabled ? 'sc-danger' : 'sc-main')}
           disabled={busy || (!info.enabled && !ready)} onClick={() => setConfirmation(info.enabled ? 'disable' : 'enable')}>
           <Power size={15}/>{info.enabled ? t('Disable Connect','إيقاف الربط') : t('Enable Connect','تفعيل الربط')}
-        </button> : info.enabled && link?.active ? <>
+        </button> : info.enabled && link?.shared ?
+          <button type="button" className="sc-btn sc-danger" disabled={busy} onClick={() => setConfirmation('detach')}>{t('Unlink workspace','فصل مساحة العمل')}</button>
+        : info.enabled && link?.active ? <>
           <button type="button" className="sc-btn sc-danger" disabled={busy} onClick={() => setConfirmation('disconnect')}>{t('Disconnect','فصل الحساب')}</button>
           <a className="sc-btn sc-main" target="_blank" rel="noreferrer" href={'https://dashboard.stripe.com/' + link.account}>
             {t('Manage account','إدارة الحساب')}<ExternalLink size={15}/></a>
         </> : <>
           {info.enabled && link && !link.legacy && <button className="sc-btn" type="button" disabled={busy} onClick={() => void run('legacy')}>{t('Restore manual setup','استعادة الإعداد اليدوي')}</button>}
-          <button type="button" className="sc-btn sc-main" disabled={busy || !info.enabled} onClick={() => void run('start')}>
-            <Link2 size={16}/>{t('Connect with Stripe','ربط حساب Stripe')}</button>
+          {!choose && <button type="button" className="sc-btn sc-main" disabled={busy || !info.enabled} onClick={() => void run('start')}>
+            <Link2 size={16}/>{t('Connect with Stripe','ربط حساب Stripe')}</button>}
         </>)}
       </div>
     </div>}
@@ -259,7 +280,7 @@ export const StripeConnectPanel = React.memo(function StripeConnectPanel({ scope
       onCancel={() => setConfirmation(undefined)}
       onConfirm={() => {
         setConfirmation(undefined);
-        if (confirmation === 'disconnect') void run('disconnect');
+        if (confirmation === 'disconnect' || confirmation === 'detach' || confirmation === 'useAdmin') void run(confirmation);
         else void run('configure', confirmation === 'enable');
       }}/>}
   </section>;
@@ -273,8 +294,18 @@ function StripeConnectConfirmation({ action, mode, ar, onCancel, onConfirm }: {
   const id = useId();
   const t = (en: string, arabic: string) => ar ? arabic : en;
   const test = mode === 'sandbox';
-  const enabling = action === 'enable';
+  const enabling = action === 'enable' || action === 'useAdmin';
   const copy = {
+    useAdmin: {
+      title: t('Use the admin’s Stripe account?', 'استخدام حساب الأدمن على Stripe؟'),
+      body: t('New payments from this workspace will go directly to the admin’s Stripe account. Orders stay in this workspace.', 'المدفوعات الجديدة هتروح لحساب الأدمن على Stripe. الطلبات هتفضل في مساحة العمل دي.'),
+      button: t('Use admin account', 'استخدام حساب الأدمن'),
+    },
+    detach: {
+      title: t('Unlink this workspace?', 'فصل مساحة العمل دي؟'),
+      body: t('New Stripe payments will stop here. The admin and other workspaces will stay connected.', 'مدفوعات Stripe الجديدة هتتوقف هنا بس. الأدمن وباقي الوكالات هيفضلوا متصلين.'),
+      button: t('Unlink workspace', 'فصل مساحة العمل'),
+    },
     enable: test ? {
       title: t('Enable Stripe Connect in Test?', 'تفعيل Stripe Connect في وضع الاختبار؟'),
       body: t('Test mode applies across the platform. Test merchants can link their accounts and try payments without moving real money.', 'وضع الاختبار ينطبق على المنصة كلها. حسابات التجار التجريبية تقدر تربط Stripe وتجرّب الدفع من غير تحويل فلوس حقيقية.'),
@@ -295,7 +326,7 @@ function StripeConnectConfirmation({ action, mode, ar, onCancel, onConfirm }: {
       button: t('Disconnect account', 'فصل الحساب'),
     },
   }[action];
-  const Icon = enabling && test ? FlaskConical : ShieldAlert;
+  const Icon = action === 'useAdmin' ? Building2 : enabling && test ? FlaskConical : ShieldAlert;
 
   useEffect(() => {
     const element = dialog.current;
@@ -348,12 +379,13 @@ async function finish(): Promise<ReturnResult> {
   const { search, origin, pathname } = location;
   try {
     history.replaceState(history.state, '', pathname);
-    return await finishStripeReturn({ search, origin, pathname }, sessionStorage, async () => {
-      await auth.authStateReady();
-      return auth.currentUser?.uid;
-    }, async ({ scope, ownerId, state }, code) => {
-      const result = await callBackend<Status>('stripeConnect', { action: 'finish', scope, ownerId, state, code });
-      writeStripeConnectSwr(scope, ownerId, result);
+    return await finishStripeReturn({ search, origin, pathname }, sessionStorage, async ({ agencyAdmin }) => {
+      const session = agencyAdmin ? primaryAuth : auth;
+      await session.authStateReady();
+      return session.currentUser?.uid;
+    }, async ({ scope, ownerId, state, agencyAdmin }, code) => {
+      const result = await callBackend<Status>('stripeConnect', { action: 'finish', scope, ownerId, state, code }, undefined, agencyAdmin ? primaryFunctions : undefined);
+      if (!agencyAdmin) writeStripeConnectSwr(scope, ownerId, result);
       return result;
     });
   } catch {

@@ -1,5 +1,6 @@
 import { HttpsError } from 'firebase-functions/v2/https';
 import { randomBytes, createHash } from 'node:crypto';
+import { agencyBillingOwnerId, isAgencyBillingOwner } from './agency-billing.js';
 
 const settings = 'stripeConnectConfig/platform';
 const modes = ['sandbox', 'live'];
@@ -28,11 +29,38 @@ export function connectKeys(mode) {
   return { key, clientId, signing, ready };
 }
 
+function agencyParent(profile) {
+  return profile?.role === 'USER' && !profile.deletedAt && /^(active|activated)$/i.test(profile.status)
+    ? agencyBillingOwnerId(profile) : null;
+}
+
+async function parentStripe(db, mode, adminId, read) {
+  const admin = (await read(db.doc('users/' + adminId))).data();
+  if (admin?.role !== 'ADMIN' || admin.deletedAt || !isAgencyBillingOwner(admin)) return null;
+  const parent = (await read(db.doc(route({ scope: 'admin', ownerId: adminId }, mode)))).data();
+  return parent?.active && parent.mode === mode && !parent.disconnecting && !parent.legacy &&
+    validAccount(parent.account) ? parent : null;
+}
+
+// Only the original OAuth owner holds the reverse index. A workspace opts in to
+// a specific account, never to whichever account the admin links in the future.
+async function resolveLink(db, owner, mode, link, read) {
+  if (!link?.sharedAdminId) return link;
+  const profile = (await read(db.doc('users/' + owner.ownerId))).data();
+  const parent = owner.scope === 'user' && agencyParent(profile) === link.sharedAdminId
+    ? await parentStripe(db, mode, link.sharedAdminId, read) : null;
+  const valid = Boolean(parent && parent.account === link.account);
+  return { ...owner, mode, shared: true, connectedAt: link.connectedAt, active: valid, account: valid ? parent.account : '',
+    charges: valid && parent.charges, payouts: valid && parent.payouts, requirements: [] };
+}
+
 export async function connectRoute(db, owner, read = ref => ref.get()) {
   if (owner.scope === 'super_admin') return null;
   const config = (await read(db.doc(settings))).data();
   if (!config?.enabled) return null;
-  const link = (await read(db.doc(route(connectOwner(owner.scope, owner.ownerId), config.mode)))).data();
+  const target = connectOwner(owner.scope, owner.ownerId);
+  const stored = (await read(db.doc(route(target, config.mode)))).data();
+  const link = await resolveLink(db, target, config.mode, stored, read);
   if (!link || link.legacy) return null;
   return { ...link, available: Boolean(link.active && link.charges && !link.disconnecting) };
 }
@@ -120,18 +148,54 @@ export async function connectRequest(request, { db, actor, fetcher = fetch }) {
     const link = await connectRoute(db, owner);
     return { managed: !!link, available: !!link?.available, mode: config.mode };
   }
-  if (role !== scope.toUpperCase() || owner.ownerId !== user.uid) fail('Only the payment owner can connect.', 'permission-denied');
+  const delegated = role === 'ADMIN' && scope === 'user';
+  async function authorize(read) {
+    if (delegated && isAgencyBillingOwner(user) && agencyParent((await read(db.doc('users/' + owner.ownerId))).data()) === user.uid) return;
+    if (role !== scope.toUpperCase() || owner.ownerId !== user.uid) fail('Only the payment owner can connect.', 'permission-denied');
+  }
+  await authorize(ref => ref.get());
   const { mode, enabled } = config;
   const { ready, clientId } = connectKeys(mode);
   const ref = db.doc(route(owner, mode));
-  const link = (await ref.get()).data();
-  const status = async () => ({ enabled: enabled && ready, mode, link: (await ref.get()).data() || null });
+  const read = ref => ref.get();
+  const getLink = async () => resolveLink(db, owner, mode, (await ref.get()).data(), read);
+  const link = await getLink();
+  const status = async () => {
+    const parent = delegated && enabled && ready ? await parentStripe(db, mode, user.uid, read) : null;
+    return { enabled: enabled && ready, mode, link: (await getLink()) || null,
+      ...(delegated ? { agency: true, adminAvailable: !!parent?.charges } : {}) };
+  };
   if (action === 'status') return status();
   if (!enabled || !ready) fail('Stripe Connect is disabled.');
+  if (action === 'useAdmin') {
+    if (!delegated) fail('Only the owning administrator can share Stripe.', 'permission-denied');
+    await db.runTransaction(async tx => {
+      const read = ref => tx.get(ref);
+      await authorize(read);
+      const latest = (await tx.get(configRef)).data();
+      const parent = await parentStripe(db, mode, user.uid, read);
+      const current = (await tx.get(ref)).data();
+      if (!latest?.enabled || latest.mode !== mode || current?.active || current?.sharedAdminId || !parent?.charges ||
+          request.data.mode !== mode) fail('Refresh Stripe settings and try again.');
+      tx.set(ref, { ...owner, mode, sharedAdminId: user.uid, account: parent.account, connectedAt: timestamp() });
+    });
+    return status();
+  }
+  if (action === 'detach' || (link?.shared && action === 'disconnect')) {
+    if (!link?.shared) fail('Account changed.');
+    await db.runTransaction(async tx => {
+      await authorize(ref => tx.get(ref));
+      const current = (await tx.get(ref)).data();
+      if (!current?.sharedAdminId || current.connectedAt !== link.connectedAt) fail('Account changed.');
+      tx.set(ref, { ...owner, mode, active: false, charges: false, payouts: false, updatedAt: timestamp() });
+    });
+    return status();
+  }
   if (action === 'legacy') {
     await db.runTransaction(async tx => {
+      await authorize(ref => tx.get(ref));
       const current = (await tx.get(ref)).data();
-      if (!current || current.active) fail('Disconnect Stripe first.');
+      if (!current || current.active || current.sharedAdminId) fail('Disconnect Stripe first.');
       tx.set(ref, { legacy: true }, { merge: true });
     });
     return status();
@@ -144,8 +208,9 @@ export async function connectRequest(request, { db, actor, fetcher = fetch }) {
       await updateAccount(db, mode, account);
     } else {
       await db.runTransaction(async tx => {
+        await authorize(ref => tx.get(ref));
         const current = (await tx.get(ref)).data();
-        if (!current?.active || current.account !== link.account) fail('Account changed.');
+        if (!current?.active || current.sharedAdminId || current.account !== link.account) fail('Account changed.');
         tx.set(ref, { disconnecting: true }, { merge: true });
       });
       await stripeCall(fetcher, mode, 'deauthorize', { client_id: clientId, stripe_user_id: link.account });
@@ -155,10 +220,10 @@ export async function connectRequest(request, { db, actor, fetcher = fetch }) {
   }
   const redirect = 'https://app.upklick.net/stripe/connect/return';
   if (action === 'start') {
-    if (link?.active) fail('Disconnect your current account first.');
+    if (link?.active || link?.shared) fail('Disconnect your current account first.');
     const nonce = randomBytes(32).toString('hex');
     await db.doc('stripeConnectStates/' + digest(nonce)).set({
-      uid: user.uid, scope, mode, expires: new Date(Date.now() + 15 * 60000), used: false,
+      uid: user.uid, ownerId: owner.ownerId, scope, mode, expires: new Date(Date.now() + 15 * 60000), used: false,
     });
     const params = new URLSearchParams({ client_id: clientId, response_type: 'code', scope: 'read_write',
       redirect_uri: redirect, state: nonce });
@@ -168,7 +233,7 @@ export async function connectRequest(request, { db, actor, fetcher = fetch }) {
   const nonceRef = db.doc('stripeConnectStates/' + digest(state));
   await db.runTransaction(async tx => {
     const saved = (await tx.get(nonceRef)).data();
-    if (!saved || saved.used || saved.uid !== user.uid || saved.scope !== scope || saved.mode !== mode ||
+    if (!saved || saved.used || saved.uid !== user.uid || (saved.ownerId ?? saved.uid) !== owner.ownerId || saved.scope !== scope || saved.mode !== mode ||
         Number(saved.expires.toMillis?.() ?? saved.expires.getTime()) <= Date.now()) fail('Expired or invalid Stripe connection. Start again.', 'permission-denied');
     tx.set(nonceRef, { used: true }, { merge: true });
   });
@@ -178,11 +243,12 @@ export async function connectRequest(request, { db, actor, fetcher = fetch }) {
   const account = await stripeCall(fetcher, mode, id);
   if (account.id !== id) fail('Account mismatch.');
   await db.runTransaction(async tx => {
+    await authorize(ref => tx.get(ref));
     const indexRef = db.doc(reverse(mode, id));
     const index = (await tx.get(indexRef)).data();
     const current = (await tx.get(ref)).data();
     const latest = (await tx.get(configRef)).data();
-    if (!latest?.enabled || latest.mode !== mode || current?.active) fail('Settings changed. Start again.');
+    if (!latest?.enabled || latest.mode !== mode || current?.active || current?.sharedAdminId) fail('Settings changed. Start again.');
     if (index && index.path !== ref.path) fail('This Stripe account is already assigned to another workspace.');
     tx.set(indexRef, { path: ref.path });
     tx.set(ref, { ...owner, ...summary(account), mode, active: true, connectedAt: timestamp(), since: Math.floor(Date.now()/1000) });
